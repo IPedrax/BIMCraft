@@ -115,7 +115,7 @@ fn location_params(site: &str, bbox: &Bbox, code: u32) -> Value {
 
 /// The window's main button, in the accent: whether it was clicked.
 fn primary(ui: &mut Ui, label: &str, tip: &str) -> bool {
-    ui.add(Button::new(RichText::new(t(label)).color(egui::Color32::WHITE).strong()).fill(pal().accent)).on_hover_text(t(tip)).clicked()
+    ui.add(crate::popup::primary(t(label))).on_hover_text(t(tip)).clicked()
 }
 
 impl BimApp {

@@ -138,24 +138,25 @@ impl BimApp {
         let Some(ids) = self.deleting_rooms.clone() else { return };
         let mut keep = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("delete-rooms"), t(msg!("Delete Rooms"))).width(460.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(t(msg!(
+        let r =
+            Modal::new(UiId::new("delete-rooms"), t(msg!("Delete Rooms"))).icon(crate::icons::Icon::Delete).width(460.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(t(msg!(
                     "These rooms have floors or ceilings connected to them. Delete those too, or keep them as ordinary floors and ceilings?"
                 )));
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if ui.button(t(msg!("Delete Them Too"))).clicked() {
-                        keep = Some(false);
-                    }
-                    if ui.button(t(msg!("Keep Them"))).clicked() {
-                        keep = Some(true);
-                    }
-                    cancel = ui.button(t("Cancel")).clicked();
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if ui.button(t(msg!("Delete Them Too"))).clicked() {
+                            keep = Some(false);
+                        }
+                        if ui.button(t(msg!("Keep Them"))).clicked() {
+                            keep = Some(true);
+                        }
+                        cancel = ui.button(t("Cancel")).clicked();
+                    });
                 });
             });
-        });
         if keep.is_some() || cancel || r.should_close() {
             self.deleting_rooms = None;
         }

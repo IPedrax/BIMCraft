@@ -68,78 +68,92 @@ impl BimApp {
         let mut patterns: Vec<String> = vec![t(SOLID).to_string()];
         patterns.extend(model.line_patterns.keys().cloned());
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::new("grid-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                asked =
-                    typeprops::head(ui, "grid-type", &tf("System Family: {}", &[t("Grid")]), &names, &d.name, &mut d.naming, true, true);
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                typeprops::table(ui, "grid-type", below, |tb| {
-                    tb.group("Marker");
-                    let mut symbol = match d.t.symbol {
-                        GridSymbol::Bubble => t("Bubble").to_string(),
-                        GridSymbol::AnnotationFamily => t("Annotation Family").to_string(),
-                        GridSymbol::None => t("None").to_string(),
-                    };
-                    let symbols = [t("Bubble").to_string(), t("Annotation Family").to_string(), t("None").to_string()];
-                    tb.pick(t("Symbol"), &mut symbol, &symbols);
-                    let family_symbol = symbol == t("Annotation Family");
-                    d.t.symbol = if symbol == t("Bubble") {
-                        GridSymbol::Bubble
-                    } else if symbol == t("Annotation Family") {
-                        GridSymbol::AnnotationFamily
-                    } else {
-                        GridSymbol::None
-                    };
-                    crate::headingui::family_rows(
-                        tb,
-                        &model,
-                        bimcraft_i18n::msg!("Heading Family"),
-                        bimcraft_i18n::msg!("Parameter Links"),
-                        &mut d.t.heading.family,
-                        crate::headingui::HeadingKind::Grid,
-                        family_symbol,
+        let r = Modal::new(UiId::new("grid-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(crate::typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    asked = typeprops::head(
+                        ui,
+                        "grid-type",
+                        &tf("System Family: {}", &[t("Grid")]),
+                        &names,
+                        &d.name,
+                        &mut d.naming,
+                        true,
+                        true,
                     );
-                    tb.group("Graphics");
-                    let mut pattern = d.t.line_pattern.clone().unwrap_or_else(|| t(SOLID).to_string());
-                    tb.pick(t("Line Pattern"), &mut pattern, &patterns);
-                    d.t.line_pattern = (pattern != t(SOLID)).then_some(pattern);
-                    tb.drag(t("Line Weight"), DragValue::new(&mut d.t.line_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
-                    tb.color(t("Color"), &mut d.t.color);
-                    tb.group("Text");
-                    let font = &mut d.t.font;
-                    let find = &mut d.find;
-                    tb.row(t("Text Font"), |ui, l| {
-                        ComboBox::from_id_salt("grid-type-font")
-                            .selected_text(font.as_str())
-                            .width(ui.available_width())
-                            .height(320.0)
-                            .show_ui(ui, |ui| {
-                                ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));
-                                let find = find.trim().to_lowercase();
-                                for f in fonts.iter().filter(|f| f.to_lowercase().contains(&find)) {
-                                    ui.selectable_value(font, f.clone(), f);
-                                }
-                            })
-                            .response
-                            .labelled_by(l)
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    typeprops::table(ui, "grid-type", below, |tb| {
+                        tb.group("Marker");
+                        let mut symbol = match d.t.symbol {
+                            GridSymbol::Bubble => t("Bubble").to_string(),
+                            GridSymbol::AnnotationFamily => t("Annotation Family").to_string(),
+                            GridSymbol::None => t("None").to_string(),
+                        };
+                        let symbols = [t("Bubble").to_string(), t("Annotation Family").to_string(), t("None").to_string()];
+                        tb.pick(t("Symbol"), &mut symbol, &symbols);
+                        let family_symbol = symbol == t("Annotation Family");
+                        d.t.symbol = if symbol == t("Bubble") {
+                            GridSymbol::Bubble
+                        } else if symbol == t("Annotation Family") {
+                            GridSymbol::AnnotationFamily
+                        } else {
+                            GridSymbol::None
+                        };
+                        crate::headingui::family_rows(
+                            tb,
+                            &model,
+                            bimcraft_i18n::msg!("Heading Family"),
+                            bimcraft_i18n::msg!("Parameter Links"),
+                            &mut d.t.heading.family,
+                            crate::headingui::HeadingKind::Grid,
+                            family_symbol,
+                        );
+                        tb.group("Graphics");
+                        let mut pattern = d.t.line_pattern.clone().unwrap_or_else(|| t(SOLID).to_string());
+                        tb.pick(t("Line Pattern"), &mut pattern, &patterns);
+                        d.t.line_pattern = (pattern != t(SOLID)).then_some(pattern);
+                        tb.drag(t("Line Weight"), DragValue::new(&mut d.t.line_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
+                        tb.color(t("Color"), &mut d.t.color);
+                        tb.group("Text");
+                        let font = &mut d.t.font;
+                        let find = &mut d.find;
+                        tb.row(t("Text Font"), |ui, l| {
+                            ComboBox::from_id_salt("grid-type-font")
+                                .selected_text(font.as_str())
+                                .width(ui.available_width())
+                                .height(320.0)
+                                .show_ui(ui, |ui| {
+                                    ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));
+                                    let find = find.trim().to_lowercase();
+                                    for f in fonts.iter().filter(|f| f.to_lowercase().contains(&find)) {
+                                        ui.selectable_value(font, f.clone(), f);
+                                    }
+                                })
+                                .response
+                                .labelled_by(l)
+                        });
+                        // What letters it on this system, where that is another font.
+                        let drawn = bimcraft_core::text::resolve(&d.t.font, false, false);
+                        if !drawn.family().eq_ignore_ascii_case(d.t.font.trim()) {
+                            tb.shown("", &tf("Not on this system: drawn with {}", &[drawn.family()]));
+                        }
+                        tb.drag(
+                            t("Text Size"),
+                            DragValue::new(&mut d.t.text_size).range(0.5..=50.0).speed(0.1).max_decimals(2).suffix(" mm"),
+                        );
+                        tb.check(t("Bold"), &mut d.t.bold);
+                        tb.check(t("Italic"), &mut d.t.italic);
+                        tb.check(t("Underline"), &mut d.t.underline);
+                        tb.drag(t("Width Factor"), DragValue::new(&mut d.t.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
                     });
-                    // What letters it on this system, where that is another font.
-                    let drawn = bimcraft_core::text::resolve(&d.t.font, false, false);
-                    if !drawn.family().eq_ignore_ascii_case(d.t.font.trim()) {
-                        tb.shown("", &tf("Not on this system: drawn with {}", &[drawn.family()]));
-                    }
-                    tb.drag(t("Text Size"), DragValue::new(&mut d.t.text_size).range(0.5..=50.0).speed(0.1).max_decimals(2).suffix(" mm"));
-                    tb.check(t("Bold"), &mut d.t.bold);
-                    tb.check(t("Italic"), &mut d.t.italic);
-                    tb.check(t("Underline"), &mut d.t.underline);
-                    tb.drag(t("Width Factor"), DragValue::new(&mut d.t.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| {
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
         if cancel || r.should_close() {
             return;
         }

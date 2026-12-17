@@ -48,8 +48,8 @@ fn row_name(key: &str) -> String {
 }
 
 /// A drop-down of the pens, named `name` for screen readers.
-fn pen_field(ui: &mut Ui, pen: &mut Pen, name: String) {
-    let c = ComboBox::from_id_salt(&name).selected_text(pen_name(*pen)).width(120.0).show_ui(ui, |ui| {
+fn pen_field(ui: &mut Ui, pen: &mut Pen, name: String, width: f32) {
+    let c = ComboBox::from_id_salt(&name).selected_text(pen_name(*pen)).width(width).show_ui(ui, |ui| {
         for each in (0..=MAX_PEN).map(Pen) {
             ui.selectable_value(pen, each, pen_name(each));
         }
@@ -62,7 +62,7 @@ impl BimApp {
     pub(crate) fn object_styles_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.object_styles_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel, mut duplicate) = (false, false, false, false);
-        let r = Modal::new(UiId::new("object-styles"), t("Object Styles")).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("object-styles"), t("Object Styles")).icon(crate::icons::Icon::ObjectStyles).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t(
@@ -79,29 +79,33 @@ impl BimApp {
                 }
                 ui.add_space(4.0);
                 ui.add_enabled_ui(!d.locked, |ui| {
-                    ScrollArea::vertical().max_height(520.0).show(ui, |ui| {
-                        Grid::new("object-styles").striped(true).num_columns(3).show(ui, |ui| {
-                            ui.label(RichText::new(t("Category")).strong());
-                            ui.label(RichText::new(t("Projection")).strong());
-                            ui.label(RichText::new(t("Cut")).strong());
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(520.0).show(ui, |ui| {
+                    // The table takes the dialog's whole width: the names a share of it and the two pens' fields the rest.
+                    let room = ui.available_width() - 2.0 * ui.spacing().item_spacing.x;
+                    let (names, pens) = ((room * 0.4).floor(), ((room * 0.6) / 2.0).floor());
+                    Grid::new("object-styles").striped(true).num_columns(3).show(ui, |ui| {
+                        ui.set_min_width(names);
+                        ui.label(RichText::new(t("Category")).strong());
+                        ui.label(RichText::new(t("Projection")).strong());
+                        ui.label(RichText::new(t("Cut")).strong());
+                        ui.end_row();
+                        // A family's category, and its subcategories, first (FE-19); the rest by name.
+                        let family = d.family;
+                        let theirs =
+                            |c: &str| family.is_some_and(|f| c == f || bimcraft_core::graphics::sub(c).is_some_and(|s| s.parent == f));
+                        let mut rows: Vec<(bool, String, &mut ObjectStyle)> =
+                            d.draft.iter_mut().map(|(c, s)| (!theirs(c), row_name(c), s)).collect();
+                        rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+                        let rows: Vec<(String, &mut ObjectStyle)> = rows.into_iter().map(|(_, n, s)| (n, s)).collect();
+                        for (name, style) in rows {
+                            ui.label(&name);
+                            pen_field(ui, &mut style.projection, format!("{name}: {}", t("Projection")), pens);
+                            pen_field(ui, &mut style.cut, format!("{name}: {}", t("Cut")), pens);
                             ui.end_row();
-                            // A family's category, and its subcategories, first (FE-19); the rest by name.
-                            let family = d.family;
-                            let theirs =
-                                |c: &str| family.is_some_and(|f| c == f || bimcraft_core::graphics::sub(c).is_some_and(|s| s.parent == f));
-                            let mut rows: Vec<(bool, String, &mut ObjectStyle)> =
-                                d.draft.iter_mut().map(|(c, s)| (!theirs(c), row_name(c), s)).collect();
-                            rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-                            let rows: Vec<(String, &mut ObjectStyle)> = rows.into_iter().map(|(_, n, s)| (n, s)).collect();
-                            for (name, style) in rows {
-                                ui.label(&name);
-                                pen_field(ui, &mut style.projection, format!("{name}: {}", t("Projection")));
-                                pen_field(ui, &mut style.cut, format!("{name}: {}", t("Cut")));
-                                ui.end_row();
-                            }
-                        });
+                        }
                     });
                 });
+            });
             });
             crate::popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -118,9 +122,9 @@ impl BimApp {
                             cancel = ui.button(t("Cancel")).clicked();
                             duplicate = ui.button(t("Duplicate…")).clicked();
                         } else {
-                            apply = ui.button(t("Apply")).clicked();
-                            cancel = ui.button(t("Cancel")).clicked();
-                            ok = ui.button(t("OK")).clicked();
+                        apply = ui.button(t("Apply")).clicked();
+                        cancel = ui.button(t("Cancel")).clicked();
+                            ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                         }
                     });
                 });

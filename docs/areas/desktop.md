@@ -109,9 +109,8 @@ a zoom; the 3D view, sheets and schedules have none. The part the view shows is 
 drag begun on the outline takes the view with it, one begun beside it moves the view there first. `tests/minimap.rs` clicks and drags
 it in both profiles (`Minimap::screen` is where a model point is on it).
 
-View > Dark Mode opens a small theme menu: As the System, Light, Dark, or Dark UI, Light Canvas. The same choices are in
-Settings > User Interface. The last choice keeps plans, ceiling plans, sections, elevations and 3D views on a light background
-while the interface stays dark; sheets stay white paper in every mode. `Settings::light_canvas` is saved alongside `theme`
+View > Dark Mode and Settings > User Interface offer the same themes. **Dark UI, Light Canvas** keeps plans, ceiling plans,
+sections, elevations and 3D views on a light background while the interface stays dark. Sheets stay white in every mode. `Settings::light_canvas` is saved alongside `theme`
 in `settings.json`, defaults to false for older files, and is only read with the dark theme (`Settings::from_json` drops it from
 any other, so a hand-edited file never leaves the menu with no choice picked). `style::dark` chooses interface colours;
 `style::canvas_dark` controls canvas ink, fill and background conversion, and the section/3D image cache keys. Both software
@@ -590,14 +589,23 @@ or repeated ones are left out, 32 at most; a preset from before profiles were ke
 Rev's ribbon never draws the Tools palette, but the palette stays in the layout as the user's intent: switching profiles no longer
 rewrites the saved palettes or the presets.
 
-Themes, the same in both profiles. The window follows the system's light or dark until the user picks (Settings > User Interface >
-Theme, or View > Dark Mode); beside the profile's own light, dark and dark-with-a-light-canvas are three presets, dark ones (`style::Scheme`:
-Dracula, after the open theme of that name, Midnight and AMOLED), and an accent colour of the user's own over any of them. `style::palette`
+Both profiles start in BIMCraft blue and follow the system's light or dark mode. Settings > User Interface > Theme and
+View > Dark Mode offer Light, Dark and Dark UI with a Light Canvas. DTG Light and DTG Dark are optional palettes, alongside
+the dark presets Dracula, Midnight and AMOLED. All accept the user's colour overrides. Primary buttons use white semibold
+labels on a deeper BIMCraft blue. With a custom accent, the label switches between black and white for contrast.
+The Family Types preview, selected parameters and selected materials use the current palette. The drawing keeps its own
+grid and selection colours. `style::palette`
 works out the frame's colours from the profile, light or dark, the scheme and the accent, `style::follow` puts them in force each frame (and
 the widgets' look once they change) and `pal()` returns them, by value. An accent (`with_accent`) is the fills and strokes, a quarter of it
 over the card for what is picked, and its lettering stepped toward the text's colour until it holds 4.5:1 on every ground it is read on, so
 any accent stays legible; the contrast test runs every theme and an accent of every kind on each. The drawing keeps its own colours
 (`canvas_pal`). `settings.json` keeps the scheme and the accent beside the theme.
+
+The desktop dialogs share a title area, a scrollable body and an action row that stays in reach in a short window.
+[Family Types](../images/studio-family-types.png) shows a preview beside the parameter table.
+[Materials](../images/studio-materials.png) keeps the library, properties and preview together.
+[Settings](../images/studio-settings.png) groups preferences by page.
+[Type Properties](../images/studio-type-properties.png) groups the fields by purpose.
 
 Own colours over any theme, the same in both profiles. Beside the accent, Settings > User Interface > Theme takes a panel colour, a
 canvas colour and a text colour of the user's own (`style::Look::panel_colour`, `canvas_colour`, `text_colour`), each with a Reset

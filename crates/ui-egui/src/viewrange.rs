@@ -243,7 +243,7 @@ impl BimApp {
             (all, _) => tf("View Range: {} plans", &[&all.len().to_string()]).to_string(),
         };
         let locked = d.template.is_some();
-        let r = Modal::new(UiId::new("view-range"), title).width(PICTURE_W + 40.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("view-range"), title).icon(crate::icons::Icon::Template).width(PICTURE_W + 40.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_enabled_ui(!locked, |ui| d.form.show(ui, m));
                 if let Some(n) = &d.template {
@@ -260,7 +260,7 @@ impl BimApp {
                     let size = vec2(76.0, 0.0);
                     apply = ui.add_enabled(!locked, Button::new(t("Apply")).min_size(size)).clicked();
                     close = ui.add(Button::new(t("Cancel")).min_size(size)).clicked();
-                    ok = ui.add(Button::new(t("OK")).min_size(size)).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK")).min_size(size)).clicked();
                 });
             });
         });

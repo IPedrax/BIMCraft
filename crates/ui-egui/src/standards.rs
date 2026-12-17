@@ -173,7 +173,7 @@ fn overview_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
 fn line_weights_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, units: Units) {
     ui.label(t("What each pen draws on paper, mm. The built-in numbers are read-only; a copy of the project's keeps its own."));
     ui.add_space(4.0);
-    ScrollArea::both().max_height(420.0).show(ui, |ui| {
+    ScrollArea::both().auto_shrink([false, true]).max_height(420.0).show(ui, |ui| {
         Grid::new("std-own-lw").striped(true).show(ui, |ui| {
             ui.label(RichText::new(t("Pen")).strong());
             for col in &def.line_weights.model {
@@ -210,7 +210,7 @@ fn line_weights_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool, u
 fn sheets_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
     ui.label(t("Each paper size's filing margin, borders and title block, mm. A standard defines A0 to A4; a copy may add sizes."));
     ui.add_space(4.0);
-    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(420.0).show(ui, |ui| {
         Grid::new("std-own-sheets").striped(true).show(ui, |ui| {
             for name in ["Paper", "Left", "Top", "Right", "Bottom", "Title width", "Title height", "Folds"] {
                 ui.label(RichText::new(t(name)).strong());
@@ -231,7 +231,7 @@ fn sheets_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
 fn object_styles_tab(ui: &mut Ui, def: &mut StandardDefinition, editable: bool) {
     ui.label(t("The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."));
     ui.add_space(4.0);
-    ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).max_height(420.0).show(ui, |ui| {
         Grid::new("std-own-object-styles").striped(true).num_columns(3).show(ui, |ui| {
             ui.label(RichText::new(t("Category")).strong());
             ui.label(RichText::new(t("Projection Pen")).strong());
@@ -776,20 +776,20 @@ impl BimApp {
         let editable = custom;
         let fonts = bimcraft_core::text::families();
 
-        let r = Modal::new(UiId::new("technical-standards-dialog"), t("Technical Standards")).width(820.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                ui.label(t(
+        let r = Modal::new(UiId::new("technical-standards-dialog"), t("Technical Standards")).icon(crate::icons::Icon::Measure).width(820.0).show(ctx, |ui| {
+          popup::body(ui, |ui| {
+            ui.add_space(4.0);
+            ui.label(t(
                     "A built-in standard is read-only: to change its pens, styles, sheets or annotation types, make your own copy. \
                      A standard of the project's is edited whole.",
-                ));
+            ));
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(t("Standard Preset:")).strong());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(t("Standard Preset:")).strong());
                     let selector = ComboBox::from_id_salt("standards-selector")
                         .selected_text(shown.name.clone())
                         .width(320.0)
-                        .show_ui(ui, |ui| {
+                    .show_ui(ui, |ui| {
                             for std in TechnicalStandard::ALL {
                                 if ui.selectable_label(d.selected == std && d.selected_custom.is_none(), std.label()).clicked() {
                                     d.selected = std;
@@ -803,9 +803,9 @@ impl BimApp {
                                     d.selected = definition.base_builtin().unwrap_or(TechnicalStandard::Iso);
                                     d.selected_custom = Some(name.clone());
                                     d.base_shown = d.selected;
-                                }
                             }
-                        });
+                        }
+                    });
                     // With the preset selector focused, Up and Down walk the presets: the open tab stays as it is.
                     if selector.response.clicked() {
                         selector.response.request_focus();
@@ -819,7 +819,7 @@ impl BimApp {
                             } else {
                                 None
                             }
-                        });
+            });
                         if let Some(step) = step {
                             let presets: Vec<(Option<TechnicalStandard>, Option<String>)> = TechnicalStandard::ALL
                                 .iter()
@@ -882,15 +882,15 @@ impl BimApp {
                         });
                     });
                 }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    for (i, label) in TABS.iter().enumerate() {
-                        if ui.selectable_label(d.tab == i, t(label)).clicked() {
-                            d.tab = i;
-                        }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                for (i, label) in TABS.iter().enumerate() {
+                    if ui.selectable_label(d.tab == i, t(label)).clicked() {
+                        d.tab = i;
                     }
-                });
-                ui.separator();
+                }
+            });
+            ui.separator();
 
                 ScrollArea::vertical().auto_shrink([false, true]).max_height(360.0).show(ui, |ui| {
                     ui.add_enabled_ui(editable, |ui| match d.tab {
@@ -900,16 +900,16 @@ impl BimApp {
                         3 => object_styles_tab(ui, &mut shown, editable),
                         _ => dimensions_tab(ui, &mut shown, editable, &m, &fonts),
                     });
-                });
+            });
 
-                ui.separator();
-                ui.horizontal(|ui| {
+            ui.separator();
+            ui.horizontal(|ui| {
                     ui.checkbox(&mut d.adapt_units, t("Adapt Project Units"));
-                    ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
-                    ui.checkbox(&mut d.adapt_object_styles, t("Adapt Object Styles"));
+                ui.checkbox(&mut d.adapt_line_weights, t("Adapt Line Weights"));
+                ui.checkbox(&mut d.adapt_object_styles, t("Adapt Object Styles"));
                     ui.checkbox(&mut d.adopt_dimensions, t("Adopt Dimensions & Annotations"))
                         .on_hover_text(t("Gives every dimension the standard's dimension type, puts its level heads and spot elevation types into the project, refuses another dimension type while it is on, and keeps that state with the project."));
-                });
+            });
                 if editable {
                     ui.horizontal(|ui| {
                         ui.label(t("Standard name"));
@@ -927,16 +927,16 @@ impl BimApp {
                         import_standard = ui.button(t("Import…")).clicked();
                     });
                 }
-            });
-            popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        apply = ui.button(t("Apply")).clicked();
-                        cancel = ui.button(t("Cancel")).clicked();
-                        ok = ui.button(t("OK")).clicked();
-                    });
+          });
+          popup::footer(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    apply = ui.button(t("Apply")).clicked();
+                    cancel = ui.button(t("Cancel")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                 });
             });
+          });
         });
 
         // What the person asked for, one command at a time; a refusal stays in the dialog to fix.
@@ -1003,12 +1003,12 @@ impl BimApp {
                 .exec(
                     "standard",
                     &json!({
-                        "set": set,
+                            "set": set,
                         "adapt_line_weights": d.adapt_line_weights,
                         "adapt_object_styles": d.adapt_object_styles,
                         "adapt_units": d.adapt_units,
-                        "adapt_annotation_types": d.adopt_dimensions,
-                        "adopt_dimension_types": d.adopt_dimensions,
+                            "adapt_annotation_types": d.adopt_dimensions,
+                            "adopt_dimension_types": d.adopt_dimensions,
                     }),
                 )
                 .is_err()

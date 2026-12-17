@@ -46,7 +46,7 @@ fn model_tab(ui: &mut Ui, d: &mut LineWeightsDialog, units: Units) {
     ));
     ui.add_space(4.0);
     let mut delete = None;
-    ScrollArea::both().max_height(560.0).show(ui, |ui| {
+    ScrollArea::both().auto_shrink([false, true]).max_height(560.0).show(ui, |ui| {
         Grid::new("line-weights-model").striped(true).min_col_width(64.0).show(ui, |ui| {
             ui.label(RichText::new(t("Pen")).strong());
             let last = d.draft.model.len() == 1;
@@ -127,47 +127,51 @@ impl BimApp {
         let Some(mut d) = self.line_weights_dialog.take() else { return };
         let units = self.session.model.units;
         let (mut ok, mut apply, mut cancel, mut duplicate) = (false, false, false, false);
-        let r = Modal::new(UiId::new("line-weights"), t("Line Weights")).width(760.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.add_space(6.0);
-                if d.locked {
-                    ui.label(RichText::new(t("Built-in — read-only")).strong());
-                    ui.label(t("The project follows a built-in standard: make your own copy to change its line weights."));
-                    ui.add_space(4.0);
-                }
-                ui.horizontal(|ui| {
-                    for (i, label) in TABS.iter().enumerate() {
-                        if ui.selectable_label(d.tab == i, t(label)).clicked() {
-                            d.tab = i;
-                        }
+        let r =
+            Modal::new(UiId::new("line-weights"), t("Line Weights")).icon(crate::icons::Icon::LineWeights).width(760.0).show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.add_space(6.0);
+                    if d.locked {
+                        ui.label(RichText::new(t("Built-in — read-only")).strong());
+                        ui.label(t("The project follows a built-in standard: make your own copy to change its line weights."));
+                        ui.add_space(4.0);
                     }
-                });
-                ui.separator();
-                ui.add_enabled_ui(!d.locked, |ui| match d.tab {
-                    0 => model_tab(ui, &mut d, units),
-                    _ => annotation_tab(ui, &mut d),
-                });
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if !d.locked
-                        && ui.button(t("Reset")).on_hover_text(t("Back to the line weights a project in these units starts with")).clicked()
-                    {
-                        d.draft = LineWeights::default_for(units);
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        if d.locked {
-                            cancel = ui.button(t("Cancel")).clicked();
-                            duplicate = ui.button(t("Duplicate…")).clicked();
-                        } else {
-                            apply = ui.button(t("Apply")).clicked();
-                            cancel = ui.button(t("Cancel")).clicked();
-                            ok = ui.button(t("OK")).clicked();
+                    ui.horizontal(|ui| {
+                        for (i, label) in TABS.iter().enumerate() {
+                            if ui.selectable_label(d.tab == i, t(label)).clicked() {
+                                d.tab = i;
+                            }
                         }
+                    });
+                    ui.separator();
+                    ui.add_enabled_ui(!d.locked, |ui| match d.tab {
+                        0 => model_tab(ui, &mut d, units),
+                        _ => annotation_tab(ui, &mut d),
+                    });
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if !d.locked
+                            && ui
+                                .button(t("Reset"))
+                                .on_hover_text(t("Back to the line weights a project in these units starts with"))
+                                .clicked()
+                        {
+                            d.draft = LineWeights::default_for(units);
+                        }
+                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                            if d.locked {
+                                cancel = ui.button(t("Cancel")).clicked();
+                                duplicate = ui.button(t("Duplicate…")).clicked();
+                            } else {
+                                apply = ui.button(t("Apply")).clicked();
+                                cancel = ui.button(t("Cancel")).clicked();
+                                ok = ui.add(crate::popup::primary(t("OK"))).clicked();
+                            }
+                        });
                     });
                 });
             });
-        });
         if duplicate {
             let p = crate::standards::duplicate_params(&self.session.model);
             if self.run("custom_standard", p).is_some() {

@@ -9,6 +9,8 @@ use std::f32::consts::TAU;
 
 /// Stroke of the original 24-point outline catalog.
 pub const STROKE_WIDTH: f32 = 1.5;
+/// An icon this wide or narrower is drawn compact (the DTG's 20 px control size is compact too).
+pub const COMPACT_SIDE: f32 = 20.0;
 
 macro_rules! icon_names {
     ($($name:ident),* $(,)?) => {
@@ -2295,7 +2297,7 @@ pub fn shapes(icon: Icon, rect: Rect, ink: Color32) -> Vec<Shape> {
     let scale = side / 24.0;
     let origin = rect.center() - vec2(side, side) * 0.5;
     let stroke = Stroke::new(STROKE_WIDTH, ink);
-    outlines(icon, side <= 19.0)
+    outlines(icon, side <= COMPACT_SIDE)
         .into_iter()
         .map(|outline| {
             let points = outline.points.into_iter().map(|p| origin + p.to_vec2() * scale).collect();

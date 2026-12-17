@@ -30,6 +30,34 @@ fn its_three_columns_stand_side_by_side() {
     assert!(h.query_by_label("Material preview").is_some());
 }
 
+/// The window can be made shorter by dragging its bottom edge, and a double click on it gives the window's height back.
+#[test]
+fn the_window_is_narrowed_in_height_by_dragging_its_bottom_edge() {
+    let mut h = app(BOX);
+    h.set_size(egui::vec2(1500.0, 1000.0));
+    open_materials(&mut h);
+    h.run();
+    let area = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("materials"))).expect("Materials is open");
+    let tall = area(&h);
+    let at = egui::pos2(tall.center().x, tall.bottom() - 2.0);
+    h.event(egui::Event::PointerMoved(at));
+    h.run();
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    for k in 1..=10 {
+        h.event(egui::Event::PointerMoved(at - egui::vec2(0.0, 20.0 * k as f32)));
+        h.run();
+    }
+    h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run();
+    h.run();
+    let short = area(&h);
+    assert!(short.height() < tall.height() - 100.0, "narrowed: {} then {}", tall.height(), short.height());
+    assert!(short.height() >= 459.0, "not below its least: {}", short.height());
+    // The footer is still in the dialog.
+    let close = h.get_by_role_and_label(Role::Button, "Close").rect();
+    assert!(short.contains_rect(close), "{close:?} in {short:?}");
+}
+
 #[test]
 fn each_pattern_is_picked_from_a_list_that_shows_it() {
     use bimcraft_core::model::Pattern;
@@ -210,31 +238,21 @@ fn an_image_fill_takes_the_place_of_a_surfaces_patterns_and_is_sized_there() {
 #[test]
 fn the_columns_fill_the_window_down_to_its_footer() {
     let mut h = app(BOX);
-    h.set_size(egui::vec2(1280.0, 1000.0));
+    h.set_size(egui::vec2(1280.0, 1500.0));
     h.run();
     open_materials(&mut h);
     press(&mut h, "Brick");
     h.state_mut().load_fill_image("Brick", false, std::path::Path::new(FILL));
     h.state_mut().load_fill_image("Brick", true, std::path::Path::new(FILL));
     h.run();
-    // Both image fills and the texture: all of it shows, the middle column as tall as the window lets it be, so the wheel
-    // over it has nothing to scroll.
+    // Both image fills and the texture: the dialog is as the Studio sets it, its body 528 tall at most however tall the screen,
+    // the form in the middle column scrolling in it: its last field scrolls into view, above the footer.
     let footer = h.get_by_role_and_label(Role::Button, "Favorites…").rect();
-    assert!(footer.bottom() > 1000.0 - 60.0, "the window stands as tall as the screen lets it: {footer:?}");
-    let last = h.get_by_label("Texture Offset Up").rect();
-    assert!(last.bottom() < footer.top(), "the last field {last:?}, the footer {footer:?}");
-    h.hover_at(h.get_by_label("Cut Image Width").rect().center());
+    assert!(footer.bottom() < 1500.0, "the dialog stands in the window: {footer:?}");
+    h.get_by_label("Texture Offset Up").scroll_to_me();
     h.run();
-    h.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::vec2(0.0, -400.0),
-        phase: egui::TouchPhase::Move,
-        modifiers: egui::Modifiers::NONE,
-    });
-    for _ in 0..10 {
-        h.run();
-    }
-    assert_eq!(h.get_by_label("Texture Offset Up").rect(), last, "it all fits: nothing to scroll");
+    let last = h.get_by_label("Texture Offset Up").rect();
+    assert!(last.bottom() < footer.top(), "the last field {last:?} shows, above the footer {footer:?}");
 }
 
 #[test]

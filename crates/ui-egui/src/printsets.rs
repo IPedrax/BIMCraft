@@ -117,7 +117,7 @@ impl BimApp {
         let mut close = false;
         let mut run: Vec<serde_json::Value> = Vec::new();
         let mut then: Option<Option<String>> = None;
-        let r = Modal::new(egui::Id::new("print-sets"), t("Print Sets")).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(egui::Id::new("print-sets"), t("Print Sets")).icon(crate::icons::Icon::Sheet).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(t("Name"));
@@ -168,9 +168,12 @@ impl BimApp {
                         ui.set_width(440.0);
                         ui.add(egui::TextEdit::singleline(&mut d.find).hint_text(t("Search…")).desired_width(440.0));
                         egui::Frame::new().stroke(egui::Stroke::new(1.0, pal().border)).inner_margin(4.0).show(ui, |ui| {
-                            egui::ScrollArea::vertical().id_salt("print-set-list").min_scrolled_height(LIST).max_height(LIST).show(
-                                ui,
-                                |ui| {
+                            egui::ScrollArea::vertical()
+                                .auto_shrink([false, true])
+                                .id_salt("print-set-list")
+                                .min_scrolled_height(LIST)
+                                .max_height(LIST)
+                                .show(ui, |ui| {
                                     ui.set_width(426.0);
                                     let words = crate::browser::words(&d.find);
                                     for (id, title, sheet) in &all {
@@ -189,8 +192,7 @@ impl BimApp {
                                             }
                                         }
                                     }
-                                },
-                            );
+                                });
                         });
                         ui.horizontal(|ui| {
                             ui.label(t("Show"));
@@ -244,7 +246,7 @@ impl BimApp {
                     if ui.button(t("Cancel")).clicked() {
                         close = true;
                     }
-                    if ui.button(t("OK")).clicked() {
+                    if ui.add(crate::popup::primary(t("OK"))).clicked() {
                         if changed && let Some(name) = &d.current {
                             run.push(json!({"name": name, "views": ordered(&d)}));
                         }
@@ -283,27 +285,31 @@ impl BimApp {
     pub(crate) fn name_set_window(&mut self, ctx: &Context) {
         let Some(mut n) = self.name_set.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(egui::Id::new("name-print-set"), t("Create Print Set")).width(360.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.label(tf("A print set of the {} views and sheets picked.", &[&n.views.len().to_string()]));
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Name"));
-                    let edit = egui::TextEdit::singleline(&mut n.name).char_limit(bimcraft_core::printset::MAX_NAME).desired_width(240.0);
-                    let r = ui.add(edit).labelled_by(l.id);
-                    r.request_focus();
-                    ok = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        let r = Modal::new(egui::Id::new("name-print-set"), t("Create Print Set")).icon(crate::icons::Icon::Sheet).width(360.0).show(
+            ctx,
+            |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.label(tf("A print set of the {} views and sheets picked.", &[&n.views.len().to_string()]));
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Name"));
+                        let edit =
+                            egui::TextEdit::singleline(&mut n.name).char_limit(bimcraft_core::printset::MAX_NAME).desired_width(240.0);
+                        let r = ui.add(edit).labelled_by(l.id);
+                        r.request_focus();
+                        ok = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    });
+                    if let Some(e) = &n.error {
+                        ui.label(RichText::new(e.as_str()).color(pal().error));
+                    }
                 });
-                if let Some(e) = &n.error {
-                    ui.label(RichText::new(e.as_str()).color(pal().error));
-                }
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                    cancel = ui.button(t("Cancel")).clicked();
-                    ok |= ui.add_enabled(!n.name.trim().is_empty(), egui::Button::new(t("OK"))).clicked();
+                crate::popup::footer(ui, |ui| {
+                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                        cancel = ui.button(t("Cancel")).clicked();
+                        ok |= ui.add_enabled(!n.name.trim().is_empty(), crate::popup::primary(t("OK"))).clicked();
+                    });
                 });
-            });
-        });
+            },
+        );
         if ok && !n.name.trim().is_empty() {
             let name = n.name.trim().to_string();
             if self.run("print_set", json!({"name": name, "views": n.views})).is_some() {

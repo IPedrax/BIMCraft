@@ -833,113 +833,123 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let mut close = false;
         let (mut cancel_review, mut apply_review) = (false, false);
-        let r = Modal::new(UiId::new("project-parameters"), t("Project Parameters")).width(1040.0).min_height(560.0).show(ctx, |ui| {
-            popup::body(ui, |ui| {
-                ui.add_space(4.0);
-                if d.review.is_some() {
-                    // In place of the tabs, as tall as their row, so the window keeps its size.
-                    ui.horizontal(|ui| {
-                        let _ = ui.selectable_label(true, t("Import Parameters"));
-                    });
-                    ui.separator();
-                    tab_area(ui, |ui| self.review_view(ui, &mut d, &model));
-                } else {
-                    ui.horizontal(|ui| {
-                        for (tab, label) in [
-                            (Tab::Parameters, msg!("Parameters")),
-                            (Tab::Categories, msg!("Categories")),
-                            (Tab::Families, msg!("Families")),
-                            (Tab::Transfer, msg!("Transfer")),
-                            (Tab::Dictionaries, msg!("Dictionaries")),
-                        ] {
-                            if ui.selectable_label(d.tab == tab, t(label)).clicked() {
-                                d.tab = tab;
-                                d.message = None;
-                                d.loaded = None;
+        let r = Modal::new(UiId::new("project-parameters"), t("Project Parameters"))
+            .icon(crate::icons::Icon::Parameters)
+            .width(1040.0)
+            .min_height(560.0)
+            .show(ctx, |ui| {
+                popup::body(ui, |ui| {
+                    ui.add_space(4.0);
+                    if d.review.is_some() {
+                        // In place of the tabs, as tall as their row, so the window keeps its size.
+                        ui.horizontal(|ui| {
+                            let _ = ui.selectable_label(true, t("Import Parameters"));
+                        });
+                        ui.separator();
+                        tab_area(ui, |ui| self.review_view(ui, &mut d, &model));
+                    } else {
+                        ui.horizontal(|ui| {
+                            for (tab, label) in [
+                                (Tab::Parameters, msg!("Parameters")),
+                                (Tab::Categories, msg!("Categories")),
+                                (Tab::Families, msg!("Families")),
+                                (Tab::Transfer, msg!("Transfer")),
+                                (Tab::Dictionaries, msg!("Dictionaries")),
+                            ] {
+                                if ui.selectable_label(d.tab == tab, t(label)).clicked() {
+                                    d.tab = tab;
+                                    d.message = None;
+                                    d.loaded = None;
+                                }
                             }
-                        }
-                    });
-                    ui.separator();
-                    tab_area(ui, |ui| match d.tab {
-                        Tab::Parameters => self.parameters_tab(ui, ctx, &mut d, &model),
-                        Tab::Categories => categories_tab(ui, &mut d, &model),
-                        Tab::Families => self.families_tab(ui, ctx, &mut d, &model),
-                        Tab::Transfer => self.transfer_tab(ui, &mut d, &model),
-                        Tab::Dictionaries => self.dictionaries_tab(ui, ctx, &mut d, &model),
-                    });
-                }
-                // Always a line for it, said or not, so the window doesn't grow when there's something to say.
-                ui.add_space(4.0);
-                let width = ui.available_width();
-                ui.allocate_ui_with_layout(vec2(width, MESSAGE_HEIGHT), Layout::top_down(Align::Min), |ui| {
-                    ui.set_height(MESSAGE_HEIGHT);
-                    if let Some((text, error)) = &d.message {
-                        let colour = if *error { pal().error } else { pal().text };
-                        ScrollArea::vertical().id_salt("parameters-message").max_height(MESSAGE_HEIGHT).show(ui, |ui| {
-                            ui.label(RichText::new(text).color(colour));
+                        });
+                        ui.separator();
+                        tab_area(ui, |ui| match d.tab {
+                            Tab::Parameters => self.parameters_tab(ui, ctx, &mut d, &model),
+                            Tab::Categories => categories_tab(ui, &mut d, &model),
+                            Tab::Families => self.families_tab(ui, ctx, &mut d, &model),
+                            Tab::Transfer => self.transfer_tab(ui, &mut d, &model),
+                            Tab::Dictionaries => self.dictionaries_tab(ui, ctx, &mut d, &model),
                         });
                     }
+                    // Always a line for it, said or not, so the window doesn't grow when there's something to say.
+                    ui.add_space(4.0);
+                    let width = ui.available_width();
+                    ui.allocate_ui_with_layout(vec2(width, MESSAGE_HEIGHT), Layout::top_down(Align::Min), |ui| {
+                        ui.set_height(MESSAGE_HEIGHT);
+                        if let Some((text, error)) = &d.message {
+                            let colour = if *error { pal().error } else { pal().text };
+                            ScrollArea::vertical().id_salt("parameters-message").max_height(MESSAGE_HEIGHT).show(ui, |ui| {
+                                ui.label(RichText::new(text).color(colour));
+                            });
+                        }
+                    });
                 });
-            });
-            // One row: what's staged on the left, the buttons on the right, whatever the page, so it's always one height.
-            popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if let Some(review) = &d.review {
-                        let r = &review.report;
-                        let conflicts = r["conflict"].as_u64().unwrap_or(0);
-                        let work =
-                            r["create"].as_u64().unwrap_or(0) + r["modify"].as_u64().unwrap_or(0) + r["existing"].as_u64().unwrap_or(0);
-                        let ready = work > 0 && (conflicts == 0 || review.skip_conflicts);
-                        if !ready && conflicts > 0 {
-                            ui.label(
-                                RichText::new(t("Choose a decision for each red row, or tick Skip parameters that need a decision."))
-                                    .color(pal().muted),
-                            );
+                // One row: what's staged on the left, the buttons on the right, whatever the page, so it's always one height.
+                popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        if let Some(review) = &d.review {
+                            let r = &review.report;
+                            let conflicts = r["conflict"].as_u64().unwrap_or(0);
+                            let work =
+                                r["create"].as_u64().unwrap_or(0) + r["modify"].as_u64().unwrap_or(0) + r["existing"].as_u64().unwrap_or(0);
+                            let ready = work > 0 && (conflicts == 0 || review.skip_conflicts);
+                            if !ready && conflicts > 0 {
+                                ui.label(
+                                    RichText::new(t("Choose a decision for each red row, or tick Skip parameters that need a decision."))
+                                        .color(pal().muted),
+                                );
+                            }
+                            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                                apply_review = ui.add_enabled(ready, Button::new(t("Import"))).clicked();
+                                cancel_review = ui.button(t("Cancel")).clicked();
+                            });
+                            return;
                         }
-                        ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                            apply_review = ui.add_enabled(ready, Button::new(t("Import"))).clicked();
-                            cancel_review = ui.button(t("Cancel")).clicked();
-                        });
-                        return;
-                    }
-                    if d.tab == Tab::Families {
-                        let (made, families) = d.family_counts(&model);
-                        ui.label(tf("Families checked: {}   Parameters to create: {}", &[&families.to_string(), &made.to_string()]));
+                        if d.tab == Tab::Families {
+                            let (made, families) = d.family_counts(&model);
+                            ui.label(tf("Families checked: {}   Parameters to create: {}", &[&families.to_string(), &made.to_string()]));
+                            ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                                close = ui.button(t("Close")).clicked();
+                                if ui.add_enabled(made > 0, Button::new(t("Apply"))).clicked() {
+                                    self.apply_family_rows(&mut d);
+                                }
+                                if ui.button(t("Clear")).clicked() {
+                                    d.family_rows.clear();
+                                    d.families_checked.clear();
+                                    d.message = None;
+                                }
+                            });
+                            return;
+                        }
+                        let (create, modify, existing, delete) = d.counts(&model);
+                        ui.label(tf(
+                            "Parameters: {}   New: {}   Changed: {}   Unchanged: {}   To delete: {}",
+                            &[
+                                &d.rows.len().to_string(),
+                                &create.to_string(),
+                                &modify.to_string(),
+                                &existing.to_string(),
+                                &delete.to_string(),
+                            ],
+                        ));
                         ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                             close = ui.button(t("Close")).clicked();
-                            if ui.add_enabled(made > 0, Button::new(t("Apply"))).clicked() {
-                                self.apply_family_rows(&mut d);
+                            let ops = d.ops(&model);
+                            if ui.add_enabled(!ops.is_empty(), Button::new(t("Apply"))).clicked()
+                                && self.manage(&mut d, "parameter_batch", json!({"ops": ops})).is_some()
+                            {
+                                d.reload(&self.session.model);
+                                d.message = Some((t("Changes applied.").to_string(), false));
                             }
-                            if ui.button(t("Clear")).clicked() {
-                                d.family_rows.clear();
-                                d.families_checked.clear();
+                            if ui.add_enabled(!d.ops(&model).is_empty(), Button::new(t("Discard Changes"))).clicked() {
+                                d.reload(&model);
                                 d.message = None;
                             }
                         });
-                        return;
-                    }
-                    let (create, modify, existing, delete) = d.counts(&model);
-                    ui.label(tf(
-                        "Parameters: {}   New: {}   Changed: {}   Unchanged: {}   To delete: {}",
-                        &[&d.rows.len().to_string(), &create.to_string(), &modify.to_string(), &existing.to_string(), &delete.to_string()],
-                    ));
-                    ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
-                        close = ui.button(t("Close")).clicked();
-                        let ops = d.ops(&model);
-                        if ui.add_enabled(!ops.is_empty(), Button::new(t("Apply"))).clicked()
-                            && self.manage(&mut d, "parameter_batch", json!({"ops": ops})).is_some()
-                        {
-                            d.reload(&self.session.model);
-                            d.message = Some((t("Changes applied.").to_string(), false));
-                        }
-                        if ui.add_enabled(!d.ops(&model).is_empty(), Button::new(t("Discard Changes"))).clicked() {
-                            d.reload(&model);
-                            d.message = None;
-                        }
-                    });
-                })
+                    })
+                });
             });
-        });
         if cancel_review {
             d.review = None;
             d.message = None;
@@ -1133,10 +1143,10 @@ impl BimApp {
             r.group = g;
         }
         ScrollArea::vertical().id_salt("parameter-notes").max_height(40.0).show(ui, |ui| {
-            for warning in d.scope_warnings(model) {
-                ui.label(RichText::new(warning).color(pal().muted));
-            }
-            if d.rows.is_empty() {
+        for warning in d.scope_warnings(model) {
+            ui.label(RichText::new(warning).color(pal().muted));
+        }
+        if d.rows.is_empty() {
                 note(ui, t("There are no project parameters yet. Click New Parameter to make one, or use Import/Export to bring them in from a file."));
             }
         });
@@ -1482,7 +1492,7 @@ impl BimApp {
         if !left.is_empty() {
             let n = left.len().to_string();
             check_menu(ui, &tf("Left out or changed ({})", &[&n]), |ui| {
-                ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                ScrollArea::vertical().auto_shrink([false, true]).max_height(200.0).show(ui, |ui| {
                     for l in &left {
                         ui.label(*l);
                     }
@@ -1534,7 +1544,7 @@ impl BimApp {
                     d.family_rows.push(FamilyRow::blank(name));
                 }
                 ui.menu_button(t("From a Project Parameter"), |ui| {
-                    ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                    ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                         for name in model.parameters.keys() {
                             if ui.button(name).clicked() {
                                 ui.close();
@@ -1551,7 +1561,7 @@ impl BimApp {
                     let Some(file) = loaded.get(&r.path).and_then(Option::as_ref) else { continue };
                     let mut picked = None;
                     ui.menu_button(tf("From {}", &[source]), |ui| {
-                        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                             for q in &file.parameters {
                                 if ui.button(&q.name).clicked() {
                                     ui.close();
@@ -1747,7 +1757,7 @@ impl BimApp {
                 });
                 combo.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Family")));
             });
-            ScrollArea::vertical().id_salt("family-parameters").max_height(SIDES).show(left, |ui| {
+            ScrollArea::vertical().auto_shrink([false, true]).id_salt("family-parameters").max_height(SIDES).show(left, |ui| {
                 Grid::new("family-parameter-table").striped(true).num_columns(5).spacing([8.0, 3.0]).show(ui, |ui| {
                     for head in ["", msg!("Name"), msg!("Type of Parameter"), msg!("Instance/Type"), msg!("Formula")] {
                         ui.label(RichText::new(if head.is_empty() { "" } else { t(head) }).strong());
@@ -1996,7 +2006,7 @@ impl BimApp {
                 }
                 ui.add_enabled_ui(any, |ui| {
                     ui.menu_button(t("Categories of Checked"), |ui| {
-                        ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                        ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                             for cat in PARAMETER_CATEGORIES {
                                 let has = |r: &DictionaryRow| r.definition.categories.iter().any(|c| c == cat);
                                 let checked = || open.rows.iter().filter(|r| r.checked);
@@ -2106,7 +2116,7 @@ fn dictionary_row(ui: &mut Ui, i: usize, r: &mut DictionaryRow) {
     ui.horizontal_top(|ui| {
         let categories_label = tf("Categories of {}", &[&label]);
         let menu = check_menu(ui, "...", |ui| {
-            ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+            ScrollArea::vertical().auto_shrink([false, true]).max_height(320.0).show(ui, |ui| {
                 for cat in PARAMETER_CATEGORIES {
                     let mut on = q.categories.iter().any(|c| c == cat);
                     if ui.checkbox(&mut on, lang::category(cat, true)).changed() {
@@ -2205,7 +2215,9 @@ fn category_picker(right: &mut Ui, d: &mut ParameterManager) {
         }
     }
     let needle = d.category_filter.trim().to_lowercase();
-    ScrollArea::vertical().id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
+    ScrollArea::vertical().auto_shrink([false, true]).id_salt("category-list").max_height(SIDES - 70.0).show(right, |ui| {
+        // Keep the twelve checkbox rows in view. The dialog's taller buttons and fields keep their own spacing.
+        ui.spacing_mut().interact_size.y = 24.0;
         Grid::new("parameter-categories").num_columns(3).spacing([16.0, 3.0]).show(ui, |ui| {
             let mut column = 0;
             for cat in PARAMETER_CATEGORIES {

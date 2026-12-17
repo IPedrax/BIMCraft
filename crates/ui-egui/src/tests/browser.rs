@@ -178,6 +178,9 @@ fn the_menu_renames_the_row_it_was_opened_on() {
     let mut h = app(BOX);
     pick_browser_row(&mut h, "Level 1");
     // Right-click another row: Rename names it, not the row picked before.
+    // The row is in view first: a short window leaves it under the list's edge.
+    browser_row_node(&h, "Level 2").scroll_to_me();
+    h.run();
     browser_row_node(&h, "Level 2").click_secondary();
     h.run();
     // The item shows its shortcut beside its name, and that is its label too.

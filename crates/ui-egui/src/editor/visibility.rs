@@ -70,10 +70,10 @@ impl FamilyEditor {
         let symbol = matches!(d.target, Target::Symbol(_));
         let (mut ok, mut cancel, mut default) = (false, false, false);
         let title = t("Family Element Visibility Settings");
-        let r = Modal::new(UiId::new("family-visibility"), title).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("family-visibility"), title).icon(crate::icons::Icon::Visibility).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let v = &mut d.ticked;
-                ui.label(RichText::new(t("View Specific Display")).strong());
+                crate::style::section(ui, t("View Specific Display"));
                 let off = msg!("A symbol is drawn only in plan: only its detail levels change");
                 ui.add_enabled_ui(!symbol, |ui| {
                     ui.label(t("Display in 3D views and:"));
@@ -93,7 +93,7 @@ impl FamilyEditor {
                 .response
                 .on_disabled_hover_text(t(off));
                 ui.add_space(8.0);
-                ui.label(RichText::new(t("Detail Levels")).strong());
+                crate::style::section(ui, t("Detail Levels"));
                 ui.horizontal(|ui| {
                     ui.add_space(12.0);
                     ui.checkbox(&mut v.coarse, t("Coarse"));
@@ -106,7 +106,7 @@ impl FamilyEditor {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     cancel = ui.button(t("Cancel")).clicked();
-                    ok = ui.button(t("OK")).clicked();
+                    ok = ui.add(crate::popup::primary(t("OK"))).clicked();
                     default = ui.button(t("Default")).clicked();
                 });
             });

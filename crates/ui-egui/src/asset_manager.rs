@@ -149,124 +149,131 @@ impl BimApp {
         let Some(mut d) = self.asset_manager.take() else { return };
         let (mut close, mut import, mut export_some, mut export_all, mut delete) = (false, false, false, false, false);
         // Of one size whatever it lists or shows of the asset picked, so nothing it shows moves it on the screen.
-        let r = Modal::new(UiId::new("asset-manager"), t("Asset Manager")).width(760.0).min_height(LIST + 220.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (i, (kind, label)) in TABS.iter().enumerate() {
-                        let n = d.listed[*kind].as_array().map_or(0, Vec::len);
-                        if ui.selectable_label(d.tab == i, format!("{} ({n})", t(label))).clicked() && d.tab != i {
-                            d.tab = i;
-                            d.picked = None;
-                        }
-                    }
-                });
-                ui.separator();
-                let kind = TABS[d.tab].0;
-                let rows = d.rows();
-                ui.columns(2, |cols| {
-                    ScrollArea::vertical()
-                        .id_salt("asset-rows")
-                        .min_scrolled_height(LIST)
-                        .max_height(LIST)
-                        .auto_shrink([false, false])
-                        .show(&mut cols[0], |ui| {
-                            if rows.is_empty() {
-                                ui.label(RichText::new(t("The project has none.")).color(pal().muted));
+        let r = Modal::new(UiId::new("asset-manager"), t("Asset Manager"))
+            .icon(crate::icons::Icon::Component)
+            .width(760.0)
+            .min_height(LIST + 220.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, (kind, label)) in TABS.iter().enumerate() {
+                            let n = d.listed[*kind].as_array().map_or(0, Vec::len);
+                            if ui.selectable_label(d.tab == i, format!("{} ({n})", t(label))).clicked() && d.tab != i {
+                                d.tab = i;
+                                d.picked = None;
                             }
-                            // A long name is cut short, its whole in its tip, so the window keeps its width.
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                            for row in &rows {
-                                let name = row["name"].as_str().unwrap_or_default().to_string();
-                                ui.horizontal(|ui| {
-                                    let key = (kind.to_string(), name.clone());
-                                    let mut on = d.checked.contains(&key);
-                                    if ui.checkbox(&mut on, "").on_hover_text(t("Check it to export or delete it")).changed() {
-                                        if on {
-                                            d.checked.insert(key);
-                                        } else {
-                                            d.checked.remove(&key);
+                        }
+                    });
+                    ui.separator();
+                    let kind = TABS[d.tab].0;
+                    let rows = d.rows();
+                    ui.columns(2, |cols| {
+                        ScrollArea::vertical()
+                            .id_salt("asset-rows")
+                            .min_scrolled_height(LIST)
+                            .max_height(LIST)
+                            .auto_shrink([false, false])
+                            .show(&mut cols[0], |ui| {
+                                if rows.is_empty() {
+                                    ui.label(RichText::new(t("The project has none.")).color(pal().muted));
+                                }
+                                // A long name is cut short, its whole in its tip, so the window keeps its width.
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                                for row in &rows {
+                                    let name = row["name"].as_str().unwrap_or_default().to_string();
+                                    ui.horizontal(|ui| {
+                                        let key = (kind.to_string(), name.clone());
+                                        let mut on = d.checked.contains(&key);
+                                        if ui.checkbox(&mut on, "").on_hover_text(t("Check it to export or delete it")).changed() {
+                                            if on {
+                                                d.checked.insert(key);
+                                            } else {
+                                                d.checked.remove(&key);
+                                            }
                                         }
-                                    }
-                                    swatch(ui, &self.session.model, kind, &name);
-                                    let shown = row["label"].as_str().map_or_else(|| name.clone(), |l| format!("{l} ({name})"));
-                                    let uses = row["uses"].as_u64().unwrap_or(0);
-                                    let text = if uses == 0 { t("unused").to_string() } else { tf("used {}×", &[&uses.to_string()]) };
-                                    // The name, cut short to leave its uses room beside it.
-                                    let room = (ui.available_width() - 72.0).max(40.0);
-                                    ui.scope(|ui| {
-                                        ui.set_max_width(room);
-                                        let picked = d.picked.as_deref() == Some(name.as_str());
-                                        let r = ui.selectable_label(picked, &shown);
-                                        // Its whole name in a tip where the row cuts it short.
-                                        let r = if shown.chars().count() > 40 { r.on_hover_text(&shown) } else { r };
-                                        if r.clicked() {
-                                            d.picked = Some(name.clone());
-                                        }
+                                        swatch(ui, &self.session.model, kind, &name);
+                                        let shown = row["label"].as_str().map_or_else(|| name.clone(), |l| format!("{l} ({name})"));
+                                        let uses = row["uses"].as_u64().unwrap_or(0);
+                                        let text = if uses == 0 { t("unused").to_string() } else { tf("used {}×", &[&uses.to_string()]) };
+                                        // The name, cut short to leave its uses room beside it.
+                                        let room = (ui.available_width() - 72.0).max(40.0);
+                                        ui.scope(|ui| {
+                                            ui.set_max_width(room);
+                                            let picked = d.picked.as_deref() == Some(name.as_str());
+                                            let r = ui.selectable_label(picked, &shown);
+                                            // Its whole name in a tip where the row cuts it short.
+                                            let r = if shown.chars().count() > 40 { r.on_hover_text(&shown) } else { r };
+                                            if r.clicked() {
+                                                d.picked = Some(name.clone());
+                                            }
+                                        });
+                                        ui.label(RichText::new(text).color(pal().muted));
                                     });
-                                    ui.label(RichText::new(text).color(pal().muted));
-                                });
+                                }
+                            });
+                        let ui = &mut cols[1];
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                        let picked = d.picked.as_ref().and_then(|p| rows.iter().find(|r| r["name"] == p.as_str()));
+                        match picked {
+                            None => {
+                                ui.label(RichText::new(t("Pick an asset to see where it's used.")).color(pal().muted));
                             }
+                            Some(row) => {
+                                ui.label(RichText::new(row["label"].as_str().or(row["name"].as_str()).unwrap_or_default()).strong());
+                                if let Some([w, h]) =
+                                    row["size"].as_array().map(|s| [s[0].as_u64().unwrap_or(0), s[1].as_u64().unwrap_or(0)])
+                                {
+                                    ui.label(tf("{} × {} px", &[&w.to_string(), &h.to_string()]));
+                                }
+                                if let Some(g) = row["guid"].as_str() {
+                                    ui.label(RichText::new(format!("GUID {g}")).color(pal().muted).small());
+                                }
+                                ui.add_space(6.0);
+                                ui.label(t("Used by"));
+                                let by = row["used_by"].as_array().cloned().unwrap_or_default();
+                                ScrollArea::vertical().id_salt("asset-uses").max_height(LIST - 100.0).auto_shrink([false, true]).show(
+                                    ui,
+                                    |ui| {
+                                        if by.is_empty() {
+                                            ui.label(RichText::new(t("Nothing in the project uses it.")).color(pal().muted));
+                                        }
+                                        for u in &by {
+                                            ui.label(use_label(u));
+                                        }
+                                    },
+                                );
+                            }
+                        }
+                    });
+                    if let Some(e) = &d.error {
+                        ui.add(egui::Label::new(RichText::new(e).color(pal().error)).wrap());
+                    }
+                    ui.add_space(6.0);
+                    ui.separator();
+                    import = ui.button(t("Import…")).clicked();
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(t("When importing duplicates:"));
+                        for (i, (_, label)) in EXISTING.iter().enumerate() {
+                            ui.radio_value(&mut d.existing, i, t(label));
+                        }
+                    });
+                });
+                crate::popup::footer(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let n = d.checked.len();
+                        export_some = ui.add_enabled(n > 0, Button::new(tf("Export {} Checked…", &[&n.to_string()]))).clicked();
+                        export_all = ui.button(t("Export All…")).clicked();
+                        // The checked assets, or with none checked the one picked.
+                        let doomed = if n > 0 { n } else { usize::from(d.picked.is_some()) };
+                        let tip = t("Delete the checked assets, or the one picked; refused while something uses one");
+                        delete =
+                            ui.add_enabled(doomed > 0, Button::new(tf("Delete {}", &[&doomed.to_string()]))).on_hover_text(tip).clicked();
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            close = ui.button(t("Close")).clicked();
                         });
-                    let ui = &mut cols[1];
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                    let picked = d.picked.as_ref().and_then(|p| rows.iter().find(|r| r["name"] == p.as_str()));
-                    match picked {
-                        None => {
-                            ui.label(RichText::new(t("Pick an asset to see where it's used.")).color(pal().muted));
-                        }
-                        Some(row) => {
-                            ui.label(RichText::new(row["label"].as_str().or(row["name"].as_str()).unwrap_or_default()).strong());
-                            if let Some([w, h]) = row["size"].as_array().map(|s| [s[0].as_u64().unwrap_or(0), s[1].as_u64().unwrap_or(0)]) {
-                                ui.label(tf("{} × {} px", &[&w.to_string(), &h.to_string()]));
-                            }
-                            if let Some(g) = row["guid"].as_str() {
-                                ui.label(RichText::new(format!("GUID {g}")).color(pal().muted).small());
-                            }
-                            ui.add_space(6.0);
-                            ui.label(t("Used by"));
-                            let by = row["used_by"].as_array().cloned().unwrap_or_default();
-                            ScrollArea::vertical().id_salt("asset-uses").max_height(LIST - 100.0).auto_shrink([false, true]).show(
-                                ui,
-                                |ui| {
-                                    if by.is_empty() {
-                                        ui.label(RichText::new(t("Nothing in the project uses it.")).color(pal().muted));
-                                    }
-                                    for u in &by {
-                                        ui.label(use_label(u));
-                                    }
-                                },
-                            );
-                        }
-                    }
-                });
-                if let Some(e) = &d.error {
-                    ui.add(egui::Label::new(RichText::new(e).color(pal().error)).wrap());
-                }
-                ui.add_space(6.0);
-                ui.separator();
-                import = ui.button(t("Import…")).clicked();
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(t("When importing duplicates:"));
-                    for (i, (_, label)) in EXISTING.iter().enumerate() {
-                        ui.radio_value(&mut d.existing, i, t(label));
-                    }
-                });
-            });
-            crate::popup::footer(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let n = d.checked.len();
-                    export_some = ui.add_enabled(n > 0, Button::new(tf("Export {} Checked…", &[&n.to_string()]))).clicked();
-                    export_all = ui.button(t("Export All…")).clicked();
-                    // The checked assets, or with none checked the one picked.
-                    let doomed = if n > 0 { n } else { usize::from(d.picked.is_some()) };
-                    let tip = t("Delete the checked assets, or the one picked; refused while something uses one");
-                    delete = ui.add_enabled(doomed > 0, Button::new(tf("Delete {}", &[&doomed.to_string()]))).on_hover_text(tip).clicked();
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        close = ui.button(t("Close")).clicked();
                     });
                 });
             });
-        });
         if delete {
             let p = if d.checked.is_empty() {
                 let mut p = json!({});

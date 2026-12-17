@@ -37,7 +37,7 @@ fn underlay(h: &Harness<BimApp>, view: Id) -> Option<bimcraft_core::underlay::Un
 
 #[test]
 fn show_underlay_in_properties_starts_with_the_level_below() {
-    let mut h = app(FLOORS);
+    let mut h = app_wide(FLOORS);
     let view = level_two(&mut h);
     // Properties is a short palette: scroll it down to the Underlay group.
     h.hover_at(pos2(180.0, 420.0));
@@ -59,7 +59,7 @@ fn show_underlay_in_properties_starts_with_the_level_below() {
 
 #[test]
 fn an_underlay_is_drawn_and_snapped_to_but_never_picked() {
-    let mut h = app(FLOORS);
+    let mut h = app_wide(FLOORS);
     let view = level_two(&mut h);
     let one = h.state().session.model.view_named("Level 1").unwrap();
     h.state_mut().show_as_underlay(one);
@@ -79,7 +79,7 @@ fn an_underlay_is_drawn_and_snapped_to_but_never_picked() {
 
 #[test]
 fn move_and_rotate_pick_in_the_view_while_the_dialog_stands_aside() {
-    let mut h = app(FLOORS);
+    let mut h = app_wide(FLOORS);
     let view = level_two(&mut h);
     h.state_mut().run("underlay", serde_json::json!({"view": view, "source": "Level 1"})).unwrap();
     h.state_mut().underlay_dialog = Some(view);
@@ -116,7 +116,7 @@ fn move_and_rotate_pick_in_the_view_while_the_dialog_stands_aside() {
 
 #[test]
 fn the_browser_shows_a_view_as_the_underlay_of_the_view_on_screen() {
-    let mut h = app(FLOORS);
+    let mut h = app_wide(FLOORS);
     let view = level_two(&mut h);
     assert_eq!(h.state().underlay_target(), Some(view));
     let one = h.state().session.model.view_named("Level 1").unwrap();
@@ -126,7 +126,7 @@ fn the_browser_shows_a_view_as_the_underlay_of_the_view_on_screen() {
 
 #[test]
 fn ud_opens_the_underlay_settings_of_the_view_on_screen_and_says_why_not_in_3d() {
-    let mut h = app(FLOORS);
+    let mut h = app_wide(FLOORS);
     let view = level_two(&mut h);
     shortcut(&mut h, "UD");
     assert_eq!(h.state().underlay_dialog, Some(view));

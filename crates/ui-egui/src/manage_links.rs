@@ -113,75 +113,79 @@ impl BimApp {
         let Some(mut d) = self.manage_links.take() else { return };
         let (mut close, mut reload, mut from, mut unload, mut add) = (false, false, false, false, false);
         // Of one size whatever its tab lists, so changing tabs never moves it.
-        let r = Modal::new(UiId::new("manage-links"), t("Manage Links")).width(760.0).min_height(LIST + 120.0).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (i, (kind, label)) in TABS.iter().enumerate() {
-                        let n = d.listed[*kind].as_array().map_or(0, Vec::len);
-                        let text = if n > 0 { format!("{} ({n})", t(label)) } else { t(label).to_string() };
-                        if ui.selectable_label(d.tab == i, text).clicked() && d.tab != i {
-                            d.tab = i;
-                            d.picked = None;
+        let r = Modal::new(UiId::new("manage-links"), t("Manage Links"))
+            .icon(crate::icons::Icon::Link)
+            .width(760.0)
+            .min_height(LIST + 120.0)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (i, (kind, label)) in TABS.iter().enumerate() {
+                            let n = d.listed[*kind].as_array().map_or(0, Vec::len);
+                            let text = if n > 0 { format!("{} ({n})", t(label)) } else { t(label).to_string() };
+                            if ui.selectable_label(d.tab == i, text).clicked() && d.tab != i {
+                                d.tab = i;
+                                d.picked = None;
+                            }
                         }
-                    }
-                });
-                ui.separator();
-                let rows = d.rows();
-                ScrollArea::vertical().min_scrolled_height(LIST).max_height(LIST).auto_shrink([false, false]).show(ui, |ui| {
-                    // A long name or path is cut short, its whole in its tip, so the window keeps its width.
-                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-                    if rows.is_empty() {
-                        ui.label(RichText::new(t("Nothing of this kind is linked or imported.")).color(pal().muted));
-                        return;
-                    }
-                    egui::Grid::new("manage-links-rows").striped(true).num_columns(5).spacing([16.0, 4.0]).max_col_width(300.0).show(
-                        ui,
-                        |ui| {
-                            for head in [msg!("Name"), msg!("Status"), msg!("Instances"), msg!("Saved Path"), msg!("Path Type")] {
-                                ui.label(RichText::new(t(head)).strong());
-                            }
-                            ui.end_row();
-                            for (i, row) in rows.iter().enumerate() {
-                                let name = row["name"].as_str().unwrap_or_default();
-                                if ui.selectable_label(d.picked == Some(i), name).clicked() {
-                                    d.picked = Some(i);
+                    });
+                    ui.separator();
+                    let rows = d.rows();
+                    ScrollArea::vertical().min_scrolled_height(LIST).max_height(LIST).auto_shrink([false, false]).show(ui, |ui| {
+                        // A long name or path is cut short, its whole in its tip, so the window keeps its width.
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                        if rows.is_empty() {
+                            ui.label(RichText::new(t("Nothing of this kind is linked or imported.")).color(pal().muted));
+                            return;
+                        }
+                        egui::Grid::new("manage-links-rows").striped(true).num_columns(5).spacing([16.0, 4.0]).max_col_width(300.0).show(
+                            ui,
+                            |ui| {
+                                for head in [msg!("Name"), msg!("Status"), msg!("Instances"), msg!("Saved Path"), msg!("Path Type")] {
+                                    ui.label(RichText::new(t(head)).strong());
                                 }
-                                let status = row["status"].as_str().unwrap_or_default();
-                                let colour = if status == "not found" { pal().error } else { pal().text };
-                                ui.label(RichText::new(status_label(status)).color(colour));
-                                ui.label(row["instances"].as_u64().unwrap_or(0).to_string());
-                                let path = row["path"].as_str().or(row["source"].as_str()).unwrap_or_default();
-                                let shown = ui.label(path);
-                                if let Some(full) = row["resolved"].as_str() {
-                                    shown.on_hover_text(full);
-                                }
-                                let kind = match row["path_type"].as_str() {
-                                    Some("relative") => t("Relative").to_string(),
-                                    Some(_) => t("Absolute").to_string(),
-                                    None => String::new(),
-                                };
-                                ui.label(kind);
                                 ui.end_row();
-                            }
-                        },
-                    );
+                                for (i, row) in rows.iter().enumerate() {
+                                    let name = row["name"].as_str().unwrap_or_default();
+                                    if ui.selectable_label(d.picked == Some(i), name).clicked() {
+                                        d.picked = Some(i);
+                                    }
+                                    let status = row["status"].as_str().unwrap_or_default();
+                                    let colour = if status == "not found" { pal().error } else { pal().text };
+                                    ui.label(RichText::new(status_label(status)).color(colour));
+                                    ui.label(row["instances"].as_u64().unwrap_or(0).to_string());
+                                    let path = row["path"].as_str().or(row["source"].as_str()).unwrap_or_default();
+                                    let shown = ui.label(path);
+                                    if let Some(full) = row["resolved"].as_str() {
+                                        shown.on_hover_text(full);
+                                    }
+                                    let kind = match row["path_type"].as_str() {
+                                        Some("relative") => t("Relative").to_string(),
+                                        Some(_) => t("Absolute").to_string(),
+                                        None => String::new(),
+                                    };
+                                    ui.label(kind);
+                                    ui.end_row();
+                                }
+                            },
+                        );
+                    });
                 });
-            });
-            crate::popup::footer(ui, |ui| {
-                let kind = TABS[d.tab].0;
-                let (reloads, froms, unloads) = d.row().map_or((false, false, false), |row| can(kind, &row));
-                ui.horizontal(|ui| {
-                    reload = ui.add_enabled(reloads, Button::new(t("Reload"))).clicked();
-                    from = ui.add_enabled(froms, Button::new(t("Reload From…"))).clicked();
-                    unload = ui.add_enabled(unloads, Button::new(t("Unload"))).clicked();
-                    let adds = matches!(kind, "projects" | "ifc" | "cad" | "clouds" | "models" | "images" | "pdf");
-                    add = ui.add_enabled(adds, Button::new(t("Add…"))).clicked();
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        close = ui.button(t("Close")).clicked();
+                crate::popup::footer(ui, |ui| {
+                    let kind = TABS[d.tab].0;
+                    let (reloads, froms, unloads) = d.row().map_or((false, false, false), |row| can(kind, &row));
+                    ui.horizontal(|ui| {
+                        reload = ui.add_enabled(reloads, Button::new(t("Reload"))).clicked();
+                        from = ui.add_enabled(froms, Button::new(t("Reload From…"))).clicked();
+                        unload = ui.add_enabled(unloads, Button::new(t("Unload"))).clicked();
+                        let adds = matches!(kind, "projects" | "ifc" | "cad" | "clouds" | "models" | "images" | "pdf");
+                        add = ui.add_enabled(adds, Button::new(t("Add…"))).clicked();
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            close = ui.button(t("Close")).clicked();
+                        });
                     });
                 });
             });
-        });
         let kind = TABS[d.tab].0;
         if let Some(row) = d.row() {
             if reload && self.reload_link(kind, &row, None) {

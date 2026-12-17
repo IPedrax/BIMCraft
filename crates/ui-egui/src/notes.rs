@@ -589,78 +589,85 @@ impl BimApp {
         let locked = family.is_none() && model.standard_locked();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::new("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
-            crate::popup::body(ui, |ui| {
-                if locked {
-                    ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
-                    ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
-                }
-                asked = typeprops::head(
-                    ui,
-                    "text-type",
-                    &tf("System Family: {}", &[t("Text")]),
-                    &names,
-                    &d.name,
-                    &mut d.naming,
-                    !locked,
-                    !locked,
-                );
-                let below = typeprops::foot_height(ui, d.error.is_some());
-                ui.add_enabled_ui(!locked, |ui| {
-                    typeprops::table(ui, "text-type", below, |tb| {
-                        // As Revit's: how it's drawn, then its lettering.
-                        tb.group("Graphics");
-                        tb.color(t("Color"), &mut d.t.color);
-                        tb.drag(t("Border Line Weight"), DragValue::new(&mut d.t.border_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
-                        tb.check(t("Show Border"), &mut d.t.border);
-                        tb.drag(
-                            t("Leader/Border Offset"),
-                            DragValue::new(&mut d.t.border_offset).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"),
-                        );
-                        tb.group("Text");
-                        let font = &mut d.t.font;
-                        let find = &mut d.find;
-                        tb.row(t("Text Font"), |ui, l| {
-                            ComboBox::from_id_salt("text-type-font")
-                                .selected_text(font.as_str())
-                                .width(ui.available_width())
-                                .height(320.0)
-                                .show_ui(ui, |ui| {
-                                    ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));
-                                    let find = find.trim().to_lowercase();
-                                    for f in fonts.iter().filter(|f| f.to_lowercase().contains(&find)) {
-                                        ui.selectable_value(font, f.clone(), f);
-                                    }
-                                })
-                                .response
-                                .labelled_by(l)
+        let r = Modal::new(UiId::new("text-type-properties"), t("Type Properties"))
+            .icon(crate::icons::Icon::TypeProperties)
+            .width(crate::typeprops::WIDTH)
+            .show(ctx, |ui| {
+                crate::popup::body(ui, |ui| {
+                    if locked {
+                        ui.label(egui::RichText::new(t("Built-in — read-only")).strong());
+                        ui.label(t("The built-in standard owns this type: make your own copy of the standard to change it."));
+                    }
+                    asked = typeprops::head(
+                        ui,
+                        "text-type",
+                        &tf("System Family: {}", &[t("Text")]),
+                        &names,
+                        &d.name,
+                        &mut d.naming,
+                        !locked,
+                        !locked,
+                    );
+                    let below = typeprops::foot_height(ui, d.error.is_some());
+                    ui.add_enabled_ui(!locked, |ui| {
+                        typeprops::table(ui, "text-type", below, |tb| {
+                            // As Revit's: how it's drawn, then its lettering.
+                            tb.group("Graphics");
+                            tb.color(t("Color"), &mut d.t.color);
+                            tb.drag(t("Border Line Weight"), DragValue::new(&mut d.t.border_pen.0).range(0..=bimcraft_core::pen::MAX_PEN));
+                            tb.check(t("Show Border"), &mut d.t.border);
+                            tb.drag(
+                                t("Leader/Border Offset"),
+                                DragValue::new(&mut d.t.border_offset).range(0.0..=50.0).speed(0.1).max_decimals(2).suffix(" mm"),
+                            );
+                            tb.group("Text");
+                            let font = &mut d.t.font;
+                            let find = &mut d.find;
+                            tb.row(t("Text Font"), |ui, l| {
+                                ComboBox::from_id_salt("text-type-font")
+                                    .selected_text(font.as_str())
+                                    .width(ui.available_width())
+                                    .height(320.0)
+                                    .show_ui(ui, |ui| {
+                                        ui.add(TextEdit::singleline(find).hint_text(t("Search fonts")).desired_width(180.0));
+                                        let find = find.trim().to_lowercase();
+                                        for f in fonts.iter().filter(|f| f.to_lowercase().contains(&find)) {
+                                            ui.selectable_value(font, f.clone(), f);
+                                        }
+                                    })
+                                    .response
+                                    .labelled_by(l)
+                            });
+                            // What letters it on this system, where that is another font.
+                            let drawn = text::resolve(&d.t.font, false, false);
+                            if !drawn.family().eq_ignore_ascii_case(d.t.font.trim()) {
+                                tb.shown("", &tf("Not on this system: drawn with {}", &[drawn.family()]));
+                            }
+                            tb.drag(
+                                t("Text Size"),
+                                DragValue::new(&mut d.t.size).range(0.1..=100.0).speed(0.1).max_decimals(2).suffix(" mm"),
+                            );
+                            tb.check(t("Bold"), &mut d.t.bold);
+                            tb.check(t("Italic"), &mut d.t.italic);
+                            tb.check(t("Underline"), &mut d.t.underline);
+                            tb.drag(t("Width Factor"), DragValue::new(&mut d.t.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
                         });
-                        // What letters it on this system, where that is another font.
-                        let drawn = text::resolve(&d.t.font, false, false);
-                        if !drawn.family().eq_ignore_ascii_case(d.t.font.trim()) {
-                            tb.shown("", &tf("Not on this system: drawn with {}", &[drawn.family()]));
-                        }
-                        tb.drag(t("Text Size"), DragValue::new(&mut d.t.size).range(0.1..=100.0).speed(0.1).max_decimals(2).suffix(" mm"));
-                        tb.check(t("Bold"), &mut d.t.bold);
-                        tb.check(t("Italic"), &mut d.t.italic);
-                        tb.check(t("Underline"), &mut d.t.underline);
-                        tb.drag(t("Width Factor"), DragValue::new(&mut d.t.width_factor).range(0.1..=10.0).speed(0.01).max_decimals(2));
                     });
+                    typeprops::error(ui, d.error.as_deref());
                 });
-                typeprops::error(ui, d.error.as_deref());
+                crate::popup::footer(ui, |ui| {
+                    if locked {
+                        duplicate = ui.button(t("Duplicate Standard…")).clicked();
+                    }
+                    (ok, cancel, apply) = typeprops::foot(ui);
+                });
             });
-            crate::popup::footer(ui, |ui| {
-                if locked {
-                    duplicate = ui.button(t("Duplicate Standard…")).clicked();
-                }
-                (ok, cancel, apply) = typeprops::foot(ui);
-            });
-        });
+        let close = cancel || r.should_close();
         if let Some((doc, symbols)) = family {
-            if !(cancel || r.should_close()) {
+            if !close {
                 self.family_text_type(&mut d, doc, &symbols, asked, ok, apply);
             }
-            let open = !(cancel || r.should_close() || (ok && d.error.is_none()));
+            let open = !(close || (ok && d.error.is_none()));
             if let Some(ed) = self.family_of_mut(doc) {
                 ed.text_type_open = open;
             }
@@ -669,7 +676,7 @@ impl BimApp {
             }
             return;
         }
-        if cancel || r.should_close() {
+        if close {
             return;
         }
         if duplicate {
