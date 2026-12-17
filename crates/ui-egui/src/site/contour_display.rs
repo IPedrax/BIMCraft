@@ -91,7 +91,7 @@ impl BimApp {
                         ui.end_row();
                     }
                 });
-                if ui.button(t("Insert")).clicked() {
+                if ui.button(t("Insert Row")).clicked() {
                     add = true;
                 }
                 if let Some(e) = &b.error {

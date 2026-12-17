@@ -5568,8 +5568,11 @@ impl BimApp {
                 // The tab that has just been picked (or a contextual tab that has just come) is brought into view: the row
                 // scrolls in a window too narrow for it, and its last tabs are out of sight.
                 let seen = UiId::new("ribbon-tab-seen");
-                let now = tab_key(self.tab);
-                let changed = ui.ctx().data(|d| d.get_temp::<u64>(seen)) != Some(now);
+                let context = self.context();
+                let now = (tab_key(self.tab), context.clone());
+                let changed = ui.ctx().data(|d| d.get_temp::<(u64, Option<String>)>(seen)).as_ref() != Some(&now);
+                // A contextual tab that has just come shows, even while another tab stays picked.
+                let came = changed && ui.ctx().data(|d| d.get_temp::<(u64, Option<String>)>(seen)).is_none_or(|(_, c)| c != context);
                 ui.ctx().data_mut(|d| d.insert_temp(seen, now));
                 let plugin_tabs: Vec<String> = self.plugin_tabs.iter().map(|p| self.plugin_tab_name(p)).collect();
                 ScrollArea::horizontal()
@@ -5595,9 +5598,9 @@ impl BimApp {
                                 }
                                 self.ribbon_tab(&r, tab);
                             }
-                            if let Some(name) = self.context() {
+                            if let Some(name) = context {
                                 let r = tab_button(ui, &name, self.tab == Tab::Context, true);
-                                if changed && self.tab == Tab::Context {
+                                if (changed && self.tab == Tab::Context) || came {
                                     r.scroll_to_me(None);
                                 }
                                 self.ribbon_tab(&r, Tab::Context);
