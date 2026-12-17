@@ -9964,61 +9964,6 @@ impl Model {
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
     }
 
-    /// A toposolid's contour lines: at each multiple of its `interval` between its top's lowest and highest (not at either),
-    /// the segments where its top crosses that height. At most [`MAX_CONTOURS`] levels, and
-    /// [`MAX_CONTOUR_SEGMENTS`] segments in all.
-    pub fn toposolid_contours(&self, t: &Toposolid) -> Vec<(f64, Vec<(P2, P2)>)> {
-        if t.interval <= 0.0 || t.shape.is_empty() {
-            return Vec::new();
-        }
-        let (lo, hi) = self.toposolid_range(t);
-        if !(lo.is_finite() && hi.is_finite()) {
-            return Vec::new();
-        }
-        let first = (lo / t.interval).ceil() as i64;
-        let last = ((hi / t.interval).floor() as i64).min(first + MAX_CONTOURS as i64 - 1);
-        let f = self.toposolid_as_floor(t);
-        let Ok((mesh, lifted, _)) = self.shape_mesh(&f, &[]) else { return Vec::new() };
-        let mut out = Vec::new();
-        let mut drawn = 0usize;
-        for k in first..=last {
-            let z = k as f64 * t.interval;
-            let mut lines = Vec::new();
-            for tri in &mesh.triangles {
-                let (Some(a), Some(b), Some(c)) = (lifted.get(tri[0]), lifted.get(tri[1]), lifted.get(tri[2])) else {
-                    continue;
-                };
-                let p = [*a, *b, *c];
-                let mut hits = Vec::new();
-                for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-                    let (pa, pb) = (p[a], p[b]);
-                    let (da, db) = (pa[2] - z, pb[2] - z);
-                    // A corner exactly at the height counts as above it: a line crosses an edge with one end below.
-                    if (da < 0.0) != (db < 0.0) {
-                        let s = da / (da - db);
-                        hits.push(P2(pa[0] + (pb[0] - pa[0]) * s, pa[1] + (pb[1] - pa[1]) * s));
-                    }
-                }
-                if let [a, b] = hits.as_slice()
-                    && a.dist(*b) > TOL
-                {
-                    lines.push((*a, *b));
-                    drawn += 1;
-                    if drawn >= MAX_CONTOUR_SEGMENTS {
-                        break;
-                    }
-                }
-            }
-            if !lines.is_empty() {
-                out.push((z, lines));
-            }
-            if drawn >= MAX_CONTOUR_SEGMENTS {
-                break;
-            }
-        }
-        out
-    }
-
     /// A shaped top's slab as one closed solid (`shape_solid_over`), `depth` under its top, plumb, or down to `under`.
     fn shaped_solid(&self, f: &Floor, openings: &[Vec<P2>], depth: f64, under: Option<walls::Plane>) -> Option<Polyhedron> {
         if f.shape.is_empty() {
