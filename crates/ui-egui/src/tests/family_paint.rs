@@ -38,7 +38,7 @@ fn colour(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3]) -> Color32 {
     let named = |id: &egui::TextureId| h.ctx.tex_manager().read().meta(*id).is_some_and(|m| m.name == "family-preview");
     let img = pictures.0.lock().unwrap().iter().rev().find(|(id, _)| named(id)).map(|(_, p)| p.clone()).expect("a picture drawn");
     let (x, y, _) = editor(h).drawn_3d().expect("drawn").cam.project(p);
-    img.pixels()[y as usize * img.size[0] + x as usize]
+    img.pixels()[y as usize * img.size()[0] + x as usize]
 }
 
 fn red(c: Color32) -> bool {

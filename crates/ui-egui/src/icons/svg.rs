@@ -15,7 +15,7 @@ type Textures = HashMap<Key, TextureHandle>;
 /// per-frame caches: a `FramePublisher`'s entries are evicted when another viewport ends a pass in the same frame (a
 /// dialog in its own window does), and the icons were then rasterized again on every pass.
 fn store_id() -> Id {
-    Id::new("bimcraft-svg-icon-textures")
+    Id::unique("bimcraft-svg-icon-textures")
 }
 
 fn raster(icon: Icon, compact: bool, pixels: u32) -> Option<ColorImage> {
