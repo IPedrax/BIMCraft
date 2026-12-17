@@ -95,6 +95,26 @@ A floor's sketch on the 3D view's work plane snaps to its level's plan the same 
 wall's own rectangle sets none), one undo step. A plan can't show the shape: there Go To View lists the sections and elevations along
 the wall and the 3D view, and Open View opens the one picked in sketch mode (`crates/ui-egui/src/profile.rs`).
 
+A straight, upright wall can carry sweeps (Revit's Wall Sweep; `walls/sweeps.rs`): `Wall::sweeps` holds each as
+`{profile, type, face?: exterior|interior, height, offset?, flip?, material?}`, a profile family of the project
+([families](families.md#profile-families)) of one of its types, carried along the face's line (`face_line`, cut where the
+wall's caps cross it, so it follows its joins), its origin on the face `height` mm over the wall's base and `offset` mm out
+from it, the profile's +x away from the wall and +y up, mirrored when `flip`. `wall_sweep {walls, …}` adds the same sweep
+to each wall named, and `wall_sweep_remove {wall, sweep}` takes one off. A sweep's ends mitre with the same sweep on a wall
+joined there (`walls::joined`): the same profile family and type, face, offset and flip, its origin at the same place (the
+same height in the model, the two face lines meeting end to end). That is the only rule, as in Revit, and anything else is
+cut square to the wall, butting or overlapping. The run is built by `forms::sweep_run`, its ends' x mitred along the
+bisector of the two runs' right-hand normals. The 3D view draws each as a mesh of the wall's in its material's colour (else
+the wall's), also on a wall another program drew (its imported shape stays the wall's: `imported::key` leaves sweeps
+out), never split by the wall's layers (its pieces carry `visibility::SWEEP`, which `layers_of` leaves whole), and sections
+cut it as any mesh. A floor plan draws one the cut plane crosses as its cut outline in the cut pen
+(`plan_cut_outlines`), and one below the cut, down to the view depth, as what it covers seen from above, in the wall's
+stage after the walls (`stage::SLANT`). `Model::check` (`sweeps::check`) refuses a curved or slanted wall's, a profile
+that isn't a profile family of the project or a type it hasn't, a material the library hasn't, numbers past the model and
+more than `MAX_SWEEPS`. A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
+so a rename follows. Left out: a sweep over part of a wall (Revit's start and end offsets), reveals, sweeps on curved and
+slanted walls, IFC (they go out with nothing of their own yet), schedules and the desktop's tool.
+
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
 unattached, with the same base and top; each type three layers, finish, structure and finish, each with a material and a

@@ -11,6 +11,7 @@ mod compound;
 mod index;
 pub(crate) mod profile;
 pub(crate) mod slant;
+pub mod sweeps;
 pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;

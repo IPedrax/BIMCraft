@@ -1581,7 +1581,32 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     } else {
         cut_by_voids(id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
     };
-    framed(m, id, body)
+    let mut out = framed(m, id, body);
+    out.extend(sweep_solids(m, id, index));
+    out
+}
+
+/// Wall `id`'s sweeps ([`walls::sweeps`]), each a mesh of the wall's, in its material's colour (none, the wall's); a section
+/// cuts them as it cuts any mesh.
+fn sweep_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
+    walls::sweeps::meshes(m, id, index)
+        .into_iter()
+        .map(|(tris, material)| {
+            let color = m.materials.get(&material).map_or(WALL, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+            Solid::Mesh {
+                owner: id,
+                color,
+                tex: skin(m, &material),
+                caps: 0,
+                round: false,
+                shared: false,
+                cut: true,
+                tris,
+                vis: crate::family::visibility::SWEEP,
+                part: 0,
+            }
+        })
+        .collect()
 }
 
 /// A framed wall's solids ([`crate::framing`]): its `body` with its structure layer split off (`FRAMED`, drawn only where a
@@ -2169,6 +2194,10 @@ fn solids_in_with(
             && let Some(solids) = imported_solids(m, id, imported_color(e))
         {
             out.extend(solids);
+            // A wall's sweeps are this project's own, on whatever drew the wall.
+            if matches!(e, Element::Wall(_)) {
+                out.extend(sweep_solids(m, id, index));
+            }
             continue;
         }
         match e {
@@ -2798,6 +2827,10 @@ pub(crate) fn layered_with(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
 }
 
 fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
+    // A wall's sweep stands out from its face, in its own material: none of the wall's layers.
+    if s.vis() & crate::family::visibility::SWEEP != 0 {
+        return vec![(s, None)];
+    }
     let layers = match m.elements.get(s.owner()) {
         // A wall drawn in its imported shape is in that shape's materials already.
         Some(e) if e.imported().is_some() && crate::imported::live(m, s.owner()).is_some() => &[],
