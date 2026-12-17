@@ -1,4 +1,4 @@
-//! Compare the complete piece stream against the direct mesh path on the same machine.
+//! Compare the mesh subtraction path against the direct builder on the same machine.
 //! Trigonometric functions can differ by an ulp between platforms.
 
 use super::*;
@@ -76,7 +76,7 @@ fn family_kernel_matches_the_direct_mesh_bit_for_bit() {
         for kind in family.types.keys() {
             let values = family.values(kind, &BTreeMap::new()).unwrap();
             let expected = direct(&family, &values).unwrap_or_else(|e| panic!("{name} {kind}: {e}"));
-            let actual = family.pieces(&values).unwrap_or_else(|e| panic!("{name} {kind}: {e}"));
+            let actual = drill::with_budget(0, || family.pieces(&values)).unwrap_or_else(|e| panic!("{name} {kind}: {e}"));
             built += actual.len();
             if name == "All form operations" {
                 assert_eq!(actual.len(), 6);
@@ -111,7 +111,7 @@ fn time_family_form_kernel_against_direct_mesh() {
             let pieces = if direct_mesh {
                 direct(family, values)
             } else {
-                family.build(&MeshKernel, values, &mut HashMap::new(), &mut csg::Meter::default())
+                drill::with_budget(0, || family.build(&MeshKernel, values, &mut HashMap::new(), &mut csg::Meter::default()))
             };
             black_box(pieces.unwrap());
         }
