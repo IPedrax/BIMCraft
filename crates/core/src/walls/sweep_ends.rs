@@ -48,7 +48,7 @@ fn profile(m: &Model, s: &WallSweep) -> Option<(Vec<Region>, [f64; 4])> {
 }
 
 /// The ends of wall `id`'s sweeps: each piece's two, in the order the sweeps and their pieces run. None for a wall with no
-/// sweeps, or one that can't have them.
+/// sweeps, or one that can't have them; a vertical sweep has none (it has no returns or offsets).
 pub fn ends(m: &Model, id: Id) -> Vec<SweepEnd> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     if w.arc != 0.0 || w.slant != 0.0 {
@@ -61,7 +61,10 @@ pub fn ends(m: &Model, id: Id) -> Vec<SweepEnd> {
     out
 }
 
-fn sweep_ends(m: &Model, id: Id, w: &Wall, i: usize, s: &WallSweep) -> Vec<SweepEnd> {
+fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec<SweepEnd> {
+    if s.vertical {
+        return Vec::new();
+    }
     let Some((regions, [lo, hi, bottom, top])) = profile(m, s) else { return Vec::new() };
     let Some((a, b)) = sweeps::run(m, id, w, s, None) else { return Vec::new() };
     let d = (b - a).unit();
@@ -92,30 +95,53 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i: usize, s: &WallSweep) -> Vec<Sweep
     };
     let depth = hi.max(0.0);
     let _ = lo;
+    // As `sweeps::mesh` cuts it: its offsets from the wall's ends, a return's reach at its angle, a mitre only at offset 0.
+    let [start_angle, end_angle, openings_angle] = s.returns.angles();
+    let angle = |k: EndKind| match k {
+        EndKind::Start => start_angle,
+        EndKind::End => end_angle,
+        EndKind::Jamb => openings_angle,
+    };
+    let offset = |k: EndKind| match k {
+        EndKind::Start => s.start_offset,
+        EndKind::End => s.end_offset,
+        EndKind::Jamb => 0.0,
+    };
+    let (first, last) = (offset(kind_a).max(0.0), length - offset(kind_b).max(0.0));
     let mut out = Vec::new();
     for (t0, t1) in sweeps::pieces(m, id, w, (a, d, length), (z + bottom, z + top), None) {
-        let room = t1 - t0 > 2.0 * depth + TOL && depth > TOL;
-        for (t, start) in [(t0, true), (t1, false)] {
-            let at_wall_end = if start { t <= TOL } else { t >= length - TOL };
-            let met = if start { before.is_some() } else { after.is_some() };
-            let kind = if !at_wall_end {
+        let (t0, t1) = (t0.max(first), t1.min(last));
+        if t1 - t0 <= TOL {
+            continue;
+        }
+        let ends = [(t0, true, t0 <= first + TOL), (t1, false, t1 >= last - TOL)];
+        let kinds = ends.map(|(_, start, own)| {
+            if !own {
                 EndKind::Jamb
             } else if start {
                 kind_a
             } else {
                 kind_b
-            };
-            let free = !(at_wall_end && met);
+            }
+        });
+        let joined = [
+            kinds[0] != EndKind::Jamb && first <= TOL && before.is_some(),
+            kinds[1] != EndKind::Jamb && last >= length - TOL && after.is_some(),
+        ];
+        let turns = [0, 1].map(|i| !joined[i] && flag(kinds[i]));
+        let reach = [0, 1].map(|i| if turns[i] { depth / angle(kinds[i]).to_radians().sin() } else { 0.0 });
+        let room = depth > TOL && t1 - t0 > reach[0] + reach[1] + TOL;
+        for (i, (t, start, _)) in ends.into_iter().enumerate() {
             let c = a + d * t;
             out.push(SweepEnd {
-                sweep: i,
-                kind,
+                sweep: i_sweep,
+                kind: kinds[i],
                 at: [c.0, c.1, z],
                 out: if start { d * -1.0 } else { d },
                 across,
                 outline: outline(c),
-                free,
-                returned: free && room && flag(kind),
+                free: !joined[i],
+                returned: turns[i] && room,
             });
         }
     }
@@ -130,7 +156,7 @@ pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
     }
     let reach = reach.clamp(0.0, 1000.0);
     let mut best: Option<(f64, usize)> = None;
-    for (i, s) in w.sweeps.iter().enumerate() {
+    for (i, s) in w.sweeps.iter().enumerate().filter(|(_, s)| !s.vertical) {
         let Some((_, [lo, hi, bottom, top])) = profile(m, s) else { continue };
         let Some((a, b)) = sweeps::run(m, id, w, s, None) else { continue };
         let d = (b - a).unit();
@@ -139,7 +165,11 @@ pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
         let z = m.base_z(w) + s.height;
         // How far outside the sweep's box the point lies, along the run, out from the face and up.
         let gap = |v: f64, from: f64, to: f64| (from - v).max(v - to).max(0.0);
-        let miss = gap(q.dot(d), 0.0, a.dist(b)).max(gap(q.dot(across), lo, hi)).max(gap(p[2], z + bottom, z + top));
+        let (start, end) = match s.face {
+            SweepFace::Exterior => (s.end_offset, a.dist(b) - s.start_offset),
+            SweepFace::Interior => (s.start_offset, a.dist(b) - s.end_offset),
+        };
+        let miss = gap(q.dot(d), start, end).max(gap(q.dot(across), lo, hi)).max(gap(p[2], z + bottom, z + top));
         if miss <= reach && best.is_none_or(|(m, _)| miss < m) {
             best = Some((miss, i));
         }
@@ -200,6 +230,18 @@ mod tests {
         run(&mut s, "wall_sweep_returns", json!({"wall": id, "sweep": 0, "start": true, "openings": true}));
         let e = ends(&s.model, id);
         assert!(e.iter().all(|x| x.returned == (x.kind != EndKind::End)), "{e:?}");
+    }
+
+    #[test]
+    fn an_offset_end_moves_in_and_a_vertical_sweep_has_none() {
+        let (mut s, id) = wall_with_door();
+        run(&mut s, "wall_sweep_extent", json!({"wall": id, "sweep": 0, "start_offset": 300}));
+        let e = ends(&s.model, id);
+        let start = e.iter().find(|x| x.kind == EndKind::Start).unwrap();
+        assert!((start.at[0] - 300.0).abs() < 1e-6, "{start:?}");
+        assert_eq!(which(&s.model, id, [100.0, start.at[1] + 50.0, 1100.0], 1.0), None, "cut off there");
+        run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Band", "type": "Small", "vertical": true, "along": 500}));
+        assert_eq!(ends(&s.model, id).len(), 4, "the vertical one has no ends of its own");
     }
 
     #[test]

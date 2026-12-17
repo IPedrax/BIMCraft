@@ -22,6 +22,64 @@ pub(crate) struct Hover {
     under: Option<(Id, P3)>,
     end: Option<SweepEnd>,
     cutter: bool,
+    /// The end grip being dragged, and the offset it would leave; the grip under the pointer.
+    pub(super) grip: Option<Grip>,
+    pub(super) held: Option<f64>,
+    pub(super) hot_grip: Option<Grip>,
+}
+
+/// A grip on a selected sweep's end at its wall's start or end: dragged along the wall, it moves that end in or out
+/// (`wall_sweep_extent`), its return with it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Grip {
+    wall: Id,
+    sweep: usize,
+    /// `start_offset` or `end_offset`.
+    key: &'static str,
+    /// Where the end stands now, and the way out of the sweep along the wall.
+    pub(super) at: P3,
+    out: P2,
+    /// Its offset from the wall's end now, mm.
+    offset: f64,
+}
+
+impl Grip {
+    /// The offset the end would have with the pointer at `q` (on the plane of the sweep's origin): moved along the wall, out
+    /// lengthening it, never past the wall's end; whole millimetres.
+    pub(super) fn offset_to(&self, q: P3) -> f64 {
+        let moved = (q[0] - self.at[0]) * self.out.0 + (q[1] - self.at[1]) * self.out.1;
+        let to = (self.offset - moved).max(0.0).round();
+        if to.is_finite() { to } else { self.offset }
+    }
+
+    /// Where the end would stand at offset `to`.
+    fn at_offset(&self, to: f64) -> P3 {
+        let by = self.offset - to;
+        [self.at[0] + self.out.0 * by, self.at[1] + self.out.1 * by, self.at[2]]
+    }
+
+    /// What `wall_sweep_extent` is given to leave the end at offset `to`.
+    pub(super) fn command(&self, to: f64) -> Value {
+        json!({"wall": self.wall, "sweep": self.sweep, self.key: to})
+    }
+}
+
+/// The grips of sweep `sel` (its wall and index): its ends at the wall's start and end. None for no sweep, or a vertical one.
+pub(super) fn grips(m: &Model, sel: Option<(Id, usize)>) -> Vec<Grip> {
+    let Some((wall, sweep)) = sel else { return Vec::new() };
+    let Some(s) = m.wall(wall).and_then(|w| w.sweeps.get(sweep)) else { return Vec::new() };
+    sweep_ends::ends(m, wall)
+        .into_iter()
+        .filter(|e| e.sweep == sweep)
+        .filter_map(|e| {
+            let (key, offset) = match e.kind {
+                EndKind::Start => ("start_offset", s.start_offset),
+                EndKind::End => ("end_offset", s.end_offset),
+                EndKind::Jamb => return None,
+            };
+            Some(Grip { wall, sweep, key, at: e.at, out: e.out, offset })
+        })
+        .collect()
 }
 
 /// Return Options: Return (else Straight Cut) and the angle, in degrees, a return turns by.
@@ -178,8 +236,10 @@ impl BimApp {
     }
 
     /// Wall: Sweep's click, the sweep's height held for the walls after it until Restart Wall Sweep.
-    pub(super) fn place_sweep_held(&mut self) {
-        let z = self.orbit.sweep.as_ref().and_then(|aim| aim_z(&self.session.model, &aim.params));
+    pub(crate) fn place_sweep_held(&mut self) {
+        // A vertical sweep stands up the wall: there is no height to hold.
+        let z =
+            self.orbit.sweep.as_ref().filter(|aim| aim.params["vertical"] != true).and_then(|aim| aim_z(&self.session.model, &aim.params));
         let before = self.session.history().len();
         self.place_sweep_3d();
         if self.session.history().len() > before {
@@ -188,13 +248,13 @@ impl BimApp {
     }
 
     /// Wall: Sweep's aim moved to the held height, while one is held.
-    pub(super) fn hold_sweep_height(&mut self, base: &Model) {
+    pub(crate) fn hold_sweep_height(&mut self, base: &Model) {
         let Some(z) = self.sweep_lock else { return };
         let Some(aim) = self.orbit.sweep.as_mut() else { return };
         let Some(id) = aim.params["walls"][0].as_u64().map(|v| v as Id) else { return };
         let Some(w) = base.wall(id) else { return };
         let height = (z - base.base_z(w)).round();
-        if aim.params["height"].as_f64() == Some(height) {
+        if aim.params["vertical"] == true || aim.params["height"].as_f64() == Some(height) {
             return;
         }
         aim.params["height"] = json!(height);
@@ -208,6 +268,10 @@ impl BimApp {
             flip: false,
             material: String::new(),
             returns: Default::default(),
+            vertical: false,
+            along: 0.0,
+            start_offset: 0.0,
+            end_offset: 0.0,
         };
         aim.tris = sweeps::preview(base, id, &sweep);
     }
@@ -220,11 +284,41 @@ impl BimApp {
         let Some(s) = m.wall(wall).and_then(|w| w.sweeps.get(i)) else { return };
         let accent = pal().accent;
         let tint = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 150);
-        for t in sweeps::preview(m, wall, s) {
+        // While an end grip is dragged, the sweep as the drag would leave it.
+        let mut shown = s.clone();
+        if let (Some(g), Some(to)) = (&self.orbit.sweep_edit.grip, self.orbit.sweep_edit.held) {
+            match g.key {
+                "start_offset" => shown.start_offset = to,
+                _ => shown.end_offset = to,
+            }
+        }
+        for t in sweeps::preview(m, wall, &shown) {
             let q = t.map(screen);
             if q.iter().all(|v| v.is_finite()) {
                 p.add(egui::Shape::convex_polygon(q.to_vec(), tint, Stroke::NONE));
             }
+        }
+        // The end grips, and while one is dragged the end where it would stand, with its offset from the wall's end.
+        let o = &self.orbit.sweep_edit;
+        for g in grips(m, self.sweep_sel.filter(|_| self.tool == Tool::Modify)) {
+            let held = o.grip.as_ref().filter(|h| h.key == g.key).zip(o.held);
+            let at = screen(held.map_or(g.at, |(h, to)| h.at_offset(to)));
+            if !at.is_finite() {
+                continue;
+            }
+            let hot = o.hot_grip.as_ref().is_some_and(|h| h.key == g.key) || held.is_some();
+            let r = egui::Rect::from_center_size(at, vec2(9.0, 9.0));
+            p.rect(r, 1.0, if hot { accent } else { Color32::WHITE }, Stroke::new(1.5, accent), egui::StrokeKind::Middle);
+            if let Some((_, to)) = held {
+                let from = screen(g.at);
+                if from.is_finite() {
+                    p.line_segment([from, at], Stroke::new(1.0, accent));
+                }
+                crate::canvas::tag(p, at + vec2(12.0, -10.0), egui::Align2::LEFT_BOTTOM, m.with_unit(to));
+            }
+        }
+        if o.hot_grip.is_some() || o.grip.is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
         }
         if !matches!(self.tool, Tool::SweepReturns { .. }) {
             return;
@@ -289,9 +383,14 @@ impl BimApp {
         if self.tool == Tool::WallSweep {
             crate::ribbon::panel(ui, msg!("Placement"), |ui| {
                 let tip = msg!("Horizontal: the sweep runs along the wall at the cursor's height");
-                let _ = crate::big_button(ui, Icon::CurtainGridHorizontal, msg!("Horizontal"), true, tip);
-                let tip = msg!("Vertical: the sweep runs up the wall where the cursor is (not built yet)");
-                ui.add_enabled_ui(false, |ui| crate::big_button(ui, Icon::CurtainGridVertical, msg!("Vertical"), false, tip));
+                if crate::big_button(ui, Icon::CurtainGridHorizontal, msg!("Horizontal"), !self.sweep_vertical, tip).clicked() {
+                    self.sweep_vertical = false;
+                }
+                let tip = msg!("Vertical: the sweep runs up the wall from its base to its top where the cursor is");
+                if crate::big_button(ui, Icon::CurtainGridVertical, msg!("Vertical"), self.sweep_vertical, tip).clicked() {
+                    self.sweep_vertical = true;
+                    self.sweep_lock = None;
+                }
                 let tip = msg!(
                     "Restart Wall Sweep: the next click starts a new sweep at the cursor's height, rather than going on at the last one's"
                 );
@@ -335,14 +434,17 @@ impl BimApp {
                         egui::TextEdit::singleline(&mut self.sweep_angle_text).desired_width(64.0),
                     );
                     let r = r.labelled_by(l.id);
+                    // Taken as it is typed, where it is an angle a return can have; set out again when the field is left.
+                    let typed = self.sweep_angle_text.trim().trim_end_matches('°').trim();
+                    let angle = typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a > 0.0 && *a < 180.0);
+                    if r.changed()
+                        && let Some(a) = angle
+                    {
+                        self.sweep_return.angle = a;
+                    }
                     if r.lost_focus() {
-                        let typed = self.sweep_angle_text.trim().trim_end_matches('°').trim();
-                        match typed.parse::<f64>() {
-                            Ok(a) if a.is_finite() && a > 0.0 && a < 180.0 => self.sweep_return.angle = a,
-                            _ => {
-                                self.status =
-                                    Status { text: t("A return's angle is more than 0° and less than 180°.").into(), error: true };
-                            }
+                        if angle.is_none() {
+                            self.status = Status { text: t("A return's angle is more than 0° and less than 180°.").into(), error: true };
                         }
                         self.sweep_angle_text = format!("{:.2}°", self.sweep_return.angle);
                     }
