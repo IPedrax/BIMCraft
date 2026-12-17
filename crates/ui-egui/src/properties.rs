@@ -4986,7 +4986,10 @@ impl BimApp {
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
                 let mut groups: Vec<&str> = Vec::new();
                 let extra = [
-                    (layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some(), "Construction"),
+                    (
+                        layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some() || d.category == "toposolid",
+                        "Construction",
+                    ),
                     (d.shape.is_some(), "Dimensions"),
                     (d.shape.is_some(), msg!("Materials and Finishes")),
                     (d.room.is_some(), ROOM_FINISHES),

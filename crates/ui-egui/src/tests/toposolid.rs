@@ -81,6 +81,7 @@ fn sub_divide_simplify_and_label_contours_wait_for_a_toposolid() {
 #[test]
 fn a_toposolid_offers_edit_boundary() {
     let (mut h, id) = on_ground();
+    press(&mut h, "Modify | Toposolids");
     press(&mut h, "Edit Boundary");
     assert!(matches!(h.state().sketch.as_ref().map(|sk| sk.of), Some(crate::sketch::Of::Edit(e)) if e == id));
     press(&mut h, "Cancel Edit Mode");
@@ -154,7 +155,7 @@ fn contour_display_rows_go_on_the_toposolid_type() {
     press(&mut h, "Cancel");
     h.state_mut().open_contour_display(&name);
     h.run();
-    press(&mut h, "Insert");
+    press(&mut h, "Insert Row");
     press(&mut h, "OK");
     let rows = h.state().session.model.types.toposolid[&name].contours.clone();
     assert_eq!(rows.len(), 1, "{}", h.state().status.text);
