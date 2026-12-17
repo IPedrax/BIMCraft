@@ -1409,6 +1409,8 @@ pub struct BimApp {
     window_flip_facing: bool,
     /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
     sweep_pick: Option<(String, String)>,
+    /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
+    sweep_vertical: bool,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
@@ -2435,6 +2437,7 @@ impl BimApp {
             rehost: None,
             window_flip_facing: false,
             sweep_pick: None,
+            sweep_vertical: false,
             adaptive_clicks: Vec::new(),
             adaptive_grip: None,
             placement_plane: None,
@@ -6057,7 +6060,7 @@ impl BimApp {
                 (
                     Icon::Wall,
                     SWEEP_TOOL,
-                    msg!("Wall: Sweep: in a 3D view, click a wall to run a profile along it at the cursor's height"),
+                    msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
                     Tool::WallSweep,
                 ),
                 (Icon::Door, "Door", msg!("Door (DR): click a wall"), Tool::Door),
@@ -8073,6 +8076,9 @@ impl BimApp {
             }
             (Sheet::View3D, Tool::AddPoint | Tool::AddSplitLine(_) | Tool::Attach | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
             (Sheet::View3D, Tool::Paste) => return msg!("Click on the work plane where the pasted elements go. Esc cancels."),
+            (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
+                return msg!("Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends.");
+            }
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
             }

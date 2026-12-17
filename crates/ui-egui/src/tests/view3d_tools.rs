@@ -429,4 +429,57 @@ fn wall_sweep_shows_the_sweep_halftone_at_the_cursor_and_a_click_runs_it_along_t
     assert_eq!(w.sweeps.len(), 1);
     assert_eq!((w.sweeps[0].profile.as_str(), w.sweeps[0].type_name.as_str()), ("Band", "Small"));
     assert!((w.sweeps[0].height - 1500.0).abs() < 50.0, "where the cursor was: {}", w.sweeps[0].height);
+    // Vertical: up the wall from its base to its top where the cursor is along it.
+    h.state_mut().sweep_vertical = true;
+    let at = h.state().screen3([6000.0, -100.0, 1500.0]);
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    let ghost = h.state().sweep_ghost().expect("a vertical sweep, halftone").to_vec();
+    let (zs, xs): (Vec<f64>, Vec<f64>) = ghost.iter().flatten().map(|q| (q[2], q[0])).unzip();
+    let (lo, hi) = zs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| (a.min(*z), b.max(*z)));
+    assert!(lo.abs() < 1.0 && (hi - 3000.0).abs() < 1.0, "base to top: {lo}..{hi}");
+    assert!(xs.iter().all(|x| (5500.0..6500.0).contains(x)), "where the cursor is along the wall");
+    click_at(&mut h, at);
+    let w = h.state().session.model.wall(front).expect("the wall").sweeps.clone();
+    assert_eq!(w.len(), 2);
+    assert!(w[1].vertical && (w[1].along - 6000.0).abs() < 300.0, "{:?}", w[1]);
+}
+
+#[test]
+fn wall_sweep_places_on_the_face_an_elevation_or_a_section_shows_where_the_cursor_is() {
+    let script = format!(
+        "{TWO}\n{}\nsection {{\"start\": [-1000, -3000], \"end\": [9000, -3000]}}",
+        r#"family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [100, 0]}, {"start": [100, 0], "end": [100, 200]}, {"start": [100, 200], "end": [0, 200]}, {"start": [0, 200], "end": [0, 0]}]}"#
+    );
+    let mut h = app(&script);
+    let front = ids(&h, "wall")[0];
+    let view = {
+        let m = &h.state().session.model;
+        m.elements.iter().find_map(|(k, e)| matches!(e, Element::Section(_)).then_some(*k)).unwrap()
+    };
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.run();
+    let at = {
+        let m = &h.state().session.model;
+        let shown = h.state().canvas.view(view).unwrap();
+        let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+        let (x, y, _) = cam.project([3000.0, -100.0, 2000.0]);
+        h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
+    };
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+    // Its shadow on the face the section looks at (the south one), at the cursor's height.
+    let ghost = h.state().sweep_ghost().expect("the sweep to come, halftone").to_vec();
+    assert!(ghost.iter().flatten().all(|q| q[1] < 0.0 && (1900.0..2300.0).contains(&q[2])), "on the near face at 2000");
+    click_at(&mut h, at);
+    let m = &h.state().session.model;
+    let w = m.wall(front).expect("the wall");
+    assert_eq!(w.sweeps.len(), 1, "{:?}", h.state().status.text);
+    assert!((w.sweeps[0].height - 2000.0).abs() < 50.0, "{}", w.sweeps[0].height);
+    assert_eq!(w.sweeps[0].face, bimcraft_core::walls::sweeps::SweepFace::Interior);
 }

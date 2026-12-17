@@ -1,7 +1,8 @@
 //! Wall: Sweep in the 3D view, as Revit's Place Wall Sweep: the wall under the cursor shows the sweep a click would add, at
 //! the cursor's height on the face the cursor is on, halftone, following the cursor; a click adds it (one `wall_sweep`
-//! command) and it draws solid as the wall's. The Options Bar picks the profile family and type, and Horizontal (Vertical
-//! is not built yet).
+//! command) and it draws solid as the wall's. The Options Bar picks the profile family and type, and Horizontal or Vertical:
+//! a vertical one stands where the cursor is along the wall, from the wall's base to its top. In a section or an elevation
+//! (`section.rs`) the face the cursor's ray meets first takes it the same way (`sweeps::wall_on_ray`).
 
 use super::*;
 use bimcraft_core::walls::sweeps::{self, SweepFace, WallSweep};
@@ -44,33 +45,61 @@ impl BimApp {
         let scene = orbit.scene.as_ref().map(|(_, s)| s.as_ref());
         let hit = orbit.picker.as_ref()?.surface(scene, &cam, at)?;
         let w = base.wall(hit.id)?;
+        // The wall's left is its exterior, as a sweep's faces go.
+        let exterior = Axis::of(w).project(P2(hit.at[0], hit.at[1])).1 >= walls::centre(base, w);
+        self.sweep_aim_on(base, hit.id, hit.at, exterior)
+    }
+
+    /// What `wall_sweep` would be given for wall `id` at `at` on its exterior or interior face, with the sweep it would make.
+    fn sweep_aim_on(&self, base: &Model, id: Id, at: P3, exterior: bool) -> Option<SweepAim> {
+        let w = base.wall(id)?;
         if w.arc != 0.0 || w.slant != 0.0 {
             return None;
         }
+        let hit = (id, at);
         let (profile, type_name) = self.sweep_profile()?;
-        // The wall's left is its exterior, as a sweep's faces go.
-        let exterior = Axis::of(w).project(P2(hit.at[0], hit.at[1])).1 >= walls::centre(base, w);
-        let height = (hit.at[2] - base.base_z(w)).round();
-        let face = if exterior { SweepFace::Exterior } else { SweepFace::Interior };
+        let along = Axis::of(w).project(P2(at[0], at[1])).0;
+        let (vertical, along) = (self.sweep_vertical, along.round());
+        let height = (at[2] - base.base_z(w)).round();
+        let side = if exterior { SweepFace::Exterior } else { SweepFace::Interior };
         let sweep = WallSweep {
             profile: profile.clone(),
             type_name: type_name.clone(),
-            face,
-            height,
+            face: side,
+            height: if vertical { 0.0 } else { height },
             offset: 0.0,
             flip: false,
             material: String::new(),
             returns: Default::default(),
+            vertical,
+            start_offset: 0.0,
+            end_offset: 0.0,
+            along: if vertical { along } else { 0.0 },
         };
-        let params = json!({
-            "walls": [hit.id], "profile": profile, "type": type_name, "height": height,
-            "face": if exterior { "exterior" } else { "interior" },
-        });
-        Some(SweepAim { params, tris: sweeps::preview(base, hit.id, &sweep) })
+        let face = if exterior { "exterior" } else { "interior" };
+        let params = if vertical {
+            json!({"walls": [hit.0], "profile": profile, "type": type_name, "vertical": true, "along": along, "face": face})
+        } else {
+            json!({"walls": [hit.0], "profile": profile, "type": type_name, "height": height, "face": face})
+        };
+        Some(SweepAim { params, tris: sweeps::preview(base, hit.0, &sweep) })
+    }
+
+    /// Wall: Sweep in a section or an elevation: the sweep on the face the ray from `a` through `b` (the cursor's, into the
+    /// view) meets first. Off every wall the last one stays.
+    pub(crate) fn sweep_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>) {
+        if self.tool != Tool::WallSweep {
+            self.orbit.sweep = None;
+            return;
+        }
+        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b));
+        if let Some(aim) = hit.and_then(|(id, at, exterior)| self.sweep_aim_on(base, id, at, exterior)) {
+            self.orbit.sweep = Some(aim);
+        }
     }
 
     /// The sweep a click would add, halftone, over the picture.
-    pub(super) fn paint_sweep(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
+    pub(crate) fn paint_sweep(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
         let Some(aim) = self.orbit.sweep.as_ref() else { return };
         let fill = Color32::from_rgba_unmultiplied(128, 128, 128, 110);
         for t in &aim.tris {
@@ -82,7 +111,7 @@ impl BimApp {
     }
 
     /// A click of Wall: Sweep in the 3D view: the sweep aimed at under the cursor, added. Says why where it can't be.
-    pub(super) fn place_sweep_3d(&mut self) {
+    pub(crate) fn place_sweep_3d(&mut self) {
         if self.sweep_profile().is_none() {
             self.status = Status { text: t("Load or make a profile family first (Family Editor, category Profile).").into(), error: true };
             return;
@@ -102,7 +131,7 @@ impl BimApp {
 }
 
 impl BimApp {
-    /// Wall: Sweep's Options Bar: the profile and its type, and Horizontal (Vertical comes later).
+    /// Wall: Sweep's Options Bar: the profile and its type, and Horizontal or Vertical.
     pub(crate) fn sweep_options(&mut self, ui: &mut Ui) {
         let all = sweeps::profiles(&self.session.model);
         let now = self.sweep_profile();
@@ -121,8 +150,11 @@ impl BimApp {
         c.response.labelled_by(l.id);
         ui.separator();
         ui.label(t("Placement:"));
-        let _ = ui.selectable_label(true, t("Horizontal"));
-        ui.add_enabled(false, egui::Button::selectable(false, t("Vertical")))
-            .on_disabled_hover_text(t("Vertical sweeps aren't built yet."));
+        if ui.selectable_label(!self.sweep_vertical, t("Horizontal")).clicked() {
+            self.sweep_vertical = false;
+        }
+        if ui.selectable_label(self.sweep_vertical, t("Vertical")).clicked() {
+            self.sweep_vertical = true;
+        }
     }
 }
