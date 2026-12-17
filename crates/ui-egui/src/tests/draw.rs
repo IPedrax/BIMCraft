@@ -3,6 +3,7 @@
 
 use super::*;
 use bimcraft_core::curves::Curve;
+use egui_kittest::kittest::NodeT;
 
 /// The plan of the box of walls with the Detail Line tool in hand.
 fn detailing() -> Harness<'static, BimApp> {
@@ -24,9 +25,54 @@ fn kinds(h: &Harness<BimApp>) -> Vec<&'static str> {
     ids(h, "line").into_iter().map(|id| curve(h, id).kind()).collect()
 }
 
+/// A typed length locks the click for a detail line too: 2000 typed and clicked 6000 away is a 2000 line, and the next
+/// segment starts Idle.
+#[test]
+fn a_typed_length_places_a_detail_line_where_the_preview_shows_it() {
+    let mut h = detailing();
+    click(&mut h, P2(1000.0, 1000.0));
+    hover(&mut h, P2(7000.0, 1000.0));
+    h.event(Event::Text("2000".into()));
+    h.run();
+    assert_eq!(h.state().typed_length, "2000");
+    click(&mut h, P2(7000.0, 1000.0));
+    assert_eq!(h.state().typed_length, "", "the number is spent, so the next segment starts Idle");
+    let line = ids(&h, "line")[0];
+    assert!((curve(&h, line).length() - 2000.0).abs() < 0.01, "the line is the typed 2000: {}", curve(&h, line).length());
+}
+
+/// A detail line takes the guide its preview draws: the click lands on that line, not under the
+/// pointer, as a wall's does.
+#[test]
+fn a_detail_line_takes_the_alignment_guide_its_preview_draws() {
+    let mut h = app("wall {\"points\": [[0, 0], [5000, 0]]}");
+    // The wall's end is a model-wide reference: the detail line's guide is the preview's own look, tested here.
+    h.state_mut().snaps.guides_from_whole_model = true;
+    press(&mut h, "Annotate");
+    press(&mut h, "Detail Line");
+    let start = P2(1000.0, -1000.0);
+    click(&mut h, start);
+    let level = h.state().session.model.levels()[0].0;
+    let scale = h.state().canvas.current_view(level).map_or(0.2, |v| v.scale);
+    // Four pixels to the right of the wall end's vertical guide, level with the start.
+    let off = P2(5000.0 + 4.0 / scale, -1000.0);
+    let shown = hover(&mut h, off).expect("the cursor is over the plan");
+    assert!((shown.at.0 - 5000.0).abs() < 0.01, "{:?}: the preview is on the guide it draws", shown.at);
+    click(&mut h, off);
+    key(&mut h, Key::Enter);
+
+    let line = ids(&h, "line").last().copied().expect("the detail line");
+    let end = curve(&h, line).end();
+    assert!((end.0 - 5000.0).abs() < 0.01, "{end:?}: on the wall end's guide, not under the pointer");
+    assert!((end.1 + 1000.0).abs() < 0.01, "{end:?}");
+}
+
 #[test]
 fn each_shape_of_the_draw_panel_makes_its_detail_lines_from_its_clicks() {
     let mut h = detailing();
+    // The shapes alone: detail lines are guide references, and the circle's radius point beside the polygon drawn
+    // just before it would take a guide (the guides have their own tests, in `tests.rs`).
+    h.state_mut().snaps.alignment_guides = false;
     let cases: [(&str, &[P2], &[&str]); 9] = [
         ("Rectangle", &[P2(1000.0, 1000.0), P2(3000.0, 2000.0)], &["line"; 4]),
         ("Inscribed Polygon", &[P2(4000.0, 3000.0), P2(5000.0, 3000.0)], &["line"; 6]),
@@ -126,6 +172,19 @@ fn radius_sides_and_offset_on_the_options_bar_shape_what_a_click_makes() {
 }
 
 #[test]
+fn space_flips_the_draw_offset_to_the_other_side() {
+    let mut h = detailing();
+    press(&mut h, "Line");
+    type_into(&mut h, "Offset:", "200");
+    click(&mut h, P2(1000.0, 1000.0));
+    key(&mut h, Key::Space);
+    click(&mut h, P2(2000.0, 1000.0));
+    key(&mut h, Key::Escape);
+    let l = curve(&h, *ids(&h, "line").last().unwrap_or(&0));
+    assert!(l.start().dist(P2(1000.0, 800.0)) < 1e-6, "Space puts the line on its right: {l:?}");
+}
+
+#[test]
 fn fillet_rounds_two_detail_lines_and_pick_lines_draws_along_a_wall() {
     let mut h = detailing();
     press(&mut h, "Line");
@@ -148,7 +207,7 @@ fn fillet_rounds_two_detail_lines_and_pick_lines_draws_along_a_wall() {
     press(&mut h, "Pick Lines");
     click(&mut h, P2(4000.0, 6000.0));
     let along = curve(&h, *ids(&h, "line").last().unwrap_or(&0));
-    assert_eq!((along.start().1, along.end().1, along.length()), (6000.0, 6000.0, 8000.0));
+    assert_eq!((along.start().1, along.end().1, along.length()), (5900.0, 5900.0, 7800.0));
 }
 
 #[test]
@@ -362,7 +421,7 @@ fn a_filled_regions_lines_take_the_line_style_picked_each_its_own() {
 
 #[test]
 fn add_and_delete_vertex_and_convert_spline_on_modify_lines() {
-    let mut h = app(&format!(
+    let mut h = wide(&format!(
         "{BOX}\ndetail_line {{\"points\": [[1000, 1000], [4000, 1000], [4000, 4000]]}}\ndetail_line {{\"fit\": [[1000, 5000], [2500, 5500], [4000, 5000]]}}"
     ));
     let l = ids(&h, "line");
@@ -432,6 +491,7 @@ fn a_rectangles_width_and_height_a_radius_and_a_sketchs_lengths_are_typed() {
     // Only the height typed: the width is the cursor's.
     click(&mut h, P2(5000.0, 1000.0));
     hover(&mut h, P2(5800.0, 500.0));
+    key(&mut h, Key::Tab);
     key(&mut h, Key::Tab);
     h.event(Event::Text("300".into()));
     h.run();
@@ -550,34 +610,65 @@ fn show_centre_marks_new_arcs_and_circles_and_properties_turns_it_off() {
 }
 
 #[test]
-fn a_revision_cloud_is_one_cloud_round_a_rectangle_or_the_points_clicked_of_the_revision_typed() {
+fn a_revision_cloud_is_sketched_round_a_rectangle_or_the_points_clicked_of_the_revision_typed() {
     let mut h = app(BOX);
     press(&mut h, "Annotate");
     press(&mut h, "Revision Cloud");
+    assert!(h.query_by_label("Modify | Place Revision Cloud").is_some(), "its contour sketch, not Properties");
     type_into(&mut h, "Revision:", "Rev 3");
+    press(&mut h, "Rectangle");
     click(&mut h, P2(1000.0, 1000.0));
     click(&mut h, P2(3000.0, 2500.0));
+    press(&mut h, "Finish Edit Mode");
     let c = ids(&h, "line");
     assert_eq!(c.len(), 1, "one cloud round the rectangle");
     assert_eq!(
         (field(&h, c[0], "cloud"), field(&h, c[0], "revision"), field(&h, c[0], "closed")),
         (json!(500.0), json!("Rev 3"), json!(true))
     );
-    // With Line, one cloud through the points, closed on the first.
+    // Another cloud, with Line through the points, closed on the first.
+    press(&mut h, "Annotate");
+    press(&mut h, "Revision Cloud");
     press(&mut h, "Line");
     for p in [P2(4000.0, 1000.0), P2(6000.0, 1000.0), P2(5000.0, 3000.0), P2(4000.0, 1000.0)] {
         click(&mut h, p);
     }
+    press(&mut h, "Finish Edit Mode");
     assert_eq!(ids(&h, "line").len(), 2);
     let second = curve(&h, ids(&h, "line")[1]);
     assert!(second.is_closed() && second.vertices().len() == 3, "{second:?}");
     // The Detail Line button draws plain lines again.
-    key(&mut h, Key::Escape);
+    h.state_mut().drawing.cloud = None;
+    h.state_mut().set_tool(Tool::DetailLine(Vec::new()));
+    h.run();
     press(&mut h, "Annotate");
     press(&mut h, "Detail Line");
+    press(&mut h, "Line");
     click(&mut h, P2(1000.0, 5000.0));
     click(&mut h, P2(2000.0, 5000.0));
     assert_eq!(field(&h, *ids(&h, "line").last().unwrap_or(&0), "cloud"), json!(null));
+}
+
+#[test]
+fn each_separate_contour_or_open_line_makes_its_own_revision_cloud() {
+    let mut h = app(BOX);
+    press(&mut h, "Annotate");
+    press(&mut h, "Revision Cloud");
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(2000.0, 2000.0));
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(3000.0, 1000.0));
+    click(&mut h, P2(4000.0, 2000.0));
+    press(&mut h, "Line");
+    click(&mut h, P2(5000.0, 1000.0));
+    click(&mut h, P2(6000.0, 1000.0));
+    press(&mut h, "Finish Edit Mode");
+    let clouds = ids(&h, "line");
+    assert_eq!(clouds.len(), 3, "two contours and the open line, each its own cloud");
+    let closed: Vec<bool> = clouds.iter().map(|id| field(&h, *id, "closed") == json!(true)).collect();
+    assert_eq!(closed.iter().filter(|c| **c).count(), 2, "{closed:?}");
+    assert_eq!(closed.iter().filter(|c| !**c).count(), 1, "{closed:?}");
 }
 
 #[test]
@@ -618,4 +709,57 @@ fn a_fillets_radius_is_typed_once_its_two_lines_are_picked() {
     assert!(curve(&h, lines[0]).end().dist(P2(4500.0, 1000.0)) < 1e-3, "{:?}", curve(&h, lines[0]));
     assert!(curve(&h, lines[1]).start().dist(P2(5000.0, 1500.0)) < 1e-3, "{:?}", curve(&h, lines[1]));
     assert!(h.state().drawing.fillet.is_empty() && h.state().typed_length.is_empty(), "ready for the next");
+}
+
+/// Whether the button labelled `label` shows as pressed.
+fn pressed(h: &Harness<BimApp>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+/// The Draw panel shows the shape it draws as pressed, for walls, detail lines and a sketch alike: a click on another
+/// moves the mark to it.
+#[test]
+fn the_draw_panel_shows_the_shape_in_hand_pressed() {
+    for start in ["Wall", "Detail Line", "Floor"] {
+        let mut h = app(BOX);
+        match start {
+            "Detail Line" => {
+                press(&mut h, "Annotate");
+                press(&mut h, "Detail Line");
+            }
+            _ => tool(&mut h, start),
+        }
+        assert!(pressed(&h, "Line"), "{start}: Line is the shape to begin with");
+        press(&mut h, "Rectangle");
+        assert!(pressed(&h, "Rectangle"), "{start}: Rectangle is pressed once clicked");
+        assert!(!pressed(&h, "Line"), "{start}: Line is not pressed any more");
+        if start != "Wall" {
+            press(&mut h, "Spline");
+            assert!(pressed(&h, "Spline"), "{start}: Spline is pressed once clicked");
+            assert!(!pressed(&h, "Rectangle"), "{start}: one shape is pressed at a time");
+        }
+    }
+}
+
+/// The Draw panel with Rectangle in hand, in a floor's sketch and for walls, in both profiles and the three looks, to look at:
+/// run with `BIMCRAFT_DRAW_UI_DUMP` a folder.
+#[test]
+fn the_draw_panel_in_three_looks() {
+    let Ok(folder) = std::env::var("BIMCRAFT_DRAW_UI_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-ui-light-canvas", true, true)] {
+        for (profile, make) in [("rev", app as fn(&str) -> Harness<'static, BimApp>), ("bimcraft", bimcraft)] {
+            for start in ["Floor", "Wall"] {
+                let mut h = make(BOX);
+                h.ctx.set_theme(if dark { egui::ThemePreference::Dark } else { egui::ThemePreference::Light });
+                h.state_mut().light_canvas = light_canvas;
+                h.set_size(vec2(1600., 1000.));
+                tool(&mut h, start);
+                press(&mut h, "Rectangle");
+                h.run();
+                let file = format!("draw-{start}-{profile}-{name}.png").to_lowercase();
+                h.render().unwrap().save(std::path::Path::new(&folder).join(file)).unwrap();
+            }
+        }
+    }
 }

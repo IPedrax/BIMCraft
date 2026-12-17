@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Ceiling</title>
+<g transform="translate(1.13 0.45) scale(1.2440)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2 9.5 12.5 4l9.4 4.4v2.3l-10.4 5.6L2 11.8Z" fill="#b3b3b1"/>
+<path d="M2 9.5l10.5-5.5 9.4 4.4-10.4 5.5Z" fill="#f4f4f2"/>
+<path d="M6.7 11.7l10.5-5.5 M7.1 6.8l9.4 4.5" fill="none" stroke-width="1.1"/>
+<path d="M12 21v-3.6 M9.9 19.6l2.1-2.2 2.1 2.2" fill="none"/>
+</g>
+</g>
+</svg>

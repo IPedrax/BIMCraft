@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>StairCheck</title>
+<g transform="translate(0.38 0.48) scale(0.6569)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<g transform="scale(.82)">
+<path d="M2.7 18.8h5.2v-5.3h5.3V8.2h5.2V4" fill="none"/>
+</g>
+<path d="M14.8 17.4l2 2 4-4.6" fill="none"/>
+</g>
+</g>
+</svg>

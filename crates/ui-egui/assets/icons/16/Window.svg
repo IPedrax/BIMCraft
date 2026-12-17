@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="16" height="16" viewBox="0 0 16 16">
+<title>Window</title>
+<g fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<rect x="2.2" y="2.75" width="11.6" height="10.5" rx="1.2" fill="none"/>
+<path d="M8 3v10 M2.5 7.3h11" fill="none" stroke-width="1.2"/>
+</g>
+</svg>

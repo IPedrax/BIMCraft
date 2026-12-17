@@ -245,15 +245,23 @@ fn selection(h: &Harness<BimApp>) -> Vec<String> {
 
 /// What the modelling view drew: the forms' triangles, the reference points (filled dots 3.5 across), and whether the datums are.
 fn drawn(h: &Harness<BimApp>) -> (usize, usize, bool) {
-    fn walk(s: &Shape, out: &mut (usize, usize)) {
-        match s {
-            // The ground is a mesh of four corners; the forms', of their triangles.
-            Shape::Mesh(m) if m.vertices.len() > 4 => out.0 += m.indices.len() / 3,
-            Shape::Circle(c) if c.radius == 3.5 && c.fill != Color32::TRANSPARENT => out.1 += 1,
-            Shape::Vec(v) => v.iter().for_each(|s| walk(s, out)),
-            _ => {}
+    // The view house's faces are meshes too, in the view's corner: left out.
+    let pane = h.state().pane;
+    let house = crate::view_house::rect(pane, crate::view_house::corner(pane)).unwrap_or(egui::Rect::NOTHING).expand(2.0);
+    let walk = |s: &Shape, out: &mut (usize, usize)| {
+        fn go(s: &Shape, out: &mut (usize, usize), house: egui::Rect) {
+            match s {
+                // The ground is a mesh of four corners; the forms', of their triangles.
+                Shape::Mesh(m) if m.vertices.len() > 4 && !m.vertices.iter().all(|v| house.contains(v.pos)) => {
+                    out.0 += m.indices.len() / 3;
+                }
+                Shape::Circle(c) if c.radius == 3.5 && c.fill != Color32::TRANSPARENT => out.1 += 1,
+                Shape::Vec(v) => v.iter().for_each(|s| go(s, out, house)),
+                _ => {}
+            }
         }
-    }
+        go(s, out, house);
+    };
     let mut out = (0, 0);
     h.output().shapes.iter().for_each(|c| walk(&c.shape, &mut out));
     (out.0, out.1, painted_text(h).iter().any(|t| t == "Center (Front/Back)"))

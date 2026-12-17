@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>WallFooting</title>
+<g transform="translate(-1.04 -1.19) scale(1.4444)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10.3 8.5 20.3 13.5 13.3 17 3.3 12Z" fill="#f4f4f2"/>
+<path d="M3.3 12 13.3 17 13.3 20 3.3 15Z" fill="#b3b3b1"/>
+<path d="M13.3 17 20.3 13.5 20.3 16.5 13.3 20Z" fill="#dededc"/>
+<path d="M8.9 3.8 18.9 8.8 16.3 10.1 6.3 5.1Z" fill="#f4f4f2"/>
+<path d="M6.3 5.1 16.3 10.1 16.3 16.9 6.3 11.9Z" fill="#b3b3b1"/>
+<path d="M16.3 10.1 18.9 8.8 18.9 15.6 16.3 16.9Z" fill="#dededc"/>
+</g>
+</g>
+</svg>

@@ -1,6 +1,10 @@
 # IFC import: bodies, colours, classes
 
-What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
+An IFC file becomes a project by File > Open, is shown in one by Insert > Link Model, or has its elements brought into the
+project open by Insert > Import IFC (`insert`, as Insert from File). A whole-file insert brings the library even when no
+new elements come in. It reuses levels of exactly the same name and elevation only when the source level has default settings,
+no viewport on a sheet or primary plan of its own, and a GUID not already here. The file's project information stays behind
+where the project has its own. What `import::ifc` reads of an element's body and look, beside what [families](families.md) says of the generic components
 it makes and [looking at the result](looking-at-results.md) of checking an import. Each element is measured from its body, so
 how a file builds a body is what decides whether it comes in.
 
@@ -43,6 +47,34 @@ takes at most `MAX_ROUND` points round it and `MAX_INSIDE` inside. Why an item b
 `Reader::give_up`'s, kept by item (`Reader::unread`): a product left out as having no body says it after `it has no body
 BIMCraft can read: `, and one that came in without part of its body has its own note, `part of its body was left out, …`.
 
+A roof's body is read by `Reader::body_out`: each item whose faces close a body (their vector areas sum to nothing) and
+whose signed volume is negative is wound inside out, so its faces are turned the other way before its top and underside are
+told apart. A mesh that does not close is read as the file winds it.
+
+An `IfcOpeningElement` through a slab, a covering or a roof comes in as a shaft over its body's height, which cuts every floor,
+ceiling and roof it passes through. When its host is a roof (an `IfcRoof`, a roof slab, or a part of an `IfcRoof`), the shaft
+reaches no higher or lower than that roof and its parts, because an exporter's opening often runs on past the roof it voids,
+and the shaft would take a hole out of the roof above it (a dormer's).
+
+## Shared shapes
+
+A body an `IfcMappedItem` maps (as Tekla writes every bolt and Revit a type's geometry) is read once in its
+`IfcRepresentationMap`'s frame (`map_frame`), so copies of one shape, moved, turned or lying down, are one type of one family.
+Copies are told apart to a tenth of a millimetre and a thousandth of a degree (`identity`), as Tekla writes copies a few
+hundredths apart; the type keeps the first copy's values exactly. A copy that doesn't stand upright keeps its 3D orientation as
+the component's `tilt` ([families](families.md)); an upright one gets its turn as `angle`.
+
+Inside a mapped body, a straight extrusion of a circle or a profile of lines and arcs comes in as the form it is
+(`exact_form`): its profile on a plane, from and to, meshed only where it is drawn, as a family drawn by hand is. An arc
+(`IfcTrimmedCurve`) stays an arc, a line with a turn; an arc too small for the family's chords comes in as chords of its own,
+and a side under a millimetre joins its neighbours. Forms square to one direction share one reference plane through the
+family's origin, how far along it each stands kept in its from and to, so a family doesn't gather a plane for each copy. Any
+other item (a B-rep, a face set) stays a mesh. A family that is full goes on in `Name (2)` ([families](families.md)).
+
+On a steel model of 39,739 bolts (#264) this brings every bolt in, against 1,366 before. The 3D view has about 28 times
+the triangles to draw (45 M), building its scene in about 25 s and rotating at about 12 frames a second, as #423 measured
+it; holding each copy as a placement in the scene is left for later. Export still writes each component as a mesh of its own, no `IfcMappedItem`.
+
 ## Colours
 
 A material takes the colour a file shades it in: a surface style of its name, else its `IfcMaterialDefinitionRepresentation`'s
@@ -75,6 +107,11 @@ class where it hasn't ([families](families.md)); a class is never forced into an
   roof's or a stair's parts. A mullion, a plate, a post, a stud, a stringer, a user's own type (its object type says what it
   is), one that stands or slopes past a beam's limit: generic, as before. A member that comes in as a beam goes back out as an
   `IfcBeam`.
+- **A beam that is a slab's or a wall's part stays out.** An `IfcBeam` aggregated to an `IfcSlab` or an `IfcWall` is that
+  element's framing (a framed floor's joists, rims, trimmers and headers, as BIMCraft writes them, `IfcBeam` `JOIST`): the
+  floor comes back unframed and its beams are left out, as a framed wall's `IfcMember`s are. A framed roof's rafters, ridge
+  and eave boards, headers and blocking (`IfcMember`s aggregated to its `IfcRoof`, as BIMCraft writes them) are its framing
+  too: the roof comes back unframed, its shape from its own body, the members neither added to it nor brought in.
 - **`IfcAirTerminal` stays generic.** BIMCraft's `Category::AirTerminal` is a lightning air terminal (a captor), written as a
   proxy of object type `LightningTerminal`; IFC's is a supply or extract grille or diffuser. Reading one as the other would put
   diffusers in the SPDA tab's category, so it stays a generic component of its class, as Revit's Air Terminals do
@@ -95,10 +132,12 @@ wall follows. Reopening keeps those choices and the drawn endpoints, without ext
 location with no attachment property means unattached, so geometric roof inference does not add a link.
 
 Walls without a recognized location still come in from the body's centre line and retain the existing join and roof
-inference. A missing axis, or a layer usage that reverses it, also keeps the generic centre-line reconstruction. Attachment
-targets must have come in as roofs or floors; missing or other-kind targets are ignored. The axis is read through the file's
-placements and length units, so the metadata does not introduce a second coordinate system. Other native wall constraints
-(such as height and top offsets) continue to be inferred from geometry; this set does not preserve all native parameters.
+inference. A wall with no axis runs along its own x or its own y, whichever its body is longer along (x where they
+tie), and is as thick as the body is across that. A missing axis, or a layer usage that reverses it, also keeps the
+generic centre-line reconstruction. Attachment targets must have come in as roofs or floors; missing or other-kind targets
+are ignored. The axis is read through the file's placements and length units, so the metadata does not introduce a second
+coordinate system. Other native wall constraints (such as height and top offsets) continue to be inferred from geometry;
+this set does not preserve all native parameters.
 The native project schema and file format are unchanged.
 
 ## Georeference
@@ -116,6 +155,16 @@ model's own coordinates and drawings don't move with it.
   brings a model at map coordinates near the origin (`Imported::moved`), the map point of the new origin is moved by the same,
   turned and scaled, so the georeference still puts every element where the file did. One that breaks `Georeference::check` is
   left out with a note, and the project opens without one. IFC2x3's `ePSet_MapConversion` is not read.
+- **The site's placement** (`import::site_placement`): IFC places the site in the world (`IfcSite`'s placement is relative to
+  nothing) and the building, its storeys and its products within it. Where the first site's placement moves or turns the model
+  (upright), it is taken out of the geometry (`Reader::within`: every chain of placements starts from its inverse) and goes into
+  the georeference instead, composed with the map conversion or the context's `TrueNorth`, so nothing moves on the map. This is
+  how Revit exports with its coordinate base its shared coordinates (`CoordinateReference [CoordinateBase: Shared Coordinates]`
+  in the header): the internal origin's eastings, northings and height on the site, its x axis turned by the angle from
+  project north to true north, and no `IfcMapConversion` (buildingSMART's georeferencing levels call it LoGeoRef 30; a
+  conversion is LoGeoRef 50). The model then comes in square to project north, at the storeys' own elevations, as it was drawn,
+  where before it came in turned and its levels raised by the site's height. Revit writes the site's `RefLatitude` and
+  `RefLongitude` from its own location, which is Boston unless someone set it; they are not read.
 - **Export** (`ifc::export`): an `IfcProjectedCRS` in metres (`IfcSIUnit` METRE as its map unit) and an `IfcMapConversion` from
   the model context, eastings, northings and height in metres, the x axis as its cosine and sine, the scale times 0.001.
 - **The command** `georeference` says it, sets it (a project with none takes one with `crs`; what isn't given keeps its value) and
@@ -141,10 +190,67 @@ goes back out where it came from (#223).
 - **Classification** (`ProjectParameter::classification`): an `IfcRelAssociatesClassification` to an
   `IfcClassificationReference` gives each related element (a type's occurrences, unless they have their own) the reference's
   code (IFC4's `Identification`, IFC2x3's `ItemReference`, else its name) as a text parameter named for the system, the
-  `IfcClassification` at the top of the references (its name and edition). Export writes an `IfcClassification` for each such
-  parameter and a reference for each code, associated with the elements holding it. The reference's own name and the system's
-  source and location aren't kept yet.
+  `IfcClassification` at the top of the references (its name and edition). A system the classification tables know comes
+  into the parameters they fill instead, `Uniclass Ss Number` with the reference's name in `Uniclass Ss Title`
+  ([classification](classification.md#ifc)), remembering the system all the same. Export writes an `IfcClassification` for
+  each such parameter and a reference for each code, associated with the elements holding it. Another system's reference
+  name, and the system's source and location, aren't kept yet.
 - **The command** `parameter` takes `sets` (a category's set, `null` back to `Project Parameters`) and `classification`
   (`{system, edition?}`, or `null`); `Model::check` holds both to what IFC can write.
 - **The file**: an older BIMCraft leaves `sets` and `classification` out (`lenient`), and the values stay as plain parameters,
   so it took no `FORMAT` step. Other kinds of property (enumerated, bounded, list, table, complex) are not read yet.
+
+## What a file holds: `ifc_survey`
+
+`ifc_survey {path}` (`survey.rs`) reads an `.ifc` the way `open` does (the same memory budget, `step::parse_within`) and
+answers with counts and the names the format writes, never a product's name, an id or a value, and no coordinate but a storey's
+elevation and heights. It exists so that a file that must not leave the machine can still be described: its owner runs the
+command and pastes the reply back, and what a structural program's files hold stops being a guess. The reply has:
+
+- `schema`, `encoding` (`valid_utf8`, `non_ascii_bytes`: whether the text is UTF-8 or a Windows exporter's Latin-1) and `units`
+  (the length, volume, mass and angle units, by the name the file gives them).
+- `storeys`: for each, its `elevation` attribute, the height of its `placement_z` and the `lowest_product_z` of what it contains
+  (a placement's height is the sum of the heights up its chain of placements, with no rotation taken into account), in the
+  file's length unit, so a file that writes the elevation one way and the placements another shows both.
+- `classes`: for each IFC class, its `count`, its `predefined` types, what its `bodies` are made of (the class of each item of a
+  `Body` representation), `items` (products whose body has 1, 2 or 3 and more items) and how many are `contained` in a storey,
+  `aggregated`, `nested` and `typed`.
+- `property_sets` and `quantity_sets`: each set's name and `count`, the classes it is `on`, and for each property or quantity
+  its name and the types it is written with, with counts.
+- `relations`: each `IFCREL*` class with a count; and `left_out`, the rows a cap held back (500 rows a list, 200 members a set,
+  and the whole reply under 256 KiB).
+
+## Speed
+
+A large file opens in seconds, not minutes, because nothing in the import goes over the whole file or the whole model once per
+element. On a 150-storey tower's 306 MB interiors file (81,695 walls, 10,269 doors, about six million entities, 97,000
+elements made) the import went from 316 s to 11 s from a local disk, with the same model and the same `skipped` list. The
+rules that got it there:
+
+- **The file is read on every core** (`step::on_every_core`). The DATA section is cut where a line ends in `;` and the next
+  starts with `#`, each piece is read on its own, and the pieces are put together in order, so a number written twice keeps
+  the later entity. A piece that doesn't end exactly where the next begins (a cut inside a string, a broken file) sends the
+  whole file through the one-by-one reader, which says what's wrong as it always has. The hash that seeds the file's GUIDs
+  runs beside it.
+- **Classes from an index.** `from_step` lists the file's entities by class once (`by_class`); `named` reads from it, and the
+  helpers that looked through the whole file for a few classes (`Links::read`, `looks`, `item_colours`, `material_colours`,
+  `georeference`) are given only those classes' entities. The leftover products are found once, on every core.
+- **Walls meet by a grid** (`Near`): each end looks only at the walls in the cells of plan and height round it, and at the
+  ends within reach at any height, in the order of the walls, so it finds what looking at every wall finds (`meet_every`, the
+  tests' twin). A tower's storeys stand over each other in plan, which is why the cells have a height.
+- **What breaks a rule is left out in one pass** (`Model::element_errors`, on every core), then what is wrong between elements
+  one thing at a time as `Model::check` says it. Checking the whole model again for each element left out took the 324 doors
+  the tower's walls don't fit nearly three minutes.
+- **Marks and room numbers count on** (`commands::Numbering`), each taken mark read once, rather than `next_number` going
+  through every mark taken so far for each door.
+- **Bodies are read ahead on every core** (`Reader::ahead`): a loop names the products it is about to read, and the first one
+  not read yet has the next 2,048 read at once (their body items, frames and axes), each thread a reader of its own, what each
+  couldn't read noted as reading them in order would have. The loop itself runs as it was written, so the model is the one
+  reading them one by one makes (`bodies_read_ahead_on_every_core_make_the_model_reading_them_one_by_one_makes`). It halves
+  the walls and the railings; each product's work is walking its chain of placements through millions of entities, which
+  memory, not the cores, holds back.
+- **The parsed file is let go on a thread of its own** (`from_step`): six million entities took a second to free.
+
+The window opens, links (Link Model) or imports (Insert > Import IFC) an IFC file of 1 MB or more on a thread of its own
+(`opening::IFC_IN_BACKGROUND`, `opening::Then`), and the box says what is
+being read (`Reading the IFC file`, `Reading walls`, `Joining walls`, … `Checking the model`) with a bar where it is counted.

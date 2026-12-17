@@ -1,7 +1,7 @@
 //! The navigation triad: the x, y and z axes drawn in a corner of the 3D view, turning with its camera, each end of which turns
 //! the camera to look from that side of the model. What any front end needs of it is here: where the ends show ([`layout`]),
 //! which one a point is on ([`pick`]), the camera a click turns to ([`turned`]), and the work plane square to an end's axis
-//! ([`plane`]). The desktop draws it and takes the clicks (`ui-egui/src/triad.rs`).
+//! ([`plane`]). The removed egui window drew it and took the clicks; Rune's 3D view has no triad yet.
 
 use bimcraft_i18n::ui_msg;
 

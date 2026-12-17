@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use bimcraft_core::engine::{Session, catalog};
+use bimcraft_core::geo::{Bbox, GeoSource, Reply};
 use bimcraft_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
 use serde_json::{Value, json};
 
@@ -44,6 +45,25 @@ fn a_plugin_function_reaches_a_command_and_gets_its_json() {
     assert_eq!(reply["ok"], json!(true), "{reply}");
     assert_eq!(reply["result"]["name"], json!("Roof"));
     assert_eq!(levels(&s), before + 1, "the command made a level through Session::execute");
+}
+
+#[test]
+fn a_command_a_plugin_runs_finds_no_fetcher() {
+    struct Nowhere;
+    impl GeoSource for Nowhere {
+        fn overpass(&self, _: &Bbox, _: &str) -> Result<Reply, String> {
+            Err("reached".into())
+        }
+        fn attribution(&self, _: &str) -> String {
+            String::new()
+        }
+    }
+    let rt = runtime("forward.wat");
+    let mut s = Session::new();
+    s.geo = Some(Arc::new(Nowhere));
+    let reply = invoke(&rt, &mut s, false, json!({"command": "fetch_osm", "params": {}})).unwrap();
+    assert!(reply["error"].as_str().is_some_and(|e| e.contains("no network access")), "{reply}");
+    assert!(s.geo.is_some(), "the window's fetcher is back");
 }
 
 #[test]
@@ -299,6 +319,22 @@ fn a_folder_of_an_older_version_keeps_its_switched_off_plugins() {
     assert!(root.path().join("state.json").is_file());
     assert!(root.path().join("disabled.json").is_file(), "the older file is left in place");
     assert_eq!(Plugins::load_from(Some(root.path())).plugins[0].status, Status::Loaded);
+}
+
+#[test]
+fn the_updaters_backup_and_temp_folders_are_not_plugins() {
+    let root = folder();
+    let source = root.path().join("good");
+    for name in ["good.backup-2026-11-17-05-50-50", ".update-good-1-2"] {
+        let copy = root.path().join(name);
+        std::fs::create_dir_all(&copy).unwrap();
+        std::fs::copy(source.join("plugin.json"), copy.join("plugin.json")).unwrap();
+        std::fs::copy(source.join("plugin.wasm"), copy.join("plugin.wasm")).unwrap();
+    }
+    let plugins = Plugins::load_from(Some(root.path()));
+    assert_eq!(plugins.plugins.len(), 1, "the working folder alone is a plugin");
+    assert!(plugins.broken.is_empty(), "a backup isn't a duplicate: {:?}", plugins.broken);
+    assert_eq!(plugins.plugins[0].manifest.id, "good");
 }
 
 #[test]

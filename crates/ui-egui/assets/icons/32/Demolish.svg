@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Demolish</title>
+<g transform="translate(-0.15 -0.15) scale(1.3131)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6.7 6.9l3.9-4 10.3 9.7-3.8 4.1Z" fill="#b3b3b1"/>
+<path d="M11.5 11.7l2.4 2.1-8 7.9-2.2-2.2Z" fill="#dededc"/>
+<path d="M15.5 20.8h5" fill="none" stroke-width="1.1"/>
+</g>
+</g>
+</svg>

@@ -9,15 +9,15 @@ use crate::model::{Component, Id, Model};
 pub(crate) type Key = (String, String, bool, String);
 
 /// One local family shape and every component that places it. Mirroring and instance parameters
-/// are part of the shape key; rotation and translation belong to the placement.
+/// are part of the shape key; rotation and translation belong to the placement. The scene finds its copies an element at a
+/// time ([`SharedComponents::key`]); the whole set is what the tests hold that to.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct SharedComponents {
     pub(crate) shapes: Vec<Vec<Piece>>,
     /// Local triangle bounds for each shape, used to bound placed instances without expanding triangles.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) bounds: Vec<Option<[[f64; 3]; 2]>>,
     pub(crate) instances: Vec<ComponentInstance>,
-    /// Each shape's key, and where it is in `shapes`.
-    pub(crate) keys: BTreeMap<Key, usize>,
 }
 
 /// A copy of a local shape: `owner`'s, at `at`, its shape's axes taken to `axes` (each square to the others, any length, so a
@@ -79,15 +79,11 @@ impl ComponentInstance {
 
 impl SharedComponents {
     pub(crate) fn key(model: &Model, c: &Component) -> Key {
-        // Paint, phase and design-option metadata live in `params` too. Only names that the family
-        // evaluates can change its local geometry; appearance is resolved per placement later.
-        let params = model.families.get(&c.family).map(|family| {
-            c.params.iter().filter(|(name, _)| family.parameters.iter().any(|p| p.name == **name)).collect::<BTreeMap<_, _>>()
-        });
-        (c.family.clone(), c.type_name.clone(), c.mirrored, serde_json::to_string(&(&params, &c.adaptive)).unwrap_or_default())
+        model.shape_key(c)
     }
 
     /// Build each local shape once. No triangles are placed or copied for the instances here.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn new(model: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Self> {
         let mut shapes = Vec::new();
         let mut bounds = Vec::new();
@@ -121,7 +117,7 @@ impl SharedComponents {
             };
             instances.push(ComponentInstance::placed(*owner, shape, &model.component_placement(c)));
         }
-        (!cancelled()).then_some(Self { shapes, bounds, instances, keys: indices })
+        (!cancelled()).then_some(Self { shapes, bounds, instances })
     }
 }
 
@@ -153,18 +149,27 @@ fn local_envelope(m: &Model, c: &Component) -> Option<[[f64; 3]; 2]> {
 
 pub(crate) struct Components<'a> {
     model: &'a Model,
-    local: BTreeMap<Key, Vec<Piece>>,
+    local: BTreeMap<Key, std::sync::Arc<Vec<Piece>>>,
     /// The heights of the model's components with no values of their own, over their base, by family, type and mirroring:
     /// most of a project's, found without a key made for each.
     plain: std::collections::HashMap<(&'a str, &'a str, bool), (f64, f64)>,
     /// The points of each geometry's triangles that may be its farthest any way across or up ([`Components::extremes`]).
     extremes: BTreeMap<Key, Vec<[f64; 3]>>,
     envelopes: BTreeMap<Key, Option<[[f64; 3]; 2]>>,
+    /// Each piece's corners, each once, by geometry: what a tilted copy's heights and outline in plan are found from.
+    corners: BTreeMap<Key, Vec<Vec<[f64; 3]>>>,
 }
 
 impl<'a> Components<'a> {
     pub(crate) fn new(model: &'a Model) -> Self {
-        Self { model, local: BTreeMap::new(), plain: Default::default(), extremes: BTreeMap::new(), envelopes: BTreeMap::new() }
+        Self {
+            model,
+            local: BTreeMap::new(),
+            plain: Default::default(),
+            extremes: BTreeMap::new(),
+            envelopes: BTreeMap::new(),
+            corners: BTreeMap::new(),
+        }
     }
 
     /// Supported local form envelopes, placed without building any triangles.
@@ -172,7 +177,7 @@ impl<'a> Components<'a> {
         let model = self.model;
         let local = match plain.get(&(c.family.as_str(), c.type_name.as_str())).filter(|_| c.params.is_empty()) {
             Some(local) => *local,
-            None => *self.envelopes.entry(Self::key(c)).or_insert_with(|| local_envelope(model, c)),
+            None => *self.envelopes.entry(self.key(c)).or_insert_with(|| local_envelope(model, c)),
         };
         match crate::bounds::place_component(model, c, local?) {
             crate::bounds::Bounds::Box(bounds) => Some(bounds),
@@ -198,12 +203,16 @@ impl<'a> Components<'a> {
         (base + lo, base + hi)
     }
 
-    fn key(c: &Component) -> Key {
-        (c.family.clone(), c.type_name.clone(), c.mirrored, serde_json::to_string(&(&c.params, &c.adaptive)).unwrap_or_default())
+    fn key(&self, c: &Component) -> Key {
+        self.model.shape_key(c)
     }
 
+    /// Its pieces in its own axes: kept with the model's copies ([`crate::derived::Derived::shape`]), made once.
     fn local(&mut self, c: &Component) -> &[Piece] {
-        self.local.entry(Self::key(c)).or_insert_with(|| self.model.component_local_pieces(c))
+        let model = self.model;
+        self.local
+            .entry(self.key(c))
+            .or_insert_with_key(|key| model.derived.shape(&model.families, key, || model.component_local_pieces(c)))
     }
 
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line
@@ -211,7 +220,7 @@ impl<'a> Components<'a> {
     /// points [`Components::pieces`] places, by the same sums, so the farthest of them any way is the farthest of every
     /// point of its pieces, to the last bit.
     pub(crate) fn extremes(&mut self, c: &Component) -> Vec<[f64; 3]> {
-        let key = Self::key(c);
+        let key = self.key(c);
         if !self.extremes.contains_key(&key) {
             let points: Vec<[f64; 3]> = self.local(c).iter().flat_map(|pc| pc.tris.iter().flatten().copied()).collect();
             let finite = |p: &[f64; 3]| p.iter().all(|v| v.is_finite());
@@ -245,10 +254,39 @@ impl<'a> Components<'a> {
         self.local(c).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)))
     }
 
+    /// Its pieces' corners, each once ([`Components::corners`]).
+    fn corners(&mut self, c: &Component) -> &[Vec<[f64; 3]>] {
+        let key = self.key(c);
+        if !self.corners.contains_key(&key) {
+            let corners = self
+                .local(c)
+                .iter()
+                .map(|pc| {
+                    let mut bits: Vec<[u64; 3]> = pc.tris.iter().flatten().map(|p| p.map(f64::to_bits)).collect();
+                    bits.sort_unstable();
+                    bits.dedup();
+                    let mut points: Vec<[f64; 3]> = bits.into_iter().map(|b| b.map(f64::from_bits)).collect();
+                    // Collected in place, it would keep room for every triangle's.
+                    points.shrink_to_fit();
+                    points
+                })
+                .collect();
+            self.corners.insert(key.clone(), corners);
+        }
+        self.corners.get(&key).map_or(&[], Vec::as_slice)
+    }
+
     pub(crate) fn heights(&mut self, c: &Component) -> (f64, f64) {
         let placed = self.model.component_placement(c);
         if !placed.upright {
-            return self.pieces(c).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
+            // Tilted, its lowest and highest corners where it is placed, as [`Placement::piece`] finds them: no triangles
+            // placed, no outline found.
+            return self
+                .corners(c)
+                .iter()
+                .flatten()
+                .map(|p| placed.place(*p)[2])
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
         }
         let base = placed.origin[2];
         self.local(c).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(base + p.bottom), hi.max(base + p.top)))
@@ -258,13 +296,72 @@ impl<'a> Components<'a> {
     pub(crate) fn outlines(&mut self, c: &Component) -> Vec<P2> {
         let placed = self.model.component_placement(c);
         if !placed.upright {
-            return self.pieces(c).into_iter().flat_map(|p| p.outline).collect();
+            // Tilted, each piece's hull in plan of its corners placed, as [`Placement::piece`] finds it: a corner of several
+            // triangles once, which the hull, dropping points it already has, comes to the same with.
+            let outlines: Vec<P2> = self
+                .corners(c)
+                .iter()
+                .flat_map(|points| {
+                    let placed = points.iter().map(|p| placed.place(*p)).filter(|p| p.iter().all(|v| v.is_finite()));
+                    crate::geom::hull(placed.map(|p| P2(p[0], p[1])).collect())
+                })
+                .collect();
+            #[cfg(test)]
+            assert_eq!(outlines, self.model.component_pieces(c).into_iter().flat_map(|p| p.outline).collect::<Vec<_>>());
+            return outlines;
         }
         let outlines: Vec<P2> =
             self.local(c).iter().flat_map(|pc| pc.outline.iter().map(|q| placed.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1]))).collect();
         #[cfg(test)]
         assert_eq!(outlines, self.model.component_pieces(c).into_iter().flat_map(|p| p.outline).collect::<Vec<_>>());
         outlines
+    }
+
+    /// Its pieces' plan rings where it is placed: each outline and each hole, without triangles. A tilted component gives
+    /// each piece's hull in plan; its holes, which no single projection can be trusted for, are left out. What a plan's
+    /// snap is built from, so a family's corners and edges are where the plan draws them.
+    pub(crate) fn plan_rings(&mut self, c: &Component) -> Vec<Vec<P2>> {
+        let placed = self.model.component_placement(c);
+        if !placed.upright {
+            return self
+                .corners(c)
+                .iter()
+                .filter_map(|points| {
+                    let hull = crate::geom::hull(
+                        points
+                            .iter()
+                            .map(|p| placed.place(*p))
+                            .filter(|p| p.iter().all(|v| v.is_finite()))
+                            .map(|p| P2(p[0], p[1]))
+                            .collect(),
+                    );
+                    (!hull.is_empty()).then_some(hull)
+                })
+                .collect();
+        }
+        let mut rings = Vec::new();
+        for piece in self.local(c) {
+            for ring in std::iter::once(&piece.outline).chain(&piece.holes) {
+                let placed_ring: Vec<P2> = ring
+                    .iter()
+                    .map(|q| {
+                        let p = placed.place([q.0, q.1, 0.0]);
+                        P2(p[0], p[1])
+                    })
+                    .filter(|q| q.0.is_finite() && q.1.is_finite())
+                    .collect();
+                if placed_ring.len() >= 2 {
+                    rings.push(placed_ring);
+                }
+            }
+        }
+        rings
+    }
+
+    /// Its pieces where it is placed, as the 3D view draws them ([`crate::hosting::Placement::solid`]): no outline in plan.
+    pub(crate) fn solids(&mut self, c: &Component) -> Vec<Piece> {
+        let placed = self.model.component_placement(c);
+        self.local(c).iter().map(|pc| placed.solid(pc)).collect()
     }
 
     pub(crate) fn pieces(&mut self, c: &Component) -> Vec<Piece> {
@@ -361,5 +458,138 @@ mod tests {
             unique
         );
         assert!(placed > unique * 10);
+    }
+
+    #[test]
+    fn copies_differing_only_in_values_their_family_doesnt_read_share_one_shape_in_the_plan_and_the_check() {
+        let mut s = Session::new();
+        s.execute(
+            "family",
+            &json!({"name": "Probe", "parameters": [{"name": "Height", "instance": true, "value": 750}],
+            "types": {"A": {}}, "forms": [{"profile": [[0,0],[800,0],[800,400],[0,400]], "to": "Height"}]}),
+        )
+        .unwrap();
+        for k in 0..6 {
+            s.execute("component", &json!({"family": "Probe", "at": [k * 1000, 0]})).unwrap();
+        }
+        s.execute("component", &json!({"family": "Probe", "at": [0, 5000], "params": {"Height": 1200}})).unwrap();
+        let ids: Vec<_> = s
+            .model
+            .elements
+            .iter()
+            .filter(|(_, e)| matches!(e, crate::model::Element::Component(c) if c.params.is_empty()))
+            .map(|(id, _)| *id)
+            .collect();
+        s.execute("material", &json!({"name": "Test paint", "color": [90, 120, 150]})).unwrap();
+        s.execute("paint", &json!({"id": ids[0], "face": "all", "material": "Test paint"})).unwrap();
+        // And each of the six its own value of a project's parameter: a bolt's name, as an IFC's copies bring.
+        s.execute("parameter", &json!({"name": "Bolt Name", "kind": "text", "categories": ["component"]})).unwrap();
+        for (k, id) in ids.iter().enumerate() {
+            s.execute("modify", &json!({"id": id, "params": {"Bolt Name": format!("BOLTM{k}")}})).unwrap();
+        }
+        let model = &*s.model;
+        let distinct: std::collections::BTreeSet<String> = ids
+            .iter()
+            .filter_map(|id| match model.elements.get(*id) {
+                Some(crate::model::Element::Component(c)) => Some(serde_json::to_string(&c.params).unwrap()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(distinct.len(), 6);
+        let mut cache = Components::new(model);
+        for e in model.elements.values() {
+            if let crate::model::Element::Component(c) = e {
+                assert_eq!(cache.pieces(c), model.component_pieces(c));
+            }
+        }
+        // Two shapes, as the 3D view has: the six alike, and the taller one.
+        assert_eq!(cache.local.len(), 2);
+        assert_eq!(SharedComponents::new(model, &|| false).unwrap().shapes.len(), 2);
+        // The check builds each shape once by the same key: two of them.
+        let keys: std::collections::BTreeSet<Key> = model
+            .elements
+            .values()
+            .filter_map(|e| match e {
+                crate::model::Element::Component(c) => Some(model.shape_key(c)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(keys.len(), 2);
+        model.check().unwrap();
+    }
+
+    #[test]
+    fn a_tilted_components_heights_and_outline_in_the_plan_are_those_of_its_placed_pieces() {
+        let mut s = Session::new();
+        s.execute(
+            "family",
+            &json!({"name": "Probe", "types": {"A": {}},
+            "forms": [{"profile": [[0,0],[800,0],[800,400],[0,400]], "to": 300}, {"circle": {"centre": [400, 200], "radius": 90}, "from": 300, "to": 900}]}),
+        )
+        .unwrap();
+        for k in 0..4 {
+            s.execute("component", &json!({"family": "Probe", "at": [k * 2000, 500], "angle": 30 * k, "mirrored": k == 3})).unwrap();
+        }
+        let mut model = (*s.model).clone();
+        let h = std::f64::consts::FRAC_1_SQRT_2;
+        let tilts = [
+            [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0]],
+            [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+            [[h, 0.0, h], [-h, 0.0, h]],
+            [[0.6, 0.8, 0.0], [0.0, 0.0, -1.0]],
+        ];
+        let ids: Vec<_> =
+            model.elements.iter().filter(|(_, e)| matches!(e, crate::model::Element::Component(_))).map(|(id, _)| *id).collect();
+        for (id, tilt) in ids.iter().zip(tilts) {
+            if let Some(crate::model::Element::Component(c)) = model.elements.get_mut(*id) {
+                c.tilt = Some(tilt);
+            }
+        }
+        model.check().unwrap();
+        let mut cache = Components::new(&model);
+        for _ in 0..2 {
+            for id in &ids {
+                let Some(crate::model::Element::Component(c)) = model.elements.get(*id) else { panic!("component") };
+                assert!(!model.component_placement(c).upright);
+                let placed = model.component_pieces(c);
+                let heights = placed.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
+                assert_eq!(cache.heights(c), heights);
+                assert_eq!(cache.outlines(c), placed.iter().flat_map(|p| p.outline.clone()).collect::<Vec<_>>());
+            }
+        }
+    }
+
+    #[test]
+    fn a_components_solids_for_the_3d_view_are_its_placed_pieces_without_their_outline() {
+        let mut s = Session::new();
+        s.execute(
+            "family",
+            &json!({"name": "Probe", "types": {"A": {}},
+            "forms": [{"profile": [[0,0],[800,0],[800,400],[0,400]], "to": 300}, {"circle": {"centre": [400, 200], "radius": 90}, "from": 300, "to": 900}]}),
+        )
+        .unwrap();
+        for k in 0..4 {
+            s.execute("component", &json!({"family": "Probe", "at": [k * 2000, 500], "angle": 30 * k, "mirrored": k == 3})).unwrap();
+        }
+        let mut model = (*s.model).clone();
+        let ids: Vec<_> =
+            model.elements.iter().filter(|(_, e)| matches!(e, crate::model::Element::Component(_))).map(|(id, _)| *id).collect();
+        // Two lying, two upright.
+        for (id, tilt) in ids.iter().zip([[[1.0, 0.0, 0.0], [0.0, -1.0, 0.0]], [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]]]) {
+            if let Some(crate::model::Element::Component(c)) = model.elements.get_mut(*id) {
+                c.tilt = Some(tilt);
+            }
+        }
+        model.check().unwrap();
+        let mut cache = Components::new(&model);
+        for id in &ids {
+            let Some(crate::model::Element::Component(c)) = model.elements.get(*id) else { panic!("component") };
+            let placed = model.component_pieces(c);
+            let solids = cache.solids(c);
+            assert_eq!(solids.len(), placed.len());
+            for (a, b) in solids.iter().zip(&placed) {
+                assert_eq!((&a.tris, &a.caps, a.round, &a.vis, &a.material), (&b.tris, &b.caps, b.round, &b.vis, &b.material));
+            }
+        }
     }
 }

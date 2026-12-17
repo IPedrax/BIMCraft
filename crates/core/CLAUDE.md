@@ -15,6 +15,8 @@ is in the root `CLAUDE.md`; the write-ups by area are in `docs/areas/`, which th
   would have made, changed and removed).
 - **A new kind of element** is a variant of `Element` and its arms in the places that match on it (`category`, `params`,
   `level_of`, `element_json`, copy and delete, IFC, import, the schedules' `OWN` table): the compiler lists them.
+- **A section's or an elevation's type** is in `headings.rs` (marks, heading, numbering and lettering); `render.rs` draws it,
+  `commands.rs` edits it through `section_type`/`elevation_type`, and `model.rs` stores its map and checks it.
 - **Scripts can reference results**: `@name = command {params}` names a line; later whole-string values `@name`, `$last`,
   `$-2` use an earlier result's `id`, or a path such as `@walls.ids.0` reads a field. `engine::script_line` reads the same
   syntax for execution and control-port preflight. Expand parameters before calling `execute`, keeping validation,
@@ -57,27 +59,33 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Task | Read |
 |---|---|
 | Levels, walls, floors, roofs, ceilings, shafts, stairs | [levels, walls and roofs](../../docs/areas/levels-walls-roofs.md) |
+| Building codes, their rules and checks (fast and spatial) | [building codes](../../docs/areas/building-codes.md) |
 | Plans, sections, 3D, visibility and graphics, templates, scale and detail | [views and graphics](../../docs/areas/views-and-graphics.md), [performance](../../docs/performance.md) |
 | Schedules and project parameters | [schedules](../../docs/areas/schedules.md), [parameters](../../docs/areas/parameters.md) |
 | Phases and design options | [phasing](../../docs/areas/phasing.md) |
 | Masses and what they make | [masses](../../docs/areas/massing.md) |
 | Families, forms, materials, textures, paint, favorites | [families](../../docs/areas/families.md) |
 | Beams, columns, footings, pipes, conduits, fixtures | [structure and MEP](../../docs/areas/structure-and-mep.md), [disciplines](../../docs/disciplines.md) |
+| Concrete, formwork and steel of a member, bar marks, the steel list, the cut plan, material takeoffs | [quantities](../../docs/areas/quantities.md) |
+| A reinforced member's detail drawing (beam, column, footing, floor): sets of bars, tags, sections | [rebar detail](../../docs/areas/rebar-detail.md) |
 | IFC export or import | [looking at the result](../../docs/areas/looking-at-results.md): the IfcOpenShell checks; [grid exchange](../../docs/areas/ifc-exchange.md) |
 | Coordinates: base and survey points, locations, shared coordinates | [coordinates](../../docs/areas/coordinates.md) |
+| OpenStreetMap buildings, their shells, fetching buildings | [OSM import](../../docs/areas/osm-import.md), [geofetch](../../docs/areas/geofetch.md), [masses](../../docs/areas/massing.md#building-shell) |
 | Autosave and recovery | [autosave](../../docs/autosave.md) |
 
 ## Testing
 
 - Filter while you work: `cargo test -p bimcraft-core <part of a name>`. A module's own tests carry its path, so `schedule::`,
   `view3d::`, `phasing::`, `graphics::`, `render::`, `library::`, `walls::` and `snap::` each run one area; the engine tests in
-  `tests.rs`, `mep_tests.rs` and `structure_tests.rs` are named for what they check (`cargo test -p bimcraft-core tags`).
+  `tests.rs`, `mep_tests.rs` and `structure_tests.rs` are named for what they check (`cargo test -p bimcraft-core tags`). They drive the engine through commands, as a front end drives it.
 - The quick tier is every test but one: `cargo test --workspace -- --skip hostile_params_never_panic_or_break_the_model`. The core's
   share runs in about 25 seconds, the whole workspace's in a couple of minutes once built.
 - That one, `hostile_params_never_panic_or_break_the_model` (`tests.rs`), sweeps every command with every hostile input and takes about a
   minute on twelve cores; its cost grows with the commands and the payloads. Run it before you finish (`cargo test --workspace`); CI
-  always does. A new command gets payloads with its real keys and a target in the sweep's base project (the detailing commands' are
-  `detail_tests::sweep_payloads`, which also makes the base's detail lines, regions, group and Linework).
+  runs it on Linux only, with the two random-edit oracles of the 3D scene (`view3d::update::tests::random_edits_*`): they check the
+  model's logic, and were two thirds of the core's test time on Windows. A new command gets payloads with its real keys and a
+  target in the sweep's base project (the detailing commands' are `detail_tests::sweep_payloads`, which also makes the base's
+  detail lines, regions, group and Linework).
 - Drawings and IFC are tested through their output (pixels of the PNG, entity references in the STEP file), not through the
   structures that make them.
 
@@ -92,12 +100,17 @@ repeated. A new area's tests go in their own file or module, not on the end of `
 The core caches what it works out from the model and keeps the whole computation as the oracle of each cache
 ([the plan](../../docs/spatial-core-plan.md), [performance](../../docs/performance.md)). Its modules:
 
-- `derived.rs`: what elements point at, both ways, the walls by plan tile and height, components and runs by height band, and the
-  kinds a project has few of, kept with each model and brought up to date by what changed (`Model::lookup`).
-- `rooms.rs`: rooms' boundaries, each level's found once. `shared.rs`: copy-on-write geometry definitions and allocation identities.
+- `derived.rs`: what elements point at, both ways, the walls by plan tile and height, components and runs by height band, the
+  kinds a project has few of, components by level and plan tile, and each level's room plan, each schedule's table, each
+  dimension's snap anchors and each level's tags of no view kept for the elements' state (a command's copy makes them
+  again). The lookup is brought up to date by what changed (`Model::lookup`).
+- `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
+  date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
+- `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
+  geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
   conservative form envelopes without triangulation.
-- `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/fragments.rs`: bounded primitive fragment reuse.
+- `view3d/update.rs`: a scene brought up to date by what an edit changed. `view3d/fragments.rs`: bounded primitive fragment reuse. `view3d/screen.rs`: what is near a pixel, for snapping in 3D (the Measure tool, a 3D dimension): a hierarchy over the scene's triangles, walked nearest first ([performance](../../docs/performance.md#the-measure-tool-on-a-big-3d-view-and-a-sections-pan-and-zoom-on-the-card-2026-12-06)).
 - `oracle_tests.rs`: random edits checked against the full computation: of walls and what is in them (`edit`), of 2D (`edit_2d`) and
   of the other kinds (`edit_more`: 3D dimensions and cameras, shapes, roofs, schedules, bars, symbols).
   `crosscheck.rs`: a project described for Revit, and Revit's numbers compared with ours ([schedules](../../docs/areas/schedules.md)).
@@ -105,7 +118,20 @@ The core caches what it works out from the model and keeps the whole computation
 A new element kind or field reaches it in three places: its rules in `Model::check_element` (or the project rules round it), its
 references in `visit_refs!` (the lookup follows them both ways), and anything a cache reads that the element's own change doesn't
 say (a type, a level, a neighbour) as a dependency of that cache. A new part of an element (`HasPart`) goes in `library.rs`'s
-`element_parts` too, so a command's library is synced by what it changed.
+`element_parts` too, so a command's library is synced by what it changed. An imported shape (`imported.rs`) is drawn only while
+its key holds, which reads the element's type, what it points at and the doors and windows in it: a cache of 3D geometry
+rebuilds an element when any of those changes, as it does for its layers and voids.
+A new kind is also edited at random by one of the oracles, or named in `oracle_tests.rs`'s `NOT_EDITED_AT_RANDOM`:
+`every_kind_of_element_is_edited_at_random_or_named_as_not` fails until one or the other is done.
+
+**Nothing in a command's path looks at every element.** An edit of one element of a million costs milliseconds only while
+the work after it follows what changed; one loop over `m.elements` in a command, a check or a helper they call makes every
+edit as slow as the project is big (a footing's glue, the circuits' check and a move's run index each did, and each cost
+an edit of 360,000 elements 20 to 90 ms). Ask the lookup instead (`Model::lookup`): what points at an element
+(`referrers`), the walls near a point (`walls_near_at`), the kinds a project has few of (`rare`, and add a kind to
+`derived::RARE` when it is one), components by level and tile (`components_near`), runs near a point
+(`walls::RunsNear`); keep the loop over every element as the test's twin. `examples/performance.rs` times the edits on the
+tower: compare two sizes, as below.
 
 ## Shared geometry definitions
 

@@ -13,6 +13,7 @@ use bimcraft_core::units::Units;
 pub(crate) const ROOM_POINT_START: [f64; 3] = [0.0, 0.0, 300.0];
 
 /// The labels of the options' rows, in Revit's order.
+pub(crate) const SCALE_WITH_VIEW: &str = msg!("Scale with View");
 pub(crate) const WORK_PLANE_BASED: &str = msg!("Work Plane-Based");
 pub(crate) const ALWAYS_VERTICAL: &str = msg!("Always Vertical");
 pub(crate) const CUT_WITH_VOIDS: &str = msg!("Cut with Voids When Loaded");
@@ -23,12 +24,20 @@ pub(crate) const BY_CATEGORY: &str = msg!("By Category");
 pub(crate) const OMNICLASS_NUMBER: &str = msg!("OmniClass Number");
 pub(crate) const OMNICLASS_TITLE: &str = msg!("OmniClass Title");
 pub(crate) const DEFAULT_ELEVATION: &str = msg!("Default Elevation");
+pub(crate) const FOLDING_MARKS: &str = msg!("Folding Marks");
+pub(crate) const DRAWING_AREA: &str = msg!("Drawing Area");
 
 /// The options as the document holds them: a flag each, the room calculation point (its coordinates numbers, mm, or formulas a
 /// file brought), the override of the category's rule for sections, the OmniClass number and title as typed, and the
 /// default elevation, mm.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct OptionsText {
+    /// An annotation family's: its millimetres are paper millimetres and grow with the view.
+    pub(crate) scale_with_view: bool,
+    /// An annotation family's labels stay horizontal when its instance is turned.
+    pub(crate) text_upright: bool,
+    /// An annotation family's labels turn with the instance, but a half-turn is flipped back to read.
+    pub(crate) text_rotates: bool,
     pub(crate) work_plane_based: bool,
     pub(crate) always_vertical: bool,
     pub(crate) cut_with_voids_when_loaded: bool,
@@ -39,6 +48,10 @@ pub(crate) struct OptionsText {
     pub(crate) omniclass_number: String,
     pub(crate) omniclass_title: String,
     pub(crate) default_elevation: f64,
+    /// A title block's drawing area as typed: its left, bottom, right and top, each a number of mm or a formula.
+    pub(crate) drawing_area: Option<[String; 4]>,
+    /// A title block's sheet prints the standard's folding marks.
+    pub(crate) folding_marks: bool,
 }
 
 impl OptionsText {
@@ -46,6 +59,9 @@ impl OptionsText {
     pub(crate) fn of(f: &Family) -> OptionsText {
         let (omniclass_number, omniclass_title) = f.omniclass.as_ref().map(|o| (o.number.clone(), o.title.clone())).unwrap_or_default();
         OptionsText {
+            scale_with_view: f.scale_with_view,
+            text_upright: f.text_upright,
+            text_rotates: f.text_rotates,
             work_plane_based: f.work_plane_based,
             always_vertical: f.always_vertical,
             cut_with_voids_when_loaded: f.cut_with_voids_when_loaded,
@@ -55,12 +71,17 @@ impl OptionsText {
             omniclass_number,
             omniclass_title,
             default_elevation: f.default_elevation,
+            drawing_area: f.drawing_area.as_ref().map(|[[x0, y0], [x1, y1]]| [x0, y0, x1, y1].map(super::expr_text)),
+            folding_marks: f.folding_marks,
         }
     }
 
     /// Family `f` given these options. An OmniClass number and title both blank are none; either typed, they are one, which
     /// the family's check then reads.
     pub(crate) fn apply(&self, f: &mut Family) {
+        f.scale_with_view = self.scale_with_view;
+        f.text_upright = self.text_upright;
+        f.text_rotates = self.text_rotates;
         f.work_plane_based = self.work_plane_based;
         f.always_vertical = self.always_vertical;
         f.cut_with_voids_when_loaded = self.cut_with_voids_when_loaded;
@@ -70,6 +91,11 @@ impl OptionsText {
         let classified = !self.omniclass_number.is_empty() || !self.omniclass_title.is_empty();
         f.omniclass = classified.then(|| OmniClass { number: self.omniclass_number.clone(), title: self.omniclass_title.clone() });
         f.default_elevation = self.default_elevation;
+        f.drawing_area = self
+            .drawing_area
+            .as_ref()
+            .map(|[x0, y0, x1, y1]| [[super::text_expr(x0), super::text_expr(y0)], [super::text_expr(x1), super::text_expr(y1)]]);
+        f.folding_marks = self.folding_marks;
     }
 }
 
@@ -83,13 +109,61 @@ impl FamilyEditor {
 /// The options' rows, in a two-column grid already begun: a label, then its value `w` wide, each row ended. `salt` keeps the
 /// dialog's fields apart from the palette's; `category` decides what Work Plane-Based allows and what By Category means.
 pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: Units, salt: &str, w: f32) {
+    // A title block's own, and none of a component's: it is a sheet's paper.
+    if category == Category::TitleBlock {
+        tick(ui, FOLDING_MARKS, &mut o.folding_marks, true)
+            .on_hover_text(t("On: its sheets print the standard's folding marks. Off: none."));
+        let mut on = o.drawing_area.is_some();
+        if tick(ui, DRAWING_AREA, &mut on, true).on_hover_text(t("Where its sheet's views are placed.")).changed() {
+            o.drawing_area = on.then(|| ["20".into(), "60".into(), "Sheet Width - 10".into(), "Sheet Height - 10".into()]);
+        }
+        if let Some(area) = o.drawing_area.as_mut() {
+            for (side, text) in [msg!("Left"), msg!("Bottom"), msg!("Right"), msg!("Top")].into_iter().zip(area.iter_mut()) {
+                ui.horizontal(|ui| {
+                    ui.add_space(16.0);
+                    ui.label(t(side));
+                });
+                let name = format!("{} {}", t(DRAWING_AREA), t(side));
+                let r = ui.add_sized([w, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt((salt, "drawing-area", side)));
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, name.as_str()));
+                ui.end_row();
+            }
+        }
+        return;
+    }
+    // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model.
+    if category.is_annotation() {
+        tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, true)
+            .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."));
+        ui.label(t("Text Rotation"));
+        let upright = t("Upright").to_string();
+        let rotates = t("Rotate with Family").to_string();
+        let follow = t("Follow Family").to_string();
+        let mut picked = if o.text_upright {
+            upright.clone()
+        } else if o.text_rotates {
+            rotates.clone()
+        } else {
+            follow.clone()
+        };
+        egui::ComboBox::from_id_salt((salt, "text-rotation")).selected_text(&picked).width(w).show_ui(ui, |ui| {
+            for name in [&follow, &rotates, &upright] {
+                ui.selectable_value(&mut picked, (*name).clone(), name.as_str());
+            }
+        });
+        o.text_upright = picked == upright;
+        o.text_rotates = picked == rotates;
+        ui.end_row();
+    }
     let hosted = category.hosted();
     // A door's or a window's family can't be one, though one a file made so can still be turned off.
     let allowed = !hosted || o.work_plane_based;
     tick(ui, WORK_PLANE_BASED, &mut o.work_plane_based, allowed)
         .on_disabled_hover_text(t("A door or a window stands in its wall: it can't be work plane-based."));
-    // Allowed off without Work Plane-Based too, as agreed: a wall-hosted family has it.
-    tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, true);
+    // Allowed off without Work Plane-Based too, as agreed: a wall-hosted family has it. An annotation family has no
+    // sloped host to stay upright on, so it is shown greyed.
+    tick(ui, ALWAYS_VERTICAL, &mut o.always_vertical, !category.is_paper())
+        .on_disabled_hover_text(t("An annotation family is 2D: it has no sloped host to stay upright on."));
     tick(ui, CUT_WITH_VOIDS, &mut o.cut_with_voids_when_loaded, true);
     tick(ui, SHARED, &mut o.shared, true);
     let mut on = o.room_calculation_point.is_some();

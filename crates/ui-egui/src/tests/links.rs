@@ -61,7 +61,7 @@ fn the_project_browser_lists_linked_models_and_a_click_selects_one_for_propertie
 }
 
 #[test]
-fn a_right_click_on_a_linked_model_removes_it() {
+fn a_right_click_on_a_linked_model_deletes_it() {
     let path = shell("remove");
     let mut h = app("");
     h.state_mut().link_path(&path);
@@ -71,7 +71,7 @@ fn a_right_click_on_a_linked_model_removes_it() {
     type_into(&mut h, FIND, &name);
     in_browser(&h, &name).click_secondary();
     h.run();
-    press(&mut h, "Remove");
+    press(&mut h, "Delete");
     assert!(links(&h).is_empty());
     assert_eq!(h.state_mut().view_model().elements.values().filter(|e| e.category() == "wall").count(), 0);
 }
@@ -94,10 +94,12 @@ fn a_link_whose_file_is_missing_is_listed_as_not_loaded_and_reload_says_so() {
 }
 
 #[test]
-fn the_manage_tab_offers_link_model_and_the_linked_models_group_reloads_them_all() {
+fn the_insert_tab_offers_link_model_once_and_the_linked_models_group_reloads_them_all() {
     let path = shell("manage");
     let mut h = app("");
     press(&mut h, "Manage");
+    assert!(h.query_by_label("Link Model").is_none(), "Link Model is the Insert tab's, not Manage's too");
+    press(&mut h, "Insert");
     assert!(h.query_by_label("Link Model").is_some());
     h.state_mut().link_path(&path);
     h.run();
@@ -152,4 +154,87 @@ fn link_model_asks_how_to_position_the_file_and_links_it_by_shared_coordinates()
     let Some(Element::Link(l)) = h.state().session.model.elements.get(made[0]) else { panic!() };
     assert_eq!(l.by, bimcraft_core::link::By::Shared);
     assert!(h.state().link_box.is_none(), "the box closed");
+}
+
+#[test]
+fn the_aligned_dimension_measures_from_a_linked_wall_to_the_projects_own() {
+    // Issue 537: in a model that links the architecture, a dimension measures to the linked walls, as Revit's to a link.
+    let path = shell("dims");
+    let mut h = app(r#"column {"at": [3000, 3000]}"#);
+    h.state_mut().link_path(&path);
+    h.run();
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    // The linked box's west wall, by its centre line at x = 0, then the column's line across it at x = 3000.
+    click(&mut h, P2(0.0, 3000.0));
+    click(&mut h, P2(3000.0, 3100.0));
+    click(&mut h, P2(1500.0, 4500.0));
+    let _ = std::fs::remove_file(&path);
+    let dims = ids(&h, "dimension");
+    assert_eq!(dims.len(), 1, "{}", h.state().status.text);
+    let d = match h.state().session.model.elements.get(dims[0]) {
+        Some(Element::Dimension(d)) => d.clone(),
+        e => panic!("{e:?}"),
+    };
+    // It names the link, not a wall of the project's.
+    let link = links(&h)[0];
+    assert_eq!(d.refs[0].link, Some(h.state().session.model.guid(link)), "{:?}", d.refs);
+    assert_eq!(d.refs[1].link, None);
+    assert_eq!(field(&h, dims[0], "values"), json!([3000.0]));
+}
+
+/// A box of walls with its project's information, as an IFC file of its own: the path. Revit's IfcProject always has some.
+fn shell_ifc(name: &str) -> PathBuf {
+    let mut s = Session::new();
+    s.script(BOX).unwrap();
+    s.execute("project_info", &json!({"client": "Owner"})).unwrap();
+    let path = std::env::temp_dir().join(format!("bimcraft-ui-link-{name}-{}.ifc", std::process::id()));
+    std::fs::write(&path, bimcraft_core::ifc::export(&s.model)).unwrap();
+    path
+}
+
+/// Steps the window until the file being read has come, or a minute has gone.
+fn read_through(h: &mut Harness<BimApp>) {
+    let since = std::time::Instant::now();
+    while h.state().opening_busy() && since.elapsed() < std::time::Duration::from_secs(60) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.step();
+    }
+    assert!(!h.state().opening_busy(), "read in a minute");
+    h.run();
+}
+
+#[test]
+fn a_big_ifc_is_linked_and_imported_from_a_thread_of_its_own_and_drawn() {
+    let path = shell_ifc("thread");
+    let mut h = app("");
+    let then = crate::opening::Then::Link { by: "manual", location: String::new() };
+    assert!(h.state_mut().read_in_background(&path, then));
+    assert!(h.state().opening_busy());
+    read_through(&mut h);
+    assert_eq!(links(&h).len(), 1, "{}", h.state().status.text);
+    assert!(h.state().session.ready.is_none(), "the read was taken");
+    let drawn = h.state_mut().view_model();
+    assert_eq!(drawn.elements.values().filter(|e| e.category() == "wall").count(), 4, "the IFC link is drawn");
+    // Insert > Import IFC: its elements become the project's own, one undo step.
+    assert!(h.state_mut().read_in_background(&path, crate::opening::Then::Import));
+    read_through(&mut h);
+    let _ = std::fs::remove_file(&path);
+    let own = h.state().session.model.elements.values().filter(|e| e.category() == "wall").count();
+    assert_eq!(own, 4, "{}", h.state().status.text);
+    assert!(h.state().status.text.contains("elements imported"), "{}", h.state().status.text);
+    press(&mut h, "Undo");
+    assert!(h.state().session.model.elements.values().all(|e| e.category() != "wall"));
+}
+
+#[test]
+fn the_insert_tab_has_import_ifc_and_a_small_file_comes_in_at_once() {
+    let path = shell_ifc("button");
+    let mut h = app("");
+    press(&mut h, "Insert");
+    assert!(h.query_by_label("Import IFC").is_some(), "on the Insert tab");
+    assert!(h.state_mut().import_ifc_path(&path));
+    h.run();
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(h.state().session.model.elements.values().filter(|e| e.category() == "wall").count(), 4);
 }

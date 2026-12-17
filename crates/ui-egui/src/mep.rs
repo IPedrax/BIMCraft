@@ -25,11 +25,6 @@ pub(crate) struct FixtureTool {
     pub icon: Icon,
 }
 
-/// The run category a two-letter shortcut picks (the command's alias), if it is one.
-pub(crate) fn run_with(letters: &str) -> Option<&'static str> {
-    bimcraft_core::engine::find(letters).and_then(|c| bimcraft_core::run_category_of(c.id))
-}
-
 pub(crate) const FIXTURES: &[FixtureTool] = &[
     FixtureTool {
         key: "plumbing",
@@ -154,11 +149,6 @@ pub(crate) fn fixture(key: &str) -> Option<&'static FixtureTool> {
     FIXTURES.iter().find(|f| f.key == key)
 }
 
-/// The fixture tool a two-letter shortcut picks.
-pub(crate) fn fixture_with(letters: &str) -> Option<&'static FixtureTool> {
-    FIXTURES.iter().find(|f| f.letters == letters)
-}
-
 /// The kinds of family the fixture tool `key` places.
 pub(crate) fn kinds(key: &str) -> &'static [Category] {
     fixture(key).map_or(&[], |f| f.kinds)
@@ -214,10 +204,10 @@ impl BimApp {
         });
         panel(ui, msg!("Symbols"), |ui| {
             let tip = msg!(
-                "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+                "Load IEC 60617 Symbols: IEC 60617's plan symbols, as the Belgian AREI/RGIE prints them (Table 2.23), as families named in the project's language; loading them again changes nothing"
             );
-            if big_button(ui, Icon::LoadFamily, "Load AREI Symbols", false, tip).clicked() {
-                self.run("symbol_set", serde_json::json!({"set": "arei"}));
+            if big_button(ui, Icon::LoadFamily, "Load IEC 60617 Symbols", false, tip).clicked() {
+                self.run("symbol_set", serde_json::json!({"set": "iec60617"}));
             }
         });
         panel(ui, msg!("Conduit & Wire"), |ui| {

@@ -1,7 +1,7 @@
 //! DXF, read from the public DXF reference: a drawing's layers and the entities of its model space, each in the
 //! drawing's own unit, which `$INSUNITS` names when the file knows it. What a plan can't draw as it is (a polyline's
 //! bulges, an ellipse, a spline) is flattened to points on the curve; a block is placed where each INSERT puts it, arrays
-//! and nesting included, under a bound; paper space, a binary file and the kinds of entity the reader doesn't draw are
+//! and nesting included, under a bound; paper space (unless model space draws nothing, when it comes in instead), a binary file and the kinds of entity the reader doesn't draw are
 //! left out and named. A `CadImport` element places what is read; this module knows no element.
 
 use std::borrow::Cow;
@@ -10,8 +10,9 @@ use std::collections::{BTreeMap, HashMap};
 use crate::geom::P2;
 use crate::render::Rgb;
 
-/// What a file may be before it's refused, bytes.
-pub const MAX_BYTES: usize = 128 << 20;
+/// What a file may be before it's refused, bytes: 512 MB, which the DXF of the largest real drawings measured fits in (a DWG
+/// of 38 MB becomes 301 MB, read in about 4 s with 2.2 GB at most on an M4).
+pub const MAX_BYTES: usize = 512 << 20;
 /// The most shapes a drawing may hold once its blocks are placed.
 pub const MAX_SHAPES: usize = 1_000_000;
 /// How deep a block may be inside a block.
@@ -292,6 +293,9 @@ pub struct Dxf {
     /// What was left out, by what it was, each with its count: kinds of entity the reader doesn't draw, paper space,
     /// a block nested too deep or not defined, an entity of no size.
     pub left_out: BTreeMap<String, usize>,
+    /// Drawn from paper space: model space draws nothing, as on a sheet laid out there (R12's, or a layout of today's), so
+    /// the entities are the active layout's, in paper units.
+    pub paper: bool,
 }
 
 impl Dxf {
@@ -361,8 +365,8 @@ fn insunits(code: i64) -> (Option<f64>, &'static str) {
 
 /// The drawing a DXF file holds, or what's wrong with it.
 pub fn read(bytes: &[u8]) -> Result<Dxf, String> {
-    if bytes.len() > MAX_BYTES {
-        return Err(format!("it's {} bytes; up to {MAX_BYTES}", bytes.len()));
+    if let Some(e) = too_big(bytes.len()) {
+        return Err(e);
     }
     if bytes.starts_with(b"AutoCAD Binary DXF") {
         return Err("it's a binary DXF; save it as an ASCII DXF (any version) and bring that in".into());
@@ -382,6 +386,11 @@ pub fn read(bytes: &[u8]) -> Result<Dxf, String> {
 pub fn read_text(text: &str) -> Result<Dxf, String> {
     Reader { p: Pairs::new(text), header: HashMap::new(), layers: Vec::new(), linetypes: Vec::new(), blocks: HashMap::new(), ents: None }
         .read()
+}
+
+/// Why a file of `len` bytes is refused before it's read, if it is.
+fn too_big(len: usize) -> Option<String> {
+    (len > MAX_BYTES).then(|| format!("it's {len} bytes; up to {MAX_BYTES}"))
 }
 
 /// The text as Latin-1, byte for byte.
@@ -613,12 +622,36 @@ impl<'a> Reader<'a> {
             let (x, y) = (var(name, 10)?, var(name, 20)?);
             Some(P2(number(0, x).ok()?, number(0, y).ok()?))
         };
-        let extents = match (corner("$EXTMIN"), corner("$EXTMAX")) {
+        let extents_of = |lo: &str, hi: &str| match (corner(lo), corner(hi)) {
             (Some(lo), Some(hi)) if lo.0 <= hi.0 && lo.1 <= hi.1 => Some([lo, hi]),
             _ => None,
         };
-        let mut out = Out { entities: Vec::new(), left_out: BTreeMap::new(), work: 0 };
+        let mut extents = extents_of("$EXTMIN", "$EXTMAX");
+        let mut out = Out { entities: Vec::new(), left_out: BTreeMap::new(), work: 0, paper: false };
         self.place(&mut out, &ents, Xf::ID, None, 0)?;
+        if out.entities.is_empty() {
+            // Nothing in model space: a sheet drawn in paper space, its entities in ENTITIES (R12 and before, or the active
+            // layout's) or, failing those, in the block `*Paper_Space`.
+            let mut paper = Out { entities: Vec::new(), left_out: BTreeMap::new(), work: 0, paper: true };
+            self.place(&mut paper, &ents, Xf::ID, None, 0)?;
+            if paper.entities.is_empty() {
+                paper = Out { entities: Vec::new(), left_out: BTreeMap::new(), work: 0, paper: true };
+                let name = self.blocks.keys().find(|n| n.eq_ignore_ascii_case("*Paper_Space")).cloned();
+                if let Some(name) = name {
+                    let style = Style { layer: "0".into(), color: Color::ByLayer, linetype: None, weight: None };
+                    self.block(&mut paper, &name, &style, Xf::ID, 0)?;
+                }
+            }
+            if !paper.entities.is_empty() {
+                // What model space left out is still said, paper space itself now drawn.
+                out.left_out.remove("paper space");
+                for (what, n) in std::mem::take(&mut out.left_out) {
+                    *paper.left_out.entry(what).or_default() += n;
+                }
+                extents = extents_of("$PEXTMIN", "$PEXTMAX");
+                out = paper;
+            }
+        }
         let mut layers = std::mem::take(&mut self.layers);
         for e in &out.entities {
             if !layers.iter().any(|l| l.name == e.layer) {
@@ -642,6 +675,7 @@ impl<'a> Reader<'a> {
             entities: out.entities,
             extents,
             left_out: out.left_out,
+            paper: out.paper,
         })
     }
 
@@ -711,7 +745,7 @@ impl<'a> Reader<'a> {
                         (None, None) => (Color::Index(7), false),
                     };
                     self.layers.push(Layer {
-                        name: e.str(2).unwrap_or("0").to_string(),
+                        name: table_name(e.str(2).unwrap_or("0")),
                         color,
                         linetype: e.str(6).filter(|s| !s.is_empty()).unwrap_or("Continuous").to_string(),
                         weight: weight(e.int(370)?),
@@ -850,6 +884,8 @@ struct Out {
     entities: Vec<Entity>,
     left_out: BTreeMap<String, usize>,
     work: usize,
+    /// Placing paper space's entities, not model space's.
+    paper: bool,
 }
 
 impl Out {
@@ -882,8 +918,8 @@ struct Style {
 impl Style {
     fn of(e: &Ent, inh: Option<&Inherit>) -> Result<Style, String> {
         let layer = match (e.str(8).unwrap_or("0"), inh) {
-            ("0", Some(i)) => i.layer,
-            (l, _) => l,
+            ("0", Some(i)) => i.layer.to_string(),
+            (l, _) => table_name(l),
         };
         let color = match (e.int(420)?, e.int(62)?) {
             (Some(rgb), _) => true_color(rgb),
@@ -914,8 +950,12 @@ impl<'a> Reader<'a> {
             if out.work > MAX_WORK {
                 return Err(format!("its blocks place more than {MAX_WORK} entities; up to that many"));
             }
-            if e.int(67)?.unwrap_or(0) == 1 {
-                out.left("paper space");
+            // In paper space, the top level is its entities alone; a block it places draws whole.
+            let on_paper = e.int(67)?.unwrap_or(0) == 1;
+            if on_paper != out.paper && (depth == 0 || !out.paper) {
+                if !out.paper {
+                    out.left("paper space");
+                }
                 continue;
             }
             let style = Style::of(e, inh)?;
@@ -1038,6 +1078,17 @@ impl<'a> Reader<'a> {
                 "DIMENSION" => {
                     if let Some(name) = e.str(2) {
                         self.block(out, name, &style, xf, depth)?;
+                    }
+                    continue;
+                }
+                "ACAD_TABLE" => {
+                    // What a table looks like is kept in its block (`*T…`), drawn from the table's insertion point.
+                    match e.str(2) {
+                        Some(name) => {
+                            let at = e.point(10)?.unwrap_or(P2(0.0, 0.0));
+                            self.block(out, name, &style, xf.then(Xf { o: at, ..Xf::ID }), depth)?;
+                        }
+                        None => out.left("ACAD_TABLE"),
                     }
                     continue;
                 }
@@ -1309,6 +1360,29 @@ fn leading_color(raw: &str) -> Option<Color> {
         }
     }
     color
+}
+
+/// A layer's name as a file writes it: `\U+XXXX` a character, as a file whose header names a code page (ANSI_1252)
+/// writes what isn't in it; the rest as it is.
+fn table_name(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(at) = rest.find("\\U+") {
+        out.push_str(&rest[..at]);
+        let hex = rest.get(at + 3..at + 7).filter(|h| h.chars().all(|c| c.is_ascii_hexdigit()));
+        match hex.and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) {
+            Some(c) => {
+                out.push(c);
+                rest = &rest[at + 7..];
+            }
+            None => {
+                out.push_str("\\U+");
+                rest = &rest[at + 3..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// A text's words as a file writes them: `%%d` is a degree sign, `%%p` plus or minus, `%%c` a diameter, `%%%` a
@@ -2015,6 +2089,16 @@ mod tests {
     }
 
     #[test]
+    fn a_layers_name_written_with_unicode_escapes_reads_whole() {
+        // As a DXF 2004 whose header names a code page writes what isn't in it; an escape that isn't one stays as written.
+        let text = "0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n0\nLAYER\n2\nMOBILI\\U+00C1RIO\n70\n0\n62\n7\n0\nLAYER\n2\nA\\U+ZZ\n70\n0\n62\n7\n0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nMOBILI\\U+00C1RIO\n10\n0\n20\n0\n11\n10\n21\n0\n0\nLINE\n8\n\\U+901A\\U+98CE\n10\n0\n20\n0\n11\n10\n21\n0\n0\nENDSEC\n0\nEOF\n";
+        let f = read_text(text).unwrap();
+        assert!(f.layer("MOBILIÁRIO").is_some() && f.layer("A\\U+ZZ").is_some(), "{:?}", f.layers);
+        let layers: Vec<&str> = f.entities.iter().map(|e| e.layer.as_str()).collect();
+        assert_eq!(layers, ["MOBILIÁRIO", "通风"]);
+    }
+
+    #[test]
     fn the_layer_table_gives_each_layers_colour_linetype_weight_and_state_and_the_linetypes_their_dashes() {
         let tables = pairs(&[
             (0, "TABLE"),
@@ -2241,6 +2325,58 @@ mod tests {
         let based = pairs(&[(0, "BLOCK"), (2, "B"), (10, "5"), (20, "5"), (0, "POINT"), (10, "5"), (20, "5"), (0, "ENDBLK")]);
         let d = read_text(&file("", "", &based, &pairs(&[(0, "INSERT"), (2, "B"), (10, "1"), (20, "2")]))).unwrap();
         assert_eq!(shapes(&d), [&Shape::Point(P2(1.0, 2.0))]);
+    }
+
+    #[test]
+    fn a_table_is_drawn_from_its_block_at_its_insertion_point_and_alone_still_draws_something() {
+        // AutoCAD keeps what a table looks like in an anonymous block (`*T…`): its grid as lines, its cells as text,
+        // relative to the table's insertion point.
+        let blocks = pairs(&[
+            (0, "BLOCK"),
+            (2, "*T1"),
+            (10, "0"),
+            (20, "0"),
+            (0, "LINE"),
+            (10, "0"),
+            (20, "0"),
+            (11, "40"),
+            (21, "0"),
+            (0, "TEXT"),
+            (10, "1"),
+            (20, "-4"),
+            (40, "2.5"),
+            (1, "Sala"),
+            (0, "ENDBLK"),
+        ]);
+        let table = pairs(&[
+            (0, "ACAD_TABLE"),
+            (8, "QUADRO"),
+            (100, "AcDbBlockReference"),
+            (2, "*T1"),
+            (10, "100"),
+            (20, "50"),
+            (100, "AcDbTable"),
+            (11, "1"),
+            (21, "0"),
+            (91, "2"),
+            (92, "1"),
+            (141, "8"),
+            (142, "40"),
+        ]);
+        let d = read_text(&file("", "", &blocks, &table)).unwrap();
+        assert!(d.left_out.is_empty(), "{:?}", d.left_out);
+        assert_eq!(d.entities.len(), 2, "{:?}", d.entities);
+        assert!(d.entities.iter().all(|e| e.layer == "QUADRO"), "the block's entities on layer 0 take the table's");
+        let b = union(d.entities.iter().map(|e| e.shape.bounds())).unwrap();
+        assert!(b[0].0 >= 99.9 && b[1].0 <= 140.1 && b[1].1 <= 50.1 && b[0].1 >= 44.0, "{b:?}");
+        assert!(
+            d.entities
+                .iter()
+                .any(|e| matches!(&e.shape, Shape::Text { text, at, .. } if text == "Sala" && at.dist(P2(101.0, 46.0)) < 1e-9))
+        );
+        // A table whose block is missing says so; it never fails the file.
+        let d = read_text(&file("", "", "", &table.replace("*T1", "*T9"))).unwrap();
+        assert_eq!(d.left_out.get("INSERT of a block the file doesn't define"), Some(&1));
     }
 
     #[test]
@@ -2562,6 +2698,9 @@ mod tests {
     #[test]
     fn paper_space_and_the_kinds_not_drawn_are_left_out_and_counted() {
         let d = drawing(&pairs(&[
+            (0, "POINT"),
+            (10, "5"),
+            (20, "5"),
             (0, "LINE"),
             (67, "1"),
             (10, "0"),
@@ -2582,9 +2721,56 @@ mod tests {
             (20, "0"),
             (40, "0"),
         ]));
-        assert!(d.entities.is_empty());
+        assert_eq!(d.entities.len(), 1, "model space has something, so it alone comes in");
+        assert!(!d.paper);
         let left: Vec<(&str, usize)> = d.left_out.iter().map(|(k, v)| (k.as_str(), *v)).collect();
         assert_eq!(left, [("VIEWPORT", 1), ("XLINE", 2), ("empty", 1), ("paper space", 1)]);
+    }
+
+    #[test]
+    fn a_drawing_with_nothing_in_model_space_comes_in_from_its_paper_space() {
+        // A sheet of R12 and before: the drawing is in ENTITIES, marked paper space (67), with a viewport on an empty model.
+        let sheet = pairs(&[
+            (0, "LINE"),
+            (67, "1"),
+            (10, "0"),
+            (20, "0"),
+            (11, "420"),
+            (21, "0"),
+            (0, "VIEWPORT"),
+            (67, "1"),
+            (10, "0"),
+            (20, "0"),
+            (0, "XLINE"),
+            (10, "0"),
+            (20, "0"),
+        ]);
+        let header = pairs(&[(9, "$PEXTMIN"), (10, "0"), (20, "0"), (9, "$PEXTMAX"), (10, "420"), (20, "297")]);
+        let d = read_text(&file(&header, "", "", &sheet)).unwrap();
+        assert!(d.paper, "{:?}", d.left_out);
+        assert_eq!(shapes(&d), [&Shape::Line(P2(0.0, 0.0), P2(420.0, 0.0))]);
+        assert_eq!(d.extents, Some([P2(0.0, 0.0), P2(420.0, 297.0)]), "paper space's own extents");
+        let left: Vec<(&str, usize)> = d.left_out.iter().map(|(k, v)| (k.as_str(), *v)).collect();
+        assert_eq!(left, [("VIEWPORT", 1), ("XLINE", 1)], "what model space left out is still said");
+        // Of 2000 and later: the layout's entities are in the block `*Paper_Space`, none of them in ENTITIES.
+        let block = pairs(&[
+            (0, "BLOCK"),
+            (2, "*Paper_Space"),
+            (10, "0"),
+            (20, "0"),
+            (0, "CIRCLE"),
+            (67, "1"),
+            (10, "10"),
+            (20, "10"),
+            (40, "5"),
+            (0, "ENDBLK"),
+        ]);
+        let d = read_text(&file("", "", &block, "")).unwrap();
+        assert!(d.paper);
+        assert_eq!(shapes(&d), [&Shape::Circle { c: P2(10.0, 10.0), r: 5.0 }]);
+        // Nothing in either: nothing comes in, and the file isn't refused here (Import CAD says it draws nothing).
+        let d = read_text(&file("", "", "", "")).unwrap();
+        assert!(d.entities.is_empty() && !d.paper);
     }
 
     #[test]
@@ -2601,8 +2787,10 @@ mod tests {
         assert!(e.contains("isn't a number"), "{e}");
         let e = read_text(&file("", "", "", &pairs(&[(0, "LINE"), (10, "1e300"), (20, "0"), (11, "1"), (21, "1")]))).unwrap_err();
         assert!(e.contains("past what a drawing holds"), "{e}");
-        // Too big, before it's read.
-        let e = read(&vec![b' '; MAX_BYTES + 1]).unwrap_err();
+        // Too big, before it's read: past 512 MB, which the largest real drawings' DXF (a DWG of 38 MB became 301 MB) fit in.
+        assert_eq!(MAX_BYTES, 512 << 20);
+        assert!(too_big(MAX_BYTES).is_none());
+        let e = too_big(MAX_BYTES + 1).unwrap_or_default();
         assert!(e.contains("bytes"), "{e}");
     }
 

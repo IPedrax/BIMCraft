@@ -33,11 +33,36 @@ jobs:
       matrix:
         include:
           # The oldest Ubuntu runner, as the release workflow's Linux job.
-          - { name: Linux, runner: ubuntu-22.04, timeout: 90 }
-          - { name: Windows, runner: windows-latest, timeout: 100 }
-          - { name: macOS, runner: macos-15, timeout: 90 }
+          # 120: with the wood framing tests (r12) and the stacked batches over it the core's unit tests alone took 45 minutes on a slow
+          # runner and the job reached 90 minutes in its last test crate, twice.
+          # 150: a run now takes 85 to 106 minutes, and a slow runner slows every step at once: building the tests 23 to 30 minutes,
+          # the core's unit tests (the hostile sweep their last) 38 to 47, the desktop's 16. On a slow runner the job reached 120
+          # with the desktop's tests still passing, on five pull requests (#642, #653, #655, #656, #678); none had a test fail.
+          # On 2026-12-06 a green run took 95 minutes and the next, on a runner 1.3 times slower in every step (the core's unit
+          # tests 46 minutes, then 60), was cut off at 120 in the desktop's tests with none failing.
+          # 200, and no debug info as Windows and macOS: on 2026-12-08 a slow runner took 70 minutes for the core's unit tests alone and
+          # was cut off at 150 in the desktop's, with 4,945 tests passed and none failing.
+          - { name: Linux, runner: ubuntu-22.04, timeout: 200, test_flags: '--config ci/fast-build.toml' }
+          # Windows and macOS compile slowly (Windows 32 minutes, macOS 35, Linux 13) and took 74 to 92 and 64 to 86 minutes in all on
+          # main. Their crates are built without debug info and the timings are kept (below), so a slow run shows what is left to cut.
+          # They also leave out the three tests that run longest, which only Linux runs: the hostile sweep and the two random-edit
+          # oracles of the 3D scene. They check the model's logic, not the platform, and were two thirds of the core's test time on
+          # Windows (the three alone: 1,470 of 2,220 seconds). So are the random-edit oracles of a plan and of a section drawn again
+          # from the draw before (21 and 16 minutes on Windows, which took the job past its limit).
+          # 150 for Windows: on 2026-12-07 a green run took 85 minutes, and with 31 pull requests joined over it the next was cut
+          # off at 100 in the desktop's tests, 2,393 of 2,464 reported and none failing.
+          - { name: Windows, runner: windows-latest, timeout: 150,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
+          # 150 for macOS: on 2026-12-14 a green run took 119 minutes 45 seconds, and the next, on a runner that took 76 minutes to
+          # compile, was cut off at 120 in the desktop's tests with none failing.
+          - { name: macOS, runner: macos-15, timeout: 150,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
     steps:
       - uses: actions/checkout@v4
+
+      # The workspace's debug builds and test binaries filled the runner's disk on 2026-12-08 ("No space left on device").
+      # These preinstalled SDKs are not used here.
+      - name: Free disk space
+        if: runner.os == 'Linux'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
 
       # The X11, Wayland and GL headers egui's window builds against, as the release workflow installs them.
       - name: Linux libraries
@@ -49,6 +74,16 @@ jobs:
       - name: Rust
         shell: bash
         run: rustup update stable && rustup default stable && rustup component add rustfmt clippy
+
+      # Runners of one kind differ: the Linux test step alone took 26 to 63 minutes. The CPU says whether a slow run was unlucky.
+      - name: Machine
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux) grep -m1 'model name' /proc/cpuinfo; nproc ;;
+            macOS) sysctl -n machdep.cpu.brand_string hw.ncpu ;;
+            Windows) powershell -NoProfile -Command "(Get-CimInstance Win32_Processor).Name; (Get-CimInstance Win32_Processor).NumberOfLogicalProcessors" ;;
+          esac
 
       # The dependencies' builds, kept between runs (egui and wgpu from scratch take about 15 minutes). Only main saves the cache, so
       # branch runs reuse it without filling the repository's 10 GB of caches with a copy each.
@@ -67,6 +102,13 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # The core builds and reads point clouds without LAZ, whose crate is Apache-2.0 only.
+      - name: Core without LAZ
+        if: matrix.name == 'Linux'
+        run: |
+          cargo clippy -p bimcraft-core --no-default-features --all-targets -- -D warnings
+          cargo test --config ci/fast-build.toml -p bimcraft-core --no-default-features cloud
+
       # The test fixture of the guest SDK is built with it for WebAssembly: the module the plugin tests load. It is
       # not in the repository, and `cargo test` fails without it here (the tests skip only outside CI). The plugin and
       # window tests run on every runner, so this step does too.
@@ -76,7 +118,19 @@ jobs:
           cargo build --manifest-path crates/plugin/tests/sample-plugin/Cargo.toml --target wasm32-unknown-unknown --release
 
       - name: Test
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast ${{ matrix.test_flags }} ${{ matrix.test_args }}
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'Linux' && always()
+        with:
+          name: ${{ matrix.name }}-timings
+          path: target/cargo-timings/cargo-timing.html
+          if-no-files-found: ignore
+
+      # Whether the runner's 7 GB ran out while the crates compiled: swap in use at the end says it did.
+      - name: macOS memory
+        if: runner.os == 'macOS' && always()
+        run: sysctl hw.memsize vm.swapusage && vm_stat
 
   # What CLAUDE.md asks after touching ifc.rs: IfcOpenShell validates what BIMCraft writes, with the EXPRESS rules, and builds every
   # product's shape. The sample house, and ci/ifc-coverage.txt for what the sample doesn't reach (structure, runs, masses, phases).
@@ -128,6 +182,16 @@ jobs:
 
       - name: shellcheck
         run: find packaging -name '*.sh' -print0 | xargs -0 shellcheck
+
+      - name: Discord release post
+        run: python3 ci/discord_release.py --self-test
+
+      # ci/fast-build.toml names the workspace's crates one by one (see its header): a new crate not named there keeps its debug info.
+      - name: Build config names every crate
+        run: |
+          while read -r name; do
+            grep -q "^\[profile.dev.package.$name\]" ci/fast-build.toml || { echo "ci/fast-build.toml does not name $name"; exit 1; }
+          done < <(cargo metadata --no-deps --format-version 1 | python3 -c 'import json, sys; print(*(p["name"] for p in json.load(sys.stdin)["packages"]), sep="\n")')
 
       - name: actionlint
         run: |

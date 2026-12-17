@@ -8,9 +8,9 @@
 //! so the `unsafe` stays in those crates). Without a meter (the tests, a program using the core as a library) a read keeps the
 //! fixed limits it had.
 
-use std::cell::Cell;
 use std::fmt;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde_json::Value;
@@ -118,13 +118,14 @@ impl SwapWatch {
     }
 }
 
-/// What a read may take: it stops when the process has allocated past `stop`.
+/// What a read may take: it stops when the process has allocated past `stop`. Shared by the threads of a read made on every
+/// core: what one finds stops them all.
 pub struct Budget {
     meter: Option<(fn() -> usize, usize)>,
     /// What the read had to work in, for the message.
     room: u64,
     /// Whether it ran out: what the read had made is freed by the time its caller asks why it stopped.
-    stopped: Cell<bool>,
+    stopped: AtomicBool,
     /// Who waits for the read: it stops where it checks its memory once they cancel.
     progress: Option<std::sync::Arc<crate::progress::Progress>>,
 }
@@ -132,7 +133,7 @@ pub struct Budget {
 impl Budget {
     /// No limit, for a read the caller has limited some other way.
     pub fn none() -> Budget {
-        Budget { meter: None, room: 0, stopped: Cell::new(false), progress: None }
+        Budget { meter: None, room: 0, stopped: AtomicBool::new(false), progress: None }
     }
 
     /// For reading `size` bytes that take about `factor` times that in memory, measured by the meter the app installed: none
@@ -155,7 +156,7 @@ impl Budget {
             ));
         }
         let stop = (meter.used)().saturating_add(usize::try_from(room).unwrap_or(usize::MAX));
-        Ok(Some(Budget { meter: Some((meter.used, stop)), room, stopped: Cell::new(false), progress: None }))
+        Ok(Some(Budget { meter: Some((meter.used, stop)), room, stopped: AtomicBool::new(false), progress: None }))
     }
 
     /// This budget, the read stopping where it checks it once `progress` is cancelled.
@@ -174,8 +175,10 @@ impl Budget {
         if let Some(p) = &self.progress {
             p.check()?;
         }
-        self.stopped.set(self.stopped.get() || self.meter.is_some_and(|(used, stop)| used() > stop));
-        match self.stopped.get() {
+        if self.meter.is_some_and(|(used, stop)| used() > stop) {
+            self.stopped.store(true, Ordering::Relaxed);
+        }
+        match self.stopped.load(Ordering::Relaxed) {
             true => Err(format!(
                 "it took more than the {} of memory this machine had free, so it was stopped: close other programs and try \
                  again, or use a machine with more memory",

@@ -301,7 +301,10 @@ fn ctrl_s_on_a_family_tab_saves_the_family_and_never_the_project() {
     h.run();
     let other = dir.path().join("Box M.json");
     answer(&mut h, &other);
-    assert_eq!(name_in(&other), "Box L");
+    // Saved as another file, the family takes its name, as Revit's.
+    assert_eq!(name_in(&other), "Box M");
+    assert_eq!(h.state().active_family().map(|ed| ed.title().to_string()).as_deref(), Some("Box M"));
+    assert!(!unsaved(&h, doc));
     assert_eq!(std::fs::read(&project).unwrap(), held);
     assert!(h.state().dirty());
 }
@@ -346,4 +349,22 @@ fn save_on_a_project_tab_still_saves_the_project() {
     assert!(no_dialog_begun());
     assert!(!h.state().dirty());
     assert!(unsaved(&h, doc));
+}
+
+#[test]
+fn a_family_saved_as_a_file_of_another_name_takes_the_files_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut h, _project, _held) = saved_project_and_a_changed_family(dir.path(), "Family1");
+    let doc = h.state().active_doc().unwrap();
+    press(&mut h, "Save");
+    // Saved as Office: the document and the file it wrote are Office, as Revit names a family after its file.
+    let file = dir.path().join("Office.bimf");
+    answer(&mut h, &file);
+    assert_eq!(name_in(&file), "Office", "the family's file written");
+    assert_eq!(h.state().active_family().map(|ed| ed.title().to_string()).as_deref(), Some("Office"));
+    assert!(!unsaved(&h, doc), "the document is clean");
+    // Loaded into a project, it is Office.
+    h.state_mut().load_family_file(&file);
+    h.run();
+    assert!(h.state().session.model.families.contains_key("Office"), "{:?}", h.state().status.text);
 }

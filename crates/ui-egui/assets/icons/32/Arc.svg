@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Arc</title>
+<g transform="translate(1.14 1.51) scale(1.2381)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.4 18.6Q5 4.8 20.6 4.8" fill="none"/>
+<circle cx="3.4" cy="18.6" r="1.35" fill="#f4f4f2"/>
+<circle cx="20.6" cy="4.8" r="1.35" fill="#f4f4f2"/>
+</g>
+</g>
+</svg>

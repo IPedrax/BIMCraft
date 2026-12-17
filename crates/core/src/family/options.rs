@@ -15,7 +15,10 @@ use crate::model::MAX_TEXT;
 pub const MAX_OMNICLASS: usize = 64;
 
 /// The keys of a family's options, as a file and the `family` command's `options` name them.
-pub const OPTION_KEYS: [&str; 8] = [
+pub const OPTION_KEYS: [&str; 13] = [
+    "scale_with_view",
+    "text_upright",
+    "text_rotates",
     "work_plane_based",
     "always_vertical",
     "default_elevation",
@@ -24,6 +27,8 @@ pub const OPTION_KEYS: [&str; 8] = [
     "room_calculation_point",
     "cut_in_views",
     "omniclass",
+    "drawing_area",
+    "folding_marks",
 ];
 
 /// A family's OmniClass classification (Table 23, products): its number, digits and dots (`23.30.20.17`), and its title,
@@ -83,7 +88,7 @@ impl Family {
 
     /// Its options, every one of them, defaults too: what the `family` command replies and takes back as `options`.
     pub fn options_json(&self) -> Value {
-        json!({
+        let mut options = json!({
             "work_plane_based": self.work_plane_based,
             "always_vertical": self.always_vertical,
             "default_elevation": self.default_elevation,
@@ -92,7 +97,19 @@ impl Family {
             "room_calculation_point": self.room_calculation_point,
             "cut_in_views": self.cut_in_views,
             "omniclass": self.omniclass,
-        })
+        });
+        // An annotation family's alone: a component's millimetres are the model's, and `merge_options` refuses it there.
+        if self.is_annotation() {
+            options["scale_with_view"] = json!(self.scale_with_view);
+            options["text_upright"] = json!(self.text_upright);
+            options["text_rotates"] = json!(self.text_rotates);
+        }
+        // A title block's alone: where its sheet's views go, and whether it prints the standard's folding marks.
+        if self.is_title_block() {
+            options["drawing_area"] = json!(self.drawing_area);
+            options["folding_marks"] = json!(self.folding_marks);
+        }
+        options
     }
 
     /// Its options, each of `given` merged over what it holds: a `null` takes an option back to its default (none, for a
@@ -108,6 +125,24 @@ impl Family {
         };
         for (k, v) in o {
             match k.as_str() {
+                "scale_with_view" => {
+                    if !self.category.is_annotation() && v != &Value::Null {
+                        return Err("`scale_with_view` is an annotation family's option; a component's millimetres are the model's".into());
+                    }
+                    self.scale_with_view = flag(k, v, true)?;
+                }
+                "text_upright" => {
+                    if !self.category.is_annotation() && v != &Value::Null {
+                        return Err("`text_upright` is an annotation family's option; a component's text turns with it".into());
+                    }
+                    self.text_upright = flag(k, v, false)?;
+                }
+                "text_rotates" => {
+                    if !self.category.is_annotation() && v != &Value::Null {
+                        return Err("`text_rotates` is an annotation family's option; a component's text turns with it".into());
+                    }
+                    self.text_rotates = flag(k, v, false)?;
+                }
                 "work_plane_based" => self.work_plane_based = flag(k, v, false)?,
                 "always_vertical" => self.always_vertical = flag(k, v, true)?,
                 "default_elevation" => {
@@ -133,6 +168,15 @@ impl Family {
                         })?),
                     }
                 }
+                "drawing_area" => {
+                    self.drawing_area = match v {
+                        Value::Null => None,
+                        v => Some(serde_json::from_value(v.clone()).map_err(|e| {
+                            format!("`options` `drawing_area` is [[x, y], [x, y]], its least and greatest corners in paper mm, numbers or formulas: {e}")
+                        })?),
+                    }
+                }
+                "folding_marks" => self.folding_marks = flag(k, v, true)?,
                 "omniclass" => {
                     self.omniclass = match v {
                         Value::Null => None,
@@ -175,6 +219,15 @@ impl Family {
         if self.work_plane_based && self.category.hosted() {
             return Err("a door's or a window's family stands in a wall: it can't be work plane-based (`work_plane_based`)".into());
         }
+        if !self.category.is_annotation() && !self.scale_with_view {
+            return Err("`scale_with_view` is an annotation family's option; a component's millimetres are the model's".into());
+        }
+        if !self.category.is_annotation() && self.text_upright {
+            return Err("`text_upright` is an annotation family's option; a component's text turns with it".into());
+        }
+        if !self.category.is_annotation() && self.text_rotates {
+            return Err("`text_rotates` is an annotation family's option; a component's text turns with it".into());
+        }
         if let Some(o) = &self.omniclass {
             o.check()?;
         }
@@ -191,7 +244,7 @@ impl Family {
                 }
                 Expr::Formula(f) => {
                     for n in names(f).map_err(|e| format!("{who}: {e}"))? {
-                        if !self.parameters.iter().any(|p| p.name == n) && !(self.category.hosted() && n == WALL) {
+                        if !self.reads(&n) {
                             return Err(format!("{who}: formula `{f}`: {}", super::not_a_parameter(&n, &self.parameters)));
                         }
                         let length = self.parameters.iter().any(|p| p.name == n && p.kind == Kind::Length);
