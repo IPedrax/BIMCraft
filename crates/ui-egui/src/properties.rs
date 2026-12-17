@@ -2623,7 +2623,9 @@ impl BimApp {
         // vary by group instance change here, the rest greyed.
         let group_scope = self.session.group_scope();
         let held = bimcraft_core::groups::held(&model, &self.selection, group_scope.as_ref());
-        ui.add_enabled_ui(held.is_none(), |ui| self.type_selector(ui, &model, subject));
+        if !crate::style::archicad() || self.family_doc() {
+            ui.add_enabled_ui(held.is_none(), |ui| self.type_selector(ui, &model, subject));
+        }
         self.held_by_others(ui);
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
@@ -3165,7 +3167,7 @@ impl BimApp {
 
     /// The Type Selector: the category and the type of what the palette shows, a drop-down of
     /// the category's types.
-    fn type_selector(&mut self, ui: &mut Ui, model: &Model, subject: Subject) {
+    pub(crate) fn type_selector(&mut self, ui: &mut Ui, model: &Model, subject: Subject) {
         let (category, mut current) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
                 Some(e) => (e.category(), self.elements_json(model, &[id]).first().and_then(|j| j["type"].as_str().map(String::from))),

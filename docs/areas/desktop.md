@@ -4,16 +4,24 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
 
 The Project Browser (`browser.rs`) builds its tree as `Node`s and draws it through its tab (`browser::Tab`) and its search
 (`browser::spans`, wildcards and all, a pure function with its tests): a new kind of entry is a `Node` in `browser_tree`.
-A model schedule is also a drag source (`browser::DragSchedule`): dragged from Schedules/Quantities onto the open sheet it is
-dropped at the pointer (`paper.rs`, `BimApp::drop_schedule`), which previews its own table's frame and runs `place` there, so the
-built-in schedule becomes the project's, a project schedule is placed as it is, the new viewport is selected and one undo step
-undoes it. While it moves over the paper its corners snap, within `SNAP` screen pixels, to the sheet border's, the title
-block's and the schedules already on the sheet's corners (`sheet::border_frame`, `sheet::title_frame`,
-`paper::schedule_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
-small square marks the corner it took. A release off the paper changes nothing; with no sheet open the status says to open
-one. Panel schedules and reinforcement details are not drag sources.
+Its views, sheets and schedules come from the core's organization (`bimcraft_core::browser::organize`, the
+[organization](#the-project-browsers-organization) below): `row_leaf` turns each of the core's rows into a `Node`. A row is
+drawn by `browser::tree_row`, not egui's selectable label, which pads an unhovered row one stroke less than a hovered one and
+so moved its name as the pointer came over it; the row's icon goes in front of its name, muted while what it stands for is on
+no sheet and in the accent once it is (`browser::on_sheet`). A sheet has no icon but a `+` (`paint_plus`) that unfolds the
+views and schedules placed on it (`browser::placed`); a double click on one of those opens the view itself, not the sheet.
 
-It is a list too: a click picks the row and opens it, Ctrl adds or takes one, Shift takes the run from the last pick, and
+A view or a schedule is also a drag source (`browser::BrowserDrag`, its `place` a `DragPlace`): dragged onto the open sheet it is
+dropped at the pointer (`paper.rs`, `BimApp::drop_on_sheet`), which previews its frame and runs `place` there, so the
+built-in schedule becomes the project's, a project schedule or a view is placed as it is, the new viewport is selected and one
+undo step undoes it. A level's ceiling plan goes once it is a view of its own; panel schedules and reinforcement details are
+not drag sources. While a schedule moves over the paper its corners snap, within `SNAP` screen pixels, to the sheet
+border's, the title block's and the schedules already on the sheet's corners (`sheet::border_frame`, `sheet::title_frame`,
+`paper::place_target`, `paper::placed_schedule_frames`), and the frame is previewed and placed at the snapped middle; a
+small square marks the corner it took. A view goes where it is let go. A release off the paper changes nothing; with no sheet
+open the status says to open one.
+
+It is a list too: a click picks the row (a view, a sheet or a schedule opens on a double click), Ctrl adds or takes one, Shift takes the run from the last pick, and
 the picked rows (`BrowserSel`) stay picked while views open. With the browser the last clicked, Delete (Del, or Backspace on
 a Mac) takes the picked rows and never the view's selection behind them; anywhere else it deletes the view's selection as
 before. Elements go in one `delete`, types and families through `delete_type`, all in one `Session::transaction`, so Undo is
@@ -28,6 +36,31 @@ over its name, for the row last clicked, whose accent bar marks it even when sev
 step, Esc cancels, and losing the focus saves what the command takes and cancels what it refuses, saying why in the row or
 the status line. With the browser the last clicked, F2 is handled before the shortcuts, so a tool's F2 binding (Floor Plan)
 does not take it; with no row to rename it falls through, and F2 opens the Floor Plan as its Keyboard Shortcut says.
+
+### The Project Browser's organization
+
+As Revit's Browser Organization and Archicad's View Map, the project (`Model::browser`, `bimcraft_core::browser`) organizes
+the browser's three trees, views, sheets and schedules, one of two ways, the same for all three (`browser::Mode`). By
+parameters (the default), each tree is grouped by the scheme in force for it: a library entry (`Model::browser_schemes`,
+`library::Kind::BrowserScheme`) of up to six levels, each a field and optionally its first n characters (a sheet number's
+discipline letter); none in force, views and schedules are grouped by type as the browser always was (a callout under the
+view it is of) and sheets are one list. By hand, each tree has folders (`browser::Folder`, a part with an id and a GUID, nested
+up to 16 deep) that hold rows as `browser::Item`s by GUID; a level's own plan is held by its level's GUID, `{3D}` and the
+standard schedules by name, and a row finds its folder by any of its names (`Row::aliases`), so a rename that makes a level's
+plan a view of its own keeps it in its folder. A row no folder holds is at the top of its tree, after the folders, which is
+where a new view lands; a view deleted leaves its folder (`Model::prune_browser`, after every command).
+
+Turned to folders (`browser_organization {mode: "folders"}`), the grouping in force becomes the folders (`browser::to_folders`,
+named in the project's language); turned back to parameters, the folders go and every tree is grouped by its default again.
+The commands are `browser_organization`, `browser_scheme`, `browser_folder` (make, rename, delete: what a deleted folder held
+goes up to its parent) and `browser_move` (rows and folders into a folder or to the top), all checked in
+`Organization::check`. In the window, every row's and group's right-click menu has Browser Organization… (`browser_org.rs`),
+which picks the mode (it warns that going back to parameters takes the folders away), the scheme in force for each tree, and
+edits schemes: New (grouped as the one in force to begin with), Delete, the name and the levels; OK runs it all as one undo
+step, the schemes first, so the grouping picked is the one that becomes folders. Organized by hand, a folder row has an open
+or closed folder for its toggle (`paint_folder`) and its own menu (New Folder, Rename, which is F2's, Delete Folder); the top
+of a tree has New Folder; rows and folders drag onto a folder or the top of their tree (`BimApp::drop_target`), a picked row
+taking the other picked rows along.
 `BimApp::browser_ren` is the row F2 renames and `browser_edit` the name being edited. The picks follow a rename, so Delete
 never acts on a name that is gone, and Delete on a renamed level plan still takes the level. The command is `rename`
 ([schedules](schedules.md), [families](families.md), [views and graphics](views-and-graphics.md)); a family's type and a
@@ -538,6 +571,28 @@ state and its commands: the project's own types and a family's in `properties.rs
 pattern's … opens the Patterns tab. The dialogs are one width, and the table's body one height where the window has room, known from the first frame:
 a body that fitted its rows grew over a few frames, and a click meant for one row landed on the next. A refusal is said in the dialog.
 
+### Archicad profile
+
+Choose **File > Settings > User Interface > Archicad**. The project keeps its units, language and names.
+The menu bar opens BIMCraft's command panels. **Tools** includes the other disciplines, plugins and keyboard settings.
+The next row has file, editing and view commands. The Info Box below it follows the tool or selection.
+Use the type picker to change type and the button beside it to edit the type. The toolbox on the left has folding groups. **Marquee** starts a selection
+rectangle on the plan even over an element. **Pointer** restores picking and dragging.
+
+The Navigator includes the mini-map and the same Browser Organization, view icons and sheet placement as the other profiles.
+The default project map lists stories from top to bottom. Custom grouping and manual folders follow the project.
+Search filters the tree. Double-click a view to open it and use
+the tabs to switch or close views. The default 3D tab accompanies a single plan on first entry. The properties
+palette sits below the Navigator. Drag the divider to give it more room. The view controls sit below the drawing.
+Choose **Floating** or **Compact** in Settings. The profile uses the shared theme and accent colours.
+Pick a preset from the project scale menu on the title bar. Use **Edit Tools** to choose toolbox and toolbar buttons.
+**Done** saves the changes in the active preset.
+The family editor keeps its own ribbon.
+
+The settings file stores this palette arrangement separately from the one shared by BIMCraft and Rev.
+**Reset Palette Layout** restores the current profile's panels. See [keyboard shortcuts](shortcuts.md) for the
+automatic switch and manual overrides. The profile changes the workspace only. File formats are unchanged.
+
 BIMCraft's tools and Find. BIMCraft has no ribbon: its tools are the Tools palette (`dock::Palette::Tools`, `BimApp::tool_column`), a
 palette like the others, so it docks on any side, floats and closes, and the settings file keeps where (one a file from before it never
 named docks first on the left). Down its left a rail of the ribbon's tabs (`TABS`, each with an icon); beside it, as rows under their panels'
@@ -548,7 +603,7 @@ layout (`Docking::default`) is the Tools palette on the left and Properties over
 Inspector and the Navigator (`Palette::label`); Rev resets to Revit's (`Docking::revit`). Find (`find.rs`, Ctrl+K in both profiles, and a
 button on BIMCraft's title bar) lists every action a shortcut can be given (`shortcuts::ACTIONS`, with its keys) and every view the browser
 opens (`BimApp::openable`), by every word typed (`find::matches`); Enter takes the first, a click the one clicked, Escape or a click beside it
-closes it. Keyboard shortcuts are the same in both profiles. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
+closes it. BIMCraft and Rev share keyboard shortcuts. The tests of what the tools do drive Rev's ribbon (`app` is Rev's, with Revit's
 layout); BIMCraft's own chrome is tested through `bimcraft` (`tests/profile.rs`, `tests/look.rs`, `tests/smallest.rs`).
 
 The profiles differ in looks only: every feature one has, the other has too, the way its look shows it (Find is a wide button on

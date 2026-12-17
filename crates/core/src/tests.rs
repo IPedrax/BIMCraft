@@ -2498,6 +2498,10 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"ids": [99999, 100000, 100001, 100002, 100002]}),
         json!({"name": "Set", "views": [100000, 100000, "x", null], "add": 5, "remove": [[]]}),
         json!({"name": "Set", "views": [100000, 100002], "rename": "", "print_set": "Set", "format": "pdf"}),
+        json!({"mode": "folders", "views": "x", "sheets": 5, "tree": "x", "name": "a/b", "in": 5, "folder": [], "to": {}}),
+        json!({"mode": "folders"}),
+        json!({"views": [5, {"ceiling": "x"}, "{3D}", 100000], "folders": "x", "to": null, "by": [{"by": "level", "chars": 255}]}),
+        json!({"name": "S", "tree": "sheets", "by": ["level", {"field": ""}, "type"], "rename": "\u{1}"}),
         json!({"name": "Pub", "folder": 5, "folders": [{"name": "../x", "entries": [{"print_set": "Set", "format": "pdf", "name": "}"}]}]}),
         json!({"name": "Pub", "folders": [{"name": "a", "entries": [{"print_set": "Set", "format": "pdf"}, {"print_set": "Set", "format": "pdf"}]}], "duplicate": "", "overwrite": []}),
         json!({"point": [f64::MAX, 0]}),
@@ -7309,11 +7313,11 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 22 is
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 23 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    // 22 is title block families' (a sheet's title block a family placed on it).
-    assert_eq!(FORMAT, 22);
+    // 23 adds Russian as a project language.
+    assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

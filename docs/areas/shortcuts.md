@@ -65,7 +65,26 @@ survive New/Open and are never written into a project.
 
 - **BIMCraft**: the starting set: the familiar two-letter commands (`WA`, `DR`, `WN`, `RM`, `CL`, `DI`, `TG`, `MV`, `CO`, `RO`, `MM`, `DM`, `AL`, `OF`, `DW`, `ZF`, `TL`, `CS`, `PP`, `NP`, `SA`, `VV`, `EH`, `HH`, `KS`, and others) plus the chords `Ctrl+S`, `Ctrl+O`, `Ctrl+N`, `Ctrl+K`, `Ctrl+,`, `Ctrl+P`, `Ctrl+Z`, `F8`, `F2`, `F3`, `Ctrl+0`, and others.
 - **Revit-like**: mostly sequences.
-- **Archicad-like**: the same, plus `Ctrl+D` for Move.
+- **Archicad-like** keeps the two-letter shortcuts and adds the Windows editing and navigation keys below.
+  Choosing the Archicad workspace switches untouched BIMCraft defaults to this set. Leaving restores the defaults.
+  A named preset or a customized set stays active. Choose **Archicad-like** in Keyboard Shortcuts to switch manually.
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+D / Ctrl+Shift+D | Move / copy |
+| Ctrl+E / Ctrl+Shift+E | Rotate / rotate a copy |
+| Ctrl+M / Ctrl+Shift+M | Mirror along a drawn line / mirror a copy |
+| Ctrl+G / Ctrl+Shift+G | Group / ungroup |
+| Ctrl+T | Edit the type, or show Properties if no type is available |
+| Ctrl+Up / Ctrl+Down | Go up / down a story |
+| F2 / F3 | Last floor plan / last 3D view |
+| Shift+F3 / Ctrl+F3 | Perspective / axonometry of the default 3D view |
+| F6 / F7 | Last section or elevation / last sheet |
+
+F2 returns to the plan even with a Navigator row selected. Use **Rename** in the row's context menu.
+Projection changes use the same project setting as Properties. They can be undone.
+The navigation keys follow [Archicad 27's navigation guide](https://help.graphisoft.com/AC/27/INT/_AC27_Help/030_Interaction/030_Interaction-2.htm).
+
 - **Empty**: no bindings.
 
 These four are read-only: they can be applied, but not renamed or deleted.
@@ -181,7 +200,7 @@ Help (Markdown)… in the Keyboard Shortcuts dialog writes `bimcraft-shortcuts.m
 - one table per category with exactly two columns: **Command** and **Active**;
 - **Active** lists every combination that currently works, including combinations assigned by the user;
 - a separate reference table of reserved and system combinations;
-- hints in the interface language's layout, such as `Ctrl+Z (Ctrl+Y)` in German, `WA (ZQ)` in French, `Ctrl+1 (Ctrl+Ă)` in Vietnamese or `Ctrl+A (AltGr+Ą)` in Polish.
+- hints in the interface language's layout, such as `Ctrl+Z (Ctrl+Y)` in German, `WA (ZQ)` in French, `Ctrl+1 (Ctrl+Ă)` in Vietnamese, `Ctrl+D (Ctrl+В)` in Russian or `Ctrl+A (AltGr+Ą)` in Polish.
 
 After saving, the dialog shows one clickable link to the file. The link opens the file with the application associated with `.md` in the operating system (for example MarkText), not in a browser.
 

@@ -116,9 +116,9 @@ pub static ALL: &[Command] = &[
     other_files(
         "new",
         ui_msg!("New"),
-        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi, file?, path?, overwrite?, discard_current?} an empty project with Level 1 \
+        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi|ru, file?, path?, overwrite?, discard_current?} an empty project with Level 1 \
          (0) and Level 2 (3000), named in its language (Nível 1, Nível 2 in Portuguese; Nivel 1, Nivel 2 in Spanish; Nivå 1, Nivå 2 in \
-         Swedish; Niveau 1, Niveau 2 in Dutch; Tầng 1, Tầng 2 in Vietnamese). With `file` the project is written there at once and \
+         Swedish; Niveau 1, Niveau 2 in Dutch; Tầng 1, Tầng 2 in Vietnamese; Уровень 1, Уровень 2 in Russian). With `file` the project is written there at once and \
          becomes the session's own: an existing file is refused unless `overwrite: true`, and the current project is saved to its \
          own file first when it has unsaved changes (one that has never been saved is refused unless `discard_current: true`)",
         new,
@@ -1209,6 +1209,52 @@ pub static ALL: &[Command] = &[
          exported together, in the order given. `views` gives the whole list (a new set needs it, empty or not), `add` and \
          `remove` change it. A view deleted leaves every set. Without `name`, lists the sets, each its views' ids and titles",
         print_set,
+    ),
+    edit(
+        "browser_organization",
+        ui_msg!("Browser Organization"),
+        &[],
+        "{mode?: \"parameters\" | \"folders\", views?: scheme name or null, sheets?: ..., schedules?: ...} how the Project \
+         Browser organizes its three trees, as Revit's Browser Organization and Archicad's View Map. `parameters` groups each \
+         tree by the scheme in force for it (`browser_scheme`; null, the default: views and schedules by type, sheets one \
+         list); `folders` is by hand (`browser_folder`, `browser_move`), the same for all three. Turned to folders, the grouping \
+         in force becomes the folders; turned back to parameters, the folders go and every tree is grouped by its default again \
+         (the reply says `reset`). A row no folder holds is at the top of its tree, where a new view lands. Without parameters, \
+         the organization: the mode, each tree's scheme and folders (each {id, guid, name, folders, items}), and the schemes",
+        crate::browser::run::browser_organization,
+    ),
+    edit(
+        "browser_scheme",
+        ui_msg!("Browser Organization Scheme"),
+        &[],
+        "{name?, tree?: \"views\" | \"sheets\" | \"schedules\", by?: [field or {by: field, chars?: n}, …], rename?, delete?: true} \
+         a named way to group one tree of the Project Browser, outermost first, up to six levels; `chars` groups by a value's \
+         first n characters (a sheet number's discipline letter). Views group by type, level, scale, detail, template, phase, \
+         sheet or name; sheets by number, name, size, title_block or {field: \"a title block field\"}; schedules by type, \
+         category, sheet or name. A new scheme needs `tree`; `browser_organization {views: name}` puts it in force. Deleted, a \
+         tree it organized is grouped by its default. Without `name`, lists the schemes",
+        crate::browser::run::browser_scheme,
+    ),
+    edit(
+        "browser_folder",
+        ui_msg!("Browser Folder"),
+        &[],
+        "{tree?, name?, in?: folder, folder?: id, GUID or path (\"Plans/Level 1\", with `tree`), rename?, delete?: true} a folder \
+         of the Project Browser organized by hand (`browser_organization {mode: \"folders\"}` first): `name` makes one at the top \
+         of `tree` or `in` another; `folder` with `rename` renames it, with `delete` takes it away, what it held going up to the \
+         folder it was in (a folder of the same name there joins it). Folder names have no `/` and are unique side by side. \
+         Without parameters, the organization",
+        crate::browser::run::browser_folder,
+    ),
+    edit(
+        "browser_move",
+        ui_msg!("Move to Folder"),
+        &[],
+        "{views?: [id, GUID, {ceiling: level or plan view}, \"{3D}\", a schedule every project has by name or category, a view's \
+         name or a sheet's number, …], folders?: [folder, …], to: folder or null, tree?} puts rows and folders of the Project \
+         Browser into folder `to`, or with null at the top of their tree, out of whichever folder held them; a folder takes what \
+         is in it along, and never goes into itself. Each stays in its own tree: views, sheets or schedules",
+        crate::browser::run::browser_move,
     ),
     edit(
         "publish_set",
@@ -3470,9 +3516,9 @@ pub static ALL: &[Command] = &[
         "language",
         ui_msg!("Project Language"),
         &[],
-        "{code?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi} the language the project's drawings speak (a stair's UP, a title block's SCALE, a \
+        "{code?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi|ru} the language the project's drawings speak (a stair's UP, a title block's SCALE, a \
          schedule's headings) and new names come in (levels, sections, elevations, sheets, rooms, schedules): English, Brazilian \
-         Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish or Vietnamese. What's already named stays named",
+         Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish, Vietnamese or Russian. What's already named stays named",
         language,
     )
     .menu("Manage > Project Language"),
