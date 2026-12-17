@@ -2709,10 +2709,13 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     None => pieces.iter().map(|(face, rise)| w.brep(face, m.elevation(r.level), *rise)).collect(),
                 };
                 let shape = w.solid(&breps, &[]);
+                // A pitched roof with one slope, its other edges raising none, is a shed; two or more make a hip, or a gable
+                // where its ends stand upright.
                 let kind = match (&r.extrusion, r.slope == 0.0, r.gable || !r.gables.is_empty()) {
                     (Some(x), ..) => [".SHED_ROOF.", ".GABLE_ROOF."].get(x.profile.len().saturating_sub(2)).unwrap_or(&".FREEFORM."),
                     (None, true, _) => ".FLAT_ROOF.",
                     (None, false, true) => ".GABLE_ROOF.",
+                    (None, false, false) if pieces.len() == 1 => ".SHED_ROOF.",
                     (None, false, false) => ".HIP_ROOF.",
                 };
                 let ent = w.add(format!(

@@ -27,8 +27,9 @@ numbers as numbers and the unit in the heading, so a sum still adds them.
 A wall's net side is its net volume over its thickness (`walls::prisms`, `walls::prism_volume`), so an arched window cuts
 its arc, not its bounding rectangle; a wall of no known thickness has no area (null, not 0) and `Model::warnings` says
 which wall and why. A ceiling is flat, so its surface and plan are the same. A roof whose faces can't be found has no
-area, and a warning says so. The gross areas are not exposed: they are only what the two numbers above are worked out
-from.
+area, and a warning says so. A roof edge that raises no slope takes no special rule: the areas follow the surface the
+other slopes give it, as they do for any roof. The gross areas are not exposed: they are only what the two numbers above
+are worked out from.
 
 ## Changed in this version
 
