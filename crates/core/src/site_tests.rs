@@ -214,6 +214,22 @@ fn contour_labels_read_uphill_or_right_reading() {
 }
 
 #[test]
+fn a_label_line_through_the_joints_of_a_contour_writes_each_elevation_once() {
+    let mut s = Session::new();
+    let t = bumpy(&mut s);
+    run(&mut s, "modify", json!({"id": t, "interval": 100}));
+    // Up the grid line through the bump: each contour crosses it where two of the top's pieces meet, which gave an elevation
+    // for each piece's segment.
+    run(&mut s, "label_contours", json!({"id": t, "from": [5000, 500], "to": [5000, 9500]}));
+    let got = written(&mut s, t);
+    assert!(!got.is_empty());
+    for (k, a) in got.iter().enumerate() {
+        let twin = got.iter().skip(k + 1).find(|b| b.2 == a.2 && b.0.dist(a.0) < 1.0);
+        assert!(twin.is_none(), "{} is written twice at {:?}", a.2, a.0);
+    }
+}
+
+#[test]
 fn label_contours_adds_removes_and_refuses() {
     let mut s = Session::new();
     let t = slope_east(&mut s);

@@ -222,6 +222,10 @@ pub fn labels(m: &Model, t: &Toposolid) -> Vec<LabelAt> {
                     }
                 };
                 angle = full_turn(angle);
+                // A crossing at the joint of two of a contour's segments is one place: written once.
+                if out.iter().any(|l| l.label == i && l.z == contour.z && l.at.dist(at) <= TOL) {
+                    continue;
+                }
                 out.push(LabelAt { at, angle, z: contour.z, label: i, sub: contour.sub });
             }
         }
