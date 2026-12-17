@@ -35,7 +35,9 @@ rectangle as before. `Model::opening_voids_local` gives them in the family's axe
 stands. The wall's prisms leave such an opening out (`walls::prisms_in`; `prisms_rect_in` keeps every rectangle) and
 `view3d::wall_solids` takes each prism a void reaches as triangles less it (`csg::subtract`), a `Solid::Mesh` a section cuts
 (`cut: true`), so the 3D view and sections show an arch as an arch and a void deeper than the wall goes right through it;
-should cutting fail, every opening cuts its rectangle. `view3d::layered` splits such a piece into the wall type's layers (each
+should cutting fail, every opening cuts its rectangle. On a straight wall the flat faces keep their planes across the cut
+and adjoining prisms. A long triangle edge can meet several shorter ones after subtraction without drawing a seam in
+elevation or shaded 3D. `view3d::layered` keeps those planes when splitting the piece into the wall type's layers (each
 the piece within its two boundaries in plan, `walls::layer_lines`), and a section's lines between layers follow the cut round
 the void. A plan clears the void's slice at its cut plane (`render::level_slice`) within the wall's faces, its edges across the
 wall the jambs; whether the opening is drawn at all is still its rectangle's height. IFC writes the voids as the
