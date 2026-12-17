@@ -43,6 +43,7 @@ fn the_start_page_offers_new_and_open_and_says_where_the_source_is() {
     h.get_by_label("This copy doesn't look for updates.");
     assert!(h.query_by_label("Back to Project").is_none(), "an empty project is nothing to go back to");
     press(&mut h, "New Project");
+    empty_project(&mut h);
     assert!(!h.state().home.shown);
     h.get_by_label("Architecture");
     // Home brings it back over the project, which Back leaves as it was.
@@ -67,6 +68,7 @@ fn ctrl_d_and_the_back_arrow_go_between_the_start_page_and_the_project() {
     assert!(h.state().home.shown);
     assert!(h.query_by_label("Back").is_none());
     press(&mut h, "New Project");
+    empty_project(&mut h);
     h.state_mut().run("wall", json!({"points": [[0, 0], [3000, 0]]}));
     h.key_press_modifiers(Modifiers::COMMAND, Key::D);
     h.run();
@@ -78,6 +80,10 @@ fn ctrl_d_and_the_back_arrow_go_between_the_start_page_and_the_project() {
     h.run();
     assert!(!h.state().home.shown, "and so does Ctrl+D");
     assert_eq!(walls(&h).len(), 1);
+    // Ctrl+U is free: it does not open the start page any more.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::U);
+    h.run();
+    assert!(!h.state().home.shown, "Ctrl+U is not Home");
     // In a field the keys are the field's: Ctrl+D there doesn't leave the project.
     h.get_by_label("View Name").focus();
     h.run();
@@ -95,6 +101,10 @@ fn recent_files_are_tiles_with_a_picture_that_open_with_a_click() {
     settle(&mut h);
     assert!(h.state().home.has_picture(&std::path::absolute(&a).unwrap()));
     assert!(!h.state().home.has_picture(&std::path::absolute(&gone).unwrap()));
+    // Whether each is there, and when it changed, is found off the window's thread: a file on a busy network share held the
+    // window still for over half a second a frame when the tiles asked the disk as they were drawn.
+    assert_eq!(h.state().home.found(&std::path::absolute(&a).unwrap()), Some(true));
+    assert_eq!(h.state().home.found(&std::path::absolute(&gone).unwrap()), Some(false));
     // A file that's gone can be taken off the list.
     h.get_by_label("gone.bimcraft").click_secondary();
     h.run();

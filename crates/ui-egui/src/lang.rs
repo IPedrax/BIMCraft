@@ -1,5 +1,5 @@
 //! The interface's language: English, as the code writes it, Brazilian Portuguese, Spanish, Polish, Czech, French, German, Dutch,
-//! Italian, Vietnamese or Simplified Chinese. What
+//! Italian, Vietnamese, Turkish or Simplified Chinese. What
 //! the window shows goes through [`t`], English being its own key; the widget helpers translate
 //! their labels and tips, so most call sites pass English and read it back translated. What a
 //! project holds (names, what its drawings say) follows the project's language instead, and the
@@ -8,6 +8,8 @@
 //! Chinese is the window's alone ([`Lang`]): a drawing's lettering is drawn in code and has no hanzi, so a project is never
 //! in it. Chinese interface translations, including schedule headings, live in `translations/ui/zh.po`, one entry for each of
 //! the interface's messages: an entry it lacks shows in English. The window draws hanzi with a system font (`font.rs`).
+//!
+//! Turkish is the window's alone, as Chinese is: its catalog is `translations/ui/tr.po`, and new projects are named in English.
 //!
 //! Vietnamese is a project's language too: the window's catalog is `translations/ui/vi.po`, the drawings'
 //! `translations/project/vi.po`, and the window's own fonts and a drawing's lettering both have its letters.
@@ -40,7 +42,7 @@ use bimcraft_core::language::Language;
 use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
 use egui::{Context, FontData, Id};
 
-/// The interface's language: one of a project's languages, or Vietnamese, or Simplified or Traditional Chinese.
+/// The interface's language: one of a project's languages, or Turkish, or Simplified or Traditional Chinese.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Lang {
     #[default]
@@ -54,12 +56,13 @@ pub enum Lang {
     Dutch,
     Italian,
     Vietnamese,
+    Turkish,
     Chinese,
     TraditionalChinese,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 12] = [
+    pub const ALL: [Lang; 13] = [
         Lang::English,
         Lang::Portuguese,
         Lang::Spanish,
@@ -70,6 +73,7 @@ impl Lang {
         Lang::Dutch,
         Lang::Italian,
         Lang::Vietnamese,
+        Lang::Turkish,
         Lang::Chinese,
         Lang::TraditionalChinese,
     ];
@@ -79,10 +83,10 @@ impl Lang {
         matches!(self, Lang::Chinese | Lang::TraditionalChinese)
     }
 
-    /// The project language that goes with it, which new projects are named in: Chinese, either kind, has none, so English.
+    /// The project language that goes with it, which new projects are named in: Turkish and Chinese, either kind, have none, so English.
     pub fn project(self) -> Language {
         match self {
-            Lang::English | Lang::Chinese | Lang::TraditionalChinese => Language::English,
+            Lang::English | Lang::Turkish | Lang::Chinese | Lang::TraditionalChinese => Language::English,
             Lang::Portuguese => Language::Portuguese,
             Lang::Spanish => Language::Spanish,
             Lang::Polish => Language::Polish,
@@ -95,9 +99,10 @@ impl Lang {
         }
     }
 
-    /// Its code in the settings file: en, pt, es, pl, vi, zh, zh_TW (also the name of its catalog).
+    /// Its code in the settings file: en, pt, es, pl, vi, tr, zh, zh_TW (also the name of its catalog).
     pub fn code(self) -> &'static str {
         match self {
+            Lang::Turkish => "tr",
             Lang::Chinese => "zh",
             Lang::TraditionalChinese => "zh_TW",
             other => other.project().code(),
@@ -107,6 +112,7 @@ impl Lang {
     /// Its name, in itself: Chinese in hanzi only once the window is drawn in it, which is when it can draw them.
     pub fn label(self) -> &'static str {
         match self {
+            Lang::Turkish => "Türkçe",
             Lang::Chinese if get() == Lang::Chinese => "简体中文",
             Lang::Chinese => "Chinese (Simplified)",
             Lang::TraditionalChinese if get() == Lang::TraditionalChinese => "繁體中文",
@@ -115,13 +121,16 @@ impl Lang {
         }
     }
 
-    /// A language by its code or name, or from a locale as systems give one: pt-BR, es_419.UTF-8, vi-VN, zh-CN, zh-TW. The
+    /// A language by its code or name, or from a locale as systems give one: pt-BR, es_419.UTF-8, tr-TR, vi-VN, zh-CN, zh-TW. The
     /// Traditional locales (zh-TW, zh-HK, zh-MO, zh-Hant) are Traditional Chinese, the others Simplified.
     pub fn from_code(code: &str) -> Option<Lang> {
         let lower = code.trim().to_lowercase();
         let parts: Vec<&str> = lower.split(['-', '_', '.', '@']).collect();
         if matches!(parts[0], "vi" | "vietnamese") || lower == "tiếng việt" {
             return Some(Lang::Vietnamese);
+        }
+        if matches!(parts[0], "tr" | "turkish") || matches!(lower.as_str(), "türkçe" | "turkce") {
+            return Some(Lang::Turkish);
         }
         if matches!(parts[0], "zh" | "chinese") || matches!(lower.as_str(), "简体中文" | "繁體中文") {
             let traditional = lower == "繁體中文" || parts.iter().any(|p| matches!(*p, "tw" | "hk" | "mo" | "hant"));
@@ -222,7 +231,9 @@ pub fn t(english: &str) -> &str {
 /// `english` in `lang`, when a non-English interface catalog has a finished translation.
 pub fn translated_in(lang: Lang, english: &str) -> Option<&'static str> {
     match lang {
-        Lang::Vietnamese | Lang::Chinese | Lang::TraditionalChinese => bimcraft_i18n::translated(CATALOGS, lang.code(), "", english),
+        Lang::Vietnamese | Lang::Turkish | Lang::Chinese | Lang::TraditionalChinese => {
+            bimcraft_i18n::translated(CATALOGS, lang.code(), "", english)
+        }
         other => translated(other.project(), english),
     }
 }
@@ -245,6 +256,61 @@ pub fn tf(template: &str, args: &[&str]) -> String {
     args.iter().fold(t(template).to_string(), |s, a| s.replacen("{}", a, 1))
 }
 
+/// A key that sorts a name the way a reader reads it: lower case, with the Latin diacritics of the
+/// languages the window speaks folded onto their letters. `Ściany` sorts as `sciany`, `Ống` as `ong`.
+pub fn sort_key(name: &str) -> String {
+    name.chars().flat_map(char::to_lowercase).filter(|c| *c != '\u{307}').map(fold_latin).collect()
+}
+
+/// `text` in lower case, as a search compares it. Rust lowercases `İ` to `i` and a combining dot and leaves `ı` apart from `i`,
+/// so a Turkish name would match neither `izmir` nor `ısı`; both fold onto `i`.
+pub fn fold_case(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).filter(|c| *c != '\u{307}').map(|c| if c == 'ı' { 'i' } else { c }).collect()
+}
+
+fn fold_latin(c: char) -> char {
+    match c {
+        // a
+        'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => 'a',
+        // c
+        'ç' | 'ć' | 'č' => 'c',
+        // d
+        'ď' | 'đ' => 'd',
+        // e
+        'é' | 'è' | 'ê' | 'ë' | 'ē' | 'ė' | 'ę' | 'ě' => 'e',
+        // g
+        'ğ' => 'g',
+        // i
+        'í' | 'ì' | 'î' | 'ï' | 'ī' | 'į' | 'ı' => 'i',
+        // l
+        'ł' => 'l',
+        // n
+        'ñ' | 'ń' | 'ň' => 'n',
+        // o
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ő' | 'ơ' => 'o',
+        // r
+        'ř' => 'r',
+        // s
+        'ś' | 'š' | 'ş' | 'ș' => 's',
+        // t
+        'ť' | 'ț' | 'ţ' => 't',
+        // u
+        'ú' | 'ù' | 'û' | 'ü' | 'ū' | 'ů' | 'ű' | 'ų' | 'ư' => 'u',
+        // y
+        'ý' | 'ÿ' => 'y',
+        // z
+        'ź' | 'ż' | 'ž' => 'z',
+        // Vietnamese tone-marked vowels, precomposed
+        'ạ' | 'ả' | 'ấ' | 'ầ' | 'ẩ' | 'ẫ' | 'ậ' | 'ắ' | 'ằ' | 'ẳ' | 'ẵ' | 'ặ' => 'a',
+        'ẹ' | 'ẻ' | 'ẽ' | 'ế' | 'ề' | 'ể' | 'ễ' | 'ệ' => 'e',
+        'ỉ' | 'ị' => 'i',
+        'ọ' | 'ỏ' | 'ố' | 'ồ' | 'ổ' | 'ỗ' | 'ộ' | 'ớ' | 'ờ' | 'ở' | 'ỡ' | 'ợ' => 'o',
+        'ụ' | 'ủ' | 'ứ' | 'ừ' | 'ử' | 'ữ' | 'ự' => 'u',
+        'ỳ' | 'ỵ' | 'ỷ' | 'ỹ' => 'y',
+        other => other,
+    }
+}
+
 /// An element category's name, of one (`Wall`) or of several (`Walls`).
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
@@ -259,7 +325,9 @@ pub fn category(category: &str, several: bool) -> String {
         "tag" => (msg!("category", "Tag"), msg!("category-plural", "Tags")),
         "section" => (msg!("category", "Section"), msg!("category-plural", "Sections")),
         "elevation" => (msg!("category", "Elevation"), msg!("category-plural", "Elevations")),
+        "camera" => (msg!("category", "Camera"), msg!("category-plural", "Cameras")),
         "sheet" => (msg!("category", "Sheet"), msg!("category-plural", "Sheets")),
+        "titleblock" => (msg!("category", "Title Block"), msg!("category-plural", "Title Blocks")),
         "viewport" => (msg!("category", "Viewport"), msg!("category-plural", "Viewports")),
         "column" => (msg!("category", "Column"), msg!("category-plural", "Columns")),
         "component" => (msg!("category", "Component"), msg!("category-plural", "Components")),
@@ -287,14 +355,24 @@ pub fn category(category: &str, several: bool) -> String {
         "ceiling" => (msg!("category", "Ceiling"), msg!("category-plural", "Ceilings")),
         "shaft" => (msg!("category", "Shaft Opening"), msg!("category-plural", "Shaft Openings")),
         "mass" => (msg!("category", "Mass"), msg!("category-plural", "Masses")),
+        "material" => (msg!("category", "Material"), msg!("category-plural", "Materials")),
+        "toposolid" => (msg!("category", "Toposolid"), msg!("category-plural", "Toposolids")),
         "region" => (msg!("category", "Filled Region"), msg!("category-plural", "Filled Regions")),
         "massfloor" => (msg!("category", "Mass Floor"), msg!("category-plural", "Mass Floors")),
+        // A type category, not an element's: its types under Families, Type Properties' system family.
+        "framing" => (msg!("category", "Framing"), msg!("category-plural", "Framing Types")),
+        "framingmember" => (msg!("category", "Framing Member"), msg!("category-plural", "Framing Members")),
+        "structuralframing" => (msg!("category", "Structural Framing"), msg!("category-plural", "Structural Framing")),
         "ramp" => (msg!("category", "Ramp"), msg!("category-plural", "Ramps")),
         "railing" => (msg!("category", "Railing"), msg!("category-plural", "Railings")),
         "propertyline" => (msg!("category", "Property Line"), msg!("category-plural", "Property Lines")),
+        "curtainpanel" => (msg!("category", "Curtain Panel"), msg!("category-plural", "Curtain Panels")),
+        "mullion" => (msg!("category", "Mullion"), msg!("category-plural", "Mullions")),
+        "cornermullion" => (msg!("category", "Corner Mullion"), msg!("category-plural", "Corner Mullions")),
         "roomseparator" => (msg!("category", "Room Separator"), msg!("category-plural", "Room Separators")),
         "beam" => (msg!("category", "Beam"), msg!("category-plural", "Beams")),
         "structuralcolumn" => (msg!("category", "Structural Column"), msg!("category-plural", "Structural Columns")),
+        "rebar" => (msg!("category", "Rebar"), msg!("category-plural", "Rebar")),
         "footing" => (msg!("category", "Footing"), msg!("category-plural", "Footings")),
         "stripfooting" => (msg!("category", "Strip Footing"), msg!("category-plural", "Strip Footings")),
         "pipe" => (msg!("category", "Pipe"), msg!("category-plural", "Pipes")),
@@ -306,9 +384,12 @@ pub fn category(category: &str, several: bool) -> String {
         "downconductor" => (msg!("category", "Down Conductor"), msg!("category-plural", "Down Conductors")),
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),
+        "table" => (msg!("category", "TextTable"), msg!("category-plural", "TextTables")),
         "line" => (msg!("category", "Detail Line"), msg!("category-plural", "Lines")),
         "spot" => (msg!("category", "Spot Elevation"), msg!("category-plural", "Spot Elevations")),
         "spotcoordinate" => (msg!("category", "Spot Coordinate"), msg!("category-plural", "Spot Coordinates")),
+        "northarrow" => (msg!("category", "North Arrow"), msg!("category-plural", "North Arrows")),
+        "scopebox" => (msg!("category", "Scope Box"), msg!("category-plural", "Scope Boxes")),
         "schedule" => (msg!("category", "Schedule"), msg!("category-plural", "Schedules")),
         "view3d" => (msg!("category", "3D View"), msg!("category-plural", "3D Views")),
         "link" => (msg!("category", "Linked Model"), msg!("category-plural", "Linked Models")),
@@ -317,6 +398,9 @@ pub fn category(category: &str, several: bool) -> String {
         "multicategory" => (msg!("category", "Multi-Category"), msg!("category-plural", "Multi-Category")),
         "circuit" => (msg!("category", "Circuit"), msg!("category-plural", "Circuits")),
         "project" => (msg!("category", "Project Information"), msg!("category-plural", "Project Information")),
+        "modelgroup" => (msg!("category", "Model Group"), msg!("category-plural", "Model Groups")),
+        "detailgroup" => (msg!("category", "Detail Group"), msg!("category-plural", "Detail Groups")),
+        "repeatingdetail" => (msg!("category", "Repeating Detail"), msg!("category-plural", "Repeating Details")),
         other => return other.to_string(),
     };
     let (context, english) = if several { ("category-plural", many) } else { ("category", one) };
@@ -361,7 +445,7 @@ mod tests {
         );
         assert_eq!(tf("Save changes to {}?", &["house"]), "是否将更改保存到 house？");
         assert_eq!((category("wall", true), category("wall", false), category("spot", false)), ("墙".into(), "墙".into(), "高程点".into()));
-        assert_eq!(category("detailgroup", true), "detailgroup", "a category without a name is its key, as in the other languages");
+        assert_eq!(category("dimension3d", true), "dimension3d", "a category without a name is its key, as in the other languages");
         assert_eq!((Lang::Chinese.label(), Lang::Portuguese.label()), ("简体中文", "Português (Brasil)"));
         set(Lang::English);
         assert_eq!(
@@ -401,6 +485,19 @@ mod tests {
     }
 
     #[test]
+    fn turkish_has_its_own_words_and_names_projects_in_english() {
+        set(Lang::Turkish);
+        assert_eq!((t("File"), t("Copy"), t("Wall Schedule")), ("Dosya", "Kopyala", "Duvar Metraj Tablosu"));
+        assert_eq!(tf("Save changes to {}?", &["house"]), "Değişiklikler house dosyasına kaydedilsin mi?");
+        assert_eq!((category("wall", true), category("level", false)), ("Duvarlar".to_string(), "Kat".to_string()));
+        set(Lang::English);
+        assert_eq!((Lang::Turkish.code(), Lang::Turkish.label(), Lang::Turkish.project()), ("tr", "Türkçe", Language::English));
+        for code in ["tr", "tr-TR", "tr_TR.UTF-8", "TR", "turkish", "Türkçe", "turkce"] {
+            assert_eq!(Lang::from_code(code), Some(Lang::Turkish), "{code}");
+        }
+    }
+
+    #[test]
     fn missing_catalog_entries_fall_back_and_categories_use_their_own_contexts() {
         for language in Lang::ALL {
             set(language);
@@ -413,6 +510,29 @@ mod tests {
         // The plural has its own context: it was English until its entry was translated, and is now Chinese.
         assert_eq!((category("link", false), category("link", true)), ("链接模型".to_string(), "链接模型".to_string()));
         set(Lang::English);
+    }
+
+    #[test]
+    fn a_name_sorts_the_way_a_reader_reads_it() {
+        let ordered = ["Áreas", "Bloques", "Cửa đi", "Đường", "Ống", "Ściany", "Stropy", "Walls"];
+        for pair in ordered.windows(2) {
+            assert!(
+                sort_key(pair[0]) < sort_key(pair[1]),
+                "{} should come before {}: {:?} vs {:?}",
+                pair[0],
+                pair[1],
+                sort_key(pair[0]),
+                sort_key(pair[1])
+            );
+        }
+        assert_eq!(sort_key("Ściany"), "sciany");
+        assert_eq!(sort_key("Ống"), "ong");
+        assert_eq!(sort_key("Đường"), "duong");
+        // Turkish: the dotless ı, and the dotted İ, whose lower case is an i with a combining dot.
+        assert_eq!(
+            (sort_key("Işık"), sort_key("İzmir"), sort_key("Şişli")),
+            ("isik".to_string(), "izmir".to_string(), "sisli".to_string())
+        );
     }
 
     #[test]

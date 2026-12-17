@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>FullScreen</title>
+<g transform="translate(0.4 0.4) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4.00 9.00 L4.00 4.00 L9.00 4.00 M15.00 4.00 L20.00 4.00 L20.00 9.00 M20.00 15.00 L20.00 20.00 L15.00 20.00 M9.00 20.00 L4.00 20.00 L4.00 15.00" fill="none"/>
+</g>
+</g>
+</svg>

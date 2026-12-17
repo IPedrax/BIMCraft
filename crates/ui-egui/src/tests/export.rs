@@ -6,7 +6,9 @@ use egui_kittest::kittest::NodeT;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Frames until `done` says so, a few seconds at most: the preview and the export are made on threads of their own.
+/// Frames until `done` says so, a few seconds at most: the preview and the export are made on threads of their own. While
+/// an export or a print is written the window asks for a frame every frame, so `Harness::run`, which stops only when it asks
+/// for none and gives up after 32, would fail on a slow machine: wait for one with this.
 fn until(h: &mut Harness<BimApp>, done: impl Fn(&BimApp) -> bool) {
     for _ in 0..2000 {
         if done(h.state()) {
@@ -21,7 +23,8 @@ fn until(h: &mut Harness<BimApp>, done: impl Fn(&BimApp) -> bool) {
 fn answer(h: &mut Harness<BimApp>, path: &std::path::Path) {
     let tx = crate::dialog::BEGUN.with(|b| b.borrow_mut().pop()).expect("a file dialog was begun");
     tx.send(Some(vec![path.to_path_buf()])).unwrap();
-    h.run();
+    // One frame takes the answer and starts the export; `until` waits for it.
+    h.step();
 }
 
 #[test]
@@ -183,7 +186,9 @@ fn a_printer_prints_the_pdf_the_page_setup_makes_and_the_status_says_where_it_we
     h.state_mut().export_dialog.as_mut().unwrap().copies = 2;
     h.state_mut().export_dialog.as_mut().unwrap().options.page.paper = Some("A4".into());
     h.state_mut().export_dialog.as_mut().unwrap().options.page.scale = bimcraft_core::export::page::Scale::Fit;
-    press(&mut h, "Print");
+    // One frame takes the click and starts the print; `until` waits for it.
+    h.get_by_label("Print").click();
+    h.step();
     assert!(h.state().export_dialog.is_none(), "Print asks for no file");
     until(&mut h, |app| !app.exporting());
     let jobs = spooler.jobs.lock().unwrap().clone();
@@ -221,4 +226,47 @@ fn a_pdf_can_be_an_archive_with_cut_marks_and_the_dialog_says_so() {
     let text = String::from_utf8_lossy(&pdf);
     assert!(text.contains("<pdfaid:part>2</pdfaid:part>") && text.contains("<pdfaid:conformance>B</pdfaid:conformance>"));
     assert!(text.matches("/Type/Page/").count() > 1, "tiled at 1 : 20");
+}
+
+#[test]
+fn pdf_creator_and_producer_can_be_set_omitted_and_reset_in_the_dialog() {
+    let mut h = app(SAMPLE);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::P);
+    h.run();
+    press(&mut h, "PDF Settings…");
+    h.get_by_role_and_label(Role::TextInput, "Creator");
+    assert!(h.state().export_dialog.as_ref().unwrap().options.pdf.creator.is_none());
+    h.get_by_role_and_label(Role::CheckBox, "Default Creator").click();
+    h.run();
+    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.pdf.creator.as_deref(), Some(""));
+    h.get_by_role_and_label(Role::TextInput, "Creator").focus();
+    h.run();
+    h.get_by_role_and_label(Role::TextInput, "Creator").type_text("Drawing tool");
+    h.run();
+    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.pdf.creator.as_deref(), Some("Drawing tool"));
+    h.get_by_role_and_label(Role::CheckBox, "Default Producer").click();
+    h.run();
+    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.pdf.producer.as_deref(), Some(""));
+    h.get_by_role_and_label(Role::CheckBox, "Default Creator").click();
+    h.run();
+    assert!(h.state().export_dialog.as_ref().unwrap().options.pdf.creator.is_none());
+    assert_eq!(h.state().export_dialog.as_ref().unwrap().options.pdf.producer.as_deref(), Some(""));
+}
+
+/// The PDF Settings form in both profiles and three looks, saved only when BIMCRAFT_PDF_DUMP names a folder.
+#[test]
+fn pdf_settings_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_PDF_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for profile in crate::style::Profile::ALL {
+        for (dark, light_canvas, look) in [(false, false, "light"), (true, false, "dark"), (true, true, "dark-light-canvas")] {
+            let mut h = if profile == crate::style::Profile::Rev { app(SAMPLE) } else { bimcraft(SAMPLE) };
+            h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+            h.state_mut().light_canvas = light_canvas;
+            h.key_press_modifiers(Modifiers::COMMAND, Key::P);
+            h.run();
+            press(&mut h, "PDF Settings…");
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("pdf-{profile:?}-{look}.png"))).unwrap();
+        }
+    }
 }

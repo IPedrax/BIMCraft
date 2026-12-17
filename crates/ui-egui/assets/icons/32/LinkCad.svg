@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>LinkCad</title>
+<g transform="translate(-1.43 -0.09) scale(1.4054)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(.3 .4) scale(.74)">
+<path d="M5 3h10l4 4v14H5Z" fill="#f4f4f2"/>
+<path d="M15 3v4h4" fill="#b3b3b1"/>
+<path d="M7.8 15.5V10l4 1.8 3.7-1.6v5.3" fill="none"/>
+</g>
+<g transform="translate(11 10) scale(.5)">
+<path d="M9.6 14.4l4.8-4.8" fill="none" stroke-width="2"/>
+<path d="M8.2 11.6l-2.8 2.8a3.7 3.7 0 0 0 5.2 5.2l3-3 M10.4 7.7l3-3a3.7 3.7 0 0 1 5.2 5.2l-3 3" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</svg>

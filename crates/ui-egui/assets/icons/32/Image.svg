@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Image</title>
+<g transform="translate(0.4 0.4) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 5h19v14h-19Z" fill="#f4f4f2"/>
+<path d="M2.5 14.6C6 10.8 10.4 10.6 14.2 13.2 16.6 14.8 19 14.6 21.5 12.6V19h-19Z" fill="#b3b3b1"/>
+<path d="M2.5 5h19v14h-19Z" fill="none"/>
+</g>
+</g>
+</svg>

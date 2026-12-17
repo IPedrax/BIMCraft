@@ -2,9 +2,10 @@
 //! that this project hasn't. An element keeps its id where this project has none of it, else gets the next; it keeps its
 //! GUID, unless this project has an element of that GUID already (the same project inserted into itself, or a copy of it),
 //! when it is a copy, and a copy is a new element with a new GUID. What the inserted elements point at among themselves
-//! follows them; what they point at that this project has (by GUID, or a level of the same name) they point at here. The
-//! library they use comes as they do: a type, a material, a family this project has by GUID is its own, whatever it's
-//! called here; one it has only by name is this project's; one it hasn't comes in, with its GUID. A project parameter is
+//! follows them; what they point at that this project has (by GUID, or a level of the same name not asked for) they point
+//! at here. A whole file can reuse compatible levels and brings its library even without elements. A type, material or
+//! family this project has by GUID is its own, whatever it's called here; one it has only by name is this project's;
+//! one it hasn't comes in, with its GUID. A project parameter is
 //! the exception: what a parameter means is in its values, so one of a name taken here by another GUID comes in apart, as
 //! `name 2`, unless `same_parameters` says it's the same; and only the parameters what comes in uses come along.
 
@@ -13,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::graphics;
 use crate::ids::LINKED;
 use crate::library::{Entry, Kind};
-use crate::model::{Element, Guid, Id, Model};
+use crate::model::{Element, Guid, Id, Level, Material, Model};
 use crate::phasing;
 
 /// What an insert made.
@@ -52,22 +53,53 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
     if let Some(missing) = asked.iter().find(|id| !from.elements.contains_key(**id)) {
         return Err(format!("the other project has no element {missing}"));
     }
-    // A level this project has by name stands in for the other's, when the other's isn't asked for.
-    let levels_here: HashMap<&str, Guid> = to.levels().into_iter().map(|(id, l)| (l.name.as_str(), to.guid(id))).collect();
+    // A project has one project's information: the other's stays behind where this one has its own.
+    let has_info = to.project_info().is_some();
+    let mut asked: Vec<Id> =
+        asked.into_iter().filter(|id| !(has_info && matches!(from.elements.get(*id), Some(Element::ProjectInfo(_))))).collect();
+    let whole = ids.is_empty() && !linked;
+    let levels_here: HashMap<&str, (Guid, f64)> =
+        to.levels().into_iter().map(|(id, l)| (l.name.as_str(), (to.guid(id), l.elevation))).collect();
     let mut instead: HashMap<Guid, Guid> = HashMap::new();
+    if whole {
+        let kept: BTreeSet<Guid> = from
+            .elements
+            .values()
+            .filter_map(|e| match e {
+                Element::Viewport(v) => Some(v.view),
+                Element::PlanView(v) if v.primary => Some(v.level),
+                _ => None,
+            })
+            .collect();
+        asked.retain(|&id| {
+            let (Some(l), Some(g)) = (from.level(id), from.elements.guid(id)) else { return true };
+            if let Some(&(here, elevation)) = levels_here.get(l.name.as_str())
+                && elevation == l.elevation
+                && !to.elements.contains_key(g)
+                && !kept.contains(&g)
+                && *l == Level::new(l.name.clone(), l.elevation)
+            {
+                instead.insert(g, here);
+                false
+            } else {
+                true
+            }
+        });
+    }
     // What's asked, and what it points at that this project hasn't, and so on.
     let mut take: BTreeSet<Id> = asked.iter().copied().collect();
     let mut todo = asked.clone();
     while let Some(id) = todo.pop() {
         for g in from.elements.get(id).map(needs).unwrap_or_default() {
             let Some(rid) = from.elements.id(g) else { continue };
-            if take.contains(&rid) || to.elements.contains_key(g) {
+            if take.contains(&rid) || to.elements.contains_key(g) || instead.contains_key(&g) {
                 continue;
             }
-            if let (Some(l), Some(from_guid)) = (from.level(rid), from.elements.guid(rid))
-                && let Some(&here) = levels_here.get(l.name.as_str())
+            if !whole
+                && let Some(l) = from.level(rid)
+                && let Some(&(here, _)) = levels_here.get(l.name.as_str())
             {
-                instead.insert(from_guid, here);
+                instead.insert(g, here);
                 continue;
             }
             take.insert(rid);
@@ -86,13 +118,24 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
             instead.insert(g, fresh);
         }
     }
-    let mut renames = bring_library(to, from, &take, &mut out)?;
+    let mut renames = bring_library(to, from, ids.is_empty() || !take.is_empty(), &mut out)?;
     let param_renames = bring_parameters(to, from, &take, ids.is_empty(), same, &mut out)?;
+    // The materials that came in hold their values under the names their parameters have here; what has none here stays behind.
+    for (name, x) in &mut to.materials {
+        if from.materials.get(name).is_some_and(|y| y.parameters == x.parameters) {
+            for (old, new) in &param_renames {
+                if let Some(v) = x.parameters.remove(old) {
+                    x.parameters.insert(new.clone(), v);
+                }
+            }
+        }
+    }
+    crate::materials::tidy(to);
     for (old, new) in &param_renames {
         renames.insert((Kind::Parameter, old.clone()), new.clone());
     }
     bring_type_values(to, from, &renames, &mut out.left_out);
-    let mut names = Names::of(to);
+    let mut names = Names::of(to, whole);
     for &id in &take {
         let (Some(e), Some(g)) = (from.elements.get(id), from.elements.guid(id)) else { continue };
         let mut e = e.clone();
@@ -101,7 +144,7 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
                 *r = *n;
             }
         });
-        names.free(&mut e);
+        names.free(&mut e, whole);
         e.lib_refs_mut(&mut |kind, name| {
             if let Some(n) = renames.get(&(kind.clone(), name.clone())) {
                 *name = n.clone();
@@ -130,6 +173,25 @@ pub(crate) fn insert_as(to: &mut Model, from: &Model, ids: &[Id], linked: bool, 
         }
         out.ids.insert(id, new);
     }
+    // A component or a door or a window of a family this project has otherwise (by name, with its own GUID) stands by this
+    // project's family: moved by the difference of their origins, so it stays where it stood there (O1).
+    let mut moved = Vec::new();
+    for (&there, &here) in &out.ids {
+        let (Some(a), Some(b)) =
+            (from.elements.get(there).and_then(Model::placed_family), to.elements.get(here).and_then(Model::placed_family))
+        else {
+            continue;
+        };
+        if let (Some(fa), Some(fb)) = (from.families.get(a), to.families.get(b)) {
+            let (oa, ob) = (fa.origin(), fb.origin());
+            if oa != ob {
+                moved.push((here, std::array::from_fn::<f64, 3, _>(|k| ob[k] - oa[k])));
+            }
+        }
+    }
+    for (id, by) in moved {
+        to.instance_origin_moved(id, by);
+    }
     tidy_graphics(to);
     Ok(out)
 }
@@ -147,9 +209,9 @@ type Renames = HashMap<(Kind, String), String>;
 /// and line styles come along,
 /// each with its GUID. An entry this project has by GUID is its own, under the name it has here (the names in what comes in
 /// follow); one it has by name, with another GUID, is this project's. What comes in names entries by the names returned.
-fn bring_library(to: &mut Model, from: &Model, take: &BTreeSet<Id>, out: &mut Inserted) -> Result<Renames, String> {
+fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) -> Result<Renames, String> {
     let mut renames = Renames::new();
-    if take.is_empty() {
+    if !bring {
         return Ok(renames);
     }
     let mut copied = Vec::new();
@@ -164,13 +226,25 @@ fn bring_library(to: &mut Model, from: &Model, take: &BTreeSet<Id>, out: &mut In
             }
             continue;
         }
-        if to.library.id(&e.kind, &e.name).is_some() || !copy_definition(to, from, &e.kind, &e.name) {
+        // A group's places are in its own type's members, never another's: a group type whose name this project has for
+        // another comes in apart, as `name 2`.
+        let name = match to.library.id(&e.kind, &e.name) {
+            None => e.name.clone(),
+            Some(_) if matches!(e.kind, Kind::DetailGroup | Kind::ModelGroup) => {
+                (2..).map(|k| format!("{} {k}", e.name)).find(|n| to.library.id(&e.kind, n).is_none()).unwrap_or_default()
+            }
+            Some(_) => continue,
+        };
+        if !copy_definition(to, from, &e.kind, &e.name, &name) {
             continue;
         }
+        if name != e.name {
+            renames.insert((e.kind.clone(), e.name.clone()), name.clone());
+        }
         let id = to.fresh_library_id();
-        to.library.insert(id, Entry { kind: e.kind.clone(), name: e.name.clone(), guid: e.guid })?;
-        out.library.push(format!("{}: {}", e.kind.label(), e.name));
-        copied.push((e.kind.clone(), e.name.clone()));
+        to.library.insert(id, Entry { kind: e.kind.clone(), name: name.clone(), guid: e.guid })?;
+        out.library.push(format!("{}: {}", e.kind.label(), name));
+        copied.push((e.kind.clone(), name));
     }
     // A family that came in brings its types and parameters, with their GUIDs.
     let came: BTreeSet<String> = copied.iter().filter(|(k, _)| *k == Kind::Family).map(|(_, n)| n.clone()).collect();
@@ -195,10 +269,10 @@ fn bring_library(to: &mut Model, from: &Model, take: &BTreeSet<Id>, out: &mut In
                 }
             }
             Kind::Material => {
-                if let Some(t) = to.materials.get_mut(&name).and_then(|m| m.texture.as_mut()) {
+                for t in to.materials.get_mut(&name).into_iter().flat_map(Material::pictures_mut) {
                     here(&Kind::Picture, &mut t.image);
                 }
-                for p in to.materials.get_mut(&name).into_iter().flat_map(|x| [&mut x.cut_pattern, &mut x.surface_pattern]).flatten() {
+                for p in to.materials.get_mut(&name).into_iter().flat_map(Material::fills_mut) {
                     here(&Kind::FillPattern, p);
                 }
             }
@@ -207,8 +281,21 @@ fn bring_library(to: &mut Model, from: &Model, take: &BTreeSet<Id>, out: &mut In
                     here(&Kind::LinePattern, p);
                 }
             }
-            Kind::DetailGroup => {
-                for m in to.detail_groups.get_mut(&name).into_iter().flat_map(|g| g.members.iter_mut()) {
+            // A title block's logos name pictures as this project does.
+            Kind::TitleBlock => {
+                for l in to.title_blocks.get_mut(&name).into_iter().flat_map(|t| t.logos.iter_mut()) {
+                    here(&Kind::Picture, &mut l.image);
+                }
+            }
+            // A grid type's pattern follows too: a project may hold one of the same name with another GUID, or none.
+            Kind::GridType => {
+                if let Some(p) = to.grid_types.get_mut(&name).and_then(|t| t.line_pattern.as_mut()) {
+                    here(&Kind::LinePattern, p);
+                }
+            }
+            k @ (Kind::DetailGroup | Kind::ModelGroup) => {
+                let groups = if k == Kind::DetailGroup { &mut to.detail_groups } else { &mut to.model_groups };
+                for m in groups.get_mut(&name).into_iter().flat_map(|g| g.members.iter_mut()) {
                     m.element.lib_refs_mut(&mut |k: &Kind, n: &mut String| here(k, n));
                 }
             }
@@ -231,10 +318,14 @@ fn bring_library(to: &mut Model, from: &Model, take: &BTreeSet<Id>, out: &mut In
                     "floor" => t.floor.get_mut(&name).map(|x| &mut x.layers),
                     "roof" => t.roof.get_mut(&name).map(|x| &mut x.layers),
                     "ceiling" => t.ceiling.get_mut(&name).map(|x| &mut x.layers),
+                    "toposolid" => t.toposolid.get_mut(&name).map(|x| &mut x.layers),
                     _ => None,
                 };
                 for l in layers.into_iter().flatten() {
                     here(&Kind::Material, &mut l.material);
+                }
+                if let Some(m) = (c == "framing").then(|| t.framing.get_mut(&name)).flatten().and_then(|x| x.material.as_mut()) {
+                    here(&Kind::Material, m);
                 }
                 if let Some(r) = (c == "room").then(|| t.room.get_mut(&name)).flatten() {
                     if let Some(floor) = &mut r.floor {
@@ -246,6 +337,24 @@ fn bring_library(to: &mut Model, from: &Model, take: &BTreeSet<Id>, out: &mut In
                 }
                 if let Some(r) = t.runs.get_mut(&c).and_then(|r| r.get_mut(&name)) {
                     here(&Kind::Material, &mut r.material);
+                }
+                if let Some(l) = t.wall.get_mut(&name).filter(|_| c == "wall").and_then(|x| x.curtain.as_mut()) {
+                    l.names_mut(&mut |k, n| here(k, n));
+                }
+                if c == "curtainpanel"
+                    && let Some(x) = t.curtain_panel.get_mut(&name)
+                {
+                    here(&Kind::Material, &mut x.material);
+                }
+                if c == "mullion"
+                    && let Some(x) = t.mullion.get_mut(&name)
+                {
+                    here(&Kind::Material, &mut x.material);
+                }
+                if c == "cornermullion"
+                    && let Some(x) = t.corner_mullion.get_mut(&name)
+                {
+                    here(&Kind::Material, &mut x.material);
                 }
             }
             _ => {}
@@ -306,6 +415,15 @@ fn bring_parameters(
         if let Element::Schedule(sc) = e {
             for text in sc.fields.iter().filter_map(|f| f.formula.as_ref()) {
                 used.extend(from.parameters.keys().filter(|n| crate::parameters::formula_names(text, n)).cloned());
+            }
+        }
+    }
+    // A material that came in brings the parameters it holds values of.
+    for (n, x) in &from.materials {
+        if to.materials.get(n).is_some_and(|y| y.parameters == x.parameters) {
+            for name in x.parameters.keys().filter(|k| from.parameters.contains_key(*k)) {
+                used.insert(name.clone());
+                holders.entry(name.clone()).or_default().insert(crate::materials::CATEGORY.to_string());
             }
         }
     }
@@ -427,16 +545,18 @@ fn values_here(to: &Model, from: &Model, id: Id, e: &mut Element) -> Vec<String>
     why
 }
 
-/// Entry `kind` `name` of `from`, put in `to` as it is there: whether it was one to put.
-fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str) -> bool {
-    fn one<T: Clone>(to: &mut BTreeMap<String, T>, from: Option<&BTreeMap<String, T>>, name: &str) -> bool {
-        from.and_then(|f| f.get(name)).map(|v| to.insert(name.to_string(), v.clone())).is_some()
+/// Entry `kind` `name` of `from`, put in `to` as it is there, as `as_name`: whether it was one to put.
+fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_name: &str) -> bool {
+    fn one<T: Clone>(to: &mut BTreeMap<String, T>, from: Option<&BTreeMap<String, T>>, (name, as_name): (&str, &str)) -> bool {
+        from.and_then(|f| f.get(name)).map(|v| to.insert(as_name.to_string(), v.clone())).is_some()
     }
+    let name = (name, as_name);
     let (t, f) = (&mut to.types, &from.types);
     match kind {
         Kind::Type(c) => match c.as_str() {
             "wall" => one(&mut t.wall, Some(&f.wall), name),
             "floor" => one(&mut t.floor, Some(&f.floor), name),
+            "toposolid" => one(&mut t.toposolid, Some(&f.toposolid), name),
             "ceiling" => one(&mut t.ceiling, Some(&f.ceiling), name),
             "roof" => one(&mut t.roof, Some(&f.roof), name),
             "door" => one(&mut t.door, Some(&f.door), name),
@@ -446,6 +566,11 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str) -> boo
             "footing" => one(&mut t.footing, Some(&f.footing), name),
             "railing" => one(&mut t.railing, Some(&f.railing), name),
             "room" => one(&mut t.room, Some(&f.room), name),
+            "stair" => one(&mut t.stair, Some(&f.stair), name),
+            "curtainpanel" => one(&mut t.curtain_panel, Some(&f.curtain_panel), name),
+            "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
+            "cornermullion" => one(&mut t.corner_mullion, Some(&f.corner_mullion), name),
+            "framing" => one(&mut t.framing, Some(&f.framing), name),
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },
         Kind::Material => one(&mut to.materials, Some(&from.materials), name),
@@ -459,17 +584,34 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str) -> boo
         Kind::FillPattern => one(&mut to.fill_patterns, Some(&from.fill_patterns), name),
         Kind::FilledRegionType => one(&mut to.region_types, Some(&from.region_types), name),
         Kind::DetailGroup => one(&mut to.detail_groups, Some(&from.detail_groups), name),
+        Kind::ModelGroup => one(&mut to.model_groups, Some(&from.model_groups), name),
         Kind::TextType => one(&mut to.text_types, Some(&from.text_types), name),
         Kind::ReinforcementPreset => one(&mut to.reinforcement, Some(&from.reinforcement), name),
         Kind::DimensionType => one(&mut to.dimension_types, Some(&from.dimension_types), name),
         Kind::SpotCoordinateType => one(&mut to.spot_coordinate_types, Some(&from.spot_coordinate_types), name),
+        Kind::SpotElevationType => one(&mut to.spot_elevation_types, Some(&from.spot_elevation_types), name),
+        Kind::LevelType => one(&mut to.level_types, Some(&from.level_types), name),
+        Kind::SectionType => one(&mut to.section_types, Some(&from.section_types), name),
+        Kind::ElevationType => one(&mut to.elevation_types, Some(&from.elevation_types), name),
+        Kind::GridType => one(&mut to.grid_types, Some(&from.grid_types), name),
         Kind::Voltage => one(&mut to.voltages, Some(&from.voltages), name),
         Kind::DistributionSystem => one(&mut to.distribution_systems, Some(&from.distribution_systems), name),
         Kind::WireType => one(&mut to.wire_types, Some(&from.wire_types), name),
         Kind::TitleBlock => one(&mut to.title_blocks, Some(&from.title_blocks), name),
+        Kind::Standard => match from.standards.get(name.0) {
+            Some(definition) => {
+                let mut definition = definition.clone();
+                definition.name = name.1.to_string();
+                definition.name_owned_types(name.1);
+                to.standards.insert(name.1.to_string(), definition);
+                true
+            }
+            None => false,
+        },
         Kind::PrintSet => one(&mut to.print_sets, Some(&from.print_sets), name),
         Kind::PublishSet => one(&mut to.publish_sets, Some(&from.publish_sets), name),
         Kind::Dictionary => one(&mut to.dictionaries, Some(&from.dictionaries), name),
+        Kind::Classification => one(&mut to.classification.tables, Some(&from.classification.tables), name),
         _ => false,
     }
 }
@@ -497,14 +639,19 @@ struct Names {
     views: BTreeSet<String>,
     grids: BTreeSet<String>,
     sheets: BTreeSet<String>,
+    scope_boxes: BTreeSet<String>,
 }
 
 impl Names {
-    fn of(m: &Model) -> Names {
-        let mut n = Names { views: BTreeSet::new(), grids: BTreeSet::new(), sheets: BTreeSet::new() };
+    fn of(m: &Model, whole: bool) -> Names {
+        let mut n = Names { views: BTreeSet::new(), grids: BTreeSet::new(), sheets: BTreeSet::new(), scope_boxes: BTreeSet::new() };
         for (id, e) in &m.elements {
+            if whole && let Element::Level(l) = e {
+                n.views.insert(l.name.clone());
+            }
             match e {
                 Element::Grid(g) => n.grids.insert(g.name.clone()),
+                Element::ScopeBox(b) => n.scope_boxes.insert(b.name.clone()),
                 Element::Sheet(sh) => n.sheets.insert(sh.number.clone()),
                 _ => m.view_name(*id).is_some_and(|v| n.views.insert(v.to_string())),
             };
@@ -515,14 +662,17 @@ impl Names {
     }
 
     /// `e` named or numbered apart from what's taken (a ` 2`, ` 3`… after a name that is), and its name taken.
-    fn free(&mut self, e: &mut Element) {
+    fn free(&mut self, e: &mut Element, whole: bool) {
         let (name, taken) = match e {
             Element::Level(l) => (&mut l.name, &mut self.views),
+            Element::PlanView(v) if whole && v.primary => (&mut v.name, &mut self.views),
             Element::Section(v) | Element::Elevation(v) => (&mut v.name, &mut self.views),
             Element::View3D(v) => (&mut v.name, &mut self.views),
             Element::Schedule(sc) => (&mut sc.name, &mut self.views),
             Element::PanelSchedule(v) => (&mut v.name, &mut self.views),
+            Element::RebarDetail(v) => (&mut v.name, &mut self.views),
             Element::Grid(g) => (&mut g.name, &mut self.grids),
+            Element::ScopeBox(b) => (&mut b.name, &mut self.scope_boxes),
             Element::Sheet(sh) => (&mut sh.number, &mut self.sheets),
             _ => return,
         };
@@ -536,10 +686,29 @@ impl Names {
 
 /// Each view's overrides of elements the project hasn't, dropped: what an inserted view overrode that wasn't brought in.
 fn tidy_graphics(m: &mut Model) {
-    let known: BTreeSet<Guid> = m.elements.with_guids().map(|(_, g, _)| g).collect();
-    for g in m.elements.values_mut().filter_map(graphics::graphics_mut) {
-        g.elements.retain(|k, _| known.contains(k));
-        g.linework.retain(|l| known.contains(&l.element));
+    let repairs: Vec<_> = m
+        .elements
+        .iter()
+        .filter_map(|(&view, e)| {
+            let g = graphics::graphics_of_element(e)?;
+            // A numeric placeholder may resolve by ID. Only the element's stored GUID counts here.
+            let missing: BTreeSet<Guid> = g
+                .elements
+                .keys()
+                .copied()
+                .chain(g.linework.iter().map(|line| line.element))
+                .filter(|guid| m.elements.guid(*guid) != Some(*guid))
+                .collect();
+            (!missing.is_empty()).then_some((view, missing))
+        })
+        .collect();
+    for (view, missing) in repairs {
+        if let Some(g) = m.elements.get_mut(view).and_then(graphics::graphics_mut) {
+            for guid in &missing {
+                g.elements.remove(guid);
+            }
+            g.linework.retain(|line| !missing.contains(&line.element));
+        }
     }
 }
 
@@ -548,7 +717,9 @@ mod tests {
     use serde_json::{Value, json};
 
     use crate::engine::Session;
+    use crate::library::Kind;
     use crate::model::{Element, FIRST_ID, Guid};
+    use crate::view_range::Base;
 
     fn run(s: &mut Session, id: &str, p: Value) -> Value {
         s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -568,6 +739,37 @@ mod tests {
 
     fn guids(s: &Session) -> Vec<Guid> {
         s.model.elements.with_guids().map(|(_, g, _)| g).collect()
+    }
+
+    /// Insert > Import IFC: an IFC's elements come into the project as its own, as from a project of ours. The file's project
+    /// information (its IfcProject) stays behind: the project has its own, and only one.
+    #[test]
+    fn an_ifc_comes_in_with_its_elements_and_the_projects_information_stays_its_own() {
+        let mut a = Session::new();
+        run(&mut a, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}));
+        run(&mut a, "project_info", json!({"name": "Tower", "client": "Owner"}));
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-ifc-{}.ifc", std::process::id()));
+        std::fs::write(&path, crate::ifc::export(&a.model)).unwrap();
+        let mut s = Session::new();
+        let level_here = s.model.guid(FIRST_ID);
+        run(&mut s, "project_info", json!({"client": "Here"}));
+        let r = run(&mut s, "insert", json!({"path": path.to_string_lossy()}));
+        let _ = std::fs::remove_file(&path);
+        let levels: Vec<Guid> =
+            s.model.elements.values().filter_map(|e| if let Element::Wall(w) = e { Some(w.level) } else { None }).collect();
+        assert_eq!(levels, vec![level_here; 4], "{r}");
+        assert!(!s.model.levels().iter().any(|(_, l)| l.name == "Level 1 2"));
+        assert_eq!(s.model.project_info().map(|(_, i)| i.client.as_str()), Some("Here"));
+        assert_eq!(s.model.elements.values().filter(|e| matches!(e, Element::ProjectInfo(_))).count(), 1);
+        assert_eq!(s.model.check(), Ok(()));
+        // Into a project with none, the file's comes too: it had nothing else to say.
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-ifc2-{}.ifc", std::process::id()));
+        std::fs::write(&path, crate::ifc::export(&a.model)).unwrap();
+        let mut s = Session::new();
+        run(&mut s, "insert", json!({"path": path.to_string_lossy()}));
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(s.model.project_info().map(|(_, i)| i.client.as_str()), Some("Owner"));
+        assert_eq!(s.model.check(), Ok(()));
     }
 
     #[test]
@@ -651,6 +853,118 @@ mod tests {
         assert!(e.contains("no element 5"), "{e}");
     }
 
+    /// A whole file stands on this project's levels of the same name, as part of one does; a level of another name comes in.
+    #[test]
+    fn a_whole_file_stands_on_levels_of_the_same_name_and_brings_the_others() {
+        let (mut other, path) = saved("whole");
+        run(&mut other, "level", json!({"name": "Mezzanine", "elevation": 1500}));
+        run(&mut other, "save", json!({"path": path}));
+        let mut s = Session::new();
+        let level_here = s.model.guid(FIRST_ID);
+        let names = |s: &Session| s.model.levels().into_iter().map(|(_, l)| l.name.clone()).collect::<std::collections::BTreeSet<_>>();
+        let mut want = names(&s);
+        let r = run(&mut s, "insert", json!({"path": path}));
+        let _ = std::fs::remove_file(&path);
+        want.insert("Mezzanine".into());
+        assert_eq!(names(&s), want, "{r}");
+        let levels: Vec<Guid> =
+            s.model.elements.values().filter_map(|e| if let Element::Wall(w) = e { Some(w.level) } else { None }).collect();
+        assert_eq!(levels, vec![level_here; 4]);
+        assert_eq!(r["copies"], json!([]));
+        assert_eq!(s.model.check(), Ok(()));
+    }
+
+    fn insert_file(s: &mut Session, other: &mut Session) -> Result<Value, String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("source.bimc");
+        run(other, "save", json!({"path": path}));
+        s.execute("insert", &json!({"path": path}))
+    }
+
+    #[test]
+    fn whole_file_library_comes_in_without_any_elements() {
+        let mut other = Session::new();
+        let name = "Library Wall";
+        run(&mut other, "type", json!({"category": "wall", "name": name, "thickness": 225}));
+        let kind = Kind::Type("wall".into());
+        let guid = other.model.library.guid(&kind, name).unwrap();
+        let mut s = Session::new();
+        let r = insert_file(&mut s, &mut other).unwrap();
+        assert_eq!(r["ids"], json!({}));
+        assert_eq!(r["copies"], json!([]));
+        assert!(r["library"].as_array().unwrap().contains(&json!(format!("{}: {name}", kind.label()))), "{r}");
+        assert_eq!(s.model.library.guid(&kind, name), Some(guid));
+    }
+
+    #[test]
+    fn whole_file_keeps_levels_with_sheet_plans_or_primaries() {
+        let cases = ["sheet", "primary"].map(|case| {
+            let mut s = Session::new();
+            let mut other = Session::new();
+            let expected = [(&mut s, "Plan Here"), (&mut other, "Plan There")].map(|(project, name)| {
+                let level = project.model.guid(FIRST_ID);
+                let (kind, params, sheet) = if case == "sheet" {
+                    let id = run(project, "sheet", json!({}))["id"].as_u64().unwrap();
+                    ("place", json!({"sheet": id, "view": FIRST_ID}), Some(project.model.guid(id)))
+                } else {
+                    ("rename", json!({"level": FIRST_ID, "rename": name}), None)
+                };
+                let id = run(project, kind, params)["id"].as_u64().unwrap();
+                (project.model.guid(id), level, sheet, name)
+            });
+            let inserted = insert_file(&mut s, &mut other);
+            (case, s, expected, inserted)
+        });
+        for (case, s, expected, inserted) in cases {
+            inserted.unwrap_or_else(|err| panic!("{case}: {err}"));
+            for ((view, level, sheet, name), datum) in expected.into_iter().zip(["Level 1", "Level 1 2"]) {
+                assert_eq!(s.model.level(level).unwrap().name, datum);
+                match (s.model.elements.get(view), sheet) {
+                    (Some(Element::Viewport(v)), Some(sheet)) => {
+                        assert_eq!((v.view, v.sheet), (level, sheet));
+                        assert!(s.model.sheet(sheet).is_some());
+                    }
+                    (Some(Element::PlanView(v)), None) => {
+                        assert!(v.primary);
+                        assert_eq!((v.level, v.name.as_str()), (level, name));
+                    }
+                    _ => panic!("{case}: missing view"),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn whole_file_remaps_a_reused_level_in_both_range_and_override() {
+        let mut other = Session::new();
+        let id = run(&mut other, "level", json!({"name": "Mezzanine", "elevation": 1500}))["id"].as_u64().unwrap();
+        run(&mut other, "modify", json!({"id": id, "view_range": {"depth_from": {"level": FIRST_ID}}}));
+        run(&mut other, "graphics", json!({"view": id, "elements": {FIRST_ID.to_string(): {"halftone": true}}}));
+        let mut s = Session::new();
+        insert_file(&mut s, &mut other).unwrap();
+        let level = s.model.level(other.model.guid(id)).unwrap();
+        let here = s.model.guid(FIRST_ID);
+        assert_eq!(level.view_range.depth_from, Base::Level(here));
+        assert!(level.graphics.elements[&here].halftone);
+    }
+
+    #[test]
+    fn whole_file_keeps_levels_at_a_different_elevation() {
+        for elevation in [0.5, 2000.0] {
+            let mut other = Session::new();
+            run(&mut other, "level", json!({"name": "Mezzanine", "elevation": 1500}));
+            let wall = run(&mut other, "wall", json!({"points": [[0, 0], [4000, 0]], "top_level": "Mezzanine"}));
+            let wall = other.model.guid(wall["ids"][0].as_u64().unwrap());
+            let mut s = Session::new();
+            run(&mut s, "modify", json!({"id": FIRST_ID, "elevation": elevation}));
+            insert_file(&mut s, &mut other).unwrap();
+            let wall = s.model.wall(wall).unwrap();
+            assert_eq!(s.model.level(wall.level).unwrap().elevation, 0.0);
+            assert_eq!(s.model.level(wall.top_level.unwrap()).unwrap().elevation, 1500.0);
+            assert_eq!(s.model.level(FIRST_ID).unwrap().elevation, elevation);
+        }
+    }
+
     #[test]
     fn a_camera_view_comes_in_with_its_camera_and_its_own_name() {
         let mut other = Session::new();
@@ -672,4 +986,33 @@ mod tests {
         assert!(v.name.starts_with("Camera 1") && v.name != "Camera 1", "named apart from this project's: {}", v.name);
         assert_eq!(s.model.check(), Ok(()));
     }
+
+    #[test]
+    fn a_model_group_comes_in_with_its_type_apart_from_another_of_its_name_here() {
+        let group = |s: &mut Session, points: Value| {
+            let walls = run(s, "wall", json!({"points": points}))["ids"].clone();
+            run(s, "create_group", json!({"ids": walls}))["id"].as_u64().unwrap()
+        };
+        let mut other = Session::new();
+        let there = group(&mut other, json!([[0, 0], [4000, 0], [4000, 3000]]));
+        let path = std::env::temp_dir().join(format!("bimcraft-insert-group-{}.bimcraft", std::process::id()));
+        let path = path.to_string_lossy().into_owned();
+        run(&mut other, "save", json!({"path": path}));
+        // This project has a Model Group 1 of its own, of one wall: the other's comes in as Model Group 1 2, its walls with it.
+        let mut s = Session::new();
+        group(&mut s, json!([[0, -9000], [2000, -9000]]));
+        let r = run(&mut s, "insert", json!({"path": path, "ids": [there]}));
+        let _ = std::fs::remove_file(&path);
+        let here = r["ids"][there.to_string()].as_u64().unwrap();
+        let Some(Element::ModelGroup(g)) = s.model.elements.get(here) else { panic!("the group came in: {r}") };
+        assert_eq!(g.type_name, "Model Group 1 2");
+        assert_eq!(s.model.model_groups["Model Group 1 2"].members.len(), 2);
+        assert_eq!(s.model.model_groups["Model Group 1"].members.len(), 1, "this project's own stays as it was");
+        assert_eq!(crate::groups::members(&s.model, here).len(), 2);
+        assert_eq!(crate::groups::conflicts(&s.model, here), Vec::<String>::new());
+        assert_eq!(s.model.check(), Ok(()));
+    }
 }
+
+#[cfg(test)]
+mod makemut_tests;

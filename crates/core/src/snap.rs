@@ -4,13 +4,15 @@
 //! and from the line before it), to a wall's centre line, or to the nearest 10 mm. The ruler's
 //! numbers and graduations are here too, so every front end reads them alike.
 
+use std::collections::BTreeSet;
+
 use bimcraft_i18n::ui_msg;
 
 use crate::curves::Curve;
-use crate::geom::{self, P2};
+use crate::geom::{self, P2, micron};
 use crate::graphics::Look;
-use crate::model::{Ceiling, Element, Floor, Id, Model, TOL};
-use crate::walls::Axis;
+use crate::model::{Ceiling, Element, Face, Floor, Id, Model, TOL};
+use crate::walls::{self, Axis};
 
 /// How far off a guide, degrees, a direction may be and still snap to it (less where guides lie
 /// closer together than that).
@@ -22,6 +24,9 @@ const MAX_NEAR: usize = 64;
 /// The most walls' outlines, floors' and ceilings' edges a sketch is snapped to: the nearest. A wall's outline joins it to
 /// the walls it meets, which costs the walls there are.
 const MAX_OUTLINES: usize = 24;
+/// The most components whose plan outlines are built for one pick: the nearest. A family's outline may be as detailed as
+/// the family, so a plan full of them must not build every one on every move of the pointer.
+const MAX_COMPONENTS: usize = 64;
 /// How far past its centre line a wall's face may lie and still be taken for the cursor's, mm: a
 /// thicker wall isn't snapped to from farther than the reach plus this.
 const MAX_HALF_THICKNESS: f64 = 2500.0;
@@ -35,6 +40,7 @@ pub enum Kind {
     Endpoint,
     Midpoint,
     Intersection,
+    /// A centre: an arc's, a column's or a component's, and the middle of a door or a window.
     Centre,
     Perpendicular,
     /// A circle's or an ellipse's (or an arc's) point due east, north, west or south of its centre, along its axes.
@@ -97,6 +103,19 @@ pub struct Snaps {
     pub alignment_guides: bool,
     /// Alignment snap tolerance in screen pixels (default 8.0 px).
     pub alignment_tolerance: f32,
+    /// A stair snaps only at its location line's corners (its start, each corner of its path, its end), not at its risers,
+    /// sides and landings' edges: what the Stair tool asks while a stair is drafted, so it stays quick in a big project.
+    pub stair_corners: bool,
+    /// Whether structural grids near the cursor lend guides: on, and the grid is a reference only within reach.
+    pub guides_from_grids: bool,
+    /// Whether resting the pointer on a point or an edge marks it as a temporary snap reference.
+    pub mark_on_hover: bool,
+    /// Whether the guides are found across the whole model rather than in the drawing's own context: off, the
+    /// context is the chain, the wall it started on, the grids near the cursor and the marked references.
+    pub guides_from_whole_model: bool,
+    /// The wall face `Tab` chose under the pointer: while the pointer stays on that wall, a pick snaps to that face, whatever
+    /// line is nearest. None takes the nearest of the wall's three lines.
+    pub preferred_face: Option<(Id, Face)>,
 }
 
 impl Snaps {
@@ -116,6 +135,11 @@ impl Snaps {
             angle: 0.0,
             alignment_guides: false,
             alignment_tolerance: 8.0,
+            stair_corners: false,
+            guides_from_grids: false,
+            mark_on_hover: false,
+            guides_from_whole_model: false,
+            preferred_face: None,
         }
     }
 
@@ -155,6 +179,11 @@ impl Default for Snaps {
             angle: 15.0,
             alignment_guides: true,
             alignment_tolerance: 8.0,
+            stair_corners: false,
+            guides_from_grids: true,
+            mark_on_hover: true,
+            guides_from_whole_model: false,
+            preferred_face: None,
         }
     }
 }
@@ -184,6 +213,9 @@ pub struct Found {
     /// The element it came from, by the id Select by ID finds it by: none for a sketch's own lines, the points picked so far,
     /// a scan, a guide's angle or nothing.
     pub source: Option<Id>,
+    /// Which line of a wall it landed on — its exterior face, its centre line or its interior face — when the snap is to a
+    /// wall's own line. None for every other snap, and for an arc, whose faces are arcs and not references.
+    pub face: Option<Face>,
 }
 
 /// `a` degrees turned into [0, 360).
@@ -201,25 +233,39 @@ fn round(p: P2) -> P2 {
     P2((p.0 / STEP).round() * STEP, (p.1 / STEP).round() * STEP)
 }
 
-/// `p` to the micron: what a point meant to be exact is, without float noise.
-fn micron(p: P2) -> P2 {
-    P2((p.0 * 1e3).round() / 1e3, (p.1 * 1e3).round() / 1e3)
-}
-
 /// What the plan of a level has to snap to.
 /// Each point, line and curve holds the element it comes from, none for a sketch's own lines.
 struct Scene<'a> {
     points: Vec<(P2, Kind, Option<Id>)>,
     /// Straight lines: walls' centre lines, and grids.
     lines: Vec<(P2, P2, Option<Id>)>,
-    /// The walls, with their thickness and their ids.
-    walls: Vec<(Axis, f64, Id)>,
+    /// The walls, with the exterior face's distance from the location line, their thickness and their ids.
+    walls: Vec<(Axis, f64, f64, Id)>,
     /// The detail lines near, of any shape.
     curves: Vec<(Curve, Option<Id>)>,
     /// Their chords near, each with its line's place in `curves`: crossed with other lines, never with their own.
     chords: Vec<(P2, P2, usize)>,
     /// Where a scan's points can be had: the model, the plan asked for and what its view shows.
     cloud: Option<(&'a Model, Id, &'a Look)>,
+}
+
+/// Where a view cuts what a snap finds in it: the view, whether it is a plan, the level it is of and the one above (a
+/// roof's), and its cut plane. Found once for a snap, and once for all the elements of a [`Far`].
+#[derive(Clone, Copy)]
+struct Cut {
+    view: Id,
+    plan: bool,
+    level: crate::ids::Guid,
+    above: Option<crate::ids::Guid>,
+    cut: f64,
+}
+
+impl Cut {
+    fn of(m: &Model, view: Id) -> Cut {
+        // A plan is cut where its view range says, which a plan view of its own may say otherwise than its level does.
+        let level = m.guid(m.plan_level(view).unwrap_or(view));
+        Cut { view, plan: m.plan_level(view).is_some(), level, above: m.level_above(level), cut: m.shown_range(view).cut }
+    }
 }
 
 impl<'a> Scene<'a> {
@@ -234,6 +280,18 @@ impl<'a> Scene<'a> {
         }
         if closed && let (Some(a), Some(b)) = (points.last(), points.first()) {
             self.segment(*a, *b, of);
+        }
+    }
+
+    /// A closed ring as the plan draws it: its corners, edge midpoints and edges, and each edge as a curve too, so
+    /// `Nearest` finds it in a plan as it finds a sketch's or a detail line's own line.
+    fn ring(&mut self, points: &[P2], of: Option<Id>) {
+        self.polyline(points, true, of);
+        for w in points.windows(2) {
+            self.curves.push((Curve::line(w[0], w[1]), of));
+        }
+        if let (Some(a), Some(b)) = (points.last(), points.first()) {
+            self.curves.push((Curve::line(*a, *b), of));
         }
     }
 
@@ -264,21 +322,105 @@ impl<'a> Scene<'a> {
 
     /// What `level`'s plan has within `window` mm of `p`, but for what `look` hides: a cheap look at
     /// each element's extent first, so a plan of thousands of walls costs a few microseconds a wall.
-    fn of(m: &'a Model, level: Id, p: P2, window: f64, look: &'a Look, skip: Option<Id>) -> Scene<'a> {
+    #[allow(clippy::too_many_arguments)]
+    fn of(
+        m: &'a Model,
+        level: Id,
+        p: P2,
+        window: f64,
+        look: &'a Look,
+        skip: Option<Id>,
+        avoid: &BTreeSet<Id>,
+        stair_corners: bool,
+    ) -> Scene<'a> {
+        let near = candidates(m, level, p, window, stair_corners);
+        let at = Cut::of(m, level);
+        let s = Scene::of_among(
+            m,
+            &at,
+            p,
+            window,
+            look,
+            skip,
+            avoid,
+            stair_corners,
+            near.iter().filter_map(|id| Some((id, m.elements.get(*id)?))),
+        );
+        // Its twin, which tests hold it to: every element of the model, each asked the same. What lies farther than `window`
+        // from `p` is never snapped to (every pick below is within its reach, and the reach within the window), and the lookup
+        // leaves out an element all of whose points and lines do: within the window, the two are the same.
+        #[cfg(test)]
+        {
+            let every = Scene::of_among(m, &at, p, window, look, skip, avoid, stair_corners, m.elements.iter());
+            assert!(
+                s.within(p, window) == every.within(p, window),
+                "what a snap at {p:?} finds among the lookup's candidates isn't what it finds among every element"
+            );
+        }
+        s
+    }
+
+    /// What it holds within `window` of `p`, for its twin: the points and lines there, and every wall and curve (which the
+    /// scene takes only near), the chords by their curve's element.
+    #[cfg(test)]
+    #[allow(clippy::type_complexity)]
+    fn within(
+        &self,
+        p: P2,
+        window: f64,
+    ) -> (
+        Vec<(P2, Kind, Option<Id>)>,
+        Vec<(P2, P2, Option<Id>)>,
+        Vec<(Axis, f64, f64, Id)>,
+        Vec<(Curve, Option<Id>)>,
+        Vec<(P2, P2, Option<Id>)>,
+    ) {
+        let of = |k: usize| self.curves.get(k).and_then(|(_, of)| *of);
+        (
+            self.points.iter().copied().filter(|(q, _, _)| q.dist(p) <= window).collect(),
+            self.lines.iter().copied().filter(|(a, b, _)| geom::dist_to_segment(p, *a, *b) <= window).collect(),
+            self.walls.clone(),
+            self.curves.clone(),
+            self.chords.iter().map(|(a, b, k)| (*a, *b, of(*k))).collect(),
+        )
+    }
+
+    /// The box round everything it holds, `[x0, y0, x1, y1]`; none when it holds nothing.
+    fn extent(&self) -> Option<[f64; 4]> {
+        let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        let mut add = |q: P2| b = [b[0].min(q.0), b[1].min(q.1), b[2].max(q.0), b[3].max(q.1)];
+        self.points.iter().for_each(|(q, _, _)| add(*q));
+        self.lines.iter().for_each(|(a, c, _)| [*a, *c].into_iter().for_each(&mut add));
+        self.walls.iter().for_each(|(a, _, _, _)| a.extent().into_iter().chain([a.start, a.end]).for_each(&mut add));
+        self.curves.iter().for_each(|(c, _)| c.points().into_iter().for_each(&mut add));
+        self.chords.iter().for_each(|(a, c, _)| [*a, *c].into_iter().for_each(&mut add));
+        (b[0] <= b[2] && b[1] <= b[3]).then_some(b)
+    }
+
+    /// [`Scene::of`] among `elements`, in order of id.
+    #[allow(clippy::too_many_arguments)]
+    fn of_among<'e>(
+        m: &'a Model,
+        at: &Cut,
+        p: P2,
+        window: f64,
+        look: &'a Look,
+        skip: Option<Id>,
+        avoid: &BTreeSet<Id>,
+        stair_corners: bool,
+        elements: impl Iterator<Item = (&'e Id, &'e Element)>,
+    ) -> Scene<'a> {
         let mut s = Scene {
             points: Vec::new(),
             lines: Vec::new(),
             walls: Vec::new(),
             curves: Vec::new(),
             chords: Vec::new(),
-            cloud: Some((m, level, look)),
+            cloud: Some((m, at.view, look)),
         };
-        let view = level;
-        // A plan is cut where its view range says, which a plan view of its own may say otherwise than its level does.
-        let plan = m.plan_level(view).is_some();
-        let level = m.guid(m.plan_level(view).unwrap_or(view));
-        let above = m.level_above(level);
-        let cut = m.shown_range(view).cut;
+        let Cut { view, plan, level, above, cut } = *at;
+        // Read twice: by the nearest components first, then each in order of id.
+        let elements: Vec<(&'e Id, &'e Element)> = elements.collect();
         // Whether the box round `pts` lies within `window` of `p`.
         let near = |pts: &[P2]| {
             let (lo, hi) = pts.iter().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), q| {
@@ -286,28 +428,116 @@ impl<'a> Scene<'a> {
             });
             p.0 >= lo.0 - window && p.0 <= hi.0 + window && p.1 >= lo.1 - window && p.1 <= hi.1 + window
         };
-        for (&id, e) in m.elements.iter().filter(|(id, _)| look.shows(**id) && skip != Some(**id)) {
+        // A snap doesn't know which of a plan's two drawings it is asked in, its floor plan or its ceiling plan: the
+        // annotation of both.
+        let in_either = |m: &Model, e: &Element, view: Id| m.annotation_in(e, view, false) || m.annotation_in(e, view, true);
+        // The nearest components' plan rings and symbols, found first so the cap takes the nearest and not the lowest ids.
+        // A family is as detailed as its author made it, so its envelope decides whether its outline is worth building.
+        if plan {
+            let mut components = crate::component_geometry::Components::new(m);
+            let plain = crate::component_geometry::PlainEnvelopes::default();
+            let mut near_components: Vec<(f64, Id)> = elements
+                .iter()
+                .copied()
+                .filter(|(id, _)| look.shows(**id) && skip != Some(**id) && !avoid.contains(*id))
+                .filter_map(|(id, e)| {
+                    let Element::Component(c) = e else { return None };
+                    if c.level != level {
+                        return None;
+                    }
+                    let (distance, hit) = match components.envelope(c, &plain) {
+                        Some(b) => {
+                            let dx = if p.0 < b[0][0] {
+                                b[0][0] - p.0
+                            } else if p.0 > b[1][0] {
+                                p.0 - b[1][0]
+                            } else {
+                                0.0
+                            };
+                            let dy = if p.1 < b[0][1] {
+                                b[0][1] - p.1
+                            } else if p.1 > b[1][1] {
+                                p.1 - b[1][1]
+                            } else {
+                                0.0
+                            };
+                            (dx.hypot(dy), dx.hypot(dy) <= window)
+                        }
+                        None => (p.dist(c.at), near(&[c.at])),
+                    };
+                    // Symbols moved off its point by a Symbol Offset are found near where they are drawn too.
+                    let (distance, hit) = match m.symbol_origin(c) {
+                        Some(o) if near(&[o]) => (distance.min(p.dist(o)), true),
+                        _ => (distance, hit),
+                    };
+                    hit.then_some((distance, *id))
+                })
+                .collect();
+            near_components.sort_by(|a, b| a.0.total_cmp(&b.0));
+            near_components.truncate(MAX_COMPONENTS);
+            for (_, id) in near_components {
+                let Some(Element::Component(c)) = m.elements.get(id) else { continue };
+                for ring in components.plan_rings(c) {
+                    s.ring(&ring, Some(id));
+                }
+                for (mark, _) in m.component_marks(c) {
+                    match mark {
+                        crate::family::Mark::Line(pts) => {
+                            for w in pts.windows(2) {
+                                s.segment(w[0], w[1], Some(id));
+                            }
+                        }
+                        crate::family::Mark::Dot { centre, .. } => s.points.push((centre, Kind::Centre, Some(id))),
+                        crate::family::Mark::Label { at, .. } => s.points.push((at, Kind::Anchor, Some(id))),
+                        crate::family::Mark::Fill { rings, .. } => rings.iter().for_each(|ring| s.ring(ring, Some(id))),
+                    }
+                }
+            }
+        }
+        for (&id, e) in elements.iter().copied().filter(|(id, _)| look.shows(**id) && skip != Some(**id) && !avoid.contains(*id)) {
             let of = Some(id);
             let ring = |pts: &[P2]| if near(pts) { pts.iter().map(|q| (*q, Kind::Endpoint, of)).collect::<Vec<_>>() } else { Vec::new() };
             match e {
                 // What a view draws of its own, in a section as in a plan.
-                Element::FilledRegion(r) if m.annotation_in(e, view) => {
+                Element::FilledRegion(r) if in_either(m, e, view) => {
                     for line in &r.sketch {
                         s.curve(&line.curve, p, window, of);
                     }
                 }
-                Element::DetailLine(l) if m.annotation_in(e, view) => s.curve(&l.curve, p, window, of),
-                // The rest is a plan's: a section has none of it.
-                _ if !plan => {}
-                // Annotation's anchors: where it is placed, and the points its leader or dimension line reaches.
-                Element::Text(n) if m.annotation_in(e, view) => {
+                Element::DetailLine(l) if in_either(m, e, view) => s.curve(&l.curve, p, window, of),
+                // A section or an elevation snaps to the corners of a stair's steps, landings and stringers where it sees them.
+                Element::Stair(st) if !plan => {
+                    if let Some(v) = m.section(view) {
+                        section_stair(&mut s, m, v, st, p, window, of);
+                    }
+                }
+                // Annotation's anchors: where it is placed, and the points its leader or dimension line reaches; in a section
+                // as in a plan.
+                Element::Text(n) if in_either(m, e, view) => {
                     s.points.push((n.at, Kind::Anchor, of));
                     if let Some(to) = n.leader {
                         s.points.push((to, Kind::Anchor, of));
                     }
                 }
-                Element::Spot(sp) if m.annotation_in(e, view) => s.points.push((sp.at, Kind::Anchor, of)),
-                Element::Tag(t) if m.annotation_in(e, view) && m.elements.id(t.host).is_some_and(|id| look.shows(id)) => {
+                Element::Spot(sp) if in_either(m, e, view) => s.points.push((sp.at, Kind::Anchor, of)),
+                Element::Dimension(d) if in_either(m, e, view) => {
+                    s.points.push((d.at, Kind::Anchor, of));
+                    // Kept with the model: finding them asks each reference's line, a wall's outline, at every move.
+                    let find = || {
+                        let (along, stations) = m.stations(d);
+                        (along, stations.into_iter().map(|(at, _, _)| at).collect::<Vec<f64>>())
+                    };
+                    let anchors = m.derived.anchors(m, id, find);
+                    #[cfg(test)]
+                    assert_eq!(*anchors, find(), "dimension {id}'s kept anchors aren't those found again");
+                    let (along, places) = &*anchors;
+                    for at in places {
+                        s.points.push((d.at + *along * *at, Kind::Anchor, of));
+                    }
+                }
+                // The rest is a plan's: a section has none of it.
+                _ if !plan => {}
+                Element::Tag(t) if in_either(m, e, view) && m.elements.id(t.host).is_some_and(|id| look.shows(id)) => {
                     if let Some(host) = m.anchor(t.host) {
                         s.points.push((host + t.offset, Kind::Anchor, of));
                         if t.leader {
@@ -315,15 +545,8 @@ impl<'a> Scene<'a> {
                         }
                     }
                 }
-                Element::Dimension(d) if m.annotation_in(e, view) => {
-                    s.points.push((d.at, Kind::Anchor, of));
-                    let (along, stations) = m.stations(d);
-                    for (at, _, _) in stations {
-                        s.points.push((d.at + along * at, Kind::Anchor, of));
-                    }
-                }
-                Element::DetailGroup(g) if m.annotation_in(e, view) => s.points.push((g.at, Kind::Anchor, of)),
-                Element::RepeatingDetail(r) if m.annotation_in(e, view) => {
+                Element::DetailGroup(g) if in_either(m, e, view) => s.points.push((g.at, Kind::Anchor, of)),
+                Element::RepeatingDetail(r) if in_either(m, e, view) => {
                     s.points.extend([(r.start, Kind::Anchor, of), (r.end, Kind::Anchor, of)]);
                     if let Some(places) = r.places() {
                         s.points.extend(places.into_iter().map(|(at, _)| (at, Kind::Anchor, of)).filter(|(at, _, _)| near(&[*at])));
@@ -349,12 +572,7 @@ impl<'a> Scene<'a> {
                 }
                 Element::Wall(w) => {
                     let a = Axis::of(w);
-                    // An arc may bulge past its ends: take the box round its circle.
-                    let reach = match (a.centre(), a.radius()) {
-                        (Some(c), Some(r)) => [c + P2(-r, -r), c + P2(r, r)],
-                        _ => [a.start, a.end],
-                    };
-                    if !near(&reach) || !m.cut_by(w, view) {
+                    if !near(&a.extent()) || !m.cut_by(w, view) {
                         continue;
                     }
                     s.points.extend([
@@ -366,11 +584,40 @@ impl<'a> Scene<'a> {
                         Some(c) => s.points.push((c, Kind::Centre, of)),
                         None => s.lines.push((a.start, a.end, of)),
                     }
-                    s.walls.push((a, m.thickness(w), id));
+                    s.walls.push((a, walls::faces(m, w).0, m.thickness(w), id));
                 }
                 Element::Grid(g) if near(&[g.start, g.end]) => {
                     s.points.extend([(g.start, Kind::Endpoint, of), (g.end, Kind::Endpoint, of)]);
                     s.lines.push((g.start, g.end, of));
+                }
+                // A door or a window lends the plan the two jamb lines a dimension measures to it by, each across the
+                // wall, so their ends are points on the wall's two faces, and the middle of the opening is a point of its
+                // own. Only where the plan draws the opening: its wall spans the cut plane, and so does its hole.
+                Element::Door(o) | Element::Window(o) => {
+                    let Some(w) = m.wall(o.host) else { continue };
+                    let axis = Axis::of(w);
+                    // Its wall's own extent first: the hole's type and the wall's heights are dearer than a far door is.
+                    if !near(&axis.extent()) {
+                        continue;
+                    }
+                    // The one answer for "the cut plane passes through this opening", which a plan's ink asks too.
+                    let Some(h) = m.opening_hole(e, cut) else { continue };
+                    // The hole's own place, which costs nothing, before the wall's heights against the view's range.
+                    if !near(&[axis.at(h.s0, 0.0), axis.at(h.s1, 0.0)]) || !m.cut_by(w, view) {
+                        continue;
+                    }
+                    for (r, (a, b)) in m.reference_lines(id) {
+                        match r.face {
+                            Face::Start | Face::End => {
+                                s.points.extend([(a, Kind::Endpoint, of), (b, Kind::Endpoint, of)]);
+                                s.lines.push((a, b, of));
+                            }
+                            // The middle of the opening, which a tag's anchor may share: a centre ranks below an anchor
+                            // where the two lie as near, so a tag hovering its host keeps its own point.
+                            Face::Centre => s.points.push(((a + b) * 0.5, Kind::Centre, of)),
+                            _ => {}
+                        }
+                    }
                 }
                 Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) if c.level == level => {
                     // Only the columns near the cursor are worked out: the box its type can fill, turned any way. One whose type is
@@ -410,7 +657,8 @@ impl<'a> Scene<'a> {
                     s.points.extend(crate::runs::outline(m, id).into_iter().map(|q| (q, Kind::Endpoint, of)));
                     s.lines.push((r.start, r.end, of));
                 }
-                Element::Component(c) if c.level == level && near(&[c.at]) => s.points.push((c.at, Kind::Centre, of)),
+                // Its outline and symbols were added above, among the nearest; its insertion point always.
+                Element::Component(c) if c.level == level => s.points.push((c.at, Kind::Centre, of)),
                 Element::Floor(f) if f.level == level => {
                     s.points.extend(ring(&f.boundary));
                     f.openings.iter().for_each(|o| s.points.extend(ring(o)));
@@ -431,15 +679,335 @@ impl<'a> Scene<'a> {
                 }
                 Element::Shaft(sh) if sh.level == level => s.points.extend(ring(&sh.boundary)),
                 Element::Mass(ms) if m.mass_cut_by(ms, cut) => s.points.extend(ring(&m.mass_outline(ms, cut))),
-                Element::Stair(st) if st.level == level && near(&[st.start]) => s.points.push((st.start, Kind::Endpoint, of)),
+                // Its sides, ends, risers and landings' edges, as a dimension finds them: their ends and middles, and the lines.
+                // Drafting a stair: only the corners of each one's location line.
+                Element::Stair(st) if st.level == level && stair_corners => s.points.extend(ring(&crate::stairs::line_corners(m, st))),
+                Element::Stair(st) if st.level == level => {
+                    let edges = crate::stairs::reference_edges(m, st);
+                    if !near(&edges.iter().flat_map(|(a, b)| [*a, *b]).chain([st.start]).collect::<Vec<_>>()) {
+                        continue;
+                    }
+                    s.points.push((st.start, Kind::Endpoint, of));
+                    for (a, b) in edges {
+                        s.segment(a, b, of);
+                    }
+                }
                 Element::Ramp(r) if r.level == level && near(&[r.start]) => s.points.push((r.start, Kind::Endpoint, of)),
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
+                // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
+                Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
+                Element::Image(im) if im.snaps && im.level == level && im.view.is_none_or(|v| v == m.guid(view)) => {
+                    pdf_scene(&mut s, m, im, p, window, id)
+                }
                 _ => {}
             }
         }
         s
+    }
+}
+
+/// The elements [`Scene::of`] may find within `window` of `p` in `view`, from the model's lookup rather than every element,
+/// by id: every one it finds, and others. What a view draws of its own points at the view (or, a plan of a level, at the
+/// level), as do a level's own kinds; walls come from the tiles near, with their doors and windows; components from the
+/// level's tiles near; columns, ceilings and the kinds a plan finds among all of them (grids, floors, roofs, stairs, views,
+/// imports…) whole.
+fn candidates(m: &Model, view: Id, p: P2, window: f64, stair_corners: bool) -> BTreeSet<Id> {
+    let lookup = m.lookup();
+    let level = m.guid(m.plan_level(view).unwrap_or(view));
+    let b = [p.0 - window, p.1 - window, p.0 + window, p.1 + window];
+    // The rest of the view's candidates by their boxes, kept with the model: a storey of a tower is ten thousand of them,
+    // gathered and asked at every move of the pointer.
+    let far = m.derived.snap_far(
+        &m.elements,
+        &m.types,
+        &m.families,
+        (view, stair_corners),
+        || Far::of(m, view, stair_corners),
+        |was, ids| was.updated(m, view, stair_corners, ids),
+    );
+    let mut out: BTreeSet<Id> = far.near(b);
+    // A wall shows where it spans the plan's cut ([`Model::cut_by`]): those at its height, a millimetre either side.
+    let cut = m.plan_range(view).cut;
+    for wall in lookup.walls_near_at(&[(b, cut - 1.0, cut + 1.0)], 1.0) {
+        out.insert(wall);
+        let g = m.guid(wall);
+        out.extend(lookup.referrers(&g).filter(|id| matches!(m.elements.get(*id), Some(Element::Door(_) | Element::Window(_)))));
+    }
+    // A component's point within `window` of `p` each way is within `window` times the root of two.
+    out.extend(lookup.components_near(level, p, window * std::f64::consts::SQRT_2 + 1.0));
+    out
+}
+
+/// What a view's snap looks for that isn't in the lookup's tiles of walls and components: what the view or its level
+/// draws of its own, the level's tags, the kinds a plan finds among all of them, by id.
+fn untiled(m: &Model, view: Id) -> BTreeSet<Id> {
+    let lookup = m.lookup();
+    let key = m.guid(view);
+    let level = m.guid(m.plan_level(view).unwrap_or(view));
+    let mut out: BTreeSet<Id> = lookup.other().collect();
+    out.extend(lookup.referrers(&key));
+    if let Some(Element::PlanView(crate::model::PlanView { parent: Some(parent), .. })) = m.elements.get(view) {
+        out.extend(lookup.referrers(parent));
+    }
+    out.extend(lookup.referrers(&level));
+    out.extend(crate::render::tags_of_level(m, &lookup, level));
+    for kind in ["column", "structuralcolumn", "ceiling", "stair", "shaft", "mass", "cadimport", "image", "refplane"] {
+        out.extend(lookup.rare(kind));
+    }
+    out
+}
+
+/// Plan cells of [`Far`], mm on a side.
+const FAR_CELL: f64 = 4000.0;
+/// The most cells an element's box goes in: one bigger is asked at every snap.
+const FAR_CELLS: i64 = 256;
+
+/// A view's [`untiled`] candidates by the box round all they can lend a snap ([`Scene::extent`], each asked with a window
+/// that reaches everywhere): an element whose box is farther than the window from the pointer lends nothing near it. An
+/// element that lends the view nothing at all is left out; an import (whose lines are found near the pointer, of many) and
+/// one whose box is too big or not finite is near everywhere.
+#[derive(Clone, Default)]
+pub(crate) struct Far {
+    /// What each of the view's untiled candidates lends.
+    lent: std::collections::HashMap<Id, Lent>,
+    cells: std::collections::HashMap<(i64, i64), BTreeSet<Id>>,
+    wide: BTreeSet<Id>,
+    /// The levels and plan views when it was made: one changed changes what every plan cuts.
+    settings: BTreeSet<Id>,
+}
+
+/// What an element lends a view's snap, for [`Far`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Lent {
+    Nothing,
+    Everywhere,
+    Within([f64; 4]),
+}
+
+/// The most elements an edit may ask [`Far`] to find again before it is made anew.
+const FAR_AGAIN: usize = 20_000;
+
+#[cfg(test)]
+thread_local! {
+    /// How many times a [`Far`] was brought up to date rather than made anew, on this thread.
+    static FAR_UPDATED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+impl Far {
+    fn of(m: &Model, view: Id, stair_corners: bool) -> Far {
+        use rayon::prelude::*;
+        let mut far = Far { settings: settings(m), ..Far::default() };
+        let at = Cut::of(m, view);
+        // Each element's box on its own, on every core.
+        let ids: Vec<Id> = untiled(m, view).into_iter().collect();
+        let lent: Vec<(Id, Option<Lent>)> = ids.par_iter().map(|id| (*id, lent(m, &at, stair_corners, *id))).collect();
+        for (id, lent) in lent {
+            if let Some(lent) = lent {
+                far.place(id, lent);
+            }
+        }
+        far
+    }
+
+    /// What element `id` lends, found and put in.
+    fn put(&mut self, m: &Model, at: &Cut, stair_corners: bool, id: Id) {
+        if let Some(lent) = lent(m, at, stair_corners, id) {
+            self.place(id, lent);
+        }
+    }
+
+    /// Element `id`, which lends `lent`, put in.
+    fn place(&mut self, id: Id, lent: Lent) {
+        match lent {
+            Lent::Within(b) => {
+                if let Some([x0, y0, x1, y1]) = cells_of(b) {
+                    for x in x0..=x1 {
+                        for y in y0..=y1 {
+                            self.cells.entry((x, y)).or_default().insert(id);
+                        }
+                    }
+                }
+            }
+            Lent::Everywhere => {
+                self.wide.insert(id);
+            }
+            Lent::Nothing => {}
+        }
+        self.lent.insert(id, lent);
+    }
+
+    /// Element `id` taken out.
+    fn remove(&mut self, id: Id) {
+        match self.lent.remove(&id) {
+            Some(Lent::Within(b)) => {
+                if let Some([x0, y0, x1, y1]) = cells_of(b) {
+                    for x in x0..=x1 {
+                        for y in y0..=y1 {
+                            if let Some(c) = self.cells.get_mut(&(x, y)) {
+                                c.remove(&id);
+                            }
+                        }
+                    }
+                }
+            }
+            Some(Lent::Everywhere) => {
+                self.wide.remove(&id);
+            }
+            _ => {}
+        }
+    }
+
+    /// This, of the model before an edit, brought up to date for `m` by `ids`, the elements the edit touched: they, what refers
+    /// to them (a door to its wall, a dimension to what it measures, a tag to its host, and so on), and what lies near where
+    /// they were and are (a run mitred to one moved) are found again, and what came into or left the view's candidates. None
+    /// where the edit changed a level or a plan view (what every plan cuts), or touched too much: it is made anew.
+    fn updated(&self, m: &Model, view: Id, stair_corners: bool, ids: &BTreeSet<Id>) -> Option<Far> {
+        let now = settings(m);
+        if ids.iter().any(|id| self.settings.contains(id) || now.contains(id)) || ids.contains(&view) || ids.len() > FAR_AGAIN {
+            return None;
+        }
+        let lookup = m.lookup();
+        // What refers to what was touched, and what refers to that, in turn.
+        let mut again: BTreeSet<Id> = ids.clone();
+        let mut edge: Vec<Id> = ids.iter().copied().collect();
+        while let Some(id) = edge.pop() {
+            for r in lookup.referrers(&m.elements.guid(id).unwrap_or_default()) {
+                if again.insert(r) {
+                    edge.push(r);
+                }
+            }
+            if again.len() > FAR_AGAIN {
+                return None;
+            }
+        }
+        let mut out = self.clone();
+        let at = Cut::of(m, view);
+        // Where they were and where they are.
+        let mut fresh = Far::default();
+        for id in ids {
+            fresh.put(m, &at, stair_corners, *id);
+        }
+        let boxes = ids.iter().flat_map(|id| [self.lent.get(id), fresh.lent.get(id)]).flatten();
+        for lent in boxes.copied().collect::<Vec<_>>() {
+            match lent {
+                Lent::Within(b) => again.extend(self.near(b)),
+                Lent::Everywhere => again.extend(self.lent.keys().copied()),
+                Lent::Nothing => {}
+            }
+        }
+        // What came into the view's candidates, and what left them.
+        let untiled = untiled(m, view);
+        again.extend(untiled.iter().copied().filter(|id| !self.lent.contains_key(id)));
+        again.extend(self.lent.keys().copied().filter(|id| !untiled.contains(id)));
+        if again.len() > FAR_AGAIN {
+            return None;
+        }
+        for id in again {
+            out.remove(id);
+            if untiled.contains(&id) {
+                out.put(m, &at, stair_corners, id);
+            }
+        }
+        out.settings = now;
+        // Its twin, which tests hold it to: made anew.
+        #[cfg(test)]
+        {
+            let whole = Far::of(m, view, stair_corners);
+            assert_eq!(out.lent, whole.lent, "the snap's kept candidates brought up to date differ from those made anew");
+            assert_eq!(out.wide, whole.wide);
+            let cells = |f: &Far| {
+                f.cells.iter().filter(|(_, c)| !c.is_empty()).map(|(k, c)| (*k, c.clone())).collect::<std::collections::BTreeMap<_, _>>()
+            };
+            assert_eq!(cells(&out), cells(&whole));
+            FAR_UPDATED.with(|n| n.set(n.get() + 1));
+        }
+        Some(out)
+    }
+
+    /// Those whose boxes may meet `b`, `[x0, y0, x1, y1]`: every one that does, and others in the same cells.
+    fn near(&self, b: [f64; 4]) -> BTreeSet<Id> {
+        let mut out: BTreeSet<Id> = self.wide.clone();
+        match cells_of(b) {
+            Some([x0, y0, x1, y1]) => {
+                for x in x0..=x1 {
+                    for y in y0..=y1 {
+                        out.extend(self.cells.get(&(x, y)).into_iter().flatten().copied());
+                    }
+                }
+            }
+            None => out.extend(self.cells.values().flatten().copied()),
+        }
+        out
+    }
+}
+
+/// The levels and plan views of `m`, by id.
+fn settings(m: &Model) -> BTreeSet<Id> {
+    let lookup = m.lookup();
+    lookup.levels().chain(lookup.rare("planview")).collect()
+}
+
+/// What element `id` lends a snap in the view `at` cuts, wherever the pointer is; none for an element that isn't there.
+fn lent(m: &Model, at: &Cut, stair_corners: bool, id: Id) -> Option<Lent> {
+    let e = m.elements.get(id)?;
+    if matches!(e, Element::CadImport(_) | Element::Image(_)) {
+        return Some(Lent::Everywhere);
+    }
+    let every = Look::default();
+    let lends =
+        Scene::of_among(m, at, P2(0.0, 0.0), f64::INFINITY, &every, None, &BTreeSet::new(), stair_corners, std::iter::once((&id, e)));
+    Some(match lends.extent() {
+        None => Lent::Nothing,
+        Some(b) if cells_of(b).is_none() => Lent::Everywhere,
+        Some(b) => Lent::Within(b),
+    })
+}
+
+/// The cells of [`Far`] box `b` meets; none where it isn't finite or meets too many.
+fn cells_of(b: [f64; 4]) -> Option<[i64; 4]> {
+    if !b.iter().all(|v| v.is_finite() && v.abs() < 1e12) {
+        return None;
+    }
+    let c = [b[0] / FAR_CELL, b[1] / FAR_CELL, b[2] / FAR_CELL, b[3] / FAR_CELL].map(|v| v.floor() as i64);
+    ((c[2] - c[0] + 1).saturating_mul(c[3] - c[1] + 1) <= FAR_CELLS).then_some(c)
+}
+
+/// The corners of stair `st`'s parts as section or elevation `v` sees them, along its line from its start and up, within
+/// `window` of `p`, and their edges: what a spot elevation or a detail line drawn over a stair snaps to.
+fn section_stair(s: &mut Scene, m: &Model, v: &crate::model::Section, st: &crate::model::Stair, p: P2, window: f64, of: Option<Id>) {
+    let Some(parts) = crate::stairs::parts(m, st) else { return };
+    let u = (v.end - v.start).unit();
+    let look = v.looking();
+    let seen = |q: P2| {
+        let depth = (q - v.start).dot(look);
+        depth >= -TOL && depth <= v.depth.map_or(f64::INFINITY, |d| d + TOL)
+    };
+    let to_view = |q: P2, z: f64| P2((q - v.start).dot(u), z);
+    let near = |a: P2, b: P2| geom::dist_to_segment(p, a, b) <= window;
+    // Its corners and its lines; not their middles, which the short edges of a notch would crowd round each corner.
+    let edge = |s: &mut Scene, a: P2, b: P2| {
+        s.points.extend([(a, Kind::Endpoint, of), (b, Kind::Endpoint, of)]);
+        s.lines.push((a, b, of));
+    };
+    for (ring, bottom, top) in parts {
+        for (a, b) in geom::ring_edges(&ring) {
+            if !seen(a) && !seen(b) {
+                continue;
+            }
+            for plane in [&bottom, &top] {
+                let (a2, b2) = (to_view(a, plane.at(a)), to_view(b, plane.at(b)));
+                if near(a2, b2) && a2.dist(b2) > TOL {
+                    edge(s, a2, b2);
+                }
+            }
+            // The upright edge at its corner.
+            let (low, high) = (to_view(a, bottom.at(a)), to_view(a, top.at(a)));
+            if near(low, high) && low.dist(high) > TOL {
+                edge(s, low, high);
+            }
+        }
     }
 }
 
@@ -493,6 +1061,83 @@ fn cad_scene(s: &mut Scene, m: &Model, ci: &crate::model::CadImport, p: P2, wind
     }
 }
 
+/// A PDF's edge shorter than this, points, is taken for a step of a curve followed: its line is snapped to, not its ends.
+const CURVE_STEP: f32 = 2.0;
+/// The most edges one placed PDF gives one snap.
+const MAX_PDF_EDGES: usize = 4_000;
+
+/// What of a placed PDF that snaps (`PlacedImage::snaps`) lies within `window` mm of `p`: its lines' and its shapes' straight
+/// edges, their ends and middles, as a CAD import's, so a wall can be traced over a drawing; a step of a curve its line alone,
+/// and a letter nothing. They are the image's, `id`.
+fn pdf_scene(s: &mut Scene, m: &Model, im: &crate::model::PlacedImage, p: P2, window: f64, id: Id) {
+    use crate::pdf_in::Item;
+    let of = Some(id);
+    let (Some(doc), Some(h)) = (m.pdfs.get(&im.picture), im.height(m)) else { return };
+    let page = doc.drawing();
+    let [pw, ph] = page.size;
+    if !(pw > 0.0 && ph > 0.0 && im.width > 0.0 && h > 0.0) {
+        return;
+    }
+    let (left, top, w) = (im.at.0 - im.width / 2.0, im.at.1 + h / 2.0, im.width);
+    let place = |q: [f32; 2]| {
+        let (mut u, mut v) = (f64::from(q[0]) / pw, f64::from(q[1]) / ph);
+        if im.flip_x {
+            u = 1.0 - u;
+        }
+        if im.flip_y {
+            v = 1.0 - v;
+        }
+        P2(left + u * w, top - v * h)
+    };
+    // The window on the page, points: its corners taken back through the image, flipped or not.
+    let unplace = |q: P2| {
+        let (mut u, mut v) = ((q.0 - left) / w, (top - q.1) / h);
+        if im.flip_x {
+            u = 1.0 - u;
+        }
+        if im.flip_y {
+            v = 1.0 - v;
+        }
+        [(u * pw) as f32, (v * ph) as f32]
+    };
+    let (a, b) = (unplace(P2(p.0 - window, p.1 - window)), unplace(P2(p.0 + window, p.1 + window)));
+    let (lo, hi) = ([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]);
+    let near = |b: [f32; 4]| b[0] <= hi[0] && b[2] >= lo[0] && b[1] <= hi[1] && b[3] >= lo[1];
+    let mut edges = 0;
+    let mut take = |s: &mut Scene, pts: &[[f32; 2]], closed: bool| {
+        let close = closed.then(|| pts.last().copied().zip(pts.first().copied())).flatten();
+        for (a, b) in pts.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).chain(close) {
+            if edges >= MAX_PDF_EDGES {
+                return;
+            }
+            if !near([a[0].min(b[0]), a[1].min(b[1]), a[0].max(b[0]), a[1].max(b[1])]) {
+                continue;
+            }
+            edges += 1;
+            if (a[0] - b[0]).hypot(a[1] - b[1]) >= CURVE_STEP {
+                s.segment(place(a), place(b), of);
+            } else {
+                s.lines.push((place(a), place(b), of));
+            }
+        }
+    };
+    for item in page.items.iter().filter(|i| near(i.bounds())) {
+        match item {
+            Item::Stroke { lines, .. } => {
+                for (pts, closed) in lines {
+                    take(s, pts, *closed);
+                }
+            }
+            Item::Fill { rings, letter: false, .. } => {
+                for r in rings {
+                    take(s, r, true);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Of the points of the scans `look` shows that lie within [`CUT_BAND`] of `level`'s cut plane, the nearest to `p` seen from
 /// above, within `reach`.
 fn cloud_point(m: &Model, level: Id, p: P2, reach: f64, look: &Look) -> Option<P2> {
@@ -503,7 +1148,7 @@ fn cloud_point(m: &Model, level: Id, p: P2, reach: f64, look: &Look) -> Option<P
     m.elements
         .iter()
         .filter_map(|(&id, e)| match e {
-            Element::PointCloud(pc) if look.shows(id) => Some(pc),
+            Element::PointCloud(pc) if pc.visible && look.shows(id) => Some(pc),
             _ => None,
         })
         .filter_map(|pc| {
@@ -513,7 +1158,7 @@ fn cloud_point(m: &Model, level: Id, p: P2, reach: f64, look: &Look) -> Option<P
             let (sin, cos) = pc.angle.to_radians().sin_cos();
             let d = p - pc.at;
             let local = [d.0 * cos + d.1 * sin, -d.0 * sin + d.1 * cos];
-            let q = cloud.nearest(local, reach, (cut - CUT_BAND - base, cut + CUT_BAND - base))?;
+            let q = cloud.nearest_of_all(local, reach, (cut - CUT_BAND - base, cut + CUT_BAND - base))?;
             let [x, y, _] = m.cloud_place(pc)(q);
             Some(P2(x, y))
         })
@@ -654,6 +1299,9 @@ fn rank(k: Kind) -> u8 {
         Kind::Intersection => 1,
         Kind::Midpoint => 2,
         Kind::Anchor => 3,
+        // A centre — a column's, an arc's, the middle of a door or a window — lets an annotation's own anchor keep the
+        // place they share: a tag on a door snaps to the tag's anchor, not to the opening's middle.
+        Kind::Centre => 4,
         _ => 4,
     }
 }
@@ -663,10 +1311,47 @@ fn rank(k: Kind) -> u8 {
 /// point at an angle, a wall's centre line, else the nearest 10 mm. `square` keeps the step from
 /// the last of `from` horizontal or vertical.
 pub fn snap(m: &Model, level: Id, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps) -> Found {
-    let look = Look::of(m, level);
-    let scene = Scene::of(m, level, p, reach.point.max(reach.line) + MAX_HALF_THICKNESS, &look, None);
-    solve(scene, p, reach, from, square, o, false)
+    snap_without(m, level, p, reach, from, square, o, &[], &BTreeSet::new())
 }
+
+/// [`snap`], with `under` too: the lines of the view's underlay ([`crate::underlay`]), whose ends, middles and crossings (with
+/// each other and with what the plan has) a point snaps to as to the plan's own, owned by nothing.
+#[allow(clippy::too_many_arguments)]
+pub fn snap_with(m: &Model, level: Id, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps, under: &[(P2, P2)]) -> Found {
+    snap_without(m, level, p, reach, from, square, o, under, &BTreeSet::new())
+}
+
+/// [`snap_with`], but what `avoid` names lends nothing: no point, line, curve or outline. A drag of a selection snaps its end
+/// to the rest of the model, never to the element it is moving, which is still where it began.
+#[allow(clippy::too_many_arguments)]
+pub fn snap_without(
+    m: &Model,
+    level: Id,
+    p: P2,
+    reach: Reach,
+    from: &[P2],
+    square: bool,
+    o: &Snaps,
+    under: &[(P2, P2)],
+    avoid: &BTreeSet<Id>,
+) -> Found {
+    let look = Look::of(m, level);
+    let window = reach.point.max(reach.line) + MAX_HALF_THICKNESS;
+    let mut scene = Scene::of(m, level, p, window, &look, None, avoid, o.stair_corners);
+    // The faces of the walls near: a stair or a wall drawn along a room's side starts at its face, not at the wall's middle.
+    outlines(m, level, p, window, &look, None, avoid, false, &mut scene);
+    let near = reach.point.max(reach.line);
+    for (a, b) in under.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= near).take(MAX_UNDER) {
+        scene.segment(*a, *b, None);
+    }
+    // A section's or an elevation's lines (its levels, a floor's top) take the nearest point on them, as a sketch's do: it has
+    // no walls in plan to take it instead.
+    solve(scene, p, reach, from, square, o, m.plan_level(level).is_none())
+}
+
+/// The most of an underlay's lines near the cursor that are snapped to: the first, which a dense hatch would otherwise
+/// make thousands of.
+const MAX_UNDER: usize = 256;
 
 /// Where a point picked at `p` lands among what is given, not a model's plan: `traces`, lines with no ends of their own (a
 /// reference plane's trace across a sketch's plane), crossed with each other and with the rest and taken nearest; `segments`,
@@ -714,51 +1399,102 @@ thread_local! {
 pub fn in_sketch(m: &Model, sk: Sketch<'_>, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps) -> Found {
     let look = Look::of(m, sk.view);
     let window = reach.point.max(reach.line) + MAX_HALF_THICKNESS;
-    let mut scene = Scene::of(m, sk.view, p, window, &look, sk.editing);
-    // The edges of what the plan builds, as the plan draws it: a section has none of them.
-    if m.plan_level(sk.view).is_some() {
-        let level = m.guid(m.plan_level(sk.view).unwrap_or(sk.view));
-        let edge = |ring: &[P2]| geom::ring_edges(ring).map(|(a, b)| geom::dist_to_segment(p, a, b)).fold(f64::INFINITY, f64::min);
-        let edges = |outline: &[P2], holes: &[Vec<P2>]| holes.iter().map(|h| edge(h)).fold(edge(outline), f64::min);
-        let mut near: Vec<(f64, Id)> = m
-            .elements
-            .iter()
-            .filter(|(id, _)| look.shows(**id) && sk.editing != Some(**id))
-            .filter_map(|(id, e)| match e {
-                Element::Wall(w) => {
-                    let d = crate::walls::Axis::of(w).distance(p, 0.0);
-                    (d <= window && m.cut_by(w, sk.view)).then_some((d, *id))
-                }
-                // Near an edge of its outline or of any opening: a big slab's hole in its middle is far from its outer edge.
-                Element::Floor(f) if f.level == level => Some((edges(&f.boundary, &f.openings), *id)),
-                Element::Ceiling(c) if c.level == level => Some((edges(&c.boundary, &c.openings), *id)),
-                _ => None,
-            })
-            .filter(|(d, _)| *d <= window)
-            .collect();
-        near.sort_by(|a, b| a.0.total_cmp(&b.0));
-        near.truncate(MAX_OUTLINES);
-        // One index for all of them, so each wall's joins are found among the walls its height meets.
-        let index = near.iter().any(|(_, id)| matches!(m.elements.get(*id), Some(Element::Wall(_)))).then(|| crate::walls::Index::new(m));
-        for (_, id) in near {
-            #[cfg(test)]
-            BUILT.with(|n| n.set(n.get() + 1));
-            match m.elements.get(id) {
-                Some(Element::Wall(_)) => scene.polyline(&crate::walls::outline_in(m, id, index.as_ref()), true, Some(id)),
-                Some(Element::Floor(Floor { boundary, openings, .. }) | Element::Ceiling(Ceiling { boundary, openings, .. })) => {
-                    scene.polyline(boundary, true, Some(id));
-                    for hole in openings {
-                        scene.polyline(hole, true, Some(id));
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
+    let mut scene = Scene::of(m, sk.view, p, window, &look, sk.editing, &BTreeSet::new(), o.stair_corners);
+    outlines(m, sk.view, p, window, &look, sk.editing, &BTreeSet::new(), true, &mut scene);
     for l in sk.lines {
         scene.curve(&l.curve, p, window, None);
     }
     solve(scene, p, reach, from, square, o, true)
+}
+
+/// The outlines of what the plan of `view` builds near `p`, as the plan draws them, added to `scene`: the faces of the walls
+/// nearest it, and with `slabs` the edges of floors and ceilings too. A section has none of them.
+#[allow(clippy::too_many_arguments)]
+fn outlines(
+    m: &Model,
+    view: Id,
+    p: P2,
+    window: f64,
+    look: &Look,
+    editing: Option<Id>,
+    avoid: &BTreeSet<Id>,
+    slabs: bool,
+    scene: &mut Scene,
+) {
+    // A sketch takes every wall whose line is within `window`; a plan only those whose faces the cursor reaches.
+    let reach = window - MAX_HALF_THICKNESS;
+    if m.plan_level(view).is_none() {
+        return;
+    }
+    let level = m.guid(m.plan_level(view).unwrap_or(view));
+    let edge = |ring: &[P2]| geom::ring_edges(ring).map(|(a, b)| geom::dist_to_segment(p, a, b)).fold(f64::INFINITY, f64::min);
+    let edges = |outline: &[P2], holes: &[Vec<P2>]| holes.iter().map(|h| edge(h)).fold(edge(outline), f64::min);
+    // The walls near from the lookup's tiles, the floors among the kinds it keeps apart and the ceilings it keeps: not every
+    // element of the project, at each move of the pointer. In order of id, as every element would give them.
+    let lookup = m.lookup();
+    let b = [p.0 - window, p.1 - window, p.0 + window, p.1 + window];
+    // The walls at the plan's cut, which those it outlines span ([`Model::cut_by`]).
+    let cut = m.plan_range(view).cut;
+    let mut ids: BTreeSet<Id> = lookup.walls_near_at(&[(b, cut - 1.0, cut + 1.0)], 1.0);
+    if slabs {
+        ids.extend(lookup.other().filter(|id| matches!(m.elements.get(*id), Some(Element::Floor(_)))));
+        ids.extend(lookup.rare("ceiling"));
+    }
+    let among = |elements: &mut dyn Iterator<Item = (&Id, &Element)>| -> Vec<(f64, Id)> {
+        elements
+            .filter(|(id, _)| look.shows(**id) && editing != Some(**id) && !avoid.contains(*id))
+            .filter_map(|(id, e)| match e {
+                Element::Wall(w) => {
+                    let d = crate::walls::Axis::of(w).distance(p, 0.0);
+                    let within = if slabs { d <= window } else { d - m.thickness(w) / 2.0 <= reach };
+                    (within && m.cut_by(w, view)).then_some((d, *id))
+                }
+                // Near an edge of its outline or of any opening: a big slab's hole in its middle is far from its outer edge.
+                Element::Floor(f) if slabs && f.level == level => Some((edges(&f.boundary, &f.openings), *id)),
+                Element::Ceiling(c) if slabs && c.level == level => Some((edges(&c.boundary, &c.openings), *id)),
+                _ => None,
+            })
+            .filter(|(d, _)| *d <= window)
+            .collect()
+    };
+    let mut near = among(&mut ids.iter().filter_map(|id| Some((id, m.elements.get(*id)?))));
+    // Its twin, which tests hold it to: every element.
+    #[cfg(test)]
+    assert_eq!(near, among(&mut m.elements.iter()), "the outlines near {p:?} from the lookup aren't every element's");
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.truncate(MAX_OUTLINES);
+    for (_, id) in near {
+        #[cfg(test)]
+        BUILT.with(|n| n.set(n.get() + 1));
+        match m.elements.get(id) {
+            Some(Element::Wall(_)) => {
+                // Its joins from the lookup's tiles and heights, as the plan finds them: not an index made of every element.
+                let ring = crate::walls::outline_in(m, id, None);
+                if slabs {
+                    scene.polyline(&ring, true, Some(id));
+                } else {
+                    // In a plan its corners and faces, not their middles: a mitred end's middle is the wall's own end.
+                    scene.points.extend(ring.iter().map(|q| (*q, Kind::Endpoint, Some(id))));
+                    scene.lines.extend(geom::ring_edges(&ring).map(|(a, b)| (a, b, Some(id))));
+                }
+            }
+            Some(Element::Floor(Floor { boundary, openings, .. }) | Element::Ceiling(Ceiling { boundary, openings, .. })) => {
+                scene.polyline(boundary, true, Some(id));
+                for hole in openings {
+                    scene.polyline(hole, true, Some(id));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A step kept horizontal or vertical from `from`, along the larger cursor displacement.
+/// Returns the constrained point and whether the step runs along x. Shared by plan
+/// snapping and family work-plane drawing and movement.
+pub fn orthogonal_step(from: P2, to: P2) -> (P2, bool) {
+    let along_x = (to.0 - from.0).abs() > (to.1 - from.1).abs();
+    (if along_x { P2(to.0, from.1) } else { P2(from.0, to.1) }, along_x)
 }
 
 fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps, nearest_lines: bool) -> Found {
@@ -767,11 +1503,17 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
     // The coordinate a square step pinned to the last point's: y if it runs along x.
     let mut pinned = None;
     if square && let Some(f) = last {
-        if (p.0 - f.0).abs() > (p.1 - f.1).abs() {
-            (p.1, pinned) = (f.1, Some((true, f.1)));
-        } else {
-            (p.0, pinned) = (f.0, Some((false, f.0)));
-        }
+        let (at, along_x) = orthogonal_step(f, p);
+        p = at;
+        pinned = Some((along_x, if along_x { f.1 } else { f.0 }));
+    }
+    // A wall face `Tab` chose holds the pick while the pointer stays on that wall, even at its ends where an end would
+    // otherwise win: a Tab that moved nothing you can see would be a Tab you cannot follow.
+    if o.nearest
+        && o.preferred_face.is_some()
+        && let Some(found) = wall_face_snap(&scene, o.preferred_face, p, reach.line)
+    {
+        return found;
     }
     let by_distance = |a: &P2, b: &P2| a.dist(p).total_cmp(&b.dist(p));
     // The lines that pass near the cursor: what it can cross, or stand square to.
@@ -827,14 +1569,14 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
         .filter(|(q, _, _)| q.dist(p) <= reach.point)
         .min_by(|a, b| by_distance(&a.0, &b.0).then(rank(a.1).cmp(&rank(b.1))));
     if let Some((at, kind, source)) = hit {
-        return Found { at, kind, guide: None, source };
+        return Found { at, kind, guide: None, source, face: None };
     }
     // Else a scan's point where the cut plane cuts it.
     if o.cloud
         && let Some((m, level, look)) = scene.cloud
         && let Some(at) = cloud_point(m, level, p, reach.point, look)
     {
-        return Found { at: micron(at), kind: Kind::Point, guide: None, source: None };
+        return Found { at: micron(at), kind: Kind::Point, guide: None, source: None, face: None };
     }
 
     // The foot of the perpendicular from the last point.
@@ -852,42 +1594,19 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
             .min_by(|x, y| by_distance(&x.0, &y.0));
         if let Some((f, source)) = foot {
             let guide = Guide { from: l, angle: bearing(f - l), corner: corner_on(from, f - l) };
-            return Found { at: micron(f), kind: Kind::Perpendicular, guide: Some(guide), source };
+            return Found { at: micron(f), kind: Kind::Perpendicular, guide: Some(guide), source, face: None };
         }
     }
 
-    // A guide through the last point at the angle the cursor is nearest.
-    if (1.0..=180.0).contains(&o.angle)
-        && let Some(l) = last
-        && p.dist(l) > 2.0 * STEP
-    {
-        let d = p - l;
-        let tolerance = TOLERANCE.min(0.4 * o.angle);
-        let best = rays(from, o.angle)
-            .into_iter()
-            .map(|a| {
-                let u = P2(a.to_radians().cos(), a.to_radians().sin());
-                (a, u, u.dot(d), u.cross(d).abs())
-            })
-            .filter(|(_, _, along, perp)| *along > 0.0 && *perp <= reach.line && (perp / along).atan().to_degrees() <= tolerance)
-            .min_by(|x, y| x.3.total_cmp(&y.3));
-        if let Some((angle, u, along, _)) = best {
-            let guide = Some(Guide { from: l, angle, corner: corner_on(from, u) });
-            // Where it crosses a wall or a grid near the cursor.
-            let cross = near
-                .iter()
-                .filter_map(|&(a, b, of)| Some((ray_hit(l, u, a, b)?, of)))
-                .filter(|(q, _)| q.dist(p) <= reach.point)
-                .min_by(|x, y| by_distance(&x.0, &y.0));
-            // Else the grid point that lies on it, if one does, else as long as the nearest 10 mm.
-            let grid = round(p);
-            let on_grid = u.cross(grid - l).abs() <= 1e-3 && u.dot(grid - l) > 0.0;
-            return match cross {
-                Some((q, source)) if o.intersection => Found { at: micron(q), kind: Kind::Intersection, guide, source },
-                _ if on_grid => Found { at: grid, kind: Kind::Angle, guide, source: None },
-                _ => Found { at: micron(l + u * ((along / STEP).round().max(1.0) * STEP)), kind: Kind::Angle, guide, source: None },
-            };
-        }
+    let angle = angle_step(&near, p, reach, from, o);
+    // Shift's step is asked for, so it may take the pick from the geometry under the pointer; a passive 15° step may not.
+    if square && let Some(found) = angle {
+        return found;
+    }
+    // A passive step that crosses a wall or a line is an exact intersection, which outranks the face under it; its bare
+    // angle does not, and waits below the geometry.
+    if let Some(found) = angle.filter(|f| f.kind == Kind::Intersection) {
+        return found;
     }
 
     if nearest_lines && o.nearest {
@@ -906,23 +1625,19 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
             .filter(|(q, _)| q.dist(p) <= reach.line)
             .min_by(|x, y| by_distance(&x.0, &y.0));
         if let Some((at, source)) = nearest {
-            return Found { at: micron(at), kind: Kind::Nearest, guide: None, source };
+            return Found { at: micron(at), kind: Kind::Nearest, guide: None, source, face: None };
         }
     }
 
-    // A wall's centre line, to the nearest 10 mm along it from its start, else the nearest 10 mm.
+    // A wall is three references — its exterior face, its centre line and its interior face — and the pointer takes the
+    // nearest of them.
+    if o.nearest
+        && let Some(found) = wall_face_snap(&scene, None, p, reach.line)
+    {
+        return found;
+    }
+    // A line: the point of it nearest the cursor.
     if o.nearest {
-        let on = scene
-            .walls
-            .iter()
-            .map(|(a, t, id)| (a, a.distance(p, 0.0) - t / 2.0, *id))
-            .filter(|(_, d, _)| *d <= reach.line)
-            .min_by(|x, y| x.1.total_cmp(&y.1));
-        if let Some((a, _, id)) = on {
-            let at = micron(a.at((a.project(p).0 / STEP).round() * STEP, 0.0));
-            return Found { at, kind: Kind::Nearest, guide: None, source: Some(id) };
-        }
-        // A line: the point of it nearest the cursor.
         let on = scene
             .curves
             .iter()
@@ -930,8 +1645,13 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
             .filter(|(_, (_, d), _)| *d <= reach.line)
             .min_by(|x, y| x.1.1.total_cmp(&y.1.1));
         if let Some((c, (t, _), source)) = on {
-            return Found { at: micron(c.at(t)), kind: Kind::Nearest, guide: None, source };
+            return Found { at: micron(c.at(t)), kind: Kind::Nearest, guide: None, source, face: None };
         }
+    }
+    // A passive angle step comes after the geometry under the pointer: a wall's face or a line wins while the pointer is
+    // on it, and the step only takes a free point.
+    if let Some(found) = angle {
+        return found;
     }
     // Rounded, but not off the line a square step keeps to.
     let mut at = round(p);
@@ -940,7 +1660,86 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
         Some((false, x)) => at.0 = x,
         None => {}
     }
-    Found { at, kind: Kind::Free, guide: None, source: None }
+    Found { at, kind: Kind::Free, guide: None, source: None, face: None }
+}
+
+/// A guide through the last point at the angle the cursor is nearest, if `Snaps::angle` names steps and the cursor is
+/// within `TOLERANCE` of one: the point where that ray crosses a line near the cursor, else the nearest 10 mm along it.
+fn angle_step(near: &[(P2, P2, Option<Id>)], p: P2, reach: Reach, from: &[P2], o: &Snaps) -> Option<Found> {
+    let l = from.last().copied()?;
+    if !(1.0..=180.0).contains(&o.angle) || p.dist(l) <= 2.0 * STEP {
+        return None;
+    }
+    let d = p - l;
+    let tolerance = TOLERANCE.min(0.4 * o.angle);
+    let best = rays(from, o.angle)
+        .into_iter()
+        .map(|a| {
+            let u = P2(a.to_radians().cos(), a.to_radians().sin());
+            (a, u, u.dot(d), u.cross(d).abs())
+        })
+        .filter(|(_, _, along, perp)| *along > 0.0 && *perp <= reach.line && (perp / along).atan().to_degrees() <= tolerance)
+        .min_by(|x, y| x.3.total_cmp(&y.3));
+    let (angle, u, along, _) = best?;
+    let guide = Some(Guide { from: l, angle, corner: corner_on(from, u) });
+    // Where it crosses a wall or a grid near the cursor.
+    let cross = near
+        .iter()
+        .filter_map(|&(a, b, of)| Some((ray_hit(l, u, a, b)?, of)))
+        .filter(|(q, _)| q.dist(p) <= reach.point)
+        .min_by(|x, y| x.0.dist(p).total_cmp(&y.0.dist(p)));
+    // Else the grid point that lies on it, if one does, else as long as the nearest 10 mm.
+    let grid = round(p);
+    let on_grid = u.cross(grid - l).abs() <= 1e-3 && u.dot(grid - l) > 0.0;
+    Some(match cross {
+        Some((q, source)) if o.intersection => Found { at: micron(q), kind: Kind::Intersection, guide, source, face: None },
+        _ if on_grid => Found { at: grid, kind: Kind::Angle, guide, source: None, face: None },
+        _ => Found { at: micron(l + u * ((along / STEP).round().max(1.0) * STEP)), kind: Kind::Angle, guide, source: None, face: None },
+    })
+}
+
+/// Where a pick lands on a wall: its exterior face, its centre line or its interior face — `chosen` when `Tab` named one,
+/// else the one nearest the pointer — with the point rounded along it as a pick is. `None` when the pointer is off every
+/// wall: `reach` is how far outside a wall's body it still takes the pick. An arc has no reference faces, so it lends only
+/// its centre line.
+fn wall_face_snap(scene: &Scene, chosen: Option<(Id, Face)>, p: P2, reach: f64) -> Option<Found> {
+    let band = |w: &(Axis, f64, f64, Id)| w.0.distance(p, 0.0) - w.2 / 2.0;
+    let (a, ext, t, id) = scene.walls.iter().filter(|w| band(w) <= reach).min_by(|x, y| band(x).total_cmp(&band(y)))?;
+    // `Tab`'s choice holds while its wall is the one under the pointer: on the wall beside it, the nearest line wins again.
+    let chosen = chosen.filter(|(want, _)| want == id);
+    let (face, off) = match (chosen, a.centre()) {
+        // An arc's faces are arcs: its centre line is the only reference it lends.
+        (_, Some(_)) => (Face::Centre, 0.0),
+        (Some((_, face)), None) => (face, wall_face_offset(*ext, *t, face)),
+        (None, None) => nearest_face(*a, *ext, *t, p),
+    };
+    let s = (a.project(p).0 / STEP).round() * STEP;
+    Some(Found { at: micron(a.at(s, off)), kind: Kind::Nearest, guide: None, source: Some(*id), face: Some(face) })
+}
+
+/// How far a wall's `face` stands from its location line: its exterior face on the left, its interior face a thickness to
+/// the right, its centre line between them.
+fn wall_face_offset(ext: f64, t: f64, face: Face) -> f64 {
+    match face {
+        Face::Left => ext,
+        Face::Right => ext - t,
+        _ => ext - t / 2.0,
+    }
+}
+
+/// Which of `wall`'s three lines passes nearest `p`, with the offset of that line: the centre line first on a tie, so a
+/// wall whose faces cannot be told apart still takes the middle.
+fn nearest_face(wall: Axis, ext: f64, t: f64, p: P2) -> (Face, f64) {
+    let middle = wall_face_offset(ext, t, Face::Centre);
+    let mut best = (Face::Centre, middle, wall.distance(p, middle));
+    for face in [Face::Left, Face::Right] {
+        let off = wall_face_offset(ext, t, face);
+        let d = wall.distance(p, off);
+        if d < best.2 {
+            best = (face, off, d);
+        }
+    }
+    (best.0, best.1)
 }
 
 /// A length, its parts and its angle.
@@ -985,6 +1784,81 @@ mod tests {
 
     fn at(m: &Model, p: P2, from: &[P2], o: &Snaps) -> Found {
         snap(m, 100000, p, REACH, from, false, o)
+    }
+
+    /// A snap finds what isn't in the lookup's tiles (a level's columns, floors, notes) by a box kept with the model round all
+    /// each could lend. It follows an edit, a column's type made bigger on the model itself, and an element far from the
+    /// others; a pointer far from an element doesn't ask it.
+    #[test]
+    fn the_kept_snap_candidates_follow_an_edit_and_a_type_changed() {
+        let mut s = Session::new();
+        s.script(
+            r#"type {"category": "column", "name": "Square 300", "width": 300, "depth": 300}
+               column {"at": [0,0], "type": "Square 300"}
+               column {"at": [40000,0], "type": "Square 300"}"#,
+        )
+        .unwrap();
+        let corner = |m: &Model, c: P2, half: f64| at(m, c + P2(half + 20.0, half + 20.0), &[], &Snaps::only(Kind::Endpoint));
+        assert_eq!(corner(&s.model, P2(0.0, 0.0), 150.0).at, P2(150.0, 150.0));
+        let far =
+            s.model.derived.snap_far(&s.model.elements, &s.model.types, &s.model.families, (100000, false), || panic!("kept"), |_, _| None);
+        assert!(
+            !far.near([-1000.0, -1000.0, 1000.0, 1000.0]).iter().any(|id| s
+                .model
+                .elements
+                .get(*id)
+                .and_then(|e| e.column())
+                .is_some_and(|c| c.at.0 > 1.0)),
+            "the far column is asked near the first"
+        );
+        // Its type twice as big, on the model and not by a command: the corner moves out.
+        let m = std::sync::Arc::make_mut(&mut s.model);
+        for t in m.types.column.values_mut() {
+            (t.width, t.depth) = (t.width * 2.0, t.depth * 2.0);
+        }
+        assert_eq!(corner(&s.model, P2(0.0, 0.0), 300.0).at, P2(300.0, 300.0));
+        // A column placed far off is found there, the kept candidates brought up to date by the edit.
+        let updated = super::FAR_UPDATED.with(std::cell::Cell::get);
+        s.execute("column", &serde_json::json!({"at": [80000, 5000], "type": "Square 300"})).unwrap();
+        assert_eq!(corner(&s.model, P2(80000.0, 5000.0), 300.0).at, P2(80300.0, 5300.0));
+        assert_eq!(super::FAR_UPDATED.with(std::cell::Cell::get), updated + 1, "made anew rather than brought up to date");
+        // Moved, it is found where it went and not where it was.
+        let id = s.model.elements.iter().filter(|(_, e)| e.column().is_some()).map(|(id, _)| *id).max().unwrap();
+        s.execute("move", &serde_json::json!({"ids": [id], "by": [0, 3000]})).unwrap();
+        assert_eq!(corner(&s.model, P2(80000.0, 8000.0), 300.0).at, P2(80300.0, 8300.0));
+        assert_eq!(corner(&s.model, P2(80000.0, 5000.0), 300.0).kind, Kind::Free);
+    }
+
+    #[test]
+    fn a_dimensions_kept_anchors_follow_a_wall_type_changed_on_the_model_itself() {
+        // Two walls 6 m apart and a dimension between their faces: its anchors are kept with the model between snaps. A
+        // thicker wall type, changed on the model and not by a command, moves the faces, so the anchors are found again
+        // (each snap in tests holds what it kept to what it finds anew).
+        let mut s = Session::new();
+        s.script(
+            r#"wall {"points": [[0, 0], [0, 6000]]}
+            wall {"points": [[6000, 0], [6000, 6000]]}
+            dimension {"refs": [[100, 3000], [5900, 3000]], "at": [3000, 4000]}"#,
+        )
+        .unwrap();
+        let p = P2(3000.0, 4000.0);
+        at(&s.model, p, &[], &Snaps::default());
+        let dimension = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Dimension(_))).map(|(id, _)| *id).unwrap();
+        let before = s.model.derived.anchors(&s.model, dimension, || (P2(0.0, 0.0), Vec::new())).1.clone();
+        assert_eq!(before.len(), 2, "{before:?}");
+        let m = std::sync::Arc::make_mut(&mut s.model);
+        for t in m.types.wall.values_mut() {
+            t.thickness *= 2.0;
+            for l in &mut t.layers {
+                l.thickness *= 2.0;
+            }
+        }
+        at(&s.model, p, &[], &Snaps::default());
+        let Some(Element::Dimension(d)) = s.model.elements.get(dimension) else { panic!("no dimension") };
+        let (_, places) = &*s.model.derived.anchors(&s.model, dimension, || (P2(0.0, 0.0), Vec::new()));
+        let found: Vec<f64> = s.model.stations(d).1.into_iter().map(|(at, _, _)| at).collect();
+        assert_eq!(places, &found);
+        assert_ne!(places, &before, "the faces moved, and the anchors with them");
     }
 
     fn degrees(from: P2, to: P2) -> f64 {
@@ -1080,7 +1954,7 @@ mod tests {
         let f = at(&m, P2(2030.0, 3020.0), &[], &o);
         assert_eq!((f.kind, (f.at.dist(P2(2000.0, 5000.0)) * 1e3).round() / 1e3), (Kind::Midpoint, 2000.0));
         // Beyond their reach, a wall's centre line, then the nearest 10 mm.
-        let f = at(&m, P2(1234.0, 40.0), &[], &o);
+        let f = at(&m, P2(1234.0, 0.0), &[], &o);
         assert_eq!((f.at, f.kind), (P2(1230.0, 0.0), Kind::Nearest));
         let f = at(&m, P2(1234.0, 900.0), &[], &o);
         assert_eq!((f.at, f.kind), (P2(1230.0, 900.0), Kind::Free));
@@ -1208,6 +2082,84 @@ mod tests {
         assert_ne!(f.kind, Kind::Perpendicular);
     }
 
+    /// A door or a window lends the plan the two jambs the model measures to it by, across its wall, and the middle of
+    /// the opening: their ends are points of the plan, and the opening itself is never `Free`.
+    #[test]
+    fn a_door_lends_its_jambs_and_its_centre_to_a_plan() {
+        let m = model(
+            r#"wall {"points": [[0, 1000], [6000, 1000]]}
+               door {"wall": 100002, "offset": 2000}"#,
+        );
+        let (door, o) = m
+            .elements
+            .iter()
+            .find_map(|(&id, e)| match e {
+                Element::Door(o) => Some((id, o.clone())),
+                _ => None,
+            })
+            .expect("the door");
+        let w = m.wall(o.host).expect("its wall");
+        let (axis, (ext, int)) = (Axis::of(w), crate::walls::faces(&m, w));
+        let half = m.opening_type(&Element::Door(o.clone())).expect("its type").width / 2.0;
+        let sn = Snaps::default();
+        // The left jamb, at both of the wall's faces: an end of the opening, not the wall's own line.
+        for (across, face) in [(int, "interior"), (ext, "exterior")] {
+            let jamb = axis.at(o.offset - half, across);
+            let f = at(&m, jamb + P2(20.0, 10.0), &[], &sn);
+            // Where the jamb meets the wall's face the wall's outline (a snap line) also crosses it, at the same point: the
+            // door's end or the intersection of the two lines, whichever the ranking takes, is that point.
+            assert!(matches!(f.kind, Kind::Endpoint | Kind::Intersection), "the left jamb's {face} end: {f:?}");
+            if f.kind == Kind::Endpoint {
+                assert_eq!(f.source, Some(door), "the left jamb's {face} end: {f:?}");
+            }
+            assert!(f.at.dist(jamb) < 0.01, "{:?}", f.at);
+        }
+        // The middle of the opening, half way across the wall: a centre of its own, where a tag's anchor may stand too, so
+        // it ranks below an anchor and a tag hovering its host keeps its own point.
+        let middle = axis.at(o.offset, (ext + int) / 2.0);
+        let f = at(&m, middle + P2(10.0, 10.0), &[], &sn);
+        assert_eq!((f.kind, f.source), (Kind::Centre, Some(door)), "{f:?}");
+        assert!(f.at.dist(middle) < 0.01, "{:?}", f.at);
+        // Manage > Snaps turns them off: the jambs' ends go with Snap to Endpoints, the middle with Snap to Centres, and
+        // each alone keeps its own. (The jamb lines themselves stay for crossings, the perpendicular and the angle guides.)
+        let jamb = axis.at(o.offset - half, int);
+        let off = Snaps { endpoint: false, ..sn };
+        let f = at(&m, jamb + P2(20.0, 10.0), &[], &off);
+        assert!(!(f.kind == Kind::Endpoint && f.source == Some(door)), "Endpoints off, no jamb end: {f:?}");
+        let f = at(&m, middle + P2(10.0, 10.0), &[], &Snaps { centre: false, ..sn });
+        assert!(!(f.kind == Kind::Centre && f.source == Some(door)), "Centres off, no middle: {f:?}");
+        assert_eq!(at(&m, jamb + P2(20.0, 10.0), &[], &Snaps::only(Kind::Endpoint)).kind, Kind::Endpoint);
+        assert_eq!(at(&m, middle + P2(10.0, 10.0), &[], &Snaps::only(Kind::Centre)).kind, Kind::Centre);
+        // A door in a wall this plan doesn't cut is not in it at all.
+        let m = model(
+            r#"wall {"points": [[0, 1000], [6000, 1000]]}
+               wall {"points": [[0, 9000], [6000, 9000]], "level": "Level 2"}
+               door {"wall": 100003, "offset": 2000}"#,
+        );
+        assert!(m.levels().len() > 1, "the script made a second level");
+        let f = at(&m, P2(2000.0, 9000.0), &[], &sn);
+        assert_eq!((f.kind, f.source), (Kind::Free, None), "a Level 2 door lends nothing on Level 1: {f:?}");
+        // A window whose sill stands over the cut plane is drawn in projection, if at all: no jambs to snap to either.
+        let m = model(
+            r#"wall {"points": [[0, 1000], [6000, 1000]]}
+               window {"wall": 100002, "offset": 3000, "sill": 2000}"#,
+        );
+        let (window, o) = m
+            .elements
+            .iter()
+            .find_map(|(&id, e)| match e {
+                Element::Window(o) => Some((id, o.clone())),
+                _ => None,
+            })
+            .expect("the window");
+        let w = m.wall(o.host).expect("its wall");
+        let (axis, (ext, _)) = (Axis::of(w), crate::walls::faces(&m, w));
+        let half = m.opening_type(&Element::Window(o.clone())).expect("its type").width / 2.0;
+        let jamb = axis.at(o.offset - half, ext);
+        let f = at(&m, jamb + P2(20.0, 10.0), &[], &sn);
+        assert_ne!(f.source, Some(window), "a window over the cut plane lends no jamb: {f:?}");
+    }
+
     #[test]
     fn directions_snap_to_the_angle_from_east_and_from_the_line_before() {
         let m = model("");
@@ -1257,6 +2209,99 @@ mod tests {
         assert!(f.guide.is_some());
     }
 
+    /// A wall is three references — its exterior face, its centre line and its interior face — and the pointer takes the one
+    /// nearest it. Its left face is its exterior one, as its dimensions have it.
+    #[test]
+    fn a_wall_snaps_to_the_line_nearest_the_pointer() {
+        let m = model(r#"wall {"points": [[0,0],[6000,0]]}"#);
+        let (id, w) = m
+            .elements
+            .iter()
+            .find_map(|(id, e)| match e {
+                Element::Wall(w) => Some((*id, w.clone())),
+                _ => None,
+            })
+            .expect("the wall");
+        let axis = Axis::of(&w);
+        let (ext, int) = walls::faces(&m, &w);
+        // Only the wall's own line: the points are their own test.
+        let o = Snaps::only(Kind::Nearest);
+        // Just inside the exterior face: that face, not the centre line.
+        let f = at(&m, P2(2970.0, ext - 10.0), &[], &o);
+        assert_eq!((f.kind, f.source, f.face), (Kind::Nearest, Some(id), Some(Face::Left)), "{f:?}");
+        assert!(f.at.dist(axis.at(2970.0, ext)) < 1e-6, "on the face, along it to the 10 mm: {:?}", f.at);
+        // Its middle: the centre line.
+        let f = at(&m, P2(2970.0, (ext + int) / 2.0 + 10.0), &[], &o);
+        assert_eq!(f.face, Some(Face::Centre), "{f:?}");
+        assert!(f.at.dist(axis.at(2970.0, (ext + int) / 2.0)) < 1e-6, "{:?}", f.at);
+        // Just inside the interior face: that one, a thickness to the right of the location line.
+        let f = at(&m, P2(2970.0, int + 10.0), &[], &o);
+        assert_eq!(f.face, Some(Face::Right), "{f:?}");
+        assert!(f.at.dist(axis.at(2970.0, int)) < 1e-6, "{:?}", f.at);
+    }
+
+    /// A face `Tab` chose holds the pick while the pointer stays on that wall, even at its end, where an end would otherwise
+    /// win: a Tab that changed nothing visible would be a Tab the user cannot see.
+    #[test]
+    fn a_chosen_wall_face_holds_the_pick_even_at_its_end() {
+        let m = model(r#"wall {"points": [[0,0],[6000,0]]}"#);
+        let (id, w) = m
+            .elements
+            .iter()
+            .find_map(|(id, e)| match e {
+                Element::Wall(w) => Some((*id, w.clone())),
+                _ => None,
+            })
+            .expect("the wall");
+        let (ext, _) = walls::faces(&m, &w);
+        let o = Snaps::default();
+        // Near the end, the end is what a pick takes.
+        let f = at(&m, P2(5990.0, ext - 10.0), &[], &o);
+        assert_eq!((f.kind, f.source), (Kind::Endpoint, Some(id)), "{f:?}");
+        // Tab's choice holds the exterior face there instead.
+        let chosen = Snaps { preferred_face: Some((id, Face::Left)), ..o };
+        let f = at(&m, P2(5990.0, ext - 10.0), &[], &chosen);
+        assert_eq!((f.kind, f.face), (Kind::Nearest, Some(Face::Left)), "{f:?}");
+        // Off the wall, the choice does nothing: the face is no reference there.
+        let f = at(&m, P2(2990.0, ext + 400.0), &[], &chosen);
+        assert_ne!(f.face, Some(Face::Left), "{f:?}");
+    }
+
+    /// `Tab`'s choice belongs to one wall: on the wall beside it, that wall's own nearest line wins, so a choice made a
+    /// moment ago cannot hold a pick two walls away.
+    #[test]
+    fn a_chosen_face_does_not_hold_a_pick_on_the_wall_beside_it() {
+        let m = model(
+            r#"wall {"points": [[0,0],[6000,0]]}
+               wall {"points": [[0,200],[6000,200]]}"#,
+        );
+        let mut walls: Vec<(Id, P2)> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::Wall(w) => Some((*id, w.start)),
+                _ => None,
+            })
+            .collect();
+        walls.sort_by(|a, b| a.1.1.total_cmp(&b.1.1));
+        let (first, second) = (walls[0].0, walls[1].0);
+        // `Tab` chose the far wall's exterior face; the pointer is on the wall in front, 20 mm inside its interior one.
+        let o = Snaps { preferred_face: Some((first, Face::Left)), ..Snaps::only(Kind::Nearest) };
+        let f = at(&m, P2(2000.0, 120.0), &[], &o);
+        assert_eq!((f.source, f.face), (Some(second), Some(Face::Right)), "{f:?}");
+    }
+
+    /// An arc's faces are arcs, which no reference line is: its centre line is the one line it lends.
+    #[test]
+    fn an_arcs_only_reference_is_its_centre_line() {
+        let m = model(r#"wall {"points": [[0,0],[6000,0]], "arc": 30}"#);
+        let w = m.elements.values().find_map(|e| if let Element::Wall(w) = e { Some(w.clone()) } else { None }).expect("the wall");
+        let axis = Axis::of(&w);
+        let mid = axis.at(axis.length() / 2.0, 0.0);
+        let f = at(&m, mid + P2(0.0, 10.0), &[], &Snaps::only(Kind::Nearest));
+        assert_eq!((f.kind, f.face), (Kind::Nearest, Some(Face::Centre)), "{f:?}");
+    }
+
     #[test]
     fn a_snap_names_the_element_it_came_from() {
         let m = model(
@@ -1288,9 +2333,11 @@ mod tests {
     fn each_snap_switches_off_on_its_own() {
         let m = model(r#"wall {"points": [[0,0],[6000,0]]}"#);
         let o = Snaps::default();
-        assert_eq!(at(&m, P2(30.0, -20.0), &[], &Snaps { endpoint: false, ..o }).kind, Kind::Nearest);
+        // The middle of its end, where its outline's end crosses its centre line, is still a middle.
+        assert_ne!(at(&m, P2(30.0, -20.0), &[], &Snaps { endpoint: false, ..o }).kind, Kind::Endpoint);
+        assert_eq!(at(&m, P2(30.0, -20.0), &[], &Snaps { endpoint: false, midpoint: false, intersection: false, ..o }).kind, Kind::Nearest);
         assert_eq!(at(&m, P2(3040.0, 30.0), &[], &Snaps { midpoint: false, ..o }).kind, Kind::Nearest);
-        let none = Snaps { nearest: false, ..Snaps { endpoint: false, ..o } };
+        let none = Snaps { nearest: false, midpoint: false, intersection: false, ..Snaps { endpoint: false, ..o } };
         assert_eq!(at(&m, P2(34.0, -20.0), &[], &none).at, P2(30.0, -20.0));
     }
 
@@ -1324,7 +2371,7 @@ mod tests {
             r#"wall {"points": [[0,0],[60000,0]]}
                wall {"points": [[0,30000],[10000,30000]], "arc": 180}"#,
         );
-        let f = at(&m, P2(31234.0, 40.0), &[], &Snaps::default());
+        let f = at(&m, P2(31234.0, 0.0), &[], &Snaps::default());
         assert_eq!((f.at, f.kind), (P2(31230.0, 0.0), Kind::Nearest));
         // Out where the arc bulges, 5000 mm from its chord: past the reach and the thickest wall.
         let want = m
@@ -1463,6 +2510,72 @@ mod tests {
     }
 
     #[test]
+    fn a_stair_snaps_at_its_corners_and_riser_ends_and_a_wall_at_its_faces() {
+        let m = model(
+            r#"wall {"points": [[0,0],[6000,0]]}
+               stair {"start": [2000, 1000], "angle": 90, "width": 1000}"#,
+        );
+        let o = Snaps::default();
+        let stair = m.elements.iter().find(|(_, e)| matches!(e, Element::Stair(_))).map(|(id, _)| *id);
+        // A corner of its foot: the start is its middle, 500 to each side.
+        let f = at(&m, P2(1530.0, 1020.0), &[], &o);
+        assert_eq!((f.at, f.kind, f.source), (P2(1500.0, 1000.0), Kind::Endpoint, stair));
+        // Along its side, far from any corner: on it.
+        let f = at(&m, P2(2530.0, 1000.0 + 1234.0), &[P2(4000.0, 1000.0 + 1234.0)], &Snaps { angle: 0.0, ..o });
+        assert_eq!(f.kind, Kind::Perpendicular, "{f:?}");
+        assert!((f.at.0 - 2500.0).abs() < 1e-6, "{f:?}");
+        // Near a wall's face, the face rather than its centre line.
+        let half = m.elements.values().find_map(|e| if let Element::Wall(w) = e { Some(m.thickness(w) / 2.0) } else { None }).unwrap();
+        let f = at(&m, P2(3234.0, half + 20.0), &[], &o);
+        assert_eq!(f.kind, Kind::Nearest);
+        assert!((f.at.1 - half).abs() < 1e-6 && (f.at.0 - 3230.0).abs() < 1e-6, "{f:?}");
+    }
+
+    #[test]
+    fn drafting_a_stair_snaps_to_a_stair_only_at_its_location_line_s_corners() {
+        let m = model(
+            r#"stair {"start": [2000, 1000], "angle": 90, "width": 1000}
+               stair {"start": [8000, 0], "width": 1000, "path": [{"to": [8000, 3000]}, {"to": [11000, 3000], "landing": true}]}"#,
+        );
+        let o = Snaps { stair_corners: true, ..Snaps::default() };
+        // Not the corner of its foot, which the other snaps take…
+        assert_eq!(at(&m, P2(1530.0, 1020.0), &[], &Snaps::default()).at, P2(1500.0, 1000.0));
+        let f = at(&m, P2(1530.0, 1020.0), &[], &o);
+        assert_ne!(f.at, P2(1500.0, 1000.0), "{f:?}");
+        // …but its start, on the line it was drawn along, and that line's far end.
+        let f = at(&m, P2(2020.0, 1015.0), &[], &o);
+        assert_eq!((f.at, f.kind), (P2(2000.0, 1000.0), Kind::Endpoint));
+        let st = m.elements.values().find_map(|e| if let Element::Stair(st) = e { Some(st.clone()) } else { None }).unwrap();
+        let top = *crate::stairs::line_corners(&m, &st).last().unwrap();
+        assert!((top.0 - 2000.0).abs() < 1e-6 && top.1 > 3000.0, "{top:?}");
+        let f = at(&m, top + P2(15.0, -10.0), &[], &o);
+        assert_eq!((f.at, f.kind), (top, Kind::Endpoint));
+        // One drawn along a path: the points it was drawn through.
+        for q in [P2(8000.0, 0.0), P2(8000.0, 3000.0), P2(11000.0, 3000.0)] {
+            let f = at(&m, q + P2(12.0, 9.0), &[], &o);
+            assert_eq!((f.at, f.kind), (q, Kind::Endpoint));
+        }
+    }
+
+    #[test]
+    fn a_section_snaps_to_the_corners_of_a_stair_s_steps() {
+        let mut s = Session::new();
+        s.script(
+            r#"stair {"start": [0, 0], "angle": 0, "width": 1000, "type": "Monolithic 150mm"}
+               section {"start": [-1000, 0], "end": [6000, 0], "depth": 2000}"#,
+        )
+        .unwrap();
+        let section = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::Section(_))).unwrap().0;
+        let st = s.model.elements.values().find_map(|e| if let Element::Stair(st) = e { Some(st.clone()) } else { None }).unwrap();
+        // The nosing of the first tread: a tread along the line from the start, a riser up.
+        let (_, each, _) = s.model.flight(&st);
+        let along = 1000.0 + crate::stairs::stair(&s.model, &st).runs[0].going();
+        let f = snap(&s.model, section, P2(along + 20.0, each - 15.0), REACH, &[], false, &Snaps::default());
+        assert_ne!(f.kind, Kind::Free, "{f:?}");
+        assert!(f.at.dist(P2(along, each)) < 1.0, "{f:?} {along}");
+    }
+
+    #[test]
     fn a_section_has_no_plan_to_snap_to() {
         let mut s = Session::new();
         s.script(
@@ -1565,19 +2678,19 @@ mod tests {
         assert_eq!(at(&s.model, P2(1030.0, 1020.0), &[], &o).kind, Kind::Anchor);
         assert_eq!(
             at(&s.model, P2(2030.0, 1520.0), &[], &o),
-            Found { at: P2(2000.0, 1500.0), kind: Kind::Anchor, guide: None, source: Some(text_id) }
+            Found { at: P2(2000.0, 1500.0), kind: Kind::Anchor, guide: None, source: Some(text_id), face: None }
         );
         assert_eq!(
             at(&s.model, P2(-980.0, 3020.0), &[], &o),
-            Found { at: P2(-1000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(section_id) }
+            Found { at: P2(-1000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(section_id), face: None }
         );
         assert_eq!(
             at(&s.model, P2(5030.0, 5020.0), &[], &o),
-            Found { at: P2(5000.0, 5000.0), kind: Kind::Endpoint, guide: None, source: Some(camera_id) }
+            Found { at: P2(5000.0, 5000.0), kind: Kind::Endpoint, guide: None, source: Some(camera_id), face: None }
         );
         assert_eq!(
             at(&s.model, P2(6030.0, 5020.0), &[], &o),
-            Found { at: P2(6000.0, 5000.0), kind: Kind::Endpoint, guide: None, source: Some(camera_id) }
+            Found { at: P2(6000.0, 5000.0), kind: Kind::Endpoint, guide: None, source: Some(camera_id), face: None }
         );
         // The annotation's switch turns its anchors off; endpoints keep the camera's eye and target.
         let off = Snaps { annotation: false, ..o };
@@ -1601,15 +2714,15 @@ mod tests {
         let dimension_id = *m.elements.iter().find(|(_, e)| matches!(e, Element::Dimension(_))).unwrap().0;
         assert_eq!(
             at(&m, P2(30.0, 5020.0), &[], &o),
-            Found { at: P2(0.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id) }
+            Found { at: P2(0.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id), face: None }
         );
         assert_eq!(
             at(&m, P2(2000.0, 5010.0), &[], &o),
-            Found { at: P2(2000.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id) }
+            Found { at: P2(2000.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id), face: None }
         );
         assert_eq!(
             at(&m, P2(4030.0, 5020.0), &[], &o),
-            Found { at: P2(4000.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id) }
+            Found { at: P2(4000.0, 5000.0), kind: Kind::Anchor, guide: None, source: Some(dimension_id), face: None }
         );
         assert_eq!(at(&m, P2(2000.0, 5010.0), &[], &Snaps { annotation: false, ..o }).kind, Kind::Free);
     }
@@ -1636,8 +2749,14 @@ mod tests {
         let host = s.model.anchor(tag.host).unwrap();
         let head = host + tag.offset;
         let o = Snaps::default();
-        assert_eq!(at(&s.model, host + P2(20.0, 20.0), &[], &o), Found { at: host, kind: Kind::Anchor, guide: None, source: Some(tag_id) });
-        assert_eq!(at(&s.model, head + P2(20.0, 20.0), &[], &o), Found { at: head, kind: Kind::Anchor, guide: None, source: Some(tag_id) });
+        assert_eq!(
+            at(&s.model, host + P2(20.0, 20.0), &[], &o),
+            Found { at: host, kind: Kind::Anchor, guide: None, source: Some(tag_id), face: None }
+        );
+        assert_eq!(
+            at(&s.model, head + P2(20.0, 20.0), &[], &o),
+            Found { at: head, kind: Kind::Anchor, guide: None, source: Some(tag_id), face: None }
+        );
         // Without a leader the place it holds is not drawn, so it is no anchor.
         let mut s = Session::new();
         s.script(
@@ -1664,6 +2783,7 @@ mod tests {
             guid: crate::ids::Guid::default(),
             element: Element::DetailLine(crate::lines::DetailLine {
                 view: crate::ids::Guid::default(),
+                ceiling: false,
                 curve: Curve::line(P2(0.0, 0.0), P2(0.0, 5.0)),
                 style: "Thin Lines".into(),
                 insulation: None,
@@ -1672,7 +2792,7 @@ mod tests {
                 revision: None,
             }),
         };
-        s.model_mut().detail_groups.insert("G".into(), crate::groups::GroupType { members: vec![member] });
+        s.model_mut().detail_groups.insert("G".into(), crate::groups::GroupType { members: vec![member], ..Default::default() });
         s.model_mut().sync_library();
         s.execute("detail_group", &serde_json::json!({"type": "G", "at": [1000, 1000]})).unwrap();
         s.execute("repeating_detail", &serde_json::json!({"type": "G", "start": [2000, 3000], "end": [4000, 3000], "spacing": 1000}))
@@ -1681,17 +2801,17 @@ mod tests {
         let group_id = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::DetailGroup(_))).unwrap().0;
         let repeating_id = *s.model.elements.iter().find(|(_, e)| matches!(e, Element::RepeatingDetail(_))).unwrap().0;
         assert_eq!(at(&s.model, P2(3020.0, 2020.0), &[], &o).kind, Kind::Anchor);
-        assert_eq!(
-            at(&s.model, P2(1020.0, 1020.0), &[], &o),
-            Found { at: P2(1000.0, 1000.0), kind: Kind::Anchor, guide: None, source: Some(group_id) }
-        );
+        // The group's origin is its member line's end too: either snaps there.
+        let found = at(&s.model, P2(1010.0, 990.0), &[], &o);
+        assert_eq!(found.at, P2(1000.0, 1000.0), "{found:?}");
+        assert!(found.source == Some(group_id) || crate::groups::group_of(&s.model, found.source.unwrap_or(0)) == Some(group_id));
         assert_eq!(
             at(&s.model, P2(2020.0, 3020.0), &[], &o),
-            Found { at: P2(2000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(repeating_id) }
+            Found { at: P2(2000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(repeating_id), face: None }
         );
         assert_eq!(
             at(&s.model, P2(3020.0, 3020.0), &[], &o),
-            Found { at: P2(3000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(repeating_id) }
+            Found { at: P2(3000.0, 3000.0), kind: Kind::Anchor, guide: None, source: Some(repeating_id), face: None }
         );
     }
 
@@ -1706,5 +2826,32 @@ mod tests {
         assert_eq!(at(&s.model, P2(5030.0, 5020.0), &[], &Snaps::default()).kind, Kind::Free);
         let level = s.model.levels().last().unwrap().0;
         assert_eq!(snap(&s.model, level, P2(5030.0, 5020.0), REACH, &[], false, &Snaps::default()).kind, Kind::Endpoint);
+    }
+
+    #[test]
+    fn points_snap_to_a_components_plan_corners_edges_and_midpoints() {
+        let m = model(
+            r#"family {"name": "Box", "types": {"A": {}}, "forms": [{"profile": [[0,0],[1000,0],[1000,600],[0,600]], "to": 600}]}
+               component {"family": "Box", "at": [2000, 3000]}"#,
+        );
+        let o = Snaps::default();
+        let f = at(&m, P2(3010.0, 3590.0), &[], &o);
+        assert_eq!((f.at, f.kind), (P2(3000.0, 3600.0), Kind::Endpoint));
+        let f = at(&m, P2(2510.0, 3004.0), &[], &o);
+        assert_eq!((f.at, f.kind), (P2(2500.0, 3000.0), Kind::Midpoint));
+        let f = at(&m, P2(2504.0, 3040.0), &[], &Snaps::only(Kind::Nearest));
+        assert_eq!(f.kind, Kind::Nearest);
+        assert!(f.at.dist(P2(2504.0, 3000.0)) < 1e-6, "{f:?}");
+    }
+
+    #[test]
+    fn snapping_avoids_the_elements_a_move_carries() {
+        let m = model(r#"column {"at": [2000, 3000]}"#);
+        let id = *m.elements.iter().find(|(_, e)| matches!(e, Element::Column(_))).unwrap().0;
+        let avoid: BTreeSet<Id> = [id].into_iter().collect();
+        let f = snap_without(&m, 100000, P2(2010.0, 3010.0), REACH, &[], false, &Snaps::default(), &[], &avoid);
+        assert_eq!(f.kind, Kind::Free);
+        // Without `avoid` the same point lands on the column's centre.
+        assert_eq!(at(&m, P2(2010.0, 3010.0), &[], &Snaps::default()).kind, Kind::Centre);
     }
 }

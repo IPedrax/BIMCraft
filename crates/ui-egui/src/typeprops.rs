@@ -53,6 +53,7 @@ pub(crate) enum Head {
 
 /// Family and Type, with Duplicate and Rename beside the type; `naming`, the name typed for either, in a row under it. `family`
 /// is shown, not picked: a type's family is what Edit Type opened it for. `rename` is false where the type can't be renamed.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn head(
     ui: &mut Ui,
     salt: &str,
@@ -61,6 +62,7 @@ pub(crate) fn head(
     current: &str,
     naming: &mut Naming,
     rename: bool,
+    duplicate: bool,
 ) -> Option<Head> {
     let mut asked = None;
     let focus = UiId::new((salt, "naming-focus"));
@@ -90,7 +92,7 @@ pub(crate) fn head(
         });
         c.response.labelled_by(l.id);
         let duplicating = matches!(naming, Naming::Duplicate(_));
-        if ui.add(Button::new(t("Duplicate…")).selected(duplicating).min_size(vec2(SIDE, 0.0))).clicked() {
+        if duplicate && ui.add(Button::new(t("Duplicate…")).selected(duplicating).min_size(vec2(SIDE, 0.0))).clicked() {
             *naming = if duplicating { Naming::None } else { Naming::Duplicate(format!("{current} 2")) };
             ui.data_mut(|d| d.insert_temp(focus, true));
         }
@@ -172,7 +174,18 @@ pub(crate) fn table(ui: &mut Ui, salt: &str, below: f32, add: impl FnOnce(&mut T
             |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 let top = ui.cursor().top();
-                let mut table = Table { ui, salt: UiId::new((salt, "table")), split, open: true, rows: Vec::new() };
+                let mut table = Table {
+                    ui,
+                    salt: UiId::new((salt, "table")),
+                    split,
+                    open: true,
+                    group_no: 0,
+                    row_no: 0,
+                    enabled: true,
+                    rows: Vec::new(),
+                    lit: Vec::new(),
+                    seek: false,
+                };
                 add(&mut table);
                 let Table { ui, rows, .. } = table;
                 // The column's rule runs down through the empty rows under the last.
@@ -197,13 +210,35 @@ pub(crate) struct Table<'u> {
     split: f32,
     /// Whether the group the rows are in is open.
     open: bool,
+    /// The group the rows are in, and how many rows it has drawn: each row's id is unique across
+    /// groups, so the same label can stand in two of them.
+    group_no: usize,
+    row_no: usize,
+    /// Whether the rows after this take the pointer.
+    enabled: bool,
     /// Where each run of two-column rows starts and ends, which the column's rule is drawn down.
     rows: Vec<(f32, f32)>,
+    /// The labels of the rows lit, as a picture beside the table picks what they set; with `seek`, scrolled to the first.
+    lit: Vec<String>,
+    seek: bool,
 }
 
 impl Table<'_> {
+    /// Light the rows of these labels (as shown, translated), and with `seek` scroll the first lit into view.
+    pub(crate) fn light(&mut self, labels: Vec<String>, seek: bool) {
+        self.lit = labels;
+        self.seek = seek;
+    }
+
+    /// Whether the rows after this take the pointer: false draws them greyed and untouchable.
+    pub(crate) fn enabled(&mut self, on: bool) {
+        self.enabled = on;
+    }
+
     /// A group's bar, which folds it; the rows after are in it.
     pub(crate) fn group(&mut self, name: &str) {
+        self.group_no += 1;
+        self.row_no = 0;
         let id = self.salt.with(("folded", name));
         let folded = self.ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
         if group_header(self.ui, t(name), !folded) {
@@ -224,15 +259,34 @@ impl Table<'_> {
             Some((_, end)) if (*end - r.top()).abs() < 0.5 => *end = r.bottom(),
             _ => self.rows.push((r.top(), r.bottom())),
         }
+        if self.lit.iter().any(|l| l == label) {
+            self.ui.painter().rect_filled(r, 2.0, pal().accent.gamma_multiply(0.22));
+            if std::mem::take(&mut self.seek) {
+                self.ui.scroll_to_rect(r, Some(Align::Center));
+            }
+        }
         self.ui.painter().line_segment([r.left_bottom(), r.right_bottom()], Stroke::new(1.0, pal().border.gamma_multiply(0.6)));
         let name = Rect::from_x_y_ranges(r.left() + 8.0..=x - 6.0, r.y_range());
-        let mut cell =
-            self.ui.new_child(UiBuilder::new().id_salt(("name", label)).max_rect(name).layout(Layout::left_to_right(Align::Center)));
+        let row_no = self.row_no;
+        self.row_no += 1;
+        let mut cell = self.ui.new_child(
+            UiBuilder::new().id_salt(("name", self.group_no, label, row_no)).max_rect(name).layout(Layout::left_to_right(Align::Center)),
+        );
         let l = cell.add(Label::new(label).truncate());
-        let cell = Rect::from_x_y_ranges(x + 4.0..=r.right() - 4.0, r.y_range().shrink(2.0));
-        let mut child =
-            self.ui.new_child(UiBuilder::new().id_salt(("row", label)).max_rect(cell).layout(Layout::left_to_right(Align::Center)));
+        if !self.enabled {
+            cell.disable();
+        }
+        let value_rect = Rect::from_x_y_ranges(x + 4.0..=r.right() - 4.0, r.y_range().shrink(2.0));
+        let mut child = self.ui.new_child(
+            UiBuilder::new()
+                .id_salt(("row", self.group_no, label, row_no))
+                .max_rect(value_rect)
+                .layout(Layout::left_to_right(Align::Center)),
+        );
         child.spacing_mut().item_spacing = vec2(4.0, 0.0);
+        if !self.enabled {
+            child.disable();
+        }
         Some(value(&mut child, l.id))
     }
 
@@ -251,9 +305,48 @@ impl Table<'_> {
         self.ui.painter().line_segment([pos2(r.left(), y), pos2(r.right(), y)], Stroke::new(1.0, pal().border.gamma_multiply(0.6)));
     }
 
+    /// A section's title over the groups in it (Model, Graphics), and what they are about under it: always open.
+    pub(crate) fn section(&mut self, name: &str, about: &str) {
+        self.open = true;
+        Frame::new().fill(pal().panel).inner_margin(Margin { left: 8, right: 8, top: 8, bottom: 6 }).show(self.ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 2.0;
+            ui.label(RichText::new(t(name)).font(semibold(14.0)).color(pal().accent));
+            if !about.is_empty() {
+                ui.add(Label::new(RichText::new(t(about)).color(pal().muted).small()).wrap());
+            }
+        });
+    }
+
+    /// A line of help across both columns, in small muted text.
+    pub(crate) fn note(&mut self, text: &str) {
+        self.full(|ui| {
+            ui.add(Label::new(RichText::new(text).color(pal().muted).small()).wrap());
+        });
+    }
+
+    /// Whether the user edited this field, even by retyping the same rounded text.
+    pub(crate) fn text_changed(&mut self, label: &str, typed: &mut String, hint: &str, about: &str) -> bool {
+        self.row(label, |ui, l| {
+            let response = ui.add(TextEdit::singleline(typed).hint_text(hint).desired_width(ui.available_width())).labelled_by(l);
+            if about.is_empty() { response } else { response.on_hover_text(about) }
+        })
+        .is_some_and(|r| r.changed())
+    }
+
+    /// A row of yes or no, with what it does when hovered.
+    pub(crate) fn check_about(&mut self, label: &str, on: &mut bool, about: &str) {
+        self.row(label, |ui, l| {
+            let r = ui.checkbox(on, "");
+            let now = *on;
+            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, now, label));
+            r.labelled_by(l).on_hover_text(about)
+        });
+    }
+
     /// A row of text typed: a length, a number, a name.
     pub(crate) fn text(&mut self, label: &str, typed: &mut String, hint: &str) {
-        self.row(label, |ui, l| ui.add(TextEdit::singleline(typed).hint_text(hint).desired_width(ui.available_width())).labelled_by(l));
+        self.text_changed(label, typed, hint, "");
     }
 
     /// A row of yes or no.
@@ -269,9 +362,10 @@ impl Table<'_> {
 
     /// A row picking one of `options`.
     pub(crate) fn pick(&mut self, label: &str, current: &mut String, options: &[String]) {
-        let salt = self.salt;
+        let salt = format!("{}-{}-{}", self.group_no, label, self.row_no);
+        let id = self.salt.value();
         self.row(label, |ui, l| {
-            if let Some(picked) = combo(ui, (salt.value(), label), l, current, options) {
+            if let Some(picked) = combo(ui, (id, &salt), l, current, options) {
                 *current = picked;
             }
         });
@@ -284,7 +378,7 @@ impl Table<'_> {
 
     /// A row of a colour.
     pub(crate) fn color(&mut self, label: &str, rgb: &mut [u8; 3]) {
-        self.row(label, |ui, l| ui.color_edit_button_srgb(rgb).labelled_by(l));
+        self.row(label, |ui, l| crate::colour::srgb(ui, rgb).labelled_by(l));
     }
 
     /// A row of what is worked out, not typed: a formula's value.

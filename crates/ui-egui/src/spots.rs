@@ -57,6 +57,16 @@ impl SpotTypeDialog {
             for k in ["units", "decimals", "alternate_decimals"] {
                 o.entry(k).or_insert(Value::Null);
             }
+            // A false is left out when the type is serialized; send it, or unchecking it would change nothing.
+            for (k, v) in [
+                ("rotate_with_component", self.t.rotate_with_component),
+                ("bold", self.t.bold),
+                ("italic", self.t.italic),
+                ("underline", self.t.underline),
+                ("include_elevation", self.t.include_elevation),
+            ] {
+                o.insert(k.into(), json!(v));
+            }
         }
         p
     }
@@ -128,6 +138,7 @@ impl BimApp {
                     &names,
                     &d.name,
                     &mut d.naming,
+                    true,
                     true,
                 );
                 let below = typeprops::foot_height(ui, d.error.is_some());
@@ -253,7 +264,7 @@ impl BimApp {
 
     /// The project's shared coordinates taken from what `picked` is of: a linked model's element names its link.
     pub(crate) fn acquire_from(&mut self, picked: Id) {
-        let from = bimcraft_core::link::link_of(&self.session.model, picked).unwrap_or(picked);
+        let from = self.session.views.origin_of(&self.session.model, picked).map_or(picked, |(link, _)| link);
         if self.run("coordinates", json!({"acquire": from})).is_some() {
             let name = match self.session.model.elements.get(from) {
                 Some(Element::Link(l)) => l.name.clone(),

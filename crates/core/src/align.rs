@@ -36,7 +36,7 @@ pub fn lines(m: &Model, id: Id) -> Vec<Line> {
     out.into_iter().filter(|(a, b)| a.dist(*b) > TOL).collect()
 }
 
-fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
+pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
     if let Some(sketch) = e.sketch().filter(|s| !s.is_empty()) {
         return sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect();
     }
@@ -54,6 +54,8 @@ fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
             out.push((r.start, r.end));
             out
         }
+        Element::FramingMember(mb) => vec![(P2(mb.start[0], mb.start[1]), P2(mb.end[0], mb.end[1]))],
+        Element::FramingSystem(sys) => sys.path.map(|[a, b]| (a, b)).into_iter().collect(),
         Element::Component(c) => {
             let mut out: Vec<Line> = m.component_pieces(c).into_iter().filter(|p| !p.round).flat_map(|p| path(&p.outline, true)).collect();
             out.extend(axes(c.at, c.angle, 100.0));
@@ -69,22 +71,26 @@ fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         }
         Element::Shaft(s) => path(&s.boundary, true),
         Element::Mass(ms) => path(&ms.boundary, true),
+        Element::Toposolid(t) => path(&t.boundary, true),
         Element::DetailLine(l) => curve_lines(&l.curve),
         Element::FilledRegion(r) => r.sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect(),
-        Element::DetailGroup(g) => crate::groups::placed(m, g).iter().flat_map(|e| element_lines(m, e)).collect(),
-        Element::RepeatingDetail(r) => {
-            r.groups().iter().flat_map(|g| crate::groups::placed(m, g)).flat_map(|e| element_lines(m, &e)).collect()
-        }
+        // A group's members are elements of their own, with their own lines.
+        Element::DetailGroup(_) | Element::ModelGroup(_) => Vec::new(),
+        Element::RepeatingDetail(r) => r.members(m).iter().flat_map(|e| element_lines(m, e)).collect(),
         Element::Stair(_) | Element::Ramp(_) => crate::stairs::layout(m, e).map_or_else(Vec::new, |l| {
-            l.runs.iter().flat_map(|r| path(&r.ring(l.width), true)).chain(l.pads.iter().flat_map(|p| path(&p.ring, true))).collect()
+            l.runs.iter().flat_map(|r| path(&r.ring(), true)).chain(l.pads.iter().flat_map(|p| path(&p.ring, true))).collect()
         }),
         Element::Railing(r) => path(&crate::stairs::railing(m, r).iter().map(|(p, _)| *p).collect::<Vec<_>>(), false),
         Element::RoomSeparator(r) => vec![(r.start, r.end)],
         Element::PropertyLine(pl) => geom::ring_edges(&pl.points).collect(),
+        // Its outline's edges, which another element lines up with and which line up with another.
+        Element::ScopeBox(b) => geom::ring_edges(&b.outline).collect(),
         Element::Section(s) | Element::Elevation(s) => vec![(s.start, s.end)],
         Element::Text(n) => axes(n.at, n.angle, m.text_types.get(&n.type_name).map_or(crate::model::NOTE_SIZE, |t| t.size)),
         Element::PointCloud(p) => axes(p.at, p.angle, 100.0),
         Element::Link(l) => axes(l.at, l.angle, 100.0),
+        // Its edges, square to the plan.
+        Element::Image(im) => im.bounds(m).map_or(Vec::new(), |[lo, hi]| path(&[lo, P2(hi.0, lo.1), hi, P2(lo.0, hi.1)], true)),
         Element::CadImport(ci) => {
             let Some(cad) = m.cads.get(&ci.cad) else { return Vec::new() };
             let place = crate::model::cad_place(ci);
@@ -112,10 +118,19 @@ fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         | Element::Viewport(_)
         | Element::Schedule(_)
         | Element::PanelSchedule(_)
+        | Element::RebarDetail(_)
+        | Element::Table(_)
         | Element::ProjectInfo(_)
         | Element::View3D(_)
-        | Element::PlanView(_) => Vec::new(),
-        Element::Room(_) | Element::Spot(_) | Element::Tag(_) | Element::Rebar(_) | Element::Circuit(_) => Vec::new(),
+        | Element::PlanView(_)
+        | Element::DetailView(_) => Vec::new(),
+        Element::Room(_)
+        | Element::Spot(_)
+        | Element::Tag(_)
+        | Element::Rebar(_)
+        | Element::Circuit(_)
+        | Element::Annotation(_)
+        | Element::NorthArrow(_) => Vec::new(),
     }
 }
 

@@ -22,7 +22,7 @@ mod tests {
         let mut s = building(60000.0, 40000.0);
         let placed = s.execute("place", &json!({"sheet": "A101", "view": "{3D}"})).unwrap();
         let vp = viewport(&mut s);
-        assert_eq!(vp["scale"], 500.0, "a 1 : 100 picture would be 734 x 405 mm on A3");
+        assert_eq!(vp["scale"], 250.0, "a 1 : 100 picture would be 734 x 405 mm on A3");
         assert_eq!(placed["scale"], vp["scale"], "the command reports the scale it chose");
 
         let id = placed["id"].as_u64().unwrap();
@@ -65,7 +65,7 @@ mod tests {
     fn fitting_uses_the_current_standard_sheet_margins() {
         // Seen horizontally, this model needs 379 mm at 1 : 200: ISO/JIS leave
         // 380 mm after clearance; NBR leaves 378 and ANSI leaves 378.25 mm.
-        for (standard, expected) in [("iso", 200.0), ("eu", 200.0), ("jis", 200.0), ("nbr", 500.0), ("ansi", 500.0)] {
+        for (standard, expected) in [("iso", 200.0), ("eu", 200.0), ("jis", 200.0), ("nbr", 250.0), ("ansi", 250.0)] {
             let mut s = building(60000.0, 40000.0);
             s.execute("standard", &json!({"set": standard})).unwrap();
             // ANSI adapts project units too; isolate its paper margins here.
@@ -85,8 +85,14 @@ mod tests {
         assert!(placed.get("warning").is_none(), "{placed}");
         // A drawing area 200 mm wide: seen horizontally, the picture 379 mm wide at 1 : 200 takes 1 : 500 to fit it.
         let mut s = building(60000.0, 40000.0);
-        s.execute("title_block", &json!({"name": "Area", "drawing_area": [[25, 60], [225, 280]]})).unwrap();
-        s.execute("sheet", &json!({"number": "A102", "size": "A3", "title_block": "Area"})).unwrap();
+        s.execute(
+            "family",
+            &json!({"name": "Area", "category": "title_block", "types": {"A3": {}},
+                "parameters": [{"name": "Sheet Width", "kind": "length", "value": 420}, {"name": "Sheet Height", "kind": "length", "value": 297}],
+                "options": {"drawing_area": [[25, 60], [225, 280]]}}),
+        )
+        .unwrap();
+        s.execute("sheet", &json!({"number": "A102", "title_block": "Area: A3"})).unwrap();
         let placed = s.execute("place", &json!({"sheet": "A102", "view": "{3D}", "elevation": 0, "azimuth": -45})).unwrap();
         assert_eq!(placed["scale"], 500.0, "{placed}");
         let at = placed["at"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap()).collect::<Vec<_>>();
@@ -127,7 +133,7 @@ mod tests {
         let mut s = building(60000.0, 40000.0);
         s.execute("place", &json!({"sheet": "A101", "view": "{3D}", "at": [90, 120]})).unwrap();
         let vp = viewport(&mut s);
-        assert_eq!(vp["scale"], 500.0);
+        assert_eq!(vp["scale"], 250.0);
         assert_eq!(vp["at"], json!([90.0, 120.0]));
     }
 

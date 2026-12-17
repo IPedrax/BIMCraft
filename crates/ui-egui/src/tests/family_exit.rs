@@ -130,10 +130,11 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     // (the opening's size: Family Types refuses deleting them), so the dimensions are labelled with them.
     let width = aligned_dimension(&mut h, &[[-450.0, -1000.0, 0.0], [450.0, -1000.0, 0.0]], [200.0, -1300.0, 0.0]);
     label(&mut h, [200.0, -1300.0, 0.0], width, "Width");
-    let eq = aligned_dimension(&mut h, &[[-450.0, -1000.0, 0.0], [0.0, -1000.0, 0.0], [450.0, -1000.0, 0.0]], [300.0, -1600.0, 0.0]);
-    click_family(&mut h, [-225.0, -1600.0, 0.0]);
+    // Placed clear of the Front elevation's mark, which the plan shows now.
+    let eq = aligned_dimension(&mut h, &[[-450.0, -1000.0, 0.0], [0.0, -1000.0, 0.0], [450.0, -1000.0, 0.0]], [300.0, -1450.0, 0.0]);
+    click_family(&mut h, [-225.0, -1450.0, 0.0]);
     assert_eq!(editor(&h).selected_dimension(), Some(editor(&h).dimensions[eq].guid));
-    click_off(&mut h, [0.0, -1600.0, 0.0], vec2(0.0, -30.0));
+    click_off(&mut h, [0.0, -1450.0, 0.0], vec2(0.0, -30.0));
     assert!(editor(&h).dimensions[eq].equal, "EQ on: {}", status(&h));
     key(&mut h, Key::Escape);
     // In the Front elevation, Head, and Sill to Head labelled Height: the blank window's Sill lies on Ref. Level, locked to it
@@ -375,7 +376,12 @@ fn a_parametric_window_drawn_from_blank_is_placed_flexed_scheduled_and_exported(
     press(&mut h, "View");
     press(&mut h, "Schedules");
     press(&mut h, "Schedule/Quantities…");
-    pick(&mut h, Role::Button, "Windows");
+    // The Project Browser stays on Families after the load and shows its Windows group too; the dialog's is drawn last.
+    // The categories are listed by name, so Windows is down the dialog's list.
+    h.get_all_by_role_and_label(Role::Button, "Windows").last().expect("the Windows category").scroll_to_me();
+    h.run();
+    h.get_all_by_role_and_label(Role::Button, "Windows").last().expect("the Windows category").click();
+    h.run();
     type_into(&mut h, "Name:", "Exit Windows");
     press(&mut h, "OK");
     let sc = ids(&h, "schedule")[0];
@@ -514,17 +520,21 @@ fn views(h: &mut Harness<BimApp>, name: &str) {
     browser_entry(h, "Level 1");
 }
 
-/// The Project Browser's first entry `label` (a floor plan's before its ceiling plan's), not a view's tab of that name.
+/// The Project Browser's first entry `label` (a floor plan's before its ceiling plan's), not a view's tab of that name,
+/// opened by a double click.
 fn browser_entry(h: &mut Harness<BimApp>, label: &str) {
     use egui_kittest::kittest::NodeT;
+    h.run_steps(15);
     // The browser is docked on the left, under Properties; the views' tabs start right of it.
     let entry = h
         .get_all_by_label(label)
         .filter(|n| n.rect().left() < 300.0)
         .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .map(|n| n.accesskit_node().id());
-    h.get_by(|n| Some(n.id()) == entry).click_accesskit();
+    h.get_by(|n| Some(n.id()) == entry).scroll_to_me();
     h.run();
+    let pos = h.get_by(|n| Some(n.id()) == entry).rect().center();
+    double_click_at(h, pos);
 }
 
 fn near(a: [f64; 3], b: [f64; 3]) -> bool {

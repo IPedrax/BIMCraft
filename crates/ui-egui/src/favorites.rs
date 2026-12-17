@@ -135,7 +135,7 @@ impl BimApp {
                                 ui.vertical(|ui| {
                                     ui.label(RichText::new(name).strong());
                                     let what =
-                                        e.material.texture.as_ref().map_or(t("No texture"), |x| t(crate::properties::texture_name(x.kind)));
+                                        e.material.texture.as_ref().map_or(t("No texture"), |x| t(crate::materials::texture_name(x.kind)));
                                     ui.label(RichText::new(what).color(pal().muted));
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -151,15 +151,24 @@ impl BimApp {
                         }
                     }
                     (Ok(f), Tab::Families) => {
-                        if f.families.is_empty() {
+                        if f.families.is_empty() && f.title_blocks.is_empty() {
                             ui.label(RichText::new(t("No favorite families yet: save one from the Family Editor.")).color(pal().muted));
                         }
-                        for (name, e) in &f.families {
+                        // A title block an older version kept is a title block family as it comes in, its papers its types.
+                        let old = f
+                            .title_blocks
+                            .iter()
+                            .filter(|(n, _)| !f.families.contains_key(*n))
+                            .map(|(n, e)| (n, bimcraft_core::family::Category::TitleBlock, e.title_block.sizes.join(", ")));
+                        let listed = f
+                            .families
+                            .iter()
+                            .map(|(n, e)| (n, e.family.category, e.family.types.keys().cloned().collect::<Vec<_>>().join(", ")));
+                        for (name, category, types) in listed.chain(old) {
                             ui.horizontal(|ui| {
                                 ui.vertical(|ui| {
                                     ui.label(RichText::new(name).strong());
-                                    let types = e.family.types.keys().cloned().collect::<Vec<_>>().join(", ");
-                                    ui.label(RichText::new(tf("{}: {}", &[&category_name(e.family.category), &types])).color(pal().muted));
+                                    ui.label(RichText::new(tf("{}: {}", &[&category_name(category), &types])).color(pal().muted));
                                 });
                                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                     if ui.button(t("Remove")).clicked() {
@@ -183,7 +192,10 @@ impl BimApp {
             let mut p = self.favorite_params(action, kind, &name);
             // A name the project has already is its own: the favorite comes in as another.
             if action == "load" {
-                let taken = |n: &str| if kind == "material" { model.materials.contains_key(n) } else { model.families.contains_key(n) };
+                let taken = |n: &str| match kind {
+                    "material" => model.materials.contains_key(n),
+                    _ => model.families.contains_key(n),
+                };
                 if taken(&name) {
                     p["as"] = json!((2..).map(|k| format!("{name} {k}")).find(|n| !taken(n)).unwrap_or_default());
                 }

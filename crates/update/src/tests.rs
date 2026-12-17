@@ -330,24 +330,31 @@ fn a_file_is_hashed_as_it_is_checked_before_it_runs() {
     assert!(sha256_file(Path::new("/no/such/file")).is_err());
 }
 
-/// The manifests (path from the root, text) that break the network rule: `ureq` and the other HTTP clients belong to the two crates
-/// that reach the network by HTTPS, the updater and the assistant, and those two and Co-Work's transport are dependencies of the
-/// desktop (`apps/bimcraft`, which attaches them, and `crates/ui-egui`, which draws them) and of nothing else.
+/// The manifests (path from the root, text) that break the network rule (root `CLAUDE.md`): `ureq` and the other HTTP clients belong to
+/// the updater, the assistant and the fetcher of OpenStreetMap. The updater, the assistant and Co-Work's transport are dependencies of the
+/// desktop and of nothing else (`apps/bimcraft` and `crates/ui-egui`, which ship, and `crates/ui-rune`, built beside them), and the
+/// fetcher of the desktop app alone: the window reaches it through the core's `Session.geo`. The one exception is the plugin sandbox,
+/// which takes the updater for a plugin's own update channel and reaches the network only when the desktop reads the plugin folder
+/// with `Plugins::load_online`.
 fn network_offenders(manifests: &[(String, String)]) -> Vec<String> {
-    let owners = ["crates/update/", "crates/assistant/"];
-    let desktop = ["apps/bimcraft/", "crates/ui-egui/"];
+    let owners = ["crates/update/", "crates/assistant/", "crates/geofetch/"];
+    let desktop = ["apps/bimcraft/", "crates/ui-egui/", "crates/ui-rune/"];
     let depends = |text: &str, dep: &str| text.lines().any(|l| l.trim_start().starts_with(dep));
     let mut bad = Vec::new();
     for (path, text) in manifests {
         for dep in ["ureq", "rustls", "reqwest", "hyper"] {
             if depends(text, dep) && !owners.iter().any(|o| path.starts_with(o)) {
-                bad.push(format!("{path} depends on {dep}: only the updater and the assistant reach the network"));
+                bad.push(format!("{path} depends on {dep}: only the updater, the assistant and the fetcher reach the network"));
             }
         }
         for dep in ["bimcraft-update", "bimcraft-assistant", "bimcraft-cowork"] {
-            if depends(text, dep) && !desktop.iter().any(|d| path.starts_with(d)) {
+            let sandbox = dep == "bimcraft-update" && path.starts_with("crates/plugin/");
+            if depends(text, dep) && !sandbox && !desktop.iter().any(|d| path.starts_with(d)) {
                 bad.push(format!("{path} depends on {dep}: the core, the CLI and the MCP server never reach the network"));
             }
+        }
+        if depends(text, "bimcraft-geofetch") && !path.starts_with("apps/bimcraft/") {
+            bad.push(format!("{path} depends on bimcraft-geofetch: only the desktop app attaches the fetcher"));
         }
     }
     bad
@@ -367,6 +374,12 @@ fn only_the_desktop_app_can_reach_the_network() {
     }
     assert!(manifests.len() > 8, "the manifests were found: {}", manifests.len());
     assert_eq!(network_offenders(&manifests), Vec::<String>::new());
+    // The CLI and the MCP server run plugins too: they never read the folder with a network.
+    for entry in std::fs::read_dir(root.join("apps/bimcraft-cli/src")).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(!text.contains("load_online") && !text.contains("load_from_with_net"), "{}", path.display());
+    }
 }
 
 #[test]
@@ -375,10 +388,22 @@ fn the_network_rule_catches_a_manifest_that_breaks_it() {
     let fine = [
         m("crates/update/Cargo.toml", "[dependencies]\nureq = { workspace = true }\n"),
         m("crates/assistant/Cargo.toml", "[dependencies]\nureq = { workspace = true }\nbimcraft-core = { workspace = true }\n"),
+        m(
+            "crates/ui-rune/Cargo.toml",
+            "bimcraft-update = { path = \"../update\" }\nbimcraft-assistant = { path = \"../assistant\" }\nbimcraft-cowork = { path = \"../cowork\" }\n",
+        ),
+        // What Rune's manifest also holds as the app: the readers (optional, behind default features), the memory meter, the system's language.
+        m(
+            "crates/ui-rune/Cargo.toml",
+            "bimcraft-rvt = { path = \"../rvt\", optional = true }\nbimcraft-dwg = { path = \"../dwg\", optional = true }\ncap = \"0.1\"\nsysinfo = \"0.40\"\n",
+        ),
         m("crates/ui-egui/Cargo.toml", "bimcraft-update = { workspace = true }\nbimcraft-assistant = { workspace = true }\n"),
         m("apps/bimcraft/Cargo.toml", "bimcraft-update = { workspace = true }\nbimcraft-assistant = { workspace = true }\n"),
+        m("crates/plugin/Cargo.toml", "bimcraft-update = { workspace = true }\n"),
         m("crates/ui-egui/Cargo.toml", "bimcraft-cowork = { workspace = true }\n"),
         m("crates/core/Cargo.toml", "name = \"bimcraft-core\"\n"),
+        m("crates/geofetch/Cargo.toml", "[dependencies]\nureq = { workspace = true }\nbimcraft-core = { workspace = true }\n"),
+        m("apps/bimcraft/Cargo.toml", "bimcraft-geofetch = { workspace = true }\n"),
     ];
     assert!(network_offenders(&fine).is_empty());
     for (path, text) in [
@@ -387,9 +412,14 @@ fn the_network_rule_catches_a_manifest_that_breaks_it() {
         ("apps/bimcraft-cli/Cargo.toml", "bimcraft-update = { workspace = true }\n"),
         ("crates/core/Cargo.toml", "ureq = \"3\"\n"),
         ("crates/plugin/Cargo.toml", "reqwest = \"0.12\"\n"),
+        ("crates/plugin/Cargo.toml", "bimcraft-assistant = { workspace = true }\n"),
+        ("crates/plugin/Cargo.toml", "bimcraft-cowork = { workspace = true }\n"),
         ("apps/bimcraft-cli/Cargo.toml", "  hyper = \"1\"\n"),
         ("apps/bimcraft-cli/Cargo.toml", "bimcraft-cowork = { workspace = true }\n"),
         ("crates/core/Cargo.toml", "bimcraft-cowork = { path = \"../cowork\" }\n"),
+        ("crates/core/Cargo.toml", "bimcraft-geofetch = { workspace = true }\n"),
+        ("apps/bimcraft-cli/Cargo.toml", "bimcraft-geofetch = { workspace = true }\n"),
+        ("crates/ui-egui/Cargo.toml", "bimcraft-geofetch = { workspace = true }\n"),
     ] {
         assert_eq!(network_offenders(&[m(path, text)]).len(), 1, "{path}: {text}");
     }
