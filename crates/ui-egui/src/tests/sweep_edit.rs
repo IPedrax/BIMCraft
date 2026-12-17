@@ -186,6 +186,17 @@ fn sweep_ui_screenshots() {
         h.run();
     }
     save(&mut h, "5-grip-drag");
+    // The Architecture tab's Build panel, its list open: Wall: Sweep under Wall and Curtain Wall.
+    let mut h = app(SWEPT);
+    press(&mut h, "Architecture");
+    press(&mut h, "Build ▾");
+    save(&mut h, "6-build-list");
+    // Wall's own drop-down on the ribbon, from its name.
+    let mut h = app(SWEPT);
+    press(&mut h, "Architecture");
+    let wall = h.get_all_by_label("Wall").map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    click_at(&mut h, egui::pos2(wall.center().x, wall.bottom() - 4.0));
+    save(&mut h, "7-wall-drop-down");
 }
 
 #[test]
@@ -232,4 +243,21 @@ fn the_ribbons_vertical_is_the_options_bars() {
     h.query_all_by_label("Vertical").next().expect("Vertical").click();
     h.run();
     assert!(h.state().sweep_vertical);
+}
+
+#[test]
+fn walls_name_on_the_ribbon_drops_down_wall_curtain_wall_and_wall_sweep() {
+    let mut h = app(SWEPT);
+    press(&mut h, "Architecture");
+    let wall = h.get_all_by_label("Wall").map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).expect("Wall");
+    // The icon starts the tool; the name, with its caret, drops the kinds down.
+    click_at(&mut h, egui::pos2(wall.center().x, wall.bottom() - 4.0));
+    assert_eq!(h.state().tool, Tool::Modify, "the drop-down, not the tool");
+    let _ = h.get_by_label("Curtain Wall");
+    press(&mut h, "Wall: Sweep");
+    assert_eq!(h.state().tool, Tool::WallSweep);
+    h.state_mut().set_tool(Tool::Modify);
+    h.run();
+    click_at(&mut h, egui::pos2(wall.center().x, wall.top() + 10.0));
+    assert!(matches!(h.state().tool, Tool::Wall(_)), "the icon starts Wall: {:?}", h.state().tool);
 }

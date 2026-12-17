@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>SweepReturns</title>
+<g transform="translate(-0.42 -0.42) scale(1.3684)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 14 L17 14 L17 20 L3 20 Z" fill="#f4f4f2"/>
+<path d="M3 9 L21 9 L21 20 L17 20 L17 14 L3 14 Z" fill="#c9d6e6"/>
+<path d="M17 14 L21 9" fill="none"/>
+</g>
+</g>
+</svg>

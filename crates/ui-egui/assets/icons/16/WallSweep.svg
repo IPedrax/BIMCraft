@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>WallSweep</title>
+<g transform="translate(-0.04 -0.04) scale(0.6700)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 4 L20 4 L20 20 L5 20 Z" fill="none"/>
+<path d="M5 10 L20 10 L20 14 L5 14 Z" fill="none"/>
+<path d="M5 10 L3 10 L2 11 L3 12 L2.5 13 L3 14 L5 14 Z" fill="none"/>
+</g>
+</g>
+</svg>
