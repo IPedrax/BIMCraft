@@ -108,7 +108,14 @@ stops it, as Revit's Cut by Inserts: the sweep is built as a piece each side, ea
 (`sweeps::pieces`), and one wholly above or below the hole runs on over it. A free end, one at the wall's start or end that
 mitres with no other sweep, or a jamb, may return into the wall instead, as Revit's Modify Returns (`WallSweep::returns`,
 `wall_sweep_returns`): the run stops short by the profile's depth (its greatest x) and a wedge of no length, mitred at 45°,
-turns the profile back to the face, so the return stays within the end. A run no longer than twice the depth stays square.
+turns the profile back to the face, so the return stays within the end. A return turns in at its angle (`SweepReturns::angles`, 90° unless set; `angle` on `wall_sweep_returns` sets the ends
+that call names): the run stops short by the depth over the angle's sine, so the profile turned and cut by the face ends where
+the run would have; a run with no room for its returns stays square. `start_offset` and `end_offset` stop a sweep short of
+the wall's start and end (`wall_sweep_extent`, Revit's drag of a sweep's end); its returns go with its ends, and only an
+end at the wall's own end mitres. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
+wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
+ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
+shortened wall's end, rather than refusing the edit.
 The run is built by `forms::sweep_run`, its ends' x mitred along the
 bisector of the two runs' right-hand normals. The 3D view draws each as a mesh of the wall's in its material's colour (else
 the wall's), also on a wall another program drew (its imported shape stays the wall's: `imported::key` leaves sweeps
@@ -118,12 +125,13 @@ cut it as any mesh. A floor plan draws one the cut plane crosses as its cut outl
 stage after the walls (`stage::SLANT`). `Model::check` (`sweeps::check`) refuses a curved or slanted wall's, a profile
 that isn't a profile family of the project or a type it hasn't, a material the library hasn't, numbers past the model and
 more than `MAX_SWEEPS`. A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
-so a rename follows. Left out: a return at an angle other than 90°, a toggle to run a sweep on across openings, a sweep over part of a wall (Revit's start and end offsets), reveals, sweeps on curved and
+so a rename follows. Left out: returns chosen jamb by jamb, a toggle to run a sweep on across openings, reveals, sweeps on curved and
 slanted walls, IFC (they go out with nothing of their own yet) and schedules. In the desktop, Wall: Sweep (in the Build panel's list, its name clicked, as Revit keeps it under Wall) places
 one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
 height on the face it is on (`sweeps::preview`, the same mesh the wall will draw), with the profile and type picked in the
-Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Not in the desktop yet: placing in an elevation or a section,
-Vertical, Restart Wall Sweep, and Modify Returns' panel (its command is there).
+Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
+cursor's ray into the view meets first (`sweeps::wall_on_ray`), shown and placed the same way. Not in the desktop yet:
+Restart Wall Sweep, and Modify Returns' panel (its command is there).
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
