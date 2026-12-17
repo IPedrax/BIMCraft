@@ -418,6 +418,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "link",
     "mass",
     "modelgroup",
+    "nested",
     "northarrow",
     "panelschedule",
     "planview",

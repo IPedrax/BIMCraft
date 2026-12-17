@@ -286,6 +286,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// An earlier reader of 22 lists `model_lines` as left out and loses them on save. It refuses a file with
 /// a dimension referencing a model line because the reference accepts no unknown keys. Existing families
 /// without model lines need no migration for this feature.
+/// 22 also: a host can select a nested family and type with a family type parameter. A nested instance's
+/// `label` names that parameter. The choice can be a default, a type or component value, or a formula.
+/// Readers through 21 refuse a file of 22 as newer. Earlier readers of 22 refuse a family type parameter
+/// with a non-null value or a formula. A labelled instance supplies a value. Families without choices or
+/// labels need no migration for this feature. Shared nested elements are derived on opening the project.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3411,6 +3416,10 @@ macro_rules! visit_refs {
                 f(& $($m)? v.view);
             }
             run_arm!(r) => f(& $($m)? r.level),
+            Element::Nested(n) => {
+                f(& $($m)? n.host);
+                f(& $($m)? n.level);
+            }
             Element::Component(c) => {
                 f(& $($m)? c.level);
                 if let Some(Hosted { host: HostRef::Plane(g) | HostRef::Face { element: g, .. }, .. }) = & $($m)? c.host { f(g) }
@@ -3855,6 +3864,9 @@ pub enum Element {
     /// A reinforcing bar in a concrete element, bent along its points.
     Rebar(Rebar),
     Component(Component),
+    /// A shared nested instance of a component's family, an element of its own (T6b): worked out from its host after every
+    /// command. Ordinary project files omit them. Central snapshots retain their IDs (`crate::nested_elements`).
+    Nested(crate::nested_elements::NestedElement),
     Stair(Stair),
     Ramp(Ramp),
     Railing(Railing),
@@ -3940,6 +3952,8 @@ impl Element {
             | Element::FramingMember(FramingMember { params, .. })
             | Element::Sheet(Sheet { params, .. })
             | Element::ProjectInfo(crate::project_info::ProjectInfo { params, .. }) => Some(params),
+            // A shared nested instance's are its host's phases and design option, worked out from it: never changed on it.
+            Element::Nested(crate::nested_elements::NestedElement { params, .. }) => Some(params),
             _ => None,
         }
     }
@@ -4046,6 +4060,7 @@ impl Element {
     pub fn family(&self) -> Option<(&str, &str)> {
         match self {
             Element::Component(c) => Some((&c.family, &c.type_name)),
+            Element::Nested(n) => Some((&n.family, &n.type_name)),
             Element::Annotation(a) => Some((&a.family, &a.type_name)),
             Element::Door(o) | Element::Window(o) => o.family.as_deref().map(|f| (f, o.type_name.as_str())),
             _ => None,
@@ -4181,7 +4196,8 @@ impl Element {
             Element::DownConductor(_) => "downconductor",
             Element::GroundConductor(_) => "groundconductor",
             Element::Cable(_) => "cable",
-            Element::Component(_) => "component",
+            // Scheduled, counted and tagged as the components are.
+            Element::Component(_) | Element::Nested(_) => "component",
             Element::Stair(_) => "stair",
             Element::Ramp(_) => "ramp",
             Element::Railing(_) => "railing",
@@ -6992,6 +7008,8 @@ impl Model {
             if p.reporting {
                 return Err(format!("{who}: `{k}` is a reporting parameter: its dimension says what it is, and nothing sets it"));
             }
+            // A family type, a family it nests of its category (T24).
+            f.choice_ok(p, v).map_err(|e| format!("{who}: {e}"))?;
             // A pivot's swing within its limits (F7d).
             if let crate::family::Val::Number(n) = crate::family::read(p, v).map_err(|e| format!("{who}: {e}"))? {
                 f.pivot_value_ok(k, n).map_err(|e| format!("{who}: {e}"))?;
@@ -7110,7 +7128,8 @@ impl Model {
 
     fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
-        if f.symbols.is_empty() {
+        // Its own symbols, and those of the nested instances standing upright on its level planes.
+        if f.symbols.is_empty() && f.nested_instances.is_empty() {
             return Vec::new();
         }
         // Tilted with its plane, it has no plan of its own to draw its symbols in.
@@ -7592,10 +7611,17 @@ impl Model {
             }
         }
         // A pin of an element this build left out (a newer one's kind) is dropped, and the rest of the file opens.
+        // The instances inside a family's nested definitions, each by a GUID of its own (a file written by hand, or by a build
+        // before they were given): what the elements of shared ones three levels down are named by (T6b).
+        for f in m.families.values_mut() {
+            f.give_inner_guids();
+        }
         m.pinned.retain(|g| m.elements.id(*g).is_some());
         // A family's instances placed against an origin that isn't its own (a file of a build that placed every family by its
         // datums, whose family had a plane marked as defining the origin) stay where they were drawn (O1).
         m.settle_origins(None);
+        // Each component's shared nested instances as elements of their own, which no file holds (T6b).
+        m.sync_nested();
         Ok((m, left_out))
     }
 
@@ -9199,6 +9225,7 @@ impl Model {
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.level),
             run_arm!(r) => Some(r.level),
             Element::Component(c) => Some(c.level),
+            Element::Nested(n) => Some(n.level),
             // A framing member's or system's: its host's level, else the highest level at or below its lowest end.
             Element::FramingMember(mb) => self.framing_member_level(mb),
             Element::FramingSystem(sys) => sys.host.and_then(|h| self.elements.get(h)).and_then(|e| self.level_of(e)),
@@ -10592,6 +10619,7 @@ impl Model {
             }
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.at),
             Element::Component(c) => Some(c.at),
+            Element::Nested(n) => Some(P2(n.origin[0], n.origin[1])),
             Element::Room(r) => Some(r.point),
             Element::NorthArrow(n) => Some(n.at),
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
@@ -14227,6 +14255,21 @@ impl Model {
                 }
                 if !view_names.insert(v.name.as_str()) {
                     return Err(format!("{who}: another view is already named `{}`", v.name));
+                }
+            }
+            // Worked out from its host after every command: one that isn't as its host makes it is refused.
+            Element::Nested(n) => {
+                if !matches!(self.elements.get(n.host), Some(Element::Component(_))) {
+                    return Err(format!("{who}: its host {} isn't a component", self.shown(n.host)));
+                }
+                if n.path.is_empty() || n.path.len() > crate::family::nested::MAX_NESTING + 1 {
+                    return Err(format!(
+                        "{who}: a shared nested instance is named by 1 to {} nested instances",
+                        crate::family::nested::MAX_NESTING + 1
+                    ));
+                }
+                if self.elements.guid(id) != Some(crate::nested_elements::guid_of(n.host, &n.path)) {
+                    return Err(format!("{who}: a shared nested instance's element is made by its host, not by a command"));
                 }
             }
             Element::Component(c) => {

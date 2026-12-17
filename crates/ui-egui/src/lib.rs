@@ -86,6 +86,7 @@ mod mep;
 mod mesh;
 mod minimap;
 mod motion;
+mod nested_tab;
 mod notes;
 mod objectstyles;
 mod opening;

@@ -456,8 +456,9 @@ impl BimApp {
                 }
             });
         }
-        let candidates = || {
-            let (Some(at), Some(pixels)) = (local.map(unproject), shown_pixels) else { return (Vec::new(), Vec::new()) };
+        let project_nested = |p| render::section_px(&model, id, source, p);
+        let candidates = |front| {
+            let (Some(at), Some(pixels)) = (local.map(unproject), shown_pixels) else { return (vec![front], Vec::new()) };
             let overlay = d.pick_all(at, PICK / k);
             let pixel = (f64::from(at.0) * source_ppp[0], f64::from(at.1) * source_ppp[1]);
             let work = self.cut.picking.get();
@@ -465,7 +466,7 @@ impl BimApp {
             #[cfg(test)]
             let prepared = prepared.or_else(|| self.cut.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, &model)).map(|(_, work)| work));
             let geometry = prepared.map_or_else(Vec::new, |work| render::section_pick_all(&model, work, id, pixels, pixel));
-            (overlay, geometry)
+            project_tab::candidates(front, overlay, geometry, |host| crate::nested_tab::at(&model, host, at, PICK / k, &project_nested))
         };
         // Tab in Modify lights the walls/runs and detail lines under the pointer, chains first; a selected curtain wall there
         // keeps Tab for its parts, as in a plan.
@@ -616,6 +617,7 @@ impl BimApp {
             self.project_tab
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
         }
+        crate::nested_tab::outline(&p, &model, hovered, &self.selection, &project_nested, |q| place.pos(q));
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);

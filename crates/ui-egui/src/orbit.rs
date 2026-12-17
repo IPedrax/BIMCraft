@@ -2581,14 +2581,20 @@ impl BimApp {
                 self.selection = vec![id];
             }
         }
-        let candidates = || {
-            let Some(at) = hover else { return (Vec::new(), Vec::new()) };
+        let project_nested = |p: [f64; 3]| {
+            let (x, y, _) = cam.project(p);
+            (x.is_finite() && y.is_finite()).then_some((x as f32 / ppp, y as f32 / ppp))
+        };
+        let candidates = |front| {
+            let Some(at) = hover else { return (vec![front], Vec::new()) };
             let pixel = px(at);
             let overlay = point_at(at).chain(dims3d::pick_all(&marks, pixel, reach)).collect();
             let detail = view3d::scan_detail(&model, &cam, &look3, o.nodes_most(mesh.is_some()), false);
             let caps = shown_caps.map(|p| p.caps().as_ref());
             let tints = o.shown.as_ref().map(|s| s.2.as_slice()).unwrap_or_default();
-            (overlay, scene.pick_all(&cam, pixel, &look3, caps, tints, reach, &detail))
+            let geometry = scene.pick_all(&cam, pixel, &look3, caps, tints, reach, &detail);
+            let local = (at.x - rect.min.x, at.y - rect.min.y);
+            project_tab::candidates(front, overlay, geometry, |host| crate::nested_tab::at(&model, host, local, PICK, &project_nested))
         };
         // Finish the tangent chains before reaching other projected owners.
         if tabbed && chaining && self.curtain_part.is_none() && !curtain_tabbed && !railing_tabbed && !member_tabbed {
@@ -2670,6 +2676,7 @@ impl BimApp {
         if cycling && let Some(at) = hover {
             self.project_tab.draw(&p, at, |q| on_view((q.0 as f32, q.1 as f32)));
         }
+        crate::nested_tab::outline(&p, &model, hovered, &selection, &project_nested, |(x, y)| rect.min + vec2(x, y));
         draw_marks(&marks, &|owner, c| {
             if selection.contains(&owner) {
                 canvas_pal().accent

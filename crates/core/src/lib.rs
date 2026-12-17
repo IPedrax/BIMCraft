@@ -133,6 +133,8 @@ mod family_purge_tests;
 #[cfg(test)]
 mod family_section_tests;
 #[cfg(test)]
+mod family_shared_nested_tests;
+#[cfg(test)]
 mod family_sketch_lock_tests;
 #[cfg(test)]
 mod family_sketch_tests;
@@ -142,6 +144,8 @@ mod family_style_tests;
 mod family_text_type_tests;
 #[cfg(test)]
 mod family_transform_tests;
+#[cfg(test)]
+mod family_type_param_tests;
 #[cfg(test)]
 mod family_visibility_tests;
 pub mod favorites;
@@ -244,6 +248,7 @@ pub mod mesh_in;
 mod mesh_in_tests;
 pub mod model;
 pub mod nbr5410;
+pub mod nested_elements;
 pub mod network;
 pub mod ods;
 #[cfg(test)]
