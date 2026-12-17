@@ -785,6 +785,8 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "project": state.session.as_ref().map(|s| s.model.name.clone()).unwrap_or_default(),
             // What this host can do with a report: a plugin may answer `{"text": …, "format": "markdown"}`.
             "markdown_reports": true,
+            // What this host can draw of a function's `dialog` answer: a modal list whose rows call this plugin's functions.
+            "plugin_dialogs": true,
             // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
             "limits": {
                 "profile": state.budget.profile,

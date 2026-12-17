@@ -122,13 +122,15 @@ or random numbers fail with "the module imports ..."). A module of ABI 1 or 2 ma
 BIMCraft commands, but not the commands of other plugins.
 
 `info` returns `{"app":"bimcraft","version":"…","abi":5,"units":"mm","project":"…","markdown_reports":true,
-"limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
+"plugin_dialogs":true,"limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
 from it. `markdown_reports` is also an extension: when it is present, a function may answer with a report
 `{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
-field understands only a string `report`, so a plugin may keep plain text for it. `now` is a third extension: the
-guest has no clock, so a plugin that times its run reads local time here as `text` and the same moment as `unix`
+field understands only a string `report`, so a plugin may keep plain text for it. `plugin_dialogs` is another
+extension: when it is `true`, a function may answer with a `dialog` modal list (see "Dialog answers" below). A plugin
+checks it and keeps its panel list fallback on an older host that leaves the field out. `now` is a further extension:
+the guest has no clock, so a plugin that times its run reads local time here as `text` and the same moment as `unix`
 seconds since 1970, which two calls can subtract.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
@@ -751,10 +753,64 @@ The user grants `net` in Manage > Plugins, where the hosts are listed with "Allo
 access": the plugin can reach those hosts and no others while it is allowed, and revoking takes effect on the next call. A
 host a new version adds is a new permission, so the update waits for the user, as a new `files` does.
 
+## Dialog answers: a modal list from a function (`plugin_dialogs`)
+
+A function's answer may carry a top-level `dialog` object (or `null`, the same as leaving it out): a modal window
+with a title, an optional message and a list of rows whose actions call functions of the same plugin. It works from
+every call path — a ribbon button, Find, a Settings button, a panel function, a background batch or a dialog action
+itself — alongside any `panel`/`report`/`next`/`refresh` the same answer carries. The host says it draws dialogs with
+`"plugin_dialogs": true` in `bimcraft.info` (see above); an older host leaves the field out, so a plugin checks it and
+keeps using its panel list fallback. The field and `dialog` are extensions of ABI 5: no new import, manifest key or
+publish step is needed.
+
+```json
+{"dialog": {
+  "title": "Choose component",
+  "message": "Library: /path/to/08_components_by_area",
+  "search": true,
+  "empty": "No components in the library folder",
+  "rows": [
+    {"id": "roof_tile_clay", "title": "Roof Tile Clay", "subtitle": "300 x 200 mm | generic | roof_tile_clay.bimf",
+     "icon": "script", "badge": null, "preview": "data:image/png;base64,iVBORw0KGgo…",
+     "fields": [], "actions": [{"label": "Place", "function": "pick_component"}]},
+    {"id": "__back__", "title": "Back to scripts", "subtitle": "Cancel choosing a component", "icon": "refresh",
+     "fields": [], "actions": [{"label": "Back", "function": "cancel_picker"}]}
+  ]
+}}
+```
+
+- `title` is required, 1–200 characters; `message` is optional, at most 4096 characters; `search` is optional
+  (default `true`; the search field is shown when there is more than one row); `empty` is optional, at most 400
+  characters (the localized "No items" when absent or empty); `rows` is required, 0 to 2000 rows. A row has the same
+  shape and limits as a panel `list` row (`id` 1–64 characters, `title`, `subtitle?`, `icon?`, `badge?`, `preview?`,
+  `fields?`, `actions?` up to 4), and its `id` is unique within the dialog. An unknown key, wrong type, over-limit
+  value, duplicate `id` or row outside the panel's limits refuses the whole dialog with one line in the plugin log;
+  the other keys of the answer are still handled.
+- `icon` names the host's icon set; an unknown name replaces it with the default icon and logs a line. An action's
+  `function` must be a function of the same plugin: an unknown function is dropped with one line in the log, and a
+  row whose actions were all dropped stays without buttons. `preview` is a PNG as `data:image/png;base64,…` (at most
+  128 KiB and 128 by 128 pixels, drawn 24 points square and cached like a panel list row), or a short file name drawn
+  as small text beside the icon; a broken picture falls back to the icon.
+- The window is a modal 680 points wide with its title, message, local search, scrolling rows and Close (× and
+  Escape close it). Typing filters the rows by `title`/`subtitle` locally without calling the plugin; Escape first
+  clears a non-empty search. A row shows its preview or icon, title, subtitle, badge and first action on the line;
+  clicking the title expands it for its `fields` form and remaining actions. A field the form refuses keeps the
+  window open, expands the row and shows the message under the form.
+- An action closes the dialog and calls `plugin:<this plugin>:<function>` with `{"row": "<row id>", ...the row's form
+  values}`. One call is one transaction and one undo step. When the dialog came from a panel call (including a
+  background row action or `run_script` batch), the host remembers that panel and runs the action through the panel's
+  background path: `@progress`, Cancel, `next` batches, refresh and the source panel's update stay; the action still
+  runs when the panel is closed. A dialog opened from the ribbon, Find, Settings or another dialog's action runs
+  through the ordinary function path. The action's answer follows the same rules and may open a new dialog, a report
+  or update the panel.
+- One dialog is active at a time: a new `dialog` answer replaces the open one. Closing with ×, Escape or Close calls
+  nothing. If the plugin is unloaded or switched off while the dialog is open, the window closes without a call and
+  one line is written to the plugin log; a new or opened project drops it with the report.
+
 ## The panel answer schema
 
 A function's answer is the ordinary envelope `{"ok": true, "result": {...}}`; `result` may carry `report` (a dialog
-opens) and/or `panel`:
+opens), `panel` and/or `dialog` (the modal list described above):
 
 ```json
 {"panel": {
@@ -773,6 +829,8 @@ opens) and/or `panel`:
   string longer than 1024 characters is cut.
 - `list.rows` — the rows of a `list` widget (ABI 3): up to 2000 rows, 32 fields and 4 actions each, and an optional
   `preview` up to 128 KiB (a small PNG data URI or file name); details above.
+- `dialog` — an optional `{title, message?, search?, empty?, rows}` modal list described in "Dialog answers"; `null`
+  or absent changes no dialog, and a broken value is one line in the plugin log while the other keys still apply.
 - `error` — a red line at the bottom of the panel; it doesn't roll back what was already done.
 - `badge` is accepted for compatibility but is **not shown**: a plugin cannot put its own number or state into the
   panel's name.
@@ -999,4 +1057,6 @@ to the declared hosts, with the user's grant, an allowlist, sizes, time and budg
 a stable installation id; there is no WebSocket, SSE, upload, arbitrary host, redirect to another host, plain HTTP,
 non-standard port, background request or access to files, the project, `state.json` or another plugin's data. None of
 them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
-limits. There is one budget: 500 million fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.
+limits. A function's `dialog` answer and `host_info().plugin_dialogs` are optional extensions of ABI 5 with no new
+imports: a plugin checks the flag and falls back to its panel list on an older host. There is one budget: 500 million
+fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

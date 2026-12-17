@@ -596,6 +596,7 @@ fn info_names_the_default_budget_and_its_limits() {
     let params = json!({});
     let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
     assert_eq!(reply["abi"], json!(5));
+    assert_eq!(reply["plugin_dialogs"], json!(true));
     assert_eq!(reply["limits"]["profile"], json!("default"));
     assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
     assert_eq!(reply["limits"]["commands"], json!(5000));

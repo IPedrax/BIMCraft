@@ -7,13 +7,16 @@
 //! everything the window says around them is. A function that answers with a `report` has its text shown in a dialog of
 //! its own ([`BimApp::plugin_report_window`]).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::TryRecvError;
 
 use bimcraft_i18n::msg;
-use bimcraft_plugin::{Broken, Entry, Level, Plugin, Plugins, RibbonTab, Settings, Status, UpdateRecord, UpdateSettings, update};
+use bimcraft_plugin::{
+    Broken, DialogAnswer, Entry, Level, ListAction, ListRow, Plugin, Plugins, RibbonTab, Settings, Status, UpdateRecord, UpdateSettings,
+    update,
+};
 use egui::{Align, Context, Id as UiId, Label, Layout, RichText, ScrollArea, Ui};
 
 use crate::markdown::{self, Document};
@@ -125,6 +128,32 @@ impl PluginReport {
     pub(crate) fn source(&self) -> &str {
         &self.text
     }
+}
+
+/// A plugin's modal list while it is open: its title and message, the local search, the rows and each row's form, and
+/// the panel the call that opened it came from, so an action runs through the panel path and its progress/Cancel/refresh.
+pub(crate) struct PluginDialog {
+    pub(crate) plugin: String,
+    pub(crate) origin_panel: Option<String>,
+    pub(crate) title: String,
+    pub(crate) message: String,
+    pub(crate) empty: String,
+    pub(crate) search: bool,
+    pub(crate) search_text: String,
+    pub(crate) rows: Vec<ListRow>,
+    pub(crate) forms: BTreeMap<String, PluginForm>,
+    pub(crate) open_rows: BTreeSet<String>,
+    /// Which dialog this is: its scroll position is its own, so a new one opens at the top.
+    serial: u64,
+}
+
+/// The action a dialog row's button asked for, when the row's fields resolved: its row id, function, button label and
+/// the form's values.
+struct DialogChoice {
+    row: String,
+    function: String,
+    label: String,
+    params: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Cuts a report to [`markdown::MAX_REPORT_TEXT`] at a character boundary. It answers the text and whether it was cut.
@@ -386,6 +415,11 @@ impl BimApp {
     fn place_plugins(&mut self) {
         self.plugins.register(&mut self.session);
         self.plugin_tabs = self.plugins.tabs();
+        let unloaded = self.plugin_dialog.as_ref().map(|dialog| dialog.plugin.clone()).filter(|id| !self.plugin_loaded(id));
+        if let Some(id) = unloaded {
+            self.plugins.note(&id, Level::Warning, format!("the plugin `{id}` was unloaded while its dialog was open"));
+            self.plugin_dialog = None;
+        }
         let before: Vec<(String, bool)> = crate::dock::plugin_palettes()
             .iter()
             .enumerate()
@@ -647,6 +681,68 @@ impl BimApp {
         self.plugin_report = Some(PluginReport::new(title, text, format));
     }
 
+    /// Reads a function's `dialog` answer: checked by [`DialogAnswer::from_json`], icons and actions of this plugin
+    /// checked as a panel's list is, each row's form built, and the modal window opened in place of any previous one.
+    /// A broken answer is one line in the plugin log and opens nothing; the rest of the answer is unaffected.
+    pub(crate) fn apply_plugin_dialog(&mut self, plugin: &str, value: &serde_json::Value, origin_panel: Option<&str>) {
+        let Some(loaded) = self.plugins.plugins.iter().find(|p| p.manifest.id == plugin && p.status.is_loaded()) else {
+            self.plugins.note(plugin, Level::Warning, format!("the dialog couldn't be shown: plugin `{plugin}` isn't loaded"));
+            return;
+        };
+        let functions: Vec<String> = loaded.manifest.functions.iter().map(|f| f.id.clone()).collect();
+        let mut answer = match DialogAnswer::from_json(value) {
+            Ok(answer) => answer,
+            Err(why) => {
+                self.plugins.note(plugin, Level::Warning, format!("the plugin's dialog couldn't be shown: {why}"));
+                return;
+            }
+        };
+        for row in &mut answer.rows {
+            if let Some(icon) = &row.icon
+                && !bimcraft_plugin::ICONS.contains(&icon.as_str())
+            {
+                self.plugins.note(plugin, Level::Warning, format!("the row `{}` names the icon `{icon}`, which the host hasn't", row.id));
+                row.icon = None;
+            }
+            for action in &mut row.actions {
+                if !functions.contains(&action.function) {
+                    self.plugins.note(
+                        plugin,
+                        Level::Warning,
+                        format!("the row `{}` calls `{}`, which this plugin hasn't", row.id, action.function),
+                    );
+                }
+                if let Some(icon) = &action.icon
+                    && !bimcraft_plugin::ICONS.contains(&icon.as_str())
+                {
+                    self.plugins.note(
+                        plugin,
+                        Level::Warning,
+                        format!("the row `{}` names the icon `{icon}` on an action, which the host hasn't", row.id),
+                    );
+                    action.icon = None;
+                }
+            }
+            row.actions.retain(|action| functions.contains(&action.function));
+        }
+        let forms = answer.rows.iter().map(|row| (row.id.clone(), PluginForm::from_field_list(&row.fields, &self.session.model))).collect();
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let serial = NEXT.fetch_add(1, Ordering::Relaxed);
+        self.plugin_dialog = Some(PluginDialog {
+            plugin: plugin.to_string(),
+            origin_panel: origin_panel.map(str::to_string),
+            title: answer.title,
+            message: answer.message,
+            empty: answer.empty,
+            search: answer.search,
+            search_text: String::new(),
+            rows: answer.rows,
+            forms,
+            open_rows: BTreeSet::new(),
+            serial,
+        });
+    }
+
     /// Runs a plugin's function as its ribbon button and Find do: one click, no parameters typed. A function whose
     /// manifest makes `path` required asks the user for the file in the system's dialog first — that is what the plugin
     /// gets the `files` permission for — and runs with the chosen path; with nothing chosen, nothing runs.
@@ -691,6 +787,11 @@ impl BimApp {
         p.manifest.functions.iter().find(|f| f.id == function).cloned()
     }
 
+    /// Whether plugin `plugin` is in the folder and loaded now: a dialog of a plugin that left or was switched off closes.
+    fn plugin_loaded(&self, plugin: &str) -> bool {
+        self.plugins.plugins.iter().any(|p| p.manifest.id == plugin && p.status.is_loaded())
+    }
+
     /// The plugin's name, when its function needs a file and the manifest asks for the `files` permission but the user
     /// hasn't allowed it: the call would be refused, and the file dialog must not open first.
     fn plugin_without_files(&self, id: &str) -> Option<String> {
@@ -721,14 +822,15 @@ impl BimApp {
     /// can't read — an unknown format, no text, a number — is refused with one line in the plugin log and opens nothing:
     /// the function's call itself still succeeded.
     pub(crate) fn finish_plugin_function(&mut self, id: &str, label: String, params: serde_json::Map<String, serde_json::Value>) {
-        if let Some(value) = self.run(id, serde_json::Value::Object(params))
-            && let Some(report) = value.get("report")
-        {
-            match report_parts(report) {
-                Ok((text, format)) => self.open_plugin_report(label, &text, format),
-                Err(why) => {
-                    let plugin = id.strip_prefix("plugin:").and_then(|rest| rest.split_once(':')).map_or("plugins", |(plugin, _)| plugin);
-                    self.plugins.note(plugin, Level::Warning, why);
+        let plugin = id.strip_prefix("plugin:").and_then(|rest| rest.split_once(':')).map_or("plugins", |(plugin, _)| plugin);
+        if let Some(value) = self.run(id, serde_json::Value::Object(params)) {
+            if let Some(dialog) = value.get("dialog").filter(|dialog| !dialog.is_null()) {
+                self.apply_plugin_dialog(plugin, dialog, None);
+            }
+            if let Some(report) = value.get("report") {
+                match report_parts(report) {
+                    Ok((text, format)) => self.open_plugin_report(label, &text, format),
+                    Err(why) => self.plugins.note(plugin, Level::Warning, why),
                 }
             }
         }
@@ -778,6 +880,221 @@ impl BimApp {
         if close || r.should_close() {
             self.plugin_report = None;
         }
+    }
+
+    /// A plugin's modal list of rows: title, message, local search, rows with previews, badges, optional forms and
+    /// actions. An action closes the dialog and calls its function with `row` and the form's values, through the panel
+    /// it came from or as an ordinary function; Close, Escape and the corner's × close it without calling the plugin.
+    pub(crate) fn plugin_dialog_window(&mut self, ctx: &Context) {
+        let Some(mut dialog) = self.plugin_dialog.take() else { return };
+        if !self.plugin_loaded(&dialog.plugin) {
+            self.plugins.note(
+                &dialog.plugin,
+                Level::Warning,
+                format!("the plugin `{}` was unloaded while its dialog was open", dialog.plugin),
+            );
+            return;
+        }
+        let model = self.session.model.clone();
+        let busy = self.plugin_job.is_some();
+        // Escape clears a non-empty search first; only an empty search lets the modal close on Escape.
+        if dialog.search
+            && !dialog.search_text.is_empty()
+            && !egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            dialog.search_text.clear();
+            dialog.open_rows.clear();
+        }
+        let (mut close, mut chosen): (bool, Option<DialogChoice>) = (false, None);
+        let r = Modal::new(UiId::new("plugin-dialog"), dialog.title.clone()).width(680.0).show(ctx, |ui| {
+            crate::popup::body_salted(ui, ("plugin-dialog-body", dialog.serial), |ui| {
+                ui.add_space(4.0);
+                if !dialog.message.is_empty() {
+                    ui.add(Label::new(RichText::new(&dialog.message).color(pal().muted)).selectable(true));
+                    ui.add_space(6.0);
+                }
+                if dialog.search && dialog.rows.len() > 1 {
+                    let width = ui.available_width();
+                    let edit = egui::TextEdit::singleline(&mut dialog.search_text)
+                        .margin(egui::Margin { left: 6, right: 26, top: 2, bottom: 2 })
+                        .hint_text(t("Search"));
+                    let response = ui.add_sized([width, 22.0], edit);
+                    if !dialog.search_text.is_empty() {
+                        let rect =
+                            egui::Rect::from_center_size(response.rect.right_center() - egui::vec2(13.0, 0.0), egui::vec2(18.0, 18.0));
+                        let hit = ui.interact(rect, ui.id().with(("plugin-dialog-clear", dialog.serial)), egui::Sense::click());
+                        let ink = if hit.hovered() { pal().text } else { pal().muted };
+                        let cross = rect.shrink(5.0);
+                        let painter = ui.painter();
+                        painter.line_segment([cross.left_top(), cross.right_bottom()], egui::Stroke::new(1.5, ink));
+                        painter.line_segment([cross.right_top(), cross.left_bottom()], egui::Stroke::new(1.5, ink));
+                        if hit.on_hover_text(t("Clear search")).clicked() {
+                            dialog.search_text.clear();
+                            dialog.open_rows.clear();
+                        }
+                    }
+                    ui.add_space(4.0);
+                }
+                let query = if dialog.search { dialog.search_text.trim().to_lowercase() } else { String::new() };
+                let visible: Vec<usize> = dialog
+                    .rows
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, row)| {
+                        query.is_empty() || row.title.to_lowercase().contains(&query) || row.subtitle.to_lowercase().contains(&query)
+                    })
+                    .map(|(i, _)| i)
+                    .collect();
+                let shown: BTreeSet<&str> = visible.iter().map(|&i| dialog.rows[i].id.as_str()).collect();
+                dialog.open_rows.retain(|id| shown.contains(id.as_str()));
+                if visible.is_empty() {
+                    let empty = if dialog.empty.is_empty() { t("No items").to_string() } else { dialog.empty.clone() };
+                    ui.label(RichText::new(empty).color(pal().muted));
+                }
+                let PluginDialog { rows, forms, open_rows, .. } = &mut dialog;
+                for idx in visible {
+                    let row = &rows[idx];
+                    let open = open_rows.contains(&row.id);
+                    let (primary, more): (Option<&ListAction>, &[ListAction]) = match row.actions.split_first() {
+                        Some((first, rest)) => (Some(first), rest),
+                        None => (None, &[]),
+                    };
+                    let mut pressed: Option<(String, String)> = None;
+                    let header = ui
+                        .horizontal(|ui| {
+                            crate::plugin_panels::list_row_leading(ui, row);
+                            // ASCII arrows: the font atlas has no ▸; see the panel list.
+                            let arrow = if open { "v" } else { ">" };
+                            let title = ui.selectable_label(open, RichText::new(format!("{arrow} {}", row.title)).strong());
+                            if !row.subtitle.is_empty() {
+                                ui.label(RichText::new(&row.subtitle).small().color(pal().muted));
+                            }
+                            if let Some(badge) = &row.badge {
+                                ui.label(RichText::new(badge).small().color(pal().muted));
+                            }
+                            if let Some(action) = primary {
+                                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                                    let clicked = ui
+                                        .horizontal(|ui| {
+                                            if action.icon.is_some() {
+                                                let icon = icon_of_named(action.icon.as_deref());
+                                                let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                                crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                                            }
+                                            ui.add_enabled(!busy, egui::Button::new(&action.label)).clicked()
+                                        })
+                                        .inner;
+                                    if clicked {
+                                        pressed = Some((action.function.clone(), action.label.clone()));
+                                    }
+                                });
+                            }
+                            title
+                        })
+                        .inner;
+                    if header.clicked() {
+                        if open {
+                            open_rows.remove(&row.id);
+                        } else {
+                            open_rows.insert(row.id.clone());
+                        }
+                    }
+                    if let Some((function, label)) = pressed {
+                        if let Some(form) = forms.get_mut(&row.id) {
+                            match form.resolve_values(&model) {
+                                Ok(params) => chosen = Some(DialogChoice { row: row.id.clone(), function, label, params }),
+                                Err(why) => {
+                                    form.error = Some(why);
+                                    open_rows.insert(row.id.clone());
+                                }
+                            }
+                        }
+                        if chosen.is_some() {
+                            break;
+                        }
+                    }
+                    if open_rows.contains(&row.id)
+                        && let Some(form) = forms.get_mut(&row.id)
+                    {
+                        let mut more_pressed: Option<(String, String)> = None;
+                        egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 8, top: 4, bottom: 6 }).show(ui, |ui| {
+                            form.draw(ui, &model);
+                            if let Some(error) = &form.error {
+                                ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
+                            }
+                            if !more.is_empty() {
+                                ui.horizontal(|ui| {
+                                    for action in more {
+                                        let clicked = ui
+                                            .horizontal(|ui| {
+                                                if action.icon.is_some() {
+                                                    let icon = icon_of_named(action.icon.as_deref());
+                                                    let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                                    crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                                                }
+                                                ui.add_enabled(!busy, egui::Button::new(&action.label)).clicked()
+                                            })
+                                            .inner;
+                                        if clicked {
+                                            more_pressed = Some((action.function.clone(), action.label.clone()));
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                        if let Some((function, label)) = more_pressed {
+                            match form.resolve_values(&model) {
+                                Ok(params) => chosen = Some(DialogChoice { row: row.id.clone(), function, label, params }),
+                                Err(why) => {
+                                    form.error = Some(why);
+                                    open_rows.insert(row.id.clone());
+                                }
+                            }
+                            if chosen.is_some() {
+                                break;
+                            }
+                        }
+                    }
+                    ui.separator();
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    close = ui.button(t("Close")).clicked();
+                });
+            });
+        });
+        let Some(choice) = chosen else {
+            if close || r.should_close() {
+                return;
+            }
+            self.plugin_dialog = Some(dialog);
+            return;
+        };
+        // The dialog closes on the action: run it through the panel it came from (one undo step, progress, Cancel,
+        // next, refresh) or as the plugin's ordinary function.
+        let origin = dialog
+            .origin_panel
+            .as_deref()
+            .filter(|name| crate::dock::plugin_palettes().into_iter().any(|panel| panel.name == *name && panel.plugin == dialog.plugin));
+        if let Some(name) = origin {
+            if self.plugin_job.is_some() {
+                self.plugin_dialog = Some(dialog);
+                self.status = crate::Status { text: t("A plugin call is already running.").to_string(), error: true };
+                return;
+            }
+            self.run_panel_row(name, &choice.function, &choice.row, choice.params);
+            return;
+        }
+        let id = format!("plugin:{}:{}", dialog.plugin, choice.function);
+        if self.plugin_function(&id).is_none() {
+            self.plugins.note(&dialog.plugin, Level::Warning, format!("the dialog calls `{}`, which this plugin hasn't", choice.function));
+            return;
+        }
+        let mut params = choice.params;
+        params.insert("row".to_string(), serde_json::Value::String(choice.row));
+        self.finish_plugin_function(&id, choice.label, params);
     }
 
     /// A plugin's Settings window: the fields its manifest declared, a folder chosen in the system's dialog, Save and

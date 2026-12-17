@@ -46,7 +46,9 @@
 //!
 //! ABI 5 adds [`http`] (HTTPS to one to four hosts the manifest declares under `net`, with the user's permission),
 //! the plugin's own storage ([`storage_get`], [`storage_set`], [`storage_remove`]) and [`instance_id`], a stable id of
-//! the installation. An ABI 5 manifest carries `net` when it asks for it; ABI 1–4 are read as before.
+//! the installation. An ABI 5 manifest carries `net` when it asks for it; ABI 1–4 are read as before. An ABI 5 host
+//! may also draw a function's optional `dialog` answer as a modal list of rows whose actions call this plugin's
+//! functions; check `host_info().plugin_dialogs` and keep a panel list fallback when an older host leaves it out.
 //!
 //! ABI 3's `list` answers with rows the host draws; a row opens into the form its `fields` describe and calls one of
 //! this plugin's functions with `{"row": "<id>", ...the form's values}`. A row may also carry `preview`, a small PNG
@@ -232,7 +234,9 @@ pub fn error(text: &str) {
     note(Level::Error, text);
 }
 
-/// What the host is: the app's version, the ABI, the units (`mm`) and the project's name. Read only.
+/// What the host is: the app's version, the ABI, the units (`mm`) and the project's name. Read only. `markdown_reports`
+/// is `true` when a report object can ask for Markdown, and `plugin_dialogs` is `true` when the host draws a function's
+/// `dialog` answer as a modal list; an older host leaves either out, so check it before answering with that form.
 #[cfg(target_arch = "wasm32")]
 pub fn host_info() -> Result<Value, String> {
     let packed = unsafe { host_info_raw() };

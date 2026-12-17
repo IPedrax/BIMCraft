@@ -744,6 +744,7 @@ impl BimApp {
     /// the answer is broken. A report opens in its own window, as any function's does.
     fn show_panel_call(&mut self, name: &str, answer: Option<Value>, open_report: bool) {
         let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
+        let (plugin, title) = (panel.plugin, panel.title);
         if let Some(state) = self.plugin_panel_states.get_mut(name) {
             state.running = false;
             // A call that failed — a trap, a limit, a refused change — says so in the panel too, and leaves what it showed.
@@ -761,15 +762,18 @@ impl BimApp {
             match PanelAnswer::from_json(panel_answer) {
                 Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
                 Err(why) => {
-                    self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why.clone());
+                    self.plugins.note(plugin, bimcraft_plugin::Level::Warning, why.clone());
                     self.status = crate::Status { text: tf("The plugin's panel couldn't be shown: {}", &[&why]), error: true };
                 }
             }
         }
+        if let Some(dialog) = value.get("dialog").filter(|dialog| !dialog.is_null()) {
+            self.apply_plugin_dialog(plugin, dialog, Some(name));
+        }
         if open_report && let Some(report) = value.get("report") {
             match crate::plugins::report_parts(report) {
-                Ok((text, format)) => self.open_plugin_report(panel.title.to_string(), &text, format),
-                Err(why) => self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why),
+                Ok((text, format)) => self.open_plugin_report(title.to_string(), &text, format),
+                Err(why) => self.plugins.note(plugin, bimcraft_plugin::Level::Warning, why),
             }
         }
     }
@@ -1260,7 +1264,7 @@ impl ListPreviewCache {
 
 /// The texture of a row's `preview` when it is a small PNG as `data:image/png;base64,…`: decoded once and cached;
 /// none for another string, a damaged picture or one over the side limit.
-fn list_preview_texture(ctx: &egui::Context, source: &str) -> Option<egui::TextureHandle> {
+pub(crate) fn list_preview_texture(ctx: &egui::Context, source: &str) -> Option<egui::TextureHandle> {
     let encoded = source.strip_prefix("data:image/png;base64,")?;
     if source.len() > MAX_LIST_PREVIEW {
         return None;
@@ -1322,6 +1326,27 @@ fn decode_list_preview(ctx: &egui::Context, encoded: &str) -> Option<egui::Textu
     Some(ctx.load_texture("plugin-list-preview", image, egui::TextureOptions::LINEAR))
 }
 
+/// A row's preview or icon before its title: a decoded PNG preview as an image 24 points square (cached by its
+/// contents), or the row's icon and, when `preview` is a plain name, that name in small muted text. Shared by a panel's
+/// list and a plugin's dialog list.
+pub(crate) fn list_row_leading(ui: &mut Ui, row: &ListRow) {
+    let preview_source = row.preview.as_deref();
+    let preview_texture = preview_source.and_then(|source| list_preview_texture(ui.ctx(), source));
+    let preview_name = preview_source.filter(|source| !source.starts_with("data:"));
+    if let Some(texture) = preview_texture {
+        let size = egui::vec2(LIST_PREVIEW_SIZE, LIST_PREVIEW_SIZE);
+        ui.add(egui::Image::new((texture.id(), size)).corner_radius(2.0));
+    } else {
+        let icon = crate::plugins::icon_of_named(row.icon.as_deref());
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+        if let Some(name) = preview_name {
+            let shown: String = name.chars().take(40).collect();
+            ui.label(RichText::new(shown).small().color(pal().muted));
+        }
+    }
+}
+
 /// The rows of a panel's `list`: each opens into its form and its actions. The search field filters them here, in the
 /// host: only the title and the subtitle are read, and the plugin isn't called.
 #[allow(clippy::too_many_arguments)]
@@ -1369,21 +1394,7 @@ fn list_ui(
             let mut pressed = None;
             let header = ui
                 .horizontal(|ui| {
-                    let preview_source = row.preview.as_deref();
-                    let preview_texture = preview_source.and_then(|source| list_preview_texture(ui.ctx(), source));
-                    let preview_name = preview_source.filter(|source| !source.starts_with("data:"));
-                    if let Some(texture) = preview_texture {
-                        let size = egui::vec2(LIST_PREVIEW_SIZE, LIST_PREVIEW_SIZE);
-                        ui.add(egui::Image::new((texture.id(), size)).corner_radius(2.0));
-                    } else {
-                        let icon = crate::plugins::icon_of_named(row.icon.as_deref());
-                        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
-                        crate::icons::paint(ui.painter(), icon, rect, pal().muted);
-                        if let Some(name) = preview_name {
-                            let shown: String = name.chars().take(40).collect();
-                            ui.label(RichText::new(shown).small().color(pal().muted));
-                        }
-                    }
+                    list_row_leading(ui, &row);
                     // ASCII arrows: ▸ would be the only new code point the panel adds to the font atlas, and
                     // growing the atlas for it is what tipped the window's text into a scrambled atlas here.
                     let arrow = if open { "v" } else { ">" };

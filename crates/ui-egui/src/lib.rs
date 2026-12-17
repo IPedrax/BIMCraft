@@ -1310,6 +1310,8 @@ pub struct BimApp {
     site: site::Site,
     /// A report a plugin's function asked the window to show, while it is open.
     pub(crate) plugin_report: Option<plugins::PluginReport>,
+    /// A dialog a plugin's function asked the window to show, while it is open.
+    pub(crate) plugin_dialog: Option<plugins::PluginDialog>,
     /// The confirmation before installing a plugin's newer version, while it is open.
     pub(crate) plugin_update_prompt: Option<bimcraft_plugin::update::ConsentPrompt>,
     /// The plugin whose own data the user asked to clear, while the confirmation is open.
@@ -2372,6 +2374,7 @@ impl BimApp {
             plugins_dialog: false,
             site: site::Site::default(),
             plugin_report: None,
+            plugin_dialog: None,
             plugin_update_prompt: None,
             plugin_data_prompt: None,
             plugin_pick: None,
@@ -8703,6 +8706,7 @@ impl BimApp {
         self.new_project_window(ctx);
         self.plugins_window(ctx);
         self.plugin_report_window(ctx);
+        self.plugin_dialog_window(ctx);
         self.plugin_update_window(ctx);
         self.plugin_data_window(ctx);
         self.plugin_form_window(ctx);

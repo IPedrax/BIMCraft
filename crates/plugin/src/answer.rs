@@ -2,7 +2,7 @@
 //! and an error line. It is untrusted input as the manifest is, so the window checks it before it draws any of it: a
 //! broken answer is one line in the plugin log, and the panel keeps what it showed.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value};
 
@@ -34,6 +34,12 @@ pub const MAX_ROW_TITLE: usize = 200;
 pub const MAX_ROW_SUBTITLE: usize = 400;
 /// The longest a row's preview may be, bytes: a PNG as a `data:image/png;base64,…` URI or a short file name.
 pub const MAX_ROW_PREVIEW: usize = 128 << 10;
+/// The longest a dialog's title may be, characters; at least one is required.
+pub const MAX_DIALOG_TITLE: usize = 200;
+/// The longest a dialog's message may be, characters.
+pub const MAX_DIALOG_MESSAGE: usize = 4096;
+/// The longest a dialog's empty text may be, characters.
+pub const MAX_DIALOG_EMPTY: usize = 400;
 
 /// What a panel shows of an answer: only what the plugin sent changes.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -93,6 +99,86 @@ pub struct ListAction {
     /// The function of this plugin the action calls, with `{"row": "<id>", ...the row's fields}`.
     pub function: String,
     pub icon: Option<String>,
+}
+
+/// A modal list a plugin's function asked the window to show: its title and message, an optional local search and the
+/// rows whose actions call functions of the same plugin. Untrusted input, checked like [`PanelAnswer`] before the
+/// window draws any of it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DialogAnswer {
+    pub title: String,
+    pub message: String,
+    /// Whether the window shows a local search field (on when not given).
+    pub search: bool,
+    /// The text shown when the list is empty or the filter matches nothing; empty means the host's own wording.
+    pub empty: String,
+    pub rows: Vec<ListRow>,
+}
+
+impl Default for DialogAnswer {
+    fn default() -> Self {
+        DialogAnswer { title: String::new(), message: String::new(), search: true, empty: String::new(), rows: Vec::new() }
+    }
+}
+
+impl DialogAnswer {
+    /// The answer a function's `dialog` holds, checked: an object, the keys it knows, the limits, unique row ids and
+    /// rows checked by the same rules as a panel's list. Anything else is refused with a message that says why, which
+    /// the window puts in the plugin log without opening a dialog.
+    pub fn from_json(v: &Value) -> Result<DialogAnswer, String> {
+        let Some(object) = v.as_object() else {
+            return Err(format!("dialog must be an object, not {v}"));
+        };
+        for key in object.keys() {
+            if !matches!(key.as_str(), "title" | "message" | "search" | "empty" | "rows") {
+                return Err(format!("dialog has the field `{key}`, which it hasn't"));
+            }
+        }
+        let title = match object.get("title") {
+            Some(Value::String(title)) if (1..=MAX_DIALOG_TITLE).contains(&title.chars().count()) => title.clone(),
+            Some(Value::String(_)) => return Err(format!("dialog.title is 1 to {MAX_DIALOG_TITLE} characters")),
+            Some(other) => return Err(format!("dialog.title must be a string, not {other}")),
+            None => return Err("dialog.title is required".to_string()),
+        };
+        let message = match object.get("message") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::String(message)) if message.chars().count() <= MAX_DIALOG_MESSAGE => message.clone(),
+            Some(Value::String(_)) => {
+                return Err(format!("dialog.message is longer than {MAX_DIALOG_MESSAGE} characters"));
+            }
+            Some(other) => return Err(format!("dialog.message must be a string or null, not {other}")),
+        };
+        let search = match object.get("search") {
+            None | Some(Value::Null) => true,
+            Some(Value::Bool(on)) => *on,
+            Some(other) => return Err(format!("dialog.search must be true or false, not {other}")),
+        };
+        let empty = match object.get("empty") {
+            None | Some(Value::Null) => String::new(),
+            Some(Value::String(empty)) if empty.chars().count() <= MAX_DIALOG_EMPTY => empty.clone(),
+            Some(Value::String(_)) => return Err(format!("dialog.empty is longer than {MAX_DIALOG_EMPTY} characters")),
+            Some(other) => return Err(format!("dialog.empty must be a string or null, not {other}")),
+        };
+        let Some(rows) = object.get("rows") else {
+            return Err("dialog.rows is required".to_string());
+        };
+        let Some(rows) = rows.as_array() else {
+            return Err(format!("dialog.rows must be an array, not {rows}"));
+        };
+        if rows.len() > MAX_LIST_ROWS {
+            return Err(format!("dialog.rows has {} rows; the most is {MAX_LIST_ROWS}", rows.len()));
+        }
+        let mut parsed = Vec::with_capacity(rows.len());
+        let mut ids = BTreeSet::new();
+        for (i, row) in rows.iter().enumerate() {
+            let row = row_from(row, &format!("dialog.rows[{i}]"))?;
+            if !ids.insert(row.id.clone()) {
+                return Err(format!("dialog.rows[{i}] repeats the id `{}`", row.id));
+            }
+            parsed.push(row);
+        }
+        Ok(DialogAnswer { title, message, search, empty, rows: parsed })
+    }
 }
 
 impl PanelAnswer {
@@ -220,13 +306,12 @@ fn list_from(v: &Value) -> Result<PanelList, String> {
     }
     let mut out = Vec::with_capacity(rows.len());
     for (i, row) in rows.iter().enumerate() {
-        out.push(row_from(row, i)?);
+        out.push(row_from(row, &format!("panel.list.rows[{i}]"))?);
     }
     Ok(PanelList { rows: out })
 }
 
-fn row_from(v: &Value, index: usize) -> Result<ListRow, String> {
-    let at = format!("panel.list.rows[{index}]");
+fn row_from(v: &Value, at: &str) -> Result<ListRow, String> {
     let Some(row) = v.as_object() else {
         return Err(format!("{at} must be an object, not {v}"));
     };
@@ -282,7 +367,7 @@ fn row_from(v: &Value, index: usize) -> Result<ListRow, String> {
             if list.len() > MAX_ROW_ACTIONS {
                 return Err(format!("{at} has {} actions; the most is {MAX_ROW_ACTIONS}", list.len()));
             }
-            list.iter().enumerate().map(|(j, action)| action_from(action, &at, j)).collect::<Result<Vec<_>, _>>()?
+            list.iter().enumerate().map(|(j, action)| action_from(action, at, j)).collect::<Result<Vec<_>, _>>()?
         }
         Some(other) => return Err(format!("{at}: its `actions` must be an array, not {other}")),
     };
@@ -457,5 +542,72 @@ mod tests {
         assert!(PanelAnswer::from_json(&many).is_err());
         let wide = json!({"table": {"rows": [vec![1; MAX_CELLS + 1]]}});
         assert!(PanelAnswer::from_json(&wide).is_err());
+    }
+
+    #[test]
+    fn a_dialog_is_read_with_its_rows_and_defaults() {
+        let answer = DialogAnswer::from_json(&json!({
+            "title": "Choose component",
+            "message": "Library: /path/to/08_components_by_area",
+            "rows": [
+                {"id": "roof_tile_clay", "title": "Roof Tile Clay", "subtitle": "300 x 200 mm | generic | roof_tile_clay.bimf",
+                 "icon": "script", "badge": null, "preview": "data:image/png;base64,AAAA",
+                 "fields": [{"id": "note", "type": "string", "title": "Note"}],
+                 "actions": [{"label": "Place", "function": "pick_component"}]},
+                {"id": "__back__", "title": "Back to scripts", "subtitle": "Cancel choosing a component",
+                 "icon": "refresh", "fields": [], "actions": [{"label": "Back", "function": "cancel_picker"}]}
+            ]
+        }))
+        .unwrap();
+        assert_eq!(answer.title, "Choose component");
+        assert!(answer.search, "a dialog without `search` shows it");
+        assert!(answer.empty.is_empty());
+        assert_eq!(answer.rows.len(), 2);
+        assert_eq!(answer.rows[0].preview.as_deref(), Some("data:image/png;base64,AAAA"));
+        assert_eq!(answer.rows[0].actions[0].function, "pick_component");
+        assert_eq!(answer.rows[1].icon.as_deref(), Some("refresh"));
+
+        let answer = DialogAnswer::from_json(&json!({
+            "title": "Pick", "message": null, "search": false, "empty": "Nothing here", "rows": []
+        }))
+        .unwrap();
+        assert!(!answer.search);
+        assert!(answer.message.is_empty());
+        assert_eq!(answer.empty, "Nothing here");
+        assert!(answer.rows.is_empty());
+        assert!(DialogAnswer::default().search);
+    }
+
+    #[test]
+    fn a_dialog_is_held_to_its_limits_and_unique_ids() {
+        let long_title = "t".repeat(MAX_DIALOG_TITLE + 1);
+        let long_message = "m".repeat(MAX_DIALOG_MESSAGE + 1);
+        let long_empty = "e".repeat(MAX_DIALOG_EMPTY + 1);
+        let long_preview = "p".repeat(MAX_ROW_PREVIEW + 1);
+        let many_rows = (0..=MAX_LIST_ROWS).map(|i| json!({"id": i.to_string(), "title": "t"})).collect::<Vec<_>>();
+        for broken in [
+            json!(7),
+            json!([]),
+            json!({}),
+            json!({"rows": []}),
+            json!({"title": "", "rows": []}),
+            json!({"title": 7, "rows": []}),
+            json!({"title": long_title, "rows": []}),
+            json!({"title": "t", "extra": 1, "rows": []}),
+            json!({"title": "t", "message": 7, "rows": []}),
+            json!({"title": "t", "message": long_message, "rows": []}),
+            json!({"title": "t", "search": "yes", "rows": []}),
+            json!({"title": "t", "empty": 7, "rows": []}),
+            json!({"title": "t", "empty": long_empty, "rows": []}),
+            json!({"title": "t"}),
+            json!({"title": "t", "rows": {}}),
+            json!({"title": "t", "rows": many_rows}),
+            json!({"title": "t", "rows": [{"id": "a", "title": "One"}, {"id": "a", "title": "Two"}]}),
+            json!({"title": "t", "rows": [{"id": "a", "title": "One", "preview": long_preview}]}),
+            json!({"title": "t", "rows": [{"id": "a", "title": "One", "more": 1}]}),
+            json!({"title": "t", "rows": [{"id": "a", "title": "One", "actions": [{"label": "Run"}]}]}),
+        ] {
+            assert!(DialogAnswer::from_json(&broken).is_err(), "{broken} was taken");
+        }
     }
 }
