@@ -1240,14 +1240,18 @@ Family tabs share the project's snap shortcuts. Type **SE** for Endpoint, **SM**
 snapping for the next point and **SS** clears the override. Find lists the same actions, and Keyboard Shortcuts can assign a
 sequence or chord to each. The status bar shows the override that is waiting.
 
-The next point taken by a form sketch, a symbolic drawing tool, Modify, or Measure uses the override. In a plan or elevation,
-a selection or reference plane drag uses a pending override at its start. An override armed while a drag is underway applies
+The next point taken by a form sketch, a symbolic drawing tool, Reference Plane, Reference Line, Modify, or Measure uses the
+override. In a plan or elevation, a selection or reference plane drag uses a pending override at its start. An override armed while a drag is underway applies
 to the drop point. After the point is taken, the family's regular snap settings resume. Escape clears a pending override
 before it cancels drawing or editing. Changing tools, views, or tabs clears it as well.
 
 The available snap targets depend on the tool and the geometry it can see. Modify in {3D} takes its points on the work plane
-as clicked. Reference Plane and Reference Line also take clicks directly. The Family Editor has no point-cloud or work plane
-grid override shortcuts. Tests are in `tests/family_snaps.rs`.
+as clicked. The Family Editor has no point-cloud or work plane grid override shortcuts. Tests are in `tests/family_snaps.rs`.
+
+In a plan or elevation, Reference Plane and Reference Line snap their points to visible reference plane traces and reference
+lines. The preview marks the snapped point and draws the segment to it after the first click. Hold Shift to keep the second
+point horizontal or vertical from the first and snap where a reference crosses that axis. If the second point lands within
+1 mm of the first, the tool keeps the first point and waits for another click. Tests are in `tests/family_draw_snaps.rs`.
 
 **Measure** (`editor/measure.rs`; the Measure panel's button, in a plan or an elevation, not sketching) lays a ruler by two
 clicks, snapped as the Modify tools' points are, Shift keeping it square, and reads it over the view and in the status bar: its
