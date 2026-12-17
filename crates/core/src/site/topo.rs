@@ -1,0 +1,233 @@
+//! A toposolid's ground with its sub-divisions (Revit's Sub-Divide): what each shows on top, the slabs it is made of, and
+//! how much it holds. A sub-division lies on its host's top raised by its offset; its host is cut under it down to the
+//! sub-division's bottom, so every spot of the ground has one top, one surface pattern and one material
+//! ([the site](../../../../docs/areas/site.md#sub-divisions)).
+//!
+//! With thickness `t` of its type and offset `o`, a sub-division's top is its host's plus `o`, and its bottom its host's
+//! plus `min(o, 0)` less `t`: raised, it stands on the ground with `t` of it below; lowered, it is dug in. Its host's top
+//! under it is that bottom, so the two never overlap and nothing is left between them.
+
+use crate::geom::{self, P2};
+use crate::ids::Guid;
+use crate::model::{Element, Id, Model, Toposolid};
+use crate::walls::{self, Plane};
+
+/// A piece of a top: a convex ring in plan, counter-clockwise, and the plane over it.
+pub type Piece = (Vec<P2>, Plane);
+
+/// The sub-divisions of the toposolid whose GUID is `host`, by id, in the order of their ids.
+pub fn subdivisions(m: &Model, host: Guid) -> Vec<(Id, &Toposolid)> {
+    m.lookup()
+        .rare("toposolid")
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Toposolid(t)) if t.host == Some(host) => Some((id, t)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The toposolid `t` is a sub-division of, when it is one and its host is there.
+pub fn host_of<'m>(m: &'m Model, t: &Toposolid) -> Option<&'m Toposolid> {
+    match m.elements.get(t.host?) {
+        Some(Element::Toposolid(h)) if h.host.is_none() => Some(h),
+        _ => None,
+    }
+}
+
+/// A toposolid's whole top as its points and split lines shape it, its sub-divisions not taken out: convex pieces with
+/// their planes. A sub-division's is its host's. Kept by what it is made of ([`crate::derived::Derived::top`]).
+pub fn whole_top(m: &Model, t: &Toposolid) -> Vec<Piece> {
+    let ground = match t.host {
+        Some(_) => match host_of(m, t) {
+            Some(h) => h,
+            None => return Vec::new(),
+        },
+        None => t,
+    };
+    let f = m.toposolid_as_floor(ground);
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let bits = |x: f64| x.to_bits();
+        for q in &f.boundary {
+            (bits(q.0), bits(q.1)).hash(&mut h);
+        }
+        f.shape.points.len().hash(&mut h);
+        for x in &f.shape.points {
+            (bits(x.at.0), bits(x.at.1), bits(x.z)).hash(&mut h);
+        }
+        for l in &f.shape.lines {
+            (bits(l.a.0), bits(l.a.1), bits(l.b.0), bits(l.b.1)).hash(&mut h);
+        }
+        bits(m.elevation(f.level) + f.offset).hash(&mut h);
+        h.finish()
+    };
+    m.derived.top(key, || m.floor_faces(&f)).as_ref().clone()
+}
+
+/// The parts of `ring` (convex, counter-clockwise) inside `region` (simple, either way round): convex pieces,
+/// counter-clockwise.
+pub fn inside(ring: &[P2], region: &[P2]) -> Vec<Vec<P2>> {
+    walls::convex_pieces(region).iter().filter_map(|piece| walls::split(ring.to_vec(), piece).0).collect()
+}
+
+/// The parts of `ring` (convex, counter-clockwise) outside every one of `regions`: convex pieces, counter-clockwise.
+pub fn outside(ring: &[P2], regions: &[&[P2]]) -> Vec<Vec<P2>> {
+    regions.iter().fold(vec![ring.to_vec()], |pieces, region| walls::minus(&pieces, region))
+}
+
+/// How much of `a` lies over `b`, mm² in plan: both simple rings, either way round.
+pub fn overlap(a: &[P2], b: &[P2]) -> f64 {
+    walls::convex_pieces(a).iter().flat_map(|piece| inside(piece, b)).map(|r| geom::area(&r).abs()).sum()
+}
+
+/// What toposolid `t` shows on top: a host's whole top less its sub-divisions; a sub-division's, its host's top inside
+/// its boundary, raised by its offset. None for a sub-division whose host isn't there.
+pub fn top(m: &Model, t: &Toposolid) -> Vec<Piece> {
+    let whole = whole_top(m, t);
+    match t.host {
+        Some(_) => whole
+            .iter()
+            .flat_map(|(ring, plane)| inside(ring, &t.boundary).into_iter().map(move |r| (r, Plane { z: plane.z + t.offset, ..*plane })))
+            .collect(),
+        None => {
+            let subs = subdivisions_of(m, t);
+            if subs.is_empty() {
+                return whole;
+            }
+            let regions: Vec<&[P2]> = subs.iter().map(|s| s.boundary.as_slice()).collect();
+            whole.iter().flat_map(|(ring, plane)| outside(ring, &regions).into_iter().map(move |r| (r, *plane))).collect()
+        }
+    }
+}
+
+/// The sub-divisions of host `t`, found by its GUID; none for a sub-division, or one the model doesn't hold.
+pub fn subdivisions_of<'m>(m: &'m Model, t: &Toposolid) -> Vec<&'m Toposolid> {
+    if t.host.is_some() {
+        return Vec::new();
+    }
+    let look = m.lookup();
+    let grounds: Vec<(Id, &Toposolid)> = look
+        .rare("toposolid")
+        .filter_map(|id| match m.elements.get(id) {
+            Some(Element::Toposolid(x)) => Some((id, x)),
+            _ => None,
+        })
+        .collect();
+    // Most projects have no sub-division: nothing more to look for.
+    if !grounds.iter().any(|(_, x)| x.host.is_some()) {
+        return Vec::new();
+    }
+    // `t` is the model's own, or a copy of one (as a drag previews it): the one at its place, else the one equal to it.
+    let Some(guid) =
+        grounds.iter().find(|(_, x)| std::ptr::eq(*x, t)).or_else(|| grounds.iter().find(|(_, x)| *x == t)).map(|(id, _)| m.guid(*id))
+    else {
+        return Vec::new();
+    };
+    grounds.into_iter().filter(|(_, x)| x.host == Some(guid)).map(|(_, x)| x).collect()
+}
+
+/// How deep a sub-division's bottom lies under its host's top, mm: its type's thickness, and its offset's depth when it is
+/// lowered.
+pub fn depth(m: &Model, sub: &Toposolid) -> f64 {
+    m.toposolid_thickness(sub) - sub.offset.min(0.0)
+}
+
+/// Toposolid `t`'s slabs: each a bottom face in space, counter-clockwise, and how far it rises to the top, plumb. A host's
+/// are its top's pieces its thickness deep, and under each sub-division what is left of it below the sub-division's bottom;
+/// a sub-division's, its top's pieces down to its bottom.
+pub fn slabs(m: &Model, t: &Toposolid) -> Vec<(Vec<[f64; 3]>, f64)> {
+    let thickness = m.toposolid_thickness(t);
+    let slab = |ring: &[P2], top: Plane, rise: f64| (Plane { z: top.z - rise, ..top }.lift(ring), rise);
+    match t.host {
+        Some(_) => {
+            let rise = thickness + t.offset.max(0.0);
+            top(m, t).iter().map(|(ring, plane)| slab(ring, *plane, rise)).collect()
+        }
+        None => {
+            let mut out: Vec<(Vec<[f64; 3]>, f64)> = top(m, t).iter().map(|(ring, plane)| slab(ring, *plane, thickness)).collect();
+            let subs = subdivisions_of(m, t);
+            if subs.is_empty() {
+                return out;
+            }
+            for (ring, plane) in whole_top(m, t) {
+                for sub in &subs {
+                    let d = depth(m, sub);
+                    let rise = thickness - d;
+                    if rise <= 0.01 {
+                        continue;
+                    }
+                    for piece in inside(&ring, &sub.boundary) {
+                        out.push(slab(&piece, Plane { z: plane.z - d, ..plane }, rise));
+                    }
+                }
+            }
+            out
+        }
+    }
+}
+
+/// How much toposolid `t` holds, mm³: each slab's area in plan times its rise (its top and bottom are parallel).
+pub fn volume(m: &Model, t: &Toposolid) -> f64 {
+    slabs(m, t).iter().map(|(face, rise)| geom::area(&face.iter().map(|p| P2(p[0], p[1])).collect::<Vec<_>>()).abs() * rise).sum()
+}
+
+/// What a lowered sub-division digs out of its host, mm³: its area times how far under its host's top it lies (Revit's
+/// Excavation Volume). 0 for one raised or level, and for a toposolid of its own.
+pub fn excavation(t: &Toposolid) -> f64 {
+    match t.host {
+        Some(_) if t.offset < 0.0 => geom::area(&t.boundary).abs() * -t.offset,
+        _ => 0.0,
+    }
+}
+
+/// Slabs as one mesh for Toposolid Smooth Shading: their bottoms and sides first, flat, then their tops, which shade as
+/// one smooth surface. The triangles, each counter-clockwise seen from outside, and how many come before the tops.
+pub fn smooth_mesh(slabs: &[(Vec<[f64; 3]>, f64)]) -> (Vec<[[f64; 3]; 3]>, usize) {
+    let up = |p: [f64; 3], rise: f64| [p[0], p[1], p[2] + rise];
+    let mut flat = Vec::new();
+    let mut tops = Vec::new();
+    for (face, rise) in slabs {
+        let n = face.len();
+        if n < 3 {
+            continue;
+        }
+        for k in 1..n - 1 {
+            // The bottom faces down: its fan turned the other way.
+            flat.push([face[0], face[k + 1], face[k]]);
+            tops.push([up(face[0], *rise), up(face[k], *rise), up(face[k + 1], *rise)]);
+        }
+        for k in 0..n {
+            let (a, b) = (face[k], face[(k + 1) % n]);
+            flat.push([a, b, up(b, *rise)]);
+            flat.push([a, up(b, *rise), up(a, *rise)]);
+        }
+    }
+    let caps = flat.len();
+    flat.extend(tops);
+    (flat, caps)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlap_of_two_squares_is_their_shared_square() {
+        let sq = |x: f64, y: f64, s: f64| vec![P2(x, y), P2(x + s, y), P2(x + s, y + s), P2(x, y + s)];
+        assert!((overlap(&sq(0.0, 0.0, 10.0), &sq(5.0, 5.0, 10.0)) - 25.0).abs() < 1e-6);
+        assert_eq!(overlap(&sq(0.0, 0.0, 10.0), &sq(20.0, 0.0, 10.0)), 0.0);
+        // An L inside a square: all of it.
+        let l = vec![P2(1.0, 1.0), P2(9.0, 1.0), P2(9.0, 4.0), P2(4.0, 4.0), P2(4.0, 9.0), P2(1.0, 9.0)];
+        assert!((overlap(&l, &sq(0.0, 0.0, 10.0)) - geom::area(&l).abs()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_smooth_mesh_puts_its_tops_last() {
+        let face = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
+        let (tris, caps) = smooth_mesh(&[(face, 5.0)]);
+        assert_eq!(tris.len(), 2 + 8 + 2);
+        assert_eq!(caps, 10);
+        assert!(tris[caps..].iter().all(|t| t.iter().all(|p| p[2] == 5.0)));
+    }
+}

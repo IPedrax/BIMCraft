@@ -174,6 +174,7 @@ const MAX_BANDS: i64 = 64;
 /// thousandth of a million elements.
 pub const RARE: &[&str] = &[
     "refplane",
+    "toposolid",
     "pointcloud",
     "cadimport",
     "image",
@@ -721,7 +722,13 @@ pub struct Derived {
     /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
     /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
     framing: Mutex<Option<KeptFraming>>,
+    /// Toposolids' whole tops ([`crate::site::topo::whole_top`]) by what they are made of: shared by the model's copies, so a
+    /// survey of thousands of points is triangulated once, not at each draw.
+    tops: Arc<Mutex<HashMap<u64, Arc<Vec<crate::site::topo::Piece>>>>>,
 }
+
+/// The most toposolid tops kept; past that they are let go, all at once.
+const TOPS_KEPT: usize = 64;
 
 /// Component shapes' pieces kept ([`Derived::shape`]), of one state of the families, within [`SHAPES_BYTES`].
 #[derive(Default)]
@@ -1096,6 +1103,23 @@ impl Derived {
         made
     }
 
+    /// A toposolid's whole top, kept by `key` (what it is made of), or made by `make` and kept.
+    pub(crate) fn top(&self, key: u64, make: impl FnOnce() -> Vec<crate::site::topo::Piece>) -> Arc<Vec<crate::site::topo::Piece>> {
+        if let Ok(kept) = self.tops.lock()
+            && let Some(top) = kept.get(&key)
+        {
+            return Arc::clone(top);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.tops.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
     /// The look of model `m` (whose derived results these are) through graphics `own`: kept, brought up to date from the
     /// parent's by what changed, or made ([`crate::graphics::Look::made`]).
     pub(crate) fn look(&self, m: &crate::model::Model, own: &crate::graphics::Graphics) -> crate::graphics::Look {
@@ -1171,6 +1195,7 @@ impl Clone for Derived {
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
             framing: Mutex::new(None),
+            tops: Arc::clone(&self.tops),
         }
     }
 }
