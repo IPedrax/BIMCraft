@@ -702,6 +702,17 @@ fn progress_line(text: &str) -> Option<(u64, u64, &str)> {
     Some((done, total, stage))
 }
 
+/// A script's `@batch <n>`: the batch number shown under the progress bar, positive and alone on the line. None for
+/// anything else, which is an ordinary log line.
+fn batch_line(text: &str) -> Option<u64> {
+    let rest = text.trim().strip_prefix("@batch ")?.trim();
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n = rest.parse::<u64>().ok()?;
+    (n > 0).then_some(n)
+}
+
 /// The request a plugin makes of `bimcraft.execute`: `{"command": "...", "params": {...}}`.
 fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, String> {
     let request: Value = serde_json::from_str(text).map_err(|e| format!("`execute` takes JSON: {e}"))?;
@@ -763,6 +774,12 @@ fn host_log(mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32) -
         }
         return Ok(());
     }
+    if let Some(batch) = batch_line(&text) {
+        if let Some(progress) = &caller.data().progress {
+            progress.reported_batch(batch);
+        }
+        return Ok(());
+    }
     let text = text.chars().take(MAX_LOG).collect::<String>();
     let fuel = caller.get_fuel().unwrap_or(0);
     let state = caller.data_mut();
@@ -815,6 +832,8 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "markdown_reports": true,
             // What this host can draw of a function's `dialog` answer: a modal list whose rows call this plugin's functions.
             "plugin_dialogs": true,
+            // What this host can show of a script's `@batch <n>`: the batch label under the progress bar.
+            "progress_batches": true,
             // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
             "limits": {
                 "profile": state.budget.profile,
@@ -1442,5 +1461,14 @@ mod tests {
         assert_eq!(net_code("api.example.org: invalid peer certificate"), "net_tls");
         assert_eq!(net_code("this network can't send requests"), "net_unavailable");
         assert_eq!(net_code("api.example.org: connection refused"), "net_unavailable");
+    }
+
+    #[test]
+    fn a_batch_line_is_a_positive_number_alone() {
+        assert_eq!(batch_line("@batch 1"), Some(1));
+        assert_eq!(batch_line("  @batch   12  "), Some(12));
+        for bad in ["@batch", "@batch ", "@batch 0", "@batch -1", "@batch x", "@batch 2 extra", "@batch 2.5"] {
+            assert_eq!(batch_line(bad), None, "{bad:?}");
+        }
     }
 }

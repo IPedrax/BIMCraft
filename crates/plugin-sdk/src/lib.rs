@@ -235,8 +235,9 @@ pub fn error(text: &str) {
 }
 
 /// What the host is: the app's version, the ABI, the units (`mm`) and the project's name. Read only. `markdown_reports`
-/// is `true` when a report object can ask for Markdown, and `plugin_dialogs` is `true` when the host draws a function's
-/// `dialog` answer as a modal list; an older host leaves either out, so check it before answering with that form.
+/// is `true` when a report object can ask for Markdown, `plugin_dialogs` is `true` when the host draws a function's
+/// `dialog` answer as a modal list, and `progress_batches` is `true` when the host shows a script's `@batch <n>`
+/// service log line under the progress bar; an older host leaves any of them out, so check before using that form.
 /// `selection` and `selection_guids` hold the window's selected element ids and GUIDs when the call started (empty
 /// without a selection or session, and absent on an older host); `selection` may be passed directly as a command's
 /// `[id | GUID, …]` parameter.

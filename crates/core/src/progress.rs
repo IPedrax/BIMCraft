@@ -17,6 +17,8 @@ pub struct Progress {
     label: Mutex<String>,
     done: AtomicU64,
     total: AtomicU64,
+    /// The batch number a script last reported with `@batch <n>`: 0 when none, so the window shows its own batch.
+    batch: AtomicU64,
     cancel: AtomicBool,
     /// Why it was cancelled: a person's Cancel or the batch's hang guard.
     why: Mutex<String>,
@@ -60,6 +62,21 @@ impl Progress {
     /// `done` and `total` as a script last reported them (0, 0 when it has not).
     pub fn counts(&self) -> (u64, u64) {
         (self.done.load(Ordering::Relaxed), self.total.load(Ordering::Relaxed))
+    }
+
+    /// The batch number a script reported with `@batch <n>`: only the label under the progress bar, not a call or undo step.
+    pub fn reported_batch(&self, n: u64) {
+        self.batch.store(n, Ordering::Relaxed);
+    }
+
+    /// The last batch a script reported, or 0 when none has been reported in this run.
+    pub fn batch(&self) -> u64 {
+        self.batch.load(Ordering::Relaxed)
+    }
+
+    /// Forgets the script's reported batch before the next host batch: the window falls back to its own batch number.
+    pub fn clear_reported_batch(&self) {
+        self.batch.store(0, Ordering::Relaxed);
     }
 
     /// The stage a script last reported.
@@ -111,5 +128,18 @@ mod tests {
         assert!(p.check().is_ok());
         p.cancel();
         assert_eq!(p.check(), Err(CANCELLED.to_string()));
+    }
+
+    #[test]
+    fn a_script_batch_is_kept_until_cleared() {
+        let p = Progress::new();
+        assert_eq!(p.batch(), 0);
+        p.reported_batch(3);
+        assert_eq!(p.batch(), 3);
+        p.reported_batch(0);
+        assert_eq!(p.batch(), 0);
+        p.reported_batch(2);
+        p.clear_reported_batch();
+        assert_eq!(p.batch(), 0);
     }
 }

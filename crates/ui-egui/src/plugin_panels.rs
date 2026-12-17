@@ -485,6 +485,8 @@ impl BimApp {
         };
         let mut state = self.plugin_panel_states.get(panel.name).cloned().unwrap_or_default();
         let (done, total) = progress.counts();
+        let reported_batch = progress.batch();
+        let shown_batch = if reported_batch > 0 { reported_batch } else { batch as u64 };
         if total > 0 {
             let fraction = done.min(total) as f32 / total as f32;
             if state.progress_total == 0 || fraction > state.progress_shown {
@@ -513,7 +515,9 @@ impl BimApp {
                     ui.add_sized(
                         [ui.available_width(), height],
                         egui::Label::new(
-                            RichText::new(format!("{} {} · {}", t("batch"), batch, t("30 min hang guard"))).color(pal().muted).size(11.0),
+                            RichText::new(format!("{} {} · {}", t("batch"), shown_batch, t("30 min hang guard")))
+                                .color(pal().muted)
+                                .size(11.0),
                         )
                         .truncate(),
                     );
@@ -689,6 +693,9 @@ impl BimApp {
                                 params.extend(next);
                             }
                             let batch = job.batch + 1;
+                            // The next host batch starts without the previous batch's `@batch` label: a script
+                            // numbers it again if it wants to.
+                            job.progress.clear_reported_batch();
                             // The next batch starts from the project the last one was accepted into, not from the
                             // model the run began with: a batch that only read the old model would overwrite what the
                             // batches before it made (every elevation but the last).

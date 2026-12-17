@@ -140,7 +140,7 @@ msgstr ""
 msgid "3. Classify: by hand, or with your AI agent."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:516
+#: crates/ui-egui/src/plugin_panels.rs:518
 msgid "30 min hang guard"
 msgstr ""
 
@@ -654,7 +654,7 @@ msgstr "Un filtro de fase dibuja un estado de este modo donde dice Con reemplazo
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:574
+#: crates/ui-egui/src/plugin_panels.rs:578
 #: crates/ui-egui/src/plugins.rs:1084
 msgid "A plugin call is already running."
 msgstr ""
@@ -3473,7 +3473,7 @@ msgstr "Cámara: haz clic donde está el ojo y luego en lo que mira: una vista 3
 #: crates/ui-egui/src/opening.rs:200
 #: crates/ui-egui/src/parameters.rs:901
 #: crates/ui-egui/src/plugin_form.rs:569
-#: crates/ui-egui/src/plugin_panels.rs:508
+#: crates/ui-egui/src/plugin_panels.rs:510
 #: crates/ui-egui/src/plugins.rs:589
 #: crates/ui-egui/src/plugins.rs:617
 #: crates/ui-egui/src/plugins.rs:1146
@@ -4250,7 +4250,7 @@ msgstr "Borrar archivos recientes"
 msgid "Clear plugin data"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:1229
+#: crates/ui-egui/src/plugin_panels.rs:1236
 #: crates/ui-egui/src/plugins.rs:932
 msgid "Clear search"
 msgstr ""
@@ -15282,7 +15282,7 @@ msgstr ""
 msgid "No host on this network has that code: type the host's address too"
 msgstr "Ningún anfitrión de esta red tiene ese código: escribe también la dirección del anfitrión"
 
-#: crates/ui-egui/src/plugin_panels.rs:1387
+#: crates/ui-egui/src/plugin_panels.rs:1394
 #: crates/ui-egui/src/plugins.rs:952
 msgid "No items"
 msgstr ""
@@ -15354,7 +15354,7 @@ msgstr ""
 msgid "No rows yet: the {} is empty."
 msgstr "Aún no hay filas: la {} está vacía."
 
-#: crates/ui-egui/src/plugin_panels.rs:1385
+#: crates/ui-egui/src/plugin_panels.rs:1392
 msgid "No script matches"
 msgstr ""
 
@@ -15810,7 +15810,7 @@ msgstr ""
 
 #: crates/ui-egui/src/phasing.rs:319
 #: crates/ui-egui/src/plugin_form.rs:608
-#: crates/ui-egui/src/plugin_panels.rs:1192
+#: crates/ui-egui/src/plugin_panels.rs:1199
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:385
 #: crates/ui-rune/src/status.rs:39
@@ -20742,7 +20742,7 @@ msgstr ""
 msgid "Running {}…"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:499
+#: crates/ui-egui/src/plugin_panels.rs:501
 #: crates/ui-egui/src/pyaddins.rs:995
 msgid "Running…"
 msgstr ""
@@ -20751,7 +20751,7 @@ msgstr ""
 msgid "Runs"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:1205
+#: crates/ui-egui/src/plugin_panels.rs:1212
 #: crates/ui-egui/src/plugins.rs:656
 msgid "Runs the plugin's command"
 msgstr ""
@@ -21174,7 +21174,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
-#: crates/ui-egui/src/plugin_panels.rs:1219
+#: crates/ui-egui/src/plugin_panels.rs:1226
 #: crates/ui-egui/src/plugins.rs:921
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
@@ -24767,7 +24767,7 @@ msgstr ""
 msgid "The plugin's panel couldn't be shown"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:778
+#: crates/ui-egui/src/plugin_panels.rs:785
 #: crates/ui-rune/src/discipline/pluginpanel.rs:266
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
@@ -28659,7 +28659,7 @@ msgstr "hipótesis"
 msgid "at"
 msgstr ""
 
-#: crates/ui-egui/src/plugin_panels.rs:516
+#: crates/ui-egui/src/plugin_panels.rs:518
 msgid "batch"
 msgstr ""
 
@@ -30300,7 +30300,7 @@ msgid "{} scripts, {} buttons."
 msgstr ""
 
 #: crates/ui-egui/src/plugin_form.rs:606
-#: crates/ui-egui/src/plugin_panels.rs:1192
+#: crates/ui-egui/src/plugin_panels.rs:1199
 #: crates/ui-egui/src/pyaddins.rs:755
 #: crates/ui-rune/src/discipline/pluginpanel.rs:387
 #: crates/ui-rune/src/status.rs:37
@@ -30506,7 +30506,7 @@ msgstr "{}:"
 #: crates/ui-egui/src/plugin_form.rs:293
 #: crates/ui-egui/src/plugin_form.rs:302
 #: crates/ui-egui/src/plugin_form.rs:311
-#: crates/ui-egui/src/plugin_panels.rs:1008
+#: crates/ui-egui/src/plugin_panels.rs:1015
 #: crates/ui-rune/src/discipline/pluginpanel.rs:214
 msgid "{}: A number is expected"
 msgstr ""
@@ -30552,7 +30552,7 @@ msgid "{}: Name"
 msgstr "{}: nombre"
 
 #: crates/ui-egui/src/plugin_form.rs:476
-#: crates/ui-egui/src/plugin_panels.rs:1010
+#: crates/ui-egui/src/plugin_panels.rs:1017
 #: crates/ui-rune/src/discipline/pluginpanel.rs:216
 msgid "{}: Out of range"
 msgstr ""

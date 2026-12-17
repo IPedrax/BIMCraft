@@ -123,7 +123,7 @@ BIMCraft commands, but not the commands of other plugins.
 
 `info` returns `{"app":"bimcraft","version":"…","abi":5,"units":"mm","project":"…",
 "selection":[100123,100124],"selection_guids":["6f5e7e2a-1d3b-4c0a-9a55-0f3e5d7c8b91","a1b2c3d4-e5f6-4789-8abc-def012345678"],
-"markdown_reports":true,"plugin_dialogs":true,
+"markdown_reports":true,"plugin_dialogs":true,"progress_batches":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
@@ -131,7 +131,9 @@ from it. `markdown_reports` is also an extension: when it is present, a function
 `{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
 field understands only a string `report`, so a plugin may keep plain text for it. `plugin_dialogs` is another
 extension: when it is `true`, a function may answer with a `dialog` modal list (see "Dialog answers" below). A plugin
-checks it and keeps its panel list fallback on an older host that leaves the field out. `selection` and
+checks it and keeps its panel list fallback on an older host that leaves the field out. `progress_batches` is an
+extension for the `@batch <n>` service line (see "Background calls, progress and batches" below): a script checks it
+and prints `@batch` only when the host shows it. `selection` and
 `selection_guids` are the window's selection when the plugin call started: element ids and their GUIDs in the same
 order, with duplicates removed (keeping the first), and an element missing from the model left out of both arrays.
 They are `[]` without a selection, without a session (`describe`, CLI, MCP) and on an older host that leaves the keys
@@ -202,6 +204,30 @@ ordinary line. The fraction comes only from `done/total` and is **not reset at b
 batch ended at `30/100`, the second continues at 31%. "The last value wins". When a script reports no progress, the
 panel shows "Running…" and the elapsed time. `next` in the answer (`{"next": {"cursor": …}}`) carries the cursor of
 the next batch; the panel starts the next batch itself, one per frame. Cancel stops the automatic run.
+
+A script working in portions inside one call can set the number shown in the progress row's `batch N` label with a
+second service line:
+
+```
+@batch <n>
+```
+
+`<n>` is a positive whole number (`u64`), with surrounding spaces allowed and no text after it. A valid line updates
+the run's `Progress` and goes neither to the plugin log nor to the report; an invalid one (`@batch`, `@batch 0`,
+`@batch x`, `@batch 2 extra`) is an ordinary log line. A valid `@batch` in a call without progress (a synchronous
+call outside a panel) is swallowed and changes nothing. `@batch` only changes the label under the ProgressBar: it
+does not start a call, transaction, undo step or batch of `next`, and it spends no fuel. The host reports
+`"progress_batches": true` in `bimcraft.info`; a script checks `host_info().get("progress_batches", false)` and
+prints `@batch` only when it is true (an older host leaves the field out and the label stays the host batch):
+
+```python
+if host_info().get("progress_batches", False):
+    log(f"@batch {batch_no}")
+```
+
+When a real `@next` batch starts, the previous `@batch` number is cleared and the label falls back to the host's
+batch number until the new call prints `@batch` again. A run without `@next` keeps the last reported number; a run
+without `@batch` keeps the host batch number as before.
 
 Each batch is a new wasm instance, so the 64 MiB of memory and the 16 MiB answer are per batch, not for the whole
 run; that is what lets a script work for hours. The cursor lives in the window's memory: restarting the application
