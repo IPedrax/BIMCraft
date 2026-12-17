@@ -3164,6 +3164,8 @@ fn choosing_a_recent_file_opens_it_as_another_tab_beside_unsaved_work() {
     let (mut h, dir, _) = recent_rig("choose");
     let first = h.state().project_seq;
     assert!(h.state_mut().save_to(&dir.join("sample.bimcraft")));
+    // The project goes on as another file, and gains a wall it hasn't saved.
+    assert!(h.state_mut().save_to(&dir.join("other.bimcraft")));
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     let walls_now = walls(&h).len();
     press(&mut h, "File");
@@ -3172,9 +3174,14 @@ fn choosing_a_recent_file_opens_it_as_another_tab_beside_unsaved_work() {
     assert_eq!(walls(&h).len(), walls_now - 1, "the saved project, without the wall added since, comes forward");
     assert_eq!(h.state().session.path.as_deref(), Some(dir.join("sample.bimcraft").as_path()));
     assert_eq!(h.state().project_count(), 2, "the unsaved project stayed open");
-    assert!(h.state_mut().switch_project_uid(first));
+    assert_eq!(h.state().recent.labels(), ["sample.bimcraft", "other.bimcraft"], "the list survived starting the window over");
+    // The file of a project open already brings that project forward, its unsaved wall and all, rather than a second copy.
+    press(&mut h, "File");
+    open_recent(&mut h);
+    press(&mut h, "other.bimcraft");
+    assert_eq!(h.state().project_seq, first);
+    assert_eq!(h.state().project_count(), 2, "no second copy of other.bimcraft");
     assert_eq!(walls(&h).len(), walls_now, "with its unsaved wall");
-    assert_eq!(h.state().recent.labels(), ["sample.bimcraft"], "the list survived starting the window over");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

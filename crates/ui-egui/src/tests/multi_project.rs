@@ -382,3 +382,328 @@ fn closing_a_projects_last_tab_closes_the_project_and_the_last_one_goes_home() {
     assert_eq!(h.state().tabs.len(), 1, "one fresh blank project behind the start page");
     assert!(h.state().active_is_blank_project());
 }
+
+// ---------- opening and closing in every order ----------
+
+/// Every tab of the row drawn, and the project `seq`'s among them.
+fn drawn(h: &Harness<BimApp>) -> Vec<TabOwner> {
+    assert_eq!(h.state().tab_rects.len(), h.state().tabs.len(), "every tab is on screen");
+    h.state().tabs.iter().map(|t| t.owner).collect()
+}
+
+fn close_family_doc(h: &mut Harness<BimApp>, name: &str) {
+    let id = h.state().families.iter().find(|d| d.ed.as_ref().is_some_and(|ed| ed.title() == name)).unwrap().id;
+    h.state_mut().close_family_document(id);
+    h.run();
+}
+
+/// The × at the right end of the tab at row position `i`.
+fn close_tab_at(h: &mut Harness<BimApp>, i: usize) {
+    let r = h.state().tab_rects[i].1;
+    click_at(h, pos2(r.right() - 16.0, r.center().y));
+    h.run();
+}
+
+#[test]
+fn a_family_opened_from_the_start_page_keeps_its_place_beside_a_project_opened_after_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.state_mut().show_start_page();
+    h.run();
+    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.state_mut().family_from_start_page();
+    h.run();
+    assert!(!h.state().home.shown, "the family is over the start page");
+    // A project opened now takes the blank one's place and is on screen beside the family, not hidden under it.
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    assert_eq!(h.state().project_count(), 1);
+    assert_eq!(
+        drawn(&h),
+        vec![TabOwner::Family(h.state().families[0].id), TabOwner::Project(h.state().project_seq)],
+        "opened last, its tab last"
+    );
+    // Closing the family leaves the project on screen: no start page behind it any more.
+    close_family_doc(&mut h, "Family1");
+    assert!(!h.state().home.shown, "the project is behind, not the start page");
+    assert_eq!(drawn(&h), vec![TabOwner::Project(h.state().project_seq)]);
+    assert_eq!(h.state().session.path.as_deref(), Some(alpha.as_path()));
+}
+
+#[test]
+fn closing_the_last_project_over_a_family_and_then_the_family_goes_back_to_the_start_page() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.state_mut().show_start_page();
+    h.run();
+    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.state_mut().family_from_start_page();
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    // The project is closed with the family still open: the family stays, over the blank one.
+    let row = h.state().tabs.iter().position(|t| t.owner == TabOwner::Project(h.state().project_seq)).unwrap();
+    close_tab_at(&mut h, row);
+    assert!(!h.state().home.shown, "the family is still open, so no start page yet");
+    assert_eq!(h.state().families.len(), 1);
+    assert!(h.state().active_is_blank_project());
+    close_family_doc(&mut h, "Family1");
+    assert!(h.state().home.shown, "with no project of the user's left, the start page comes back");
+}
+
+#[test]
+fn a_new_empty_project_stays_open_when_another_project_is_opened_or_started() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let empty = saved_project(dir.path(), "Empty.bimt", "");
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    new_project(&mut h);
+    let blank = h.state().project_seq;
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    assert_eq!(h.state().project_count(), 2, "the empty project the user started is not given up");
+    assert_eq!(drawn(&h), vec![TabOwner::Project(blank), TabOwner::Project(h.state().project_seq)]);
+    // New again: a second empty project, the first still open.
+    new_project(&mut h);
+    assert_eq!(h.state().project_count(), 3);
+    assert_eq!(h.state().tabs.iter().filter(|t| t.owner == TabOwner::Project(blank)).count(), 1);
+    // A project from a template is the user's too, empty as its content may be.
+    let mut h2 = app("");
+    h2.set_size(vec2(1500.0, 900.0));
+    h2.run();
+    assert!(h2.state_mut().open_project_file(&empty, true));
+    let from_template = h2.state().project_seq;
+    assert!(h2.state_mut().open_path(&alpha));
+    h2.run();
+    assert_eq!(h2.state().project_count(), 2, "a project started from a template stays");
+    assert_eq!(drawn(&h2), vec![TabOwner::Project(from_template), TabOwner::Project(h2.state().project_seq)]);
+}
+
+#[test]
+fn opening_a_project_already_open_brings_it_forward() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let beta = saved_project(dir.path(), "Beta.bimc", r#"wall {"points": [[0,0],[5000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    assert!(h.state_mut().open_path(&alpha));
+    let alpha_uid = h.state().project_seq;
+    assert!(h.state_mut().open_path(&beta));
+    h.run();
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    assert_eq!(h.state().project_count(), 2, "no second copy of a file that is open");
+    assert_eq!(h.state().project_seq, alpha_uid);
+    assert_eq!(h.state().session.path.as_deref(), Some(alpha.as_path()));
+}
+
+#[test]
+fn a_project_keeps_a_tab_while_a_family_tab_is_open_and_a_view_of_its_own_floats() {
+    let mut h = app(&format!("{BOX}\n{FAMILIES}"));
+    h.set_size(vec2(1600.0, 900.0));
+    h.run();
+    h.state_mut().edit_family("Box");
+    h.run();
+    let plan = h.state().views.iter().copied().find(|s| !matches!(s, Sheet::Family(..))).unwrap();
+    // Its only view can't leave the row: the project would have no tab to come back by.
+    h.state_mut().float_view(plan, pos2(200.0, 200.0));
+    h.run();
+    assert!(h.state().tabs.iter().any(|t| t.owner == TabOwner::Project(h.state().project_seq)), "the project's tab stays");
+    assert!(!h.state().floats(plan), "the view wasn't floated");
+    // With a second view, one floats and the other stays in the row.
+    let seq = h.state().project_seq;
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.state_mut().float_view(plan, pos2(200.0, 200.0));
+    h.run();
+    assert!(h.state().floats(plan));
+    assert_eq!(h.state().tabs.iter().filter(|t| t.owner == TabOwner::Project(seq)).count(), 1);
+    assert!(drawn(&h).contains(&TabOwner::Project(seq)));
+}
+
+#[test]
+fn a_projects_last_tab_in_the_row_is_not_closed_while_another_of_its_views_floats() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1600.0, 900.0));
+    h.run();
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    let plan = h.state().views.iter().copied().find(|s| matches!(s, Sheet::Plan(_))).unwrap();
+    h.state_mut().float_view(plan, pos2(200.0, 200.0));
+    h.run();
+    assert_eq!(h.state().tabs.len(), 1, "one tab in the row, one view in a window");
+    close_tab_at(&mut h, 0);
+    assert_eq!(h.state().session.path.as_deref(), Some(alpha.as_path()), "the project stays open: its view in a window needs it");
+    assert_eq!(wall_count(&h), 1);
+    assert_eq!(h.state().tabs.len(), 1);
+    assert!(!h.state().home.shown);
+}
+
+#[test]
+fn a_dirty_project_closed_from_behind_is_asked_about_and_cancel_keeps_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let beta = saved_project(dir.path(), "Beta.bimc", r#"wall {"points": [[0,0],[5000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    assert!(h.state_mut().open_path(&alpha));
+    let alpha_uid = h.state().project_seq;
+    assert!(h.state_mut().open_path(&beta));
+    let beta_uid = h.state().project_seq;
+    h.state_mut().run("wall", json!({"points": [[0, 1000], [2000, 1000]]}));
+    h.run();
+    assert!(h.state().dirty(), "Beta has changes of its own");
+    click_project_tab(&mut h, alpha_uid);
+    assert_eq!(h.state().project_seq, alpha_uid);
+    let row = h.state().tabs.iter().position(|t| t.owner == TabOwner::Project(beta_uid)).unwrap();
+    close_tab_at(&mut h, row);
+    assert_eq!(h.state().project_seq, beta_uid, "it comes forward to be asked about");
+    assert!(matches!(h.state().pending, Some(crate::Pending::CloseProject(id)) if id == beta_uid));
+    press(&mut h, "Cancel");
+    assert!(h.state().pending.is_none());
+    assert_eq!(h.state().project_count(), 2);
+    assert_eq!(h.state().tabs.len(), 2);
+    let row = h.state().tabs.iter().position(|t| t.owner == TabOwner::Project(beta_uid)).unwrap();
+    close_tab_at(&mut h, row);
+    press(&mut h, "Don't Save");
+    assert_eq!(h.state().project_count(), 1);
+    assert_eq!(h.state().session.path.as_deref(), Some(alpha.as_path()));
+    assert_eq!(drawn(&h), vec![TabOwner::Project(alpha_uid)]);
+}
+
+#[test]
+fn the_only_project_with_changes_closed_from_its_tab_asks_and_goes_home() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    h.state_mut().run("wall", json!({"points": [[0, 1000], [2000, 1000]]}));
+    h.run();
+    close_tab_at(&mut h, 0);
+    assert!(h.state().pending.is_some(), "asked about its changes");
+    assert!(!h.state().home.shown);
+    press(&mut h, "Don't Save");
+    assert!(h.state().home.shown, "the last project closed: the start page");
+    assert!(h.state().active_is_blank_project());
+}
+
+#[test]
+fn the_sample_and_a_family_open_in_either_order() {
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    let ctx = h.ctx.clone();
+    h.state_mut().guard(crate::Pending::Sample, &ctx);
+    h.run();
+    assert_eq!(h.state().project_count(), 1);
+    let seq = h.state().project_seq;
+    assert_eq!(drawn(&h), vec![TabOwner::Project(seq)]);
+    let Sheet::Plan(level) = h.state().tabs[0].sheet else { panic!("the sample opens on a plan") };
+    assert!(h.state().session.model.level(level).is_some(), "the tab is one of the sample's own levels");
+    assert!(!h.state().active_is_blank_project(), "the sample is no blank project");
+    assert!(wall_count(&h) > 0);
+    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.run();
+    assert_eq!(h.state().tabs.len(), 2, "the family's tab beside the sample's");
+}
+
+#[test]
+fn a_family_opened_from_a_project_stays_over_the_blank_one_when_that_project_closes() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    h.state_mut().new_family(bimcraft_core::family::Category::Generic);
+    h.run();
+    assert_eq!(h.state().tabs.len(), 2);
+    let row = h.state().tabs.iter().position(|t| t.owner == TabOwner::Project(h.state().project_seq)).unwrap();
+    close_tab_at(&mut h, row);
+    assert_eq!(h.state().families.len(), 1, "the family stays open");
+    assert!(!h.state().home.shown);
+    assert_eq!(h.state().tab_rects.len(), 1, "over the blank project, whose tab is hidden");
+    assert_eq!(h.state().tabs.len(), 2, "which is still there, to come back to");
+    close_family_doc(&mut h, "Family1");
+    assert!(h.state().home.shown, "then the start page, as when the last project closes with no family open");
+    assert_eq!(drawn(&h), vec![TabOwner::Project(h.state().project_seq)]);
+}
+
+#[test]
+fn a_startup_project_the_user_drew_in_stays_when_another_is_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    let first = h.state().project_seq;
+    h.state_mut().run("wall", json!({"points": [[0, 0], [3000, 0]]}));
+    h.run();
+    assert!(!h.state().active_is_blank_project(), "it has a wall now");
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    assert_eq!(h.state().project_count(), 2, "a project with something in it is never given up");
+    assert_eq!(drawn(&h), vec![TabOwner::Project(first), TabOwner::Project(h.state().project_seq)]);
+}
+
+#[test]
+fn new_on_the_start_page_after_the_last_project_closed_takes_the_blank_ones_place() {
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    close_tab_at(&mut h, 0);
+    assert!(h.state().home.shown);
+    assert!(h.state().tab_rects.is_empty(), "the start page covers the row");
+    assert_eq!(h.state().tabs.len(), 1);
+    h.state_mut().new_project();
+    h.run();
+    press(&mut h, "Empty Project");
+    assert!(!h.state().home.shown, "the new project is on screen");
+    assert_eq!(h.state().project_count(), 1, "in the blank one's place: no second empty Level 1");
+    assert_eq!(drawn(&h), vec![TabOwner::Project(h.state().project_seq)]);
+    // The one the user started stays from then on.
+    let started = h.state().project_seq;
+    new_project(&mut h);
+    assert_eq!(h.state().project_count(), 2);
+    assert_eq!(h.state().tabs.iter().filter(|t| t.owner == TabOwner::Project(started)).count(), 1);
+}
+
+#[test]
+fn quitting_asks_about_each_project_with_changes_behind_the_one_in_front() {
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let beta = saved_project(dir.path(), "Beta.bimc", r#"wall {"points": [[0,0],[5000,0]]}"#);
+    let mut h = app("");
+    h.set_size(vec2(1500.0, 900.0));
+    h.run();
+    assert!(h.state_mut().open_path(&alpha));
+    let alpha_uid = h.state().project_seq;
+    h.state_mut().run("wall", json!({"points": [[0, 1000], [2000, 1000]]}));
+    assert!(h.state_mut().open_path(&beta));
+    h.run();
+    assert_eq!(h.state().project_count(), 2);
+    h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    h.step();
+    // Beta is clean: Alpha, behind it, is brought forward and asked about.
+    assert_eq!(h.state().project_seq, alpha_uid, "the project with changes comes forward to be asked");
+    assert!(h.query_by_label_contains("Save changes to").is_some());
+    assert!(!h.state().closing);
+    // (A dialog is measured in an invisible pass on its first frame: let it settle before its button is pressed.)
+    h.run();
+    press(&mut h, "Don't Save");
+    assert!(h.state().closing, "nothing else to ask: the window closes");
+}

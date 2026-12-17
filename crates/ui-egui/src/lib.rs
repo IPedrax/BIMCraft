@@ -1262,6 +1262,9 @@ pub struct BimApp {
     /// active project and every family were opened (their order gives the colorized tabs' colours).
     projects: Vec<projects::OpenProject>,
     project_seq: u64,
+    /// Whether the active project is the window's own blank one (the startup's, or the one made when the last project
+    /// closed), which the next project opened or started replaces ([`BimApp::active_gives_way`]).
+    own_blank: bool,
     next_open_seq: u64,
     /// The window's one row of view tabs, of every open project and family document in order; each remembers its owner.
     tabs: Vec<projects::OpenTab>,
@@ -2481,6 +2484,7 @@ impl BimApp {
             next_doc: 1,
             projects: Vec::new(),
             project_seq: 0,
+            own_blank: true,
             next_open_seq: 1,
             tabs: vec![projects::OpenTab { owner: projects::TabOwner::Project(0), sheet: first }],
             tab_groups: false,
@@ -5318,6 +5322,12 @@ impl BimApp {
     pub(crate) fn open_project_file(&mut self, path: &Path, template: bool) -> bool {
         // A big file is read on a thread of its own, the window drawing meanwhile, with a box and Cancel (`opening.rs`). A Co-Work
         // guest's commands go to the host, so it opens as it always did.
+        // A project file that is open already comes forward, with whatever changes it has: two projects on one file would
+        // save over each other.
+        if !template && let Some(uid) = self.project_of_path(path) {
+            self.note_recent(path);
+            return self.switch_project_uid(uid);
+        }
         if opening::big(path) && !matches!(self.cowork, Some(cowork::Live::Guest(_))) {
             return self.open_in_background(path, template);
         }
@@ -5394,17 +5404,16 @@ impl BimApp {
     }
 
     /// The sample house, the model `bimcraft --sample` builds, as a project with no file: Save asks where to put it. Built
-    /// all or nothing in a session of its own, and opened as a new project tab.
+    /// all or nothing in a session of its own, with nothing to undo, and opened as a new project tab.
     fn open_sample(&mut self) {
         let mut s = Session::new();
         s.dwg = self.session.dwg.clone();
         s.index_dir = self.session.index_dir.clone();
-        self.install_new_project(s);
-        match self.session.script_atomic(bimcraft_core::sample::SAMPLE) {
+        match s.script_atomic(bimcraft_core::sample::SAMPLE) {
             Ok(_) => {
-                let model = (*self.session.model).clone();
-                self.session.reset(model, None);
-                self.autosave_document();
+                let model = (*s.model).clone();
+                s.reset(model, None);
+                self.install_new_project(s);
             }
             Err(e) => self.status = Status { text: e, error: true },
         }
@@ -5486,6 +5495,7 @@ impl BimApp {
         // The other open projects and the family documents are the window's, not one project's: they stay through a switch.
         fresh.projects = std::mem::take(&mut self.projects);
         fresh.project_seq = self.project_seq;
+        fresh.own_blank = false;
         fresh.tabs = std::mem::take(&mut self.tabs);
         fresh.tab_groups = self.tab_groups;
         fresh.tab_drag_owner = self.tab_drag_owner;
@@ -5540,8 +5550,8 @@ impl BimApp {
         }
     }
 
-    /// Do `p` now, or first ask about unsaved changes. Opening or starting another project leaves the one open (and the
-    /// family documents) as they are, so only quitting (and a Revit file replacing the active project) asks first.
+    /// Do `p` now, or first ask about unsaved changes. Opening or starting another project (a Revit file too) leaves the
+    /// ones open and the family documents as they are, so only quitting and updating ask first.
     fn guard(&mut self, p: Pending, ctx: &Context) {
         match &p {
             Pending::Close => {
@@ -5551,13 +5561,6 @@ impl BimApp {
                     return;
                 }
                 self.proceed(Pending::Close, ctx);
-            }
-            Pending::OpenPath(path) if revit::is_revit(path) => {
-                if !self.families.is_empty() {
-                    self.pending_after_documents(p);
-                    return;
-                }
-                if self.dirty() { self.pending = Some(p) } else { self.proceed(p, ctx) }
             }
             Pending::Update => {
                 if !self.families.is_empty() {
@@ -5594,7 +5597,7 @@ impl BimApp {
             self.pending = Some(Pending::Close);
             return;
         }
-        self.retire_autosave();
+        self.retire_every_autosave();
         self.closing = true;
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
@@ -5642,7 +5645,7 @@ impl BimApp {
                     self.pending = Some(Pending::Update);
                     return;
                 }
-                self.retire_autosave();
+                self.retire_every_autosave();
                 self.install_update();
             }
         }
@@ -8944,7 +8947,16 @@ impl BimApp {
                 && let projects::TabOwner::Project(id) = tab.owner
             {
                 let ctx = ui.ctx().clone();
-                self.request_close_project(id, &ctx);
+                // Its last tab in the row, with another of its views in a floating window: that view needs the project, and
+                // the row keeps a way back to it.
+                let floats = if id == self.project_seq {
+                    self.floating.iter().any(|f| !matches!(f.sheet, Sheet::Family(..)))
+                } else {
+                    self.projects.iter().find(|p| p.uid == id).is_some_and(|p| !p.floating.is_empty())
+                };
+                if !floats {
+                    self.request_close_project(id, &ctx);
+                }
             } else {
                 self.close_tab(tab.owner, tab.sheet);
             }

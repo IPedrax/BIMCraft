@@ -79,10 +79,15 @@ impl State {
         self.root = shared.root;
         self.interval_minutes = shared.interval_minutes;
     }
+
+    /// Whether the copy just saved is this project's, of this very snapshot.
+    pub(crate) fn saved(&self, path: &Path, snapshot: &Weak<Model>) -> bool {
+        self.active.as_deref() == Some(path) && self.snapshot.ptr_eq(snapshot)
+    }
 }
 
 impl State {
-    fn protected(&self, path: &Path) -> bool {
+    pub(crate) fn protected(&self, path: &Path) -> bool {
         self.candidates.iter().any(|b| b.path == path)
     }
 
@@ -188,6 +193,28 @@ impl BimApp {
         }
     }
 
+    /// The recovery copies of the projects behind the one in front too, when the window closes or the program is replaced:
+    /// each was asked about, as the one in front was.
+    pub(crate) fn retire_every_autosave(&mut self) {
+        self.retire_autosave();
+        let behind: Vec<u64> = self.projects.iter().map(|p| p.uid).collect();
+        for uid in behind {
+            self.retire_background_autosave(uid);
+        }
+    }
+
+    /// The recovery copy of the project `uid` behind the one in front, which closes or sees the window out. The copies still
+    /// offered for recovery are kept.
+    pub(crate) fn retire_background_autosave(&mut self, uid: u64) {
+        let Some(p) = self.projects.iter_mut().find(|p| p.uid == uid) else { return };
+        if let Some(path) = p.autosave.active.take()
+            && !p.autosave.protected(&path)
+            && p.autosave.discovering == 0
+        {
+            self.remove_autosave(path);
+        }
+    }
+
     fn cleanup_retired_autosaves(&mut self) {
         for path in std::mem::take(&mut self.autosave.retired) {
             if !self.autosave.protected(&path) {
@@ -227,6 +254,10 @@ impl BimApp {
                                 self.autosave_error(&e);
                             }
                         }
+                    } else if let Some(p) = self.projects.iter_mut().find(|p| p.autosave.saved(&path, &snapshot)) {
+                        // The copy of a project that went behind the one in front while it was being written: it can write
+                        // its next copy when it comes back.
+                        p.autosave.busy = false;
                     }
                 }
                 Notice::Removed { path, result } => {

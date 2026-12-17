@@ -1053,7 +1053,12 @@ impl BimApp {
 
     /// Takes a docked view off the tab bar into a window of its own, the active view; the last tab stays.
     pub(crate) fn float_view(&mut self, sheet: Sheet, at: Pos2) {
-        if self.views.len() < 2 || !self.views.contains(&sheet) {
+        if !self.views.contains(&sheet) {
+            return;
+        }
+        // The project keeps a tab of its own: its last view in the row stays there, whatever family tabs are open.
+        let project_views = self.views.iter().filter(|v| !matches!(v, Sheet::Family(..))).count();
+        if self.views.len() < 2 || (!matches!(sheet, Sheet::Family(..)) && project_views < 2) {
             return;
         }
         self.views.retain(|v| *v != sheet);

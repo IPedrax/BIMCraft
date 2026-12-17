@@ -51,9 +51,8 @@ pub(crate) struct FamilyLoadPick {
 }
 
 impl BimApp {
-    /// Whether the active project is the untouched blank one the window starts with or New makes: no file, nothing changed,
-    /// nothing in it but its two default levels. Opening or starting another project replaces it rather than leaving a
-    /// second empty `Level 1` tab beside it.
+    /// Whether the active project is an untouched blank one: no file, nothing changed, nothing in it but its two default
+    /// levels.
     pub(crate) fn active_is_blank_project(&self) -> bool {
         let m = &self.session.model;
         self.session.path.is_none()
@@ -61,6 +60,25 @@ impl BimApp {
             && self.session.history().is_empty()
             && m.elements.len() == 2
             && m.elements.values().all(|e| matches!(e, Element::Level(_)))
+    }
+
+    /// Whether the active project gives way to the next one opened or started: the window's own blank, untouched. That is the
+    /// one it starts with, or makes when the last project closes; it has no tab of its own to keep, so the first project
+    /// opened or started takes its place rather than leaving a second empty `Level 1` tab beside it. A blank project the
+    /// user started (New, or a template) is theirs: it stays open like any other.
+    pub(crate) fn active_gives_way(&self) -> bool {
+        self.own_blank && self.active_is_blank_project()
+    }
+
+    /// The open project whose file is `path`, if any: opening it again brings it forward rather than opening a second copy.
+    pub(crate) fn project_of_path(&self, path: &Path) -> Option<u64> {
+        // The same file by another route to it (a symlink, a differently cased name) is the same project.
+        let target = std::fs::canonicalize(path).ok();
+        let is_same = |p: &Path| p == path || target.as_ref().is_some_and(|t| std::fs::canonicalize(p).is_ok_and(|c| &c == t));
+        if self.session.path.as_deref().is_some_and(is_same) {
+            return Some(self.project_seq);
+        }
+        self.projects.iter().find(|p| p.session.path.as_deref().is_some_and(is_same)).map(|p| p.uid)
     }
 
     /// How many projects are open, the active one included.
@@ -332,7 +350,6 @@ impl BimApp {
     /// Takes the active project out of the window into an [`OpenProject`], leaving a valid empty placeholder behind.
     pub(crate) fn take_active_project(&mut self) -> OpenProject {
         let all_views = std::mem::take(&mut self.views);
-        let family: Vec<Sheet> = all_views.iter().copied().filter(|s| matches!(s, Sheet::Family(..))).collect();
         let floating = std::mem::take(&mut self.floating);
         let views: Vec<Sheet> = all_views.into_iter().filter(|s| !matches!(s, Sheet::Family(..))).collect();
         let front_ok = !matches!(self.front, Sheet::Family(..)) && views.contains(&self.front);
@@ -360,7 +377,6 @@ impl BimApp {
         self.temporary.clear();
         self.arrange = dock::Arrange::Tabs;
         self.project = self.session.model.uid;
-        let _ = family;
         project
     }
 
@@ -374,6 +390,7 @@ impl BimApp {
         fresh.autosave.put_shared(shared);
         fresh.project = fresh.session.model.uid;
         fresh.project_seq = seq;
+        fresh.own_blank = false;
         let owner = TabOwner::Project(seq);
         let ordered: Vec<Sheet> = fresh.tabs.iter().filter(|t| t.owner == owner).map(|t| t.sheet).collect();
         fresh.views = if ordered.is_empty() { views } else { ordered };
@@ -425,7 +442,7 @@ impl BimApp {
         let seq = self.next_open_seq;
         self.next_open_seq = self.next_open_seq.saturating_add(1);
         let family_tabs = self.family_tabs();
-        let replace_blank = self.active_is_blank_project();
+        let replace_blank = self.active_gives_way();
         let shared;
         let mut fresh;
         if replace_blank {
@@ -444,6 +461,10 @@ impl BimApp {
         }
         fresh.autosave.put_shared(shared);
         fresh.project_seq = seq;
+        fresh.own_blank = false;
+        // A project is behind the family documents now, wherever they were opened from: they no longer stand over the
+        // start page, and their closing doesn't go back to it.
+        fresh.family_from_home = false;
         let own = fresh.views.clone();
         for s in own {
             if !matches!(s, Sheet::Family(..)) {
@@ -466,6 +487,7 @@ impl BimApp {
     pub(crate) fn close_project_uid(&mut self, uid: u64, ctx: &Context) {
         if uid != self.project_seq {
             if let Some(pos) = self.projects.iter().position(|p| p.uid == uid) {
+                self.retire_background_autosave(uid);
                 self.projects.remove(pos);
                 self.remove_owner_tabs(TabOwner::Project(uid));
             }
@@ -482,16 +504,22 @@ impl BimApp {
             self.activate_project(target, shared, family_tabs);
             return;
         }
-        // Last project: a fresh blank one behind the window (the start page if no family is open).
+        // Last project: the window's own blank one, which the next project opened or started takes the place of. With family
+        // documents open they stay over it (as one opened from the start page is), and the start page comes back once the
+        // last of them closes.
         let mut s = Session::new();
         s.dwg = self.session.dwg.clone();
         s.index_dir = self.session.index_dir.clone();
         let _ = s.execute("new", &json!({"language": self.lang.project().code()}));
         let seq = self.next_open_seq;
         self.next_open_seq = self.next_open_seq.saturating_add(1);
+        // (`carried` moves the family documents over to the new state: asked of `self` before it.)
+        let families_open = !self.families.is_empty();
         let mut fresh = self.carried(s);
         fresh.autosave.put_shared(shared);
         fresh.project_seq = seq;
+        fresh.own_blank = true;
+        fresh.family_from_home = families_open;
         let own = fresh.views.clone();
         for sheet in own {
             if !matches!(sheet, Sheet::Family(..)) {
