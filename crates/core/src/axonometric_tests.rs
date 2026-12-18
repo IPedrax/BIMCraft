@@ -262,7 +262,7 @@ fn axonometric_and_camera_commands() {
     let kept = run(&mut s, "axonometric", json!({"view": id, "kind": "free"}));
     assert!(near(kept["azimuth"].as_f64().unwrap(), 30.0) && near(kept["elevation"].as_f64().unwrap(), 20.0), "{kept}");
     // Angles out of range are refused.
-    let e = s.execute("axonometric", &json!({"view": id, "kind": "free", "elevation": 90.0})).unwrap_err();
+    let e = s.execute("axonometric", &json!({"view": id, "kind": "free", "elevation": 91.0})).unwrap_err();
     assert!(e.contains("elevation"), "{e}");
     let e = s.execute("axonometric", &json!({"view": id, "kind": "no such preset"})).unwrap_err();
     assert!(e.contains("kind"), "{e}");

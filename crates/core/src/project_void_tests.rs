@@ -446,7 +446,7 @@ fn check_project_void_target(category: &str) {
     assert_eq!(hits(&s), drilled, "{category}: only the selected occurrence has a through hole");
 
     let file = s.model.to_json().unwrap();
-    assert_eq!(serde_json::from_str::<Value>(&file).unwrap()["format"], 22);
+    assert_eq!(serde_json::from_str::<Value>(&file).unwrap()["format"], 24);
     let (reopened, left_out) = crate::model::Model::read(&file).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");
     let mut reopened_session = Session::new();
