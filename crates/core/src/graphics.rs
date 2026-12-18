@@ -108,7 +108,7 @@ pub const COMPONENTS: [&str; 18] = [
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
 /// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
-pub const ANNOTATION: [&str; 16] = [
+pub const ANNOTATION: [&str; 17] = [
     "dimension",
     "tag",
     "text",
@@ -123,9 +123,13 @@ pub const ANNOTATION: [&str; 16] = [
     "camera",
     "circuit",
     "annotation",
+    DETAIL_ITEM,
     "northarrow",
     "scopebox",
 ];
+/// The category of a placed detail item (`family::Category::DetailItem`): an `annotation` element of a detail item family,
+/// hidden and overridden apart from the Generic Annotations, as Revit's Detail Items are.
+pub const DETAIL_ITEM: &str = "detailitem";
 /// The point clouds, which views hide and override as Revit's Visibility/Graphics does on a tab of their own: not a model
 /// category, so Object Styles has no row for them.
 pub const SCANS: [&str; 1] = ["pointcloud"];
@@ -293,6 +297,7 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::PatchPanel => "patchpanel",
         C::Rack => "rack",
         C::Annotation | C::TitleBlock => "annotation",
+        C::DetailItem => DETAIL_ITEM,
         C::Door | C::Window => return None,
     })
 }
@@ -306,6 +311,7 @@ pub fn category_of(m: &Model, e: &Element) -> &'static str {
         Element::Dimension3D(_) => "dimension",
         // A camera view is drawn as its mark on a plan, one of the Cameras; a 3D view with no camera is drawn nowhere.
         Element::View3D(v) if v.camera.is_some() => "camera",
+        Element::Annotation(a) if m.families.get(&a.family).is_some_and(|f| f.is_detail_item()) => DETAIL_ITEM,
         other => other.category(),
     }
 }

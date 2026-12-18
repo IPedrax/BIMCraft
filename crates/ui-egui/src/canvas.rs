@@ -4590,6 +4590,18 @@ impl BimApp {
                         }
                         self.set_tool(Tool::Modify);
                     }
+                } else if let Some((family, ty)) = self.placing_detail_item() {
+                    // A detail item, at the model's size in this view (Revit's Detail Component).
+                    let at = self.snap_point(m, level, v, at, &[], false);
+                    if let Some(made) = self.run(
+                        "detail_component",
+                        json!({"family": family, "type": ty, "view": key, "at": point(at), "angle": self.component_angle}),
+                    ) {
+                        if let Some(id) = made["id"].as_u64() {
+                            self.selection = vec![id];
+                        }
+                        self.set_tool(Tool::Modify);
+                    }
                 } else if let Some((family, ty)) = self.placing() {
                     let at = self.snap_point(m, level, v, at, &[], false);
                     let z = m.elevation(level);

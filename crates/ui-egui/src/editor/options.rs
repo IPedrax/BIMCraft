@@ -132,9 +132,12 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         return;
     }
     // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model.
-    if category.is_annotation() {
-        tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, true)
-            .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."));
+    // A detail item's millimetres are the model's, always: it has no Scale with View, only how its text turns.
+    if category.is_symbol() {
+        if category.is_annotation() {
+            tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, true)
+                .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."));
+        }
         ui.label(t("Text Rotation"));
         let upright = t("Upright").to_string();
         let rotates = t("Rotate with Family").to_string();

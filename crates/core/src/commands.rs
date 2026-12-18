@@ -1731,6 +1731,20 @@ pub static ALL: &[Command] = &[
         annotation,
     ),
     edit(
+        "detail_component",
+        ui_msg!("Detail Component"),
+        &[],
+        "{family, type?, view, at: [x, y], angle?, mirrored?, params?: {parameter: value}} a detail item's type placed in \
+         a flat view, as Revit's Detail Component: a level's plan, a plan view, a ceiling plan, a section, an elevation or a \
+         detail view, never a sheet. `family` must be of category `detail_item`, two-dimensional and drawn at the model's \
+         size: its millimetres are the building's at any view scale (a 38 × 140 block is 38 × 140 mm in the model, half as \
+         big on paper at 1:20 as at 1:10). `type` is its first unless told. `at` is in the view's own terms: plan mm in a \
+         plan, along the section's line and up in a section or an elevation. `modify`, `move`, `rotate`, `mirror`, \
+         `delete` and copy and paste treat it as an annotation symbol. Returns {id, family, type, view, at, size, \
+         detail_item: true, text_upright, text_rotates}",
+        detail_component,
+    ),
+    edit(
         "table",
         ui_msg!("TextTable"),
         &[],
@@ -5494,7 +5508,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("view_name".into(), json!(name));
             }
             if let Some(f) = m.families.get(&a.family) {
-                extra.insert("scale_with_view".into(), json!(f.scale_with_view));
+                if f.is_detail_item() {
+                    extra.insert("detail_item".into(), json!(true));
+                }
+                extra.insert("scale_with_view".into(), json!(f.paper_scale()));
                 extra.insert("text_upright".into(), json!(f.text_upright));
                 extra.insert("text_rotates".into(), json!(f.text_rotates));
                 if let Ok(values) = f.values(&a.type_name, &a.params)
@@ -5503,7 +5520,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                     let size = P2(hi.0 - lo.0, hi.1 - lo.1);
                     extra.insert("size".into(), json!([size.0, size.1]));
                     let sheet = m.sheet(a.view).is_some();
-                    let k = if sheet || !f.scale_with_view { 1.0 } else { graphics::scale_of(m, a.view) };
+                    let k = if sheet || !f.paper_scale() { 1.0 } else { graphics::scale_of(m, a.view) };
                     extra.insert("size_model".into(), json!([size.0 * k, size.1 * k]));
                 }
             }
@@ -7260,6 +7277,10 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
         let mut shown = family.clone();
         if shown.is_paper() {
             shown.scale_with_view = false;
+        }
+        // A detail item is previewed as a symbol of the same size on the preview's paper, at 1 : 1.
+        if shown.is_detail_item() {
+            shown.category = crate::family::Category::Annotation;
         }
         // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
         // families plan).
@@ -17289,8 +17310,25 @@ fn text_note(s: &mut Session, p: &Value) -> R {
 }
 
 fn annotation(s: &mut Session, p: &Value) -> R {
-    let c = "annotation";
-    only(c, p, &["family", "type", "sheet", "view", "at", "angle", "mirrored", "params"])?;
+    place_symbol(s, p, false)
+}
+
+/// Revit's Detail Component: a detail item's type placed in a flat view, at the model's size.
+fn detail_component(s: &mut Session, p: &Value) -> R {
+    place_symbol(s, p, true)
+}
+
+/// A Generic Annotation's type (`annotation`) or a detail item's (`detail_component`, `detail`) placed as an `Annotation`.
+fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
+    let c = if detail { "detail_component" } else { "annotation" };
+    if detail {
+        if p.get("sheet").is_some_and(|v| !v.is_null()) {
+            return Err(bad(c, "a detail item goes in a view (`view`), at the model's size: a sheet can't hold one"));
+        }
+        only(c, p, &["family", "type", "view", "at", "angle", "mirrored", "params"])?;
+    } else {
+        only(c, p, &["family", "type", "sheet", "view", "at", "angle", "mirrored", "params"])?;
+    }
     let m = &s.model;
     let family = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` is required; `inspect` lists the families"))?;
     let f = m.families.get(&family).ok_or_else(|| {
@@ -17300,12 +17338,20 @@ fn annotation(s: &mut Session, p: &Value) -> R {
     if f.is_title_block() {
         return Err(bad(c, format!("family `{family}` is a title block's: put it on a sheet with `title_block {{sheet, type}}`")));
     }
-    if !f.is_annotation() {
+    if f.is_detail_item() && !detail {
+        return Err(bad(c, format!("family `{family}` is a detail item's: place it in a view with `detail_component`")));
+    }
+    if f.is_annotation() && detail {
         return Err(bad(
             c,
-            format!(
-                "family `{family}` is a component's, not an annotation family: place it with `component`, or make its category `annotation`"
-            ),
+            format!("family `{family}` is a Generic Annotation, not a detail item: place it with `annotation`, or make its category `detail_item`"),
+        ));
+    }
+    if !f.is_symbol() {
+        let (what, cat) = if detail { ("a detail item", "detail_item") } else { ("an annotation family", "annotation") };
+        return Err(bad(
+            c,
+            format!("family `{family}` is a component's, not {what}: place it with `component`, or make its category `{cat}`"),
         ));
     }
     let type_name = match string(c, p, "type")? {
@@ -17330,6 +17376,7 @@ fn annotation(s: &mut Session, p: &Value) -> R {
             }
             (v, None)
         }
+        (None, None) if detail => return Err(bad(c, "`view` is required: the plan, section, elevation or callout it goes in")),
         (None, None) => return Err(bad(c, "`sheet` or `view` is required: where the symbol goes")),
         (Some(_), Some(_)) => return Err(bad(c, "`sheet` or `view`, not both: where the symbol goes")),
     };
@@ -17349,7 +17396,7 @@ fn annotation(s: &mut Session, p: &Value) -> R {
     let size = crate::family::annotation::bounds(f, &values)
         .map_err(|e| bad(c, e))?
         .map_or(json!([0.0, 0.0]), |[lo, hi]| json!([hi.0 - lo.0, hi.1 - lo.1]));
-    let scale = f.scale_with_view;
+    let scale = f.paper_scale();
     let upright = f.text_upright;
     let rotates = f.text_rotates;
     let id = s.model_mut().insert(Element::Annotation(Annotation {
@@ -17365,6 +17412,9 @@ fn annotation(s: &mut Session, p: &Value) -> R {
         "scale_with_view": scale, "text_upright": upright, "text_rotates": rotates});
     if let Some(n) = sheet_number {
         out["sheet"] = json!(n);
+    }
+    if detail {
+        out["detail_item"] = json!(true);
     }
     Ok(out)
 }
@@ -23566,7 +23616,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             .families
             .iter()
             .map(|(n, f)| {
-                json!({"name": n, "category": f.category, "space": f.space(), "scale_with_view": f.scale_with_view,
+                json!({"name": n, "category": f.category, "space": f.space(), "scale_with_view": f.scale_with_view && !f.is_detail_item(),
                     "text_upright": f.text_upright, "text_rotates": f.text_rotates, "types": f.types.len(), "forms": f.forms.len(),
                     "symbols": f.symbols.len()})
             })

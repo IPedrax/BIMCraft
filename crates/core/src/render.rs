@@ -1634,7 +1634,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
     // An annotation family that doesn't grow with the view is drawn in the model's line weights, as its size is the
     // model's too; on a sheet every symbol is annotation, which the sheet's own draw says.
     if let Some(Element::Annotation(a)) = owner.and_then(|id| m.elements.get(id)) {
-        return m.families.get(&a.family).is_none_or(|f| f.scale_with_view);
+        return m.families.get(&a.family).is_none_or(|f| f.paper_scale());
     }
     matches!(
         owner.and_then(|id| m.elements.get(id)),
@@ -3012,7 +3012,7 @@ fn level_names(m: &Model, id: impl Key) -> f32 {
                 && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(family, &values)
             {
                 let width = (hi.0 - lo.0) as f32;
-                let width = if family.scale_with_view { width } else { width / scale as f32 };
+                let width = if family.paper_scale() { width } else { width / scale as f32 };
                 let offset = t.heading.family.as_ref().map_or(0.0, |f| f.offset[0].abs()) as f32;
                 return width * sheet::DENSITY as f32 + offset;
             }
@@ -9051,7 +9051,7 @@ pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, shee
             return;
         }
     };
-    let k = if sheet || !f.scale_with_view { 1.0 } else { scale_of(m, a.view) };
+    let k = if sheet || !f.paper_scale() { 1.0 } else { scale_of(m, a.view) };
     annotation_marks(d, m, &a.family, f, &values, a.at, a.angle, a.mirrored, k);
 }
 
@@ -9339,7 +9339,7 @@ fn heading_family(
             return false;
         }
     };
-    let k = if paper || !family.scale_with_view { 1.0 } else { view.map_or(1.0, |v| scale_of(m, v)) };
+    let k = if paper || !family.paper_scale() { 1.0 } else { view.map_or(1.0, |v| scale_of(m, v)) };
     let offset = h.family.as_ref().map_or([0.0, 0.0], |h| h.offset);
     let at = P2(at.0 + offset[0] * k, at.1 + offset[1] * k);
     let name = h.family.as_ref().map_or("annotation", |f| f.family.as_str());
@@ -9398,7 +9398,7 @@ fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
     let Some(f) = m.families.get(&a.family).filter(|f| f.is_paper()) else { return Vec::new() };
     let Ok(values) = f.values(&a.type_name, &a.params) else { return Vec::new() };
     let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values) else { return Vec::new() };
-    let k = if f.scale_with_view { scale_of(m, a.view) } else { 1.0 };
+    let k = if f.paper_scale() { scale_of(m, a.view) } else { 1.0 };
     let place = AnnotationPlace { at: a.at, angle: a.angle, mirrored: a.mirrored, k };
     [P2(lo.0, lo.1), P2(hi.0, lo.1), P2(hi.0, hi.1), P2(lo.0, hi.1)].into_iter().map(|p| place.point(p)).collect()
 }

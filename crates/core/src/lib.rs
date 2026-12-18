@@ -81,6 +81,8 @@ mod curtain_tests;
 pub mod curves;
 pub mod demand;
 pub mod derived;
+#[cfg(test)]
+mod detail_item_tests;
 pub mod dims;
 pub mod dims3d;
 mod doors;

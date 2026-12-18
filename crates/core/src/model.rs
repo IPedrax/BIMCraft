@@ -301,6 +301,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Walls, floors, ceilings and roofs may name the elements that cut them in Join Geometry (`joined_by`).
 /// Readers through 21 refuse a file of 22 as newer. Earlier readers of 22 list both fields as left out,
 /// show the affected elements without the explicit cuts and joins, and lose the relationships on save.
+/// 22 also: a family may be a detail item (`category: detail_item`), placed in a view as an `annotation`; a build that reads up
+/// to 21 refuses the file, and one of 22 without detail items refuses the category. A file of 21 needs no step: it holds none.
 /// 22 also: solid family forms may name cutting forms by GUID in `cut_by`, `uncut_by` and `joined_by`.
 /// Older families retain the order rule in which a void that cuts forms cuts the preceding solids.
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
@@ -12187,9 +12189,14 @@ impl Model {
                             "{who}: a title block stands at its sheet's origin, unturned: it can't be moved, rotated or mirrored"
                         ));
                     }
-                } else if !f.is_annotation() {
+                } else if !f.is_symbol() {
                     return Err(format!(
                         "{who}: family `{}` is a component's, not an annotation family (its category is not `annotation`)",
+                        a.family
+                    ));
+                } else if f.is_detail_item() && self.sheet(a.view).is_some() {
+                    return Err(format!(
+                        "{who}: family `{}` is a detail item's, drawn at the model's size in a view: a sheet can't hold one",
                         a.family
                     ));
                 }

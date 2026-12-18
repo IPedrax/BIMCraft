@@ -101,6 +101,9 @@ impl Family {
         // An annotation family's alone: a component's millimetres are the model's, and `merge_options` refuses it there.
         if self.is_annotation() {
             options["scale_with_view"] = json!(self.scale_with_view);
+        }
+        // A Generic Annotation's and a detail item's: how their text turns.
+        if self.is_symbol() {
             options["text_upright"] = json!(self.text_upright);
             options["text_rotates"] = json!(self.text_rotates);
         }
@@ -126,19 +129,22 @@ impl Family {
         for (k, v) in o {
             match k.as_str() {
                 "scale_with_view" => {
+                    if self.category.is_detail_item() && v != &Value::Null {
+                        return Err(SCALE_DETAIL.into());
+                    }
                     if !self.category.is_annotation() && v != &Value::Null {
                         return Err("`scale_with_view` is an annotation family's option; a component's millimetres are the model's".into());
                     }
                     self.scale_with_view = flag(k, v, true)?;
                 }
                 "text_upright" => {
-                    if !self.category.is_annotation() && v != &Value::Null {
+                    if !self.category.is_symbol() && v != &Value::Null {
                         return Err("`text_upright` is an annotation family's option; a component's text turns with it".into());
                     }
                     self.text_upright = flag(k, v, false)?;
                 }
                 "text_rotates" => {
-                    if !self.category.is_annotation() && v != &Value::Null {
+                    if !self.category.is_symbol() && v != &Value::Null {
                         return Err("`text_rotates` is an annotation family's option; a component's text turns with it".into());
                     }
                     self.text_rotates = flag(k, v, false)?;
@@ -219,13 +225,16 @@ impl Family {
         if self.work_plane_based && self.category.hosted() {
             return Err("a door's or a window's family stands in a wall: it can't be work plane-based (`work_plane_based`)".into());
         }
+        if self.category.is_detail_item() && !self.scale_with_view {
+            return Err(SCALE_DETAIL.into());
+        }
         if !self.category.is_annotation() && !self.scale_with_view {
             return Err("`scale_with_view` is an annotation family's option; a component's millimetres are the model's".into());
         }
-        if !self.category.is_annotation() && self.text_upright {
+        if !self.category.is_symbol() && self.text_upright {
             return Err("`text_upright` is an annotation family's option; a component's text turns with it".into());
         }
-        if !self.category.is_annotation() && self.text_rotates {
+        if !self.category.is_symbol() && self.text_rotates {
             return Err("`text_rotates` is an annotation family's option; a component's text turns with it".into());
         }
         if let Some(o) = &self.omniclass {
@@ -271,3 +280,7 @@ impl Family {
         Ok(Some([number(x, values, &mut read)?, number(y, values, &mut read)?, number(z, values, &mut read)?]))
     }
 }
+
+/// Why a detail item takes no `scale_with_view`.
+const SCALE_DETAIL: &str =
+    "`scale_with_view` is a Generic Annotation's option: a detail item is drawn at the model's size, whatever the view's scale";
