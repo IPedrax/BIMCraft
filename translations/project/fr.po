@@ -71,7 +71,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Luminaire de plafond"
 
-#: crates/core/src/render.rs:6197
+#: crates/core/src/render.rs:6220
 msgid "Ceiling Plan"
 msgstr "Plan de plafond"
 
@@ -158,8 +158,8 @@ msgstr "Hachures croisées"
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:7958
-#: crates/core/src/render.rs:8474
+#: crates/core/src/render.rs:7981
+#: crates/core/src/render.rs:8497
 msgid "DN"
 msgstr "DESCEND"
 
@@ -602,7 +602,7 @@ msgstr "Membrane"
 #: crates/core/src/commands.rs:25442
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4464
-#: crates/core/src/model.rs:9147
+#: crates/core/src/model.rs:9148
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Métal"
@@ -611,7 +611,7 @@ msgstr "Métal"
 msgid "Mounting Height"
 msgstr "Hauteur de pose"
 
-#: crates/core/src/render.rs:5829
+#: crates/core/src/render.rs:5852
 msgid "NOT ENCLOSED"
 msgstr "NON DÉLIMITÉE"
 
@@ -762,7 +762,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:5829
+#: crates/core/src/render.rs:5852
 msgid "REDUNDANT"
 msgstr "REDONDANTE"
 
@@ -1075,8 +1075,8 @@ msgstr ""
 msgid "Type"
 msgstr "Type"
 
-#: crates/core/src/render.rs:7958
-#: crates/core/src/render.rs:8474
+#: crates/core/src/render.rs:7981
+#: crates/core/src/render.rs:8497
 msgid "UP"
 msgstr "MONTE"
 

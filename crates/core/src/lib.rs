@@ -288,6 +288,8 @@ pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
 pub mod places;
+#[cfg(test)]
+mod plan_index_tests;
 pub mod plumbing;
 pub mod printset;
 pub mod progress;

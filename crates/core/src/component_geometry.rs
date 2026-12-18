@@ -1,5 +1,9 @@
 //! Per-operation reuse of family geometry, bound to an immutable model snapshot.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+pub(crate) mod index;
+pub(crate) mod shape;
 
 use crate::family::Piece;
 use crate::geom::P2;
@@ -408,10 +412,7 @@ fn boundary(tris: &[[P2; 3]]) -> Vec<Vec<P2>> {
 
 pub(crate) struct Components<'a> {
     model: &'a Model,
-    local: BTreeMap<Key, std::sync::Arc<Vec<Piece>>>,
-    /// The heights of the model's components with no values of their own, over their base, by family, type and mirroring:
-    /// most of a project's, found without a key made for each.
-    plain: std::collections::HashMap<(&'a str, &'a str, bool), (f64, f64)>,
+    local: BTreeMap<Key, Arc<shape::Built>>,
     /// The points of each geometry's triangles that may be its farthest any way across or up ([`Components::extremes`]).
     extremes: BTreeMap<Key, Vec<[f64; 3]>>,
     envelopes: BTreeMap<Key, Option<[[f64; 3]; 2]>>,
@@ -421,14 +422,7 @@ pub(crate) struct Components<'a> {
 
 impl<'a> Components<'a> {
     pub(crate) fn new(model: &'a Model) -> Self {
-        Self {
-            model,
-            local: BTreeMap::new(),
-            plain: Default::default(),
-            extremes: BTreeMap::new(),
-            envelopes: BTreeMap::new(),
-            corners: BTreeMap::new(),
-        }
+        Self { model, local: BTreeMap::new(), extremes: BTreeMap::new(), envelopes: BTreeMap::new(), corners: BTreeMap::new() }
     }
 
     /// Supported local form envelopes, placed without building any triangles.
@@ -444,40 +438,22 @@ impl<'a> Components<'a> {
         }
     }
 
-    /// [`Components::heights`] of a component of the model's.
-    pub(crate) fn heights_of(&mut self, c: &'a Component) -> (f64, f64) {
-        if !c.params.is_empty() || c.host.is_some() || !c.void_cuts.is_empty() {
-            return self.heights(c);
-        }
-        let base = self.model.elevation(c.level) + c.offset;
-        let key = (c.family.as_str(), c.type_name.as_str(), c.mirrored);
-        let (lo, hi) = match self.plain.get(&key) {
-            Some(span) => *span,
-            None => {
-                let span = self.local(c).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
-                self.plain.insert(key, span);
-                span
-            }
-        };
-        (base + lo, base + hi)
-    }
-
     fn key(&self, c: &Component) -> Key {
         SharedComponents::key(self.model, c)
     }
 
-    /// Its pieces in its own axes: kept with the model's copies ([`crate::derived::Derived::shape`]), made once.
+    /// Its pieces in its own axes. Project cuts are evaluated in this operation's model.
     pub(crate) fn local(&mut self, c: &Component) -> &[Piece] {
         let model = self.model;
-        self.local.entry(self.key(c)).or_insert_with_key(|key| {
-            let build = || model.component_family_pieces(c);
-            if c.void_cuts.is_empty() {
-                return model.derived.shape(&model.families, key, build);
-            }
-            // Only the uncut family shape survives a change of model. A tool can move without changing its target.
-            let own = model.derived.shape(&model.families, &model.shape_key(c), build);
-            crate::project_geometry::cut_pieces(model, c, &own).map(std::sync::Arc::new).unwrap_or(own)
-        })
+        &self
+            .local
+            .entry(self.key(c))
+            .or_insert_with_key(|key| {
+                let family_key = if c.void_cuts.is_empty() { Arc::new(key.clone()) } else { Arc::new(model.shape_key(c)) };
+                let own = model.derived.shapes.one(model, &family_key, c);
+                shape::Built::cut(model, c, &own).map(Arc::new).unwrap_or(own)
+            })
+            .pieces
     }
 
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line
@@ -514,11 +490,6 @@ impl<'a> Components<'a> {
         self.extremes.get(&key).map(|v| v.iter().map(|p| placed.place(*p)).collect()).unwrap_or_default()
     }
 
-    /// Its geometry's heights over its base, lowest and highest: none (infinity, minus infinity) when it has no pieces.
-    pub(crate) fn local_heights(&mut self, c: &Component) -> (f64, f64) {
-        self.local(c).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)))
-    }
-
     /// Its pieces' corners, each once ([`Components::corners`]).
     fn corners(&mut self, c: &Component) -> &[Vec<[f64; 3]>] {
         let key = self.key(c);
@@ -541,6 +512,7 @@ impl<'a> Components<'a> {
         self.corners.get(&key).map_or(&[], Vec::as_slice)
     }
 
+    #[cfg(test)]
     pub(crate) fn heights(&mut self, c: &Component) -> (f64, f64) {
         let placed = self.model.component_placement(c);
         if !placed.upright {
@@ -629,9 +601,102 @@ impl<'a> Components<'a> {
         self.local(c).iter().map(|pc| placed.solid(pc)).collect()
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn pieces(&mut self, c: &Component) -> Vec<Piece> {
         let placed = self.model.component_placement(c);
         self.local(c).iter().map(|pc| placed.piece(pc)).collect()
+    }
+}
+
+/// Default builds pinned for both passes of a family's plan or a project plan and its labels.
+pub(crate) struct PlanShapes<'a> {
+    model: &'a Model,
+    local: HashMap<Arc<Key>, Arc<shape::Built>>,
+    cuts: HashMap<Key, Arc<shape::Built>>,
+}
+
+impl<'a> PlanShapes<'a> {
+    pub(crate) fn new(model: &'a Model) -> Self {
+        Self { model, local: HashMap::new(), cuts: HashMap::new() }
+    }
+
+    pub(crate) fn prepare<'b>(&mut self, entries: impl Iterator<Item = (&'b index::Candidate, &'b Component)>) {
+        self.model.derived.shapes.prepare(
+            self.model,
+            &mut self.local,
+            entries.filter(|(candidate, _)| candidate.forms).map(|(p, c)| (&p.key, c)),
+        );
+    }
+
+    fn built(&mut self, candidate: &index::Candidate, c: &Component) -> &shape::Built {
+        let model = self.model;
+        let own = self.local.entry(Arc::clone(&candidate.key)).or_insert_with_key(|key| model.derived.shapes.one(model, key, c));
+        if c.void_cuts.is_empty() {
+            return own;
+        }
+        self.cuts
+            .entry(SharedComponents::key(model, c))
+            .or_insert_with(|| shape::Built::cut(model, c, own).map(Arc::new).unwrap_or_else(|| Arc::clone(own)))
+    }
+
+    pub(crate) fn local(&mut self, candidate: &index::Candidate, c: &Component) -> &[Piece] {
+        &self.built(candidate, c).pieces
+    }
+
+    /// The plan lightens all of an underlay component's drawing, even when its forms are outside the window.
+    pub(crate) fn in_underlay(&mut self, candidate: &index::Candidate, c: &Component, range: &crate::model::PlanRange) -> bool {
+        let bottom = range.bottom - crate::model::TOL;
+        let query = index::Query { window: None, heights: Some([range.depth, bottom]), level: None, cut: None };
+        if range.depth >= bottom || !query.reaches(candidate.bounds, true) {
+            return false;
+        }
+        let built = self.built(candidate, c);
+        let top = if candidate.placement.upright {
+            candidate.placement.origin[2] + built.heights.1
+        } else {
+            built
+                .pieces
+                .iter()
+                .flat_map(|p| p.tris.iter().flatten())
+                .map(|&p| candidate.placement.place(p)[2])
+                .fold(f64::NEG_INFINITY, f64::max)
+        };
+        range.depth < top && range.under(top)
+    }
+
+    pub(crate) fn pieces(
+        &mut self,
+        candidate: &index::Candidate,
+        c: &Component,
+        window: Option<[f64; 4]>,
+        triangles: bool,
+    ) -> ((f64, f64), Vec<Piece>) {
+        let none = ((f64::INFINITY, f64::NEG_INFINITY), Vec::new());
+        if !candidate.forms {
+            return none;
+        }
+        let built = self.built(candidate, c);
+        let placement = &candidate.placement;
+        if window.is_some()
+            && let crate::bounds::Bounds::Box(b) = built.bounds
+        {
+            let placed = crate::bounds::place_box(placement, b, false);
+            let area = index::Query { window, heights: Some([f64::NEG_INFINITY, f64::INFINITY]), level: None, cut: None };
+            if !area.reaches(placed, true) {
+                return none;
+            }
+        }
+        let pieces: Vec<_> = built
+            .pieces
+            .iter()
+            .map(|p| if triangles || !placement.upright { placement.piece(p) } else { placement.plan_piece(p) })
+            .collect();
+        let heights = if placement.upright {
+            (placement.origin[2] + built.heights.0, placement.origin[2] + built.heights.1)
+        } else {
+            pieces.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)))
+        };
+        (heights, pieces)
     }
 }
 

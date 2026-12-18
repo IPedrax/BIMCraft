@@ -3081,7 +3081,7 @@ msgstr "Rozstaw przewiązek"
 msgid "Bring in renamed"
 msgstr "Uwzględnij elementy o zmienionych nazwach"
 
-#: crates/core/src/model.rs:7614
+#: crates/core/src/model.rs:7615
 msgid "Bringing the project up to date"
 msgstr "Aktualizowanie projektu"
 
@@ -6726,8 +6726,8 @@ msgstr "Walec"
 msgid "Cyrillic Upper"
 msgstr "Wielkie litery cyrylicy"
 
-#: crates/core/src/render.rs:7958
-#: crates/core/src/render.rs:8474
+#: crates/core/src/render.rs:7981
+#: crates/core/src/render.rs:8497
 msgid "DN"
 msgstr "DN"
 
@@ -14915,7 +14915,7 @@ msgstr "Moje ustawienia wstępne"
 msgid "N/S"
 msgstr "Północ/południe"
 
-#: crates/core/src/render.rs:5829
+#: crates/core/src/render.rs:5852
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTE"
 
@@ -19086,7 +19086,7 @@ msgstr "Zapytanie"
 msgid "Query used"
 msgstr "Użyto zapytania"
 
-#: crates/core/src/render.rs:5829
+#: crates/core/src/render.rs:5852
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -19286,7 +19286,7 @@ msgstr "Odczytywanie komponentów"
 msgid "Reading doors and windows"
 msgstr "Odczytywanie drzwi i okien"
 
-#: crates/core/src/model.rs:7582
+#: crates/core/src/model.rs:7583
 msgid "Reading elements"
 msgstr "Odczytywanie elementów"
 
@@ -19336,7 +19336,7 @@ msgstr "Odczytywanie pliku"
 msgid "Reading the points"
 msgstr "Odczytywanie punktów"
 
-#: crates/core/src/model.rs:7626
+#: crates/core/src/model.rs:7627
 msgid "Reading the project"
 msgstr "Odczytywanie projektu"
 
@@ -26670,8 +26670,8 @@ msgstr "Wpisz:"
 msgid "Types, separated by commas (blank: all):"
 msgstr "Typy oddzielone przecinkami (puste: wszystkie):"
 
-#: crates/core/src/render.rs:7958
-#: crates/core/src/render.rs:8474
+#: crates/core/src/render.rs:7981
+#: crates/core/src/render.rs:8497
 msgid "UP"
 msgstr "GÓRA"
 

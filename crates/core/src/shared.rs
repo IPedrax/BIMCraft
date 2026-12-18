@@ -15,6 +15,10 @@ pub struct Shared<T>(Arc<T>);
 pub struct Identity<T>(Weak<T>);
 
 impl<T> Identity<T> {
+    pub(crate) fn is_alive(&self) -> bool {
+        self.0.strong_count() != 0
+    }
+
     pub fn is_of(&self, value: &Shared<T>) -> bool {
         std::ptr::eq(self.0.as_ptr(), Arc::as_ptr(&value.0))
     }

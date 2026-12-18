@@ -3081,7 +3081,7 @@ msgstr "Afstand tussen schoren"
 msgid "Bring in renamed"
 msgstr "Hernoemd binnenhalen"
 
-#: crates/core/src/model.rs:7614
+#: crates/core/src/model.rs:7615
 msgid "Bringing the project up to date"
 msgstr "Het project wordt bijgewerkt"
 
@@ -6726,8 +6726,8 @@ msgstr "Cilinder"
 msgid "Cyrillic Upper"
 msgstr "Cyrillisch hoofdletters"
 
-#: crates/core/src/render.rs:7958
-#: crates/core/src/render.rs:8474
+#: crates/core/src/render.rs:7981
+#: crates/core/src/render.rs:8497
 msgid "DN"
 msgstr "DN"
 
@@ -14915,7 +14915,7 @@ msgstr "Mijn voorinstellingen"
 msgid "N/S"
 msgstr "N/Z"
 
-#: crates/core/src/render.rs:5829
+#: crates/core/src/render.rs:5852
 msgid "NOT ENCLOSED"
 msgstr "NIET OMSLOTEN"
 
@@ -19086,7 +19086,7 @@ msgstr "Opvragen"
 msgid "Query used"
 msgstr "Gebruikte query"
 
-#: crates/core/src/render.rs:5829
+#: crates/core/src/render.rs:5852
 msgid "REDUNDANT"
 msgstr "OVERBODIG"
 
@@ -19286,7 +19286,7 @@ msgstr "Onderdelen lezen"
 msgid "Reading doors and windows"
 msgstr "Deuren en ramen lezen"
 
-#: crates/core/src/model.rs:7582
+#: crates/core/src/model.rs:7583
 msgid "Reading elements"
 msgstr "Elementen lezen"
 
@@ -19336,7 +19336,7 @@ msgstr "Het bestand lezen"
 msgid "Reading the points"
 msgstr "De punten lezen"
 
-#: crates/core/src/model.rs:7626
+#: crates/core/src/model.rs:7627
 msgid "Reading the project"
 msgstr "Het project lezen"
 
@@ -26670,8 +26670,8 @@ msgstr "Type:"
 msgid "Types, separated by commas (blank: all):"
 msgstr "Types, gescheiden door komma's (leeg: alle):"
 
-#: crates/core/src/render.rs:7958
-#: crates/core/src/render.rs:8474
+#: crates/core/src/render.rs:7981
+#: crates/core/src/render.rs:8497
 msgid "UP"
 msgstr "OMHOOG"
 

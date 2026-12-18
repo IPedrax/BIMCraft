@@ -266,21 +266,35 @@ impl Placement {
         Piece { tris, outline: Vec::new(), holes: Vec::new(), bottom, top, ..pc.clone() }
     }
 
+    /// The upright piece's plan rings and exact heights, with no triangle placement.
+    pub(crate) fn plan_piece(&self, pc: &Piece) -> Piece {
+        let ring = |r: &[P2]| r.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect();
+        Piece {
+            outline: ring(&pc.outline),
+            holes: pc.holes.iter().map(|h| ring(h)).collect(),
+            bottom: self.origin[2] + pc.bottom,
+            top: self.origin[2] + pc.top,
+            tris: Vec::new(),
+            caps: pc.caps,
+            material: pc.material.clone(),
+            round: pc.round,
+            vis: pc.vis,
+            nested: pc.nested.clone(),
+            faces: Vec::new(),
+            keys: Vec::new(),
+            paint: Vec::new(),
+            form: pc.form,
+            path: pc.path.clone(),
+        }
+    }
+
     /// A piece of the family's (mirrored already, if it is) where the component stands. Upright, its outline is placed and
     /// its bottom and top are its own over the origin's height; tilted, its outline is what its triangles cover seen from
     /// above (their hull) and its bottom and top theirs.
     pub fn piece(&self, pc: &Piece) -> Piece {
         let tris: Vec<[P3; 3]> = pc.tris.iter().map(|t| t.map(|p| self.place(p))).collect();
         if self.upright {
-            let base = self.origin[2];
-            return Piece {
-                outline: pc.outline.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect(),
-                holes: pc.holes.iter().map(|h| h.iter().map(|q| self.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1])).collect()).collect(),
-                bottom: base + pc.bottom,
-                top: base + pc.top,
-                tris,
-                ..pc.clone()
-            };
+            return Piece { tris, faces: pc.faces.clone(), keys: pc.keys.clone(), paint: pc.paint.clone(), ..self.plan_piece(pc) };
         }
         let all = tris.iter().flatten();
         let (bottom, top) = all.clone().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
