@@ -442,21 +442,6 @@ impl BimApp {
     /// Insert > Load Family in family document `doc`: the family in the file at `path` loaded into it, whichever tab is active,
     /// asking first when it nests one of that name otherwise, or a shared family the file nests otherwise. Closed meanwhile,
     /// nothing is loaded anywhere.
-    /// Import CAD (Insert): the DXF at `path` exploded into document `doc`'s draft, as its profile's lines (`profile`) or
-    /// its symbolic lines (`FamilyEditor::import_cad`); what it brought in, or why not, said in the status bar.
-    pub(crate) fn import_cad_into_doc(&mut self, doc: tabs::DocId, path: &std::path::Path, profile: bool) {
-        let base = std::sync::Arc::clone(&self.session.model);
-        let Some(ed) = self.family_of_mut(doc) else {
-            self.document_closed();
-            return;
-        };
-        let done = ed.import_cad(&base, &path.to_string_lossy(), profile);
-        self.status = match done {
-            Ok(n) => Status { text: tf("Import CAD: {} lines brought in", &[&n.to_string()]), error: false, folders: Vec::new() },
-            Err(text) => Status { text, error: true, folders: Vec::new() },
-        };
-    }
-
     /// Insert > Import CAD in family document `doc`: the dialog opened on the drawing at `path`, its layers listed; why not,
     /// said in the status bar.
     pub(crate) fn open_cad_dialog(&mut self, doc: tabs::DocId, path: std::path::PathBuf) {

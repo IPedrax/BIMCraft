@@ -324,8 +324,8 @@ fn cornice_constraint_shots() {
     }
 }
 
-/// Screenshots of a profile family's Insert and Annotate tabs in the Family Editor (`BIMCRAFT_SHOTS`): Import as Profile and
-/// Import as Symbolic, and the Symbolic Line tool, light.
+/// Screenshots of a profile family's Insert and Annotate tabs in the Family Editor (`BIMCRAFT_SHOTS`): Import CAD, and the
+/// Symbolic Line tool, light.
 #[test]
 #[ignore = "writes screenshots: BIMCRAFT_SHOTS=dir"]
 fn profile_import_tab_shots() {
