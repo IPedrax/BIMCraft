@@ -17344,7 +17344,9 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
     if f.is_annotation() && detail {
         return Err(bad(
             c,
-            format!("family `{family}` is a Generic Annotation, not a detail item: place it with `annotation`, or make its category `detail_item`"),
+            format!(
+                "family `{family}` is a Generic Annotation, not a detail item: place it with `annotation`, or make its category `detail_item`"
+            ),
         ));
     }
     if !f.is_symbol() {

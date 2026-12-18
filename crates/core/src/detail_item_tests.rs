@@ -97,9 +97,7 @@ fn a_detail_component_stays_its_model_size_at_any_scale_where_a_symbol_grows() {
 fn a_detail_component_is_drawn_where_it_stands_in_the_plan() {
     let mut s = Session::new();
     run(&mut s, "family", blocking());
-    let id = run(&mut s, "detail_component", json!({"family": "Blocking", "view": "Level 1", "at": [1000, 1000]}))["id"]
-        .as_u64()
-        .unwrap();
+    let id = run(&mut s, "detail_component", json!({"family": "Blocking", "view": "Level 1", "at": [1000, 1000]}))["id"].as_u64().unwrap();
     // A px a mm round (1000, 1000): the block's lines reach 38 px across and 140 px up from its origin.
     let view = View { angle: 0.0, scale: 1.0, cx: 1000.0, cy: 1000.0, width: 800, height: 800 };
     let d = render::draw(&s.model, 100000, view);
@@ -152,9 +150,7 @@ fn a_view_hides_its_detail_items_as_a_category_of_their_own() {
     let mut s = Session::new();
     run(&mut s, "family", blocking());
     run(&mut s, "family", symbol());
-    let id = run(&mut s, "detail_component", json!({"family": "Blocking", "view": "Level 1", "at": [1000, 1000]}))["id"]
-        .as_u64()
-        .unwrap();
+    let id = run(&mut s, "detail_component", json!({"family": "Blocking", "view": "Level 1", "at": [1000, 1000]}))["id"].as_u64().unwrap();
     let mark = run(&mut s, "annotation", json!({"family": "Symbol", "view": "Level 1", "at": [3000, 1000]}))["id"].as_u64().unwrap();
     assert_eq!(crate::graphics::category_of(&s.model, &s.model.elements[id]), "detailitem");
     assert_eq!(crate::graphics::category_of(&s.model, &s.model.elements[mark]), "annotation");

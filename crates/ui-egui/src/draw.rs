@@ -774,7 +774,7 @@ impl BimApp {
             }
             None => {
                 self.status = Status {
-                    text: t("No detail item family is loaded: make one with File > New > Family > Detail Item, or load one.").into(),
+                    text: t("No detail item family is loaded: make one with File > New > Family > Detail Items, or load one.").into(),
                     error: true,
                     folders: Vec::new(),
                 };
