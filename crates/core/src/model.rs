@@ -6080,6 +6080,10 @@ pub struct Model {
     /// Its publishing sets, by name: print sets in folders, each written as a format, published together.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub publish_sets: BTreeMap<String, crate::publish::PublishSet>,
+    /// The view it opens on, as Revit's Starting View, and where that view was framed (`starting_view.rs`). None: the
+    /// desktop opens on the lowest level's plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starting_view: Option<crate::starting_view::StartingView>,
     /// Its electrical voltages, by name, each with the band a device may read within.
     #[serde(default = "crate::electrical::voltages")]
     pub voltages: BTreeMap<String, crate::electrical::Voltage>,
@@ -6711,6 +6715,7 @@ impl Model {
             reinforcement: BTreeMap::new(),
             print_sets: BTreeMap::new(),
             publish_sets: BTreeMap::new(),
+            starting_view: None,
             voltages: crate::electrical::voltages(),
             distribution_systems: crate::electrical::distribution_systems(),
             wire_types: crate::electrical::wire_types(),
@@ -12636,6 +12641,9 @@ impl Model {
         for (n, p) in &self.publish_sets {
             p.check(n)?;
         }
+        if let Some(v) = &self.starting_view {
+            v.check().map_err(|e| format!("the starting view: {e}"))?;
+        }
         for (n, t) in &self.dimension_types {
             t.check(n)?;
         }
@@ -15347,6 +15355,7 @@ impl Model {
             reinforcement,
             print_sets,
             publish_sets,
+            starting_view,
             voltages,
             distribution_systems,
             wire_types,
@@ -15416,6 +15425,7 @@ impl Model {
             && *reinforcement == o.reinforcement
             && *print_sets == o.print_sets
             && *publish_sets == o.publish_sets
+            && *starting_view == o.starting_view
             && *voltages == o.voltages
             && *distribution_systems == o.distribution_systems
             && *wire_types == o.wire_types

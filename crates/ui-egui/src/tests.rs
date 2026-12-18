@@ -7724,6 +7724,7 @@ mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod starting_view;
 mod status_links;
 mod steel;
 mod templates;

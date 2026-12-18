@@ -32552,3 +32552,15 @@ msgstr ""
 #: crates/ui-egui/src/editor/pin.rs:10
 msgid "{} is pinned. Unpin it before moving or deleting it."
 msgstr ""
+
+#: crates/ui-egui/src/browser.rs:771
+msgid "Make Starting View"
+msgstr ""
+
+#: crates/core/src/commands.rs:1215
+msgid "Starting View"
+msgstr ""
+
+#: crates/ui-egui/src/starting_view.rs:68
+msgid "The project now opens on this view, framed as it is."
+msgstr ""

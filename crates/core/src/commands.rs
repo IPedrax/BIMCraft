@@ -1259,6 +1259,20 @@ pub static ALL: &[Command] = &[
         print_set,
     ),
     edit(
+        "starting_view",
+        ui_msg!("Starting View"),
+        &[],
+        "{kind?: plan|ceiling|section|sheet|table|schedule|3d, view?: id or GUID, category?, at?: {x, y, scale}, camera?: {azimuth, \
+         elevation, scale, target: [x, y, z]}, clear?: true} the view the project opens on, as Revit's Starting View, framed as \
+         it was shown. `view` names it: a level or plan view (plan, ceiling), a section, elevation, callout or drafting view \
+         (section), a sheet (sheet), a schedule, panel schedule or member detail (table), a 3D view (3d; none for the default \
+         {3D}); a schedule every project has is `category` (room, door, window, wall, floor, …) instead. `at` is a drawn view's \
+         middle (model mm; paper mm on a sheet) and zoom (pixels per mm); `camera` a 3D view's (degrees, pixels per mm at the \
+         target, mm); none fits the view as it opens. `clear` forgets it, and the project opens on its lowest plan. Without \
+         params, says what it is (null for none). A view deleted leaves it pointing at nothing, and the project opens as with none",
+        crate::starting_view::run,
+    ),
+    edit(
         "publish_set",
         ui_msg!("Publisher"),
         &[],
