@@ -133,32 +133,59 @@ fn element(s: &mut Session, category: &str, id: &Value) -> Value {
 }
 
 #[test]
-fn ground_height_reads_the_highest_top_under_a_point() {
+fn ground_at_reads_height_slope_and_aspect_of_a_tilted_plane() {
     let mut s = Session::new();
     let ground = slope_east(&mut s);
-    let r = run(&mut s, "ground_height", json!({"at": [5000, 5000]}));
+    let r = run(&mut s, "ground_at", json!({"at": [5000, 5000]}));
     let q = &r["points"][0];
     assert_eq!((q["id"].as_u64(), num(&q["z"]), num(&q["slope"])), (Some(ground), 1000.0, 20.0), "{r}");
-    // It falls to the west.
-    assert_eq!(q["toward"], json!([-1.0, 0.0]), "{r}");
-    // A sub-division's top where there is one; nothing past the ground's edge.
+    // atan 0.2, and it falls to the west: bearing 270.
+    assert_eq!((num(&q["slope_degrees"]), num(&q["aspect"]), num(&q["aspect_true"])), (11.31, 270.0, 270.0), "{r}");
+    // A site turned 30° turns true north with it: the west of the project is its bearing less the turn.
+    run(&mut s, "georeference", json!({"rotation": 30}));
+    let r = run(&mut s, "ground_at", json!({"at": [5000, 5000]}));
+    assert_eq!((num(&r["points"][0]["aspect"]), num(&r["points"][0]["aspect_true"])), (270.0, 240.0), "{r}");
+    // A sub-division's top where there is one.
     let sub =
         id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": [[0, 0], [5000, 0], [5000, 5000], [0, 5000]], "offset": 1000})));
-    let r = run(&mut s, "ground_height", json!({"points": [[2500, 2500], [7500, 2500], [20000, 0]]}));
+    let r = run(&mut s, "ground_at", json!({"points": [[2500, 2500], [7500, 2500]]}));
     assert_eq!((r["points"][0]["id"].as_u64(), num(&r["points"][0]["z"])), (Some(sub), 1500.0), "{r}");
     assert_eq!((r["points"][1]["id"].as_u64(), num(&r["points"][1]["z"])), (Some(ground), 1500.0), "{r}");
-    assert!(r["points"][2]["id"].is_null() && r["points"][2]["z"].is_null(), "{r}");
-    // Flat ground falls no way.
-    let flat = id(&run(&mut s, "toposolid", json!({"boundary": [[20000, 0], [30000, 0], [30000, 10000], [20000, 10000]]})));
-    let r = run(&mut s, "ground_height", json!({"at": [25000, 5000], "id": flat}));
-    assert!(r["points"][0]["toward"].is_null() && num(&r["points"][0]["slope"]) == 0.0, "{r}");
-    // Of one toposolid only: the slope is not `flat`'s.
-    let r = run(&mut s, "ground_height", json!({"at": [5000, 5000], "id": flat}));
-    assert!(r["points"][0]["z"].is_null(), "{r}");
-    assert!(refused(&mut s, "ground_height", json!({})).contains("`at`"));
-    assert!(refused(&mut s, "ground_height", json!({"at": [0, 0], "points": [[0, 0]]})).contains("`at`"));
+    // A slope to the north-east falls to the south-west.
+    let points = json!([[20000, 0, 0], [30000, 0, 1000], [20000, 10000, 1000], [30000, 10000, 2000]]);
+    let boundary = json!([[20000, 0], [30000, 0], [30000, 10000], [20000, 10000]]);
+    let ne = id(&run(&mut s, "toposolid", json!({"boundary": boundary, "points": points})));
+    let r = run(&mut s, "ground_at", json!({"at": [22000, 2000], "id": ne}));
+    assert_eq!((num(&r["points"][0]["aspect"]), num(&r["points"][0]["z"])), (225.0, 400.0), "{r}");
+    assert!(refused(&mut s, "ground_at", json!({})).contains("`at`"));
+    assert!(refused(&mut s, "ground_at", json!({"at": [0, 0], "points": [[0, 0]]})).contains("`at`"));
     let wall = run(&mut s, "wall", json!({"points": [[0, 20000], [4000, 20000]]}))["ids"][0].clone();
-    assert!(refused(&mut s, "ground_height", json!({"at": [0, 0], "id": wall})).contains("not a toposolid"));
+    assert!(refused(&mut s, "ground_at", json!({"at": [0, 0], "id": wall})).contains("not a toposolid"));
+}
+
+#[test]
+fn ground_at_off_the_ground_is_null_not_an_error() {
+    let mut s = Session::new();
+    // With no ground at all, and past a ground's edge.
+    let r = run(&mut s, "ground_at", json!({"at": [0, 0]}));
+    assert!(r["points"][0]["z"].is_null() && r["points"][0]["at"] == json!([0.0, 0.0]), "{r}");
+    slope_east(&mut s);
+    let r = run(&mut s, "ground_at", json!({"points": [[5000, 5000], [20000, 0]]}));
+    assert_eq!(num(&r["points"][0]["z"]), 1000.0, "{r}");
+    for key in ["id", "z", "slope", "slope_degrees", "aspect", "aspect_true"] {
+        assert!(r["points"][1][key].is_null(), "{key}: {r}");
+    }
+    // Flat ground falls no way; of one toposolid only, the slope is not `flat`'s.
+    let flat = id(&run(&mut s, "toposolid", json!({"boundary": [[20000, 0], [30000, 0], [30000, 10000], [20000, 10000]]})));
+    let r = run(&mut s, "ground_at", json!({"at": [25000, 5000], "id": flat}));
+    assert!(r["points"][0]["aspect"].is_null() && num(&r["points"][0]["slope"]) == 0.0, "{r}");
+    let r = run(&mut s, "ground_at", json!({"at": [5000, 5000], "id": flat}));
+    assert!(r["points"][0]["z"].is_null(), "{r}");
+}
+
+/// One family, as `families` names it.
+fn chairs() -> Value {
+    json!([{"family": "Chair"}])
 }
 
 #[test]
@@ -166,80 +193,43 @@ fn scatter_places_a_grid_of_components_on_the_ground() {
     let mut s = Session::new();
     let ground = slope_east(&mut s);
     // Every 2 m over 10 m by 10 m: five rows of five, each on the slope under it.
-    let r = run(&mut s, "scatter", json!({"family": "Chair", "on": ground, "spacing": 2000, "inset": 500}));
+    let r = run(&mut s, "scatter", json!({"families": chairs(), "host": ground, "pattern": "grid", "spacing": 2000, "inset": 500}));
     assert_eq!((r["count"].clone(), r["by"].clone()), (json!(25), json!({"Chair": 25})), "{r}");
-    let chairs = all(&mut s, "component");
-    assert_eq!(chairs.len(), 25);
-    let at = |x: f64, y: f64| chairs.iter().find(|e| e["at"] == json!([x, y])).map(|e| num(&e["offset"]));
+    let placed = all(&mut s, "component");
+    assert_eq!(placed.len(), 25);
+    let at = |x: f64, y: f64| placed.iter().find(|e| e["at"] == json!([x, y])).map(|e| num(&e["offset"]));
     assert_eq!((at(1000.0, 1000.0), at(9000.0, 1000.0), at(5000.0, 9000.0)), (Some(200.0), Some(1800.0), Some(1000.0)));
-    // One Undo takes them all back.
+    // In one model group, named.
+    assert_eq!(r["group_name"], "Scatter", "{r}");
+    let groups = all(&mut s, "modelgroup");
+    assert_eq!((groups.len(), groups[0]["id"].clone(), groups[0]["type"].clone()), (1, r["group"].clone(), json!("Scatter")));
+    // One Undo takes them all back, and their group.
     run(&mut s, "undo", json!({}));
-    assert!(all(&mut s, "component").is_empty());
+    assert!(all(&mut s, "component").is_empty() && all(&mut s, "modelgroup").is_empty());
     // Every other row shifted half a place: its last falls on the edge, inside the inset.
-    let r = run(&mut s, "scatter", json!({"family": "Chair", "on": ground, "spacing": 2000, "inset": 500, "stagger": true}));
-    assert_eq!(r["count"], 23, "{r}");
+    let p = json!({"families": chairs(), "host": ground, "pattern": "grid", "spacing": 2000, "inset": 500, "stagger": true});
+    assert_eq!(run(&mut s, "scatter", p)["count"], 23);
     run(&mut s, "undo", json!({}));
     // Rows 4 m apart (the third on the edge, inside the inset), a place every 2 m along them; lifted, and not on the
     // ground when told so.
-    let r = run(
-        &mut s,
-        "scatter",
-        json!({"family": "Chair", "on": ground, "spacing": [2000, 4000], "inset": 500, "ground": false, "offset": 50}),
-    );
-    assert_eq!(r["count"], 10, "{r}");
+    let p = json!({"families": chairs(), "host": ground, "pattern": "grid", "spacing": [2000, 4000], "inset": 500, "ground": false, "offset": 50});
+    assert_eq!(run(&mut s, "scatter", p)["count"], 10);
     assert!(all(&mut s, "component").iter().all(|e| num(&e["offset"]) == 50.0));
-    run(&mut s, "undo", json!({}));
-    // An area of its own, off the ground: on the level.
+    // An area of its own, off the ground: on the level; a second scatter's group is the next name.
     let bed = json!([[20000, 0], [24000, 0], [24000, 2000], [20000, 2000]]);
-    let r = run(&mut s, "scatter", json!({"family": "Chair", "type": "450 x 450", "boundary": bed, "spacing": 1000, "angle": 90}));
-    assert_eq!(r["count"], 8, "{r}");
-    assert!(all(&mut s, "component").iter().all(|e| num(&e["offset"]) == 0.0 && num(&e["angle"]) == 90.0));
+    let p = json!({"families": [{"family": "Chair", "type": "450 x 450"}], "boundary": bed, "pattern": "grid", "spacing": 1000});
+    let r = run(&mut s, "scatter", p);
+    assert_eq!((r["count"].clone(), r["group_name"].clone()), (json!(8), json!("Scatter 2")), "{r}");
 }
 
 #[test]
-fn scatter_places_a_row_along_a_line_each_turned_its_way() {
-    let mut s = Session::new();
-    slope_east(&mut s);
-    // 8 m east then 4 m north, a place every 2 m: seven, the corner's with the leg that reaches it.
-    let line = json!([[1000, 1000], [9000, 1000], [9000, 5000]]);
-    let r = run(&mut s, "scatter", json!({"family": "Chair", "along": line, "spacing": 2000, "angle": "along"}));
-    assert_eq!(r["count"], 7, "{r}");
-    let chairs = all(&mut s, "component");
-    let at = |x: f64, y: f64| chairs.iter().find(|e| e["at"] == json!([x, y])).map(|e| (num(&e["offset"]), num(&e["angle"])));
-    assert_eq!(at(1000.0, 1000.0), Some((200.0, 0.0)));
-    assert_eq!(at(9000.0, 1000.0), Some((1800.0, 0.0)));
-    assert_eq!(at(9000.0, 3000.0), Some((1800.0, 90.0)));
-    assert_eq!(at(9000.0, 5000.0), Some((1800.0, 90.0)));
-    run(&mut s, "undo", json!({}));
-    // In from its ends, and all turned alike.
-    let r = run(&mut s, "scatter", json!({"family": "Chair", "along": [[1000, 1000], [9000, 1000]], "spacing": 3000, "inset": 1000}));
-    assert_eq!(r["count"], 3, "{r}");
-    let chairs = all(&mut s, "component");
-    assert_eq!(chairs.iter().map(|e| num(&e["at"][0])).collect::<Vec<_>>(), vec![2000.0, 5000.0, 8000.0]);
-    // A line is not an area: it takes neither one's outline nor its patterns.
-    let no = |s: &mut Session, p: Value| refused(s, "scatter", p);
-    let along = json!([[1000, 1000], [9000, 1000]]);
-    assert!(
-        no(&mut s, json!({"family": "Chair", "along": along, "boundary": [[0, 0], [5000, 0], [0, 5000]], "spacing": 1000}))
-            .contains("not both")
-    );
-    assert!(no(&mut s, json!({"family": "Chair", "along": along, "spacing": [1000, 2000]})).contains("one number"));
-    assert!(no(&mut s, json!({"family": "Chair", "along": along, "spacing": 1000, "stagger": true})).contains("an area's"));
-    assert!(no(&mut s, json!({"family": "Chair", "along": along, "pattern": "grid", "spacing": 1000})).contains("a line's"));
-    assert!(no(&mut s, json!({"family": "Chair", "along": along, "spacing": 1000, "inset": 5000})).contains("nothing fits"));
-    assert!(no(&mut s, json!({"family": "Chair", "along": [[1000, 1000]], "spacing": 1000})).contains("nothing fits"));
-    let bed = json!([[0, 0], [5000, 0], [5000, 5000], [0, 5000]]);
-    assert!(no(&mut s, json!({"family": "Chair", "boundary": bed, "spacing": 1000, "angle": "along"})).contains("needs `along`"));
-    assert!(no(&mut s, json!({"family": "Chair", "boundary": bed, "pattern": "line", "spacing": 1000})).contains("needs `along`"));
-}
-
-#[test]
-fn scatter_at_random_is_the_same_for_the_same_seed() {
+fn scatter_respects_min_spacing_and_the_boundary() {
     let places = |seed: u64| {
         let mut s = Session::new();
         let ground = slope_east(&mut s);
-        let mix = json!([{"family": "Chair", "weight": 3}, {"family": "Table"}]);
-        let p = json!({"mix": mix, "on": ground, "pattern": "random", "count": 40, "apart": 600, "inset": 300, "seed": seed, "angle": "random"});
+        let families = json!([{"family": "Chair", "weight": 3}, {"family": "Table"}]);
+        // 0.4 a square metre over 100 m²: forty.
+        let p = json!({"families": families, "host": ground, "density": 0.4, "min_spacing": 600, "inset": 300, "seed": seed, "rotate": "random"});
         let r = run(&mut s, "scatter", p);
         let made = all(&mut s, "component");
         (r, made.iter().map(|e| (e["family"].clone(), e["at"].clone(), e["angle"].clone(), num(&e["offset"]))).collect::<Vec<_>>())
@@ -247,8 +237,8 @@ fn scatter_at_random_is_the_same_for_the_same_seed() {
     let (r, first) = places(7);
     assert_eq!(r["count"], 40, "{r}");
     // Both kinds, the heavier more often; each on the slope (0.2 x), apart, in from the edge, turned its own way.
-    let (chairs, tables) = (r["by"]["Chair"].as_u64().unwrap_or(0), r["by"]["Table"].as_u64().unwrap_or(0));
-    assert!(chairs + tables == 40 && chairs > tables && tables > 0, "{r}");
+    let (seats, tables) = (r["by"]["Chair"].as_u64().unwrap_or(0), r["by"]["Table"].as_u64().unwrap_or(0));
+    assert!(seats + tables == 40 && seats > tables && tables > 0, "{r}");
     let xy: Vec<(f64, f64)> = first.iter().map(|(_, at, _, _)| (num(&at[0]), num(&at[1]))).collect();
     for (i, ((x, y), (_, _, _, offset))) in xy.iter().zip(&first).enumerate() {
         assert!((300.0..=9700.0).contains(x) && (300.0..=9700.0).contains(y), "{x}, {y}");
@@ -257,8 +247,62 @@ fn scatter_at_random_is_the_same_for_the_same_seed() {
     }
     let angles: std::collections::BTreeSet<String> = first.iter().map(|(_, _, a, _)| a.to_string()).collect();
     assert!(angles.len() > 10, "{angles:?}");
+    // The same seed places the same; another, others.
     assert_eq!(places(7).1, first);
     assert_ne!(places(8).1, first);
+    // Inside a boundary of its own, turned alike unless told.
+    let mut s = Session::new();
+    slope_east(&mut s);
+    let bed = json!([[1000, 1000], [5000, 1000], [5000, 4000], [1000, 4000]]);
+    let r = run(&mut s, "scatter", json!({"boundary": bed, "families": chairs(), "density": 1, "min_spacing": 400}));
+    assert_eq!(r["count"], 12, "{r}");
+    for e in all(&mut s, "component") {
+        let (x, y) = (num(&e["at"][0]), num(&e["at"][1]));
+        assert!((1000.0..=5000.0).contains(&x) && (1000.0..=4000.0).contains(&y) && num(&e["angle"]) == 0.0, "{e}");
+    }
+}
+
+#[test]
+fn a_hedge_places_plants_at_its_spacing_in_one_group() {
+    let mut s = Session::new();
+    slope_east(&mut s);
+    // 8 m east then 4 m north, one every 2 m: seven, the corner's with the leg that reaches it.
+    let line = json!([[1000, 1000], [9000, 1000], [9000, 5000]]);
+    let r = run(&mut s, "hedge", json!({"line": line, "plant": "Chair", "spacing": 2000, "rotate": "along"}));
+    assert_eq!((r["count"].clone(), r["group_name"].clone()), (json!(7), json!("Hedge – Chair")), "{r}");
+    let placed = all(&mut s, "component");
+    let at = |x: f64, y: f64| placed.iter().find(|e| e["at"] == json!([x, y])).map(|e| (num(&e["offset"]), num(&e["angle"])));
+    assert_eq!(at(1000.0, 1000.0), Some((200.0, 0.0)));
+    assert_eq!(at(9000.0, 1000.0), Some((1800.0, 0.0)));
+    assert_eq!(at(9000.0, 3000.0), Some((1800.0, 90.0)));
+    assert_eq!(at(9000.0, 5000.0), Some((1800.0, 90.0)));
+    let groups = all(&mut s, "modelgroup");
+    assert_eq!((groups.len(), groups[0]["id"].clone()), (1, r["group"].clone()));
+    run(&mut s, "undo", json!({}));
+    assert!(all(&mut s, "component").is_empty() && all(&mut s, "modelgroup").is_empty());
+    // Two a metre is one every 500; two rows a spacing apart, the line between them, the second half a place on.
+    let p = json!({"line": [[1000, 5000], [3000, 5000]], "plant": {"family": "Chair", "type": "450 x 450"}, "density": 2, "rows": 2, "stagger": true});
+    let r = run(&mut s, "hedge", p);
+    assert_eq!((r["count"].clone(), r["group_name"].clone()), (json!(9), json!("Hedge – Chair 450 x 450")), "{r}");
+    let placed = all(&mut s, "component");
+    let row = |y: f64| {
+        let mut xs: Vec<f64> = placed.iter().filter(|e| num(&e["at"][1]) == y).map(|e| num(&e["at"][0])).collect();
+        xs.sort_by(f64::total_cmp);
+        xs
+    };
+    assert_eq!(row(4750.0), vec![1000.0, 1500.0, 2000.0, 2500.0, 3000.0]);
+    assert_eq!(row(5250.0), vec![1250.0, 1750.0, 2250.0, 2750.0]);
+    let no = |s: &mut Session, p: Value| refused(s, "hedge", p);
+    let line = json!([[1000, 1000], [9000, 1000]]);
+    assert!(no(&mut s, json!({"line": line, "spacing": 1000})).contains("`plant`"));
+    assert!(no(&mut s, json!({"line": line, "plant": "Oak", "spacing": 1000})).contains("no family `Oak`"));
+    assert!(no(&mut s, json!({"line": line, "plant": "Chair"})).contains("one of them"));
+    assert!(no(&mut s, json!({"line": line, "plant": "Chair", "spacing": 1000, "density": 1})).contains("one of them"));
+    assert!(no(&mut s, json!({"line": line, "plant": "Chair", "spacing": 1})).contains("`spacing`"));
+    assert!(no(&mut s, json!({"line": line, "plant": "Chair", "spacing": 1000, "rows": 4})).contains("`rows`"));
+    assert!(no(&mut s, json!({"line": line, "plant": "Chair", "spacing": 1000, "rotate": "wild"})).contains("along"));
+    assert!(no(&mut s, json!({"line": [[1000, 1000]], "plant": "Chair", "spacing": 1000})).contains("nothing fits"));
+    assert!(no(&mut s, json!({"line": [[0, 0], [30000, 0]], "plant": "Chair", "spacing": 10})).contains("more than the 2000"));
 }
 
 #[test]
@@ -266,23 +310,37 @@ fn scatter_refuses_what_it_cannot_place() {
     let mut s = Session::new();
     let ground = slope_east(&mut s);
     let no = |s: &mut Session, p: Value| refused(s, "scatter", p);
-    assert!(no(&mut s, json!({"on": ground, "spacing": 2000})).contains("`family`"));
-    assert!(no(&mut s, json!({"family": "Oak", "on": ground, "spacing": 2000})).contains("no family `Oak`"));
-    assert!(no(&mut s, json!({"family": "Chair", "type": "Throne", "on": ground, "spacing": 2000})).contains("no type `Throne`"));
-    assert!(no(&mut s, json!({"family": "Chair", "spacing": 2000})).contains("`boundary`"));
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground})).contains("`spacing`"));
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground, "spacing": 1})).contains("`spacing`"));
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground, "spacing": 2000, "pattern": "hex"})).contains("grid, random or line"));
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground, "pattern": "random"})).contains("`count`"));
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground, "pattern": "random", "count": 5000})).contains("`count`"));
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground, "spacing": 2000, "count": 5})).contains("random scatter's"));
+    assert!(no(&mut s, json!({"host": ground, "density": 1})).contains("`families`"));
+    assert!(no(&mut s, json!({"families": [{"family": "Oak"}], "host": ground, "density": 1})).contains("no family `Oak`"));
+    let throne = json!([{"family": "Chair", "type": "Throne"}]);
+    assert!(no(&mut s, json!({"families": throne, "host": ground, "density": 1})).contains("no type `Throne`"));
+    assert!(no(&mut s, json!({"families": chairs(), "density": 1})).contains("`boundary`"));
+    assert!(no(&mut s, json!({"families": chairs(), "host": ground})).contains("`density`"));
+    assert!(no(&mut s, json!({"families": chairs(), "host": ground, "density": 0})).contains("`density`"));
+    assert!(no(&mut s, json!({"families": chairs(), "host": ground, "density": 500})).contains("`density`"));
+    // 100 m² at 50 a square metre is more than one scatter makes.
+    assert!(no(&mut s, json!({"families": chairs(), "host": ground, "density": 50})).contains("more than the 2000"));
+    assert!(no(&mut s, json!({"families": chairs(), "host": ground, "density": 1, "spacing": 500})).contains("a grid's"));
+    assert!(no(&mut s, json!({"families": chairs(), "host": ground, "density": 1, "rotate": "along"})).contains("none or random"));
+    assert!(no(&mut s, json!({"families": chairs(), "host": ground, "density": 1, "pattern": "hex"})).contains("random or grid"));
+    let grid = |extra: Value| {
+        let mut p = json!({"families": chairs(), "host": ground, "pattern": "grid"});
+        if let (Some(o), Some(e)) = (p.as_object_mut(), extra.as_object()) {
+            o.extend(e.clone());
+        }
+        p
+    };
+    assert!(no(&mut s, grid(json!({}))).contains("`spacing`"));
+    assert!(no(&mut s, grid(json!({"spacing": 1}))).contains("`spacing`"));
+    assert!(no(&mut s, grid(json!({"spacing": 2000, "density": 1}))).contains("random scatter's"));
     // 100 by 100 places is more than one scatter makes; a grid finer still is not even counted.
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground, "spacing": 100})).contains("more than the 2000"));
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground, "spacing": 10})).contains("too fine"));
-    assert!(no(&mut s, json!({"family": "Chair", "on": ground, "spacing": 2000, "inset": 6000})).contains("nothing fits"));
-    assert!(no(&mut s, json!({"mix": [], "on": ground, "spacing": 2000})).contains("`mix`"));
-    assert!(no(&mut s, json!({"mix": [{"family": "Chair", "weight": -1}], "on": ground, "spacing": 2000})).contains("`weight`"));
-    assert!(no(&mut s, json!({"family": "Chair", "boundary": [[0, 0], [1000, 0]], "spacing": 500})).contains("three corners"));
+    assert!(no(&mut s, grid(json!({"spacing": 100}))).contains("more than the 2000"));
+    assert!(no(&mut s, grid(json!({"spacing": 10}))).contains("too fine"));
+    assert!(no(&mut s, grid(json!({"spacing": 2000, "inset": 6000}))).contains("nothing fits"));
+    assert!(no(&mut s, json!({"families": [], "host": ground, "density": 1})).contains("`families`"));
+    let heavy = json!([{"family": "Chair", "weight": -1}]);
+    assert!(no(&mut s, json!({"families": heavy, "host": ground, "density": 1})).contains("`weight`"));
+    assert!(no(&mut s, json!({"families": chairs(), "boundary": [[0, 0], [1000, 0]], "density": 1})).contains("three corners"));
 }
 
 #[test]
@@ -350,71 +408,139 @@ fn number_refuses_what_it_cannot_number() {
     assert!(no(&mut s, json!({"ids": [wall], "parameter": "Number"})).contains("Number"));
 }
 
-#[test]
-fn a_stepped_wall_steps_with_the_ground() {
-    let mut s = Session::new();
-    let ground = slope_east(&mut s);
-    // Up the slope (0.2 x) in four lengths of 2.5 m: each base on the ground at its low end, each top 1 m over its high end.
-    let r = run(&mut s, "stepped_wall", json!({"points": [[0, 5000], [10000, 5000]], "step": 2500, "height": 1000}));
-    let lengths: Vec<(f64, f64)> =
-        r["lengths"].as_array().map(|a| a.iter().map(|l| (num(&l["base"]), num(&l["top"]))).collect()).unwrap_or_default();
-    assert_eq!(lengths, vec![(0.0, 1500.0), (500.0, 2000.0), (1000.0, 2500.0), (1500.0, 3000.0)], "{r}");
-    assert_eq!((r["walls"].as_array().map(Vec::len), r["railings"].as_array().map(Vec::len)), (Some(4), Some(0)), "{r}");
-    let walls = all(&mut s, "wall");
-    assert_eq!(walls.len(), 4);
-    let third = element(&mut s, "wall", &r["walls"][2]);
-    assert_eq!((num(&third["base_offset"]), num(&third["height"])), (1000.0, 1500.0), "{third}");
-    run(&mut s, "undo", json!({}));
-    assert!(all(&mut s, "wall").is_empty());
-    // Dug in 300, tops at whole metres, a railing along each top; of this ground only.
-    let p = json!({"points": [[0, 5000], [10000, 5000]], "step": 2500, "height": 1000, "embed": 300, "round": 1000, "railing": true, "ground": ground});
-    let r = run(&mut s, "stepped_wall", p);
-    let lengths: Vec<(f64, f64)> =
-        r["lengths"].as_array().map(|a| a.iter().map(|l| (num(&l["base"]), num(&l["top"]))).collect()).unwrap_or_default();
-    assert_eq!(lengths, vec![(-300.0, 2000.0), (200.0, 2000.0), (700.0, 3000.0), (1200.0, 3000.0)], "{r}");
-    assert_eq!(r["railings"].as_array().map(Vec::len), Some(4), "{r}");
-    let rail = element(&mut s, "railing", &r["railings"][3]);
-    assert_eq!(num(&rail["base_offset"]), 3000.0, "{rail}");
-    // Walls that are there, made again stepped: each of its own type, the old ones gone, in one Undo step.
-    run(&mut s, "type", json!({"category": "wall", "name": "Retaining", "thickness": 300}));
-    let drawn = run(&mut s, "wall", json!({"points": [[0, 8000], [5000, 8000], [5000, 9000]], "type": "Retaining"}));
-    let before = all(&mut s, "wall").len();
-    let r = run(&mut s, "stepped_wall", json!({"walls": drawn["ids"], "step": 2500, "height": 800}));
-    assert_eq!((r["walls"].as_array().map(Vec::len), r["replaced"].clone()), (Some(3), drawn["ids"].clone()), "{r}");
-    assert_eq!(all(&mut s, "wall").len(), before + 1);
-    assert!(element(&mut s, "wall", &drawn["ids"][0]).is_null());
-    let made = element(&mut s, "wall", &r["walls"][1]);
-    assert_eq!((made["type"].clone(), num(&made["base_offset"]), num(&made["height"])), (json!("Retaining"), 500.0, 1300.0), "{made}");
-    run(&mut s, "undo", json!({}));
-    assert!(!element(&mut s, "wall", &drawn["ids"][0]).is_null());
-    assert_eq!(all(&mut s, "wall").len(), before);
-    // A leg shorter than the step is one length; a longer one is cut into equal ones; a corner starts a new length.
-    let r = run(&mut s, "stepped_wall", json!({"points": [[1000, 1000], [2000, 1000], [2000, 6000]], "height": 500}));
-    assert_eq!(r["walls"].as_array().map(Vec::len), Some(4), "{r}");
+/// A wall's profile as `[along, up]` corners, and its base offset.
+fn shape_of(s: &mut Session, wall: &Value) -> (Vec<(f64, f64)>, f64) {
+    let e = element(s, "wall", wall);
+    let ring = e["profile"][0].as_array().map(|a| a.iter().map(|q| (num(&q[0]), num(&q[1]))).collect()).unwrap_or_default();
+    (ring, num(&e["base_offset"]))
 }
 
 #[test]
-fn a_stepped_wall_refuses_what_it_cannot_follow() {
+fn a_retaining_wall_top_follows_the_ground_and_steps() {
     let mut s = Session::new();
-    let no = |s: &mut Session, p: Value| refused(s, "stepped_wall", p);
-    assert!(no(&mut s, json!({"points": [[0, 5000], [10000, 5000]], "height": 1000})).contains("no ground"));
+    let ground = slope_east(&mut s);
+    // Up the slope (0.2 x): its top 1 m over the ground all along, its bottom on it. One wall, a parallelogram.
+    let r = run(&mut s, "retaining_wall", json!({"host": ground, "line": [[0, 5000], [10000, 5000]], "top_offset": 1000}));
+    assert_eq!((r["walls"].as_array().map(Vec::len), r["railings"].as_array().map(Vec::len)), (Some(1), Some(0)), "{r}");
+    assert_eq!(r["runs"], json!([{"wall": r["walls"][0], "from": [0.0, 5000.0], "to": [10000.0, 5000.0], "base": 0.0, "top": 3000.0}]));
+    let (ring, base) = shape_of(&mut s, &r["walls"][0]);
+    assert_eq!((ring, base), (vec![(0.0, 0.0), (10000.0, 2000.0), (10000.0, 3000.0), (0.0, 1000.0)], 0.0));
+    run(&mut s, "undo", json!({}));
+    assert!(all(&mut s, "wall").is_empty());
+    // Stepped in four runs of 2.5 m: each top 1 m over the highest ground beside it; the bottom still on the ground.
+    let r = run(&mut s, "retaining_wall", json!({"line": [[0, 5000], [10000, 5000]], "step": 2500, "top_offset": 1000}));
+    assert_eq!(all(&mut s, "wall").len(), 1);
+    let tops: Vec<(f64, f64)> =
+        r["runs"].as_array().map(|a| a.iter().map(|l| (num(&l["base"]), num(&l["top"]))).collect()).unwrap_or_default();
+    assert_eq!(tops, vec![(0.0, 1500.0), (500.0, 2000.0), (1000.0, 2500.0), (1500.0, 3000.0)], "{r}");
+    let (ring, base) = shape_of(&mut s, &r["walls"][0]);
+    let steps = vec![
+        (0.0, 0.0),
+        (10000.0, 2000.0),
+        (10000.0, 3000.0),
+        (7500.0, 3000.0),
+        (7500.0, 2500.0),
+        (5000.0, 2500.0),
+        (5000.0, 2000.0),
+        (2500.0, 2000.0),
+        (2500.0, 1500.0),
+        (0.0, 1500.0),
+    ];
+    assert_eq!((ring, base), (steps, 0.0));
+    run(&mut s, "undo", json!({}));
+    // The bottom stepped with the top, dug in 300, tops at whole metres, a railing along each run.
+    let p = json!({"line": [[0, 5000], [10000, 5000]], "step": 2500, "top_offset": 1000, "bottom": "stepped", "embed": 300, "round": 1000, "railing": true});
+    let r = run(&mut s, "retaining_wall", p);
+    let runs: Vec<(f64, f64)> =
+        r["runs"].as_array().map(|a| a.iter().map(|l| (num(&l["base"]), num(&l["top"]))).collect()).unwrap_or_default();
+    assert_eq!(runs, vec![(-300.0, 2000.0), (200.0, 2000.0), (700.0, 3000.0), (1200.0, 3000.0)], "{r}");
+    let (ring, base) = shape_of(&mut s, &r["walls"][0]);
+    assert_eq!(base, -300.0);
+    assert_eq!(
+        &ring[..8],
+        &[
+            (0.0, 0.0),
+            (2500.0, 0.0),
+            (2500.0, 500.0),
+            (5000.0, 500.0),
+            (5000.0, 1000.0),
+            (7500.0, 1000.0),
+            (7500.0, 1500.0),
+            (10000.0, 1500.0)
+        ]
+    );
+    assert_eq!(&ring[8..], &[(10000.0, 3300.0), (5000.0, 3300.0), (5000.0, 2300.0), (0.0, 2300.0)]);
+    assert_eq!(r["railings"].as_array().map(Vec::len), Some(4), "{r}");
+    assert_eq!(num(&element(&mut s, "railing", &r["railings"][3])["base_offset"]), 3000.0);
+    run(&mut s, "undo", json!({}));
+    // The bottom straight, 500 under the lowest ground of the whole wall.
+    let p = json!({"line": [[2000, 5000], [8000, 5000]], "step": 3000, "top_offset": 200, "bottom": "straight", "embed": 500});
+    let r = run(&mut s, "retaining_wall", p);
+    let (ring, base) = shape_of(&mut s, &r["walls"][0]);
+    assert_eq!(
+        (ring, base),
+        (vec![(0.0, 0.0), (6000.0, 0.0), (6000.0, 1900.0), (3000.0, 1900.0), (3000.0, 1300.0), (0.0, 1300.0)], -100.0)
+    );
+    assert_eq!(r["runs"][0]["base"], -100.0, "{r}");
+}
+
+#[test]
+fn a_retaining_wall_shapes_walls_that_are_there_and_reads_a_break_in_the_ground() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    // Walls that are there keep their ids, their types and their levels; one Undo takes their shapes back.
+    run(&mut s, "type", json!({"category": "wall", "name": "Retaining", "thickness": 300}));
+    let drawn = run(&mut s, "wall", json!({"points": [[0, 8000], [5000, 8000], [5000, 9000]], "type": "Retaining"}));
+    let r = run(&mut s, "retaining_wall", json!({"walls": drawn["ids"], "step": 2500, "top_offset": 800, "bottom": "stepped"}));
+    assert_eq!(r["walls"], drawn["ids"], "{r}");
+    assert_eq!(all(&mut s, "wall").len(), 2);
+    assert_eq!(r["runs"].as_array().map(Vec::len), Some(3), "{r}");
+    let made = element(&mut s, "wall", &drawn["ids"][0]);
+    assert_eq!((made["type"].clone(), num(&made["base_offset"])), (json!("Retaining"), 0.0), "{made}");
+    // The second run, from 2.5 m to 5 m: on the ground at 500, its top 800 over the ground at 5 m (and 150 more, the
+    // wall's own half thickness up the slope... which runs across this wall, so not at all).
+    assert_eq!((num(&r["runs"][1]["base"]), num(&r["runs"][1]["top"])), (500.0, 1800.0), "{r}");
+    run(&mut s, "undo", json!({}));
+    assert!(element(&mut s, "wall", &drawn["ids"][0])["profile"].is_null());
+    // A sub-division raised 400 is a jump in the ground: the wall's top and bottom jump with it.
+    run(&mut s, "subdivide", json!({"id": ground, "boundary": [[4000, 0], [6000, 0], [6000, 4000], [4000, 4000]], "offset": 400}));
+    let r = run(&mut s, "retaining_wall", json!({"line": [[2000, 2000], [8000, 2000]], "top_offset": 500, "embed": 100}));
+    let (ring, base) = shape_of(&mut s, &r["walls"][0]);
+    assert_eq!(base, 300.0);
+    let bottom = [(0.0, 0.0), (2000.0, 400.0), (2000.0, 800.0), (4000.0, 1200.0), (4000.0, 800.0), (6000.0, 1200.0)];
+    assert_eq!(&ring[..6], &bottom[..]);
+    let top: Vec<(f64, f64)> = bottom.iter().rev().map(|q| (q.0, q.1 + 600.0)).collect();
+    assert_eq!(&ring[6..], &top[..]);
+}
+
+#[test]
+fn a_retaining_wall_refuses_what_it_cannot_follow() {
+    let mut s = Session::new();
+    let no = |s: &mut Session, p: Value| refused(s, "retaining_wall", p);
+    let line = json!([[0, 5000], [10000, 5000]]);
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000})).contains("no ground"));
     slope_east(&mut s);
-    assert!(no(&mut s, json!({"points": [[0, 5000], [10000, 5000]]})).contains("`height`"));
-    assert!(no(&mut s, json!({"points": [[0, 5000]], "height": 1000})).contains("2 points"));
-    assert!(no(&mut s, json!({"points": [[0, 5000], [10000, 5000]], "height": 1000, "step": 5})).contains("`step`"));
-    assert!(no(&mut s, json!({"points": [[0, 5000], [10000, 5000]], "height": 1000, "step": 100, "embed": -5})).contains("`embed`"));
-    assert!(no(&mut s, json!({"points": [[5000, 5000], [15000, 5000]], "height": 1000})).contains("leaves the ground"));
-    assert!(no(&mut s, json!({"points": [[0, 5000], [10000, 5000]], "height": 1000, "railing": 3})).contains("`railing`"));
-    assert!(no(&mut s, json!({"points": [[0, 5000], [10000, 5000]], "height": 1000, "type": "Hedge"})).contains("Hedge"));
-    // Walls to step: straight, with nothing in them, and not a path as well.
+    // On the ground and no higher, it has no height.
+    assert!(no(&mut s, json!({"line": line})).contains("no height"));
+    assert!(no(&mut s, json!({"line": [[0, 5000]], "top_offset": 1000})).contains("2 points"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000, "step": 5})).contains("`step`"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000, "embed": -5})).contains("`embed`"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000, "bottom": "stepped"})).contains("give `step`"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000, "bottom": "deep"})).contains("ground, stepped or straight"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000, "round": 500})).contains("give `step`"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000, "railing": true})).contains("give `step`"));
+    assert!(no(&mut s, json!({"line": [[5000, 5000], [15000, 5000]], "top_offset": 1000})).contains("leaves the ground"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000, "step": 2000, "railing": 3})).contains("`railing`"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 1000, "type": "Hedge"})).contains("Hedge"));
+    // Walls to shape: straight, with nothing in them, and not a line as well.
     let wall = run(&mut s, "wall", json!({"points": [[1000, 2000], [6000, 2000]]}))["ids"][0].clone();
-    assert!(no(&mut s, json!({"walls": [wall], "points": [[0, 0], [1000, 0]], "height": 1000})).contains("`points`"));
-    assert!(no(&mut s, json!({"walls": [], "height": 1000})).contains("`walls`"));
-    assert!(no(&mut s, json!({"walls": [wall], "height": 1000, "type": "Generic - 200mm"})).contains("keep their own"));
+    assert!(no(&mut s, json!({"walls": [wall], "line": [[0, 0], [1000, 0]], "top_offset": 1000})).contains("`line`"));
+    assert!(no(&mut s, json!({"walls": [], "top_offset": 1000})).contains("`walls`"));
+    assert!(no(&mut s, json!({"walls": [wall], "top_offset": 1000, "type": "Generic - 200mm"})).contains("keep their own"));
     run(&mut s, "door", json!({"wall": wall, "offset": 2000}));
-    assert!(no(&mut s, json!({"walls": [wall], "height": 1000})).contains("door or a window"));
+    assert!(no(&mut s, json!({"walls": [wall], "top_offset": 1000})).contains("door or a window"));
     let curved = run(&mut s, "wall", json!({"points": [[1000, 4000], [6000, 4000]], "arc": 90}))["ids"][0].clone();
-    assert!(no(&mut s, json!({"walls": [curved], "height": 1000})).contains("curved"));
+    assert!(no(&mut s, json!({"walls": [curved], "top_offset": 1000})).contains("curved"));
     let ground = all(&mut s, "toposolid")[0]["id"].clone();
-    assert!(no(&mut s, json!({"walls": [ground], "height": 1000})).contains("not a wall"));
+    assert!(no(&mut s, json!({"walls": [ground], "top_offset": 1000})).contains("not a wall"));
 }

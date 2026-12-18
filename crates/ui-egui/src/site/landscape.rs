@@ -31,7 +31,8 @@ pub(crate) struct ScatterBox {
     random: bool,
     spacing: String,
     stagger: bool,
-    count: String,
+    /// How many a square metre, and the least distance between two.
+    density: String,
     apart: String,
     inset: String,
     /// Each turned its own way, not all alike.
@@ -52,7 +53,7 @@ pub(crate) struct NumberBox {
     error: Option<String>,
 }
 
-/// The Step Walls box: the walls to make again stepped, and what `stepped_wall` takes.
+/// The Step Walls box: the walls to shape, and what `retaining_wall` takes.
 pub(crate) struct StepBox {
     walls: Vec<Id>,
     height: String,
@@ -162,7 +163,7 @@ impl BimApp {
                     random: false,
                     spacing: units.length(2000.0),
                     stagger: false,
-                    count: "20".into(),
+                    density: "0.2".into(),
                     apart: units.length(1000.0),
                     inset: units.length(0.0),
                     turned: false,
@@ -186,8 +187,7 @@ impl BimApp {
                     error: None,
                 });
             }
-            let tip =
-                msg!("Step Walls: make the selected walls again as lengths that each stand level and step with the ground under them");
+            let tip = msg!("Step Walls: shape the selected walls so their tops and bottoms step in level runs with the ground under them");
             let on = self.site.landscape.step.is_some();
             let r = ui.add_enabled_ui(!walls.is_empty(), |ui| big_button(ui, Icon::Wall, "Step Walls", on, tip)).inner;
             if r.on_disabled_hover_text(t("Select walls over a toposolid first")).clicked() {
@@ -356,7 +356,7 @@ impl BimApp {
                 ui.add_space(6.0);
                 Grid::new("site-scatter-how").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                     if b.random {
-                        field(ui, msg!("How many"), &mut b.count);
+                        field(ui, msg!("How many a square metre"), &mut b.density);
                         field(ui, msg!("Least distance apart"), &mut b.apart);
                         field(ui, msg!("Seed"), &mut b.seed);
                     } else {
@@ -370,7 +370,8 @@ impl BimApp {
                     ui.checkbox(&mut b.turned, t("Each turned its own way"));
                     ui.end_row();
                 });
-                ui.label(RichText::new(tf("Lengths in {}. Each stands on the ground under it.", &[units.name()])).color(pal().muted));
+                let note = tf("Lengths in {}. Each stands on the ground under it; together they are one model group.", &[units.name()]);
+                ui.label(RichText::new(note).color(pal().muted));
                 if let Some(e) = &b.error {
                     ui.add_space(6.0);
                     ui.label(RichText::new(e).color(pal().error));
@@ -386,22 +387,26 @@ impl BimApp {
         if ok {
             let Some(b) = self.site.landscape.scatter.as_ref() else { return };
             let params = (|| -> Result<Value, String> {
-                let mut p = json!({"family": b.family, "on": b.on, "inset": length(units, &b.inset, msg!("In from the edge"), Some(0.0))?});
-                let Some(o) = p.as_object_mut() else { return Ok(p) };
-                if !b.type_name.is_empty() {
-                    o.insert("type".into(), json!(b.type_name));
+                let mut kind = json!({"family": b.family});
+                if let (false, Some(k)) = (b.type_name.is_empty(), kind.as_object_mut()) {
+                    k.insert("type".into(), json!(b.type_name));
                 }
+                let inset = length(units, &b.inset, msg!("In from the edge"), Some(0.0))?;
+                let mut p = json!({"families": [kind], "host": b.on, "inset": inset});
+                let Some(o) = p.as_object_mut() else { return Ok(p) };
                 if b.random {
-                    o.insert("pattern".into(), json!("random"));
-                    o.insert("count".into(), json!(whole(&b.count, msg!("How many"), None)?));
-                    o.insert("apart".into(), json!(length(units, &b.apart, msg!("Least distance apart"), Some(0.0))?));
+                    let density = number(b.density.trim())
+                        .ok_or_else(|| tf("{}: `{}` is not a number", &[t(msg!("How many a square metre")), b.density.trim()]))?;
+                    o.insert("density".into(), json!(density));
+                    o.insert("min_spacing".into(), json!(length(units, &b.apart, msg!("Least distance apart"), Some(0.0))?));
                     o.insert("seed".into(), json!(whole(&b.seed, msg!("Seed"), Some(1))?));
                 } else {
+                    o.insert("pattern".into(), json!("grid"));
                     o.insert("spacing".into(), json!(length(units, &b.spacing, msg!("Spacing"), None)?));
                     o.insert("stagger".into(), json!(b.stagger));
                 }
                 if b.turned {
-                    o.insert("angle".into(), json!("random"));
+                    o.insert("rotate".into(), json!("random"));
                 }
                 Ok(p)
             })();
@@ -411,10 +416,11 @@ impl BimApp {
                     if let Some(b) = self.site.landscape.scatter.take() {
                         self.site.landscape.scattered = Some((b.family, b.type_name));
                     }
-                    self.selection =
-                        v["ids"].as_array().into_iter().flatten().filter_map(|id| serde_json::from_value(id.clone()).ok()).collect();
+                    // They are one model group: it is what stays selected.
+                    self.selection = serde_json::from_value(v["group"].clone()).into_iter().collect();
                     let n = v["count"].as_u64().unwrap_or(0).to_string();
-                    self.status = Status { text: tf("Placed {} components.", &[&n]), error: false, folders: Vec::new() };
+                    let name = v["group_name"].as_str().unwrap_or_default();
+                    self.status = Status { text: tf("Placed {} components in group {}.", &[&n, name]), error: false, folders: Vec::new() };
                 }
                 Err(e) => {
                     if let Some(b) = self.site.landscape.scatter.as_mut() {
@@ -520,7 +526,7 @@ impl BimApp {
                 ui.add_space(6.0);
                 Grid::new("site-step-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                     field(ui, msg!("Top over the ground"), &mut b.height);
-                    field(ui, msg!("Longest length"), &mut b.step);
+                    field(ui, msg!("Longest run"), &mut b.step);
                     field(ui, msg!("Base under the ground"), &mut b.embed);
                     field(ui, msg!("Round tops up to"), &mut b.round);
                     ui.label("");
@@ -528,7 +534,7 @@ impl BimApp {
                     ui.end_row();
                 });
                 let note = tf(
-                    "Lengths in {}. Each wall is made again as lengths that stand level: its base under the lowest ground beside it, its top over the highest.",
+                    "Lengths in {}. Each wall steps in level runs: a run's base under the lowest ground beside it, its top over the highest.",
                     &[units.name()],
                 );
                 ui.label(RichText::new(note).color(pal().muted));
@@ -549,21 +555,22 @@ impl BimApp {
             let params = (|| -> Result<Value, String> {
                 Ok(json!({
                     "walls": b.walls,
-                    "height": length(units, &b.height, msg!("Top over the ground"), None)?,
-                    "step": length(units, &b.step, msg!("Longest length"), Some(2000.0))?,
+                    "top_offset": length(units, &b.height, msg!("Top over the ground"), None)?,
+                    "step": length(units, &b.step, msg!("Longest run"), Some(2000.0))?,
+                    "bottom": "stepped",
                     "embed": length(units, &b.embed, msg!("Base under the ground"), Some(0.0))?,
                     "round": length(units, &b.round, msg!("Round tops up to"), Some(0.0))?,
                     "railing": b.railing,
                 }))
             })();
-            let made = params.and_then(|p| self.run("stepped_wall", p).ok_or_else(|| std::mem::take(&mut self.status).text));
+            let made = params.and_then(|p| self.run("retaining_wall", p).ok_or_else(|| std::mem::take(&mut self.status).text));
             match made {
                 Ok(v) => {
                     self.site.landscape.step = None;
                     self.selection =
                         v["walls"].as_array().into_iter().flatten().filter_map(|id| serde_json::from_value(id.clone()).ok()).collect();
-                    let n = self.selection.len().to_string();
-                    self.status = Status { text: tf("Made {} stepped lengths.", &[&n]), error: false, folders: Vec::new() };
+                    let n = v["runs"].as_array().map_or(0, Vec::len).to_string();
+                    self.status = Status { text: tf("Stepped the walls in {} runs.", &[&n]), error: false, folders: Vec::new() };
                 }
                 Err(e) => {
                     if let Some(b) = self.site.landscape.step.as_mut() {

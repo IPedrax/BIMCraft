@@ -61,14 +61,14 @@ fn scatter_places_components_over_the_selected_toposolid() {
     type_into(&mut h, "In from the edge", "100");
     press(&mut h, "OK");
     assert!(h.query_by_label("Cancel").is_none(), "{}", h.state().status.text);
-    // A place every 2.5 m, the first half a place in from the corner: 4 by 4, and selected.
+    // A place every 2.5 m, the first half a place in from the corner: 4 by 4, in one model group, which is selected.
     let made = ids(&h, "component");
     assert_eq!(made.len(), 16, "{}", h.state().status.text);
-    assert_eq!(h.state().selection, made);
-    assert_eq!(h.state().status.text, "Placed 16 components.");
-    // One Undo takes them all away.
+    assert_eq!(h.state().selection, ids(&h, "modelgroup"));
+    assert_eq!(h.state().status.text, "Placed 16 components in group Scatter.");
+    // One Undo takes them all away, and their group.
     h.state_mut().run("undo", json!({})).unwrap();
-    assert!(ids(&h, "component").is_empty());
+    assert!(ids(&h, "component").is_empty() && ids(&h, "modelgroup").is_empty());
 }
 
 #[test]
@@ -92,14 +92,15 @@ fn scatter_offers_the_family_it_placed_last() {
 }
 
 #[test]
-fn scatter_at_random_takes_a_count_and_says_what_is_wrong_in_its_box() {
+fn scatter_at_random_takes_a_density_and_says_what_is_wrong_in_its_box() {
     let mut h = on(GROUND, "toposolid");
     press(&mut h, "Scatter");
     pick(&mut h, Role::RadioButton, "At random");
-    type_into(&mut h, "How many", "many");
+    type_into(&mut h, "How many a square metre", "many");
     press(&mut h, "OK");
-    assert!(h.query_by_label("How many: `many` is not a whole number").is_some());
-    type_into(&mut h, "How many", "12");
+    assert!(h.query_by_label("How many a square metre: `many` is not a number").is_some());
+    // 0.12 a square metre over 10 m by 10 m.
+    type_into(&mut h, "How many a square metre", "0.12");
     press(&mut h, "OK");
     assert_eq!(ids(&h, "component").len(), 12, "{}", h.state().status.text);
 }
@@ -138,22 +139,28 @@ fn number_asks_for_a_parameter_when_the_project_has_none() {
 }
 
 #[test]
-fn step_walls_makes_the_selected_wall_again_in_level_lengths() {
+fn step_walls_steps_the_selected_wall_in_level_runs() {
     let script = format!("{GROUND}\nwall {}", json!({"points": [[0, 5000], [10000, 5000]]}));
     let mut h = on(&script, "wall");
     let old = ids(&h, "wall");
     press(&mut h, "Step Walls");
     type_into(&mut h, "Top over the ground", "1000");
-    type_into(&mut h, "Longest length", "2500");
+    type_into(&mut h, "Longest run", "2500");
     press(&mut h, "OK");
     assert!(h.query_by_label("Cancel").is_none(), "{}", h.state().status.text);
-    let made = ids(&h, "wall");
-    assert_eq!(made.len(), 4, "{}", h.state().status.text);
-    assert!(!made.contains(&old[0]));
-    assert_eq!(h.state().selection, made);
-    // The second length, from 2.5 m to 5 m: the ground beside it from 500 to 1000, so it stands 1500 tall from 500.
-    let second = told(&mut h, "wall", made[1]);
-    assert_eq!((second["base_offset"].as_f64(), second["height"].as_f64()), (Some(500.0), Some(1500.0)), "{second}");
+    // The wall is the one it was, shaped: four runs, each level top and bottom.
+    assert_eq!(ids(&h, "wall"), old, "{}", h.state().status.text);
+    assert_eq!(h.state().selection, old);
+    assert_eq!(h.state().status.text, "Stepped the walls in 4 runs.");
+    let wall = told(&mut h, "wall", old[0]);
+    let corners = wall["profile"][0].as_array().map_or(0, Vec::len);
+    assert_eq!((wall["base_offset"].as_f64(), corners), (Some(0.0), 16), "{wall}");
+    // The second run, from 2.5 m to 5 m: the ground beside it from 500 to 1000, so it stands from 500 up to 2000.
+    assert_eq!(
+        (wall["profile"][0][2].clone(), wall["profile"][0][13].clone()),
+        (json!([2500.0, 500.0]), json!([2500.0, 2000.0])),
+        "{wall}"
+    );
 }
 
 /// The Landscape panel and its four boxes, written to `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise).
