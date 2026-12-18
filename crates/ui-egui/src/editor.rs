@@ -6,6 +6,7 @@ mod association;
 pub(crate) mod clipboard;
 pub(crate) mod connector_marks;
 pub(crate) mod connectors;
+pub(crate) mod cutting;
 pub(crate) mod dimensions;
 pub(crate) mod document;
 mod drag_move;
@@ -21,6 +22,7 @@ pub(crate) mod modify;
 mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
+pub(crate) mod paint;
 mod pivot;
 mod purge;
 pub(crate) mod select_box;
@@ -49,14 +51,14 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
 use bimcraft_core::family::{
-    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, IfcClass, Kind as Holds, Label,
-    Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
+    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, FormFace, IfcClass,
+    Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
 };
 use bimcraft_core::model::{Model, Operation};
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
 use egui::{
-    Align, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, ScrollArea, Sense, Stroke,
-    StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Color32, ColorImage, ComboBox, Context, Grid, Id as UiId, Layout, PointerButton, Rect, RichText, Role, ScrollArea, Sense,
+    Stroke, StrokeKind, TextEdit, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -629,6 +631,7 @@ pub(crate) struct FamilyEditor {
     /// Its reference planes and lines, as the family has them: the editor has no tab for them yet, and keeps them as they are.
     pub(crate) planes: Vec<RefPlane>,
     pub(crate) lines: Vec<RefLine>,
+    pub(crate) model_lines: Vec<bimcraft_core::family::ModelLine>,
     /// Its dimensions (F7): drawn, labelled, locked and taken away in its plans and elevations.
     pub(crate) dimensions: Vec<bimcraft_core::family::FamilyDimension>,
     /// Which fixture or fitting it is, as the family has it: set with the `family` command, kept as it is here.
@@ -857,6 +860,7 @@ impl FamilyEditor {
             connectors: f.connectors.iter().map(connectors::ConnectorText::of).collect(),
             planes: f.planes.clone(),
             lines: f.lines.clone(),
+            model_lines: f.model_lines.clone(),
             dimensions: f.dimensions.clone(),
             kind: f.kind.clone(),
             ifc: f.ifc.clone(),
@@ -923,7 +927,7 @@ impl FamilyEditor {
         let before = self.snaps;
         let before_grid = (self.snap_to_coordinates, self.snap_step);
         let mut close = false;
-        let r = Modal::new(UiId::new("family-snaps"), t("Snaps")).width(400.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-snaps"), t("Snaps")).width(400.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(t("Object Snaps")).strong());
@@ -1159,6 +1163,7 @@ impl FamilyEditor {
             adaptive: self.adaptive.clone(),
             planes: self.planes.clone(),
             lines: self.lines.clone(),
+            model_lines: self.model_lines.clone(),
             dimensions: self.dimensions.clone(),
             nested: self.nested.clone(),
             nested_instances: self.nested_instances.clone(),
@@ -1402,7 +1407,7 @@ pub(crate) fn category_label(c: Category) -> String {
 /// column is as wide as its cell was a frame before, and a field that only wants to be wider would stay clamped to it.
 fn field(ui: &mut Ui, label: String, text: &mut String, width: f32) {
     let r = ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(text).id_salt(&label));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, label.as_str()));
+    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label.as_str()));
 }
 
 /// A drop-down `w` wide, named `label`, setting `value` to one of `options` (each shown by its English word, translated).
@@ -1413,7 +1418,7 @@ fn choice<T: PartialEq + Copy>(ui: &mut Ui, label: String, value: &mut T, option
             ui.selectable_value(value, *o, t(l));
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.as_str()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.as_str()));
 }
 
 /// A drop-down of `options` for `current`, named `label`: what was picked, if it was.
@@ -1427,7 +1432,7 @@ fn pick(ui: &mut Ui, label: String, current: &str, options: &[String]) -> Option
             }
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.as_str()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.as_str()));
     picked
 }
 
@@ -1446,17 +1451,18 @@ fn computed(
     if kind == Holds::YesNo {
         let mut on = matches!(value, Some(Val::Number(x)) if *x != 0.0);
         let r = ui.add_enabled(false, egui::Checkbox::without_text(&mut on));
-        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, false, on, label.as_str()));
+        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, false, on, label.as_str()));
         return;
     }
     let mut text = match value {
         Some(Val::Number(x)) => crate::properties::family_shown(kind, &format!("{x}"), units, show_units, display),
         Some(Val::Text(t)) => t.clone(),
+        Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
         None => "?".into(),
     };
     let r =
         ui.add_enabled_ui(false, |ui| ui.add_sized([width, ui.spacing().interact_size.y], TextEdit::singleline(&mut text).id_salt(&label)));
-    r.inner.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, false, label.as_str()));
+    r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, label.as_str()));
 }
 
 /// A form's or a symbol's Visible row, as Revit's Properties have it: a tick, and "=" at its end to tie it to a yes/no parameter;
@@ -1474,7 +1480,7 @@ fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMa
             ui.allocate_ui_with_layout(vec2(w, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
                 let mut on = shows(visible, values);
                 let r = ui.add_enabled(!tied, egui::Checkbox::without_text(&mut on)).labelled_by(l.id);
-                r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, !tied, on, name.as_str()));
+                r.widget_info(|| WidgetInfo::selected(Role::CheckBox, !tied, on, name.as_str()));
                 if r.changed() {
                     // Shown is what a form or a symbol is unless it says otherwise.
                     *visible = if on { String::new() } else { "0".into() };
@@ -1557,7 +1563,7 @@ fn pick_name(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, name: St
             ui.selectable_value(value, n.clone(), n);
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.as_str()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.as_str()));
 }
 
 fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &StyleChoices) {
@@ -1589,7 +1595,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 .max_height(tall)
                 .show(ui, |ui| ui.add(TextEdit::multiline(typed).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i))))
                 .inner;
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
+            r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, format!("{} {n}", t("Symbol Points"))));
             ui.end_row();
             if y.part == Part::Line {
                 ui.label(t("Line Style"));
@@ -1618,7 +1624,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                         ui.selectable_value(&mut y.pattern, name.clone(), name);
                     }
                 });
-                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Pattern"))));
+                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Pattern"))));
                 ui.end_row();
             }
             return;
@@ -1669,13 +1675,20 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
             // A label's parameters, prefixes and samples are Edit Label's, as Revit's Properties offers it.
             ui.label(t("Label"));
             let r = ui.add_sized([w, ui.spacing().interact_size.y], egui::Button::new(t("Edit…")));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, t("Edit Label")));
+            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, t("Edit Label")));
             open_label = r.clicked();
             ui.end_row();
         }
         if y.part == Part::Text && !label {
             ui.label(t("Text"));
-            field(ui, format!("{} {n}", t("Symbol Text")), &mut y.value, w);
+            let label = format!("{} {n}", t("Symbol Text"));
+            let id = ui.make_persistent_id(("family-symbol-text", i));
+            // The family label does not support underlining yet. Keep Ctrl+U from deleting the text before the cursor.
+            if ui.memory(|memory| memory.has_focus(id)) {
+                ui.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::U));
+            }
+            let edit = ui.add_sized([w, ui.spacing().interact_size.y], TextEdit::singleline(&mut y.value).id(id));
+            edit.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, label.as_str()));
             ui.end_row();
             // A label naming a parameter the family hasn't would draw nothing and stop the view: say which, and what there is.
             let (missing, broken) = match bimcraft_core::family::label_parameters(&y.value) {
@@ -1753,7 +1766,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                     ui.selectable_value(&mut y.subcategory, name.to_string(), t(name));
                 }
             });
-            c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
+            c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Symbol Subcategory"))));
             ui.end_row();
         }
         // Its own colour, or By Category: the element's (its category's, or what a view gives it). A text in one of the
@@ -1764,7 +1777,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
             ui.allocate_ui_with_layout(vec2(w, ui.spacing().interact_size.y), Layout::left_to_right(Align::Center), |ui| {
                 let mut by_category = y.color.is_none();
                 let r = ui.add(egui::Checkbox::without_text(&mut by_category)).on_hover_text(t(options::BY_CATEGORY));
-                r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
+                r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, by_category, format!("{} {n}", t(options::BY_CATEGORY))));
                 if r.changed() {
                     y.color = if by_category { None } else { Some([0, 0, 0]) };
                 }
@@ -1774,7 +1787,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                     }
                     Some(mut c) => {
                         let r = ui.with_layout(Layout::right_to_left(Align::Center), |ui| crate::colour::srgb(ui, &mut c)).inner;
-                        r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, format!("{} {n}", t("Colour"))));
+                        r.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, format!("{} {n}", t("Colour"))));
                         if r.changed() {
                             y.color = Some(c);
                         }
@@ -1787,7 +1800,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
         // F8: the detail levels it is drawn at (Family Element Visibility Settings), named short so the column stays narrow.
         ui.label(t("Detail Levels"));
         let r = ui.add_sized([w, ui.spacing().interact_size.y], egui::Button::new(t("Edit…")));
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("{} {n}", t("Symbol Visibility Settings"))));
+        r.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{} {n}", t("Symbol Visibility Settings"))));
         open_visibility = r.clicked();
         ui.end_row();
     });
@@ -1860,6 +1873,22 @@ impl FamilyEditor {
         }
         self.forms.swap(i, j);
         self.selection.forms_swapped(i, j);
+        self.tidy_cutting();
+    }
+
+    /// The forms' cutting lists (FE-16) made sound after forms moved about or were added, as [`Family::tidy_cutting`] does.
+    pub(crate) fn tidy_cutting(&mut self) {
+        let forms = self.forms.iter().map(|f| Form { void: f.void, ..f.original.clone() }).collect();
+        let mut family = Family { forms, ..Family::default() };
+        family.tidy_cutting();
+        // Reordering a void can end an implicit cut. Discard its paint in the same history step
+        // so that moving the void back makes a fresh, unpainted cut. Other faces are unchanged.
+        for (i, f) in self.forms.iter_mut().enumerate() {
+            f.original.paint.retain(|p| !matches!(p.face, FormFace::Cut { .. }) || family.has_face(i, &p.face));
+        }
+        for (f, t) in self.forms.iter_mut().zip(family.forms) {
+            (f.original.cut_by, f.original.uncut_by) = (t.cut_by, t.uncut_by);
+        }
     }
 
     /// Form `i` taken away, with the dimensions and locks measuring to it, as the ribbon's Delete does.
@@ -1870,6 +1899,13 @@ impl FamilyEditor {
         let gone = self.forms.remove(i).original.guid;
         if !gone.is_nil() {
             self.forget_reference(gone);
+            // The cutting lists of what stays no longer name it (FE-16).
+            for f in &mut self.forms {
+                for list in [&mut f.original.cut_by, &mut f.original.uncut_by, &mut f.original.joined_by] {
+                    list.retain(|g| *g != gone);
+                }
+                f.original.paint.retain(|p| !matches!(p.face, FormFace::Cut { by, .. } if by == gone));
+            }
         }
         self.selection.taken_out(select_box::Picked::Form(i));
     }
@@ -1979,7 +2015,7 @@ impl BimApp {
                 self.open_family_document(editor, Some(path.to_path_buf()));
                 self.status = Status::default();
             }
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 
@@ -1987,7 +2023,7 @@ impl BimApp {
     pub(crate) fn new_family_window(&mut self, ctx: &Context) {
         let Some(mut picked) = self.new_family_dialog else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("new-family"), t("New Family")).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("new-family"), t("New Family")).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("Category:"));
@@ -2026,8 +2062,26 @@ impl BimApp {
     /// The family the selection is of, else the one the Component tool places.
     pub(crate) fn family_in_hand(&self) -> Option<String> {
         let m = &self.session.model;
-        let selected = self.selection.iter().find_map(|id| m.elements.get(id)?.family().map(|(f, _)| f.to_string()));
+        // A shared nested instance's family is opened as the project has it loaded; one it hasn't on its own isn't offered.
+        let selected = self.selection.iter().find_map(|id| {
+            let e = m.elements.get(id)?;
+            let (f, _) = e.family()?;
+            if matches!(e, bimcraft_core::model::Element::Nested(_)) && !m.families.contains_key(f) {
+                return None;
+            }
+            Some(f.to_string())
+        });
         selected.or_else(|| if matches!(self.tool, Tool::Component | Tool::Fixture(_)) { self.placing().map(|(f, _)| f) } else { None })
+    }
+
+    /// Whether the selection is shared nested instances whose family the project hasn't loaded on its own (T6b): Edit
+    /// Family has nothing to open for them.
+    pub(crate) fn nested_family_unloaded(&self) -> bool {
+        let m = &self.session.model;
+        !self.selection.is_empty()
+            && self.selection.iter().all(
+                |id| matches!(m.elements.get(id), Some(bimcraft_core::model::Element::Nested(n)) if !m.families.contains_key(&n.family)),
+            )
     }
 
     /// The selected adaptive instances' points, as `adaptive_capture` takes them, in each instance's number order.
@@ -2166,7 +2220,7 @@ impl BimApp {
                     if let Some(path) = in_place {
                         match draft.execute("family", &json!({"name":name,"save":path.to_string_lossy()})) {
                             Ok(_) => ed.saved_as(saved),
-                            Err(text) => self.status = Status { text, error: true },
+                            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
                         }
                     } else if save {
                         let dialog = rfd::AsyncFileDialog::new()
@@ -2179,7 +2233,7 @@ impl BimApp {
                                 Some(stem) if stem != name => match draft.execute("family", &json!({"name": name, "rename": stem})) {
                                     Ok(_) => stem,
                                     Err(text) => {
-                                        app.status = Status { text, error: true };
+                                        app.status = Status { text, error: true, folders: Vec::new() };
                                         return;
                                     }
                                 },
@@ -2189,7 +2243,7 @@ impl BimApp {
                                 // Still open, the document that saved has nothing unsaved but what changed meanwhile, whichever
                                 // tab is active, and Save writes to this file from now on; closed, the file is all there is.
                                 Ok(_) => app.family_saved_to(doc, saved, path),
-                                Err(text) => app.status = Status { text, error: true },
+                                Err(text) => app.status = Status { text, error: true, folders: Vec::new() },
                             }
                         });
                     } else {
@@ -2197,7 +2251,7 @@ impl BimApp {
                         match draft.execute("favorite", &p) {
                             Ok(_) => {
                                 ed.saved_as(saved);
-                                self.status = Status { text: tf("Saved {} to your Favorites", &[&name]), error: false }
+                                self.status = Status { text: tf("Saved {} to your Favorites", &[&name]), error: false, folders: Vec::new() }
                             }
                             Err(e) => ed.problem = Some(e),
                         }
@@ -2225,6 +2279,12 @@ impl BimApp {
             return;
         }
         if !cancel && (apply || ok || place_adaptive || apply_placement) {
+            // Several projects open: the family loads into the one the user picks (Load into Project asks which).
+            if self.project_count() > 1 && !ed.into_host {
+                self.put_family_of(doc, ed);
+                self.pending_family_load = Some(crate::projects::FamilyLoadPick { doc, close: ok, place: place_adaptive, apply_placement });
+                return;
+            }
             self.load_draft(&mut ed, exists::After::Document { doc, close: ok, place: place_adaptive, apply_placement });
         }
         // Loaded and closed: its tabs go, and the one it was opened from comes back (a nested family's, the family under it).

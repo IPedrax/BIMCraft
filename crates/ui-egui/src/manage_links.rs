@@ -101,7 +101,7 @@ impl BimApp {
         let Some(v) = self.run(cmd, p) else { return false };
         // `reload` says what it couldn't read rather than failing.
         if let Some(e) = v["failed"].as_array().and_then(|f| f.first()) {
-            self.status = crate::Status { text: e["error"].as_str().unwrap_or_default().to_string(), error: true };
+            self.status = crate::Status { text: e["error"].as_str().unwrap_or_default().to_string(), error: true, folders: Vec::new() };
             return false;
         }
         self.say_missing_fonts(&v);
@@ -113,7 +113,7 @@ impl BimApp {
         let Some(mut d) = self.manage_links.take() else { return };
         let (mut close, mut reload, mut from, mut unload, mut add) = (false, false, false, false, false);
         // Of one size whatever its tab lists, so changing tabs never moves it.
-        let r = Modal::new(UiId::new("manage-links"), t("Manage Links")).width(760.0).min_height(LIST + 120.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("manage-links"), t("Manage Links")).width(760.0).min_height(LIST + 120.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (i, (kind, label)) in TABS.iter().enumerate() {
@@ -185,7 +185,11 @@ impl BimApp {
         let kind = TABS[d.tab].0;
         if let Some(row) = d.row() {
             if reload && self.reload_link(kind, &row, None) {
-                self.status = crate::Status { text: tf("Reloaded {}.", &[row["name"].as_str().unwrap_or_default()]), error: false };
+                self.status = crate::Status {
+                    text: tf("Reloaded {}.", &[row["name"].as_str().unwrap_or_default()]),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
             if unload {
                 self.run("unload", json!({"id": row["ids"][0]}));

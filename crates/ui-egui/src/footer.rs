@@ -13,8 +13,8 @@ use bimcraft_core::engine::Session;
 use bimcraft_core::graphics::{self, ANNOTATION, Detail, Group, MODEL, VisualStyle};
 use bimcraft_core::model::{Element, Id, Model};
 use egui::{
-    Color32, FontId, Frame, Key, Margin, Popup, Rect, Response, RichText, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder,
-    WidgetInfo, WidgetType, pos2, vec2,
+    Color32, FontId, Frame, Key, Margin, Popup, Rect, Response, RichText, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder,
+    WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -60,10 +60,7 @@ pub(crate) fn menu_button(ui: &mut Ui, label: &str, shown: &str, tip: &str, set_
     ui.add_enabled_ui(set_by.is_none(), |ui| {
         let (rect, r) = ui.allocate_exact_size(vec2(galley.size().x + 28.0, 25.0), Sense::click());
         let enabled = ui.is_enabled();
-        r.widget_info(|| WidgetInfo {
-            current_text_value: Some(shown.to_string()),
-            ..WidgetInfo::labeled(WidgetType::Button, enabled, label)
-        });
+        r.widget_info(|| WidgetInfo { current_text_value: Some(shown.to_string()), ..WidgetInfo::labeled(Role::Button, enabled, label) });
         let p = ui.painter();
         if r.hovered() {
             p.rect_filled(rect, 4.0, pal().hover_fill);
@@ -170,7 +167,7 @@ impl BimApp {
             }
             Err(e) => {
                 self.temporary.remove(&self.sheet);
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 base
             }
         }
@@ -214,11 +211,11 @@ impl BimApp {
         let elements: BTreeSet<Id> =
             self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| graphics::draws(&m, e))).collect();
         if self.graphic_view().is_none() {
-            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
+            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true, folders: Vec::new() };
             return None;
         }
         if elements.is_empty() {
-            self.status = Status { text: t("select what to hide or isolate first").into(), error: true };
+            self.status = Status { text: t("select what to hide or isolate first").into(), error: true, folders: Vec::new() };
             return None;
         }
         let categories = elements.iter().filter_map(|id| m.elements.get(id)).map(|e| graphics::category_of(&m, e)).collect();
@@ -318,7 +315,10 @@ impl BimApp {
                         Some(n) => {
                             self.run("scale", json!({"view": view, "scale": n}));
                         }
-                        None => self.status = Status { text: tf("`{}` is not a scale", &[self.scale_text.trim()]), error: true },
+                        None => {
+                            self.status =
+                                Status { text: tf("`{}` is not a scale", &[self.scale_text.trim()]), error: true, folders: Vec::new() }
+                        }
                     }
                     ui.close();
                 }
@@ -344,7 +344,11 @@ impl BimApp {
             let view = self.active_3d().map_or_else(|| json!("{3D}"), |id| json!(id));
             self.run("visual_style", json!({"view": view, "style": style.name()}));
         } else {
-            self.status = Status { text: t("visual styles are for the 3D view: open it from the Project Browser").into(), error: true };
+            self.status = Status {
+                text: t("visual styles are for the 3D view: open it from the Project Browser").into(),
+                error: true,
+                folders: Vec::new(),
+            };
         }
     }
 
@@ -363,7 +367,7 @@ impl BimApp {
             true => (card.outer_margin(0), Frame::NONE),
             false => (Frame::NONE, card),
         };
-        let (id, over) = (egui::Id::new(("view-control", self.sheet)), self.view_rect);
+        let (id, over) = (egui::Id::unique(("view-control", self.sheet)), self.view_rect);
         // How tall the card is: a row, or more where the view is narrower than the bar.
         let held = id.with("card");
         let mut controls = |ui: &mut Ui| {
@@ -551,7 +555,7 @@ impl BimApp {
         if crate::style::compact() || self.graphic_view().is_none() {
             return 0.0;
         }
-        let tall = ctx.data(|d| d.get_temp::<f32>(egui::Id::new(("view-control", self.sheet)).with("tall")));
+        let tall = ctx.data(|d| d.get_temp::<f32>(egui::Id::unique(("view-control", self.sheet)).with("tall")));
         tall.unwrap_or(crate::FLOATING_CARD) + f32::from(crate::style::gap())
     }
 

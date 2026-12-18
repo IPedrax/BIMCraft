@@ -109,7 +109,7 @@ fn giving_codes_by_hand_again_and_again_keeps_the_windows_height() {
     h.state_mut().selection = vec![wall];
     h.run();
     press(&mut h, "By Hand");
-    let window = || egui::Id::new("classification-manager");
+    let window = || egui::Id::unique("classification-manager");
     let height = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(window())).map(|r| r.height()).unwrap();
     let before = height(&h);
     for code in ["Ss_25_10_30_35  Brick and block wall systems", "Ss_25_10  Framed wall systems", "Ss_25  Wall and barrier systems"] {

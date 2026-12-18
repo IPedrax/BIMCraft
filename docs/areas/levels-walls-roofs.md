@@ -35,6 +35,20 @@ the centre lines that close rooms, separators and floor outlines still meet a pl
 footing under such a wall stops at its face as if it were a wall too. The desktop's right-click menu offers Disallow Join and
 Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command).
 
+Modify > Geometry > Join Geometry (JO) joins two walls, floors, roofs or ceilings that overlap or share a face.
+Pick the element that keeps its volume first, then the element it cuts. Tab cycles through overlapping picks. The plan
+shows the picks and the status bar reports the result. Inspect the cut in a section or 3D. A section omits the seam
+where matching materials meet and draws it where they differ. Switch Join Order reverses the cut. Unjoin Geometry
+removes the relationship. A curtain wall or a wall used as a curtain panel cannot be joined.
+Changing a joined wall to a curtain type suspends the join and shows a warning. The join survives reopening and
+Co-Work sync. Switching back to a plain wall restores it, unless you use Unjoin Geometry to remove it.
+
+The commands `join_geometry`, `switch_join_order` and `unjoin_geometry` take `first` and `second` by id or GUID.
+A join stores the cutting element's GUID in the other element's `joined_by`. A cycle is refused. Moving the elements
+apart preserves the join and raises a warning. Bringing them together restores the cut. Copy or insert the pair together
+to keep the join. IFC records the relationship with `IfcRelConnectsElements` and exports both bodies whole.
+For a cut made by a family's voids see *Cut Geometry in the project* in [Families](families.md).
+
 Where a wall joins one that stops lower (or starts higher), its end changes there (`walls::cap_heights`): up to the lower wall's
 top the two mitre, and above it the taller wall's end is square, as far out as the corner reached (`walls::cap_at`), so it closes
 the corner over the lower wall instead of showing its mitre's 45° face. `walls::prisms` parts a wall's end prisms at those

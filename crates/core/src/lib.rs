@@ -54,6 +54,10 @@ mod commands;
 #[cfg(test)]
 mod component_dims_tests;
 mod component_geometry;
+#[cfg(test)]
+mod component_paint_plan_tests;
+#[cfg(test)]
+mod component_paint_tests;
 pub mod conduit;
 mod constraints;
 pub mod coordinates;
@@ -115,11 +119,19 @@ mod family_clipboard_tests;
 #[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
+mod family_cutting_tests;
+#[cfg(test)]
+mod family_face_tests;
+#[cfg(test)]
 mod family_label_tests;
+#[cfg(test)]
+mod family_model_line_view_tests;
 #[cfg(test)]
 mod family_nested_tests;
 #[cfg(test)]
 mod family_options_tests;
+#[cfg(test)]
+mod family_paint_tests;
 #[cfg(test)]
 mod family_parameter_tests;
 #[cfg(test)]
@@ -131,6 +143,8 @@ mod family_purge_tests;
 #[cfg(test)]
 mod family_section_tests;
 #[cfg(test)]
+mod family_shared_nested_tests;
+#[cfg(test)]
 mod family_sketch_lock_tests;
 #[cfg(test)]
 mod family_sketch_tests;
@@ -140,6 +154,8 @@ mod family_style_tests;
 mod family_text_type_tests;
 #[cfg(test)]
 mod family_transform_tests;
+#[cfg(test)]
+mod family_type_param_tests;
 #[cfg(test)]
 mod family_visibility_tests;
 pub mod favorites;
@@ -217,6 +233,10 @@ pub mod imported;
 mod imported_shape_tests;
 pub mod inquiry;
 pub mod insert;
+#[cfg(test)]
+mod join_cleanup_tests;
+#[cfg(test)]
+mod join_geometry_tests;
 pub mod language;
 pub mod lenient;
 pub mod library;
@@ -242,6 +262,7 @@ pub mod mesh_in;
 mod mesh_in_tests;
 pub mod model;
 pub mod nbr5410;
+pub mod nested_elements;
 pub mod network;
 pub mod ods;
 #[cfg(test)]
@@ -454,6 +475,11 @@ mod text_tests;
 #[cfg(test)]
 mod profile_tests;
 pub mod profiles;
+pub mod project_geometry;
+#[cfg(test)]
+mod project_relation_tests;
+#[cfg(test)]
+mod project_void_tests;
 
 #[cfg(test)]
 mod ods_catalogue_tests;

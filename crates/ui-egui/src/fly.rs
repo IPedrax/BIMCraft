@@ -110,7 +110,7 @@ pub(crate) fn step(cam: Camera, fly: Fly, keys: Keys, look: Vec2, seconds: f64) 
 pub(crate) fn banner(ctx: &Context, rect: Rect, speed: &str) {
     // Below the view's tabs, which float over its top in BIMCraft's profile (as the memory note keeps clear of them).
     let at = pos2(rect.center().x, rect.top() + 48.0);
-    egui::Area::new(egui::Id::new("fly-mode-banner"))
+    egui::Area::new(egui::Id::unique("fly-mode-banner"))
         .order(egui::Order::Foreground)
         .interactable(false)
         .pivot(Align2::CENTER_TOP)
@@ -140,11 +140,11 @@ impl BimApp {
     pub(crate) fn toggle_fly(&mut self) {
         if self.orbit.fly.is_some() {
             self.land();
-            self.status = Status { text: t("Fly mode off").into(), error: false };
+            self.status = Status { text: t("Fly mode off").into(), error: false, folders: Vec::new() };
             return;
         }
         if self.sheet != Sheet::View3D {
-            self.status = Status { text: t("fly mode is for the 3D view: open it (3D) first").into(), error: true };
+            self.status = Status { text: t("fly mode is for the 3D view: open it (3D) first").into(), error: true, folders: Vec::new() };
             return;
         }
         // A parallel view has no eye: it is seen in perspective first, as Revit's walk is.
@@ -161,7 +161,7 @@ impl BimApp {
         let bounds = self.orbit.scene.as_ref().and_then(|(_, s)| s.bounds());
         self.orbit.fly = Some(Fly::over(bounds));
         // The banner over the view says how; the status bar only that it flies.
-        self.status = Status { text: t("Fly mode on").into(), error: false };
+        self.status = Status { text: t("Fly mode on").into(), error: false, folders: Vec::new() };
     }
 
     /// Each frame, before the keys: Esc ends fly mode, as leaving the 3D view or the window does, or a dialog opening (it
@@ -173,7 +173,7 @@ impl BimApp {
             let escape = !ctx.egui_wants_keyboard_input() && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
             if escape || self.sheet != Sheet::View3D || !focused || self.active_family().is_some() || self.keys_taken(ctx) {
                 self.land();
-                self.status = Status { text: t("Fly mode off").into(), error: false };
+                self.status = Status { text: t("Fly mode off").into(), error: false, folders: Vec::new() };
             }
         }
         let hold = self.orbit.fly.is_some();

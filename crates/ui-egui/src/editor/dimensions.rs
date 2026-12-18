@@ -688,6 +688,8 @@ impl FamilyEditor {
     pub(super) fn drop_tools(&mut self) {
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -864,8 +866,20 @@ impl FamilyEditor {
                             moving.push(l.guid);
                         }
                     }
+                    for line in &mut self.model_lines {
+                        if line.guid == g || matches!(line.host, PlaneRef::Line(host, _) if moving.contains(&host)) {
+                            for (k, delta) in by.iter().enumerate() {
+                                line.start[k] += delta;
+                                line.end[k] += delta;
+                            }
+                        }
+                    }
                 }
                 Edit::LineEnds(g, start, end) => {
+                    if let Some(l) = self.model_lines.iter_mut().find(|l| l.guid == g) {
+                        l.start = start;
+                        l.end = end;
+                    }
                     if let Some(l) = self.lines.iter_mut().find(|l| l.guid == g) {
                         l.start = start;
                         l.end = end;
@@ -951,13 +965,15 @@ impl FamilyEditor {
             Ok(edits) => {
                 // What it turned or moved must still build: a draft sound before stays sound, else it is as it was.
                 let sound = |f: &Family| f.check(&|_| true).is_ok();
-                let was = sound(&f)
-                    .then(|| (self.forms.clone(), self.planes.clone(), self.lines.clone(), self.params.clone(), self.types.clone()));
+                let was = sound(&f).then(|| {
+                    let lines = (self.lines.clone(), self.model_lines.clone());
+                    (self.forms.clone(), self.planes.clone(), lines, self.params.clone(), self.types.clone())
+                });
                 self.apply_edits(edits);
                 if let Some(was) = was
                     && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
                 {
-                    (self.forms, self.planes, self.lines, self.params, self.types) = was;
+                    (self.forms, self.planes, (self.lines, self.model_lines), self.params, self.types) = was;
                     self.views.status = Some(tf("Align can't put it there: {}", &[&e]));
                     return;
                 }
@@ -1053,7 +1069,7 @@ impl FamilyEditor {
     pub(crate) fn constraints_dialog(&mut self, ctx: &Context) {
         let Some(u) = self.views.unsatisfied.clone() else { return };
         let (mut remove, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-constraints"), t(UNSATISFIED)).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(&u.message);
             });
@@ -1101,7 +1117,7 @@ impl FamilyEditor {
     pub(crate) fn create_parameter_dialog(&mut self, ctx: &Context) {
         let Some(mut c) = self.views.creating.take() else { return };
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-dimension-parameter"), t("Parameter Properties")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 Grid::new("family-dimension-parameter-grid").num_columns(2).spacing(vec2(12.0, 6.0)).show(ui, |ui| {
                     let l = ui.label(t("Name"));

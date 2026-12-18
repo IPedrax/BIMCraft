@@ -6,15 +6,16 @@ use super::FamilyEditor;
 use crate::zoom::{self, Previous};
 use bimcraft_core::family::views::Which;
 use bimcraft_core::geom::P2;
+use bimcraft_core::render::View;
 use bimcraft_core::view3d::Camera;
 use egui::{Pos2, Rect, Response, Ui};
 use std::collections::BTreeMap;
 
-/// How a view of the document is looked at: a plan's or an elevation's frame (times as close as fitted, and moved mm), or
+/// How a view of the document is looked at: a plan's or an elevation's zoom, pan in mm and reference frame, or
 /// {3D}'s camera (none: fitted afresh as it next shows).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Look {
-    Flat(f64, (f64, f64)),
+    Flat { zoom: f64, pan: (f64, f64), fit: Option<View> },
     Round(Option<Camera>),
 }
 
@@ -72,7 +73,7 @@ impl FamilyEditor {
         match self.views.shown {
             Some(which) => {
                 let (zoom, pan) = self.views.frames.get(&which).copied().unwrap_or(FITTED);
-                Look::Flat(zoom, pan)
+                Look::Flat { zoom, pan, fit: self.views.fit_for(which) }
             }
             None if self.adaptive.is_some() => Look::Round(self.modeller.camera),
             None => Look::Round(self.orbit.camera),
@@ -82,7 +83,10 @@ impl FamilyEditor {
     /// The view shown looked at as `look` says.
     fn set_look(&mut self, look: Look) {
         match (self.views.shown, look) {
-            (Some(which), Look::Flat(zoom, pan)) => {
+            (Some(which), Look::Flat { zoom, pan, fit }) => {
+                if let Some(saved) = fit {
+                    self.views.restore_fit(which, saved);
+                }
                 self.views.frames.insert(which, (zoom, pan));
             }
             (None, Look::Round(cam)) if self.adaptive.is_some() => self.modeller.camera = cam,
@@ -106,9 +110,9 @@ impl FamilyEditor {
     /// Previous unless the view is fitted already (or its fit is still to come).
     pub(crate) fn zoom_to_fit(&mut self) {
         let now = self.look();
-        let fitted = match self.zoom.fitted {
-            Some((view, look)) if view == self.views.shown => look.is_none_or(|l| l == now),
-            _ => now == Look::Flat(FITTED.0, FITTED.1),
+        let fitted = match self.views.shown {
+            Some(which) => self.views.at_fit(which).unwrap_or_else(|| self.views.frames.get(&which).is_none_or(|frame| *frame == FITTED)),
+            None => matches!(self.zoom.fitted, Some((None, last)) if last.is_none_or(|look| look == now)),
         };
         if !fitted {
             self.step();
@@ -130,7 +134,7 @@ impl FamilyEditor {
     /// Zoom Out (2x): the view shown half as close, about its middle.
     pub(crate) fn zoom_out(&mut self) {
         let look = match self.look() {
-            Look::Flat(zoom, pan) => Look::Flat((zoom * zoom::OUT).clamp(CLOSEST.0, CLOSEST.1), pan),
+            Look::Flat { zoom, pan, fit } => Look::Flat { zoom: (zoom * zoom::OUT).clamp(CLOSEST.0, CLOSEST.1), pan, fit },
             Look::Round(cam) => Look::Round(cam.map(zoom::out_3d)),
         };
         if look != self.look() {
@@ -242,7 +246,7 @@ impl FamilyEditor {
     /// How the view shown is looked at with rectangle `r` (points on screen) fitted to it.
     fn region(&self, r: Rect) -> Option<Look> {
         match self.look() {
-            Look::Flat(zoom, pan) => {
+            Look::Flat { zoom, pan, fit } => {
                 let which = self.views.shown?;
                 let view = self.views.cache.as_ref().filter(|c| c.which == which)?.view;
                 let o = self.views.pane?.min;
@@ -250,7 +254,7 @@ impl FamilyEditor {
                 // The fitted scale is the view's over its zoom; its middle is the fitted one moved by the pan.
                 let zoom = (zoom * scale / view.scale).clamp(CLOSEST.0, CLOSEST.1);
                 let P2(x, y) = middle;
-                Some(Look::Flat(zoom, (pan.0 + x - view.cx, pan.1 + y - view.cy)))
+                Some(Look::Flat { zoom, pan: (pan.0 + x - view.cx, pan.1 + y - view.cy), fit })
             }
             Look::Round(cam) => {
                 let cam = cam?;

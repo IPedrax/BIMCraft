@@ -263,6 +263,7 @@ impl BimApp {
                     self.status = Status {
                         text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
                         error: true,
+                        folders: Vec::new(),
                     }
                 }
             }
@@ -293,7 +294,7 @@ impl BimApp {
                 Some(warning) => tf("Placed {} on {}: {}", &[&name, &sheet, warning]),
                 None => tf("Placed {} on {}", &[&name, &sheet]),
             };
-            self.status = Status { text, error: false };
+            self.status = Status { text, error: false, folders: Vec::new() };
         }
     }
 
