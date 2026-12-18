@@ -145,6 +145,8 @@ fn cornice_section_shot() {
     let wall = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
     run(&mut s, "wall_sweep", json!({"walls": [wall], "profile": "Cornice", "type": "A", "height": 2700}));
     let id = run(&mut s, "section", json!({"start": [2000, -1500], "end": [2000, 1500]}))["id"].as_u64().unwrap() as Id;
+    // Drawn as a detail is, at 1 : 5.
+    run(&mut s, "scale", json!({"view": id, "scale": 5}));
     let fit = crate::render::section_fit(&s.model, id, 1200, 900);
     let lines = crate::walls::sweeps::symbolic(&s.model, wall, crate::geom::P2(2000.0, -1500.0), crate::geom::P2(0.0, 1.0), None);
     assert_eq!(lines.len(), 2, "{lines:?}");
