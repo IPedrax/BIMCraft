@@ -753,3 +753,62 @@ fn a_walls_sweeps_together_are_held_to_a_number_of_triangles() {
     let built: usize = sweeps(&s.model, w).iter().map(Vec::len).sum();
     assert!(built <= crate::walls::sweeps::MAX_SWEEP_TRIANGLES, "{built}");
 }
+
+/// Section `id` of `s` as it draws, fitted.
+fn section_drawing(s: &Session, id: Id) -> crate::render::Drawing {
+    crate::render::section(&s.model, id, crate::render::section_fit(&s.model, id, 1600, 1200))
+}
+
+/// Whether section `d` draws a line of wall `owner` through `p` (along the section's line, up; mm).
+fn section_has(d: &crate::render::Drawing, owner: Id, p: crate::geom::P2) -> bool {
+    use crate::render::Prim;
+    d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(owner)).any(|(prim, _)| match prim {
+        Prim::Line { pts, closed, .. } => {
+            let pts: Vec<crate::geom::P2> = pts.iter().map(|q| d.view.mm(*q)).collect();
+            let n = pts.len();
+            let ends = if *closed { n } else { n.saturating_sub(1) };
+            (0..ends).any(|i| crate::geom::dist_to_segment(p, pts[i], pts[(i + 1) % n]) < 3.0)
+        }
+        _ => false,
+    })
+}
+
+#[test]
+fn a_profiles_symbolic_lines_draw_where_a_section_cuts_its_sweep_square_and_build_nothing() {
+    use crate::geom::P2;
+    let (mut s, ids) = room();
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Small", "height": 1000}));
+    let built = sweeps(&s.model, ids[0]);
+    let t = face(&s.model, ids[0]);
+    // A section across the west wall, looking north: x east along it from -2000.
+    let across = run(&mut s, "section", json!({"start": [-2000, 2000], "end": [1000, 2000]}))["id"].as_u64().unwrap() as Id;
+    // The diagonal of the band's cross-section, which nothing else draws.
+    let mid = P2(2000.0 - t - 50.0, 1100.0);
+    assert!(!section_has(&section_drawing(&s, across), ids[0], mid), "no symbolic line yet");
+    // Blocking drawn in the profile as a symbolic line: corner to corner, sized by the type.
+    run(&mut s, "family", json!({"name": "Band", "symbols": [{"line": [[0, 0], ["Depth", "Height"]]}]}));
+    assert_eq!(sweeps(&s.model, ids[0]), built, "a symbolic line builds nothing");
+    let lines = crate::walls::sweeps::symbolic(&s.model, ids[0], P2(-2000.0, 2000.0), P2(1.0, 0.0), None);
+    let want = [P2(2000.0 - t, 1000.0), P2(2000.0 - t - 100.0, 1200.0)];
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].iter().zip(want).all(|(a, b)| a.dist(b) < 1e-6), "{lines:?}");
+    assert!(section_has(&section_drawing(&s, across), ids[0], mid), "drawn over the cut");
+    // The Large type sizes it with the outline.
+    run(&mut s, "wall_sweep_remove", json!({"wall": ids[0], "sweep": 0}));
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Large", "height": 1000}));
+    let lines = crate::walls::sweeps::symbolic(&s.model, ids[0], P2(-2000.0, 2000.0), P2(1.0, 0.0), None);
+    assert!(lines[0][1].dist(P2(2000.0 - t - 150.0, 1300.0)) < 1e-6, "{lines:?}");
+    // A section along the sweep cuts it, but not square: no symbolic lines; nor one past the sweep's end.
+    assert!(crate::walls::sweeps::symbolic(&s.model, ids[0], P2(-t - 50.0, -1000.0), P2(0.0, 1.0), None).is_empty());
+    let past = crate::walls::sweeps::symbolic(&s.model, ids[0], P2(-2000.0, 9000.0), P2(1.0, 0.0), None);
+    assert!(past.is_empty(), "{past:?}");
+    // Flipped, it stands the other way about its origin.
+    run(&mut s, "wall_sweep_remove", json!({"wall": ids[0], "sweep": 0}));
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Small", "height": 1000, "flip": true}));
+    let lines = crate::walls::sweeps::symbolic(&s.model, ids[0], P2(-2000.0, 2000.0), P2(1.0, 0.0), None);
+    assert!(lines[0][1].dist(P2(2000.0 - t + 100.0, 1200.0)) < 1e-6, "{lines:?}");
+    // The file keeps them.
+    let text = serde_json::to_string(&s.model).unwrap();
+    let back = Model::read(&text).unwrap().0;
+    assert_eq!(back.families["Band"].symbols, s.model.families["Band"].symbols);
+}

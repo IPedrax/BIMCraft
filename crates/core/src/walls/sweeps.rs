@@ -676,3 +676,67 @@ pub(super) fn pieces(
     }
     out
 }
+
+/// Wall `id`'s sweeps' symbolic lines where a section's line from `start` along `u` (a unit) cuts them square to their run:
+/// each profile family's own symbols (lines and arcs, Revit's lines a profile draws but never builds), placed as its outline
+/// is, as polylines in the section's axes (along `u` from `start`, and up). A cut that isn't square to a sweep's run, a
+/// vertical sweep, and a cut where a door or a window stops a sweep, draw none: only a section square to the run shows them.
+pub(crate) fn symbolic(m: &Model, id: Id, start: P2, u: P2, index: Option<&Index>) -> Vec<Vec<P2>> {
+    let Some(w) = m.wall(id) else { return Vec::new() };
+    if w.sweeps.is_empty() || w.arc != 0.0 || w.slant != 0.0 || crate::curtain::pattern(m, w).is_some() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for s in w.sweeps.iter().filter(|s| !s.vertical) {
+        let Some(f) = m.families.get(&s.profile).filter(|f| !f.symbols.is_empty()) else { continue };
+        let Ok(values) = f.values(&s.type_name, &Default::default()) else { continue };
+        let Ok(marks) = f.marks_tagged(&values) else { continue };
+        let Some((a, b)) = run(m, id, w, s, index) else { continue };
+        let length = a.dist(b);
+        if length <= TOL {
+            continue;
+        }
+        let d = (b - a).unit();
+        // Square to the run: the section's line runs across it, and crosses it within its length.
+        if d.dot(u).abs() > 1e-6 {
+            continue;
+        }
+        let n = u.perp();
+        let along = (start - a).dot(n) / d.dot(n);
+        let (first, last) = match s.face {
+            SweepFace::Exterior => (s.end_offset.max(0.0), length - s.start_offset.max(0.0)),
+            SweepFace::Interior => (s.start_offset.max(0.0), length - s.end_offset.max(0.0)),
+        };
+        if !along.is_finite() || along < first - TOL || along > last + TOL {
+            continue;
+        }
+        let z = m.base_z(w) + s.height;
+        let Some(bottom_top) = f
+            .profile_regions(&s.type_name, &Default::default())
+            .ok()
+            .map(|r| r.iter().flat_map(|r| r.outer.iter()).fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.1), hi.max(q.1))))
+        else {
+            continue;
+        };
+        if !pieces(m, id, w, (a, d, length), (z + bottom_top.0, z + bottom_top.1), index)
+            .iter()
+            .any(|(t0, t1)| (*t0 - TOL..=*t1 + TOL).contains(&along))
+        {
+            continue;
+        }
+        let (c, square) = (a + d * along, right(d));
+        let at = |p: P2| {
+            let x = s.offset + if s.flip { -p.0 } else { p.0 };
+            P2((c + square * x - start).dot(u), z + p.1)
+        };
+        for (mark, ..) in marks {
+            if let crate::family::Mark::Line(pts) = mark
+                && pts.len() >= 2
+                && pts.iter().all(|p| p.0.is_finite() && p.1.is_finite())
+            {
+                out.push(pts.into_iter().map(at).collect());
+            }
+        }
+    }
+    out
+}

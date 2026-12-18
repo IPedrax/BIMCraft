@@ -82,6 +82,33 @@ impl FamilyEditor {
     }
 }
 
+impl FamilyEditor {
+    /// Import CAD: the DXF at `path` exploded into the draft by the core's `import_cad` in a private session holding the
+    /// draft's family, as its profile's lines (`profile`, a profile family's) or its symbolic lines, taken back into the
+    /// draft as one step of its history: how many lines it brought in.
+    pub(crate) fn import_cad(&mut self, base: &Arc<Model>, path: &str, profile: bool) -> Result<u64, String> {
+        let p = self.command(base)?;
+        let mut s = Session::new();
+        s.model = Arc::clone(base);
+        s.execute("family", &p)?;
+        let name = self.name.trim().to_string();
+        let r = s.execute("import_cad", &json!({"family": name, "path": path, "as": if profile { "profile" } else { "symbolic" }}))?;
+        let back = s.model.families.get(&name).ok_or_else(|| tf("the family {} is gone", &[&name]))?;
+        let fresh = FamilyEditor::of(&name, back);
+        if profile {
+            // The outline is the twin's one form: in place of the one the draft has, keeping its tag; else the first.
+            let Some(outline) = fresh.forms.first().cloned() else { return Err(t("the profile has no outline").to_string()) };
+            match self.forms.first_mut() {
+                Some(was) => *was = FormText { tag: was.tag, ..outline },
+                None => self.forms.push(outline),
+            }
+        } else {
+            self.symbols = fresh.symbols;
+        }
+        Ok(r["lines"].as_u64().unwrap_or(0))
+    }
+}
+
 /// The name Properties' Work Plane gives the plane a form is drawn on, as Placement Plane lists it (`Planes::listed`).
 fn host_label(planes: bimcraft_core::family::Planes, host: &PlaneRef) -> String {
     match planes.listed().into_iter().find(|(p, _)| p == host) {

@@ -805,6 +805,8 @@ pub(crate) struct Asked {
     pub(crate) save_in_place: bool,
     pub(crate) favorite: bool,
     pub(crate) load: bool,
+    /// Insert > Import CAD: a DXF asked for and exploded into the draft, as its profile's lines (true) or symbolic lines.
+    pub(crate) import_cad: Option<bool>,
     /// The document's own Undo and Redo, done when the frame ends.
     pub(crate) undo: bool,
     pub(crate) redo: bool,
@@ -2217,6 +2219,10 @@ impl BimApp {
             self.family_manage(&mut ed, m);
         }
         let base = Arc::clone(&self.session.model);
+        if let Some(profile) = ask.import_cad {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("DXF drawing"), &["dxf"]);
+            self.ask_file(ctx, dialog, false, move |app, path| app.import_cad_into_doc(doc, &path, profile));
+        }
         let Asked {
             capture: capture_context,
             place: place_adaptive,

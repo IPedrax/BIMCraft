@@ -171,7 +171,6 @@ impl Family {
         if self.is_profile() {
             for (what, present) in [
                 ("forms", !self.forms.is_empty()),
-                ("symbols", !self.symbols.is_empty()),
                 ("connectors", !self.connectors.is_empty()),
                 ("nested_instances", !self.nested_instances.is_empty()),
                 ("adaptive", self.adaptive.is_some()),

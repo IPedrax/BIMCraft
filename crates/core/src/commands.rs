@@ -546,7 +546,11 @@ pub static ALL: &[Command] = &[
          in the model, how many entities lie far from the rest (they're left out of its extents) and what was left out, with `notes` on what a DWG's read left out, \
          and `elevations`: how many of its lines, polylines and points have an elevation (z) and their range, mm, by layer \
          (`{\"count\": 0}` when none has). Most programs write a flat drawing's lines at 0, so a range that isn't all 0 is \
-         what tells a contour map",
+         what tells a contour map. With `family` it brings the drawing into that family instead, exploded (Import CAD in the \
+         Family Editor): {family, path, as, at?, angle?, units?, scale?, layers?: [names]}, `as` profile (lines, arcs and circles \
+         added to a profile family's outline, which builds) or symbolic (its lines added to the family's symbols, drawn and never \
+         built: a profile's show where its wall sweeps are cut square); its origin on `at`. Returns `lines` brought in and \
+         what was `left_out`",
         import_cad,
         Files::Read,
     ),
@@ -13130,7 +13134,137 @@ fn reload_image(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
+/// Import CAD in a family (`family`): the DXF's lines and arcs exploded into the family, `as` its profile's lines (a profile
+/// family's outline, which builds) or its symbolic lines (drawn, never built: what a profile draws where its sweep is cut
+/// square). The drawing's origin lands on `at`, turned `angle` degrees, `units` or `scale` as a plan's import reads them;
+/// `layers`, if given, the only layers brought in. Points and texts are left out, counted.
+fn import_cad_into_family(s: &mut Session, p: &Value) -> R {
+    let c = "import_cad";
+    for key in ["cad", "level", "view", "position", "acquire", "colors", "link", "name"] {
+        if !absent(p.get(key)) {
+            return Err(bad(
+                c,
+                format!("`{key}` places a drawing in a plan; into a family give `path`, `as`, `at`, `angle`, `units`, `scale` or `layers`"),
+            ));
+        }
+    }
+    let name = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` names the family to bring the drawing into"))?;
+    let Some(f) = s.model.families.get(&name) else { return Err(bad(c, format!("the project has no family `{name}`"))) };
+    let profile = match string(c, p, "as")?.as_deref() {
+        Some("profile") if f.is_profile() => true,
+        Some("profile") => {
+            return Err(bad(c, format!("`{name}` isn't a profile family: only a profile has profile lines; bring it in `as: symbolic`")));
+        }
+        Some("symbolic") => false,
+        _ => return Err(bad(c, "`as` is profile (the profile's lines, which build) or symbolic (lines drawn, never built)")),
+    };
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is the DXF file to bring in"))?;
+    let (bytes, mut notes) = read_dxf_file(s, &path).map_err(|e| bad(c, e))?;
+    let source = Path::new(&path).file_name().map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
+    let cad = Cad::new(&source, None, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
+    let dxf = cad.dxf();
+    let scale = match (string(c, p, "units")?.as_deref(), num(c, p, "scale")?) {
+        (Some(_), Some(_)) => return Err(bad(c, "give `units` or `scale`, not both")),
+        (_, Some(k)) if crate::model::CAD_SCALE.contains(&k) => k,
+        (_, Some(k)) => {
+            let (lo, hi) = (crate::model::CAD_SCALE.start(), crate::model::CAD_SCALE.end());
+            return Err(bad(c, format!("`scale` is mm to each of the drawing's units, from {lo} to {hi}, not {k}")));
+        }
+        (None | Some("auto"), None) => dxf.scale.unwrap_or_else(|| {
+            notes.push("the drawing says no units: read as millimetres".into());
+            1.0
+        }),
+        (Some(u), None) => cloud::unit(u).ok_or_else(|| bad(c, format!("`units` is auto, mm, cm, m, in or ft, not {u}")))?,
+    };
+    let at = point_opt(c, p, "at")?.unwrap_or(P2(0.0, 0.0));
+    let angle = num(c, p, "angle")?.unwrap_or(0.0);
+    if !angle.is_finite() {
+        return Err(bad(c, "`angle` is degrees"));
+    }
+    let layers: Option<Vec<String>> = match p.get("layers") {
+        None | Some(Value::Null) => None,
+        Some(Value::Array(a)) if a.len() <= 1000 => Some(
+            a.iter()
+                .map(|v| v.as_str().map(str::to_string).ok_or_else(|| bad(c, "`layers` is a list of layer names")))
+                .collect::<Result<_, _>>()?,
+        ),
+        Some(_) => return Err(bad(c, "`layers` is a list of layer names")),
+    };
+    let (sin, cos) = angle.to_radians().sin_cos();
+    let place = |q: P2| {
+        let (x, y) = (q.0 * scale, q.1 * scale);
+        let r = |v: f64| (v * 1e6).round() / 1e6;
+        [r(at.0 + x * cos - y * sin), r(at.1 + x * sin + y * cos)]
+    };
+    let mut lines: Vec<Value> = Vec::new();
+    let mut left_out: BTreeMap<String, usize> = BTreeMap::new();
+    for e in dxf.entities.iter().filter(|e| layers.as_ref().is_none_or(|l| l.contains(&e.layer))) {
+        match (&e.shape, profile) {
+            (crate::dxf::Shape::Line(a, b), true) => lines.push(json!({"start": place(*a), "end": place(*b)})),
+            (crate::dxf::Shape::Arc { c: o, r, start, end }, true) => {
+                let turn = (end - start).rem_euclid(360.0);
+                if turn <= 1e-9 {
+                    *left_out.entry("arc of no sweep".into()).or_default() += 1;
+                    continue;
+                }
+                let on = |a: f64| P2(o.0 + r * a.to_radians().cos(), o.1 + r * a.to_radians().sin());
+                lines.push(json!({"start": place(on(*start)), "end": place(on(start + turn)), "turn": turn}));
+            }
+            (crate::dxf::Shape::Circle { c: o, r }, true) => lines.push(json!({"centre": place(*o), "radius": r * scale})),
+            (crate::dxf::Shape::Polyline { pts, closed }, true) => {
+                // A spline comes in as many short lines: those under a profile's shortest line merge into the next, its
+                // ends kept where they are, so the outline still closes.
+                let short = 1.5 * crate::model::TOL;
+                let far = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]) >= short;
+                let mut run: Vec<[f64; 2]> = Vec::new();
+                for q in pts.iter().map(|q| place(*q)) {
+                    if run.last().is_none_or(|l| far(*l, q)) {
+                        run.push(q);
+                    }
+                }
+                if let (Some(last), Some(end)) = (run.last().copied(), pts.last().map(|q| place(*q)))
+                    && last != end
+                {
+                    let k = run.len() - 1;
+                    if k > 0 && !far(last, end) { run[k] = end } else { run.push(end) }
+                }
+                let n = run.len();
+                let ends = if *closed && n > 2 { n } else { n.saturating_sub(1) };
+                for i in 0..ends {
+                    lines.push(json!({"start": run[i], "end": run[(i + 1) % n]}));
+                }
+            }
+            (shape, false) if !crate::cad::paths(shape).is_empty() => {
+                for (mut pts, closed) in crate::cad::paths(shape) {
+                    if closed && let Some(first) = pts.first().copied() {
+                        pts.push(first);
+                    }
+                    if pts.len() >= 2 {
+                        lines.push(json!({"line": pts.into_iter().map(place).collect::<Vec<_>>()}));
+                    }
+                }
+            }
+            (shape, _) => *left_out.entry(crate::cad::kind(shape).to_string()).or_default() += 1,
+        }
+    }
+    if lines.is_empty() {
+        return Err(bad(c, format!("{path} has no lines or arcs{} to bring in", if layers.is_some() { " on those layers" } else { "" })));
+    }
+    let brought = lines.len();
+    // Added to what the family has: through `family`, which gives each its id and GUID and checks the whole.
+    let key = if profile { "profile" } else { "symbols" };
+    let mut all = if profile { serde_json::to_value(&f.profile) } else { serde_json::to_value(&f.symbols) }.map_err(|e| bad(c, e))?;
+    if let Value::Array(a) = &mut all {
+        a.extend(lines);
+    }
+    family(s, &json!({"name": name, key: all})).map_err(|e| bad(c, format!("{path} into `{name}`: {e}")))?;
+    Ok(json!({"family": name, "as": key, "lines": brought, "scale": scale, "left_out": left_out, "notes": notes}))
+}
+
 fn import_cad(s: &mut Session, p: &Value) -> R {
+    if !absent(p.get("family")) {
+        return import_cad_into_family(s, p);
+    }
     let c = "import_cad";
     let m = &s.model;
     let (level, view) = if absent(p.get("view")) {
