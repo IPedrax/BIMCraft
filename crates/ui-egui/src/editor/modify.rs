@@ -664,6 +664,8 @@ impl FamilyEditor {
         }
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.pivoting = None;
         self.placing = None;
@@ -1299,6 +1301,13 @@ impl FamilyEditor {
         }
         for g in &done.lines {
             if let (Some(l), Some(m)) = (self.lines.iter_mut().find(|l| l.guid == *g), done.family.lines.iter().find(|l| l.guid == *g)) {
+                *l = m.clone();
+            }
+        }
+        for g in &done.model_lines {
+            if let (Some(l), Some(m)) =
+                (self.model_lines.iter_mut().find(|l| l.guid == *g), done.family.model_lines.iter().find(|l| l.guid == *g))
+            {
                 *l = m.clone();
             }
         }

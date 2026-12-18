@@ -24,6 +24,8 @@ pub(crate) struct SnapTool {
     adaptive: (std::mem::Discriminant<Draw>, bool, bool),
     sketch: Option<SketchSnapTool>,
     drawing: Option<bool>,
+    painting: Option<bool>,
+    cutting: Option<super::cutting::CutTool>,
     symbol: Option<super::views::SymbolKind>,
     modify: Option<&'static str>,
     dimension: Option<bimcraft_core::family::DimKind>,
@@ -118,6 +120,7 @@ pub(super) struct Draft {
     planes: Vec<RefPlane>,
     /// Its reference lines: drawn, pivoted and deleted in its plans and elevations.
     lines: Vec<RefLine>,
+    model_lines: Vec<bimcraft_core::family::ModelLine>,
     /// Its dimensions: drawn, labelled and locked in its plans and elevations.
     dimensions: Vec<bimcraft_core::family::FamilyDimension>,
     /// Its options: Family Category and Parameters' table, Properties' Other group.
@@ -151,6 +154,7 @@ impl Draft {
             picked: ed.picked,
             planes: ed.planes.clone(),
             lines: ed.lines.clone(),
+            model_lines: ed.model_lines.clone(),
             dimensions: ed.dimensions.clone(),
             options: ed.options.clone(),
             nested: ed.nested.clone(),
@@ -179,6 +183,7 @@ impl Draft {
         ed.picked = self.picked;
         ed.planes = self.planes;
         ed.lines = self.lines;
+        ed.model_lines = self.model_lines;
         ed.dimensions = self.dimensions;
         ed.options = self.options;
         ed.nested = self.nested;
@@ -234,6 +239,8 @@ impl FamilyEditor {
                 modify: s.edit.map(|t| t.label()),
             }),
             drawing: v.drawing.map(|_| v.drawing_line),
+            painting: v.painting,
+            cutting: v.cutting.map(|c| c.mode),
             symbol: v.symbol.as_ref().map(|s| s.kind),
             modify: v.modify.as_ref().map(|m| m.tool.label()),
             dimension: v.dimensioning.as_ref().map(|_| v.dim_kind),
@@ -263,6 +270,14 @@ impl FamilyEditor {
         };
         if let Some(tool) = super::modify::found(action) {
             return self.modify_tool_on(tool);
+        }
+        if let Some(mode) = super::cutting::CutTool::of(action) {
+            return self.cutting_tool(mode);
+        }
+        // Paint and Remove Paint, which show {3D} themselves.
+        if let Some(remove) = [("Paint", false), ("Remove Paint", true)].iter().find(|(name, _)| *name == action).map(|(_, r)| *r) {
+            self.paint_tool(remove);
+            return Ok(());
         }
         // The tools that draw or pick in a plan or an elevation (Align in {3D} too) say so elsewhere, as their buttons do.
         let in_2d = self.editing_2d() || (action == "Align" && self.aligns_in_3d());
@@ -316,6 +331,8 @@ impl FamilyEditor {
         self.modeller.picking_plane = false;
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -514,6 +531,10 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
     if ed.adaptive.is_none() {
         if let Some(title) = ed.sketch_title() {
             return Some(title);
+        }
+        // Paint and Remove Paint, named as the project names the tool.
+        if let Some(remove) = ed.views.painting {
+            return Some(if remove { msg!("Remove Paint") } else { msg!("Paint") });
         }
         if ed.editing_2d() && ed.views.drawing.is_some() && ed.views.drawing_line {
             return Some(msg!("Modify | Place Reference Line"));
@@ -937,7 +958,7 @@ impl BimApp {
                         if big_button(ui, Icon::FilledRegion, msg!("Filled Region"), on, tip).clicked()
                             && let Err(e) = ed.region_sketch(None)
                         {
-                            self.status = Status { text: e, error: true };
+                            self.status = Status { text: e, error: true, folders: Vec::new() };
                         }
                     });
                 }
@@ -1061,7 +1082,8 @@ impl BimApp {
                     self.family_clipboard_asked(c);
                 }
                 let mut modify: Option<super::modify::Tool> = None;
-                ribbon::panel(ui, msg!("Modify"), |ui| {
+                let form_context = tab == DocTab::Context && ed.selected_form().is_some();
+                let modify_tools = |ui: &mut Ui| {
                     let some = !ed.modeller.selection.is_empty();
                     // Align, in a plan or an elevation of a family that isn't adaptive (F7): what is picked second onto what is
                     // picked first, and a padlock that locks them.
@@ -1146,22 +1168,27 @@ impl BimApp {
                         ed.pin_selected(on);
                     }
                     let tip = msg!("Delete (DE): what is selected, with what depends on it");
-                    // A small Delete button keeps the whole Modify panel visible in a 1600 px window.
                     if ui
                         .add_enabled_ui(some || ed.deletable(), |ui| crate::small_button(ui, Icon::Delete, "Delete", false, tip))
                         .inner
                         .clicked()
                         && let Err(e) = ed.delete_selected()
                     {
-                        self.status = Status { text: e, error: true };
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                     }
                     // Small buttons only, in one row: the panel keeps the ribbon's height, its name on the others' baseline.
                     ribbon::full_height(ui);
-                });
+                };
+                if form_context {
+                    // Give the selected form's Work Plane and Mode panels room before folding either.
+                    ribbon::yielding(ui, msg!("Modify"), modify_tools);
+                } else {
+                    ribbon::panel(ui, msg!("Modify"), modify_tools);
+                }
                 if let Some(tool) = modify {
                     match ed.modify_tool_on(tool) {
                         Ok(()) => self.status = Status::default(),
-                        Err(e) => self.status = Status { text: e, error: true },
+                        Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                     }
                 }
                 ribbon::panel(ui, msg!("Measure"), |ui| {
@@ -1180,6 +1207,79 @@ impl BimApp {
                             .on_disabled_hover_text(t("Measure works in a plan or an elevation, not while a form is sketched."));
                     }
                 });
+                // Keep all three Geometry menus in the same ribbon panel.
+                let mut painting: Option<bool> = None;
+                let mut cutting: Option<super::cutting::CutTool> = None;
+                ribbon::panel(ui, msg!("Geometry"), |ui| {
+                    use super::cutting::CutTool;
+                    let why = ed.cutting_blocked();
+                    let hand = ed.views.cutting.map(|c| c.mode);
+                    let cut = [(CutTool::Cut, msg!("Cut Geometry")), (CutTool::Uncut, msg!("Uncut Geometry"))];
+                    let join = [
+                        (CutTool::Join, msg!("Join Geometry")),
+                        (CutTool::Switch, msg!("Switch Join Order")),
+                        (CutTool::Unjoin, msg!("Unjoin Geometry")),
+                    ];
+                    let groups = [
+                        (
+                            cut.as_slice(),
+                            (Icon::CutGeometry, "Cut"),
+                            msg!("Cut Geometry (GU): pick a form, then the form or void that cuts it; Uncut Geometry takes a cut back"),
+                        ),
+                        (
+                            join.as_slice(),
+                            (Icon::JoinGeometry, "Join Geometry"),
+                            msg!(
+                                "Join Geometry (JO): pick a solid form, then another that cuts it where they overlap; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
+                            ),
+                        ),
+                    ];
+                    for (tools, (icon, label), tip) in groups {
+                        let active = hand.filter(|m| tools.iter().any(|(t, _)| t == m));
+                        let icon = match active {
+                            Some(CutTool::Uncut) => Icon::UncutGeometry,
+                            Some(CutTool::Switch) => Icon::SwitchJoinOrder,
+                            Some(CutTool::Unjoin) => Icon::UnjoinGeometry,
+                            _ => icon,
+                        };
+                        let r = ui.add_enabled_ui(why.is_none(), |ui| crate::small_button(ui, icon, label, active.is_some(), tip));
+                        let button = match why.as_deref() {
+                            Some(why) => r.inner.on_disabled_hover_text(why),
+                            None => r.inner,
+                        };
+                        ribbon::choices(ui, &button, false, |ui| {
+                            for (mode, name) in tools {
+                                if ui.button(t(name)).clicked() {
+                                    cutting = Some(*mode);
+                                    ui.close();
+                                }
+                            }
+                        });
+                    }
+                    if !adaptive {
+                        let ready = ed.paint_ready();
+                        let icon = if ed.views.painting == Some(true) { Icon::Unpaint } else { Icon::Paint };
+                        let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
+                        let button = ui.add_enabled_ui(ready, |ui| big_button(ui, icon, "Paint", ed.views.painting.is_some(), tip)).inner;
+                        ribbon::choices(ui, &button, false, |ui| {
+                            for (remove, name) in [(false, msg!("Paint")), (true, msg!("Remove Paint"))] {
+                                if ui.button(t(name)).clicked() {
+                                    painting = Some(remove);
+                                }
+                            }
+                        });
+                    }
+                });
+                if let Some(mode) = cutting {
+                    match ed.cutting_tool(mode) {
+                        Ok(()) => self.status = Status::default(),
+                        Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
+                    }
+                }
+                if let Some(remove) = painting {
+                    ed.paint_tool(remove);
+                    self.status = Status::default();
+                }
                 if tab == DocTab::Context {
                     if let Some(i) = ed.selected_nested() {
                         self.nested_mode_panel(ui, ed, i);
@@ -1222,7 +1322,7 @@ impl BimApp {
                             edit = big_button(ui, Icon::Line, "Edit Boundary", false, tip).clicked();
                         });
                         if edit && let Err(e) = ed.region_sketch(Some(i)) {
-                            self.status = Status { text: e, error: true };
+                            self.status = Status { text: e, error: true, folders: Vec::new() };
                         }
                     }
                     if !lines.is_empty() {
@@ -1360,7 +1460,7 @@ impl BimApp {
             && let Some(d) = ed.adaptive.as_mut()
             && let Err(e) = adaptive_view::create_form(d, &mut ed.modeller, lines, void)
         {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
     }
 
@@ -1390,7 +1490,7 @@ impl BimApp {
             selector(ui, Icon::ReferenceLine, &tf("Reference Line {}", &[&(i + 1).to_string()]));
             ui.add_space(6.0);
             if let Some(e) = ed.pivot_properties(ui, g, self.session.model.units) {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
             }
             self.put_family(ed);
             return;
@@ -1411,7 +1511,7 @@ impl BimApp {
                     ui.end_row();
                 });
                 if !datum && let Some(e) = ed.pivot_properties(ui, g, self.session.model.units) {
-                    self.status = Status { text: e, error: true };
+                    self.status = Status { text: e, error: true, folders: Vec::new() };
                 }
             }
             // Defines Origin (O1): where the planes ticked cross is the insertion point the family is placed by. Ticked on one
@@ -1701,19 +1801,25 @@ impl BimApp {
         let Some(ed) = self.active_family_mut() else { return };
         match asked {
             // Selected, as Revit's browser selects what it lists: its Properties show.
-            Some(Asked::Form(i)) => ed.select_only_form(i),
+            Some(Asked::Form(i)) => match ed.cutting_click(Some(i)) {
+                // Cut, Join and their undoing tools in hand (FE-16b): the row is a pick, a void's too.
+                Some(Ok(said)) if !said.is_empty() => self.status = Status { text: said, error: false, folders: Vec::new() },
+                Some(Err(e)) => self.status = Status { text: e, error: true, folders: Vec::new() },
+                Some(Ok(_)) => {}
+                None => ed.select_only_form(i),
+            },
             Some(Asked::Symbol(i)) => ed.select_symbol(i),
             Some(Asked::Move(i, by)) => ed.move_form(i, by),
             Some(Asked::Connector(i)) => ed.select_connector(i),
             Some(Asked::Delete(p)) => {
                 if let Err(e) = ed.delete_items(&[p]) {
-                    self.status = Status { text: e, error: true };
+                    self.status = Status { text: e, error: true, folders: Vec::new() };
                 }
             }
             Some(Asked::Edit(i)) => {
                 ed.select_only_form(i);
                 if let Err(e) = ed.edit_form_sketch(i) {
-                    self.status = Status { text: e, error: true };
+                    self.status = Status { text: e, error: true, folders: Vec::new() };
                 }
             }
             None => {}
@@ -1805,10 +1911,10 @@ impl BimApp {
                 if let Some(which) = view {
                     let base = Arc::clone(&self.session.model);
                     if let Some(e) = ed.view_2d(draw_ui, &base, which, tile, self.thin) {
-                        self.status = Status { text: e, error: true };
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                     }
                     if let Some(text) = ed.views.said.take() {
-                        self.status = Status { text, error: false };
+                        self.status = Status { text, error: false, folders: Vec::new() };
                     }
                 } else if let Some(d) = ed.adaptive.as_mut() {
                     draw_ui.scope_builder(UiBuilder::new().max_rect(tile), |ui| {
@@ -1817,7 +1923,7 @@ impl BimApp {
                         adaptive_view::show(ui, d, planes, &mut ed.modeller, &values, tile.size(), &hidden);
                     });
                     if let Some(e) = draw_ui.ctx().data_mut(|w| w.remove_temp::<String>(UiId::new("adaptive-view-problem"))) {
-                        self.status = Status { text: e, error: true };
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                     }
                 } else {
                     self.family_3d(draw_ui, &mut ed, tile);
@@ -1856,19 +1962,18 @@ impl BimApp {
         // Zoom In Region's drag, over the view (`zoom.rs`).
         ed.zoom_region_drag(ui, active_pane);
         // The window's tabs, the project's and each family document's, over the view's top left corner.
-        let card = crate::style::card([true, false, true, false]).inner_margin(Margin::same(2));
         let mut over = ui.new_child(UiBuilder::new().id_salt("family-view-tabs").max_rect(pane));
         // While the bar is drawn the document is in its place, so its tabs are named.
         self.put_family(ed);
         if let Some(sheet) = activate {
             self.open_sheet(sheet);
         }
-        let foot = card.show(&mut over, |ui| self.view_tabs(ui));
+        let foot = self.view_tabs(&mut over, !crate::style::compact());
         let Some(mut ed) = self.take_family() else {
-            self.tabs_foot = foot.response.rect.bottom();
+            self.tabs_foot = foot.bottom();
             return;
         };
-        self.tabs_foot = foot.response.rect.bottom();
+        self.tabs_foot = foot.bottom();
         // The view control bar, at the view's bottom left.
         let mut bar = ui.new_child(UiBuilder::new().id_salt("family-view-bar").max_rect(pane).layout(Layout::bottom_up(Align::Min)));
         let bar_card = crate::style::card([true, true, true, true]).inner_margin(Margin::symmetric(6, 2)).show(&mut bar, |ui| {
@@ -1983,6 +2088,7 @@ impl BimApp {
     /// depth Create Form gives a solid or a void.
     pub(crate) fn family_options(&mut self, ui: &mut Ui) -> bool {
         let units = self.session.model.units;
+        let materials: Vec<String> = self.session.model.materials.keys().cloned().collect();
         let Some(ed) = super::tabs::active_in(&mut self.families, self.sheet) else { return false };
         let Some(name) = context(ed) else { return false };
         if ed.sketching() {
@@ -1991,7 +2097,7 @@ impl BimApp {
                 // A dimension selected while sketching: its Label and Value.
                 if let Some(g) = ed.sketch.as_ref().and_then(|s| s.selected_dim) {
                     if let Some(e) = super::sketch_dims::dimension_bar(ui, ed, g, units) {
-                        self.status = Status { text: e, error: true };
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                     }
                     return;
                 }
@@ -2008,6 +2114,16 @@ impl BimApp {
         ui.horizontal(|ui| {
             ui.set_min_height(24.0);
             ui.label(t(name));
+            // Paint's material, as the project's Options Bar gives it.
+            if ed.views.painting == Some(false) {
+                ui.separator();
+                let label = ui.label(t("Material:"));
+                let now = ed.paint_material(&materials).unwrap_or_default();
+                if let Some(n) = crate::properties::combo(ui, (0, "family-paint-material"), label.id, &now, &materials) {
+                    ed.views.paint_material = n;
+                }
+                return;
+            }
             // A Modify tool's options.
             let views = &mut ed.views;
             if let Some(m) = views.modify.as_mut() {
@@ -2048,7 +2164,7 @@ impl BimApp {
             if let Some(g) = ed.selected_dimension() {
                 ui.separator();
                 if let Some(e) = ed.dimension_options(ui, g) {
-                    self.status = Status { text: e, error: true };
+                    self.status = Status { text: e, error: true, folders: Vec::new() };
                 }
             }
             // A selected extrusion's (or Blend's) Depth on the Options Bar: a sweep has no ends to measure.
@@ -2104,6 +2220,17 @@ impl BimApp {
                 ));
             }
             return Some(super::sketch::prompt(s, &ed.views.modify_options));
+        }
+        if let Some(text) = ed.cutting_prompt() {
+            return Some(text);
+        }
+        // Paint or Remove Paint in hand, as the project's prompt.
+        if let (None, Some(remove)) = (ed.adaptive.as_ref(), ed.views.painting) {
+            return Some(if remove {
+                msg!("Click a painted face to take its paint off.")
+            } else {
+                msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever.")
+            });
         }
         // A Modify tool in hand, in a plan, an elevation or {3D}: its own prompt.
         if let (None, Some(m)) = (ed.adaptive.as_ref(), ed.views.modify.as_ref()) {
@@ -2233,6 +2360,13 @@ impl BimApp {
             }
             out.push("Create Similar");
         }
+        if ed.cutting_blocked().is_none() {
+            out.extend(super::cutting::CutTool::ALL.map(super::cutting::CutTool::action));
+        }
+        // Paint and Remove Paint, on a family that isn't adaptive, outside a sketch.
+        if ed.paint_ready() {
+            out.extend(["Paint", "Remove Paint"]);
+        }
         // Manage's (FE-19), outside a sketch.
         if !ed.sketching() {
             out.extend(["Object Styles", "Materials", "Project Units", "Purge Unused"]);
@@ -2325,7 +2459,16 @@ impl BimApp {
                 let Some(tool) = super::modify::found(action) else { return false };
                 match ed.modify_tool_on(tool) {
                     Ok(()) => self.status = Status::default(),
-                    Err(text) => self.status = Status { text, error: true },
+                    Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
+                }
+            }
+            "Cut Geometry" | "Uncut Geometry" | "Join Geometry" | "Unjoin Geometry" | "Switch Join Order" => {
+                let Some(ed) = self.active_family_mut() else { return false };
+                if let Some(mode) = super::cutting::CutTool::of(action) {
+                    self.status = match ed.cutting_tool(mode) {
+                        Ok(()) => Status::default(),
+                        Err(text) => Status { text, error: true, folders: Vec::new() },
+                    };
                 }
             }
             "Measure" | "Create Similar" => {
@@ -2333,8 +2476,12 @@ impl BimApp {
                 if action == "Measure" {
                     ed.measure_tool();
                 } else if let Err(text) = ed.create_similar() {
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                 }
+            }
+            "Paint" | "Remove Paint" => {
+                let Some(ed) = self.active_family_mut() else { return false };
+                ed.paint_tool(action == "Remove Paint");
             }
             "Filter Selection" | "Select Previous" | "Select by ID" => {
                 let Some(ed) = self.active_family_mut() else { return false };
@@ -2388,7 +2535,7 @@ impl BimApp {
                 if let Some(ed) = self.active_family_mut().filter(|ed| ed.sketch.is_none() && !ed.modal())
                     && let Err(text) = ed.repeat_last_tool()
                 {
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                 }
             }
             "Find/Replace" => {
@@ -2412,7 +2559,7 @@ impl BimApp {
                 } else if ed.deletable()
                     && let Err(text) = ed.delete_selected()
                 {
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                 }
             }
             "Aligned Dimension" | "Align" | "Reference Line" => {
@@ -2575,6 +2722,8 @@ impl BimApp {
                 || ed.views.pivoting.take().is_some()
                 || ed.modify_escape()
                 || ed.measure_escape()
+                || ed.cutting_escape()
+                || ed.views.painting.take().is_some()
                 || ed.views.witnessing.take().is_some()
             {
             } else if let Some(refs) = ed.views.dimensioning.as_mut() {
@@ -2607,7 +2756,7 @@ impl BimApp {
         }
         // Ctrl+Shift+Z redoes, as its binding says; the sketch's own Z is the sketch's, above.
         if let Some(text) = refused {
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
         }
     }
 
@@ -2623,7 +2772,7 @@ impl BimApp {
             "cmd.redo" => self.family_redo(),
             _ => {
                 if !self.execute_action(ctx, action) {
-                    self.status = Status { text: t("That shortcut has nothing to do here").to_string(), error: true };
+                    self.status = Status { text: t("That shortcut has nothing to do here").to_string(), error: true, folders: Vec::new() };
                 }
             }
         }
@@ -2641,7 +2790,7 @@ impl BimApp {
         // T12: the Work Plane dialog and Go To View.
         let base = Arc::clone(&self.session.model);
         if let Some(e) = ed.work_plane_dialog(ctx, &base) {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
         ed.go_to_view_dialog(ctx);
         // Paste Aligned to Selected Views.
@@ -2664,7 +2813,7 @@ impl BimApp {
         ed.purge_dialog(ctx);
         // Annotate > Find/Replace, on the family's text.
         if let Some(said) = ed.find_replace_dialog(ctx) {
-            self.status = Status { text: said.text, error: said.error };
+            self.status = Status { text: said.text, error: said.error, folders: Vec::new() };
         }
         // FE-20: Filter, Select by ID and IDs of Selection.
         if let Some(said) = ed.selection_dialogs(ctx) {
@@ -3070,7 +3219,7 @@ impl BimApp {
             return;
         }
         if let Some(error) = ed.orbit.prepare_fit(ui.ctx(), &model) {
-            self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true };
+            self.status = Status { text: crate::lang::tf("Could not fit the 3D view: {}", &[&error]), error: true, folders: Vec::new() };
         }
         let (Some((_, scene)), Some(camera)) = (ed.orbit.scene.clone(), ed.orbit.camera) else { return };
         let fresh = ed.orbit.shows(&model);
@@ -3172,7 +3321,7 @@ impl BimApp {
             && let Err(e) = ed.grab_3d(h, (press, *from), *per_mm, ui.ctx().cumulative_pass_nr())
             && !e.is_empty()
         {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
         // While sketching, a drag from a picked line's end drags it rather than turn the view.
         let gripped = ed.sketch.as_ref().is_some_and(|s| s.sketch.drag.is_some()) || ed.holding_3d();
@@ -3204,6 +3353,48 @@ impl BimApp {
         if ed.sketching() {
             ed.views.hover3d = None;
             ed.connector_hover = None;
+        } else if ed.views.cutting.is_some() {
+            // Cut, Join and their undoing tools (FE-16b): the form clicked in the picture; a void is picked from the forms list.
+            ed.views.hover3d = None;
+            ed.connector_hover = None;
+            let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+            if let Some(p) = click.filter(off_gizmo)
+                && let Some(shown) = ed.orbit.pick_camera(&model, input.size)
+            {
+                let part = ed.orbit.hit(&input, &shown, p).and_then(|hit| ed.scene3d.as_ref()?.part.get(&hit.id).copied());
+                let form = match part {
+                    Some(bimcraft_core::family::views::Part::Form(i)) => Some(i),
+                    _ => None,
+                };
+                match ed.cutting_click(form) {
+                    Some(Ok(said)) if !said.is_empty() => self.status = Status { text: said, error: false, folders: Vec::new() },
+                    Some(Err(e)) => self.status = Status { text: e, error: true, folders: Vec::new() },
+                    _ => {}
+                }
+            }
+        } else if ed.views.painting.is_some() {
+            // Paint and Remove Paint: the face clicked of a form, by its key in the family.
+            ed.views.hover3d = None;
+            ed.connector_hover = None;
+            let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
+            if let Some(p) = click.filter(off_gizmo)
+                && let Some(shown) = ed.orbit.pick_camera(&model, input.size)
+            {
+                let family = ed.family().ok();
+                let face = ed.orbit.surface_at(&input, &shown, p, Some(&scene)).and_then(|under| {
+                    let staged = ed.scene3d.as_ref()?;
+                    let bimcraft_core::family::views::Part::Form(i) = *staged.part.get(&under.id)? else { return None };
+                    let key = staged.model.component_face(under.id, under.at, under.normal)?.face;
+                    let Some(bimcraft_core::model::Element::Component(c)) = staged.model.elements.get(under.id) else { return None };
+                    Some((i, super::paint::key_back(key, staged.model.families.get(&c.family)?, family.as_ref()?)))
+                });
+                let names: Vec<String> = self.session.model.materials.keys().cloned().collect();
+                let material = ed.paint_material(&names);
+                match ed.paint_click(face, material) {
+                    Ok(()) => self.status = Status::default(),
+                    Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
+                }
+            }
         } else if ed.views.modify.is_some() || ed.views.aligning.is_some() {
             ed.views.hover3d = None;
             ed.connector_hover = None;
@@ -3237,7 +3428,7 @@ impl BimApp {
             {
                 ed.select_form_at(i);
                 if let Err(e) = ed.edit_form_sketch(i) {
-                    self.status = Status { text: e, error: true };
+                    self.status = Status { text: e, error: true, folders: Vec::new() };
                 }
             }
         }
@@ -3248,16 +3439,16 @@ impl BimApp {
             && let Err(e) = ed.drag_3d_to(now)
             && !e.is_empty()
         {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
         if (response.drag_stopped() || !ui.input(|i| i.pointer.primary_down()))
             && let Err(e) = ed.let_go_3d()
         {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
         // The parameter a handle drags, at its value now.
         if let Some(text) = ed.views.said.take() {
-            self.status = Status { text, error: false };
+            self.status = Status { text, error: false, folders: Vec::new() };
         }
         // The picture: what is selected and under the pointer tinted, the work plane and a datum selected laid over it.
         let tints = ed.scene3d.as_ref().map(|s| s.tints(&ed.lit_3d())).unwrap_or_default();
@@ -3335,19 +3526,19 @@ impl BimApp {
         ed.views.handles3d_shown = shown.into_iter().map(|(at, _, h)| (at, h)).collect();
         // A form being sketched on its plane, over the picture (F5), with its padlocks.
         if let Some(e) = ed.sketch_in_3d(ui, &response, &p, &cam, size, pane) {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
         // A Modify tool in hand, on the work plane.
         if !ed.sketching()
             && let Some(e) = ed.modify_3d(ui, &response, &p, &cam, size, pane, tool_click)
         {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
         // Align, on what the picture shows.
         if !ed.sketching()
             && let Some(e) = ed.align_3d(&response, &p, &cam, size, pane, tool_click)
         {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
         ed.orbit.nav_draw(&ui.painter_at(canvas), gizmo_at, &cam, &self.house_colours);
     }

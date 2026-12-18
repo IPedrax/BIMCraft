@@ -21,6 +21,8 @@ mod parameter_precision;
 use crate::context::Action;
 use crate::{BimApp, Sheet, Tab, Tool};
 
+mod cut_geometry;
+mod join_geometry;
 mod rehost;
 
 const BOX: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}"#;
@@ -280,6 +282,51 @@ fn click_at(h: &mut Harness<BimApp>, pos: Pos2) {
         h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
     }
     h.run();
+}
+
+/// The status box's message laid out as its popup draws it, with its link spans.
+fn status_layout(h: &Harness<BimApp>, status: &crate::Status) -> (std::sync::Arc<egui::Galley>, Vec<crate::status::LinkSpan>) {
+    let spans = crate::status::link_spans(&status.text, &status.folders);
+    let style = h.ctx.style_of(h.ctx.theme());
+    let font = egui::TextStyle::Body.resolve(&style);
+    let job = crate::status::layout_job(&status.text, &spans, font, style.visuals.text_color(), crate::style::pal().accent_ink, 380.0);
+    let galley = h.ctx.fonts_mut(|fonts| fonts.layout_job(job));
+    (galley, spans)
+}
+
+/// A screen point in the middle of the glyph at byte `byte` of the status box's message.
+fn status_glyph_pos(h: &Harness<BimApp>, byte: usize) -> Pos2 {
+    let status = h.state().status.clone();
+    let (galley, _) = status_layout(h, &status);
+    let rect = h.get_by_label(&status.text).rect();
+    assert!(
+        (galley.size().x - rect.width()).abs() < 1.0 && (galley.size().y - rect.height()).abs() < 1.0,
+        "the laid-out status {:?} is not the drawn box {:?}",
+        galley.size(),
+        rect.size()
+    );
+    let glyph = crate::status::glyph_rect(&galley, byte).expect("a glyph in the status message");
+    rect.min + glyph.center().to_vec2()
+}
+
+/// Clicks the glyph at byte `byte` of the status box's message.
+fn click_status_byte(h: &mut Harness<BimApp>, byte: usize) {
+    let at = status_glyph_pos(h, byte);
+    click_at(h, at);
+}
+
+/// Clicks the first glyph of `needle` in the status box's message.
+fn click_status_text(h: &mut Harness<BimApp>, needle: &str) {
+    let at = h.state().status.text.find(needle).expect("the status message names it");
+    click_status_byte(h, at);
+}
+
+/// What the window put on the system clipboard this frame, if anything.
+fn copied_text(h: &Harness<BimApp>) -> Option<String> {
+    h.output().platform_output.commands.iter().find_map(|c| match c {
+        egui::OutputCommand::CopyText(text) => Some(text.clone()),
+        _ => None,
+    })
 }
 
 /// Two primary clicks at a point on screen in one frame: a double click. Callers age earlier clicks first, or they make this
@@ -1577,17 +1624,17 @@ fn import_3d_model_brings_an_objs_objects_in_on_the_plans_level_selected_and_say
 }
 
 #[test]
-fn new_asks_before_dropping_unsaved_changes() {
+fn new_opens_another_project_beside_unsaved_work_without_dropping_it() {
     let mut h = app("");
+    let first = h.state().project_seq;
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     // Menu items read out their shortcut too: "New Ctrl+N".
     let new = |h: &mut Harness<BimApp>| new_project(h);
     new(&mut h);
-    press(&mut h, "Cancel");
-    assert_eq!(walls(&h).len(), 1);
-    new(&mut h);
-    press(&mut h, "Don't Save");
-    assert!(walls(&h).is_empty());
+    assert!(walls(&h).is_empty(), "the new project is in front");
+    assert_eq!(h.state().project_count(), 2, "the unsaved one stayed open");
+    assert!(h.state_mut().switch_project_uid(first));
+    assert_eq!(walls(&h).len(), 1, "and its work is still there");
 }
 
 #[test]
@@ -2070,7 +2117,7 @@ fn the_view_control_bar_sets_the_3d_views_visual_style_and_wf_hl_and_sd_do_too()
     // A plan has no visual style: the letters say so, and the 3D view keeps its own.
     h.state_mut().open_sheet(Sheet::Plan(100000));
     h.run();
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     shortcut(&mut h, "HL");
     assert!(h.state().status.error);
     assert_eq!(style(&h), VisualStyle::Wireframe);
@@ -3110,13 +3157,13 @@ fn files_the_system_opens_open_as_from_the_menu_and_quit_asks_first() {
     wall(&mut h);
     inbox.borrow_mut().push(OsEvent::Open(house.clone()));
     h.run();
-    assert_eq!(walls(&h).len(), 5, "unsaved changes: it asks first");
-    press(&mut h, "Don't Save");
-    assert_eq!(walls(&h).len(), 7);
+    assert_eq!(walls(&h).len(), 7, "the opened project comes forward, the unsaved one stays open behind");
     assert_eq!(h.state().session.path.as_deref(), Some(house.as_path()));
+    assert_eq!(h.state().project_count(), 2);
     inbox.borrow_mut().push(OsEvent::Open(box_.clone()));
     h.run();
-    assert_eq!(walls(&h).len(), 4, "nothing unsaved, so straight away, the events still heard after the house opened");
+    assert_eq!(walls(&h).len(), 4, "another project tab again");
+    assert_eq!(h.state().project_count(), 3);
     wall(&mut h);
     inbox.borrow_mut().push(OsEvent::Quit);
     h.run();
@@ -3177,24 +3224,28 @@ fn saved_and_opened_projects_are_listed_in_open_recent_newest_first_and_exports_
 }
 
 #[test]
-fn choosing_a_recent_file_opens_it_after_asking_about_unsaved_changes() {
+fn choosing_a_recent_file_opens_it_as_another_tab_beside_unsaved_work() {
     let (mut h, dir, _) = recent_rig("choose");
+    let first = h.state().project_seq;
     assert!(h.state_mut().save_to(&dir.join("sample.bimcraft")));
+    // The project goes on as another file, and gains a wall it hasn't saved.
+    assert!(h.state_mut().save_to(&dir.join("other.bimcraft")));
     h.state_mut().session.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap();
     let walls_now = walls(&h).len();
-    let choose = |h: &mut Harness<BimApp>| {
-        press(h, "File");
-        open_recent(h);
-        press(h, "sample.bimcraft");
-    };
-    choose(&mut h);
-    press(&mut h, "Cancel");
-    assert_eq!(walls(&h).len(), walls_now, "cancelled: nothing opened");
-    choose(&mut h);
-    press(&mut h, "Don't Save");
-    assert_eq!(walls(&h).len(), walls_now - 1, "the saved project, without the wall added since");
+    press(&mut h, "File");
+    open_recent(&mut h);
+    press(&mut h, "sample.bimcraft");
+    assert_eq!(walls(&h).len(), walls_now - 1, "the saved project, without the wall added since, comes forward");
     assert_eq!(h.state().session.path.as_deref(), Some(dir.join("sample.bimcraft").as_path()));
-    assert_eq!(h.state().recent.labels(), ["sample.bimcraft"], "the list survived starting the window over");
+    assert_eq!(h.state().project_count(), 2, "the unsaved project stayed open");
+    assert_eq!(h.state().recent.labels(), ["sample.bimcraft", "other.bimcraft"], "the list survived starting the window over");
+    // The file of a project open already brings that project forward, its unsaved wall and all, rather than a second copy.
+    press(&mut h, "File");
+    open_recent(&mut h);
+    press(&mut h, "other.bimcraft");
+    assert_eq!(h.state().project_seq, first);
+    assert_eq!(h.state().project_count(), 2, "no second copy of other.bimcraft");
+    assert_eq!(walls(&h).len(), walls_now, "with its unsaved wall");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -6177,7 +6228,7 @@ fn a_temporary_hide_the_views_template_forbids_is_dropped_and_says_why() {
     shortcut(&mut h, "HH");
     assert!(!plan_shows(&mut h, walls[0]) && h.state().temporary().is_some());
     // And so is revealing what the view hides, and applying an element's hide to it: no category in either.
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     shortcut(&mut h, "RH");
     assert!(!plan_shows(&mut h, walls[0]), "revealing shows what the view hides for good, and the wall is hidden for now");
     assert!(!h.state().status.error && lit(&h, "Reveal Hidden Elements"), "{}", h.state().status.text);
@@ -6271,7 +6322,7 @@ fn temporary_hide_and_isolate_want_a_selection_and_a_view_with_graphics_and_belo
     let (walls, sheet) = (ids(&h, "wall"), ids(&h, "sheet")[0]);
     // Nothing selected: each says so, and nothing is hidden, least of all by an isolate of nothing.
     for letters in ["HH", "HC", "HI", "IC"] {
-        h.state_mut().status = crate::Status { text: String::new(), error: false };
+        h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
         shortcut(&mut h, letters);
         assert!(h.state().status.error && h.state().temporary().is_none(), "{letters}");
         assert!(walls.iter().all(|w| plan_shows(&mut h, *w)), "{letters}");
@@ -6289,7 +6340,7 @@ fn temporary_hide_and_isolate_want_a_selection_and_a_view_with_graphics_and_belo
     // A plan draws walls, not sheets: what it doesn't draw isn't there to hide.
     h.state_mut().open_sheet(Sheet::Plan(100000));
     h.run();
-    h.state_mut().status = crate::Status { text: String::new(), error: false };
+    h.state_mut().status = crate::Status { text: String::new(), error: false, folders: Vec::new() };
     h.state_mut().selection = vec![sheet];
     shortcut(&mut h, "HI");
     assert!(h.state().temporary().is_none() && h.state().status.error, "a sheet isn't drawn in a plan");
@@ -7478,6 +7529,7 @@ mod classification;
 mod clipboard;
 mod clouds;
 mod codes;
+mod component_paint;
 mod contour;
 mod control;
 mod coordinates;
@@ -7554,6 +7606,7 @@ mod scale;
 mod scope_boxes;
 mod section_box;
 mod shape3d;
+mod shared_nested;
 mod sheets;
 mod shortcuts_kept;
 mod site;
@@ -7565,6 +7618,7 @@ mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod status_links;
 mod steel;
 mod templates;
 mod themes;
@@ -8681,10 +8735,12 @@ mod family_box_select;
 mod family_canvas_clear;
 mod family_category_dialog;
 mod family_clipboard;
+mod family_cut_join;
 mod family_dimensions;
 mod family_document;
 mod family_drag_copy;
 mod family_drag_move;
+mod family_draw_snaps;
 mod family_edges_not_hull;
 mod family_exit;
 mod family_find_replace;
@@ -8697,6 +8753,7 @@ mod family_icons;
 mod family_labels;
 mod family_manage;
 mod family_measure;
+mod family_model_lines;
 mod family_modify;
 mod family_modify_3d;
 mod family_modify_3d_more;
@@ -8705,6 +8762,7 @@ mod family_nav3d;
 mod family_open;
 mod family_origin;
 mod family_ortho;
+mod family_paint;
 mod family_pin;
 mod family_pivots;
 mod family_properties;
@@ -8735,6 +8793,7 @@ mod family_zoom;
 mod fly;
 mod highlight3d;
 mod industrial_doors;
+mod multi_project;
 mod nested_families;
 mod preview_visibility;
 mod select_instances;
@@ -8775,4 +8834,72 @@ fn the_3d_memory_note_in_three_looks() {
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("heavy-{name}.png"))).unwrap();
     }
+}
+
+/// The window with a glyph our own faces haven't got — the arrow the assistant's answers are full of. The system's CJK font behind
+/// ours has one, and drawing it must not disturb the letters around it: `BIMCRAFT_FALLBACK_DUMP=<folder>` writes what it draws.
+#[test]
+fn a_glyph_from_the_fallback_font_leaves_the_rest_of_the_text_alone() {
+    let Ok(folder) = std::env::var("BIMCRAFT_FALLBACK_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let mut app = BimApp::new(s);
+    // The window's own look: Revit's profile, with the ribbon across the top (`harness` does the same for the Rev tests).
+    (app.profile, app.docking) = (crate::style::Profile::Rev, crate::dock::Docking::revit());
+    let mut h = Harness::builder()
+        .with_size([1452.0, 861.0])
+        .with_pixels_per_point(2.0)
+        .with_max_steps(32)
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    // The real system fonts, as a window has them: `assume_cjk_font` only says one exists.
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    // The assistant open, with the line whose arrow and check mark come from the fallback.
+    h.state_mut().assistant.attach(Arc::new(bimcraft_assistant::testing::Fake::default()));
+    h.state_mut().assistant.env = |_| None;
+    shortcut(&mut h, "AI");
+    let chat = h.state_mut().assistant.chat.as_mut().unwrap();
+    chat.log = vec![bimcraft_assistant::Line::You("proba: \u{2192} \u{2713} \u{2248}".into())];
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("fallback.png")).unwrap();
+}
+
+/// The same window at one pixel to the point, to compare against the Retina one: `BIMCRAFT_FALLBACK_DUMP=<folder>` writes it too.
+#[test]
+fn a_glyph_from_the_fallback_font_at_one_pixel_to_the_point() {
+    let Ok(folder) = std::env::var("BIMCRAFT_FALLBACK_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let app = BimApp::new(s);
+    let mut h = Harness::builder().with_size([1280.0, 800.0]).with_max_steps(32).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    h.state_mut().assistant.attach(Arc::new(bimcraft_assistant::testing::Fake::default()));
+    h.state_mut().assistant.env = |_| None;
+    shortcut(&mut h, "AI");
+    let chat = h.state_mut().assistant.chat.as_mut().unwrap();
+    chat.log = vec![bimcraft_assistant::Line::You("proba: \u{2192} \u{2713} \u{2248}".into())];
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("fallback-1x.png")).unwrap();
+}
+#[test]
+fn the_window_at_a_retina_scale() {
+    let Ok(folder) = std::env::var("BIMCRAFT_RETINA_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = Session::new();
+    s.script(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}")).unwrap();
+    s.mark_saved();
+    let app = BimApp::new(s);
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .with_pixels_per_point(2.0)
+        .with_max_steps(32)
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    // The window's own font path: the system's CJK fonts put behind ours (`assume_cjk_font` only says one exists, which is why a
+    // test has never seen what a machine with real ones draws).
+    crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("retina.png")).unwrap();
 }

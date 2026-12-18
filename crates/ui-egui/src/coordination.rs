@@ -315,7 +315,7 @@ impl BimApp {
                             if n > 0 {
                                 messages.push(tf("{} BCF components could not be located.", &[&n.to_string()]));
                             }
-                            self.status = Status { text: messages.join("\n"), error: false };
+                            self.status = Status { text: messages.join("\n"), error: false, folders: Vec::new() };
                         }
                         Err(e) => d.message = e,
                     }

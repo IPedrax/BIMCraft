@@ -255,8 +255,12 @@ impl FamilyEditor {
             self.selection.apply(&found.picked, if d.add { How::Add } else { How::Replace });
             let n = found.picked.len().to_string();
             return Some(match found.missing.is_empty() {
-                true => Status { text: tf("Selected {}.", &[&n]), error: false },
-                false => Status { text: tf("Selected {}; nothing has these: {}", &[&n, &found.missing.join(", ")]), error: false },
+                true => Status { text: tf("Selected {}.", &[&n]), error: false, folders: Vec::new() },
+                false => Status {
+                    text: tf("Selected {}; nothing has these: {}", &[&n, &found.missing.join(", ")]),
+                    error: false,
+                    folders: Vec::new(),
+                },
             });
         }
         if close || r.should_close() {

@@ -312,7 +312,7 @@ impl BimApp {
                 // Said in the box it came from, or on the status bar.
                 match self.cloud_box.as_mut() {
                     Some(b) => b.error = Some(e),
-                    None => self.status = crate::Status { text: e, error: true },
+                    None => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
                 }
             }
         }
@@ -347,7 +347,7 @@ impl BimApp {
             Ok(_) => self.cloud_reading = Some(CloudReading { params, title, cancelled, progress, answer, since: Instant::now() }),
             Err(e) => {
                 self.index_queue.clear();
-                self.status = crate::Status { text: e.to_string(), error: true };
+                self.status = crate::Status { text: e.to_string(), error: true, folders: Vec::new() };
             }
         }
     }

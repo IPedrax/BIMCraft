@@ -256,7 +256,7 @@ impl BimApp {
     fn save_visibility_set(&mut self, view: &Value, name: &str) {
         if self.session.model.view_templates.contains_key(name) {
             let text = tf("A view template is named {} already: give the set another name", &[name]);
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         }
         let done = self.exec_batch(
@@ -265,7 +265,7 @@ impl BimApp {
         );
         self.status = match done {
             Ok(_) => Status::default(),
-            Err(text) => Status { text, error: true },
+            Err(text) => Status { text, error: true, folders: Vec::new() },
         };
     }
 

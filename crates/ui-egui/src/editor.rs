@@ -6,6 +6,7 @@ mod association;
 pub(crate) mod clipboard;
 pub(crate) mod connector_marks;
 pub(crate) mod connectors;
+pub(crate) mod cutting;
 pub(crate) mod dimensions;
 pub(crate) mod document;
 mod drag_move;
@@ -21,6 +22,7 @@ pub(crate) mod modify;
 mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
+pub(crate) mod paint;
 mod pin;
 mod pivot;
 mod purge;
@@ -50,8 +52,8 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::Session;
 use bimcraft_core::family::{
-    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, IfcClass, Kind as Holds, Label,
-    Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
+    Align as LabelAlign, CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, Category, Circle, Curve, Expr, Family, Form, FormFace, IfcClass,
+    Kind as Holds, Label, Parameter, PlaneRef, REF_LEVEL, RefLine, RefPlane, Symbol,
 };
 use bimcraft_core::model::{Model, Operation};
 use bimcraft_core::view3d::{AZIMUTH, ELEVATION};
@@ -644,6 +646,7 @@ pub(crate) struct FamilyEditor {
     /// Its reference planes and lines, as the family has them: the editor has no tab for them yet, and keeps them as they are.
     pub(crate) planes: Vec<RefPlane>,
     pub(crate) lines: Vec<RefLine>,
+    pub(crate) model_lines: Vec<bimcraft_core::family::ModelLine>,
     /// Its dimensions (F7): drawn, labelled, locked and taken away in its plans and elevations.
     pub(crate) dimensions: Vec<bimcraft_core::family::FamilyDimension>,
     /// Which fixture or fitting it is, as the family has it: set with the `family` command, kept as it is here.
@@ -872,6 +875,7 @@ impl FamilyEditor {
             connectors: f.connectors.iter().map(connectors::ConnectorText::of).collect(),
             planes: f.planes.clone(),
             lines: f.lines.clone(),
+            model_lines: f.model_lines.clone(),
             dimensions: f.dimensions.clone(),
             kind: f.kind.clone(),
             ifc: f.ifc.clone(),
@@ -1174,6 +1178,7 @@ impl FamilyEditor {
             adaptive: self.adaptive.clone(),
             planes: self.planes.clone(),
             lines: self.lines.clone(),
+            model_lines: self.model_lines.clone(),
             dimensions: self.dimensions.clone(),
             nested: self.nested.clone(),
             nested_instances: self.nested_instances.clone(),
@@ -1467,6 +1472,7 @@ fn computed(
     let mut text = match value {
         Some(Val::Number(x)) => crate::properties::family_shown(kind, &format!("{x}"), units, show_units, display),
         Some(Val::Text(t)) => t.clone(),
+        Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
         None => "?".into(),
     };
     let r =
@@ -1690,7 +1696,14 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
         }
         if y.part == Part::Text && !label {
             ui.label(t("Text"));
-            field(ui, format!("{} {n}", t("Symbol Text")), &mut y.value, w);
+            let label = format!("{} {n}", t("Symbol Text"));
+            let id = ui.make_persistent_id(("family-symbol-text", i));
+            // The family label does not support underlining yet. Keep Ctrl+U from deleting the text before the cursor.
+            if ui.memory(|memory| memory.has_focus(id)) {
+                ui.input_mut(|input| input.consume_key(egui::Modifiers::CTRL, egui::Key::U));
+            }
+            let edit = ui.add_sized([w, ui.spacing().interact_size.y], TextEdit::singleline(&mut y.value).id(id));
+            edit.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, label.as_str()));
             ui.end_row();
             // A label naming a parameter the family hasn't would draw nothing and stop the view: say which, and what there is.
             let (missing, broken) = match bimcraft_core::family::label_parameters(&y.value) {
@@ -1875,6 +1888,22 @@ impl FamilyEditor {
         }
         self.forms.swap(i, j);
         self.selection.forms_swapped(i, j);
+        self.tidy_cutting();
+    }
+
+    /// The forms' cutting lists (FE-16) made sound after forms moved about or were added, as [`Family::tidy_cutting`] does.
+    pub(crate) fn tidy_cutting(&mut self) {
+        let forms = self.forms.iter().map(|f| Form { void: f.void, ..f.original.clone() }).collect();
+        let mut family = Family { forms, ..Family::default() };
+        family.tidy_cutting();
+        // Reordering a void can end an implicit cut. Discard its paint in the same history step
+        // so that moving the void back makes a fresh, unpainted cut. Other faces are unchanged.
+        for (i, f) in self.forms.iter_mut().enumerate() {
+            f.original.paint.retain(|p| !matches!(p.face, FormFace::Cut { .. }) || family.has_face(i, &p.face));
+        }
+        for (f, t) in self.forms.iter_mut().zip(family.forms) {
+            (f.original.cut_by, f.original.uncut_by) = (t.cut_by, t.uncut_by);
+        }
     }
 
     /// Form `i` taken away, with the dimensions and locks measuring to it, as the ribbon's Delete does.
@@ -1885,6 +1914,13 @@ impl FamilyEditor {
         let gone = self.forms.remove(i).original.guid;
         if !gone.is_nil() {
             self.forget_reference(gone);
+            // The cutting lists of what stays no longer name it (FE-16).
+            for f in &mut self.forms {
+                for list in [&mut f.original.cut_by, &mut f.original.uncut_by, &mut f.original.joined_by] {
+                    list.retain(|g| *g != gone);
+                }
+                f.original.paint.retain(|p| !matches!(p.face, FormFace::Cut { by, .. } if by == gone));
+            }
         }
         self.selection.taken_out(select_box::Picked::Form(i));
     }
@@ -1994,7 +2030,7 @@ impl BimApp {
                 self.open_family_document(editor, Some(path.to_path_buf()));
                 self.status = Status::default();
             }
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 
@@ -2041,8 +2077,26 @@ impl BimApp {
     /// The family the selection is of, else the one the Component tool places.
     pub(crate) fn family_in_hand(&self) -> Option<String> {
         let m = &self.session.model;
-        let selected = self.selection.iter().find_map(|id| m.elements.get(id)?.family().map(|(f, _)| f.to_string()));
+        // A shared nested instance's family is opened as the project has it loaded; one it hasn't on its own isn't offered.
+        let selected = self.selection.iter().find_map(|id| {
+            let e = m.elements.get(id)?;
+            let (f, _) = e.family()?;
+            if matches!(e, bimcraft_core::model::Element::Nested(_)) && !m.families.contains_key(f) {
+                return None;
+            }
+            Some(f.to_string())
+        });
         selected.or_else(|| if matches!(self.tool, Tool::Component | Tool::Fixture(_)) { self.placing().map(|(f, _)| f) } else { None })
+    }
+
+    /// Whether the selection is shared nested instances whose family the project hasn't loaded on its own (T6b): Edit
+    /// Family has nothing to open for them.
+    pub(crate) fn nested_family_unloaded(&self) -> bool {
+        let m = &self.session.model;
+        !self.selection.is_empty()
+            && self.selection.iter().all(
+                |id| matches!(m.elements.get(id), Some(bimcraft_core::model::Element::Nested(n)) if !m.families.contains_key(&n.family)),
+            )
     }
 
     /// The selected adaptive instances' points, as `adaptive_capture` takes them, in each instance's number order.
@@ -2181,7 +2235,7 @@ impl BimApp {
                     if let Some(path) = in_place {
                         match draft.execute("family", &json!({"name":name,"save":path.to_string_lossy()})) {
                             Ok(_) => ed.saved_as(saved),
-                            Err(text) => self.status = Status { text, error: true },
+                            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
                         }
                     } else if save {
                         let dialog = rfd::AsyncFileDialog::new()
@@ -2194,7 +2248,7 @@ impl BimApp {
                                 Some(stem) if stem != name => match draft.execute("family", &json!({"name": name, "rename": stem})) {
                                     Ok(_) => stem,
                                     Err(text) => {
-                                        app.status = Status { text, error: true };
+                                        app.status = Status { text, error: true, folders: Vec::new() };
                                         return;
                                     }
                                 },
@@ -2204,7 +2258,7 @@ impl BimApp {
                                 // Still open, the document that saved has nothing unsaved but what changed meanwhile, whichever
                                 // tab is active, and Save writes to this file from now on; closed, the file is all there is.
                                 Ok(_) => app.family_saved_to(doc, saved, path),
-                                Err(text) => app.status = Status { text, error: true },
+                                Err(text) => app.status = Status { text, error: true, folders: Vec::new() },
                             }
                         });
                     } else {
@@ -2212,7 +2266,7 @@ impl BimApp {
                         match draft.execute("favorite", &p) {
                             Ok(_) => {
                                 ed.saved_as(saved);
-                                self.status = Status { text: tf("Saved {} to your Favorites", &[&name]), error: false }
+                                self.status = Status { text: tf("Saved {} to your Favorites", &[&name]), error: false, folders: Vec::new() }
                             }
                             Err(e) => ed.problem = Some(e),
                         }
@@ -2240,6 +2294,12 @@ impl BimApp {
             return;
         }
         if !cancel && (apply || ok || place_adaptive || apply_placement) {
+            // Several projects open: the family loads into the one the user picks (Load into Project asks which).
+            if self.project_count() > 1 && !ed.into_host {
+                self.put_family_of(doc, ed);
+                self.pending_family_load = Some(crate::projects::FamilyLoadPick { doc, close: ok, place: place_adaptive, apply_placement });
+                return;
+            }
             self.load_draft(&mut ed, exists::After::Document { doc, close: ok, place: place_adaptive, apply_placement });
         }
         // Loaded and closed: its tabs go, and the one it was opened from comes back (a nested family's, the family under it).

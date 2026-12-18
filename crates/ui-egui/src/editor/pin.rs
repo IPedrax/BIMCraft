@@ -28,8 +28,10 @@ impl FamilyEditor {
     /// its own ("is a datum"), and Delete leaves it where it is: it isn't one.
     pub(super) fn pinned_refusal(&self, items: &[Picked]) -> Option<String> {
         let p = items.iter().copied().find(|p| self.is_pinned(*p) && !self.is_datum(*p))?;
-        let named = self.family().map(|f| select::said(&f, p)).unwrap_or_else(|_| t("an element").to_string());
-        Some(pinned_said(&named))
+        Some(match self.family() {
+            Ok(f) => pinned_said(&select::said(&f, p)),
+            Err(_) => t("This element is pinned. Unpin it before moving or deleting it.").to_string(),
+        })
     }
 
     /// Whether deleting `items` would directly or indirectly remove a pinned element.
@@ -110,4 +112,17 @@ impl FamilyEditor {
             }
         }
     }
+}
+
+#[test]
+fn pin_refusal_names_the_part_unless_the_draft_is_incomplete() {
+    let mut ed = FamilyEditor::blank(Category::Furniture);
+    ed.forms[0].original.pinned = true;
+    let selected = [Picked::Form(0)];
+    assert_eq!(ed.pinned_refusal(&selected).as_deref(), Some("form 1 is pinned. Unpin it before moving or deleting it."));
+
+    // Duplicate type names prevent rebuilding the family while its draft is being edited.
+    ed.types.push(ed.types[0].clone());
+    assert!(ed.family().is_err());
+    assert_eq!(ed.pinned_refusal(&selected).as_deref(), Some("This element is pinned. Unpin it before moving or deleting it."));
 }

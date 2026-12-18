@@ -67,6 +67,24 @@ its member second, so Tab steps from the group to the element in it. Selecting a
 (`Model::with_members`). `exclude_member {ids}` takes members out of their instances (Revit's Exclude): the elements go, the
 slot remembers them, and `restore_excluded {id}` puts every excluded member of an instance back as its type has it.
 
+## Visibility in a view
+
+A group is hidden and shown in a view as a whole through the `graphics` command's `hide_groups` and `show_groups` lists of group
+instance ids. The command expands each group into its non-excluded, drawable participants (`groups::drawn_members`) and writes
+their existing per-element `Graphics.elements[guid].hidden` overrides: hiding sets `hidden = true` while keeping every other
+member override, and showing clears only `hidden` (dropping empty overrides). Passing a group in both lists hides and then shows
+it, as `hide_elements` followed by `show_elements` does, and one call is one undo step. `hide_elements` and `show_elements`
+refuse group ids and point at `hide_groups`.
+
+A detail group belongs to its `DetailGroup.view`: hiding or showing it in another view is refused with the name of the view where
+it is placed. A model group is independent in every view, so it can be hidden on one plan and remain visible on another plan, a
+section or the 3D view. The `graphics` reply's `hidden_groups` lists the groups that have at least one drawable member in that
+view and all of them hidden by element override; hidden categories and excluded members do not count, and a group with no
+drawable members is never listed. After `restore_excluded` the restored member is visible until the group is hidden again. These
+settings are view-own (`hide_groups` and `show_groups` are refused for templates) and add no fields to the group model or file
+format. On the desktop, Hide in View on a selected group sends `hide_groups`, Hide Category hides its members' categories, and
+Reveal Hidden Elements -> Unhide Element (on the group or a member reached by Tab) sends `show_groups`.
+
 ## Edit Group
 
 `edit_group {id}` starts editing an instance (Revit's Edit Group): while it is on, its members change freely, `edit_group {add:

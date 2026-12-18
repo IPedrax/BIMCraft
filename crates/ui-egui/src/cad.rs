@@ -182,7 +182,7 @@ impl BimApp {
                 let said: Vec<&str> =
                     v["notes"].as_array().into_iter().flatten().chain([&v["warning"]]).filter_map(Value::as_str).collect();
                 if !said.is_empty() {
-                    self.status = crate::Status { text: said.join("; "), error: false };
+                    self.status = crate::Status { text: said.join("; "), error: false, folders: Vec::new() };
                 }
             }
             // Said in the box, not on the status bar under it.

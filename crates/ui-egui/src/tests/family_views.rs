@@ -115,6 +115,10 @@ fn plane<'a>(h: &'a Harness<'_, BimApp>, name: &str) -> &'a bimcraft_core::famil
 #[test]
 fn each_browser_entry_opens_its_view_and_the_tab_names_it() {
     let (mut h, pictures) = boxed();
+    // Wide enough for the project's tab and all six of the family's beside it in the window's one row: what doesn't fit goes
+    // behind the `•••` tab (its own test).
+    h.set_size(vec2(2200.0, 1000.0));
+    h.run();
     assert_eq!(editor(&h).views.shown, None, "{{3D}} first");
     let mut seen = Vec::new();
     for (which, title) in [

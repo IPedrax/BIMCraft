@@ -279,7 +279,7 @@ fn the_view_house_s_names_are_lettered_on_its_sides_seen() {
     let middle = crate::view_house::zone_points(&front, rect, [0, -1, 0])[0];
     let band: Vec<Pos2> = (-12..=12).flat_map(|dx| (-12..=12).map(move |dy| middle + vec2(dx as f32, dy as f32))).collect();
     assert_eq!(named_ink(front, rect, None, 0.0, &band), named_ink(front, rect, None, 1.0, &band), "FRONT stays");
-    let top = Camera { azimuth: 30.0, elevation: 89.0, ..camera(&h) };
+    let top = Camera { azimuth: 30.0, elevation: 90.0, ..camera(&h) };
     let middle = crate::view_house::zone_points(&top, rect, [0, 0, 1])[0];
     let band: Vec<Pos2> = (-12..=12).flat_map(|dx| (-12..=12).map(move |dy| middle + vec2(dx as f32, dy as f32))).collect();
     assert_eq!(named_ink(top, rect, None, 0.0, &band), named_ink(top, rect, None, 1.0, &band), "TOP stays, from any azimuth");

@@ -103,7 +103,7 @@ impl BimApp {
         p["path"] = json!(path.to_string_lossy());
         let Some(v) = self.run("export_assets", p) else { return false };
         let n: u64 = TABS.iter().map(|(k, _)| v[*k].as_u64().unwrap_or(0)).sum();
-        self.status = crate::Status { text: tf("Exported {} assets.", &[&n.to_string()]), error: false };
+        self.status = crate::Status { text: tf("Exported {} assets.", &[&n.to_string()]), error: false, folders: Vec::new() };
         true
     }
 
@@ -120,7 +120,7 @@ impl BimApp {
             text += " ";
             text += &tf("{} left out: this BIMCraft can't read them.", &[&count("left_out").to_string()]);
         }
-        self.status = crate::Status { text, error: false };
+        self.status = crate::Status { text, error: false, folders: Vec::new() };
         if let Some(mut d) = self.asset_manager.take() {
             self.relist_assets(&mut d);
             self.asset_manager = Some(d);
