@@ -876,6 +876,8 @@ fn boxes(
                 adaptive: None,
                 host: None,
                 panel: None,
+                void_cuts: Vec::new(),
+                face_paint: Vec::new(),
             })
         })();
         match built {

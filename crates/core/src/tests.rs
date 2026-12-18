@@ -2646,6 +2646,8 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"id": 100000, "view_range": [1, 2]}),
         json!({"name": "T", "from": 1, "scale": 1e300, "detail": 5, "visual_style": []}),
         json!({"name": "T", "controls": ["scale", "scale", "style"], "scale": null, "detail": "coarse"}),
+        json!({"name": "T", "controls": ["stairs"], "stairs": {"below": 5, "same": [], "above": "upside_down", "beyond": true}}),
+        json!({"name": "T", "stairs": "not_shown", "from": 100000}),
         json!({"view": 100000, "scale": [], "detail": {}, "style": 7}),
         json!({"id": 100000, "crop": [[5, 5], [0, 0]]}),
         json!({"view": 100000, "region": [[0, 0], [0, 0]]}),
@@ -2850,6 +2852,13 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "F", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [1e300, 0]], "visibility": {"plan": false, "only_when_cut": true}}, {"dot": {"centre": [0, 0], "radius": 1}, "visibility": "coarse"}]}),
         json!({"name": "F", "types": {"A": {}}, "symbols": [{"arc": {"centre": [0, 0], "radius": 1e300, "from": 0, "to": 90}, "visibility": {"coarse": true, "medium": false, "fine": false}}]}),
         json!({"name": "Generic", "form": {"id": 1, "visibility": {"plan": null, "fine": [], "x": 1}}}),
+        // A form's faces painted.
+        json!({"name": "Generic", "paint": {"form": 1, "face": {"side": "x"}, "material": 5}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": {"cut": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3", "face": {"cut": 1e300, "face": []}}, "material": null}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": null, "material": null, "x": 1}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": "end", "material": "Concrete"}}),
+        json!({"name": "Generic", "paint": [], "form": {"id": 1, "paint": [{"face": "end", "material": "Concrete"}, {"face": "end", "material": "Nope"}]}}),
+        json!({"name": "F", "types": {"A": {}}, "forms": [{"profile": [[0, 0], [1, 0], [0, 1]], "to": 1, "void": true, "paint": [{"face": {"edge": 1e300}, "material": ""}]}]}),
         json!({"name": "Generic", "symbol": {"id": 1, "visibility": {"coarse": "yes"}}, "nested_instance": {"family": "Nope", "type": "A", "visibility": {"plan": 1e300}}}),
         json!({"view": "{3D}", "detail": "ultra"}),
         json!({"view": "{3D}", "detail": ["coarse"]}),
@@ -2901,6 +2910,17 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "F", "types": {"A": {}}, "forms": [{"sketch": [{"start": [0, 0], "end": [1000, 0]}], "sweep": {"profile": [{"start": [-1e300, 0], "end": [1e300, 0]}, {"start": [1e300, 0], "end": [0, 1e300]}, {"start": [0, 1e300], "end": [-1e300, 0]}], "nope": 1}}]}),
         json!({"name": "F", "options": "x"}),
         json!({"name": "F", "options": [null, 1]}),
+        // A family's own styles, hostile.
+        json!({"name": "S", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [1, 0]], "style": "x".repeat(10_000)}],
+            "line_styles": {"": {"pen": -1}, "x": {"pen": 99999, "pattern": "\u{0}"}}, "line_patterns": {"Solid": [{"dash": f64::NAN}]},
+            "fill_patterns": {"F": {"lines": [{"angle": f64::INFINITY, "spacing": 0}]}}, "region_types": {"R": {"foreground": "Nope"}}}),
+        json!({"name": "S", "types": {"A": {}}, "line_styles": [1, 2], "line_patterns": "x", "fill_patterns": null, "region_types": {"R": 5}}),
+        // A title block's paper and options, hostile.
+        json!({"name": "T", "category": "title_block", "types": {"A": {"Sheet Width": 1e308, "Sheet Height": "x"}, "B": {"Sheet Width": "A".repeat(100_000)}},
+            "parameters": [{"name": "Sheet Width", "kind": "length", "value": f64::NAN}, {"name": "Sheet Height", "kind": "length", "formula": "Sheet Width * 1e300"}],
+            "options": {"drawing_area": [[f64::MAX, "Sheet Width * 1e300"], ["Nope", null]], "folding_marks": "x"}}),
+        json!({"name": "T", "category": "title_block", "types": {"A": {}}, "options": {"drawing_area": [[0, 0], ["Sheet Width", "Sheet Height"], [1, 1]], "folding_marks": false},
+            "parameters": [{"name": "Sheet Width", "kind": "length", "value": -1}, {"name": "Sheet Height", "kind": "length", "instance": true, "value": 297}]}),
         json!({"name": "", "delete": true, "rename": ""}),
         json!({"name": "Outlet", "parameter": {"name": "X", "kind": "familytype", "of": "nowhere", "shared": 5, "group": [], "rename": ""}}),
         json!({"name": "Outlet", "parameter": {"name": "Load", "instance": true, "rename": "Width", "reporting": true, "kind": "integer"}}),
@@ -3088,6 +3108,15 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "T", "drawing_area": [[50, 50], [10, 10]], "template_border": "x"}),
         json!({"name": "T", "drawing_area": [[0, 0], [f64::MAX, 1e300]]}),
         json!({"name": "T", "drawing_area": [[0, 0]], "template_border": true}),
+        // Cut Geometry's pair: a wall cut by itself, by nothing, by what isn't an element.
+        json!({"target": 100002, "cutter": 100002}),
+        json!({"target": 100002, "cutter": u64::MAX, "extra": []}),
+        json!({"target": "x", "cutter": 1e300}),
+        // Join Geometry's pair: an element joined to itself, to nothing, to what isn't an element.
+        json!({"first": 100002, "second": 100002}),
+        json!({"first": 100002, "second": u64::MAX, "extra": []}),
+        json!({"first": "x", "second": 1e300}),
+        json!({"first": 100002, "second": 100003}),
     ];
     let mut base = Session::new();
     house(&mut base);
@@ -3112,6 +3141,14 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
     let elevation = base.execute("elevation", &json!({"facing": "south"})).map_or(Value::Null, |r| r["id"].clone());
+    // Orient to View, to each kind of view and to what isn't one, with its box and without.
+    targeted.extend([
+        ("orient_to_view", json!({"to": section.clone()})),
+        ("orient_to_view", json!({"to": elevation.clone(), "box": false})),
+        ("orient_to_view", json!({"to": "Level 1", "ceiling": true, "view": "{3D}"})),
+        ("orient_to_view", json!({"to": 100002, "ceiling": "x", "box": []})),
+        ("orient_to_view", json!({"to": section.clone(), "view": section.clone()})),
+    ]);
     // An elevation looking at a wall's edge or at a line given, and a section's or an elevation's parts moved as their grips in
     // plan move them: what they can't be.
     let marks = [
@@ -3248,6 +3285,16 @@ fn hostile_params_never_panic_or_break_the_model() {
             json!({"name": "F", "types": {"A": {}}, "nest": {"path": "/nonexistent/x.json", "definition": {}, "overwrite": "maybe", "shared_nested": 5}}),
             json!({"definition": {"name": "S", "types": {"A": {}}, "nested": [{"name": "L", "family": {"shared": true, "types": {"A": {}}}}]}, "shared_nested": {"L": "neither"}}),
             json!({"name": "F", "types": {"A": {}}, "nested": "x", "nested_instances": [{"family": 5}], "nested_instance": {"id": u64::MAX}}),
+            // T24: family type values, labels, choice formulas and associations, hostile.
+            json!({"name": "F", "types": {"A": {"H": {"family": "L", "type": "A"}}},
+                   "parameters": [{"name": "H", "kind": "familytype", "of": "generic", "value": {"family": "L", "type": "A", "x": 1}},
+                                  {"name": "G", "kind": "familytype", "of": "generic", "formula": "if(1e308 * 10, G, if(H, H, 5))"}],
+                   "nested": [{"name": "L", "family": leaf}],
+                   "nested_instances": [{"family": "L", "type": "A", "label": "G", "params": {"X": "H", "H": 1e300}}]}),
+            json!({"name": "F", "types": {"A": {"H": {"family": "\u{0}", "type": 5}}}, "nested": [{"name": "L", "family": leaf}],
+                   "nested_instance": {"family": "L", "type": "A", "label": 5}}),
+            json!({"name": "F", "types": {"A": {}}, "parameter": {"name": "H", "kind": "familytype", "of": "generic", "value": [1, {"family": {}}]},
+                   "nested_instance": {"family": "L", "type": "A", "label": "\u{0}H"}}),
         ]
     };
     // A strip footing of the runs' own: its gripped end, an end that isn't one, an end for a wall and a
@@ -3353,6 +3400,28 @@ fn hostile_params_never_panic_or_break_the_model() {
             ];
         }
     }
+    // A face of the second luminaire painted in the project, and what is thrown at it.
+    let mut face_paints: Vec<Value> = Vec::new();
+    if let Some(l) = ids[1] {
+        let form = match base.model.elements.get(l) {
+            Some(crate::model::Element::Component(c)) => base.model.families.get(&c.family).and_then(|f| f.forms.first()).map(|f| f.guid),
+            _ => None,
+        };
+        if let Some(form) = form {
+            let _ = base.execute("paint", &json!({"id": l, "form": form, "face": "start", "material": "Concrete"}));
+            face_paints = vec![
+                json!({"id": l, "form": form, "face": "end", "material": "Concrete"}),
+                json!({"id": l, "form": form, "face": {"cut": form, "face": {"cut": 1e300, "face": []}}, "material": null}),
+                json!({"id": l, "form": form, "face": null, "material": null, "nested": [form, form, form, form, form, form, form, form]}),
+                json!({"id": l, "form": form, "face": {"edge": u64::MAX}, "material": "Concrete", "nested": "x"}),
+                json!({"id": l, "form": f64::NAN, "face": "end", "material": "Nope"}),
+                json!({"id": l, "form": form, "face": "all", "material": ["Concrete"]}),
+                json!({"ids": [l, l, 100000], "form": form, "face": "start", "material": "Concrete"}),
+                json!({"id": l, "form": form, "nested": [null], "face": "end", "material": "Concrete"}),
+                json!({"id": l, "type": "Nope", "family": "Outlet"}),
+            ];
+        }
+    }
     // A panel schedule of that board, after the circuit, and what is thrown at it and at the demand factors.
     let mut schedules: Vec<Value> = vec![
         json!({"class": "lighting", "factor": 1e300}),
@@ -3406,6 +3475,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         .chain(scopes)
         .chain(marks)
         .chain(circuits)
+        .chain(face_paints)
         .chain(schedules)
         .collect();
     // A room with a floor and a ceiling of its own, last so that no id moves: one placed in the house and the starter room
@@ -3761,6 +3831,21 @@ fn spot_elevations_read_the_height_of_what_they_stand_on() {
     assert_eq!(element(&mut s, spot["id"].as_u64().unwrap())["elevation"], 100.0);
     run(&mut s, "delete", json!({"ids": [floor]}));
     assert_eq!(count(&mut s, "spot"), 2);
+}
+
+#[test]
+fn a_3d_view_may_look_straight_down_or_up_but_no_further() {
+    // The top and bottom views look straight along z (#858).
+    for (elevation, ok) in [(90.0, true), (-90.0, true), (90.5, false), (-91.0, false)] {
+        let mut s = Session::new();
+        house(&mut s);
+        run(&mut s, "sheet", json!({}));
+        let r = s.execute("place", &json!({"sheet": "A101", "view": "{3D}", "elevation": elevation}));
+        assert_eq!(r.is_ok(), ok, "{elevation}: {r:?}");
+        if let Err(e) = r {
+            assert!(e.contains("-90° and 90°"), "{e}");
+        }
+    }
 }
 
 #[test]
@@ -4899,8 +4984,8 @@ fn a_project_in_dutch_names_what_it_makes_in_dutch_and_keeps_its_language_in_a_f
     assert_eq!(element(&mut s, room)["name"], "Ruimte");
     let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
     assert_eq!(element(&mut s, sheet)["name"], "Naamloos");
-    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtelijst"}))["id"].as_u64().unwrap();
-    assert_eq!(element(&mut s, vp)["title"], "Ruimtelijst");
+    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "ruimtestaat"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, vp)["title"], "Ruimtestaat");
     // Sides are named in any language there is.
     assert_eq!([Facing::parse("Zuid"), Facing::parse("oost")], [Some(Facing::South), Some(Facing::East)]);
     // The language is the file's `nl`, and a file of it opens in Dutch again.
@@ -6346,7 +6431,7 @@ fn favorites_keep_materials_and_families_for_every_project() {
         (json!({"action": "save", "path": file}), "`name` is required"),
         (json!({"action": "delete", "name": "Nothing", "path": file}), "no favorite"),
         (json!({"action": "keep", "path": file}), "list, save, load or delete"),
-        (json!({"kind": "texture", "path": file}), "material, family or title_block"),
+        (json!({"kind": "texture", "path": file}), "material or family"),
     ] {
         let e = b.execute("favorite", &p).unwrap_err();
         assert!(e.contains(says), "{p}: {e}");
@@ -6556,6 +6641,41 @@ fn element_level(s: &Session, id: u64) -> u64 {
     match &s.model.elements[&id] {
         crate::model::Element::Floor(f) => s.model.elements.id(f.level).unwrap(),
         other => panic!("{other:?} isn't a floor"),
+    }
+}
+
+#[test]
+fn makemut_mirror_without_copy_changes_only_renumbered_mass_faces() {
+    let mut s = Session::new();
+    let mass = run(&mut s, "mass", json!({"boundary": block(), "height": 3000}))["id"].as_u64().unwrap();
+    let wall = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [0]}))["ids"])[0];
+    s.model_mut().next_id += 2048;
+    let kept_edge = ids_of(&run(&mut s, "wall_by_face", json!({"mass": mass, "faces": [1]}))["ids"])[0];
+    let top = run(&mut s, "floor_by_face", json!({"mass": mass}))["id"].as_u64().unwrap();
+    let level_floor = ids_of(&run(&mut s, "mass_floors", json!({"mass": mass}))["ids"])[0];
+    let before = s.model.clone();
+
+    run(&mut s, "mirror", json!({"ids": [mass], "axis": [[-1000, 0], [-1000, 1000]], "copy": false}));
+    let after = s.model.clone();
+    let face = |id| crate::massing::face_of(&after.elements[&id]).unwrap().1;
+    assert_eq!(
+        (face(wall), face(kept_edge), face(top)),
+        (crate::massing::Face::Edge(2), crate::massing::Face::Edge(1), crate::massing::Face::Top)
+    );
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements[&id], before.elements[&id]);
+    }
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+    run(&mut s, "redo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), after.to_json().unwrap());
+    let detached = after.elements.detached_chunks_from(&before.elements);
+    let touched = after.elements.touched();
+    println!("mirror mass: {detached} pre-existing chunks detached; touched {touched:?}");
+    assert_eq!(detached, 1);
+    assert_eq!(touched, Some([mass, wall].into_iter().collect()));
+    for id in [kept_edge, top, level_floor] {
+        assert_eq!(after.elements.revision(id), before.elements.revision(id), "unchanged mass dependent {id}");
     }
 }
 
@@ -7253,10 +7373,11 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 21 is
-    // the next release's, and what is past it, up to 32, is refused as any newer file is.
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 22 is
+    // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    assert_eq!(FORMAT, 21);
+    // 22 is title block families' (a sheet's title block a family placed on it).
+    assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -7280,8 +7401,8 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     // repeating details, line and fill styles); 7 its CAD drawings and the imports that place them; 8 text types; 9 graphic line patterns; 10 dimensions to points and linear ones; 11 and 12 the project languages Swedish, Czech and French, and Dutch;
     // 13 floors' and flat roofs' shapes; 14 the categories of family components, which the starter view templates name; 15 a roof's slope for each
     // edge and a wall's top offset; 16 dimensions in 3D views and the locks Align leaves; 17 multi-category schedules and Italian projects; 18 a wall or a run
-    // that refuses to join, circuits and panel schedules; 19 a sheet list. Nothing in a file of 4
-    // to 7 that holds no notes changes.
+    // that refuses to join, circuits and panel schedules; 19 a sheet list; 20 rooms' types. Format 22 includes title block families
+    // and explicit project cuts and joins. Nothing in a file of 4 to 7 that holds no notes changes.
     let mut s = Session::new();
     let empty = serde_json::to_value(&*s.model).unwrap();
     house(&mut s);
@@ -7623,7 +7744,7 @@ fn rooms_measure_at_the_wall_centre_lines_or_at_their_faces() {
     // It is kept with the project and undone like any change.
     let file = serde_json::to_value(&*s.model).unwrap();
     assert_eq!(file["room_area"], "finish");
-    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre or finish"));
+    assert!(s.execute("room_area", &json!({"at": "core"})).unwrap_err().contains("centre, finish or wall"));
     assert!(s.execute("room_area", &json!({"to": "finish"})).is_err());
 
     // IFC: the space follows the setting; its quantities give both, gross at the centre lines and net at the faces.
@@ -7833,27 +7954,19 @@ fn the_ukrainian_standard_applies_its_types_and_locks_them() {
     let a4 = s.model.standard_margins("A4");
     assert_eq!((a4.left, a4.top, a4.right, a4.bottom), (20.0, 5.0, 5.0, 5.0));
     assert_eq!((a4.title_width, a4.title_height), (185.0, 55.0));
-    // A sheet that names none draws the standard's ДСТУ form 3 basic inscription.
+    // A sheet that names none has the standard's ДСТУ form 3 basic inscription, a title block family of its own.
     let sheet = run(&mut s, "sheet", json!({"name": "Plan", "size": "A4"}))["id"].as_u64().unwrap();
-    let (block_name, block) = s.model.title_block_of(s.model.sheet(sheet).unwrap()).unwrap();
-    assert_eq!(block_name, "UA – Title Block");
-    assert_eq!((block.width, block.height), (185.0, 55.0));
-    // Every field of the stamp is the sheet's to fill, including the automatic values it overrides.
-    run(
-        &mut s,
-        "modify",
-        json!({"id": sheet, "fields": {
-            "STAGE": "П", "DEVELOPED_BY": "Іваненко І.І.", "CHECKED_BY": "Петренко П.П.",
-            "PROJECT_NUMBER": "1234-АР-2026", "BUILDING": "Житловий будинок",
-            "ORGANIZATION": "Проектний інститут"
-        }}),
-    );
-    let values = crate::sheet::title_values(&s.model, sheet);
-    assert_eq!(values["STAGE"], "П");
-    assert_eq!(values["DEVELOPED_BY"], "Іваненко І.І.");
-    assert_eq!(values["PROJECT_NUMBER"], "1234-АР-2026");
-    assert_eq!(values["BUILDING"], "Житловий будинок");
-    assert_eq!(values["ORGANIZATION"], "Проектний інститут");
+    let (tb, placed) = s.model.title_block_on(sheet).map(|(id, a)| (id, a.family.clone())).unwrap();
+    assert_eq!(placed, "UA – Title Block");
+    assert_eq!(s.model.sheet_paper(sheet), Some(crate::geom::P2(297.0, 210.0)));
+    // Its fields are the title block's parameters, the information's the project's.
+    run(&mut s, "modify", json!({"id": tb, "params": {"Стадія": "П", "Розробив ПІБ": "Іваненко І.І."}}));
+    run(&mut s, "project_info", json!({"number": "1234-АР-2026", "building": "Житловий будинок", "organization": "Проектний інститут"}));
+    let said = crate::family::title_block::lettered(&s.model, sheet).unwrap();
+    for want in ["П", "Іваненко І.І.", "1234-АР-2026", "Житловий будинок", "Проектний інститут"]
+    {
+        assert!(said.iter().any(|t| t == want), "{want}: {said:?}");
+    }
     // The built-in standard locks the types it owns, and lists what it owns.
     let e = s.execute("section_type", &json!({"name": "UA – Section", "text_size": 3.0})).unwrap_err();
     assert!(e.contains("read-only"), "{e}");

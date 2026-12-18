@@ -34,7 +34,7 @@ impl BimApp {
             .filter(|id| matches!(self.session.model.elements.get(id), Some(bimcraft_core::model::Element::Mass(_))))
             .collect();
         if masses.is_empty() {
-            self.status = crate::Status { text: t("Select the buildings (masses) first.").to_string(), error: true };
+            self.status = crate::Status { text: t("Select the buildings (masses) first.").to_string(), error: true, folders: Vec::new() };
             return;
         }
         self.site.shell =
@@ -45,7 +45,7 @@ impl BimApp {
         let unit = self.session.model.units.name();
         let Some(b) = self.site.shell.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("site-shell"), t("Build Shell")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-shell"), t("Build Shell")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(tf("The outer walls, floors and roof of {} buildings.", &[&b.masses.len().to_string()]));
@@ -131,6 +131,6 @@ impl BimApp {
         if more > 0 {
             lines.push(tf("… and {} more", &[&more.to_string()]));
         }
-        self.site.said = Some(Said { title: t("Build Shell").to_string(), lines, credit: None, query: None });
+        self.site.said = Some(Said { title: t("Build Shell").to_string(), lines, credit: None, query: None, masses: Vec::new() });
     }
 }

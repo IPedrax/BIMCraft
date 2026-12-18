@@ -50,7 +50,7 @@ struct Naming {
 
 /// A dictionary's (or a shared parameters file's) parameter: its GUID, name, kind, for a family type its category, and
 /// whether the dictionary makes it an instance's (none: it doesn't say).
-type Listed = (Guid, String, Holds, Option<Category>, Option<bool>);
+pub(super) type Listed = (Guid, String, Holds, Option<Category>, Option<bool>);
 
 /// Parameter Properties, for New Parameter (`was` none) or Edit Parameter.
 struct Editing {
@@ -144,9 +144,12 @@ impl FamilyEditor {
     }
 
     /// Why Apply or OK can't take the draft: what T9 says of a parameter's formula that doesn't read or names what isn't
-    /// there, as the `family` command would refuse it.
+    /// there, or a title block's paper a sheet can't take, as the `family` command would refuse it.
     pub(super) fn formula_refusal(&self) -> Option<String> {
         let f = self.family().ok()?;
+        if let Err(why) = f.check_title_block() {
+            return Some(why);
+        }
         let named: Vec<String> =
             self.params.iter().filter(|p| !p.formula.trim().is_empty()).map(|p| format!("parameter `{}`", p.name.trim())).collect();
         let (errors, _) = f.problems(&|_| true);
@@ -340,7 +343,7 @@ fn row(
         Holds::FamilyType => {
             let mut none = t("(none)").to_string();
             let r = ui.add_enabled_ui(false, |ui| ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut none)));
-            r.inner.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, false, value_label.as_str()));
+            r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, value_label.as_str()));
         }
         kind => {
             // A type parameter's value is the type's own, else the family's; an instance's, a reporting one's (no type sets
@@ -354,7 +357,7 @@ fn row(
                     let mut on = text == "1";
                     cell(ui, VALUE_W, |ui| {
                         let r = ui.checkbox(&mut on, "");
-                        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, value_label.as_str()));
+                        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, value_label.as_str()));
                     });
                     text = (if on { "1" } else { "0" }).into();
                 }
@@ -383,7 +386,7 @@ fn row(
     let formula_label = format!("{} {name}", t("Parameter Formula"));
     if p.kind.text() || p.original.reporting {
         let r = ui.add_enabled_ui(false, |ui| ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone())));
-        r.inner.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, false, formula_label.as_str()));
+        r.inner.widget_info(|| WidgetInfo::labeled(Role::TextInput, false, formula_label.as_str()));
     } else {
         field(ui, formula_label, &mut p.formula, FORMULA_W);
     }
@@ -397,7 +400,7 @@ fn row(
     cell(ui, LOCK_W, |ui| {
         let r = ui.add_enabled(can, egui::Checkbox::without_text(&mut on));
         let r = if can { r.on_hover_text(t(LOCK_TIP)) } else { r.on_disabled_hover_text(t(LOCK_NONE)) };
-        r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, can, on, lock_label.as_str()));
+        r.widget_info(|| WidgetInfo::selected(Role::CheckBox, can, on, lock_label.as_str()));
     });
     if on != was {
         let length = match values.get(&name) {
@@ -506,7 +509,7 @@ pub(super) fn over(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
 fn naming(ctx: &Context, ed: &mut FamilyEditor) {
     let Some(mut n) = ed.types_dialog.naming.take() else { return };
     let (mut ok, mut cancel) = (false, false);
-    let r = Modal::new(UiId::new("family-type-name"), t("Name")).width(360.0).show(ctx, |ui| {
+    let r = Modal::new(UiId::unique("family-type-name"), t("Name")).width(360.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.horizontal(|ui| {
                 let l = ui.label(t("Name:"));
@@ -574,7 +577,7 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
         e.read = Some((e.file.clone(), read_parameters(e.file.trim())));
     }
     let title = t("Parameter Properties");
-    let r = Modal::new(UiId::new("family-parameter-properties"), title).width(520.0).show(ctx, |ui| {
+    let r = Modal::new(UiId::unique("family-parameter-properties"), title).width(520.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.radio_value(&mut e.is_shared, false, t("Family parameter"));
@@ -717,7 +720,7 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
 /// The parameters a shared parameter can be picked from in the file at `path`: a shared parameters file
 /// (`.txt`), whose family type parameters keep their category, or a dictionary (`.bimparams`) or table (`.xlsx`, `.csv`),
 /// whose definitions bring their kind and scope. A definition without a GUID can't be shared, and is left out.
-fn read_parameters(path: &str) -> Result<Vec<Listed>, String> {
+pub(super) fn read_parameters(path: &str) -> Result<Vec<Listed>, String> {
     if path.to_lowercase().ends_with(".txt") {
         let file = SharedFile::read(std::path::Path::new(path))?;
         return Ok(file.parameters.iter().filter_map(|d| d.kind().ok().map(|(k, of)| (d.guid, d.name.clone(), k, of, None))).collect());

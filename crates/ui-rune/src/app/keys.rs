@@ -97,7 +97,7 @@ impl App {
             self.open_discipline(kind);
             return true;
         }
-        // A library's command (Phasing, Location, Title Blocks, Materials…) opens its manager, as Find's first row does; the generic form
+        // A library's command (Phasing, Location, Materials…) opens its manager, as Find's first row does; the generic form
         // stays Find's second row.
         if let Some(info) = library::ALL.iter().find(|i| i.command == id) {
             self.open_library(info.source);

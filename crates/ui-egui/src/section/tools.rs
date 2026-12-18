@@ -72,6 +72,12 @@ impl BimApp {
             let d = q - base;
             cursor = Some(base + if d.0.abs() > d.1.abs() { P2(d.0, 0.0) } else { P2(0.0, d.1) });
         }
+        // A model group moves and copies along the view only, as the command does: it stands on its level.
+        if let (Tool::Move(Some(base)) | Tool::Copy(Some(base)), Some(q)) = (&self.tool, cursor)
+            && self.groups_selected().iter().any(|g| matches!(m.elements.get(*g), Some(Element::ModelGroup(_))))
+        {
+            cursor = Some(P2(q.0, base.1));
+        }
         self.canvas.cursor = cursor;
         // The plan's cached snap/guide belongs to a different coordinate system.
         self.canvas.found.set(None);
@@ -138,7 +144,7 @@ impl BimApp {
                             )
                             .into(),
                             error: true,
-                        };
+                         folders: Vec::new(),};
                     }
                 }
             }
@@ -164,6 +170,9 @@ impl BimApp {
             }
             Tool::Move(base) | Tool::Copy(base) => {
                 if let (Some(a), Some(b)) = (base, cursor) {
+                    // What moves, where the click would leave it: a group's members, as it has nothing of its own to show.
+                    let moving = self.moving();
+                    self.cut.paint_ghost(ui.ctx(), p, &moving, screen(b) - screen(a));
                     p.line_segment([screen(a), screen(b)], stroke);
                     p.text(
                         screen(b) + egui::vec2(12.0, -12.0),
@@ -234,6 +243,7 @@ impl BimApp {
                             text: crate::lang::t("Use drawn detail shapes in this view; Pick Lines and Fillet are not supported yet.")
                                 .into(),
                             error: true,
+                            folders: Vec::new(),
                         };
                     } else {
                         self.place_detail_line(id, at);
@@ -264,6 +274,7 @@ impl BimApp {
                         self.status = Status {
                             text: crate::lang::t("Trim in this view supports its detail lines; model edges are not supported yet.").into(),
                             error: true,
+                            folders: Vec::new(),
                         };
                     }
                 }
@@ -325,7 +336,7 @@ impl BimApp {
         }
         let (Some(base), Some(cursor)) = (self.base(), self.canvas.cursor) else { return };
         let Some(length) = self.units.parse(&self.typed_length).filter(|n| n.is_finite() && *n > 0.0) else {
-            self.status = Status { text: crate::lang::t("Enter a positive length.").into(), error: true };
+            self.status = Status { text: crate::lang::t("Enter a positive length.").into(), error: true, folders: Vec::new() };
             return;
         };
         if base.dist(cursor) <= 1e-6 {

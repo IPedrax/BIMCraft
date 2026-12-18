@@ -131,7 +131,7 @@ impl RangeForm {
     /// measured from and its offset.
     pub(crate) fn show(&mut self, ui: &mut Ui, m: &Model) {
         let picture = self.picture.get_or_insert_with(|| load_picture(ui.ctx()));
-        let size = picture.size_vec2();
+        let size = picture.resolution_vec2();
         let shown = vec2(PICTURE_W, PICTURE_W * size.y / size.x.max(1.0));
         ui.vertical_centered(|ui| {
             ui.add(egui::Image::new((picture.id(), shown)).corner_radius(4.0))
@@ -243,7 +243,7 @@ impl BimApp {
             (all, _) => tf("View Range: {} plans", &[&all.len().to_string()]).to_string(),
         };
         let locked = d.template.is_some();
-        let r = Modal::new(UiId::new("view-range"), title).width(PICTURE_W + 40.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("view-range"), title).width(PICTURE_W + 40.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_enabled_ui(!locked, |ui| d.form.show(ui, m));
                 if let Some(n) = &d.template {

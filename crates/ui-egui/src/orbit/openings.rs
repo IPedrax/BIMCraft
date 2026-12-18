@@ -120,7 +120,7 @@ impl BimApp {
         let door = self.tool == Tool::Door;
         let cat = if door { "door" } else { "window" };
         let Some(aim) = self.orbit.opening.take() else {
-            self.status = Status { text: t("Click a wall to place it.").into(), error: true };
+            self.status = Status { text: t("Click a wall to place it.").into(), error: true, folders: Vec::new() };
             return;
         };
         // The placement takes the pending hinge or face; the next one starts as placed.

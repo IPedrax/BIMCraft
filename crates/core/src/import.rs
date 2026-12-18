@@ -2880,6 +2880,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let (top_level, height) = topped(w.level, w.z.0, w.z.1);
         let wall = Wall {
             params: Default::default(),
+            void_cuts: Vec::new(),
             type_name: w.type_name,
             level: w.level,
             start: w.start,
@@ -2893,7 +2894,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             attach_top: None,
             attach_base: None,
             room_bounding: true,
+            room_area: None,
             join: true,
+            joined_by: Vec::new(),
             curtain: None,
             panel_of: None,
             slant: 0.0,
@@ -2924,6 +2927,9 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             let hx = e(h)?;
             let host = hx.name.as_str();
             let o = e(id).filter(|_| SLABS.contains(&host) || matches!(host, "IFCCOVERING" | "IFCROOF"))?;
+            if text(o.args.get(4)) == Some(crate::ifc::PROJECT_VOID) {
+                return None;
+            }
             let faces = r.body(o);
             let (z0, z1) = span(faces.iter().flatten().map(|p| p[2]))?;
             let ring = outline(&faces, Plane::flat(z1), true)?.outer;
@@ -3031,6 +3037,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 structural: bearing.contains(&id),
                 pattern_origin: P2(0.0, 0.0),
                 pattern_angle: 0.0,
+                joined_by: Vec::new(),
+                void_cuts: Vec::new(),
             };
             // What doesn't fold into planes, or folds into others (a step, which a shape can't make), comes in as before: by
             // its largest face turned up.
@@ -3095,6 +3103,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             structural: bearing.contains(&id),
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         };
         let fid = m.insert(Element::Floor(floor));
         from.insert(fid, who(id));
@@ -3145,6 +3155,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             boundary,
             openings: openings_of(id, holes),
             offset,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         }));
         from.insert(cid, who(id));
         origin.entry(id).or_insert(cid);
@@ -3245,6 +3257,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                             .map(|(a, b)| crate::model::SplitLine { a: flat(a), b: flat(b), ..Default::default() })
                             .collect(),
                     },
+                    joined_by: Vec::new(),
+                    void_cuts: Vec::new(),
                     framing: None,
                 };
                 let proxy = m.roof_as_floor(&roof);
@@ -3299,6 +3313,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     join: None,
                     extrusion: rd.extrusion,
                     shape: Default::default(),
+                    joined_by: Vec::new(),
+                    void_cuts: Vec::new(),
                     framing: None,
                 };
                 match m.roof_faces(&roof) {
@@ -4062,6 +4078,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 params: BTreeMap::new(),
                 host: None,
                 panel: None,
+                void_cuts: Vec::new(),
+                face_paint: Vec::new(),
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
@@ -4789,7 +4807,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             let at = |ring: &[P2]| ring.iter().map(|p| micron(r.flat([p.0, p.1, 0.0]))).collect::<Vec<P2>>();
             let kept = geom::Region { outer: at(&g.outer), holes: g.holes.iter().map(|h| at(h)).collect() };
             room.frozen = true;
-            room.kept = Some(crate::model::Kept { centre: Some(kept.clone()), finish: Some(kept) });
+            room.kept = Some(crate::model::Kept { centre: Some(kept.clone()), finish: Some(kept.clone()), each_wall: Some(kept) });
             // One the model can't keep (a ring of no area, a corner out of range) is found from the walls as ever, never left out.
             if crate::model::kept("", &room).is_err() {
                 (room.frozen, room.kept) = (false, None);
@@ -4827,8 +4845,11 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     (rooms.holding(room, at).is_none() && rooms.before(room, &g).is_none()).then_some(g)
                 };
                 let (centre, finish) = (walls(crate::model::RoomArea::Centre)?, walls(crate::model::RoomArea::Finish)?);
+                // The per-wall boundary is kept where it closes; a room the walls don't close that way still keeps the other two.
+                let each = walls(crate::model::RoomArea::Wall);
                 let near = |g: &geom::Region| (net(g) - own).abs() <= (own.abs() * 0.005).max(1e4);
-                (near(&centre) || near(&finish)).then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish) }))
+                (near(&centre) || near(&finish))
+                    .then_some((rid, crate::model::Kept { centre: Some(centre), finish: Some(finish), each_wall: each }))
             })
             .collect()
     };
@@ -5424,6 +5445,78 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     }
     if early > 0 {
         skipped.push(format!("{early} Phase Demolished values: before the phase the element is made in"));
+    }
+
+    // An explicit occurrence cut belongs only to its IfcRelVoidsElement host. The IFC opening
+    // carries the tool shapes, even when its original void-only family has no visible IFC product.
+    // Keep those static shapes as one placed cutting tool; an ordinary shaft still spans storeys.
+    let mut reported_aggregates = BTreeSet::new();
+    let mut family_names: BTreeSet<String> = m.families.keys().cloned().collect();
+    for id in named(&["IFCOPENINGELEMENT", "IFCOPENINGSTANDARDCASE"]) {
+        let Some(opening) = e(id).filter(|o| text(o.args.get(4)) == Some(crate::ifc::PROJECT_VOID)) else { continue };
+        let Some(&target) = l.host.get(&id) else {
+            leave(&mut skipped, &mut seen, id, "the explicit opening has no related product to cut");
+            continue;
+        };
+        let Some(&host) = origin.get(&target).filter(|host| m.elements.get(**host).and_then(Element::void_cuts).is_some()) else {
+            leave(&mut skipped, &mut seen, id, &format!("the explicit opening's target {} has no supported native solid", who(target)));
+            continue;
+        };
+        let frame = r.frame(opening);
+        let at = r.flat(frame.o);
+        let level = level_for(id, frame.o[2]);
+        let forms: Vec<Form> = r
+            .body_items(opening)
+            .into_iter()
+            .map(|(_, faces)| {
+                let mesh = faces.iter().flat_map(|face| triangles(face)).map(|t| t.map(|p| sub(frame.at(p), frame.o))).collect();
+                Form { mesh: Arc::new(mesh), void: true, ..Form::default() }
+            })
+            .collect();
+        let family = Family {
+            forms,
+            cut_with_voids_when_loaded: true,
+            types: BTreeMap::from([("Opening".into(), BTreeMap::new())]),
+            ..Family::default()
+        };
+        if family.forms.is_empty() || family.forms.iter().any(|f| crate::project_geometry::occupied(&f.mesh).is_none()) {
+            leave(&mut skipped, &mut seen, id, "the explicit opening has no complete closed cutting shape");
+            continue;
+        }
+        if let Err(why) = family.check(&|_| true) {
+            leave(&mut skipped, &mut seen, id, &why);
+            continue;
+        }
+        let name = fresh(&mut family_names, &format!("Opening {id}"));
+        m.families.insert(name.clone(), family);
+        let by = m.insert(Element::Component(Component {
+            adaptive: None,
+            family: name,
+            type_name: "Opening".into(),
+            level,
+            at,
+            offset: frame.o[2] - elevation(level),
+            angle: 0.0,
+            mirrored: false,
+            tilt: None,
+            params: BTreeMap::new(),
+            host: None,
+            panel: None,
+            void_cuts: Vec::new(),
+            face_paint: Vec::new(),
+        }));
+        if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
+            cuts.push(Guid::of_id(by));
+        }
+        if let Some(&whole) = l.whole.get(&target)
+            && e(whole).is_some_and(|p| !SPATIAL.contains(&p.name.as_str()))
+            && reported_aggregates.insert(whole)
+        {
+            skipped.push(format!("{}: aggregate-level Cut Geometry cannot be restored as one editable relationship; the imported material-owning products retain their explicit openings", who(whole)));
+        }
+        origin.insert(id, by);
+        from.insert(by, who(id));
+        seen.insert(id);
     }
 
     // The materials the layers are made of, in the library, shaded as the file shades them.

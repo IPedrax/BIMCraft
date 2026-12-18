@@ -449,7 +449,7 @@ pub fn sections() -> &'static [SectionDef] {
                 Architectural,
                 "rooms",
                 ui_msg!("Rooms and Habitability"),
-                ui_msg!("Minimum area, width, height and natural light of rooms, by the kind of room its name shows."),
+                ui_msg!("Minimum area, width, height and natural light of rooms, by the kind of room its name shows; where the code measures a room's area and a wall shared by two separate units."),
                 &["code_check"],
                 check_as::<checks::RoomRules>,
             ),

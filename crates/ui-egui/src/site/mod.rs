@@ -35,6 +35,8 @@ struct Job {
     params: Value,
     /// The Overpass query it asks with, for a fetch of buildings.
     query: String,
+    /// The `location` a site with no place on Earth is given, run with the import as one undo step once the fetch has come.
+    location: Option<Value>,
     answer: Receiver<Result<Fetched, String>>,
 }
 
@@ -61,6 +63,8 @@ pub(crate) struct Said {
     credit: Option<String>,
     /// The Overpass query a fetch asked with.
     query: Option<String>,
+    /// The masses an import made or updated, which Build Shell is offered for.
+    masses: Vec<u64>,
 }
 
 /// The Site tab's state.
@@ -99,8 +103,19 @@ fn typed(text: &str, what: &str) -> Result<f64, String> {
 
 /// What the site tools say when the project's site has no place on Earth yet.
 fn no_place() -> String {
-    t("The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first.")
+    t("The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Project Location > Location first.")
         .to_string()
+}
+
+/// The `location` that places a site with none at the centre of `bbox`, on map system `code`.
+fn location_params(site: &str, bbox: &Bbox, code: u32) -> Value {
+    let (lon, lat) = ((bbox.west + bbox.east) * 0.5, (bbox.south + bbox.north) * 0.5);
+    json!({"name": site, "crs": format!("EPSG:{code}"), "latitude": lat, "longitude": lon})
+}
+
+/// The window's main button, in the accent: whether it was clicked.
+fn primary(ui: &mut Ui, label: &str, tip: &str) -> bool {
+    ui.add(Button::new(RichText::new(t(label)).color(egui::Color32::WHITE).strong()).fill(pal().accent)).on_hover_text(t(tip)).clicked()
 }
 
 impl BimApp {
@@ -130,8 +145,10 @@ impl BimApp {
 
     fn open_area(&mut self) {
         let units = self.session.model.units;
+        // A distance round the origin needs the site's place; with none, the area is a box, drawn on the map or typed.
+        let placed = geo::Projector::of(&self.session.model).is_ok();
         self.site.area = Some(AreaBox {
-            around: true,
+            around: placed,
             radius: "500".into(),
             south: String::new(),
             west: String::new(),
@@ -186,12 +203,15 @@ impl BimApp {
         };
         let unit = self.session.model.units.name();
         let Some(b) = self.site.area.as_mut() else { return };
+        if needs_place {
+            b.around = false;
+        }
         if needs_place && !proposed.is_empty() && !b.selected_crs.is_some_and(|c| proposed.iter().any(|(p, _, _)| *p == c)) {
             b.selected_crs = Some(proposed[0].0);
         }
         let mut pick = None;
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("site-area"), title).width(480.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("site-area"), title).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 if offline {
@@ -203,10 +223,22 @@ impl BimApp {
                     );
                     ui.add_space(6.0);
                 }
-                ui.radio_value(&mut b.around, true, t("A distance round the project's origin"));
-                ui.radio_value(&mut b.around, false, t("A box of degrees"));
-                if ui.button(t("Pick on Map…")).on_hover_text(t("Draw the box on a map")).clicked() {
-                    pick = Some(map::Pick::Area);
+                if needs_place {
+                    // First run: nothing to measure a distance from, so the map is the way in.
+                    ui.label(t(
+                        "No site location is set. Draw the area on the map, or type a box of degrees: the site is placed at its centre.",
+                    ));
+                    ui.add_space(4.0);
+                    if primary(ui, "Pick on Map…", "Draw the box on a map") {
+                        pick = Some(map::Pick::Area);
+                    }
+                    ui.add_space(4.0);
+                } else {
+                    ui.radio_value(&mut b.around, true, t("A distance round the project's origin"));
+                    ui.radio_value(&mut b.around, false, t("A box of degrees"));
+                    if ui.button(t("Pick on Map…")).on_hover_text(t("Draw the box on a map")).clicked() {
+                        pick = Some(map::Pick::Area);
+                    }
                 }
                 ui.add_space(4.0);
                 Grid::new("site-area-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
@@ -234,19 +266,24 @@ impl BimApp {
                     ui.label(RichText::new(t("Projected coordinate system")).strong());
                     if proposed.is_empty() {
                         ui.label(
-                            RichText::new(t("No site location is set. Pick on Map or enter a box of degrees to see available systems."))
-                                .color(pal().muted),
+                            RichText::new(t("Give the area first: the systems offered are the ones for its place.")).color(pal().muted),
                         );
                     } else {
-                        ui.label(
-                            RichText::new(t("Sets Manage > Location to this area's centre using the chosen system:")).color(pal().muted),
-                        );
                         for (code, name, why) in &proposed {
                             ui.horizontal(|ui| {
                                 ui.radio_value(&mut b.selected_crs, Some(*code), format!("EPSG:{code} — {name}"));
                                 ui.label(RichText::new(why).color(pal().muted).small());
                             });
                         }
+                    }
+                    // What Fetch will do to the site, said before it does it.
+                    if let (Some(x), Some(code)) = (area, b.selected_crs) {
+                        let (lon, lat) = ((x.west + x.east) * 0.5, (x.south + x.north) * 0.5);
+                        ui.add_space(4.0);
+                        ui.label(tf(
+                            "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings.",
+                            &[&format!("{lat:.6}"), &format!("{lon:.6}"), &code.to_string()],
+                        ));
                     }
                 }
                 // What will be asked of Overpass, as it will be asked: it follows the area and the check above.
@@ -305,25 +342,16 @@ impl BimApp {
             Ok(x) => x,
             Err(e) => return self.area_error(e),
         };
-        // The commands' own checks, before anyone waits for the network: no place on Earth, a bad height.
-        if geo::Projector::of(&self.session.model).is_err() {
+        // A site with no place on Earth is given one with the import, once the fetch has come: a fetch cancelled or failed
+        // leaves the site as it was.
+        let location = if geo::Projector::of(&self.session.model).is_err() {
             let Some(code) = b.selected_crs else {
                 return self.area_error(no_place());
             };
-            let (center_lon, center_lat) = ((bbox.west + bbox.east) * 0.5, (bbox.south + bbox.north) * 0.5);
-            let site_name = self.session.model.coordinates.active.clone();
-            if let Err(e) = self.exec(
-                "location",
-                &json!({
-                    "name": site_name,
-                    "crs": format!("EPSG:{code}"),
-                    "latitude": center_lat,
-                    "longitude": center_lon,
-                }),
-            ) {
-                return self.area_error(e);
-            }
-        }
+            Some(location_params(&self.session.model.coordinates.active, &bbox, code))
+        } else {
+            None
+        };
         let Some(geo) = self.session.geo.clone() else {
             return self.area_error(t("This BIMCraft has no network access.").to_string());
         };
@@ -346,7 +374,7 @@ impl BimApp {
             return self.area_error(e.to_string());
         }
         let query = geo::overpass_query(&bbox, layers);
-        self.site.job = Some(Job { bbox, params, query, answer });
+        self.site.job = Some(Job { bbox, params, query, location, answer });
     }
 
     fn area_error(&mut self, e: String) {
@@ -377,17 +405,21 @@ impl BimApp {
         let held = Prefetched::new(real.clone(), job.bbox).with_osm(fetched.query, fetched.reply);
         // The unchanged command, over what was fetched; the real fetcher comes back whatever it says.
         self.session.geo = Some(std::sync::Arc::new(held));
-        let out = self.run("fetch_osm", job.params);
+        // The site's place, where it had none, and the buildings: one undo step, all or nothing.
+        let out = match job.location {
+            Some(location) => self
+                .exec_batch("fetch_osm", &[("location", location), ("fetch_osm", job.params)])
+                .map(|mut all| all.pop().unwrap_or(Value::Null)),
+            None => self.exec("fetch_osm", &job.params),
+        };
         self.session.geo = Some(real);
         match out {
-            Some(v) => {
+            Ok(v) => {
+                self.status = crate::Status::default();
                 self.site.area = None;
                 self.say_fetched(&v);
             }
-            None => {
-                let e = std::mem::take(&mut self.status).text;
-                self.area_error(e);
-            }
+            Err(e) => self.area_error(e),
         }
     }
 
@@ -399,8 +431,8 @@ impl BimApp {
             "{} buildings made, {} updated, {} left out",
             &[&n("made").to_string(), &n("updated").to_string(), &n("skipped").to_string()],
         ));
-        if n("off_terrain") > 0 {
-            lines.push(tf("{} are not over the terrain: they stand at the level", &[&n("off_terrain").to_string()]));
+        if n("defaulted_height") > 0 {
+            lines.push(tf("{} used the default height", &[&n("defaulted_height").to_string()]));
         }
         if n("courtyards_filled") > 0 {
             lines.push(tf("{} courtyards filled in", &[&n("courtyards_filled").to_string()]));
@@ -431,7 +463,12 @@ impl BimApp {
         let title = t("Import from OpenStreetMap").to_string();
         let credit = v["attribution"].as_str().map(str::to_string);
         let query = v["fetched"]["query"].as_str().map(str::to_string);
-        self.site.said = Some(Said { title, lines, credit, query });
+        // What it made or updated is selected, for Build Shell.
+        let masses: Vec<u64> = v["ids"].as_array().into_iter().flatten().filter_map(Value::as_u64).collect();
+        if !masses.is_empty() {
+            self.selection = masses.clone();
+        }
+        self.site.said = Some(Said { title, lines, credit, query, masses });
     }
 
     /// The box over a fetch that is running.
@@ -440,7 +477,7 @@ impl BimApp {
         let what = t("Fetching buildings from OpenStreetMap…");
         let km2 = tf("{} km²", &[&format!("{:.2}", job.bbox.area_km2())]);
         let mut cancel = false;
-        Modal::new(UiId::new("site-fetching"), t("Fetching")).width(420.0).closable(false).show(ctx, |ui| {
+        Modal::new(UiId::unique("site-fetching"), t("Fetching")).width(420.0).closable(false).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.spinner();
@@ -465,8 +502,8 @@ impl BimApp {
 
     fn said_window(&mut self, ctx: &Context) {
         let Some(s) = &self.site.said else { return };
-        let mut close = false;
-        let r = Modal::new(UiId::new("site-said"), s.title.clone()).width(480.0).show(ctx, |ui| {
+        let (mut close, mut shell) = (false, false);
+        let r = Modal::new(UiId::unique("site-said"), s.title.clone()).width(480.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 for line in &s.lines {
@@ -485,10 +522,20 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     close = ui.button(t("Close")).clicked();
+                    if !s.masses.is_empty() {
+                        shell = ui
+                            .button(t("Build Shell for These…"))
+                            .on_hover_text(t("Build Shell for the buildings this import made or updated"))
+                            .clicked();
+                    }
                 });
             });
         });
-        if close || r.should_close() {
+        if shell {
+            let masses = self.site.said.take().map(|s| s.masses).unwrap_or_default();
+            self.selection = masses;
+            self.open_shell();
+        } else if close || r.should_close() {
             self.site.said = None;
         }
     }
