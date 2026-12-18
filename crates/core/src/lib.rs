@@ -147,6 +147,8 @@ mod family_pivot_tests;
 #[cfg(test)]
 mod family_plane_tests;
 #[cfg(test)]
+mod family_profile_constraints_tests;
+#[cfg(test)]
 mod family_profile_tests;
 #[cfg(test)]
 mod family_purge_tests;

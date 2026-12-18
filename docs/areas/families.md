@@ -1537,12 +1537,33 @@ undo too, so a profile family opened there and loaded back keeps its outline; a 
   its family.
 - **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
 
-Formats: a profile family, `sweep.family` and a wall's `sweeps` are FORMAT 22's, which a build that reads up to 21 refuses as
-newer. A file of 21 holds none of them and needs no step.
+### A profile's dimensions, Align and locks
 
-Left out, each a task: the Family Editor's Profile template and Select Profile on screen; a profile family's usage
-(Revit's Profile Usage, which filters pick lists); dimensions and constraints among a profile family's lines (its lines are
-sized by formulas for now); a profile's own type parameter on the host (a Family Type parameter of category profile).
+A profile family's outline is dimensioned, aligned and locked as a form's sketch is (F7b), so a profile is made parametric
+the way Revit's Profile family is: its lines locked to its reference planes, the planes dimensioned and labelled with its
+parameters, and each type flexes it. A dimension names a line of the outline `{"profile": guid}` and a point of one
+`{"profile": guid, "point": "start" | "end" | "centre"}` (`DimRef::Sketch(PROFILE_SKETCH, line)` and `DimRef::Point`;
+`PROFILE_SKETCH` is the same GUID in every profile family, as a datum's is). The solver never sees a profile as such:
+`Family::profile_twin` is the family with its outline the sketch of one form, an extrusion on Ref. Level of GUID
+`PROFILE_SKETCH`, so the profile's x and y are the plan's, and `check_dimensions`, `check_dimensions_for`, `solve` and
+`flexed` of a profile family are its twin's (their words say "its profile" where the twin's say "form 1"), the flexed twin
+coming back through `Family::from_profile_twin`. `profile_regions` reads the flexed outline, so a wall sweep and a family's
+Sweep of the profile take each type's (and each sweep's `params`') size. Nothing solved is stored: the file keeps the outline
+as drawn. A line the `profile` given again no longer has (by GUID; given by place, lines keep theirs) takes its dimensions
+and pivots with it (`forget_profile_lines_gone`), and `dangling_dimensions` reads the outline's lines.
+
+The Family Editor opens a profile family as its twin (`FamilyEditor::of`), so its outline is one form in the plan view and
+every sketch tool, the Dimension tool, Align and the padlocks reach it; `FamilyEditor::stored` gives the outline back when
+the family is saved or loaded into the project (`command`). Tests: `family_profile_constraints_tests.rs` (a 1x board locked
+to its planes, 3/4" by 3-1/2" and by 7-1/4"), and the editor's in `editor.rs`.
+
+Formats: a profile family, `sweep.family`, a wall's `sweeps` and a dimension's `profile` reference are FORMAT 22's, which a
+build that reads up to 21 refuses as newer. A file of 21 holds none of them and needs no step.
+
+Left out, each a task: the Family Editor's Profile template (a new profile family drawn from nothing on screen; one is made
+by the `family` command and then edited) and Select Profile on screen; a profile family's usage (Revit's Profile Usage, which
+filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
+and CAD files placed in a profile, drawn where its sweeps are cut.
 
 ## Face tags
 
