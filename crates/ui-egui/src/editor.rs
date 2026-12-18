@@ -1528,6 +1528,12 @@ fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMa
     pressed
 }
 
+/// Whether a draft the editor holds is sound, as its family is stored: a profile family's twin, its outline edited as a form,
+/// is checked as the profile it stands for (`Family::from_profile_twin`), which a form of its own would break.
+pub(crate) fn checked(f: &Family) -> Result<(), String> {
+    if f.is_profile() { Family::from_profile_twin(f.clone()).check(&|_| true) } else { f.check(&|_| true) }
+}
+
 /// What the editor's scratch project places of a family: a profile family, edited as its twin's one form, placed as a generic
 /// one, since a project never places a profile (`Family::profile_twin`).
 pub(crate) fn placeable(mut f: Family) -> Family {

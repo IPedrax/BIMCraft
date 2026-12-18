@@ -3178,7 +3178,7 @@ impl FamilyEditor {
             super::drag_move::carry_lines(&mut self.lines, &mut self.model_lines, g, std::array::from_fn(|i| n[i] * along));
         }
         if let Some((draft, true)) = kept
-            && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
+            && let Err(e) = self.family().and_then(|f| super::checked(&f))
         {
             self.put_back(draft);
             problem = Some(e);

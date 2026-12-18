@@ -299,7 +299,7 @@ impl FamilyEditor {
         let done = done.and_then(|()| {
             // What it leaves must pass the family's checks, a reference line still on its plane among them, if it did before.
             if drag.sound
-                && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
+                && let Err(e) = self.family().and_then(|f| super::checked(&f))
             {
                 return Err(e);
             }
@@ -475,7 +475,7 @@ impl FamilyEditor {
 
     /// Whether the draft passes the family's checks (`Family::check`, its materials aside): what a drag must leave it doing.
     pub(super) fn sound(&self) -> bool {
-        self.family().is_ok_and(|f| f.check(&|_| true).is_ok())
+        self.family().is_ok_and(|f| super::checked(&f).is_ok())
     }
 
     /// The move given up, the draft put back as it was before it: whether there was one.
