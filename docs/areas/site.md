@@ -12,9 +12,14 @@ are in `site_tests.rs` and `tests.rs`, the desktop's in `ui-egui/src/tests/topos
 The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 
 - **Model Site**: Toposolid (its boundary sketched on the plan's level, the type Properties shows), Create from Import (a
-  points file or a drawing the project holds), Smooth Shading.
-- **Modify Site**: Property Line, Sub-Divide, Simplify Surface and Label Contours (the last three on the one toposolid
-  selected). Edit Boundary is the Mode panel's, as a floor's; Add Point and Modify Sub Elements are Shape Editing's.
+  points file or a drawing the project holds, from any view: its box picks the level that hosts it and, for a points file,
+  its Positioning: Center to Center, or By Shared Coordinates with Acquire), Smooth Shading.
+- **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
+  Surface and Label Contours (the last three on the one toposolid selected). Edit Boundary is the Mode panel's, as a
+  floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add Split Line and Reset Shape, as a
+  floor's, for a toposolid (a sub-division's top is its toposolid's).
+- **Properties**: a toposolid's Level, Height Offset From Level, Contour Interval (its type's Contour Display wins when it
+  has rows), Pattern Angle and Name; a sub-division's Sub-Divide Offset and its toposolid.
 - **Context**: Import from OpenStreetMap and Build Shell. Location stays on Manage.
 
 A toposolid type's Contour Display opens from Type Properties (Construction > Contour Display: Edit…).
@@ -63,6 +68,15 @@ surface: contours kept as edges and simplified within `simplify` mm, closed loop
 clipped to `boundary`, its outline the toposolid's. A toposolid takes up to `MAX_TOPO_POINTS` (19,000) points, as Revit's
 20,000; more are simplified to it.
 
+A points file is placed by `position` (`site/import.rs`, `place`), as Import CAD's Positioning: `center` (the default) puts
+its middle on `at` (the origin) and its lowest point on `level`, so a survey in a map's coordinates, kilometres off and a
+hundred metres up, lands where the views look; `origin` takes its coordinates as the project's; `shared` reads them as the
+active site's (`Georeference::to_internal`: turned, scaled in plan), so they land at the site's heights whichever level
+hosts the toposolid (the level's elevation comes off each point). `acquire: true` with `shared` first sets the site from
+the survey, its middle and foot rounded to the metre (`Georeference::acquire`), so it lands on the origin and the next
+survey of the site follows. A drawing's points are where the drawing is placed, so `position` is refused with `import`.
+`boundary` is in the project's coordinates.
+
 ## Edit Boundary and Smooth Shading
 
 `edit_boundary` takes a toposolid as a floor: its outline sketched again, one ring. The points inside stay; each new corner
@@ -96,8 +110,8 @@ refuses a point below its base.
 
 A toposolid is **shapeable**: `Model::shapeable` returns a `Floor` view of it (`toposolid_as_floor`), as `roof_as_floor` does
 for a flat roof. So `add_point`, `edit_shape`, `add_split_line` and `reset_shape` work on it with no code of their own, and
-the desktop's Add Point and Modify Sub Elements (Elevation Base, Along Surface or Absolute, the height labels and the 3D
-grips) do too. `reset_shape` leaves it flat at its offset, its perimeter kept.
+the desktop's Shape Editing panel on Modify | Toposolids (Modify Sub Elements, Add Point, Add Split Line, Reset Shape;
+Elevation Base, Along Surface or Absolute, the height labels and the 3D grips) does too. `reset_shape` leaves it flat at its offset, its perimeter kept.
 
 ## Geometry
 

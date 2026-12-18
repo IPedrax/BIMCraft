@@ -54,7 +54,7 @@ msgstr "Tijolo"
 msgid "Brick 225 x 75"
 msgstr "Tijolo 225 x 75"
 
-#: crates/core/src/commands.rs:8728
+#: crates/core/src/commands.rs:8733
 msgid "Camera"
 msgstr "Câmera"
 
@@ -134,11 +134,11 @@ msgstr "Carga instalada (VA)"
 msgid "Copper"
 msgstr "Cobre"
 
-#: crates/core/src/commands.rs:2985
+#: crates/core/src/commands.rs:2990
 msgid "Copy"
 msgstr "Cópia"
 
-#: crates/core/src/commands.rs:2994
+#: crates/core/src/commands.rs:2999
 msgid "Copy to Clipboard"
 msgstr "Copiar para a área de transferência"
 
@@ -154,7 +154,7 @@ msgstr "Elaborado por"
 msgid "Crosshatch"
 msgstr "Hachura cruzada"
 
-#: crates/core/src/commands.rs:3004
+#: crates/core/src/commands.rs:3009
 msgid "Cut to Clipboard"
 msgstr "Recortar para a área de transferência"
 
@@ -190,7 +190,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr "Fator de demanda"
 
-#: crates/core/src/commands.rs:21600
+#: crates/core/src/commands.rs:21605
 msgid "Dependent"
 msgstr "Dependente"
 
@@ -208,7 +208,7 @@ msgid "Desk"
 msgstr "Escrivaninha"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21393
+#: crates/core/src/commands.rs:21398
 msgid "Detail"
 msgstr "Detalhe"
 
@@ -285,9 +285,9 @@ msgstr "Elétrica - Iluminação"
 msgid "Electrical Power"
 msgstr "Elétrica - Força"
 
-#: crates/core/src/commands.rs:21232
-#: crates/core/src/commands.rs:21260
-#: crates/core/src/commands.rs:27342
+#: crates/core/src/commands.rs:21237
+#: crates/core/src/commands.rs:21265
+#: crates/core/src/commands.rs:27347
 msgid "Elevation"
 msgstr "Elevação"
 
@@ -518,7 +518,7 @@ msgstr "Largura da perna"
 msgid "Length"
 msgstr "Comprimento"
 
-#: crates/core/src/commands.rs:11844
+#: crates/core/src/commands.rs:11849
 #: crates/core/src/model.rs:7077
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -568,7 +568,7 @@ msgstr "Marca"
 msgid "Masking"
 msgstr "Máscara"
 
-#: crates/core/src/commands.rs:15326
+#: crates/core/src/commands.rs:15331
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Massa"
@@ -598,8 +598,8 @@ msgstr "Linhas médias"
 msgid "Membrane"
 msgstr "Manta impermeável"
 
-#: crates/core/src/commands.rs:5742
-#: crates/core/src/commands.rs:25547
+#: crates/core/src/commands.rs:5747
+#: crates/core/src/commands.rs:25552
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4464
 #: crates/core/src/model.rs:9235
@@ -687,7 +687,7 @@ msgstr "Pág."
 msgid "Panel"
 msgstr "Quadro"
 
-#: crates/core/src/commands.rs:3012
+#: crates/core/src/commands.rs:3017
 msgid "Paste"
 msgstr "Colar"
 
@@ -745,8 +745,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:6190
-#: crates/core/src/commands.rs:6225
+#: crates/core/src/commands.rs:6195
+#: crates/core/src/commands.rs:6230
 #: crates/core/src/engine.rs:1590
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -758,7 +758,7 @@ msgstr "Projeto"
 msgid "Project no."
 msgstr "Nº do projeto"
 
-#: crates/core/src/commands.rs:13274
+#: crates/core/src/commands.rs:13279
 msgid "Property Line"
 msgstr ""
 
@@ -809,7 +809,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Telhas"
 
-#: crates/core/src/commands.rs:16738
+#: crates/core/src/commands.rs:16743
 msgid "Room"
 msgstr "Ambiente"
 
@@ -847,8 +847,8 @@ msgstr "Contrapiso"
 msgid "Seat Height"
 msgstr "Altura do assento"
 
-#: crates/core/src/commands.rs:21120
-#: crates/core/src/commands.rs:27341
+#: crates/core/src/commands.rs:21125
+#: crates/core/src/commands.rs:27346
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1052,8 +1052,8 @@ msgstr "Madeira"
 msgid "Title"
 msgstr "Título"
 
-#: crates/core/src/commands.rs:13316
-#: crates/core/src/site/import.rs:341
+#: crates/core/src/commands.rs:13321
+#: crates/core/src/site/import.rs:373
 msgid "Toposolid"
 msgstr ""
 
@@ -1093,7 +1093,7 @@ msgstr "Altura não delimitada"
 msgid "Unclassified"
 msgstr "Sem classificação"
 
-#: crates/core/src/commands.rs:21973
+#: crates/core/src/commands.rs:21978
 msgid "Unnamed"
 msgstr "Sem nome"
 

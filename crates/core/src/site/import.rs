@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 
-use crate::commands::{bad, hundredth, id_opt, level_param, m2, num, only, points, ring, string, type_param};
+use crate::commands::{bad, flag, hundredth, id_opt, level_param, m2, num, only, point_opt, points, ring, string, type_param};
 use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::model::{Element, Id, MAX_COORD, MAX_TOPO_POINTS, Model, Shape, ShapePoint, Toposolid};
@@ -244,7 +244,23 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
     only(
         c,
         p,
-        &["file", "text", "order", "units", "import", "layers", "boundary", "simplify", "ignore_loops_under", "type", "level", "name"],
+        &[
+            "file",
+            "text",
+            "order",
+            "units",
+            "import",
+            "layers",
+            "position",
+            "at",
+            "acquire",
+            "boundary",
+            "simplify",
+            "ignore_loops_under",
+            "type",
+            "level",
+            "name",
+        ],
     )?;
     let given = |key: &str| !matches!(p.get(key), None | Some(Value::Null));
     let (has_file, has_text, has_import) = (given("file"), given("text"), given("import"));
@@ -308,6 +324,24 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         let (points, lines) = cad_data(&s.model, import, &layers).map_err(|e| bad(c, e))?;
         (points, lines)
     };
+    let level = level_param(c, &s.model, p, "level")?;
+    let base = s.model.elevation(level);
+    let (data_points, placed) = if has_import {
+        if given("position") || given("at") || p.get("acquire").is_some_and(|v| v != &Value::Bool(false)) {
+            return Err(bad(c, "a drawing's points are where the drawing is placed: `position`, `at` and `acquire` are for a points file"));
+        }
+        (data_points, Placed::default())
+    } else {
+        let how = Placing {
+            position: string(c, p, "position")?,
+            at: point_opt(c, p, "at")?,
+            acquire: flag(c, p, "acquire")?,
+            base,
+            site: s.model.site().clone(),
+            survey: s.model.coordinates.survey,
+        };
+        place(data_points, how).map_err(|e| bad(c, e))?
+    };
     let boundary = match p.get("boundary") {
         None | Some(Value::Null) => None,
         _ => Some(ring(points(c, p, "boundary")?)),
@@ -333,8 +367,6 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
     let area = m2(geom::area(&outline).abs());
     let m = &s.model;
     let type_name = type_param(c, p, m, "toposolid")?;
-    let level = level_param(c, m, p, "level")?;
-    let base = m.elevation(level);
     let name = match string(c, p, "name")? {
         Some(n) => n,
         None => {
@@ -378,18 +410,115 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         solid.shape = shape;
         notes.push(format!("simplified from {n} to {made} points"));
     }
+    if let Some(site) = placed.site {
+        s.model_mut().set_site(site);
+    }
     let id = s.model_mut().insert(Element::Toposolid(solid));
     let Some(Element::Toposolid(t)) = s.model.elements.get(id) else {
         return Err(bad(c, "the toposolid went missing as it was made"));
     };
     let (lo, hi) = s.model.toposolid_range(t);
     let point_count = t.shape.points.len();
-    Ok(json!({
+    let mut reply = json!({
         "id": id,
         "name": name,
         "points": point_count,
         "area_m2": area,
         "top": [hundredth(lo), hundredth(hi)],
         "notes": notes,
-    }))
+    });
+    if let Some(d) = placed.moved {
+        reply["moved"] = json!(d.map(hundredth));
+    }
+    if let Some(l) = placed.acquired {
+        reply["acquired"] = json!(l);
+    }
+    Ok(reply)
+}
+
+/// How a points file's survey is placed: `position` center (the default: its middle on `at`, the origin unless given, its
+/// lowest point on the level at `base`), origin (its coordinates the project's, moved by `at`) or shared (its coordinates the
+/// site's, `site`, placed where the site puts them; `acquire` first sets the site from the survey, so its middle lands on the
+/// origin and its foot on 0, rounded to the metre).
+pub struct Placing {
+    pub position: Option<String>,
+    pub at: Option<P2>,
+    pub acquire: bool,
+    pub base: f64,
+    pub site: crate::model::Georeference,
+    /// The Survey Point, internal: where an acquired site is reported at.
+    pub survey: [f64; 3],
+}
+
+/// A survey placed: what was added to every point (center and origin), and the site acquired.
+#[derive(Default)]
+pub struct Placed {
+    pub moved: Option<[f64; 3]>,
+    pub site: Option<crate::model::Georeference>,
+    pub acquired: Option<crate::coordinates::Location>,
+}
+
+/// `points`, a survey's in its own coordinates (mm), placed in the project as `how` says; refused where one would land past
+/// what a model reaches.
+pub fn place(points: Vec<[f64; 3]>, how: Placing) -> Result<(Vec<[f64; 3]>, Placed), String> {
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for q in &points {
+        for k in 0..3 {
+            lo[k] = lo[k].min(q[k]);
+            hi[k] = hi[k].max(q[k]);
+        }
+    }
+    let middle = [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5];
+    let shared_only = |what: &str| format!("`{what}` takes the site from the survey: give it with `position`: shared");
+    let mut placed = Placed::default();
+    let out: Vec<[f64; 3]> = match how.position.as_deref() {
+        None | Some("center" | "centre") => {
+            if how.acquire {
+                return Err(shared_only("acquire"));
+            }
+            let at = how.at.unwrap_or(P2(0.0, 0.0));
+            let d = [at.0 - middle[0], at.1 - middle[1], how.base - lo[2]];
+            placed.moved = Some(d);
+            points.iter().map(|q| [q[0] + d[0], q[1] + d[1], q[2] + d[2]]).collect()
+        }
+        Some("origin") => {
+            if how.acquire {
+                return Err(shared_only("acquire"));
+            }
+            match how.at {
+                Some(at) => {
+                    placed.moved = Some([at.0, at.1, 0.0]);
+                    points.iter().map(|q| [q[0] + at.0, q[1] + at.1, q[2]]).collect()
+                }
+                None => points,
+            }
+        }
+        Some("shared") => {
+            if how.at.is_some() {
+                return Err("`at` places a survey by its middle or its origin; by shared coordinates the site places it".into());
+            }
+            let mut site = how.site;
+            if how.acquire {
+                site.acquire([middle[0], middle[1], lo[2]]);
+                site.check()?;
+                placed.acquired = Some(site.location(how.survey));
+                placed.site = Some(site.clone());
+            }
+            points.iter().map(|&q| site.to_internal(q)).collect()
+        }
+        Some(o) => {
+            return Err(format!(
+                "`position` is center (its middle on the origin, its lowest point on the level), origin (its coordinates the \
+                 project's) or shared (its coordinates the site's), not {o}"
+            ));
+        }
+    };
+    if let Some(q) = out.iter().find(|q| !q.iter().all(|v| v.is_finite() && v.abs() <= MAX_COORD)) {
+        return Err(format!(
+            "it would land at [{:.0}, {:.0}, {:.0}] mm, past the {MAX_COORD} mm a model reaches: place it by its middle \
+             (`position`: center), or set the site (`georeference`) and place it by shared coordinates",
+            q[0], q[1], q[2]
+        ));
+    }
+    Ok((out, placed))
 }

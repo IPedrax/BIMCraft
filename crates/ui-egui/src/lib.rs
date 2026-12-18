@@ -4530,7 +4530,7 @@ impl BimApp {
         }
     }
 
-    /// Shape Editing's own tools for floor or flat roof `id`: small, two by two as the Modify panel's are, so the panels
+    /// Shape Editing's own tools for floor, flat roof or toposolid `id`: small, two by two as the Modify panel's are, so the panels
     /// after them keep their room.
     fn shape_tools(&mut self, ui: &mut egui::Ui, id: Id) {
         ui.vertical(|ui| {
@@ -4586,7 +4586,8 @@ impl BimApp {
         }
     }
 
-    /// What Shape Editing works on, when it's all that's selected: a floor, or a flat roof by footprint.
+    /// What Shape Editing works on, when it's all that's selected: a floor, a flat roof by footprint, or a toposolid (not a
+    /// sub-division).
     pub(crate) fn selected_shapeable(&self) -> Option<Id> {
         match self.selection.as_slice() {
             &[id] if self.session.model.shapeable(id).is_ok() => Some(id),
@@ -7717,6 +7718,14 @@ impl BimApp {
                 }
                 self.shape_tools(ui, floor);
             });
+        }
+        // A toposolid selected: its top's points and split lines, as Revit's Modify | Toposolid. A sub-division's top is its
+        // toposolid's, so it has none of its own.
+        if let Some(ground) =
+            self.selected_shapeable().filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Toposolid(_))))
+            && (self.tool == Tool::Modify || shaping)
+        {
+            panel(ui, "Shape Editing", |ui| self.shape_tools(ui, ground));
         }
         panel(ui, "Modify", |ui| {
             ui.vertical(|ui| {
