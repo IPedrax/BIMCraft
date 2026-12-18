@@ -393,9 +393,9 @@ fn letter_spacing_adds_advance_between_characters_only() {
             assert!((l.width - widest).abs() < 1e-9, "{font} {letter}: {} vs {widest}", l.width);
             if font == text::LETTERING {
                 let chars = &l.lines[0].chars;
-                assert_eq!((chars[2].ch, chars[3].ch), (' ', '\t'));
-                assert!(chars[3].advance > chars[2].advance, "a tab is wider than a space");
-                assert!((chars[4].x - (chars[3].x + chars[3].advance) - letter).abs() < 1e-9, "tracking follows a tab");
+                assert_eq!((chars[2].ch, chars[3].ch, chars[4].ch, chars[5].ch), (' ', 'C', '\t', 'D'));
+                assert!(chars[4].advance > chars[2].advance, "a tab is wider than a space");
+                assert!((chars[5].x - (chars[4].x + chars[4].advance) - letter).abs() < 1e-9, "tracking follows a tab");
             }
         }
     }
@@ -635,7 +635,7 @@ fn note_rendered_with_letter_spacing_is_wider_and_keeps_last_glyph() {
     let png1 = render::png(&d1).unwrap();
     assert!(!png0.is_empty() && png0 != png1);
     assert_ne!(render::svg(&d0), render::svg(&d1));
-    let pdf0 = crate::pdf::pdf(&[(&d0, P2(0.0, 0.0))]);
-    let pdf1 = crate::pdf::pdf(&[(&d1, P2(0.0, 0.0))]);
+    let pdf0 = crate::pdf::pdf(&[(&d0, P2(200.0, 200.0))]);
+    let pdf1 = crate::pdf::pdf(&[(&d1, P2(200.0, 200.0))]);
     assert!(!pdf0.is_empty() && pdf0 != pdf1);
 }
