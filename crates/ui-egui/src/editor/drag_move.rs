@@ -34,6 +34,7 @@ pub(super) struct Kept {
     forms: Vec<FormText>,
     planes: Vec<RefPlane>,
     lines: Vec<RefLine>,
+    model_lines: Vec<bimcraft_core::family::ModelLine>,
     dimensions: Vec<FamilyDimension>,
     symbols: Vec<SymbolText>,
     connectors: Vec<connectors::ConnectorText>,
@@ -49,6 +50,7 @@ impl Kept {
             forms: ed.forms.clone(),
             planes: ed.planes.clone(),
             lines: ed.lines.clone(),
+            model_lines: ed.model_lines.clone(),
             dimensions: ed.dimensions.clone(),
             symbols: ed.symbols.clone(),
             connectors: ed.connectors.clone(),
@@ -62,6 +64,7 @@ impl Kept {
         ed.forms.clone_from(&self.forms);
         ed.planes.clone_from(&self.planes);
         ed.lines.clone_from(&self.lines);
+        ed.model_lines.clone_from(&self.model_lines);
         ed.dimensions.clone_from(&self.dimensions);
         ed.symbols.clone_from(&self.symbols);
         ed.connectors.clone_from(&self.connectors);
@@ -370,7 +373,11 @@ impl FamilyEditor {
                 && let Some(form) = copies.forms.get(k)
             {
                 moved.push(Picked::Form(forms.len()));
-                forms.push(ft.copied(form));
+                let mut copy = ft.copied(form);
+                // Both voids still follow the copied solid when the copies go beside their originals.
+                copy.original.uncut_by =
+                    ft.original.uncut_by.iter().flat_map(|g| std::iter::once(*g).chain(copies.guids.get(g).copied())).collect();
+                forms.push(copy);
                 was.push(i);
             }
         }
@@ -417,6 +424,8 @@ impl FamilyEditor {
             }
             self.dimensions.push(m);
         }
+        // Where the copies landed, some of what they were told is stale (FE-16).
+        self.tidy_cutting();
         (moved, selected, origin)
     }
 
@@ -440,7 +449,7 @@ impl FamilyEditor {
                 p.start[i] += k * along;
                 p.end[i] += k * along;
             }
-            carry_lines(&mut self.lines, g, std::array::from_fn(|i| n[i] * along));
+            carry_lines(&mut self.lines, &mut self.model_lines, g, std::array::from_fn(|i| n[i] * along));
         }
         Ok(())
     }
@@ -626,7 +635,7 @@ impl FamilyEditor {
 }
 
 /// The reference lines drawn on plane `plane`, and on them, moved `by` (the family's axes) with it.
-pub(super) fn carry_lines(lines: &mut [RefLine], plane: Guid, by: [f64; 3]) {
+pub(super) fn carry_lines(lines: &mut [RefLine], model_lines: &mut [bimcraft_core::family::ModelLine], plane: Guid, by: [f64; 3]) {
     let mut moved: Vec<Guid> = Vec::new();
     for l in lines.iter_mut() {
         let on = match l.host {
@@ -639,6 +648,18 @@ pub(super) fn carry_lines(lines: &mut [RefLine], plane: Guid, by: [f64; 3]) {
                 l.end[k] += by;
             }
             moved.push(l.guid);
+        }
+    }
+    for l in model_lines {
+        let on = match l.host {
+            PlaneRef::Plane(h) => h == plane,
+            PlaneRef::Line(h, _) => moved.contains(&h),
+        };
+        if on {
+            for (k, delta) in by.iter().enumerate() {
+                l.start[k] += delta;
+                l.end[k] += delta;
+            }
         }
     }
 }

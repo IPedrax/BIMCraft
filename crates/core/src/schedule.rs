@@ -1214,15 +1214,18 @@ impl Row<'_> {
             };
         }
         // A family's own first: where a project parameter has the name too, the family's is tied to it, and is its value here.
-        if let Some((family, _)) = self.e.family()
-            && let Some(p) = m.families.get(family).and_then(|f| f.parameters.iter().find(|p| p.name == name))
-        {
+        if let Some(p) = m.family_of(self.e).and_then(|f| f.parameters.iter().find(|p| p.name == name)) {
             let v = j.get("values").and_then(|v| v.get(name)).cloned().unwrap_or(Value::Null);
             return match (p.kind, v.as_f64()) {
                 (family::Kind::YesNo, Some(x)) => Value::Bool(x != 0.0),
                 // A family's areas and volumes are in mm² and mm³; schedules show m² and m³.
                 (family::Kind::Area, Some(x)) => serde_json::json!(fine(x / 1e6)),
                 (family::Kind::Volume, Some(x)) => serde_json::json!(fine(x / 1e9)),
+                // A family type (T24) as `Family : Type`.
+                (family::Kind::FamilyType, _) => match (v.get("family").and_then(Value::as_str), v.get("type").and_then(Value::as_str)) {
+                    (Some(f), Some(t)) => Value::String(format!("{f} : {t}")),
+                    _ => Value::Null,
+                },
                 (k, _) if k.text() && v.as_str() == Some("") => Value::Null,
                 _ => v,
             };
@@ -1286,7 +1289,7 @@ impl Row<'_> {
                 .map(|l| l.material.clone()),
             None => match (m.run_type(e), e.family()) {
                 (Some(t), _) => Some(t.material.clone()),
-                (None, Some((family, _))) => m.families.get(family).and_then(|f| {
+                (None, Some(_)) => m.family_of(e).and_then(|f| {
                     f.parameters
                         .iter()
                         .filter(|p| p.kind == family::Kind::Material)

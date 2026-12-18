@@ -22,7 +22,7 @@ use std::sync::LazyLock;
 
 use bimcraft_core::model::Id;
 use bimcraft_core::orient::Kind;
-use bimcraft_core::view3d::{Camera, P3};
+use bimcraft_core::view3d::{Camera, P3, STEEPEST};
 use bimcraft_i18n::msg;
 use egui::epaint::{Mesh, Vertex};
 use egui::{Color32, CursorIcon, Painter, Pos2, Rect, Sense, Stroke, TextureId, Ui, pos2, vec2};
@@ -49,8 +49,8 @@ pub(crate) type Zone = [i8; 3];
 /// The sides, as the ViewCube's faces: the direction each looks from (its outward normal), its name, and the camera's
 /// azimuth and elevation that look at the model from that side.
 pub(crate) const SIDES: [(Zone, &str, f64, f64); 6] = [
-    ([0, 0, 1], msg!("TOP"), -90., 89.),
-    ([0, 0, -1], msg!("BOTTOM"), -90., -89.),
+    ([0, 0, 1], msg!("TOP"), -90., STEEPEST),
+    ([0, 0, -1], msg!("BOTTOM"), -90., -STEEPEST),
     ([0, -1, 0], msg!("FRONT"), -90., 0.),
     ([0, 1, 0], msg!("BACK"), 90., 0.),
     ([1, 0, 0], msg!("RIGHT"), 0., 0.),
@@ -58,7 +58,7 @@ pub(crate) const SIDES: [(Zone, &str, f64, f64); 6] = [
 ];
 
 /// The camera's azimuth and elevation that look at the model from `zone`: a side's as [`SIDES`] has them (the top's and the
-/// bottom's a degree short of straight down and up, facing north), an edge's and a corner's from between their sides (45° up
+/// bottom's straight down and up, facing north), an edge's and a corner's from between their sides (45° up
 /// over an edge of the top, 35.26° over a corner).
 pub(crate) fn look(zone: Zone) -> (f64, f64) {
     if let Some((.., az, el)) = SIDES.iter().find(|(n, ..)| *n == zone) {
@@ -355,7 +355,7 @@ struct Seen {
 
 impl Seen {
     fn new(cam: &Camera, rect: Rect) -> Seen {
-        let (a, e) = (cam.azimuth.to_radians(), cam.elevation.clamp(-89.0, 89.0).to_radians());
+        let (a, e) = (cam.azimuth.to_radians(), cam.elevation.clamp(-STEEPEST, STEEPEST).to_radians());
         let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
         let right = [-a.sin(), a.cos(), 0.0];
         let up = cross(back, right);
@@ -668,7 +668,7 @@ pub(crate) fn draw(p: &Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>, n
 /// both, folded at the ridge, where both face it well.
 fn label(p: &Painter, seen: &Seen, colours: &Colours, alpha: f32, side: usize) {
     let house = &*HOUSE;
-    let font_size = p.fonts(|f| f.font_image_size());
+    let font_size = p.fonts(|f| f.font_image_resolution());
     for (frame, middle, right, up) in house.labels.iter().filter(|l| l.0 == side) {
         let normal = house.frames[*frame].normal.map(f64::from);
         if dot(normal, seen.back) < 0.3 {
@@ -806,8 +806,8 @@ pub(crate) fn family_views() -> Vec<(Kind, String, Target)> {
     Which::ALL
         .into_iter()
         .map(|w| match w {
-            Which::Plan => (Kind::FloorPlan, t("Ref. Level").to_string(), Target::Look(-90.0, 89.0)),
-            Which::Ceiling => (Kind::CeilingPlan, t("Ref. Level").to_string(), Target::Look(-90.0, -89.0)),
+            Which::Plan => (Kind::FloorPlan, t("Ref. Level").to_string(), Target::Look(-90.0, STEEPEST)),
+            Which::Ceiling => (Kind::CeilingPlan, t("Ref. Level").to_string(), Target::Look(-90.0, -STEEPEST)),
             Which::Elevation(side) => {
                 let azimuth = match side {
                     Side::Front => -90.0,
@@ -939,7 +939,7 @@ impl Orbit {
         self.house = Over::default();
         let (Some(cam), Some(rect)) = (self.camera, rect(view, corner)) else { return (None, None) };
         let home = home_rect(rect);
-        let response = ui.interact(rect.union(home), ui.id().with("view-house"), Sense::click_and_drag());
+        let response = ui.interact(rect.union(home), ui.scope_id().with("view-house"), Sense::click_and_drag());
         let mut ask = None;
         let zone_of = |at: Pos2| if home.contains(at) { None } else { zone_at(&cam, rect, at) };
         if let Some(at) = response.hover_pos() {
@@ -974,7 +974,7 @@ impl Orbit {
     /// How far the house's names have faded in: in while the pointer is over it or drags it.
     pub(crate) fn house_names(&self, ctx: &egui::Context) -> f32 {
         let on = self.house.at.is_some() || self.house.dragging;
-        ctx.animate_bool_with_time(egui::Id::new(("view-house-names", self.name)), on, 0.15)
+        ctx.animate_bool_with_time(egui::Id::unique(("view-house-names", self.name)), on, 0.15)
     }
 
     /// The house drawn over the view in `view`, left of `corner`, as `cam` shows it, in `colours`.
@@ -1074,7 +1074,7 @@ impl Glide {
 /// House Colors: the roof's, the walls', the door's and the window's swatches, and Reset. Whether it stays open.
 pub(crate) fn colours_dialog(ctx: &egui::Context, colours: &mut Colours) -> bool {
     let mut open = true;
-    let modal = crate::popup::Modal::new(egui::Id::new("view-house-colours"), t(msg!("House Colors"))).width(320.0).show(ctx, |ui| {
+    let modal = crate::popup::Modal::new(egui::Id::unique("view-house-colours"), t(msg!("House Colors"))).width(320.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.label(t(msg!("The colours of the view house in the corner of the 3D views.")));
             ui.add_space(6.0);

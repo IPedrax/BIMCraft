@@ -22,8 +22,7 @@ use bimcraft_core::styles::ObjectStyle;
 use bimcraft_core::units::Units;
 use egui::{
     Align, Align2, Button, Checkbox, Color32, ComboBox, Context, DragValue, FontId, Grid, Id as UiId, Layout, Painter, Rect, RichText,
-    ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, WidgetInfo, WidgetType, pos2,
-    vec2,
+    Role, ScrollArea, Sense, Shape, Slider, Stroke, StrokeKind, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -265,7 +264,7 @@ impl BimApp {
     /// Visibility/Graphics for the active view, on a tab.
     pub(crate) fn open_graphics(&mut self, tab: usize) {
         let Some(view) = self.graphic_view() else {
-            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
+            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true, folders: Vec::new() };
             return;
         };
         let own = self.graphics_now();
@@ -305,36 +304,97 @@ impl BimApp {
         self.selection.iter().copied().filter(|id| m.elements.get(id).is_some_and(|e| bimcraft_core::graphics::draws(m, e))).collect()
     }
 
-    /// Hide in View: the selected elements, or with `category`, all the selected elements' categories.
+    /// The selected group instances, and the other selected elements views draw.
+    pub(crate) fn graphic_selection(&self, m: &Model) -> (Vec<Id>, Vec<Id>) {
+        let (mut groups, mut elements) = (Vec::new(), Vec::new());
+        for &id in &self.selection {
+            let Some(e) = m.elements.get(id) else { continue };
+            if bimcraft_core::groups::instance(e).is_some() {
+                groups.push(id);
+            } else if bimcraft_core::graphics::draws(m, e) {
+                elements.push(id);
+            }
+        }
+        (groups, elements)
+    }
+
+    /// Whether group `id` is hidden as a whole in the active view's graphics `g`.
+    fn group_hidden(&self, m: &Model, g: &Graphics, id: Id) -> bool {
+        let Some(inst) = m.elements.get(id).and_then(bimcraft_core::groups::instance) else { return false };
+        if inst.kind == bimcraft_core::groups::Kind::Detail && self.active_view_id().is_none_or(|v| m.guid(v) != inst.on) {
+            return false;
+        }
+        let members = bimcraft_core::groups::drawn_members(m, id);
+        !members.is_empty() && members.iter().all(|member| g.elements.get(&m.guid(*member)).is_some_and(|o| o.hidden))
+    }
+
+    /// Hide in View: the selected elements or groups, or with `category`, all the selected elements' categories (and the
+    /// categories of a selected group's members).
     pub(crate) fn hide_selection(&mut self, category: bool) {
         let m = Arc::clone(&self.session.model);
-        let (Some(view), picked) = (self.graphic_view(), self.drawn_selection(&m)) else {
-            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true };
+        let Some(view) = self.graphic_view() else {
+            self.status = Status { text: t("This view has no graphics to override.").to_string(), error: true, folders: Vec::new() };
             return;
         };
-        if picked.is_empty() {
+        let (groups, elements) = self.graphic_selection(&m);
+        if groups.is_empty() && elements.is_empty() {
             return;
         }
         let mut p = json!({"view": view});
         if category {
-            let cats: BTreeSet<&str> =
-                picked.iter().filter_map(|id| m.elements.get(id)).map(|e| bimcraft_core::graphics::category_of(&m, e)).collect();
+            let mut cats: BTreeSet<&str> =
+                elements.iter().filter_map(|id| m.elements.get(id)).map(|e| bimcraft_core::graphics::category_of(&m, e)).collect();
+            for &group in &groups {
+                for member in bimcraft_core::groups::members(&m, group) {
+                    if let Some(e) = m.elements.get(member) {
+                        cats.insert(bimcraft_core::graphics::category_of(&m, e));
+                    }
+                }
+            }
+            if cats.is_empty() {
+                return;
+            }
             p["hide"] = json!(cats);
         } else {
-            p["hide_elements"] = json!(picked);
+            if !groups.is_empty() {
+                p["hide_groups"] = json!(groups);
+            }
+            if !elements.is_empty() {
+                p["hide_elements"] = json!(elements);
+            }
         }
         if self.run("graphics", p).is_some() {
             self.selection.clear();
         }
     }
 
-    /// What of the selection the active view hides: the elements hidden one by one, and the categories hidden whole. Only
-    /// Reveal Hidden Elements lets anything hidden be picked, so this is what Unhide Element and Unhide Category offer.
-    pub(crate) fn hidden_selection(&self) -> (Vec<Id>, Vec<&'static str>) {
+    /// What of the selection the active view hides: elements hidden one by one, groups hidden as a whole, and categories
+    /// hidden whole. Only Reveal Hidden Elements lets anything hidden be picked, so this is what Unhide Element and Unhide
+    /// Category offer.
+    pub(crate) fn hidden_selection(&self) -> (Vec<Id>, Vec<Id>, Vec<&'static str>) {
         let (m, g) = (&self.session.model, self.graphics_shown());
-        let (mut elements, mut categories) = (Vec::new(), BTreeSet::new());
+        let (mut elements, mut groups, mut categories) = (Vec::new(), Vec::new(), BTreeSet::new());
         for (id, e) in self.selection.iter().filter_map(|id| Some((*id, m.elements.get(id)?))) {
-            if g.elements.get(&m.guid(id)).is_some_and(|o| o.hidden) {
+            if bimcraft_core::groups::instance(e).is_some() {
+                if self.group_hidden(m, &g, id) && !groups.contains(&id) {
+                    groups.push(id);
+                }
+                for member in bimcraft_core::groups::members(m, id) {
+                    if let Some(me) = m.elements.get(member)
+                        && let Some(by) = g.hidden_by(bimcraft_core::graphics::category_of(m, me))
+                    {
+                        categories.insert(by);
+                    }
+                }
+                continue;
+            }
+            if let Some(group) = bimcraft_core::groups::group_of(m, id)
+                && self.group_hidden(m, &g, group)
+            {
+                if !groups.contains(&group) {
+                    groups.push(group);
+                }
+            } else if g.elements.get(&m.guid(id)).is_some_and(|o| o.hidden) {
                 elements.push(id);
             }
             // A luminaire is hidden with Lighting, or with Components, which an older project may say of all of them.
@@ -342,19 +402,27 @@ impl BimApp {
                 categories.insert(by);
             }
         }
-        (elements, categories.into_iter().collect())
+        (elements, groups, categories.into_iter().collect())
     }
 
     /// Unhide Element (EU) and Unhide Category (VU): what the selection hides in the view comes back. It stays selected.
     pub(crate) fn unhide_selection(&mut self, category: bool) {
         let Some(view) = self.graphic_view() else { return };
-        let (elements, categories) = self.hidden_selection();
-        if if category { categories.is_empty() } else { elements.is_empty() } {
+        let (elements, groups, categories) = self.hidden_selection();
+        if if category { categories.is_empty() } else { elements.is_empty() && groups.is_empty() } {
             let text = t("Nothing selected is hidden in this view. Reveal Hidden Elements (RH) draws what is, to select it.");
-            self.status = Status { text: text.to_string(), error: false };
+            self.status = Status { text: text.to_string(), error: false, folders: Vec::new() };
             return;
         }
-        let p = if category { json!({"view": view, "show": categories}) } else { json!({"view": view, "show_elements": elements}) };
+        let mut p = if category { json!({"view": view, "show": categories}) } else { json!({"view": view}) };
+        if !category {
+            if !groups.is_empty() {
+                p["show_groups"] = json!(groups);
+            }
+            if !elements.is_empty() {
+                p["show_elements"] = json!(elements);
+            }
+        }
         self.run("graphics", p);
     }
 
@@ -370,7 +438,7 @@ impl BimApp {
         let (mut ok, mut cancel, mut apply, mut styles) = (false, false, false, false);
         // A cell's dialog over it has its own OK and Cancel.
         let over = d.cell.is_some();
-        let r = Modal::new(UiId::new("visibility-graphics"), tf("Visibility/Graphics Overrides for {}", &[&d.title]))
+        let r = Modal::new(UiId::unique("visibility-graphics"), tf("Visibility/Graphics Overrides for {}", &[&d.title]))
             .width(800.0)
             .min_height(500.0)
             .closable(!over)
@@ -502,7 +570,7 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let units = model.units;
         let (mut close, mut run, mut picked) = (false, None::<Value>, None::<String>);
-        let r = Modal::new(UiId::new("view-filters"), t("Filters")).width(660.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("view-filters"), t("Filters")).width(660.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
@@ -639,9 +707,13 @@ impl BimApp {
                 ui.add_enabled_ui(note.is_none(), |ui| {
                     if let Some(typed) = self.field(ui, id, "scale", shown.scale_n(model.units).to_string(), label.id, "") {
                         match (typed.trim().is_empty(), model.units.parse_scale(&typed)) {
-                            (true, _) => self.status = Status { text: t("A view always has a scale").into(), error: true },
+                            (true, _) => {
+                                self.status = Status { text: t("A view always has a scale").into(), error: true, folders: Vec::new() }
+                            }
                             (_, Some(n)) => set = Some(("scale", json!({"view": view, "scale": n}))),
-                            _ => self.status = Status { text: tf("`{}` is not a scale", &[typed.trim()]), error: true },
+                            _ => {
+                                self.status = Status { text: tf("`{}` is not a scale", &[typed.trim()]), error: true, folders: Vec::new() }
+                            }
                         }
                     }
                 });
@@ -705,7 +777,7 @@ impl BimApp {
                 let note = self.grid_controlled(id);
                 ui.add_enabled(note.is_none(), egui::Label::new(t("Background Grids")));
                 let r = ui.add_enabled_ui(note.is_none(), |ui| crate::properties::wide_button(ui, t("Edit…"))).inner;
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, note.is_none(), t("Edit Background Grids")));
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, note.is_none(), t("Edit Background Grids")));
                 if r.clicked() {
                     self.open_background_grid();
                 }
@@ -723,7 +795,7 @@ impl BimApp {
                      Plan Display, or as this view says",
                 ));
                 let r = ui.add_enabled_ui(note.is_none(), |ui| crate::properties::wide_button(ui, t("Edit…"))).inner;
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, note.is_none(), tf("Edit {}", &[t("Stair Display")])));
+                r.widget_info(|| WidgetInfo::labeled(Role::Button, note.is_none(), tf("Edit {}", &[t("Stair Display")])));
                 if r.clicked() {
                     stairs = Some(id);
                 }
@@ -737,7 +809,7 @@ impl BimApp {
             let now = own.template.clone().unwrap_or_else(|| t("<None>").to_string());
             let r = crate::properties::wide_button(ui, &now);
             r.widget_info(|| {
-                let mut info = WidgetInfo::labeled(WidgetType::Button, true, t("View Template"));
+                let mut info = WidgetInfo::labeled(Role::Button, true, t("View Template"));
                 info.current_text_value = Some(now.clone());
                 info
             });
@@ -745,7 +817,7 @@ impl BimApp {
             ui.end_row();
             ui.label(t("Visibility/Graphics Overrides"));
             let r = crate::properties::wide_button(ui, t("Edit…"));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tf("Edit {}", &[t("Visibility/Graphics Overrides")])));
+            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[t("Visibility/Graphics Overrides")])));
             edit |= r.clicked();
             ui.end_row();
         });
@@ -986,10 +1058,10 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
             // A small triangle, pointing right while folded, turning 90° down as it opens.
             if let (Some(open), Pick::Category(cat)) = (row.fold, &row.pick) {
                 let arrow = c.add(Button::new("").frame(false).min_size(vec2(14.0, 14.0)));
-                let openness = c.ctx().animate_bool(c.id().with(("folding", cat)), open);
+                let openness = c.ctx().animate_bool(c.scope_id().with(("folding", cat)), open);
                 fold_arrow(c.painter(), arrow.rect.center(), openness);
                 let what = if open { t("Fold") } else { t("Unfold") };
-                arrow.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("{}: {what}", row.name)));
+                arrow.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{}: {what}", row.name)));
                 if arrow.clicked() && !d.unfolded.remove(cat) {
                     d.unfolded.insert(cat.clone());
                 }
@@ -1010,7 +1082,7 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
                 c.spacing_mut().interact_size.y = 0.0;
                 c.spacing_mut().button_padding.y = 0.0;
                 let b = c.add_enabled(enabled, Button::new(if picked { t("Override…") } else { "" }).frame(picked));
-                b.widget_info(|| WidgetInfo::labeled(WidgetType::Button, enabled, name.clone()));
+                b.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name.clone()));
                 if b.clicked() {
                     d.pick = Some(row.pick.clone());
                     d.cell = Some(CellEdit {
@@ -1032,7 +1104,7 @@ fn table(ui: &mut Ui, d: &mut VgDialog, model: &Model, rows: &[Row], cols: &Colu
             let mut c = child(ui, cell(x, HALFTONE_W), Layout::centered_and_justified(egui::Direction::LeftToRight));
             let name = format!("{}: {}", row.name, t("Halftone"));
             let h = c.add_enabled(enabled, Checkbox::without_text(&mut half));
-            h.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, enabled, half, name.clone()));
+            h.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, half, name.clone()));
             if h.changed() {
                 edits.push((row.pick.clone(), Override { halftone: half, ..row.over.clone() }));
             }
@@ -1096,7 +1168,7 @@ fn paint_cell(ui: &Ui, p: &Painter, r: Rect, cell: Cell, o: &Override, ink: Colo
 fn cell_window(ctx: &Context, d: &mut VgDialog, model: &Model) {
     let Some(mut e) = d.cell.take() else { return };
     let (mut ok, mut cancel) = (false, false);
-    let r = Modal::new(UiId::new("vg-cell"), t(e.cell.title()))
+    let r = Modal::new(UiId::unique("vg-cell"), t(e.cell.title()))
         .width(if matches!(e.cell, Cell::ProjectionPatterns | Cell::CutPatterns) { 440.0 } else { 360.0 })
         .show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -1506,7 +1578,7 @@ fn override_box(ui: &mut Ui, section: &str, what: &str, on: &mut bool) -> bool {
     let name = format!("{}: {}", t(section), t(what));
     let r = ui.checkbox(on, t(what));
     let ticked = *on;
-    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, ticked, name.clone()));
+    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, ticked, name.clone()));
     r.changed()
 }
 
@@ -1519,7 +1591,7 @@ fn colour_row(ui: &mut Ui, section: &str, what: &str, value: &mut Option<[u8; 3]
     if let Some(rgb) = value {
         let name = format!("{}: {}", t(section), t(what));
         let c = crate::colour::srgb(ui, rgb);
-        c.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name.clone()));
+        c.widget_info(|| WidgetInfo::labeled(Role::Button, true, name.clone()));
     } else {
         ui.label("");
     }
@@ -1540,7 +1612,7 @@ fn line_rows(ui: &mut Ui, section: &str, s: &mut Style, weight: Pen) {
                 ui.selectable_value(w, each, pen_name(each));
             }
         });
-        c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.clone()));
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
     } else {
         ui.label("");
     }
@@ -1565,7 +1637,7 @@ fn line_rows(ui: &mut Ui, section: &str, s: &mut Style, weight: Pen) {
                 }
             }
         });
-        c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.clone()));
+        c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
     } else {
         ui.label("");
     }
@@ -1600,10 +1672,10 @@ fn pattern_rows(ui: &mut Ui, section: &str, s: &mut Style, model: &Model) {
                         ui.selectable_value(&mut layer.pattern, Some(name.clone()), name);
                     }
                 });
-                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, on, name.clone()));
+                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, on, name.clone()));
                 let name = format!("{}: {}", t(section), t(color_label));
                 let c = crate::colour::srgb(ui, &mut layer.color);
-                c.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, on, name.clone()));
+                c.widget_info(|| WidgetInfo::labeled(Role::ColorWell, on, name.clone()));
             });
         });
         ui.end_row();

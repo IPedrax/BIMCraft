@@ -8,7 +8,7 @@ use bimcraft_i18n::msg;
 
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use egui::{
-    Align, Button, CollapsingHeader, Key, Layout, Rect, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, WidgetType, vec2,
+    Align, Button, CollapsingHeader, Key, Layout, Rect, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, vec2,
 };
 
 use bimcraft_core::model::{Element, Id, MAX_TEXT};
@@ -503,7 +503,7 @@ impl BimApp {
                 let width = 26.0 + text.as_ref().map_or(0.0, |g| g.size().x + 6.0);
                 let sense = if tab.ready() { Sense::click() } else { Sense::hover() };
                 let (rect, r) = ui.allocate_exact_size(vec2(width, 24.0), sense);
-                r.widget_info(|| WidgetInfo::selected(WidgetType::Button, tab.ready(), on, &what));
+                r.widget_info(|| WidgetInfo::selected(Role::Button, tab.ready(), on, &what));
                 let p = ui.painter();
                 let fill = if on {
                     pal().select_fill
@@ -561,7 +561,7 @@ impl BimApp {
                         .frame(egui::Frame::NONE)
                         .char_limit(MAX_FIND)
                         .desired_width(ui.available_width());
-                    ui.add(edit).widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("Search the Project Browser")));
+                    ui.add(edit).widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Search the Project Browser")));
                 });
             });
         });
@@ -578,7 +578,7 @@ impl BimApp {
         if let Some(edit) = &self.browser_edit
             && !self.ren_exists(&edit.target)
         {
-            let id = edit.id.unwrap_or_else(|| egui::Id::new(("browser-rename", edit.target.key())));
+            let id = edit.id.unwrap_or_else(|| egui::Id::unique(("browser-rename", edit.target.key())));
             self.browser_edit = None;
             ui.memory_mut(|m| m.surrender_focus(id));
         }
@@ -618,7 +618,7 @@ impl BimApp {
             if let Some(edit) = &self.browser_edit
                 && ren.as_ref() != Some(&edit.target)
             {
-                let id = edit.id.unwrap_or_else(|| egui::Id::new(("browser-rename", edit.target.key())));
+                let id = edit.id.unwrap_or_else(|| egui::Id::unique(("browser-rename", edit.target.key())));
                 self.finish_browser_rename(false);
                 if self.browser_edit.is_none() {
                     ui.memory_mut(|m| m.surrender_focus(id));
@@ -681,7 +681,7 @@ impl BimApp {
                     }
                 }
                 if views.is_empty() {
-                    self.status = crate::Status { text: t("None of these can be printed yet.").into(), error: true };
+                    self.status = crate::Status { text: t("None of these can be printed yet.").into(), error: true, folders: Vec::new() };
                 } else {
                     self.name_set = Some(crate::printsets::NameSet { name: self.free_set_name(), views, error: None });
                 }
@@ -836,8 +836,8 @@ impl BimApp {
             // A drag's release can still report a click on the row. Remember that a drag is in
             // progress and ignore the click; the flag is cleared on the next frame after release.
             let (row_clicked, row_double) = if node.drag.is_some() {
-                let dragging_key = egui::Id::new("schedule-dragging");
-                let release_key = egui::Id::new("schedule-drag-release");
+                let dragging_key = egui::Id::unique("schedule-dragging");
+                let release_key = egui::Id::unique("schedule-drag-release");
                 let pressed = ui.input(|i| i.pointer.any_pressed());
                 let released = ui.input(|i| i.pointer.any_released());
                 if pressed {
@@ -1019,9 +1019,9 @@ impl BimApp {
                 let selection = &mut self.selection;
                 selection.retain(|id| model.elements.get(*id).is_some());
                 self.leave_deleted_view();
-                self.status = crate::Status { text: tf("Deleted {} items", &[&count.to_string()]), error: false };
+                self.status = crate::Status { text: tf("Deleted {} items", &[&count.to_string()]), error: false, folders: Vec::new() };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -1086,7 +1086,7 @@ impl BimApp {
         let mut text = edit.text.clone();
         let r = ui.add(TextEdit::singleline(&mut text).id(id).desired_width(ui.available_width()).char_limit(MAX_TEXT));
         let accessible = t("New name").to_string();
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, accessible.clone()));
+        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, accessible.clone()));
         if focus {
             r.request_focus();
             if let Some(mut state) = TextEdit::load_state(ui.ctx(), id) {
@@ -1179,13 +1179,14 @@ impl BimApp {
     /// Opens the name editor on `target`, or on the row picked when it is none. A second F2 on the same row selects the name.
     pub(crate) fn begin_browser_rename(&mut self, target: Option<Ren>) {
         let Some(ren) = target.or_else(|| self.browser_ren.clone()) else {
-            self.status = crate::Status { text: t("Select an item in the Project Browser to rename.").into(), error: false };
+            self.status =
+                crate::Status { text: t("Select an item in the Project Browser to rename.").into(), error: false, folders: Vec::new() };
             return;
         };
         if !self.ren_exists(&ren) {
             self.browser_ren = None;
             self.browser_edit = None;
-            self.status = crate::Status { text: t("This item can't be renamed.").into(), error: true };
+            self.status = crate::Status { text: t("This item can't be renamed.").into(), error: true, folders: Vec::new() };
             return;
         }
         self.browser_ren = Some(ren.clone());
@@ -1247,7 +1248,7 @@ impl BimApp {
             self.status = crate::Status::default();
         } else {
             self.browser_edit = None;
-            self.status = crate::Status { text: error, error: true };
+            self.status = crate::Status { text: error, error: true, folders: Vec::new() };
         }
     }
 

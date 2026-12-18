@@ -80,7 +80,7 @@ impl BimApp {
         let plan = matches!(self.sheet, crate::Sheet::Plan(_));
         let Some(b) = self.cad_box.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("import-cad"), t(if b.link { "Link CAD" } else { "Import CAD" })).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("import-cad"), t(if b.link { "Link CAD" } else { "Import CAD" })).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(b.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
@@ -182,7 +182,7 @@ impl BimApp {
                 let said: Vec<&str> =
                     v["notes"].as_array().into_iter().flatten().chain([&v["warning"]]).filter_map(Value::as_str).collect();
                 if !said.is_empty() {
-                    self.status = crate::Status { text: said.join("; "), error: false };
+                    self.status = crate::Status { text: said.join("; "), error: false, folders: Vec::new() };
                 }
             }
             // Said in the box, not on the status bar under it.

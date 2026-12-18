@@ -190,7 +190,7 @@ impl BimApp {
                 Happened::ChatStop(name) => {
                     if let Some(chat) = self.assistant.chat.as_mut().filter(|c| c.busy()) {
                         chat.stop(&mut self.session);
-                        self.status = crate::Status { text: tf("{} stopped the assistant", &[&name]), error: false };
+                        self.status = crate::Status { text: tf("{} stopped the assistant", &[&name]), error: false, folders: Vec::new() };
                     }
                     continue;
                 }
@@ -239,7 +239,7 @@ impl BimApp {
                     )
                 }
             };
-            self.status = crate::Status { text, error };
+            self.status = crate::Status { text, error, folders: Vec::new() };
         }
         self.pump_chat(ctx);
         self.take_for_dialogs();
@@ -286,7 +286,7 @@ impl BimApp {
                     None => Ok(()),
                 };
                 if let Err(why) = result {
-                    self.status = crate::Status { text: why, error: true };
+                    self.status = crate::Status { text: why, error: true, folders: Vec::new() };
                 }
             }
             None if self.cowork_seen.took.take().is_some() && mine(&taken) => match &mut self.cowork {
@@ -300,7 +300,7 @@ impl BimApp {
             if let Some((by, what)) = taken.as_ref().filter(|_| !mine(&taken)) {
                 let who = others_of(&self.cowork).and_then(|o| o.get(by)).map_or_else(String::new, |o| o.name.clone());
                 let text = tf("{} has the project for a moment, changing {}: your edits wait until they are done", &[&who, what]);
-                self.status = crate::Status { text, error: false };
+                self.status = crate::Status { text, error: false, folders: Vec::new() };
             }
             self.cowork_seen.taken = taken;
         }
@@ -373,7 +373,7 @@ impl BimApp {
         };
         if self.cowork_seen.followed.is_some_and(|f| f != self.followed_now()) {
             (self.cowork_seen.following, self.cowork_seen.followed) = (None, None);
-            self.status = crate::Status { text: tf("You stopped following {}", &[&o.name]), error: false };
+            self.status = crate::Status { text: tf("You stopped following {}", &[&o.name]), error: false, folders: Vec::new() };
             return;
         }
         let Some(sheet) = o.presence.view.as_ref().and_then(|on| self.sheet_of(on)) else { return };
@@ -443,7 +443,7 @@ impl BimApp {
             _ => return self.cowork_quit = None,
         };
         let (mut quit, mut stay, mut hand) = (false, false, false);
-        let r = Modal::new(UiId::new("cowork-quit"), t("End the Co-Work session?")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("cowork-quit"), t("End the Co-Work session?")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(tf(
                     "{} are in your Co-Work session: closing BIMCraft ends it for them, and they keep a read-only copy.",
@@ -507,7 +507,7 @@ impl BimApp {
         for (id, o) in others {
             // An id of its own, by whose it is, so a click lands on it whatever stands before it on the bar.
             let (rect, _) = ui.allocate_exact_size(vec2(20.0, 25.0), Sense::hover());
-            let r = ui.interact(rect, UiId::new(("cowork-badge", id)), Sense::click());
+            let r = ui.interact(rect, UiId::unique(("cowork-badge", id)), Sense::click());
             let (c, at) = (colour(o.colour), rect.center());
             ui.painter().circle_filled(at, 8.0, c);
             if self.cowork_seen.following == Some(id) {
@@ -518,7 +518,7 @@ impl BimApp {
             let view = o.presence.view.as_ref().and_then(|on| self.sheet_of(on)).map_or_else(String::new, |s| self.view_title(s));
             let tip = tf("{}: {}, {} selected. Click to follow", &[&o.name, &view, &o.presence.selection.len().to_string()]);
             let r = r.on_hover_text(tip);
-            r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &o.name));
+            r.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &o.name));
             if r.clicked() {
                 self.toggle_follow(id);
             }
@@ -616,7 +616,7 @@ impl BimApp {
                     self.session.reset(model, None);
                     self.session.read_only = Some(GUEST);
                     self.cowork = Some(Live::Guest(joined));
-                    self.status = crate::Status { text: tf("You joined {}'s session", &[&host]), error: false };
+                    self.status = crate::Status { text: tf("You joined {}'s session", &[&host]), error: false, folders: Vec::new() };
                     return;
                 }
                 Err(e) => d.error = Some(e),
@@ -641,7 +641,7 @@ impl BimApp {
         if let Some(digits) = d.digits.as_ref().and_then(|r| r.try_recv().ok()) {
             d.shown = Some(digits);
         }
-        let r = Modal::new(UiId::new("cowork"), t("Co-Work")).width(500.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("cowork"), t("Co-Work")).width(500.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 match &mut self.cowork {
@@ -767,13 +767,14 @@ impl BimApp {
                 Some(Live::Host(h)) => {
                     let why = tf("{} ended the session", &[h.name()]);
                     h.end(&mut self.session, &why);
-                    self.status = crate::Status { text: t("The Co-Work session is over").to_string(), error: false };
+                    self.status = crate::Status { text: t("The Co-Work session is over").to_string(), error: false, folders: Vec::new() };
                 }
                 Some(Live::Guest(_)) => {
                     self.status = crate::Status {
                         text: t("You left the session. The project stays read-only here: save it as a file of your own to go on")
                             .to_string(),
                         error: false,
+                        folders: Vec::new(),
                     };
                 }
                 None => {}

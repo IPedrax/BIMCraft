@@ -50,7 +50,7 @@ impl BimApp {
     pub(crate) fn purge_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.purge_dialog.take() else { return };
         let (mut close, mut purge, mut changed) = (false, false, false);
-        let r = Modal::new(UiId::new("purge-unused"), t("Purge Unused")).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("purge-unused"), t("Purge Unused")).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(
@@ -109,7 +109,7 @@ impl BimApp {
             let keep: Vec<Value> = d.keep.iter().map(|(kind, name)| json!({"kind": kind, "name": name})).collect();
             let done: Option<Value> = self.run("purge", json!({"kinds": kinds, "keep": keep}));
             let count = done.map_or(0, |r| r["count"].as_u64().unwrap_or(0));
-            self.status = crate::Status { text: tf("Purged {} unused.", &[&count.to_string()]), error: false };
+            self.status = crate::Status { text: tf("Purged {} unused.", &[&count.to_string()]), error: false, folders: Vec::new() };
             close = true;
         }
         if !(close || r.should_close()) {

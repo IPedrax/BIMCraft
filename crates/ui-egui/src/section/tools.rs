@@ -144,7 +144,7 @@ impl BimApp {
                             )
                             .into(),
                             error: true,
-                        };
+                         folders: Vec::new(),};
                     }
                 }
             }
@@ -243,6 +243,7 @@ impl BimApp {
                             text: crate::lang::t("Use drawn detail shapes in this view; Pick Lines and Fillet are not supported yet.")
                                 .into(),
                             error: true,
+                            folders: Vec::new(),
                         };
                     } else {
                         self.place_detail_line(id, at);
@@ -273,6 +274,7 @@ impl BimApp {
                         self.status = Status {
                             text: crate::lang::t("Trim in this view supports its detail lines; model edges are not supported yet.").into(),
                             error: true,
+                            folders: Vec::new(),
                         };
                     }
                 }
@@ -334,7 +336,7 @@ impl BimApp {
         }
         let (Some(base), Some(cursor)) = (self.base(), self.canvas.cursor) else { return };
         let Some(length) = self.units.parse(&self.typed_length).filter(|n| n.is_finite() && *n > 0.0) else {
-            self.status = Status { text: crate::lang::t("Enter a positive length.").into(), error: true };
+            self.status = Status { text: crate::lang::t("Enter a positive length.").into(), error: true, folders: Vec::new() };
             return;
         };
         if base.dist(cursor) <= 1e-6 {

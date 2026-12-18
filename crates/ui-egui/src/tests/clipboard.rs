@@ -116,7 +116,7 @@ fn ctrl_x_with_the_error_text_selected_copies_it_and_does_not_cut_the_model() {
     let mut h = app(BOX);
     click(&mut h, P2(4000.0, 0.0));
     let message = "Something went wrong".to_string();
-    h.state_mut().status = crate::Status { text: message.clone(), error: true };
+    h.state_mut().status = crate::Status { text: message.clone(), error: true, folders: Vec::new() };
     h.run();
     select_label_text(&mut h, &message);
     h.event(Event::Cut);
@@ -130,7 +130,7 @@ fn ctrl_x_with_the_error_text_selected_copies_it_and_does_not_cut_the_model() {
 fn the_note_boxs_text_selects_and_copies_as_the_error_boxs_does() {
     let mut h = app(BOX);
     let message = "Saved the project.".to_string();
-    h.state_mut().status = crate::Status { text: message.clone(), error: false };
+    h.state_mut().status = crate::Status { text: message.clone(), error: false, folders: Vec::new() };
     h.run();
     select_label_text(&mut h, &message);
     h.event(Event::Copy);
@@ -147,7 +147,7 @@ fn ctrl_v_still_pastes_the_model_while_the_error_text_is_selected() {
     let text = ctrl_c(&mut h);
     assert!(bimcraft_core::clipboard::is_clipboard(&text));
     let message = "Something went wrong".to_string();
-    h.state_mut().status = crate::Status { text: message.clone(), error: true };
+    h.state_mut().status = crate::Status { text: message.clone(), error: true, folders: Vec::new() };
     h.run();
     select_label_text(&mut h, &message);
     ctrl_v(&mut h, &text);
@@ -160,7 +160,7 @@ fn the_ribbons_copy_still_copies_the_model_while_the_error_text_is_selected() {
     let mut h = app(BOX);
     click(&mut h, P2(4000.0, 0.0));
     let message = "Something went wrong".to_string();
-    h.state_mut().status = crate::Status { text: message.clone(), error: true };
+    h.state_mut().status = crate::Status { text: message.clone(), error: true, folders: Vec::new() };
     h.run();
     select_label_text(&mut h, &message);
     h.state_mut().act(Action::CopyToClipboard);

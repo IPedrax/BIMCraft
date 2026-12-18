@@ -288,8 +288,11 @@ impl BimApp {
             e.note.leader_kind = self.note_leader_kind;
         }
         self.note_edit = Some(e);
-        self.status =
-            Status { text: t("Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes.").into(), error: false };
+        self.status = Status {
+            text: t("Type the note: Shift+Enter breaks the line, Enter or a click outside it finishes.").into(),
+            error: false,
+            folders: Vec::new(),
+        };
     }
 
     /// Note `id` opened for rewriting where it is.
@@ -390,7 +393,7 @@ impl BimApp {
         }
         self.note_edit = Some(e);
         if let Some(h) = hint {
-            self.status = Status { text: h.into(), error: true };
+            self.status = Status { text: h.into(), error: true, folders: Vec::new() };
         }
         if finish {
             self.finish_note();
@@ -589,7 +592,7 @@ impl BimApp {
         let locked = family.is_none() && model.standard_locked();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
-        let r = Modal::new(UiId::new("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if locked {
                     ui.label(egui::RichText::new(t("Built-in — read-only")).strong());

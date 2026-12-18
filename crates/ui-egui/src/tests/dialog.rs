@@ -17,7 +17,7 @@ fn open_dialog(h: &mut Harness<BimApp>) -> Sender<Option<Vec<PathBuf>>> {
     let (tx, answer) = channel();
     let then = Box::new(|app: &mut BimApp, paths: Vec<PathBuf>| {
         let said: Vec<String> = paths.iter().map(|p| p.display().to_string()).collect();
-        app.status = Status { text: said.join("; "), error: false };
+        app.status = Status { text: said.join("; "), error: false, folders: Vec::new() };
     });
     h.state_mut().dialog = Some(Dialog { answer, then, what: "Open", started: Instant::now() });
     tx
