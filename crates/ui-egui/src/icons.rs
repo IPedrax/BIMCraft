@@ -154,10 +154,12 @@ icon_names! {
     FromMap,
     Shell,
     Toposolid,
+    ToposolidPoints,
     Subdivide,
     SlopeArrow,
     ModifySubElements,
     AddPoint,
+    AddRemovePoint,
     AddSplitLine,
     ResetShape,
     Ramp,
@@ -1505,6 +1507,19 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.ellipse((11.6, 12.0), (1.7, 0.0), (0.0, 3.6), true);
             g.ellipse((16.4, 12.0), (1.7, 0.0), (0.0, 3.6), true);
         }
+        Icon::ToposolidPoints => {
+            // A block of ground seen from above, marked with survey points: small crosses, two ringed.
+            g.closed(&[(3.5, 18.0), (7.0, 13.0), (11.0, 11.0), (15.0, 12.5), (19.0, 12.0), (20.5, 9.5), (20.5, 21.0), (3.5, 21.0)]);
+            if !compact {
+                g.line(&[(5.0, 16.5), (8.0, 14.5), (12.0, 14.5), (16.0, 15.5), (20.0, 13.5)]);
+            }
+            g.circle((9.0, 15.5), 1.5);
+            g.circle((16.0, 16.5), 1.5);
+            g.line(&[(7.5, 15.5), (10.5, 15.5)]);
+            g.line(&[(9.0, 14.0), (9.0, 17.0)]);
+            g.line(&[(14.5, 16.5), (17.5, 16.5)]);
+            g.line(&[(16.0, 15.0), (16.0, 18.0)]);
+        }
         Icon::Subdivide => {
             // A slab of ground seen from above, a contour across its top and a region of its own on it: a sub-division.
             g.closed(&[(1.5, 11.25), (12.75, 6.0), (22.5, 11.25), (11.25, 16.5)]);
@@ -1544,6 +1559,19 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(3.0, 9.0), (12.0, 14.0), (21.0, 9.0)]);
             g.line(&[(3.0, 9.0), (3.0, 19.0), (21.0, 19.0), (21.0, 9.0)]);
             g.circle((12.0, 14.0), 2.0);
+        }
+        Icon::AddRemovePoint => {
+            // A slab's top in perspective with a point either side: a plus over the left one, a minus over the right.
+            g.closed(&[(3.0, 12.0), (12.0, 8.0), (21.0, 12.0), (12.0, 16.0)]);
+            g.line(&[(3.0, 12.0), (3.0, 14.0), (12.0, 18.0), (21.0, 14.0), (21.0, 12.0)]);
+            if !compact {
+                g.line(&[(5.0, 16.0), (8.0, 14.5), (12.0, 16.5), (16.0, 15.0), (19.0, 16.0)]);
+            }
+            g.circle((8.0, 12.0), 1.3);
+            g.circle((16.0, 12.0), 1.3);
+            g.line(&[(4.5, 6.0), (8.5, 6.0)]);
+            g.line(&[(6.5, 4.0), (6.5, 8.0)]);
+            g.line(&[(15.5, 6.0), (19.5, 6.0)]);
         }
         Icon::AddSplitLine => {
             // A slab's top in plan, a crease across it from corner to corner, its ends ringed.

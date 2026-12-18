@@ -1038,14 +1038,21 @@ pub static ALL: &[Command] = &[
         ui_msg!("Toposolid"),
         // Revit gives Toposolid no shortcut; the Site tab's button starts it.
         &[],
-        "{type?, boundary?: [[x,y],…], sketch?: […], points?: [[x,y,z],…], level?, offset?, interval?, name?} a solid \
-         topographic element (Revit's Toposolid): its boundary in plan, as `sketch` (the Editor's lines, solved into one \
-         ring as a floor's are) or `boundary`, its `type` (the layers it is made of, and so how thick it is), \
-         its top `offset` mm over its level (0). `points` are survey points, their z in project coordinates, stored above \
-         the flat top; the top is shaped by them and by split lines as a floor's, so `add_point`, `edit_shape`, \
-         `add_split_line` and `reset_shape` take it. `interval` is the mm between the contour lines plans draw (1000; 0 \
-         for none). Its type's top material's surface pattern lies over the whole top from `pattern_origin` and turned by \
-         `pattern_angle`, as a floor's (`modify` sets both). Returns id, name, area_m2, volume_m3, thickness, top and bottom",
+        "{type?, boundary?: [[x,y],…], sketch?: […], points?: [[x,y,z],…], outline?: \"hull\"|\"concave\", concavity?: mm, level?, \
+         offset?, interval?, name?} a solid topographic element (Revit's Toposolid): its boundary in plan, as `sketch` (the \
+         Editor's lines, solved into one ring as a floor's are) or `boundary`, its `type` (the layers it is made of, and so \
+         how thick it is), its top `offset` mm over its level (0). `points` are survey points, their z in project \
+         coordinates, stored above the flat top; the top is shaped by them and by split lines as a floor's, so `add_point`, \
+         `edit_shape`, `add_split_line` and `reset_shape` take it. With `points` and neither `boundary` nor `sketch`, the \
+         toposolid is made by points: its outline is worked out from them, `outline` being \"hull\" (the convex hull, the \
+         default) or \"concave\" (a concave hull whose outline edges are at most `concavity` mm, 3× the median \
+         nearest-neighbour spacing when omitted; `concavity` alone asks for it), and each outline corner without a point gets \
+         one at the surface's height there; points closer than 1 mm in plan are one, at their mean height; it needs at least \
+         three points not in one line. `outline` and `concavity` are refused with `boundary` or `sketch`. `interval` is the \
+         mm between the contour lines plans draw (1000; 0 for none). Its type's top material's surface pattern lies over the \
+         whole top from `pattern_origin` and \
+         turned by `pattern_angle`, as a floor's (`modify` sets both). Returns id, name, area_m2, volume_m3, thickness, top \
+         and bottom",
         toposolid,
     ),
     other(
@@ -13402,26 +13409,63 @@ fn property_line(s: &mut Session, p: &Value) -> R {
 
 fn toposolid(s: &mut Session, p: &Value) -> R {
     let c = "toposolid";
-    only(c, p, &["type", "boundary", "sketch", "points", "level", "offset", "interval", "name"])?;
+    only(c, p, &["type", "boundary", "sketch", "points", "outline", "concavity", "level", "offset", "interval", "name"])?;
     let m = &s.model;
     let level = level_param(c, m, p, "level")?;
     let type_name = type_param(c, p, m, "toposolid")?;
-    // Drawn in the Sketch Editor, the outline is its lines solved; a toposolid is one ring, with no holes.
-    let mut boundary = match sketched(c, p, "", &[])? {
-        Some((r, _)) if r.holes.is_empty() => r.outer,
-        Some(_) => return Err(bad(c, "the sketch has a loop inside its outline; a toposolid is one ring: draw it without")),
-        None => ring(points(c, p, "boundary")?),
+    let offset = num(c, p, "offset")?.unwrap_or(0.0);
+    let interval = num(c, p, "interval")?.unwrap_or(1000.0);
+    let base = m.elevation(level) + offset;
+    let outline_name = string(c, p, "outline")?;
+    let concavity = num(c, p, "concavity")?;
+    let outline = match outline_name.as_deref() {
+        None => None,
+        Some(name) => Some(
+            crate::site::points::Outline::parse(name)
+                .ok_or_else(|| bad(c, format!("`outline` is \"hull\" or \"concave\", not `{name}`")))?,
+        ),
+    };
+    if let Some(v) = concavity
+        && v <= 0.0
+    {
+        return Err(bad(c, "`concavity` must be a length above 0, mm"));
+    }
+    let drawn = sketched(c, p, "", &[])?;
+    let has_boundary = !absent(p.get("boundary"));
+    let has_points = !absent(p.get("points"));
+    // Points with no outline drawn or given: the outline is worked out from them.
+    let by_points = drawn.is_none() && !has_boundary && has_points;
+    if (outline_name.is_some() || concavity.is_some()) && !by_points {
+        return Err(bad(c, "`outline` and `concavity` outline a toposolid by points: give `points`, with no `boundary` or `sketch`"));
+    }
+    let outline = match (outline, concavity) {
+        (Some(crate::site::points::Outline::Hull), Some(_)) => {
+            return Err(bad(c, "`concavity` is for a concave outline: give `outline`: \"concave\", or leave `outline` out"));
+        }
+        (Some(kind), _) => kind,
+        (None, Some(_)) => crate::site::points::Outline::Concave,
+        (None, None) => crate::site::points::Outline::Hull,
+    };
+    // Survey points, their z in project coordinates: kept above the flat top, as a floor's shape points are.
+    let survey = if has_points { points3(c, p, "points")? } else { Vec::new() };
+    let (mut boundary, points) = if by_points {
+        let boundary = crate::site::points::outline(&survey, outline, concavity).map_err(|e| bad(c, e))?;
+        let points = crate::site::points::shape_points(&survey, &boundary, base).map_err(|e| bad(c, e))?;
+        (boundary, points)
+    } else {
+        // Drawn in the Sketch Editor, the outline is its lines solved; a toposolid is one ring, with no holes.
+        let boundary = match drawn {
+            Some((r, _)) if r.holes.is_empty() => r.outer,
+            Some(_) => return Err(bad(c, "the sketch has a loop inside its outline; a toposolid is one ring: draw it without")),
+            None => ring(points(c, p, "boundary")?),
+        };
+        let points: Vec<crate::model::ShapePoint> =
+            survey.into_iter().map(|[x, y, z]| crate::model::ShapePoint { at: P2(x, y), z: z - base, ..Default::default() }).collect();
+        (boundary, points)
     };
     if geom::area(&boundary) < 0.0 {
         boundary.reverse();
     }
-    let offset = num(c, p, "offset")?.unwrap_or(0.0);
-    let interval = num(c, p, "interval")?.unwrap_or(1000.0);
-    let base = m.elevation(level) + offset;
-    // Survey points, their z in project coordinates: kept above the flat top, as a floor's shape points are.
-    let survey = if absent(p.get("points")) { Vec::new() } else { points3(c, p, "points")? };
-    let points: Vec<crate::model::ShapePoint> =
-        survey.into_iter().map(|[x, y, z]| crate::model::ShapePoint { at: P2(x, y), z: z - base, ..Default::default() }).collect();
     let name = match string(c, p, "name")? {
         Some(n) => n,
         None => {

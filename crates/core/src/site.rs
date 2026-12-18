@@ -7,6 +7,7 @@ pub mod contours;
 pub mod ground;
 pub mod import;
 pub mod numbering;
+pub mod points;
 pub mod retaining;
 pub mod scatter;
 pub mod simplify;

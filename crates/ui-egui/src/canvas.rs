@@ -4881,6 +4881,57 @@ impl BimApp {
                 let (p, _) = self.shape_landing(m, level, v, at, &[], mods.shift);
                 self.shape_add_point(p);
             }
+            // Add or Remove Point: a click on a point of the shape takes it off; anywhere else adds one at the Options
+            // Bar's elevation, as Add Point does.
+            Tool::AddRemovePoint => {
+                let q = v.mm(at);
+                let reach = 2.0 * f64::from(PICK) / v.scale;
+                let hit = self.floor_selected().and_then(|(_, f)| {
+                    f.shape.points.iter().map(|x| x.at).filter(|x| x.dist(q) <= reach).min_by(|a, b| a.dist(q).total_cmp(&b.dist(q)))
+                });
+                if let Some(point) = hit {
+                    self.shape_remove_point(point);
+                } else {
+                    let (p, _) = self.shape_landing(m, level, v, at, &[], mods.shift);
+                    self.shape_add_point_here(p);
+                }
+            }
+            // By Points: each click adds a point at plan position and the Options Bar's elevation; a click on an existing
+            // point's spot moves its height.
+            Tool::ToposolidPoints { .. } => {
+                let z = match self.toposolid_point_elevation(m, level) {
+                    Ok(z) => z,
+                    Err(e) => {
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
+                        return;
+                    }
+                };
+                let from: Vec<P2> = match &self.tool {
+                    Tool::ToposolidPoints { points, .. } => points.iter().map(|[x, y, _]| P2(*x, *y)).collect(),
+                    _ => Vec::new(),
+                };
+                let p = self.snap_point(m, level, v, at, &from, mods.shift);
+                let mut too_many = false;
+                if let Tool::ToposolidPoints { points, undo } = &mut self.tool {
+                    *undo = false;
+                    if let Some(q) = points.iter_mut().find(|[x, y, _]| P2(*x, *y).dist(p) <= TOL) {
+                        q[2] = z;
+                    } else if points.len() >= bimcraft_core::model::MAX_POINTS {
+                        too_many = true;
+                    } else {
+                        points.push([p.0, p.1, z]);
+                    }
+                }
+                if too_many {
+                    self.status = Status {
+                        text: tf("A toposolid holds at most {} points", &[&bimcraft_core::model::MAX_POINTS.to_string()]),
+                        error: true,
+                        folders: Vec::new(),
+                    };
+                } else {
+                    self.status = Status::default();
+                }
+            }
             // A point of the selected floor's shape or a corner picked, or else an edge (a split line's, the outline's or an
             // opening's): selected, or with Shift or Ctrl added to the selection; the Options Bar's Elevation then reads it.
             Tool::ModifySubElements => {
@@ -7079,9 +7130,20 @@ impl BimApp {
             | Tool::LabelContours(..) => start_of(&self.tool),
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
-            // The point a click would add, and its elevation.
-            // The point a click would add, and how high above the level it would be.
-            Tool::AddPoint => {
+            // The point a click would add, and how high above the level it would be; Add or Remove Point rings one it
+            // would take off instead.
+            Tool::AddPoint | Tool::AddRemovePoint => {
+                if self.tool == Tool::AddRemovePoint {
+                    let q = sc.v.mm(q);
+                    let reach = 2.0 * f64::from(PICK) / sc.v.scale;
+                    let hit = self.floor_selected().and_then(|(_, f)| {
+                        f.shape.points.iter().map(|x| x.at).filter(|x| x.dist(q) <= reach).min_by(|a, b| a.dist(q).total_cmp(&b.dist(q)))
+                    });
+                    if let Some(at) = hit {
+                        p.circle_stroke(sc.screen(at), 6.0, stroke);
+                        return;
+                    }
+                }
                 let to = self.shape_found(sc, q, &[], shift);
                 p.circle_stroke(sc.screen(to), 4.0, stroke);
                 if let Some(z) = self.landing_height(to) {
@@ -7919,6 +7981,14 @@ impl BimApp {
     /// or with Absolute above the level); under Modify Sub Elements, a grip on each, the one held at the cursor.
     pub(crate) fn shape_overlay(&mut self, ui: &mut Ui, m: &Model, view: &bimcraft_core::render::View, rect: Rect, level: Id) {
         self.shape_label_rects.clear();
+        // Toposolid By Points: the points clicked as crosses with their heights, and the outline they would make.
+        if let Tool::ToposolidPoints { points, .. } = &self.tool {
+            let points = points.clone();
+            self.shape_label_edit = None;
+            self.shape_picked.clear();
+            self.toposolid_points_overlay(ui, m, view, rect, level, &points);
+            return;
+        }
         let Some(f) = self.shaping().and_then(|id| m.shapeable(id).ok()) else {
             self.shape_label_edit = None;
             self.shape_picked.clear();

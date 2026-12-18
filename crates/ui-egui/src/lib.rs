@@ -434,8 +434,17 @@ pub enum Tool {
     ModifySubElements,
     /// Shape Editing's Add Point: a point on the selected floor's top at the Options Bar's elevation.
     AddPoint,
+    /// Shape Editing's Add or Remove Point: a click on the top adds a point at the Site elevation, or on a point of the
+    /// shape takes it away.
+    AddRemovePoint,
     /// Shape Editing's Add Split Line: a crease across the selected floor's top; its first end, once clicked.
     AddSplitLine(Option<P2>),
+    /// Site > Toposolid > By Points: the points clicked, each `[x, y, z]` in project coordinates, and whether Escape just
+    /// took the last one back (so the next Escape cancels).
+    ToposolidPoints {
+        points: Vec<[f64; 3]>,
+        undo: bool,
+    },
     /// Sketch mode's Draw panel: the points clicked so far of the shape it draws (Line: since the last loop closed).
     SketchLine(Vec<P2>),
     /// Sketch mode's Pick Walls: a line along each wall clicked.
@@ -2871,6 +2880,7 @@ impl BimApp {
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
             | Tool::AddPoint
+            | Tool::AddRemovePoint
             | Tool::AddSplitLine(_)
             | Tool::SketchLine(_)
             | Tool::SketchPick
@@ -2930,6 +2940,7 @@ impl BimApp {
             Tool::Ceiling => Some(msg!("Place Ceiling")),
             Tool::Shaft(_) => Some(msg!("Create Shaft Opening")),
             Tool::Mass(_) => Some(msg!("Create Mass")),
+            Tool::ToposolidPoints { .. } => Some(msg!("Create Toposolid by Points")),
         };
         if let Some(what) = place {
             return Some(format!("{} | {}", t("Modify"), t(what)));
@@ -3793,6 +3804,7 @@ impl BimApp {
                 (Tool::Stair(_), true) if self.stair_shape == StairShape::Risers => self.finish_stair_sketch(level),
                 (Tool::Stair(_), true) if self.stair_shape != StairShape::Spiral => self.finish_stair_path(level),
                 (Tool::Mass(_), true) => self.finish_mass(level),
+                (Tool::ToposolidPoints { .. }, true) => self.finish_toposolid_points(),
                 (Tool::DetailLine(_), true) => self.finish_detail_line(self.plan_key().unwrap_or(level)),
                 (Tool::SketchLine(_), true) if self.shape().open_ended() => self.finish_open_shape(),
                 (_, true) => self.finish_wall(),
@@ -4409,7 +4421,9 @@ impl BimApp {
             self.status = Status { text: t("select the floor to slope first").into(), error: true, folders: Vec::new() };
             return;
         }
-        if matches!(tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_)) && self.selected_shapeable().is_none() {
+        if matches!(tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_))
+            && self.selected_shapeable().is_none()
+        {
             self.status = Status { text: t("select the floor or flat roof to shape first").into(), error: true, folders: Vec::new() };
             return;
         }
@@ -4431,7 +4445,8 @@ impl BimApp {
             let top = self.session.model.levels().last().map_or(0.0, |(_, l)| l.elevation);
             self.new_level = (self.session.model.field(top + 3000.0), String::new());
         }
-        let shaping = matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
+        let shaping =
+            matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         let placing_grid = matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. });
         if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid {
             self.selection.clear();
@@ -4551,14 +4566,20 @@ impl BimApp {
                 if small_button(ui, Icon::AddPoint, "Add Point", self.tool == Tool::AddPoint, tip).clicked() {
                     self.set_tool(Tool::AddPoint);
                 }
+                let tip = msg!(
+                    "Add or Remove Point: click the top to add a point at the Options Bar's elevation, or click a point of its shape to remove it"
+                );
+                if small_button(ui, Icon::AddRemovePoint, "Add or Remove Point", self.tool == Tool::AddRemovePoint, tip).clicked() {
+                    self.set_tool(Tool::AddRemovePoint);
+                }
+            });
+            ui.horizontal(|ui| {
                 // Convert Lines, as Revit's: on while Modify Sub Elements has folding lines selected.
                 let tip = msg!("Convert Lines: make the selected folding lines split lines, so the top keeps folding along them");
                 let can = self.tool == Tool::ModifySubElements && !self.shape_picked_folds().is_empty();
                 if ui.add_enabled_ui(can, |ui| small_button(ui, Icon::ConvertLines, msg!("Convert Lines"), false, tip)).inner.clicked() {
                     self.shape_convert_lines();
                 }
-            });
-            ui.horizontal(|ui| {
                 let tip = msg!("Add Split Line: click two points; the top folds along the line between them");
                 let active = matches!(self.tool, Tool::AddSplitLine(_));
                 if small_button(ui, Icon::AddSplitLine, "Add Split Line", active, tip).clicked() {
@@ -4977,6 +4998,10 @@ impl BimApp {
             }
             Tool::Railing(pts) if !pts.is_empty() => Tool::Railing(Vec::new()),
             Tool::Mass(pts) if !pts.is_empty() => Tool::Mass(Vec::new()),
+            // By Points: Esc takes back the last point; the next Esc (with `undo` set) cancels the tool.
+            Tool::ToposolidPoints { points, undo: false } if !points.is_empty() => {
+                Tool::ToposolidPoints { points: points[..points.len() - 1].to_vec(), undo: true }
+            }
             Tool::DetailLine(pts) if !pts.is_empty() => Tool::DetailLine(Vec::new()),
             Tool::Shaft(Some(_)) => Tool::Shaft(None),
             Tool::SlopeArrow(Some(_)) => Tool::SlopeArrow(None),
@@ -5240,8 +5265,10 @@ impl BimApp {
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
             | Tool::AddPoint
+            | Tool::AddRemovePoint
             | Tool::AddSplitLine(_)
-            | Tool::GableEdge => self.tool = Tool::Modify,
+            | Tool::GableEdge
+            | Tool::ToposolidPoints { .. } => self.tool = Tool::Modify,
             _ => {}
         }
     }
@@ -7703,7 +7730,7 @@ impl BimApp {
             });
         }
         // A roof selected: which of its edges stand upright; a flat one's shape too.
-        let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
+        let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         if let Some(roof) = self.selected_roof()
             && (matches!(self.tool, Tool::Modify | Tool::GableEdge) || shaping)
         {
@@ -7719,7 +7746,15 @@ impl BimApp {
         }
         // A floor selected: its slope arrow, or its shape's points and split lines.
         if let Some(floor) = self.selected_floor()
-            && matches!(self.tool, Tool::Modify | Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_))
+            && matches!(
+                self.tool,
+                Tool::Modify
+                    | Tool::SlopeArrow(_)
+                    | Tool::ModifySubElements
+                    | Tool::AddPoint
+                    | Tool::AddRemovePoint
+                    | Tool::AddSplitLine(_)
+            )
         {
             panel(ui, "Shape Editing", |ui| {
                 let tip = msg!("Slope Arrow: click its tail, then its head; the floor rises toward the head at the Options Bar's slope");
@@ -7982,6 +8017,32 @@ impl BimApp {
                         ui.add(TextEdit::singleline(&mut self.shape_z).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
                         self.elevation_base(ui);
                     }
+                }
+                // Site > Toposolid > By Points: each click's elevation (relative to the level, or absolute) and how the
+                // outline is worked out from the points.
+                Tool::ToposolidPoints { .. } => {
+                    let l = ui.label(t("Elevation:"));
+                    let hint = self.session.model.units.name();
+                    ui.add(TextEdit::singleline(&mut self.site.points_elevation).desired_width(64.0).hint_text(hint))
+                        .labelled_by(l.id);
+                    ui.checkbox(&mut self.site.points_absolute, t("Absolute Elevation")).on_hover_text(t(
+                        "Count the elevation from the project's zero instead of the plan's level",
+                    ));
+                    ui.separator();
+                    ui.radio_value(&mut self.site.points_concave, false, t("Hull"))
+                        .on_hover_text(t("The outline round the points is their convex hull"));
+                    ui.radio_value(&mut self.site.points_concave, true, t("Concave"))
+                        .on_hover_text(t("The outline follows hollows in the points, its edges no longer than 3 times their usual spacing"));
+                }
+                // Shape Editing's Add or Remove Point: the elevation a click adds a point at.
+                Tool::AddRemovePoint => {
+                    let l = ui.label(t("Elevation:"));
+                    let hint = self.session.model.units.name();
+                    ui.add(TextEdit::singleline(&mut self.site.points_elevation).desired_width(64.0).hint_text(hint))
+                        .labelled_by(l.id);
+                    ui.checkbox(&mut self.site.points_absolute, t("Absolute Elevation")).on_hover_text(t(
+                        "Count the elevation from the project's zero instead of the element's level",
+                    ));
                 }
                 Tool::ModifySubElements => {
                     let l = ui.label(t("Elevation:"));
@@ -8502,7 +8563,10 @@ impl BimApp {
                     "Click points along what to measure: each length and the total read beside them. Click the first point again to close it and read its area; Enter ends the chain, Esc clears it."
                 );
             }
-            (Sheet::View3D, Tool::AddPoint | Tool::AddSplitLine(_) | Tool::Attach | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
+            (
+                Sheet::View3D,
+                Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_) | Tool::Attach | Tool::Trim(_) | Tool::TrimTo { .. },
+            ) => {}
             (Sheet::View3D, Tool::Paste) => return msg!("Click on the work plane where the pasted elements go. Esc cancels."),
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
@@ -8777,6 +8841,15 @@ impl BimApp {
             }
             Tool::AddPoint => {
                 msg!("Click on the top: a point there, the Options Bar's offset over the surface, or at its Absolute elevation.")
+            }
+            Tool::AddRemovePoint => {
+                msg!("Click on the top to add a point at the Options Bar's elevation, or click a point of its shape to remove it.")
+            }
+            Tool::ToposolidPoints { points, .. } if points.is_empty() => {
+                msg!("Click the first point of the toposolid at the Options Bar's elevation; a second click, then Esc, cancels.")
+            }
+            Tool::ToposolidPoints { .. } => {
+                msg!("Click the next point. Finish Edit Mode makes the toposolid; Esc takes back the last point, then cancels.")
             }
             Tool::AddSplitLine(None) => msg!("Click where the split line starts: a point, a corner or an edge of the top."),
             Tool::AddSplitLine(Some(_)) => msg!("Click where it ends: the top folds along it. Esc cancels."),
