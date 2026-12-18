@@ -3603,8 +3603,12 @@ pub fn align_ref_3d_flexed(
 /// do it. A plane is dragged ([`Family::drag_plane`]); an extrusion end the constraints don't set takes the new value; a
 /// sketch's line or circle centre moves there and the lines joined to it follow, through the constraints (refused where they
 /// hold it); a reference line moves, and what is drawn on it with it. A reference that isn't parallel turns a plane or a line
-/// onto it (`turn.rs`).
+/// onto it (`turn.rs`). A profile family aligns as its twin ([`Family::profile_twin`]), and its edits are the twin's: its
+/// outline is the twin's one form.
 pub fn align(f: &Family, values: &BTreeMap<String, Val>, reference: &DimRef, target: &DimRef) -> Result<Vec<Edit>, Unsat> {
+    if let Some(twin) = f.profile_twin() {
+        return align(&twin, values, reference, target).map_err(Unsat::profile_said);
+    }
     let flexed = f.flexed(values)?;
     let (a, b) = (direction(&flexed, reference, values).map_err(Unsat::from)?, direction(&flexed, target, values).map_err(Unsat::from)?);
     let m = match (a, b) {

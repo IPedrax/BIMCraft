@@ -267,3 +267,57 @@ fn profile_constraint_shots() {
         }
     }
 }
+
+/// Screenshots of a cornice drawn in a CAD program (`BIMCRAFT_CORNICE`, its outline's lines as JSON) in the Family Editor's
+/// plan, its back, bottom, face and top locked to planes and Projection and Height labelled, light and dark
+/// (`BIMCRAFT_SHOTS`). The drawing is a user's, so it isn't kept here.
+#[test]
+#[ignore = "writes screenshots of a user's drawing: BIMCRAFT_SHOTS=dir BIMCRAFT_CORNICE=profile.json"]
+fn cornice_constraint_shots() {
+    let (Ok(folder), Ok(path)) = (std::env::var("BIMCRAFT_SHOTS"), std::env::var("BIMCRAFT_CORNICE")) else { return };
+    let Ok(lines) = std::fs::read_to_string(path).map(|t| serde_json::from_str::<serde_json::Value>(&t)) else { return };
+    let Ok(lines) = lines else { return };
+    let inch = 25.4;
+    let (face, top) = ("44444444-4444-4444-8444-0000000000c1", "44444444-4444-4444-8444-0000000000c2");
+    let line = |n: u32| serde_json::json!({"profile": format!("c0c0c0c0-0000-4000-8000-{n:012}")});
+    let plane =
+        |g: &str, n: &str, a: [f64; 3], b: [f64; 3]| serde_json::json!({"guid": g, "name": n, "start": a, "end": b, "up": [0, 0, 1]});
+    let lock = |a: serde_json::Value, b: serde_json::Value| serde_json::json!({"view": "plan", "refs": [a, b], "at": [0, 0, 0], "locked": [{"segment": 0, "length": 0}], "alignment": true});
+    let (lr, fb) = (bimcraft_core::family::CENTER_LEFT_RIGHT, bimcraft_core::family::CENTER_FRONT_BACK);
+    let cornice = serde_json::json!({"name": "Cornice", "category": "profile",
+        "parameters": [{"name": "Projection", "kind": "length", "value": 8.5 * inch}, {"name": "Height", "kind": "length", "value": 11.25 * inch}],
+        "types": {"11-1/4\"": {}, "12\"": {"Projection": 9.0 * inch, "Height": 12.0 * inch}},
+        "ref_planes": [plane(face, "Face", [8.5 * inch, -inch, 0.0], [8.5 * inch, 12.5 * inch, 0.0]),
+                       plane(top, "Top", [-inch, 11.25 * inch, 0.0], [9.5 * inch, 11.25 * inch, 0.0])],
+        "profile": lines,
+        "dimensions": [
+            {"view": "plan", "refs": [{"plane": lr}, {"plane": face}], "at": [0, -0.6 * inch, 0], "label": "Projection"},
+            {"view": "plan", "refs": [{"plane": fb}, {"plane": top}], "at": [-0.6 * inch, 0, 0], "label": "Height"},
+            lock(serde_json::json!({"plane": lr}), line(18)),
+            lock(serde_json::json!({"plane": fb}), line(17)),
+            lock(serde_json::json!({"plane": face}), line(26)),
+            lock(serde_json::json!({"plane": top}), line(25))]});
+    let script = format!("units {{\"length\": \"ft-in\", \"area\": \"ft2\"}}\nfamily {cornice}");
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let mut h = drawn(&script, crate::style::Profile::Rev, dark, false);
+        h.state_mut().edit_family("Cornice");
+        for _ in 0..6 {
+            h.run();
+        }
+        // Zoomed in on the cornice, which the plan's datums dwarf.
+        for _ in 0..2 {
+            let Some(at) = h.state().active_family().and_then(|ed| ed.views.screen_of([4.25 * inch, 5.6 * inch, 0.0])) else { break };
+            h.hover_at(at);
+            h.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, 240.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            });
+            h.run();
+        }
+        if let Ok(shot) = h.render() {
+            let _ = shot.save(std::path::Path::new(&folder).join(format!("cornice-constraints-{name}.png")));
+        }
+    }
+}

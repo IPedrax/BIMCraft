@@ -186,3 +186,109 @@ fn a_profile_line_it_no_longer_has_takes_its_dimensions_with_it() {
     assert!(f.dimensions.iter().all(|d| !d.refs.iter().any(|r| r.names(g(OUT)) || r.names(g(UP)) || r.names(g(BACK)))));
     assert!(f.dimensions.iter().any(|d| d.refs.iter().any(|r| r.names(g(BOTTOM)))), "the bottom line's lock stays");
 }
+
+/// The board drawn with nothing locked, and its Face plane an inch out.
+fn loose_board() -> Value {
+    let mut v = board();
+    v["name"] = json!("Loose Board");
+    v["dimensions"] = json!([]);
+    v["parameters"] = json!([]);
+    v["types"] = json!({"1x4": {}});
+    v["ref_planes"][0] = plane(FACE, "Face", [INCH, -1000.0, 0.0], [INCH, 1000.0, 0.0]);
+    v
+}
+
+#[test]
+fn align_moves_a_profiles_line_onto_a_plane_as_its_outline_and_refuses_a_locked_one_saying_so() {
+    use crate::family::constraints::{Edit, align};
+    let mut s = Session::new();
+    run(&mut s, "family", loose_board());
+    let f = s.model.families["Loose Board"].clone();
+    let v = f.values("1x4", &BTreeMap::new()).unwrap();
+    // The face onto Face: both its ends go an inch out, as the twin's outline (its one form) says.
+    let edits = align(&f, &v, &DimRef::Plane(g(FACE)), &DimRef::Sketch(PROFILE_SKETCH, g(OUT))).unwrap();
+    let moved: Vec<f64> = edits
+        .iter()
+        .flat_map(|e| match e {
+            Edit::Point(0, _, _, p) => vec![p[0]],
+            Edit::LineEnds(l, a, b) if *l == g(OUT) => vec![a[0], b[0]],
+            _ => vec![],
+        })
+        .collect();
+    assert!(!moved.is_empty() && moved.iter().all(|x| (x - INCH).abs() < 1e-6), "{edits:?}");
+    // The board's face is locked to its own Face: Align onto Center (Left/Right) can't move it, and says so of the profile.
+    let s = session();
+    let f = &s.model.families["1x Board"];
+    let v = f.values("1x4", &BTreeMap::new()).unwrap();
+    let e = align(f, &v, &DimRef::Plane(CENTER_LEFT_RIGHT), &DimRef::Sketch(PROFILE_SKETCH, g(OUT))).unwrap_err();
+    assert!(!e.message.contains("form 1") && !e.message.contains(&PROFILE_SKETCH.to_string()), "{}", e.message);
+}
+
+#[test]
+fn an_eq_dimension_on_a_profiles_lines_keeps_a_plane_halfway_between_them() {
+    const MID: &str = "44444444-4444-4444-8444-000000000003";
+    let mut v = loose_board();
+    let t = 0.75 * INCH;
+    v["name"] = json!("Even Board");
+    v["parameters"] = json!([{"name": "Half", "kind": "length", "value": t / 2.0}]);
+    v["types"] = json!({"1x4": {}, "5/4x4": {"Half": INCH / 2.0}});
+    v["ref_planes"] = json!([plane(MID, "Middle", [t / 2.0, -1000.0, 0.0], [t / 2.0, 1000.0, 0.0])]);
+    v["dimensions"] = json!([
+        {"view": "plan", "refs": [{"plane": CENTER_LEFT_RIGHT}, {"plane": MID}], "at": [0, -50, 0], "label": "Half"},
+        lock(json!({"plane": CENTER_LEFT_RIGHT}), edge(BACK)),
+        lock(json!({"plane": CENTER_FRONT_BACK}), edge(BOTTOM)),
+        {"view": "plan", "refs": [edge(BACK), {"plane": MID}, edge(OUT)], "at": [0, -80, 0], "equal": true}
+    ]);
+    let mut s = Session::new();
+    run(&mut s, "family", v);
+    let f = &s.model.families["Even Board"];
+    for (ty, thick) in [("1x4", t), ("5/4x4", INCH)] {
+        let got = bounds(&f.profile_regions(ty, &BTreeMap::new()).unwrap());
+        assert!(near(got, [[0.0, 0.0], [thick, 3.5 * INCH]]), "{ty}: {got:?}");
+    }
+}
+
+#[test]
+fn a_locked_profile_comes_back_from_its_file_as_it_went() {
+    let mut s = session();
+    run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "height": 3000}));
+    let w = s.model.elements.iter().find_map(|(id, e)| matches!(e, crate::model::Element::Wall(_)).then_some(*id)).unwrap();
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "1x Board", "type": "1x8", "height": 2400}));
+    let text = serde_json::to_string(&s.model).unwrap();
+    let (back, left_out) = crate::model::Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let (a, b) = (&s.model.families["1x Board"], &back.families["1x Board"]);
+    assert_eq!(a.dimensions, b.dimensions);
+    assert_eq!(a.profile.len(), b.profile.len());
+    assert!(b.forms.is_empty(), "the outline is stored as a profile, never as its twin's form");
+    let got = bounds(&b.profile_regions("1x8", &BTreeMap::new()).unwrap());
+    assert!(near(got, [[0.0, 0.0], [0.75 * INCH, 7.25 * INCH]]), "{got:?}");
+    assert!(text.contains(r#"{"profile":"55555555-5555-4555-8555-000000000002"}"#), "its references written as profile lines");
+}
+
+#[test]
+fn hostile_profile_references_are_refused_and_never_panic() {
+    let bad = [
+        json!({"profile": "not a guid"}),
+        json!({"profile": OUT, "point": "nowhere"}),
+        json!({"profile": OUT, "plane": FACE}),
+        json!({"profile": OUT, "form": OUT}),
+        json!({"profile": null}),
+    ];
+    for r in bad {
+        let mut v = board();
+        v["dimensions"][2] = lock(json!({"plane": CENTER_LEFT_RIGHT}), r.clone());
+        let mut s = Session::new();
+        assert!(s.execute("family", &v).is_err(), "{r} should be refused");
+        assert!(!s.model.families.contains_key("1x Board"), "nothing made of it");
+    }
+    // A lock on a profile line of a family that isn't a profile names a form it hasn't.
+    let mut s = session();
+    let e = err(
+        &mut s,
+        "family",
+        json!({"name": "Not a Profile", "category": "generic", "types": {"A": {}},
+               "dimensions": [lock(json!({"plane": CENTER_LEFT_RIGHT}), edge(OUT))]}),
+    );
+    assert!(!e.is_empty());
+}

@@ -1697,7 +1697,10 @@ impl BimApp {
                     .enumerate()
                     .map(|(i, f)| {
                         let edit = f.form().map(|x| super::extrusion::edit_label(x.kind())).unwrap_or(msg!("Edit Extrusion"));
-                        (format!("{}. {}", i + 1, f.describe()), f.mesh(), edit)
+                        // A profile's outline is edited as its twin's one form: named as what it is.
+                        let name =
+                            if ed.category == bimcraft_core::family::Category::Profile { t("Outline").to_string() } else { f.describe() };
+                        (format!("{}. {}", i + 1, name), f.mesh(), edit)
                     })
                     .collect(),
                 (0..ed.symbols.len()).map(|i| ed.symbol_name(i)).collect(),
