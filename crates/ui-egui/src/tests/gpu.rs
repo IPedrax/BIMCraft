@@ -371,7 +371,7 @@ fn a_card_lost_hands_the_3d_view_to_the_processor_which_draws_the_model() {
     let model = picture.pixels().iter().filter(|c| **c != ground).count();
     assert!(model * 10 > picture.pixels().len(), "{model} of {} pixels are the model's", picture.pixels().len());
     let (rect, at) = (h.state().orbit.rect, h.state().screen3([5000.0, -100.0, 1500.0]));
-    let [w, ht] = picture.size();
+    let [w, ht] = picture.resolution();
     let (x, y) = (((at.x - rect.min.x) / rect.width() * w as f32) as usize, ((at.y - rect.min.y) / rect.height() * ht as f32) as usize);
     assert_ne!(picture.pixels()[y * w + x], ground, "the south wall's face, where it stands");
     let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
