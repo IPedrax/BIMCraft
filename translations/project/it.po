@@ -287,7 +287,7 @@ msgstr "Forza motrice"
 
 #: crates/core/src/commands.rs:21158
 #: crates/core/src/commands.rs:21186
-#: crates/core/src/commands.rs:27364
+#: crates/core/src/commands.rs:27365
 msgid "Elevation"
 msgstr "Prospetto"
 
@@ -858,7 +858,7 @@ msgid "Seat Height"
 msgstr "Altezza seduta"
 
 #: crates/core/src/commands.rs:21046
-#: crates/core/src/commands.rs:27363
+#: crates/core/src/commands.rs:27364
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
