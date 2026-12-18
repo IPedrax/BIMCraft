@@ -261,7 +261,168 @@ impl TextType {
     pub fn style(&self) -> Style {
         Style { bold: self.bold, italic: self.italic, underline: self.underline }
     }
+
+    /// A copy of this type for text a fraction `factor` of its size (a viewport title's scale line, 2/3 of its name):
+    /// every setting is kept and those measured from the text's height scale with it. The pattern names every field so
+    /// that one added to `TextType` has to be looked at here.
+    pub fn scaled(&self, factor: f64) -> TextType {
+        let TextType { font, size, bold, italic, underline, width_factor, color, border, border_offset, border_pen } = self.clone();
+        TextType { font, size: size * factor, bold, italic, underline, width_factor, color, border, border_offset, border_pen }
+    }
 }
+
+/// The look of a viewport title whose `title_type` is none: the built-in single-stroke lettering as it always was, with
+/// its name 3 mm tall (and its scale 2/3 of that). Editing its formatting in Properties makes a project type of it.
+pub fn builtin_title() -> TextType {
+    TextType { font: LETTERING.into(), size: 3.0, ..TextType::default() }
+}
+
+/// One of the formatting fields of a [`TextType`], as Properties and Text Type Properties lay them out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextTypeFieldKind {
+    Font,
+    Size,
+    Bold,
+    Italic,
+    Underline,
+    WidthFactor,
+    Color,
+    Border,
+    BorderOffset,
+    BorderPen,
+}
+
+/// What a [`TextTypeField`] is: its widget, its group and label in the interface, and, for a number, its range and steps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextTypeField {
+    pub kind: TextTypeFieldKind,
+    /// The msgid of the group it is under: "Graphics" or "Text".
+    pub group: &'static str,
+    /// The msgid of its label.
+    pub label: &'static str,
+    /// A number's least and greatest values, its drag speed and decimals; zero for a field that isn't a number or a pen.
+    pub min: f64,
+    pub max: f64,
+    pub speed: f64,
+    pub decimals: u32,
+    /// A number shown with the millimetre suffix.
+    pub mm: bool,
+}
+
+impl TextTypeField {
+    /// The key this field has in a `TextType`'s JSON (and in [`TextType`]'s own serialization).
+    pub fn key(self) -> &'static str {
+        match self.kind {
+            TextTypeFieldKind::Font => "font",
+            TextTypeFieldKind::Size => "size",
+            TextTypeFieldKind::Bold => "bold",
+            TextTypeFieldKind::Italic => "italic",
+            TextTypeFieldKind::Underline => "underline",
+            TextTypeFieldKind::WidthFactor => "width_factor",
+            TextTypeFieldKind::Color => "color",
+            TextTypeFieldKind::Border => "border",
+            TextTypeFieldKind::BorderOffset => "border_offset",
+            TextTypeFieldKind::BorderPen => "border_pen",
+        }
+    }
+}
+
+/// Every formatting field of a [`TextType`], in the order Text Type Properties and the Properties palette show them:
+/// its `Graphics` and then its `Text`. A formatting setting added to `TextType` is listed here once and appears in both
+/// places; [`TextType::scaled`] and this list name every field, so a new one cannot be forgotten silently.
+pub const TEXT_TYPE_FIELDS: &[TextTypeField] = &[
+    TextTypeField {
+        kind: TextTypeFieldKind::Color,
+        group: "Graphics",
+        label: "Color",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::BorderPen,
+        group: "Graphics",
+        label: "Border Line Weight",
+        min: 0.0,
+        max: crate::pen::MAX_PEN as f64,
+        speed: 1.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Border,
+        group: "Graphics",
+        label: "Show Border",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::BorderOffset,
+        group: "Graphics",
+        label: "Leader/Border Offset",
+        min: 0.0,
+        max: 50.0,
+        speed: 0.1,
+        decimals: 2,
+        mm: true,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Font,
+        group: "Text",
+        label: "Text Font",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Size,
+        group: "Text",
+        label: "Text Size",
+        min: 0.1,
+        max: 100.0,
+        speed: 0.1,
+        decimals: 2,
+        mm: true,
+    },
+    TextTypeField { kind: TextTypeFieldKind::Bold, group: "Text", label: "Bold", min: 0.0, max: 0.0, speed: 0.0, decimals: 0, mm: false },
+    TextTypeField {
+        kind: TextTypeFieldKind::Italic,
+        group: "Text",
+        label: "Italic",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Underline,
+        group: "Text",
+        label: "Underline",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::WidthFactor,
+        group: "Text",
+        label: "Width Factor",
+        min: 0.1,
+        max: 10.0,
+        speed: 0.01,
+        decimals: 2,
+        mm: false,
+    },
+];
 
 /// The text types a project starts with: 2.5, 3.5 and 5 mm in Arial.
 pub fn types(_language: Language) -> BTreeMap<String, TextType> {
@@ -274,6 +435,23 @@ pub fn types(_language: Language) -> BTreeMap<String, TextType> {
 /// [`types`] in English: what a file from before text types has.
 pub fn default_types() -> BTreeMap<String, TextType> {
     types(Language::English)
+}
+
+/// A free name for a text type made from a viewport title's built-in formatting: "View Title", or the first
+/// "View Title N" the project hasn't.
+pub fn title_type_name(types: &BTreeMap<String, TextType>) -> String {
+    let base = "View Title";
+    if !types.contains_key(base) {
+        return base.into();
+    }
+    let mut n = 2;
+    loop {
+        let name = format!("{base} {n}");
+        if !types.contains_key(&name) {
+            return name;
+        }
+        n += 1;
+    }
 }
 
 /// The type a new note gets when none is named: 2.5mm, else the first.

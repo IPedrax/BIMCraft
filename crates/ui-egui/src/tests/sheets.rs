@@ -312,3 +312,125 @@ fn a_schedule_already_on_the_sheet_is_not_placed_again_and_an_escape_cancels_a_d
     assert_eq!(ids(&h, "viewport").len(), 1);
     assert_eq!(h.state().session.history().len(), steps);
 }
+
+const TITLE_SCRIPT: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+sheet {"name": "Plans"}
+place {"sheet": "A101", "view": "Level 1", "at": [150, 120], "scale": 100}"#;
+
+fn open_title_sheet(h: &mut Harness<BimApp>) -> (Id, Id) {
+    let sheet = ids(h, "sheet")[0];
+    let vp = ids(h, "viewport")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().selection = vec![vp];
+    h.run();
+    (sheet, vp)
+}
+
+#[test]
+fn a_viewports_title_shows_edits_visibility_type_place_and_formatting_in_properties() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    h.get_by_label("Title Text").scroll_to_me();
+    h.run();
+    assert_eq!(field(&h, vp, "title_text"), json!("{View Name}"));
+    type_into(&mut h, "Title Text", "{View Name} - {View Scale}");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_text"), json!("{View Name} - {View Scale}"));
+    assert_eq!(field(&h, vp, "title_rendered"), json!("Level 1 - 1 : 100"));
+    h.get_by_label("Show Title").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Title");
+    assert_eq!(field(&h, vp, "title_visible"), json!(false));
+    pick(&mut h, Role::CheckBox, "Show Title");
+    assert_eq!(field(&h, vp, "title_visible"), json!(true));
+    h.get_by_role_and_label(Role::ComboBox, "Title Text Type").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Text Type", "3.5mm");
+    assert_eq!(field(&h, vp, "title_type"), json!("3.5mm"));
+    h.get_by_label("Title Margin").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Margin", "0");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_margin"), json!(0.0));
+    type_into(&mut h, "Title Offset X", "-10");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 0.0]));
+    type_into(&mut h, "Title Offset Y", "5");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 5.0]));
+    // A formatting field of the title changes the project's text type it uses; one change is one Undo.
+    h.get_by_label("Bold").scroll_to_me();
+    h.run();
+    assert!(!h.state().session.model.text_types["3.5mm"].bold);
+    pick(&mut h, Role::CheckBox, "Bold");
+    assert!(h.state().session.model.text_types["3.5mm"].bold);
+    h.state_mut().run("undo", json!({}));
+    assert!(!h.state().session.model.text_types["3.5mm"].bold);
+}
+
+#[test]
+fn formatting_a_builtin_title_makes_a_project_text_type_in_one_undo() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    assert_eq!(field(&h, vp, "title_type"), Value::Null);
+    h.get_by_label("Bold").scroll_to_me();
+    h.run();
+    let steps = h.state().session.history().len();
+    pick(&mut h, Role::CheckBox, "Bold");
+    let name = match h.state().session.model.elements.get(vp) {
+        Some(Element::Viewport(v)) => v.title_type.clone().expect("promotion assigns a project text type"),
+        e => panic!("{vp} is {e:?}"),
+    };
+    assert_eq!(name, "View Title");
+    let tt = &h.state().session.model.text_types[&name];
+    assert!(tt.bold);
+    assert_eq!((tt.size, tt.font.as_str()), (3.0, "BIMCraft Lettering"));
+    assert_eq!(h.state().session.history().len(), steps + 1, "promotion is one undo step");
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(field(&h, vp, "title_type"), Value::Null);
+    assert!(!h.state().session.model.text_types.contains_key("View Title"));
+}
+
+#[test]
+fn edit_type_on_a_title_opens_the_shared_text_type_dialog_and_assigns_the_made_type() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    h.get_by_label("Edit Type…").scroll_to_me();
+    h.run();
+    press(&mut h, "Edit Type…");
+    assert!(h.state().text_type_dialog.is_some());
+    pick(&mut h, Role::CheckBox, "Show Border");
+    press(&mut h, "OK");
+    assert!(h.state().text_type_dialog.is_none(), "{}", h.state().status.text);
+    assert!(h.state().session.model.text_types["View Title"].border);
+    assert_eq!(field(&h, vp, "title_type"), json!("View Title"));
+}
+
+#[test]
+fn dragging_a_viewports_title_moves_only_its_offset_from_the_base_place_in_one_undo() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    let bounds = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box");
+    let centre = P2((bounds[0].0 + bounds[1].0) / 2.0, (bounds[0].1 + bounds[1].1) / 2.0);
+    let at_before = field(&h, vp, "at");
+    let from = h.state().screen(centre);
+    let to = h.state().screen(P2(centre.0 + 12.0, centre.1 - 8.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let off = field(&h, vp, "title_offset");
+    let (dx, dy) = (off[0].as_f64().unwrap(), off[1].as_f64().unwrap());
+    assert!((dx - 12.0).abs() <= 2.0 && (dy + 8.0).abs() <= 2.0, "the title moved by the paper delta: {off}");
+    assert_eq!(field(&h, vp, "at"), at_before, "the viewport itself stays where it was");
+    assert_eq!(h.state().selection, vec![vp]);
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(field(&h, vp, "title_offset"), json!([0.0, 0.0]));
+    // A second drag adds to the present offset.
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let moved = field(&h, vp, "title_offset");
+    assert!((moved[0].as_f64().unwrap() - 12.0).abs() <= 2.0 && (moved[1].as_f64().unwrap() + 8.0).abs() <= 2.0);
+    // A hidden title is not there to drag; the viewport can still be picked by its frame.
+    h.state_mut().run("modify", json!({"ids": [vp], "title_visible": false}));
+    let before = field(&h, vp, "title_offset");
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    assert_eq!(field(&h, vp, "title_offset"), before);
+}
