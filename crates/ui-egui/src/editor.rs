@@ -711,6 +711,8 @@ pub(crate) struct FamilyEditor {
     pub(crate) open_nested: Option<String>,
     /// Its own text types (`Family::text_types`), which its texts and labels name, edited in Text Type Properties.
     pub(crate) text_types: BTreeMap<String, bimcraft_core::text::TextType>,
+    /// A profile family's cross-section (`Family::profile`), kept as it was opened so saving and loading carry it.
+    pub(crate) profile: Vec<bimcraft_core::family::sketch::FormLine>,
     /// Its own line styles, line patterns, fill patterns and filled region types (`family/styles.rs`): what it carries into
     /// a project, kept with the project's it uses when it is saved or loaded.
     pub(crate) styles: OwnStyles,
@@ -901,6 +903,7 @@ impl FamilyEditor {
             into_host: false,
             open_nested: None,
             text_types: f.text_types.clone(),
+            profile: f.profile.clone(),
             styles: OwnStyles::of(f),
             text_type: f.text_types.keys().next().cloned().unwrap_or_default(),
             text_type_open: false,
@@ -1168,6 +1171,7 @@ impl FamilyEditor {
             nested: self.nested.clone(),
             nested_instances: self.nested_instances.clone(),
             text_types: self.text_types.clone(),
+            profile: self.profile.clone(),
             line_styles: self.styles.line_styles.clone(),
             line_patterns: self.styles.line_patterns.clone(),
             fill_patterns: self.styles.fill_patterns.clone(),
@@ -1399,6 +1403,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Window => "Window",
         Category::Annotation => msg!("Generic Annotation"),
         Category::TitleBlock => msg!("Title Blocks"),
+        Category::Profile => msg!("Profiles"),
     })
     .to_string()
 }
@@ -2351,6 +2356,41 @@ mod tests {
         ed.adaptive.as_mut().unwrap().preview.frames.insert(2, bimcraft_core::adaptive::Frame::at([2000., 0., 100.]));
         assert_eq!(family.adaptive.as_ref().unwrap().preview.frames.len(), 0);
         assert_eq!(ed.family().unwrap().adaptive.unwrap().nodes, family.adaptive.unwrap().nodes);
+    }
+
+    #[test]
+    fn a_profile_familys_outline_goes_through_the_editor_and_its_undo_unchanged() {
+        let family: Family = serde_json::from_value(json!({"category": "profile", "types": {"A": {}},
+            "profile": [{"start": [0, 0], "end": [50, 0]}, {"start": [50, 0], "end": [50, 80]}, {"start": [50, 80], "end": [0, 0]}]}))
+        .unwrap();
+        assert_eq!(family.profile.len(), 3);
+        let mut ed = FamilyEditor::of("Band", &family);
+        assert_eq!(ed.family().unwrap().profile, family.profile);
+        let draft = document::Draft::of(&ed);
+        ed.profile.clear();
+        draft.restore(&mut ed);
+        assert_eq!(ed.family().unwrap().profile, family.profile, "an undo brings it back");
+    }
+
+    #[test]
+    fn a_sweep_of_a_profile_family_finishes_after_edit_sweep_with_no_profile_drawn() {
+        let mut s = bimcraft_core::engine::Session::new();
+        let line = |a: [f64; 2], b: [f64; 2]| json!({"start": a, "end": b});
+        let board = json!({"category": "profile", "types": {"A": {}},
+            "profile": [line([0., 0.], [50., 0.]), line([50., 0.], [50., 80.]), line([50., 80.], [0., 80.]), line([0., 80.], [0., 0.])]});
+        s.execute(
+            "family",
+            &json!({"name": "S", "category": "generic", "types": {"A": {}}, "nest": {"name": "Board", "definition": board}}),
+        )
+        .unwrap();
+        s.execute("family", &json!({"name": "S", "forms": [{"sketch": [line([0., 0.], [2000., 0.])], "sweep": {"family": {"family": "Board", "type": "A"}}}]}))
+            .unwrap();
+        let mut ed = FamilyEditor::of("S", &s.model.families["S"]);
+        ed.edit_form_sketch(0).unwrap();
+        ed.finish_form_sketch(bimcraft_core::units::Units::default()).unwrap();
+        assert!(ed.sketch.is_none(), "finished");
+        let f = ed.family().unwrap();
+        assert!(f.forms[0].sweep.as_ref().is_some_and(|w| w.family.is_some() && w.profile.is_empty()), "still the family's");
     }
 
     #[test]

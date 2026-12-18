@@ -24,6 +24,9 @@
 
 mod openings;
 mod placement;
+mod sweep_edit;
+pub(crate) use sweep_edit::ReturnOptions;
+mod sweeps;
 mod tools3d;
 use placement::PlacementDrag;
 
@@ -577,6 +580,10 @@ pub struct Orbit {
     placement_drag: Option<PlacementDrag>,
     /// The door or window the Door or Window tool would place where the cursor is (`openings.rs`).
     opening: Option<openings::OpeningAim>,
+    /// The sweep the Wall: Sweep tool would add where the cursor is (`sweeps.rs`).
+    sweep: Option<sweeps::SweepAim>,
+    /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
+    sweep_edit: sweep_edit::Hover,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
     base3: Option<P3>,
     /// The picture's size the camera was fitted to, while nothing has moved it since: a view that fits itself again as it is
@@ -677,6 +684,8 @@ impl Default for Orbit {
             dim3: Vec::new(),
             placement_drag: None,
             opening: None,
+            sweep: None,
+            sweep_edit: Default::default(),
             base3: None,
             fitted: None,
             slot: NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
@@ -2045,6 +2054,9 @@ impl BimApp {
         let on_view = hover.filter(|at| rect.contains(*at)).map(px);
         if !placement_captured {
             self.opening_hover(&model, on_view);
+            self.sweep_hover(&model, on_view);
+            self.hold_sweep_height(&model);
+            self.sweep_edit_hover(&model, on_view);
         }
         // Move, Copy, Rotate, Mirror and Level: the point a click takes.
         let edit_point = self.edit_point(&model, on_view, shift);
@@ -2119,6 +2131,9 @@ impl BimApp {
         // Site's points the view shows, and which is selected: read before the view's state is borrowed.
         let shown_points = self.points_in_3d();
         let mut lit_ids = self.lit_selection();
+        // A sweep picked is lit alone, over its wall (`sweep_edit.rs`), which neither the selection's tint nor the hover's takes.
+        let sweep_wall = self.sweep_in_hand().map(|(wall, _)| wall);
+        lit_ids.retain(|id| Some(*id) != sweep_wall);
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
@@ -2291,7 +2306,8 @@ impl BimApp {
         // The wall or column selected alone has handles: its ends or its place, and arrows on its top and under its base. A drag
         // from one changes that, and the command runs when the drag ends (`handles.rs`).
         let single = match selection.as_slice() {
-            &[id] if modify && !lifting && sketch_z.is_none() => Some(id),
+            // A sweep picked is what's selected, not its wall: the wall's handles stay away.
+            &[id] if modify && !lifting && sketch_z.is_none() && self.sweep_sel.is_none() => Some(id),
             _ => None,
         };
         let wall_line = single.filter(|id| !picking && self.sketch.is_none() && self.session.model.wall(*id).is_some()).and_then(|id| {
@@ -2353,6 +2369,38 @@ impl BimApp {
         {
             handled = handles::command(&model, id, h, to, z);
         }
+        // A selected sweep's end grips (`sweep_edit.rs`): a drag along the wall moves that end, shortening or lengthening it.
+        let sweep_grips = sweep_edit::grips(&model, self.sweep_sel.filter(|_| modify));
+        let sweep_grip_at = |cam: &Camera, at: Pos2| {
+            sweep_grips.iter().find(|g| on_screen(cam, rect, ppp, g.at).distance(at) <= crate::section_box::GRIP + 2.0).cloned()
+        };
+        if o.sweep_edit.grip.is_none()
+            && o.grip.is_none()
+            && o.handle.is_none()
+            && o.boxing.is_none()
+            && !held
+            && response.drag_started_by(PointerButton::Primary)
+            && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+            && let Some(g) = sweep_grip_at(&cam, origin)
+        {
+            o.sweep_edit.grip = Some(g);
+        }
+        if sweep_grips.is_empty() {
+            o.sweep_edit.grip = None;
+        }
+        o.sweep_edit.held = match (&o.sweep_edit.grip, latest) {
+            (Some(g), Some(now)) => cam.on_plane(px(now), g.at[2]).map(|q| g.offset_to(q)),
+            _ => None,
+        };
+        let mut sweep_extent = None;
+        if response.drag_stopped()
+            && let (Some(g), Some(to)) = (o.sweep_edit.grip.take(), o.sweep_edit.held.take())
+        {
+            sweep_extent = g.command(to);
+        }
+        o.sweep_edit.hot_grip = (o.sweep_edit.grip.is_none() && o.handle.is_none() && o.drag.is_none())
+            .then(|| hover.and_then(|at| sweep_grip_at(&cam, at)))
+            .flatten();
         o.hot_handle = if o.grip.is_none() && o.boxing.is_none() && o.drag.is_none() && o.handle.is_none() {
             hover.and_then(|at| handle_at(&cam, at)).map(|(h, _)| h)
         } else {
@@ -2407,7 +2455,8 @@ impl BimApp {
         let still = o.lift.is_some();
         // The hand's drag turns or pans the view (Shift and the middle button, the middle button), unless a grip or the sketch
         // holds it; the primary button boxes, in Modify (the sketch's lines while sketching). A click on the triad's end turns it too.
-        let grabbed = o.grip.is_some() || o.boxing.is_some() || o.handle.is_some() || held || o.lift.is_some();
+        let grabbed =
+            o.grip.is_some() || o.boxing.is_some() || o.handle.is_some() || held || o.lift.is_some() || o.sweep_edit.grip.is_some();
         if response.drag_started_by(PointerButton::Primary)
             && !grabbed
             && !placement_captured
@@ -2699,6 +2748,8 @@ impl BimApp {
                 hover_lit
                     .iter()
                     .filter(|id| self.roof_edge_edit.is_none() && !lit_ids.contains(id))
+                    // Nor the wall of a sweep picked: the sweep is what's lit.
+                    .filter(|id| sweep_wall != Some(**id))
                     .map(|id| (*id, rgb(canvas_pal().hover))),
             )
             .collect();
@@ -3220,7 +3271,8 @@ impl BimApp {
                 let chain = self.canvas.chain_members();
                 let picked: Vec<Id> = if chain.is_empty() { found.into_iter().collect() } else { chain };
                 let found = self.group_picks(&model, &picked, true);
-                self.pick_up(found, click_modifiers(ui));
+                self.pick_up(found.clone(), click_modifiers(ui));
+                self.sweep_pick_up(&model, &found);
                 self.canvas.chain_clear();
             }
             Some(Some(id)) if demolish => self.demolish(id),
@@ -3254,6 +3306,9 @@ impl BimApp {
             Some(_) if trimming => {}
             Some(_) if attaching => {}
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
+            Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
+            Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
+            Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => {
                 self.status = Status {
@@ -3328,6 +3383,8 @@ impl BimApp {
         }
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
+        self.paint_sweep(&p, &screen);
+        self.paint_sweep_edit(ui, &p, &screen, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {
             self.paint_edit(&p, edit_point, &screen);
@@ -3370,6 +3427,9 @@ impl BimApp {
                 params["view"] = json!(v);
             }
             self.run("section_box", params);
+        }
+        if let Some(params) = sweep_extent {
+            self.run("wall_sweep_extent", params);
         }
         if let Some((command, params)) = handled {
             self.run(command, params);

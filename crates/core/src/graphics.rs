@@ -293,7 +293,8 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::PatchPanel => "patchpanel",
         C::Rack => "rack",
         C::Annotation | C::TitleBlock => "annotation",
-        C::Door | C::Window => return None,
+        // A profile is never placed or drawn by itself.
+        C::Door | C::Window | C::Profile => return None,
     })
 }
 

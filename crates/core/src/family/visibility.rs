@@ -175,6 +175,10 @@ pub const FLOOR: u32 = 1 << 28;
 /// With [`MEMBER`] or [`FRAMED`]: a framed roof's piece, which Roofs > Framing shows and hides in place of Walls > Framing.
 pub const ROOF: u32 = 1 << 27;
 
+/// Not a form's settings but a wall sweep's piece ([`crate::walls::sweeps`]), which carries no [`SET`]: it stands out from
+/// its wall's face, so no layer of the wall cuts it.
+pub const SWEEP: u32 = 1 << 7;
+
 /// A wall's layer: the function it has, one more than its place in [`crate::model::Function::ALL`], in these bits. Walls >
 /// Structure, Substrate, Thermal, Membrane and Finish ([`crate::graphics::WALL_LAYERS`]) show and hide each function's layers.
 const LAYER_SHIFT: u32 = 24;

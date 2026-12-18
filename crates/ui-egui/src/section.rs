@@ -628,6 +628,24 @@ impl BimApp {
                 let (x, y, _) = cam.project(c);
                 rect.min + egui::vec2(x as f32, y as f32)
             };
+            // Wall: Sweep: the sweep a click would add to the face under the cursor, halftone.
+            if self.tool == Tool::WallSweep {
+                let ray = local.map(|q| {
+                    let at = (f64::from(q.0), f64::from(q.1));
+                    // Depth grows toward the eye: into the view is less of it.
+                    (cam.point_at(at, 0.0), cam.point_at(at, -1000.0))
+                });
+                // Only a wall the view shows: the one under the cursor, where the picture names one; else any it doesn't hide.
+                let under = local.and_then(|q| pick(&self.cut, &d, q));
+                let look = bimcraft_core::graphics::Look::of(&model, id);
+                let shown = |w: Id| match under {
+                    Some(u) if model.wall(u).is_some() => u == w,
+                    _ => look.shows(w),
+                };
+                self.sweep_hover_ray(&model, ray, &shown);
+                self.hold_sweep_height(&model);
+                self.paint_sweep(&p, &screen);
+            }
             // A curtain wall selected shows by its outline, and the part Tab has picked, and the one it would go to, on it.
             if self.curtain_part.is_none() {
                 for w in self.selection.iter().filter_map(|i| model.wall(*i).filter(|_| crate::curtain::is_curtain(&model, *i))) {
@@ -799,6 +817,7 @@ impl BimApp {
             return;
         }
         match (clicked, &self.tool) {
+            (Some(_), Tool::WallSweep) => self.place_sweep_held(),
             (Some(q), _) if self.curtain_face_tool() => {
                 let wall = match self.tool {
                     Tool::CurtainGrid { wall, .. } | Tool::CurtainSegment { wall } => Some(wall),

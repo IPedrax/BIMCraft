@@ -1069,10 +1069,20 @@ impl FamilyEditor {
     /// Finish Edit Mode for a Blend, a Sweep or a Swept Blend (F6): each part checked (a Blend's base and top, a sweep's path
     /// as one chain and its profiles closed), then the form made of them all.
     fn finish_f6(&mut self, units: bimcraft_core::units::Units) -> Result<(), String> {
+        // A Sweep of a profile family (`sweep.family`) has no profile lines of its own to check: the family is its profile.
+        let of_family = self.sketch.as_ref().is_some_and(|s| {
+            s.kind == FormKind::Sweep
+                && s.part_lines(Part::Profile).is_empty()
+                && s.index
+                    .and_then(|i| self.forms.get(i))
+                    .and_then(|f| f.form().ok())
+                    .is_some_and(|f| f.sweep.as_ref().is_some_and(|w| w.family.is_some()))
+        });
         let Some(s) = self.sketch.as_mut() else { return Ok(()) };
         let kind = s.kind;
         let parts: Vec<Part> = match kind {
             FormKind::Blend => vec![Part::Main, Part::Top],
+            FormKind::Sweep if of_family => vec![Part::Main],
             FormKind::Sweep => vec![Part::Main, Part::Profile],
             _ => vec![Part::Main, Part::Profile, Part::End],
         };
@@ -1178,6 +1188,8 @@ impl FamilyEditor {
             let sweep = kind.swept().then(|| Swept {
                 profile: keep(&was.profile, 2),
                 end: if kind == FormKind::SweptBlend { keep(&was.end, 3) } else { Vec::new() },
+                // A profile family's sweep keeps it: its profile isn't drawn here.
+                family: if kind == FormKind::Sweep { was.family.clone() } else { None },
             });
             let (from, to) =
                 if kind == FormKind::Blend { (text_expr(&s.from), text_expr(&s.to)) } else { (Expr::Number(0.0), Expr::Number(0.0)) };
