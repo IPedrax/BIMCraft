@@ -85,6 +85,9 @@ pub(crate) struct Site {
     simplify: Option<toposolid::SimplifyBox>,
     /// A toposolid type's Contour Display.
     contours: Option<contour_display::ContourDisplay>,
+    /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),
+    /// kept for the next one.
+    subdivide_offset: f64,
 }
 
 /// A query shown as it goes out: monospace, selectable, with a button that copies it.

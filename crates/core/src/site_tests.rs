@@ -351,7 +351,8 @@ fn grid_text() -> String {
 #[test]
 fn a_toposolid_comes_from_a_points_file() {
     let mut s = Session::new();
-    let r = run(&mut s, "toposolid_import", json!({"text": grid_text()}));
+    // Origin to Origin: the file's coordinates are the project's.
+    let r = run(&mut s, "toposolid_import", json!({"text": grid_text(), "position": "origin"}));
     assert_eq!(r["area_m2"], 100.0, "{r}");
     assert_eq!(r["top"], json!([100000.0, 101000.0]));
     assert!(r["points"].as_u64().is_some_and(|n| n >= 25), "{r}");
@@ -359,15 +360,100 @@ fn a_toposolid_comes_from_a_points_file() {
     let t = id(&r);
     assert_eq!(element(&mut s, t)["top"], json!([100000.0, 101000.0]));
     // On another level the ground is where the survey says, not raised with it.
-    let r = run(&mut s, "toposolid_import", json!({"text": grid_text(), "level": "Level 2", "units": "m"}));
+    let r = run(&mut s, "toposolid_import", json!({"text": grid_text(), "level": "Level 2", "units": "m", "position": "origin"}));
     assert_eq!(r["top"], json!([100000.0, 101000.0]));
     // Clipped to a boundary: 6 m by 6 m, from 100.2 m to 100.8 m.
-    let r = run(&mut s, "toposolid_import", json!({"text": grid_text(), "boundary": square(2000.0, 8000.0)}));
+    let r = run(&mut s, "toposolid_import", json!({"text": grid_text(), "boundary": square(2000.0, 8000.0), "position": "origin"}));
     assert_eq!((r["area_m2"].clone(), r["top"].clone()), (json!(36.0), json!([100200.0, 100800.0])));
     // The same from the file on disk.
     let path = crate::cad_tests::file("site-import", "grid.csv", &grid_text());
-    let r = run(&mut s, "toposolid_import", json!({"file": path}));
+    let r = run(&mut s, "toposolid_import", json!({"file": path, "position": "origin"}));
     assert_eq!((r["area_m2"].clone(), r["top"].clone()), (json!(100.0), json!([100000.0, 101000.0])));
+}
+
+/// A survey far off, as a site's points come: a 20 m square, a point every 5 m, at 1 km east and 2 km north, from
+/// 112.34 m to 112.59 m (a rise of 0.01 m each 5 m east, a fall of 0.0025 m each 5 m north), in metres.
+fn far_text() -> String {
+    let mut text = String::new();
+    for j in 0..=4 {
+        for i in 0..=4 {
+            let (x, y) = (1000.0 + 5.0 * i as f64, 2000.0 + 5.0 * j as f64);
+            text += &format!("{x:.3} {y:.3} {:.3}\n", 112.36 + 0.05 * i as f64 - 0.005 * j as f64);
+        }
+    }
+    text
+}
+
+/// The plan box of toposolid `id`'s boundary: its least and greatest corner.
+fn plan_box(s: &mut Session, id: u64) -> [[f64; 2]; 2] {
+    let b = element(s, id)["boundary"].clone();
+    let xy: Vec<[f64; 2]> = b.as_array().into_iter().flatten().map(|p| [num(&p[0]), num(&p[1])]).collect();
+    let lo = xy.iter().fold([f64::INFINITY; 2], |a, p| [a[0].min(p[0]), a[1].min(p[1])]);
+    let hi = xy.iter().fold([f64::NEG_INFINITY; 2], |a, p| [a[0].max(p[0]), a[1].max(p[1])]);
+    [lo, hi]
+}
+
+#[test]
+fn a_survey_far_off_comes_in_centred_on_the_origin_its_foot_on_the_level() {
+    let mut s = Session::new();
+    // Center to Center, the default: its middle on the origin, its lowest point on Level 1, its shape kept.
+    let r = run(&mut s, "toposolid_import", json!({"text": far_text()}));
+    assert_eq!(r["top"], json!([0.0, 220.0]), "{r}");
+    assert_eq!(r["moved"], json!([-1010000.0, -2010000.0, -112340.0]), "{r}");
+    assert_eq!(plan_box(&mut s, id(&r)), [[-10000.0, -10000.0], [10000.0, 10000.0]]);
+    // On Level 2 (3 m), on that level; with `at`, its middle there.
+    let r = run(&mut s, "toposolid_import", json!({"text": far_text(), "level": "Level 2", "at": [5000, -2000]}));
+    assert_eq!(r["top"], json!([3000.0, 3220.0]), "{r}");
+    assert_eq!(plan_box(&mut s, id(&r)), [[-5000.0, -12000.0], [15000.0, 8000.0]]);
+    // Origin to Origin keeps the file's coordinates, far off and high up.
+    let r = run(&mut s, "toposolid_import", json!({"text": far_text(), "position": "origin"}));
+    assert_eq!(r["top"], json!([112340.0, 112560.0]), "{r}");
+    assert!(r.get("moved").is_none_or(Value::is_null), "{r}");
+}
+
+#[test]
+fn a_survey_by_shared_coordinates_lands_where_the_site_puts_it_whatever_its_level() {
+    let mut s = Session::new();
+    // The site: the project's origin at 1 km east, 2 km north and 100 m up.
+    run(&mut s, "georeference", json!({"eastings": 1_000_000.0, "northings": 2_000_000.0, "height": 100_000.0}));
+    let r = run(&mut s, "toposolid_import", json!({"text": far_text(), "position": "shared"}));
+    assert_eq!(r["top"], json!([12340.0, 12560.0]), "{r}");
+    assert_eq!(plan_box(&mut s, id(&r)), [[0.0, 0.0], [20000.0, 20000.0]]);
+    // Hosted on Level 2 the ground is where the site says, the level's height taken off its points.
+    let r = run(&mut s, "toposolid_import", json!({"text": far_text(), "position": "shared", "level": "Level 2"}));
+    assert_eq!(r["top"], json!([12340.0, 12560.0]), "{r}");
+    assert_eq!(plan_box(&mut s, id(&r)), [[0.0, 0.0], [20000.0, 20000.0]]);
+}
+
+#[test]
+fn a_survey_acquires_the_sites_coordinates_so_it_lands_on_the_origin() {
+    let mut s = Session::new();
+    // No site yet: Acquire sets one from the survey, its middle and foot rounded to the metre, so it lands on the origin.
+    let r = run(&mut s, "toposolid_import", json!({"text": far_text(), "position": "shared", "acquire": true}));
+    assert_eq!(r["top"], json!([340.0, 560.0]), "{r}");
+    assert_eq!(plan_box(&mut s, id(&r)), [[-10000.0, -10000.0], [10000.0, 10000.0]]);
+    assert_eq!((r["acquired"]["east"].clone(), r["acquired"]["north"].clone()), (json!(1010000.0), json!(2010000.0)), "{r}");
+    // A second survey of the same site comes in by the coordinates the first set.
+    let r = run(&mut s, "toposolid_import", json!({"text": far_text(), "position": "shared", "level": "Level 2"}));
+    assert_eq!(r["top"], json!([340.0, 560.0]), "{r}");
+    // Undone, the site is as it was.
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.site().eastings, 0.0);
+}
+
+#[test]
+fn a_survey_is_placed_only_one_way() {
+    let mut s = Session::new();
+    assert!(refused(&mut s, "toposolid_import", json!({"text": far_text(), "position": "middle"})).contains("position"));
+    assert!(refused(&mut s, "toposolid_import", json!({"text": far_text(), "acquire": true})).contains("shared"));
+    let cad = id(&run(
+        &mut s,
+        "import_cad",
+        json!({"path": crate::cad_tests::file("site-place", "survey.dxf", &crate::cad_tests::survey(true))}),
+    ));
+    // A drawing's points are where the drawing is placed.
+    assert!(refused(&mut s, "toposolid_import", json!({"import": cad, "position": "center"})).contains("placed"));
 }
 
 #[test]

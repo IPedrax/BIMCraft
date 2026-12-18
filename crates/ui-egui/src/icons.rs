@@ -154,6 +154,7 @@ icon_names! {
     FromMap,
     Shell,
     Toposolid,
+    Subdivide,
     SlopeArrow,
     ModifySubElements,
     AddPoint,
@@ -1462,6 +1463,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(3.0, 16.5), (21.0, 16.5)]);
                 g.line(&[(7.0, 11.0), (10.0, 9.5), (13.0, 11.0), (16.0, 11.5), (19.0, 10.0)]);
             }
+        }
+        Icon::Subdivide => {
+            // A slab of ground seen from above, a contour across its top and a region of its own on it: a sub-division.
+            g.closed(&[(1.5, 11.25), (12.75, 6.0), (22.5, 11.25), (11.25, 16.5)]);
+            g.line(&[(1.5, 11.25), (1.5, 14.6), (11.25, 19.9), (22.5, 14.6), (22.5, 11.25)]);
+            g.line(&[(11.25, 16.5), (11.25, 19.9)]);
+            if !compact {
+                g.line(&[(3.75, 11.1), (8.0, 11.5), (12.0, 14.6), (16.0, 13.8), (20.25, 11.5)]);
+            }
+            g.closed(&[(8.25, 9.75), (12.75, 8.25), (16.5, 10.5), (14.25, 13.1), (9.75, 12.75)]);
         }
         Icon::Shell => {
             // A house: walls, a floor across them and a hipped roof.

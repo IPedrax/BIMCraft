@@ -4,7 +4,7 @@
 
 use bimcraft_core::model::{Element, Id};
 use bimcraft_i18n::msg;
-use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit, Ui};
+use egui::{Align, Button, Checkbox, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit, Ui};
 use serde_json::json;
 
 use crate::lang::{t, tf};
@@ -31,6 +31,13 @@ pub(crate) struct ImportBox {
     units: &'static str,
     /// The drawing, as its CAD import's id.
     cad: Option<Id>,
+    /// A points file's Positioning: `center` (its middle on the origin, its lowest point on the level) or `shared` (where the
+    /// site's coordinates put it).
+    position: &'static str,
+    /// By shared coordinates: the site taken from the file instead (Acquire Coordinates).
+    acquire: bool,
+    /// The level it is hosted on: the plan's, else the lowest.
+    level: Option<Id>,
     /// The drawing's layers to read, comma-separated; blank, all.
     layers: String,
     simplify: String,
@@ -95,7 +102,7 @@ impl BimApp {
             let why = msg!("Select one toposolid first");
             let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Subdivide(_)));
             let tip = msg!("Sub-Divide: sketch a region of the selected toposolid with its own type and offset, as a path or a pad");
-            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::FilledRegion, "Sub-Divide", on, tip)).inner;
+            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::Subdivide, "Sub-Divide", on, tip)).inner;
             if r.on_disabled_hover_text(t(why)).clicked()
                 && let Some(id) = ground
             {
@@ -141,6 +148,7 @@ impl BimApp {
     }
 
     fn open_toposolid_import(&mut self) {
+        let level = self.plan_level().or_else(|| self.session.model.levels().first().map(|(id, _)| *id));
         let m = &self.session.model;
         let cad = m.elements.iter().find(|(_, e)| matches!(e, Element::CadImport(_))).map(|(id, _)| *id);
         self.site.import = Some(ImportBox {
@@ -149,6 +157,9 @@ impl BimApp {
             order: "xyz",
             units: "m",
             cad,
+            position: "center",
+            acquire: false,
+            level,
             layers: String::new(),
             simplify: m.units.length(50.0),
             loops: "0".into(),
@@ -168,6 +179,7 @@ impl BimApp {
                 _ => None,
             })
             .collect();
+        let levels: Vec<(Id, String)> = self.session.model.levels().into_iter().map(|(id, l)| (id, l.name.clone())).collect();
         let Some(b) = self.site.import.as_mut() else { return };
         let (mut ok, mut close, mut browse) = (false, false, false);
         let r = Modal::new(UiId::new("site-toposolid-import"), t("Create from Import")).width(500.0).show(ctx, |ui| {
@@ -179,6 +191,17 @@ impl BimApp {
                 });
                 ui.add_space(6.0);
                 Grid::new("site-toposolid-import-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                    let l = ui.label(t("Level"));
+                    let shown = levels.iter().find(|(id, _)| Some(*id) == b.level).map_or(String::new(), |(_, n)| n.clone());
+                    let c = ComboBox::from_id_salt("site-import-level").selected_text(shown).show_ui(ui, |ui| {
+                        for (id, n) in &levels {
+                            ui.selectable_value(&mut b.level, Some(*id), n);
+                        }
+                    });
+                    c.response.labelled_by(l.id).on_hover_text(t(
+                        "The level it is hosted on. By shared coordinates it lands at the site's heights whichever level hosts it",
+                    ));
+                    ui.end_row();
                     match b.source {
                         Source::File => {
                             let l = ui.label(t("Points file"));
@@ -228,6 +251,17 @@ impl BimApp {
                 ui.label(
                     RichText::new(t("Points closer than Simplify within to the surface the others make are left out.")).color(pal().muted),
                 );
+                if b.source == Source::File {
+                    ui.add_space(6.0);
+                    ui.label(t("Positioning"));
+                    ui.radio_value(&mut b.position, "center", t("Auto - Center to Center"))
+                        .on_hover_text(t("Its middle on the project's origin, its lowest point on the level"));
+                    ui.radio_value(&mut b.position, "shared", t("Auto - By Shared Coordinates")).on_hover_text(t(
+                        "Its coordinates are the site's (a survey's): it goes where the active location puts them, turned to match",
+                    ));
+                    ui.add_enabled(b.position == "shared", Checkbox::new(&mut b.acquire, t("Acquire coordinates from it")))
+                        .on_hover_text(t("The active location is set from the file's instead, so it lands on the project's origin"));
+                }
                 if let Some(e) = &b.error {
                     ui.add_space(6.0);
                     ui.label(RichText::new(e).color(pal().error));
@@ -263,8 +297,8 @@ impl BimApp {
                 b.error = Some(e);
             }
         };
-        let Some(level) = self.plan_level() else {
-            return fail(self, t("Open a plan: the toposolid goes on its level.").to_string());
+        let Some(level) = b.level else {
+            return fail(self, t("Choose the level it goes on.").to_string());
         };
         let mut p = json!({"level": level});
         match b.source {
@@ -273,6 +307,10 @@ impl BimApp {
                 p["file"] = json!(b.path.trim());
                 p["order"] = json!(b.order);
                 p["units"] = json!(b.units);
+                p["position"] = json!(b.position);
+                if b.position == "shared" && b.acquire {
+                    p["acquire"] = json!(true);
+                }
             }
             Source::Cad => {
                 let Some(cad) = b.cad else { return fail(self, t("Choose the drawing.").to_string()) };
@@ -363,6 +401,33 @@ impl BimApp {
         } else if close || r.should_close() {
             self.site.simplify = None;
         }
+    }
+
+    /// While Sub-Divide sketches: its offset on the Properties palette, what Finish gives the new sub-division's top over its
+    /// toposolid's.
+    pub(crate) fn subdivide_offset_field(&mut self, ui: &mut Ui) {
+        if !matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Subdivide(_))) {
+            return;
+        }
+        let units = self.session.model.units;
+        let mut typed = None;
+        Grid::new("subdivide-offset").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            let l = ui.label(t("Sub-Divide Offset"));
+            typed = self.field(ui, 0, "subdivide-offset", units.length(self.site.subdivide_offset), l.id, units.name());
+            ui.end_row();
+        });
+        match typed.map(|text| if text.trim().is_empty() { Some(0.0) } else { units.parse(&text) }) {
+            Some(Some(v)) if v.is_finite() => self.site.subdivide_offset = v,
+            Some(_) => {
+                self.status = Status { text: tf("Sub-Divide Offset: a length in {}", &[units.name()]), error: true, folders: Vec::new() };
+            }
+            None => {}
+        }
+    }
+
+    /// What Finish gives `subdivide` for a sub-division of `host` sketched as `lines`: with Sub-Divide's offset.
+    pub(crate) fn subdivide_params(&self, host: Id, lines: serde_json::Value) -> serde_json::Value {
+        json!({"id": host, "sketch": lines, "offset": self.site.subdivide_offset})
     }
 
     /// Whether neither Create from Import's nor Simplify Surface's box is open.

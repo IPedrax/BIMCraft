@@ -1085,17 +1085,22 @@ pub static ALL: &[Command] = &[
         "toposolid_import",
         ui_msg!("Create from Import"),
         &[],
-        "{file? | text?, order?: xyz|yxz|pnezd|penzd, units?: mm|cm|m|in|ft, import?, layers?: [name,…], boundary?: [[x,y],…], \
-         simplify?, ignore_loops_under?, type?, level?, name?} Revit's Toposolid > Create from Import: a toposolid from a survey. \
+        "{file? | text?, order?: xyz|yxz|pnezd|penzd, units?: mm|cm|m|in|ft, position?: center|origin|shared, at?: [x, y], acquire?, \
+         import?, layers?: [name,…], boundary?: [[x,y],…], simplify?, ignore_loops_under?, type?, level?, name?} Revit's Toposolid > \
+         Create from Import: a toposolid from a survey. \
          From a points file (`file`, a path, or its `text`): a point a line, its numbers apart by commas, semicolons, tabs or \
          spaces, in `order` (x, y, z: `xyz`; a surveyor's point number, northing, easting, elevation and description: `pnezd`), \
          in `units` (m by default); lines that aren't a point (a header, a comment) are left out. Or from placed drawing \
          `import` (a cadimport whose drawing has elevations: `elements` says which layers have them), its points, contours and \
-         breaklines, of `layers` only when given. Coordinates are the project's. The surface keeps contours and breaklines as \
+         breaklines, of `layers` only when given: where the drawing is placed. A points file's `position`: center (the default: \
+         its middle on `at`, the origin unless given, and its lowest point on `level`, its shape kept), origin (its coordinates \
+         the project's, moved by `at`) or shared (its coordinates the site's, a survey's: it goes where the active location puts \
+         them, turned to match, whichever `level` hosts it; `acquire: true` first sets the location from it, so its middle lands \
+         on the origin and its foot on 0, to the metre). `boundary` is in the project's coordinates. The surface keeps contours and breaklines as \
          edges, `simplify`s contours to within that many mm (50), leaves out closed loops under `ignore_loops_under` m², and \
          says in `notes` what it did with noise (crossing contours, repeated points); it is clipped to `boundary`, else to the \
          points' hull. A survey with more corners than a toposolid holds (19,000) is simplified to fit. Returns id, name, \
-         points, area_m2, top and notes",
+         points, area_m2, top and notes; `moved`, what was added to each point, mm; and `acquired`, the location taken",
         crate::site::import::toposolid_import,
         Files::Read,
     ),

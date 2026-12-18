@@ -147,6 +147,98 @@ fn create_from_import_reads_a_points_file_onto_the_plans_level() {
 }
 
 #[test]
+fn create_from_import_works_from_the_3d_view_on_the_level_picked_centred_by_default() {
+    let dir = std::env::temp_dir().join(format!("bimcraft-site-3d-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("far.xyz");
+    // A survey's points 1 km east and 2 km north, 112 m up, in metres.
+    let mut text = String::new();
+    for i in 0..=4 {
+        for j in 0..=4 {
+            text.push_str(&format!("{} {} {}\n", 1000 + 5 * i, 2000 + 5 * j, 112.0 + 0.1 * f64::from(i)));
+        }
+    }
+    std::fs::write(&file, text).unwrap();
+    let mut h = app(BOX);
+    press(&mut h, "Default 3D View");
+    press(&mut h, "Site");
+    press(&mut h, "Create from Import");
+    type_into(&mut h, "Points file", &file.display().to_string());
+    // Level 2, picked in the box.
+    h.get_by_label("Level").click();
+    h.run();
+    // The drop-down's row: the one nearest under the box's Level, not the Project Browser's.
+    let under = h.get_by_label("Level").rect().center();
+    let level2 = h
+        .get_all_by_label("Level 2")
+        .map(|n| n.rect().center())
+        .filter(|c| c.y > under.y)
+        .min_by(|a, b| a.distance(under).total_cmp(&b.distance(under)))
+        .unwrap();
+    click_at(&mut h, level2);
+    press(&mut h, "OK");
+    let made = ids(&h, "toposolid");
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    let t = toposolid(&h, made[0]);
+    let m = &h.state().session.model;
+    assert_eq!(m.elevation(t.level), 3000.0, "on Level 2");
+    // Center to Center: its middle on the origin, its lowest point on its level.
+    let xs: Vec<f64> = t.boundary.iter().map(|p| p.0).collect();
+    assert_eq!(
+        (xs.iter().copied().fold(f64::INFINITY, f64::min), xs.iter().copied().fold(f64::NEG_INFINITY, f64::max)),
+        (-10000.0, 10000.0)
+    );
+    assert_eq!(m.toposolid_range(&t).0, m.elevation(t.level));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_selected_toposolid_offers_shape_editing_and_a_subdivision_does_not() {
+    let (mut h, ground) = on_ground();
+    press(&mut h, "Modify | Toposolids");
+    press(&mut h, "Add Point");
+    assert_eq!(h.state().tool, Tool::AddPoint);
+    key(&mut h, Key::Escape);
+    h.state_mut().run("subdivide", json!({"id": ground, "boundary": [[2000, 2000], [6000, 2000], [6000, 6000], [2000, 6000]]}));
+    let sub = ids(&h, "toposolid").into_iter().find(|id| *id != ground).unwrap();
+    h.state_mut().selection = vec![sub];
+    h.run();
+    assert!(h.query_by_label("Add Point").is_none(), "a sub-division's top is its toposolid's");
+}
+
+#[test]
+fn properties_set_a_toposolids_height_offset_and_a_subdivisions_offset() {
+    let (mut h, ground) = on_ground();
+    type_into(&mut h, "Height Offset From Level", "500");
+    key(&mut h, Key::Enter);
+    assert_eq!(toposolid(&h, ground).offset, 500.0, "{}", h.state().status.text);
+    type_into(&mut h, "Contour Interval", "250");
+    key(&mut h, Key::Enter);
+    assert_eq!(toposolid(&h, ground).interval, 250.0, "{}", h.state().status.text);
+    h.state_mut().run("subdivide", json!({"id": ground, "boundary": [[2000, 2000], [6000, 2000], [6000, 6000], [2000, 6000]]}));
+    let sub = ids(&h, "toposolid").into_iter().find(|id| *id != ground).unwrap();
+    h.state_mut().selection = vec![sub];
+    h.run();
+    assert!(h.query_by_role_and_label(Role::TextInput, "Height Offset From Level").is_none());
+    type_into(&mut h, "Sub-Divide Offset", "150");
+    key(&mut h, Key::Enter);
+    assert_eq!(toposolid(&h, sub).offset, 150.0, "{}", h.state().status.text);
+}
+
+#[test]
+fn sub_divide_takes_the_offset_typed_while_sketching() {
+    let (mut h, ground) = on_ground();
+    press(&mut h, "Site");
+    press(&mut h, "Sub-Divide");
+    type_into(&mut h, "Sub-Divide Offset", "-300");
+    key(&mut h, Key::Enter);
+    rectangle(&mut h, P2(2000.0, 2000.0), P2(6000.0, 6000.0));
+    press(&mut h, "Finish Edit Mode");
+    let sub = ids(&h, "toposolid").into_iter().find(|id| *id != ground);
+    assert_eq!(sub.map(|id| toposolid(&h, id).offset), Some(-300.0), "{}", h.state().status.text);
+}
+
+#[test]
 fn contour_display_rows_go_on_the_toposolid_type() {
     let (mut h, id) = on_ground();
     let name = toposolid(&h, id).type_name;
@@ -183,6 +275,13 @@ fn site_screenshots() {
         press(&mut h, "Site");
         let tag = look.replace([' ', ','], "");
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}.png"))).unwrap();
+        // Modify | Toposolids: Shape Editing, and Properties' Constraints.
+        press(&mut h, "Modify | Toposolids");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-modify.png"))).unwrap();
+        press(&mut h, "Site");
+        press(&mut h, "Create from Import");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-import.png"))).unwrap();
+        press(&mut h, "Cancel");
         h.state_mut().open_contour_display(&name);
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-contour-display.png"))).unwrap();

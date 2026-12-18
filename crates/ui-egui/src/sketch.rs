@@ -996,7 +996,7 @@ impl BimApp {
                 }
                 ("toposolid", p)
             }
-            Of::Subdivide(host) => ("subdivide", json!({"id": host, "sketch": lines})),
+            Of::Subdivide(host) => ("subdivide", self.subdivide_params(host, lines)),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }

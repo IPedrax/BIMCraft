@@ -185,6 +185,17 @@ fn work_plane_row(label: &str, based: bool) -> bool {
     if based { !LEVEL_ROWS.contains(&label) } else { !WORK_PLANE_ROWS.contains(&label) }
 }
 
+/// A toposolid's sub-division: its top is its toposolid's raised by its offset (Revit's Sub-Divide Offset).
+const SUBDIVISION: &[Row] = &[
+    ("Constraints", "offset", msg!("Sub-Divide Offset"), Length),
+    ("Dimensions", "thickness", "Thickness", LengthShown),
+    ("Dimensions", "area_m2", "Area", AreaShown),
+    ("Dimensions", "volume_m3", "Volume", VolumeShown),
+    ("Dimensions", "excavation_m3", msg!("Excavation"), VolumeShown),
+    ("Identity Data", "name", "Name", Text),
+    ("Other", "host", msg!("Toposolid"), Link),
+];
+
 fn rows(category: &str) -> &'static [Row] {
     match category {
         "wall" => &[
@@ -298,6 +309,17 @@ fn rows(category: &str) -> &'static [Row] {
             ("Extents", "scope_box", "Scope Box", ScopeBox),
             ("Extents", "start_offset", "Start Offset", Length),
             ("Extents", "end_offset", "End Offset", Length),
+        ],
+        // A sub-division's level and top are its toposolid's: `SUBDIVISION` is its own.
+        "toposolid" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", "Height Offset From Level", Length),
+            ("Dimensions", "thickness", "Thickness", LengthShown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Graphics", "interval", msg!("Contour Interval"), Length),
+            ("Graphics", "pattern_angle", "Pattern Angle", Angle),
+            ("Identity Data", "name", "Name", Text),
         ],
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
@@ -2639,7 +2661,11 @@ impl BimApp {
                 Some(e) => (
                     format!("{} (1)", lang::category(model.parameter_category(e), true)),
                     vec![id],
-                    if camera_view { &[][..] } else { rows(e.category()) },
+                    match e {
+                        _ if camera_view => &[][..],
+                        Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
+                        _ => rows(e.category()),
+                    },
                 ),
                 None => return,
             },
@@ -2712,6 +2738,7 @@ impl BimApp {
             self.floor_slope(ui, &model);
             self.sketch_slope(ui);
             self.sketch_pick(ui);
+            self.subdivide_offset_field(ui);
             if !ids.is_empty() {
                 // A sheet's paper is its title block type's while it has one, as Revit's: Size and Orientation are a sheet's
                 // of none.
@@ -3452,7 +3479,8 @@ impl BimApp {
                     }
                     let kind = match kind {
                         Height if !v["top_level"].is_null() => LengthShown,
-                        Length if key == "offset" && !v["host"].is_null() => LengthShown,
+                        // A hosted element's offset is its host's to set, but a sub-division's is its own (Sub-Divide Offset).
+                        Length if key == "offset" && !v["host"].is_null() && first["category"] != "toposolid" => LengthShown,
                         Point if paper => PaperPoint,
                         Length if followed && key == "offset" => LengthShown,
                         kind => kind,
