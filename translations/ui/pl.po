@@ -1483,7 +1483,7 @@ msgstr "Wymiar wyrównany (DI): wybierz równoległe ściany, końce ścian, drz
 msgid "Aligned Dimension in 3D"
 msgstr "Wymiar wyrównany w 3D"
 
-#: crates/ui-egui/src/orbit.rs:1943
+#: crates/ui-egui/src/orbit.rs:1962
 msgid "Aligned dimension: {}"
 msgstr "Wymiar wyrównany: {}"
 
@@ -1952,7 +1952,7 @@ msgstr "Symbol adnotacji"
 msgid "Annotation pen {}"
 msgstr "Pióro adnotacji {}"
 
-#: crates/ui-egui/src/orbit.rs:1906
+#: crates/ui-egui/src/orbit.rs:1925
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr "Symbole adnotacji umieszcza się na arkuszu lub płaskim widoku: otwórz widok z Przeglądarki projektu."
 
@@ -2172,7 +2172,7 @@ msgstr ""
 msgid "Area and Volume Computations"
 msgstr "Obliczenia powierzchni i kubatury"
 
-#: crates/ui-egui/src/orbit.rs:845
+#: crates/ui-egui/src/orbit.rs:848
 msgid "Area {}"
 msgstr "Powierzchnia {}"
 
@@ -3131,7 +3131,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr "Zbuduj bryłę: zewnętrzne ściany, strop na każdej kondygnacji, dach i drzwi wybranych budynków zgodnie z ich tagami OpenStreetMap"
 
 #: crates/ui-egui/src/editor/document.rs:3177
-#: crates/ui-egui/src/orbit.rs:2160
+#: crates/ui-egui/src/orbit.rs:2179
 msgid "Building 3D view…"
 msgstr "Budowanie widoku 3D"
 
@@ -6067,7 +6067,7 @@ msgid "Cost"
 msgstr "Koszt"
 
 #: crates/ui-egui/src/editor/document.rs:3181
-#: crates/ui-egui/src/orbit.rs:2164
+#: crates/ui-egui/src/orbit.rs:2183
 msgid "Could not fit the 3D view: {}"
 msgstr "Nie udało się dopasować widoku 3D: {}"
 
@@ -6726,8 +6726,8 @@ msgstr "Walec"
 msgid "Cyrillic Upper"
 msgstr "Wielkie litery cyrylicy"
 
-#: crates/core/src/render.rs:7958
-#: crates/core/src/render.rs:8474
+#: crates/core/src/render.rs:7975
+#: crates/core/src/render.rs:8491
 msgid "DN"
 msgstr "DN"
 
@@ -11272,7 +11272,7 @@ msgstr "Wyróżnij element pod kursorem"
 msgid "Home"
 msgstr "Strona główna"
 
-#: crates/ui-egui/src/orbit.rs:3501
+#: crates/ui-egui/src/orbit.rs:3520
 msgid "Home View"
 msgstr "Widok główny"
 
@@ -13408,7 +13408,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Wczytano. Niczego jeszcze nie zaimportowano."
 
 #: crates/ui-egui/src/editor/document.rs:3407
-#: crates/ui-egui/src/orbit.rs:2453
+#: crates/ui-egui/src/orbit.rs:2472
 msgid "Loading 3D view onto the card…"
 msgstr "Wczytywanie widoku 3D na kartę…"
 
@@ -14915,7 +14915,7 @@ msgstr "Moje ustawienia wstępne"
 msgid "N/S"
 msgstr "Północ/południe"
 
-#: crates/core/src/render.rs:5829
+#: crates/core/src/render.rs:5836
 msgid "NOT ENCLOSED"
 msgstr "NIEZAMKNIĘTE"
 
@@ -15302,7 +15302,7 @@ msgstr "Nie dodano jeszcze klucza API. Dodaj go w ustawieniach Asystenta."
 msgid "No Clip"
 msgstr "Brak płaszczyzny przycięcia"
 
-#: crates/ui-egui/src/orbit.rs:847
+#: crates/ui-egui/src/orbit.rs:850
 msgid "No area: its points aren't in one plane"
 msgstr "Brak obszaru: jego punkty nie leżą w jednej płaszczyźnie"
 
@@ -17398,11 +17398,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Wskaż okrąg lub łuk, a następnie kliknij miejsce wymiaru."
 
-#: crates/ui-egui/src/orbit.rs:1948
+#: crates/ui-egui/src/orbit.rs:1967
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zwymiarować."
 
-#: crates/ui-egui/src/orbit.rs:3302
+#: crates/ui-egui/src/orbit.rs:3321
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zmierzyć."
 
@@ -17410,7 +17410,7 @@ msgstr "Wskaż narożnik, krawędź lub powierzchnię modelu, aby zmierzyć."
 msgid "Pick a curved wall or an arc."
 msgstr "Wskaż zakrzywioną ścianę lub łuk."
 
-#: crates/ui-egui/src/orbit.rs:3238
+#: crates/ui-egui/src/orbit.rs:3257
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Wskaż powierzchnię ściany, podłogi, sufitu lub dachu, na której chcesz go umieścić."
 
@@ -17946,12 +17946,12 @@ msgid "Place Centre"
 msgstr "Umieść środek"
 
 #: crates/ui-egui/src/lib.rs:2904
-#: crates/ui-egui/src/orbit.rs:1966
+#: crates/ui-egui/src/orbit.rs:1985
 msgid "Place Column"
 msgstr "Umieść kolumnę"
 
 #: crates/ui-egui/src/lib.rs:2906
-#: crates/ui-egui/src/orbit.rs:1968
+#: crates/ui-egui/src/orbit.rs:1987
 msgid "Place Component"
 msgstr "Umieść komponent"
 
@@ -18145,7 +18145,7 @@ msgid "Place Voice Outlet"
 msgstr "Umieść gniazdo telefoniczne"
 
 #: crates/ui-egui/src/lib.rs:2871
-#: crates/ui-egui/src/orbit.rs:1965
+#: crates/ui-egui/src/orbit.rs:1984
 msgid "Place Wall"
 msgstr "Umieść ścianę"
 
@@ -19086,7 +19086,7 @@ msgstr "Zapytanie"
 msgid "Query used"
 msgstr "Użyto zapytania"
 
-#: crates/core/src/render.rs:5829
+#: crates/core/src/render.rs:5836
 msgid "REDUNDANT"
 msgstr "NADMIAROWE"
 
@@ -25380,7 +25380,7 @@ msgstr "Widok jest ustawiony krawędzią do płaszczyzny szkicu: obróć go, aby
 msgid "The view isn't made yet: try again in a moment."
 msgstr "Widok nie został jeszcze utworzony: spróbuj ponownie za chwilę."
 
-#: crates/ui-egui/src/orbit.rs:1930
+#: crates/ui-egui/src/orbit.rs:1949
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "Widok jest równoległy do wymiaru: obróć go, aby umieścić linię wymiarową."
 
@@ -26241,7 +26241,7 @@ msgstr "Łączna długość"
 msgid "Total selected items: {}"
 msgstr "Łączna liczba zaznaczonych elementów: {}"
 
-#: crates/ui-egui/src/orbit.rs:838
+#: crates/ui-egui/src/orbit.rs:841
 msgid "Total {}"
 msgstr "Łącznie {}"
 
@@ -26670,8 +26670,8 @@ msgstr "Wpisz:"
 msgid "Types, separated by commas (blank: all):"
 msgstr "Typy oddzielone przecinkami (puste: wszystkie):"
 
-#: crates/core/src/render.rs:7958
-#: crates/core/src/render.rs:8474
+#: crates/core/src/render.rs:7975
+#: crates/core/src/render.rs:8491
 msgid "UP"
 msgstr "GÓRA"
 
@@ -28503,7 +28503,7 @@ msgstr "Pomniejsz"
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3655
 #: crates/ui-egui/src/editor/document.rs:1992
-#: crates/ui-egui/src/orbit.rs:3504
+#: crates/ui-egui/src/orbit.rs:3523
 #: crates/ui-egui/src/view_house.rs:1002
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -28930,11 +28930,11 @@ msgstr "kliknij linię siatki ściany osłonowej"
 msgid "click on the curtain wall"
 msgstr "kliknij ścianę osłonową"
 
-#: crates/ui-egui/src/orbit.rs:3398
+#: crates/ui-egui/src/orbit.rs:3417
 msgid "click on the floor's top"
 msgstr "kliknij górną powierzchnię stropu"
 
-#: crates/ui-egui/src/orbit.rs:3274
+#: crates/ui-egui/src/orbit.rs:3293
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "kliknij płaszczyznę roboczą w miejscu, w którym widok nie jest do niej równoległy"
 
@@ -29643,7 +29643,7 @@ msgstr "nie ma jeszcze grupy detali: wybierz linie detali i kliknij Utwórz grup
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:1839
+#: crates/ui-egui/src/orbit.rs:1858
 msgid "there's no face to paint there"
 msgstr "nie ma tam powierzchni do pomalowania"
 
@@ -29664,7 +29664,7 @@ msgstr "ten komputer"
 msgid "this project has no level or reference plane to set"
 msgstr "projekt nie zawiera poziomu ani płaszczyzny odniesienia do ustawienia"
 
-#: crates/ui-egui/src/orbit.rs:3260
+#: crates/ui-egui/src/orbit.rs:3279
 #: crates/ui-egui/src/paper.rs:264
 #: crates/ui-egui/src/section.rs:842
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -30424,7 +30424,7 @@ msgid "{} of {} up, at {}"
 msgstr "{} z {} w górę, na poziomie {}"
 
 #: crates/ui-egui/src/canvas.rs:7994
-#: crates/ui-egui/src/orbit.rs:3026
+#: crates/ui-egui/src/orbit.rs:3045
 msgid "{} of {} {}"
 msgstr "{} z {} {}"
 
@@ -30919,11 +30919,11 @@ msgstr "{}: kolumna {}, wiersz {}"
 msgid "{}: how far over the level it is measured from"
 msgstr "{}: odległość ponad poziomem, od którego jest mierzona"
 
-#: crates/ui-egui/src/orbit.rs:1979
+#: crates/ui-egui/src/orbit.rs:1998
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}: w widoku 3D stoi na poziomej powierzchni (górnej powierzchni stropu, płaskiego dachu lub poziomu): wskaż taką powierzchnię"
 
-#: crates/ui-egui/src/orbit.rs:1975
+#: crates/ui-egui/src/orbit.rs:1994
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}: w widoku 3D jego punkty umieszcza się na poziomej powierzchni (górnej powierzchni stropu, kolumny, płaskiego dachu lub poziomu): wskaż taką powierzchnię"
 
