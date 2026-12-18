@@ -227,10 +227,9 @@ fn profile_constraint_shots() {
         "55555555-5555-4555-8555-000000000003",
         "55555555-5555-4555-8555-000000000004",
     );
-    let plane = |g: &str, n: &str, a: [f64; 3], b: [f64; 3]| serde_json::json!({"guid": g, "name": n, "start": a, "end": b, "up": [0, 0, 1]});
-    let lock = |a: serde_json::Value, b: serde_json::Value| {
-        serde_json::json!({"view": "plan", "refs": [a, b], "at": [0, 0, 0], "locked": [{"segment": 0, "length": 0}], "alignment": true})
-    };
+    let plane =
+        |g: &str, n: &str, a: [f64; 3], b: [f64; 3]| serde_json::json!({"guid": g, "name": n, "start": a, "end": b, "up": [0, 0, 1]});
+    let lock = |a: serde_json::Value, b: serde_json::Value| serde_json::json!({"view": "plan", "refs": [a, b], "at": [0, 0, 0], "locked": [{"segment": 0, "length": 0}], "alignment": true});
     let (lr, fb) = (bimcraft_core::family::CENTER_LEFT_RIGHT, bimcraft_core::family::CENTER_FRONT_BACK);
     let board = serde_json::json!({"name": "1x Board", "category": "profile",
         "parameters": [{"name": "Thickness", "kind": "length", "value": t}, {"name": "Width", "kind": "length", "value": w}],
@@ -250,6 +249,17 @@ fn profile_constraint_shots() {
         let mut h = drawn(&script, crate::style::Profile::Rev, dark, false);
         h.state_mut().edit_family("1x Board");
         for _ in 0..6 {
+            h.run();
+        }
+        // Zoomed in on the board, which the plan's elevation marks dwarf.
+        h.hover_at(egui::pos2(783.0, 470.0));
+        for _ in 0..3 {
+            h.event(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, 240.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::NONE,
+            });
             h.run();
         }
         if let Ok(shot) = h.render() {
