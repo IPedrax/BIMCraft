@@ -211,3 +211,49 @@ pub(super) fn drawn(script: &str, profile: crate::style::Profile, dark: bool, li
     h.run();
     h
 }
+
+/// Screenshots of a profile family's outline locked to its planes in the Family Editor, for a look (not a check):
+/// `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui profile_constraint_shots -- --ignored`. A 1x board, 3/4" by 3-1/2",
+/// each line locked to a plane and the planes labelled Thickness and Width.
+#[test]
+#[ignore]
+fn profile_constraint_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let (t, w) = (19.05, 88.9);
+    let (face, top) = ("44444444-4444-4444-8444-000000000001", "44444444-4444-4444-8444-000000000002");
+    let (bottom, out, up, back) = (
+        "55555555-5555-4555-8555-000000000001",
+        "55555555-5555-4555-8555-000000000002",
+        "55555555-5555-4555-8555-000000000003",
+        "55555555-5555-4555-8555-000000000004",
+    );
+    let plane = |g: &str, n: &str, a: [f64; 3], b: [f64; 3]| serde_json::json!({"guid": g, "name": n, "start": a, "end": b, "up": [0, 0, 1]});
+    let lock = |a: serde_json::Value, b: serde_json::Value| {
+        serde_json::json!({"view": "plan", "refs": [a, b], "at": [0, 0, 0], "locked": [{"segment": 0, "length": 0}], "alignment": true})
+    };
+    let (lr, fb) = (bimcraft_core::family::CENTER_LEFT_RIGHT, bimcraft_core::family::CENTER_FRONT_BACK);
+    let board = serde_json::json!({"name": "1x Board", "category": "profile",
+        "parameters": [{"name": "Thickness", "kind": "length", "value": t}, {"name": "Width", "kind": "length", "value": w}],
+        "types": {"1x4": {}, "1x8": {"Width": 184.15}},
+        "ref_planes": [plane(face, "Face", [t, -60.0, 0.0], [t, 160.0, 0.0]), plane(top, "Top", [-60.0, w, 0.0], [80.0, w, 0.0])],
+        "profile": [{"guid": bottom, "start": [0, 0], "end": [t, 0]}, {"guid": out, "start": [t, 0], "end": [t, w]},
+                    {"guid": up, "start": [t, w], "end": [0, w]}, {"guid": back, "start": [0, w], "end": [0, 0]}],
+        "dimensions": [
+            {"view": "plan", "refs": [{"plane": lr}, {"plane": face}], "at": [0, -30, 0], "label": "Thickness"},
+            {"view": "plan", "refs": [{"plane": fb}, {"plane": top}], "at": [-40, 0, 0], "label": "Width"},
+            lock(serde_json::json!({"plane": lr}), serde_json::json!({"profile": back})),
+            lock(serde_json::json!({"plane": fb}), serde_json::json!({"profile": bottom})),
+            lock(serde_json::json!({"plane": face}), serde_json::json!({"profile": out})),
+            lock(serde_json::json!({"plane": top}), serde_json::json!({"profile": up}))]});
+    let script = format!("units {{\"length\": \"ft-in\", \"area\": \"ft2\"}}\nfamily {board}");
+    for (name, dark) in [("light", false), ("dark", true)] {
+        let mut h = drawn(&script, crate::style::Profile::Rev, dark, false);
+        h.state_mut().edit_family("1x Board");
+        for _ in 0..6 {
+            h.run();
+        }
+        if let Ok(shot) = h.render() {
+            let _ = shot.save(std::path::Path::new(&folder).join(format!("profile-constraints-{name}.png")));
+        }
+    }
+}
