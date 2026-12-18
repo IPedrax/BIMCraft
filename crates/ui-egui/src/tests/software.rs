@@ -323,3 +323,28 @@ fn cornice_constraint_shots() {
         }
     }
 }
+
+/// Screenshots of a profile family's Insert and Annotate tabs in the Family Editor (`BIMCRAFT_SHOTS`): Import as Profile and
+/// Import as Symbolic, and the Symbolic Line tool, light.
+#[test]
+#[ignore = "writes screenshots: BIMCRAFT_SHOTS=dir"]
+fn profile_import_tab_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script = r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}, "profile": [{"start": [0, 0], "end": [25.4, 0]}, {"start": [25.4, 0], "end": [25.4, 50.8]}, {"start": [25.4, 50.8], "end": [0, 50.8]}, {"start": [0, 50.8], "end": [0, 0]}], "symbols": [{"line": [[0, 0], [25.4, 50.8]]}, {"line": [[25.4, 0], [0, 50.8]]}]}"#;
+    for (name, tab) in [("insert", crate::editor::DocTab::Insert), ("annotate", crate::editor::DocTab::Annotate)] {
+        let mut h = drawn(script, crate::style::Profile::Rev, false, false);
+        h.state_mut().edit_family("Trim");
+        for _ in 0..4 {
+            h.run();
+        }
+        if let Some(ed) = h.state_mut().active_family_mut() {
+            ed.doc_tab = tab;
+        }
+        for _ in 0..4 {
+            h.run();
+        }
+        if let Ok(shot) = h.render() {
+            let _ = shot.save(std::path::Path::new(&folder).join(format!("profile-tab-{name}.png")));
+        }
+    }
+}
