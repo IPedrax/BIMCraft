@@ -2221,7 +2221,17 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
         Icon::Fascia => {
             // A roof's eave in section: the deck sloping down to its edge, and a moulding hung under its end.
             g.closed(&[(2.0, 9.0), (17.0, 3.0), (17.0, 5.5), (2.0, 11.5)]);
-            g.closed(&[(13.0, 5.6), (17.0, 5.6), (17.0, 9.0), (19.0, 9.0), (20.0, 10.5), (19.0, 12.0), (17.5, 13.0), (17.5, 15.0), (13.0, 15.0)]);
+            g.closed(&[
+                (13.0, 5.6),
+                (17.0, 5.6),
+                (17.0, 9.0),
+                (19.0, 9.0),
+                (20.0, 10.5),
+                (19.0, 12.0),
+                (17.5, 13.0),
+                (17.5, 15.0),
+                (13.0, 15.0),
+            ]);
             if !compact {
                 g.line(&[(4.0, 15.0), (4.0, 21.0)]);
                 g.line(&[(4.0, 15.0), (13.0, 15.0)]);
