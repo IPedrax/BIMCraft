@@ -2,6 +2,7 @@
 //! breaklines, through the terrain surface ([`crate::site::surface`]) ([the site](../../../../docs/areas/site.md#create-from-import)).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::Read;
 
 use serde_json::{Value, json};
 
@@ -288,11 +289,15 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
     };
     let (data_points, data_lines): (Vec<[f64; 3]>, Vec<Line>) = if has_file {
         let path = string(c, p, "file")?.ok_or_else(|| bad(c, "`file` must be a path"))?;
-        let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{path}: {e}")))?.len();
-        if size > MAX_FILE {
-            return Err(bad(c, format!("{path} is {size} bytes, more than the {MAX_FILE} a points file may be")));
+        // Read no more than the cap, whatever the file says its size is: a device, a pipe or a file of /proc says 0 and
+        // may never end.
+        let mut text = String::new();
+        std::fs::File::open(&path)
+            .and_then(|f| f.take(MAX_FILE + 1).read_to_string(&mut text))
+            .map_err(|e| bad(c, format!("{path}: {e}")))?;
+        if text.len() as u64 > MAX_FILE {
+            return Err(bad(c, format!("{path} is more than the {MAX_FILE} bytes a points file may be")));
         }
-        let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{path}: {e}")))?;
         let points = parse_points(&text, order, scale).map_err(|e| bad(c, format!("{path}: {e}")))?;
         (points, Vec::new())
     } else if has_text {

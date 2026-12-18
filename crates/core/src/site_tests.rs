@@ -372,6 +372,16 @@ fn a_toposolid_comes_from_a_points_file() {
     assert_eq!((r["area_m2"].clone(), r["top"].clone()), (json!(100.0), json!([100000.0, 101000.0])));
 }
 
+/// A file that says it is empty and never ends (a device, a pipe, a file of /proc) is read only as far as a points file
+/// may be, never until the memory runs out.
+#[cfg(unix)]
+#[test]
+fn a_points_file_is_read_no_further_than_its_cap() {
+    let mut s = Session::new();
+    let e = refused(&mut s, "toposolid_import", json!({"file": "/dev/zero"}));
+    assert!(e.contains("more than the"), "{e}");
+}
+
 /// A survey far off, as a site's points come: a 20 m square, a point every 5 m, at 1 km east and 2 km north, from
 /// 112.34 m to 112.59 m (a rise of 0.01 m each 5 m east, a fall of 0.0025 m each 5 m north), in metres.
 fn far_text() -> String {
