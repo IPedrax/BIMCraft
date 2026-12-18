@@ -554,6 +554,28 @@ pub static ALL: &[Command] = &[
         import_cad,
         Files::Read,
     ),
+    other_files(
+        "dxf_layers",
+        ui_msg!("Drawing Layers"),
+        "{path} reads a DXF drawing (or a DWG, as `import_cad` does) and brings nothing in: its `unit` (mm, in, ft, …, or \
+         unitless) and its `layers` as `import_cad` would see them, each `{name, entities, lines, shown}`: how many of its \
+         entities, how many of them are lines, arcs, circles or polylines (what a family's import takes), and whether the file \
+         has it on and thawed. For Import CAD's dialog, which picks what each layer becomes",
+        dxf_layers,
+        Files::Read,
+    ),
+    edit(
+        "convert_lines",
+        ui_msg!("Convert Lines"),
+        &[],
+        "{family, lines: [guid], type?} Revit's Convert Lines in a profile family: each line of `lines` (GUIDs of its profile \
+         lines or of its symbolic lines and arcs) made the other kind: a profile line, which builds, a symbolic line, drawn where \
+         a sweep of the profile is cut square and never built, and back. Numbers and formulas are kept; an arc's are worked out \
+         for `type` (its first type unless given). Dimensions and locks on a line made symbolic go, as symbolic lines keep none. \
+         The family is checked as `family` checks it: an outline that no longer closes is refused. Returns `family`, how many \
+         became `symbolic` and how many `profile`, and `dimensions_dropped`",
+        convert_lines,
+    ),
     edit_files(
         "image",
         ui_msg!("Image"),
@@ -13259,6 +13281,69 @@ fn import_cad_into_family(s: &mut Session, p: &Value) -> R {
     }
     family(s, &json!({"name": name, key: all})).map_err(|e| bad(c, format!("{path} into `{name}`: {e}")))?;
     Ok(json!({"family": name, "as": key, "lines": brought, "scale": scale, "left_out": left_out, "notes": notes}))
+}
+
+fn dxf_layers(s: &mut Session, p: &Value) -> R {
+    let c = "dxf_layers";
+    if let Value::Object(o) = p
+        && let Some(k) = o.keys().find(|k| k.as_str() != "path")
+    {
+        return Err(bad(c, format!("`{k}` isn't one of its keys: give `path`")));
+    }
+    let path = string(c, p, "path")?.ok_or_else(|| bad(c, "`path` is the DXF file to read"))?;
+    let (bytes, notes) = read_dxf_file(s, &path).map_err(|e| bad(c, e))?;
+    let source = Path::new(&path).file_name().map_or_else(|| path.clone(), |f| f.to_string_lossy().into_owned());
+    let cad = Cad::new(&source, None, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
+    let dxf = cad.dxf();
+    let mut counts: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for e in &dxf.entities {
+        let n = counts.entry(e.layer.as_str()).or_default();
+        n.0 += 1;
+        if !crate::cad::paths(&e.shape).is_empty() {
+            n.1 += 1;
+        }
+    }
+    let layers: Vec<Value> = counts
+        .iter()
+        .map(|(name, (entities, lines))| {
+            let shown = dxf.layers.iter().find(|l| l.name == *name).is_none_or(|l| !l.off && !l.frozen);
+            json!({"name": name, "entities": entities, "lines": lines, "shown": shown})
+        })
+        .collect();
+    Ok(json!({"path": path, "unit": dxf.unit, "layers": layers, "notes": notes}))
+}
+
+fn convert_lines(s: &mut Session, p: &Value) -> R {
+    let c = "convert_lines";
+    if let Value::Object(o) = p
+        && let Some(k) = o.keys().find(|k| !["family", "lines", "type"].contains(&k.as_str()))
+    {
+        return Err(bad(c, format!("`{k}` isn't one of its keys: give `family`, `lines` and maybe `type`")));
+    }
+    let name = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` names the profile family whose lines convert"))?;
+    let Some(f) = s.model.families.get(&name) else { return Err(bad(c, format!("the project has no family `{name}`"))) };
+    let guids: Vec<Guid> = match p.get("lines") {
+        Some(Value::Array(a)) if !a.is_empty() && a.len() <= crate::family::sketch::MAX_SKETCH => a
+            .iter()
+            .map(|v| v.as_str().and_then(Guid::parse).ok_or_else(|| bad(c, format!("{v} isn't a GUID of one of `{name}`'s lines"))))
+            .collect::<Result<_, _>>()?,
+        _ => {
+            let most = crate::family::sketch::MAX_SKETCH;
+            return Err(bad(c, format!("`lines` is a list of 1 to {most} GUIDs of `{name}`'s profile or symbolic lines")));
+        }
+    };
+    let kind = match string(c, p, "type")? {
+        Some(t) if f.types.contains_key(&t) => t,
+        Some(t) => return Err(bad(c, format!("`{name}` has no type `{t}`"))),
+        None => f.types.keys().next().cloned().unwrap_or_default(),
+    };
+    let values = f.values(&kind, &BTreeMap::new()).map_err(|e| bad(c, format!("`{name}`: {e}")))?;
+    let (profile, symbols, to_symbolic, to_profile) = f.converted_lines(&guids, &values).map_err(|e| bad(c, format!("`{name}`: {e}")))?;
+    let profile = serde_json::to_value(&profile).map_err(|e| bad(c, e))?;
+    let symbols = serde_json::to_value(&symbols).map_err(|e| bad(c, e))?;
+    let r = family(s, &json!({"name": name, "profile": profile, "symbols": symbols})).map_err(|e| bad(c, format!("`{name}`: {e}")))?;
+    let dropped = r.get("deleted_dimensions").cloned().unwrap_or(json!(0));
+    Ok(json!({"family": name, "symbolic": to_symbolic, "profile": to_profile, "dimensions_dropped": dropped}))
 }
 
 fn import_cad(s: &mut Session, p: &Value) -> R {

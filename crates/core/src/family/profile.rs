@@ -124,6 +124,99 @@ impl Family {
         twin
     }
 
+    /// Revit's Convert Lines in a profile family: each line of `guids` the other kind, a profile line (built, the outline)
+    /// a symbolic line (drawn where a sweep is cut square, never built), and a symbolic line or arc a profile line. A line's
+    /// numbers and formulas are kept; an arc's are worked out for `values` (a profile line's arc is its ends and turn, a
+    /// symbol's its centre and angles). Its new profile lines and symbols, each new line a GUID of its own, the outline's
+    /// first (for `family`, which checks the whole), and how many became symbolic and how many profile lines; refused,
+    /// saying why, where it isn't a profile, a GUID names none of its lines, or a symbol is a text, a dot or a fill.
+    pub fn converted_lines(
+        &self,
+        guids: &[Guid],
+        values: &BTreeMap<String, Val>,
+    ) -> Result<(Vec<sketch::FormLine>, Vec<Symbol>, usize, usize), String> {
+        if !self.is_profile() {
+            return Err("only a profile family has profile lines to convert; its symbolic lines stay symbolic".into());
+        }
+        let wanted: BTreeSet<Guid> = guids.iter().copied().collect();
+        let found: BTreeSet<Guid> =
+            self.profile.iter().map(|l| l.guid).chain(self.symbols.iter().map(|y| y.guid)).filter(|g| wanted.contains(g)).collect();
+        if let Some(g) = wanted.iter().find(|g| !found.contains(g)) {
+            return Err(format!("{g} is none of its profile lines or symbolic lines"));
+        }
+        let n = |e: &Expr| number(e, values, &mut HashMap::new());
+        let (mut profile, mut symbols, mut made_lines, mut made_symbols) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+        for l in &self.profile {
+            if !wanted.contains(&l.guid) {
+                profile.push(l.clone());
+                continue;
+            }
+            let mut y = Symbol { guid: Guid::new(), ..Symbol::default() };
+            match &l.curve {
+                sketch::FormCurve::Line { start, end, turn: None } => y.line = vec![start.clone(), end.clone()],
+                sketch::FormCurve::Line { start, end, turn: Some(turn) } => {
+                    let (a, b, t) = (P2(n(&start[0])?, n(&start[1])?), P2(n(&end[0])?, n(&end[1])?), n(turn)?);
+                    let (d, half) = (b - a, (t / 2.0).to_radians());
+                    let length = d.length();
+                    if length <= TOL || half.sin().abs() <= 1e-9 {
+                        return Err(format!("its arc {} turns {t} degrees between ends {length} mm apart", l.guid));
+                    }
+                    // The centre off the chord's middle, to its left for an arc turning counter-clockwise.
+                    let off = length / (2.0 * half.tan());
+                    let c = P2((a.0 + b.0) / 2.0 - d.1 / length * off, (a.1 + b.1) / 2.0 + d.0 / length * off);
+                    let from = (a.1 - c.1).atan2(a.0 - c.0).to_degrees();
+                    let r = |x: f64| Expr::Number((x * 1e9).round() / 1e9);
+                    y.arc = Some(Curve { centre: [r(c.0), r(c.1)], radius: r(a.dist(c)), from: r(from), to: r(from + t) });
+                }
+                sketch::FormCurve::Circle { centre, radius } => {
+                    y.arc =
+                        Some(Curve { centre: centre.clone(), radius: radius.clone(), from: Expr::Number(0.0), to: Expr::Number(360.0) });
+                }
+            }
+            made_symbols.push(y);
+        }
+        let line = |curve| sketch::FormLine { id: Default::default(), guid: Guid::new(), curve, axis: false };
+        for (i, y) in self.symbols.iter().enumerate() {
+            if !wanted.contains(&y.guid) {
+                symbols.push(y.clone());
+                continue;
+            }
+            let kind = if y.text.is_some() {
+                "a text"
+            } else if y.dot.is_some() {
+                "a dot"
+            } else if y.fill.is_some() {
+                "a filled region"
+            } else {
+                ""
+            };
+            if !kind.is_empty() {
+                return Err(format!("symbol {} is {kind}: only symbolic lines and arcs convert to profile lines", i + 1));
+            }
+            for w in y.line.windows(2) {
+                made_lines.push(line(sketch::FormCurve::Line { start: w[0].clone(), end: w[1].clone(), turn: None }));
+            }
+            if let Some(c) = &y.arc {
+                let (from, to) = (n(&c.from)?, n(&c.to)?);
+                if (to - from).abs() >= 360.0 - 1e-9 {
+                    made_lines.push(line(sketch::FormCurve::Circle { centre: c.centre.clone(), radius: c.radius.clone() }));
+                } else {
+                    let (o, r) = (P2(n(&c.centre[0])?, n(&c.centre[1])?), n(&c.radius)?);
+                    let at = |deg: f64| {
+                        let (s, k) = deg.to_radians().sin_cos();
+                        let q = |x: f64| Expr::Number((x * 1e9).round() / 1e9);
+                        [q(o.0 + r * k), q(o.1 + r * s)]
+                    };
+                    made_lines.push(line(sketch::FormCurve::Line { start: at(from), end: at(to), turn: Some(Expr::Number(to - from)) }));
+                }
+            }
+        }
+        let (to_symbolic, to_profile) = (made_symbols.len(), self.symbols.len() - symbols.len());
+        profile.extend(made_lines);
+        symbols.extend(made_symbols);
+        Ok((profile, symbols, to_symbolic, to_profile))
+    }
+
     /// Its profile's loops for its type `type_name`, its parameters seeded by `seeds`: each outline counter-clockwise with
     /// its holes clockwise. Refused, saying why, where it isn't a profile family, the type isn't its, or the lines don't close
     /// into loops with area.

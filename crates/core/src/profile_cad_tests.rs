@@ -160,3 +160,126 @@ fn cornice_section_shot() {
     let png = crate::render::section_png(&s.model, id, near).unwrap();
     std::fs::write(std::path::Path::new(&folder).join("cornice-section.png"), png).unwrap();
 }
+
+/// The profile lines' GUIDs, in order, and the symbols'.
+fn guids(s: &Session, family: &str) -> (Vec<String>, Vec<String>) {
+    let f = &s.model.families[family];
+    (f.profile.iter().map(|l| l.guid.to_string()).collect(), f.symbols.iter().map(|y| y.guid.to_string()).collect())
+}
+
+#[test]
+fn convert_lines_turns_a_profiles_lines_symbolic_and_back_keeping_their_formulas() {
+    let mut s = Session::new();
+    // A board W by H, its sides formulas; a diagonal drawn as a symbolic line; and a lock on its right side.
+    let side = |a: [Value; 2], b: [Value; 2]| json!({"start": a, "end": b});
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Board", "category": "profile",
+            "parameters": [{"name": "W", "kind": "length", "value": 25}, {"name": "H", "kind": "length", "value": 50}],
+            "types": {"A": {}},
+            "profile": [side([json!(0), json!(0)], [json!("W"), json!(0)]), side([json!("W"), json!(0)], [json!("W"), json!("H")]),
+                side([json!("W"), json!("H")], [json!(0), json!("H")]), side([json!(0), json!("H")], [json!(0), json!(0)])],
+            "symbols": [{"line": [[0, 0], ["W", "H"]]}]}),
+    );
+    let (outline, symbols) = guids(&s, "Board");
+    assert_eq!((outline.len(), symbols.len()), (4, 1));
+    // The diagonal into the outline is refused: the outline would not close, so the family is as it was.
+    let e = err(&mut s, "convert_lines", json!({"family": "Board", "lines": [symbols[0]]}));
+    assert!(e.contains("Board"), "{e}");
+    assert_eq!(guids(&s, "Board"), (outline.clone(), symbols.clone()));
+    // The whole outline made symbolic: drawn and never built, its formulas kept.
+    let r = run(&mut s, "convert_lines", json!({"family": "Board", "lines": outline}));
+    assert_eq!((r["symbolic"].clone(), r["profile"].clone()), (json!(4), json!(0)), "{r}");
+    let f = &s.model.families["Board"];
+    assert!(f.profile.is_empty());
+    assert_eq!(f.symbols.len(), 5);
+    assert_eq!(serde_json::to_value(&f.symbols[2].line).unwrap(), json!([["W", 0.0], ["W", "H"]]), "{:?}", f.symbols[2]);
+    // And back: the board builds again, W by H.
+    let back: Vec<String> = guids(&s, "Board").1[1..].to_vec();
+    let r = run(&mut s, "convert_lines", json!({"family": "Board", "lines": back}));
+    assert_eq!((r["symbolic"].clone(), r["profile"].clone()), (json!(0), json!(4)), "{r}");
+    assert_eq!(bounds(&s, "Board"), [0.0, 25.0, 0.0, 50.0]);
+    assert_eq!(s.model.families["Board"].symbols.len(), 1, "the diagonal stays symbolic");
+}
+
+#[test]
+fn convert_lines_keeps_an_arc_an_arc_and_refuses_what_isnt_a_line() {
+    let path = drawing("convert");
+    let mut s = Session::new();
+    run(&mut s, "family", json!({"name": "Trim", "category": "profile", "types": {"A": {}}}));
+    run(&mut s, "import_cad", json!({"family": "Trim", "path": path, "as": "profile", "layers": ["A-DETL"]}));
+    let b = bounds(&s, "Trim");
+    // The outline made symbolic: its corner's arc an arc, not a line.
+    let (outline, _) = guids(&s, "Trim");
+    assert_eq!(outline.len(), 5);
+    run(&mut s, "convert_lines", json!({"family": "Trim", "lines": outline}));
+    let f = &s.model.families["Trim"];
+    assert!(f.profile.is_empty());
+    assert_eq!(f.symbols.iter().filter(|y| y.arc.is_some()).count(), 1, "{:?}", f.symbols);
+    // And back: the same board, its corner an arc again.
+    let (_, symbols) = guids(&s, "Trim");
+    run(&mut s, "convert_lines", json!({"family": "Trim", "lines": symbols}));
+    let back = bounds(&s, "Trim");
+    assert!(back.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-6), "{back:?} {b:?}");
+    let f = &s.model.families["Trim"];
+    let arc = f
+        .profile
+        .iter()
+        .find(|l| matches!(&l.curve, crate::family::sketch::FormCurve::Line { turn: Some(_), .. }))
+        .map(|l| l.guid.to_string());
+    assert!(arc.is_some(), "the board's corner is an arc");
+    run(&mut s, "family", json!({"name": "Spare", "category": "profile", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [9, 9]]}]}));
+    let e = err(&mut s, "convert_lines", json!({"family": "Trim", "lines": [arc.clone().unwrap(), "not-a-guid"]}));
+    assert!(e.contains("not-a-guid"), "{e}");
+    // A text isn't a line; another family's line isn't this one's; a family that isn't a profile has no outline.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Noted", "category": "profile", "types": {"A": {}},
+        "symbols": [{"text": {"at": [0, 0], "height": 3, "value": "BOARD"}}]}),
+    );
+    let text = guids(&s, "Noted").1[0].clone();
+    let e = err(&mut s, "convert_lines", json!({"family": "Noted", "lines": [text]}));
+    assert!(e.contains("text"), "{e}");
+    let spare = guids(&s, "Spare").1[0].clone();
+    let e = err(&mut s, "convert_lines", json!({"family": "Trim", "lines": [spare]}));
+    assert!(e.contains("Trim"), "{e}");
+    run(&mut s, "family", json!({"name": "Box", "category": "generic", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [9, 9]]}]}));
+    let boxed = guids(&s, "Box").1[0].clone();
+    let e = err(&mut s, "convert_lines", json!({"family": "Box", "lines": [boxed]}));
+    assert!(e.contains("profile"), "{e}");
+    // The arc alone made symbolic: the outline no longer closes, refused; hostile input never panics.
+    assert!(s.execute("convert_lines", &json!({"family": "Trim", "lines": [arc.unwrap()]})).is_err());
+    for p in [
+        json!({}),
+        json!({"family": 3}),
+        json!({"family": "Trim", "lines": "x"}),
+        json!({"family": "Trim", "lines": []}),
+        json!({"family": "Trim", "lines": [1e300]}),
+        json!({"family": "Nope", "lines": ["a"]}),
+        json!({"family": "Trim", "lines": [], "to": 1}),
+    ] {
+        assert!(s.execute("convert_lines", &p).is_err(), "{p}");
+    }
+    assert!(s.model.families["Trim"].profile_regions("A", &Default::default()).is_ok());
+}
+
+#[test]
+fn dxf_layers_lists_a_drawings_layers_and_what_each_holds_bringing_nothing_in() {
+    let path = drawing("layers");
+    let mut s = Session::new();
+    let before = s.model.clone();
+    let r = run(&mut s, "dxf_layers", json!({"path": path}));
+    assert_eq!(r["unit"], json!("in"), "{r}");
+    let layers = r["layers"].as_array().unwrap();
+    let of = |name: &str| layers.iter().find(|l| l["name"] == json!(name)).cloned().unwrap_or_else(|| panic!("{name} in {r}"));
+    assert_eq!((of("A-DETL")["entities"].clone(), of("A-DETL")["lines"].clone()), (json!(5), json!(5)));
+    assert_eq!(of("BLOCKING")["lines"], json!(1));
+    assert_eq!((of("A-ANNO")["entities"].clone(), of("A-ANNO")["lines"].clone()), (json!(1), json!(0)), "a note is no line");
+    assert_eq!(of("A-DETL")["shown"], json!(true));
+    assert!(std::sync::Arc::ptr_eq(&before, &s.model) || *before == *s.model, "nothing brought in");
+    for p in [json!({}), json!({"path": 3}), json!({"path": "nowhere.dxf"}), json!({"path": path, "as": "profile"})] {
+        assert!(s.execute("dxf_layers", &p).is_err(), "{p}");
+    }
+}

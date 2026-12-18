@@ -1577,11 +1577,27 @@ goes through `family`, so each line gets its id and GUID and the whole is checke
 outline is refused and nothing changes. Tests: `profile_cad_tests.rs` (a board drawn in inches, and, ignored, a user's
 cornice by `BIMCRAFT_CORNICE_DXF`), and `wall_sweep_tests.rs`.
 
-Left out, each a task: the Family Editor's Profile template (a new profile family drawn from nothing on screen; one is made
-by the `family` command and then edited) and Select Profile on screen; a profile family's usage (Revit's Profile Usage, which
-filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); a CAD file kept whole in a
-profile (one insert, not exploded) and detail items nested in one; symbolic lines' constraints; Import CAD on the Family
-Editor's ribbon.
+`convert_lines` is Revit's Convert Lines: the GUIDs given, of profile lines or of symbolic lines and arcs, each become the
+other kind, their numbers and formulas kept (an arc's worked out for the family's first type, or `type`); the dimensions
+and locks on a line made symbolic go, and an outline that no longer closes is refused. `dxf_layers {path}` reads a drawing's
+layers (each one's entities and lines, and whether its file shows it) and brings nothing in.
+
+On screen a profile's Create tab is Revit's Profile template's: a Detail panel with Line and its Subcategory beside it
+(Profiles, the outline: Line opens its sketch, a new one of GUID `PROFILE_SKETCH` when the profile has none; Symbolic Profile
+Lines: Line draws a symbolic line in the plan), Detail Component and Detail Group greyed, then Datum, Dimension and Work
+Plane, and no Forms or Model panel. The outline or a symbolic line selected is Modify | Lines, with the Subcategory
+drop-down and Edit > Convert Lines, both running `convert_lines` on the draft (`editor/document.rs`, `editor/extrusion.rs`).
+Insert > Import CAD opens a dialog (`editor/cad_dialog.rs`) listing the drawing's layers by `dxf_layers`, each Profile
+Lines, Symbolic Lines or Don't Import (a layer with lines starts as Symbolic Lines, as an import lands on Symbolic Profile
+Lines; one with none, or hidden in its file, is left out), and its units; OK runs `import_cad` for each kind, origin to
+origin, as one step of the draft's history. Tests: `tests/profile_align.rs`.
+
+Left out, each a task: the Family Editor's Profile template (a new profile family is made by the `family` command, then
+drawn with Line); Select Profile on screen; a profile family's usage (Revit's Profile Usage, which filters pick lists);
+a profile's own type parameter on the host (a Family Type parameter of category profile); a CAD file kept whole in a profile
+(one insert, not exploded) and detail items nested in one; symbolic lines' constraints and their own Visibility/Graphics
+subcategory; converting single lines while the outline is sketched (Convert Lines takes the whole outline or one symbolic
+line); placing the drawing elsewhere than origin to origin from the dialog.
 
 ## Face tags
 
@@ -2474,7 +2490,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
-- `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
+- `editor/cad_dialog.rs`: Insert > Import CAD's dialog, what each layer of a drawing becomes. `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
   its document: a text's Type Selector and Edit Type, the types taken in when it opens ([annotation families](annotation-families.md#text-types)).
   `editor/writing.rs`: a text written where it stands on the canvas, as a note is, through the note's editor (`notes::NoteEdit`).
   `editor/edit_label.rs`: Edit Label, a label's parts picked from the family's parameters, and New Parameter ([annotation families](annotation-families.md#family-editor)).
