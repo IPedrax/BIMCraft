@@ -107,6 +107,64 @@ impl FamilyEditor {
         }
         Ok(r["lines"].as_u64().unwrap_or(0))
     }
+
+    /// Whether symbol `i` is a line or an arc, which Convert Lines takes.
+    pub(crate) fn symbol_is_line(&self, i: usize) -> bool {
+        self.symbols.get(i).is_some_and(|y| matches!(y.part, Part::Line | Part::Arc))
+    }
+
+    /// A profile's Line: in the outline's sketch (Edit Extrusion on its one form; a profile not drawn yet, a new one on Ref.
+    /// Level that is its outline), or with `symbolic`, a symbolic line drawn in the plan.
+    pub(crate) fn profile_line(&mut self, symbolic: bool) {
+        if symbolic {
+            self.start_symbol_draw(super::views::SymbolKind::Line, "");
+            return;
+        }
+        if self.forms.is_empty() {
+            let host = PlaneRef::Plane(bimcraft_core::family::REF_LEVEL);
+            self.start_form_sketch(None, bimcraft_core::family::forms::FormKind::Extrusion, false, host, Vec::new());
+            if let Some(s) = self.sketch.as_mut() {
+                s.guid = bimcraft_core::family::profile::PROFILE_SKETCH;
+            }
+        } else if let Err(e) = self.edit_form_sketch(0) {
+            self.views.status = Some(e);
+        }
+    }
+
+    /// Convert Lines on a profile's draft, as the `convert_lines` command does to its family: the outline's every line made
+    /// symbolic, or symbol `i` made profile lines. The draft takes the outline, the symbols and the dimensions back, nothing
+    /// selected; how many lines became symbolic and how many profile lines, or why not.
+    pub(crate) fn convert_lines(&mut self, base: &Arc<Model>, lines: LinesOf) -> Result<(u64, u64), String> {
+        let p = self.command(base)?;
+        let mut s = Session::new();
+        s.model = Arc::clone(base);
+        s.execute("family", &p)?;
+        let name = self.name.trim().to_string();
+        let f = s.model.families.get(&name).ok_or_else(|| tf("the family {} is gone", &[&name]))?;
+        let guids: Vec<String> = match lines {
+            LinesOf::Outline => f.profile.iter().map(|l| l.guid.to_string()).collect(),
+            LinesOf::Symbol(i) => f.symbols.get(i).map(|y| y.guid.to_string()).into_iter().collect(),
+        };
+        let r = s.execute("convert_lines", &json!({"family": name, "lines": guids}))?;
+        let back = s.model.families.get(&name).ok_or_else(|| tf("the family {} is gone", &[&name]))?;
+        let fresh = FamilyEditor::of(&name, back);
+        match (fresh.forms.first().cloned(), self.forms.first_mut()) {
+            (Some(outline), Some(was)) => *was = FormText { tag: was.tag, ..outline },
+            (Some(outline), None) => self.forms.push(outline),
+            (None, _) => self.forms.clear(),
+        }
+        self.symbols = fresh.symbols;
+        self.dimensions = fresh.dimensions;
+        self.selection.clear();
+        Ok((r["symbolic"].as_u64().unwrap_or(0), r["profile"].as_u64().unwrap_or(0)))
+    }
+}
+
+/// What Convert Lines takes in a profile: its outline, every line of it, or one symbolic line or arc.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LinesOf {
+    Outline,
+    Symbol(usize),
 }
 
 /// The name Properties' Work Plane gives the plane a form is drawn on, as Placement Plane lists it (`Planes::listed`).

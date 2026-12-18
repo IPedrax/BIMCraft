@@ -3,6 +3,7 @@
 //! Every change to the project is a `family` command, so it's checked, and undone, like any other.
 
 mod association;
+pub(crate) mod cad_dialog;
 pub(crate) mod clipboard;
 pub(crate) mod connector_marks;
 pub(crate) mod connectors;
@@ -13,6 +14,7 @@ mod drag_move;
 pub(crate) mod edit_label;
 pub(crate) mod exists;
 mod extrusion;
+pub(crate) use extrusion::LinesOf;
 mod find_replace;
 pub(crate) mod handle_params;
 pub(crate) mod handles3d;
@@ -717,6 +719,8 @@ pub(crate) struct FamilyEditor {
     purging: Option<purge::Purging>,
     /// Annotate > Find/Replace, open.
     find_replace: Option<find_replace::FindReplace>,
+    /// Insert > Import CAD's dialog, open on a drawing: what each of its layers becomes.
+    pub(crate) cad_dialog: Option<cad_dialog::CadDialog>,
     pub(crate) nested_instances: Vec<bimcraft_core::family::NestedInstance>,
     /// Create > Component, on: the nested family and type a click places.
     pub(crate) placing: Option<(String, String)>,
@@ -919,6 +923,7 @@ impl FamilyEditor {
             nested: f.nested.clone(),
             purging: None,
             find_replace: None,
+            cad_dialog: None,
             nested_instances: f.nested_instances.clone(),
             placing: None,
             into_host: false,
@@ -2219,9 +2224,9 @@ impl BimApp {
             self.family_manage(&mut ed, m);
         }
         let base = Arc::clone(&self.session.model);
-        if let Some(profile) = ask.import_cad {
+        if ask.import_cad.is_some() {
             let dialog = rfd::AsyncFileDialog::new().add_filter(t("DXF drawing"), &["dxf"]);
-            self.ask_file(ctx, dialog, false, move |app, path| app.import_cad_into_doc(doc, &path, profile));
+            self.ask_file(ctx, dialog, false, move |app, path| app.open_cad_dialog(doc, path));
         }
         let Asked {
             capture: capture_context,

@@ -289,7 +289,7 @@ fn import_cad_in_a_profile_brings_a_drawing_in_as_its_outline_or_its_symbolic_li
     // Insert's buttons for a profile.
     h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Insert;
     h.run();
-    assert!(h.query_by_label("Import as Profile").is_some() && h.query_by_label("Import as Symbolic").is_some());
+    assert!(h.query_by_label("Import CAD").is_some(), "Revit's one Import CAD, its layers chosen in its dialog");
     let doc = h.state().active_doc().unwrap();
     // The whole drawing as the outline would cross itself (the diagonal): refused, said, the draft as it was.
     let path = board_dxf("editor");
@@ -313,4 +313,123 @@ fn import_cad_in_a_profile_brings_a_drawing_in_as_its_outline_or_its_symbolic_li
     let f = &h.state().session.model.families["Trim"];
     assert_eq!((f.profile.len(), f.symbols.len(), f.forms.len()), (4, 5, 0), "the outline, the drawing's five lines as symbolic");
     assert!(near(extent(&h, "Trim", "A").0, [0.0, INCH, 0.0, 2.0 * INCH]));
+}
+
+/// The Create tab shown, as a profile's ribbon has it.
+fn create_tab(h: &mut Harness<BimApp>) {
+    h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Create;
+    h.run();
+}
+
+#[test]
+fn a_profiles_create_tab_is_revits_line_detail_component_dimension_and_datum_with_no_forms() {
+    let mut h = opened(&board(), 24.0);
+    create_tab(&mut h);
+    for label in ["Line", "Detail Component", "Detail Group", "Reference Plane", "Aligned Dimension"] {
+        assert!(h.query_by_label(label).is_some(), "{label} on a profile's Create tab");
+    }
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Subcategory:").is_some(), "the Subcategory Line draws in");
+    for label in ["Extrusion", "Blend", "Revolve", "Void Forms", "Model Text"] {
+        assert!(h.query_by_label(label).is_none(), "no {label}: a profile is lines alone");
+    }
+}
+
+#[test]
+fn line_draws_a_profiles_outline_or_its_symbolic_lines_by_the_subcategory_chosen() {
+    let (mut h, _) = open(r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}}"#, "Trim");
+    view(&mut h, Some(Which::Plan));
+    create_tab(&mut h);
+    // Profiles: Line opens the outline's sketch, drawn as a form's is; Finish makes it the outline.
+    press(&mut h, "Line");
+    assert!(editor(&h).sketching(), "the outline's sketch");
+    for q in [[0.0, 0.0], [300.0, 0.0], [300.0, 500.0], [0.0, 500.0], [0.0, 0.0]] {
+        click_family(&mut h, [q[0], q[1], 0.0]);
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert!(!editor(&h).sketching(), "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.forms.len(), f.forms[0].guid), (1, PROFILE_SKETCH), "the outline, its twin's one form");
+    // Symbolic Profile Lines: Line draws a symbolic line in the plan, clicks then Enter.
+    create_tab(&mut h);
+    choose(&mut h, "Subcategory:", "Symbolic Profile Lines");
+    press(&mut h, "Line");
+    assert!(!editor(&h).sketching(), "no sketch: a symbolic line");
+    click_family(&mut h, [0.0, 0.0, 0.0]);
+    click_family(&mut h, [300.0, 500.0, 0.0]);
+    key(&mut h, Key::Enter);
+    assert_eq!(editor(&h).draft_family().unwrap().symbols.len(), 1, "{}", h.state().status.text);
+    load(&mut h);
+    let f = &h.state().session.model.families["Trim"];
+    assert_eq!((f.profile.len(), f.symbols.len(), f.forms.len()), (4, 1, 0), "the outline and the blocking");
+    let (b, _) = extent(&h, "Trim", "A");
+    assert!(b.iter().zip([0.0, 300.0, 0.0, 500.0]).all(|(x, y)| (x - y).abs() < 5.0), "{b:?}");
+}
+
+#[test]
+fn modify_lines_converts_a_profiles_outline_to_symbolic_lines_and_back_by_its_subcategory_or_convert_lines() {
+    let mut h = opened(&board(), 24.0);
+    let context = |h: &mut Harness<BimApp>| {
+        h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Context;
+        h.run();
+    };
+    // The outline selected: Modify | Lines, its Subcategory Profiles.
+    editor_mut(&mut h).select_form(0);
+    context(&mut h);
+    assert!(h.query_all_by_label("Modify | Lines").count() > 0, "Revit's tab for lines");
+    assert!(h.query_by_label("Convert Lines").is_some());
+    press(&mut h, "Convert Lines");
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.forms.len(), f.symbols.len()), (0, 4), "the outline's four lines symbolic");
+    // One symbolic line back alone wouldn't close: refused, said, the draft as it was.
+    editor_mut(&mut h).select_symbol(0);
+    context(&mut h);
+    assert!(h.query_all_by_label("Modify | Lines").count() > 0);
+    let was = editor(&h).draft_family().unwrap();
+    choose(&mut h, "Subcategory:", "Profiles");
+    assert!(h.state().status.error, "an outline of one line: {}", h.state().status.text);
+    assert_eq!(editor(&h).draft_family().unwrap(), was);
+    // Loaded, the board is symbolic lines alone: drawn where a sweep is cut, built nowhere.
+    load(&mut h);
+    let f = &h.state().session.model.families["Board"];
+    assert_eq!((f.profile.len(), f.symbols.len()), (0, 4));
+}
+
+fn editor_mut<'a>(h: &'a mut Harness<'_, BimApp>) -> &'a mut crate::editor::FamilyEditor {
+    h.state_mut().active_family_mut().expect("a family open")
+}
+
+#[test]
+fn import_cads_dialog_brings_each_layer_in_as_profile_lines_symbolic_lines_or_not_at_all() {
+    let (mut h, _) = open(r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}}"#, "Trim");
+    let doc = h.state().active_doc().unwrap();
+    let path = board_dxf("dialog");
+    h.state_mut().open_cad_dialog(doc, path);
+    h.run();
+    // Its layers listed: a layer with lines comes in symbolic unless told, the note's layer is left out.
+    let d = editor(&h).cad_dialog.clone().expect("the dialog open");
+    let into = |d: &crate::editor::cad_dialog::CadDialog, name: &str| d.layers.iter().find(|l| l.name == name).map(|l| l.into);
+    use crate::editor::cad_dialog::LayerAs;
+    assert_eq!(into(&d, "BLOCKING"), Some(LayerAs::Symbolic));
+    assert_eq!(into(&d, "A-DETL"), Some(LayerAs::Symbolic));
+    assert!(h.query_by_label("Import units:").is_some());
+    // The board's layer as the outline, by its drop-down; OK brings both in at once.
+    choose(&mut h, "A-DETL", "Profile Lines");
+    assert_eq!(into(editor(&h).cad_dialog.as_ref().unwrap(), "A-DETL"), Some(LayerAs::Profile));
+    press(&mut h, "OK");
+    assert!(editor(&h).cad_dialog.is_none(), "closed");
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.forms.len(), f.symbols.len()), (1, 1), "the outline and the blocking");
+    // Every layer left out: said in the status bar, nothing brought in.
+    let path = board_dxf("dialog-none");
+    h.state_mut().open_cad_dialog(doc, path);
+    h.run();
+    for l in &mut editor_mut(&mut h).cad_dialog.as_mut().unwrap().layers {
+        l.into = LayerAs::Skip;
+    }
+    h.run();
+    press(&mut h, "OK");
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(editor(&h).draft_family().unwrap().symbols.len(), 1);
 }

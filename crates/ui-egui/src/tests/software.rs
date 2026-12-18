@@ -348,3 +348,51 @@ fn profile_import_tab_shots() {
         }
     }
 }
+
+/// A profile family's Revit-style ribbon and Import CAD's dialog, in the Light and Dark looks: the Create tab (Line and its
+/// Subcategory), the outline selected (Modify | Lines, Convert Lines) and the layers of a drawing being brought in.
+#[test]
+#[ignore = "writes screenshots: BIMCRAFT_SHOTS=dir"]
+fn profile_lines_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script = r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}, "profile": [{"start": [0, 0], "end": [25.4, 0]}, {"start": [25.4, 0], "end": [25.4, 50.8]}, {"start": [25.4, 50.8], "end": [0, 50.8]}, {"start": [0, 50.8], "end": [0, 0]}], "symbols": [{"line": [[0, 0], [25.4, 50.8]]}]}"#;
+    let mut dxf = String::from("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+    for (layer, a, b) in [("A-DETL", [0.0, 0.0], [1.0, 0.0]), ("A-DETL", [1.0, 0.0], [1.0, 2.0]), ("BLOCKING", [0.0, 0.0], [1.0, 2.0])] {
+        dxf.push_str(&format!("0\nLINE\n8\n{layer}\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", a[0], a[1], b[0], b[1]));
+    }
+    dxf.push_str("0\nTEXT\n8\nA-ANNO\n10\n0\n20\n3\n40\n0.125\n1\nBOARD\n0\nENDSEC\n0\nEOF\n");
+    let path = std::env::temp_dir().join(format!("bimcraft-shot-cornice-{}.dxf", std::process::id()));
+    std::fs::write(&path, dxf).unwrap();
+    for dark in [false, true] {
+        let look = if dark { "dark" } else { "light" };
+        for shot in ["create", "modify-lines", "import-cad"] {
+            let mut h = drawn(script, crate::style::Profile::Rev, dark, false);
+            h.state_mut().edit_family("Trim");
+            for _ in 0..4 {
+                h.run();
+            }
+            let doc = h.state().active_doc();
+            if let Some(ed) = h.state_mut().active_family_mut() {
+                match shot {
+                    "create" => ed.doc_tab = crate::editor::DocTab::Create,
+                    "modify-lines" => {
+                        ed.select_form(0);
+                        ed.doc_tab = crate::editor::DocTab::Context;
+                    }
+                    _ => ed.doc_tab = crate::editor::DocTab::Insert,
+                }
+            }
+            if shot == "import-cad"
+                && let Some(doc) = doc
+            {
+                h.state_mut().open_cad_dialog(doc, path.clone());
+            }
+            for _ in 0..4 {
+                h.run();
+            }
+            if let Ok(img) = h.render() {
+                let _ = img.save(std::path::Path::new(&folder).join(format!("profile-{shot}-{look}.png")));
+            }
+        }
+    }
+}

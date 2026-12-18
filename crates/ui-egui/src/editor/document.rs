@@ -573,13 +573,18 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
         if ed.selected_line().is_some() {
             return Some(msg!("Modify | Reference Lines"));
         }
-        if ed.selected_symbol().is_some() {
-            return Some(msg!("Modify | Symbols"));
+        // A profile's lines, the outline's or symbolic, are Revit's Modify | Lines.
+        let profile = ed.category == bimcraft_core::family::Category::Profile;
+        if let Some(i) = ed.selected_symbol() {
+            return Some(if profile && ed.symbol_is_line(i) { msg!("Modify | Lines") } else { msg!("Modify | Symbols") });
         }
         if ed.selected_connector().is_some() {
             return Some(msg!("Modify | Connectors"));
         }
         // A Modify tool in hand with nothing selected (Offset): its Options Bar still shows.
+        if profile && ed.selected_form().is_some() {
+            return Some(msg!("Modify | Lines"));
+        }
         return ed.selected_form().map(|i| form_context(ed, i)).or_else(|| ed.views.modify.as_ref().map(|_| msg!("Modify | Offset")));
     }
     let d = ed.adaptive.as_ref()?;
@@ -775,13 +780,10 @@ impl BimApp {
             }
             // A family that isn't adaptive is made of forms drawn in sketches, which BIMCraft doesn't have yet: its forms are
             // added and edited in Properties.
+            // A profile is drawn with lines, as Revit's Profile template is: its Detail panel, the outline's lines (which a
+            // sweep builds) or its symbolic lines (drawn where a sweep is cut square), by the Subcategory chosen.
+            DocTab::Create if ed.category == bimcraft_core::family::Category::Profile => profile_detail_panel(ui, ed),
             DocTab::Create => ribbon::panel(ui, msg!("Forms"), |ui| {
-                if ed.category == bimcraft_core::family::Category::Profile {
-                    ui.label(t(
-                        "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes.",
-                    ));
-                    return;
-                }
                 if ed.category.is_paper() {
                     ui.label(if ed.category == bimcraft_core::family::Category::TitleBlock {
                         t("A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region.")
@@ -835,18 +837,26 @@ impl BimApp {
         }
         match tab {
             DocTab::Create => {
-                // Model and Datum make room first in a narrow window: their last tools are greyed, not in BIMCraft yet.
-                ribbon::yielding(ui, msg!("Model"), |ui| {
-                    // A family loaded into this one placed (T6a): in a plan or an elevation, on the view's work plane.
-                    let tip =
-                        msg!("Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation");
-                    let can = !adaptive && !ed.nested.is_empty();
-                    if ui.add_enabled_ui(can, |ui| big_button(ui, Icon::Component, "Component", ed.placing.is_some(), tip)).inner.clicked()
-                    {
-                        ed.component_tool();
-                    }
-                    later(ui, Icon::ModelText, msg!("Model Text"));
-                });
+                // Model and Datum make room first in a narrow window: their last tools are greyed, not in BIMCraft yet. A
+                // profile has no Model panel, as Revit's Profile template has none: it is a flat section, never placed.
+                let profile = ed.category == bimcraft_core::family::Category::Profile;
+                if !profile {
+                    ribbon::yielding(ui, msg!("Model"), |ui| {
+                        // A family loaded into this one placed (T6a): in a plan or an elevation, on the view's work plane.
+                        let tip = msg!(
+                            "Component (CM): an instance of a family loaded into this one, placed by a click in a plan or an elevation"
+                        );
+                        let can = !adaptive && !ed.nested.is_empty();
+                        if ui
+                            .add_enabled_ui(can, |ui| big_button(ui, Icon::Component, "Component", ed.placing.is_some(), tip))
+                            .inner
+                            .clicked()
+                        {
+                            ed.component_tool();
+                        }
+                        later(ui, Icon::ModelText, msg!("Model Text"));
+                    });
+                }
                 ribbon::yielding(ui, msg!("Datum"), |ui| {
                     // Drawn in a plan or an elevation of a family that isn't adaptive, as Revit's (F4).
                     let tip = msg!("Reference Plane (RP): a plane drawn by two clicks in a plan or an elevation");
@@ -988,22 +998,15 @@ impl BimApp {
                 ribbon::panel(ui, msg!("Import"), |ui| {
                     // A DXF exploded into the family: a profile's outline or its symbolic lines (drawn where its sweeps are
                     // cut square, never built); any other family's symbolic lines.
-                    if ed.category == bimcraft_core::family::Category::Profile {
-                        let tip = msg!("Import CAD as Profile: a DXF's lines and arcs added to the profile's outline, which builds");
-                        if big_button(ui, Icon::ImportCad, msg!("Import as Profile"), false, tip).clicked() {
-                            ed.ask.import_cad = Some(true);
-                        }
-                        let tip = msg!(
-                            "Import CAD as Symbolic: a DXF's lines added as symbolic lines, drawn where a sweep of the profile is cut square and never built"
-                        );
-                        if big_button(ui, Icon::ImportCad, msg!("Import as Symbolic"), false, tip).clicked() {
-                            ed.ask.import_cad = Some(false);
-                        }
+                    let tip = if ed.category == bimcraft_core::family::Category::Profile {
+                        msg!(
+                            "Import CAD: a DXF's layers brought in, each as profile lines (the outline, which builds) or symbolic lines (drawn where a sweep is cut square, never built)"
+                        )
                     } else {
-                        let tip = msg!("Import CAD: a DXF's lines added to the family as symbolic lines");
-                        if big_button(ui, Icon::ImportCad, msg!("Import CAD"), false, tip).clicked() {
-                            ed.ask.import_cad = Some(false);
-                        }
+                        msg!("Import CAD: a DXF's layers brought in as symbolic lines")
+                    };
+                    if big_button(ui, Icon::ImportCad, msg!("Import CAD"), false, tip).clicked() {
+                        ed.ask.import_cad = Some(false);
                     }
                     later(ui, Icon::Materials, msg!("Image"));
                 });
@@ -1335,6 +1338,22 @@ impl BimApp {
                         self.form_work_plane_panel(ui, ed, i);
                         self.form_mode_panel(ui, ed, i);
                         visibility_panel(ui, ed, super::visibility::Target::Form(i));
+                    }
+                    // A profile's lines: their Subcategory and Convert Lines, as Revit's Modify | Lines.
+                    let base = Arc::clone(&self.session.model);
+                    if ed.category == bimcraft_core::family::Category::Profile
+                        && let Some(done) = profile_lines_panels(ui, ed, &base)
+                    {
+                        self.status = match done {
+                            Ok((symbolic, profile)) => Status {
+                                text: tf(
+                                    "Convert Lines: {} made symbolic profile lines, {} made profile lines",
+                                    &[&symbolic.to_string(), &profile.to_string()],
+                                ),
+                                error: false,
+                            },
+                            Err(e) => Status { text: e, error: true },
+                        };
                     }
                     if let Some(i) = ed.selected_nested() {
                         visibility_panel(ui, ed, super::visibility::Target::Nested(i));
@@ -2848,6 +2867,14 @@ impl BimApp {
         if let Some(said) = ed.find_replace_dialog(ctx) {
             self.status = Status { text: said.text, error: said.error, folders: Vec::new() };
         }
+        // Insert > Import CAD, on a drawing's layers.
+        let base = Arc::clone(&self.session.model);
+        if let Some(done) = ed.cad_dialog(ctx, &base) {
+            self.status = match done {
+                Ok(n) => Status { text: tf("Import CAD: {} lines brought in", &[&n.to_string()]), error: false },
+                Err(text) => Status { text, error: true },
+            };
+        }
         // FE-20: Filter, Select by ID and IDs of Selection.
         if let Some(said) = ed.selection_dialogs(ctx) {
             self.status = said;
@@ -3033,6 +3060,79 @@ pub(crate) fn work_planes(d: &bimcraft_core::adaptive::Definition, planes: bimcr
         }
     }
     out
+}
+
+/// A profile's Create tab's Detail panel, as Revit's Profile template has it: Line, which draws in the Subcategory chosen
+/// beside it (Profiles, the outline a sweep builds, or Symbolic Profile Lines, drawn where a sweep is cut square and never
+/// built), and Detail Component and Detail Group, greyed until BIMCraft has them.
+fn profile_detail_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
+    ribbon::panel(ui, msg!("Detail"), |ui| {
+        let symbolic = profile_subcategory(ui);
+        let drawing =
+            if symbolic { ed.views.symbol.as_ref().is_some_and(|d| d.kind == super::views::SymbolKind::Line) } else { ed.sketching() };
+        let tip = msg!("Line: draw lines in the plan, in the Subcategory beside it: profile lines, or symbolic profile lines");
+        if big_button(ui, Icon::Line, msg!("Line"), drawing, tip).clicked() {
+            ed.profile_line(symbolic);
+        }
+        crate::stacked(ui, |ui| {
+            let on = subcategory_choice(ui, "profile-line-subcategory", symbolic);
+            if on != symbolic {
+                ui.data_mut(|d| d.insert_temp(UiId::new("profile-line-subcategory"), on));
+            }
+        });
+        later(ui, Icon::Component, msg!("Detail Component"));
+        later(ui, Icon::DetailGroup, msg!("Detail Group"));
+    });
+}
+
+/// Whether the profile's Line draws symbolic profile lines (the Subcategory on its Detail panel), for the session.
+pub(super) fn profile_subcategory(ui: &Ui) -> bool {
+    ui.data(|d| d.get_temp::<bool>(UiId::new("profile-line-subcategory"))).unwrap_or(false)
+}
+
+/// The Subcategory drop-down, labelled, showing `symbolic`'s: the one chosen.
+fn subcategory_choice(ui: &mut Ui, salt: &str, symbolic: bool) -> bool {
+    let label = ui.label(t("Subcategory:"));
+    let mut on = symbolic;
+    ComboBox::from_id_salt(salt)
+        .selected_text(t(subcategory_name(on)))
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            for choice in [false, true] {
+                ui.selectable_value(&mut on, choice, t(subcategory_name(choice)));
+            }
+        })
+        .response
+        .labelled_by(label.id);
+    on
+}
+
+/// A profile line's subcategory as Revit names it: Profiles, the outline, or Symbolic Profile Lines.
+pub(super) fn subcategory_name(symbolic: bool) -> &'static str {
+    if symbolic { msg!("Symbolic Profile Lines") } else { msg!("Profiles") }
+}
+
+/// A profile's lines selected, as Revit's Modify | Lines offers them: their Subcategory, which moves them to the other
+/// kind, and Convert Lines, which does the same; `outline`, the outline (else the symbol `symbol`).
+fn profile_lines_panels(ui: &mut Ui, ed: &mut FamilyEditor, base: &Arc<Model>) -> Option<Result<(u64, u64), String>> {
+    let target = match (ed.selected_form(), ed.selected_symbol()) {
+        (Some(_), _) => super::LinesOf::Outline,
+        (None, Some(i)) if ed.symbol_is_line(i) => super::LinesOf::Symbol(i),
+        _ => return None,
+    };
+    let symbolic = matches!(target, super::LinesOf::Symbol(_));
+    let mut convert = false;
+    // Kept whole as the tab makes room: a folded drop-down would hide which kind the lines are.
+    ribbon::kept(ui, msg!("Subcategory"), |ui| {
+        crate::stacked(ui, |ui| convert |= subcategory_choice(ui, "profile-lines-subcategory", symbolic) != symbolic);
+    });
+    ribbon::panel(ui, msg!("Edit"), |ui| {
+        let tip = msg!(
+            "Convert Lines: profile lines become symbolic profile lines (drawn where a sweep is cut square, never built), and symbolic ones profile lines"
+        );
+        convert |= big_button(ui, Icon::ConvertLines, msg!("Convert Lines"), false, tip).clicked();
+    });
+    convert.then(|| ed.convert_lines(base, target))
 }
 
 /// A tool Revit's family editor has and BIMCraft does not yet: where Revit has it, greyed.
