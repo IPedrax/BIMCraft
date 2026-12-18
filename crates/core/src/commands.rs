@@ -27508,7 +27508,42 @@ fn wall_sweep(s: &mut Session, p: &Value) -> R {
         w.sweeps.push(sweep.clone());
         at.push(w.sweeps.len() - 1);
     }
+    for (id, n) in ids.iter().zip(&at) {
+        sweep_has_room(c, &s.model, *id, *n)?;
+        let tris = crate::walls::sweeps::triangles(&s.model, *id);
+        if tris > crate::walls::sweeps::MAX_SWEEP_TRIANGLES {
+            return Err(bad(
+                c,
+                format!(
+                    "wall {id}'s sweeps would make {tris} triangles, past the {} a wall's sweeps may; use a simpler profile or fewer sweeps",
+                    crate::walls::sweeps::MAX_SWEEP_TRIANGLES
+                ),
+            ));
+        }
+    }
     Ok(json!({"walls": ids, "sweeps": at}))
+}
+
+/// Refuses offsets that leave sweep `n` of wall `id` nothing to run on, as they're given: measured along the face it runs
+/// on. A wall shortened under them after is no error; the sweep isn't built until it fits again.
+fn sweep_has_room(c: &str, m: &Model, id: Id, n: usize) -> Result<(), String> {
+    let Some(sw) = m.wall(id).and_then(|w| w.sweeps.get(n)) else { return Ok(()) };
+    if sw.vertical {
+        return Ok(());
+    }
+    let Some(length) = crate::walls::sweeps::run_length(m, id, n) else { return Ok(()) };
+    if sw.start_offset + sw.end_offset >= length - crate::model::TOL {
+        return Err(bad(
+            c,
+            format!(
+                "`start_offset` {} and `end_offset` {} leave nothing of the sweep on wall {id}'s face, {} mm long; make them less",
+                sw.start_offset,
+                sw.end_offset,
+                (length * 100.0).round() / 100.0
+            ),
+        ));
+    }
+    Ok(())
 }
 
 /// A sweep's `returns`: `true` (every free end returns), `false` (none), or {start?, end?, openings?, start_angle?, end_angle?,
@@ -27620,7 +27655,9 @@ fn wall_sweep_extent(s: &mut Session, p: &Value) -> R {
     if let Some(v) = end {
         sw.end_offset = v;
     }
-    Ok(json!({"wall": id, "sweep": n, "start_offset": sw.start_offset, "end_offset": sw.end_offset}))
+    let (start, end) = (sw.start_offset, sw.end_offset);
+    sweep_has_room(c, &s.model, id, n)?;
+    Ok(json!({"wall": id, "sweep": n, "start_offset": start, "end_offset": end}))
 }
 
 /// Remove Wall Sweep: take one of a wall's sweeps off.
@@ -28389,7 +28426,15 @@ fn split(s: &mut Session, p: &Value) -> R {
     let (mut first, mut second) = (w.clone(), w);
     (first.end, second.start) = (cut, cut);
     // Each part keeps the sweeps on it, measured from its own start.
-    let shared: Vec<_> = first.sweeps.iter().map(|sw| sw.split(along, len)).collect();
+    // Its offsets are along the face it runs on, which a corner's join takes past the location line or cuts back.
+    let shared: Vec<_> = first
+        .sweeps
+        .iter()
+        .map(|sw| match crate::walls::sweeps::along_face(m, id, sw, cut).filter(|_| !sw.vertical) {
+            Some((at, length)) => sw.split(at, length),
+            None => sw.split(along, len),
+        })
+        .collect();
     first.sweeps = shared.iter().filter_map(|(a, _)| a.clone()).collect();
     second.sweeps = shared.into_iter().filter_map(|(_, b)| b).collect();
     // Neither piece is the mass's face now.

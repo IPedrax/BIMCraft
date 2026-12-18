@@ -156,15 +156,27 @@ pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
     }
     let reach = reach.clamp(0.0, 1000.0);
     let mut best: Option<(f64, usize)> = None;
-    for (i, s) in w.sweeps.iter().enumerate().filter(|(_, s)| !s.vertical) {
+    // How far outside a box's span a value lies.
+    let gap = |v: f64, from: f64, to: f64| (from - v).max(v - to).max(0.0);
+    for (i, s) in w.sweeps.iter().enumerate() {
         let Some((_, [lo, hi, bottom, top])) = profile(m, s) else { continue };
         let Some((a, b)) = sweeps::run(m, id, w, s, None) else { continue };
         let d = (b - a).unit();
         let across = P2(d.1, -d.0);
+        if s.vertical {
+            // Up the face where it stands, the profile's y the wall's own way, from the wall's base to its top.
+            let u = (w.end - w.start).unit();
+            let c = a + u * (w.start + u * s.along - a).dot(u);
+            let q = P2(p[0], p[1]) - c;
+            let miss = gap(q.dot(u), bottom, top).max(gap(q.dot(across), lo, hi)).max(gap(p[2], m.base_z(w), m.top_z(w)));
+            if miss <= reach && best.is_none_or(|(m, _)| miss < m) {
+                best = Some((miss, i));
+            }
+            continue;
+        }
         let q = P2(p[0], p[1]) - a;
         let z = m.base_z(w) + s.height;
         // How far outside the sweep's box the point lies, along the run, out from the face and up.
-        let gap = |v: f64, from: f64, to: f64| (from - v).max(v - to).max(0.0);
         let (start, end) = match s.face {
             SweepFace::Exterior => (s.end_offset, a.dist(b) - s.start_offset),
             SweepFace::Interior => (s.start_offset, a.dist(b) - s.end_offset),
@@ -242,6 +254,10 @@ mod tests {
         assert_eq!(which(&s.model, id, [100.0, start.at[1] + 50.0, 1100.0], 1.0), None, "cut off there");
         run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Band", "type": "Small", "vertical": true, "along": 500}));
         assert_eq!(ends(&s.model, id).len(), 4, "the vertical one has no ends of its own");
+        // But it is picked where it stands: 500 to 700 along, 100 out from the face, base to top.
+        let face_y = start.at[1];
+        assert_eq!(which(&s.model, id, [600.0, face_y + 50.0, 2500.0], 1.0), Some(1));
+        assert_eq!(which(&s.model, id, [900.0, face_y + 50.0, 2500.0], 1.0), None);
     }
 
     #[test]

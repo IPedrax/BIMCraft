@@ -127,6 +127,7 @@ pub(super) struct Draft {
     nested_instances: Vec<bimcraft_core::family::NestedInstance>,
     /// Its own text types: made, changed and renamed in Text Type Properties.
     text_types: BTreeMap<String, bimcraft_core::text::TextType>,
+    profile: Vec<bimcraft_core::family::sketch::FormLine>,
     styles: super::OwnStyles,
 }
 
@@ -137,7 +138,7 @@ impl Draft {
         self
     }
 
-    fn of(ed: &FamilyEditor) -> Draft {
+    pub(super) fn of(ed: &FamilyEditor) -> Draft {
         Draft {
             name: ed.name.clone(),
             category: ed.category,
@@ -156,11 +157,12 @@ impl Draft {
             nested: ed.nested.clone(),
             nested_instances: ed.nested_instances.clone(),
             text_types: ed.text_types.clone(),
+            profile: ed.profile.clone(),
             styles: ed.styles.clone(),
         }
     }
 
-    fn restore(self, ed: &mut FamilyEditor) {
+    pub(super) fn restore(self, ed: &mut FamilyEditor) {
         // The forms as they stand before the step, each by the tag it keeps while the document is open: what Select Previous
         // would bring back follows its forms to where the step puts them (FE-20).
         let tags: Vec<u64> = ed.forms.iter().map(|f| f.tag).collect();
@@ -184,6 +186,7 @@ impl Draft {
         ed.nested = self.nested;
         ed.nested_instances = self.nested_instances;
         ed.text_types = self.text_types;
+        ed.profile = self.profile;
         ed.styles = self.styles;
         // What is selected and no longer there goes from the selection.
         let nodes = ed.adaptive.as_ref().map(|d| d.nodes.iter().map(|n| n.id.clone()).collect::<Vec<_>>()).unwrap_or_default();

@@ -1461,7 +1461,8 @@ toward +x, away from the host, +y up. It carries no material (whatever sweeps it
 (`check_profiles`) refuses forms, symbols, connectors, nested instances and the component options on it, and a type that
 sizes it into no loops or no area, naming the type. An empty profile is one being drawn and is refused only where it is
 swept. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
-checks reach them. No other family has `profile` lines.
+checks reach them. No other family has `profile` lines. The Family Editor carries them (`FamilyEditor::profile`), through its
+undo too, so a profile family opened there and loaded back keeps its outline; a project never places one as a component.
 
 `Family::profile_regions(type, seeds)` works its loops out for a type, its parameters seeded, as a sketched profile's are
 (`forms::profile_loops`). Its users:
@@ -1473,7 +1474,9 @@ checks reach them. No other family has `profile` lines.
   origin, moved by `offset` (x across, y up the plane). `Family::used_profile` works it out for the host's values and
   `forms::build` sweeps it as it sweeps drawn lines. A sweep has its own `profile` lines or a `family`, never both, and a
   swept blend's two profiles stay its own (`forms::check_kind`). The family named must be nested, a profile family, of that
-  type, and set only parameters it has; a profile family is swept, never placed as a nested instance.
+  type, and set only parameters it has; a profile family is swept, never placed as a nested instance. In the Family
+  Editor, Edit Sweep on such a sweep finishes with no profile drawn (`finish_f6` checks the path alone), and the sweep keeps
+  its family.
 - **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
 
 Formats: a profile family, `sweep.family` and a wall's `sweeps` are FORMAT 22's, which a build that reads up to 21 refuses as

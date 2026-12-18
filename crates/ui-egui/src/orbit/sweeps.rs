@@ -89,12 +89,12 @@ impl BimApp {
 
     /// Wall: Sweep in a section or an elevation: the sweep on the face the ray from `a` through `b` (the cursor's, into the
     /// view) meets first. Off every wall the last one stays.
-    pub(crate) fn sweep_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>) {
+    pub(crate) fn sweep_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>, shown: &dyn Fn(Id) -> bool) {
         if self.tool != Tool::WallSweep {
             self.orbit.sweep = None;
             return;
         }
-        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b));
+        let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, shown));
         if let Some(aim) = hit.and_then(|(id, at, exterior)| self.sweep_aim_on(base, id, at, exterior)) {
             self.orbit.sweep = Some(aim);
         }

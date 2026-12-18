@@ -111,8 +111,10 @@ mitres with no other sweep, or a jamb, may return into the wall instead, as Revi
 turns the profile back to the face, so the return stays within the end. A return turns in at its angle (`SweepReturns::angles`, 90° unless set; `angle` on `wall_sweep_returns` sets the ends
 that call names): the run stops short by the depth over the angle's sine, so the profile turned and cut by the face ends where
 the run would have; a run with no room for its returns stays square. `start_offset` and `end_offset` stop a sweep short of
-the wall's start and end (`wall_sweep_extent`, Revit's drag of a sweep's end); its returns go with its ends, and only an
-end at the wall's own end mitres. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
+the wall's start and end (`wall_sweep_extent`, Revit's drag of a sweep's end), measured along the face the sweep runs on
+(`sweeps::run_length`), which a corner's join takes past the location line; its returns go with its ends, and only an
+end at the wall's own end mitres. `wall_sweep` and `wall_sweep_extent` refuse offsets that leave the sweep no length; a wall
+shortened under them after is no error, and the sweep isn't built until it fits again. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
 wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
 ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
 shortened wall's end, rather than refusing the edit; a door's or window's hole across its width stops it at the head and
@@ -122,7 +124,8 @@ up the wall (`profile::heights_at`). An end mitres only with a sweep that reache
 stopped short of it by an opening, leaves it free. Each sweep is a part of its wall (`HasPart`, listed as "wall sweep"),
 with its own id and GUID, so a command names it by its index in `sweeps`, its id or its GUID. A wall's edits carry its
 sweeps: Flip keeps each on its face, as far from the same end; Mirror makes the image of them; Split gives each part what
-stands on it (the cut a join, so neither part is cut back or returns there); Scale moves vertical sweeps and offsets as
+stands on it (the cut a join, so neither part is cut back or returns there; the offsets shared out along the face,
+`sweeps::along_face`); Scale moves vertical sweeps and offsets as
 far along.
 The run is built by `forms::sweep_run`, its ends' x mitred along the
 bisector of the two runs' right-hand normals. The 3D view draws each as a mesh of the wall's in its material's colour (else
@@ -131,18 +134,22 @@ out), never split by the wall's layers (its pieces carry `visibility::SWEEP`, wh
 cut it as any mesh. A floor plan draws one the cut plane crosses as its cut outline in the cut pen
 (`plan_cut_outlines`), and one below the cut, down to the view depth, as what it covers seen from above, in the wall's
 stage after the walls (`stage::SLANT`). `Model::check` (`sweeps::check`) refuses a curved or slanted wall's, a curtain wall's (as in
-Revit), a profile that isn't a profile family of the project, a type it hasn't or one with no outline, offsets that leave a
-sweep no length, a material the library hasn't, numbers past the model and
-more than `MAX_SWEEPS`. A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
+Revit), a profile that isn't a profile family of the project, a type it hasn't or one with no outline, a material the
+library hasn't, numbers past the model and more than `MAX_SWEEPS`. A wall's sweeps together make at most
+`MAX_SWEEP_TRIANGLES` (a family's `MAX_TRIANGLES`): `wall_sweep` refuses one past it, and `sweeps::built` leaves out the
+sweeps after it in a file that holds more. A profile family is never placed as a component (`Model::check`; the desktop's
+Component tool and its type selector leave profiles out). A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
 so a rename follows. Left out: returns chosen jamb by jamb, a toggle to run a sweep on across openings, reveals, sweeps on curved and
 slanted walls, IFC (they go out with nothing of their own yet) and schedules. In the desktop, Wall: Sweep (in the Build panel's list, its name clicked, as Revit keeps it under Wall) places
 one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
 height on the face it is on (`sweeps::preview`, the same mesh the wall will draw), with the profile and type picked in the
 Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
-cursor's ray into the view meets first (`sweeps::wall_on_ray`), shown and placed the same way. After the first click the
+cursor's ray into the view meets first (`sweeps::wall_on_ray`), of the walls the view shows (the one the picture has under
+the cursor, else any the view doesn't hide) and each face as far as it runs, shown and placed the same way. Modify Returns and
+Add/Remove Walls work in 3D views; in a section their prompt says so. After the first click the
 sweep's height in the model is held for the walls clicked after it, so their corners meet, until Restart Wall Sweep (Place
 Wall Sweep's Placement panel, with Horizontal and Vertical). A click on a sweep in Modify selects it with its wall
-(`walls/sweep_ends.rs`'s `which`), lit alone, and brings Modify | Wall Sweeps (`orbit/sweep_edit.rs`): Add/Remove Walls runs
+(`walls/sweep_ends.rs`'s `which`; a vertical one where it stands up the face), lit alone, and brings Modify | Wall Sweeps (`orbit/sweep_edit.rs`): Add/Remove Walls runs
 the same sweep along a wall clicked, at the same height, or takes it off a wall that has it; Modify Returns, with Return
 Options (Straight Cut or Return, and the Angle), marks the free end of the sweep nearest the cursor (`sweep_ends::ends`: each
 piece's two ends, where they stand, which way they point out, whether they are free and returned; vertical sweeps have

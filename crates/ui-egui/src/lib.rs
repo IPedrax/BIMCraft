@@ -8213,7 +8213,10 @@ impl BimApp {
             // A paste follows the cursor in these views as in a plan; a section's level lines are picked.
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Paste) | (Sheet::Section(_), Tool::PickLevel) => {}
             // Modify | Wall Sweeps' tools work where a sweep shows: their prompts follow.
-            (Sheet::View3D | Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {}
+            (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {}
+            (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {
+                return msg!("This tool works in 3D views: open one from the Project Browser.");
+            }
             (Sheet::View3D | Sheet::Section(_) | Sheet::Paper(_), _) => {
                 return msg!("This tool works in plan views: open one from the Project Browser.");
             }
@@ -8570,7 +8573,8 @@ impl BimApp {
         let m = &self.session.model;
         let fits = |f: &bimcraft_core::family::Family| match self.tool {
             Tool::Fixture(key) => mep::kinds(key).contains(&f.category),
-            _ => true,
+            // A profile is swept along a wall or a path, never placed on its own.
+            _ => !f.is_profile(),
         };
         self.component
             .clone()
