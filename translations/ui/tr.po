@@ -1483,7 +1483,7 @@ msgstr "Hizalı Ölçü (DI): paralel duvar yüzlerini, duvar uçlarını, kapı
 msgid "Aligned Dimension in 3D"
 msgstr "3B'de Hizalı Ölçü"
 
-#: crates/ui-egui/src/orbit.rs:1950
+#: crates/ui-egui/src/orbit.rs:2184
 msgid "Aligned dimension: {}"
 msgstr "Hizalı ölçü: {}"
 
@@ -1952,7 +1952,7 @@ msgstr "Not Simgesi"
 msgid "Annotation pen {}"
 msgstr "Not kalemi {}"
 
-#: crates/ui-egui/src/orbit.rs:1913
+#: crates/ui-egui/src/orbit.rs:2147
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr "Not simgeleri bir paftaya veya düz bir görünüme konur: Proje Ağacı'ndan birini açın."
 
@@ -2172,7 +2172,7 @@ msgstr ""
 msgid "Area and Volume Computations"
 msgstr "Alan ve Hacim Hesapları"
 
-#: crates/ui-egui/src/orbit.rs:845
+#: crates/ui-egui/src/orbit.rs:946
 msgid "Area {}"
 msgstr "Alan {}"
 
@@ -3131,7 +3131,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr "Kabuğu Oluştur: seçili binaların dış duvarları, her katta bir döşeme, çatısı ve kapıları, OpenStreetMap etiketlerinin tanımladığı gibi"
 
 #: crates/ui-egui/src/editor/document.rs:3177
-#: crates/ui-egui/src/orbit.rs:2168
+#: crates/ui-egui/src/orbit.rs:2402
 msgid "Building 3D view…"
 msgstr "3B görünüm oluşturuluyor…"
 
@@ -6067,7 +6067,7 @@ msgid "Cost"
 msgstr "Maliyet"
 
 #: crates/ui-egui/src/editor/document.rs:3181
-#: crates/ui-egui/src/orbit.rs:2172
+#: crates/ui-egui/src/orbit.rs:2406
 msgid "Could not fit the 3D view: {}"
 msgstr "3B görünüm sığdırılamadı: {}"
 
@@ -11272,7 +11272,7 @@ msgstr "İmlecin altındakini vurgula"
 msgid "Home"
 msgstr "Ana Sayfa"
 
-#: crates/ui-egui/src/orbit.rs:3514
+#: crates/ui-egui/src/orbit.rs:3765
 msgid "Home View"
 msgstr "Ana Görünüm"
 
@@ -13408,7 +13408,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Yüklendi. Henüz hiçbir şey içe aktarılmadı."
 
 #: crates/ui-egui/src/editor/document.rs:3407
-#: crates/ui-egui/src/orbit.rs:2463
+#: crates/ui-egui/src/orbit.rs:2697
 msgid "Loading 3D view onto the card…"
 msgstr "3B görünüm karta yükleniyor…"
 
@@ -15302,7 +15302,7 @@ msgstr "Henüz API anahtarı yok. Asistan ayarlarından bir tane ekleyin."
 msgid "No Clip"
 msgstr "Kesme Yok"
 
-#: crates/ui-egui/src/orbit.rs:847
+#: crates/ui-egui/src/orbit.rs:948
 msgid "No area: its points aren't in one plane"
 msgstr "Alan yok: noktaları tek bir düzlemde değil"
 
@@ -17398,11 +17398,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Bir çember veya yay seçin, sonra ölçünün geleceği yere tıklayın."
 
-#: crates/ui-egui/src/orbit.rs:1955
+#: crates/ui-egui/src/orbit.rs:2189
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Ölçülendirmek için modelin bir köşesini, kenarını veya yüzünü seçin."
 
-#: crates/ui-egui/src/orbit.rs:3315
+#: crates/ui-egui/src/orbit.rs:3566
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Ölçmek için modelin bir köşesini, kenarını veya yüzünü seçin."
 
@@ -17410,7 +17410,7 @@ msgstr "Ölçmek için modelin bir köşesini, kenarını veya yüzünü seçin.
 msgid "Pick a curved wall or an arc."
 msgstr "Eğri bir duvar veya yay seçin."
 
-#: crates/ui-egui/src/orbit.rs:3251
+#: crates/ui-egui/src/orbit.rs:3502
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Üzerine yerleştirmek için bir duvarın, döşemenin, tavanın veya çatının yüzünü seçin."
 
@@ -17946,12 +17946,12 @@ msgid "Place Centre"
 msgstr "Merkezi Yerleştir"
 
 #: crates/ui-egui/src/lib.rs:2904
-#: crates/ui-egui/src/orbit.rs:1973
+#: crates/ui-egui/src/orbit.rs:2207
 msgid "Place Column"
 msgstr "Kolon Yerleştir"
 
 #: crates/ui-egui/src/lib.rs:2906
-#: crates/ui-egui/src/orbit.rs:1975
+#: crates/ui-egui/src/orbit.rs:2209
 msgid "Place Component"
 msgstr "Bileşen Yerleştir"
 
@@ -18145,7 +18145,7 @@ msgid "Place Voice Outlet"
 msgstr "Telefon Prizi Yerleştir"
 
 #: crates/ui-egui/src/lib.rs:2871
-#: crates/ui-egui/src/orbit.rs:1972
+#: crates/ui-egui/src/orbit.rs:2206
 msgid "Place Wall"
 msgstr "Duvar Yerleştir"
 
@@ -24728,11 +24728,11 @@ msgstr "İskelet elemanları bu yapı katmanında durur: en fazla bir katman"
 msgid "The framing system was not made."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:481
+#: crates/ui-egui/src/orbit.rs:564
 msgid "The graphics card couldn't draw the 3D view ({}): it is drawn on the processor"
 msgstr "Ekran kartı 3B görünümü çizemedi ({}): işlemcide çiziliyor"
 
-#: crates/ui-egui/src/orbit.rs:478
+#: crates/ui-egui/src/orbit.rs:561
 msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
 msgstr ""
 
@@ -25380,7 +25380,7 @@ msgstr "Görünüm, taslağın düzlemini kenarından görüyor: üzerinde seçi
 msgid "The view isn't made yet: try again in a moment."
 msgstr "Görünüm henüz oluşturulmadı: birazdan yeniden deneyin."
 
-#: crates/ui-egui/src/orbit.rs:1937
+#: crates/ui-egui/src/orbit.rs:2171
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "Görünüm ölçü boyunca bakıyor: ölçü çizgisini yerleştirmek için görünümü döndürün."
 
@@ -26241,7 +26241,7 @@ msgstr "Toplam Uzunluk"
 msgid "Total selected items: {}"
 msgstr "Seçili toplam öğe: {}"
 
-#: crates/ui-egui/src/orbit.rs:838
+#: crates/ui-egui/src/orbit.rs:939
 msgid "Total {}"
 msgstr "Toplam {}"
 
@@ -28503,7 +28503,7 @@ msgstr "Uzaklaştır"
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3655
 #: crates/ui-egui/src/editor/document.rs:1992
-#: crates/ui-egui/src/orbit.rs:3517
+#: crates/ui-egui/src/orbit.rs:3768
 #: crates/ui-egui/src/view_house.rs:1002
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -28930,11 +28930,11 @@ msgstr "cephe duvarının bir ızgara çizgisine tıklayın"
 msgid "click on the curtain wall"
 msgstr "cephe duvarına tıklayın"
 
-#: crates/ui-egui/src/orbit.rs:3411
+#: crates/ui-egui/src/orbit.rs:3662
 msgid "click on the floor's top"
 msgstr "döşemenin üstüne tıklayın"
 
-#: crates/ui-egui/src/orbit.rs:3287
+#: crates/ui-egui/src/orbit.rs:3538
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "görünümün boyunca bakmadığı yerde çalışma düzlemine tıklayın"
 
@@ -29643,7 +29643,7 @@ msgstr "henüz detay grubu yok: detay çizgilerini seçin ve Grup Oluştur'a tı
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:1846
+#: crates/ui-egui/src/orbit.rs:2080
 msgid "there's no face to paint there"
 msgstr "orada boyanacak bir yüz yok"
 
@@ -29664,7 +29664,7 @@ msgstr "bu makine"
 msgid "this project has no level or reference plane to set"
 msgstr "bu projede ayarlanacak bir kat veya referans düzlemi yok"
 
-#: crates/ui-egui/src/orbit.rs:3273
+#: crates/ui-egui/src/orbit.rs:3524
 #: crates/ui-egui/src/paper.rs:264
 #: crates/ui-egui/src/section.rs:842
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -30424,7 +30424,7 @@ msgid "{} of {} up, at {}"
 msgstr "{} / {} yükseldi, eğim {}"
 
 #: crates/ui-egui/src/canvas.rs:7994
-#: crates/ui-egui/src/orbit.rs:3039
+#: crates/ui-egui/src/orbit.rs:3290
 msgid "{} of {} {}"
 msgstr "{}: {} {}"
 
@@ -30919,11 +30919,11 @@ msgstr "{}: sütun {}, satır {}"
 msgid "{}: how far over the level it is measured from"
 msgstr "{}: ölçüldüğü katın ne kadar üzerinde olduğu"
 
-#: crates/ui-egui/src/orbit.rs:1986
+#: crates/ui-egui/src/orbit.rs:2220
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}: 3B görünümde yatay bir yüzün üzerinde durur (bir döşemenin üstü, düz bir çatı veya bir kat): birini gösterin"
 
-#: crates/ui-egui/src/orbit.rs:1982
+#: crates/ui-egui/src/orbit.rs:2216
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}: 3B görünümde noktaları yatay bir yüze gider (bir döşemenin veya kolonun üstü, düz bir çatı ya da bir kat): birini gösterin"
 

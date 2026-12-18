@@ -1483,7 +1483,7 @@ msgstr "Uitgelijnde maatlijn (DI): kies evenwijdige wandvlakken, wanduiteinden, 
 msgid "Aligned Dimension in 3D"
 msgstr "Uitgelijnde maatlijn in 3D"
 
-#: crates/ui-egui/src/orbit.rs:1950
+#: crates/ui-egui/src/orbit.rs:2184
 msgid "Aligned dimension: {}"
 msgstr "Uitgelijnde maatlijn: {}"
 
@@ -1952,7 +1952,7 @@ msgstr "Annotatiesymbool"
 msgid "Annotation pen {}"
 msgstr "Annotatiepen {}"
 
-#: crates/ui-egui/src/orbit.rs:1913
+#: crates/ui-egui/src/orbit.rs:2147
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr "Annotatiesymbolen komen op een blad of een vlakke weergave: open er een vanuit de Projectbrowser."
 
@@ -2172,7 +2172,7 @@ msgstr ""
 msgid "Area and Volume Computations"
 msgstr "Oppervlakte- en volumeberekeningen"
 
-#: crates/ui-egui/src/orbit.rs:845
+#: crates/ui-egui/src/orbit.rs:946
 msgid "Area {}"
 msgstr "Oppervlakte {}"
 
@@ -3131,7 +3131,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr "Schil bouwen: de buitenwanden, een vloer per bouwlaag, het dak en de deuren van de geselecteerde gebouwen, zoals hun OpenStreetMap-tags ze beschrijven"
 
 #: crates/ui-egui/src/editor/document.rs:3177
-#: crates/ui-egui/src/orbit.rs:2168
+#: crates/ui-egui/src/orbit.rs:2402
 msgid "Building 3D view…"
 msgstr "3D-weergave wordt opgebouwd…"
 
@@ -6067,7 +6067,7 @@ msgid "Cost"
 msgstr "Kostprijs"
 
 #: crates/ui-egui/src/editor/document.rs:3181
-#: crates/ui-egui/src/orbit.rs:2172
+#: crates/ui-egui/src/orbit.rs:2406
 msgid "Could not fit the 3D view: {}"
 msgstr "Kon de 3D-weergave niet passend maken: {}"
 
@@ -11272,7 +11272,7 @@ msgstr "Markeer wat onder de cursor ligt"
 msgid "Home"
 msgstr "Startpagina"
 
-#: crates/ui-egui/src/orbit.rs:3514
+#: crates/ui-egui/src/orbit.rs:3765
 msgid "Home View"
 msgstr "Startweergave"
 
@@ -13408,7 +13408,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr "Geladen. Nog niets geïmporteerd."
 
 #: crates/ui-egui/src/editor/document.rs:3407
-#: crates/ui-egui/src/orbit.rs:2463
+#: crates/ui-egui/src/orbit.rs:2697
 msgid "Loading 3D view onto the card…"
 msgstr "3D-weergave wordt naar de grafische kaart geladen…"
 
@@ -15302,7 +15302,7 @@ msgstr "Nog geen API-sleutel. Voeg er een toe in de instellingen van de Assisten
 msgid "No Clip"
 msgstr "Geen clip"
 
-#: crates/ui-egui/src/orbit.rs:847
+#: crates/ui-egui/src/orbit.rs:948
 msgid "No area: its points aren't in one plane"
 msgstr "Geen oppervlakte: de punten liggen niet in één vlak"
 
@@ -17398,11 +17398,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Kies een cirkel of een boog en klik daarna waar de maatlijn komt."
 
-#: crates/ui-egui/src/orbit.rs:1955
+#: crates/ui-egui/src/orbit.rs:2189
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Kies een hoek, een rand of een vlak van het model om te bematen."
 
-#: crates/ui-egui/src/orbit.rs:3315
+#: crates/ui-egui/src/orbit.rs:3566
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Kies een hoek, een rand of een vlak van het model om te meten."
 
@@ -17410,7 +17410,7 @@ msgstr "Kies een hoek, een rand of een vlak van het model om te meten."
 msgid "Pick a curved wall or an arc."
 msgstr "Kies een gebogen wand of een boog."
 
-#: crates/ui-egui/src/orbit.rs:3251
+#: crates/ui-egui/src/orbit.rs:3502
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Kies een vlak van een wand, een vloer, een plafond of een dak om het op te plaatsen."
 
@@ -17946,12 +17946,12 @@ msgid "Place Centre"
 msgstr "Middelpunt plaatsen"
 
 #: crates/ui-egui/src/lib.rs:2904
-#: crates/ui-egui/src/orbit.rs:1973
+#: crates/ui-egui/src/orbit.rs:2207
 msgid "Place Column"
 msgstr "Kolom plaatsen"
 
 #: crates/ui-egui/src/lib.rs:2906
-#: crates/ui-egui/src/orbit.rs:1975
+#: crates/ui-egui/src/orbit.rs:2209
 msgid "Place Component"
 msgstr "Onderdeel plaatsen"
 
@@ -18145,7 +18145,7 @@ msgid "Place Voice Outlet"
 msgstr "Telefoonaansluiting plaatsen"
 
 #: crates/ui-egui/src/lib.rs:2871
-#: crates/ui-egui/src/orbit.rs:1972
+#: crates/ui-egui/src/orbit.rs:2206
 msgid "Place Wall"
 msgstr "Wand plaatsen"
 
@@ -24728,11 +24728,11 @@ msgstr "De regelwerkelementen staan in deze constructielaag: hoogstens één laa
 msgid "The framing system was not made."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:481
+#: crates/ui-egui/src/orbit.rs:564
 msgid "The graphics card couldn't draw the 3D view ({}): it is drawn on the processor"
 msgstr "De grafische kaart kon de 3D-weergave niet tekenen ({}): ze wordt op de processor getekend"
 
-#: crates/ui-egui/src/orbit.rs:478
+#: crates/ui-egui/src/orbit.rs:561
 msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
 msgstr ""
 
@@ -25380,7 +25380,7 @@ msgstr "De weergave kijkt langs het schetsvlak: draai ze om erop te kiezen."
 msgid "The view isn't made yet: try again in a moment."
 msgstr "De weergave is nog niet aangemaakt: probeer het zo dadelijk opnieuw."
 
-#: crates/ui-egui/src/orbit.rs:1937
+#: crates/ui-egui/src/orbit.rs:2171
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "De weergave loopt langs de maatlijn: draai ze om de lijn ervan te plaatsen."
 
@@ -26241,7 +26241,7 @@ msgstr "Totale lengte"
 msgid "Total selected items: {}"
 msgstr "Totaal geselecteerde items: {}"
 
-#: crates/ui-egui/src/orbit.rs:838
+#: crates/ui-egui/src/orbit.rs:939
 msgid "Total {}"
 msgstr "Totaal {}"
 
@@ -28503,7 +28503,7 @@ msgstr "Uitzoomen"
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3655
 #: crates/ui-egui/src/editor/document.rs:1992
-#: crates/ui-egui/src/orbit.rs:3517
+#: crates/ui-egui/src/orbit.rs:3768
 #: crates/ui-egui/src/view_house.rs:1002
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -28930,11 +28930,11 @@ msgstr "klik op een rasterlijn van de vliesgevel"
 msgid "click on the curtain wall"
 msgstr "klik op de vliesgevel"
 
-#: crates/ui-egui/src/orbit.rs:3411
+#: crates/ui-egui/src/orbit.rs:3662
 msgid "click on the floor's top"
 msgstr "klik op de bovenkant van de vloer"
 
-#: crates/ui-egui/src/orbit.rs:3287
+#: crates/ui-egui/src/orbit.rs:3538
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "klik op het werkvlak, waar de weergave er niet langs loopt"
 
@@ -29643,7 +29643,7 @@ msgstr "er is nog geen detailgroep: selecteer detaillijnen en kies Groep maken"
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:1846
+#: crates/ui-egui/src/orbit.rs:2080
 msgid "there's no face to paint there"
 msgstr "daar is geen vlak om te verven"
 
@@ -29664,7 +29664,7 @@ msgstr "deze machine"
 msgid "this project has no level or reference plane to set"
 msgstr "dit project heeft geen niveau of referentievlak om in te stellen"
 
-#: crates/ui-egui/src/orbit.rs:3273
+#: crates/ui-egui/src/orbit.rs:3524
 #: crates/ui-egui/src/paper.rs:264
 #: crates/ui-egui/src/section.rs:842
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -30424,7 +30424,7 @@ msgid "{} of {} up, at {}"
 msgstr "{} van {} omhoog, bij {}"
 
 #: crates/ui-egui/src/canvas.rs:7994
-#: crates/ui-egui/src/orbit.rs:3039
+#: crates/ui-egui/src/orbit.rs:3290
 msgid "{} of {} {}"
 msgstr "{} van {} {}"
 
@@ -30919,11 +30919,11 @@ msgstr "{}: kolom {}, rij {}"
 msgid "{}: how far over the level it is measured from"
 msgstr "{}: hoe ver boven het niveau het gemeten wordt"
 
-#: crates/ui-egui/src/orbit.rs:1986
+#: crates/ui-egui/src/orbit.rs:2220
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}: in de 3D-weergave staat het op een horizontaal vlak (de bovenkant van een vloer, een plat dak of een niveau): wijs er een aan"
 
-#: crates/ui-egui/src/orbit.rs:1982
+#: crates/ui-egui/src/orbit.rs:2216
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}: in de 3D-weergave komen de punten op een horizontaal vlak (de bovenkant van een vloer, een kolom, een plat dak of een niveau): wijs er een aan"
 
