@@ -25,6 +25,7 @@ use crate::popup::Modal;
 use crate::properties::number;
 use crate::style::pal;
 use crate::{BimApp, Icon, big_button, panel};
+use bimcraft_core::model::{Element, Id, Model};
 
 /// What a fetch brought, from its thread.
 struct Fetched {
@@ -91,6 +92,47 @@ pub(crate) struct Site {
     subdivide_offset: f64,
     /// The Landscape panel's boxes.
     landscape: landscape::Landscape,
+    /// The contour label line Tab picked on the toposolid selected alone: the toposolid and the line's place in its
+    /// `labels`. Delete takes that line away, never the toposolid.
+    pub(crate) label_picked: Option<(Id, usize)>,
+}
+
+/// The toposolid whose contour label lines Tab steps through: the one selected alone, when it is under the cursor; or,
+/// with nothing selected and no tool running, the one the cursor is on.
+pub(crate) fn labelled_toposolid(m: &Model, selection: &[Id], under: &[Id], on_cursor: Option<Id>, free: bool) -> Option<Id> {
+    let labelled = |id: &Id| matches!(m.elements.get(*id), Some(Element::Toposolid(t)) if !t.labels.is_empty());
+    match selection {
+        [id] if under.contains(id) && labelled(id) => Some(*id),
+        [] if free => on_cursor.filter(labelled),
+        _ => None,
+    }
+}
+
+/// The label line Tab picks next on toposolid `id`, of those under the cursor (`list`): the first, then each after the one
+/// held; none after the last, so Tab goes on to what else is there.
+pub(crate) fn next_label(now: Option<(Id, usize)>, id: Id, list: &[usize]) -> Option<(Id, usize)> {
+    let at = now.filter(|(of, _)| *of == id).and_then(|(_, i)| list.iter().position(|x| *x == i));
+    list.get(at.map_or(0, |i| i + 1)).map(|i| (id, *i))
+}
+
+/// The contour label line Tab picked (`picked`, while its toposolid alone is `selection`), marked: the line across the
+/// contours, lit, a dot at each end.
+pub(crate) fn mark_label(
+    p: &egui::Painter,
+    m: &Model,
+    picked: Option<(Id, usize)>,
+    selection: &[Id],
+    screen: impl Fn(bimcraft_core::geom::P2) -> egui::Pos2,
+) {
+    let Some((id, i)) = picked.filter(|(id, _)| selection == [*id]) else { return };
+    let Some(Element::Toposolid(t)) = m.elements.get(id) else { return };
+    let Some(l) = t.labels.get(i) else { return };
+    let color = crate::curtain::picked_part_color();
+    let (a, b) = (screen(l.a), screen(l.b));
+    p.add(egui::Shape::line(vec![a, b], egui::Stroke::new(2.5, color)));
+    for end in [a, b] {
+        p.circle_filled(end, 3.5, color);
+    }
 }
 
 /// A query shown as it goes out: monospace, selectable, with a button that copies it.

@@ -1,9 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
 <title>Toposolid</title>
-<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
-<path d="M4 18C8 11 12 9 16 12s8 3 12-2v17H4Z" fill="#dededc"/>
-<path d="M4 18v9h24V10" fill="none"/>
-<path d="M4 22h24" fill="none" stroke-width="1"/>
-<path d="M9 14.5c3-3 5-3 7-1.5s5 2 8-1" fill="none" stroke-width="1"/>
+<g transform="translate(0.4 0.2) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.5 13.6 12 9l9.5 4.6v3L12 21.2l-9.5-4.6Z" fill="#b3b3b1"/>
+<path d="M2.5 13.6 12 9l9.5 4.6-9.5 4.7Z" fill="#f4f4f2"/>
+<path d="M12 18.3v2.8" fill="none" stroke-width="1"/>
+<path d="M6.3 13.5C8.8 13.1 9.4 8.3 12 8.3s3.2 4.8 5.7 5.2a5.7 2.3 0 0 1-11.4 0Z" fill="#dededc"/>
+</g>
 </g>
 </svg>

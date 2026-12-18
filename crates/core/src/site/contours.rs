@@ -233,6 +233,20 @@ pub fn labels(m: &Model, t: &Toposolid) -> Vec<LabelAt> {
     out
 }
 
+/// Toposolid `t`'s label lines within `reach` mm of `at`, nearest first, by their place in its `labels`: what Tab steps
+/// through there. A label's elevations are written along its line, so near the line is near them.
+pub fn labels_near(t: &Toposolid, at: P2, reach: f64) -> Vec<usize> {
+    let mut near: Vec<(usize, f64)> = t
+        .labels
+        .iter()
+        .enumerate()
+        .map(|(i, l)| (i, crate::geom::dist_to_segment(at, l.a, l.b)))
+        .filter(|(_, d)| d.is_finite() && *d <= reach)
+        .collect();
+    near.sort_by(|x, y| x.1.total_cmp(&y.1));
+    near.into_iter().map(|(i, _)| i).collect()
+}
+
 /// `label_contours`: a label line across a toposolid's contours, or its labels taken away.
 pub fn label_contours(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "label_contours";

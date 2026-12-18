@@ -163,6 +163,34 @@ fn step_walls_steps_the_selected_wall_in_level_runs() {
     );
 }
 
+#[test]
+fn step_walls_keeps_the_bottom_straight_and_puts_a_footing_under_it() {
+    let script = format!("{GROUND}\nwall {}", json!({"points": [[0, 5000], [10000, 5000]]}));
+    let mut h = on(&script, "wall");
+    let old = ids(&h, "wall");
+    press(&mut h, "Step Walls");
+    type_into(&mut h, "Top over the ground", "1000");
+    type_into(&mut h, "Longest run", "2500");
+    // The footing waits for a straight bottom.
+    assert!(is_disabled(&h, Role::ComboBox, "Wall footing"));
+    pick(&mut h, Role::RadioButton, "Straight, under the lowest ground");
+    type_into(&mut h, "Base under the ground", "600");
+    pick(&mut h, Role::ComboBox, "Wall footing");
+    press(&mut h, "Strip 600 x 300");
+    press(&mut h, "OK");
+    assert!(h.query_by_label("Cancel").is_none(), "{}", h.state().status.text);
+    // Its bottom one line, 600 under the ground at its low end; its top still in four runs.
+    let wall = told(&mut h, "wall", old[0]);
+    assert_eq!(wall["base_offset"].as_f64(), Some(-600.0), "{wall}");
+    assert_eq!((wall["profile"][0][0].clone(), wall["profile"][0][1].clone()), (json!([0.0, 0.0]), json!([10000.0, 0.0])), "{wall}");
+    assert_eq!(wall["profile"][0].as_array().map(Vec::len), Some(10), "{wall}");
+    // And a wall footing under it, its top on the wall's base.
+    let footings = ids(&h, "stripfooting");
+    assert_eq!(footings.len(), 1, "{}", h.state().status.text);
+    let footing = told(&mut h, "stripfooting", footings[0]);
+    assert_eq!((footing["type"].clone(), footing["offset"].as_f64()), (json!("Strip 600 x 300"), Some(-600.0)), "{footing}");
+}
+
 /// The Landscape panel and its four boxes, written to `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise).
 #[test]
 fn landscape_screenshots() {

@@ -10102,6 +10102,7 @@ impl Model {
         match self.elements.get(id) {
             Some(Element::Floor(f)) => self.floor_under(f).map(|(_, v)| v),
             Some(Element::Roof(r)) => self.roof_under(r).map(|(_, v)| v),
+            Some(Element::Toposolid(t)) => self.toposolid_under(t).map(|(_, v)| v),
             _ => None,
         }
     }
@@ -10219,9 +10220,25 @@ impl Model {
         crate::site::topo::top(self, t)
     }
 
-    /// A toposolid's pieces in plan, each a bottom face and how far it rises to the top: what the 3D view draws as slabs.
-    pub fn toposolid_slabs(&self, t: &Toposolid) -> Vec<(Vec<[f64; 3]>, f64)> {
+    /// A toposolid's slabs, each a ring in plan between its bottom and its top: what the 3D view draws.
+    pub fn toposolid_slabs(&self, t: &Toposolid) -> Vec<crate::site::topo::Slab> {
         crate::site::topo::slabs(self, t)
+    }
+
+    /// A toposolid's level underside when its type has a variable layer, and that layer: its type's thickness under the
+    /// lowest point of its top, as Revit puts it, so the variable layer is as thick as its type says there and thicker
+    /// everywhere else, the layers over it following the top and those under it level. None otherwise, its underside
+    /// following its top; and for a sub-division, which lies on its toposolid.
+    pub fn toposolid_under(&self, t: &Toposolid) -> Option<(walls::Plane, Variable)> {
+        if t.host.is_some() {
+            return None;
+        }
+        let v = Variable::of(self.type_layers("toposolid", &t.type_name))?;
+        let lowest = crate::site::topo::whole_top(self, t)
+            .iter()
+            .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
+            .fold(f64::INFINITY, f64::min);
+        lowest.is_finite().then(|| (walls::Plane::flat(lowest - self.toposolid_thickness(t)), v))
     }
 
     /// A toposolid's slab as one closed solid: its top's planes, and its thickness under them plumb, its sides round its
@@ -10231,7 +10248,7 @@ impl Model {
         if t.host.is_some() || !crate::site::topo::subdivisions_of(self, t).is_empty() {
             return None;
         }
-        self.solid_under_shape(&self.toposolid_as_floor(t), &[], self.toposolid_thickness(t), None)
+        self.solid_under_shape(&self.toposolid_as_floor(t), &[], self.toposolid_thickness(t), self.toposolid_under(t).map(|(p, _)| p))
     }
 
     /// How much a toposolid holds, mm³: its slabs' (less what its sub-divisions take).
@@ -13003,8 +13020,10 @@ impl Model {
             }
             match layers.iter().filter(|l| l.variable).count() {
                 0 => {}
-                _ if matches!(cat, "wall" | "ceiling" | "toposolid" | "ramp") => {
-                    return Err(format!("{who}: only a floor's or a roof's layer can be variable, to take up a shaped top's falls"));
+                _ if matches!(cat, "wall" | "ceiling" | "ramp") => {
+                    return Err(format!(
+                        "{who}: only a floor's, a roof's or a toposolid's layer can be variable, to take up a shaped top's falls"
+                    ));
                 }
                 1 => {}
                 n => return Err(format!("{who}: {n} variable layers; a type has one variable layer at most")),

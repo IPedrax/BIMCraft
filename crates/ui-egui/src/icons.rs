@@ -278,6 +278,11 @@ icon_names! {
     Player,
     Reload,
     Stop,
+    TerrainAnalysis,
+    Scatter,
+    NumberElements,
+    StepWalls,
+    LabelContours,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -1447,22 +1452,58 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(15.0, 21.0), (15.0, 14.0), (21.0, 14.0), (21.0, 21.0)]);
         }
         Icon::Toposolid => {
-            // A block of ground, its top rolling, a contour across it.
-            g.closed(&[
-                (3.0, 13.5),
-                (6.0, 9.0),
-                (9.0, 7.5),
-                (12.0, 9.0),
-                (15.0, 10.0),
-                (18.0, 9.0),
-                (21.0, 7.5),
-                (21.0, 20.0),
-                (3.0, 20.0),
-            ]);
+            // A slab of ground seen from above, a hump in the middle of its top.
+            g.closed(&[(2.5, 14.0), (12.0, 9.5), (21.5, 14.0), (12.0, 18.5)]);
+            g.line(&[(2.5, 14.0), (2.5, 17.0), (12.0, 21.5), (21.5, 17.0), (21.5, 14.0)]);
             if !compact {
-                g.line(&[(3.0, 16.5), (21.0, 16.5)]);
-                g.line(&[(7.0, 11.0), (10.0, 9.5), (13.0, 11.0), (16.0, 11.5), (19.0, 10.0)]);
+                g.line(&[(12.0, 18.5), (12.0, 21.5)]);
             }
+            g.line(&[(6.5, 14.2), (8.6, 12.8), (10.2, 9.6), (12.0, 8.2), (13.8, 9.6), (15.4, 12.8), (17.5, 14.2)]);
+        }
+        Icon::TerrainAnalysis => {
+            // The slab of ground under a magnifying glass.
+            g.line(&[(8.6, 11.0), (2.5, 14.0), (12.0, 18.5), (21.5, 14.0), (16.2, 11.4)]);
+            if !compact {
+                g.line(&[(2.5, 14.0), (2.5, 17.0), (12.0, 21.5), (21.5, 17.0), (21.5, 14.0)]);
+            }
+            g.circle((11.5, 7.6), 4.4);
+            g.line(&[(14.7, 10.8), (18.6, 14.7)]);
+        }
+        Icon::Scatter => {
+            // The Family Editor's point three times over, in a triangle on a plane: things scattered.
+            g.closed(&[(2.0, 15.0), (12.5, 9.8), (22.0, 14.5), (11.5, 19.7)]);
+            for (x, y) in [(12.2, 12.6), (7.0, 15.2), (16.6, 16.0)] {
+                g.circle((x, y), 1.4);
+                if !compact {
+                    g.line(&[(x, y - 1.4), (x, y - 6.5)]);
+                }
+            }
+        }
+        Icon::NumberElements => {
+            // Tag All's two tags, the one in front carrying a number.
+            if !compact {
+                g.line(&[(5.0, 12.5), (3.0, 10.5), (10.0, 3.5), (17.5, 3.5), (17.5, 5.5)]);
+            }
+            g.closed(&[(5.0, 12.5), (12.0, 5.5), (20.5, 5.5), (20.5, 13.5), (13.0, 21.0)]);
+            g.arc((12.0, 10.6), 2.1, 180.0, 400.0);
+            g.line(&[(13.6, 12.0), (10.0, 15.6), (14.4, 15.6)]);
+        }
+        Icon::StepWalls => {
+            // The wall seen from its side, its top a step down halfway along.
+            g.closed(&[(3.0, 19.0), (3.0, 6.0), (12.0, 6.0), (12.0, 11.0), (21.0, 11.0), (21.0, 19.0)]);
+            g.line(&[(5.0, 19.0), (9.0, 6.0)]);
+            if !compact {
+                g.line(&[(10.0, 19.0), (12.0, 12.5)]);
+            }
+            g.line(&[(15.0, 19.0), (17.5, 11.0)]);
+        }
+        Icon::LabelContours => {
+            // A contour line broken by its height: -100-.
+            g.line(&[(2.0, 12.0), (4.5, 12.0)]);
+            g.line(&[(19.5, 12.0), (22.0, 12.0)]);
+            g.line(&[(6.2, 9.6), (7.8, 8.4), (7.8, 15.6)]);
+            g.ellipse((11.6, 12.0), (1.7, 0.0), (0.0, 3.6), true);
+            g.ellipse((16.4, 12.0), (1.7, 0.0), (0.0, 3.6), true);
         }
         Icon::Subdivide => {
             // A slab of ground seen from above, a contour across its top and a region of its own on it: a sub-division.
@@ -1512,10 +1553,10 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.circle((19.0, 7.0), 1.6);
         }
         Icon::ResetShape => {
-            // A flat slab, and over it an arrow turning back.
+            // A flat slab, and over it an arrow turning back, its head on the arc's own line.
             g.closed(&[(3.0, 14.0), (21.0, 14.0), (21.0, 19.0), (3.0, 19.0)]);
-            g.line(&[(8.0, 10.0), (8.0, 6.0), (16.0, 6.0), (16.0, 10.0)]);
-            g.line(&[(5.5, 8.0), (8.0, 10.5), (10.5, 8.0)]);
+            g.arc((12.0, 10.0), 5.0, 180.0, 345.0);
+            g.line(&[(4.6, 7.6), (7.0, 10.0), (9.4, 7.6)]);
         }
         Icon::Ramp => {
             g.closed(&[(3.0, 19.0), (21.0, 19.0), (21.0, 10.0)]);

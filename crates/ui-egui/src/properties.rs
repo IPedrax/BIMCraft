@@ -1363,7 +1363,7 @@ impl OriginalLength {
 }
 
 /// The categories whose types have layers: a wall's from its exterior in, the others' from the top down.
-const LAYERED: [&str; 5] = ["wall", "floor", "roof", "ceiling", "ramp"];
+const LAYERED: [&str; 6] = ["wall", "floor", "roof", "ceiling", "ramp", "toposolid"];
 
 /// What a layer does, as the layer editor names it.
 const FUNCTIONS: [(Function, &str); 5] = [
@@ -5229,7 +5229,7 @@ impl BimApp {
                         }
                         if g == "Construction" && layered {
                             let (out, inward) = if d.category == "wall" { (msg!("Out"), msg!("In")) } else { ("Up", "Down") };
-                            let variable = matches!(d.category, "floor" | "roof");
+                            let variable = matches!(d.category, "floor" | "roof" | "toposolid");
                             let framed = matches!(d.category, "wall" | "floor" | "roof");
                             // A framed wall type's framed layer is as thick as its framing type's depth.
                             let lock = d

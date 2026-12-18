@@ -2833,7 +2833,19 @@ impl BimApp {
             let list = bimcraft_core::railings::parts_near(&model, rl, view.mm(q), f64::from(PICK) / view.scale);
             (!list.is_empty()).then_some((id, list))
         });
-        if let Some((id, list)) = railing_parts {
+        // On the toposolid that's selected alone (or alone under the cursor, with nothing selected), Tab goes through its
+        // contour label lines there, then on to what else is under the cursor.
+        let label_lines = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed && !sketch_tabbed).and_then(|q| {
+            let id = crate::site::labelled_toposolid(&model, &self.selection, &c.under, on_cursor, free)?;
+            let Some(Element::Toposolid(t)) = model.elements.get(id) else { return None };
+            let list = bimcraft_core::site::contours::labels_near(t, view.mm(q), f64::from(PICK) / view.scale);
+            (!list.is_empty()).then_some((id, list))
+        });
+        let label_next = label_lines.as_ref().and_then(|(id, list)| crate::site::next_label(self.site.label_picked, *id, list));
+        if let (Some((id, _)), Some(next)) = (&label_lines, label_next) {
+            self.site.label_picked = Some(next);
+            self.selection = vec![*id];
+        } else if let Some((id, list)) = railing_parts {
             self.railing_tab(id, &list);
         } else if let Some((id, list)) = parts {
             self.curtain_part = crate::curtain::next_part(self.curtain_part, id, &list);
@@ -3394,6 +3406,8 @@ impl BimApp {
         crate::railingtype::mark_part(&p, &model, self.railing_part.as_ref(), &self.selection, |q| {
             Some(pos(rect.min, view.px(P2(q[0], q[1]))))
         });
+        // The contour label line Tab has picked.
+        crate::site::mark_label(&p, &model, self.site.label_picked, &self.selection, |q| pos(rect.min, view.px(q)));
         // The Curtain Grid tool: where the cursor would place a line.
         if let Tool::CurtainGrid { wall, way } = self.tool {
             let aim = self.canvas.cursor.zip(model.wall(wall)).and_then(|(q, w)| {

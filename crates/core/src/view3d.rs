@@ -2289,13 +2289,12 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
         // facets, its folds being its Folding Lines (`strokes_of_element`).
         Element::Toposolid(t) => {
             let mut pieces = Vec::new();
-            for (face, rise) in m.toposolid_slabs(t) {
-                let (rings, shafts) = m.less_shafts(&face, rise);
-                match (shafts.is_empty(), Plane::of(&face)) {
-                    (false, Some(plane)) => {
-                        pieces.extend(rings.into_iter().map(|ring| (ring.iter().map(|q| [q.0, q.1, plane.at(*q)]).collect(), rise)));
-                    }
-                    _ => pieces.push((face, rise)),
+            for slab in m.toposolid_slabs(t) {
+                let (rings, shafts) = m.less_shafts(&slab.floor(), slab.rise());
+                if shafts.is_empty() {
+                    pieces.push(slab);
+                } else {
+                    pieces.extend(rings.into_iter().map(|ring| crate::site::topo::Slab { ring, ..slab.clone() }));
                 }
             }
             let (tris, caps) = crate::site::topo::ground_mesh(&pieces);

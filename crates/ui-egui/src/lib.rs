@@ -3415,6 +3415,11 @@ impl BimApp {
         if self.curtain_part.is_none() {
             self.curtain_more.clear();
         }
+        // A contour label line picked stays while its toposolid is alone selected and still has that line.
+        self.site.label_picked = self
+            .site
+            .label_picked
+            .filter(|(id, i)| selected == [*id] && matches!(m.elements.get(*id), Some(Element::Toposolid(t)) if *i < t.labels.len()));
         // A framing member picked stays while its wall is alone selected and the member is still there.
         self.framing_member =
             self.framing_member.take().filter(|(id, key)| selected == [*id] && framing_members::member(m, *id, key).is_some());
@@ -5024,6 +5029,11 @@ impl BimApp {
         }
         // With one part of a railing picked, that part left out of its pattern, and never the railing.
         if self.delete_railing_part() {
+            return;
+        }
+        // With one contour label line picked, that line, and never the toposolid.
+        if let Some((id, i)) = self.site.label_picked.take() {
+            self.run("label_contours", json!({"id": id, "remove": i}));
             return;
         }
         // Under Modify Sub Elements, what of the shape is selected.
