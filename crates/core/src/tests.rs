@@ -8722,6 +8722,25 @@ fn a_model_opened_on_another_session_is_taken_as_checked() {
     assert!(window.checked(), "the model read isn't taken as checked");
 }
 
+/// The desktop starts on what its arguments built (`--tower`, a file) with nothing to undo and nothing unsaved. Their commands
+/// checked the model, so the first edit in the window checks what it changes: the tower's first edit checked its million
+/// elements and looked through them all for rooms, scope boxes and elevations to keep, 2.4 s, where the next took 0.25 s.
+#[test]
+fn a_session_started_where_its_commands_left_it_keeps_the_model_checked() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+    let model = Arc::clone(&s.model);
+    s.start_here();
+    assert!(Arc::ptr_eq(&s.model, &model), "the same model");
+    assert!(s.checked(), "the commands' check is kept");
+    assert!(!s.dirty(), "nothing unsaved");
+    assert_eq!(s.undo_len(), 0, "nothing to undo");
+    // A session no command checked stays so: its first command checks every element.
+    let mut fresh = Session::new();
+    fresh.start_here();
+    assert!(!fresh.checked());
+}
+
 /// #609: a family renders in a project of another language. The preview stands in a scratch project of its own, whose starter
 /// families name the English materials (`Base Cabinet` is of `Timber`); a Portuguese project's library has `Madeira` instead,
 /// and copied over the scratch's whole, it left those starters naming a material that wasn't there.

@@ -590,7 +590,13 @@ the window's thread 1.2 to 1.3 s twice (`Orbit::install_now`, `Gpu::set_patch`).
 - Every frame, the Project Browser walked every element twice, for the legends, tables and note blocks and for the framing
   members in no system, and the 3D view once, for selected rooms. Tables and framing members are now among the lookup's
   rare kinds (`derived::RARE`), and with Rooms hidden in a 3D view only the selection is looked through for one.
-- Only the first edit of a session commits slowly: 2.7 s for the move, then about 0.5 s each.
+- The first edit in the window committed in 2.4 s, the next in 0.25 s: the desktop cleared its arguments' history by
+  resetting the session to a copy of the model, which forgot that the `tower` command had checked it. The first command
+  then checked every element and looked through them all for rooms, scope boxes and elevations to keep. It keeps the
+  model as it is now (`Session::start_here`), and the first edit takes 0.25 s too
+  (`a_session_started_where_its_commands_left_it_keeps_the_model_checked`).
+- Every frame, in plan and in 3D, with the wall selected or moving: 17 ms (60 a second), from 117 to 269 ms in plan and
+  3.6 s in 3D.
 
 ## Streaming a model bigger than memory (2026-11-14)
 
