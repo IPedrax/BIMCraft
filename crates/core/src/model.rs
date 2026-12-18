@@ -7217,19 +7217,25 @@ impl Model {
     /// for one that doesn't build.
     pub fn component_local_pieces(&self, c: &Component) -> Vec<Piece> {
         let own = self.component_family_pieces(c);
-        crate::project_geometry::cut_pieces(self, c, &own).unwrap_or(own)
+        crate::project_geometry::cut_pieces(self, c, &own).ok().flatten().unwrap_or(own)
     }
 
     /// The shared family shape, before occurrence-specific project cuts.
     pub(crate) fn component_family_pieces(&self, c: &Component) -> Vec<Piece> {
-        let Some(f) = self.families.get(&c.family) else { return Vec::new() };
-        let Ok(pieces) = f.values(&c.type_name, &c.params).and_then(|v| f.pieces_at(&v, c.adaptive.as_ref())) else { return Vec::new() };
+        self.try_component_family_pieces(c).unwrap_or_default()
+    }
+
+    /// Build the shared family shape while preserving any build error.
+    pub(crate) fn try_component_family_pieces(&self, c: &Component) -> Result<Vec<Piece>, String> {
+        let f = self.families.get(&c.family).ok_or_else(|| format!("there's no family `{}`", c.family))?;
+        let values = f.values(&c.type_name, &c.params)?;
+        let pieces = f.pieces_at(&values, c.adaptive.as_ref())?;
         if !c.mirrored {
-            return pieces;
+            return Ok(pieces);
         }
         // Mirrored, its y turns about its x, and so do its triangles' and outlines' windings.
         let flip = |p: [f64; 3]| [p[0], -p[1], p[2]];
-        pieces
+        Ok(pieces
             .into_iter()
             .map(|pc| Piece {
                 tris: pc.tris.iter().map(|[a, b, t]| [flip(*a), flip(*t), flip(*b)]).collect(),
@@ -7237,7 +7243,7 @@ impl Model {
                 holes: pc.holes.iter().map(|h| h.iter().rev().map(|q| P2(q.0, -q.1)).collect()).collect(),
                 ..pc
             })
-            .collect()
+            .collect())
     }
 
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to

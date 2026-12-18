@@ -89,15 +89,14 @@ pub enum Group {
 /// under its ends (`runs::Geom::half`, and its justification).
 const STEEP: f64 = 2.0;
 
-/// The kinds a plan finds by height, by view, by level or by host, or never shows, not in [`Lookup::other`]. A component on a
-/// reference plane isn't banded (it may tilt), so it is among the others.
+/// The unbanded kinds a plan finds through another lookup or omits. Unbanded components use [`Lookup::other`]
+/// because their geometry can reach plans of other levels.
 fn found_otherwise(e: &Element) -> bool {
     matches!(
         e,
         Element::Wall(_)
             | Element::Door(_)
             | Element::Window(_)
-            | Element::Component(crate::model::Component { host: None, .. })
             | Element::Room(_)
             | Element::RoomSeparator(_)
             | Element::PropertyLine(_)
@@ -147,8 +146,8 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
         return Some((Group::Run { category: "structuralframing", type_name: String::new() }, lo, hi));
     }
     if let Element::Component(c) = e {
-        // On a plane, it may tilt, and its family says whether it does: not banded, looked at wherever heights are asked.
-        if c.host.is_some() {
+        // Tilt and project cuts can change the heights of individual occurrences.
+        if c.host.is_some() || c.tilt.is_some() || !c.void_cuts.is_empty() {
             return None;
         }
         let params = serde_json::to_string(&(&c.params, &c.adaptive)).unwrap_or_default();
@@ -727,7 +726,7 @@ pub struct Derived {
 #[derive(Default)]
 struct KeptShapes {
     families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
-    pieces: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::Piece>>>,
+    pieces: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::DefaultShape>>,
     /// Each shape's model lines in its own axes ([`Derived::model_lines`]).
     model_lines: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::ModelLinePart>>>,
     bytes: usize,
@@ -1070,19 +1069,20 @@ impl Derived {
         families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
         key: &crate::component_geometry::Key,
         make: impl FnOnce() -> Vec<crate::family::Piece>,
-    ) -> Arc<Vec<crate::family::Piece>> {
+    ) -> Arc<crate::component_geometry::DefaultShape> {
         if let Ok(kept) = self.shapes.lock()
             && kept.families.as_ref().is_some_and(|f| f.is_of(families))
             && let Some(pieces) = kept.pieces.get(key)
         {
             return Arc::clone(pieces);
         }
-        let made = Arc::new(make());
+        let made = Arc::new(crate::component_geometry::DefaultShape::build(make));
         if let Ok(mut kept) = self.shapes.lock() {
             if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
                 *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
             }
             let bytes = made
+                .pieces()
                 .iter()
                 .map(|p| 72 * p.tris.len() + 16 * (p.outline.len() + p.holes.iter().map(Vec::len).sum::<usize>()) + 160)
                 .sum::<usize>();
