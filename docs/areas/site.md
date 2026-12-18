@@ -2,8 +2,9 @@
 
 Revit 2024's Toposolid: the project's ground as a **solid** — a boundary on a level, a thickness under it, and a top shaped
 by elevation points and split lines. The element is `Toposolid` (`model.rs`); its ground with sub-divisions is
-`site/topo.rs`, its contours and labels `site/contours.rs`, Simplify `site/simplify.rs`, Create from Import `site/import.rs`
-on #454's surface (`site/surface.rs`), Sub-Divide and Edit Boundary `site/subdivide.rs`. The commands are `toposolid`,
+`site/topo.rs`, its by-points outline `site/points.rs`, its contours and labels `site/contours.rs`, Simplify `site/simplify.rs`,
+Create from Import `site/import.rs` on #454's surface (`site/surface.rs`), Sub-Divide and Edit Boundary `site/subdivide.rs`.
+The commands are `toposolid`,
 `toposolid_import`, `subdivide`, `simplify_toposolid`, `contours` and `label_contours`; the tests
 are in `site_tests.rs` and `tests.rs`, the desktop's in `ui-egui/src/tests/toposolid.rs`.
 
@@ -11,13 +12,13 @@ are in `site_tests.rs` and `tests.rs`, the desktop's in `ui-egui/src/tests/topos
 
 The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 
-- **Model Site**: Toposolid (its boundary sketched on the plan's level, the type Properties shows), Create from Import (a
-  points file or a drawing the project holds, from any view: its box picks the level that hosts it and, for a points file,
-  its Positioning: Center to Center, or By Shared Coordinates with Acquire).
+- **Model Site**: Toposolid (its boundary sketched on the plan's level, or clicked **By Points**, the type Properties
+  shows), Create from Import (a points file or a drawing the project holds, from any view: its box picks the level that
+  hosts it and, for a points file, its Positioning: Center to Center, or By Shared Coordinates with Acquire).
 - **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
   Surface and Label Contours (the last three on the one toposolid selected; a label line is picked with Tab and deleted
   with Delete). Edit Boundary is the Mode panel's, as a
-  floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add Split Line and Reset Shape, as a
+  floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add or Remove Point, Add Split Line and Reset Shape, as a
   floor's, for a toposolid (a sub-division's top is its toposolid's).
 - **Properties**: a toposolid's Level, Height Offset From Level, Contour Interval (its type's Contour Display wins when it
   has rows), Pattern Angle and Name; a sub-division's Sub-Divide Offset and its toposolid.
@@ -226,6 +227,24 @@ project coordinates, and the command stores them relative to `elevation(level) +
 conversion. A corner with no point on it stays at the flat top (the level and its offset), as Revit's Create from Sketch has
 it, so an import that would have the survey reach the edge puts a point on each corner.
 
+## Toposolid by Points
+
+`toposolid {points, outline?, concavity?, level?, offset?, interval?, name?}` with `points` and neither `boundary` nor
+`sketch` makes one from survey points (`site/points.rs`). Its outline is the points' convex hull (`outline`: `"hull"`, the
+default) or a concave hull (alpha shape, `outline`: `"concave"`) whose outline edges are at most `concavity` mm, 3× the
+median nearest-neighbour spacing when omitted; `concavity` alone asks for the concave outline. Points within a millimetre of
+one another in plan are one, at their mean height. The outline comes from the constrained Delaunay triangulation of the
+points, keeping triangles whose every edge is within the limit; a concavity too tight to make one simple ring around every
+point is refused, saying what to raise, and holes are filled (a toposolid has one ring). Every point keeps its own height,
+and each outline corner without a point gets one at the surface's height there. `outline` and `concavity` are refused with
+`boundary` or `sketch`; at least three points not in one line are needed.
+
+On the desktop, Site > Toposolid > By Points clicks points in a plan at the Options Bar's **Elevation** (relative to the
+plan's level, or to the project's zero with **Absolute Elevation**) and picks **Hull** or **Concave**. Each click shows as a
+cross with its height and, from three points, the outline they would make, dashed; clicking the same spot again changes its
+height. Esc takes back the last point and a second Esc cancels; Finish Edit Mode makes the toposolid and selects it, one
+undo step. Cancel Edit Mode drops the points.
+
 ## Create from Sketch, then Add Point
 
 `toposolid {type?, sketch?, boundary?, points?, level?, offset?, interval?, name?}` makes one. Its outline comes as `sketch`
@@ -238,8 +257,11 @@ refuses a point below its base.
 
 A toposolid is **shapeable**: `Model::shapeable` returns a `Floor` view of it (`toposolid_as_floor`), as `roof_as_floor` does
 for a flat roof. So `add_point`, `edit_shape`, `add_split_line` and `reset_shape` work on it with no code of their own, and
-the desktop's Shape Editing panel on Modify | Toposolids (Modify Sub Elements, Add Point, Add Split Line, Reset Shape;
-Elevation Base, Along Surface or Absolute, the height labels and the 3D grips) does too. `reset_shape` leaves it flat at its offset, its perimeter kept.
+the desktop's Shape Editing panel on Modify | Toposolids (Modify Sub Elements, Add Point, Add or Remove Point, Add Split Line,
+Reset Shape; Elevation Base, Along Surface or Absolute, the height labels and the 3D grips) does too. Add or Remove Point
+takes off the shape point clicked, and the split lines ending there unless it is a corner, or else adds a point at the
+Options Bar's Elevation (relative to the element's level, or absolute), in a plan or the 3D view. `reset_shape` leaves it
+flat at its offset, its perimeter kept.
 
 ## Geometry
 

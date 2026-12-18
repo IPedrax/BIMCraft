@@ -1,10 +1,14 @@
-//! The Site tab's ground tools, after Revit's Massing & Site: Toposolid (sketched, or Create from Import), Toposolid Smooth
-//! Shading, Sub-Divide, Simplify Surface and Label Contours. Each runs a command; Edit Boundary and the shape tools are the
-//! shared sketch's and Shape Editing's ([the site](../../../../docs/areas/site.md)).
+//! The Site tab's ground tools, after Revit's Massing & Site: Toposolid (by sketch or points, or Create from Import), Toposolid
+//! Smooth Shading, Sub-Divide, Simplify Surface and Label Contours. Each runs a command; Edit Boundary and the shape tools are
+//! the shared sketch's and Shape Editing's ([the site](../../../../docs/areas/site.md)).
 
-use bimcraft_core::model::{Element, Id};
+use bimcraft_core::geom::P2;
+use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::render::View;
 use bimcraft_i18n::msg;
-use egui::{Align, Button, Checkbox, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit, Ui};
+use egui::{
+    Align, Align2, Button, Checkbox, ComboBox, Context, Grid, Id as UiId, Layout, Rect, RichText, Shape, Stroke, TextEdit, Ui, vec2,
+};
 use serde_json::json;
 
 use crate::lang::{t, tf};
@@ -12,7 +16,7 @@ use crate::popup::Modal;
 use crate::properties::number;
 use crate::sketch::Of;
 use crate::style::pal;
-use crate::{BimApp, Icon, Status, Tool, big_button, panel};
+use crate::{BimApp, Icon, Status, Tool, big_button, panel, ribbon};
 
 /// Where Create from Import reads the ground from.
 #[derive(Clone, Copy, PartialEq)]
@@ -67,11 +71,20 @@ impl BimApp {
     /// The Site tab: the ground (Model Site), what changes it (Modify Site), and what stands round it (Context).
     pub(crate) fn site_tab(&mut self, ui: &mut Ui) {
         panel(ui, msg!("Model Site"), |ui| {
-            let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Toposolid(_)));
-            let tip = msg!("Toposolid: sketch its boundary on the plan's level; its points and split lines shape its top");
-            if big_button(ui, Icon::Toposolid, "Toposolid", on, tip).clicked() {
-                self.toposolid_tool();
-            }
+            let on =
+                matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Toposolid(_))) || matches!(self.tool, Tool::ToposolidPoints { .. });
+            let tip = msg!(
+                "Toposolid: sketch its boundary on the plan's level, or click points with heights; its points and split lines shape its top"
+            );
+            let r = big_button(ui, Icon::Toposolid, "Toposolid", on, tip);
+            ribbon::choices(ui, &r, false, |ui| {
+                if ui.button(t("By Sketch")).clicked() {
+                    self.toposolid_tool();
+                }
+                if ui.button(t("By Points")).clicked() {
+                    self.toposolid_by_points_tool();
+                }
+            });
             let tip = msg!(
                 "Create from Import: a toposolid from a points file (CSV or text) or a drawing's points and contours at their elevations"
             );
@@ -139,6 +152,112 @@ impl BimApp {
                 self.start_sketch(Of::Toposolid(level), Vec::new());
             }
             None => self.status = Status { text: t("Open a plan to sketch a toposolid in.").into(), error: true, folders: Vec::new() },
+        }
+    }
+
+    /// Site > Toposolid > By Points: click points in the plan, each at the Options Bar's elevation, then Finish Edit Mode
+    /// makes the toposolid.
+    pub(crate) fn toposolid_by_points_tool(&mut self) {
+        match self.plan_level() {
+            Some(_) => {
+                if self.site.points_elevation.trim().is_empty() {
+                    self.site.points_elevation = "0".into();
+                }
+                self.set_tool(Tool::ToposolidPoints { points: Vec::new(), undo: false });
+            }
+            None => self.status = Status { text: t("Open a plan to place toposolid points in.").into(), error: true, folders: Vec::new() },
+        }
+    }
+
+    /// The absolute elevation (project z, mm) a point clicked now gets: the Options Bar's Elevation, relative to `level`
+    /// unless Absolute Elevation is on.
+    pub(crate) fn toposolid_point_elevation(&self, m: &Model, level: Id) -> Result<f64, String> {
+        let text = self.site.points_elevation.trim();
+        let value =
+            if text.is_empty() { 0.0 } else { m.units.parse(text).ok_or_else(|| tf("Elevation: `{}` is not a length", &[text]))? };
+        Ok(if self.site.points_absolute { value } else { m.elevation(level) + value })
+    }
+
+    /// How many points the By Points tool holds, while it is on.
+    #[cfg(test)]
+    pub(crate) fn pending_toposolid_points(&self) -> usize {
+        match &self.tool {
+            Tool::ToposolidPoints { points, .. } => points.len(),
+            _ => 0,
+        }
+    }
+
+    /// Whether By Points outlines the points with a concave hull.
+    #[cfg(test)]
+    pub(crate) fn site_points_concave(&self) -> bool {
+        self.site.points_concave
+    }
+
+    /// Finish Edit Mode for By Points: one `toposolid` of the points clicked, selected; a refusal stays in the tool.
+    pub(crate) fn finish_toposolid_points(&mut self) {
+        let Tool::ToposolidPoints { points, .. } = &self.tool else { return };
+        let points = points.clone();
+        let Some(level) = self.plan_level() else {
+            self.status = Status { text: t("Open a plan to place toposolid points in.").into(), error: true, folders: Vec::new() };
+            return;
+        };
+        let mut p = json!({
+            "points": points,
+            "level": level,
+            "outline": if self.site.points_concave { "concave" } else { "hull" },
+        });
+        if let Some(ty) = self.types.get("toposolid") {
+            p["type"] = json!(ty);
+        }
+        if let Some(made) = self.run("toposolid", p) {
+            self.tool = Tool::Modify;
+            self.selection = made["id"].as_u64().into_iter().collect();
+        }
+    }
+
+    /// Cancel Edit Mode for By Points: the points dropped, nothing made.
+    pub(crate) fn cancel_toposolid_points(&mut self) {
+        self.tool = Tool::Modify;
+        self.typed.clear();
+        self.status = Status::default();
+    }
+
+    /// By Points' marks in a plan: each point a cross with its height beside it, and a dashed preview of the outline once
+    /// there are three points.
+    pub(crate) fn toposolid_points_overlay(&self, ui: &Ui, m: &Model, view: &View, rect: Rect, level: Id, points: &[[f64; 3]]) {
+        let p = ui.painter_at(rect);
+        let at = |q: P2| {
+            let (x, y) = view.px(q);
+            rect.min + vec2(x, y)
+        };
+        // The outline the points would make, dashed.
+        if points.len() >= 3 {
+            let kind = if self.site.points_concave {
+                bimcraft_core::site::points::Outline::Concave
+            } else {
+                bimcraft_core::site::points::Outline::Hull
+            };
+            if let Ok(ring) = bimcraft_core::site::points::outline(points, kind, None) {
+                let mut screen: Vec<egui::Pos2> = ring.iter().map(|q| at(*q)).collect();
+                if let Some(&first) = screen.first() {
+                    screen.push(first);
+                }
+                p.extend(Shape::dashed_line(&screen, Stroke::new(1.0, pal().accent), 6.0, 4.0));
+            }
+        }
+        let base = m.elevation(level);
+        let stroke = Stroke::new(2.0, pal().accent);
+        for &[x, y, z] in points {
+            let c = at(P2(x, y));
+            if !c.is_finite() || !rect.contains(c) {
+                continue;
+            }
+            let s = 5.0;
+            p.line_segment([c - vec2(s, 0.0), c + vec2(s, 0.0)], stroke);
+            p.line_segment([c - vec2(0.0, s), c + vec2(0.0, s)], stroke);
+            p.circle_stroke(c, 2.5, stroke);
+            let shown = if self.site.points_absolute { z } else { z - base };
+            crate::canvas::tag(&p, c + vec2(8.0, -8.0), Align2::LEFT_BOTTOM, m.length(shown));
         }
     }
 

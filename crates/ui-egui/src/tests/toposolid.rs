@@ -1,6 +1,6 @@
-//! The Site tab's ground tools, driven as a user drives them: Toposolid sketched and made, Sub-Divide inside the one
-//! selected, Edit Boundary offered for it, Smooth Shading, Label Contours by two clicks, Simplify Surface and Create from
-//! Import's box.
+//! The Site tab's ground tools, driven as a user drives them: Toposolid sketched or by points and made, Add or Remove Point,
+//! Sub-Divide inside the one selected, Edit Boundary offered for it, Smooth Shading, Label Contours by two clicks, Simplify
+//! Surface and Create from Import's box.
 
 use super::*;
 
@@ -43,6 +43,7 @@ fn site_toposolid_sketches_its_boundary_and_finish_makes_one() {
     let mut h = app(BOX);
     press(&mut h, "Site");
     press(&mut h, "Toposolid");
+    press(&mut h, "By Sketch");
     assert!(h.query_by_label("Modify | Create Toposolid Boundary").is_some());
     rectangle(&mut h, P2(1000.0, 1000.0), P2(7000.0, 5000.0));
     let steps = h.state().session.history().len();
@@ -52,6 +53,147 @@ fn site_toposolid_sketches_its_boundary_and_finish_makes_one() {
     assert_eq!(made.len(), 1, "{}", h.state().status.text);
     assert_eq!(h.state().selection, made, "selected, as Revit leaves it");
     assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
+}
+
+#[test]
+fn toposolid_by_points_clicks_three_points_with_heights_and_finish_makes_one() {
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Toposolid");
+    let by_points = h.get_by_label("By Points");
+    by_points.click();
+    h.run();
+    assert!(h.query_by_label("Modify | Create Toposolid by Points").is_some(), "{:?}", h.state().tool);
+    // Three clicks in the plan, each at the Options Bar's elevation, relative to the plan's level.
+    click(&mut h, P2(1000.0, 1000.0));
+    type_into(&mut h, "Elevation:", "1000");
+    click(&mut h, P2(7000.0, 1000.0));
+    type_into(&mut h, "Elevation:", "2000");
+    click(&mut h, P2(4000.0, 6000.0));
+    // The points show as crosses with their heights while they are placed.
+    let drawn = painted(&h);
+    for text in ["1000", "2000"] {
+        assert!(drawn.iter().any(|t| t == text), "the point's height {text} is not written: {drawn:?}");
+    }
+    let steps = h.state().session.history().len();
+    press(&mut h, "Finish Edit Mode");
+    let made = ids(&h, "toposolid");
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    assert_eq!(h.state().selection, made, "the new toposolid is selected");
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
+    // One toposolid of the ordinary sort, with the three clicked points at their heights.
+    let t = toposolid(&h, made[0]);
+    assert_eq!(t.boundary.len(), 3, "{:?}", t.boundary);
+    assert_eq!(t.shape.points.len(), 3);
+    let z = |x: f64, y: f64| t.shape.points.iter().find(|p| p.at.dist(P2(x, y)) < 1.0).map(|p| p.z);
+    assert_eq!((z(1000.0, 1000.0), z(7000.0, 1000.0), z(4000.0, 6000.0)), (Some(0.0), Some(1000.0), Some(2000.0)));
+}
+
+#[test]
+fn toposolid_by_points_escape_takes_back_the_last_point_and_a_second_cancels() {
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Toposolid");
+    press(&mut h, "By Points");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 1000.0));
+    assert_eq!(h.state().pending_toposolid_points(), 2);
+    // The first Escape takes back the last point, staying in the tool.
+    key(&mut h, Key::Escape);
+    assert!(h.query_by_label("Modify | Create Toposolid by Points").is_some());
+    assert_eq!(h.state().pending_toposolid_points(), 1);
+    // The second cancels the tool and makes nothing.
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(ids(&h, "toposolid").is_empty());
+    assert!(h.query_by_label("Modify | Create Toposolid by Points").is_none());
+}
+
+#[test]
+fn toposolid_by_points_finishes_a_concave_outline() {
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Toposolid");
+    press(&mut h, "By Points");
+    // Hull or Concave on the Options Bar; a concave outline is asked of the command.
+    pick(&mut h, Role::RadioButton, "Concave");
+    assert!(h.state().site_points_concave());
+    // Three collinear points are refused, still in the tool, with nothing made.
+    for x in [1000.0, 4000.0, 7000.0] {
+        click(&mut h, P2(x, 1000.0));
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert!(ids(&h, "toposolid").is_empty());
+    assert!(h.query_by_label("Modify | Create Toposolid by Points").is_some(), "a refusal stays in the tool");
+    assert!(
+        h.state().status.text.contains("A toposolid by points needs at least three points that are not in one line"),
+        "{}",
+        h.state().status.text
+    );
+    // Cancel leaves nothing behind.
+    press(&mut h, "Cancel Edit Mode");
+    assert_eq!(h.state().tool, Tool::Modify);
+}
+
+#[test]
+fn toposolid_by_points_absolute_elevation_and_clicking_the_same_spot_replaces_its_height() {
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Toposolid");
+    press(&mut h, "By Points");
+    pick(&mut h, Role::CheckBox, "Absolute Elevation");
+    click(&mut h, P2(1000.0, 1000.0));
+    type_into(&mut h, "Elevation:", "3000");
+    click(&mut h, P2(1000.0, 1000.0));
+    assert_eq!(h.state().pending_toposolid_points(), 1, "the same spot is one point");
+    click(&mut h, P2(7000.0, 1000.0));
+    type_into(&mut h, "Elevation:", "1500");
+    click(&mut h, P2(4000.0, 6000.0));
+    press(&mut h, "Finish Edit Mode");
+    let made = ids(&h, "toposolid");
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    let t = toposolid(&h, made[0]);
+    let z = |x: f64, y: f64| t.shape.points.iter().find(|p| p.at.dist(P2(x, y)) < 1.0).map(|p| p.z);
+    assert_eq!((z(1000.0, 1000.0), z(7000.0, 1000.0), z(4000.0, 6000.0)), (Some(3000.0), Some(3000.0), Some(1500.0)));
+}
+
+#[test]
+fn add_or_remove_point_adds_at_the_elevation_and_a_click_on_one_removes_it() {
+    let (mut h, id) = on_ground();
+    press(&mut h, "Modify | Toposolids");
+    press(&mut h, "Add or Remove Point");
+    assert!(h.query_by_label("Modify | Toposolids").is_some());
+    // A click off the points adds one at the Options Bar's elevation, relative to the level.
+    type_into(&mut h, "Elevation:", "350");
+    click(&mut h, P2(1250.0, 1250.0));
+    let t = toposolid(&h, id);
+    assert_eq!(t.shape.points.len(), 26);
+    let added = t.shape.points.iter().find(|p| p.at.dist(P2(1250.0, 1250.0)) < 1.0).cloned();
+    assert_eq!(added.as_ref().map(|p| p.z), Some(350.0), "{added:?}");
+    // The same click on that point takes it away again; the tool stays for the next.
+    click(&mut h, P2(1250.0, 1250.0));
+    assert_eq!(toposolid(&h, id).shape.points.len(), 25);
+    assert!(matches!(h.state().tool, Tool::AddRemovePoint));
+}
+
+#[test]
+fn add_or_remove_point_works_on_a_toposolid_in_the_3d_view() {
+    let (mut h, id) = on_ground();
+    press(&mut h, "Default 3D View");
+    press(&mut h, "Modify | Toposolids");
+    press(&mut h, "Add or Remove Point");
+    assert_eq!(h.state().tool, Tool::AddRemovePoint);
+    let corner = h.state().screen3([0.0, 0.0, 0.0]);
+    click_at(&mut h, corner);
+    assert_eq!(toposolid(&h, id).shape.points.len(), 24, "{}", h.state().status.text);
+    // Put a point back at the corner, 350 mm above its level.
+    type_into(&mut h, "Elevation:", "350");
+    click_at(&mut h, corner);
+    let t = toposolid(&h, id);
+    assert_eq!(t.shape.points.len(), 25, "{}", h.state().status.text);
+    let added = t.shape.points.iter().find(|p| p.at.dist(P2(0.0, 0.0)) <= 1.0);
+    assert_eq!(added.map(|p| p.z), Some(350.0));
 }
 
 #[test]
@@ -347,7 +489,8 @@ fn a_toposolid_types_layers_are_edited_and_one_of_them_made_variable() {
 }
 
 /// The Site tab on a toposolid with a sub-division, Contour Display rows and labels, in the three looks, written to
-/// `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise): the ribbon, the plan's contours, and Contour Display's box.
+/// `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise): the ribbon, the plan's contours, By Points' points and preview,
+/// and Contour Display's box.
 #[test]
 fn site_screenshots() {
     let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
@@ -367,6 +510,20 @@ fn site_screenshots() {
         press(&mut h, "Site");
         let tag = look.replace([' ', ','], "");
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}.png"))).unwrap();
+        // By Points: four clicks at their heights, and the outline they would make.
+        press(&mut h, "Toposolid");
+        press(&mut h, "By Points");
+        click(&mut h, P2(3500.0, 3500.0));
+        type_into(&mut h, "Elevation:", "300");
+        click(&mut h, P2(9000.0, 3500.0));
+        type_into(&mut h, "Elevation:", "900");
+        click(&mut h, P2(9000.0, 9000.0));
+        type_into(&mut h, "Elevation:", "600");
+        click(&mut h, P2(3500.0, 9000.0));
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-points.png"))).unwrap();
+        press(&mut h, "Cancel Edit Mode");
+        h.state_mut().selection = vec![id];
+        h.run();
         // Modify | Toposolids: Shape Editing, and Properties' Constraints.
         press(&mut h, "Modify | Toposolids");
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-modify.png"))).unwrap();

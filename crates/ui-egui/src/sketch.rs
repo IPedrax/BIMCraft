@@ -1489,6 +1489,7 @@ impl BimApp {
     /// ceiling, roof or shaft is selected, Edit Family when a family's instance is (Load Family too while placing one).
     pub(crate) fn mode_panel(&mut self, ui: &mut Ui) {
         let sketching = self.sketch.is_some();
+        let points = matches!(self.tool, Tool::ToposolidPoints { .. });
         let boundary = self.boundary_selected() && self.tool == Tool::Modify;
         let profile = self.roof_profile_selected().is_some() && self.tool == Tool::Modify;
         // Placing a component: Load Family and Edit Family (Modify | Place Component); a family's instance selected, Edit
@@ -1497,14 +1498,23 @@ impl BimApp {
         let family = if !sketching && (placing || self.tool == Tool::Modify) { self.family_in_hand() } else { None };
         // A shared nested instance selected whose family the project hasn't loaded on its own: Edit Family greyed, saying why.
         let unloaded = !sketching && self.tool == Tool::Modify && family.is_none() && self.nested_family_unloaded();
-        if !sketching && !boundary && !profile && !placing && family.is_none() && !unloaded {
+        if !sketching && !points && !boundary && !profile && !placing && family.is_none() && !unloaded {
             return;
         }
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
         let drawn = ui.scope(|ui| {
             panel(ui, "Mode", |ui| {
-                if sketching {
+                if points {
+                    let tip = msg!("Finish Edit Mode: make the toposolid of the points clicked, at their heights");
+                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
+                        self.finish_toposolid_points();
+                    }
+                    let tip = "Cancel Edit Mode: drop the points, make nothing";
+                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
+                        self.cancel_toposolid_points();
+                    }
+                } else if sketching {
                     let tip = if self.editing_roof_profile() {
                         msg!("Finish Edit Mode: apply the open profile to the extrusion roof")
                     } else {

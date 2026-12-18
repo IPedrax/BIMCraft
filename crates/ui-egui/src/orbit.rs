@@ -2076,9 +2076,11 @@ impl BimApp {
             Tool::AddSplitLine(start) => start,
             _ => None,
         };
-        let adding = shaping.is_some() && matches!(self.tool, Tool::AddPoint | Tool::AddSplitLine(_));
+        let adding = shaping.is_some() && matches!(self.tool, Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         // How high above the level a click would land: Add Point's point as the Options Bar says, a split line's end on the top.
         let (point_tool, along) = (self.tool == Tool::AddPoint, self.shape_along);
+        let (add_remove, add_remove_z) =
+            (self.tool == Tool::AddRemovePoint, model.units.parse(self.site.points_elevation.trim()).unwrap_or(0.0));
         let offset = model.units.parse(&self.shape_offset).unwrap_or(0.0);
         let typed_z = model.units.parse(&self.shape_z);
         let handles = shaping.as_ref().map(|f| shape_handles(&model, f).0).unwrap_or_default();
@@ -3127,10 +3129,14 @@ impl BimApp {
                 if let Some(at) = on_top(q) {
                     let to = screen(at);
                     let surface = at[2] - base.at(&model, f, q);
-                    let z = match (point_tool, along) {
-                        (true, true) => surface + offset,
-                        (true, false) => typed_z.unwrap_or(surface),
-                        _ => surface,
+                    let z = if add_remove {
+                        add_remove_z
+                    } else {
+                        match (point_tool, along) {
+                            (true, true) => surface + offset,
+                            (true, false) => typed_z.unwrap_or(surface),
+                            _ => surface,
+                        }
                     };
                     crate::canvas::tag(&p, to + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, model.length(z));
                     match split_start.and_then(on_top) {
@@ -3394,6 +3400,7 @@ impl BimApp {
                     self.shape_select(|f| shape_pick_3d(&model, f, &cam, at, shape_reach), mods.shift || mods.command);
                 }
                 (Tool::AddPoint, Some(q)) => self.shape_add_point(q),
+                (Tool::AddRemovePoint, Some(q)) => self.shape_add_or_remove_point(q),
                 (Tool::AddSplitLine(_), Some(q)) => self.shape_split(q),
                 _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true, folders: Vec::new() },
             }

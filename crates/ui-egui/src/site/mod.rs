@@ -95,6 +95,12 @@ pub(crate) struct Site {
     /// The contour label line Tab picked on the toposolid selected alone: the toposolid and the line's place in its
     /// `labels`. Delete takes that line away, never the toposolid.
     pub(crate) label_picked: Option<(Id, usize)>,
+    /// Toposolid By Points' Options Bar: each point's elevation, in the project's units, and whether it is absolute
+    /// (counted from the project's zero) rather than relative to the level.
+    pub(crate) points_elevation: String,
+    pub(crate) points_absolute: bool,
+    /// Toposolid By Points' outline: the convex hull (off), or a concave hull (on).
+    pub(crate) points_concave: bool,
 }
 
 /// The toposolid whose contour label lines Tab steps through: the one selected alone, when it is under the cursor; or,

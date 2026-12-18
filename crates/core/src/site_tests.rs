@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::geom::P2;
+use crate::geom::{self, P2};
 use crate::model::{ContourRange, ContourSub, Element, MAX_CONTOURS, Toposolid};
 use crate::site::contours::levels;
 use crate::site::import::{Order, parse_points};
@@ -46,6 +46,158 @@ fn square(lo: f64, hi: f64) -> Value {
 fn slope_east(s: &mut Session) -> u64 {
     let points = json!([[0, 0, 0], [0, 10000, 0], [10000, 0, 2000], [10000, 10000, 2000]]);
     id(&run(s, "toposolid", json!({"boundary": plot(), "points": points, "interval": 500})))
+}
+
+// ---- Toposolid by Points (`site::points`) ----
+
+#[test]
+fn a_toposolid_by_points_takes_their_hull_and_keeps_every_point() {
+    let mut s = Session::new();
+    let given = [[0.0, 0.0, 0.0], [10000.0, 0.0, 500.0], [10000.0, 10000.0, 1500.0], [0.0, 10000.0, 1000.0], [5000.0, 5000.0, 2000.0]];
+    let points: Vec<Value> = given.iter().map(|p| json!(p)).collect();
+    let r = run(&mut s, "toposolid", json!({"points": points, "interval": 500}));
+    let t = id(&r);
+    let Some(Element::Toposolid(solid)) = s.model.elements.get(t).cloned() else { panic!("no toposolid") };
+    // The outline is the points' convex hull: the 10 m square, counter-clockwise.
+    assert_eq!(solid.boundary.len(), 4, "{:?}", solid.boundary);
+    assert!(geom::area(&solid.boundary) > 0.0);
+    assert!((geom::area(&solid.boundary).abs() - 100_000_000.0).abs() < 1.0);
+    // Every point is kept, at its own height, and the top passes through it.
+    assert_eq!(solid.shape.points.len(), given.len(), "{:?}", solid.shape.points);
+    let f = s.model.toposolid_as_floor(&solid);
+    for [x, y, z] in given {
+        let q = P2(x, y);
+        assert!((height_at(&s, t, q).unwrap_or(f64::NAN) - z).abs() < 1.0, "the point at ({x}, {y}) is not at {z}");
+        assert!((s.model.shape_height(&f, q) - z).abs() < 1e-6, "the top misses the point at ({x}, {y})");
+    }
+    // Every corner of the outline carries a point, so no edge falls to the flat top.
+    for c in &solid.boundary {
+        assert!(height_at(&s, t, *c).is_some(), "the hull corner at {c:?} has no point");
+    }
+    assert_eq!(r["top"], json!([0.0, 2000.0]), "{r}");
+    assert_eq!(r["area_m2"], 100.0, "{r}");
+}
+
+/// The points of an L over the plot: two 4 m bars, 12 m long, every 2 m, their heights rising to the north-east.
+fn l_points() -> Vec<[f64; 3]> {
+    let mut out = Vec::new();
+    for ix in 0..=6 {
+        for iy in 0..=2 {
+            let (x, y) = (f64::from(ix) * 2000.0, f64::from(iy) * 2000.0);
+            out.push([x, y, 100.0 + 0.1 * x + 0.05 * y]);
+        }
+    }
+    for iy in 3..=6 {
+        for ix in 0..=2 {
+            let (x, y) = (f64::from(ix) * 2000.0, f64::from(iy) * 2000.0);
+            out.push([x, y, 100.0 + 0.1 * x + 0.05 * y]);
+        }
+    }
+    out
+}
+
+/// The longest edge of ring `r`.
+fn longest_edge(r: &[P2]) -> f64 {
+    geom::ring_edges(r).map(|(a, b)| a.dist(b)).fold(0.0, f64::max)
+}
+
+#[test]
+fn a_concave_outline_follows_an_l_of_points_and_never_spans_its_notch() {
+    let given = l_points();
+    let points: Vec<Value> = given.iter().map(|p| json!(p)).collect();
+    // A concave outline edge at most 3 m long keeps the 2 m grid's triangles and leaves the empty 8 m notch out.
+    let mut s = Session::new();
+    let r = run(&mut s, "toposolid", json!({"points": points, "outline": "concave", "concavity": 3000.0}));
+    let t = id(&r);
+    let Some(Element::Toposolid(solid)) = s.model.elements.get(t).cloned() else { panic!("no toposolid") };
+    let area_m2 = geom::area(&solid.boundary).abs() / 1e6;
+    // The L is 80 m²; the hull's notch would add 32 m². At most the one 2 m² triangle at the inner corner is kept.
+    assert!((79.9..=82.1).contains(&area_m2), "the concave outline covers {area_m2} m², not the L");
+    assert!(longest_edge(&solid.boundary) <= 3000.0 + 1e-6, "an outline edge is {} mm", longest_edge(&solid.boundary));
+    let notch = P2(7000.0, 7000.0);
+    assert!(!geom::contains(&solid.boundary, notch), "the outline spans the notch");
+    assert!(geom::contains(&solid.boundary, P2(1000.0, 10000.0)), "the upright arm is in the outline");
+    assert!(geom::contains(&solid.boundary, P2(11000.0, 1000.0)), "the level arm is in the outline");
+    for &[x, y, _] in &given {
+        let q = P2(x, y);
+        assert!(
+            geom::contains(&solid.boundary, q) || geom::ring_edges(&solid.boundary).any(|(a, b)| geom::dist_to_segment(q, a, b) <= 1.0),
+            "the point at {q:?} is outside the concave outline"
+        );
+    }
+    assert_eq!(solid.shape.points.len(), given.len(), "every point is kept");
+    // The default concavity (3× the median nearest-neighbour spacing, 6 m here) still leaves the deep notch out.
+    let mut d = Session::new();
+    let r = run(&mut d, "toposolid", json!({"points": points, "outline": "concave"}));
+    let Some(Element::Toposolid(wide)) = d.model.elements.get(id(&r)).cloned() else { panic!("no toposolid") };
+    let wide_area = geom::area(&wide.boundary).abs() / 1e6;
+    assert!(wide_area < 112.0 - 1.0, "the default concave outline is the hull: {wide_area} m²");
+    assert!(!geom::contains(&wide.boundary, notch), "the default concave outline spans the notch");
+    assert!(geom::contains(&wide.boundary, P2(1000.0, 10000.0)) && geom::contains(&wide.boundary, P2(11000.0, 1000.0)));
+}
+
+#[test]
+fn duplicate_plan_points_are_one_at_their_mean_height() {
+    let mut s = Session::new();
+    let points = json!([
+        [0.0, 0.0, 0.0],
+        [10000.0, 0.0, 200.0],
+        [10000.0, 10000.0, 400.0],
+        [0.0, 10000.0, 600.0],
+        [5000.0, 5000.0, 1000.0],
+        [5000.0, 5000.0, 2000.0],
+    ]);
+    let r = run(&mut s, "toposolid", json!({"points": points}));
+    let t = id(&r);
+    let Some(Element::Toposolid(solid)) = s.model.elements.get(t).cloned() else { panic!("no toposolid") };
+    assert_eq!(solid.shape.points.len(), 5, "{:?}", solid.shape.points);
+    let middle = solid.shape.points.iter().find(|p| p.at.dist(P2(5000.0, 5000.0)) < 1.0);
+    assert_eq!(middle.map(|p| p.z), Some(1500.0));
+    assert_eq!(r["top"], json!([0.0, 1500.0]), "{r}");
+}
+
+#[test]
+fn a_concavity_alone_asks_for_a_concave_outline_and_bad_outlines_are_refused() {
+    let given = l_points();
+    let points: Vec<Value> = given.iter().map(|p| json!(p)).collect();
+    let mut s = Session::new();
+    // No `outline` key, only `concavity`: it asks for the concave hull.
+    let r = run(&mut s, "toposolid", json!({"points": points, "concavity": 3000.0}));
+    let t = id(&r);
+    let Some(Element::Toposolid(solid)) = s.model.elements.get(t).cloned() else { panic!("no toposolid") };
+    let area_m2 = geom::area(&solid.boundary).abs() / 1e6;
+    assert!((79.9..=82.1).contains(&area_m2), "concavity alone did not make the L: {area_m2} m²");
+    assert!(!geom::contains(&solid.boundary, P2(7000.0, 7000.0)));
+    for (params, expected) in [
+        (json!({"points": points, "outline": "star"}), "`outline` is \"hull\" or \"concave\""),
+        (json!({"points": points, "outline": "concave", "concavity": 0}), "`concavity` must be a length above 0"),
+        (json!({"points": points, "outline": "hull", "concavity": 3000}), "`concavity` is for a concave outline"),
+        (json!({"boundary": [[0, 0], [1000, 0], [0, 1000]], "points": points, "outline": "concave"}), "outline a toposolid by points"),
+    ] {
+        let e = refused(&mut s, "toposolid", params);
+        assert!(e.contains(expected), "{e}");
+    }
+}
+
+#[test]
+fn a_concavity_too_small_for_the_points_is_refused() {
+    let mut s = Session::new();
+    let points = json!([[0, 0, 0], [1000, 0, 100], [1000, 1000, 200], [0, 1000, 300]]);
+    let e = refused(&mut s, "toposolid", json!({"points": points, "outline": "concave", "concavity": 10}));
+    assert!(e.contains("`concavity` 10 mm is too small to outline these points"), "{e}");
+    assert!(s.model.elements.values().all(|e| !matches!(e, Element::Toposolid(_))));
+}
+
+#[test]
+fn points_in_a_line_are_refused_and_change_nothing() {
+    let mut s = Session::new();
+    for points in [json!([[0, 0, 0], [2000, 0, 100], [4000, 0, 200]]), json!([[0, 0, 0], [1000, 1000, 100]]), json!([])] {
+        let e = refused(&mut s, "toposolid", json!({"points": points}));
+        assert!(e.contains("A toposolid by points needs at least three points that are not in one line"), "{e}");
+    }
+    // On a line at an angle, too.
+    let e = refused(&mut s, "toposolid", json!({"points": [[0, 0, 0], [1000, 1000, 50], [2000, 2000, 100]], "outline": "concave"}));
+    assert!(e.contains("A toposolid by points needs at least three points that are not in one line"), "{e}");
 }
 
 /// One element's reply from `elements`.
