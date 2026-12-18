@@ -318,7 +318,7 @@ impl BimApp {
             return;
         }
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::new("cowork-lend"), t("Lend your AI key?")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("cowork-lend"), t("Lend your AI key?")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("Let this session's chat use your AI key for others who have none? What they ask is billed to your account."));
                 ui.label(

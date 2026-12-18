@@ -78,7 +78,7 @@ impl Orbit {
         self.triad = Over::default();
         let (Some(cam), Some(rect)) = (self.camera, Self::triad_rect(view, nav)) else { return (None, None) };
         // Over the view's widget, which senses clicks and drags: both are the triad's here and not the view's.
-        let response = ui.interact(rect, ui.id().with("triad"), Sense::click_and_drag());
+        let response = ui.interact(rect, ui.scope_id().with("triad"), Sense::click_and_drag());
         let mut asked = None;
         response.context_menu(|ui| {
             if let Some(chosen) = crate::view_house::menu_items(ui, &menu()) {

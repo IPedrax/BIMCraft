@@ -583,7 +583,7 @@ impl BimApp {
     pub(crate) fn plugin_update_window(&mut self, ctx: &Context) {
         let Some(prompt) = self.plugin_update_prompt.clone() else { return };
         let (mut install, mut close) = (false, false);
-        let r = Modal::new(UiId::new("plugin-update"), t("Install the update?")).width(640.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-update"), t("Install the update?")).width(640.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(format!("{} · {}", prompt.name, prompt.plugin)).strong());
@@ -626,7 +626,7 @@ impl BimApp {
     pub(crate) fn plugin_data_window(&mut self, ctx: &Context) {
         let Some(id) = self.plugin_data_prompt.clone() else { return };
         let (mut clear, mut close) = (false, false);
-        let r = Modal::new(UiId::new("plugin-data"), t("Clear the plugin's data?")).width(540.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-data"), t("Clear the plugin's data?")).width(540.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(&id).strong());
@@ -864,7 +864,7 @@ impl BimApp {
     pub(crate) fn plugin_report_window(&mut self, ctx: &Context) {
         let Some(report) = self.plugin_report.as_ref() else { return };
         let (mut close, mut copy) = (false, false);
-        let r = Modal::new(UiId::new("plugin-report"), report.title.clone()).width(680.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-report"), report.title.clone()).width(680.0).show(ctx, |ui| {
             crate::popup::body_salted(ui, ("plugin-report-body", report.serial), |ui| {
                 ui.add_space(6.0);
                 for warning in &report.warnings {
@@ -929,7 +929,7 @@ impl BimApp {
             dialog.open_rows.clear();
         }
         let (mut close, mut chosen): (bool, Option<DialogChoice>) = (false, None);
-        let r = Modal::new(UiId::new("plugin-dialog"), dialog.title.clone()).width(680.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-dialog"), dialog.title.clone()).width(680.0).show(ctx, |ui| {
             crate::popup::body_salted(ui, ("plugin-dialog-body", dialog.serial), |ui| {
                 ui.add_space(4.0);
                 if !dialog.message.is_empty() {
@@ -945,7 +945,7 @@ impl BimApp {
                     if !dialog.search_text.is_empty() {
                         let rect =
                             egui::Rect::from_center_size(response.rect.right_center() - egui::vec2(13.0, 0.0), egui::vec2(18.0, 18.0));
-                        let hit = ui.interact(rect, ui.id().with(("plugin-dialog-clear", dialog.serial)), egui::Sense::click());
+                        let hit = ui.interact(rect, ui.scope_id().with(("plugin-dialog-clear", dialog.serial)), egui::Sense::click());
                         let ink = if hit.hovered() { pal().text } else { pal().muted };
                         let cross = rect.shrink(5.0);
                         let painter = ui.painter();
@@ -1125,7 +1125,7 @@ impl BimApp {
         let Some(mut dialog) = self.plugin_settings_open.clone() else { return };
         let model = self.session.model.clone();
         let (mut save, mut close, mut choose, mut run) = (false, false, None, None);
-        let r = Modal::new(UiId::new("plugin-settings"), dialog.title.clone()).width(460.0).popup_room(220.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugin-settings"), dialog.title.clone()).width(460.0).popup_room(220.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if !dialog.description.is_empty() {
                     ui.label(RichText::new(&dialog.description).color(pal().muted));
@@ -1276,13 +1276,13 @@ impl BimApp {
         let settings = self.plugins.update_settings();
         let _ = ctx;
         for view in &mut plugins {
-            view.shown = ctx.data(|d| d.get_temp::<bool>(UiId::new(("permission", view.id.clone(), "files"))));
-            view.shown_update = ctx.data(|d| d.get_temp::<bool>(UiId::new(("permission", view.id.clone(), "update"))));
-            view.shown_net = ctx.data(|d| d.get_temp::<bool>(UiId::new(("permission", view.id.clone(), "net"))));
+            view.shown = ctx.data(|d| d.get_temp::<bool>(UiId::unique(("permission", view.id.clone(), "files"))));
+            view.shown_update = ctx.data(|d| d.get_temp::<bool>(UiId::unique(("permission", view.id.clone(), "update"))));
+            view.shown_net = ctx.data(|d| d.get_temp::<bool>(UiId::unique(("permission", view.id.clone(), "net"))));
         }
         let broken: Vec<Broken> = self.plugins.broken.clone();
         let log = self.plugins.log();
-        let r = Modal::new(UiId::new("plugins"), t("Plugins")).width(720.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("plugins"), t("Plugins")).width(720.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(t("Folder")).strong());
@@ -1577,7 +1577,7 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
             {
                 // The user's answer, shown at once: the row and its button change on this frame, as they would
                 // when the window read the answer; the folder's state is written after the window closes.
-                ui.ctx().data_mut(|d| d.insert_temp(UiId::new(("permission", p.id.clone(), "files")), !granted));
+                ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("permission", p.id.clone(), "files")), !granted));
 
                 *asked = Some(Asked::Permit(p.id.clone(), "files", !granted));
             }
@@ -1604,7 +1604,7 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
                 )
                 .clicked()
             {
-                ui.ctx().data_mut(|d| d.insert_temp(UiId::new(("permission", p.id.clone(), "net")), !granted));
+                ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("permission", p.id.clone(), "net")), !granted));
                 *asked = Some(Asked::Permit(p.id.clone(), "net", !granted));
             }
             ui.label(RichText::new(if granted { t("Allowed") } else { t("Not allowed") }).color(pal().muted).size(12.0));
@@ -1647,7 +1647,7 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
                 )
                 .clicked()
             {
-                ui.ctx().data_mut(|d| d.insert_temp(UiId::new(("permission", p.id.clone(), "update")), !granted));
+                ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(("permission", p.id.clone(), "update")), !granted));
                 *asked = Some(Asked::Permit(p.id.clone(), "update", !granted));
             }
             ui.label(

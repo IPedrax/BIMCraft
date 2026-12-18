@@ -165,7 +165,7 @@ the desktop app, the CLI or an agent. Some things are missing, and some change f
 
 ## Quick start
 
-BIMCraft needs Rust 1.95 or later (egui 0.36 and sysinfo 0.40; krilla, which writes PDF, 1.92).
+BIMCraft needs Rust 1.95 or later (egui 0.38 and sysinfo 0.40; krilla, which writes PDF, 1.92).
 
 ```sh
 git clone https://github.com/IPedrax/bimcraft

@@ -500,7 +500,7 @@ impl BimApp {
         } else {
             format!("{} {:.1}s", t("Running…"), started.elapsed().as_secs_f32())
         };
-        let animation = ui.id().with(("plugin-progress", index, state.progress_run));
+        let animation = ui.scope_id().with(("plugin-progress", index, state.progress_run));
         let shown = ui.ctx().animate_value_with_time(animation, state.progress_shown, 0.25);
         ui.add(egui::ProgressBar::new(shown).text(text));
         let stage = progress.label();
@@ -1228,7 +1228,7 @@ fn draw_widget(
             let response = ui.add_sized([width, 22.0], edit);
             if !state.search.is_empty() {
                 let rect = egui::Rect::from_center_size(response.rect.right_center() - egui::vec2(13.0, 0.0), egui::vec2(18.0, 18.0));
-                let hit = ui.interact(rect, ui.id().with(("plugin-search-clear", id)), egui::Sense::click());
+                let hit = ui.interact(rect, ui.scope_id().with(("plugin-search-clear", id)), egui::Sense::click());
                 let ink = if hit.hovered() { pal().text } else { pal().muted };
                 let cross = rect.shrink(5.0);
                 let painter = ui.painter();
@@ -1278,7 +1278,7 @@ struct ListPreviewCache {
 
 impl ListPreviewCache {
     fn id() -> egui::Id {
-        egui::Id::new("bimcraft-plugin-list-preview-cache")
+        egui::Id::unique("bimcraft-plugin-list-preview-cache")
     }
 }
 
