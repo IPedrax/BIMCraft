@@ -118,6 +118,7 @@ impl BimApp {
                 self.set_tool(Tool::LabelContours(id, None));
             }
         });
+        self.landscape_panel(ui);
         self.site_panels(ui);
     }
 

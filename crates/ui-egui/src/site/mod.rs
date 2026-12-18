@@ -6,6 +6,7 @@
 //! [`Prefetched`], so one validation, one undo step and one report, and the window never waits on the network.
 
 mod contour_display;
+mod landscape;
 mod map;
 mod shell;
 mod toposolid;
@@ -88,6 +89,8 @@ pub(crate) struct Site {
     /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),
     /// kept for the next one.
     subdivide_offset: f64,
+    /// The Landscape panel's boxes.
+    landscape: landscape::Landscape,
 }
 
 /// A query shown as it goes out: monospace, selectable, with a button that copies it.
@@ -560,5 +563,6 @@ impl BimApp {
         self.shell_window(ctx);
         self.toposolid_windows(ctx);
         self.contour_display_window(ctx);
+        self.landscape_windows(ctx);
     }
 }
