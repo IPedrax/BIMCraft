@@ -1058,6 +1058,84 @@ pub static ALL: &[Command] = &[
          its contour labels write: `at` [x,y], `angle` (degrees, its baseline counter-clockwise from +x), `z` and `label`",
         contours,
     ),
+    other(
+        "terrain_analysis",
+        ui_msg!("Terrain Analysis"),
+        "{id | ids: [id,…], slopes?: [percent,…], elevations?: [mm,…], subdivisions?} how steep and how high a ground is: \
+         toposolid `id` (or several, read as one) with its sub-divisions, each at its own top (`subdivisions: false`, only \
+         what its own top shows; a sub-division's id, that one alone). `slopes` are the breaks between slope bands, percent \
+         (rise over run), ascending: [5, 10, 25] makes 0–5, 5–10, 10–25 and over 25; `elevations` the breaks between \
+         height bands, mm in the project's z, ascending, with a band under the first and one over the last. Left out, a \
+         handful of round bands that fit the ground. A top is flat pieces: each falls in one slope band, and is cut where \
+         it crosses a height break. Returns ids, area_m2 (in plan), surface_m2 (on the slope), elevation {min, max, mean}, \
+         slope {mean, max (percent), mean_degrees}, the means by plan area, and slope_bands and elevation_bands, each \
+         {from, to (null where open), area_m2, share (percent of the plan area)}",
+        crate::site::analysis::terrain_analysis,
+    ),
+    other(
+        "ground_height",
+        ui_msg!("Ground Height"),
+        "{at: [x, y] | points: [[x, y],…], id?} how high the ground stands at a point, or at each of several: the top of \
+         the toposolid or sub-division under it, the highest where they overlap (of toposolid `id` and its sub-divisions \
+         only, when given). Returns `points`, each {at, id (whose top), z (mm, in the project's z), slope (percent, rise \
+         over run) and toward ([dx, dy], the way down in plan, a unit; null on the level)}; id, z, slope and toward are \
+         null where no toposolid lies under the point",
+        crate::site::ground::ground_height,
+    ),
+    edit(
+        "scatter",
+        ui_msg!("Scatter"),
+        &[],
+        "{family, type? | mix: [{family, type?, weight?},…], boundary?: [[x,y],…], on?, along?: [[x,y],…], pattern?: \
+         grid|random|line, spacing?, stagger?, turn?, count?, apart?, inset?, seed?, angle?, level?, offset?, ground?} \
+         components placed over an area or along a line: a planting bed's shrubs, a car park's lamps, a road's trees. \
+         What: one `family` (its `type`, its first by default), or a `mix` \
+         of up to 20, each picked as often as its `weight` (1) against the others'. Where: inside `boundary`, or over \
+         toposolid or sub-division `on`, no nearer the edge than `inset` mm; or `along` a line. How: `pattern` grid (the \
+         default over an area), a place \
+         every `spacing` mm (one number, or [along the rows, between them]), the rows turned `turn` degrees from +x and \
+         every other one shifted half a place with `stagger`; or random, `count` places, none nearer another than `apart` \
+         mm (fewer than `count` when they will not fit); or line (the default with `along`), a place every `spacing` mm \
+         along it from `inset` past its start to `inset` short of its end. `seed` (1) makes a random scatter, a mix and \
+         random angles the \
+         same each time. Each is turned `angle` degrees, each its own way with \"random\", or the way the line runs \
+         there with \"along\", and stands on the ground \
+         under it (the highest toposolid top there; of `on` only, when given) plus `offset` mm, or on `level` where there \
+         is none or with `ground: false`. Up to 2000 a call, each an ordinary component; one Undo step. Returns ids, \
+         count, and by: how many of each family",
+        crate::site::scatter::scatter,
+    ),
+    edit(
+        "number",
+        ui_msg!("Number Elements"),
+        &[],
+        "{ids: [id,…] | along: [[x,y],…], categories?: [name,…], parameter, start?, step?, prefix?, suffix?, digits?} \
+         numbers elements in a row into project parameter `parameter` (make it first with `parameter`, for their \
+         categories): trees, lamps, parking spaces. Which, and in what order: `ids`, as they are named; or those whose \
+         outlines in plan the line `along` crosses, in the order it meets them, of `categories` only when given. The \
+         first gets `start` (1), each next `step` (1) more (or less: a negative step counts down). A text parameter \
+         holds `prefix`, the number padded with zeros to `digits`, and `suffix` (T-001); an integer or a number \
+         parameter the number itself. Up to 5000 a call; one Undo step. Returns parameter, count and numbered: [{id, \
+         value}] in order",
+        crate::site::numbering::number,
+    ),
+    edit(
+        "stepped_wall",
+        ui_msg!("Stepped Wall"),
+        &[],
+        "{points: [[x,y],…] | walls: [id,…], height, step?, embed?, round?, type?, level?, ground?, railing?} a wall along \
+         `points` over sloping ground, stepping as the ground falls; or `walls`, straight walls that are there (with no door \
+         or window in them), each made again stepped, of its own type on its own level, the old ones deleted (`replaced`). \
+         The line is cut into lengths of `step` mm at most (2000; each leg into equal ones), and each length is a wall of its own standing level, its base `embed` mm (0) under the \
+         lowest ground beside it and its top `height` mm over the highest (read along its middle and both its faces; \
+         with `round`, up to the next multiple of that many mm, so the tops step by round heights). The ground is the \
+         highest toposolid top under it (of toposolid `ground` and its sub-divisions only, when given); a line that \
+         leaves the ground is refused. `railing: true`, or a railing type's name, puts a railing along each length's \
+         top. Up to 500 lengths, each an ordinary wall (and railing) on `level` (the lowest) with its Base Offset and \
+         Unconnected Height set; one Undo step. Returns walls, railings (ids, in order along the line) and lengths: \
+         [{from, to, base, top}] (mm, in the project's z)",
+        crate::site::stepped::stepped_wall,
+    ),
     edit(
         "subdivide",
         ui_msg!("Sub-Divide"),
@@ -4725,6 +4803,28 @@ pub(crate) fn bad(cmd: &str, msg: impl std::fmt::Display) -> String {
         Some((cut, _)) => format!("{}… ({} more characters)", &text[..cut], text[cut..].chars().count()),
         None => text,
     }
+}
+
+/// The `component`, `wall`, `railing`, `modify` and `delete` commands, for a command made of them (`site::scatter`,
+/// `site::stepped`, `site::numbering`): run inside that command, so all it makes is one Undo step and goes back as one.
+pub(crate) fn run_component(s: &mut Session, p: &Value) -> R {
+    work_plane::component(s, p)
+}
+
+pub(crate) fn run_wall(s: &mut Session, p: &Value) -> R {
+    wall(s, p)
+}
+
+pub(crate) fn run_railing(s: &mut Session, p: &Value) -> R {
+    railing(s, p)
+}
+
+pub(crate) fn run_modify(s: &mut Session, p: &Value) -> R {
+    modify(s, p)
+}
+
+pub(crate) fn run_delete(s: &mut Session, p: &Value) -> R {
+    delete(s, p)
 }
 
 pub(crate) fn absent(v: Option<&Value>) -> bool {

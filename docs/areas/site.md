@@ -21,6 +21,7 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 - **Properties**: a toposolid's Level, Height Offset From Level, Contour Interval (its type's Contour Display wins when it
   has rows), Pattern Angle and Name; a sub-division's Sub-Divide Offset and its toposolid.
 - **Context**: Import from OpenStreetMap and Build Shell. Location stays on Manage.
+- **Landscape**: Terrain Analysis, Scatter, Number and Step Walls ([landscape tools](#landscape-tools)).
 
 A toposolid type's Contour Display opens from Type Properties (Construction > Contour Display: Edit…).
 
@@ -100,6 +101,67 @@ earth ramp with its breaks shown and the next smooth ground. In 3D a toposolid i
 (`site::topo::ground_mesh`): with Smooth Shading its top shades with normals averaged at each point and has no Folding
 Lines; without, each facet shades flat and its folds draw as Folding Lines where a view shows them. A linked model's
 toposolids come with their own setting, so a smooth one is smooth in the host's 3D view.
+
+## Landscape tools
+
+What a landscape plugin adds to Revit, as commands of the core (`site/analysis.rs`, `ground.rs`, `scatter.rs`,
+`numbering.rs`, `stepped.rs`; tests in `landscape_tests.rs`). Each is made of what the project already has, so what it
+makes are ordinary components, walls and railings, and each call is one Undo step.
+
+On the desktop they are the Site tab's Landscape panel (`ui-egui/src/site/landscape.rs`), each a box over what is
+selected: Terrain Analysis over the toposolids selected (its totals and both tables, read again with the breaks typed),
+Scatter over the one toposolid or sub-division selected, Number over the selection in the order it was selected, and
+Step Walls over the walls selected (`stepped_wall`'s `walls`). `ground_height` and numbering `along` a line are the
+commands' alone so far.
+
+### Terrain analysis
+
+`terrain_analysis {id | ids, slopes?, elevations?, subdivisions?}` reads how steep and how high a ground is: its area in
+plan and on the slope, its lowest, highest and mean height, its mean and steepest slope, and the area in each band of
+slopes (percent) and of heights (mm). A top is flat pieces (`site::topo::top`), so a piece has one slope and falls whole
+into one slope band; by height it is cut where its plane crosses a break (`geom::clip`), so a band holds what truly lies
+between its heights, and the bands add up to the ground. A toposolid is read with its sub-divisions, each at its own top
+(`subdivisions: false` for its own top alone); several are read as one. With no breaks given it makes a handful of round
+bands of its own (`own_breaks`: steps of 1, 2 or 5 times a power of ten), so no practice's slope classes are in the code.
+
+### Ground height
+
+`ground_height {at | points, id?}` tells how high the ground stands at a point, how steep it is there and which way it
+falls: the top of the toposolid or sub-division under the point, the highest where they overlap. `site::ground::Ground`
+holds the tops once and answers for many points; Scatter and the stepped wall stand on it.
+
+### Scatter
+
+`scatter {family | mix, boundary | on | along, pattern, …}` places components over an area or along a line: a planting
+bed's shrubs, a car park's lamps, a road's trees. One family, or a `mix` picked by `weight`; inside a `boundary`, or over a toposolid or a sub-division (`on`), no
+nearer the edge than `inset`. A `grid` has a place every `spacing` (one number, or along the rows and between them), its
+rows turned by `turn` and every other one shifted half a place with `stagger` (a planting triangle); `random` has `count`
+places none nearer another than `apart`, fewer when they will not fit. Each stands on the ground under it plus `offset`
+(`ground: false`, on the level), turned `angle` degrees or each its own way. The random ones come from `seed` through a
+generator of the module's own (SplitMix64): the same seed places the same scatter, so a script, a test and Redo agree.
+`along` a line there is a place every `spacing` from `inset` past its start to `inset` short of its end (a place on a
+corner takes the leg that reaches it), and `angle: "along"` turns each the way the line runs there.
+One call places 2000 at most; a grid too fine for its area is refused before it is counted.
+
+### Numbering
+
+`number {ids | along, parameter, start?, step?, prefix?, suffix?, digits?}` numbers elements in a row into a project
+parameter: trees, lamps, parking spaces. `ids` are numbered as they are named; a line `along` numbers what it crosses in
+the order it meets them (their 3D boxes in plan, `view3d::bounds_among`), and only what can hold the parameter, so the
+ground under a row of trees is left alone (`categories` narrows it further). A text parameter holds prefix, the number
+padded to `digits`, and suffix (`T-001`); an integer or a number parameter the number itself.
+
+### Stepped walls
+
+`stepped_wall {points, height, step?, embed?, round?, type?, level?, ground?, railing?}` makes a wall along a line over
+sloping ground, stepping as the ground falls. The line is cut into lengths of `step` at most (each leg into equal ones);
+each length is a wall of its own standing level, its base `embed` under the lowest ground beside it and its top `height`
+over the highest, read along its middle and both its faces (`site::stepped::beside`); `round` takes each top up to the
+next multiple, so the tops step by round heights. `railing` puts a railing along each length's top. They are ordinary
+walls and railings with their Base Offset and Unconnected Height set: they do not follow the ground when it changes
+later (make the wall again), and a line that leaves the ground is refused. With `walls` in place of `points` it steps
+straight walls that are there: each is cut and made again of its own type on its own level and the old one deleted
+(`replaced`), all in one Undo step; a wall with a door or a window in it is refused, since its lengths would lose them.
 
 ## The type: what it is made of
 

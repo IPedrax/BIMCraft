@@ -237,6 +237,8 @@ pub mod insert;
 mod join_cleanup_tests;
 #[cfg(test)]
 mod join_geometry_tests;
+#[cfg(test)]
+mod landscape_tests;
 pub mod language;
 pub mod lenient;
 pub mod library;
