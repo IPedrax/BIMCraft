@@ -95,7 +95,7 @@ impl BimApp {
         let saved = self.session.path.is_some();
         let Some(b) = self.cloud_box.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("point-cloud"), t("Point Cloud")).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud"), t("Point Cloud")).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 let what = match b.paths.as_slice() {
@@ -174,7 +174,7 @@ impl BimApp {
     pub(crate) fn index_delete_box(&mut self, ctx: &Context) {
         let Some(cloud) = self.index_delete.clone() else { return };
         let (mut yes, mut no) = (false, false);
-        let r = Modal::new(UiId::new("point-cloud-index-delete"), t("Delete Index")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud-index-delete"), t("Delete Index")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(tf(
@@ -373,7 +373,7 @@ impl BimApp {
     pub(crate) fn index_offer_box(&mut self, ctx: &Context) {
         let Some(offer) = &self.index_offer else { return };
         let (mut chose, mut leave) = (None, false);
-        let r = Modal::new(UiId::new("point-cloud-index-offer"), t("Point Cloud Index")).width(560.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("point-cloud-index-offer"), t("Point Cloud Index")).width(560.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let (names, size, owner) = (offer.clouds.join(", "), size_text(offer.bytes), &offer.owner);
                 ui.add_space(6.0);
@@ -453,7 +453,7 @@ impl BimApp {
         let cancelled = job.progress.cancelled();
         let seconds = job.since.elapsed().as_secs();
         let mut cancel = false;
-        Modal::new(UiId::new("point-cloud-reading"), t("Point Cloud")).width(520.0).closable(false).show(ctx, |ui| {
+        Modal::new(UiId::unique("point-cloud-reading"), t("Point Cloud")).width(520.0).closable(false).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(&job.title).strong());
                 ui.add_space(6.0);
@@ -545,7 +545,7 @@ pub(crate) fn scan_colour_rows(
     if now.by == ScanBy::Elevation {
         for (label, value) in [(msg!("Low"), &mut now.low), (msg!("High"), &mut now.high)] {
             let l = ui.label(t(label));
-            let id = ui.id().with((salt, label));
+            let id = ui.scope_id().with((salt, label));
             let mut text = ui.data_mut(|d| d.get_temp::<String>(id)).unwrap_or_else(|| value.map_or_else(String::new, |v| units.length(v)));
             let r = ui
                 .add_enabled(enabled, TextEdit::singleline(&mut text).hint_text(t("the scan's own")).desired_width(140.0))

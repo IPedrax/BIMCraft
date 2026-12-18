@@ -109,7 +109,7 @@ impl Cut {
                         _ => edge,
                     })
                     .collect();
-                let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
                 Some(ctx.load_texture("section-ghost", colors, TextureOptions::NEAREST))
             });
             self.ghost = Some((generation, ids.to_vec(), ink, texture));
@@ -266,7 +266,7 @@ impl Cut {
                     }
                 })
                 .collect();
-            let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+            let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
             match &mut self.texture {
                 Some(t) => t.set(colors, TextureOptions::NEAREST),
                 None => self.texture = Some(ctx.load_texture("section", colors, TextureOptions::NEAREST)),
@@ -874,7 +874,11 @@ mod worker_tests {
         let mut app = BimApp::new(session);
         app.cut.mode.0 = true;
         app.open_sheet(Sheet::Section(id));
-        let harness = egui_kittest::Harness::builder().with_size([1280.0, 800.0]).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        let harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1280.0, 800.0])
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
         (harness, id)
     }
 

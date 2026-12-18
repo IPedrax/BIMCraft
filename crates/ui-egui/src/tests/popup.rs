@@ -2,7 +2,7 @@
 use super::*;
 
 fn area(h: &Harness<BimApp>, id: &str) -> egui::Rect {
-    h.ctx.memory(|m| m.area_rect(egui::Id::new(id))).expect("open dialog")
+    h.ctx.memory(|m| m.area_rect(egui::Id::unique(id))).expect("open dialog")
 }
 
 fn action(h: &Harness<BimApp>, id: &str, label: &str) -> egui::Rect {
@@ -135,7 +135,7 @@ fn heights(h: &mut Harness<BimApp>, id: egui::Id, frames: usize) -> Vec<f32> {
 
 fn family_dialog(h: &mut Harness<BimApp>, which: crate::editor::DocDialog) -> egui::Id {
     h.state_mut().active_family_mut().unwrap().dialog = Some(which);
-    egui::Id::new(("family-dialog", which as u8))
+    egui::Id::unique(("family-dialog", which as u8))
 }
 
 /// The widget named `label` furthest right: the dialog's, over the Properties palette's on the left.
@@ -216,13 +216,13 @@ fn every_dialog_keeps_its_size_from_frame_to_frame_with_its_buttons_at_the_botto
     };
     let mut h = app(BOX);
     shortcut(&mut h, "VG");
-    check(&mut h, egui::Id::new("visibility-graphics"), "Visibility/Graphics");
+    check(&mut h, egui::Id::unique("visibility-graphics"), "Visibility/Graphics");
     let mut h = app(BOX);
     let wall = ids(&h, "wall")[0];
     h.state_mut().selection = vec![wall];
     h.state_mut().edit_type();
     h.run();
-    check(&mut h, egui::Id::new("type-properties"), "Type Properties");
+    check(&mut h, egui::Id::unique("type-properties"), "Type Properties");
     for which in [DocDialog::Category, DocDialog::Types] {
         let mut h = family_box(1600.0, 1000.0);
         let id = family_dialog(&mut h, which);
