@@ -151,6 +151,7 @@ mod takeoff;
 mod templates;
 #[cfg(test)]
 mod tests;
+mod textformat;
 mod titlebar;
 mod triad;
 mod typeprops;

@@ -1707,6 +1707,11 @@ impl crate::model::Element {
                 }
             }
             Element::Text(n) => f(&Kind::TextType, &mut n.type_name),
+            Element::Viewport(v) => {
+                if let Some(t) = &mut v.title_type {
+                    f(&Kind::TextType, t);
+                }
+            }
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),

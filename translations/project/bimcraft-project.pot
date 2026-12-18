@@ -1202,3 +1202,13 @@ msgstr ""
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr ""
+
+#: crates/core/src/sheet.rs:345
+#: crates/core/src/sheet.rs:358
+msgid "Line"
+msgstr ""
+
+#: crates/core/src/sheet.rs:346
+#: crates/core/src/sheet.rs:359
+msgid "No Clip"
+msgstr ""

@@ -405,6 +405,22 @@ On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the m
 Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
 270°.
 
+A viewport's title is set in Properties under Viewport Title: Title Text is its one-line template, `{View Name}` by default,
+where `{View Name}`, `{View Scale}`, `{Detail Level}`, `{Visual Style}`, `{Rotation}`, the view's own parameters (`Number`,
+`Type`, `Parent View`, `Detail Number`…) and the project's parameters for its category are filled with the view's values (a
+`{…}` no parameter names stays as written; hovering the field lists every parameter available to that viewport and its
+current value); Show Title hides it for that viewport; Title Text Type picks
+are the same ones Text Type Properties opens for a text note (colour, border, font, size, bold, italic, underline, width
+factor and any setting added to a text type), drawn from one shared `TextType` descriptor and `textformat::text_format_controls`.
+Editing a project type changes it for every note and title on it; editing the Built-in title makes a free "View Title"
+text type from the built-in look and puts the viewports on it, one Undo step. Edit Type… opens the same Text Type Properties
+dialog. Title Margin (mm, 0 or more, 12 by default) is the gap from the turned frame's left bound to the title, and Title
+Offset X/Y move the title by hand from its base place (or drag the title itself on the sheet in Modify; only the title
+moves, the viewport stays, one Undo). The core's `sheet::title_plan`/`title_bounds` (and `TitleStyle`, `sheet::title_text`,
+`sheet::title_parameters`) measure, fill and place the title for drawing, automatic placement, off-sheet warnings, picking
+and dragging alike. A section viewport with a `detail_number` keeps its old number prefix while its template is still
+`{View Name}`; an explicit template uses `{Detail Number}` or `{Number}`.
+
 In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a
 plan or a ceiling plan however it is turned, along its line or up in a section or an elevation (`move` with its `view`). A step is
 `NUDGE_PX` pixels at the view's zoom rounded down to 1, 2 or 5 times a power of ten, at least a millimetre (`nudge_step`); Shift

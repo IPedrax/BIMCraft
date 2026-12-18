@@ -9657,6 +9657,19 @@ pub(crate) fn frame_at(d: &Drawing, top_left: P2, angle: f64) -> NoteFrame {
     NoteFrame { at: d.view.px(top_left), k: d.px(sheet::DENSITY as f32), angle: -(angle.to_radians() as f32) }
 }
 
+/// Lettering laid out in type `tt`, its top left on paper at `top_left` mm, with its border when the type has one:
+/// the same path a note and a title block label take, for text on a sheet such as a viewport's title.
+pub(crate) fn formatted_text(d: &mut Drawing, tt: &crate::text::TextType, layout: &crate::text::Layout, top_left: P2) {
+    let frame = frame_at(d, top_left, 0.0);
+    let color = Rgb(tt.color[0], tt.color[1], tt.color[2]);
+    lettering(d, layout, frame, color);
+    if tt.border {
+        let [l, top, r, b] = layout.frame(tt.border_offset);
+        let ring = [(l, top), (r, top), (r, b), (l, b)].into_iter().map(|p| frame.px(p)).collect();
+        d.stroke(ring, tt.border_pen, color, None, true);
+    }
+}
+
 /// A spot elevation's mark at pixel `at`: the marker its type draws standing on the point, and the height it reads over a
 /// line beside it.
 fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, f32), anchor: P2) {

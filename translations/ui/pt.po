@@ -2945,10 +2945,6 @@ msgstr ""
 msgid "Border Left"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:617
-msgid "Border Line Weight"
-msgstr "Espessura da linha da borda"
-
 #: crates/ui-egui/src/curtain.rs:638
 msgid "Border Mullion"
 msgstr ""
@@ -12792,10 +12788,6 @@ msgstr "Espessura da Linha de Chamada"
 msgid "Leader Type:"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:620
-msgid "Leader/Border Offset"
-msgstr "Deslocamento de chamada/borda"
-
 #: crates/core/src/family.rs:4494
 msgid "Leaf Material"
 msgstr "Material da folha"
@@ -22196,10 +22188,6 @@ msgstr "Mostrar tudo"
 #: crates/ui-egui/src/display.rs:85
 msgid "Show Ambient Shadows"
 msgstr "Mostrar sombras ambientes"
-
-#: crates/ui-egui/src/notes.rs:618
-msgid "Show Border"
-msgstr "Mostrar borda"
 
 #: crates/ui-egui/src/draw.rs:399
 msgid "Show Centre"
@@ -32296,6 +32284,92 @@ msgctxt "side"
 msgid "Top"
 msgstr "Superior"
 
+#: crates/ui-egui/src/editor/document.rs:1164
+msgid "Allow the selected elements to be moved or deleted."
+msgstr ""
+
+#: crates/ui-egui/src/editor/selection.rs:397
+msgid "Include pinned elements when selecting by click or box."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1162
+msgid "Prevent the selected elements from being moved or deleted."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2338
+#: crates/ui-egui/src/shortcuts.rs:532
+msgid "Select Pinned Elements"
+msgstr ""
+
+#: crates/ui-egui/src/editor/pin.rs:33
+msgid "This element is pinned. Unpin it before moving or deleting it."
+msgstr ""
+
+#: crates/ui-rune/src/family/tools/edit.rs:137
+#: crates/ui-rune/src/family/tools/edit.rs:202
+msgid "{} is pinned."
+msgstr ""
+
+#: crates/ui-egui/src/editor/pin.rs:10
+msgid "{} is pinned. Unpin it before moving or deleting it."
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:771
+msgid "Make Starting View"
+msgstr ""
+
+#: crates/core/src/commands.rs:1215
+msgid "Starting View"
+msgstr ""
+
+#: crates/ui-egui/src/starting_view.rs:68
+msgid "The project now opens on this view, framed as it is."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5073
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5026
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5037
+msgid "Show Title"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5115
+msgid "Title Margin"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5126
+msgid "Title Offset X"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5136
+msgid "Title Offset Y"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5032
+msgid "Title Text"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5053
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5119
+msgid "`{}` is not a number 0 or more"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1381
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1353
+msgid "`{}` is not a pen from 0 to {}"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"
@@ -33052,45 +33126,12 @@ msgstr "Superior"
 #: crates/ui-egui/src/tabcolors.rs:114
 #~ msgid "Colorized tabs"
 #~ msgstr ""
-
-#: crates/ui-egui/src/editor/document.rs:1164
-msgid "Allow the selected elements to be moved or deleted."
-msgstr ""
-
-#: crates/ui-egui/src/editor/selection.rs:397
-msgid "Include pinned elements when selecting by click or box."
-msgstr ""
-
-#: crates/ui-egui/src/editor/document.rs:1162
-msgid "Prevent the selected elements from being moved or deleted."
-msgstr ""
-
-#: crates/ui-egui/src/editor/document.rs:2338
-#: crates/ui-egui/src/shortcuts.rs:532
-msgid "Select Pinned Elements"
-msgstr ""
-
-#: crates/ui-egui/src/editor/pin.rs:33
-msgid "This element is pinned. Unpin it before moving or deleting it."
-msgstr ""
-
-#: crates/ui-rune/src/family/tools/edit.rs:137
-#: crates/ui-rune/src/family/tools/edit.rs:202
-msgid "{} is pinned."
-msgstr ""
-
-#: crates/ui-egui/src/editor/pin.rs:10
-msgid "{} is pinned. Unpin it before moving or deleting it."
-msgstr ""
-
-#: crates/ui-egui/src/browser.rs:771
-msgid "Make Starting View"
-msgstr ""
-
-#: crates/core/src/commands.rs:1215
-msgid "Starting View"
-msgstr ""
-
-#: crates/ui-egui/src/starting_view.rs:68
-msgid "The project now opens on this view, framed as it is."
-msgstr ""
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Espessura da linha da borda"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Deslocamento de chamada/borda"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Mostrar borda"

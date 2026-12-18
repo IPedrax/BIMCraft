@@ -2068,18 +2068,24 @@ pub static ALL: &[Command] = &[
         ui_msg!("Place View"),
         &[],
         "{sheet: number or id, view: a level's, section's, elevation's, schedule's or 3D view's name or id, at?: [x, y], \
-         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer} puts the view on the sheet at 1 : `scale` (by \
+         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, title_visible?: true|false, title_offset?: \
+         [dx, dy], title_margin?: mm, title_type?: text type name or null, title_text?: template} puts the view on the sheet at 1 : `scale` (by \
          default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
          the paper test use its turned bounds; a view goes on one sheet. `detail_number` is only for a section and is unique \
-         on the sheet; `modify` can renumber it or clear it with null. Returns {id, at, scale, angle}, and a `warning` when \
-         the view or its title reaches past the paper. Told a scale of its own, the viewport keeps it whatever the view's later \
-         changes, until `modify {follow_scale: true}`, which gives it the view's scale again, whatever `scale` comes with it. A \
-         schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from `azimuth` and `elevation` degrees) comes to be \
-         as it's first placed",
+         on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
+         false, sits at its base place plus `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
+         more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
+         says `title_text` (one line; `{Parameter}` fields are filled from the view's parameters, such as `{View Name}`, \
+         `{View Scale}`, `{Detail Level}` or a project parameter's name; `{View Name}` by default), as a schedule has no \
+         viewport title. Returns {id, at, scale, angle, title_visible, title_offset, title_margin, title_type, title_text}, \
+         and a `warning` when the view or its visible title reaches past the paper. Told a scale of its own, the \
+         viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
+         scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
+         `azimuth` and `elevation` degrees) comes to be as it's first placed",
         place,
     ),
     edit(
@@ -5846,6 +5852,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("title".into(), json!(m.view_name(v.view)));
             extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
+            extra.insert("title_visible".into(), json!(v.title_visible));
+            extra.insert("title_offset".into(), json!(v.title_offset));
+            extra.insert("title_margin".into(), json!(v.title_margin));
+            extra.insert("title_type".into(), json!(v.title_type));
+            extra.insert("title_text".into(), json!(v.title_text));
+            extra.insert("title_rendered".into(), json!(sheet::title_text(m, id)));
         }
         Element::Section(v) => {
             let l = v.looking();
@@ -17744,13 +17756,19 @@ fn text_type(s: &mut Session, p: &Value) -> R {
     }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
-        if m.text_types.remove(&name).is_none() {
+        if !m.text_types.contains_key(&name) {
             return Err(bad(c, format!("there's no text type `{name}`")));
         }
-        m.standard_text_type_changed(&name, None);
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Text(n) if n.type_name == name)) {
             return Err(bad(c, format!("note {id} is of `{name}`; give it another type first")));
         }
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(v) if v.title_type.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("viewport {id} is of text type `{name}`; give it another type first")));
+        }
+        m.text_types.remove(&name);
+        m.standard_text_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
     }
     let mut t = match (m.text_types.get(&name), name_param(c, p, "like")?) {
@@ -22229,6 +22247,22 @@ fn place(s: &mut Session, p: &Value) -> R {
         .get("detail_number")
         .map(|v| v.as_u64().filter(|n| *n > 0).ok_or_else(|| bad(c, "`detail_number` must be a positive integer")))
         .transpose()?;
+    let title_visible = optional_flag(c, p, "title_visible")?.unwrap_or(true);
+    let title_offset = match p.get("title_offset") {
+        None => P2(0.0, 0.0),
+        Some(v) if v.is_null() => P2(0.0, 0.0),
+        Some(v) => point(v).ok_or_else(|| bad(c, format!("`title_offset` must be a point [x, y] in mm, got {v}")))?,
+    };
+    let title_margin = match p.get("title_margin") {
+        None => crate::model::TITLE_MARGIN,
+        Some(v) if v.is_null() => crate::model::TITLE_MARGIN,
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x >= 0.0)
+            .ok_or_else(|| bad(c, format!("`title_margin` must be a number 0 mm or more, got {v}")))?,
+    };
+    let title_type = title_type_param(c, &s.model, p.get("title_type"))?;
+    let title_text = title_text_param(c, p.get("title_text"))?;
     let m = &s.model;
     let sheet = match p.get("sheet") {
         Some(Value::String(n)) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
@@ -22268,12 +22302,24 @@ fn place(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("`view`: {v} is not a plan, a section, an elevation, a schedule or a 3D view")))?,
         None => return Err(bad(c, "`view`, a level's, section's, elevation's, schedule's or 3D view's name or id, is required")),
     };
+    if !sheet::has_view_title(&s.model, view)
+        && ["title_visible", "title_offset", "title_margin", "title_type", "title_text"].iter().any(|k| p.get(*k).is_some())
+    {
+        return Err(bad(c, "a schedule's title is its first row; it has no viewport title"));
+    }
+    let style = sheet::TitleStyle {
+        visible: title_visible,
+        offset: title_offset,
+        margin: title_margin,
+        type_name: title_type.clone(),
+        text: title_text.clone(),
+    };
     // The view's own scale, unless told another; an unscaled 3D view's, one that fits the paper.
     let own = scale.is_none();
-    let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view, angle));
+    let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view, angle, &style));
     let at = match at {
         Some(at) => at,
-        None => sheet::automatic_center(&s.model, sheet, view, scale, angle, detail_number).map_err(|why| bad(c, why))?,
+        None => sheet::automatic_center(&s.model, sheet, view, scale, angle, detail_number, &style).map_err(|why| bad(c, why))?,
     };
     // Off the paper, by hand or for want of room on it, it goes there all the same, and the reply says so. A detail placed
     // at another scale than its own is drawn so, but its callout says the detail's scale: say that too.
@@ -22283,15 +22329,74 @@ fn place(s: &mut Session, p: &Value) -> R {
         }
         _ => None,
     };
-    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number));
+    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number, &style));
     let (sheet, view) = (s.model.guid(sheet), s.model.guid(view));
     // Told another, it keeps that one: only a viewport at its view's scale follows the view.
-    let id = s.model_mut().insert(Element::Viewport(Viewport { sheet, view, at, scale, angle, follow_scale: own, detail_number }));
-    let mut out = json!({"id": id, "at": at, "scale": scale, "angle": angle});
+    let title_type_out = title_type.clone();
+    let id = s.model_mut().insert(Element::Viewport(Viewport {
+        sheet,
+        view,
+        at,
+        scale,
+        angle,
+        follow_scale: own,
+        detail_number,
+        title_visible,
+        title_offset,
+        title_margin,
+        title_type,
+        title_text: title_text.clone(),
+    }));
+    let mut out = json!({
+        "id": id, "at": at, "scale": scale, "angle": angle,
+        "title_visible": title_visible, "title_offset": title_offset, "title_margin": title_margin,
+        "title_type": title_type_out, "title_text": title_text,
+    });
     if let Some(w) = warning {
         out["warning"] = json!(w);
     }
     Ok(out)
+}
+
+/// A viewport title's text type as a command gives it: absent or null, the built-in lettering; a string, a text type
+/// the project has.
+pub(crate) fn title_type_param(c: &str, m: &Model, v: Option<&Value>) -> Result<Option<String>, String> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let name = s.trim();
+            if name.is_empty() {
+                return Err(bad(c, "`title_type` is a text type's name or null, not empty"));
+            }
+            if !m.text_types.contains_key(name) {
+                let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
+                return Err(bad(
+                    c,
+                    format!(
+                        "`title_type`: there's no text type `{name}`; there are {}",
+                        if there.is_empty() { "none".to_string() } else { there.join(", ") }
+                    ),
+                ));
+            }
+            Ok(Some(name.to_string()))
+        }
+        Some(v) => Err(bad(c, format!("`title_type` is a text type's name or null, got {v}"))),
+    }
+}
+
+/// A viewport title's template as a command gives it: absent or null, `{View Name}`; else one line of up to `MAX_TEXT`
+/// characters with no control characters. `{Parameter}` fields may name any of `sheet::title_parameters`.
+pub(crate) fn title_text_param(c: &str, v: Option<&Value>) -> Result<String, String> {
+    match v {
+        None | Some(Value::Null) => Ok(crate::model::DEFAULT_TITLE_TEXT.into()),
+        Some(Value::String(s)) => {
+            if s.chars().count() > MAX_TEXT || s.chars().any(char::is_control) {
+                return Err(bad(c, format!("`title_text` is one line of up to {MAX_TEXT} characters, filled with `{{Parameter}}` fields")));
+            }
+            Ok(s.clone())
+        }
+        Some(v) => Err(bad(c, format!("`title_text` is a line of text, got {v}"))),
+    }
 }
 
 /// A pattern a material shows, as `v` names it: one drawn in code, or one of the project's fill patterns.
@@ -25876,11 +25981,42 @@ fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("{} {id}: its `{k}` follow its type; change them in Edit Group (`edit_group`)", e.category())));
         }
+        if fields.keys().any(|k| k.starts_with("title_")) {
+            let Element::Viewport(vp) = e else {
+                return Err(bad(c, format!("{} {id}: `title_*` fields are a viewport's", e.category())));
+            };
+            if !sheet::has_view_title(m, vp.view) {
+                return Err(bad(c, format!("viewport {id}: a schedule's title is its first row; it has no viewport title")));
+            }
+        }
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         for (k, val) in fields {
             let val = match k.as_str() {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
+                k if k.starts_with("title_") => {
+                    let checked = match k {
+                        "title_visible" => val
+                            .as_bool()
+                            .map(|b| json!(b))
+                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_visible` must be true or false, got {val}")))?,
+                        "title_offset" => {
+                            let p = point(val)
+                                .ok_or_else(|| bad(c, format!("viewport {id}: `title_offset` must be a point [x, y] in mm, got {val}")))?;
+                            json!([p.0, p.1])
+                        }
+                        "title_margin" => val
+                            .as_f64()
+                            .filter(|x| x.is_finite() && *x >= 0.0)
+                            .map(|x| json!(x))
+                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_margin` must be a number 0 mm or more, got {val}")))?,
+                        "title_type" => json!(title_type_param(c, m, Some(val)).map_err(|e| format!("{e} (viewport {id})"))?),
+                        "title_text" => json!(title_text_param(c, Some(val)).map_err(|e| format!("{e} (viewport {id})"))?),
+                        _ => return Err(bad(c, format!("viewport {id}: `{k}` isn't a viewport title field"))),
+                    };
+                    obj.insert(k.to_string(), checked);
+                    continue;
+                }
                 // A wall put on another of its lines: what stays where it is ([`modify`]'s notes).
                 "keep" if matches!(e, Element::Wall(_)) => match val.as_str() {
                     Some("line" | "body") => continue,
@@ -26074,7 +26210,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
     }
     // A turned viewport may reach past the paper, as `place` says; report the first that does.
     let warning = edited.iter().find_map(|(_, e)| match e {
-        Element::Viewport(v) => sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number),
+        Element::Viewport(v) => {
+            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(v))
+        }
         _ => None,
     });
     let m = s.model_mut();
@@ -28618,7 +28756,9 @@ fn rotate(s: &mut Session, p: &Value) -> R {
     }
     relocate(c, s, &crate::groups::with_members(&s.model, &ids), &mo, None)?;
     let warning = ids.iter().find_map(|id| match s.model.elements.get(*id) {
-        Some(Element::Viewport(v)) => sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number),
+        Some(Element::Viewport(v)) => {
+            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(v))
+        }
         _ => None,
     });
     let mut out = json!({"rotated": ids});

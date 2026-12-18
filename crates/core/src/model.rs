@@ -309,7 +309,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
 /// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
 /// See `family::cutting` for validation and cutter order.
-pub const FORMAT: u32 = 22;
+/// 23: a viewport's title is on its own (`title_visible`, `title_offset`, `title_margin`, `title_type`, `title_text`): hidden,
+/// moved from its base place, spaced, lettered in one of the project's text types and written as a template of `{Parameter}`
+/// values of its view (`{View Name}` by default); a build that reads up to 22 would refuse one with those fields (unknown
+/// fields of `Viewport`) and draw older viewports as before. No file of 22 needs a step.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -662,6 +666,28 @@ fn is_zero_u32(x: &u32) -> bool {
 
 fn is_zero(x: &f64) -> bool {
     *x == 0.0
+}
+
+/// The default gap between a viewport's turned frame and its title, mm on paper.
+pub const TITLE_MARGIN: f64 = 12.0;
+
+/// What a viewport title says until it is given a template of its own: its view's name.
+pub const DEFAULT_TITLE_TEXT: &str = "{View Name}";
+
+fn default_title_margin() -> f64 {
+    TITLE_MARGIN
+}
+
+fn is_title_margin(x: &f64) -> bool {
+    *x == TITLE_MARGIN
+}
+
+fn default_title_text() -> String {
+    DEFAULT_TITLE_TEXT.into()
+}
+
+fn is_default_title_text(s: &String) -> bool {
+    s == DEFAULT_TITLE_TEXT
 }
 
 fn is_origin(p: &P2) -> bool {
@@ -3337,6 +3363,22 @@ pub struct Viewport {
     /// A section's number on this sheet, if given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_number: Option<u64>,
+    /// Whether the view's title is drawn on its sheet. Written only when off, one of FORMAT 23's.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub title_visible: bool,
+    /// Paper mm added to the title's base place: +x right, +y up. Written only when not zero, one of FORMAT 23's.
+    #[serde(default, skip_serializing_if = "is_origin")]
+    pub title_offset: P2,
+    /// Paper mm from the turned frame's left bound to the title's left end. Written only when not 12, one of FORMAT 23's.
+    #[serde(default = "default_title_margin", skip_serializing_if = "is_title_margin")]
+    pub title_margin: f64,
+    /// Project text type naming the title's lettering; none, the built-in single-stroke lettering. One of FORMAT 23's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_type: Option<String>,
+    /// What the title says, with `{Parameter}` fields filled from the view (`{View Name}` by default). Written only when
+    /// it isn't the default, one of FORMAT 23's.
+    #[serde(default = "default_title_text", skip_serializing_if = "is_default_title_text")]
+    pub title_text: String,
 }
 
 /// `degrees` brought into `[0, 360)`, counter-clockwise: what a viewport's `angle` is kept as. A number that isn't
@@ -15034,6 +15076,36 @@ impl Model {
                 }
                 if !(v.angle.is_finite() && (0.0..360.0).contains(&v.angle)) {
                     return Err(format!("{who}: rotation {}° isn't between 0° and 360°", v.angle));
+                }
+                if !(v.title_margin.is_finite() && v.title_margin >= 0.0) {
+                    return Err(format!("{who}: `title_margin` {} isn't a number 0 mm or more", v.title_margin));
+                }
+                if !v.title_offset.is_finite() {
+                    return Err(format!("{who}: `title_offset` {:?} isn't a point [x, y] in mm", [v.title_offset.0, v.title_offset.1]));
+                }
+                if let Some(name) = &v.title_type
+                    && !self.text_types.contains_key(name)
+                {
+                    let there: Vec<&str> = self.text_types.keys().map(String::as_str).collect();
+                    return Err(format!(
+                        "{who}: its title's text type `{name}` isn't in the project: there are {}",
+                        if there.is_empty() { "none".to_string() } else { there.join(", ") }
+                    ));
+                }
+                if v.title_text.chars().count() > MAX_TEXT || v.title_text.chars().any(|c| c.is_control()) {
+                    return Err(format!(
+                        "{who}: `title_text` is one line of up to {MAX_TEXT} characters, filled with `{{Parameter}}` fields"
+                    ));
+                }
+                let untitled = matches!(self.elements.get(v.view), Some(Element::Schedule(_) | Element::PanelSchedule(_)));
+                if untitled
+                    && (v.title_type.is_some()
+                        || !v.title_visible
+                        || v.title_offset != P2(0.0, 0.0)
+                        || v.title_margin != TITLE_MARGIN
+                        || v.title_text != DEFAULT_TITLE_TEXT)
+                {
+                    return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
                 if let Some(other) = placed.insert(v.view, v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());

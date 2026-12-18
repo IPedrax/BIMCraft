@@ -2945,10 +2945,6 @@ msgstr ""
 msgid "Border Left"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:617
-msgid "Border Line Weight"
-msgstr ""
-
 #: crates/ui-egui/src/curtain.rs:638
 msgid "Border Mullion"
 msgstr ""
@@ -12792,10 +12788,6 @@ msgstr ""
 msgid "Leader Type:"
 msgstr ""
 
-#: crates/ui-egui/src/notes.rs:620
-msgid "Leader/Border Offset"
-msgstr ""
-
 #: crates/core/src/family.rs:4494
 msgid "Leaf Material"
 msgstr ""
@@ -22195,10 +22187,6 @@ msgstr ""
 
 #: crates/ui-egui/src/display.rs:85
 msgid "Show Ambient Shadows"
-msgstr ""
-
-#: crates/ui-egui/src/notes.rs:618
-msgid "Show Border"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:399
@@ -32336,4 +32324,48 @@ msgstr ""
 
 #: crates/ui-egui/src/starting_view.rs:68
 msgid "The project now opens on this view, framed as it is."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5073
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5026
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5037
+msgid "Show Title"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5115
+msgid "Title Margin"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5126
+msgid "Title Offset X"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5136
+msgid "Title Offset Y"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5032
+msgid "Title Text"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5053
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5119
+msgid "`{}` is not a number 0 or more"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1381
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1353
+msgid "`{}` is not a pen from 0 to {}"
 msgstr ""
