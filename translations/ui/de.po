@@ -1387,7 +1387,7 @@ msgstr "Agenten: {} verbunden"
 msgid "Agents: {} connected, read-only"
 msgstr "Agenten: {} verbunden, schreibgeschützt"
 
-#: crates/ui-egui/src/reinforce.rs:539
+#: crates/ui-egui/src/reinforce.rs:543
 #: crates/ui-rune/src/messages.rs:18
 msgid "Aggressiveness class"
 msgstr "Aggressivitätsklasse"
@@ -3477,7 +3477,7 @@ msgstr "Kamera: den Augpunkt anklicken, dann das Ziel: eine perspektivische 3D-A
 #: crates/ui-egui/src/purge.rs:100
 #: crates/ui-egui/src/pyaddins.rs:1090
 #: crates/ui-egui/src/pyaddins.rs:1124
-#: crates/ui-egui/src/reinforce.rs:565
+#: crates/ui-egui/src/reinforce.rs:573
 #: crates/ui-egui/src/scale.rs:148
 #: crates/ui-egui/src/scale.rs:209
 #: crates/ui-egui/src/select_title_block.rs:83
@@ -3511,7 +3511,7 @@ msgstr "Kamera: den Augpunkt anklicken, dann das Ziel: eine perspektivische 3D-A
 #: crates/ui-rune/src/discipline/pyaddins.rs:625
 #: crates/ui-rune/src/discipline/pyaddins.rs:635
 #: crates/ui-rune/src/discipline/ramptype.rs:215
-#: crates/ui-rune/src/discipline/reinforce.rs:659
+#: crates/ui-rune/src/discipline/reinforce.rs:677
 #: crates/ui-rune/src/discipline/stairtype.rs:502
 #: crates/ui-rune/src/discipline/subset.rs:134
 #: crates/ui-rune/src/discipline/viewrange.rs:270
@@ -3893,10 +3893,10 @@ msgstr ""
 msgid "Channel: {} · key {}"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:521
+#: crates/ui-egui/src/reinforce.rs:525
 #: crates/ui-rune/src/discipline/codecheck.rs:447
 #: crates/ui-rune/src/discipline/codecheck.rs:613
-#: crates/ui-rune/src/discipline/reinforce.rs:568
+#: crates/ui-rune/src/discipline/reinforce.rs:585
 msgid "Check"
 msgstr "Nachweis"
 
@@ -4022,23 +4022,28 @@ msgstr ""
 msgid "Check {}"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:539
-#: crates/ui-rune/src/discipline/reinforce.rs:573
+#: crates/ui-egui/src/reinforce.rs:543
+#: crates/ui-rune/src/discipline/reinforce.rs:590
 msgid "Check: Aggressiveness class"
 msgstr "Nachweis: Aggressivitätsklasse"
 
-#: crates/ui-egui/src/reinforce.rs:537
-#: crates/ui-rune/src/discipline/reinforce.rs:570
+#: crates/ui-egui/src/reinforce.rs:541
+#: crates/ui-rune/src/discipline/reinforce.rs:587
 msgid "Check: Exposure class"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:541
-#: crates/ui-rune/src/discipline/reinforce.rs:575
+#: crates/ui-egui/src/reinforce.rs:549
+#: crates/ui-rune/src/discipline/reinforce.rs:596
+msgid "Check: dg"
+msgstr ""
+
+#: crates/ui-egui/src/reinforce.rs:545
+#: crates/ui-rune/src/discipline/reinforce.rs:592
 msgid "Check: fck"
 msgstr "Nachweis: fck"
 
-#: crates/ui-egui/src/reinforce.rs:543
-#: crates/ui-rune/src/discipline/reinforce.rs:577
+#: crates/ui-egui/src/reinforce.rs:547
+#: crates/ui-rune/src/discipline/reinforce.rs:594
 msgid "Check: fyk"
 msgstr ""
 
@@ -4229,7 +4234,7 @@ msgstr "Zuletzt verwendete Dateien löschen"
 msgid "Clear the Search"
 msgstr "Suche zurücksetzen"
 
-#: crates/ui-egui/src/reinforce.rs:517
+#: crates/ui-egui/src/reinforce.rs:521
 #: crates/ui-rune/src/messages.rs:65
 msgid "Clearance"
 msgstr "Betondeckung"
@@ -6196,12 +6201,12 @@ msgid "Country"
 msgstr ""
 
 #: crates/ui-egui/src/reinforce.rs:186
-#: crates/ui-egui/src/reinforce.rs:343
 #: crates/ui-egui/src/reinforce.rs:345
-#: crates/ui-egui/src/reinforce.rs:497
-#: crates/ui-rune/src/discipline/reinforce.rs:387
-#: crates/ui-rune/src/discipline/reinforce.rs:389
-#: crates/ui-rune/src/discipline/reinforce.rs:537
+#: crates/ui-egui/src/reinforce.rs:347
+#: crates/ui-egui/src/reinforce.rs:501
+#: crates/ui-rune/src/discipline/reinforce.rs:391
+#: crates/ui-rune/src/discipline/reinforce.rs:393
+#: crates/ui-rune/src/discipline/reinforce.rs:554
 msgid "Cover"
 msgstr "Betondeckung"
 
@@ -7018,9 +7023,9 @@ msgstr "Option löschen"
 msgid "Delete Parameter"
 msgstr "Parameter löschen"
 
-#: crates/ui-egui/src/reinforce.rs:489
+#: crates/ui-egui/src/reinforce.rs:493
 #: crates/ui-egui/src/shortcuts.rs:3197
-#: crates/ui-rune/src/discipline/reinforce.rs:528
+#: crates/ui-rune/src/discipline/reinforce.rs:545
 msgid "Delete Preset"
 msgstr "Voreinstellung löschen"
 
@@ -7181,7 +7186,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:21508
+#: crates/core/src/commands.rs:21517
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -7287,7 +7292,7 @@ msgstr "Oberkante/Unterkante lösen"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:21301
+#: crates/core/src/commands.rs:21310
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:882
 #: crates/ui-egui/src/editor/document.rs:927
@@ -9172,7 +9177,7 @@ msgstr ""
 msgid "Export…"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:537
+#: crates/ui-egui/src/reinforce.rs:541
 #: crates/ui-rune/src/messages.rs:137
 msgid "Exposure class"
 msgstr ""
@@ -10742,7 +10747,7 @@ msgstr ""
 msgid "Governing Body:"
 msgstr "Zuständige Stelle:"
 
-#: crates/ui-egui/src/reinforce.rs:515
+#: crates/ui-egui/src/reinforce.rs:519
 #: crates/ui-egui/src/steel.rs:190
 #: crates/ui-egui/src/steel.rs:221
 #: crates/ui-egui/src/steel.rs:254
@@ -11440,8 +11445,8 @@ msgstr ""
 msgid "How it shows what is, in the view's phase:"
 msgstr "Wie dargestellt wird, was in der Phase der Ansicht vorhanden ist:"
 
-#: crates/ui-egui/src/reinforce.rs:473
-#: crates/ui-rune/src/discipline/reinforce.rs:508
+#: crates/ui-egui/src/reinforce.rs:477
+#: crates/ui-rune/src/discipline/reinforce.rs:525
 msgid "How many bars, how thick and how far apart is yours to say; a field left empty is not used. A spacing is the most between bars."
 msgstr "Anzahl, Dicke und Abstand der Stäbe sind frei wählbar; ein leeres Feld wird nicht verwendet. Ein Abstand ist der größte zwischen den Stäben."
 
@@ -15562,8 +15567,8 @@ msgstr ""
 #: crates/ui-egui/src/railingtype.rs:250
 #: crates/ui-egui/src/railingtype.rs:285
 #: crates/ui-egui/src/railingtype.rs:1027
-#: crates/ui-egui/src/reinforce.rs:524
-#: crates/ui-egui/src/reinforce.rs:526
+#: crates/ui-egui/src/reinforce.rs:528
+#: crates/ui-egui/src/reinforce.rs:530
 #: crates/ui-egui/src/sectiontypes.rs:146
 #: crates/ui-egui/src/sectiontypes.rs:167
 #: crates/ui-egui/src/sectiontypes.rs:217
@@ -15586,7 +15591,7 @@ msgstr ""
 #: crates/ui-rune/src/discipline/plugins.rs:65
 #: crates/ui-rune/src/discipline/quantities.rs:505
 #: crates/ui-rune/src/discipline/ramptype.rs:178
-#: crates/ui-rune/src/discipline/reinforce.rs:600
+#: crates/ui-rune/src/discipline/reinforce.rs:618
 #: crates/ui-rune/src/discipline/stairtype.rs:460
 #: crates/ui-rune/src/family/props/symbol.rs:120
 #: crates/ui-rune/src/props/panel.rs:451
@@ -15712,6 +15717,11 @@ msgstr ""
 msgid "Not checked yet"
 msgstr ""
 
+#: crates/ui-egui/src/reinforce.rs:559
+#: crates/ui-rune/src/discipline/reinforce.rs:685
+msgid "Not checked: {}."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3860
 #: crates/ui-rune/src/props/panel.rs:252
 msgid "Not enclosed: the walls around it don't close."
@@ -15798,7 +15808,7 @@ msgstr "Vermerkt"
 msgid "Notes"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:549
+#: crates/ui-egui/src/reinforce.rs:554
 msgid "Notes of the check, the bars are made:"
 msgstr "Hinweise zum Nachweis (die Stäbe wurden erstellt):"
 
@@ -16022,7 +16032,7 @@ msgstr ""
 #: crates/ui-egui/src/publisher.rs:925
 #: crates/ui-egui/src/publisher.rs:972
 #: crates/ui-egui/src/pyaddins.rs:1088
-#: crates/ui-egui/src/reinforce.rs:566
+#: crates/ui-egui/src/reinforce.rs:574
 #: crates/ui-egui/src/scale.rs:149
 #: crates/ui-egui/src/scale.rs:208
 #: crates/ui-egui/src/select_title_block.rs:82
@@ -16041,7 +16051,7 @@ msgstr ""
 #: crates/ui-rune/src/discipline/framing_system.rs:393
 #: crates/ui-rune/src/discipline/pyaddins.rs:636
 #: crates/ui-rune/src/discipline/ramptype.rs:215
-#: crates/ui-rune/src/discipline/reinforce.rs:660
+#: crates/ui-rune/src/discipline/reinforce.rs:678
 #: crates/ui-rune/src/discipline/stairtype.rs:502
 #: crates/ui-rune/src/discipline/subset.rs:134
 #: crates/ui-rune/src/discipline/viewrange.rs:270
@@ -18591,14 +18601,14 @@ msgstr ""
 msgid "Preset “{}” saved."
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:476
-#: crates/ui-rune/src/discipline/reinforce.rs:523
-#: crates/ui-rune/src/discipline/reinforce.rs:594
+#: crates/ui-egui/src/reinforce.rs:480
+#: crates/ui-rune/src/discipline/reinforce.rs:540
+#: crates/ui-rune/src/discipline/reinforce.rs:612
 msgid "Preset:"
 msgstr "Voreinstellung:"
 
-#: crates/ui-egui/src/reinforce.rs:486
-#: crates/ui-rune/src/discipline/reinforce.rs:526
+#: crates/ui-egui/src/reinforce.rs:490
+#: crates/ui-rune/src/discipline/reinforce.rs:543
 msgid "Preset: Name"
 msgstr "Voreinstellung: Name"
 
@@ -19662,17 +19672,22 @@ msgstr "Bewehren"
 msgid "Reinforce (RF): bars by rules for the selected beam, column, footing or floor"
 msgstr "Bewehren (RF): Stäbe nach Regeln für den ausgewählten Träger, die Stütze, das Fundament oder den Boden"
 
-#: crates/ui-egui/src/reinforce.rs:467
-#: crates/ui-egui/src/reinforce.rs:468
-#: crates/ui-rune/src/discipline/reinforce.rs:502
-#: crates/ui-rune/src/discipline/reinforce.rs:503
+#: crates/ui-egui/src/reinforce.rs:471
+#: crates/ui-egui/src/reinforce.rs:472
+#: crates/ui-rune/src/discipline/reinforce.rs:519
+#: crates/ui-rune/src/discipline/reinforce.rs:520
 msgid "Reinforce {} {}"
 msgstr "Bewehren {} {}"
 
-#: crates/ui-egui/src/reinforce.rs:614
-#: crates/ui-rune/src/discipline/reinforce.rs:445
+#: crates/ui-egui/src/reinforce.rs:627
+#: crates/ui-rune/src/discipline/reinforce.rs:456
 msgid "Reinforced: {} bars, {} kg of steel."
 msgstr "Bewehrt: {} Stäbe, {} kg Stahl."
+
+#: crates/ui-egui/src/reinforce.rs:630
+#: crates/ui-rune/src/discipline/reinforce.rs:459
+msgid "Reinforced: {} bars, {} kg of steel; not checked: {}."
+msgstr ""
 
 #: crates/ui-egui/src/structure.rs:108
 #: crates/ui-rune/src/messages.rs:301
@@ -19794,8 +19809,8 @@ msgstr "Entfernen"
 msgid "Remove All"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:562
-#: crates/ui-rune/src/discipline/reinforce.rs:657
+#: crates/ui-egui/src/reinforce.rs:570
+#: crates/ui-rune/src/discipline/reinforce.rs:675
 msgid "Remove Bars"
 msgstr "Stäbe entfernen"
 
@@ -19917,8 +19932,8 @@ msgstr ""
 msgid "Remove: click members to take them out of the group, staying as they are; click Remove again to stop. Members selected leave at once"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:635
-#: crates/ui-rune/src/discipline/reinforce.rs:642
+#: crates/ui-egui/src/reinforce.rs:652
+#: crates/ui-rune/src/discipline/reinforce.rs:660
 msgid "Removed {} bars."
 msgstr "{} Stäbe entfernt."
 
@@ -20978,9 +20993,9 @@ msgid "Save Pattern"
 msgstr "Muster speichern"
 
 #: crates/ui-egui/src/presets.rs:350
-#: crates/ui-egui/src/reinforce.rs:487
+#: crates/ui-egui/src/reinforce.rs:491
 #: crates/ui-egui/src/shortcuts.rs:3230
-#: crates/ui-rune/src/discipline/reinforce.rs:527
+#: crates/ui-rune/src/discipline/reinforce.rs:544
 msgid "Save Preset"
 msgstr "Voreinstellung speichern"
 
@@ -21007,8 +21022,8 @@ msgid "Save as my standard"
 msgstr ""
 
 #: crates/ui-egui/src/codes.rs:1053
-#: crates/ui-egui/src/reinforce.rs:485
-#: crates/ui-rune/src/discipline/reinforce.rs:525
+#: crates/ui-egui/src/reinforce.rs:489
+#: crates/ui-rune/src/discipline/reinforce.rs:542
 msgid "Save as:"
 msgstr "Speichern als:"
 
@@ -21537,8 +21552,8 @@ msgstr ""
 msgid "Select Title Block…"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:421
-#: crates/ui-rune/src/discipline/reinforce.rs:248
+#: crates/ui-egui/src/reinforce.rs:424
+#: crates/ui-rune/src/discipline/reinforce.rs:251
 msgid "Select a beam, a column, a footing or a floor to reinforce first."
 msgstr "Zuerst einen Träger, eine Stütze, ein Fundament oder einen Boden zum Bewehren auswählen."
 
@@ -21602,8 +21617,8 @@ msgstr "Nach ID auswählen: Elemente über ihre IDs, GUIDs oder IFC GlobalIds au
 msgid "Select by ID: select what the family holds by its IDs or GUIDs, as many as you paste"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:429
-#: crates/ui-rune/src/discipline/reinforce.rs:251
+#: crates/ui-egui/src/reinforce.rs:432
+#: crates/ui-rune/src/discipline/reinforce.rs:254
 msgid "Select elements of one kind: all beams, all columns, all footings or all floors."
 msgstr "Elemente einer Art auswählen: alle Träger, alle Stützen, alle Fundamente oder alle Böden."
 
@@ -23054,8 +23069,8 @@ msgstr ""
 msgid "Stairs on the Level Below"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:522
-#: crates/ui-rune/src/discipline/reinforce.rs:602
+#: crates/ui-egui/src/reinforce.rs:526
+#: crates/ui-rune/src/discipline/reinforce.rs:620
 #: crates/ui-rune/src/discipline/standards.rs:55
 #: crates/ui-rune/src/discipline/standards.rs:84
 msgid "Standard"
@@ -23200,8 +23215,8 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:514
-#: crates/ui-rune/src/discipline/reinforce.rs:558
+#: crates/ui-egui/src/reinforce.rs:518
+#: crates/ui-rune/src/discipline/reinforce.rs:575
 msgid "Steel"
 msgstr "Stahl"
 
@@ -23220,20 +23235,20 @@ msgstr ""
 msgid "Steel Summary"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:366
-#: crates/ui-egui/src/reinforce.rs:517
-#: crates/ui-rune/src/discipline/reinforce.rs:410
-#: crates/ui-rune/src/discipline/reinforce.rs:564
+#: crates/ui-egui/src/reinforce.rs:368
+#: crates/ui-egui/src/reinforce.rs:521
+#: crates/ui-rune/src/discipline/reinforce.rs:414
+#: crates/ui-rune/src/discipline/reinforce.rs:581
 msgid "Steel: Clearance"
 msgstr "Stahl: Betondeckung"
 
-#: crates/ui-egui/src/reinforce.rs:515
-#: crates/ui-rune/src/discipline/reinforce.rs:560
+#: crates/ui-egui/src/reinforce.rs:519
+#: crates/ui-rune/src/discipline/reinforce.rs:577
 msgid "Steel: Grade"
 msgstr "Stahl: Güte"
 
-#: crates/ui-egui/src/reinforce.rs:516
-#: crates/ui-rune/src/discipline/reinforce.rs:562
+#: crates/ui-egui/src/reinforce.rs:520
+#: crates/ui-rune/src/discipline/reinforce.rs:579
 msgid "Steel: Stirrup grade"
 msgstr "Stahl: Bügelgüte"
 
@@ -23269,7 +23284,7 @@ msgstr ""
 msgid "Still breaks: {}"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:516
+#: crates/ui-egui/src/reinforce.rs:520
 #: crates/ui-rune/src/messages.rs:348
 msgid "Stirrup grade"
 msgstr "Bügelgüte"
@@ -23911,7 +23926,7 @@ msgstr "Alle Türen und Fenster in dieser Ansicht beschriften, die noch keine Be
 msgid "Tagged Element"
 msgstr "Beschriftetes Element"
 
-#: crates/ui-egui/src/reinforce.rs:562
+#: crates/ui-egui/src/reinforce.rs:570
 msgid "Take away the bars this command made for the element: bars drawn by hand stay"
 msgstr "Die von diesem Befehl erzeugten Stäbe am Element entfernen: von Hand gezeichnete Stäbe bleiben erhalten"
 
@@ -26557,8 +26572,8 @@ msgstr "Typenauswahl"
 msgid "Type a length: no pointer is over the plan to measure to"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:583
-#: crates/ui-rune/src/discipline/reinforce.rs:475
+#: crates/ui-egui/src/reinforce.rs:591
+#: crates/ui-rune/src/discipline/reinforce.rs:492
 msgid "Type a name for the preset first."
 msgstr "Zuerst einen Namen für die Voreinstellung eingeben."
 
@@ -26954,7 +26969,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Ausrichtung entsperren"
 
-#: crates/core/src/commands.rs:21881
+#: crates/core/src/commands.rs:21890
 msgid "Unnamed"
 msgstr "Unbenannt"
 
@@ -28762,18 +28777,18 @@ msgid "a horizontal grid moves in a section, an elevation or the 3D view"
 msgstr ""
 
 #: crates/ui-egui/src/rebar_detail.rs:55
-#: crates/ui-egui/src/reinforce.rs:282
+#: crates/ui-egui/src/reinforce.rs:284
 #: crates/ui-egui/src/steel.rs:67
 #: crates/ui-rune/src/discipline/pyaddins.rs:241
 #: crates/ui-rune/src/discipline/quantities.rs:91
 #: crates/ui-rune/src/discipline/rebardetail.rs:77
-#: crates/ui-rune/src/discipline/reinforce.rs:323
+#: crates/ui-rune/src/discipline/reinforce.rs:327
 msgid "a length"
 msgstr "eine Länge"
 
-#: crates/ui-egui/src/reinforce.rs:281
+#: crates/ui-egui/src/reinforce.rs:283
 #: crates/ui-rune/src/discipline/pyaddins.rs:239
-#: crates/ui-rune/src/discipline/reinforce.rs:322
+#: crates/ui-rune/src/discipline/reinforce.rs:326
 msgid "a number"
 msgstr "eine Zahl"
 
@@ -28795,10 +28810,10 @@ msgstr ""
 msgid "a segment is picked in a section, an elevation or the 3D view"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:281
+#: crates/ui-egui/src/reinforce.rs:283
 #: crates/ui-egui/src/steel.rs:89
 #: crates/ui-rune/src/discipline/quantities.rs:335
-#: crates/ui-rune/src/discipline/reinforce.rs:322
+#: crates/ui-rune/src/discipline/reinforce.rs:326
 msgid "a size in mm"
 msgstr "eine Größe in mm"
 
@@ -28806,9 +28821,9 @@ msgstr "eine Größe in mm"
 msgid "a view range is the floor plan's: open Floor Plans > Ref. Level"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:274
+#: crates/ui-egui/src/reinforce.rs:276
 #: crates/ui-rune/src/discipline/pyaddins.rs:237
-#: crates/ui-rune/src/discipline/reinforce.rs:315
+#: crates/ui-rune/src/discipline/reinforce.rs:319
 msgid "a whole number"
 msgstr "eine ganze Zahl"
 
@@ -28997,6 +29012,10 @@ msgstr "Entwurfsoption"
 msgid "design option set"
 msgstr "Entwurfsoptionsgruppe"
 
+#: crates/ui-egui/src/reinforce.rs:549
+msgid "dg (mm)"
+msgstr ""
+
 #: crates/ui-egui/src/electrical.rs:188
 #: crates/ui-rune/src/messages.rs:410
 msgid "distribution system"
@@ -29082,7 +29101,7 @@ msgstr "Familie"
 msgid "family {}"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:541
+#: crates/ui-egui/src/reinforce.rs:545
 #: crates/ui-rune/src/messages.rs:414
 msgid "fck (MPa)"
 msgstr "fck (MPa)"
@@ -29116,7 +29135,7 @@ msgstr ""
 msgid "from {}"
 msgstr ""
 
-#: crates/ui-egui/src/reinforce.rs:543
+#: crates/ui-egui/src/reinforce.rs:547
 #: crates/ui-rune/src/messages.rs:415
 msgid "fyk (MPa)"
 msgstr ""
@@ -30238,14 +30257,14 @@ msgstr ""
 
 #: crates/ui-egui/src/rebar_detail.rs:55
 #: crates/ui-egui/src/rebar_detail.rs:62
-#: crates/ui-egui/src/reinforce.rs:272
+#: crates/ui-egui/src/reinforce.rs:274
 #: crates/ui-egui/src/steel.rs:67
 #: crates/ui-egui/src/steel.rs:89
 #: crates/ui-rune/src/discipline/quantities.rs:91
 #: crates/ui-rune/src/discipline/quantities.rs:335
 #: crates/ui-rune/src/discipline/rebardetail.rs:77
 #: crates/ui-rune/src/discipline/rebardetail.rs:86
-#: crates/ui-rune/src/discipline/reinforce.rs:313
+#: crates/ui-rune/src/discipline/reinforce.rs:317
 msgid "{} is not {}: `{}`"
 msgstr "{} ist nicht {}: `{}`"
 
@@ -30724,7 +30743,7 @@ msgstr "Das Fenster von {} hat kein Netzwerk für den Assistenten"
 
 #: crates/ui-egui/src/rebar_detail.rs:148
 #: crates/ui-egui/src/rebar_detail.rs:149
-#: crates/ui-egui/src/reinforce.rs:498
+#: crates/ui-egui/src/reinforce.rs:502
 #: crates/ui-egui/src/steel.rs:436
 #: crates/ui-rune/src/discipline/quantities.rs:468
 #: crates/ui-rune/src/discipline/quantities.rs:470
@@ -30732,7 +30751,7 @@ msgstr "Das Fenster von {} hat kein Netzwerk für den Assistenten"
 #: crates/ui-rune/src/discipline/quantities.rs:477
 #: crates/ui-rune/src/discipline/rebardetail.rs:151
 #: crates/ui-rune/src/discipline/rebardetail.rs:153
-#: crates/ui-rune/src/discipline/reinforce.rs:535
+#: crates/ui-rune/src/discipline/reinforce.rs:552
 msgid "{}:"
 msgstr "{}:"
 

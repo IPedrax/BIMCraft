@@ -2,6 +2,8 @@
 //! rules here are geometry only: that what is asked fits the section, with room between the bars. How many bars, how thick and
 //! how far apart is the engineer's, not this module's; no standard's table is in it.
 
+use std::sync::Arc;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -12,10 +14,9 @@ use crate::rebar::{DIAMETERS, GRADE, MAX_BARS};
 use crate::view3d::{P3, add, mul, sub, unit};
 use crate::walls::Plane;
 
-mod en1992;
+pub mod detailing;
 pub mod norm;
-use en1992::{En1992, Exposure};
-use norm::Norm;
+use norm::{ConcreteRules, Norm, Said};
 
 /// A bar to make: on `layer` of its host's, `diameter` mm thick, of steel `grade`, along `path` (mm, over the host's level).
 pub struct Bar {
@@ -486,101 +487,103 @@ impl Out {
     }
 }
 
-/// What a command makes for `host`: the bars, in the host's level, and the notes of the standard it was told to check against.
+/// What a command makes for `host`: the bars, in the host's level, the notes of the standard it was told to check against,
+/// and what that check couldn't check, and why.
 pub struct Made {
     pub bars: Vec<Bar>,
     pub notes: Vec<String>,
+    pub not_checked: Vec<String>,
 }
 
-/// The standard a `check` names, with what it is told: the project's structural code's Concrete section, which names it
-/// (`NBR 6118` in BIMCraft's library), or EN 1992-1-1.
-enum Check {
-    Nbr(Norm),
-    En(En1992),
+/// A standard's name as `check` compares it: its letters and digits, in lower case, so `nbr6118:2014` is NBR 6118's.
+fn plain(name: &str) -> String {
+    name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase()
 }
 
-impl Check {
-    fn beam(&self, size: (f64, f64), cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
-        match self {
-            Check::Nbr(n) => n.beam(size, cv, f, bars),
-            Check::En(n) => n.beam(size, cv, f, bars),
+/// The Concrete section a `check` names, by its `standard`: the project's structural code's, then one of the project's own
+/// codes', then one of BIMCraft's library's (EN 1992-1-1 is the Eurocode's), each with what the project changed where it is
+/// one of the project's layers. And the standards it could have named, for a refusal.
+fn concrete(m: &Model, name: &str) -> (Option<Arc<ConcreteRules>>, Vec<String>) {
+    let key = plain(name);
+    let names = |r: &ConcreteRules| {
+        let s = plain(&r.standard);
+        !s.is_empty() && key.starts_with(&s)
+    };
+    let mine = m.rules::<ConcreteRules>();
+    let mut known = vec![mine.standard.clone()];
+    if names(&mine) {
+        return (Some(mine), known);
+    }
+    let structural = crate::codes::Discipline::Structural;
+    let holds =
+        |c: &crate::codes::BuildingCode| c.discipline == structural && c.section(<ConcreteRules as crate::codes::Section>::KEY).is_some();
+    let mut codes: Vec<String> = m.codes.own.iter().filter(|c| holds(c)).map(|c| c.code.clone()).collect();
+    codes.extend(crate::codes::of(structural).filter(|c| holds(c)).map(|c| c.code.clone()));
+    for code in codes {
+        if let Some(r) = m.rules_in::<ConcreteRules>(&code) {
+            if names(&r) {
+                return (Some(r), known);
+            }
+            if !known.contains(&r.standard) {
+                known.push(r.standard.clone());
+            }
         }
     }
-
-    fn column(&self, size: (f64, f64), round: bool, cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
-        match self {
-            Check::Nbr(n) => n.column(size, round, cv, f, bars),
-            Check::En(n) => n.column(size, round, cv, f, bars),
-        }
-    }
-
-    fn floor(&self, thick: f64, cv: &Cover, bars: &[Bar]) -> Vec<String> {
-        match self {
-            Check::Nbr(n) => n.floor(thick, cv, bars),
-            Check::En(n) => n.floor(thick, cv, bars),
-        }
-    }
-
-    fn footing(&self, cv: &Cover) -> Vec<String> {
-        match self {
-            Check::Nbr(n) => n.footing(cv),
-            Check::En(n) => n.footing(cv),
-        }
-    }
+    (None, known)
 }
 
-fn norm(a: &mut Args, m: &Model) -> Result<Option<Check>, String> {
-    let rules = m.rules::<norm::ConcreteRules>();
+/// The check `check` asks for, with the class (`aggressiveness`, the code's class by number from 1, or `exposure`, by its
+/// name) and the strengths it is told: one set of checks, whatever the standard, reading its numbers from the code's
+/// Concrete section.
+fn norm(a: &mut Args, m: &Model) -> Result<Option<Norm>, String> {
     let check = a.take::<String>("check")?;
     let class = a.take::<u8>("aggressiveness")?;
     let fck = a.take::<f64>("fck")?;
     let exposure = a.take::<String>("exposure")?;
     let fyk = a.take::<f64>("fyk")?;
+    let aggregate = a.take::<f64>("aggregate")?;
+    let quoted = |known: &[String]| known.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(" or ");
     let Some(name) = check else {
-        return if class.is_none() && fck.is_none() && exposure.is_none() && fyk.is_none() {
-            Ok(None)
-        } else {
-            Err(format!(
-                "reinforce: `aggressiveness`, `exposure`, `fck` and `fyk` go with `check`: give `check` {:?} or \"EN 1992-1-1\"",
-                rules.standard
-            ))
-        };
+        if class.is_none() && fck.is_none() && exposure.is_none() && fyk.is_none() && aggregate.is_none() {
+            return Ok(None);
+        }
+        let (_, known) = concrete(m, "");
+        return Err(format!(
+            "reinforce: `aggressiveness`, `exposure`, `fck`, `fyk` and `aggregate` go with `check`: give `check` {}",
+            quoted(&known)
+        ));
     };
-    let key: String = name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
-    let standard: String = rules.standard.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
+    let (rules, known) = concrete(m, &name);
+    let Some(rules) = rules else {
+        return Err(format!("reinforce: `check` {name:?} isn't one this knows: it is {}", quoted(&known)));
+    };
     if fck.is_some_and(|c| !(10.0..=100.0).contains(&c)) {
         return Err("reinforce: `fck` is the concrete's strength in MPa, 10 to 100".into());
     }
-    if !standard.is_empty() && key.starts_with(&standard) {
-        if exposure.is_some() || fyk.is_some() {
-            return Err(format!(
-                "reinforce: `exposure` and `fyk` go with `check` \"EN 1992-1-1\"; {} takes `aggressiveness` and `fck`",
-                rules.standard
-            ));
-        }
-        let classes = rules.classes.len();
-        if class.is_some_and(|c| c == 0 || usize::from(c) > classes) {
-            return Err(format!("reinforce: `aggressiveness` is the class 1 to {classes} ({})", rules.classes.join(", ")));
-        }
-        return Ok(Some(Check::Nbr(Norm { class, fck, rules })));
+    if fyk.is_some_and(|y| !(200.0..=1000.0).contains(&y)) {
+        return Err("reinforce: `fyk` is the steel's yield strength in MPa, 200 to 1000".into());
     }
-    if key.starts_with("en1992") {
-        if class.is_some() {
-            return Err(format!(
-                "reinforce: `aggressiveness` goes with `check` {:?}; EN 1992-1-1 takes `exposure`, `fck` and `fyk`",
-                rules.standard
-            ));
-        }
-        let exposure = match exposure {
-            Some(e) => Some(Exposure::read(&e).ok_or_else(|| format!("reinforce: `exposure` is {}", Exposure::NAMES))?),
-            None => None,
-        };
-        if fyk.is_some_and(|y| !(200.0..=1000.0).contains(&y)) {
-            return Err("reinforce: `fyk` is the steel's yield strength in MPa, 200 to 1000".into());
-        }
-        return Ok(Some(Check::En(En1992 { exposure, fck, fyk })));
+    if aggregate.is_some_and(|g| !(1.0..=125.0).contains(&g)) {
+        return Err("reinforce: `aggregate` is the largest size of the aggregate (dg), 1 to 125 mm".into());
     }
-    Err(format!("reinforce: `check` {name:?} isn't one this knows: it is {:?} or \"EN 1992-1-1\"", rules.standard))
+    let classes = rules.classes.join(", ");
+    let class = match (class, exposure) {
+        (Some(_), Some(_)) => {
+            return Err("reinforce: give the class as `aggressiveness` (a number) or `exposure` (a name), not both".into());
+        }
+        (Some(c), None) => match usize::from(c).checked_sub(1).filter(|i| *i < rules.classes.len()) {
+            Some(i) => Some(i),
+            None => {
+                return Err(format!("reinforce: `aggressiveness` is {}'s class 1 to {} ({classes})", rules.standard, rules.classes.len()));
+            }
+        },
+        (None, Some(e)) => match rules.classes.iter().position(|c| c.eq_ignore_ascii_case(e.trim())) {
+            Some(i) => Some(i),
+            None => return Err(format!("reinforce: `exposure` is one of {}'s classes: {classes}", rules.standard)),
+        },
+        (None, None) => None,
+    };
+    Ok(Some(Norm { class, fck, fyk, aggregate, rules }))
 }
 
 pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
@@ -598,30 +601,31 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
     let check = norm(&mut a, m)?;
     let cv = cover(a.take("cover")?, own)?;
     let x = Common { cover: cv, grade, grade_stirrup, clearance };
-    let (bars, notes) = match host {
+    let (bars, said): (_, Said) = match host {
         Element::Beam(_) => {
             let b = beam_frame(m, host).ok_or("reinforce: the beam has no type")?;
             if b.round {
                 return Err("reinforce: a round beam isn't reinforced yet; a rectangular one is".into());
             }
             let bars = beam(&b.frame, b.length, (b.width, b.depth), &x, a)?;
-            let notes = check.map(|n| n.beam((b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.beam((b.length, b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Column(col) | Element::StructuralColumn(col) => {
             let t = m.column_type(host).ok_or("reinforce: the column has no type")?;
             let (bottom, top) = m.column_span(host);
             let f = column_frame(m, col, bottom);
             let bars = column(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            let notes = check.map(|n| n.column((t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.column((top - bottom, t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Footing(col) => {
             let t = m.column_type(host).ok_or("reinforce: the footing has no type")?;
             let (bottom, top) = m.column_span(host);
             let f = footing_frame(m, col, bottom);
             let bars = footing(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
+            let said = check.map(|n| n.footing(&x.cover, &f, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Floor(fl) => {
             // A shaped floor's structure is level under a variable layer above it: its bars keep to it, between the
@@ -638,8 +642,8 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
                 };
                 let top = Plane { z: under.z + v.below, ..under };
                 let bars = slab(fl, &top, m.elevation(fl.level), v.below, &x, a)?;
-                let notes = check.map(|n| n.floor(v.below, &x.cover, &bars)).unwrap_or_default();
-                return Ok(Made { bars, notes });
+                let said = check.map(|n| n.floor(v.below, &x.cover, &bars)).unwrap_or_default();
+                return Ok(Made { bars, notes: said.notes, not_checked: said.not_checked });
             }
             // Its thickness is square to its top, which may slope; the cover and the bars are measured from it.
             let thick = m.types.floor.get(&fl.type_name).map_or(0.0, |t| t.thickness);
@@ -647,12 +651,12 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
                 return Err("reinforce: the floor's type has no thickness".into());
             }
             let bars = slab(fl, &m.floor_top(fl), m.elevation(fl.level), thick, &x, a)?;
-            let notes = check.map(|n| n.floor(thick, &x.cover, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.floor(thick, &x.cover, &bars)).unwrap_or_default();
+            (bars, said)
         }
         other => return Err(format!("reinforce: a {} can't be armed: a beam, a column, a footing or a floor can", other.category())),
     };
-    Ok(Made { bars, notes })
+    Ok(Made { bars, notes: said.notes, not_checked: said.not_checked })
 }
 
 fn beam(f: &Frame, len: f64, (w, h): (f64, f64), x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
