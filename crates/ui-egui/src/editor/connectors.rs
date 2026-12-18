@@ -3,7 +3,7 @@
 
 use bimcraft_core::family::{Category, Connector, ConnectorKind, ConnectorSystem, Domain, Expr, Flow, Load};
 use bimcraft_i18n::msg;
-use egui::{ComboBox, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, Role, TextEdit, Ui, WidgetInfo};
 use serde_json::{Value, json};
 
 use super::{FamilyEditor, document, expr_text, field, split_top, text_expr};
@@ -213,7 +213,7 @@ fn choose<T: Copy + PartialEq>(ui: &mut Ui, label: String, now: T, options: &[T]
             }
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.as_str()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.as_str()));
     picked
 }
 
@@ -226,7 +226,7 @@ pub(crate) fn connector_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize)
     document::group(ui, msg!("Identity Data"), |ui| {
         ui.label(t("Name"));
         let r = ui.add_sized([w, ui.spacing().interact_size.y], TextEdit::singleline(&mut c.base.name).id_salt(("fe-connector-name", i)));
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Connector Name"))));
+        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, format!("{} {n}", t("Connector Name"))));
         ui.end_row();
     });
     // What it carries, as Revit's connector shows it: a pipe's Mechanical rows, another's its system.
@@ -268,7 +268,7 @@ pub(crate) fn connector_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize)
                         }
                     }
                 });
-                r.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, label.as_str()));
+                r.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.as_str()));
                 ui.end_row();
             }
             _ => {}
@@ -304,7 +304,7 @@ pub(crate) fn connector_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize)
             ui.label(t("Number of Poles"));
             let mut poles = u32::from(c.base.poles);
             let r = ui.add(egui::DragValue::new(&mut poles).range(1..=3));
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, true, format!("{} {n}", t("Connector Poles"))));
+            r.widget_info(|| WidgetInfo::labeled(Role::SpinButton, true, format!("{} {n}", t("Connector Poles"))));
             c.base.poles = u8::try_from(poles).unwrap_or(1);
             ui.end_row();
             ui.label(t("Voltage"));

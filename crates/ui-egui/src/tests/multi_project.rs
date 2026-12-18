@@ -700,10 +700,10 @@ fn quitting_asks_about_each_project_with_changes_behind_the_one_in_front() {
     h.step();
     // Beta is clean: Alpha, behind it, is brought forward and asked about.
     assert_eq!(h.state().project_seq, alpha_uid, "the project with changes comes forward to be asked");
+    // (A dialog is measured in an invisible pass on its first frame, and egui 0.38 shows nothing of it until it settles.)
+    h.run();
     assert!(h.query_by_label_contains("Save changes to").is_some());
     assert!(!h.state().closing);
-    // (A dialog is measured in an invisible pass on its first frame: let it settle before its button is pressed.)
-    h.run();
     press(&mut h, "Don't Save");
     assert!(h.state().closing, "nothing else to ask: the window closes");
 }
