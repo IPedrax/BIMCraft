@@ -2174,11 +2174,11 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 8] =
-    ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "wall sweep", "railing part"];
+const ELEMENT_PARTS: [&str; 9] =
+    ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "wall sweep", "fascia", "railing part"];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
-/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, then a railing's
+/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, a roof's fascias, then a railing's
 /// parts, each with what it is, its place in its list, its id and its GUID.
 pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();

@@ -205,7 +205,8 @@ fn a_roofs_overhang_carries_its_fascia_out_with_its_eaves() {
     let south = r.boundary.iter().map(|p| p.1).fold(f64::MAX, f64::min);
     let z = s.model.roof_eave_height(r);
     let f = all(&s.model, id);
-    assert!(has(&f, [r.boundary.iter().map(|p| p.0).fold(f64::MAX, f64::min) - 100.0, south - 100.0, z]), "on the eave's edge");
+    // Its free end at the west corner is cut square there, out from the eave by the profile's width.
+    assert!(has(&f, [r.boundary.iter().map(|p| p.0).fold(f64::MAX, f64::min), south - 100.0, z]), "on the eave's edge");
     assert!(f.iter().flatten().all(|q| q[1] <= south + 1e-6));
 }
 
