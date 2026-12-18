@@ -1348,9 +1348,18 @@ impl Mesh {
     /// The components' model lines (FE-15) the view shows, cut to section box `cut` as the processor's picture cuts them: each
     /// line's ends and colour, `tints`' for those selected.
     pub fn strokes_cut(&self, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>) -> Vec<([P3; 2], Rgb)> {
-        let mut strokes: Vec<_> = self
-            .strokes
-            .iter()
+        self.strokes_of(&self.strokes, tints, cut)
+    }
+
+    /// [`strokes_cut`](Self::strokes_cut) of model lines `strokes`, this mesh's or a patch's over it.
+    fn strokes_of<'s>(
+        &self,
+        strokes: impl IntoIterator<Item = &'s (Id, [P3; 2], Rgb)>,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+    ) -> Vec<([P3; 2], Rgb)> {
+        let mut strokes: Vec<_> = strokes
+            .into_iter()
             .filter_map(|(id, [a, b], c)| {
                 let ends = cut.map_or(Some([*a, *b]), |bx| super::within(*a, *b, bx))?;
                 let tint = tints.iter().find(|(t, _)| t == id);
@@ -1526,12 +1535,13 @@ impl Mesh {
         }
         let centre = (x.floor() + 0.5, y.floor() + 0.5);
         let found = self.nearest(cam, cut, centre);
-        self.seen_found(cam, tints, cut, caps, centre, found)
+        self.seen_found(cam, tints, cut, caps, centre, found, &self.strokes)
     }
 
     /// What the picture shows at the centre of a pixel from the opaque and see-through candidates found for it, adding the
-    /// caps drawn there and the levels' marks over them.
-    fn seen_found(
+    /// caps drawn there, model lines `strokes` (this mesh's, or a patch's over it) and the levels' marks over them.
+    #[allow(clippy::too_many_arguments)]
+    fn seen_found<'s>(
         &self,
         cam: &Camera,
         tints: &[(Id, Rgb)],
@@ -1539,6 +1549,7 @@ impl Mesh {
         caps: Option<&CapPicker>,
         centre: (f64, f64),
         (mut opaque, clear): (Found, Found),
+        strokes: impl IntoIterator<Item = &'s (Id, [P3; 2], Rgb)>,
     ) -> Option<(Hit, Option<[P3; 3]>)> {
         // The card draws caps after its opaque surfaces against the same depth buffer.
         if let Some(cap) = caps.filter(|_| cut.is_some()).and_then(|caps| caps.nearest(cam, centre))
@@ -1552,7 +1563,7 @@ impl Mesh {
         let seen = clear.filter(|(z, ..)| opaque.is_none_or(|(d, ..)| *z > d)).or(opaque);
         let mut hit = seen.map(|(_, hit, tri)| (hit, tri));
         // A model line (FE-15) is hidden by what is opaque only, and drawn before the marks, as the processor's are.
-        for (id, ends, _) in &self.strokes {
+        for (id, ends, _) in strokes {
             let Some(line) = super::projected_stroke(cam, cut, None, *ends) else { continue };
             let on_line = covers(line, 1, centre);
             if on_line.is_some_and(|z| behind <= z + cam.slack(1.5, z)) {

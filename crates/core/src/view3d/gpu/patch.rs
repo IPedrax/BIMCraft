@@ -96,6 +96,16 @@ impl Patched {
         self.base.owners.iter().map(|o| (*o, self.gone.contains(&o.id))).chain(self.patch.owners.iter().map(|o| (*o, false))).collect()
     }
 
+    /// The model lines (FE-15) both draw: the base's but those of what is gone, then the patch's.
+    fn strokes(&self) -> impl Iterator<Item = &(Id, [P3; 2], Rgb)> {
+        self.base.strokes.iter().filter(|(id, ..)| !self.gone.contains(id)).chain(&self.patch.strokes)
+    }
+
+    /// [`Mesh::strokes_cut`] of the picture both draw.
+    pub fn strokes_cut(&self, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>) -> Vec<([P3; 2], Rgb)> {
+        self.base.strokes_of(self.strokes(), tints, cut)
+    }
+
     /// The patch's pick hierarchy made (the base's is made already, or is made as it is asked), unless cancelled.
     pub fn prepare_picking_cancellable(&self, cancelled: &(dyn Fn() -> bool + Sync)) -> bool {
         self.base.prepare_picking_cancellable(cancelled) && self.patch.prepare_picking_cancellable(cancelled)
@@ -131,7 +141,7 @@ impl Patched {
         }
         let centre = (x.floor() + 0.5, y.floor() + 0.5);
         let found = self.nearest(cam, cut, centre);
-        self.base.seen_found(cam, tints, cut, caps, centre, found)
+        self.base.seen_found(cam, tints, cut, caps, centre, found, self.strokes())
     }
 
     /// [`Mesh::pick_capped`] of the picture both draw.

@@ -16,7 +16,7 @@ pub struct Patch {
     /// them isn't drawn.
     pub gone: BTreeSet<Id>,
     /// Their triangles, in id order, as the scene brought up to date holds them: painted, faced, with their normals, and each
-    /// numbered among the scene before's planes. No copies held once, levels, scope boxes, masses or scans: those stay the
+    /// numbered among the scene before's planes, and their model lines. No copies held once, levels, scope boxes, masses or scans: those stay the
     /// scene before's.
     pub scene: Scene,
 }
@@ -80,6 +80,15 @@ impl Scene {
                 _ => None,
             })
             .collect();
+        // The model lines (FE-15) of what it made again, in id order as the scene brought up to date has them.
+        let mut strokes = Vec::new();
+        if after.families.values().any(|f| !f.model_lines.is_empty()) {
+            for &id in &gone {
+                if let Some(e) = after.elements.get(id) {
+                    super::strokes_of_element(after, id, e, &mut strokes);
+                }
+            }
+        }
         let scene = Scene {
             tris,
             planes,
@@ -94,7 +103,7 @@ impl Scene {
             levels: Vec::new(),
             boxes: Vec::new(),
             scans: Vec::new(),
-            strokes: Vec::new(),
+            strokes,
             placements: Vec::new(),
             shapes: Vec::new(),
             shape_keys: HashMap::new(),

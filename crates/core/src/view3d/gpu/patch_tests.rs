@@ -188,3 +188,48 @@ fn a_patch_is_cancelled_when_asked_and_drawn_nowhere_a_wireframe() {
     assert_eq!(wire.style(), VisualStyle::Wireframe);
     assert!(Mesh::patch(&base_mesh, &patch, &wire, &|| false).is_err(), "a wireframe is made whole");
 }
+
+/// A component's model lines (FE-15) through a patch, as the mesh brought up to date has them: drawn and picked where the edit
+/// put them, and nowhere they were.
+#[test]
+fn a_patch_draws_and_picks_an_edited_component_s_model_lines_where_the_edit_put_them() {
+    let mut s = house();
+    let line = json!({"start": [-900, 0, 200], "end": [-300, 0, 800], "host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()}});
+    s.execute(
+        "family",
+        &json!({"name": "P", "category": "generic", "types": {"A": {}},
+                "forms": [{"profile": [[0, 0], [100, 0], [100, 50], [0, 50]], "to": 10}], "model_lines": [line]}),
+    )
+    .unwrap();
+    let id = s.execute("component", &json!({"family": "P", "at": [3000, -3000]})).unwrap()["id"].as_u64().unwrap();
+    let first = Arc::clone(&s.model);
+    let base = Scene::new(&first);
+    let base_mesh = Arc::new(Mesh::new(&base, &Look::of_3d(&first)).unwrap());
+    s.execute("move", &json!({"ids": [id], "by": [-1500, -1500]})).unwrap();
+    let e = edit(&first, &base, &base_mesh, &s.model).expect("a patch");
+    let sorted = |mut v: Vec<([P3; 2], Rgb)>| {
+        v.sort_by_key(|l| format!("{l:?}"));
+        v
+    };
+    let red = Rgb(255, 0, 0);
+    for tints in [vec![], vec![(id, red)]] {
+        let (mine, theirs) = (e.patched.strokes_cut(&tints, None), e.full.strokes_cut(&tints, None));
+        assert_eq!(theirs.len(), 1, "the whole mesh has the line");
+        assert_eq!(sorted(mine), sorted(theirs), "drawn as the whole mesh draws it, tinted {tints:?}");
+    }
+    assert!(e.patched.prepare_picking_cancellable(&|| false));
+    e.full.prepare_picking();
+    let cam = e.scene.fit(AZIMUTH, ELEVATION, 400, 300);
+    let mut on_line = 0;
+    for middle in [[2400.0, -3000.0, 500.0], [900.0, -4500.0, 500.0]] {
+        let (x, y, _) = cam.project(middle);
+        for (dx, dy) in (-2..=2).flat_map(|dx| (-2..=2).map(move |dy| (f64::from(dx), f64::from(dy)))) {
+            let at = (x + dx, y + dy);
+            let mine = e.patched.pick_capped(&cam, &[], None, None, at).map(|h| h.id);
+            let theirs = e.full.pick_capped(&cam, &[], None, None, at).map(|h| h.id);
+            assert_eq!(mine, theirs, "picked at {at:?} near {middle:?} as through the whole mesh");
+            on_line += usize::from(theirs == Some(id));
+        }
+    }
+    assert!(on_line > 0, "the moved line is picked somewhere");
+}
