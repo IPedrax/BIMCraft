@@ -452,8 +452,8 @@ impl BimApp {
         };
         let done = ed.import_cad(&base, &path.to_string_lossy(), profile);
         self.status = match done {
-            Ok(n) => Status { text: tf("Import CAD: {} lines brought in", &[&n.to_string()]), error: false },
-            Err(text) => Status { text, error: true },
+            Ok(n) => Status { text: tf("Import CAD: {} lines brought in", &[&n.to_string()]), error: false, folders: Vec::new() },
+            Err(text) => Status { text, error: true, folders: Vec::new() },
         };
     }
 
@@ -468,7 +468,7 @@ impl BimApp {
         let profile = ed.category == bimcraft_core::family::Category::Profile;
         match super::cad_dialog::CadDialog::read(&base, path, profile) {
             Ok(d) => ed.cad_dialog = Some(d),
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 

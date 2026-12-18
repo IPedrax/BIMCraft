@@ -98,7 +98,7 @@ impl FamilyEditor {
     pub(crate) fn cad_dialog(&mut self, ctx: &Context, base: &Arc<Model>) -> Option<Result<u64, String>> {
         let mut d = self.cad_dialog.take()?;
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-import-cad"), t("Import CAD")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-import-cad"), t("Import CAD")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let name = d.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 ui.label(egui::RichText::new(name).strong());
