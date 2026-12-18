@@ -1483,7 +1483,7 @@ msgstr "Kích thước căn thẳng (DI): chọn các mặt tường song song, 
 msgid "Aligned Dimension in 3D"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1943
+#: crates/ui-egui/src/orbit.rs:2184
 msgid "Aligned dimension: {}"
 msgstr ""
 
@@ -1952,7 +1952,7 @@ msgstr ""
 msgid "Annotation pen {}"
 msgstr "Bút chú giải {}"
 
-#: crates/ui-egui/src/orbit.rs:1906
+#: crates/ui-egui/src/orbit.rs:2147
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr ""
 
@@ -2172,7 +2172,7 @@ msgstr ""
 msgid "Area and Volume Computations"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:845
+#: crates/ui-egui/src/orbit.rs:946
 msgid "Area {}"
 msgstr ""
 
@@ -3131,7 +3131,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3177
-#: crates/ui-egui/src/orbit.rs:2160
+#: crates/ui-egui/src/orbit.rs:2402
 msgid "Building 3D view…"
 msgstr ""
 
@@ -6067,7 +6067,7 @@ msgid "Cost"
 msgstr "Đơn giá"
 
 #: crates/ui-egui/src/editor/document.rs:3181
-#: crates/ui-egui/src/orbit.rs:2164
+#: crates/ui-egui/src/orbit.rs:2406
 msgid "Could not fit the 3D view: {}"
 msgstr ""
 
@@ -11272,7 +11272,7 @@ msgstr "Tô sáng đối tượng dưới con trỏ"
 msgid "Home"
 msgstr "Trang chủ"
 
-#: crates/ui-egui/src/orbit.rs:3501
+#: crates/ui-egui/src/orbit.rs:3765
 msgid "Home View"
 msgstr "Khung nhìn mặc định"
 
@@ -13408,7 +13408,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3407
-#: crates/ui-egui/src/orbit.rs:2453
+#: crates/ui-egui/src/orbit.rs:2697
 msgid "Loading 3D view onto the card…"
 msgstr ""
 
@@ -15302,7 +15302,7 @@ msgstr ""
 msgid "No Clip"
 msgstr "Không cắt"
 
-#: crates/ui-egui/src/orbit.rs:847
+#: crates/ui-egui/src/orbit.rs:948
 msgid "No area: its points aren't in one plane"
 msgstr ""
 
@@ -17398,11 +17398,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Chọn một đường tròn hoặc một cung, rồi nhấp vào vị trí đặt kích thước."
 
-#: crates/ui-egui/src/orbit.rs:1948
+#: crates/ui-egui/src/orbit.rs:2189
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3302
+#: crates/ui-egui/src/orbit.rs:3566
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr ""
 
@@ -17410,7 +17410,7 @@ msgstr ""
 msgid "Pick a curved wall or an arc."
 msgstr "Chọn một tường cong hoặc một cung."
 
-#: crates/ui-egui/src/orbit.rs:3238
+#: crates/ui-egui/src/orbit.rs:3502
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Chọn một mặt của tường, sàn, trần hoặc mái để đặt nó lên."
 
@@ -17946,12 +17946,12 @@ msgid "Place Centre"
 msgstr "Đặt tâm"
 
 #: crates/ui-egui/src/lib.rs:2904
-#: crates/ui-egui/src/orbit.rs:1966
+#: crates/ui-egui/src/orbit.rs:2207
 msgid "Place Column"
 msgstr "Đặt cột"
 
 #: crates/ui-egui/src/lib.rs:2906
-#: crates/ui-egui/src/orbit.rs:1968
+#: crates/ui-egui/src/orbit.rs:2209
 msgid "Place Component"
 msgstr "Đặt thành phần"
 
@@ -18145,7 +18145,7 @@ msgid "Place Voice Outlet"
 msgstr "Đặt ổ cắm thoại"
 
 #: crates/ui-egui/src/lib.rs:2871
-#: crates/ui-egui/src/orbit.rs:1965
+#: crates/ui-egui/src/orbit.rs:2206
 msgid "Place Wall"
 msgstr "Đặt tường"
 
@@ -24728,11 +24728,11 @@ msgstr ""
 msgid "The framing system was not made."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:481
+#: crates/ui-egui/src/orbit.rs:564
 msgid "The graphics card couldn't draw the 3D view ({}): it is drawn on the processor"
 msgstr "Card đồ họa không thể vẽ khung nhìn 3D ({}): khung nhìn được vẽ bằng bộ xử lý"
 
-#: crates/ui-egui/src/orbit.rs:478
+#: crates/ui-egui/src/orbit.rs:561
 msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
 msgstr ""
 
@@ -25380,7 +25380,7 @@ msgstr "Khung nhìn đang nhìn ngang mép mặt phẳng phác thảo: hãy xoay
 msgid "The view isn't made yet: try again in a moment."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1930
+#: crates/ui-egui/src/orbit.rs:2171
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr ""
 
@@ -26241,7 +26241,7 @@ msgstr ""
 msgid "Total selected items: {}"
 msgstr "Tổng số mục đã chọn: {}"
 
-#: crates/ui-egui/src/orbit.rs:838
+#: crates/ui-egui/src/orbit.rs:939
 msgid "Total {}"
 msgstr ""
 
@@ -28503,7 +28503,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3655
 #: crates/ui-egui/src/editor/document.rs:1992
-#: crates/ui-egui/src/orbit.rs:3504
+#: crates/ui-egui/src/orbit.rs:3768
 #: crates/ui-egui/src/view_house.rs:1002
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -28930,11 +28930,11 @@ msgstr ""
 msgid "click on the curtain wall"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3398
+#: crates/ui-egui/src/orbit.rs:3662
 msgid "click on the floor's top"
 msgstr "nhấp trên mặt trên của sàn"
 
-#: crates/ui-egui/src/orbit.rs:3274
+#: crates/ui-egui/src/orbit.rs:3538
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr ""
 
@@ -29643,7 +29643,7 @@ msgstr "chưa có nhóm chi tiết nào: hãy chọn các đường chi tiết r
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:1839
+#: crates/ui-egui/src/orbit.rs:2080
 msgid "there's no face to paint there"
 msgstr "không có mặt nào để sơn ở đó"
 
@@ -29664,7 +29664,7 @@ msgstr "máy này"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3260
+#: crates/ui-egui/src/orbit.rs:3524
 #: crates/ui-egui/src/paper.rs:264
 #: crates/ui-egui/src/section.rs:842
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -30424,7 +30424,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:7994
-#: crates/ui-egui/src/orbit.rs:3026
+#: crates/ui-egui/src/orbit.rs:3290
 msgid "{} of {} {}"
 msgstr "{} của {} {}"
 
@@ -30919,11 +30919,11 @@ msgstr ""
 msgid "{}: how far over the level it is measured from"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1979
+#: crates/ui-egui/src/orbit.rs:2220
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1975
+#: crates/ui-egui/src/orbit.rs:2216
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr ""
 

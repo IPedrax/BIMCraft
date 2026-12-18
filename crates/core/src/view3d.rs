@@ -568,7 +568,11 @@ impl PreparedSolids {
 
 mod caps;
 mod fragments;
+mod patch;
+#[cfg(test)]
+mod patch_tests;
 mod picking;
+pub use patch::{Patch, Patched};
 pub use picking::PickCandidate;
 mod screen;
 mod tris;
@@ -2993,6 +2997,104 @@ struct PlaneTable {
 }
 
 impl PlaneTable {
+    /// A table that adds to `base` without changing it, for an edit's patch (`patch.rs`): empty of planes, faces and curves of
+    /// its own, numbering on from `base`'s next, and with `base`'s last few parts' triangles.
+    fn over(base: &PlaneTable) -> PlaneTable {
+        PlaneTable {
+            found: QuickMap::default(),
+            curves: QuickMap::default(),
+            faces: QuickMap::default(),
+            next: base.next,
+            part: base.part.clone(),
+        }
+    }
+
+    /// The number [`assign`](Self::assign) gives `t` in a copy of `base` given, before `t`, every triangle this table (made by
+    /// [`over`](Self::over) of `base`) was given: this table holds only what those triangles added to `base`.
+    fn assign_over(&mut self, base: &PlaneTable, t: &Tri) -> usize {
+        if (t.curtain_part().is_some() && t.face.is_none()) || crate::family::visibility::framing(t.vis) == Some(true) {
+            let same = self.part.iter().rev().find(|(before, _)| {
+                let n = cross(sub(before[1], before[0]), sub(before[2], before[0]));
+                let shared = t.p.iter().filter(|p| before.contains(p)).count() >= 2;
+                let length = dot(n, n).sqrt();
+                let m = cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
+                shared && length > 0.0 && dot(n, m) > 0.0 && t.p.iter().all(|p| (dot(n, sub(*p, before[0])) / length).abs() <= 1e-6)
+            });
+            let number = same.map_or_else(
+                || {
+                    self.next += 1;
+                    self.next - 1
+                },
+                |(_, number)| *number,
+            );
+            if self.part.len() >= 4 {
+                self.part.remove(0);
+            }
+            self.part.push((t.p, number));
+            return number;
+        }
+        if let Some(f) = t.face {
+            let key = (t.owner, f);
+            if let Some(&number) = self.faces.get(&key) {
+                return number;
+            }
+            if let Some(&number) = base.faces.get(&key) {
+                return number;
+            }
+            self.next += 1;
+            let number = self.next - 1;
+            self.faces.insert(key, number);
+            return number;
+        }
+        if let Some(c) = t.curve {
+            if let Some(&number) = self.curves.get(&c) {
+                return number;
+            }
+            if let Some(&number) = base.curves.get(&c) {
+                return number;
+            }
+            self.next += 1;
+            let number = self.next - 1;
+            self.curves.insert(c, number);
+            return number;
+        }
+        let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+        self.next += 1;
+        let made = self.next - 1;
+        // No area, no plane to share: its own.
+        if dot(n, n) < 0.5 {
+            return made;
+        }
+        let d = dot(n, t.p[0]);
+        let (n, d) = if n.iter().find(|x| x.abs() > 1e-9).is_some_and(|x| *x < 0.0) { (mul(n, -1.0), -d) } else { (n, d) };
+        let cell = n.map(|x| x * 1e4);
+        let q = cell.map(|x| x.round() as i64);
+        let near = |k: usize| [q[k], q[k] + if cell[k] < q[k] as f64 { -1 } else { 1 }];
+        let slab = d.floor() as i64;
+        for a in near(0) {
+            for b in near(1) {
+                for c in near(2) {
+                    for s in slab - 1..=slab + 1 {
+                        let key = [a, b, c, s];
+                        let same = base
+                            .found
+                            .get(&key)
+                            .and_then(|v| v.iter().find(|(m, e, _)| dot(*m, n) > 1.0 - 1e-9 && (e - d).abs() < 0.5))
+                            .or_else(|| {
+                                self.found.get(&key).and_then(|v| v.iter().find(|(m, e, _)| dot(*m, n) > 1.0 - 1e-9 && (e - d).abs() < 0.5))
+                            });
+                        if let Some(&(_, _, id)) = same {
+                            self.next -= 1;
+                            return id;
+                        }
+                    }
+                }
+            }
+        }
+        self.found.entry([q[0], q[1], q[2], slab]).or_default().push((n, d, made));
+        made
+    }
+
     /// The number of `t`'s surface: a curtain wall part's own, else its face's, else its curve's, else that of a plane found before within the tolerance,
     /// else a new one.
     fn assign(&mut self, t: &Tri) -> usize {
@@ -4147,8 +4249,6 @@ struct Projected {
 }
 
 impl Scene {
-    /// The box each of `ids` takes in the scene, from its triangles: another person's selection, outlined in a Co-Work session's
-    /// 3D view. An element the scene doesn't draw has none.
     /// The box round every triangle of the scene: what the 3D view draws its work plane over, without making the model's solids
     /// again ([`Model::model_box`]). None for a scene of nothing.
     pub fn bounds(&self) -> Option<(P3, P3)> {
@@ -4164,20 +4264,16 @@ impl Scene {
         self.spans.iter().map(|s| s.id)
     }
 
+    /// The box each of `ids` takes in the scene, round its triangles: what moves in the Move tool's 3D preview, another person's
+    /// selection outlined in a Co-Work session's 3D view. An element the scene doesn't draw has none. Read from each element's
+    /// span, which holds that box: the preview asks on every frame, and a tower's scene has millions of triangles to walk.
     pub fn boxes(&self, ids: &HashSet<Id>) -> BTreeMap<Id, (P3, P3)> {
-        let mut out: BTreeMap<Id, (P3, P3)> = BTreeMap::new();
-        if ids.is_empty() {
-            return out;
-        }
-        for t in self.tris.iter().filter(|t| ids.contains(&t.owner)) {
-            let (lo, hi) = out.entry(t.owner).or_insert(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]));
-            for p in &t.p {
-                for i in 0..3 {
-                    (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
-                }
-            }
-        }
-        out
+        ids.iter()
+            .filter_map(|id| {
+                let span = self.spans.get(self.spans.binary_search_by_key(id, |s| s.id).ok()?)?;
+                (!span.at.is_empty()).then_some((*id, (span.bounds[0], span.bounds[1])))
+            })
+            .collect()
     }
 
     pub fn new(m: &Model) -> Scene {

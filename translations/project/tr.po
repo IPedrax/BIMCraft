@@ -370,7 +370,7 @@ msgstr "Sürgülü Vana"
 
 #: crates/core/src/family.rs:4464
 #: crates/core/src/model.rs:5079
-#: crates/core/src/view3d.rs:2865
+#: crates/core/src/view3d.rs:2869
 msgid "Glass"
 msgstr "Cam"
 
@@ -747,7 +747,7 @@ msgstr "Profil"
 
 #: crates/core/src/commands.rs:6120
 #: crates/core/src/commands.rs:6155
-#: crates/core/src/engine.rs:1590
+#: crates/core/src/engine.rs:1602
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75

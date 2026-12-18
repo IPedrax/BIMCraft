@@ -11,11 +11,13 @@ use std::sync::{Arc, OnceLock};
 
 use bimcraft_core::model::Id;
 use bimcraft_core::render::Rgb;
-use bimcraft_core::view3d::gpu::{Instance, Mesh, Vertex, Visible};
+use bimcraft_core::view3d::gpu::{Instance, Mesh, Owner, Patched, Vertex, Visible};
 use bimcraft_core::view3d::{Camera, Caps, MAX_SIDE, PlaneMark};
 use eframe::egui_wgpu::{RenderState, wgpu};
 use egui::TextureId;
 
+#[cfg(test)]
+mod patch_tests;
 mod raster;
 pub use raster::{features_for, points_drawn_by};
 
@@ -738,6 +740,9 @@ pub struct Gpu {
     segments: (wgpu::Buffer, u64),
     /// The section box's caps drawn last, over the surfaces it cuts.
     caps: Option<CapsUp>,
+    /// An edit's patch over the mesh drawn ([`Gpu::set_patch`]): its own vertices, drawn after the mesh's, and the mesh's
+    /// owners it leaves out.
+    patch: Option<PatchUp>,
     /// The nodes of scans' indexes, drawn beside the mesh's own points, and how.
     nodes: Nodes,
     node_pipeline: wgpu::RenderPipeline,
@@ -757,6 +762,8 @@ pub struct Gpu {
     parked_owner: Option<u64>,
     upload_worker: Option<crate::view_worker::Latest<UploadJob, UploadDone>>,
     upload_requested: Option<Arc<Mesh>>,
+    /// A mesh sent up beside the one drawn, which goes on being drawn until this one is ([`preload`](Self::preload)).
+    preloaded: Option<Uploaded>,
     targets: Option<Targets>,
     texture: Option<TextureId>,
     adapter: String,
@@ -921,6 +928,15 @@ struct CapsUp {
     mesh: Arc<Mesh>,
     buffer: Option<wgpu::Buffer>,
     count: u32,
+}
+
+/// An edit's patch on the card: the patch's vertices, the opaque then those seen through, drawn in the surfaces' passes as the
+/// mesh's own are; the mesh's owners it names gone are left out by the shader (an owner's edge `w` below 0).
+struct PatchUp {
+    patched: Arc<Patched>,
+    buffer: Option<wgpu::Buffer>,
+    count: u32,
+    clear_from: u32,
 }
 
 /// The caps' triangles as the card reads a mesh's own vertices: from its origin, each its cap's own plane, owned as the mesh
@@ -1562,6 +1578,7 @@ impl Gpu {
             globals,
             segments,
             caps: None,
+            patch: None,
             nodes: Nodes::new(NODE_BYTES.min(limits.max_buffer_size.saturating_mul(4)), stride),
             node_pipeline,
             node_clear_pipeline,
@@ -1576,6 +1593,7 @@ impl Gpu {
             parked_owner: None,
             upload_worker: None,
             upload_requested: None,
+            preloaded: None,
             targets: None,
             texture: None,
             adapter: String::new(),
@@ -1671,6 +1689,44 @@ impl Gpu {
         self.draw_capped(mesh, cam, tints, ground, mesh.section_box, None)
     }
 
+    /// An edit's patch drawn over its base mesh from now on (none: the mesh alone): only where the mesh drawn is the patch's
+    /// base. Its vertices are sent at once (an edit's are few), and the picture is made again.
+    pub(crate) fn set_patch(&mut self, patched: Option<&Arc<Patched>>) {
+        let same = match (&self.patch, patched) {
+            (Some(up), Some(p)) => Arc::ptr_eq(&up.patched, p),
+            (None, None) => true,
+            _ => false,
+        };
+        if same {
+            return;
+        }
+        // The patch before holds the mesh it was over, which after the scene is made whole nothing else does: let go off the
+        // interface's thread.
+        let up = patched.map(|p| {
+            let bytes = pack_vertices(&p.patch.vertices, &|| false).unwrap_or_default();
+            let buffer = (!bytes.is_empty()).then(|| {
+                let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("bimcraft-3d-patch"),
+                    size: bytes.len() as u64,
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.queue.write_buffer(&buffer, 0, &bytes);
+                buffer
+            });
+            let count = u32::try_from(p.patch.vertices.len()).unwrap_or(u32::MAX);
+            PatchUp { patched: Arc::clone(p), buffer, count, clear_from: u32::try_from(p.patch.clear_from).unwrap_or(count) }
+        });
+        if let Some(old) = std::mem::replace(&mut self.patch, up) {
+            crate::view_worker::drop_later(old);
+        }
+        // The owners are written again, the patch's after the mesh's, and the picture made again.
+        if let Some(up) = &mut self.mesh {
+            up.tints = None;
+            up.progress = None;
+        }
+    }
+
     /// Draws `mesh` as `cam` sees it, `tints` colouring (halfway, and the edges whole) what they name, on `ground` where nothing is,
     /// cut to section box `cut`: the mesh's own, or one being dragged, before its command runs. The picture is in
     /// [`texture`](Self::texture). An error leaves the card with nothing kept: the caller does without it. True when the picture
@@ -1744,16 +1800,33 @@ impl Gpu {
         if self.mesh.as_ref().is_some_and(|u| Arc::ptr_eq(&u.mesh, mesh)) || self.unpark(mesh) {
             return Ok(true);
         }
+        // A mesh sent up beside the one drawn is drawn now; any other is let go. What is let go of (a whole mesh and its
+        // buffers) is let go off the interface's thread.
+        if let Some(up) = self.preloaded.take() {
+            if !Arc::ptr_eq(&up.mesh, mesh) {
+                crate::view_worker::drop_later(up);
+            } else {
+                self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
+                if let Some(old) = self.mesh.replace(up) {
+                    crate::view_worker::drop_later(old);
+                }
+                return Ok(true);
+            }
+        }
         if let Some(done) = self.upload_worker.as_ref().and_then(crate::view_worker::Latest::take)
             && Arc::ptr_eq(&done.mesh, mesh)
         {
             let up = done.uploaded?;
             self.card_bytes = self.card_bytes.min(up.room.saturating_add(self.parked_bytes()));
-            self.mesh = Some(up);
+            if let Some(old) = self.mesh.replace(up) {
+                crate::view_worker::drop_later(old);
+            }
             return Ok(true);
         }
         if !self.upload_requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, mesh)) {
-            self.mesh = None;
+            if let Some(old) = self.mesh.take() {
+                crate::view_worker::drop_later(old);
+            }
             let job = UploadJob {
                 device: self.device.clone(),
                 queue: self.queue.clone(),
@@ -1981,6 +2054,56 @@ impl Gpu {
         }
     }
 
+    /// `mesh` sent up to the card on the worker beside the mesh drawn, which goes on being drawn meanwhile: whether it is there,
+    /// so that [`prepare_upload`](Self::prepare_upload) of it draws it at once. An error where the card hasn't room for both
+    /// (it is then sent up in place of the one drawn). None lets go of a mesh sent up so.
+    pub(crate) fn preload(&mut self, ctx: &egui::Context, mesh: Option<&Arc<Mesh>>) -> Result<bool, String> {
+        let Some(mesh) = mesh else {
+            self.preloaded = None;
+            return Ok(false);
+        };
+        if self.mesh.as_ref().is_some_and(|u| Arc::ptr_eq(&u.mesh, mesh))
+            || self.preloaded.as_ref().is_some_and(|u| Arc::ptr_eq(&u.mesh, mesh))
+        {
+            return Ok(true);
+        }
+        if let Some(done) = self.upload_worker.as_ref().and_then(crate::view_worker::Latest::take)
+            && Arc::ptr_eq(&done.mesh, mesh)
+        {
+            self.upload_requested = None;
+            self.preloaded = Some(done.uploaded?);
+            return Ok(true);
+        }
+        if !self.upload_requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, mesh)) {
+            self.preloaded = None;
+            let held = self.mesh.as_ref().map_or(0, |up| up.held);
+            let room = self.room();
+            let job = UploadJob {
+                device: self.device.clone(),
+                queue: self.queue.clone(),
+                vertex_bytes: self.vertex_bytes,
+                share_corners: self.share_corners,
+                room: Room { bytes: room.bytes.saturating_sub(held), ..room },
+                mesh: Arc::clone(mesh),
+            };
+            let wake = ctx.clone();
+            let worker =
+                self.upload_worker.get_or_insert_with(|| crate::view_worker::Latest::new(build_upload, move || wake.request_repaint()));
+            worker.request(job);
+            self.upload_requested = Some(Arc::clone(mesh));
+        }
+        if let Some(worker) = &self.upload_worker {
+            worker.start()?;
+            if let Some(error) = worker.take_error() {
+                return Err(error);
+            }
+            if worker.busy() {
+                ctx.request_repaint_after(std::time::Duration::from_millis(16));
+            }
+        }
+        Ok(false)
+    }
+
     /// How many bytes of its own vertices the parked mesh holds.
     fn parked_bytes(&self) -> u64 {
         self.parked.as_ref().map_or(0, |up| up.held)
@@ -2054,14 +2177,21 @@ impl Gpu {
             }
         };
         let (Some(up), Some(targets)) = (&mut self.mesh, &self.targets) else { return Err("nothing to draw on".into()) };
-        // Each owner's edge, how much of it shows, and its tint: written again only when the tints change.
+        // An edit's patch over this mesh, if it is the patch's base.
+        let patch = self.patch.as_ref().filter(|p| Arc::ptr_eq(&p.patched.base, mesh));
+        // Each owner's edge, how much of it shows, and its tint: written again only when the tints change. With a patch, the
+        // mesh's then the patch's, those it names gone with an edge's `w` below 0, which the shader leaves out.
         if up.tints.as_deref() != Some(tints) {
             let tinted: BTreeMap<Id, Rgb> = tints.iter().copied().collect();
-            let mut owners = Words::with_capacity(mesh.owners.len() * OWNER as usize);
-            for o in &mesh.owners {
+            let listed: Vec<(Owner, bool)> = match patch {
+                Some(p) => p.patched.owners(),
+                None => mesh.owners.iter().map(|o| (*o, false)).collect(),
+            };
+            let mut owners = Words::with_capacity(listed.len() * OWNER as usize);
+            for (o, hidden) in &listed {
                 let (e, t) = (rgb(o.edge), tinted.get(&o.id));
                 let c = t.map_or([0.0; 3], |c| rgb(*c));
-                let shows = 1.0 - f32::from(o.transparency) / 100.0;
+                let shows = if *hidden { -1.0 } else { 1.0 - f32::from(o.transparency) / 100.0 };
                 put(
                     &mut owners,
                     &[
@@ -2080,6 +2210,10 @@ impl Gpu {
                     ],
                 );
             }
+            if owners.len() as u64 > up.owners.size() {
+                up.owners = Gpu::storage(device, owners.len() as u64);
+                up.bind = None;
+            }
             write(&up.owners, &owners);
             up.tints = Some(tints.to_vec());
         }
@@ -2096,8 +2230,10 @@ impl Gpu {
         // Each mark's lines, from the mesh's origin so that f32 holds them.
         let mut lines = Words::new();
         let mut count = 0u32;
-        // The components' model lines (FE-15), as thin as a mark's thin lines.
-        for ([a, b], c) in mesh.strokes_cut(tints, cut) {
+        // The components' model lines (FE-15), as thin as a mark's thin lines: with a patch, the mesh's but those of what it
+        // names gone, and the patch's.
+        let strokes = patch.map_or_else(|| mesh.strokes_cut(tints, cut), |p| p.patched.strokes_cut(tints, cut));
+        for ([a, b], c) in strokes {
             let Some([a, b]) = cam.in_front(a, b) else { continue };
             let rel = |p: &[f64; 3]| std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
             let (a, b, c) = (rel(&a), rel(&b), rgb(c));
@@ -2132,6 +2268,7 @@ impl Gpu {
         let (width, height) = (w as f32, h as f32);
         // A scan seen through is too: its points, and its nodes.
         let through = up.clear_from < up.count
+            || patch.is_some_and(|p| p.clear_from < p.count)
             || mesh.shapes.iter().any(|s| s.clear_from < s.vertices.end && !s.instances.is_empty())
             || !mesh.clear_owners.is_empty();
         let mut globals = Words::new();
@@ -2432,6 +2569,19 @@ impl Gpu {
                             }
                         }
                     }
+                }
+            }
+            // An edit's patch, once a picture, after the mesh's own: its opaque surfaces, then those seen through.
+            if first && let Some(PatchUp { buffer: Some(buffer), count, clear_from, .. }) = patch {
+                let part = if clear { *clear_from..*count } else { 0..*clear_from };
+                if !part.is_empty() {
+                    pass.set_pipeline(own);
+                    pass.set_bind_group(0, &bind, &[]);
+                    if clear {
+                        pass.set_bind_group(1, &targets.bind, &[]);
+                    }
+                    pass.set_vertex_buffer(0, buffer.slice(..));
+                    pass.draw(part, 0..1);
                 }
             }
             // The section box's caps, once a picture, with the opaque surfaces: on the box's faces, which they aren't cut to.
@@ -3552,6 +3702,39 @@ mod tests {
         assert_eq!(read(&gpu), pixels);
         gpu.draw(&latest, &perspective, &[], PAPER).unwrap();
         assert_eq!(read(&gpu), perspective_pixels);
+    }
+
+    #[test]
+    fn a_mesh_preloaded_beside_the_one_drawn_is_drawn_at_once_and_the_one_drawn_until_then() {
+        let Some(mut gpu) = headless() else { return };
+        let s = sample();
+        let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
+        let cam = scene.fit_in(AZIMUTH, ELEVATION, 320, 240, &look);
+        let drawn = Arc::new(Mesh::new(&scene, &look).unwrap());
+        let next = Arc::new(Mesh::new(&scene, &look).unwrap());
+        gpu.draw(&drawn, &cam, &[], PAPER).unwrap();
+        let pixels = read(&gpu);
+        let ctx = egui::Context::default();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while !gpu.preload(&ctx, Some(&next)).unwrap() {
+            assert!(std::time::Instant::now() < deadline, "the preload did not finish");
+            // The mesh drawn stays drawn meanwhile, with no upload of its own.
+            assert!(gpu.prepare_upload(&ctx, &drawn).unwrap(), "the mesh drawn is kept");
+            gpu.draw(&drawn, &cam, &[], PAPER).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(gpu.mesh.as_ref().is_some_and(|up| Arc::ptr_eq(&up.mesh, &drawn)), "still the one drawn");
+        assert!(gpu.prepare_upload(&ctx, &next).unwrap(), "drawn at once");
+        assert!(gpu.mesh.as_ref().is_some_and(|up| Arc::ptr_eq(&up.mesh, &next)));
+        gpu.draw(&next, &cam, &[], PAPER).unwrap();
+        assert_eq!(read(&gpu), pixels);
+        // Let go of: a mesh preloaded and never drawn holds nothing on the card.
+        let other = Arc::new(Mesh::new(&scene, &look).unwrap());
+        while !gpu.preload(&ctx, Some(&other)).unwrap() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!gpu.preload(&ctx, None).unwrap());
+        assert!(gpu.preloaded.is_none());
     }
 
     /// The sample with copies of every kind: three lamps, each a frame and a lens seen through, and round runs, one tube

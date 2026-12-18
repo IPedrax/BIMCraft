@@ -6,7 +6,7 @@
 //! each pixel to the box, so moving a face builds nothing. Surfaces seen through come after the opaque ones (from [`Mesh::clear_from`]), as the
 //! processor draws them in a pass of their own.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 use super::{
@@ -18,6 +18,11 @@ use crate::geom::{self, P2};
 use crate::graphics::{Look, VisualStyle};
 use crate::model::Id;
 use crate::render::Rgb;
+
+mod patch;
+#[cfg(test)]
+mod patch_tests;
+pub use patch::Patched;
 
 /// One vertex: 52 bytes of 32-bit words here, 44 on the card, which takes the normals as 16-bit fractions.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -396,6 +401,9 @@ pub struct Mesh {
     locals: Vec<Local>,
     /// Each element a vertex belongs to.
     pub owners: Vec<Owner>,
+    /// What the owners' numbers of its vertices start past: 0, but for a patch's mesh ([`Mesh::patch`]), whose owners are
+    /// numbered on from those of the mesh it is drawn over, so the card draws both with one list of owners.
+    pub owners_from: u32,
     /// The textures, by the number a vertex holds (the first, 0, is none), and their pixels: each a word of red, green and blue.
     pub skins: Vec<Skin>,
     pub texels: Vec<u32>,
@@ -726,6 +734,7 @@ impl Mesh {
             copies: Vec::new(),
             locals: Vec::new(),
             owners: Vec::new(),
+            owners_from: 0,
             skins: vec![Skin::default(); scene.skins.len()],
             texels: Vec::new(),
             display: look.display(),
@@ -1339,9 +1348,18 @@ impl Mesh {
     /// The components' model lines (FE-15) the view shows, cut to section box `cut` as the processor's picture cuts them: each
     /// line's ends and colour, `tints`' for those selected.
     pub fn strokes_cut(&self, tints: &[(Id, Rgb)], cut: Option<(P3, P3)>) -> Vec<([P3; 2], Rgb)> {
-        let mut strokes: Vec<_> = self
-            .strokes
-            .iter()
+        self.strokes_of(&self.strokes, tints, cut)
+    }
+
+    /// [`strokes_cut`](Self::strokes_cut) of model lines `strokes`, this mesh's or a patch's over it.
+    fn strokes_of<'s>(
+        &self,
+        strokes: impl IntoIterator<Item = &'s (Id, [P3; 2], Rgb)>,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+    ) -> Vec<([P3; 2], Rgb)> {
+        let mut strokes: Vec<_> = strokes
+            .into_iter()
             .filter_map(|(id, [a, b], c)| {
                 let ends = cut.map_or(Some([*a, *b]), |bx| super::within(*a, *b, bx))?;
                 let tint = tints.iter().find(|(t, _)| t == id);
@@ -1516,7 +1534,23 @@ impl Mesh {
             return self.pick_wire(cam, tints, cut, (x.floor() as i64, y.floor() as i64)).map(|hit| (hit, None));
         }
         let centre = (x.floor() + 0.5, y.floor() + 0.5);
-        let (mut opaque, clear) = self.nearest(cam, cut, centre);
+        let found = self.nearest(cam, cut, centre);
+        self.seen_found(cam, tints, cut, caps, centre, found, &self.strokes)
+    }
+
+    /// What the picture shows at the centre of a pixel from the opaque and see-through candidates found for it, adding the
+    /// caps drawn there, model lines `strokes` (this mesh's, or a patch's over it) and the levels' marks over them.
+    #[allow(clippy::too_many_arguments)]
+    fn seen_found<'s>(
+        &self,
+        cam: &Camera,
+        tints: &[(Id, Rgb)],
+        cut: Option<(P3, P3)>,
+        caps: Option<&CapPicker>,
+        centre: (f64, f64),
+        (mut opaque, clear): (Found, Found),
+        strokes: impl IntoIterator<Item = &'s (Id, [P3; 2], Rgb)>,
+    ) -> Option<(Hit, Option<[P3; 3]>)> {
         // The card draws caps after its opaque surfaces against the same depth buffer.
         if let Some(cap) = caps.filter(|_| cut.is_some()).and_then(|caps| caps.nearest(cam, centre))
             && opaque.is_none_or(|(depth, ..)| cap.0 > depth)
@@ -1529,7 +1563,7 @@ impl Mesh {
         let seen = clear.filter(|(z, ..)| opaque.is_none_or(|(d, ..)| *z > d)).or(opaque);
         let mut hit = seen.map(|(_, hit, tri)| (hit, tri));
         // A model line (FE-15) is hidden by what is opaque only, and drawn before the marks, as the processor's are.
-        for (id, ends, _) in &self.strokes {
+        for (id, ends, _) in strokes {
             let Some(line) = super::projected_stroke(cam, cut, None, *ends) else { continue };
             let on_line = covers(line, 1, centre);
             if on_line.is_some_and(|z| behind <= z + cam.slack(1.5, z)) {
@@ -1603,7 +1637,12 @@ impl Mesh {
     /// The nearest opaque triangle covering the centre of a pixel, and the nearest seen through, as the CPU's rasterizer finds
     /// them: how near, as an f32 as it keeps it, what it is and its triangle as placed (none for a scan's point). The first of
     /// triangles as near, in the scene, wins.
-    fn nearest(&self, cam: &Camera, cut: Option<(P3, P3)>, (x, y): (f64, f64)) -> (Found, Found) {
+    fn nearest(&self, cam: &Camera, cut: Option<(P3, P3)>, at: (f64, f64)) -> (Found, Found) {
+        self.nearest_except(cam, cut, at, &BTreeSet::new())
+    }
+
+    /// [`nearest`](Self::nearest), skipping the triangles, copies and dots of the elements in `except`.
+    fn nearest_except(&self, cam: &Camera, cut: Option<(P3, P3)>, (x, y): (f64, f64), except: &BTreeSet<Id>) -> (Found, Found) {
         let bvh = self.bvh();
         // Opaque, then seen through.
         let mut found: [Candidate; 2] = [None, None];
@@ -1632,8 +1671,11 @@ impl Mesh {
         let own = self.tris.len();
         bvh.walk(&|n| (n.lo, n.hi), &misses, &mut |i| {
             if let Some(t) = self.tris.get(i) {
-                test(&t.p, t.clear, t.key as usize, t.hit());
+                if !except.contains(&t.id) {
+                    test(&t.p, t.clear, t.key as usize, t.hit());
+                }
             } else if let Some(copy) = i.checked_sub(own).and_then(|k| self.copies.get(k))
+                && !except.contains(&copy.place.owner)
                 && let Some(local) = self.locals.get(copy.shape)
             {
                 // Its shape's hierarchy, each box placed as the copy is.
@@ -1659,6 +1701,11 @@ impl Mesh {
         let near_dot = |b: (P3, P3)| outside(&project, b, (x, y), 2.0);
         self.dot_bvh().walk(&|n| (n.lo, n.hi), &near_dot, &mut |i| {
             let Some(dot) = self.dots.get(i).filter(|d| cut.as_ref().is_none_or(|k| k.holds(d.at))) else { return };
+            if let Some(owner) = dot.owner.checked_sub(1).and_then(|k| self.owners.get(k as usize))
+                && except.contains(&owner.id)
+            {
+                return;
+            }
             let seen = project.at(dot.at);
             let Some((x0, y0)) = super::dot_at(seen, size) else { return };
             let wide = super::DOT as i64;

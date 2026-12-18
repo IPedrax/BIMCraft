@@ -554,6 +554,18 @@ impl Session {
         self.undo.len()
     }
 
+    /// Forgets the history: the model as the session's commands left it is where the user starts, with nothing to undo and
+    /// nothing unsaved (the desktop's arguments, `--tower` or a file). Checked if those commands checked it, so the first edit
+    /// checks only what it changes.
+    pub fn start_here(&mut self) {
+        let (model, path) = (Arc::clone(&self.model), self.path.clone());
+        let checked = self.verified.as_ref().is_some_and(|v| Arc::ptr_eq(v, &model));
+        self.reset_shared(model, path);
+        if !checked {
+            self.verified = None;
+        }
+    }
+
     /// [`Session::reset`] to a model already shared: one read on another session (a window's open on a thread of its own).
     /// That session's `open` checked it, so it is taken as checked: the first edit after it checks what it changes, where it
     /// checked every element of a tower again (1.2 s).
