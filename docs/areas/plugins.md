@@ -351,6 +351,45 @@ decodes it (a PNG up to 128 by 128 pixels) and draws it 24 points square beside 
 contents; a name without that prefix is drawn as small text beside the row's icon, and a missing or damaged picture
 falls back to the icon.
 
+## Room outlines and dimension markers
+
+`elements {category: "room"}` gives an enclosed room its boundary: `outline` (the outer ring as `[x, y]` points in mm, in
+order, the last edge closing back to the first), `holes` (its islands, each a closed ring; `[]` when none) and
+`segments` (one `{from, to, length}` per edge of `outline`, `length` in mm rounded to 0.01, the last edge from the last
+point to the first). An unclosed room (`enclosed: false`) has none of the three keys. The optional `room_area` parameter
+(`centre`, `finish` or `wall`, as Room Area names them) chooses the measurement for that call only: `finish` puts the
+outline on the walls' finish faces, `centre` on their centre lines, and `wall` follows each wall's own setting;
+without it the project's Room Area setting is used, and `area_m2`, `perimeter_m` and `volume_m3` follow the same choice.
+The model and its setting are not changed.
+
+```rust
+let rooms = execute("elements", &json!({"category": "room", "level": level_id, "room_area": "finish", "limit": 500}))?;
+for room in rooms["elements"].as_array().into_iter().flatten() {
+    if room.get("outline").is_none() { continue; } // not enclosed
+    for segment in room["segments"].as_array().into_iter().flatten() {
+        let _: (Value, Value, Value) = (segment["from"].clone(), segment["to"].clone(), segment["length"].clone());
+    }
+}
+```
+
+`dimension` takes an optional `marker` text: trimmed, at most 64 characters, `null` or empty clears it, and it is
+stored with the dimension but never drawn or measured. The command returns `"marker"` (the saved text or `null`) when
+making and when editing a dimension, and `elements {category: "dimension"}` returns it when it is set. With `id`, a
+`marker` text replaces it, `null` or `""` clears it and leaving it out keeps it while other fields change; `copy`
+carries the marker to the copy. A script finds and replaces only its own dimensions this way:
+
+```rust
+let marked = execute("elements", &json!({"category": "dimension", "level": level_id, "limit": 500, "offset": 0}))?;
+let mine: Vec<u64> = marked["elements"].as_array().into_iter().flatten()
+    .filter(|d| d["marker"] == "bimcraft-scripts:09")
+    .filter_map(|d| d["id"].as_u64())
+    .collect();
+execute("dimension", &json!({"refs": [ref_a, ref_b], "at": [x, y], "marker": "bimcraft-scripts:09"}))?;
+```
+
+Earlier hosts ignore `room_area` and omit the new room keys and `marker`; an older build of format 22 opening and
+saving such a file lists `marker` as left out and loses it, while the project itself opens without error.
+
 ## CLI, MCP and agents
 
 Plugins are read at the start of `bimcraft-cli run`, `bimcraft-cli mcp` (the server's own session) and the desktop

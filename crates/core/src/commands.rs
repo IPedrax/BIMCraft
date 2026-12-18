@@ -977,7 +977,8 @@ pub static ALL: &[Command] = &[
          `base_offset` mm over its level (0) up to `limit_offset` mm over its upper limit `top_level` (null: Not Bounded, \
          over its own level). Unless given, 300 mm under the level above (`top_level` that level, `limit_offset` -300), or \
          with none above, not bounded and 2500 mm tall. `elements` gives its `unbounded_height` and `volume_m3`, its area \
-         times that height. \
+         times that height, and for an enclosed room its boundary `outline`, `holes` and `segments` (measured as the \
+         project's or that call's `room_area` says). \
          `frozen` (a yes or no; also `modify {id, frozen}`) keeps the boundary the room has now: it keeps its size whatever \
          the walls do, and the walls are never searched for it again, which saves time in a project of many rooms. Unfrozen, \
          it follows the walls again. Only an enclosed room can be frozen",
@@ -1648,7 +1649,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Aligned Dimension"),
         &["DI"],
         "{refs: [ref, …], at: [x, y], level?, view?, ceiling?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
-         horizontal|vertical} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
+         horizontal|vertical, marker?} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
          plan's reflected ceiling plan rather than its floor plan. With a section/elevation `view`, `at` is [along, height] \
          and aligned/linear dimensions take explicit references: levels, grids perpendicular to the view line, detail lines \
          of that view, and what the view sees edge on of walls, floors, ceilings, columns, doors and windows: `face: top` or \
@@ -1656,6 +1657,9 @@ pub static ALL: &[Command] = &[
          and base; not of a sloped or shaped floor, a wall or a column attached to what is over or under it, or a profiled \
          wall), and their upright faces, ends, jambs and centre lines that stand square to the view line; constraints and \
          driving values are not yet supported. \
+         `marker` is a script's own mark on this dimension: text trimmed to at most 64 characters (blank means none), not \
+         drawn or measured, kept in the file and returned as `marker` by this command (on making and editing; null when \
+         none) and by `elements`; a copy carries it. \
          aligned (the default): the distances between parallel references, along a line through `at` \
          (between points, along the first two; points and lines, square to the lines); linear: the same with its line \
          horizontal or vertical as `orient` says, or without one as `at` lies: east or west of the points, vertical, else \
@@ -1665,7 +1669,8 @@ pub static ALL: &[Command] = &[
          (all of it, or with two point refs after it, between them), its line an arc through `at`. With `id`, it edits that \
          dimension instead: `refs` replaces them (two at least, no duplicates; its locks and segment texts follow the pairs \
          of references they were on, and those of a pair gone are dropped), `at`, `kind`, `orient`, `type`, its text and \
-         `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
+         `equality` change when given; `marker` sets it with a text, clears it with `null` or `\"\"` and keeps it when left \
+         out; a dimension Align locked can't be edited until its lock is taken off. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
          start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
@@ -4623,7 +4628,7 @@ pub static ALL: &[Command] = &[
     other(
         "elements",
         ui_msg!("Elements"),
-        "{category?, level?, field?, value?, host?, room?, bounds?: [[min x,y,z],[max x,y,z]], limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
+        "{category?, level?, field?, value?, host?, room?, room_area?: centre|finish|wall, bounds?: [[min x,y,z],[max x,y,z]], limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
          never changed), fields and derived values (length, height, area_m2…; a component's `room`, the GUID of the room \
          its family's room calculation point, else its insertion point, is in); what an element points at (its level, host, \
          view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
@@ -4632,7 +4637,12 @@ pub static ALL: &[Command] = &[
          `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a \
          wall's, floor's, ceiling's or roof's face or on a reference plane, the reinforcing bars in a beam, column, footing or \
          floor, a railing along a stair or a ramp; `room` is a room (id or GUID) whose components to list: those its volume \
-         holds, as an element's `room` field shows. `structuralframing` lists the framing members a plugin materialized \
+         holds, as an element's `room` field shows. `room_area` measures the rooms in this reply only: `centre` (wall centre \
+         lines), `finish` (the walls' finish faces) or `wall` (each wall's own setting, else the project's last centre/finish \
+         choice); left out, the project's Room Area setting. An enclosed room also gives its boundary for that measure: \
+         `outline` (its outer ring, `[x, y]` mm in order, the last edge closing back to the first), `holes` (its islands, \
+         each a closed ring) and `segments` (one `{from, to, length}` per edge of `outline`, length in mm); an unclosed room \
+         has none of the three. `structuralframing` lists the framing members a plugin materialized \
          (`framing_members`), with `role`, `section`, `length`, `volume_m3`, `mass_kg`, `key`, `host` and `system`; \
          `framingsystem` lists their systems (kind, host or path, rule and members). `bounds` keeps elements whose 3D bounds \
          intersect the box in internal mm and reports those without bounds before paging",
@@ -4714,6 +4724,23 @@ pub static ALL: &[Command] = &[
 /// The longest an error message is, in characters: a message that repeats what it was given (a list of a hundred thousand ids)
 /// is cut, and says by how much.
 const MAX_MESSAGE: usize = 2000;
+/// A dimension's script marker (`marker`): at most 64 characters after trimming.
+const MAX_MARKER: usize = 64;
+
+/// `marker` of a dimension being made: trimmed, blank as none, at most [`MAX_MARKER`] characters.
+fn marker_param(c: &str, p: &Value) -> Result<Option<String>, String> {
+    match p.get("marker") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let marker = s.trim();
+            if marker.chars().count() > MAX_MARKER {
+                return Err(bad(c, format!("`marker` is at most {MAX_MARKER} characters")));
+            }
+            Ok((!marker.is_empty()).then(|| marker.to_string()))
+        }
+        Some(v) => Err(bad(c, format!("`marker` must be text of at most {MAX_MARKER} characters, got {v}"))),
+    }
+}
 
 pub(crate) fn bad(cmd: &str, msg: impl std::fmt::Display) -> String {
     let text = format!("{cmd}: {msg}");
@@ -5437,6 +5464,11 @@ pub fn element_json(m: &Model, id: Id) -> Value {
 
 /// [`element_json`], a room's boundary found among `rooms`: what one look at many elements shares.
 pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
+    element_json_with_at(m, id, rooms, m.room_area)
+}
+
+/// [`element_json_with`] with rooms measured `room_at` for this call only; the model's setting is unchanged.
+pub fn element_json_with_at(m: &Model, id: Id, rooms: &crate::rooms::Rooms, room_at: RoomArea) -> Value {
     let Some(e) = m.elements.get(id) else { return Value::Null };
     let mut extra = Map::new();
     extra.insert("id".into(), json!(id));
@@ -5673,6 +5705,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Dimension(d) => {
             extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
             extra.insert("labels".into(), json!(m.dimension_labels(d)));
+            if let Some(marker) = &d.marker {
+                extra.insert("marker".into(), json!(marker));
+            }
         }
         // A shared nested instance (T6b): what it is part of, and its family's values for its type.
         Element::Nested(n) => {
@@ -5919,7 +5954,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("levels".into(), json!(m.mass_slices(ms).iter().map(|(l, _, _)| *l).collect::<Vec<Id>>()));
         }
         Element::Room(r) => {
-            let bound = rooms.bound(r, m.room_area);
+            let bound = rooms.bound(r, room_at);
             if let Err(Unbound::Shared(other)) = bound {
                 extra.insert("shares_space_with".into(), json!(other));
             }
@@ -5930,6 +5965,14 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             let height = m.room_height(r);
             extra.insert("unbounded_height".into(), json!(height));
             extra.insert("volume_m3".into(), json!(region.as_ref().map_or(0.0, |g| (g.area() * height / 1e7).round() / 100.0)));
+            // The boundary of an enclosed room: its outer ring, its islands, and its edges with lengths in mm.
+            if let Some(g) = &region {
+                extra.insert("outline".into(), json!(g.outer));
+                extra.insert("holes".into(), json!(g.holes));
+                let segments: Vec<Value> =
+                    geom::ring_edges(&g.outer).map(|(a, b)| json!({"from": a, "to": b, "length": hundredth(a.dist(b))})).collect();
+                extra.insert("segments".into(), json!(segments));
+            }
         }
         Element::Text(n) => {
             extra.insert("level".into(), json!(m.level_of(e)));
@@ -17035,6 +17078,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         None => m.dimension_type_for_new(kind),
     };
     let text = |key: &str| string(c, p, key).map(Option::unwrap_or_default);
+    let marker = marker_param(c, p)?;
     let d = Dimension {
         level,
         view,
@@ -17054,10 +17098,11 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         equal: false,
         locked: Vec::new(),
         alignment: false,
+        marker: marker.clone(),
     };
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
     let id = s.model_mut().insert(Element::Dimension(d));
-    Ok(json!({"id": id, "values": values}))
+    Ok(json!({"id": id, "values": values, "marker": marker}))
 }
 
 /// `refs` of a dimension being made or edited: references, `{endpoint}`, or points near what the plan shows.
@@ -17164,6 +17209,18 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     }
     let old = old.clone();
     let mut d = old.clone();
+    match p.get("marker") {
+        None => {}
+        Some(Value::Null) => d.marker = None,
+        Some(Value::String(s)) => {
+            let marker = s.trim();
+            if marker.chars().count() > MAX_MARKER {
+                return Err(bad(c, format!("`marker` is at most {MAX_MARKER} characters")));
+            }
+            d.marker = (!marker.is_empty()).then(|| marker.to_string());
+        }
+        Some(v) => return Err(bad(c, format!("`marker` must be text of at most {MAX_MARKER} characters, got {v}"))),
+    }
     if let Some(k) = string(c, p, "kind")? {
         d.kind = serde_json::from_value(json!(k))
             .map_err(|_| bad(c, format!("`kind` is aligned, linear, angular, radial, diameter or arc_length, not `{k}`")))?;
@@ -17244,8 +17301,9 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     }
     let values: Vec<f64> = s.model.dimension_values(&d).into_iter().map(hundredth).collect();
     let refs = d.refs.clone();
+    let marker = d.marker.clone();
     s.model_mut().elements.insert(id, Element::Dimension(d));
-    Ok(json!({"id": id, "values": values, "refs": refs}))
+    Ok(json!({"id": id, "values": values, "refs": refs, "marker": marker}))
 }
 
 fn tag(s: &mut Session, p: &Value) -> R {
@@ -31859,6 +31917,11 @@ fn elements(s: &mut Session, p: &Value) -> R {
         let what = m.elements.get(r).map_or("not an element", |e| e.category());
         return Err(bad(c, format!("`room` must name a room, and {r} is a {what}")));
     }
+    // How rooms are measured in this reply only: the project's setting unless given.
+    let room_at = match string(c, p, "room_area")? {
+        Some(name) => RoomArea::parse(&name).ok_or_else(|| bad(c, format!("`room_area` is centre, finish or wall, not `{name}`")))?,
+        None => m.room_area,
+    };
     let (limit, offset) = (count_opt(c, p, "limit", 500)?, count_opt(c, p, "offset", 0)?);
     // A field of a schedule of the category, and the value it holds.
     let field = string(c, p, "field")?.map(|f| f.trim().to_string()).filter(|f| !f.is_empty());
@@ -31948,7 +32011,7 @@ fn elements(s: &mut Session, p: &Value) -> R {
             (0..3).all(|k| lo[k] <= max[k] && min[k] <= hi[k])
         });
     }
-    let page: Vec<Value> = hits.iter().skip(offset).take(limit).map(|id| element_json_with(m, *id, &rooms)).collect();
+    let page: Vec<Value> = hits.iter().skip(offset).take(limit).map(|id| element_json_with_at(m, *id, &rooms, room_at)).collect();
     let mut result = json!({"count": hits.len(), "returned": page.len(), "elements": page});
     if search_bounds.is_some() {
         result["without_3d_bounds"] = json!(without_3d_bounds);
