@@ -2370,8 +2370,10 @@ impl BimApp {
 
     pub(crate) fn subject(&self) -> Subject {
         let m = &self.session.model;
-        if matches!(self.sketch.as_ref().map(|sk| sk.of), Some(crate::sketch::Of::Region { .. })) {
-            return Subject::New("region");
+        match self.sketch.as_ref().map(|sk| sk.of) {
+            Some(crate::sketch::Of::Region { .. }) => return Subject::New("region"),
+            Some(crate::sketch::Of::Toposolid(_)) => return Subject::New("toposolid"),
+            _ => {}
         }
         let ids = self.palette_ids();
         match (ids.as_slice(), &self.tool, self.sheet) {
@@ -5015,6 +5017,7 @@ impl BimApp {
             _ => t("Type Properties"),
         };
         let mut edit_railing = false;
+        let mut contour_display = false;
         let r = Modal::new(UiId::new("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
@@ -5026,7 +5029,10 @@ impl BimApp {
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
                 let mut groups: Vec<&str> = Vec::new();
                 let extra = [
-                    (layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some(), "Construction"),
+                    (
+                        layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some() || d.category == "toposolid",
+                        "Construction",
+                    ),
                     (d.shape.is_some(), "Dimensions"),
                     (d.shape.is_some(), msg!("Materials and Finishes")),
                     (d.room.is_some(), ROOM_FINISHES),
@@ -5118,6 +5124,14 @@ impl BimApp {
                                 }
                             });
                             tb.shown(t("Thickness"), &model.length(*thickness));
+                        }
+                        // A toposolid type's Contour Display: where its toposolids draw contour lines.
+                        if g == "Construction" && d.category == "toposolid" {
+                            tb.row(t(msg!("Contour Display")), |ui, _| {
+                                if wide_button(ui, t("Edit…")).clicked() {
+                                    contour_display = true;
+                                }
+                            });
                         }
                         if g == "Construction"
                             && let Some(height) = d.railing.as_ref().map(bimcraft_core::railings::height)
@@ -5227,6 +5241,10 @@ impl BimApp {
         if edit_railing {
             let name = d.name.clone();
             self.open_railing_editor(&name);
+        }
+        if contour_display {
+            let name = d.name.clone();
+            self.open_contour_display(&name);
         }
         let switch = match &asked {
             Some(Head::Switch(n)) => Some(n.clone()),

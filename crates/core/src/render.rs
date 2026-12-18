@@ -5338,6 +5338,8 @@ pub(crate) fn plan_raw(
     // line, where the plan shows Floors > Framing Lines (a framed roof's, below, where it shows Roofs > Framing Lines).
     let resolved = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
     let (joist_lines, rafter_lines) = (!resolved.hides("floorframingline"), !resolved.hides("roofframingline"));
+    // A toposolid's contours by their subcategory, its labels, and its folding lines (hidden unless a view shows them).
+    let topo_subs = |key: &'static str| !resolved.hides(key);
     d.stage(stage::FLOOR);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Floor(f) = e else { continue };
@@ -5951,21 +5953,51 @@ pub(crate) fn plan_raw(
                     underlay.insert(id);
                 }
                 let material = m.type_layers("toposolid", &t.type_name).first().and_then(|l| m.materials.get(&l.material));
+                // Its own top only: a sub-division's place shows the sub-division's surface, never both.
                 if d.detail == Detail::Fine
                     && !look.no_fill(id, false)
                     && let Some(x) = material
                 {
-                    for (face, rise) in m.toposolid_slabs(t) {
-                        for piece in m.less_shafts(&face, rise).0 {
+                    let rise = m.toposolid_thickness(t);
+                    for (ring, plane) in m.toposolid_faces(t) {
+                        for piece in m.less_shafts(&plane.lift(&ring), rise).0 {
                             material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle));
                         }
                     }
                 }
                 d.line(&t.boundary, BY_CATEGORY, FAINT, true);
-                for (_, lines) in m.toposolid_contours(t) {
-                    for (a, b) in lines {
-                        d.line(&[a, b], Pen::PROJECTION, FAINT, false);
+                for c in crate::site::contours::lines(m, t) {
+                    if !topo_subs(c.sub.key()) {
+                        continue;
                     }
+                    d.sub(Some(c.sub.key()));
+                    for (a, b) in c.lines {
+                        d.line(&[a, b], BY_CATEGORY, FAINT, false);
+                    }
+                    d.sub(None);
+                }
+                // Its folding lines: where its top's planes meet, inside its outline.
+                if t.host.is_none() && topo_subs("toposolidfolding") {
+                    d.sub(Some("toposolidfolding"));
+                    let on_edge = |q: P2| geom::ring_edges(&t.boundary).any(|(a, b)| geom::dist_to_segment(q, a, b) <= crate::model::TOL);
+                    for [a, b] in m.shape_creases(&m.toposolid_as_floor(t)) {
+                        let (a, b) = (P2(a[0], a[1]), P2(b[0], b[1]));
+                        if !(on_edge(a) && on_edge(b) && on_edge((a + b) * 0.5)) {
+                            d.line(&[a, b], BY_CATEGORY, FAINT, false);
+                        }
+                    }
+                    d.sub(None);
+                }
+                // Its contour labels: each elevation along its contour, its top uphill.
+                if topo_subs("toposolidlabel") {
+                    d.sub(Some("toposolidlabel"));
+                    let px = (2.5 * sheet::DENSITY) as f32 * d.paper();
+                    for l in crate::site::contours::labels(m, t) {
+                        let (p0, p1) = (d.view.px(l.at), d.view.px(l.at + P2(l.angle.cos(), l.angle.sin()) * 1000.0));
+                        let turned = (p1.1 - p0.1).atan2(p1.0 - p0.0);
+                        d.text_turned(&m.units.length(l.z), p0, px, turned, INK);
+                    }
+                    d.sub(None);
                 }
             }
             // A room separation line: a thin line, on its own level's plan only.

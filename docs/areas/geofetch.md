@@ -4,7 +4,7 @@
 (boxes, map tiles, the Overpass query, the `GeoSource` hook); the command is in `commands.rs`; the fetching is `crates/geofetch`, which
 only the desktop app attaches (`Session.geo`). A build without it (the CLI, the MCP server, tests) refuses the command: an agent fetches
 the Overpass JSON itself and gives it to [`import_osm`](osm-import.md) as `data`. The desktop's `main` attaches it, and the
-[Massing tab's site tools](#the-massing-tabs-site-tools) are what ask it.
+[Site tab's context tools](#the-site-tabs-context-tools) are what ask it.
 
 Ground, heights and aerial imagery are not fetched: buildings stand at their level (see [OSM import](osm-import.md)). Terrain from an
 elevation service and imagery over it may come in a follow-up.
@@ -38,7 +38,7 @@ User-Agent that says who is asking: BIMCraft's does). The tile policy was read o
 `Geofetch::desktop` gives none when `BIMCRAFT_NO_NETWORK` is set or in a Flatpak (which is not given the network). The cache folder is
 `cache` beside the settings file (`geofetch::cache_dir(favorites::default_path())`); with none, nothing is kept.
 
-## The Massing tab's site tools
+## The Site tab's context tools
 
 The window never waits on the network. `crates/ui-egui/src/site/` takes the box's area and options on the window's thread, asks the
 fetcher the session holds on a thread of its own (`Job`, one at a time, the busy box with Cancel, as reading a Revit file does), and

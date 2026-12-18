@@ -1036,7 +1036,7 @@ pub static ALL: &[Command] = &[
     edit(
         "toposolid",
         ui_msg!("Toposolid"),
-        // No `TS` until the Massing tab's Toposolid tool lands: a shortcut the keyboard lists has to do something.
+        // Revit gives Toposolid no shortcut; the Site tab's button starts it.
         &[],
         "{type?, boundary?: [[x,y],…], sketch?: […], points?: [[x,y,z],…], level?, offset?, interval?, name?} a solid \
          topographic element (Revit's Toposolid): its boundary in plan, as `sketch` (the Editor's lines, solved into one \
@@ -1051,10 +1051,72 @@ pub static ALL: &[Command] = &[
     other(
         "contours",
         ui_msg!("Contours"),
-        "{id} a toposolid's contour lines: at each multiple of its `interval` between its top's lowest and highest, the \
-         segments where its top crosses that height (mm, in the project's z). Returns `levels`, each with its `z` and its \
-         `lines` [[x,y],[x,y]]",
+        "{id} a toposolid's contour lines: at each height its type's Contour Display draws (with none, each multiple of its \
+         `interval`) between its top's lowest and highest, the segments where its own top crosses it (mm, in the project's z; \
+         a sub-division's top is its own, and its toposolid's leaves it out). Returns `levels`, each with its `z`, its `sub` \
+         (`primary` or `secondary`, the subcategory it draws in) and its `lines` [[x,y],[x,y]], and `labels`, each elevation \
+         its contour labels write: `at` [x,y], `angle` (degrees, its baseline counter-clockwise from +x), `z` and `label`",
         contours,
+    ),
+    edit(
+        "subdivide",
+        ui_msg!("Sub-Divide"),
+        &[],
+        "{id, sketch?: […], boundary?: [[x,y],…], type?, offset?, name?} a sub-division of toposolid `id` (Revit's Sub-Divide): \
+         its outline as `sketch` (the Editor's lines, one ring) or `boundary`, inside the toposolid and apart from its other \
+         sub-divisions; a toposolid `type` of its own (its toposolid's by default: what it is made of, its thickness, its \
+         surface pattern and its contours); its top its toposolid's raised by `offset` mm (Revit's Sub-divide Offset, 0; \
+         negative digs it in). The toposolid is cut under it down to its bottom (its top less its thickness, and less the \
+         offset's depth when lowered), so each spot of the ground has one top. It goes with its toposolid (moved, deleted); \
+         `modify` its `offset` and `type`, `edit_boundary` its outline. Returns id, name, area_m2, volume_m3, excavation_m3 \
+         (what a negative offset digs out) and top",
+        crate::site::subdivide::subdivide,
+    ),
+    edit(
+        "simplify_toposolid",
+        ui_msg!("Simplify Toposolid"),
+        &[],
+        "{id, keep} Revit's Simplify Toposolid: toposolid `id`'s points kept to `keep` percent of them (1 to 100), those that \
+         shape its top least let go first (each point's height against the plane through its neighbours); a point a split \
+         line ends at stays. Returns id, points (before) and kept",
+        crate::site::simplify::simplify_toposolid,
+    ),
+    edit_files(
+        "toposolid_import",
+        ui_msg!("Create from Import"),
+        &[],
+        "{file? | text?, order?: xyz|yxz|pnezd|penzd, units?: mm|cm|m|in|ft, import?, layers?: [name,…], boundary?: [[x,y],…], \
+         simplify?, ignore_loops_under?, type?, level?, name?} Revit's Toposolid > Create from Import: a toposolid from a survey. \
+         From a points file (`file`, a path, or its `text`): a point a line, its numbers apart by commas, semicolons, tabs or \
+         spaces, in `order` (x, y, z: `xyz`; a surveyor's point number, northing, easting, elevation and description: `pnezd`), \
+         in `units` (m by default); lines that aren't a point (a header, a comment) are left out. Or from placed drawing \
+         `import` (a cadimport whose drawing has elevations: `elements` says which layers have them), its points, contours and \
+         breaklines, of `layers` only when given. Coordinates are the project's. The surface keeps contours and breaklines as \
+         edges, `simplify`s contours to within that many mm (50), leaves out closed loops under `ignore_loops_under` m², and \
+         says in `notes` what it did with noise (crossing contours, repeated points); it is clipped to `boundary`, else to the \
+         points' hull. A survey with more corners than a toposolid holds (19,000) is simplified to fit. Returns id, name, \
+         points, area_m2, top and notes",
+        crate::site::import::toposolid_import,
+        Files::Read,
+    ),
+    edit(
+        "label_contours",
+        ui_msg!("Label Contours"),
+        &[],
+        "{id, from?: [x,y], to?: [x,y], right_reading?, remove?: n, clear?} Revit's Label Contours on toposolid `id`: a line \
+         `from` `to` across its contours, each it crosses labelled with its elevation, written along the contour; the labels \
+         read uphill (their tops towards higher ground) unless `right_reading`, when they read from the view's bottom or right. \
+         `remove` takes away label line n (from 0), `clear` all of them. Returns id, labels (how many lines) and written (the \
+         elevations the new line writes)",
+        crate::site::contours::label_contours,
+    ),
+    edit(
+        "toposolid_smooth_shading",
+        ui_msg!("Toposolid Smooth Shading"),
+        &[],
+        "{on?} Revit's Toposolid Smooth Shading: toposolids' tops shade smoothly across their facets in the 3D view (in \
+         Shaded, Consistent Colors, Textures and Realistic); without `on`, it turns over. Returns on",
+        toposolid_smooth_shading,
     ),
     edit(
         "room_separator",
@@ -2236,7 +2298,10 @@ pub static ALL: &[Command] = &[
          have `grid`: its square tiles' width, mm, which reflected ceiling plans draw (0, none); a railing type, `height` (its \
          rail over what it runs along) and `spacing` (its balusters' centres, 0 for none). Floor, roof, ceiling and toposolid \
          types may have `layers` too, from the top down; a layer's `material` is one of the library's (see `material`). A \
-         toposolid type's `thickness` is how thick its toposolids are (Revit's Default Thickness)",
+         toposolid type's `thickness` is how thick its toposolids are (Revit's Default Thickness), and its `contours` its \
+         Contour Display: rows {start, stop, interval?, single?, sub?: \"primary\"|\"secondary\", on?} (mm in the project's \
+         z), each drawing a line every `interval` from `start` to `stop`, or the one at `start` when `single`, in Primary or \
+         Secondary Contours; the first row to draw a height wins. With none, each toposolid draws its own `interval`",
         edit_type,
     ),
     edit_files(
@@ -4665,7 +4730,7 @@ pub(crate) fn bad(cmd: &str, msg: impl std::fmt::Display) -> String {
     }
 }
 
-fn absent(v: Option<&Value>) -> bool {
+pub(crate) fn absent(v: Option<&Value>) -> bool {
     matches!(v, None | Some(Value::Null))
 }
 
@@ -4705,7 +4770,7 @@ fn point3(v: &Value) -> Option<[f64; 3]> {
     p.iter().all(|c| c.is_finite() && c.abs() <= MAX_COORD).then_some(p)
 }
 
-fn points3(c: &str, p: &Value, key: &str) -> Result<Vec<[f64; 3]>, String> {
+pub(crate) fn points3(c: &str, p: &Value, key: &str) -> Result<Vec<[f64; 3]>, String> {
     let a = p.get(key).and_then(Value::as_array).ok_or_else(|| bad(c, format!("`{key}` [[x, y, z], …] is required")))?;
     if a.len() > MAX_POINTS {
         return Err(bad(c, format!("`{key}` has more than {MAX_POINTS} points")));
@@ -4905,7 +4970,7 @@ pub(crate) fn view_param(c: &str, m: &Model, p: &Value, sheets: bool) -> Result<
 
 /// `type`, or the category's default ([`Model::default_type`]) when not given. [`Model::check`]
 /// reports a name that doesn't exist, listing the ones that do.
-fn type_param(c: &str, p: &Value, m: &Model, category: &str) -> Result<String, String> {
+pub(crate) fn type_param(c: &str, p: &Value, m: &Model, category: &str) -> Result<String, String> {
     match string(c, p, "type")? {
         Some(n) => Ok(n),
         None => m.default_type(category).map(String::from).ok_or_else(|| bad(c, "the model has no types for this")),
@@ -5544,6 +5609,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("bottom".into(), json!([hundredth(lo - thickness), hundredth(hi - thickness)]));
             extra.insert("thickness".into(), json!(thickness));
             extra.insert("interval".into(), json!(t.interval));
+            // A sub-division: its toposolid, and what its offset digs out of it.
+            if let Some(h) = t.host {
+                extra.insert("host".into(), json!(m.elements.id(h)));
+                extra.insert("excavation_m3".into(), json!((crate::site::topo::excavation(t) / 1e6).round() / 1e3));
+            }
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(t.pattern_origin));
             extra.insert("pattern_angle".into(), json!(t.pattern_angle));
@@ -13267,6 +13337,8 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         pattern_angle: 0.0,
         name: name.clone(),
         params: BTreeMap::new(),
+        host: None,
+        labels: Vec::new(),
     };
     let id = s.model_mut().insert(Element::Toposolid(solid));
     let Some(Element::Toposolid(t)) = s.model.elements.get(id) else {
@@ -13294,13 +13366,23 @@ fn contours(s: &mut Session, p: &Value) -> R {
     let Some(Element::Toposolid(t)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{id} is not a toposolid")));
     };
-    let levels: Vec<Value> = s
-        .model
-        .toposolid_contours(t)
+    let levels: Vec<Value> = crate::site::contours::lines(&s.model, t)
         .into_iter()
-        .map(|(z, lines)| json!({"z": hundredth(z), "lines": lines.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>()}))
+        .map(|c| json!({"z": hundredth(c.z), "sub": c.sub, "lines": c.lines.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>()}))
         .collect();
-    Ok(json!({"id": id, "interval": t.interval, "levels": levels}))
+    let labels: Vec<Value> = crate::site::contours::labels(&s.model, t)
+        .into_iter()
+        .map(|l| json!({"at": l.at, "angle": hundredth(l.angle.to_degrees()), "z": hundredth(l.z), "label": l.label}))
+        .collect();
+    Ok(json!({"id": id, "interval": t.interval, "levels": levels, "labels": labels}))
+}
+
+fn toposolid_smooth_shading(s: &mut Session, p: &Value) -> R {
+    let c = "toposolid_smooth_shading";
+    only(c, p, &["on"])?;
+    let on = if absent(p.get("on")) { !s.model.toposolid_smooth } else { flag(c, p, "on")? };
+    s.model_mut().toposolid_smooth = on;
+    Ok(json!({"on": on}))
 }
 
 fn room_separator(s: &mut Session, p: &Value) -> R {
@@ -20607,6 +20689,16 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         }
         return Ok(out);
     }
+    // A toposolid's outline, or a sub-division's: one ring, its top's points kept within it (`site::subdivide`).
+    if let Element::Toposolid(t) = &e {
+        let now = sketch::lines_of(&t.boundary, &[]);
+        let Some((r, _)) = sketched(c, p, "", &now)? else { return Ok(json!({"id": id, "sketch": now})) };
+        if !r.holes.is_empty() {
+            return Err(bad(c, "the sketch has a loop inside its outline; a toposolid is one ring: draw it without"));
+        }
+        let id = m.elements.id(id).ok_or_else(|| bad(c, "no such element"))?;
+        return crate::site::subdivide::edit_boundary(s, id, r.outer);
+    }
     let now = boundary_now(m, &e)
         .ok_or_else(|| bad(c, format!("{id} isn't a floor, a ceiling, a roof's footprint, a shaft or a filled region")))?;
     if !absent(p.get("sketch"))
@@ -25005,14 +25097,27 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 }
                 Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
             };
-            let t = FloorType { thickness, layers: with_structure(thickness, layers), framing };
+            let t = FloorType { thickness, layers: with_structure(thickness, layers), framing, contours: Vec::new() };
             m.types.floor.insert(name.clone(), t.clone());
             json!(t)
         }
         "toposolid" => {
             let (thickness, layers) =
                 layered(c, p, m.types.toposolid.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers, framing: None };
+            // Its Contour Display: the rows given, all of them; else those it has.
+            let contours = match p.get("contours") {
+                v if absent(v) => m.types.toposolid.get(&name).map(|t| t.contours.clone()).unwrap_or_default(),
+                Some(v) => serde_json::from_value(v.clone()).map_err(|e| {
+                    bad(
+                        c,
+                        format!(
+                            "`contours` is a list of rows {{start, stop, interval?, single?, sub?: \"primary\"|\"secondary\", on?}}: {e}"
+                        ),
+                    )
+                })?,
+                None => Vec::new(),
+            };
+            let t = FloorType { thickness, layers, framing: None, contours };
             m.types.toposolid.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -26376,6 +26481,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
             t.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
             t.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
+            t.labels.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));
             // Its top's pattern goes with it: turned as the element turns, moved as its origin moves.
             (t.pattern_origin, t.pattern_angle) = turned(f, t.pattern_origin, t.pattern_angle);
         }
@@ -26657,6 +26763,16 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                     && !ids.contains(member)
                 {
                     ids.push(*member);
+                }
+            }
+        }
+        // A toposolid carries its sub-divisions, which lie on it.
+        let grounds: Vec<Guid> =
+            ids.iter().filter(|id| matches!(m.elements.get(**id), Some(Element::Toposolid(_)))).map(|id| m.guid(*id)).collect();
+        for host in grounds {
+            for (sub, _) in crate::site::topo::subdivisions(m, host) {
+                if !ids.contains(&sub) {
+                    ids.push(sub);
                 }
             }
         }
@@ -29376,6 +29492,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Door(o) | Element::Window(o)) => gone.contains(&o.host),
                 Some(Element::Railing(r)) => r.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
+                // A sub-division goes with its toposolid.
+                Some(Element::Toposolid(t)) => t.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::Component(cp)) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
                 // A shared nested instance's element goes with its host.
                 Some(Element::Nested(n)) => gone.contains(&n.host),
@@ -29591,6 +29709,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Wall(w) => w.panel_of.is_some_and(|q| gone.contains(&q.host)),
                         Element::Railing(r) => r.host.is_some_and(|h| gone.contains(&h)),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
+                        Element::Toposolid(t) => t.host.is_some_and(|h| gone.contains(&h)),
                         Element::Component(cp) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
                         Element::Nested(n) => gone.contains(&n.host),
                         // A circuit hangs on its board.

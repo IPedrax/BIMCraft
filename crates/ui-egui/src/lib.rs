@@ -369,6 +369,9 @@ pub enum Tool {
     NorthArrow,
     /// A ruler laid between two points: the first, once clicked.
     Measure(Option<P2>),
+    /// Site > Label Contours: a line across the toposolid's contours, its start once clicked; each crossing gets its
+    /// elevation.
+    LabelContours(Id, Option<P2>),
     /// Tag the door or window clicked.
     Tag,
     /// A section: its start, once clicked.
@@ -491,6 +494,7 @@ enum Tab {
     Insert,
     Annotate,
     Massing,
+    Site,
     Collaborate,
     View,
     Manage,
@@ -520,6 +524,7 @@ fn tab_key(tab: Tab) -> u64 {
         Tab::Context => 12,
         Tab::Collaborate => 13,
         Tab::PyAddins => 14,
+        Tab::Site => 15,
         Tab::Plugin(i) => 100 + i as u64,
     }
 }
@@ -2019,9 +2024,15 @@ fn tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Respo
 /// A tab that senses what `sense` says (a view's drags too), `room` px wider on its right for what's drawn in it (a view's ×).
 /// `room`: points kept clear left of the label (an icon's) and right of it (a close button's).
 fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sense: Sense, (lead, room): (f32, f32)) -> Response {
-    tab_button_tinted(ui, label, active, contextual, sense, (lead, room), None)
+    tab_button_tinted(ui, label, active, contextual, sense, (lead, room), None, 24.0)
 }
 
+/// A ribbon tab: a pill a little tighter than a view's, so the built-in tabs and a contextual one fit a 1280-point window.
+fn ribbon_tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Response {
+    tab_button_tinted(ui, label, active, contextual, Sense::click(), (0.0, 0.0), None, 16.0)
+}
+
+/// A tab's pill, `pad` points wider than its label, in `tint` when it has one.
 #[allow(clippy::too_many_arguments)]
 fn tab_button_tinted(
     ui: &mut Ui,
@@ -2031,11 +2042,12 @@ fn tab_button_tinted(
     sense: Sense,
     (lead, room): (f32, f32),
     tint: Option<[u8; 3]>,
+    pad: f32,
 ) -> Response {
     let label = t(label);
     let font = if active { style::semibold(13.0) } else { FontId::proportional(13.0) };
     let size = ui.painter().layout_no_wrap(label.to_string(), font.clone(), pal().text).size();
-    let (rect, r) = ui.allocate_exact_size(vec2(size.x + 24.0 + lead + room, 24.0), sense);
+    let (rect, r) = ui.allocate_exact_size(vec2(size.x + pad + lead + room, 24.0), sense);
     r.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, active, label));
     // A pill: the open tab in the accent's soft tint, a contextual one solid green when open and tinted green when not.
     let (fill, stroke, ink) = if let Some((fill, stroke, ink)) = tabcolors::tint_choice(tint, active, r.hovered()) {
@@ -2088,7 +2100,7 @@ fn draw_view_tab(ui: &mut Ui, v: &TabVis, grouped_now: bool, events: &mut TabEve
     let sense = if family { Sense::click() } else { Sense::click_and_drag() };
     let lead = if family { 18.0 } else { 0.0 };
     let room = if v.has_close { 18.0 } else { 0.0 };
-    let r = tab_button_tinted(ui, &v.name, v.active, false, sense, (lead, room), v.tint);
+    let r = tab_button_tinted(ui, &v.name, v.active, false, sense, (lead, room), v.tint, 24.0);
     let r = if let Some(doc) = &v.family {
         let icon = Rect::from_center_size(pos2(r.rect.left() + 14.0, r.rect.center().y), vec2(14.0, 14.0));
         icons::paint(ui.painter(), Icon::FamilyEditor, icon, if v.active { pal().accent_ink } else { pal().icon });
@@ -2142,7 +2154,7 @@ fn self_close(ui: &mut Ui, v: &TabVis, r: &Response, events: &mut TabEvents) {
 
 /// The fake `•••` tab at the row's end: its menu lists the hidden tabs by name; a click brings one forward.
 fn draw_fake_tab(ui: &mut Ui, hidden: &[(projects::OpenTab, String)], events: &mut TabEvents) {
-    let r = tab_button_tinted(ui, "•••", false, false, Sense::click(), (0.0, 0.0), None);
+    let r = tab_button_tinted(ui, "•••", false, false, Sense::click(), (0.0, 0.0), None, 24.0);
     let r = r.on_hover_text(t("Hidden tabs"));
     egui::Popup::menu(&r).show(|ui| {
         for (tab, name) in hidden {
@@ -2163,7 +2175,7 @@ const FAMILY_BAR: f32 = 42.0;
 const OPTIONS_CARD: f32 = 32.0;
 
 /// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 14] = [
+const TABS: [(Tab, &str, Icon); 15] = [
     (Tab::Architecture, msg!("Architecture"), Icon::Wall),
     (Tab::Structure, msg!("Structure"), Icon::Beam),
     (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
@@ -2173,6 +2185,7 @@ const TABS: [(Tab, &str, Icon); 14] = [
     (Tab::Insert, msg!("Insert"), Icon::ImportCad),
     (Tab::Annotate, msg!("Annotate"), Icon::Dimension),
     (Tab::Massing, msg!("Massing"), Icon::Mass),
+    (Tab::Site, msg!("Site"), Icon::Toposolid),
     (Tab::Collaborate, msg!("Collaborate"), Icon::Cowork),
     (Tab::View, msg!("View"), Icon::View3D),
     (Tab::Manage, msg!("Manage"), Icon::Settings),
@@ -2183,7 +2196,7 @@ const TABS: [(Tab, &str, Icon); 14] = [
 /// The panels each built-in tab draws, for the preset editor: a panel's key is `tab:<tab>/<panel>` (`ТЗ-019`). `ribbon::panel`
 /// keeps what it draws, and these make the list complete before a tab is opened. A panel a tool, a script or a plugin adds still
 /// comes from the drawing; `Tab::Modify` lists the panels it always draws, the tool in hand adding the rest.
-const PANELS: [(Tab, &[&str]); 14] = [
+const PANELS: [(Tab, &[&str]); 15] = [
     (Tab::Architecture, &["Select", "Build", "Circulation", "Room & Area", "Opening", "Datum"]),
     (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Framing", "Foundation"]),
     (Tab::Plumbing, &["Select", "Plumbing & Piping"]),
@@ -2193,6 +2206,7 @@ const PANELS: [(Tab, &[&str]); 14] = [
     (Tab::Insert, &["Link", "Import"]),
     (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Text", "Measure", "Tag", "Symbols"]),
     (Tab::Massing, &["Conceptual Mass", "Model by Face"]),
+    (Tab::Site, &["Model Site", "Modify Site", "Context"]),
     (Tab::Collaborate, &["Work Together"]),
     (Tab::View, &["Graphics", "Create", "Sheet Composition", "Windows"]),
     (Tab::Manage, &["Settings", "Inquiry", "Phasing", "Design Options", "Macros"]),
@@ -2895,6 +2909,7 @@ impl BimApp {
             Tool::SpotCoordinate(_) => Some("Spot Coordinate"),
             Tool::NorthArrow => Some(msg!("North Arrow")),
             Tool::Measure(_) => Some("Measure"),
+            Tool::LabelContours(..) => Some(msg!("Label Contours")),
             Tool::Tag => Some("Tag"),
             Tool::Section(_) => Some("Section"),
             Tool::DetailView(_) => Some(msg!("Callout")),
@@ -4942,6 +4957,7 @@ impl BimApp {
             Tool::DetailView(Some(_)) => Tool::DetailView(None),
             Tool::ScopeBox(Some(_)) => Tool::ScopeBox(None),
             Tool::Measure(Some(_)) => Tool::Measure(None),
+            Tool::LabelContours(id, Some(_)) => Tool::LabelContours(id, None),
             // The ruler begun or laid goes first, then the tool, in a plan and in the 3D view alike.
             Tool::Measure(None) if !std::mem::take(&mut self.orbit.chain).is_empty() => {
                 self.orbit.chain_done = None;
@@ -5198,7 +5214,9 @@ impl BimApp {
             Tool::Member(pl) => pl.start = None,
             Tool::Dimension(_, refs) | Tool::Angular(refs) => refs.clear(),
             Tool::Round(_, picked) => picked.clear(),
-            Tool::Section(start) | Tool::Shaft(start) | Tool::Measure(start) | Tool::Camera(start) => *start = None,
+            Tool::Section(start) | Tool::Shaft(start) | Tool::Measure(start) | Tool::Camera(start) | Tool::LabelContours(_, start) => {
+                *start = None
+            }
             Tool::Stair(pts)
             | Tool::Ramp(pts)
             | Tool::Railing(pts)
@@ -5909,8 +5927,11 @@ impl BimApp {
                 // The tab that has just been picked (or a contextual tab that has just come) is brought into view: the row
                 // scrolls in a window too narrow for it, and its last tabs are out of sight.
                 let seen = UiId::new("ribbon-tab-seen");
-                let now = tab_key(self.tab);
-                let changed = ui.ctx().data(|d| d.get_temp::<u64>(seen)) != Some(now);
+                let context = self.context();
+                let now = (tab_key(self.tab), context.clone());
+                let changed = ui.ctx().data(|d| d.get_temp::<(u64, Option<String>)>(seen)).as_ref() != Some(&now);
+                // A contextual tab that has just come shows, even while another tab stays picked.
+                let came = changed && ui.ctx().data(|d| d.get_temp::<(u64, Option<String>)>(seen)).is_none_or(|(_, c)| c != context);
                 ui.ctx().data_mut(|d| d.insert_temp(seen, now));
                 let plugin_tabs: Vec<String> = self.plugin_tabs.iter().map(|p| self.plugin_tab_name(p)).collect();
                 ScrollArea::horizontal()
@@ -5921,7 +5942,7 @@ impl BimApp {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             for (tab, label, _) in TABS {
-                                let r = tab_button(ui, label, self.tab == tab, false);
+                                let r = ribbon_tab_button(ui, label, self.tab == tab, false);
                                 if changed && self.tab == tab {
                                     r.scroll_to_me(None);
                                 }
@@ -5930,15 +5951,15 @@ impl BimApp {
                             // The plugins' tabs come after BIMCraft's, each as its manifest declared it.
                             for (i, label) in plugin_tabs.iter().enumerate() {
                                 let tab = Tab::Plugin(i);
-                                let r = tab_button(ui, label, self.tab == tab, false);
+                                let r = ribbon_tab_button(ui, label, self.tab == tab, false);
                                 if changed && self.tab == tab {
                                     r.scroll_to_me(None);
                                 }
                                 self.ribbon_tab(&r, tab);
                             }
-                            if let Some(name) = self.context() {
-                                let r = tab_button(ui, &name, self.tab == Tab::Context, true);
-                                if changed && self.tab == Tab::Context {
+                            if let Some(name) = context {
+                                let r = ribbon_tab_button(ui, &name, self.tab == Tab::Context, true);
+                                if (changed && self.tab == Tab::Context) || came {
                                     r.scroll_to_me(None);
                                 }
                                 self.ribbon_tab(&r, Tab::Context);
@@ -6023,6 +6044,7 @@ impl BimApp {
             Tab::Insert => self.insert_tab(ui),
             Tab::Annotate => self.annotate_tab(ui),
             Tab::Massing => self.massing_tab(ui),
+            Tab::Site => self.site_tab(ui),
             Tab::View => self.view_tab(ui),
             Tab::Collaborate => self.collaborate_tab(ui),
             Tab::Manage => self.manage_tab(ui),
@@ -6349,20 +6371,6 @@ impl BimApp {
                 }
             });
         });
-        panel(ui, msg!("Modify Site"), |ui| {
-            let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(crate::sketch::Of::PropertyLine(_)));
-            let tip = msg!("Property Line: sketch the site's boundary; plans draw it dash-dot with its name and area");
-            if big_button(ui, Icon::Line, "Property Line", on, tip).clicked() {
-                match self.plan_level() {
-                    Some(level) => self.start_sketch(crate::sketch::Of::PropertyLine(level), Vec::new()),
-                    None => {
-                        self.status =
-                            Status { text: t("Open a plan to sketch a property line in.").into(), error: true, folders: Vec::new() }
-                    }
-                }
-            }
-        });
-        self.site_panels(ui);
     }
 
     /// Show Mass (MH): the masses in the view on screen, hidden if they show and shown if they're hidden.
@@ -8650,6 +8658,8 @@ impl BimApp {
             ),
             Tool::Measure(None) => msg!("Click the ruler's start: points snap as they do drawing."),
             Tool::Measure(Some(_)) => msg!("Click its end: its length and angle read beside it. Esc cancels."),
+            Tool::LabelContours(_, None) => msg!("Click where the label line starts, on one side of the contours to label."),
+            Tool::LabelContours(_, Some(_)) => msg!("Click its end: each contour it crosses reads its elevation. Esc cancels."),
             Tool::Tag => msg!("Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."),
             Tool::Angular(refs) if refs.len() < 2 => msg!("Pick a wall, a grid or another line; then one that meets it."),
             Tool::Angular(_) => msg!("Click where the arc goes: the angle on that side. Esc cancels."),

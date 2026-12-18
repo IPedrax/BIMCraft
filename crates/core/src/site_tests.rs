@@ -1,0 +1,542 @@
+//! The site's toposolid tools driven through commands: contours by type and their labels, Simplify, Create from Import,
+//! Sub-Divide and a toposolid's Edit Boundary ([the site](../../../docs/areas/site.md)).
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::geom::P2;
+use crate::model::{ContourRange, ContourSub, Element, MAX_CONTOURS, Toposolid};
+use crate::site::contours::levels;
+use crate::site::import::{Order, parse_points};
+
+fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+/// The error `id` gives with `p`, the project left as it was.
+fn refused(s: &mut Session, id: &str, p: Value) -> String {
+    let before = run(s, "elements", json!({}));
+    let e = match s.execute(id, &p) {
+        Ok(v) => panic!("{id} {p} was taken: {v}"),
+        Err(e) => e,
+    };
+    assert_eq!(run(s, "elements", json!({})), before, "{id} {p} refused, but the project changed");
+    e
+}
+
+fn num(v: &Value) -> f64 {
+    v.as_f64().unwrap_or(f64::NAN)
+}
+
+fn id(v: &Value) -> u64 {
+    v["id"].as_u64().unwrap_or_default()
+}
+
+/// A 10 m square at the origin.
+fn plot() -> Value {
+    json!([[0, 0], [10000, 0], [10000, 10000], [0, 10000]])
+}
+
+/// A square from `lo` to `hi` both ways.
+fn square(lo: f64, hi: f64) -> Value {
+    json!([[lo, lo], [hi, lo], [hi, hi], [lo, hi]])
+}
+
+/// A toposolid over the plot rising to the east, 0.2 mm a mm: its top is `0.2 x`, contours every 500 mm.
+fn slope_east(s: &mut Session) -> u64 {
+    let points = json!([[0, 0, 0], [0, 10000, 0], [10000, 0, 2000], [10000, 10000, 2000]]);
+    id(&run(s, "toposolid", json!({"boundary": plot(), "points": points, "interval": 500})))
+}
+
+/// One element's reply from `elements`.
+fn element(s: &mut Session, id: u64) -> Value {
+    let all = run(s, "elements", json!({"category": "toposolid"}));
+    all["elements"].as_array().and_then(|a| a.iter().find(|e| e["id"] == id).cloned()).unwrap_or(Value::Null)
+}
+
+/// A height's contour lines as `contours` gives them: its height, its subcategory and its lines.
+type Level = (f64, String, Vec<(P2, P2)>);
+
+/// `contours`' levels of `id`.
+fn contour_levels(s: &mut Session, id: u64) -> Vec<Level> {
+    let c = run(s, "contours", json!({"id": id}));
+    let pt = |v: &Value| P2(num(&v[0]), num(&v[1]));
+    c["levels"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .map(|l| {
+                    let lines = l["lines"].as_array().map(|ls| ls.iter().map(|x| (pt(&x[0]), pt(&x[1]))).collect()).unwrap_or_default();
+                    (num(&l["z"]), l["sub"].as_str().unwrap_or("").to_string(), lines)
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn row(start: f64, stop: f64, interval: f64, sub: ContourSub) -> ContourRange {
+    ContourRange { start, stop, interval, single: false, sub, on: true }
+}
+
+// ---- Contour Display and contour lines (`site::contours`) ----
+
+#[test]
+fn contours_levels_follow_the_types_rows_or_the_toposolids_interval() {
+    use ContourSub::{Primary as P, Secondary as S};
+    // No rows: each multiple of the interval strictly between the top's lowest and highest, in Primary Contours.
+    assert_eq!(levels(&[], 500.0, 0.0, 2000.0), [(500.0, P), (1000.0, P), (1500.0, P)]);
+    assert_eq!(levels(&[], 0.0, 0.0, 2000.0), []);
+    // Rows: each draws from its start every interval to its stop; where two draw a height, the first row's wins.
+    let rows = [row(0.0, 10000.0, 1000.0, P), row(0.0, 10000.0, 250.0, S)];
+    assert_eq!(
+        levels(&rows, 500.0, -100.0, 2100.0),
+        [(0.0, P), (250.0, S), (500.0, S), (750.0, S), (1000.0, P), (1250.0, S), (1500.0, S), (1750.0, S), (2000.0, P)]
+    );
+    // A row starts where it says, not at a multiple of its interval, and stops at its stop.
+    assert_eq!(levels(&[row(100.0, 1000.0, 300.0, P)], 0.0, 0.0, 5000.0), [(100.0, P), (400.0, P), (700.0, P), (1000.0, P)]);
+    // A single line, and a row turned off.
+    let single = ContourRange { start: 1234.0, stop: 1234.0, interval: 0.0, single: true, sub: S, on: true };
+    let off = ContourRange { on: false, ..row(0.0, 2000.0, 100.0, P) };
+    assert_eq!(levels(&[single, off], 500.0, 0.0, 2000.0), [(1234.0, S)]);
+    // However many the rows would draw, at most MAX_CONTOURS heights.
+    assert_eq!(levels(&[row(0.0, 1e7, 10.0, P)], 0.0, 0.0, 1e7).len(), MAX_CONTOURS);
+}
+
+#[test]
+fn contours_cut_the_top_at_each_level_in_its_subcategory() {
+    let mut s = Session::new();
+    let t = slope_east(&mut s);
+    // 0.2 x: the 500 line at x = 2500, the 1000 at 5000, the 1500 at 7500, each from the south edge to the north.
+    let got = contour_levels(&mut s, t);
+    assert_eq!(
+        got.iter().map(|(z, sub, _)| (*z, sub.as_str())).collect::<Vec<_>>(),
+        [(500.0, "primary"), (1000.0, "primary"), (1500.0, "primary")]
+    );
+    for (z, _, lines) in &got {
+        let length: f64 = lines.iter().map(|(a, b)| a.dist(*b)).sum();
+        assert!((length - 10000.0).abs() < 1.0, "the {z} line runs across the plot: {length}");
+        for (a, b) in lines {
+            assert!((a.0 - z / 0.2).abs() < 1.0 && (b.0 - z / 0.2).abs() < 1.0, "the {z} line is where the top is {z}: {a:?} {b:?}");
+        }
+    }
+    // A type's Contour Display: primary every metre, secondary every 250 mm between.
+    run(
+        &mut s,
+        "type",
+        json!({"category": "toposolid", "name": "Graded", "thickness": 300, "contours": [
+            {"start": 0, "stop": 10000, "interval": 1000, "sub": "primary"},
+            {"start": 0, "stop": 10000, "interval": 250, "sub": "secondary"},
+        ]}),
+    );
+    let points = json!([[0, 0, 0], [0, 10000, 0], [10000, 0, 2000], [10000, 10000, 2000]]);
+    let graded = id(&run(&mut s, "toposolid", json!({"type": "Graded", "boundary": plot(), "points": points})));
+    let got: Vec<(f64, String)> = contour_levels(&mut s, graded).into_iter().map(|(z, sub, _)| (z, sub)).collect();
+    let want: Vec<(f64, String)> = [250.0, 500.0, 750.0, 1000.0, 1250.0, 1500.0, 1750.0]
+        .iter()
+        .map(|z| (*z, if *z == 1000.0 { "primary" } else { "secondary" }.to_string()))
+        .collect();
+    assert_eq!(got, want);
+}
+
+#[test]
+fn contours_of_a_toposolid_leave_its_subdivisions_out_and_theirs_are_raised() {
+    let mut s = Session::new();
+    let t = slope_east(&mut s);
+    let Some(Element::Toposolid(host)) = s.model.elements.get(t).cloned() else { panic!("no toposolid") };
+    // A sub-division over the middle, 100 mm over the ground: its top is 0.2 x + 100.
+    let sub = Toposolid {
+        boundary: vec![P2(2000.0, 2000.0), P2(8000.0, 2000.0), P2(8000.0, 8000.0), P2(2000.0, 8000.0)],
+        offset: 100.0,
+        shape: Default::default(),
+        name: "Lawn".into(),
+        host: Some(s.model.guid(t)),
+        labels: Vec::new(),
+        ..host
+    };
+    let sub = s.model_mut().insert(Element::Toposolid(sub));
+    let inside = |q: P2| q.0 > 2000.5 && q.0 < 7999.5 && q.1 > 2000.5 && q.1 < 7999.5;
+    for (z, _, lines) in contour_levels(&mut s, t) {
+        for (a, b) in lines {
+            assert!(!inside((a + b) * 0.5), "the toposolid's {z} line runs over its sub-division: {a:?} {b:?}");
+        }
+    }
+    // The sub-division's own: 1000 at x = 4500 and 1500 at x = 7000, across it, south to north.
+    let got = contour_levels(&mut s, sub);
+    assert_eq!(got.iter().map(|(z, _, _)| *z).collect::<Vec<_>>(), [1000.0, 1500.0]);
+    for (z, _, lines) in &got {
+        let length: f64 = lines.iter().map(|(a, b)| a.dist(*b)).sum();
+        assert!((length - 6000.0).abs() < 1.0, "the sub-division's {z} line runs across it: {length}");
+        assert!(lines.iter().all(|(a, b)| (a.0 - (z - 100.0) / 0.2).abs() < 1.0 && (b.0 - (z - 100.0) / 0.2).abs() < 1.0));
+    }
+}
+
+/// `contours`' labels of `id`: where each is, its angle in degrees and its elevation.
+fn written(s: &mut Session, id: u64) -> Vec<(P2, f64, f64)> {
+    let c = run(s, "contours", json!({"id": id}));
+    c["labels"]
+        .as_array()
+        .map(|a| a.iter().map(|l| (P2(num(&l["at"][0]), num(&l["at"][1])), num(&l["angle"]), num(&l["z"]))).collect())
+        .unwrap_or_default()
+}
+
+#[test]
+fn contour_labels_read_uphill_or_right_reading() {
+    let mut s = Session::new();
+    let t = slope_east(&mut s);
+    // A line across the three contours, east-west through the middle: an elevation where it crosses each.
+    let r = run(&mut s, "label_contours", json!({"id": t, "from": [1000, 5000], "to": [9000, 5000]}));
+    assert_eq!((r["labels"].clone(), r["written"].clone()), (json!(1), json!(3)));
+    let mut got = written(&mut s, t);
+    got.sort_by(|a, b| a.2.total_cmp(&b.2));
+    assert_eq!(got.len(), 3);
+    for ((at, angle, z), x) in got.iter().zip([2500.0, 5000.0, 7500.0]) {
+        assert!(at.dist(P2(x, 5000.0)) < 1.0, "the {z} label is where the line crosses it: {at:?}");
+        // The ground rises east: a label's top faces east, so its baseline runs south.
+        assert!((angle - -90.0).abs() < 0.01, "the {z} label reads uphill: {angle}°");
+    }
+    assert_eq!(got.iter().map(|g| g.2).collect::<Vec<_>>(), [500.0, 1000.0, 1500.0]);
+    // Right-reading, it reads from the view's right: its baseline runs north.
+    run(&mut s, "label_contours", json!({"id": t, "from": [1000, 2000], "to": [9000, 2000], "right_reading": true}));
+    let right: Vec<f64> = written(&mut s, t).into_iter().filter(|(at, _, _)| (at.1 - 2000.0).abs() < 1.0).map(|w| w.1).collect();
+    assert_eq!(right.len(), 3);
+    assert!(right.iter().all(|a| (a - 90.0).abs() < 0.01), "{right:?}");
+    // Ground rising to the south: uphill, a label is upside down to the view (180°); right-reading, it is level (0°).
+    let boundary = json!([[20000, 0], [30000, 0], [30000, 10000], [20000, 10000]]);
+    let points = json!([[20000, 0, 2000], [30000, 0, 2000], [20000, 10000, 0], [30000, 10000, 0]]);
+    let south = id(&run(&mut s, "toposolid", json!({"boundary": boundary, "points": points, "interval": 500})));
+    run(&mut s, "label_contours", json!({"id": south, "from": [25000, 1000], "to": [25000, 9000]}));
+    run(&mut s, "label_contours", json!({"id": south, "from": [22000, 1000], "to": [22000, 9000], "right_reading": true}));
+    let got = written(&mut s, south);
+    let at = |x: f64| got.iter().filter(|(at, _, _)| (at.0 - x).abs() < 1.0).map(|w| w.1).collect::<Vec<f64>>();
+    assert_eq!(at(25000.0).len(), 3);
+    assert!(at(25000.0).iter().all(|a| (a - 180.0).abs() < 0.01), "uphill to the south: {:?}", at(25000.0));
+    assert!(at(22000.0).iter().all(|a| a.abs() < 0.01), "right-reading: {:?}", at(22000.0));
+}
+
+#[test]
+fn a_label_line_through_the_joints_of_a_contour_writes_each_elevation_once() {
+    let mut s = Session::new();
+    let t = bumpy(&mut s);
+    run(&mut s, "modify", json!({"id": t, "interval": 100}));
+    // Up the grid line through the bump: each contour crosses it where two of the top's pieces meet, which gave an elevation
+    // for each piece's segment.
+    run(&mut s, "label_contours", json!({"id": t, "from": [5000, 500], "to": [5000, 9500]}));
+    let got = written(&mut s, t);
+    assert!(!got.is_empty());
+    for (k, a) in got.iter().enumerate() {
+        let twin = got.iter().skip(k + 1).find(|b| b.2 == a.2 && b.0.dist(a.0) < 1.0);
+        assert!(twin.is_none(), "{} is written twice at {:?}", a.2, a.0);
+    }
+}
+
+#[test]
+fn label_contours_adds_removes_and_refuses() {
+    let mut s = Session::new();
+    let t = slope_east(&mut s);
+    run(&mut s, "label_contours", json!({"id": t, "from": [1000, 5000], "to": [9000, 5000]}));
+    // A label line is a part of its toposolid: an id and a GUID of its own.
+    let Some(Element::Toposolid(x)) = s.model.elements.get(t) else { panic!("no toposolid") };
+    assert!(x.labels.len() == 1 && x.labels[0].id != 0 && !x.labels[0].guid.is_nil(), "{:?}", x.labels);
+    assert_eq!(run(&mut s, "label_contours", json!({"id": t, "remove": 0}))["labels"], 0);
+    run(&mut s, "label_contours", json!({"id": t, "from": [1000, 5000], "to": [9000, 5000]}));
+    run(&mut s, "label_contours", json!({"id": t, "from": [1000, 3000], "to": [9000, 3000]}));
+    assert_eq!(run(&mut s, "label_contours", json!({"id": t, "remove": 1}))["labels"], 1);
+    assert_eq!(run(&mut s, "label_contours", json!({"id": t, "clear": true}))["labels"], 0);
+    // Refused, the project as it was: what isn't a toposolid, a line with no length, a label it hasn't, both at once.
+    let level = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(_))).map(|(id, _)| *id).unwrap_or_default();
+    assert!(refused(&mut s, "label_contours", json!({"id": level, "from": [0, 0], "to": [1, 1]})).contains("toposolid"));
+    assert!(refused(&mut s, "label_contours", json!({"id": t, "from": [1000, 1000], "to": [1000, 1000]})).contains("from"));
+    assert!(refused(&mut s, "label_contours", json!({"id": t, "remove": 5})).contains("remove"));
+    assert!(refused(&mut s, "label_contours", json!({"id": t, "from": [0, 0], "to": [1000, 0], "clear": true})).contains("clear"));
+    assert!(refused(&mut s, "label_contours", json!({"id": t})).contains("from"));
+}
+
+// ---- Simplify Toposolid (`site::simplify`) ----
+
+/// A toposolid over the plot with 81 points on a tilted plane, a metre apart, the middle one raised 800 mm.
+fn bumpy(s: &mut Session) -> u64 {
+    let mut points = Vec::new();
+    for i in 1..=9 {
+        for j in 1..=9 {
+            let (x, y) = (i as f64 * 1000.0, j as f64 * 1000.0);
+            let bump = if i == 5 && j == 5 { 800.0 } else { 0.0 };
+            points.push(json!([x, y, 0.1 * x + 0.05 * y + bump]));
+        }
+    }
+    id(&run(s, "toposolid", json!({"boundary": plot(), "points": points})))
+}
+
+fn shape_points(s: &Session, id: u64) -> Vec<(P2, f64)> {
+    match s.model.elements.get(id) {
+        Some(Element::Toposolid(t)) => t.shape.points.iter().map(|p| (p.at, p.z)).collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn simplify_keeps_the_points_that_shape_the_top() {
+    let mut s = Session::new();
+    let t = bumpy(&mut s);
+    let before = shape_points(&s, t);
+    let r = run(&mut s, "simplify_toposolid", json!({"id": t, "keep": 50}));
+    assert_eq!((r["points"].clone(), r["kept"].clone()), (json!(81), json!(41)), "{r}");
+    let after = shape_points(&s, t);
+    assert_eq!(after.len(), 41);
+    // Only points it had, at their heights, and the bump among them: the points on the plane shape it least.
+    assert!(after.iter().all(|p| before.contains(p)), "a point it didn't have");
+    assert!(after.iter().any(|(at, _)| at.dist(P2(5000.0, 5000.0)) < 1e-6), "the bump was let go");
+    // All of them kept: nothing changes.
+    let r = run(&mut s, "simplify_toposolid", json!({"id": t, "keep": 100}));
+    assert_eq!((r["points"].clone(), r["kept"].clone()), (json!(41), json!(41)));
+    assert_eq!(shape_points(&s, t), after);
+}
+
+#[test]
+fn simplify_keeps_split_lines_and_refuses_what_it_cannot_do() {
+    let mut s = Session::new();
+    let t = bumpy(&mut s);
+    // A fold from one point to another: both its ends stay, however few are kept, and the line with them.
+    run(&mut s, "add_split_line", json!({"id": t, "a": [1000, 1000], "b": [9000, 9000]}));
+    run(&mut s, "simplify_toposolid", json!({"id": t, "keep": 1}));
+    let kept = shape_points(&s, t);
+    for end in [P2(1000.0, 1000.0), P2(9000.0, 9000.0)] {
+        assert!(kept.iter().any(|(at, _)| at.dist(end) < 1e-6), "the split line's end {end:?} was let go");
+    }
+    let Some(Element::Toposolid(x)) = s.model.elements.get(t) else { panic!("no toposolid") };
+    assert_eq!(x.shape.lines.len(), 1);
+    // A share out of range, one that is no number, and what isn't a toposolid are refused.
+    for keep in [json!(0), json!(101), json!("half")] {
+        assert!(refused(&mut s, "simplify_toposolid", json!({"id": t, "keep": keep})).contains("keep"));
+    }
+    let level = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(_))).map(|(id, _)| *id).unwrap_or_default();
+    assert!(refused(&mut s, "simplify_toposolid", json!({"id": level, "keep": 50})).contains("toposolid"));
+    // A flat one has nothing to let go.
+    let flat = id(&run(&mut s, "toposolid", json!({"boundary": square(20000.0, 30000.0)})));
+    let r = run(&mut s, "simplify_toposolid", json!({"id": flat, "keep": 50}));
+    assert_eq!((r["points"].clone(), r["kept"].clone()), (json!(0), json!(0)));
+}
+
+// ---- Create from Import (`site::import`) ----
+
+#[test]
+fn points_files_are_read_in_any_order_and_unit() {
+    let text = "X,Y,Z\n0,0,1.5\n10;0;2\n# a note\n10\t10\t3\n0 10 4\n";
+    assert_eq!(
+        parse_points(text, Order::Xyz, 1000.0),
+        Ok(vec![[0.0, 0.0, 1500.0], [10000.0, 0.0, 2000.0], [10000.0, 10000.0, 3000.0], [0.0, 10000.0, 4000.0]])
+    );
+    assert_eq!(parse_points("1,2,3\n", Order::Yxz, 1.0), Ok(vec![[2.0, 1.0, 3.0]]));
+    // A surveyor's file: point number, northing, easting, elevation, description.
+    assert_eq!(parse_points("7,100,200,5.5,TREE\n", Order::Pnezd, 1000.0), Ok(vec![[200000.0, 100000.0, 5500.0]]));
+    assert_eq!(parse_points("7,200,100,5.5,TREE\n", Order::Penzd, 1000.0), Ok(vec![[200000.0, 100000.0, 5500.0]]));
+    // No point at all, and a point no model can hold, are refused, saying where.
+    assert!(parse_points("", Order::Xyz, 1.0).is_err_and(|e| e.contains("no points")));
+    assert!(parse_points("X,Y,Z\n", Order::Xyz, 1.0).is_err_and(|e| e.contains("no points")));
+    assert!(parse_points("0,0,0\n1,2,inf\n", Order::Xyz, 1.0).is_err_and(|e| e.contains("line 2")));
+    assert!(parse_points("1,2,1e20\n", Order::Xyz, 1000.0).is_err_and(|e| e.contains("line 1")));
+}
+
+/// A points file of a 10 m grid, a point every 2.5 m, on the plane 100 m + 0.1 x, in metres.
+fn grid_text() -> String {
+    let mut text = String::from("x,y,z\n");
+    for i in 0..=4 {
+        for j in 0..=4 {
+            let (x, y) = (i as f64 * 2.5, j as f64 * 2.5);
+            text += &format!("{x},{y},{}\n", 100.0 + 0.1 * x);
+        }
+    }
+    text
+}
+
+#[test]
+fn a_toposolid_comes_from_a_points_file() {
+    let mut s = Session::new();
+    let r = run(&mut s, "toposolid_import", json!({"text": grid_text()}));
+    assert_eq!(r["area_m2"], 100.0, "{r}");
+    assert_eq!(r["top"], json!([100000.0, 101000.0]));
+    assert!(r["points"].as_u64().is_some_and(|n| n >= 25), "{r}");
+    assert!(r["notes"].is_array(), "{r}");
+    let t = id(&r);
+    assert_eq!(element(&mut s, t)["top"], json!([100000.0, 101000.0]));
+    // On another level the ground is where the survey says, not raised with it.
+    let r = run(&mut s, "toposolid_import", json!({"text": grid_text(), "level": "Level 2", "units": "m"}));
+    assert_eq!(r["top"], json!([100000.0, 101000.0]));
+    // Clipped to a boundary: 6 m by 6 m, from 100.2 m to 100.8 m.
+    let r = run(&mut s, "toposolid_import", json!({"text": grid_text(), "boundary": square(2000.0, 8000.0)}));
+    assert_eq!((r["area_m2"].clone(), r["top"].clone()), (json!(36.0), json!([100200.0, 100800.0])));
+    // The same from the file on disk.
+    let path = crate::cad_tests::file("site-import", "grid.csv", &grid_text());
+    let r = run(&mut s, "toposolid_import", json!({"file": path}));
+    assert_eq!((r["area_m2"].clone(), r["top"].clone()), (json!(100.0), json!([100000.0, 101000.0])));
+}
+
+#[test]
+fn a_toposolid_comes_from_a_drawings_contours() {
+    let mut s = Session::new();
+    let cad =
+        id(&run(&mut s, "import_cad", json!({"path": crate::cad_tests::file("site-cad", "survey.dxf", &crate::cad_tests::survey(true))})));
+    // Its three contours (2881, 2882 and 2885 m) and its 3D polyline (2883 to 2883.5 m): 10 m by 6 m of ground.
+    let r = run(&mut s, "toposolid_import", json!({"import": cad}));
+    assert_eq!(r["area_m2"], 60.0, "{r}");
+    assert_eq!(r["top"], json!([2881000.0, 2885000.0]));
+    // Of the contours' layer only: 10 m by 4 m.
+    let r = run(&mut s, "toposolid_import", json!({"import": cad, "layers": ["TOPO"]}));
+    assert_eq!((r["area_m2"].clone(), r["top"].clone()), (json!(40.0), json!([2881000.0, 2885000.0])));
+}
+
+#[test]
+fn toposolid_import_refuses_what_it_cannot_read() {
+    let mut s = Session::new();
+    assert!(refused(&mut s, "toposolid_import", json!({})).contains("file"));
+    let cad = id(&run(
+        &mut s,
+        "import_cad",
+        json!({"path": crate::cad_tests::file("site-refuse", "survey.dxf", &crate::cad_tests::survey(true))}),
+    ));
+    assert!(refused(&mut s, "toposolid_import", json!({"text": grid_text(), "import": cad})).contains("import"));
+    assert!(refused(&mut s, "toposolid_import", json!({"text": grid_text(), "order": "zyx"})).contains("order"));
+    assert!(refused(&mut s, "toposolid_import", json!({"text": grid_text(), "units": "furlong"})).contains("units"));
+    assert!(refused(&mut s, "toposolid_import", json!({"text": "x,y,z\n"})).contains("no points"));
+    let level = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(_))).map(|(id, _)| *id).unwrap_or_default();
+    assert!(refused(&mut s, "toposolid_import", json!({"import": level})).contains("cadimport"));
+    // A flat drawing has no elevations to make ground of.
+    let flat =
+        id(&run(&mut s, "import_cad", json!({"path": crate::cad_tests::file("site-flat", "flat.dxf", &crate::cad_tests::survey(false))})));
+    assert!(refused(&mut s, "toposolid_import", json!({"import": flat})).contains("elevation"));
+}
+
+// ---- Sub-Divide and Edit Boundary (`site::subdivide`) ----
+
+/// A flat toposolid a metre thick over the plot: 100 m³.
+fn deep(s: &mut Session) -> u64 {
+    run(s, "type", json!({"category": "toposolid", "name": "Deep", "thickness": 1000}));
+    id(&run(s, "toposolid", json!({"type": "Deep", "boundary": plot()})))
+}
+
+fn volume(s: &mut Session, id: u64) -> f64 {
+    num(&element(s, id)["volume_m3"])
+}
+
+#[test]
+fn a_subdivision_lies_on_its_toposolid_and_cuts_it() {
+    let mut s = Session::new();
+    let host = deep(&mut s);
+    assert_eq!(volume(&mut s, host), 100.0);
+    // 6 m by 6 m, level with the ground: 300 mm of its type's in the toposolid's place.
+    let r = run(&mut s, "subdivide", json!({"id": host, "boundary": square(2000.0, 8000.0), "type": "Generic - 300mm"}));
+    assert_eq!(
+        (r["area_m2"].clone(), r["volume_m3"].clone(), r["excavation_m3"].clone(), r["top"].clone()),
+        (json!(36.0), json!(10.8), json!(0.0), json!([0.0, 0.0])),
+        "{r}"
+    );
+    let sub = id(&r);
+    assert_eq!(volume(&mut s, host), 89.2);
+    assert_eq!(element(&mut s, sub)["host"], json!(host));
+    // Dug 200 mm in: its top 200 under the ground, the toposolid cut 500 deep under it, 7.2 m³ dug out.
+    run(&mut s, "modify", json!({"id": sub, "offset": -200}));
+    let e = element(&mut s, sub);
+    assert_eq!((e["volume_m3"].clone(), e["excavation_m3"].clone(), e["top"].clone()), (json!(10.8), json!(7.2), json!([-200.0, -200.0])));
+    assert_eq!(volume(&mut s, host), 82.0);
+    // Raised 150 mm: it stands on the ground with its 300 mm under it.
+    run(&mut s, "modify", json!({"id": sub, "offset": 150}));
+    let e = element(&mut s, sub);
+    assert_eq!((e["volume_m3"].clone(), e["excavation_m3"].clone(), e["top"].clone()), (json!(16.2), json!(0.0), json!([150.0, 150.0])));
+    assert_eq!(volume(&mut s, host), 89.2);
+    // Of a type of its own, sketched; named in order.
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Paved", "thickness": 100}));
+    let sketch = json!([{"points": [[500, 500], [1500, 500], [1500, 1500], [500, 1500]], "closed": true}]);
+    let r = run(&mut s, "subdivide", json!({"id": host, "sketch": sketch, "type": "Paved"}));
+    assert_eq!((r["area_m2"].clone(), r["volume_m3"].clone()), (json!(1.0), json!(0.1)), "{r}");
+    assert_ne!(r["name"], element(&mut s, sub)["name"]);
+    // With no type given, its toposolid's, as Revit's Sub-Divide starts with.
+    let sketch = json!([{"points": [[500, 8500], [1500, 8500], [1500, 9500], [500, 9500]], "closed": true}]);
+    let r = run(&mut s, "subdivide", json!({"id": host, "sketch": sketch}));
+    assert_eq!(element(&mut s, id(&r))["type"], json!("Deep"));
+}
+
+#[test]
+fn a_subdivision_refuses_to_lie_outside_its_toposolid_or_over_another() {
+    let mut s = Session::new();
+    let host = deep(&mut s);
+    let sub = id(&run(&mut s, "subdivide", json!({"id": host, "boundary": square(2000.0, 8000.0)})));
+    assert!(refused(&mut s, "subdivide", json!({"id": host, "boundary": square(8000.0, 12000.0)})).contains("past"));
+    assert!(refused(&mut s, "subdivide", json!({"id": host, "boundary": square(7000.0, 9000.0)})).contains("overlaps"));
+    assert!(refused(&mut s, "subdivide", json!({"id": sub, "boundary": square(3000.0, 4000.0)})).contains("sub-division"));
+    assert!(refused(&mut s, "subdivide", json!({"id": host, "boundary": square(500.0, 1500.0), "type": "Nothing"})).contains("Nothing"));
+    let level = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(_))).map(|(id, _)| *id).unwrap_or_default();
+    assert!(refused(&mut s, "subdivide", json!({"id": level, "boundary": square(500.0, 1500.0)})).contains("toposolid"));
+    // Its top is its toposolid's: it takes no point of its own.
+    assert!(refused(&mut s, "add_point", json!({"id": sub, "at": [5000, 5000], "z": 100})).contains("sub-division"));
+}
+
+#[test]
+fn a_subdivision_goes_with_its_toposolid() {
+    let mut s = Session::new();
+    let host = deep(&mut s);
+    let sub = id(&run(&mut s, "subdivide", json!({"id": host, "boundary": square(2000.0, 8000.0)})));
+    run(&mut s, "move", json!({"ids": [host], "by": [1000, 0]}));
+    let Some(Element::Toposolid(x)) = s.model.elements.get(sub) else { panic!("no sub-division") };
+    assert_eq!(x.boundary.first().copied(), Some(P2(3000.0, 2000.0)));
+    run(&mut s, "delete", json!({"ids": [host]}));
+    assert!(s.model.elements.get(sub).is_none(), "the sub-division went with its toposolid");
+}
+
+/// The shape point of toposolid `id` at `q`, its height.
+fn height_at(s: &Session, id: u64, q: P2) -> Option<f64> {
+    shape_points(s, id).into_iter().find(|(at, _)| at.dist(q) < 1e-6).map(|(_, z)| z)
+}
+
+#[test]
+fn edit_boundary_keeps_the_top_inside_the_new_outline() {
+    let mut s = Session::new();
+    let t = slope_east(&mut s);
+    run(&mut s, "add_point", json!({"id": t, "at": [5000, 5000], "z": 1000}));
+    run(&mut s, "add_point", json!({"id": t, "at": [1000, 1000], "z": 200}));
+    let sketch = json!([{"points": [[2000, 2000], [8000, 2000], [8000, 8000], [2000, 8000]], "closed": true}]);
+    run(&mut s, "edit_boundary", json!({"id": t, "sketch": sketch}));
+    let e = element(&mut s, t);
+    assert_eq!((e["area_m2"].clone(), e["top"].clone()), (json!(36.0), json!([400.0, 1600.0])), "{e}");
+    // The point inside stays; the one outside goes; each new corner is at the height the top had there.
+    assert_eq!(height_at(&s, t, P2(5000.0, 5000.0)), Some(1000.0));
+    assert_eq!(height_at(&s, t, P2(1000.0, 1000.0)), None);
+    for (q, z) in [((2000.0, 2000.0), 400.0), ((8000.0, 2000.0), 1600.0), ((8000.0, 8000.0), 1600.0), ((2000.0, 8000.0), 400.0)] {
+        let got = height_at(&s, t, P2(q.0, q.1)).unwrap_or(f64::NAN);
+        assert!((got - z).abs() < 0.01, "the corner at {q:?} is at {got}, not {z}");
+    }
+    // Grown past the old outline: a new corner takes the height of the old outline's nearest point.
+    let wide = json!([{"points": [[-2000, 2000], [8000, 2000], [8000, 8000], [-2000, 8000]], "closed": true}]);
+    run(&mut s, "edit_boundary", json!({"id": t, "sketch": wide}));
+    let got = height_at(&s, t, P2(-2000.0, 2000.0)).unwrap_or(f64::NAN);
+    assert!((got - 400.0).abs() < 0.01, "the corner past the old outline is at {got}, not 400");
+}
+
+#[test]
+fn edit_boundary_keeps_subdivisions_inside() {
+    let mut s = Session::new();
+    let host = deep(&mut s);
+    let sub = id(&run(&mut s, "subdivide", json!({"id": host, "boundary": square(3000.0, 7000.0)})));
+    // The toposolid can't shrink off its sub-division.
+    let small = json!([{"points": [[4000, 4000], [10000, 4000], [10000, 10000], [4000, 10000]], "closed": true}]);
+    assert!(refused(&mut s, "edit_boundary", json!({"id": host, "sketch": small})).contains("past"));
+    // The sub-division's own outline is drawn again within it.
+    let moved = json!([{"points": [[1000, 1000], [4000, 1000], [4000, 4000], [1000, 4000]], "closed": true}]);
+    run(&mut s, "edit_boundary", json!({"id": sub, "sketch": moved}));
+    assert_eq!(element(&mut s, sub)["area_m2"], 9.0);
+    // A hole is refused: a toposolid is one ring.
+    let holed = json!([
+        {"points": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]], "closed": true},
+        {"points": [[8000, 8000], [9000, 8000], [9000, 9000]], "closed": true},
+    ]);
+    assert!(refused(&mut s, "edit_boundary", json!({"id": host, "sketch": holed})).contains("one ring"));
+}
+
+// ---- Toposolid Smooth Shading ----
+
+#[test]
+fn smooth_shading_turns_over_and_is_the_projects() {
+    let mut s = Session::new();
+    assert_eq!(run(&mut s, "toposolid_smooth_shading", json!({}))["on"], true);
+    assert!(s.model.toposolid_smooth);
+    assert_eq!(run(&mut s, "toposolid_smooth_shading", json!({"on": false}))["on"], false);
+    assert_eq!(run(&mut s, "toposolid_smooth_shading", json!({}))["on"], true);
+}

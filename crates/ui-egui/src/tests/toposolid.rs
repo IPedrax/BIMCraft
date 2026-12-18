@@ -1,0 +1,190 @@
+//! The Site tab's ground tools, driven as a user drives them: Toposolid sketched and made, Sub-Divide inside the one
+//! selected, Edit Boundary offered for it, Smooth Shading, Label Contours by two clicks, Simplify Surface and Create from
+//! Import's box.
+
+use super::*;
+
+/// A toposolid on the level, 10 m square, rising 2 m to the east, a contour every 500 mm, its points every 2.5 m.
+fn ground() -> String {
+    let mut points = Vec::new();
+    for i in 0..=4 {
+        for j in 0..=4 {
+            let (x, y) = (i as f64 * 2500.0, j as f64 * 2500.0);
+            points.push(json!([x, y, 0.2 * x]));
+        }
+    }
+    format!("toposolid {}", json!({"boundary": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]], "points": points, "interval": 500}))
+}
+
+fn rectangle(h: &mut Harness<BimApp>, a: P2, b: P2) {
+    press(h, "Rectangle");
+    click(h, a);
+    click(h, b);
+}
+
+fn toposolid(h: &Harness<BimApp>, id: Id) -> bimcraft_core::model::Toposolid {
+    match h.state().session.model.elements.get(id) {
+        Some(Element::Toposolid(t)) => t.clone(),
+        other => panic!("{id} is no toposolid: {other:?}"),
+    }
+}
+
+/// The app on the ground, the toposolid selected.
+fn on_ground() -> (Harness<'static, BimApp>, Id) {
+    let mut h = app(&ground());
+    let id = ids(&h, "toposolid")[0];
+    h.state_mut().selection = vec![id];
+    h.run();
+    (h, id)
+}
+
+#[test]
+fn site_toposolid_sketches_its_boundary_and_finish_makes_one() {
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Toposolid");
+    assert!(h.query_by_label("Modify | Create Toposolid Boundary").is_some());
+    rectangle(&mut h, P2(1000.0, 1000.0), P2(7000.0, 5000.0));
+    let steps = h.state().session.history().len();
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let made = ids(&h, "toposolid");
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    assert_eq!(h.state().selection, made, "selected, as Revit leaves it");
+    assert_eq!(h.state().session.history().len(), steps + 1, "one undo step");
+}
+
+#[test]
+fn sub_divide_sketches_a_region_of_the_selected_toposolid() {
+    let (mut h, ground) = on_ground();
+    press(&mut h, "Site");
+    press(&mut h, "Sub-Divide");
+    assert!(h.query_by_label("Modify | Create Sub-Division Boundary").is_some());
+    rectangle(&mut h, P2(2000.0, 2000.0), P2(6000.0, 6000.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let subs: Vec<Id> = ids(&h, "toposolid").into_iter().filter(|id| *id != ground).collect();
+    assert_eq!(subs.len(), 1, "{}", h.state().status.text);
+    assert_eq!(field(&h, subs[0], "host"), json!(ground));
+}
+
+#[test]
+fn sub_divide_simplify_and_label_contours_wait_for_a_toposolid() {
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Sub-Divide");
+    assert!(h.state().sketch.is_none(), "nothing selected: no sketch");
+    press(&mut h, "Label Contours");
+    assert!(!matches!(h.state().tool, Tool::LabelContours(..)));
+}
+
+#[test]
+fn a_toposolid_offers_edit_boundary() {
+    let (mut h, id) = on_ground();
+    press(&mut h, "Modify | Toposolids");
+    press(&mut h, "Edit Boundary");
+    assert!(matches!(h.state().sketch.as_ref().map(|sk| sk.of), Some(crate::sketch::Of::Edit(e)) if e == id));
+    press(&mut h, "Cancel Edit Mode");
+    assert!(h.state().sketch.is_none());
+}
+
+#[test]
+fn smooth_shading_turns_over_for_the_whole_project() {
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Smooth Shading");
+    assert!(h.state().session.model.toposolid_smooth);
+    press(&mut h, "Smooth Shading");
+    assert!(!h.state().session.model.toposolid_smooth);
+}
+
+#[test]
+fn label_contours_draws_a_line_across_the_contours_in_two_clicks() {
+    let (mut h, id) = on_ground();
+    press(&mut h, "Site");
+    press(&mut h, "Label Contours");
+    assert!(matches!(h.state().tool, Tool::LabelContours(t, None) if t == id));
+    click(&mut h, P2(1000.0, 5000.0));
+    click(&mut h, P2(9000.0, 5000.0));
+    assert_eq!(toposolid(&h, id).labels.len(), 1, "{}", h.state().status.text);
+    assert!(matches!(h.state().tool, Tool::LabelContours(_, None)), "ready for the next line");
+}
+
+#[test]
+fn simplify_surface_keeps_the_share_typed() {
+    let (mut h, id) = on_ground();
+    assert_eq!(toposolid(&h, id).shape.points.len(), 25);
+    press(&mut h, "Site");
+    press(&mut h, "Simplify Surface");
+    type_into(&mut h, "Points to keep (%)", "40");
+    press(&mut h, "OK");
+    assert!(h.state().site_box_closed(), "{}", h.state().status.text);
+    assert_eq!(toposolid(&h, id).shape.points.len(), 10);
+}
+
+#[test]
+fn create_from_import_reads_a_points_file_onto_the_plans_level() {
+    let dir = std::env::temp_dir().join(format!("bimcraft-site-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("ground.csv");
+    let mut text = String::from("x,y,z\n");
+    for i in 0..=4 {
+        for j in 0..=4 {
+            text.push_str(&format!("{},{},{}\n", i * 5, j * 5, 100 + i));
+        }
+    }
+    std::fs::write(&file, text).unwrap();
+    let mut h = app(BOX);
+    press(&mut h, "Site");
+    press(&mut h, "Create from Import");
+    type_into(&mut h, "Points file", &file.display().to_string());
+    press(&mut h, "OK");
+    let made = ids(&h, "toposolid");
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    assert!(h.state().site_box_closed());
+    assert_eq!(h.state().selection, made);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn contour_display_rows_go_on_the_toposolid_type() {
+    let (mut h, id) = on_ground();
+    let name = toposolid(&h, id).type_name;
+    press(&mut h, "Edit Type");
+    assert!(h.query_by_label("Contour Display").is_some(), "Type Properties has its row");
+    press(&mut h, "Cancel");
+    h.state_mut().open_contour_display(&name);
+    h.run();
+    press(&mut h, "Insert Row");
+    press(&mut h, "OK");
+    let rows = h.state().session.model.types.toposolid[&name].contours.clone();
+    assert_eq!(rows.len(), 1, "{}", h.state().status.text);
+    assert_eq!((rows[0].start, rows[0].stop, rows[0].interval), (0.0, 10_000_000.0, 1000.0));
+}
+
+/// The Site tab on a toposolid with a sub-division, Contour Display rows and labels, in the three looks, written to
+/// `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise): the ribbon, the plan's contours, and Contour Display's box.
+#[test]
+fn site_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for look in ["Light", "Dark", "Dark UI, Light Canvas"] {
+        let (mut h, id) = on_ground();
+        let name = toposolid(&h, id).type_name;
+        let rows = json!([{"start": 0, "stop": 10000, "interval": 1000}, {"start": 0, "stop": 10000, "interval": 250, "sub": "secondary"}]);
+        h.state_mut().run("type", json!({"category": "toposolid", "name": name, "contours": rows})).unwrap();
+        let square = json!([[1000, 1000], [3000, 1000], [3000, 9000], [1000, 9000]]);
+        h.state_mut().run("subdivide", json!({"id": id, "boundary": square, "offset": 100})).unwrap();
+        h.state_mut().run("label_contours", json!({"id": id, "from": [3500, 3000], "to": [9500, 3000]})).unwrap();
+        press(&mut h, "View");
+        press(&mut h, "Dark Mode");
+        pick(&mut h, Role::RadioButton, look);
+        h.state_mut().selection = vec![id];
+        press(&mut h, "Site");
+        let tag = look.replace([' ', ','], "");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}.png"))).unwrap();
+        h.state_mut().open_contour_display(&name);
+        h.run();
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-contour-display.png"))).unwrap();
+    }
+}

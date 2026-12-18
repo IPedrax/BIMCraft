@@ -373,6 +373,8 @@ pub mod shell;
 mod shell_tests;
 pub mod shortcuts;
 pub mod site;
+#[cfg(test)]
+mod site_tests;
 pub mod skeleton;
 pub mod sketch;
 pub mod snap;

@@ -153,6 +153,7 @@ icon_names! {
     Mass,
     FromMap,
     Shell,
+    Toposolid,
     SlopeArrow,
     ModifySubElements,
     AddPoint,
@@ -1443,6 +1444,24 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(3.0, 21.0), (3.0, 12.0), (9.0, 12.0), (9.0, 21.0)]);
             g.closed(&[(9.0, 21.0), (9.0, 5.0), (15.0, 5.0), (15.0, 21.0)]);
             g.closed(&[(15.0, 21.0), (15.0, 14.0), (21.0, 14.0), (21.0, 21.0)]);
+        }
+        Icon::Toposolid => {
+            // A block of ground, its top rolling, a contour across it.
+            g.closed(&[
+                (3.0, 13.5),
+                (6.0, 9.0),
+                (9.0, 7.5),
+                (12.0, 9.0),
+                (15.0, 10.0),
+                (18.0, 9.0),
+                (21.0, 7.5),
+                (21.0, 20.0),
+                (3.0, 20.0),
+            ]);
+            if !compact {
+                g.line(&[(3.0, 16.5), (21.0, 16.5)]);
+                g.line(&[(7.0, 11.0), (10.0, 9.5), (13.0, 11.0), (16.0, 11.5), (19.0, 10.0)]);
+            }
         }
         Icon::Shell => {
             // A house: walls, a floor across them and a hipped roof.

@@ -1,0 +1,379 @@
+//! The Site tab's ground tools, after Revit's Massing & Site: Toposolid (sketched, or Create from Import), Toposolid Smooth
+//! Shading, Sub-Divide, Simplify Surface and Label Contours. Each runs a command; Edit Boundary and the shape tools are the
+//! shared sketch's and Shape Editing's ([the site](../../../../docs/areas/site.md)).
+
+use bimcraft_core::model::{Element, Id};
+use bimcraft_i18n::msg;
+use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit, Ui};
+use serde_json::json;
+
+use crate::lang::{t, tf};
+use crate::popup::Modal;
+use crate::properties::number;
+use crate::sketch::Of;
+use crate::style::pal;
+use crate::{BimApp, Icon, Status, Tool, big_button, panel};
+
+/// Where Create from Import reads the ground from.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Source {
+    /// A points file: CSV or text, a point to a line.
+    File,
+    /// A drawing the project holds, its points and lines at their elevations.
+    Cad,
+}
+
+/// The Create from Import box.
+pub(crate) struct ImportBox {
+    source: Source,
+    path: String,
+    order: &'static str,
+    units: &'static str,
+    /// The drawing, as its CAD import's id.
+    cad: Option<Id>,
+    /// The drawing's layers to read, comma-separated; blank, all.
+    layers: String,
+    simplify: String,
+    loops: String,
+    error: Option<String>,
+}
+
+/// The Simplify Surface box: the toposolid, and the share of its points to keep, %.
+pub(crate) struct SimplifyBox {
+    id: Id,
+    keep: String,
+    error: Option<String>,
+}
+
+/// The orders a points file's columns may be in, as `toposolid_import` names them, and as the box shows them.
+const ORDERS: [(&str, &str); 4] = [
+    ("xyz", msg!("X, Y, Z")),
+    ("yxz", msg!("Y, X, Z")),
+    ("pnezd", msg!("Point, Northing, Easting, Z, Description")),
+    ("penzd", msg!("Point, Easting, Northing, Z, Description")),
+];
+
+/// The units a points file may be in.
+const UNITS: [(&str, &str); 5] = [("m", "m"), ("mm", "mm"), ("cm", "cm"), ("ft", "ft"), ("in", "in")];
+
+impl BimApp {
+    /// The Site tab: the ground (Model Site), what changes it (Modify Site), and what stands round it (Context).
+    pub(crate) fn site_tab(&mut self, ui: &mut Ui) {
+        let m = &self.session.model;
+        let smooth = m.toposolid_smooth;
+        panel(ui, msg!("Model Site"), |ui| {
+            let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Toposolid(_)));
+            let tip = msg!("Toposolid: sketch its boundary on the plan's level; its points and split lines shape its top");
+            if big_button(ui, Icon::Toposolid, "Toposolid", on, tip).clicked() {
+                self.toposolid_tool();
+            }
+            let tip = msg!(
+                "Create from Import: a toposolid from a points file (CSV or text) or a drawing's points and contours at their elevations"
+            );
+            if big_button(ui, Icon::ImportCad, "Create from Import", self.site.import.is_some(), tip).clicked() {
+                self.open_toposolid_import();
+            }
+            let tip = msg!("Toposolid Smooth Shading: the 3D view shades every toposolid's top as one smooth surface, not facet by facet");
+            if big_button(ui, Icon::Visibility, "Smooth Shading", smooth, tip).clicked() {
+                self.run("toposolid_smooth_shading", json!({"on": !smooth}));
+            }
+        });
+        let toposolid = self.selected_toposolid();
+        let ground = toposolid.filter(|(_, sub)| !sub).map(|(id, _)| id);
+        panel(ui, msg!("Modify Site"), |ui| {
+            let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PropertyLine(_)));
+            let tip = msg!("Property Line: sketch the site's boundary; plans draw it dash-dot with its name and area");
+            if big_button(ui, Icon::Line, "Property Line", on, tip).clicked() {
+                match self.plan_level() {
+                    Some(level) => self.start_sketch(Of::PropertyLine(level), Vec::new()),
+                    None => {
+                        self.status =
+                            Status { text: t("Open a plan to sketch a property line in.").into(), error: true, folders: Vec::new() }
+                    }
+                }
+            }
+            let why = msg!("Select one toposolid first");
+            let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Subdivide(_)));
+            let tip = msg!("Sub-Divide: sketch a region of the selected toposolid with its own type and offset, as a path or a pad");
+            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::FilledRegion, "Sub-Divide", on, tip)).inner;
+            if r.on_disabled_hover_text(t(why)).clicked()
+                && let Some(id) = ground
+            {
+                self.start_sketch(Of::Subdivide(id), Vec::new());
+            }
+            let tip = msg!("Simplify Surface: keep the share of the selected toposolid's points that shape its top most");
+            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::ResetShape, "Simplify Surface", false, tip)).inner;
+            if r.on_disabled_hover_text(t(why)).clicked()
+                && let Some(id) = ground
+            {
+                self.site.simplify = Some(SimplifyBox { id, keep: "50".into(), error: None });
+            }
+            let on = matches!(self.tool, Tool::LabelContours(..));
+            let tip = msg!("Label Contours: draw a line across the selected toposolid's contours; each one it crosses reads its elevation");
+            let r = ui.add_enabled_ui(toposolid.is_some(), |ui| big_button(ui, Icon::Text, "Label Contours", on, tip)).inner;
+            if r.on_disabled_hover_text(t(why)).clicked()
+                && let Some((id, _)) = toposolid
+            {
+                self.set_tool(Tool::LabelContours(id, None));
+            }
+        });
+        self.site_panels(ui);
+    }
+
+    /// The one toposolid selected, and whether it is a sub-division.
+    fn selected_toposolid(&self) -> Option<(Id, bool)> {
+        let &[id] = self.selection.as_slice() else { return None };
+        match self.session.model.elements.get(id) {
+            Some(Element::Toposolid(t)) => Some((id, t.host.is_some())),
+            _ => None,
+        }
+    }
+
+    /// Site > Toposolid (TS): its boundary sketched on the plan's level.
+    pub(crate) fn toposolid_tool(&mut self) {
+        match self.plan_level() {
+            Some(level) => {
+                self.selection.clear();
+                self.start_sketch(Of::Toposolid(level), Vec::new());
+            }
+            None => self.status = Status { text: t("Open a plan to sketch a toposolid in.").into(), error: true, folders: Vec::new() },
+        }
+    }
+
+    fn open_toposolid_import(&mut self) {
+        let m = &self.session.model;
+        let cad = m.elements.iter().find(|(_, e)| matches!(e, Element::CadImport(_))).map(|(id, _)| *id);
+        self.site.import = Some(ImportBox {
+            source: if cad.is_some() { Source::Cad } else { Source::File },
+            path: String::new(),
+            order: "xyz",
+            units: "m",
+            cad,
+            layers: String::new(),
+            simplify: m.units.length(50.0),
+            loops: "0".into(),
+            error: None,
+        });
+    }
+
+    fn import_window(&mut self, ctx: &Context) {
+        let units = self.session.model.units;
+        let cads: Vec<(Id, String)> = self
+            .session
+            .model
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::CadImport(c) => Some((*id, format!("{} ({id})", c.cad))),
+                _ => None,
+            })
+            .collect();
+        let Some(b) = self.site.import.as_mut() else { return };
+        let (mut ok, mut close, mut browse) = (false, false, false);
+        let r = Modal::new(UiId::new("site-toposolid-import"), t("Create from Import")).width(500.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.add_space(6.0);
+                ui.radio_value(&mut b.source, Source::File, t("A points file: CSV or text, a point to a line"));
+                ui.add_enabled_ui(!cads.is_empty(), |ui| {
+                    ui.radio_value(&mut b.source, Source::Cad, t("A drawing the project holds: its points and lines at their elevations"))
+                });
+                ui.add_space(6.0);
+                Grid::new("site-toposolid-import-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                    match b.source {
+                        Source::File => {
+                            let l = ui.label(t("Points file"));
+                            ui.horizontal(|ui| {
+                                ui.add_sized([300.0, 20.0], TextEdit::singleline(&mut b.path)).labelled_by(l.id);
+                                browse = ui.button(t("Browse…")).clicked();
+                            });
+                            ui.end_row();
+                            ui.label(t("Columns"));
+                            let shown = ORDERS.iter().find(|(k, _)| *k == b.order).map_or("", |(_, s)| *s);
+                            ComboBox::from_id_salt("site-import-order").selected_text(t(shown)).show_ui(ui, |ui| {
+                                for (k, s) in ORDERS {
+                                    ui.selectable_value(&mut b.order, k, t(s));
+                                }
+                            });
+                            ui.end_row();
+                            ui.label(t("Units"));
+                            ComboBox::from_id_salt("site-import-units").selected_text(b.units).show_ui(ui, |ui| {
+                                for (k, s) in UNITS {
+                                    ui.selectable_value(&mut b.units, k, s);
+                                }
+                            });
+                            ui.end_row();
+                        }
+                        Source::Cad => {
+                            ui.label(t("Drawing"));
+                            let shown = cads.iter().find(|(id, _)| Some(*id) == b.cad).map_or(String::new(), |(_, s)| s.clone());
+                            ComboBox::from_id_salt("site-import-cad").selected_text(shown).show_ui(ui, |ui| {
+                                for (id, s) in &cads {
+                                    ui.selectable_value(&mut b.cad, Some(*id), s);
+                                }
+                            });
+                            ui.end_row();
+                            let l = ui.label(t("Layers"));
+                            ui.add_sized([300.0, 20.0], TextEdit::singleline(&mut b.layers).hint_text(t("All, or names with commas")))
+                                .labelled_by(l.id);
+                            ui.end_row();
+                        }
+                    }
+                    let l = ui.label(t("Simplify within"));
+                    ui.add_sized([120.0, 20.0], TextEdit::singleline(&mut b.simplify).hint_text(units.name())).labelled_by(l.id);
+                    ui.end_row();
+                    let l = ui.label(t("Ignore loops under (m²)"));
+                    ui.add_sized([120.0, 20.0], TextEdit::singleline(&mut b.loops)).labelled_by(l.id);
+                    ui.end_row();
+                });
+                ui.label(
+                    RichText::new(t("Points closer than Simplify within to the surface the others make are left out.")).color(pal().muted),
+                );
+                if let Some(e) = &b.error {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(e).color(pal().error));
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    close = ui.button(t("Cancel")).clicked();
+                    ok = ui.add(Button::new(t("OK"))).clicked();
+                });
+            });
+        });
+        if browse {
+            let dialog = rfd::AsyncFileDialog::new().add_filter(t("Points"), &["csv", "txt", "xyz", "pts"]);
+            self.ask_file(ctx, dialog, false, |app, path| {
+                if let Some(b) = app.site.import.as_mut() {
+                    b.path = path.display().to_string();
+                }
+            });
+        } else if ok {
+            self.toposolid_import();
+        } else if close || r.should_close() {
+            self.site.import = None;
+        }
+    }
+
+    /// Runs `toposolid_import` for the box. A refusal stays in the box; what it made is selected.
+    fn toposolid_import(&mut self) {
+        let Some(b) = self.site.import.as_ref() else { return };
+        let units = self.session.model.units;
+        let fail = |app: &mut BimApp, e: String| {
+            if let Some(b) = app.site.import.as_mut() {
+                b.error = Some(e);
+            }
+        };
+        let Some(level) = self.plan_level() else {
+            return fail(self, t("Open a plan: the toposolid goes on its level.").to_string());
+        };
+        let mut p = json!({"level": level});
+        match b.source {
+            Source::File if b.path.trim().is_empty() => return fail(self, t("Choose the points file.").to_string()),
+            Source::File => {
+                p["file"] = json!(b.path.trim());
+                p["order"] = json!(b.order);
+                p["units"] = json!(b.units);
+            }
+            Source::Cad => {
+                let Some(cad) = b.cad else { return fail(self, t("Choose the drawing.").to_string()) };
+                p["import"] = json!(cad);
+                let layers: Vec<&str> = b.layers.split(',').map(str::trim).filter(|l| !l.is_empty()).collect();
+                if !layers.is_empty() {
+                    p["layers"] = json!(layers);
+                }
+            }
+        }
+        match units.parse(&b.simplify) {
+            Some(v) => p["simplify"] = json!(v),
+            None => return fail(self, tf("Simplify within: `{}` is not a length", &[b.simplify.trim()])),
+        }
+        match number(&b.loops) {
+            Some(v) => p["ignore_loops_under"] = json!(v),
+            None => return fail(self, tf("Ignore loops under: `{}` is not a number", &[b.loops.trim()])),
+        }
+        if let Some(ty) = self.types.get("toposolid") {
+            p["type"] = json!(ty);
+        }
+        match self.run("toposolid_import", p) {
+            Some(v) => {
+                self.site.import = None;
+                self.selection = v["id"].as_u64().into_iter().collect();
+            }
+            None => {
+                let e = std::mem::take(&mut self.status).text;
+                fail(self, e);
+            }
+        }
+    }
+
+    fn simplify_window(&mut self, ctx: &Context) {
+        let Some(b) = self.site.simplify.as_mut() else { return };
+        let (mut ok, mut close) = (false, false);
+        let r = Modal::new(UiId::new("site-simplify"), t("Simplify Surface")).width(380.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.add_space(6.0);
+                Grid::new("site-simplify-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                    let l = ui.label(t("Points to keep (%)"));
+                    ui.add_sized([120.0, 20.0], TextEdit::singleline(&mut b.keep)).labelled_by(l.id);
+                    ui.end_row();
+                });
+                ui.label(
+                    RichText::new(t("The points that shape the top least go first; split lines and their ends stay.")).color(pal().muted),
+                );
+                if let Some(e) = &b.error {
+                    ui.add_space(6.0);
+                    ui.label(RichText::new(e).color(pal().error));
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    close = ui.button(t("Cancel")).clicked();
+                    ok = ui.button(t("OK")).clicked();
+                });
+            });
+        });
+        if ok {
+            let Some(b) = self.site.simplify.as_ref() else { return };
+            let id = b.id;
+            let keep = number(&b.keep);
+            let Some(keep) = keep else {
+                let e = tf("Points to keep: `{}` is not a number", &[b.keep.trim()]);
+                if let Some(b) = self.site.simplify.as_mut() {
+                    b.error = Some(e);
+                }
+                return;
+            };
+            match self.run("simplify_toposolid", json!({"id": id, "keep": keep})) {
+                Some(v) => {
+                    self.site.simplify = None;
+                    let (before, kept) = (v["points"].as_u64().unwrap_or(0), v["kept"].as_u64().unwrap_or(0));
+                    self.status = Status {
+                        text: tf("Kept {} of {} points.", &[&kept.to_string(), &before.to_string()]),
+                        error: false,
+                        folders: Vec::new(),
+                    };
+                }
+                None => {
+                    let e = std::mem::take(&mut self.status).text;
+                    if let Some(b) = self.site.simplify.as_mut() {
+                        b.error = Some(e);
+                    }
+                }
+            }
+        } else if close || r.should_close() {
+            self.site.simplify = None;
+        }
+    }
+
+    /// Whether neither Create from Import's nor Simplify Surface's box is open.
+    #[cfg(test)]
+    pub(crate) fn site_box_closed(&self) -> bool {
+        self.site.import.is_none() && self.site.simplify.is_none()
+    }
+
+    /// The ground tools' boxes.
+    pub(crate) fn toposolid_windows(&mut self, ctx: &Context) {
+        self.import_window(ctx);
+        self.simplify_window(ctx);
+    }
+}

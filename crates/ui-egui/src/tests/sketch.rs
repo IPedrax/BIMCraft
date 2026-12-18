@@ -1094,9 +1094,9 @@ fn bimcrafts_tools_palette_lists_every_draw_and_modify_tool_of_a_sketch_one_unde
 }
 
 #[test]
-fn massings_property_line_sketches_the_sites_boundary_and_finish_makes_it() {
+fn the_site_tabs_property_line_sketches_the_sites_boundary_and_finish_makes_it() {
     let mut h = app(BOX);
-    press(&mut h, "Massing");
+    press(&mut h, "Site");
     press(&mut h, "Property Line");
     assert!(h.query_by_label("Modify | Create Property Line Sketch").is_some());
     for p in [P2(1000.0, 1000.0), P2(5000.0, 1000.0), P2(5000.0, 4000.0), P2(1000.0, 4000.0), P2(1000.0, 1000.0)] {

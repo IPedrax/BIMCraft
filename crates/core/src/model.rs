@@ -306,7 +306,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
 /// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
 /// See `family::cutting` for validation and cutter order.
-pub const FORMAT: u32 = 22;
+/// 23: a toposolid may be a sub-division of another (`Toposolid::host`), lying on its host's top and cutting into it; a build
+/// that reads up to 22 would leave `host` out and draw it as a second ground over its host's. A toposolid may hold contour
+/// labels (`labels`), a toposolid type its contour display (`FloorType::contours`), and the project Toposolid Smooth Shading
+/// (`Model::toposolid_smooth`). A file of 22 needs no step: it holds none of them.
+pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -468,10 +472,73 @@ pub struct Toposolid {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The toposolid it is a sub-division of (Revit's Sub-Divide): its `boundary` lies inside its host's, apart from its
+    /// host's other sub-divisions; it has no `shape` of its own, its top being its host's raised by `offset` (Revit's
+    /// Sub-divide Offset, below it when negative), and its `level` is its host's. Its host is cut under it
+    /// ([`crate::site::topo`]); it goes with its host. None, a toposolid of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<Guid>,
+    /// Its contour labels (Revit's Label Contours): each a line across its contours, an elevation written where it
+    /// crosses one. Parts, with ids and GUIDs of their own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<ContourLabel>,
 }
 
 fn contour_interval() -> f64 {
     1000.0
+}
+
+/// A line across a toposolid's contours, labelling each it crosses with its elevation (Revit's Label Contours). The
+/// labels read uphill, their tops towards higher ground, unless `right_reading`, when they read from the view's bottom or
+/// right as Revit's do. A part of its toposolid, with an id and a GUID of its own.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContourLabel {
+    #[serde(default, skip_serializing_if = "crate::ids::unset")]
+    pub id: crate::ids::Id,
+    #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
+    pub guid: crate::ids::Guid,
+    pub a: P2,
+    pub b: P2,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub right_reading: bool,
+}
+
+/// A row of a toposolid type's Contour Display (Revit's): contour lines from `start` to `stop` (mm, the project's z),
+/// every `interval` from `start`, or the one at `start` when `single`, drawn in subcategory `sub`; a row not `on` draws
+/// none. Where two rows draw a line at one height, the first wins.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContourRange {
+    pub start: f64,
+    pub stop: f64,
+    #[serde(default)]
+    pub interval: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub single: bool,
+    #[serde(default)]
+    pub sub: ContourSub,
+    #[serde(default = "yes", skip_serializing_if = "Clone::clone")]
+    pub on: bool,
+}
+
+/// The subcategory of the toposolid's a contour line draws in: Primary Contours or Secondary Contours.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContourSub {
+    #[default]
+    Primary,
+    Secondary,
+}
+
+impl ContourSub {
+    /// Its key among the subcategories (`graphics::SUBCATEGORIES`).
+    pub fn key(self) -> &'static str {
+        match self {
+            ContourSub::Primary => "toposolidprimary",
+            ContourSub::Secondary => "toposolidsecondary",
+        }
+    }
 }
 
 /// A reinforcing bar: a round bar of `diameter` mm bent along `path` (mm: x east, y north, z over `level`), of steel `grade`. It
@@ -1139,6 +1206,9 @@ type ShapeMesh = (crate::triangulation::Triangulation, Vec<[f64; 3]>, Vec<walls:
 
 /// The most points a shape has, and the most split lines.
 pub const MAX_SHAPE_POINTS: usize = 2_000;
+/// The most points a toposolid's top has: a survey's, as Revit's 20,000 (`NativeToposolidMaxPointThreshold`), less room
+/// for its boundary's corners within what a triangulation takes ([`crate::triangulation::MAX_CORNERS`]).
+pub const MAX_TOPO_POINTS: usize = 19_000;
 pub const MAX_SPLIT_LINES: usize = 2_000;
 /// The least mm between a toposolid's contour lines, the most levels its contours cut, and the most segments they have.
 pub const MIN_CONTOUR_INTERVAL: f64 = 10.0;
@@ -3535,7 +3605,12 @@ macro_rules! visit_refs {
             }
             Element::RoomSeparator(rs) => f(& $($m)? rs.level),
             Element::PropertyLine(pl) => f(& $($m)? pl.level),
-            Element::Toposolid(t) => f(& $($m)? t.level),
+            Element::Toposolid(t) => {
+                f(& $($m)? t.level);
+                if let Some(h) = & $($m)? t.host {
+                    f(h);
+                }
+            }
             Element::Circuit(c) => {
                 f(& $($m)? c.panel);
                 for g in & $($m)? c.devices {
@@ -4347,6 +4422,10 @@ pub struct FloorType {
     /// floor in the layer marked `framed`, else the thickest structure layer. None, not framed; a floor's own `framing` overrides it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framing: Option<String>,
+    /// A toposolid type's Contour Display: the rows its toposolids draw contour lines by. None, each toposolid's own
+    /// `interval`, in Primary Contours. A floor type has none (`Model::check`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contours: Vec<ContourRange>,
 }
 
 /// A room type: the floor and the ceiling its rooms have of their own, each a type of the project's and its distance from
@@ -5933,6 +6012,9 @@ pub struct Model {
     /// what a plan sees between its view range's bottom and its view depth (the underlay). Revit's Halftone/Underlay.
     #[serde(default = "crate::graphics::default_halftone", skip_serializing_if = "crate::graphics::is_default_halftone")]
     pub halftone: u8,
+    /// Toposolid Smooth Shading: toposolids' tops shade smoothly across their facets in 3D, as Revit's toggle has them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub toposolid_smooth: bool,
     pub next_id: Id,
     pub types: Shared<Types>,
     /// What layers are made of, by name.
@@ -6658,6 +6740,7 @@ impl Model {
             room_area: RoomArea::default(),
             room_area_default: WallArea::default(),
             halftone: crate::graphics::HALFTONE,
+            toposolid_smooth: false,
             next_id: FIRST_ID,
             types: Types::default().into(),
             materials: BTreeMap::new().into(),
@@ -6869,8 +6952,12 @@ impl Model {
         m.types.framing.insert(crate::framing::DEFAULT_TYPE.into(), crate::framing::FramingType::american(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EXTERIOR_TYPE.into(), crate::framing::FramingType::exterior(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EUROPEAN_TYPE.into(), crate::framing::FramingType::european(Some(pine)));
-        m.types.floor.insert("Generic - 200mm".into(), FloorType { thickness: 200.0, layers: Vec::new(), framing: None });
-        m.types.toposolid.insert("Generic - 300mm".into(), FloorType { thickness: 300.0, layers: Vec::new(), framing: None });
+        m.types
+            .floor
+            .insert("Generic - 200mm".into(), FloorType { thickness: 200.0, layers: Vec::new(), framing: None, contours: Vec::new() });
+        m.types
+            .toposolid
+            .insert("Generic - 300mm".into(), FloorType { thickness: 300.0, layers: Vec::new(), framing: None, contours: Vec::new() });
         for (n, w) in [("Single 900 x 2100", 900.0), ("Single 800 x 2100", 800.0)] {
             m.types.door.insert(n.into(), OpeningType { width: w, height: 2100.0, sill: 0.0, operation: None });
         }
@@ -7973,6 +8060,7 @@ impl Model {
                 thickness: 300.0,
                 layers: Vec::new(),
                 framing: None,
+                contours: Vec::new(),
             });
         }
         // 20 to 21 (a viewport's `angle`) has no step: a file of 20 holds no turned viewport, so each is at 0°.
@@ -9629,6 +9717,9 @@ impl Model {
                 Some(why) => Err(why.into()),
                 None => Ok(self.roof_as_floor(r)),
             },
+            Some(Element::Toposolid(t)) if t.host.is_some() => {
+                Err("a sub-division follows its toposolid's top, raised by its offset: shape the toposolid it divides".into())
+            }
             Some(Element::Toposolid(t)) => Ok(self.toposolid_as_floor(t)),
             _ => Err("only floors, flat roofs and toposolids have shapes".into()),
         }
@@ -10121,32 +10212,30 @@ impl Model {
         self.types.toposolid.get(&t.type_name).map_or(0.0, |x| x.thickness)
     }
 
-    /// A toposolid's top in convex pieces, each counter-clockwise with the plane it lies in (`floor_faces` on its top).
+    /// A toposolid's top in convex pieces, each counter-clockwise with the plane it lies in: its own, its sub-divisions taken
+    /// out, or a sub-division's on its host's ([`crate::site::topo::top`]).
     pub fn toposolid_faces(&self, t: &Toposolid) -> Vec<(Vec<P2>, walls::Plane)> {
-        self.floor_faces(&self.toposolid_as_floor(t))
+        crate::site::topo::top(self, t)
     }
 
     /// A toposolid's pieces in plan, each a bottom face and how far it rises to the top: what the 3D view draws as slabs.
     pub fn toposolid_slabs(&self, t: &Toposolid) -> Vec<(Vec<[f64; 3]>, f64)> {
-        let thickness = self.toposolid_thickness(t);
-        self.toposolid_faces(t)
-            .into_iter()
-            .map(|(ring, top)| {
-                let bottom = walls::Plane { z: top.z - thickness, ..top };
-                (bottom.lift(&ring), thickness)
-            })
-            .collect()
+        crate::site::topo::slabs(self, t)
     }
 
     /// A toposolid's slab as one closed solid: its top's planes, and its thickness under them plumb, its sides round its
-    /// boundary. None for a boundary that doesn't triangulate.
+    /// boundary. None for a boundary that doesn't triangulate, and for a sub-division or a toposolid with any, whose slabs
+    /// (`toposolid_slabs`) are what it is.
     pub fn toposolid_solid(&self, t: &Toposolid) -> Option<Polyhedron> {
+        if t.host.is_some() || !crate::site::topo::subdivisions_of(self, t).is_empty() {
+            return None;
+        }
         self.solid_under_shape(&self.toposolid_as_floor(t), &[], self.toposolid_thickness(t), None)
     }
 
-    /// How much a toposolid holds, mm³.
+    /// How much a toposolid holds, mm³: its slabs' (less what its sub-divisions take).
     pub fn toposolid_volume(&self, t: &Toposolid) -> f64 {
-        self.toposolid_solid(t).map_or(0.0, |p| volume(&p))
+        crate::site::topo::volume(self, t)
     }
 
     /// A toposolid's top's lowest and highest, mm.
@@ -10155,61 +10244,6 @@ impl Model {
             .iter()
             .flat_map(|(ring, plane)| ring.iter().map(move |q| plane.at(*q)))
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
-    }
-
-    /// A toposolid's contour lines: at each multiple of its `interval` between its top's lowest and highest (not at either),
-    /// the segments where its top crosses that height. At most [`MAX_CONTOURS`] levels, and
-    /// [`MAX_CONTOUR_SEGMENTS`] segments in all.
-    pub fn toposolid_contours(&self, t: &Toposolid) -> Vec<(f64, Vec<(P2, P2)>)> {
-        if t.interval <= 0.0 || t.shape.is_empty() {
-            return Vec::new();
-        }
-        let (lo, hi) = self.toposolid_range(t);
-        if !(lo.is_finite() && hi.is_finite()) {
-            return Vec::new();
-        }
-        let first = (lo / t.interval).ceil() as i64;
-        let last = ((hi / t.interval).floor() as i64).min(first + MAX_CONTOURS as i64 - 1);
-        let f = self.toposolid_as_floor(t);
-        let Ok((mesh, lifted, _)) = self.shape_mesh(&f, &[]) else { return Vec::new() };
-        let mut out = Vec::new();
-        let mut drawn = 0usize;
-        for k in first..=last {
-            let z = k as f64 * t.interval;
-            let mut lines = Vec::new();
-            for tri in &mesh.triangles {
-                let (Some(a), Some(b), Some(c)) = (lifted.get(tri[0]), lifted.get(tri[1]), lifted.get(tri[2])) else {
-                    continue;
-                };
-                let p = [*a, *b, *c];
-                let mut hits = Vec::new();
-                for (a, b) in [(0, 1), (1, 2), (2, 0)] {
-                    let (pa, pb) = (p[a], p[b]);
-                    let (da, db) = (pa[2] - z, pb[2] - z);
-                    // A corner exactly at the height counts as above it: a line crosses an edge with one end below.
-                    if (da < 0.0) != (db < 0.0) {
-                        let s = da / (da - db);
-                        hits.push(P2(pa[0] + (pb[0] - pa[0]) * s, pa[1] + (pb[1] - pa[1]) * s));
-                    }
-                }
-                if let [a, b] = hits.as_slice()
-                    && a.dist(*b) > TOL
-                {
-                    lines.push((*a, *b));
-                    drawn += 1;
-                    if drawn >= MAX_CONTOUR_SEGMENTS {
-                        break;
-                    }
-                }
-            }
-            if !lines.is_empty() {
-                out.push((z, lines));
-            }
-            if drawn >= MAX_CONTOUR_SEGMENTS {
-                break;
-            }
-        }
-        out
     }
 
     /// A shaped top's slab as one closed solid (`shape_solid_over`), `depth` under its top, plumb, or down to `under`.
@@ -12989,6 +13023,12 @@ impl Model {
                 return Err(format!("{who}: its layers add up to {sum} mm, not its thickness, {thickness} mm"));
             }
         }
+        if let Some((n, _)) = self.types.floor.iter().find(|(_, t)| !t.contours.is_empty()) {
+            return Err(format!("floor type `{n}`: Contour Display is a toposolid type's; a floor type has no `contours`"));
+        }
+        for (n, t) in self.types.toposolid.iter() {
+            crate::site::contours::check_rows(&format!("toposolid type `{n}`"), &t.contours)?;
+        }
         for (cat, types) in
             [("column", &self.types.column), ("structural column", &self.types.structural_column), ("footing", &self.types.footing)]
         {
@@ -13335,6 +13375,37 @@ impl Model {
         Ok(())
     }
 
+    /// Sub-division `t` (element `id`) of toposolid `h`: on a toposolid of its own, on its level, with no shape of its own,
+    /// inside it and apart from its other sub-divisions.
+    fn check_subdivision(&self, who: &str, id: Id, t: &Toposolid, h: Guid) -> Result<(), String> {
+        let Some(Element::Toposolid(host)) = self.elements.get(h) else {
+            return Err(format!("{who}: a sub-division's host is a toposolid, and {} isn't one", self.shown(h)));
+        };
+        if host.host.is_some() {
+            return Err(format!("{who}: its toposolid is a sub-division itself; sub-divide the toposolid it divides"));
+        }
+        if t.level != host.level {
+            return Err(format!("{who}: a sub-division is on its toposolid's level"));
+        }
+        if !t.shape.is_empty() {
+            return Err(format!("{who}: a sub-division has no points or split lines of its own; it follows its toposolid's top"));
+        }
+        let area = geom::area(&t.boundary).abs();
+        let past = area - crate::site::topo::overlap(&t.boundary, &host.boundary);
+        if past > 1.0_f64.max(area * 1e-6) {
+            return Err(format!(
+                "{who}: {:.2} m² of it lies past its toposolid's boundary; draw it inside, or edit the toposolid's boundary first",
+                past / 1e6
+            ));
+        }
+        for (other, sibling) in crate::site::topo::subdivisions(self, h) {
+            if other < id && crate::site::topo::overlap(&t.boundary, &sibling.boundary) > 1.0 {
+                return Err(format!("{who}: it overlaps sub-division {other} of the same toposolid; sub-divisions lie apart"));
+            }
+        }
+        Ok(())
+    }
+
     fn check_element<'a>(&'a self, id: Id, e: &'a Element, t: &mut Tally<'a>) -> Result<(), String> {
         let Tally {
             level_names,
@@ -13590,7 +13661,16 @@ impl Model {
                         t.interval
                     ));
                 }
-                shape_ok(&who, &self.toposolid_as_floor(t), None)?;
+                shape_ok(&who, &self.toposolid_as_floor(t), None, MAX_TOPO_POINTS)?;
+                if t.labels.len() > crate::site::contours::MAX_LABELS {
+                    return Err(format!("{who}: more than {} contour labels", crate::site::contours::MAX_LABELS));
+                }
+                for (i, l) in t.labels.iter().enumerate() {
+                    line(&format!("{who} contour label {}", i + 1), l.a, l.b)?;
+                }
+                if let Some(h) = t.host {
+                    self.check_subdivision(&who, id, t, h)?;
+                }
             }
             Element::RoomSeparator(rs) => {
                 level_ok(rs.level)?;
@@ -13743,7 +13823,7 @@ impl Model {
                     }
                     None => {}
                 }
-                shape_ok(&who, f, Variable::of(self.type_layers("floor", &f.type_name)))?;
+                shape_ok(&who, f, Variable::of(self.type_layers("floor", &f.type_name)), MAX_SHAPE_POINTS)?;
                 crate::framing::floor::check(self, f).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::Ceiling(c) => {
@@ -14956,7 +15036,7 @@ impl Model {
                     if let Some(why) = r.unshapeable() {
                         return Err(format!("{who}: {why}"));
                     }
-                    shape_ok(&who, &self.roof_as_floor(r), Variable::of(self.type_layers("roof", &r.type_name)))?;
+                    shape_ok(&who, &self.roof_as_floor(r), Variable::of(self.type_layers("roof", &r.type_name)), MAX_SHAPE_POINTS)?;
                 }
                 self.roof_pieces(r).map_err(|e| format!("{who}: {e}"))?;
                 crate::framing::roof::check(self, r).map_err(|e| format!("{who}: {e}"))?;
@@ -15282,6 +15362,7 @@ impl Model {
             language,
             room_area,
             halftone,
+            toposolid_smooth,
             next_id: _,
             types,
             materials,
@@ -15355,6 +15436,7 @@ impl Model {
             && *room_area == o.room_area
             && *room_area_default == o.room_area_default
             && *halftone == o.halftone
+            && *toposolid_smooth == o.toposolid_smooth
             && *types == o.types
             && *materials == o.materials
             && *images == o.images
@@ -15708,13 +15790,13 @@ fn solid(loops: &[Vec<P2>], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
 /// A floor's shape: no more points and lines than it may have, each point finite and in range, inside the outline and in
 /// no opening, none within a millimetre of another, each line's ends points or corners, no slope arrow, and the whole
 /// triangulating (no line crossing another, an opening or the outline).
-fn shape_ok(who: &str, f: &Floor, variable: Option<Variable>) -> Result<(), String> {
+fn shape_ok(who: &str, f: &Floor, variable: Option<Variable>, max_points: usize) -> Result<(), String> {
     let sh = &f.shape;
     if sh.is_empty() {
         return Ok(());
     }
-    if sh.points.len() > MAX_SHAPE_POINTS || sh.lines.len() > MAX_SPLIT_LINES {
-        return Err(format!("{who}: a shape has at most {MAX_SHAPE_POINTS} points and {MAX_SPLIT_LINES} split lines"));
+    if sh.points.len() > max_points || sh.lines.len() > MAX_SPLIT_LINES {
+        return Err(format!("{who}: a shape has at most {max_points} points and {MAX_SPLIT_LINES} split lines"));
     }
     if f.slope != 0.0 {
         return Err(format!(
@@ -15747,12 +15829,16 @@ fn shape_ok(who: &str, f: &Floor, variable: Option<Variable>) -> Result<(), Stri
             ));
         }
     }
-    for (k, x) in sh.points.iter().enumerate() {
-        if let Some(y) = sh.points.iter().skip(k + 1).find(|y| y.at.dist(x.at) <= TOL) {
+    // Sorted along x, a point's near neighbours are the next ones within a millimetre of it along x: a survey's thousands
+    // are checked without each against each.
+    let mut by_x: Vec<P2> = sh.points.iter().map(|x| x.at).collect();
+    by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (k, x) in by_x.iter().enumerate() {
+        if let Some(y) = by_x.iter().skip(k + 1).take_while(|y| y.0 - x.0 <= TOL).find(|y| y.dist(*x) <= TOL) {
             return Err(format!(
                 "{who}: the shape points at {} and {} are within a millimetre of each other: one is enough",
-                at(x.at),
-                at(y.at)
+                at(*x),
+                at(*y)
             ));
         }
     }

@@ -1,15 +1,74 @@
 # The site: toposolids
 
 Revit 2024's Toposolid: the project's ground as a **solid** — a boundary on a level, a thickness under it, and a top shaped
-by elevation points and split lines. The element is `Toposolid` (`model.rs`); the commands are `toposolid` (no shortcut until its tool comes) and
-`contours`; the tests are in `tests.rs`.
+by elevation points and split lines. The element is `Toposolid` (`model.rs`); its ground with sub-divisions is
+`site/topo.rs`, its contours and labels `site/contours.rs`, Simplify `site/simplify.rs`, Create from Import `site/import.rs`
+on #454's surface (`site/surface.rs`), Sub-Divide and Edit Boundary `site/subdivide.rs`. The commands are `toposolid`,
+`toposolid_import`, `subdivide`, `simplify_toposolid`, `contours`, `label_contours` and `toposolid_smooth_shading`; the tests
+are in `site_tests.rs` and `tests.rs`, the desktop's in `ui-egui/src/tests/toposolid.rs`.
+
+## The Site tab
+
+The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
+
+- **Model Site**: Toposolid (its boundary sketched on the plan's level, the type Properties shows), Create from Import (a
+  points file or a drawing the project holds), Smooth Shading.
+- **Modify Site**: Property Line, Sub-Divide, Simplify Surface and Label Contours (the last three on the one toposolid
+  selected). Edit Boundary is the Mode panel's, as a floor's; Add Point and Modify Sub Elements are Shape Editing's.
+- **Context**: Import from OpenStreetMap and Build Shell. Location stays on Manage.
+
+A toposolid type's Contour Display opens from Type Properties (Construction > Contour Display: Edit…).
 
 ## The element
 
 `Toposolid`: `type` (its type's name: what it is made of, see below), `level`, `boundary` (a simple ring in plan,
 counter-clockwise; concave fine), `offset` (its flat top's height over the level), `shape` (points and split lines on its top,
-a floor's `Shape`), `interval` (the mm between the contour lines plans draw; 1000, 0 for none), a `name` and `params` (phases,
-design options, project parameters).
+a floor's `Shape`), `interval` (the mm between the contour lines plans draw when its type has no Contour Display; 1000, 0 for
+none), a `name` and `params` (phases, design options, project parameters); `host`, the GUID of the toposolid it sub-divides,
+and `labels`, its Label Contours lines (parts with ids and GUIDs).
+
+## Sub-divisions
+
+`subdivide {id, sketch | boundary, type?, offset?, name?}`, Revit's Sub-Divide: a toposolid with `host` set, on its host's
+level, with no points of its own. Its top is its host's inside its boundary raised by its `offset` (Revit's Sub-divide
+Offset); its bottom is its host's top plus `min(offset, 0)` less its type's thickness. Its host is cut under it down to that
+bottom, so each spot of the ground has one top, one surface pattern and one material, never two hatches over each other
+(Revit's sub-divisions overlap their parent). A lowered one reports its `excavation_m3` (area times depth). `Model::check`
+refuses one past its host's boundary, over another, on another level, of a sub-division or with points; moving or deleting
+the host takes its sub-divisions with it. Tops are kept by what they are made of (`Derived::top`), so a survey of thousands
+of points is triangulated once.
+
+## Contours
+
+A toposolid type's `contours` are its Contour Display: rows `{start, stop, interval, single, sub, on}`, each drawing a line
+every `interval` from `start` to `stop` (or one at `start` when `single`) in Primary or Secondary Contours; the first row to
+draw a height wins. With no row on, the toposolid's own `interval` draws Primary Contours. A host's contours leave its
+sub-divisions out; a sub-division draws its own on its raised top. The subcategories Primary Contours, Secondary Contours,
+Contour Labels and Folding Lines (off by default: where the top's planes meet) are the `toposolid` category's in
+Visibility/Graphics and Object Styles.
+
+`label_contours {id, from, to, right_reading?}` adds a label line: each contour it crosses writes its elevation along the
+contour, its top uphill (Revit's labels read downhill), or right-reading when asked; `remove` and `clear` take them away.
+
+## Simplify
+
+`simplify_toposolid {id, keep}` keeps `keep` % of the points, those whose height differs most from the plane through their
+neighbours first; split lines and their ends stay.
+
+## Create from Import
+
+`toposolid_import {file | text | import, …}`: a points file (CSV or text, columns `xyz`, `yxz`, `pnezd` or `penzd`, in mm,
+cm, m, in or ft) or a CAD import's points, lines and polylines at their elevations (`layers` to pick some), through #454's
+surface: contours kept as edges and simplified within `simplify` mm, closed loops under `ignore_loops_under` m² left out,
+clipped to `boundary`, its outline the toposolid's. A toposolid takes up to `MAX_TOPO_POINTS` (19,000) points, as Revit's
+20,000; more are simplified to it.
+
+## Edit Boundary and Smooth Shading
+
+`edit_boundary` takes a toposolid as a floor: its outline sketched again, one ring. The points inside stay; each new corner
+gets a point at the old top's height there (or the nearest old edge's), so the ground keeps its shape. A sub-division's
+outline changes alone. `toposolid_smooth_shading {on?}` is the project's: the 3D view shades every toposolid's top as one
+smooth mesh.
 
 ## The type: what it is made of
 
@@ -55,7 +114,8 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
 
 ## Where it shows
 
-- **Plans**, on its own level: its boundary, its contour lines at `interval`, and its type's top material's surface pattern —
+- **Plans**, on its own level: its boundary, its contour lines, labels and folding lines in their subcategories, and its type's
+  top material's surface pattern (a sub-division's spot shows the sub-division's) —
   a named fill pattern or a built-in one — laid over the whole top in one frame, from `pattern_origin` and turned by
   `pattern_angle` (degrees counter-clockwise), so the pattern runs unbroken over a fold. `contours {id}` gives the lines as
   data.
@@ -63,14 +123,15 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
   axes turned by the same angle from the same origin: a paving meets itself at a fold, and turns as the plan's pattern does.
 - **Schedules**: category `toposolid`: Name, Level, Area, Volume, Thickness.
 - **IFC**: an `IfcSlab` with `.BASESLAB.`, a closed faceted Brep, in the level's storey, with `Qto_SlabBaseQuantities`.
-- **File**: `FORMAT` 21, the next release's (0.12 writes and reads 20, and would answer a toposolid with a serde error rather than "saved by a newer BIMCraft").
+- **File**: `FORMAT` 21 brought it; 23 its sub-divisions, labels, Contour Display and Smooth Shading. 21 is the next release's (0.12 writes and reads 20, and would answer a toposolid with a serde error rather than "saved by a newer BIMCraft").
 - **Visibility/Graphics and Object Styles**: the `toposolid` category.
 
 ## Not yet
 
-- **Create from Import**: CSV points and 3D DXF contours.
-- **The rest of the type**: contour display by type (start and end elevation, line style subcategories), the coarse-scale
-  fill pattern and colour, a structural material, and the function. The interval is the instance's for now.
+The [roadmap](../../ROADMAP.md#site-tab-next-steps) holds the rest of Revit's Toposolid and the Site tab's next tools.
+
+- **Create from Import**: LandXML.
+- **The rest of the type**: the coarse-scale fill pattern and colour, a structural material, and the function.
 - **Its layers in 3D**: a toposolid is not split by its compound structure as a floor is, so its sides take its top
   layer's material and its lower layers show no colour there.
 - **A variable layer**: a floor's or a roof's type may mark a layer `variable`, and a shaped one's underside then stays
@@ -85,14 +146,9 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
 - **A wall attached to it**: `attach_top` and `attach_base` take a floor or a roof, not a toposolid.
 - **Everywhere but its own plan**: only that level's plan draws it; another plan, or a section, does not, and its
   contours are drawn in plan only, not in 3D.
-- **Smooth shading**: a shaped top is drawn faceted; there is no `Toposolid Smooth Shading` toggle.
 - **A V/G surface-pattern override**: a view's override reaches a floor's top, not yet a toposolid's.
-- **Sub-Divide**: a sub-area with its own offset, material and inherit-contours.
 - **Graded Region**: a new toposolid for the proposed state, the old one Existing, and cut/fill.
 - **Excavate**: a floor, roof or toposolid cutting it; hosting site components, parking, railings; slab edge.
-- **An Options Bar at creation**: the command uses the default type (300 mm) and interval 1000; Properties changes them
-  afterwards.
-- **Editing the outline**: `edit_boundary` refuses a toposolid yet; delete it and make it again.
 - **Snaps, picking and tags**: snaps and alignment guides don't know its points, only its lines pick it in plan (no fill),
   and a tag can't be hosted on it.
 - **IFC import**: a `.BASESLAB.` comes in as a floor, not yet as a toposolid.

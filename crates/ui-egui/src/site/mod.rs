@@ -1,12 +1,14 @@
-//! The site tools of the Massing tab (Revit's Massing & Site): what stands round the site (Import from OpenStreetMap, Build
-//! Shell). Where the project is on Earth is Manage > Location's (`coordinates.rs`): these fetch round the active site's place.
+//! The Site tab (Revit's Massing & Site): the ground (`toposolid.rs`) and what stands round the site (Import from
+//! OpenStreetMap, Build Shell). Where the project is on Earth is Manage > Location's (`coordinates.rs`): these fetch round the active site's place.
 //!
 //! Every button runs a command. The one that goes to the network (`fetch_osm`) does it on a thread of its own, as reading a Revit
 //! file does: the thread asks the fetcher the session holds, and what it brings is handed back to the unchanged command through
 //! [`Prefetched`], so one validation, one undo step and one report, and the window never waits on the network.
 
+mod contour_display;
 mod map;
 mod shell;
+mod toposolid;
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
@@ -77,6 +79,12 @@ pub(crate) struct Site {
     map: Option<map::MapBox>,
     /// The Build Shell box.
     shell: Option<shell::ShellBox>,
+    /// The Create from Import box.
+    import: Option<toposolid::ImportBox>,
+    /// The Simplify Surface box.
+    simplify: Option<toposolid::SimplifyBox>,
+    /// A toposolid type's Contour Display.
+    contours: Option<contour_display::ContourDisplay>,
 }
 
 /// A query shown as it goes out: monospace, selectable, with a button that copies it.
@@ -124,7 +132,7 @@ impl BimApp {
         self.site.job.is_some()
     }
 
-    /// The Massing tab's site panels: the ground and what stands round it.
+    /// The Site tab's Context panel: what stands round the site.
     pub(crate) fn site_panels(&mut self, ui: &mut Ui) {
         panel(ui, msg!("Context"), |ui| {
             let tip =
@@ -547,5 +555,7 @@ impl BimApp {
         self.said_window(ctx);
         self.map_window(ctx);
         self.shell_window(ctx);
+        self.toposolid_windows(ctx);
+        self.contour_display_window(ctx);
     }
 }

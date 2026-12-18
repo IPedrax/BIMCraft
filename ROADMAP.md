@@ -300,12 +300,66 @@ a save can write with `viewer: true`) and #116 (the egui window built for WebAss
 | Discipline | First slice | Size | Notes |
 |---|---|---|---|
 | **Structure** | First slice done: beams, structural columns, isolated and wall footings, structural floors, with types, schedules, IFC and the Structure tab ([design](docs/disciplines.md)); wood framing of walls, studs, plates and headers worked out from the wall, of flat floors, joists, rims, trimmers, headers and bridging worked out from the floor and what bears it, and of roofs by footprint, rafters, eave and ridge boards, trimmers, headers and bridging, spliced over what bears them, with a cut list and IFC ([wood framing](docs/areas/structure-and-mep.md#wood-framing)). Left: wood framing of hips and valleys (warned of now), trusses, ceiling joists and collar ties, and of sloped floors, braces (a sloped run, `IfcMember`), joins and framing types, slab foundations, beam systems, an analytical model exported to open formats | L | In review (draft): #848 (one concrete check that reads any code's limits, EN 1992-1-1 as data). Open requests: #901 (vertical and diagonal bracing, non-horizontal members), #892 (signed start and end extension on beams, leaving the analytical line unchanged), #891 (steel beam copes and cuts; void geometry that cuts project elements, `cut_with_voids_when_loaded`), #893 (basic steel connections: shear tab, double-angle clip, seated, cap plate, base plate, placed at a joint and exported as `IfcPlate`/`IfcMechanicalFastener`), #896 (materials with density and grade or strength class) |
-| **Site** | First slice partly done: toposolids from a boundary and survey points (Create from Sketch), elevation points and split lines through the floor shape editor, contours, 3D, schedules and IFC; property lines with bearings are in (`property_line`, sketched with Massing > Property Line). ~~A toposolid type with compound layers~~ is done. Left: Create from Import (CSV points, 3D DXF contours, LandXML), contour display by type, pads, sub-divide, graded region and excavation, cut and fill quantities, and the desktop's Toposolid tool | L | In review (draft): #454 (a terrain surface from survey points, contours and breaklines: a clean TIN with the queries earthworks need, the engine for Create from Import). Open requests, not scheduled: #757 (scan-to-BIM from scanned drawings), #756 (point cloud to native BIM) — both suggested as scripts or plugins rather than core |
+| **Site** | First slice done: toposolids from a sketch, a points file or a drawing's contours, elevation points and split lines through the floor shape editor, Simplify Surface, Edit Boundary, Contour Display by type with Label Contours, Smooth Shading, sub-divisions with their own type and offset, 3D, schedules and IFC; property lines with bearings; all on the desktop's Site tab (Model Site, Modify Site, Context). Left: the [Site tab's next steps](#site-tab-next-steps) below | L | In review (draft): #454 (a terrain surface from survey points, contours and breaklines, the engine for Create from Import) and the Site tab built on it. Open requests, not scheduled: #757 (scan-to-BIM from scanned drawings), #756 (point cloud to native BIM) — both suggested as scripts or plugins rather than core |
 | **Massing** | Extruded and lofted masses (a top outline, or a lean for a sloped one), mass floors you can run again, gross floor area, Show Mass, and walls, floors and roofs by face that follow the mass on Update to Face are in. Left: blends between outlines of different corner counts, revolved masses, curtain systems by face, and elements that follow the mass by themselves | M | |
 | **MEP** | First slice done: the Plumbing, Electrical, SPDA (lightning protection) and Data tabs, designed with Structure's in [docs/disciplines.md](docs/disciplines.md): pipes, conduits, cable trays, wires, conductors and cabling as runs in systems (`IfcSystem`), fixtures, fittings, boards, devices, terminals, outlets and racks as family categories with starter families of their own drawing, schedules, IFC out and back. Electrical devices carry connectors (voltage, poles, load and power factor for each type). A family says which fixture or fitting it is (`kind`), which IFC writes as its predefined type and reads back. Done since: ~~pipe connectors and the pipe network~~ (`network`), ~~sizing~~ (cold water, reservation, sanitary drains and vents, storm drains, hydrants, conduit fill, circuits by NBR 5410), ~~circuits and panel schedules~~ (`circuit`, `panel`, `panel_schedule`, on sheets) and the electrical settings. Left: auto-routing, Visibility/Graphics by fixture category | XL+ | Next discipline requested: #444 (an HVAC / air-conditioning module with its own tab, equipment, ducts and terminals; a maintainer marked it on the roadmap and asked for a contributor). Open requests: #603 (pipes joined with rounded connectors at edges in 3D) |
 
 Structure and site come before MEP: they are smaller, they reuse the existing solids and hosting, and architects need
 them sooner.
+
+#### Site tab next steps
+
+The Toposolid as Revit 2024–2026 has it, what users of it complain of, and the tools a site plugin adds, recorded on 17
+December 2026 after the first Site tab slice. "Not scheduled" throughout: an order is chosen when one is taken up.
+
+**The toposolid, the rest of Revit's**
+
+- **Split Element**: a toposolid cut by a sketched line into two, each keeping its points.
+- **Graded Region**: the existing toposolid copied as demolished in its phase, the copy the proposed ground; Cut, Fill and
+  Net Cut/Fill worked out exactly, surface against surface, never from the type, and in schedules.
+- **Excavate**: a floor, roof or other toposolid cutting it, removable later, and after it has been sub-divided.
+- **Every view**: drawn in every plan, section and elevation, with its type's cut pattern; today only its own level's plan.
+- **Hosting**: site and parking components, planting and railings on it (and on its sub-divisions); a slab edge as a curb;
+  walls attaching their base to it.
+- **Picking and annotation**: snaps to its points, picking by its fill, tags, spot elevations and spot slopes on it, paint,
+  and a Visibility/Graphics surface-pattern override.
+- **Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
+  points edits as quickly as a small one.
+- **IFC import**: a `.BASESLAB.` slab comes in as a toposolid, not a floor.
+
+**Complaints to stay clear of** (from the Autodesk forums and support articles)
+
+- A pattern distorting on a sloped or shape-edited top, and a section's cut pattern: the plan's is laid in one frame now;
+  sections and the fill's own outline are left.
+- A sub-division or a split refused because a point lies on its line.
+- Cut and fill drifting when the boundary or the type changes.
+- Contours between whole numbers: contours at exact multiples from a chosen datum (the base point or the survey point).
+- A point below the base: allowed already; a flat-bottom option through a variable layer is left.
+- Imports with spikes and holes: #454 reports noise; filtering outliers is left.
+- Planting lost on sub-divisions, or when a toposolid is made again.
+
+**New tools**
+
+- **LandXML**: surfaces, breaklines and contours in; toposolids and floors out (the schema is public).
+- **Matching surfaces**: a floor or a path draped on the toposolid, Floor to Toposolid, a pad joined to the ground.
+- **Interpolation**: the height at any picked point, a point's or a line's height between two or three known ones, a grade
+  between two points, slope read-outs.
+- **Irrigation**, from plumbing's pipes and `network.rs`: spray, rotor and drip heads with radius, arc and flow; zones on
+  valves with head-to-head coverage shown; each zone's flow, pipes sized by velocity from rules in `data/codes/`;
+  precipitation rate and a schedule. No Revit plugin does it natively.
+- **Plants**: a planting category with a database (botanical and common name, mature height and spread, growth rate, water
+  need, hardiness zone, native, evergreen, sun, bloom season); a generic stylised 2D symbol and 3D shape by habit (round,
+  cone, column, shrub, groundcover) sized by age; a plant schedule, planting areas with a mix and a density scatter, and a
+  line scatter for hedges.
+- **Analysis**: colour bands by elevation, slope and aspect, with a legend; a cut and fill heat map between the existing
+  and the proposed ground.
+- **Ground from elsewhere**: a LAS point cloud's ground points (class 2, `cloud.rs` reads them) as a toposolid; open
+  elevation data (Copernicus, SRTM) through geofetch, with aerial imagery as its texture.
+- **Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.
+- **Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.
+- **Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.
+- **Terracing and retaining walls**: stepped walls that follow the ground.
+- **Scatter**: rockery and site components scattered over an area.
 
 ---
 
@@ -459,7 +513,9 @@ and the roadmap rows name each one beside the item it advances.
 
 ### Site, web and experimental
 
-- **#454 (draft) Site: a terrain surface from points, contours and breaklines** — a TIN engine for Create from Import.
+- **#454 (draft) Site: a terrain surface from points, contours and breaklines** — a TIN engine for Create from Import;
+  the Site tab (Toposolid, Create from Import, Simplify Surface, Edit Boundary, Contour Display, Label Contours, Smooth
+  Shading, Sub-Divide) is built on it in a draft of its own.
 - **#406 Web viewer: the model in a browser, from a `.glb` that save writes with `viewer: true`** — a three.js page with
   orbit, walk, section plane or box, measure, hide and isolate, transparency and a model tree.
 - **#116 BIMCraft in a browser: the window built for WebAssembly** — the egui window on wasm32 with WebGPU/WebGL.
