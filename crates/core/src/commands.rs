@@ -25,8 +25,8 @@ use crate::memory;
 use crate::model::{
     Annotation, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView, DimKind,
     Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule, FramingSystem,
-    Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_POINTS, MAX_SLOPE, MAX_TEXT,
-    Mass, MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
+    Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE,
+    MAX_TEXT, Mass, MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
     Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof,
     RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot,
     Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
@@ -45,6 +45,8 @@ use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 mod bars;
 mod carrier;
 mod catalogue;
+mod cut_geometry;
+mod join_geometry;
 mod quantities;
 mod rebar_detail;
 mod work_plane;
@@ -406,6 +408,52 @@ pub static ALL: &[Command] = &[
         work_plane::reference_plane,
     )
     .menu("Architecture > Reference Plane"),
+    edit(
+        "cut_geometry",
+        ui_msg!("Cut Geometry"),
+        &["GU"],
+        "{target: wall|floor|ceiling|roof|component, cutter: component} (each an id or GUID) Cut Geometry: the component's voids that cut a host (its family's \
+         void forms whose `cuts` is `both` or `host`) cut the target from now on, wherever the component stands: in plan, in section, \
+         in 3D and as an IFC opening. The family must be set to Cut with Voids When Loaded (`family` options \
+         `cut_with_voids_when_loaded`) and the voids must pass into the target when cut. The target keeps the cut while both stand \
+         (it lists the component in `void_cuts`); it does nothing while the flag is off or the voids miss the target, and goes \
+         with either's deletion. Uncut with `uncut_geometry`",
+        cut_geometry::cut_geometry,
+    ),
+    edit(
+        "uncut_geometry",
+        ui_msg!("Uncut Geometry"),
+        &[],
+        "{target: wall|floor|ceiling|roof|component, cutter: component} (each an id or GUID) Uncut Geometry: the component no longer cuts the target, as \
+         `cut_geometry` made it",
+        cut_geometry::uncut_geometry,
+    ),
+    edit(
+        "join_geometry",
+        ui_msg!("Join Geometry"),
+        &["JO"],
+        "{first, second} (each a wall, floor, roof or ceiling, by id or GUID) Join Geometry: `first` cuts `second` from now on, \
+         which loses what `first`'s own solids take of it, in section and in 3D (plans are as they were). They must meet: overlap, \
+         or share a face. `second` lists `first` in its `joined_by`; the join is kept while both stand, cutting nothing after an \
+         edit parts them (`warnings` says so), and goes with either's deletion. A pair is joined one way at a time \
+         (`switch_join_order` flips it), and a join that would close a loop of joins is refused, naming it. IFC: IfcRelConnectsElements, both bodies whole. Returns {first, second}",
+        join_geometry::join_geometry,
+    ),
+    edit(
+        "switch_join_order",
+        ui_msg!("Switch Join Order"),
+        &[],
+        "{first, second} (a joined pair, either way round) Switch Join Order: the one that was cut cuts the other. Returns \
+         {first, second}, `first` the one that cuts now",
+        join_geometry::switch_join_order,
+    ),
+    edit(
+        "unjoin_geometry",
+        ui_msg!("Unjoin Geometry"),
+        &[],
+        "{first, second} (a joined pair, either way round) Unjoin Geometry: neither cuts the other, as before `join_geometry`",
+        join_geometry::unjoin_geometry,
+    ),
     edit(
         "edit_work_plane",
         ui_msg!("Edit Work Plane"),
@@ -2292,7 +2340,14 @@ pub static ALL: &[Command] = &[
         "{id | ids, face?, material} paints a face of the elements with a material of the library, as Revit's Paint does: its \
          colour and texture show in the 3D view over what their types are made of. `face`: a wall's `exterior` or `interior`, a \
          floor's, roof's or ceiling's `top` or `bottom`, and `all` for a column, a component, a door, a window, a stair, a ramp or \
-         a railing; without it, every face the elements have. `material` null takes the paint off",
+         a railing; without it, every face the elements have. `material` null takes the paint off. \
+         {id | ids, form, nested?, face, material} paints one face of a component: `form`, the form's GUID (or the \
+         id of one of its family's own), `nested`, the GUIDs of the nested instances down to it (none for the family's own \
+         forms), and `face`, its key as `family`'s `paint` names one (\"start\", \"end\", {\"side\": line}, {\"cut\": form, \"face\": …}, …); \
+         again on the same face replaces it, `material` null takes it off and `face` null with it all of that form's. A shared \
+         nested instance's faces are painted with its own element's id, `nested` then from it down. A face painted so shows \
+         over `all`, which shows over the family's own paint. A command that takes a painted face away (a reload, another \
+         family) takes its paint off in the same step and says so in its reply's `paint_dropped`: [{id, form, nested?, face}] for components or [{family, at}] for entries removed from a family",
         paint,
     ),
     edit(
@@ -2526,13 +2581,20 @@ pub static ALL: &[Command] = &[
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
+         paint?: {form: id | guid, face: key | null, material: name | null} (the face of the form whose key is `face` \
+         (\"start\", \"end\", \"all\", {\"side\": line GUID}, {\"side\": L, \"along\": path line}, {\"top_side\": T}, {\"edge\": i}, \
+         {\"cut\": cutter GUID, \"face\": its key}) painted a material of the library or a material parameter, over the form's \
+         own, in 3D and glTF and as surface patterns in projection; `material`: null takes that face's paint off, and `face`: null with it all the \
+         form's; a form patch's `paint` gives the list whole; paint on a face whose line or cutter is gone goes with the edit), \
          ref_planes?: [{guid?, name?, start: [x, y, z], end: [x, y, z], up: [x, y, z], reference?: not_a_reference|strong|weak|\
          left|center_left_right|right|front|center_front_back|back|bottom|center_elevation|top, defines_origin?, subcategory?}], \
          ref_plane?: {id | guid, …a plane's fields}, delete_ref_plane?: [id | guid, …], ref_lines?: [{guid?, start: [x, y, z], \
          end: [x, y, z], host?: {plane: guid} | {line: guid, face}, reference?, subcategory?}], ref_line?: {id | guid, …}, \
-         delete_ref_line?: [id | guid, …], dimensions?: [{guid?, view?: plan|ceiling|front|back|left|right, refs: [{plane: guid} | \
+         delete_ref_line?: [id | guid, …], model_lines?: [{guid?, start: [x, y, z], end: [x, y, z], host?: {plane: guid} | \
+         {line: guid, face}, subcategory?, visibility?: {coarse?, medium?, fine?}}], model_line?: {id | guid, …}, \
+         delete_model_line?: [id | guid, …], dimensions?: [{guid?, view?: plan|ceiling|front|back|left|right, refs: [{plane: guid} | \
          {form: guid, end: start|end} | {form: guid, line: guid} | {form: guid, line: guid, point: start|end|centre} | \
-         {line: guid, face: horizontal|vertical|start|end}, …], at: [x, y, z], kind?: aligned|radial|diameter, label?: parameter, \
+         {line: guid, face: horizontal|vertical|start|end} | {model_line: guid, point?: start|end}, …], at: [x, y, z], kind?: aligned|radial|diameter, label?: parameter, \
          locked?: [{segment, length}], equal?, alignment?}], \
          dimension?: {id | guid, …a dimension's fields} (none: one added), delete_dimension?: [id | guid, …], \
          invalid_dimensions?: delete, solve?: type, \
@@ -2550,12 +2612,12 @@ pub static ALL: &[Command] = &[
          component is in (else its insertion point's: `elements` says `room`, IFC references it in that space beside its storey); `cut_in_views` \
          overrides whether sections cut its forms, which by default its category says; `omniclass` is a number of digits and \
          dots (`23.30.20.17`) and a title, which IFC writes as a classification reference on its type; work_plane_based (off), \
-         always_vertical (on) and cut_with_voids_when_loaded (off) are kept for later and change nothing yet; shared (off) makes it a \
+         always_vertical (on); cut_with_voids_when_loaded (off) lets `cut_geometry` use its components' voids on a selected target; shared (off) makes it a \
          shared nested family (below); \
          a reply's `options` has them all), rename?, delete?: true, dry_run?, path?, definition?, save?, overwrite?: no|version|version_and_values, \
          shared_nested?: {name: project|family}, nest?: {path | definition, name?, overwrite?, shared_nested?}, nested?: [{name, family}], \
          delete_nested?: [names], nested_instances?: [...], nested_instance?: {id | guid?, family, type, host?, at?: [x, y], offset?, \
-         angle?, visible?, visibility?, params?: {name: number | formula}}, delete_nested_instance?: [ids or GUIDs]} a family of \
+         angle?, visible?, visibility?, params?: {name: number | formula}, label?: parameter | null}, delete_nested_instance?: [ids or GUIDs]} a family of \
          the project's, BIMCraft's own parametric component: created, changed, read, or loaded from the .bimf file (or the .json of earlier versions) at `path` (a \
          family as `inspect` shows it, with its `name`). Without `name` it lists the project's families, each its category and \
          how many types, forms and symbols it has; with only a `name` it reads one — its definition, each of its types' \
@@ -2579,8 +2641,14 @@ pub static ALL: &[Command] = &[
          takes what its components agree on, refused where they don't). `delete_parameter` takes parameters away, with their \
          values, refused while a formula, form or label names one. A parameter's `kind`: lengths in mm, areas in mm² and \
          volumes in mm³ (schedules and labels show m² and m³), an `integer` whole (its formula rounds), `text` and `url` words \
-         that no formula reads or works out, `familytype` a type of a family of category `of`, for nested families, holding no \
-         value yet. `group` is the heading it is listed under (by default its kind's: Dimensions for lengths, areas, volumes and \
+         that no formula reads or works out, `familytype` a type of a family of category `of` that the family nests (T24): \
+         `{\"family\": nested family, \"type\": its type}` or null for none, in `value`, a type's values and a component's \
+         `params` (`modify`), its formula another family type parameter of its category or `if(condition, one, other)` of \
+         them; a nested instance's `label` names one, and shows the family and type it holds (labelling fills its values that \
+         hold none with the instance's own family and type; unlabelled, the instance shows its own); a labelled instance's \
+         `params` name parameters of any family of that category, and a nested family type parameter is set only by \
+         associating it with one of the host's of its category (`{\"Handle\": \"Handle\"}`), whose every choice the nested \
+         family nests too; a reading of the family says each one's `choices`. `group` is the heading it is listed under (by default its kind's: Dimensions for lengths, areas, volumes and \
          angles, Materials and Finishes for materials, else Other). `shared` makes it a shared parameter, by a GUID that is one \
          name and one kind across the project's families (its name and kind can't change while shared); without it, it is the \
          family's own. `reporting`, a length or an angle, reads a dimension and drives none: no formula, type or component sets \
@@ -3868,7 +3936,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Visibility/Graphics"),
         &[],
         "{view?: a level's, section's or elevation's name or id, or {3D} (the lowest level's plan unless given), hide?: [category, \
-         …], show?: […], hide_elements?: [id, …], show_elements?: […], categories?: {category: override | null, …}, elements?: \
+         …], show?: […], hide_elements?: [id, …], show_elements?: […], hide_groups?: [group, …], show_groups?: [group, …], \
+         categories?: {category: override | null, …}, elements?: \
          {id: override | null, …}, filters?: [{filter, hidden?, projection?, cut?, halftone?, transparency?, scan?}, …], phase?: name \
          | null, phase_filter?: name | null, options?: {set: option | null, …}, layers?: {drawing: [layer, …] | null, …}, template?: name | null, \
          background_grid?: {visible?, main?: {enabled?, color?: [r,g,b], pen?: 0..16}, sub?: {enabled?, color?, pen?}, \
@@ -3877,6 +3946,10 @@ pub static ALL: &[Command] = &[
          location's angle to true north, never the model), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
+         `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
+         clearing their hidden override while keeping their other overrides; a detail group is accepted only in the view \
+         that holds it, while a model group is hidden independently in each view. The reply's `hidden_groups` lists the \
+         groups all of whose drawable members in that view are hidden by element override. \
          In a 3D view rooms are hidden unless shown (`show: [rooms]`), every new 3D view so; shown, each is a \
          see-through solid. Subcategories are hidden and shown as categories are, and go with their category: under rooms, `roomreference` (the \
          cross at each room's point, hidden unless shown, as Revit's Rooms > Reference) and `roomseparator` (room separation \
@@ -3933,8 +4006,8 @@ pub static ALL: &[Command] = &[
         &[],
         "{view?: a 3D view's name or id ({3D} unless given), to: a view's name or id, ceiling?: true | false, box?: true | false \
          (true unless given)} turns a 3D view to look as view `to` does, as Orient to View on Revit's ViewCube menu: a floor \
-         plan from above and a ceiling plan (a level's with `ceiling: true`) from below, a degree short of straight and facing \
-         north; a section or an elevation square to its line, level; another 3D view from where it looks. With `box`, it also \
+         plan from above and a ceiling plan (a level's with `ceiling: true`) from below, straight along z and facing north; \
+         a section or an elevation square to its line, level; another 3D view from where it looks. With `box`, it also \
          cuts the view to what `to` shows with its section box (see `section_box`): a plan's crop (the model's extent without \
          one) from the bottom of its view range to its cut plane, a ceiling plan's from its cut plane to its top; a section's \
          or an elevation's line from its near clip to its far clip (as far as the model reaches without one), as high as its \
@@ -5332,7 +5405,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         extra.insert("room_area".into(), w.room_area.map_or(Value::Null, |a| json!(a.name())));
     }
     // Its family's OmniClass number and title, where it has one.
-    if let Some(o) = e.family().and_then(|(f, _)| m.families.get(f)).and_then(|f| f.omniclass.as_ref()) {
+    if let Some(o) = m.family_of(e).and_then(|f| f.omniclass.as_ref()) {
         extra.insert("omniclass".into(), json!(o));
     }
     if m.is_pinned(id) {
@@ -5544,6 +5617,13 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Dimension(d) => {
             extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
             extra.insert("labels".into(), json!(m.dimension_labels(d)));
+        }
+        // A shared nested instance (T6b): what it is part of, and its family's values for its type.
+        Element::Nested(n) => {
+            extra.insert("host_component".into(), json!(m.elements.id(n.host)));
+            if let Some((_, v)) = m.nested_definition(n) {
+                extra.insert("values".into(), values_json(v));
+            }
         }
         // Every parameter's value, worked out, and how high it reaches over its base.
         Element::Component(cp) => {
@@ -7813,10 +7893,40 @@ fn drawn_element(c: &str, m: &Model, id: impl Key) -> Result<Guid, String> {
     match m.elements.get(id) {
         None => Err(bad(c, format!("no element {id}"))),
         Some(e) if !graphics::draws(m, e) => {
-            Err(bad(c, format!("element {} is a {}, and views don't draw those", m.shown(id), e.category())))
+            if crate::groups::instance(e).is_some() {
+                Err(bad(c, format!("element {} is a {}; hide it with `hide_groups`", m.shown(id), e.category())))
+            } else {
+                Err(bad(c, format!("element {} is a {}, and views don't draw those", m.shown(id), e.category())))
+            }
         }
         Some(_) => Ok(m.guid(id)),
     }
+}
+
+/// A list of group instance ids, as `key` gives them: each must be a group, and a detail group only in the view `view`
+/// that holds it.
+fn drawn_groups(c: &str, m: &Model, p: &Value, key: &str, view: Option<Id>) -> Result<Vec<Id>, String> {
+    let list = match p.get(key) {
+        v if absent(v) => return Ok(Vec::new()),
+        Some(Value::Array(a)) if a.len() <= graphics::MAX_ENTRIES => a,
+        Some(v) => return Err(bad(c, format!("`{key}` is a list of group ids, not {v}"))),
+        None => return Ok(Vec::new()),
+    };
+    list.iter()
+        .map(|v| {
+            let g = serde_json::from_value::<Guid>(v.clone()).map_err(|_| bad(c, format!("`{key}`: {v} is not an element id or GUID")))?;
+            let id = m.elements.id(g).ok_or_else(|| bad(c, format!("no element {g}")))?;
+            let Some(e) = m.elements.get(id) else { return Err(bad(c, format!("no element {id}"))) };
+            let Some(inst) = crate::groups::instance(e) else {
+                return Err(bad(c, format!("element {id} is a {}, not a group", e.category())));
+            };
+            if inst.kind == crate::groups::Kind::Detail && view.is_none_or(|v| m.guid(v) != inst.on) {
+                let placed = m.elements.id(inst.on).map(|vid| view_title(m, vid)).unwrap_or_else(|| "no view".into());
+                return Err(bad(c, format!("detail group {id} is placed in view {placed}; hide it there")));
+            }
+            Ok(id)
+        })
+        .collect()
 }
 
 /// `over` merged into what `key` of `from` holds, as JSON Merge Patch does: the override that comes
@@ -7830,9 +7940,9 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// The changes `p` asks of graphics `g`, made: hiding and showing categories and elements,
 /// overrides, filters and the template to follow. Whether it changed any. A template's are its
 /// categories' and its filters' alone.
-fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool) -> Result<(), String> {
+fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool, view: Option<Id>) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-    let views_own = ["hide_elements", "show_elements", "elements", "layers", "orientation"];
+    let views_own = ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation"];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
     }
@@ -7896,15 +8006,31 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
         (o.hidden, o.shown) = (false, graphics::off_unless_shown(&name) || graphics::OFF_IN_3D.contains(&name.as_str()));
         g.categories.retain(|_, o| !o.is_empty());
     }
-    for id in drawn_elements(c, m, p, "hide_elements")? {
+    let hide_elements = drawn_elements(c, m, p, "hide_elements")?;
+    let show_elements = drawn_elements(c, m, p, "show_elements")?;
+    let hide_groups = drawn_groups(c, m, p, "hide_groups", view)?;
+    let show_groups = drawn_groups(c, m, p, "show_groups", view)?;
+    for id in hide_elements {
         g.elements.entry(id).or_default().hidden = true;
     }
-    for id in drawn_elements(c, m, p, "show_elements")? {
+    for group in hide_groups {
+        for member in crate::groups::drawn_members(m, group) {
+            g.elements.entry(m.guid(member)).or_default().hidden = true;
+        }
+    }
+    for id in show_elements {
         if let Some(o) = g.elements.get_mut(&id) {
             o.hidden = false;
         }
-        g.elements.retain(|_, o| !o.is_empty());
     }
+    for group in show_groups {
+        for member in crate::groups::drawn_members(m, group) {
+            if let Some(o) = g.elements.get_mut(&m.guid(member)) {
+                o.hidden = false;
+            }
+        }
+    }
+    g.elements.retain(|_, o| !o.is_empty());
     match p.get("categories") {
         v if absent(v) => {}
         Some(Value::Object(o)) if o.len() <= graphics::MAX_ENTRIES => {
@@ -8041,6 +8167,23 @@ fn graphics_reply(g: &Graphics) -> Value {
     })
 }
 
+/// Group instances hidden as a whole in `view`'s graphics `g`: those with at least one member the view draws, and all
+/// such members hidden by element override. A detail group belongs only to its own view.
+fn hidden_groups(m: &Model, g: &Graphics, view: Option<Id>) -> Vec<Id> {
+    let view = view.map(|v| m.guid(v));
+    crate::groups::instances(m)
+        .into_iter()
+        .filter(|&id| {
+            let Some(inst) = m.elements.get(id).and_then(crate::groups::instance) else { return false };
+            if inst.kind == crate::groups::Kind::Detail && view != Some(inst.on) {
+                return false;
+            }
+            let members = crate::groups::drawn_members(m, id);
+            !members.is_empty() && members.iter().all(|member| g.elements.get(&m.guid(*member)).is_some_and(|o| o.hidden))
+        })
+        .collect()
+}
+
 fn view_graphics(s: &mut Session, p: &Value) -> R {
     let c = "graphics";
     let is_3d = matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
@@ -8054,7 +8197,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
         None => Graphics::default(),
     };
     let mut g = was.clone();
-    edit_graphics(c, m, p, &mut g, false)?;
+    edit_graphics(c, m, p, &mut g, false, view)?;
     if g != was
         && let Some(v) = view
     {
@@ -8079,6 +8222,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["name"] = json!(view.and_then(|v| m.view_name(v)).unwrap_or("{3D}"));
     // Elements by their ids, as the command takes them.
     reply["hidden_elements"] = json!(g.elements.iter().filter(|(_, o)| o.hidden).filter_map(|(g, _)| m.elements.id(g)).collect::<Vec<_>>());
+    reply["hidden_groups"] = json!(hidden_groups(m, &g, view));
     reply["elements"] = json!(g.elements.iter().filter_map(|(g, o)| Some((m.elements.id(g)?.to_string(), o))).collect::<BTreeMap<_, _>>());
     reply["template"] = json!(g.template);
     reply["controlled"] = json!(controlled);
@@ -8671,6 +8815,8 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         "reset",
         "hide_elements",
         "show_elements",
+        "hide_groups",
+        "show_groups",
         "elements",
         "phase",
         "phase_filter",
@@ -8767,7 +8913,7 @@ fn view_template(s: &mut Session, p: &Value) -> R {
         }
         None => {}
     }
-    edit_graphics(c, m, p, &mut t.graphics, true)?;
+    edit_graphics(c, m, p, &mut t.graphics, true, None)?;
     if let Some(scale) = scale_param(c, p)? {
         t.graphics.scale = Some(scale);
     }
@@ -12466,6 +12612,8 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             params: BTreeMap::new(),
             host: None,
             panel: None,
+            void_cuts: Vec::new(),
+            face_paint: Vec::new(),
         }));
         families.push(name);
         components.push(id);
@@ -14606,6 +14754,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
         .filter_map(|seg| match seg {
             [a, b] => Some(m.insert(Element::Wall(Wall {
                 params: Default::default(),
+                void_cuts: Vec::new(),
                 type_name: type_name.clone(),
                 level,
                 start: *a,
@@ -14621,6 +14770,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 room_bounding,
                 room_area,
                 join: true,
+                joined_by: Vec::new(),
                 curtain: None,
                 panel_of: None,
                 slant,
@@ -15005,6 +15155,8 @@ fn floor(s: &mut Session, p: &Value) -> R {
         framing_angle: None,
         pattern_origin: P2(0.0, 0.0),
         pattern_angle: 0.0,
+        joined_by: Vec::new(),
+        void_cuts: Vec::new(),
     }));
     let mut reply = json!({"id": id, "area_m2": area});
     if let Some(face) = outline {
@@ -15050,6 +15202,8 @@ fn ceiling(s: &mut Session, p: &Value) -> R {
         openings,
         offset,
         sketch,
+        joined_by: Vec::new(),
+        void_cuts: Vec::new(),
     }));
     Ok(json!({"id": id, "area_m2": area}))
 }
@@ -16381,6 +16535,8 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 shape: Default::default(),
                 framing: None,
                 imported: None,
+                void_cuts: Vec::new(),
+                joined_by: Vec::new(),
             };
             let mut slope = 0.0;
             if plan.shape != crate::shell::Shape::Flat {
@@ -20052,6 +20208,8 @@ fn roof(s: &mut Session, p: &Value) -> R {
         extrusion,
         sketch,
         shape: Default::default(),
+        joined_by: Vec::new(),
+        void_cuts: Vec::new(),
         framing: None,
     };
     // Its sketch lines' slopes are its edges', unless it is given `slopes`.
@@ -20195,12 +20353,15 @@ fn dormer(s: &mut Session, p: &Value) -> R {
         extrusion: None,
         sketch: Vec::new(),
         shape: Default::default(),
+        joined_by: Vec::new(),
+        void_cuts: Vec::new(),
         framing: None,
     }));
     let roof_guid = model.guid(roof);
     let wall = |start: P2, end: P2| {
         Element::Wall(Wall {
             params: Default::default(),
+            void_cuts: Vec::new(),
             type_name: type_name.clone(),
             level,
             start,
@@ -20216,6 +20377,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             room_bounding: true,
             room_area: None,
             join: true,
+            joined_by: Vec::new(),
             curtain: None,
             panel_of: None,
             slant: 0.0,
@@ -22339,6 +22501,9 @@ fn texture_param(c: &str, m: &mut Model, p: &Map<String, Value>, old: Option<Tex
 
 fn paint(s: &mut Session, p: &Value) -> R {
     let c = "paint";
+    if p.get("form").is_some() || p.get("nested").is_some() {
+        return paint_faces(s, p);
+    }
     let m = &s.model;
     let ids = ids_param(c, m, p)?;
     let face = string(c, p, "face")?;
@@ -22374,6 +22539,111 @@ fn paint(s: &mut Session, p: &Value) -> R {
             params.remove(paint::KEY);
         } else {
             params.insert(paint::KEY.into(), Value::Object(now));
+        }
+    }
+    Ok(json!({"painted": ids}))
+}
+
+/// The `paint` command given a `form`: one face of each component (or shared nested element) painted, its paint there taken off
+/// (`material` null), or all of that form's (`face` null too), held by the component as `face_paint`.
+fn paint_faces(s: &mut Session, p: &Value) -> R {
+    let c = "paint";
+    only(c, p, &["id", "ids", "form", "nested", "face", "material"])?;
+    let m = &s.model;
+    let ids = ids_param(c, m, p)?;
+    let form =
+        p.get("form").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`form` is required with `nested`: the form's GUID, or its id"))?;
+    let form = serde_json::from_value::<Guid>(form.clone())
+        .ok()
+        .filter(|g| !g.is_nil())
+        .ok_or_else(|| bad(c, format!("`form` is a form's GUID, or its id, not {}", short(form))))?;
+    let nested: Vec<Guid> = match p.get("nested") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(Value::Array(a)) if a.len() <= crate::family::nested::MAX_NESTING + 1 => a
+            .iter()
+            .map(|g| {
+                serde_json::from_value::<Guid>(g.clone())
+                    .ok()
+                    .filter(|g| !g.is_nil() && g.pending().is_none())
+                    .ok_or_else(|| bad(c, format!("`nested` lists nested instances' GUIDs, not {}", short(g))))
+            })
+            .collect::<Result<_, _>>()?,
+        Some(v) => return Err(bad(c, format!("`nested` is a short list of nested instances' GUIDs, not {}", short(v)))),
+    };
+    let face = match p.get("face") {
+        None => return Err(bad(c, "`face` is required: the face's key (\"end\", {\"side\": line}, …), or null with `material`: null")),
+        Some(Value::Null) => None,
+        Some(k) => Some(serde_json::from_value::<crate::family::FormFace>(k.clone()).map_err(|e| bad(c, format!("`face`: {e}")))?),
+    };
+    let material = match p.get("material") {
+        None => return Err(bad(c, "`material` is required: a material's name, or null to take the paint off")),
+        Some(Value::Null) => None,
+        Some(Value::String(n)) => Some(n.trim().to_string()),
+        Some(v) => return Err(bad(c, format!("`material` is a material's name, or null, not {}", short(v)))),
+    };
+    if face.is_none() && material.is_some() {
+        return Err(bad(c, "`face` is required: the face to paint, or null with `material`: null to take all the form's paint off"));
+    }
+    if let Some(n) = material.as_ref().filter(|n| !m.materials.contains_key(*n)) {
+        return Err(bad(c, format!("the library has no `{n}`; add it with `material`")));
+    }
+    // Each element as the component that holds the paint, and the path from its family to the form.
+    let mut targets: Vec<(Id, Vec<Guid>, Guid)> = Vec::new();
+    for &id in &ids {
+        let (host, path) = match m.elements.get(id) {
+            Some(Element::Component(_)) => (id, nested.clone()),
+            Some(Element::Nested(n)) => {
+                let host = m.elements.id(n.host).ok_or_else(|| bad(c, format!("nested element {id}'s host is gone")))?;
+                (host, n.path.iter().chain(&nested).copied().collect())
+            }
+            Some(e) => {
+                return Err(bad(c, format!("{} {id} has no forms: `form` names a face of a component's", e.category())));
+            }
+            None => return Err(bad(c, format!("no element {id}"))),
+        };
+        let Some(Element::Component(comp)) = m.elements.get(host) else { return Err(bad(c, format!("no component {host}"))) };
+        let f = m.families.get(&comp.family).ok_or_else(|| bad(c, format!("family `{}` doesn't exist", comp.family)))?;
+        // A shared nested instance below the element is an element of its own: its faces are painted on it.
+        let held = path.len() - nested.len();
+        if f.shared_steps(&path) > held {
+            let (element, _) = m.face_owner(host, &path).unwrap_or((host, Vec::new()));
+            return Err(bad(
+                c,
+                format!("nested instance {} is shared: it is element {element} of its own, so paint it with `id`: {element}", path[held]),
+            ));
+        }
+        let g = f.family_at(&path).ok_or_else(|| {
+            let said: Vec<String> = nested.iter().map(Guid::to_string).collect();
+            bad(c, format!("family `{}` has no nested instances [{}] down to a form", comp.family, said.join(", ")))
+        })?;
+        let at = g.forms.iter().position(|x| x.guid == form || form.pending() == Some(x.id)).ok_or_else(|| {
+            let wanted = form.pending().map_or_else(|| form.to_string(), |i| i.to_string());
+            bad(c, format!("family `{}` has no form {wanted} there", comp.family))
+        })?;
+        // A form named by its id: the family's own, whose forms are parts with ids.
+        let form = g.forms[at].guid;
+        if g.forms[at].void {
+            return Err(bad(c, format!("form {form} is a void, never seen: it takes no paint")));
+        }
+        if let Some(k) = face.as_ref().filter(|k| material.is_some() && !g.has_face(at, k)) {
+            return Err(bad(
+                c,
+                format!("form {form} has no face {}: a side's line, or a cut's form, is no longer the form's", short(&json!(k))),
+            ));
+        }
+        targets.push((host, path, form));
+    }
+    let m = s.model_mut();
+    for (host, path, form) in targets {
+        let Some(Element::Component(comp)) = m.elements.get_mut(host) else { continue };
+        let here = |q: &crate::paint::FacePaint| q.form == form && q.nested == path;
+        match (&face, &material) {
+            (None, _) => comp.face_paint.retain(|q| !here(q)),
+            (Some(k), None) => comp.face_paint.retain(|q| !(here(q) && q.face == *k)),
+            (Some(k), Some(n)) => match comp.face_paint.iter_mut().find(|q| here(q) && q.face == *k) {
+                Some(q) => q.material = n.clone(),
+                None => comp.face_paint.push(crate::paint::FacePaint { form, nested: path, face: k.clone(), material: n.clone() }),
+            },
         }
     }
     Ok(json!({"painted": ids}))
@@ -22643,6 +22913,9 @@ struct Patches {
     lines_replaced: usize,
     lines_patched: Vec<Id>,
     lines_deleted: Vec<String>,
+    model_lines_replaced: usize,
+    model_lines_patched: Vec<Id>,
+    model_lines_deleted: Vec<Id>,
     dimensions_replaced: usize,
     dimensions_patched: Vec<Id>,
     dimensions_deleted: Vec<Id>,
@@ -22810,6 +23083,7 @@ fn patch_parameter(
                     .map(|v| match v {
                         crate::family::Val::Number(x) => x.to_string(),
                         crate::family::Val::Text(t) => format!("`{t}`"),
+                        v @ crate::family::Val::Choice { .. } => format!("`{}`", crate::family::said_choice(v)),
                     })
                     .collect();
                 return Err(bad(
@@ -23045,21 +23319,31 @@ pub(crate) fn family_reload(mut incoming: crate::family::Family, old: &crate::fa
             }
         }
     }
+    // A family type kept is one the new version still nests, of its category, with that type (T24); else the new version's.
     for (name, values) in &old.types {
         let only_in_project = !incoming.types.contains_key(name);
-        let target = incoming.types.entry(name.clone()).or_default();
+        let mut kept = Vec::new();
         if keep_values || only_in_project {
             for p in incoming.parameters.iter().filter(|p| !p.instance) {
                 if let Some(q) = old.reload_source(p) {
-                    target.insert(p.name.clone(), values.get(&q.name).unwrap_or(&q.value).clone());
+                    let v = values.get(&q.name).unwrap_or(&q.value);
+                    if incoming.choice_ok(p, v).is_ok() {
+                        kept.push((p.name.clone(), v.clone()));
+                    }
                 }
             }
         }
+        incoming.types.entry(name.clone()).or_default().extend(kept);
     }
     if keep_values {
-        for p in &mut incoming.parameters {
-            if let Some(q) = old.reload_source(p) {
-                p.value.clone_from(&q.value);
+        let kept: Vec<Option<Value>> = incoming
+            .parameters
+            .iter()
+            .map(|p| old.reload_source(p).map(|q| q.value.clone()).filter(|v| incoming.choice_ok(p, v).is_ok()))
+            .collect();
+        for (p, v) in incoming.parameters.iter_mut().zip(kept) {
+            if let Some(v) = v {
+                p.value = v;
             }
         }
     }
@@ -23070,6 +23354,7 @@ pub(crate) fn family_reload(mut incoming: crate::family::Family, old: &crate::fa
     crate::library::keep_parts(&mut old.connectors, &mut incoming.connectors);
     crate::library::keep_parts(&mut old.planes, &mut incoming.planes);
     crate::library::keep_parts(&mut old.lines, &mut incoming.lines);
+    crate::library::keep_parts(&mut old.model_lines, &mut incoming.model_lines);
     crate::library::keep_parts(&mut old.dimensions, &mut incoming.dimensions);
     crate::library::keep_parts(&mut old.nested, &mut incoming.nested);
     crate::library::keep_parts(&mut old.nested_instances, &mut incoming.nested_instances);
@@ -23200,6 +23485,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             "adaptive",
             "planes",
             "lines",
+            "model_lines",
             "dimensions",
             "nested",
             "nested_instances",
@@ -23343,6 +23629,9 @@ fn family(s: &mut Session, p: &Value) -> R {
         "ref_line",
         "delete_ref_plane",
         "delete_ref_line",
+        "model_lines",
+        "model_line",
+        "delete_model_line",
         "options",
         "dimensions",
         "dimension",
@@ -23353,6 +23642,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         "nested_instance",
         "delete_nested",
         "delete_nested_instance",
+        "paint",
         "text_types",
         "line_styles",
         "line_patterns",
@@ -23501,6 +23791,25 @@ fn family(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("ref_line").filter(|v| !v.is_null()) {
         patches.lines_patched.push(patch_part(c, &name, &mut f.lines, v, "ref_line")?);
     }
+    // Dimensions referring to a removed model line are updated with the rest of the family.
+    if let Some(v) = p.get("model_lines").filter(|v| !v.is_null()) {
+        let mut lines: Vec<crate::family::ModelLine> = serde_json::from_value(v.clone()).map_err(|e| field("model_lines", e))?;
+        crate::library::keep_parts(&mut f.model_lines, &mut lines);
+        patches.model_lines_replaced = lines.len();
+        f.model_lines = lines;
+    }
+    if let Some(v) = p.get("model_line").filter(|v| !v.is_null()) {
+        patches.model_lines_patched.push(patch_part(c, &name, &mut f.model_lines, v, "model_line")?);
+    }
+    if let Some(value) = p.get("delete_model_line").filter(|v| !v.is_null()) {
+        let list = value.as_array().ok_or_else(|| bad(c, "`delete_model_line` is a list of ids or GUIDs"))?;
+        for v in list {
+            let at = part_at(c, &mut f.model_lines, v, "model_line", &name)?;
+            let gone = f.model_lines.remove(at);
+            patches.dimensions_dropped += f.forget_reference(gone.guid);
+            patches.model_lines_deleted.push(gone.id);
+        }
+    }
     // The forms as they were: a sketch line a form no longer has takes its dimensions with it (F7b).
     let forms_were = f.forms.clone();
     if let Some(v) = p.get("forms").filter(|v| !v.is_null()) {
@@ -23559,6 +23868,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             if !gone.guid.is_nil() {
                 patches.dimensions_dropped += f.forget_reference(gone.guid);
                 f.forget_pivots(gone.guid);
+                f.forget_cuts(gone.guid);
             }
             patches.forms_deleted.push(gone.id);
         }
@@ -23647,6 +23957,10 @@ fn family(s: &mut Session, p: &Value) -> R {
     // Hosts named by id are given by GUID; which plane defines the origin in each direction settled.
     f.resolve_hosts();
     f.settle_planes();
+    // A face of a form painted, its paint there taken off, or all of it.
+    if let Some(v) = p.get("paint") {
+        patches.forms_patched.push(paint_form(c, &name, &mut f, v)?);
+    }
     // A dimension that measures to what the family hasn't: refused, unless the caller says to delete it (T14's Delete
     // Dimension(s)); a reload can't leave one behind unasked.
     let dangling = f.dangling_dimensions();
@@ -23718,6 +24032,13 @@ fn family(s: &mut Session, p: &Value) -> R {
         None => None,
     };
     let to = rename.clone().unwrap_or_else(|| name.clone());
+    // Drop redundant cut relationships after reordering forms.
+    f.tidy_cutting();
+    // A family type parameter a nested instance is labelled with by this command holds what it showed, where it held none
+    // (T24); later edits leave it as they find it.
+    f.fill_labels(was.as_ref());
+    // The instances inside what it nests, each by a GUID of its own, which the elements of shared ones are named by (T6b).
+    f.give_inner_guids();
     // Every error of what it comes to, each addressed to what has it, and every warning of it.
     let (errors, mut warnings) = f.problems(&|m| s.model.materials.contains_key(m));
     warnings.extend(left_out);
@@ -23821,15 +24142,27 @@ fn family_reply(name: &str, f: &crate::family::Family, warnings: &[String]) -> V
         .filter_map(|t| f.values_in(t, &BTreeMap::new(), crate::family::DEFAULT_WALL).ok().map(|v| (t.clone(), v)))
         .map(|(t, v)| (t, Value::Object(v.iter().map(|(k, v)| (k.clone(), val(v))).collect())))
         .collect::<Map<String, Value>>();
+    // What each family type parameter may pick (T24): a family it nests of its category, and a type of it.
+    let choices = f
+        .parameters
+        .iter()
+        .filter(|p| p.kind == crate::family::Kind::FamilyType)
+        .map(|p| {
+            let all = f.choices(p.of.unwrap_or_default()).into_iter().map(|(fam, t)| json!({"family": fam, "type": t})).collect();
+            (p.name.clone(), Value::Array(all))
+        })
+        .collect::<Map<String, Value>>();
     json!({"name": name, "family": f, "space": f.space(), "options": f.options_json(), "values": Value::Object(values),
-        "warnings": warnings})
+        "choices": choices, "warnings": warnings})
 }
 
-/// A parameter's value worked out, as JSON: a number, or a material's name.
+/// A parameter's value worked out, as JSON: a number, a material's name or words, or a family type's
+/// `{"family", "type"}` (null for none).
 fn val(v: &crate::family::Val) -> Value {
     match v {
         crate::family::Val::Number(x) => json!(x),
         crate::family::Val::Text(t) => json!(t),
+        v @ crate::family::Val::Choice { .. } => v.chosen().map_or(Value::Null, |(f, t)| json!({"family": f, "type": t})),
     }
 }
 
@@ -23862,6 +24195,7 @@ fn family_changes(was: Option<&crate::family::Family>, now: &crate::family::Fami
         "symbols": {"replaced": patches.symbols_replaced, "patched": patches.symbols_patched, "deleted": patches.symbols_deleted},
         "ref_planes": {"replaced": patches.planes_replaced, "patched": patches.planes_patched, "deleted": patches.planes_deleted},
         "ref_lines": {"replaced": patches.lines_replaced, "patched": patches.lines_patched, "deleted": patches.lines_deleted},
+        "model_lines": {"replaced": patches.model_lines_replaced, "patched": patches.model_lines_patched, "deleted": patches.model_lines_deleted},
         "dimensions": {"replaced": patches.dimensions_replaced, "patched": patches.dimensions_patched, "deleted": patches.dimensions_deleted, "dropped": patches.dimensions_dropped},
         "rename": rename,
         "parameters_renamed": patches.params_renamed.iter().map(|(a, b)| json!({"from": a, "to": b})).collect::<Vec<_>>(),
@@ -23927,6 +24261,41 @@ where
     let mut gone = parts.remove(at);
     let (id, _) = gone.ident();
     Ok(*id)
+}
+
+/// The `family` command's `paint`: `{form, face, material}`, a form by its id or GUID, a face key (`null` with `material`
+/// `null`: all of the form's paint) and a material (`null`: the face's paint taken off). Gives the form's id.
+fn paint_form(c: &str, family: &str, f: &mut crate::family::Family, v: &Value) -> Result<Id, String> {
+    let Value::Object(map) = v else {
+        return Err(bad(c, format!("`paint` is {{form: id | guid, face: a face's key | null, material: name | null}}, not {}", short(v))));
+    };
+    if let Some(k) = map.keys().find(|k| !["form", "face", "material"].contains(&k.as_str())) {
+        return Err(bad(c, format!("`paint` has no `{k}`: it takes `form`, `face` and `material`")));
+    }
+    let form = map.get("form").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`paint` needs its `form`, by id or GUID"))?;
+    let at = part_at(c, &mut f.forms, form, "form", family)?;
+    let face = match map.get("face") {
+        None => return Err(bad(c, "`face` is required: the face's key (\"end\", {\"side\": line}, …), or null with `material`: null")),
+        Some(Value::Null) => None,
+        Some(k) => Some(serde_json::from_value::<crate::family::FormFace>(k.clone()).map_err(|e| bad(c, format!("`face`: {e}")))?),
+    };
+    let material = match map.get("material") {
+        None => return Err(bad(c, "`material` is required: the material to paint, or null to take the paint off")),
+        Some(Value::Null) => None,
+        Some(Value::String(m)) => Some(m.trim().to_string()),
+        Some(m) => return Err(bad(c, format!("`material` is a material's name or null, not {}", short(m)))),
+    };
+    if face.is_none() && material.is_some() {
+        return Err(bad(c, "`face` is required: the face to paint, or null with `material`: null to take all its paint off"));
+    }
+    f.paint_face(at, face, material).map_err(|e| bad(c, e))?;
+    Ok(f.forms[at].id)
+}
+
+/// `v` as a message says it, cut short.
+fn short(v: &Value) -> String {
+    let said = shown(v);
+    if said.chars().count() > 60 { said.chars().take(60).collect::<String>() + "…" } else { said }
 }
 
 /// The place in `parts` of the one `key` names, by its id or its GUID.
@@ -24506,9 +24875,9 @@ fn families(m: &Model) -> Value {
 fn values_json(v: BTreeMap<String, crate::family::Val>) -> Value {
     Value::Object(
         v.into_iter()
-            .map(|(k, v)| match v {
-                crate::family::Val::Number(x) => (k, json!(x)),
-                crate::family::Val::Text(t) => (k, json!(t)),
+            .map(|(k, v)| {
+                let j = val(&v);
+                (k, j)
             })
             .collect::<Map<String, Value>>(),
     )
@@ -25385,7 +25754,8 @@ fn modify(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "give `roof_slope_mode: all` or explicit `slopes`, not both"));
     }
     let m = &s.model;
-    let ids = ids_param(c, m, p)?;
+    let ids = with_hosts_carried(m, &ids_param(c, m, p)?);
+    nested_apart(c, m, &ids, "change")?;
     let mut edited = Vec::new();
     let mut rescaled = Vec::new();
     // Footings the command changes itself, and the ones that follow their wall's base as it goes up or down.
@@ -25686,7 +26056,8 @@ fn match_properties(s: &mut Session, p: &Value) -> R {
 
 fn pin(s: &mut Session, p: &Value) -> R {
     let c = "pin";
-    let ids = ids_param(c, &s.model, p)?;
+    let ids = with_hosts_carried(&s.model, &ids_param(c, &s.model, p)?);
+    nested_apart(c, &s.model, &ids, "pin")?;
     let added: Vec<Guid> = ids.iter().filter(|id| !s.model.is_pinned(**id)).map(|id| s.model.guid(*id)).collect();
     if !added.is_empty() {
         s.model_mut().pinned.extend(added);
@@ -25882,6 +26253,15 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
         // A run keeps its heights at its ends; its section is the same either way round.
         crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
+        // A shared nested instance goes with its host, worked out again from it; never on its own.
+        Element::Nested(n) => {
+            if !within(n.host) {
+                return Err(bad(
+                    c,
+                    format!("element {id} is part of component {}: move its host, or the instance in its family", m.shown(n.host)),
+                ));
+            }
+        }
         // A mirror image is the family's, flipped. A tilt is taken before `angle`, which the mirror reflects across its own
         // line, so what is left of it is a reflection across the family's x and z: its directions' y the other way.
         Element::Component(cp) => {
@@ -26771,9 +27151,21 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     if ids.iter().any(|id| matches!(m.elements.get(*id), Some(Element::Viewport(_)))) {
         return Err(bad(c, "a viewport isn't copied: place the view again or rotate it"));
     }
+    // A shared nested instance (T6b) is worked out again for a copy of its host, its tags staying with the original: alone, it
+    // isn't copied.
+    let ids = with_hosts_carried(m, ids);
+    nested_apart(c, m, &ids, "copy")?;
+    let tags_nested =
+        |id: &Id| matches!(m.elements.get(id), Some(Element::Tag(t)) if matches!(m.elements.get(t.host), Some(Element::Nested(_))));
     // A circuit is of its devices and its board, which a copy of them is not on: copy those, and make a circuit of the copies.
-    let kept: Vec<Id> =
-        ids.iter().copied().filter(|id| !matches!(m.elements.get(id), Some(Element::Circuit(_) | Element::PanelSchedule(_)))).collect();
+    let kept: Vec<Id> = ids
+        .iter()
+        .copied()
+        .filter(|id| !matches!(m.elements.get(id), Some(Element::Circuit(_) | Element::PanelSchedule(_))) && !tags_nested(id))
+        .collect();
+    if kept.is_empty() && ids.iter().any(tags_nested) {
+        return Err(bad(c, "a tag on a shared nested instance stays with it: copy the instance's host, and tag the copy's"));
+    }
     if kept.is_empty() && !ids.is_empty() {
         return Err(bad(c, "a circuit is not copied: copy its devices, and make a circuit of the copies with `circuit`"));
     }
@@ -26893,8 +27285,23 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         hosts.insert(m.guid(from), m.guid(id));
         made.push(id);
     }
-    // Copied walls attached to roofs or floors copied with them attach to the copies.
+    // Copied walls attached to roofs or floors copied with them attach to the copies, and are cut by the copies of the
+    // components that cut them (Cut Geometry, T23).
     for id in &made {
+        let wall = m.wall(*id).is_some();
+        if let Some(cuts) = m.elements.get_mut(id).and_then(Element::void_cuts_mut) {
+            cuts.retain_mut(|g| match hosts.get(g) {
+                Some(copy) => {
+                    *g = *copy;
+                    true
+                }
+                None => wall, // Preserve the established copy behavior for wall ties.
+            });
+        }
+        // Copied with what cuts it, a copy is cut by that one's copy; copied alone, by nothing.
+        if let Some(list) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
+            list.retain_mut(|g| hosts.get(g).map(|to| *g = *to).is_some());
+        }
         let ties = match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],
             Some(Element::Column(col) | Element::StructuralColumn(col)) => vec![&mut col.attach_top, &mut col.attach_base],
@@ -28931,17 +29338,38 @@ fn with_finishes(s: &Session, p: &Value) -> Result<Option<Value>, String> {
     Ok(Some(json!({"ids": ids})))
 }
 
-/// Refused for the project's information, which a project keeps: emptied, it says nothing.
+/// Refused for the project's information, which a project keeps: emptied, it says nothing; and for a shared nested instance's
+/// element (T6b) whose host isn't deleted with it, as it is part of its host and goes only with it.
 fn deletable(c: &str, m: &Model, ids: &[Id]) -> Result<(), String> {
-    match ids.iter().find(|id| matches!(m.elements.get(**id), Some(Element::ProjectInfo(_)))) {
-        Some(id) => Err(bad(c, format!("{id} is the project's information, which a project keeps; empty its fields with `project_info`"))),
+    if let Some(id) = ids.iter().find(|id| matches!(m.elements.get(**id), Some(Element::ProjectInfo(_)))) {
+        return Err(bad(c, format!("{id} is the project's information, which a project keeps; empty its fields with `project_info`")));
+    }
+    nested_apart(c, m, &with_hosts_carried(m, ids), "delete")
+}
+
+/// `ids` less the shared nested instances' elements (T6b) whose host is among them: the host takes them along.
+fn with_hosts_carried(m: &Model, ids: &[Id]) -> Vec<Id> {
+    let hosts: BTreeSet<Guid> = ids.iter().filter_map(|id| m.elements.guid(*id)).collect();
+    ids.iter().copied().filter(|id| !matches!(m.elements.get(*id), Some(Element::Nested(n)) if hosts.contains(&n.host))).collect()
+}
+
+/// Refused where `ids` names a shared nested instance's element (T6b): it is worked out from its host, so it can't be `verb`ed
+/// on its own.
+fn nested_apart(c: &str, m: &Model, ids: &[Id], verb: &str) -> Result<(), String> {
+    match ids.iter().find_map(|id| match m.elements.get(*id) {
+        Some(Element::Nested(n)) => Some((*id, n.host)),
+        _ => None,
+    }) {
+        Some((id, host)) => {
+            Err(bad(c, format!("element {id} is part of component {}: {verb} its host, or the instance in its family", m.shown(host))))
+        }
         None => Ok(()),
     }
 }
 
 fn delete_indexed(s: &mut Session, p: &Value) -> R {
     let m = &s.model;
-    let ids = ids_param("delete", m, p)?;
+    let ids = with_hosts_carried(m, &ids_param("delete", m, p)?);
     deletable("delete", m, &ids)?;
     let lookup = m.lookup();
     let mut gone: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
@@ -28961,6 +29389,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 Some(Element::Railing(r)) => r.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::Rebar(rb)) => rb.host.is_some_and(|h| gone.contains(&h)),
                 Some(Element::Component(cp)) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
+                // A shared nested instance's element goes with its host.
+                Some(Element::Nested(n)) => gone.contains(&n.host),
                 Some(Element::PlanView(v)) => gone.contains(&v.level) || v.parent.is_some_and(|p| gone.contains(&p)),
                 // A detail goes with its parent, as its callout does with it.
                 Some(Element::DetailView(v)) => gone.contains(&v.parent),
@@ -29032,6 +29462,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         .iter()
         .flat_map(|g| lookup.referrers(g))
         .filter(|id| match m.elements.get(*id) {
+            Some(e)
+                if e.void_cuts().is_some_and(|cuts| cuts.iter().any(|g| gone.contains(g)))
+                    || e.joined_by().iter().any(|g| gone.contains(g)) =>
+            {
+                true
+            }
             Some(Element::Wall(w)) => w.attach_top.is_some_and(|g| gone.contains(&g)) || w.attach_base.is_some_and(|g| gone.contains(&g)),
             Some(Element::Column(col) | Element::StructuralColumn(col)) => {
                 col.attach_top.is_some_and(|g| gone.contains(&g)) || col.attach_base.is_some_and(|g| gone.contains(&g))
@@ -29104,6 +29540,12 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         }
     }
     for id in ties {
+        if let Some(joins) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
+            joins.retain(|g| !gone.contains(g));
+        }
+        if let Some(cuts) = m.elements.get_mut(id).and_then(Element::void_cuts_mut) {
+            cuts.retain(|g| !gone.contains(g));
+        }
         match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => {
                 if w.attach_top.is_some_and(|g| gone.contains(&g)) {
@@ -29146,7 +29588,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
 fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     let c = "delete";
     let m = &s.model;
-    let ids = ids_param(c, m, p)?;
+    let ids = with_hosts_carried(m, &ids_param(c, m, p)?);
     deletable(c, m, &ids)?;
     let mut gone: BTreeSet<Guid> = ids.iter().map(|id| m.guid(*id)).collect();
     // What hangs on what goes, goes: a wall's doors and windows, and their tags.
@@ -29162,6 +29604,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
                         Element::Railing(r) => r.host.is_some_and(|h| gone.contains(&h)),
                         Element::Rebar(rb) => rb.host.is_some_and(|h| gone.contains(&h)),
                         Element::Component(cp) => cp.host.is_some_and(|h| gone.contains(&h.host.guid())),
+                        Element::Nested(n) => gone.contains(&n.host),
                         // A circuit hangs on its board.
                         Element::Circuit(x) => gone.contains(&x.panel),
                         // A panel schedule hangs on its board, as its viewports hang on it.
@@ -29299,8 +29742,15 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     for (id, d) in kept {
         m.elements.insert(id, Element::Dimension(d));
     }
-    // Walls attached to a roof or a floor that goes come loose, and roofs running into one end nowhere.
+    // Walls attached to a roof or a floor that goes come loose, and roofs running into one end nowhere; a wall forgets the
+    // voids that cut it and go.
     for e in m.elements.values_mut() {
+        if let Some(cuts) = e.void_cuts_mut() {
+            cuts.retain(|g| !gone.contains(g));
+        }
+        if let Some(list) = e.joined_by_mut() {
+            list.retain(|g| !gone.contains(g));
+        }
         let ties = match e {
             Element::Wall(w) => vec![&mut w.attach_top, &mut w.attach_base],
             Element::Column(col) | Element::StructuralColumn(col) => vec![&mut col.attach_top, &mut col.attach_base],

@@ -2,7 +2,7 @@
 
 use super::Row;
 
-pub(super) static ROWS: [Row; 299] = [
+pub(super) static ROWS: [Row; 302] = [
     Row { from: "IFCACTUATOR", to: "IFCDISTRIBUTIONCONTROLELEMENT", count: 9, kind: 'E', attributes: &[] },
     Row {
         from: "IFCACTUATORTYPE",
@@ -692,6 +692,8 @@ pub(super) static ROWS: [Row; 299] = [
         attributes: &[(9, true, "CIRCULATOR ENDSUCTION SPLITCASE VERTICALINLINE VERTICALTURBINE USERDEFINED NOTDEFINED")],
     },
     Row { from: "IFCQUANTITYAREA", to: "IFCQUANTITYAREA", count: 4, kind: '-', attributes: &[(0, true, ""), (3, true, "")] },
+    Row { from: "IFCQUANTITYLENGTH", to: "IFCQUANTITYLENGTH", count: 4, kind: '-', attributes: &[(0, true, ""), (3, true, "")] },
+    Row { from: "IFCQUANTITYVOLUME", to: "IFCQUANTITYVOLUME", count: 4, kind: '-', attributes: &[(0, true, ""), (3, true, "")] },
     Row {
         from: "IFCRAILING",
         to: "IFCRAILING",
@@ -783,6 +785,7 @@ pub(super) static ROWS: [Row; 299] = [
         kind: 'R',
         attributes: &[(4, true, ""), (5, true, "")],
     },
+    Row { from: "IFCRELCONNECTSELEMENTS", to: "IFCRELCONNECTSELEMENTS", count: 7, kind: 'R', attributes: &[(5, true, ""), (6, true, "")] },
     Row {
         from: "IFCRELCONTAINEDINSPATIALSTRUCTURE",
         to: "IFCRELCONTAINEDINSPATIALSTRUCTURE",

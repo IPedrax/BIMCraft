@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use crate::cowork::{Delta, ON_HOST};
 use crate::engine::{Files, MadeIn, Session, dry_run_refuses, find, script_line};
 use crate::ids::Guid;
-use crate::model::{Id, Model};
+use crate::model::{Element, Id, Model};
 
 /// How many versions' models are kept for [`Central::model_at`] and [`Central::diff`], by default.
 pub const RETAIN: usize = 256;
@@ -342,7 +342,10 @@ impl Central {
         }
         let after = scratch.model;
         let mut touched = BTreeSet::new();
-        for id in ids {
+        // A shared nested instance's element is worked out from its host and its family on whichever head takes the batch: it
+        // conflicts through them, never on its own.
+        let derived = |m: &Model, id: Id| matches!(m.elements.get(id), Some(Element::Nested(_)));
+        for id in ids.into_iter().filter(|id| !derived(&self.head, *id) && !derived(&after, *id)) {
             touched.extend(self.head.elements.guid(id));
             touched.extend(after.elements.guid(id));
         }

@@ -155,6 +155,8 @@ fn house_menu(h: &mut Harness<BimApp>, path: &[&str]) {
     // The menu's own item, which is laid out last where the window has another of the label (the browser's view, the
     // navigation bar's Zoom to Fit).
     for item in path {
+        // egui 0.38 paints a submenu's arrow; its accessible label is the name alone.
+        let item = item.strip_suffix(" ⏵").unwrap_or(item);
         h.get_all_by_label(item).last().expect("the menu's item").click();
         h.run();
     }

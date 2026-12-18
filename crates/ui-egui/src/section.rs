@@ -109,7 +109,7 @@ impl Cut {
                         _ => edge,
                     })
                     .collect();
-                let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+                let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
                 Some(ctx.load_texture("section-ghost", colors, TextureOptions::NEAREST))
             });
             self.ghost = Some((generation, ids.to_vec(), ink, texture));
@@ -266,7 +266,7 @@ impl Cut {
                     }
                 })
                 .collect();
-            let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+            let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
             match &mut self.texture {
                 Some(t) => t.set(colors, TextureOptions::NEAREST),
                 None => self.texture = Some(ctx.load_texture("section", colors, TextureOptions::NEAREST)),
@@ -307,7 +307,7 @@ impl BimApp {
                         card: self.card.section_device(),
                     };
                     if let Err(error) = self.cut.request(ui.ctx(), request) {
-                        self.status = Status { text: error, error: true };
+                        self.status = Status { text: error, error: true, folders: Vec::new() };
                     }
                     ui.painter_at(rect).rect_filled(rect, 0.0, color(render::PAPER));
                     self.nav_bar(ui, rect, id);
@@ -456,8 +456,9 @@ impl BimApp {
                 }
             });
         }
-        let candidates = || {
-            let (Some(at), Some(pixels)) = (local.map(unproject), shown_pixels) else { return (Vec::new(), Vec::new()) };
+        let project_nested = |p| render::section_px(&model, id, source, p);
+        let candidates = |front| {
+            let (Some(at), Some(pixels)) = (local.map(unproject), shown_pixels) else { return (vec![front], Vec::new()) };
             let overlay = d.pick_all(at, PICK / k);
             let pixel = (f64::from(at.0) * source_ppp[0], f64::from(at.1) * source_ppp[1]);
             let work = self.cut.picking.get();
@@ -465,7 +466,7 @@ impl BimApp {
             #[cfg(test)]
             let prepared = prepared.or_else(|| self.cut.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, &model)).map(|(_, work)| work));
             let geometry = prepared.map_or_else(Vec::new, |work| render::section_pick_all(&model, work, id, pixels, pixel));
-            (overlay, geometry)
+            project_tab::candidates(front, overlay, geometry, |host| crate::nested_tab::at(&model, host, at, PICK / k, &project_nested))
         };
         // Tab in Modify lights the walls/runs and detail lines under the pointer, chains first; a selected curtain wall there
         // keeps Tab for its parts, as in a plan.
@@ -493,7 +494,7 @@ impl BimApp {
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
             } else if !self.status.error {
                 self.status = Status::default();
             }
@@ -568,7 +569,7 @@ impl BimApp {
                 card: self.card.section_device(),
             };
             if let Err(error) = self.cut.request(ui.ctx(), request) {
-                self.status = Status { text: error, error: true };
+                self.status = Status { text: error, error: true, folders: Vec::new() };
             }
             if self.cut.ground != ground || self.cut.grid_background != grid_background {
                 self.cut.upload(ui.ctx(), ground, grid_background);
@@ -616,6 +617,7 @@ impl BimApp {
             self.project_tab
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
         }
+        crate::nested_tab::outline(&p, &model, hovered, &self.selection, &project_nested, |q| place.pos(q));
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
@@ -830,14 +832,17 @@ impl BimApp {
             (Some(q), Tool::Paste) => self.paste_at(id, at(q)),
             (Some(q), Tool::PickLevel) => match pick_level(&d, q) {
                 Some(l) => self.paste_on_level(l),
-                None => self.status = Status { text: crate::lang::t("click a level line").into(), error: true },
+                None => self.status = Status { text: crate::lang::t("click a level line").into(), error: true, folders: Vec::new() },
             },
             (Some(q), Tool::Spot) => {
                 self.run("spot", json!({"at": [at(q).0, at(q).1], "view": id}));
             }
             (Some(_), _) => {
-                self.status =
-                    Status { text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(), error: true }
+                self.status = Status {
+                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
+                    error: true,
+                    folders: Vec::new(),
+                }
             }
             (None, _) => {}
         }
@@ -868,7 +873,11 @@ mod worker_tests {
         let mut app = BimApp::new(session);
         app.cut.mode.0 = true;
         app.open_sheet(Sheet::Section(id));
-        let harness = egui_kittest::Harness::builder().with_size([1280.0, 800.0]).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        let harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1280.0, 800.0])
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
         (harness, id)
     }
 

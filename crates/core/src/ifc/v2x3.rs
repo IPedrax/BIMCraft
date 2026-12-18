@@ -208,6 +208,20 @@ mod tests {
     }
 
     #[test]
+    fn an_element_connection_has_owner_history_in_ifc2x3() {
+        assert_eq!(
+            downgrade("IFCRELCONNECTSELEMENTS('g',$,'BIMCraft Join Geometry',$,$,#1,#2)", 9),
+            "IFCRELCONNECTSELEMENTS('g',#9,'BIMCraft Join Geometry',$,$,#1,#2)"
+        );
+    }
+
+    #[test]
+    fn length_and_volume_quantities_have_no_formula_in_ifc2x3() {
+        assert_eq!(downgrade("IFCQUANTITYLENGTH('Width',$,$,200.,$)", 9), "IFCQUANTITYLENGTH('Width',$,$,200.)");
+        assert_eq!(downgrade("IFCQUANTITYVOLUME('GrossVolume',$,$,4.8,$)", 9), "IFCQUANTITYVOLUME('GrossVolume',$,$,4.8)");
+    }
+
+    #[test]
     fn enumerations_take_values_ifc2x3_has() {
         // A room is neither said inside nor outside; a wall type IFC4 added is none defined; a slab's kind stays.
         assert_eq!(

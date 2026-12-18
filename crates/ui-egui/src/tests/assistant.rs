@@ -75,7 +75,12 @@ fn click_in_palette(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn write(h: &mut Harness<BimApp>, text: &str) {
-    h.get_by_role(Role::MultilineTextInput).focus();
+    // A pointer click, as a user puts the caret in the box: an accesskit focus request after the Settings page
+    // closed did not reach the field in 0.38. A short stack of palettes, or a locked key's notice, may show only
+    // part of the box: scroll it in first, as a user does.
+    h.get_by_role(Role::MultilineTextInput).scroll_to_me();
+    h.run();
+    h.get_by_role(Role::MultilineTextInput).click();
     h.run();
     h.get_by_role(Role::MultilineTextInput).type_text(text);
     h.run();
@@ -134,7 +139,17 @@ fn the_first_send_is_agreed_to_and_a_message_makes_a_wall_in_one_undo_step() {
         h.get_by_label_contains("sent to Anthropic Claude");
         set_key(&mut h, KEY);
         write(&mut h, "draw a wall four metres long");
+        eprintln!("ASSIST before input={:?} chat={}", h.state().assistant.input, h.state().assistant.chat.is_some());
         click_in_palette(&mut h, "Agree and send");
+        eprintln!(
+            "ASSIST input={:?} busy={} seen={} model={:?} key={:?} log={:?}",
+            h.state().assistant.input,
+            h.state().assistant.busy(),
+            net.seen().len(),
+            h.state().assistant.model,
+            h.state().assistant.key(),
+            h.state().assistant.log()
+        );
         finish(&mut h);
         assert_eq!(ids(&h, "wall").len(), 1, "{profile}");
         assert!(h.query_by_label_contains("sent to Anthropic Claude").is_none(), "{profile}: said once, not at every send");
