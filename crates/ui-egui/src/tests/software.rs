@@ -33,7 +33,12 @@ impl TestRenderer for Processor {
 fn window(script: &str, renderer: Option<Processor>, then: &dyn Fn(&mut Harness<BimApp>)) -> image::RgbaImage {
     let mut s = Session::new();
     s.script(script).unwrap();
-    let builder = Harness::builder().with_size([1280.0, 800.0]).with_max_steps(64).with_step_dt(0.25);
+    let builder = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size([1280.0, 800.0])
+        .with_max_steps(64)
+        .with_step_dt(0.25);
     let mut h = match renderer {
         Some(r) => builder.renderer(r).build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s)),
         None => builder.build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s)),

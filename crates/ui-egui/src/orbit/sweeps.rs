@@ -115,11 +115,15 @@ impl BimApp {
     /// A click of Wall: Sweep in the 3D view: the sweep aimed at under the cursor, added. Says why where it can't be.
     pub(crate) fn place_sweep_3d(&mut self) {
         if self.sweep_profile().is_none() {
-            self.status = Status { text: t("Load or make a profile family first (Family Editor, category Profile).").into(), error: true };
+            self.status = Status {
+                text: t("Load or make a profile family first (Family Editor, category Profile).").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let Some(aim) = self.orbit.sweep.take() else {
-            self.status = Status { text: t("Click a straight wall to place the sweep on it.").into(), error: true };
+            self.status = Status { text: t("Click a straight wall to place the sweep on it.").into(), error: true, folders: Vec::new() };
             return;
         };
         self.run("wall_sweep", aim.params);

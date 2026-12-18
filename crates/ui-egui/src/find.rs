@@ -4,7 +4,7 @@
 //! family document does and its own views, and runs them on the document (`family_find_actions`): never the project's tools,
 //! which would change the project out of sight.
 
-use egui::{Align2, Area, Context, Frame, Id as UiId, Key, Order, RichText, Sense, TextEdit, WidgetInfo, WidgetType, vec2};
+use egui::{Align2, Area, Context, Frame, Id as UiId, Key, Order, RichText, Role, Sense, TextEdit, WidgetInfo, vec2};
 
 use bimcraft_core::model::Id;
 
@@ -42,7 +42,7 @@ pub(crate) fn matches(label: &str, query: &str) -> bool {
 pub(crate) fn button(ui: &mut egui::Ui) -> egui::Response {
     let (rect, r) = ui.allocate_exact_size(vec2(96.0, 24.0), Sense::click());
     let name = t("Find");
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, name));
+    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
     let p = ui.painter();
     let (ink, ground) = crate::style::icon_inks();
     p.rect_filled(rect, 6.0, if r.hovered() { ground } else { pal().app_bar_hover.gamma_multiply(0.6) });
@@ -125,7 +125,7 @@ impl BimApp {
     /// Find, while it's open: a field across the top of the window, and under it what matches.
     pub(crate) fn find_window(&mut self, ctx: &Context) {
         // Whether it was open last frame: the click that opened it (its button's) is no click beside it.
-        let was_open = UiId::new("find-was-open");
+        let was_open = UiId::unique("find-was-open");
         let Some(mut query) = self.find.take() else {
             ctx.data_mut(|d| d.insert_temp(was_open, false));
             return;
@@ -133,7 +133,7 @@ impl BimApp {
         let found = self.find_matches(&query);
         let mut close = ctx.input(|i| i.key_pressed(Key::Escape));
         let mut run = None;
-        let shown = Area::new(UiId::new("find")).order(Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 52.0)).show(ctx, |ui| {
+        let shown = Area::new(UiId::unique("find")).order(Order::Foreground).anchor(Align2::CENTER_TOP, vec2(0.0, 52.0)).show(ctx, |ui| {
             Frame::popup(ui.style()).fill(pal().surface).show(ui, |ui| {
                 ui.set_width(460.0);
                 let field = ui.add(
@@ -151,7 +151,7 @@ impl BimApp {
                 }
                 for (label, key, f) in &found {
                     let (rect, row) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::click());
-                    row.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, label));
+                    row.widget_info(|| WidgetInfo::labeled(Role::Button, true, label));
                     if row.hovered() {
                         ui.painter().rect_filled(rect, 4.0, pal().hover_fill);
                     }

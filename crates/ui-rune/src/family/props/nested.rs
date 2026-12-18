@@ -23,6 +23,7 @@ fn value_of(inst: &NestedInstance, own: &BTreeMap<String, Val>, name: &str) -> E
     inst.params.get(name).cloned().unwrap_or_else(|| match own.get(name) {
         Some(Val::Number(x)) => Expr::Number(*x),
         Some(Val::Text(s)) => Expr::Formula(s.clone()),
+        Some(v @ Val::Choice { .. }) => Expr::Formula(bimcraft_core::family::said_choice(v)),
         None => Expr::Number(0.0),
     })
 }

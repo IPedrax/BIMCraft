@@ -206,12 +206,12 @@ impl BimApp {
     pub(super) fn sweep_return_click(&mut self) {
         let Tool::SweepReturns { wall, sweep } = self.tool else { return };
         let Some(end) = self.orbit.sweep_edit.end.clone() else {
-            self.status = Status { text: t("Click near an end of the selected sweep.").into(), error: true };
+            self.status = Status { text: t("Click near an end of the selected sweep.").into(), error: true, folders: Vec::new() };
             return;
         };
         if !end.free {
             let text = t("This end mitres with the same sweep on the next wall; only a free end returns or cuts straight.");
-            self.status = Status { text: text.into(), error: true };
+            self.status = Status { text: text.into(), error: true, folders: Vec::new() };
             return;
         }
         let ReturnOptions { returned, angle } = self.sweep_return;
@@ -233,7 +233,11 @@ impl BimApp {
         };
         let Some(z) = m.wall(wall).map(|w| m.base_z(w) + s.height) else { return };
         let Some((other, _)) = self.orbit.sweep_edit.under.filter(|(id, _)| m.wall(*id).is_some()) else {
-            self.status = Status { text: t("Click a wall to add the sweep to it, or one that has it to take it off.").into(), error: true };
+            self.status = Status {
+                text: t("Click a wall to add the sweep to it, or one that has it to take it off.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         let Some(ow) = m.wall(other) else { return };
@@ -476,7 +480,11 @@ impl BimApp {
                     }
                     if r.lost_focus() {
                         if angle.is_none() {
-                            self.status = Status { text: t("A return's angle is more than 0° and less than 180°.").into(), error: true };
+                            self.status = Status {
+                                text: t("A return's angle is more than 0° and less than 180°.").into(),
+                                error: true,
+                                folders: Vec::new(),
+                            };
                         }
                         self.sweep_angle_text = format!("{:.2}°", self.sweep_return.angle);
                     }

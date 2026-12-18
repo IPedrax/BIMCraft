@@ -296,6 +296,8 @@ impl FamilyEditor {
     fn put_view_tools_down(&mut self) {
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.dimensioning = None;
         self.views.witnessing = None;
@@ -431,7 +433,7 @@ impl FamilyEditor {
     pub(crate) fn paste_views_dialog(&mut self, ctx: &Context) -> Option<Result<String, String>> {
         let mut d = self.views.paste_views.clone()?;
         let (mut ok, mut cancel) = (false, false);
-        let r = Modal::new(UiId::new("family-paste-views"), t("Paste Aligned to Selected Views")).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-paste-views"), t("Paste Aligned to Selected Views")).width(360.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(t("Paste the dimensions into these views:"));
                 ui.add_space(6.0);
@@ -505,7 +507,7 @@ impl BimApp {
                 ctx.copy_text(text.clone());
                 self.copied = Some(text);
             }
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 
@@ -516,7 +518,7 @@ impl BimApp {
         // A project's copy, made since: the clipboard's last copy isn't the family's, so the family's older one isn't pasted.
         if text.as_deref().is_some_and(bimcraft_core::clipboard::is_clipboard) {
             let why = t("The clipboard holds a project's elements: paste them on the project's tab, or copy in the family again.");
-            self.status = Status { text: why.to_string(), error: true };
+            self.status = Status { text: why.to_string(), error: true, folders: Vec::new() };
             return;
         }
         if let Some(text) = text.filter(|t| core_clip::is_family_clipboard(t)) {
@@ -528,11 +530,11 @@ impl BimApp {
                         "The clipboard holds what was copied in {} in another window: paste it there. Pasting from one family into another isn't done yet.",
                         &[&s.family],
                     );
-                    self.status = Status { text: why, error: true };
+                    self.status = Status { text: why, error: true, folders: Vec::new() };
                     return;
                 }
                 Err(text) => {
-                    self.status = Status { text, error: true };
+                    self.status = Status { text, error: true, folders: Vec::new() };
                     return;
                 }
             }
@@ -567,8 +569,8 @@ impl BimApp {
     /// What came of a clipboard command, in the status bar.
     pub(crate) fn clipboard_said(&mut self, done: Result<Option<String>, String>) {
         match done {
-            Ok(said) => self.status = Status { text: said.unwrap_or_default(), error: false },
-            Err(text) => self.status = Status { text, error: true },
+            Ok(said) => self.status = Status { text: said.unwrap_or_default(), error: false, folders: Vec::new() },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 }

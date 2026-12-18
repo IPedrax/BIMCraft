@@ -97,7 +97,7 @@ impl Family {
         let values = self.values_seeded(type_name, &BTreeMap::new(), DEFAULT_WALL, seeds)?;
         let mut read = HashMap::new();
         let mut num = |e: &'a Expr| number(e, &values, &mut read);
-        let regions = forms::profile_loops(&self.profile, "profile", &mut num)?;
+        let (regions, _) = forms::profile_loops(&self.profile, "profile", &mut num)?;
         let area: f64 = regions.iter().map(Region::area).sum();
         if !area.is_finite() || area.abs() <= TOL * TOL {
             return Err("its profile has no area".into());
@@ -110,7 +110,7 @@ impl Family {
     pub(crate) fn used_profile(&self, u: &ProfileUse, values: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
         let nested =
             self.nested_family(&u.family).ok_or_else(|| format!("its profile `{}` isn't a family it nests: `nest` it first", u.family))?;
-        let seeds = self.seeds(&u.params, &u.family, &nested.family, values)?;
+        let seeds = self.seeds(&u.params, &u.family, &nested.family, values, false)?;
         let regions = nested.family.profile_regions(&u.type_name, &seeds).map_err(|e| format!("profile `{}`: {e}", u.family))?;
         let mut read = HashMap::new();
         let x = number(&u.offset[0], values, &mut read)?;
