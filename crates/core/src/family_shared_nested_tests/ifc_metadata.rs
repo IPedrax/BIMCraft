@@ -162,6 +162,39 @@ fn nested_ifc_metadata_follows_the_bound_values_and_shares_one_type() {
 }
 
 #[test]
+fn matching_cuts_reuse_one_ifc_type_after_the_library_reassigns_form_guids() {
+    let cutter = crate::ids::Guid::new();
+    let mut definition = handle(true);
+    let mut body = definition["forms"][0].clone();
+    body["cut_by"] = json!([cutter]);
+    definition["forms"] = json!([
+        {"guid":cutter,"void":true,"profile":[[2,2],[8,2],[8,8],[2,8]],"from":-1,"to":31},
+        body
+    ]);
+    let (mut s, host) = cabinet_with(definition);
+    let embedded = s.model.families["Cabinet"].nested[0].family.clone();
+    s.model_mut().families.insert("Handle".into(), embedded);
+    let direct = run(&mut s, "component", json!({"family":"Handle","type":"Lever","at":[7000,0]}))["id"].as_u64().unwrap();
+    // A library copy gets another GUID for the cutter and follows it in the target form.
+    let project = s.model_mut().families.get_mut("Handle").unwrap();
+    let remapped = crate::ids::Guid::new();
+    project.forms[0].guid = remapped;
+    project.forms[1].cut_by = vec![remapped];
+    let same_type = |m: &Model| {
+        let file = crate::step::parse(crate::ifc::export(m).as_bytes()).unwrap();
+        let assigned = |id| {
+            let ids = related(&file, occurrence(&file, m, id), "IFCRELDEFINESBYTYPE");
+            assert_eq!(ids.len(), 1);
+            ids[0]
+        };
+        assigned(m.nested_in(m.guid(host))[0].0) == assigned(direct)
+    };
+    assert!(same_type(&s.model));
+    s.model_mut().families.get_mut("Handle").unwrap().forms[1].cut_by.clear();
+    assert!(!same_type(&s.model));
+}
+
+#[test]
 fn nested_ifc_metadata_keeps_distinct_embedded_types_and_reuses_the_matching_project_type() {
     let (mut s, cabinet) = cabinet(true);
     let h = s.model.families["Cabinet"].nested[0].family.clone();

@@ -165,7 +165,7 @@ the desktop app, the CLI or an agent. Some things are missing, and some change f
 
 ## Quick start
 
-BIMCraft needs Rust 1.95 or later (egui 0.36 and sysinfo 0.40; krilla, which writes PDF, 1.92).
+BIMCraft needs Rust 1.95 or later (egui 0.38 and sysinfo 0.40; krilla, which writes PDF, 1.92).
 
 ```sh
 git clone https://github.com/IPedrax/bimcraft
@@ -272,8 +272,8 @@ or to any MCP client's configuration:
 |---|---|
 | `execute {command, params}` | Any command with JSON parameters |
 | `script {text, atomic?, dry_run?}` | Several commands, one per line; `atomic`: all or nothing, one undo step; `dry_run`: what it would do, nothing kept |
-| `list_commands {filter?}` | The catalog, with parameters and shortcuts |
-| `inspect_model` | Levels, counts, types, warnings and undo history |
+| `list_commands {filter?, details?}` | Every command with its shortcut and its place in the menu; with a command's id as `filter`, or part of one, the parameters too; `details: true`: everything |
+| `inspect_model {part?}` | Levels, counts, warnings and undo history, and the names of the types, materials and families; `part: "types"` (or another) gives that list whole, `part: "all"` everything |
 | `query_elements {category?, level?, field?, value?, host?, room?}` | Elements with derived values: wall length and height, room area, door position; a field's value finds what holds it, `host` the elements hosted in one, `room` the components standing in one |
 | `schedule {name?, category?, fields?, filters?, sort?, grouped?}` | A schedule's columns, rows and totals; a new one, or one changed, as the command makes it |
 | `render {view?, ceiling?, width?, height?, azimuth?, elevation?}` | A level's floor plan (or reflected ceiling plan), a section or elevation by name, a sheet by number, or with `view: "{3D}"` the 3D view, as a PNG the agent can look at |
@@ -306,7 +306,7 @@ that says so. The view control bar shows the port: off, listening on its number,
 An agent's own side can ask the same: `bimcraft-cli mcp --connect --read-only`, or `bimcraft-cli mcp --read-only house.bimc`
 for a headless server that opens the file and then only reads it.
 
-Every command, with its shortcut and parameters: `bimcraft-cli commands`, `list_commands` over MCP, or the wiki's
+Every command, with its shortcut and parameters: `bimcraft-cli commands`, `list_commands` over MCP (`details: true`), or the wiki's
 [All Commands](https://github.com/IPedrax/BIMCraft/wiki/All-Commands) page.
 
 ## Contribute

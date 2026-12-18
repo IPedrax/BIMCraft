@@ -258,23 +258,6 @@ pub struct Entry {
     pub guid: Guid,
 }
 
-impl crate::family::Family {
-    /// Drop this definition's project-library part identities. References to its authored planes and lines stay usable.
-    pub(crate) fn forget_project_parts(&mut self) {
-        self.forms.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-        self.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
-        self.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-        self.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-        // Dimensions name model lines by GUID. Forms and lines also name their host planes and reference lines by GUID.
-        self.model_lines.iter_mut().for_each(|x| x.id = 0);
-        self.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| x.id = 0);
-        self.lines.iter_mut().for_each(|x| x.id = 0);
-        self.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-        self.nested.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-        self.nested_instances.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-    }
-}
-
 /// A part of a library entry, with an id and a GUID of its own that it holds itself, kept while it stays where it is
 /// in its list: a type's layer, a family's form, plan symbol or connector. `what` it is, what it's `of` and its place there.
 #[derive(Clone, Debug, PartialEq)]
@@ -1464,7 +1447,17 @@ impl Model {
             (l.id, l.guid) = (0, Guid::default());
         }
         for f in self.families.values_mut() {
-            f.forget_project_parts();
+            f.forms.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
+            f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            // Dimensions name model lines by GUID. Forms and lines also name their host planes and reference lines by GUID.
+            f.model_lines.iter_mut().for_each(|x| x.id = 0);
+            f.planes.iter_mut().filter(|x| !x.datum()).for_each(|x| x.id = 0);
+            f.lines.iter_mut().for_each(|x| x.id = 0);
+            f.dimensions.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            f.nested.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            f.nested_instances.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
         }
         for g in self.detail_groups.values_mut().chain(self.model_groups.values_mut()) {
             g.members.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1669,6 +1662,9 @@ impl crate::model::Element {
             }
             Element::Component(c) => {
                 family_and_type(&mut c.family, &mut c.type_name, f);
+                for p in &mut c.face_paint {
+                    f(&Kind::Material, &mut p.material);
+                }
                 if let Some(d) = c.panel.as_mut().and_then(|p| p.distribution.as_mut()) {
                     f(&Kind::DistributionSystem, d);
                 }
@@ -2108,6 +2104,22 @@ impl PartOwner {
     }
 }
 
+impl crate::family::Family {
+    /// Give a copy of the definition stable part identities for comparison across libraries.
+    /// Use the same remapping as a library copy so cuts, paint and dimensions still refer to the right parts.
+    pub(crate) fn canonicalize_part_ids(&mut self) {
+        let mut next = 0;
+        assign_family_parts(self, &mut |id, guid| {
+            next += 1;
+            *id = 0;
+            *guid = Guid::seeded(0, next);
+        });
+        for child in &mut self.nested {
+            child.family.canonicalize_part_ids();
+        }
+    }
+}
+
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
     let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
@@ -2130,9 +2142,30 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     let planes = moved(&was.0, f.planes.iter().map(|x| x.guid).collect());
     let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
     f.rehost(&planes, &lines);
+    let forms = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
+    let sketch_lines = moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect());
+    if !forms.is_empty() || !sketch_lines.is_empty() {
+        let mut renamed: BTreeMap<_, _> = forms.iter().copied().collect();
+        // These relationships name only forms of this definition.
+        if !renamed.is_empty() {
+            for form in &mut f.forms {
+                for cutter in form.cut_by.iter_mut().chain(&mut form.uncut_by).chain(&mut form.joined_by) {
+                    if let Some(guid) = renamed.get(cutter) {
+                        *cutter = *guid;
+                    }
+                }
+            }
+        }
+        // Paint follows its form and sketch lines when a copied definition gets its own GUIDs.
+        renamed.extend(sketch_lines.iter().copied());
+        let guid = |g| renamed.get(&g).copied().unwrap_or(g);
+        for paint in f.forms.iter_mut().flat_map(|form| &mut form.paint) {
+            paint.face = paint.face.renamed(&guid);
+        }
+    }
     // A dimension follows its form, sketch line or model line when a copy gets another GUID.
-    let mut parts = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
-    parts.extend(moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect()));
+    let mut parts = forms;
+    parts.extend(sketch_lines);
     parts.extend(moved(&model_lines_were, f.model_lines.iter().map(|l| l.guid).collect()));
     if !parts.is_empty() {
         f.resolve_dimension_refs(&parts);

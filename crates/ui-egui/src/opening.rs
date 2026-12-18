@@ -69,7 +69,7 @@ impl BimApp {
     pub(crate) fn read_in_background(&mut self, path: &Path, then: Then) -> bool {
         let file = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         if let Some(job) = &self.opening {
-            self.status = Status { text: tf("{} is still being read.", &[&job.file]), error: true };
+            self.status = Status { text: tf("{} is still being read.", &[&job.file]), error: true, folders: Vec::new() };
             return false;
         }
         let progress = Arc::new(Progress::new());
@@ -114,7 +114,7 @@ impl BimApp {
         answer: Receiver<Answer>,
     ) -> bool {
         if let Err(e) = spawned {
-            self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e.to_string()]), error: true };
+            self.status = Status { text: tf("Couldn't open {}: {}", &[&file, &e.to_string()]), error: true, folders: Vec::new() };
             return false;
         }
         self.opening = Some(Opening { then, path: path.to_path_buf(), file, progress, answer, since: Instant::now() });
@@ -140,9 +140,14 @@ impl BimApp {
         let Some(Opening { then, path, file, .. }) = self.opening.take() else { return };
         match (answer, then) {
             (Ok((model, at, reply)), Then::Open { .. }) => {
-                self.session.reset_shared(model, at);
+                // A new project tab beside the one open, with its own session.
+                let mut s = Session::new();
+                s.dwg = self.session.dwg.clone();
+                s.index_dir = self.session.index_dir.clone();
+                s.reset_shared(model, at);
                 self.status = Status::default();
-                self.opened(&path, &reply);
+                self.install_new_project(s);
+                self.opened_new_tab(&path, &reply);
             }
             // The command takes the model read; what it didn't take is let go.
             (Ok((model, _, _)), Then::Link { by, location }) => {
@@ -156,13 +161,17 @@ impl BimApp {
                 self.session.ready = None;
             }
             (Err(e), _) if e.ends_with(CANCELLED) => {
-                self.status = Status { text: tf("Reading {} was cancelled; the project stays as it was.", &[&file]), error: false };
+                self.status = Status {
+                    text: tf("Reading {} was cancelled; the project stays as it was.", &[&file]),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
             (Err(e), Then::Open { .. }) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 self.open_failed(&path);
             }
-            (Err(e), _) => self.status = Status { text: tf("Couldn't read {}: {}", &[&file, &e]), error: true },
+            (Err(e), _) => self.status = Status { text: tf("Couldn't read {}: {}", &[&file, &e]), error: true, folders: Vec::new() },
         }
     }
 
@@ -178,7 +187,7 @@ impl BimApp {
             Then::Link { .. } => (msg!("Linking"), msg!("Linking {}")),
             Then::Import => (msg!("Importing"), msg!("Importing {}")),
         };
-        Modal::new(Id::new("opening"), t(title)).width(520.0).closable(false).show(ctx, |ui| {
+        Modal::new(Id::unique("opening"), t(title)).width(520.0).closable(false).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(tf(doing, &[&job.file])).strong());
                 ui.add_space(6.0);

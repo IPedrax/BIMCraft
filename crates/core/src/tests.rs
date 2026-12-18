@@ -2852,6 +2852,13 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "F", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [1e300, 0]], "visibility": {"plan": false, "only_when_cut": true}}, {"dot": {"centre": [0, 0], "radius": 1}, "visibility": "coarse"}]}),
         json!({"name": "F", "types": {"A": {}}, "symbols": [{"arc": {"centre": [0, 0], "radius": 1e300, "from": 0, "to": 90}, "visibility": {"coarse": true, "medium": false, "fine": false}}]}),
         json!({"name": "Generic", "form": {"id": 1, "visibility": {"plan": null, "fine": [], "x": 1}}}),
+        // A form's faces painted.
+        json!({"name": "Generic", "paint": {"form": 1, "face": {"side": "x"}, "material": 5}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": {"cut": "9e3c0a10-1f0b-4d8c-8a5e-0000000000a3", "face": {"cut": 1e300, "face": []}}, "material": null}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": null, "material": null, "x": 1}}),
+        json!({"name": "Generic", "paint": {"form": 1, "face": "end", "material": "Concrete"}}),
+        json!({"name": "Generic", "paint": [], "form": {"id": 1, "paint": [{"face": "end", "material": "Concrete"}, {"face": "end", "material": "Nope"}]}}),
+        json!({"name": "F", "types": {"A": {}}, "forms": [{"profile": [[0, 0], [1, 0], [0, 1]], "to": 1, "void": true, "paint": [{"face": {"edge": 1e300}, "material": ""}]}]}),
         json!({"name": "Generic", "symbol": {"id": 1, "visibility": {"coarse": "yes"}}, "nested_instance": {"family": "Nope", "type": "A", "visibility": {"plan": 1e300}}}),
         json!({"view": "{3D}", "detail": "ultra"}),
         json!({"view": "{3D}", "detail": ["coarse"]}),
@@ -3101,6 +3108,15 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"name": "T", "drawing_area": [[50, 50], [10, 10]], "template_border": "x"}),
         json!({"name": "T", "drawing_area": [[0, 0], [f64::MAX, 1e300]]}),
         json!({"name": "T", "drawing_area": [[0, 0]], "template_border": true}),
+        // Cut Geometry's pair: a wall cut by itself, by nothing, by what isn't an element.
+        json!({"target": 100002, "cutter": 100002}),
+        json!({"target": 100002, "cutter": u64::MAX, "extra": []}),
+        json!({"target": "x", "cutter": 1e300}),
+        // Join Geometry's pair: an element joined to itself, to nothing, to what isn't an element.
+        json!({"first": 100002, "second": 100002}),
+        json!({"first": 100002, "second": u64::MAX, "extra": []}),
+        json!({"first": "x", "second": 1e300}),
+        json!({"first": 100002, "second": 100003}),
     ];
     let mut base = Session::new();
     house(&mut base);
@@ -3384,6 +3400,28 @@ fn hostile_params_never_panic_or_break_the_model() {
             ];
         }
     }
+    // A face of the second luminaire painted in the project, and what is thrown at it.
+    let mut face_paints: Vec<Value> = Vec::new();
+    if let Some(l) = ids[1] {
+        let form = match base.model.elements.get(l) {
+            Some(crate::model::Element::Component(c)) => base.model.families.get(&c.family).and_then(|f| f.forms.first()).map(|f| f.guid),
+            _ => None,
+        };
+        if let Some(form) = form {
+            let _ = base.execute("paint", &json!({"id": l, "form": form, "face": "start", "material": "Concrete"}));
+            face_paints = vec![
+                json!({"id": l, "form": form, "face": "end", "material": "Concrete"}),
+                json!({"id": l, "form": form, "face": {"cut": form, "face": {"cut": 1e300, "face": []}}, "material": null}),
+                json!({"id": l, "form": form, "face": null, "material": null, "nested": [form, form, form, form, form, form, form, form]}),
+                json!({"id": l, "form": form, "face": {"edge": u64::MAX}, "material": "Concrete", "nested": "x"}),
+                json!({"id": l, "form": f64::NAN, "face": "end", "material": "Nope"}),
+                json!({"id": l, "form": form, "face": "all", "material": ["Concrete"]}),
+                json!({"ids": [l, l, 100000], "form": form, "face": "start", "material": "Concrete"}),
+                json!({"id": l, "form": form, "nested": [null], "face": "end", "material": "Concrete"}),
+                json!({"id": l, "type": "Nope", "family": "Outlet"}),
+            ];
+        }
+    }
     // A panel schedule of that board, after the circuit, and what is thrown at it and at the demand factors.
     let mut schedules: Vec<Value> = vec![
         json!({"class": "lighting", "factor": 1e300}),
@@ -3437,6 +3475,7 @@ fn hostile_params_never_panic_or_break_the_model() {
         .chain(scopes)
         .chain(marks)
         .chain(circuits)
+        .chain(face_paints)
         .chain(schedules)
         .collect();
     // A room with a floor and a ceiling of its own, last so that no id moves: one placed in the house and the starter room
@@ -3792,6 +3831,21 @@ fn spot_elevations_read_the_height_of_what_they_stand_on() {
     assert_eq!(element(&mut s, spot["id"].as_u64().unwrap())["elevation"], 100.0);
     run(&mut s, "delete", json!({"ids": [floor]}));
     assert_eq!(count(&mut s, "spot"), 2);
+}
+
+#[test]
+fn a_3d_view_may_look_straight_down_or_up_but_no_further() {
+    // The top and bottom views look straight along z (#858).
+    for (elevation, ok) in [(90.0, true), (-90.0, true), (90.5, false), (-91.0, false)] {
+        let mut s = Session::new();
+        house(&mut s);
+        run(&mut s, "sheet", json!({}));
+        let r = s.execute("place", &json!({"sheet": "A101", "view": "{3D}", "elevation": elevation}));
+        assert_eq!(r.is_ok(), ok, "{elevation}: {r:?}");
+        if let Err(e) = r {
+            assert!(e.contains("-90° and 90°"), "{e}");
+        }
+    }
 }
 
 #[test]
@@ -7347,8 +7401,8 @@ fn a_project_is_saved_in_the_current_format_and_one_of_format_4_up_opens_as_it_i
     // repeating details, line and fill styles); 7 its CAD drawings and the imports that place them; 8 text types; 9 graphic line patterns; 10 dimensions to points and linear ones; 11 and 12 the project languages Swedish, Czech and French, and Dutch;
     // 13 floors' and flat roofs' shapes; 14 the categories of family components, which the starter view templates name; 15 a roof's slope for each
     // edge and a wall's top offset; 16 dimensions in 3D views and the locks Align leaves; 17 multi-category schedules and Italian projects; 18 a wall or a run
-    // that refuses to join, circuits and panel schedules; 19 a sheet list. Nothing in a file of 4
-    // to 7 that holds no notes changes.
+    // that refuses to join, circuits and panel schedules; 19 a sheet list; 20 rooms' types. Format 22 includes title block families
+    // and explicit project cuts and joins. Nothing in a file of 4 to 7 that holds no notes changes.
     let mut s = Session::new();
     let empty = serde_json::to_value(&*s.model).unwrap();
     house(&mut s);

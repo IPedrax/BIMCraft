@@ -337,6 +337,49 @@ fn a_card_that_failed_leaves_the_view_on_the_processor_and_the_page_says_why() {
     assert!(h.query_by_label_contains("the card ran away").is_some());
 }
 
+const RESTART: &str = "The graphics card stopped responding: restart BIMCraft to draw the 3D view again";
+
+#[test]
+fn a_lost_card_says_to_restart_and_another_failure_says_why() {
+    let lost = crate::orbit::card_failed(&format!("{}: driver reset", crate::gpu::LOST));
+    assert_eq!((lost.text.as_str(), lost.error), (RESTART, true));
+    let other = crate::orbit::card_failed("out of memory");
+    assert!(other.error && other.text.contains("out of memory") && other.text.contains("drawn on the processor"), "{}", other.text);
+}
+
+/// An idle view falls back to CPU rendering and picking after device loss.
+#[test]
+fn a_card_lost_hands_the_3d_view_to_the_processor_which_draws_the_model() {
+    let Some(gpu) = headless() else {
+        eprintln!("no graphics adapter here: a lost card is not driven");
+        return;
+    };
+    let (mut h, uploads) = super::light_canvas::app_keeping_uploads(BOX);
+    h.state_mut().card = Card::with(gpu);
+    press(&mut h, "Default 3D View");
+    assert!(h.state().orbit.on_card, "the card drew it: {:?}", h.state().card.note);
+    drop(uploads.last(&h, "view3d"));
+    h.state().card.gpu.as_ref().unwrap().lose();
+    h.run();
+    assert!(!h.state().orbit.on_card, "the view left the lost card");
+    let card = &h.state().card;
+    assert!(card.gpu.is_none() && card.failed, "the lost renderer was retired");
+    assert!(card.note.as_deref().is_some_and(|n| n.starts_with(crate::gpu::LOST)), "{:?}", card.note);
+    assert_eq!(h.state().status.text, RESTART);
+    let picture = uploads.last(&h, "view3d").expect("the processor drew the view after the loss");
+    let ground = crate::canvas::color(bimcraft_core::render::PAPER);
+    let model = picture.pixels().iter().filter(|c| **c != ground).count();
+    assert!(model * 10 > picture.pixels().len(), "{model} of {} pixels are the model's", picture.pixels().len());
+    let (rect, at) = (h.state().orbit.rect, h.state().screen3([5000.0, -100.0, 1500.0]));
+    let [w, ht] = picture.resolution();
+    let (x, y) = (((at.x - rect.min.x) / rect.width() * w as f32) as usize, ((at.y - rect.min.y) / rect.height() * ht as f32) as usize);
+    assert_ne!(picture.pixels()[y * w + x], ground, "the south wall's face, where it stands");
+    let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, [wall], "picked through the processor's picture");
+    assert!(!h.state().orbit.on_card);
+}
+
 #[test]
 fn the_card_keeps_the_3d_view_when_graphic_display_options_change_it() {
     let Some(gpu) = headless() else {

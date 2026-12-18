@@ -7,7 +7,7 @@ const IDENTITY: &str = "BIMCraft_NestedFamily";
 
 /// Per-export fingerprints for independent, same-named embedded definitions. The immutable model
 /// owns every referenced definition for the entire export. Its library assigns fresh part IDs to
-/// loaded families, so those local bookkeeping fields are removed before comparing copies.
+/// loaded families, so normalize part identities and their references before comparing copies.
 #[derive(Default)]
 pub(super) struct Definitions(BTreeMap<*const Family, u64>);
 
@@ -15,7 +15,7 @@ impl Definitions {
     fn fingerprint(&mut self, f: &Family) -> u64 {
         *self.0.entry(std::ptr::from_ref(f)).or_insert_with(|| {
             let mut portable = f.clone();
-            portable.forget_project_parts();
+            portable.canonicalize_part_ids();
             serde_json::to_string(&portable).map(|s| key_of(&s)).unwrap_or_default()
         })
     }

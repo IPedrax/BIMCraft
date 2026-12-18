@@ -228,6 +228,7 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         let mut own = kept.make(after, &fresh, &index);
         // Where what came out otherwise was and is: what the edit touched (gone, too) and what was made unlike before.
         let mut regions: Vec<[P3; 2]> = Vec::new();
+        let mut cut_targets = Vec::new();
         moved = Vec::new();
         for id in wanted.iter().filter(|id| !made.contains_key(id)) {
             let now = own.get(id);
@@ -237,6 +238,32 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
                 regions.extend(shaft_reach(before, *id));
                 regions.extend(shaft_reach(after, *id));
                 moved.push(*id);
+            } else if cut_tool_moved(before, after, *id)
+                && let Some(g) = after.elements.guid(*id)
+            {
+                // A level or work plane can move a void without changing the cutter's own triangles or stored element.
+                cut_targets.extend(
+                    new.referrers(&g)
+                        .filter(|target| after.elements.get(*target).and_then(Element::void_cuts).is_some_and(|cuts| cuts.contains(&g))),
+                );
+            } else if after.elements.get(*id).is_some_and(Element::joinable)
+                && let Some(g) = after.elements.guid(*id)
+            {
+                // A join cuts with the original solid. It can move even if another cut hides the
+                // entire solid. Compare those meshes only for joins we have not reached already.
+                let mut targets = new
+                    .referrers(&g)
+                    .filter(|target| {
+                        !made.contains_key(target)
+                            && !wanted.contains(target)
+                            && after.elements.get(*target).is_some_and(|e| e.joined_by().contains(&g))
+                    })
+                    .peekable();
+                if targets.peek().is_some()
+                    && super::own_meshes(before, *id, Some(&before.wall_index())) != super::own_meshes(after, *id, Some(&index))
+                {
+                    cut_targets.extend(targets);
+                }
             }
         }
         // Gone, it was made as nothing.
@@ -247,6 +274,7 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         }
         let grown: Vec<[P3; 2]> = regions.iter().map(|[lo, hi]| [lo.map(|v| v - REACH), hi.map(|v| v + REACH)]).collect();
         pending = kept.touching(&grown);
+        pending.extend(cut_targets);
         // A wall joins another whose location line comes within the thickest wall's thickness of its end, which its own
         // box, cut back at a join, may be farther from.
         let near: Vec<([f64; 4], f64, f64)> = regions.iter().map(|[lo, hi]| ([lo[0], lo[1], hi[0], hi[1]], lo[2], hi[2])).collect();
@@ -260,6 +288,15 @@ pub(crate) fn made_again<K: Kept>(kept: &K, before: &Model, after: &Model, cance
         pending.retain(|id| !made.contains_key(id));
     }
     Made::Whole
+}
+
+/// A project cutting component's authored voids follow its placement even when the component draws no solid.
+fn cut_tool_moved(before: &Model, after: &Model, id: Id) -> bool {
+    let (Some(Element::Component(was)), Some(Element::Component(now))) = (before.elements.get(id), after.elements.get(id)) else {
+        return false;
+    };
+    after.families.get(&now.family).is_some_and(|f| f.cut_with_voids_when_loaded)
+        && before.component_placement(was) != after.component_placement(now)
 }
 
 impl Kept for Scene {
@@ -453,6 +490,8 @@ fn copy_of(
     shapes: &mut Vec<Vec<[P3; 3]>>,
 ) -> Option<ComponentInstance> {
     match e {
+        // A placed cut depends on the cutter as well as the component. Keep the actual triangles on an edit.
+        Element::Component(c) if !c.void_cuts.is_empty() => None,
         Element::Component(c) => {
             let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
             let shape = match keys.get(&key) {
@@ -630,6 +669,72 @@ mod tests {
             let up = scene.update(&before, &s.model);
             same(&up, &Scene::new(&s.model), step);
             scene = up;
+        }
+    }
+
+    #[test]
+    fn a_guest_scene_updates_a_project_cut_when_only_the_cutters_level_changes() {
+        use crate::face_void_tests::{id_of, run};
+
+        let mut host = Session::new();
+        let target = id_of(&run(&mut host, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "offset": 300})));
+        let level = id_of(&run(&mut host, "level", json!({"name": "Sleeve level", "elevation": 100})));
+        run(
+            &mut host,
+            "family",
+            json!({"name": "Sleeve void", "types": {"A": {}}, "options": {"cut_with_voids_when_loaded": true},
+                "forms": [{"void": true, "cuts": "host", "profile": [[-250, -250], [250, -250], [250, 250], [-250, 250]],
+                    "from": -500, "to": 700}]}),
+        );
+        let cutter = id_of(&run(&mut host, "component", json!({"family": "Sleeve void", "at": [2000, 2000], "level": level})));
+        run(&mut host, "cut_geometry", json!({"target": target, "cutter": cutter}));
+        check_indirect_cut(host, level, target, cutter, 4000);
+    }
+
+    #[test]
+    fn a_guest_scene_updates_a_project_cut_when_a_join_cutter_is_itself_entirely_cut_away() {
+        use crate::face_void_tests::{id_of, run};
+
+        let mut host = Session::new();
+        let target = id_of(&run(&mut host, "floor", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "offset": 700})));
+        let wall = run(&mut host, "wall", json!({"points": [[0, 2000], [4000, 2000]], "height": 3000}))["ids"][0].as_u64().unwrap();
+        let level = id_of(&run(&mut host, "level", json!({"name": "Cutter level", "elevation": 700})));
+        let cutter =
+            id_of(&run(&mut host, "floor", json!({"level": level, "boundary": [[1000, 1950], [3000, 1950], [3000, 2050], [1000, 2050]]})));
+        // The small floor stays inside the wall at either elevation. Its original volume cuts the large
+        // floor at only the first elevation, even though its own visible geometry is empty both times.
+        run(&mut host, "join_geometry", json!({"first": wall, "second": cutter}));
+        run(&mut host, "join_geometry", json!({"first": cutter, "second": target}));
+        check_indirect_cut(host, level, target, cutter, 1500);
+    }
+
+    fn check_indirect_cut(mut host: Session, level: Id, target: Id, cutter: Id, elevation: i64) {
+        use crate::cowork::{Delta, apply, delta, whole};
+        use crate::face_void_tests::run;
+
+        // Keep the edit under the threshold at which the whole scene is rebuilt.
+        for i in 0..24 {
+            let x = 20_000 + i * 5_000;
+            run(&mut host, "wall", json!({"points": [[x, 0], [x, 2000]], "height": 3000}));
+        }
+
+        let mut guest = apply(&Model::new("Guest"), &whole(&host.model).unwrap()).unwrap();
+        let mut scene = Scene::new(&guest);
+        assert!(scene.span(cutter).is_none());
+        for (command, params) in [("modify", json!({"id": level, "elevation": elevation})), ("undo", json!({}))] {
+            let before = Arc::clone(&host.model);
+            run(&mut host, command, params);
+            let change = delta(&before, &host.model).unwrap();
+            let Delta::Elements { put, .. } = &change else { panic!("expected an element delta: {change:?}") };
+            assert!(put.iter().all(|p| p.id != target && p.id != cutter));
+            let next = apply(&guest, &change).unwrap();
+            let fresh = Scene::new(&next);
+            assert!(!scene.tris.iter().eq(fresh.tris.iter()), "{command} must change the cut");
+            let Made::Some(made) = scene.made_again(&guest, &next, &|| false) else { panic!("the whole scene was made again") };
+            assert!(made.contains_key(&target), "{command} must rebuild the cut target");
+            scene = scene.update(&guest, &next);
+            same(&scene, &fresh, command);
+            guest = next;
         }
     }
 

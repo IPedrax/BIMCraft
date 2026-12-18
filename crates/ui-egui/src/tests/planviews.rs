@@ -17,7 +17,9 @@ fn views(h: &Harness<BimApp>) -> Vec<(Id, String)> {
 /// The first entry named `label` in the Project Browser: a button left of the views' tabs (Properties names a view too, but in a
 /// label).
 fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
-    let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
+    let entries = h
+        .get_all_by_label(label)
+        .filter(|n| n.rect().center().x < 290.0 && matches!(n.accesskit_node().role(), Role::Button | Role::DisclosureTriangle));
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 

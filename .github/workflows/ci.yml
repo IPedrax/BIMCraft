@@ -2,6 +2,16 @@
 # ships for (the release workflow tests on all three too, but only once a tag is pushed, which is late to find a Windows or macOS break).
 # It runs for pull requests from forks as well, with a read-only token and no secrets: `pull_request`, never `pull_request_target`.
 # A first-time contributor's run waits for a maintainer's approval on GitHub's side (Actions > the run > Approve and run).
+#
+# What keeps it from hogging the runners (a run took 25 minutes on 2026-10-22 and 112 to 163 on 2026-12-18):
+# - A push to a pull request or a work branch cancels the run before it. main's runs are never cut off (see `concurrency`).
+# - Only main saves the build cache, and cache-cleanup.yml keeps the newest entry of each kind inside the repository's 10 GB.
+#   Rune UI's workflow has its own key prefix (`rune`) and goes first when they run short.
+# - macOS is the scarce runner: GitHub runs five macOS jobs at a time in all, and a macOS run takes two hours. Keep it one job, and
+#   think twice before another workflow starts one (rune-ui.yml starts it on main and the Rune work branches only).
+# - A test that runs for more than a few minutes on its own goes in `sweeps` and in the matrix's `--skip` list, not at the end of the
+#   matrix job, where the hostile sweep ran alone for 49 minutes. Each command or payload added to it makes it longer.
+# - A new job that builds the workspace restores the matrix job's cache (`shared-key: fast-check`, `save-if: false`) and saves none.
 name: CI
 
 on:
@@ -16,10 +26,12 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request makes the run before it pointless.
+# A newer push to the same pull request or work branch makes the run before it pointless. Not on main: a run there that is cut off
+# saves no cache, and main's runs (macOS's took two hours, and nine of seventeen were cut off since 2026-12-05) are what every other
+# run restores. A push to main waits behind the one running, and only the newest waiting one is kept.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -32,29 +44,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest Ubuntu runner, as the release workflow's Linux job.
-          # 120: with the wood framing tests (r12) and the stacked batches over it the core's unit tests alone took 45 minutes on a slow
-          # runner and the job reached 90 minutes in its last test crate, twice.
-          # 150: a run now takes 85 to 106 minutes, and a slow runner slows every step at once: building the tests 23 to 30 minutes,
-          # the core's unit tests (the hostile sweep their last) 38 to 47, the desktop's 16. On a slow runner the job reached 120
-          # with the desktop's tests still passing, on five pull requests (#642, #653, #655, #656, #678); none had a test fail.
-          # On 2026-12-06 a green run took 95 minutes and the next, on a runner 1.3 times slower in every step (the core's unit
-          # tests 46 minutes, then 60), was cut off at 120 in the desktop's tests with none failing.
-          # 200, and no debug info as Windows and macOS: on 2026-12-08 a slow runner took 70 minutes for the core's unit tests alone and
-          # was cut off at 150 in the desktop's, with 4,945 tests passed and none failing.
-          - { name: Linux, runner: ubuntu-22.04, timeout: 200, test_flags: '--config ci/fast-build.toml' }
+          # The oldest Ubuntu runner, as the release workflow's Linux job. No debug info, as Windows and macOS (ci/fast-build.toml).
+          # It leaves out the four tests that run longest, as they do (below), and the `sweeps` job runs them beside it. Before that a run
+          # took 120 to 163 minutes: on 2026-12-18 the core's unit tests took 79, the last 49 of them the hostile sweep alone, and the
+          # no-LAZ tests compiled the core's tests a second time for another 18. The rest of the job takes about 85 minutes, so 150 is
+          # for a runner 1.5 times slower in every step.
+          - { name: Linux, runner: ubuntu-22.04, timeout: 150, test_flags: '--config ci/fast-build.toml', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
           # Windows and macOS compile slowly (Windows 32 minutes, macOS 35, Linux 13) and took 74 to 92 and 64 to 86 minutes in all on
           # main. Their crates are built without debug info and the timings are kept (below), so a slow run shows what is left to cut.
-          # They also leave out the three tests that run longest, which only Linux runs: the hostile sweep and the two random-edit
-          # oracles of the 3D scene. They check the model's logic, not the platform, and were two thirds of the core's test time on
-          # Windows (the three alone: 1,470 of 2,220 seconds). So are the random-edit oracles of a plan and of a section drawn again
-          # from the draw before (21 and 16 minutes on Windows, which took the job past its limit).
+          # They also leave out the four tests that run longest, which the `sweeps` job runs on Linux (keep its filters these four): the
+          # hostile sweep and the random-edit oracles of the 3D scene, of a plan and of a section. They check the model's logic, not the
+          # platform, and were two thirds of the core's test time on Windows (the three first alone: 1,470 of 2,220 seconds; the oracles
+          # of a plan and of a section 21 and 16 minutes, which took the job past its limit).
           # 150 for Windows: on 2026-12-07 a green run took 85 minutes, and with 31 pull requests joined over it the next was cut
           # off at 100 in the desktop's tests, 2,393 of 2,464 reported and none failing.
           - { name: Windows, runner: windows-latest, timeout: 150,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
           # 150 for macOS: on 2026-12-14 a green run took 119 minutes 45 seconds, and the next, on a runner that took 76 minutes to
           # compile, was cut off at 120 in the desktop's tests with none failing.
-          - { name: macOS, runner: macos-15, timeout: 150,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
+          # 180 for macOS: the first run on a new cache key compiles all of the dependencies, optimised (a cold run took 131 minutes before).
+          - { name: macOS, runner: macos-15, timeout: 180,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
     steps:
       - uses: actions/checkout@v4
 
@@ -86,10 +94,15 @@ jobs:
           esac
 
       # The dependencies' builds, kept between runs (egui and wgpu from scratch take about 15 minutes). Only main saves the cache, so
-      # branch runs reuse it without filling the repository's 10 GB of caches with a copy each.
+      # branch runs reuse it without filling the repository's 10 GB of caches with a copy each, and it saves when a test fails too: the
+      # build was done. The 10 GB held five entries of 1.5 to 2.5 GB on 2026-12-18 and none was macOS's, which then compiled every
+      # dependency (405 crates, 22 minutes more) on each run. cache-cleanup.yml keeps the newest entry of each kind.
       - uses: Swatinem/rust-cache@v2
         with:
+          # `fast` is the settings of ci/fast-build.toml (a change of them does not change the key by itself).
+          key: fast
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
 
       - name: Format
         if: runner.os == 'Linux'
@@ -101,13 +114,6 @@ jobs:
 
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
-
-      # The core builds and reads point clouds without LAZ, whose crate is Apache-2.0 only.
-      - name: Core without LAZ
-        if: matrix.name == 'Linux'
-        run: |
-          cargo clippy -p bimcraft-core --no-default-features --all-targets -- -D warnings
-          cargo test --config ci/fast-build.toml -p bimcraft-core --no-default-features cloud
 
       # The test fixture of the guest SDK is built with it for WebAssembly: the module the plugin tests load. It is
       # not in the repository, and `cargo test` fails without it here (the tests skip only outside CI). The plugin and
@@ -132,6 +138,58 @@ jobs:
         if: runner.os == 'macOS' && always()
         run: sysctl hw.memsize vm.swapusage && vm_stat
 
+  # The four tests the matrix above leaves out, which only Linux runs: the hostile sweep (58 minutes on four cores on 2026-12-18,
+  # every command given every hostile value, and still growing with each command and payload) and the random-edit oracles. They are
+  # in the core's unit tests, so this builds only those. Its own job, they used to be the end of the Linux job's core run, alone.
+  # shared-key is the key the matrix job above has on its own (`key: fast`, and the job's name): this job restores its cache and never
+  # saves one, so the repository's 10 GB of caches don't hold a second Linux build.
+  sweeps:
+    name: Linux (long sweeps)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+
+      - name: Rust
+        run: rustup update stable && rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: fast-check
+          save-if: false
+
+      - name: Test
+        run: cargo test --no-fail-fast --config ci/fast-build.toml -p bimcraft-core --lib -- hostile_params_never_panic_or_break_the_model view3d::update::tests::random_edits oracle_tests::random_edits_bring_a_section oracle_tests::random_edits_draw_a_plan_again
+
+  # The core builds and reads point clouds without LAZ, whose crate is Apache-2.0 only. Its own job: the tests are a second build of the
+  # core's, which took 17 to 19 minutes of the Linux job's time (the cache is the matrix job's, as in `sweeps`).
+  core-no-laz:
+    name: Core without LAZ
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+
+      - name: Rust
+        run: rustup update stable && rustup default stable && rustup component add clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: fast-check
+          save-if: false
+
+      - name: Clippy
+        run: cargo clippy -p bimcraft-core --no-default-features --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --config ci/fast-build.toml -p bimcraft-core --no-default-features cloud
+
   # What CLAUDE.md asks after touching ifc.rs: IfcOpenShell validates what BIMCraft writes, with the EXPRESS rules, and builds every
   # product's shape. The sample house, and ci/ifc-coverage.txt for what the sample doesn't reach (structure, runs, masses, phases).
   ifc:
@@ -144,9 +202,11 @@ jobs:
       - name: Rust
         run: rustup update stable && rustup default stable
 
+      # The dependencies are the ones the matrix job's Linux cache holds (as in `sweeps`), so this keeps no entry of its own.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: fast-check
+          save-if: false
 
       - uses: actions/setup-python@v5
         with:
@@ -158,14 +218,14 @@ jobs:
 
       - name: Write IFC
         run: |
-          cargo run -q -p bimcraft-cli -- run --sample --save house.ifc
-          cargo run -q -p bimcraft-cli -- run --script ci/ifc-coverage.txt --save coverage.ifc
-          cargo run -q -p bimcraft-cli -- run --script ci/family-window.txt --save family-window.ifc
-          cargo run -q -p bimcraft-cli -- run --cmd 'grid {"name":"Solo","start":[100,200],"end":[3100,4200]}' --save grid-single.ifc
-          cargo run -q -p bimcraft-cli -- run --cmd 'grid {"start":[0,0],"end":[0,3000]}' --cmd 'grid {"start":[1000,0],"end":[1000,3000]}' --save grid-parallel.ifc
-          cargo run -q -p bimcraft-cli -- run --script ci/ifc-coverage.txt --cmd 'export {"format": "ifc4x3", "path": "coverage-4x3.ifc"}'
-          cargo run -q -p bimcraft-cli -- run --sample --cmd 'export {"format": "ifc2x3", "path": "house-2x3.ifc"}'
-          cargo run -q -p bimcraft-cli -- run --script ci/ifc-coverage.txt --cmd 'export {"format": "ifc2x3", "path": "coverage-2x3.ifc"}'
+          cargo run -q --config ci/fast-build.toml -p bimcraft-cli -- run --sample --save house.ifc
+          cargo run -q --config ci/fast-build.toml -p bimcraft-cli -- run --script ci/ifc-coverage.txt --save coverage.ifc
+          cargo run -q --config ci/fast-build.toml -p bimcraft-cli -- run --script ci/family-window.txt --save family-window.ifc
+          cargo run -q --config ci/fast-build.toml -p bimcraft-cli -- run --cmd 'grid {"name":"Solo","start":[100,200],"end":[3100,4200]}' --save grid-single.ifc
+          cargo run -q --config ci/fast-build.toml -p bimcraft-cli -- run --cmd 'grid {"start":[0,0],"end":[0,3000]}' --cmd 'grid {"start":[1000,0],"end":[1000,3000]}' --save grid-parallel.ifc
+          cargo run -q --config ci/fast-build.toml -p bimcraft-cli -- run --script ci/ifc-coverage.txt --cmd 'export {"format": "ifc4x3", "path": "coverage-4x3.ifc"}'
+          cargo run -q --config ci/fast-build.toml -p bimcraft-cli -- run --sample --cmd 'export {"format": "ifc2x3", "path": "house-2x3.ifc"}'
+          cargo run -q --config ci/fast-build.toml -p bimcraft-cli -- run --script ci/ifc-coverage.txt --cmd 'export {"format": "ifc2x3", "path": "coverage-2x3.ifc"}'
 
       # family-window.ifc: the Family Editor's exit test (F10) as commands, a parametric window placed, flexed and scheduled.
       - name: Validate

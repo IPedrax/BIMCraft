@@ -443,6 +443,9 @@ hidden one would click whatever it roamed over. The letters fly only with no Ctr
 turns the view. Esc, FY or the wing again end it, and so do leaving the 3D view, opening a family, a dialog that takes the keys
 (`keys_taken`) or the window losing focus (`BimApp::fly_frame`). A camera view writes where it flew to back to its camera once, as fly
 mode ends however it ends, so a flight is one step to undo. It is the 3D view's only: elsewhere FY says so.
+With the mouse still and no movement keys held, the camera stays exactly where it was. A stationary orbit drag
+also leaves the camera unchanged. A zero turn skips the coordinate conversion in `Camera::orbit_about` so rounding
+cannot move the target between frames.
 
 A wall or column selected alone in Modify has handles in the 3D view (core `handles.rs`, drawn by `orbit::draw_handle`): a wall's two
 ends at its base on its location line, which is drawn dashed along its base (`handles::location_line`), a column's place, and an arrow on the top and under the base of each, as a section box's faces have. A drag previews the element
@@ -866,7 +869,7 @@ Undo's list. The arrows beside Undo and Redo (`BimApp::steps_list`) list `Sessio
 undo snapshot: the command's label and the elements it made and took away, by category, which `step_name` turns into Create Walls
 or Delete Door (else the label). A click runs `undo` or `redo` with `count`.
 
-Tabs. Ribbon and view tabs are pills (`tab_button_with`): the open one in the accent's soft tint, a contextual one solid green
+Several projects and family documents can be open at once, in any order: `projects.rs` keeps each background project's session, view tabs, selection, undo history and autosave as an `OpenProject`, all sharing the window's one row of view tabs (`BimApp::tabs`, each tab remembering its owning project or family; a new, opened or sample project adds its tab rather than replacing the one in front, and family documents stay open across switches). A family's Load into Project asks which open project takes it when several are open. The row is always a single line: when tabs don't fit, a `•••` tab at the end lists the hidden tabs by name. Right-clicking a tab offers the Group Tabs checkbox: grouped, a project's tabs sit next to each other (reordered when grouping turns on) and new tabs open within their project's group; ungrouped, new tabs open last. In the floating layout each group is its own little card; in the compact layout groups are separated by a wider gap. Settings > User Interface > Tabs (`tabcolors.rs`) has the Enable colored tabs switch, the Group Tabs checkbox (also on a tab's right-click menu) and Tab Colors…, which opens the properties window of up to ten colours (Tab 1 Color, Tab 2 Color, …), each with its own switch; while on, the tabs of open projects and families are tinted in opening order with the colours turned on, and the choice is kept in `settings.json`. An untouched blank first project gives way to the first project opened or started, and closing a project's last tab closes the project (the last one goes back to the start page). Tabs. Ribbon and view tabs are pills (`tab_button_with`): the open one in the accent's soft tint, a contextual one solid green
 when open and tinted green when not. A view's × is part of its tab (`tab_button_with`'s `room`). The ribbon's tab row scrolls
 sideways with the wheel in a window too narrow for it.
 

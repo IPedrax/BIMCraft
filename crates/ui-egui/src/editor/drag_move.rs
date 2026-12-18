@@ -373,7 +373,11 @@ impl FamilyEditor {
                 && let Some(form) = copies.forms.get(k)
             {
                 moved.push(Picked::Form(forms.len()));
-                forms.push(ft.copied(form));
+                let mut copy = ft.copied(form);
+                // Both voids still follow the copied solid when the copies go beside their originals.
+                copy.original.uncut_by =
+                    ft.original.uncut_by.iter().flat_map(|g| std::iter::once(*g).chain(copies.guids.get(g).copied())).collect();
+                forms.push(copy);
                 was.push(i);
             }
         }
@@ -420,6 +424,8 @@ impl FamilyEditor {
             }
             self.dimensions.push(m);
         }
+        // Where the copies landed, some of what they were told is stale (FE-16).
+        self.tidy_cutting();
         (moved, selected, origin)
     }
 

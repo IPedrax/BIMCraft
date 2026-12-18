@@ -663,6 +663,8 @@ impl FamilyEditor {
         }
         self.views.drawing = None;
         self.views.measuring = None;
+        self.views.cutting = None;
+        self.views.painting = None;
         self.views.picking = None;
         self.views.pivoting = None;
         self.placing = None;
