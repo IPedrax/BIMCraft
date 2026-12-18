@@ -776,7 +776,7 @@ impl BimApp {
         let editable = custom;
         let fonts = bimcraft_core::text::families();
 
-        let r = Modal::new(UiId::new("technical-standards-dialog"), t("Technical Standards")).width(820.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("technical-standards-dialog"), t("Technical Standards")).width(820.0).show(ctx, |ui| {
             popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.label(t(

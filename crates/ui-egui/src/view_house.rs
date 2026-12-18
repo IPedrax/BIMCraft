@@ -668,7 +668,7 @@ pub(crate) fn draw(p: &Painter, cam: &Camera, rect: Rect, hover: Option<Pos2>, n
 /// both, folded at the ridge, where both face it well.
 fn label(p: &Painter, seen: &Seen, colours: &Colours, alpha: f32, side: usize) {
     let house = &*HOUSE;
-    let font_size = p.fonts(|f| f.font_image_size());
+    let font_size = p.fonts(|f| f.font_image_resolution());
     for (frame, middle, right, up) in house.labels.iter().filter(|l| l.0 == side) {
         let normal = house.frames[*frame].normal.map(f64::from);
         if dot(normal, seen.back) < 0.3 {
@@ -947,7 +947,7 @@ impl Orbit {
         self.house = Over::default();
         let (Some(cam), Some(rect)) = (self.camera, rect(view, corner)) else { return (None, None) };
         let home = home_rect(rect);
-        let response = ui.interact(rect.union(home), ui.id().with("view-house"), Sense::click_and_drag());
+        let response = ui.interact(rect.union(home), ui.scope_id().with("view-house"), Sense::click_and_drag());
         let mut ask = None;
         let zone_of = |at: Pos2| if home.contains(at) { None } else { zone_at(&cam, rect, at) };
         if let Some(at) = response.hover_pos() {
@@ -982,7 +982,7 @@ impl Orbit {
     /// How far the house's names have faded in: in while the pointer is over it or drags it.
     pub(crate) fn house_names(&self, ctx: &egui::Context) -> f32 {
         let on = self.house.at.is_some() || self.house.dragging;
-        ctx.animate_bool_with_time(egui::Id::new(("view-house-names", self.name)), on, 0.15)
+        ctx.animate_bool_with_time(egui::Id::unique(("view-house-names", self.name)), on, 0.15)
     }
 
     /// The house drawn over the view in `view`, left of `corner`, as `cam` shows it, in `colours`.
@@ -1100,7 +1100,7 @@ impl Glide {
 /// House Colors: the roof's, the walls', the door's and the window's swatches, and Reset. Whether it stays open.
 pub(crate) fn colours_dialog(ctx: &egui::Context, colours: &mut Colours) -> bool {
     let mut open = true;
-    let modal = crate::popup::Modal::new(egui::Id::new("view-house-colours"), t(msg!("House Colors"))).width(320.0).show(ctx, |ui| {
+    let modal = crate::popup::Modal::new(egui::Id::unique("view-house-colours"), t(msg!("House Colors"))).width(320.0).show(ctx, |ui| {
         crate::popup::body(ui, |ui| {
             ui.label(t(msg!("The colours of the view house in the corner of the 3D views.")));
             ui.add_space(6.0);

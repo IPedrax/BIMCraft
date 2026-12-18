@@ -241,6 +241,8 @@ fn an_export_error_that_names_the_job_folder_links_it_and_one_without_it_does_no
 #[test]
 fn a_pdf_can_be_an_archive_with_cut_marks_and_the_dialog_says_so() {
     let mut h = app(SAMPLE);
+    h.set_size(vec2(1280.0, 1200.0));
+    h.run();
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
     h.run();
     until(&mut h, |app| app.export_dialog.as_ref().is_some_and(|d| d.preview_ready()));

@@ -110,7 +110,7 @@ pub(crate) fn step(cam: Camera, fly: Fly, keys: Keys, look: Vec2, seconds: f64) 
 pub(crate) fn banner(ctx: &Context, rect: Rect, speed: &str) {
     // Below the view's tabs, which float over its top in BIMCraft's profile (as the memory note keeps clear of them).
     let at = pos2(rect.center().x, rect.top() + 48.0);
-    egui::Area::new(egui::Id::new("fly-mode-banner"))
+    egui::Area::new(egui::Id::unique("fly-mode-banner"))
         .order(egui::Order::Foreground)
         .interactable(false)
         .pivot(Align2::CENTER_TOP)
