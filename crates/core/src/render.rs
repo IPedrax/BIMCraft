@@ -5976,15 +5976,11 @@ pub(crate) fn plan_raw(
                     }
                     d.sub(None);
                 }
-                // Its folding lines: where its top's planes meet, inside its outline.
-                if t.host.is_none() && topo_subs("toposolidfolding") {
+                // Its folding lines: where its top's planes meet, inside its outline; none with Smooth Shading.
+                if topo_subs("toposolidfolding") {
                     d.sub(Some("toposolidfolding"));
-                    let on_edge = |q: P2| geom::ring_edges(&t.boundary).any(|(a, b)| geom::dist_to_segment(q, a, b) <= crate::model::TOL);
-                    for [a, b] in m.shape_creases(&m.toposolid_as_floor(t)) {
-                        let (a, b) = (P2(a[0], a[1]), P2(b[0], b[1]));
-                        if !(on_edge(a) && on_edge(b) && on_edge((a + b) * 0.5)) {
-                            d.line(&[a, b], BY_CATEGORY, FAINT, false);
-                        }
+                    for [a, b] in crate::site::topo::folds(m, t) {
+                        d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, FAINT, false);
                     }
                     d.sub(None);
                 }

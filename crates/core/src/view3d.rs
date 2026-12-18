@@ -369,6 +369,9 @@ pub(crate) enum Solid {
         vis: u32,
         part: u8,
         skins: Skins,
+        /// Its triangles past `caps` are one face, each shaded flat: a toposolid's top without Smooth Shading, whose folds
+        /// show in its shading and draw as lines only as its Folding Lines ([`strokes_of_element`]), never as edges.
+        flat_top: bool,
     },
 }
 
@@ -706,7 +709,20 @@ fn system_solids(m: &Model, owner: Id, sys: &crate::model::FramingSystem) -> Vec
             tris.extend(rod_triangles(p, q, 7.0));
         }
     }
-    vec![Solid::Mesh { owner, color, tex: 0, tris, caps: 0, round: false, shared: false, cut: false, vis: 0, part: 0, skins: None }]
+    vec![Solid::Mesh {
+        owner,
+        color,
+        tex: 0,
+        tris,
+        caps: 0,
+        round: false,
+        shared: false,
+        cut: false,
+        vis: 0,
+        part: 0,
+        flat_top: false,
+        skins: None,
+    }]
 }
 
 /// A square rod of radius `r` between two points, as triangles.
@@ -975,11 +991,14 @@ impl Solid {
             }
             // Each surface, and each flat face, keyed by its first triangle's place in `out`, which no other form's shares.
             // ponytail: worked out again for each component of a family; keep it per form if many big meshes slow a scene.
-            Solid::Mesh { owner, color, tex, tris, caps, round, shared, vis, part, skins, .. } => {
+            Solid::Mesh { owner, color, tex, tris, caps, round, shared, vis, part, skins, flat_top, .. } => {
                 // A shared round surface's key is past any triangle's place, so no other surface's is the same.
                 let first = if *round && *shared { usize::MAX - *caps } else { out.len() };
                 let (surfaces, faces) = if *round {
                     ((0..tris.len()).map(|i| (i >= *caps).then_some(*caps)).collect(), vec![None; tris.len()])
+                } else if *flat_top {
+                    // Its sides and bottom by their planes, as a slab's; its top one face, so no edge runs between its facets.
+                    (vec![None; tris.len()], (0..tris.len()).map(|i| (i >= *caps).then_some(*caps)).collect())
                 } else {
                     facets(tris)
                 };
@@ -1625,6 +1644,7 @@ fn imported_solids(m: &Model, id: Id, color: Rgb) -> Option<Vec<Solid>> {
                     cut: true,
                     vis: 0,
                     part: 0,
+                    flat_top: false,
                     skins: None,
                 }
             })
@@ -1674,6 +1694,7 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
                 tris,
                 vis: 0,
                 part: 0,
+                flat_top: false,
                 skins: None,
             })
             .collect()
@@ -1734,12 +1755,38 @@ fn framed(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
                     Ok((inside, outside))
                 });
                 let Ok((inside, outside)) = parts else {
-                    out.push(Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis: 0, part: 0, skins: None });
+                    out.push(Solid::Mesh {
+                        owner,
+                        color,
+                        tex,
+                        tris,
+                        caps,
+                        round,
+                        shared,
+                        cut,
+                        vis: 0,
+                        part: 0,
+                        flat_top: false,
+                        skins: None,
+                    });
                     continue;
                 };
                 for (tris, vis) in [(outside, 0), (inside, FRAMED)] {
                     if !tris.is_empty() {
-                        out.push(Solid::Mesh { owner, color, tex, tris, caps: 0, round: false, shared, cut, vis, part, skins: None });
+                        out.push(Solid::Mesh {
+                            owner,
+                            color,
+                            tex,
+                            tris,
+                            caps: 0,
+                            round: false,
+                            shared,
+                            cut,
+                            vis,
+                            part,
+                            flat_top: false,
+                            skins: None,
+                        });
                     }
                 }
             }
@@ -1798,12 +1845,38 @@ fn framed_floor(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
                     Ok((inside, outside))
                 });
                 let Ok((inside, outside)) = parts else {
-                    out.push(Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis: 0, part: 0, skins: None });
+                    out.push(Solid::Mesh {
+                        owner,
+                        color,
+                        tex,
+                        tris,
+                        caps,
+                        round,
+                        shared,
+                        cut,
+                        vis: 0,
+                        part: 0,
+                        flat_top: false,
+                        skins: None,
+                    });
                     continue;
                 };
                 for (tris, vis) in [(outside, 0), (inside, FRAMED | FLOOR)] {
                     if !tris.is_empty() {
-                        out.push(Solid::Mesh { owner, color, tex, tris, caps: 0, round: false, shared, cut, vis, part, skins: None });
+                        out.push(Solid::Mesh {
+                            owner,
+                            color,
+                            tex,
+                            tris,
+                            caps: 0,
+                            round: false,
+                            shared,
+                            cut,
+                            vis,
+                            part,
+                            flat_top: false,
+                            skins: None,
+                        });
                     }
                 }
             }
@@ -1857,7 +1930,20 @@ fn framed_roof(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
                 let mid = P2((lo3[0] + hi3[0]) / 2.0, (lo3[1] + hi3[1]) / 2.0);
                 let piece = m.roof_prisms(r).into_iter().find(|(ring, ..)| geom::contains(ring, mid));
                 let Some((_, under, top)) = piece else {
-                    out.push(Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis: 0, part: 0, skins: None });
+                    out.push(Solid::Mesh {
+                        owner,
+                        color,
+                        tex,
+                        tris,
+                        caps,
+                        round,
+                        shared,
+                        cut,
+                        vis: 0,
+                        part: 0,
+                        flat_top: false,
+                        skins: None,
+                    });
                     continue;
                 };
                 let [_, (bottom, up, _), _] = bands(under, top.at(mid) - under.at(mid));
@@ -1875,12 +1961,38 @@ fn framed_roof(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
                     Ok((inside, outside))
                 });
                 let Ok((inside, outside)) = parts else {
-                    out.push(Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis: 0, part: 0, skins: None });
+                    out.push(Solid::Mesh {
+                        owner,
+                        color,
+                        tex,
+                        tris,
+                        caps,
+                        round,
+                        shared,
+                        cut,
+                        vis: 0,
+                        part: 0,
+                        flat_top: false,
+                        skins: None,
+                    });
                     continue;
                 };
                 for (tris, vis) in [(outside, 0), (inside, FRAMED | PIECE)] {
                     if !tris.is_empty() {
-                        out.push(Solid::Mesh { owner, color, tex, tris, caps: 0, round: false, shared, cut, vis, part, skins: None });
+                        out.push(Solid::Mesh {
+                            owner,
+                            color,
+                            tex,
+                            tris,
+                            caps: 0,
+                            round: false,
+                            shared,
+                            cut,
+                            vis,
+                            part,
+                            flat_top: false,
+                            skins: None,
+                        });
                     }
                 }
             }
@@ -1901,8 +2013,8 @@ fn framed_roof(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
 /// curved wall's are, though each strip is a piece of its own. A straight wall's, which are flat and one plane already, and any
 /// other solid, as they are.
 fn shared_faces(m: &Model, solid: Solid) -> Solid {
-    let Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, skins: _ } = solid else { return solid };
-    let as_it_was = |tris| Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, skins: None };
+    let Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, skins: _, flat_top: _ } = solid else { return solid };
+    let as_it_was = |tris| Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, flat_top: false, skins: None };
     let Some(w) = m.wall(owner) else { return as_it_was(tris) };
     let axis = Axis::of(w);
     if axis.centre().is_none() {
@@ -1938,6 +2050,7 @@ fn shared_faces(m: &Model, solid: Solid) -> Solid {
         cut,
         vis,
         part,
+        flat_top: false,
         skins: None,
     }
 }
@@ -2124,7 +2237,20 @@ fn cut_by_voids(m: &Model, owner: Id, color: Rgb, solids: Vec<Solid>, voids: &[V
             tris = crate::csg::subtract(&tris, &voids[k], &mut meter).ok()?;
         }
         if !tris.is_empty() {
-            out.push(Solid::Mesh { owner, color, tex: 0, caps: 0, round: false, shared, cut: true, tris, vis: 0, part: 0, skins: None });
+            out.push(Solid::Mesh {
+                owner,
+                color,
+                tex: 0,
+                caps: 0,
+                round: false,
+                shared,
+                cut: true,
+                tris,
+                vis: 0,
+                part: 0,
+                flat_top: false,
+                skins: None,
+            });
         }
     }
     Some(out)
@@ -2158,30 +2284,36 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
                 slabs(&mut out, m, id, SLAB, face, rise, slab_tex(m, "floor", &f.type_name));
             }
         }
-        // The site's ground: its top's pieces, each a slab down to the plane under it. With Toposolid Smooth Shading, one mesh
-        // whose top shades smoothly across its facets.
-        Element::Toposolid(t) if m.toposolid_smooth => {
-            let (tris, caps) = crate::site::topo::smooth_mesh(&m.toposolid_slabs(t));
+        // The site's ground: one mesh of its top's pieces, each a slab down to the plane under it, less the shafts through it.
+        // With Smooth Shading its top shades as one smooth surface, else facet by facet; either way no edge runs between its
+        // facets, its folds being its Folding Lines (`strokes_of_element`).
+        Element::Toposolid(t) => {
+            let mut pieces = Vec::new();
+            for (face, rise) in m.toposolid_slabs(t) {
+                let (rings, shafts) = m.less_shafts(&face, rise);
+                match (shafts.is_empty(), Plane::of(&face)) {
+                    (false, Some(plane)) => {
+                        pieces.extend(rings.into_iter().map(|ring| (ring.iter().map(|q| [q.0, q.1, plane.at(*q)]).collect(), rise)));
+                    }
+                    _ => pieces.push((face, rise)),
+                }
+            }
+            let (tris, caps) = crate::site::topo::ground_mesh(&pieces);
             if !tris.is_empty() {
-                let tex = slab_tex(m, "toposolid", &t.type_name);
                 out.push(Solid::Mesh {
                     owner: id,
                     color: SLAB,
-                    tex,
+                    tex: slab_tex(m, "toposolid", &t.type_name),
                     tris,
                     caps,
-                    round: true,
+                    round: t.smooth,
                     shared: false,
                     cut: false,
                     vis: 0,
                     part: 0,
                     skins: None,
+                    flat_top: !t.smooth,
                 });
-            }
-        }
-        Element::Toposolid(t) => {
-            for (face, rise) in m.toposolid_slabs(t) {
-                slabs(&mut out, m, id, SLAB, face, rise, slab_tex(m, "toposolid", &t.type_name));
             }
         }
         Element::Ceiling(c) => {
@@ -2234,9 +2366,22 @@ pub(crate) fn top_solids(m: &Model, id: Id, (lo, hi): (P2, P2)) -> Vec<Solid> {
     host_slab_solids(m, id, e, None)
         .into_iter()
         .filter_map(|s| match s {
-            Solid::Mesh { owner, color, tex, tris, caps: _, round, shared, cut, vis, part, skins: _ } => {
+            Solid::Mesh { owner, color, tex, tris, caps: _, round, shared, cut, vis, part, skins: _, flat_top: _ } => {
                 let tris: Vec<[P3; 3]> = tris.into_iter().filter(|t| near(t)).collect();
-                (!tris.is_empty()).then_some(Solid::Mesh { owner, color, tex, tris, caps: 0, round, shared, cut, vis, part, skins: None })
+                (!tris.is_empty()).then_some(Solid::Mesh {
+                    owner,
+                    color,
+                    tex,
+                    tris,
+                    caps: 0,
+                    round,
+                    shared,
+                    cut,
+                    vis,
+                    part,
+                    flat_top: false,
+                    skins: None,
+                })
             }
             other => Some(other),
         })
@@ -2365,6 +2510,7 @@ fn curtain_solids(out: &mut Vec<Solid>, m: &Model, id: Id, w: &crate::model::Wal
                 cut: true,
                 vis: 0,
                 part: 0,
+                flat_top: false,
                 skins: None,
             });
             continue;
@@ -2392,6 +2538,7 @@ fn curtain_solids(out: &mut Vec<Solid>, m: &Model, id: Id, w: &crate::model::Wal
                 cut: true,
                 vis: 0,
                 part: 0,
+                flat_top: false,
                 skins: None,
             });
             continue;
@@ -2538,6 +2685,7 @@ fn solids_in_with(
                                     cut: true,
                                     vis: 0,
                                     part: 0,
+                                    flat_top: false,
                                     skins: None,
                                 },
                             });
@@ -2561,6 +2709,7 @@ fn solids_in_with(
                             cut: true,
                             vis: 0,
                             part: 0,
+                            flat_top: false,
                             skins: None,
                         });
                     } else {
@@ -2588,6 +2737,7 @@ fn solids_in_with(
                         cut: true,
                         vis: 0,
                         part: 0,
+                        flat_top: false,
                         skins: None,
                     });
                 }
@@ -2606,6 +2756,7 @@ fn solids_in_with(
                     cut: true,
                     vis: 0,
                     part: 0,
+                    flat_top: false,
                     skins: None,
                 });
             }
@@ -2623,6 +2774,7 @@ fn solids_in_with(
                     cut: false,
                     vis: 0,
                     part: 0,
+                    flat_top: false,
                     skins: None,
                 });
             }
@@ -2646,6 +2798,7 @@ fn solids_in_with(
                         cut,
                         vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
                         part: 0,
+                        flat_top: false,
                         skins,
                     });
                 }
@@ -2831,6 +2984,7 @@ fn solids_in_with(
                                 cut: true,
                                 vis: 0,
                                 part: tag,
+                                flat_top: false,
                                 skins: None,
                             }
                         }
@@ -2847,6 +3001,7 @@ fn solids_in_with(
                                 cut: true,
                                 vis: 0,
                                 part: tag,
+                                flat_top: false,
                                 skins: None,
                             }
                         }
@@ -2875,6 +3030,7 @@ fn solids_in_with(
                             cut,
                             vis: crate::family::visibility::packed(piece.vis, x),
                             part: 0,
+                            flat_top: false,
                             skins,
                         });
                     }
@@ -2908,6 +3064,7 @@ fn solids_in_with(
                             cut: true,
                             vis: 0,
                             part: 0,
+                            flat_top: false,
                             skins: None,
                         });
                     } else {
@@ -3308,7 +3465,10 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
                     if outside.is_empty() { Ok(tris.clone()) } else { crate::csg::subtract(&tris, &outside, &mut meter) }
                 });
                 let Ok(inside) = inside else {
-                    return vec![(Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, skins: None }, None)];
+                    return vec![(
+                        Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, flat_top: false, skins: None },
+                        None,
+                    )];
                 };
                 if !inside.is_empty() {
                     let (color, tex) = (colour(l, color), over(skin(m, &l.material), tex));
@@ -3323,6 +3483,7 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
                         cut,
                         vis,
                         part,
+                        flat_top: false,
                         skins: None,
                     };
                     out.push((if shared && round { shared_faces(m, layer) } else { layer }, Some(k)));
@@ -3352,7 +3513,10 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
                     if outside.is_empty() { Ok(tris.clone()) } else { crate::csg::subtract(&tris, &outside, &mut meter) }
                 });
                 let Ok(inside) = inside else {
-                    return vec![(Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, skins: None }, None)];
+                    return vec![(
+                        Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, flat_top: false, skins: None },
+                        None,
+                    )];
                 };
                 if !inside.is_empty() {
                     out.push((
@@ -3367,6 +3531,7 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
                             cut,
                             vis,
                             part,
+                            flat_top: false,
                             skins: None,
                         },
                         place,
@@ -3703,10 +3868,10 @@ pub(crate) struct Stroke {
     pub sub: Option<&'static str>,
 }
 
-/// Every component's model lines, in the elements' order.
+/// Every component's model lines and every toposolid's lines, in the elements' order.
 pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
     let mut out = Vec::new();
-    if m.families.values().all(|f| f.model_lines.is_empty()) {
+    if m.families.values().all(|f| f.model_lines.is_empty()) && !m.elements.values().any(|e| matches!(e, Element::Toposolid(_))) {
         return out;
     }
     for (&owner, e) in m.elements.iter() {
@@ -3715,9 +3880,10 @@ pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
     out
 }
 
-/// Element `owner`'s model lines (`e`, a component, a door or a window), onto `out`.
+/// Element `owner`'s model lines (`e`, a component, a door or a window), or a toposolid's lines, onto `out`.
 pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Vec<Stroke>) {
     let (lines, placement) = match e {
+        Element::Toposolid(t) => return toposolid_strokes(m, owner, t, out),
         Element::Component(c) => {
             let lines = m.component_model_line_parts(c);
             if lines.is_empty() {
@@ -3738,6 +3904,24 @@ pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Ve
     let x = placement.axes[0];
     for (ends, vis, sub) in lines {
         out.push(Stroke { owner, ends, vis: crate::family::visibility::packed(vis, P2(x[0], x[1])), sub });
+    }
+}
+
+/// How far a toposolid's lines stand over its top in 3D, mm: enough to be drawn in front of the surface they lie on.
+const OVER_GROUND: f64 = 5.0;
+
+/// Toposolid `t`'s lines in a 3D view, as a plan's are: its contours at their heights, in Primary or Secondary Contours, and,
+/// without Smooth Shading, its Folding Lines where its top's planes meet ([`crate::site::topo::folds`]); each in its
+/// subcategory, so a view shows or hides them as Visibility/Graphics says. Its contour labels are a plan's alone.
+fn toposolid_strokes(m: &Model, owner: Id, t: &crate::model::Toposolid, out: &mut Vec<Stroke>) {
+    let lift = |p: P2, z: f64| [p.0, p.1, z + OVER_GROUND];
+    for c in crate::site::contours::lines(m, t) {
+        for (a, b) in c.lines {
+            out.push(Stroke { owner, ends: [lift(a, c.z), lift(b, c.z)], vis: 0, sub: Some(c.sub.key()) });
+        }
+    }
+    for [a, b] in crate::site::topo::folds(m, t) {
+        out.push(Stroke { owner, ends: [lift(P2(a[0], a[1]), a[2]), lift(P2(b[0], b[1]), b[2])], vis: 0, sub: Some("toposolidfolding") });
     }
 }
 
@@ -8110,10 +8294,10 @@ mod tests {
         let scene = Scene::new(&s.model);
         assert_eq!(scene.frames.get(&t), Some(&[1000.0, 500.0, 30.0]));
         assert!(scene.tris.iter().any(|tri| tri.owner == t), "its triangles are its own");
-        // Every top triangle faces up and every bottom one down, whatever way round its ring came: `prism` turns it out.
+        // Every top triangle faces up and every bottom one down, whatever way round its ring came: `ground_mesh` turns it out.
         // A flipped top would take a per-face frame and break the paving where the ground folds.
         let (mut up, mut down) = (0, 0);
-        for solid in shaded(&s.model).into_iter().filter(|x| matches!(x, Solid::Slab { owner, .. } if *owner == t)) {
+        for solid in shaded(&s.model).into_iter().filter(|x| matches!(x, Solid::Mesh { owner, .. } if *owner == t)) {
             for [a, b, c] in solid.triangles() {
                 let n = unit(cross(sub(b, a), sub(c, a)));
                 if n[2] > PAVED {
@@ -8370,6 +8554,7 @@ mod tests {
             tris,
             vis: 0,
             part: 0,
+            flat_top: false,
             skins: None,
         };
         // Each cylinder's planes: its sides one surface where they turn 20° or less at their edges,
@@ -8618,6 +8803,7 @@ mod tests {
             tris: cylinder(n, 200.0, 450.0),
             vis: 0,
             part: 0,
+            flat_top: false,
             skins: None,
         }
         .tris(&mut out);
@@ -8650,6 +8836,7 @@ mod tests {
             tris: roofed,
             vis: 0,
             part: 0,
+            flat_top: false,
             skins: None,
         }
         .tris(&mut out);
@@ -9540,6 +9727,7 @@ mod tests {
             cut,
             vis: 0,
             part: 0,
+            flat_top: false,
             skins: None,
         };
         let extent = |rings: &[Vec<P2>]| {
@@ -9602,6 +9790,7 @@ mod tests {
             cut: true,
             vis: 0,
             part: 0,
+            flat_top: false,
             skins: None,
         };
         let (w, h, ..) = extent(&cube.cuts(P2(0.0, 100.0), P2(1.0, 0.0), 1000.0));

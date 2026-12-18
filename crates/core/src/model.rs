@@ -308,8 +308,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// See `family::cutting` for validation and cutter order.
 /// 23: a toposolid may be a sub-division of another (`Toposolid::host`), lying on its host's top and cutting into it; a build
 /// that reads up to 22 would leave `host` out and draw it as a second ground over its host's. A toposolid may hold contour
-/// labels (`labels`), a toposolid type its contour display (`FloorType::contours`), and the project Toposolid Smooth Shading
-/// (`Model::toposolid_smooth`). A file of 22 needs no step: it holds none of them.
+/// labels (`labels`) and Smooth Shading (`smooth`), and a toposolid type its contour display (`FloorType::contours`). A file
+/// of 22 needs no step: it holds none of them.
 pub const FORMAT: u32 = 23;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -482,6 +482,11 @@ pub struct Toposolid {
     /// crosses one. Parts, with ids and GUIDs of their own.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<ContourLabel>,
+    /// Smooth Shading: the 3D view shades its top as one smooth surface across its facets, and no view draws its Folding
+    /// Lines; off, its facets show, and its folds are Folding Lines where a view shows them. Its own, so one toposolid can
+    /// be an earth ramp with its breaks shown and the next smooth ground; a link brings it with the toposolid.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub smooth: bool,
 }
 
 fn contour_interval() -> f64 {
@@ -6012,9 +6017,6 @@ pub struct Model {
     /// what a plan sees between its view range's bottom and its view depth (the underlay). Revit's Halftone/Underlay.
     #[serde(default = "crate::graphics::default_halftone", skip_serializing_if = "crate::graphics::is_default_halftone")]
     pub halftone: u8,
-    /// Toposolid Smooth Shading: toposolids' tops shade smoothly across their facets in 3D, as Revit's toggle has them.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub toposolid_smooth: bool,
     pub next_id: Id,
     pub types: Shared<Types>,
     /// What layers are made of, by name.
@@ -6740,7 +6742,6 @@ impl Model {
             room_area: RoomArea::default(),
             room_area_default: WallArea::default(),
             halftone: crate::graphics::HALFTONE,
-            toposolid_smooth: false,
             next_id: FIRST_ID,
             types: Types::default().into(),
             materials: BTreeMap::new().into(),
@@ -15362,7 +15363,6 @@ impl Model {
             language,
             room_area,
             halftone,
-            toposolid_smooth,
             next_id: _,
             types,
             materials,
@@ -15436,7 +15436,6 @@ impl Model {
             && *room_area == o.room_area
             && *room_area_default == o.room_area_default
             && *halftone == o.halftone
-            && *toposolid_smooth == o.toposolid_smooth
             && *types == o.types
             && *materials == o.materials
             && *images == o.images

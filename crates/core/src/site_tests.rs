@@ -151,6 +151,7 @@ fn contours_of_a_toposolid_leave_its_subdivisions_out_and_theirs_are_raised() {
         name: "Lawn".into(),
         host: Some(s.model.guid(t)),
         labels: Vec::new(),
+        smooth: false,
         ..host
     };
     let sub = s.model_mut().insert(Element::Toposolid(sub));
@@ -618,11 +619,110 @@ fn edit_boundary_keeps_subdivisions_inside() {
 
 // ---- Toposolid Smooth Shading ----
 
+/// A toposolid over the plot with a hump in its middle, so its top folds: on `level`, its corners at 0 and its middle at
+/// 2.5 m, contours every 500 mm.
+fn hump(s: &mut Session, level: &str) -> u64 {
+    let points = json!([[0, 0, 0], [0, 10000, 0], [10000, 0, 0], [10000, 10000, 0], [5000, 5000, 2500]]);
+    id(&run(s, "toposolid", json!({"boundary": plot(), "points": points, "interval": 500, "level": level})))
+}
+
+/// The ground mesh of toposolid `id` among `m`'s solids: whether its top shades round (smooth) and whether it is one face of
+/// flat facets.
+fn ground(m: &crate::model::Model, id: u64) -> Vec<(bool, bool)> {
+    crate::view3d::solids(m)
+        .into_iter()
+        .filter_map(|solid| match solid {
+            crate::view3d::Solid::Mesh { owner, round, flat_top, .. } if owner == id => Some((round, flat_top)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The subcategories of toposolid `id`'s lines in a 3D view, by how many of each.
+fn strokes(m: &crate::model::Model, id: u64) -> std::collections::BTreeMap<&'static str, usize> {
+    let mut out = std::collections::BTreeMap::new();
+    for st in crate::view3d::strokes_of(m).into_iter().filter(|st| st.owner == id) {
+        *out.entry(st.sub.unwrap_or("")).or_insert(0) += 1;
+    }
+    out
+}
+
 #[test]
-fn smooth_shading_turns_over_and_is_the_projects() {
+fn smooth_shading_is_each_toposolids_own() {
     let mut s = Session::new();
-    assert_eq!(run(&mut s, "toposolid_smooth_shading", json!({}))["on"], true);
-    assert!(s.model.toposolid_smooth);
-    assert_eq!(run(&mut s, "toposolid_smooth_shading", json!({"on": false}))["on"], false);
-    assert_eq!(run(&mut s, "toposolid_smooth_shading", json!({}))["on"], true);
+    let (ramp, smooth) = (hump(&mut s, "Level 1"), hump(&mut s, "Level 2"));
+    run(&mut s, "modify", json!({"id": smooth, "smooth": true}));
+    assert_eq!(element(&mut s, smooth)["smooth"], true);
+    assert!(element(&mut s, ramp).get("smooth").is_none_or(|v| v == false));
+    // In 3D: one mesh each, the smooth one's top round, the other's flat facets as one face, so no edge runs between them.
+    assert_eq!(ground(&s.model, smooth), vec![(true, false)]);
+    assert_eq!(ground(&s.model, ramp), vec![(false, true)]);
+    // Its folds are Folding Lines, the ramp's only: the smooth one has none, in a plan or in 3D.
+    let (r, m) = (strokes(&s.model, ramp), strokes(&s.model, smooth));
+    assert!(r.get("toposolidfolding").is_some_and(|n| *n >= 4), "{r:?}");
+    assert!(!m.contains_key("toposolidfolding"), "{m:?}");
+    assert!(m.get("toposolidprimary").is_some_and(|n| *n > 0), "its contours still: {m:?}");
+    let Some(Element::Toposolid(t)) = s.model.elements.get(smooth) else { panic!("no toposolid") };
+    assert!(crate::site::topo::folds(&s.model, t).is_empty());
+    run(&mut s, "modify", json!({"id": smooth, "smooth": false}));
+    assert_eq!(ground(&s.model, smooth), vec![(false, true)]);
+}
+
+#[test]
+fn a_linked_toposolid_keeps_its_smooth_shading() {
+    let dir = std::env::temp_dir().join(format!("bimcraft-site-link-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("Site.bimc").to_string_lossy().into_owned();
+    let mut site = Session::new();
+    let (ramp, smooth) = (hump(&mut site, "Level 1"), hump(&mut site, "Level 2"));
+    run(&mut site, "modify", json!({"id": smooth, "smooth": true}));
+    let _ = ramp;
+    run(&mut site, "save", json!({"path": path}));
+    let mut s = Session::new();
+    run(&mut s, "link", json!({"path": path}));
+    let seen = s.seen();
+    let grounds: Vec<(u64, bool)> = seen
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Toposolid(t) => Some((*id, t.smooth)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(grounds.iter().filter(|(_, on)| *on).count(), 1, "{grounds:?}");
+    for (id, on) in grounds {
+        assert_eq!(ground(&seen, id), vec![(on, !on)], "the link's toposolid {id} shades as its file says");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_toposolids_lines_in_3d_are_its_subcategories_as_visibility_graphics_says() {
+    use crate::graphics::Look;
+    let mut s = Session::new();
+    let t = hump(&mut s, "Level 2");
+    let ink = crate::render::Rgb(0, 0, 0);
+    let shows = |s: &Session, sub: &'static str| Look::of_3d(&s.model).line_edge(t, Some(sub), ink).is_some();
+    // Contours show, Folding Lines are off unless a view shows them, as in a plan.
+    assert!(shows(&s, "toposolidprimary") && shows(&s, "toposolidsecondary"));
+    assert!(!shows(&s, "toposolidfolding"));
+    run(&mut s, "graphics", json!({"view": "{3D}", "show": ["toposolidfolding"], "hide": ["toposolidprimary"]}));
+    assert!(shows(&s, "toposolidfolding") && !shows(&s, "toposolidprimary") && shows(&s, "toposolidsecondary"));
+    // Each contour lies on the top at its height, a little over it to be seen.
+    let Some(Element::Toposolid(top)) = s.model.elements.get(t) else { panic!("no toposolid") };
+    let (lo, hi) = s.model.toposolid_range(top);
+    let zs: Vec<f64> = crate::view3d::strokes_of(&s.model)
+        .into_iter()
+        .filter(|st| st.owner == t && st.sub == Some("toposolidprimary"))
+        .flat_map(|st| st.ends.map(|p| p[2]))
+        .collect();
+    assert!(!zs.is_empty() && zs.iter().all(|z| *z > lo && *z <= hi + 5.0 && (z - 5.0) % 500.0 == 0.0), "{zs:?} on {lo}..{hi}");
+    // A fold's ends are on the top: the hump's peak, at 2.5 m (a toposolid's points are at the project's heights), is one.
+    let peak = crate::view3d::strokes_of(&s.model)
+        .into_iter()
+        .filter(|st| st.owner == t && st.sub == Some("toposolidfolding"))
+        .flat_map(|st| st.ends)
+        .map(|p| p[2])
+        .fold(f64::NEG_INFINITY, f64::max);
+    assert_eq!(peak, 2500.0 + 5.0);
 }

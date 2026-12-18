@@ -72,6 +72,7 @@ pub fn subdivide(s: &mut Session, p: &Value) -> Result<Value, String> {
         params: Default::default(),
         host: Some(host_guid),
         labels: Vec::new(),
+        smooth: false,
     };
     let new_id = s.model_mut().insert(Element::Toposolid(solid));
     let Some(Element::Toposolid(t)) = s.model.elements.get(new_id) else {

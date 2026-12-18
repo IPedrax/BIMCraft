@@ -7377,7 +7377,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it); 23 toposolids' sub-divisions, contour labels,
-    // Contour Display and Smooth Shading.
+    // Contour Display and each toposolid's Smooth Shading.
     assert_eq!(FORMAT, 23);
     let mut s = Session::new();
     house(&mut s);
@@ -8533,10 +8533,10 @@ fn a_toposolid_shows_its_types_surface_pattern_in_plan_and_its_texture_in_3d() {
     assert!(drawn > 1, "the paving is drawn over the shaped top, {drawn} lines");
     // The pixels put a line within a pixel's worth of millimetres of the lattice, no more.
     assert!(off_lattice.iter().all(|d| d.abs() < 60.0), "off the element's pattern lattice: {off_lattice:?}");
-    // In 3D, its top's pieces take that material's texture.
+    // In 3D, its top takes that material's texture.
     let textured = crate::view3d::shaded(&s.model)
         .iter()
-        .filter(|x| matches!(x, crate::view3d::Solid::Slab { owner, tex, .. } if *owner == t && tex & 0x00ff_ffff != 0))
+        .filter(|x| matches!(x, crate::view3d::Solid::Mesh { owner, tex, .. } if *owner == t && tex & 0x00ff_ffff != 0))
         .count();
     assert!(textured > 0, "the toposolid's pieces are textured");
 }
@@ -8641,9 +8641,11 @@ fn a_toposolid_draws_its_boundary_and_contours_in_plan_and_its_solid_in_3d() {
     for ([a, b], want) in segments.iter().zip([7500.0, 5000.0, 2500.0]) {
         assert!(((a.0 + a.1) - want).abs() < 1.0 && ((b.0 + b.1) - want).abs() < 1.0, "{a:?} {b:?} {want}");
     }
-    // In 3D: its top's two pieces, each a slab down to the plane under it.
+    // In 3D: one mesh of its top's two pieces, each a slab down to the plane under it, its top one face of flat facets.
     let solids = crate::view3d::shaded(&s.model);
-    assert_eq!(solids.iter().filter(|x| x.owner() == id).count(), 2);
+    let mine: Vec<&crate::view3d::Solid> = solids.iter().filter(|x| x.owner() == id).collect();
+    assert_eq!(mine.len(), 1);
+    assert!(matches!(mine[0], crate::view3d::Solid::Mesh { flat_top: true, round: false, .. }));
 }
 
 #[test]

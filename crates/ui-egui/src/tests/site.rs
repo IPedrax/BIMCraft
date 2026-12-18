@@ -123,7 +123,6 @@ fn the_site_tab_has_the_ground_and_the_context_and_massing_keeps_the_masses() {
     for label in [
         "Toposolid",
         "Create from Import",
-        "Smooth Shading",
         "Property Line",
         "Sub-Divide",
         "Simplify Surface",

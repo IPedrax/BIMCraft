@@ -1314,6 +1314,9 @@ pub struct Look {
     unframed_floors: bool,
     /// Roofs > Framing hidden: a framed roof's structure layer is drawn in place of its members.
     unframed_roofs: bool,
+    /// The subcategories it hides, those off unless shown among them (Toposolids > Folding Lines): a 3D view's lines in one
+    /// aren't drawn, as a plan's aren't.
+    hidden_subs: Arc<BTreeSet<&'static str>>,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1573,6 +1576,7 @@ impl Look {
             hidden_functions: WALL_LAYERS.iter().enumerate().filter(|(_, (_, key))| g.hides(key)).fold(0, |bits, (k, _)| bits | 1 << k),
             unframed_floors: g.hides("floorframing"),
             unframed_roofs: g.hides("roofframing"),
+            hidden_subs: Arc::new(SUBCATEGORIES.iter().map(|s| s.key).filter(|k| g.hides(k)).collect()),
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());
@@ -1706,6 +1710,9 @@ impl Look {
     /// model line): its subcategory's row's projection colour where the view gives one, else as [`Look::edge`] says, `base`
     /// unless something does; none where that row hides it.
     pub fn line_edge(&self, id: Id, sub: Option<&'static str>, base: Rgb) -> Option<Rgb> {
+        if sub.is_some_and(|k| self.hidden_subs.contains(k)) {
+            return None;
+        }
         let Some(o) = sub.and_then(|k| self.sub_paint.get(&(id, k))) else { return Some(self.edge(id, base)) };
         if o.hidden {
             return None;
