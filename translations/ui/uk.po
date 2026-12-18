@@ -32424,7 +32424,7 @@ msgstr "Проводи"
 #: crates/ui-egui/src/lib.rs:7934
 msgctxt "geometry"
 msgid "Join"
-msgstr ""
+msgstr "З'єднати"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"

@@ -531,7 +531,7 @@ msgstr "Відомість рівнів"
 #: crates/core/src/sheet.rs:345
 #: crates/core/src/sheet.rs:358
 msgid "Line"
-msgstr ""
+msgstr "Лінія"
 
 #: crates/core/src/fixtures.rs:289
 msgid "Load"
@@ -614,7 +614,7 @@ msgstr "Метал"
 
 #: crates/core/src/commands.rs:2977
 msgid "Modify Returns"
-msgstr ""
+msgstr "Змінити повернення"
 
 #: crates/core/src/fixtures.rs:287
 msgid "Mounting Height"
@@ -639,7 +639,7 @@ msgstr "Ні"
 #: crates/core/src/sheet.rs:346
 #: crates/core/src/sheet.rs:359
 msgid "No Clip"
-msgstr ""
+msgstr "Без відсікання"
 
 #: crates/core/src/model.rs:3295
 msgid "North"
@@ -798,7 +798,7 @@ msgstr "Вбудований світильник"
 
 #: crates/core/src/commands.rs:2999
 msgid "Remove Wall Sweep"
-msgstr ""
+msgstr "Видалити профіль стіни"
 
 #: crates/core/src/title_starters.rs:43
 #: crates/core/src/title_starters.rs:67
@@ -1150,11 +1150,11 @@ msgstr "Відомість стін"
 
 #: crates/core/src/commands.rs:2958
 msgid "Wall Sweep"
-msgstr ""
+msgstr "Профіль стіни"
 
 #: crates/core/src/commands.rs:2990
 msgid "Wall Sweep Ends"
-msgstr ""
+msgstr "Кінці профілю стіни"
 
 #: crates/core/src/family.rs:4400
 msgid "Wardrobe"

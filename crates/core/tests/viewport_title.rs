@@ -215,7 +215,7 @@ mod tests {
         s.execute(
             "text_type",
             &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5,"bold":true,"italic":true,"underline":true,
-                    "width_factor":1.2,"color":"#123456","border":true,"border_offset":1.0,"border_pen":25}),
+                    "width_factor":1.2,"color":"#123456","border":true,"border_offset":1.0,"border_pen":9}),
         )
         .unwrap();
         s.execute("modify", &json!({"ids":[id], "title_type":"Title Iso"})).unwrap();
@@ -226,7 +226,7 @@ mod tests {
         assert_eq!((scale_tt.font.as_str(), scale_tt.bold, scale_tt.italic, scale_tt.underline), ("IBM Plex Sans", true, true, true));
         assert_eq!(
             (scale_tt.width_factor, scale_tt.color, scale_tt.border, scale_tt.border_offset, scale_tt.border_pen),
-            (1.2, [0x12, 0x34, 0x56], true, 1.0, bimcraft_core::pen::Pen(25))
+            (1.2, [0x12, 0x34, 0x56], true, 1.0, bimcraft_core::pen::Pen(9))
         );
         let d = drawing(&s);
         let text_count = owner_prims(&d, id).iter().filter(|p| matches!(p, Prim::Text { .. })).count();
