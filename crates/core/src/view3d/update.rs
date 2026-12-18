@@ -57,7 +57,7 @@ impl Scene {
         let view = view.or(after.default_3d());
         let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(after, &own);
-        if self.geometry_view != view || omitted != Some(&self.omitted_by_phase) {
+        if self.geometry_view != view || omitted != self.omitted_by_phase {
             return Scene::new_for_view_cancellable(after, view, cancelled);
         }
         match self.made_again(before, after, cancelled) {
