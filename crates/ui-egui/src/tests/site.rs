@@ -245,13 +245,16 @@ fn a_box_over_the_area_cap_cannot_be_fetched_and_without_a_place_is_refused() {
     press(&mut h, "Import from OpenStreetMap");
     type_into(&mut h, "Distance round the origin (m)", "20000");
     assert!(is_disabled(&h, Role::Button, "Fetch"), "Fetch is off over the cap");
-    // No place on Earth: the same box, a refusal in it.
+    // No place on Earth: a box to draw on the map or type, never a distance round an origin there is not.
     let mut h = app(BOX);
     h.state_mut().session.geo = Some(Arc::new(Fake::new()));
     press(&mut h, "Massing");
     press(&mut h, "Import from OpenStreetMap");
-    assert!(is_disabled(&h, Role::Button, "Fetch"), "the area needs the origin");
-    assert!(h.query_by_label_contains("no place on Earth yet").is_some());
+    assert!(is_disabled(&h, Role::Button, "Fetch"), "the box needs its degrees");
+    assert!(h.query_by_label_contains("No site location is set").is_some());
+    assert!(h.query_by_label_contains("no place on Earth yet").is_none(), "one thing said, not two");
+    assert!(h.query_by_label("A distance round the project's origin").is_none());
+    assert!(h.query_by_label("South (°)").is_some() && h.query_by_label("Pick on Map…").is_some());
 }
 
 #[test]
@@ -369,6 +372,7 @@ fn dragging_moves_the_map_and_the_wheel_zooms_about_the_pointer() {
         delta: vec2(0.0, 240.0),
         phase: TouchPhase::Move,
         modifiers: Modifiers::NONE,
+        source: egui::MouseWheelSource::Unknown,
     });
     for _ in 0..8 {
         h.step();
@@ -553,19 +557,76 @@ fn a_box_with_no_place_proposes_crs_for_the_region_and_sets_location_on_fetch() 
     h.run();
     press(&mut h, "Massing");
     press(&mut h, "Import from OpenStreetMap");
-    press(&mut h, "A box of degrees");
     type_into(&mut h, "South (°)", "50.87");
     type_into(&mut h, "West (°)", "4.69");
     type_into(&mut h, "North (°)", "50.89");
     type_into(&mut h, "East (°)", "4.71");
     // Belgian Lambert 2008 (most recent) and Belgian Lambert 72 (older) are both proposed, newest first.
-    assert!(h.query_by_label_contains("EPSG:3812").is_some());
-    assert!(h.query_by_label_contains("EPSG:31370").is_some());
+    assert!(h.query_by_label_contains("EPSG:3812 —").is_some());
+    assert!(h.query_by_label_contains("EPSG:31370 —").is_some());
     // Selecting an older version (Belgian Lambert 72) and fetching sets Manage > Location automatically.
-    h.get_by_label_contains("EPSG:31370").click();
+    h.get_by_label_contains("EPSG:31370 —").click();
     h.run();
+    assert!(h.query_by_label_contains("The site location will be set to 50.880000, 4.700000, EPSG:31370").is_some(), "said before");
+    let steps = h.state().session.history().len();
     fetch(&mut h);
     until_fetched(&mut h);
     press(&mut h, "Close");
     assert_eq!(h.state().session.model.site().crs, "EPSG:31370");
+    // The place and the buildings are one undo step.
+    assert_eq!(h.state().session.history().len(), steps + 1);
+    h.state_mut().session.execute("undo", &json!({})).unwrap();
+    assert_ne!(h.state().session.model.site().crs, "EPSG:31370");
+}
+
+/// The area box of a project with no place, on a box near `HOME` with a system chosen.
+fn unplaced(fake: Arc<Fake>) -> Harness<'static, BimApp> {
+    let mut h = app(BOX);
+    h.state_mut().session.geo = Some(fake);
+    h.run();
+    press(&mut h, "Massing");
+    press(&mut h, "Import from OpenStreetMap");
+    type_into(&mut h, "South (°)", "-23.56");
+    type_into(&mut h, "West (°)", "-46.64");
+    type_into(&mut h, "North (°)", "-23.54");
+    type_into(&mut h, "East (°)", "-46.62");
+    assert!(h.query_by_label_contains("The site location will be set to").is_some());
+    h
+}
+
+#[test]
+fn a_fetch_that_fails_or_is_cancelled_leaves_a_site_with_no_place_as_it_was() {
+    let mut h = unplaced(Arc::new(Fake { fail: Some("the server is busy".into()), ..Fake::new() }));
+    let (crs, steps) = (h.state().session.model.site().crs.clone(), h.state().session.history().len());
+    fetch(&mut h);
+    until_fetched(&mut h);
+    assert!(h.query_by_label_contains("the server is busy").is_some());
+    assert_eq!((h.state().session.model.site().crs.clone(), h.state().session.history().len()), (crs.clone(), steps));
+
+    let mut h = unplaced(Arc::new(Fake { delay: Duration::from_millis(300), ..Fake::new() }));
+    fetch(&mut h);
+    h.get_by_label("Cancel").click();
+    h.step();
+    h.step();
+    std::thread::sleep(Duration::from_millis(500));
+    h.run();
+    assert_eq!((h.state().session.model.site().crs.clone(), h.state().session.history().len()), (crs, steps));
+}
+
+#[test]
+fn an_import_selects_its_buildings_and_offers_build_shell_for_them() {
+    let mut h = located(Arc::new(Fake::new()));
+    press(&mut h, "Massing");
+    press(&mut h, "Import from OpenStreetMap");
+    fetch(&mut h);
+    until_fetched(&mut h);
+    let mut masses = masses_of(&h);
+    let mut selected = h.state().selection.clone();
+    masses.sort();
+    selected.sort();
+    assert_eq!(selected, masses, "what it made is selected");
+    press(&mut h, "Build Shell for These…");
+    assert!(h.query_by_label_contains("of 2 buildings").is_some(), "the Build Shell box, for them");
+    press(&mut h, "OK");
+    assert_eq!(count(&h, "wall"), 4 + 8);
 }

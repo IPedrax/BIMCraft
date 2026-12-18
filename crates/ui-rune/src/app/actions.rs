@@ -1,5 +1,5 @@
 //! The ribbon's tabs of buttons that do something where a tool would be held: open a dialog (Reinforce, Detail, the quantities), run a command on the
-//! selection (Frame, Remove Framing) or open a command's form (Create Circuit, Panel Schedule, Load AREI Symbols). They are egui's Structure panels
+//! selection (Frame, Remove Framing) or open a command's form (Create Circuit, Panel Schedule, Load IEC 60617 Symbols). They are egui's Structure panels
 //! Reinforcement, Quantities and Framing and its Electrical panels, as two tabs after the tools'; the ribbon draws them as it draws a plugin's tabs
 //! (`plugin_tabs`), a button's id being `action:<id>`. A child of `app` so it reaches the private fields.
 
@@ -24,14 +24,23 @@ const ACTION_TABS: &[(&str, &[Group])] = &[
         &[
             ("Reinforcement", &[("reinforce", "Reinforce"), ("rebar_detail", "Detail")]),
             ("Quantities", &[("materials", "Materials"), ("steel_list", "Steel List"), ("cut_plan", "Cut Plan")]),
-            ("Framing", &[("frame", "Frame"), ("unframe", "Remove Framing")]),
+            (
+                "Framing",
+                &[
+                    ("frame", "Frame"),
+                    ("unframe", "Remove Framing"),
+                    ("framing_system", "Framing System"),
+                    ("framing_members", "Place Members"),
+                    ("framing_info", "Members"),
+                ],
+            ),
         ],
     ),
     (
         "Circuits",
         &[
             ("Electrical", &[("circuit", "Create Circuit"), ("panel_schedule", "Panel Schedule")]),
-            ("Symbols", &[("symbol_set", "Load AREI Symbols")]),
+            ("Symbols", &[("symbol_set", "Load IEC 60617 Symbols")]),
         ],
     ),
 ];
@@ -72,12 +81,18 @@ impl App {
             "cut_plan" => self.open_discipline(Kind::CutPlan),
             "frame" => self.frame_selection(true),
             "unframe" => self.frame_selection(false),
+            "framing_system" => self.framing_system_action(),
+            "framing_members" => self.open_discipline(Kind::FramingMembers),
+            "framing_info" => self.framing_info_action(),
             other => self.open_command(other),
         }
     }
 
     /// Frame (or Remove Framing): the selected walls, floors and roofs framed (or framed no more), as one step. Why not, in the status bar.
     fn frame_selection(&mut self, frame: bool) -> bool {
+        if frame {
+            return self.frame_selection_with_rule();
+        }
         let m = &self.session.model;
         let hosts: Vec<Id> = self
             .selection
@@ -89,17 +104,10 @@ impl App {
             self.message = Some(t("Select the walls, floors or roofs to frame first.").to_string());
             return false;
         }
-        match self.execute(if frame { "frame" } else { "unframe" }, &json!({"ids": hosts})) {
-            Ok(done) => {
+        match self.execute("unframe", &json!({"ids": hosts})) {
+            Ok(_) => {
                 let n = hosts.len().to_string();
-                let members = done["members"].as_u64().unwrap_or(0).to_string();
-                let ty = done["type"].as_str().unwrap_or_default();
-                let mut said = if frame { tf("{} framed as {}: {} members.", &[&n, ty, &members]) } else { tf("{} unframed.", &[&n]) };
-                // What could not be framed as the type says is the core's own words.
-                if let Some(first) = done["warnings"].as_array().into_iter().flatten().filter_map(|w| w.as_str()).next() {
-                    said = format!("{said} {first}");
-                }
-                self.message = Some(said);
+                self.message = Some(tf("{} unframed.", &[&n]));
                 true
             }
             Err(why) => {

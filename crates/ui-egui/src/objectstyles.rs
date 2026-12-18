@@ -9,7 +9,7 @@ use bimcraft_core::graphics::{CURTAIN_PARTS, MODEL};
 use bimcraft_core::model::Model;
 use bimcraft_core::pen::{MAX_PEN, Pen};
 use bimcraft_core::styles::ObjectStyle;
-use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, Role, ScrollArea, Ui, WidgetInfo};
 use serde_json::{Value, json};
 
 use crate::BimApp;
@@ -54,7 +54,7 @@ fn pen_field(ui: &mut Ui, pen: &mut Pen, name: String) {
             ui.selectable_value(pen, each, pen_name(each));
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.clone()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
 }
 
 impl BimApp {
@@ -62,7 +62,7 @@ impl BimApp {
     pub(crate) fn object_styles_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.object_styles_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel, mut duplicate) = (false, false, false, false);
-        let r = Modal::new(UiId::new("object-styles"), t("Object Styles")).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("object-styles"), t("Object Styles")).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t(

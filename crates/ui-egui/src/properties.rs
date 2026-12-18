@@ -16,16 +16,16 @@ use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
-    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, Scope,
-    named_paper, paper as paper_mm,
+    Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
+    Scope, WallArea, named_paper, paper as paper_mm,
 };
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
 use bimcraft_core::snap::Kind as Snap;
 use bimcraft_core::units::{AreaUnit, Units, VolumeUnit};
 use egui::{
-    Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText,
-    ScrollArea, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
+    Align, Align2, Button, Checkbox, ComboBox, Context, FontId, Frame, Grid, Id as UiId, Key, Layout, Margin, Popup, Rect, RichText, Role,
+    ScrollArea, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, WidgetInfo, pos2, vec2,
 };
 use serde_json::{Value, json};
 
@@ -104,6 +104,8 @@ enum Kind {
     Values,
     /// A wall's location line: a drop-down.
     LocationLine,
+    /// A wall's room measurement: a drop-down, grey and fixed while the project measures every wall one way.
+    WallAreaChoice,
     /// A detail line's line style: a drop-down of the project's.
     LineStyle,
     /// A filled region's boundary: a line style, or invisible lines (none).
@@ -195,6 +197,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "height", msg!("Unconnected Height"), Height),
             ("Constraints", "attach_top", msg!("Top is Attached"), Attached),
             ("Constraints", "room_bounding", msg!("Room Bounding"), Flag),
+            ("Constraints", "room_area", msg!("Area Measured At"), WallAreaChoice),
             ("Constraints", "slant", msg!("Angle From Vertical"), Number),
             ("Dimensions", "length", "Length", LengthShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
@@ -1253,11 +1256,11 @@ pub(crate) fn wide_button(ui: &mut Ui, text: impl Into<egui::WidgetText>) -> egu
 
 /// Element `id` as a link, by its category and its id: whether it was clicked, to select it.
 pub(crate) fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
-    let category = model.elements.get(id).map_or("element", |e| e.category());
+    let category = model.elements.get(id).map_or("element", |e| model.parameter_category(e));
     let text = format!("{} {id}", lang::category(category, false));
     let r = ui.link(&text);
     // egui's selectable text gives the link's node a label's role: a link's again, for screen readers.
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, &text));
+    r.widget_info(|| WidgetInfo::labeled(Role::Link, true, &text));
     r.clicked()
 }
 
@@ -1265,7 +1268,7 @@ pub(crate) fn link(ui: &mut Ui, model: &Model, id: Id) -> bool {
 /// Whether it was clicked.
 pub(crate) fn group_header(ui: &mut Ui, group: &str, open: bool) -> bool {
     let (r, response) = ui.allocate_exact_size(vec2(ui.available_width(), 22.0), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, open, group));
+    response.widget_info(|| WidgetInfo::selected(Role::DisclosureTriangle, true, open, group));
     let p = ui.painter();
     p.rect_filled(r, 0.0, if response.hovered() { pal().hover_fill } else { pal().bar });
     p.text(r.left_center() + vec2(8.0, 0.0), Align2::LEFT_CENTER, group, FontId::proportional(13.0), pal().text);
@@ -1478,31 +1481,6 @@ fn type_value_changes(values: &[TypeValue], units: Units) -> Result<serde_json::
     Ok(out)
 }
 
-/// The interface's name for an automatic title block field.
-fn auto_field_label(key: &str) -> String {
-    t(match key {
-        "PROJECT" => "Project",
-        "PROJECT_NUMBER" => "Project number",
-        "BUILDING" => "Building",
-        "ORGANIZATION" => "Organization",
-        "SHEET_NAME" => "Sheet name",
-        "SHEET_INDEX" => "Sheet index",
-        "SHEET_COUNT" => "Sheet count",
-        "PAPER" => "Paper",
-        "SCALE" => "Scale",
-        "DATE" => "Date",
-        "REVISION" => "Revision",
-        "CLIENT" => "Client",
-        "PROJECT_ADDRESS" => "Address",
-        "PROJECT_STATUS" => "Status",
-        "ISSUE_DATE" => "Issue date",
-        "AUTHOR" => "Author",
-        "ORGANIZATION_DESCRIPTION" => "Organization description",
-        _ => key,
-    })
-    .to_string()
-}
-
 impl BimApp {
     /// Commands a Type Properties dialog runs together: one undo step. Whether they were done; why not in `error`.
     fn run_type_commands(&mut self, commands: Vec<(&'static str, Value)>, error: &mut Option<String>) -> bool {
@@ -1517,7 +1495,7 @@ impl BimApp {
                 true
             }
             Err(e) => {
-                self.status = Status { text: e.clone(), error: true };
+                self.status = Status { text: e.clone(), error: true, folders: Vec::new() };
                 *error = Some(e);
                 false
             }
@@ -1637,7 +1615,7 @@ impl RoomRows {
                 for (label, c) in SWATCHES {
                     let (rect, r) = ui.allocate_exact_size(vec2(24.0, 18.0), Sense::click());
                     let on = *fill && *colour == c;
-                    r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, t(label)));
+                    r.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, t(label)));
                     let edge = if on { Stroke::new(2.0, pal().accent_ink) } else { Stroke::new(1.0, pal().border) };
                     ui.painter().rect(rect, 4.0, egui::Color32::from_rgb(c[0], c[1], c[2]), edge, StrokeKind::Inside);
                     if r.on_hover_text(t(label)).clicked() {
@@ -2640,6 +2618,13 @@ impl BimApp {
             Subject::Element(id) => matches!(model.elements.get(id), Some(Element::View3D(v)) if v.camera.is_some()),
             _ => false,
         };
+        // A shared nested instance (T6b): what it is and what it is part of, read only, as it is worked out from its host.
+        if let Subject::Element(id) = subject
+            && let Some(Element::Nested(n)) = model.elements.get(id)
+        {
+            nested_instance(ui, &model, n);
+            return;
+        }
         let active_3d = self.active_3d();
         // A group's member, Tab-selected outside Edit Group of it, is its group type's: only its values of the parameters that
         // vary by group instance change here, the rest greyed.
@@ -2650,7 +2635,7 @@ impl BimApp {
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
                 Some(e) => (
-                    format!("{} (1)", lang::category(e.category(), true)),
+                    format!("{} (1)", lang::category(model.parameter_category(e), true)),
                     vec![id],
                     if camera_view { &[][..] } else { rows(e.category()) },
                 ),
@@ -2726,7 +2711,11 @@ impl BimApp {
             self.sketch_slope(ui);
             self.sketch_pick(ui);
             if !ids.is_empty() {
-                self.parameters(ui, &model, &ids, rows);
+                // A sheet's paper is its title block type's while it has one, as Revit's: Size and Orientation are a sheet's
+                // of none.
+                let titled = ids.iter().all(|id| model.title_block_on(*id).is_some());
+                let rows: Vec<Row> = rows.iter().copied().filter(|r| !(titled && matches!(r.3, PaperSize | PaperOrientation))).collect();
+                self.parameters(ui, &model, &ids, &rows);
                 if let Subject::Element(id) = subject {
                     self.stair_turns(ui, &model, id);
                     self.stair_flights(ui, &model, id);
@@ -2862,7 +2851,7 @@ impl BimApp {
         let sense = if wall && !ids.is_empty() { Sense::click() } else { Sense::hover() };
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), if wall { 40.0 } else { 64.0 }), sense);
         let label = t(if wall { msg!("Wall layers") } else { msg!("Layers, top down") });
-        r.widget_info(|| WidgetInfo::labeled(if wall { WidgetType::Button } else { WidgetType::Label }, true, label));
+        r.widget_info(|| WidgetInfo::labeled(if wall { Role::Button } else { Role::Label }, true, label));
         let p = ui.painter();
         let ink = Stroke::new(1.0, pal().icon);
         let mut at = 0.0;
@@ -2930,7 +2919,7 @@ impl BimApp {
             ] {
                 let (rect, r) = ui.allocate_exact_size(vec2(w, 46.0), Sense::click());
                 let on = shared == Some((hand, facing));
-                r.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, on, t(label)));
+                r.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, on, t(label)));
                 let p = ui.painter();
                 let (fill, edge) = if on { (pal().select_fill, pal().accent) } else { (pal().surface, pal().border) };
                 p.rect(rect, 4.0, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
@@ -2985,7 +2974,7 @@ impl BimApp {
         if shared {
             let said = format!("{}° ({}%)", text(&json!(slope)), text(&json!(slope.to_radians().tan() * 100.0)));
             let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 48.0), Sense::hover());
-            r.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, tf("Floor slope: {}", &[&said])));
+            r.widget_info(|| WidgetInfo::labeled(Role::Label, true, tf("Floor slope: {}", &[&said])));
             // The slab's top from the arrow's tail, rising (or falling) at its angle, as long as the picture holds; its
             // thickness square to it.
             let (thick, room) = (8.0, rect.shrink(8.0));
@@ -3055,7 +3044,7 @@ impl BimApp {
                     }
                     self.status = Status::default();
                 }
-                None => self.status = Status { text: t("Enter a length in the project's units.").into(), error: true },
+                None => self.status = Status { text: t("Enter a length in the project's units.").into(), error: true, folders: Vec::new() },
             }
         }
     }
@@ -3122,6 +3111,7 @@ impl BimApp {
                 self.status = Status {
                     text: tf("Degrees from 0 to {}, or positive pitch (6:12, 6/12 or 50%). Blank inherits.", &[&max.to_string()]),
                     error: true,
+                    folders: Vec::new(),
                 };
             }
         }
@@ -3155,7 +3145,8 @@ impl BimApp {
         });
         let face_changed = core != p.face.is_core();
         if face_changed && core && bimcraft_core::walls::core_faces(&m, w).is_none() {
-            self.status = Status { text: msg!("This wall has no core: its faces are its finish faces.").into(), error: true };
+            self.status =
+                Status { text: msg!("This wall has no core: its faces are its finish faces.").into(), error: true, folders: Vec::new() };
             return;
         }
         let offset = match typed {
@@ -3164,7 +3155,7 @@ impl BimApp {
             None => Some(p.offset),
         };
         let Some(offset) = offset else {
-            self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true };
+            self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true, folders: Vec::new() };
             return;
         };
         if !face_changed && (offset - p.offset).abs() <= f64::EPSILON {
@@ -3212,25 +3203,41 @@ impl BimApp {
             "window" => Some(bimcraft_core::family::Category::Window),
             _ => None,
         };
+        // An annotation's: its family over its type. A title block's, each title block family's types to pick from, its sheet's
+        // to change as the Title Block tool does.
+        let annotation = match subject {
+            Subject::Element(id) => match model.elements.get(id) {
+                Some(Element::Annotation(a)) => Some((a.family.clone(), a.type_name.clone())),
+                _ => None,
+            },
+            _ => None,
+        };
+        let title_block = annotation.as_ref().is_some_and(|(f, _)| model.families.get(f).is_some_and(|x| x.is_title_block()));
         let pairs: Vec<(String, String)> = model
             .families
             .iter()
             .filter(|(_, x)| match (category, &self.tool) {
                 ("component", Tool::Fixture(key)) => crate::mep::kinds(key).contains(&x.category),
                 ("component", _) => !x.category.hosted(),
+                ("annotation", _) => title_block && x.is_title_block(),
                 _ => hosted == Some(x.category),
             })
             .flat_map(|(f, x)| x.types.keys().map(move |t| (f.clone(), t.clone())))
             .collect();
         let label = |(f, t): &(String, String)| format!("{f}: {t}");
-        let picked_pair =
-            if category == "component" { self.component_type() } else { hosted.and_then(|_| self.opening_pair(model, subject, category)) };
+        let picked_pair = if category == "component" {
+            self.component_type()
+        } else if annotation.is_some() {
+            annotation.clone()
+        } else {
+            hosted.and_then(|_| self.opening_pair(model, subject, category))
+        };
         let current = match &picked_pair {
             Some(pair) => Some(label(pair)),
             None if category == "component" => None,
             None => current,
         };
-        let names: Vec<String> = if category == "component" {
+        let names: Vec<String> = if category == "component" || annotation.is_some() {
             pairs.iter().map(label).collect()
         } else {
             model.type_names(category).into_iter().map(String::from).chain(pairs.iter().map(label)).collect()
@@ -3239,7 +3246,7 @@ impl BimApp {
         let followed = matches!(subject, Subject::Element(_) | Subject::Elements(_)) && self.follows_a_room(&self.palette_ids());
         let enabled = !names.is_empty() && !followed;
         let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), if enabled { Sense::click() } else { Sense::hover() });
-        r.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, enabled, t("Type Selector")));
+        r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, enabled, t("Type Selector")));
         let p = ui.painter();
         p.rect(
             rect,
@@ -3314,6 +3321,13 @@ impl BimApp {
         });
         let pair = picked.as_ref().and_then(|n| pairs.iter().find(|p| label(p) == *n)).cloned();
         match (picked, subject) {
+            (Some(n), Subject::Element(id)) if title_block && current.as_ref() != Some(&n) => {
+                if let Some(Element::Annotation(a)) = model.elements.get(id)
+                    && let Some(sheet) = model.elements.id(a.view)
+                {
+                    self.run("title_block", json!({"sheet": sheet, "type": n}));
+                }
+            }
             (Some(n), Subject::Element(_) | Subject::Elements(_)) if current.as_ref() != Some(&n) && pair.is_some() => {
                 if let Some((f, t)) = pair {
                     self.run("modify", json!({"ids": self.palette_ids(), "family": f, "type": t}));
@@ -3491,20 +3505,20 @@ impl BimApp {
                         Range => {
                             // One plan's from its levels by name; plans picked together, each from its own level.
                             let r = wide_button(ui, t("Edit…"));
-                            r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tf("Edit {}", &[label])));
+                            r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[label])));
                             range |= r.clicked();
                         }
                         Crop => {
                             let mut on = !val.is_null();
                             let r = ui.checkbox(&mut on, "");
-                            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, label));
+                            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label));
                             if r.labelled_by(name.id).changed() {
                                 crop = Some(on);
                             }
                         }
                         Percent => {
                             // While it is dragged, the value is the slider's own; let go (or stepped by a key), the element's.
-                            let held = egui::Id::new(("percent", id, key));
+                            let held = egui::Id::unique(("percent", id, key));
                             let mut v = ui.data(|d| d.get_temp::<f64>(held)).unwrap_or_else(|| val.as_f64().unwrap_or(0.0));
                             let r = ui.add(egui::Slider::new(&mut v, 0.0..=100.0).step_by(1.0).suffix(" %")).labelled_by(name.id);
                             if r.dragged() {
@@ -3518,7 +3532,7 @@ impl BimApp {
                             let mut on = val.as_bool().unwrap_or(false);
                             let r = ui.checkbox(&mut on, "");
                             // A checkbox without text names itself "" for screen readers: give it its row's name.
-                            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, label));
+                            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label));
                             if r.labelled_by(name.id).changed() {
                                 change = Some((key, Ok(json!(on))));
                             }
@@ -3592,6 +3606,32 @@ impl BimApp {
                                 change = Some((key, Ok(json!(loc.name()))));
                             }
                         }
+                        // A wall's way of measuring a room: the project's while it measures every wall one way, its own by wall.
+                        WallAreaChoice => {
+                            let area = |w: &bimcraft_core::model::Wall| match model.room_area {
+                                RoomArea::Centre => WallArea::Centre,
+                                RoomArea::Finish => WallArea::Finish,
+                                RoomArea::Wall => w.room_area.unwrap_or(model.room_area_default),
+                            };
+                            let values: Vec<WallArea> = ids
+                                .iter()
+                                .filter_map(|i| match model.elements.get(*i) {
+                                    Some(Element::Wall(w)) => Some(area(w)),
+                                    _ => None,
+                                })
+                                .collect();
+                            let now = values.first().copied().or_else(|| model.room_area.uniform()).unwrap_or_default();
+                            let same = values.windows(2).all(|w| w[0] == w[1]);
+                            let said = if same { t(now.label()).to_string() } else { t("Varies").to_string() };
+                            let options: Vec<String> = WallArea::ALL.iter().map(|a| t(a.label()).to_string()).collect();
+                            ui.add_enabled_ui(model.wall_area_editable(), |ui| {
+                                if let Some(picked) = combo(ui, (id, key), name.id, &said, &options)
+                                    && let Some(a) = WallArea::ALL.iter().find(|a| t(a.label()) == picked)
+                                {
+                                    change = Some((key, Ok(json!(a.name()))));
+                                }
+                            });
+                        }
                         LineStyle => {
                             let options: Vec<String> = model.line_styles.keys().cloned().collect();
                             if let Some(s) = style_combo(ui, (id, key), name.id, val.as_str().unwrap_or_default(), &options, model) {
@@ -3651,7 +3691,7 @@ impl BimApp {
                                 }
                                 let edit = t("Edit Framing Type");
                                 let r = ui.add_enabled(framed.is_some(), Button::new("…").min_size(vec2(tall, tall)));
-                                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, framed.is_some(), edit));
+                                r.widget_info(|| WidgetInfo::labeled(Role::Button, framed.is_some(), edit));
                                 if r.on_hover_text(edit).clicked() {
                                     edit_framing = framed.map(str::to_string);
                                 }
@@ -3662,7 +3702,7 @@ impl BimApp {
                             ui.horizontal(|ui| {
                                 let mut on = !val.is_null();
                                 let r = ui.add_enabled(false, Checkbox::new(&mut on, ""));
-                                r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, false, on, label));
+                                r.widget_info(|| WidgetInfo::selected(Role::CheckBox, false, on, label));
                                 r.labelled_by(name.id);
                                 if let Some(other) = id_of(val)
                                     && link(ui, model, other)
@@ -3733,6 +3773,7 @@ impl BimApp {
                                                     self.status = Status {
                                                         text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
                                                         error: true,
+                                                        folders: Vec::new(),
                                                     }
                                                 }
                                             }
@@ -3750,6 +3791,7 @@ impl BimApp {
                                                     self.status = Status {
                                                         text: tf("Size is {} to {} mm", &[&MIN_PAPER.to_string(), &MAX_PAPER.to_string()]),
                                                         error: true,
+                                                        folders: Vec::new(),
                                                     }
                                                 }
                                             }
@@ -3863,7 +3905,7 @@ impl BimApp {
                 }
                 self.run("modify", p);
             }
-            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true },
+            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true, folders: Vec::new() },
             None => {}
         }
     }
@@ -3871,13 +3913,17 @@ impl BimApp {
     pub(crate) fn roof_slope_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.roof_slope_dialog.take() else { return };
         if !Arc::ptr_eq(&d.before, &self.session.model) {
-            self.status = Status { text: t("The project changed; enter the roof slope again to review its effect.").into(), error: true };
+            self.status = Status {
+                text: t("The project changed; enter the roof slope again to review its effect.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let pitch = d.params["slope"].as_f64().unwrap_or(0.0);
         let mut apply = false;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("roof-slope-change"), t("Roof slope change")).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("roof-slope-change"), t("Roof slope change")).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(tf("New pitch: {}°", &[&text(&json!(pitch))]));
                 ui.radio_value(&mut d.all, false, t("Keep individual edge pitches"));
@@ -4076,7 +4122,7 @@ impl BimApp {
             }
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if let Some(p) = change {
             self.run("modify", p);
         }
@@ -4150,7 +4196,7 @@ impl BimApp {
             }
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if changed {
             self.run("modify", json!({"id": id, "path": path}));
         }
@@ -4329,7 +4375,7 @@ impl BimApp {
             ui.end_row();
         });
         if let Some(e) = failed {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if changed {
             self.run("modify", json!({"id": id, "landings": landings}));
         }
@@ -4367,13 +4413,19 @@ impl BimApp {
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let fmt = Format::of(model, self.show_units);
         let mut change: Option<(String, Result<Value, String>)> = None;
+        // A title block's parameter for sheets is its sheet's, and one of the project's information the project's: each is set
+        // there, and isn't listed here.
+        let bound = |n: &str| {
+            ids.iter().any(|i| model.elements.get(i).is_some_and(|e| bimcraft_core::family::title_block::read_from(model, e, n).is_some()))
+        };
+        let listed = |p: &&bimcraft_core::family::Parameter| p.instance && !bound(&p.name);
         // The parameter groups, then the family's own headings; a parameter group the element's own fields headed already holds its
         // parameters (`parameters`).
-        for g in Under::listed(f.parameters.iter().filter(|p| p.instance).map(|p| p.group())) {
+        for g in Under::listed(f.parameters.iter().filter(listed).map(|p| p.group())) {
             if matches!(&g, Under::Group(x) if headed.contains(&x.label())) {
                 continue;
             }
-            let params: Vec<_> = f.parameters.iter().filter(|p| p.instance && p.group() == g).collect();
+            let params: Vec<_> = f.parameters.iter().filter(|p| listed(p) && p.group() == g).collect();
             if params.is_empty() {
                 continue;
             }
@@ -4441,8 +4493,12 @@ impl BimApp {
                 _ if p.formula.is_some() || p.reporting => {
                     ui.label(RichText::new(shown(kind, &val, fmt)).color(pal().muted));
                 }
+                // A family and a type it nests, read only: `Family : Type`.
                 Holds::FamilyType => {
-                    ui.label(RichText::new(val.as_str().unwrap_or_default()).color(pal().muted));
+                    let said = serde_json::from_value::<bimcraft_core::family::Val>(val.clone())
+                        .map(|v| bimcraft_core::family::said_choice(&v))
+                        .unwrap_or_default();
+                    ui.label(RichText::new(said).color(pal().muted));
                 }
                 Holds::Text | Holds::Url => {
                     if let Some(typed) = self.field(ui, id, &p.name, val.as_str().unwrap_or_default().to_string(), name.id, "") {
@@ -4452,7 +4508,7 @@ impl BimApp {
                 Holds::YesNo => {
                     let mut on = val.as_f64().is_some_and(|x| x != 0.0);
                     let r = ui.checkbox(&mut on, "");
-                    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, &p.name));
+                    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, &p.name));
                     if r.labelled_by(name.id).changed() {
                         change = Some((p.name.clone(), Ok(json!(on))));
                     }
@@ -4479,7 +4535,7 @@ impl BimApp {
             Some((key, Ok(val))) => {
                 self.run("modify", json!({"ids": ids, "params": {key: val}}));
             }
-            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true },
+            Some((key, Err(e))) => self.status = Status { text: format!("{key}: {e}"), error: true, folders: Vec::new() },
             None => {}
         }
     }
@@ -4530,7 +4586,11 @@ impl BimApp {
                         _ if typed.trim().is_empty() => change = Some(("mains", json!(""))),
                         Ok(a) => change = Some(("mains", json!(a))),
                         Err(_) => {
-                            self.status = Status { text: tf("{}: `{}` is not a number of amperes", &[t("Mains"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number of amperes", &[t("Mains"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4542,8 +4602,11 @@ impl BimApp {
                         _ if typed.trim().is_empty() => change = Some(("slots", json!(""))),
                         Ok(n) => change = Some(("slots", json!(n))),
                         Err(_) => {
-                            self.status =
-                                Status { text: tf("{}: `{}` is not a whole number", &[t("Max #1 Pole Breakers"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Max #1 Pole Breakers"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4602,7 +4665,11 @@ impl BimApp {
                     match typed.trim().parse::<u32>() {
                         Ok(n) => change = Some(("number", json!(n))),
                         Err(_) => {
-                            self.status = Status { text: tf("{}: `{}` is not a whole number", &[t("Circuit Number"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Circuit Number"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4617,7 +4684,11 @@ impl BimApp {
                     match number(&typed.replace(',', ".")) {
                         Some(a) => change = Some(("rating", json!(a))),
                         None => {
-                            self.status = Status { text: tf("{}: `{}` is not a number of amperes", &[t("Rating"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number of amperes", &[t("Rating"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4627,8 +4698,11 @@ impl BimApp {
                     match typed.trim().parse::<u8>() {
                         Ok(n) => change = Some(("poles", json!(n))),
                         Err(_) => {
-                            self.status =
-                                Status { text: tf("{}: `{}` is not a whole number", &[t("Number of Poles"), &typed]), error: true }
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a whole number", &[t("Number of Poles"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -4648,7 +4722,13 @@ impl BimApp {
                 if let Some(typed) = self.field(ui, id, "demand_factor", text(&json!(c.demand_factor)), label.id, "") {
                     match number(&typed.replace(',', ".")) {
                         Some(f) => change = Some(("demand_factor", json!(f))),
-                        None => self.status = Status { text: tf("{}: `{}` is not a number", &[t("Demand Factor"), &typed]), error: true },
+                        None => {
+                            self.status = Status {
+                                text: tf("{}: `{}` is not a number", &[t("Demand Factor"), &typed]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
+                        }
                     }
                 }
                 ui.end_row();
@@ -4674,7 +4754,8 @@ impl BimApp {
     /// field takes their values away. Of a group's members held to their type (`held`), only those
     /// that vary by group instance are set here; the rest are shown, as their group type has them.
     fn project_parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id], held: bool) {
-        let cats: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)).map(Element::category).collect();
+        // A placed title block's are the Title Blocks category's.
+        let cats: BTreeSet<&str> = ids.iter().filter_map(|id| model.elements.get(id)).map(|e| model.parameter_category(e)).collect();
         let (Some(&id), Some(&cat)) = (ids.first(), cats.first()) else { return };
         // Blank across a selection may be values that differ, not none.
         let value = |name: &str| -> Value {
@@ -4732,7 +4813,7 @@ impl BimApp {
                         ParameterKind::YesNo => {
                             let mut on = val.as_bool().unwrap_or(false);
                             let r = ui.checkbox(&mut on, "");
-                            r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, name.as_str()));
+                            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, name.as_str()));
                             if r.labelled_by(label.id).changed() {
                                 change = Some((name.to_string(), Ok(json!(on))));
                             }
@@ -4764,7 +4845,7 @@ impl BimApp {
                 Some((name, Ok(v))) => {
                     self.run("modify", json!({"ids": ids, "params": {name: v}}));
                 }
-                Some((name, Err(e))) => self.status = Status { text: format!("{name}: {e}"), error: true },
+                Some((name, Err(e))) => self.status = Status { text: format!("{name}: {e}"), error: true, folders: Vec::new() },
                 None => {}
             }
         }
@@ -4795,12 +4876,15 @@ impl BimApp {
         });
     }
 
-    /// A sheet's title block, as Revit's palette has a sheet's: which one it's drawn with (the built-in one, none at all, or
-    /// one of the project's), and its values of that one's sheet fields; Edit Title Blocks… and the project's values a click
-    /// away.
+    /// A sheet's title block, as Revit's palette has a sheet's: the title block family's type on it, or None, picked from the
+    /// project's (`title_block {sheet, type}`); Load… and the rest in Select Title Block. Its labels' values are the sheet's
+    /// own parameters (Sheet Number, Sheet Name, the project parameters for Sheets) above, the title block's when it is
+    /// selected, and the project's in Project Information.
     fn sheet_title_block(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
         let &[id] = ids else { return };
-        let Some(sheet) = model.sheet(id) else { return };
+        if model.sheet(id).is_none() {
+            return;
+        }
         let group = "Title Block";
         let open = !self.collapsed.contains(group);
         if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
@@ -4809,77 +4893,34 @@ impl BimApp {
         if !open {
             return;
         }
-        let (built_in, none) = (t("Built-in"), t("None"));
-        let mut chosen = sheet.title_block.clone();
-        let mut change: Option<Value> = None;
-        let tb = model.title_block_of(sheet).map(|(_, t)| t);
-        // Named by none, a sheet takes the title block that lists its paper, else the built-in one.
-        let automatic = match model.title_block_of(sheet) {
-            Some((n, _)) if sheet.title_block.is_empty() => tf("{} (by paper size)", &[n]),
-            _ => built_in.to_string(),
-        };
-        let values = bimcraft_core::sheet::title_values(model, id);
-        // Every parameter the stamp prints: its own fields, then the automatic ones its texts name. A sheet gives any
-        // of them its value; an empty one shows what the project or the sheet already says.
-        let defined: BTreeSet<String> = tb.iter().flat_map(|t| t.fields.iter()).map(|f| f.key.to_ascii_uppercase()).collect();
-        let mut auto_keys = Vec::new();
-        if let Some(t) = tb {
-            for key in t.texts.iter().flat_map(|text| bimcraft_core::titleblock::keys_in(&text.text)) {
-                if bimcraft_core::titleblock::is_auto(&key) && !defined.contains(&key) && !auto_keys.contains(&key) {
-                    auto_keys.push(key);
-                }
-            }
-        }
+        let none = t("None").to_string();
+        let now = model.title_block_on(id).map(|(_, a)| format!("{}: {}", a.family, a.type_name));
+        let mut chosen = now.clone();
         grid(ui, ("sheet-title-block", id), |ui| {
             let label = ui.label(t("Title Block"));
-            let shown = match chosen.as_str() {
-                "" => automatic.clone(),
-                bimcraft_core::titleblock::NONE => none.to_string(),
-                _ => chosen.clone(),
-            };
+            let shown = chosen.clone().unwrap_or_else(|| none.clone());
             let r =
                 ComboBox::from_id_salt(("sheet-title-block-pick", id)).selected_text(shown).width(ui.available_width()).show_ui(ui, |ui| {
-                    ui.selectable_value(&mut chosen, String::new(), automatic.clone());
-                    // No border, title box or folding marks, for one drawn on the sheet itself.
-                    ui.selectable_value(&mut chosen, bimcraft_core::titleblock::NONE.to_string(), none);
-                    for n in model.title_blocks.keys() {
-                        ui.selectable_value(&mut chosen, n.clone(), n);
+                    for c in crate::select_title_block::choices(model) {
+                        ui.selectable_value(&mut chosen, Some(c.clone()), c);
                     }
+                    // No border, title box or folding marks, for one drawn on the sheet itself.
+                    ui.selectable_value(&mut chosen, None, none.clone());
                 });
             r.response.labelled_by(label.id);
             ui.end_row();
-            for f in tb.iter().flat_map(|tb| tb.fields.iter()).filter(|f| f.scope == bimcraft_core::titleblock::Scope::Sheet) {
-                let key = f.key.to_ascii_uppercase();
-                let label = ui.label(f.shown());
-                let current = sheet.fields.get(&key).cloned().unwrap_or_default();
-                let hint = values.get(&key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
-                if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
-                    let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
-                    change = Some(json!({"id": id, "fields": {key: v}}));
-                }
-                ui.end_row();
-            }
-            for key in &auto_keys {
-                let label = ui.label(auto_field_label(key));
-                let current = sheet.fields.get(key).cloned().unwrap_or_default();
-                let hint = values.get(key).filter(|_| current.is_empty()).cloned().unwrap_or_default();
-                if let Some(typed) = self.field(ui, id, &format!("title.{key}"), current, label.id, &hint) {
-                    let v = if typed.trim().is_empty() { Value::Null } else { json!(typed) };
-                    change = Some(json!({"id": id, "fields": {key: v}}));
-                }
-                ui.end_row();
-            }
         });
-        if chosen != sheet.title_block {
-            change = Some(json!({"id": id, "title_block": chosen}));
-        }
-        if let Some(p) = change {
-            self.run("modify", p);
+        if chosen != now {
+            self.run("title_block", json!({"sheet": id, "type": chosen.unwrap_or_else(|| "none".into())}));
         }
         ui.horizontal(|ui| {
-            let name = model.title_block_of(sheet).map(|(n, _)| n.to_string());
-            if ui.button(t("Edit Title Blocks…")).clicked() {
-                self.open_title_blocks(name.as_deref());
+            if ui.button(t("Select Title Block…")).clicked() {
+                self.open_select_title_block(Some(id));
+            }
+            if let Some((tb, _)) = model.title_block_on(id)
+                && ui.button(t("Select")).on_hover_text(t("Select the title block: its own parameters and Edit Family")).clicked()
+            {
+                self.selection = vec![tb];
             }
         });
     }
@@ -4932,7 +4973,7 @@ impl BimApp {
                     ui.label(t(label));
                     let r = wide_button(ui, t("Edit…"));
                     // Named for what it edits, for screen readers.
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, tf("Edit {}", &[t(label)])));
+                    r.widget_info(|| WidgetInfo::labeled(Role::Button, true, tf("Edit {}", &[t(label)])));
                     if r.clicked() {
                         open = Some(tab);
                     }
@@ -4974,7 +5015,7 @@ impl BimApp {
             _ => t("Type Properties"),
         };
         let mut edit_railing = false;
-        let r = Modal::new(UiId::new("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
                 asked = typeprops::head(ui, "type", &family, &names, &d.name, &mut d.naming, true, true);
@@ -5124,7 +5165,7 @@ impl BimApp {
                                 let edit = t("Edit Framing Type");
                                 let known = model.types.framing.contains_key(now.as_str());
                                 let r = ui.add_enabled(known, Button::new("…").min_size(vec2(tall, tall)));
-                                r.widget_info(|| WidgetInfo::labeled(WidgetType::Button, known, edit));
+                                r.widget_info(|| WidgetInfo::labeled(Role::Button, known, edit));
                                 if r.on_hover_text(edit).clicked() {
                                     edit_framing_type = Some(now.clone());
                                 }
@@ -5524,6 +5565,7 @@ impl FamilyDialog {
                     Some(Val::Number(x)) if p.kind == Holds::YesNo => (if *x != 0.0 { "1" } else { "0" }).to_string(),
                     Some(Val::Number(x)) => format!("{}", (x * 1e6).round() / 1e6),
                     Some(Val::Text(t)) => t.clone(),
+                    Some(v @ Val::Choice { .. }) => bimcraft_core::family::said_choice(v),
                     None => String::new(),
                 };
                 f.parameters
@@ -5590,7 +5632,7 @@ impl BimApp {
         let names: Vec<String> = model.families.get(&d.family).map(|f| f.types.keys().cloned().collect()).unwrap_or_default();
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let r = Modal::new(UiId::new("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
@@ -5708,7 +5750,7 @@ impl BimApp {
             return;
         }
         let mut close = false;
-        let r = Modal::new(UiId::new("snaps"), t("Snaps")).width(380.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("snaps"), t("Snaps")).width(380.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(RichText::new(t("Object Snaps")).strong());
@@ -5832,7 +5874,7 @@ impl BimApp {
                         }
                     }
                 });
-                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Comparison")));
+                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Comparison")));
                 match (f.op, kind) {
                     (Op::HasValue | Op::HasNoValue, _) => {
                         ui.label("");
@@ -5866,7 +5908,7 @@ impl BimApp {
                                     f.value = v;
                                     edited = true;
                                 }
-                                Err(e) => self.status = Status { text: e, error: true },
+                                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
                             }
                         }
                     }
@@ -5985,7 +6027,7 @@ impl BimApp {
         let Some(mut d) = self.new_schedule.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let model = Arc::clone(&self.session.model);
-        let r = Modal::new(UiId::new("new-schedule"), t("New Schedule")).width(340.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("new-schedule"), t("New Schedule")).width(340.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("Category:"));
@@ -6061,7 +6103,7 @@ impl BimApp {
         let key = made.unwrap_or(0);
         let mut change: Option<Value> = None;
         let mut close = false;
-        let r = Modal::new(UiId::new("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).width(620.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("schedule-properties"), tf("Schedule Properties: {}", &[&sc.name])).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
@@ -6166,7 +6208,7 @@ impl BimApp {
                                     let l = ui.label(t("Calculate totals"));
                                     let mut on = fields[i].total;
                                     let r = ui.checkbox(&mut on, "");
-                                    r.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, on, t("Calculate totals")));
+                                    r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, t("Calculate totals")));
                                     if r.labelled_by(l.id).changed() {
                                         fields[i].total = on;
                                         change = Some(json!({"fields": fields}));
@@ -6256,7 +6298,7 @@ impl BimApp {
                                         }
                                     }
                                 });
-                                c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, t("Order")));
+                                c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, t("Order")));
                                 if ui.button(t("Remove")).clicked() {
                                     gone = Some(i);
                                 }
@@ -6356,4 +6398,33 @@ mod roof_angle_tests {
         }
         assert_eq!(roof_pitch("0°"), Some(0.0));
     }
+}
+
+/// A shared nested instance's Properties (T6b): its family, its type and the component it is part of, which it goes with.
+fn nested_instance(ui: &mut Ui, model: &bimcraft_core::model::Model, n: &bimcraft_core::nested_elements::NestedElement) {
+    ui.label(egui::RichText::new(t("Shared Nested Instance")).strong());
+    ui.add_space(4.0);
+    let host = match model.elements.get(n.host) {
+        Some(Element::Component(c)) => format!("{} : {}", c.family, c.type_name),
+        _ => String::new(),
+    };
+    // Three levels down and deeper: the shared instance it is part of (a knob, of its handle), by family and type.
+    let within = match model.nested_parent(n).and_then(|id| model.elements.get(id)) {
+        Some(Element::Nested(p)) => Some(format!("{} : {}", p.family, p.type_name)),
+        _ => None,
+    };
+    egui::Grid::new("nested-instance").num_columns(2).striped(true).show(ui, |ui| {
+        for (name, value) in [(t("Family"), n.family.as_str()), (t("Type"), n.type_name.as_str()), (t("Host"), host.as_str())] {
+            ui.label(name);
+            ui.label(value);
+            ui.end_row();
+        }
+        if let Some(within) = &within {
+            let l = ui.label(t("Nested in"));
+            ui.label(within).labelled_by(l.id);
+            ui.end_row();
+        }
+    });
+    ui.add_space(4.0);
+    ui.label(egui::RichText::new(t("It goes with its host: move the host, or change the instance in its family.")).weak());
 }

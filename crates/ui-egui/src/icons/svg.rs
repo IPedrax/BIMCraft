@@ -1,12 +1,22 @@
 //! Render each visible SVG once per physical size. The texture describes ink coverage, so it
 //! can be shared by disabled, selected and themed buttons, including in the software renderer.
 
-use egui::{Color32, ColorImage, Painter, Rect, TextureHandle, TextureOptions, cache::FramePublisher, pos2, vec2};
+use std::collections::HashMap;
+
+use egui::{Color32, ColorImage, Id, Painter, Rect, TextureHandle, TextureOptions, pos2, vec2};
 use resvg::{tiny_skia, usvg};
 
 use super::Icon;
 
-type Textures = FramePublisher<(Icon, bool, u32), TextureHandle>;
+type Key = (Icon, bool, u32);
+type Textures = HashMap<Key, TextureHandle>;
+
+/// The icons never change, so their textures last as long as the context does — kept in its own data, not in egui's
+/// per-frame caches: a `FramePublisher`'s entries are evicted when another viewport ends a pass in the same frame (a
+/// dialog in its own window does), and the icons were then rasterized again on every pass.
+fn store_id() -> Id {
+    Id::unique("bimcraft-svg-icon-textures")
+}
 
 fn raster(icon: Icon, compact: bool, pixels: u32) -> Option<ColorImage> {
     let tree = usvg::Tree::from_str(icon.svg(compact), &usvg::Options::default()).ok()?;
@@ -32,16 +42,19 @@ pub(super) fn paint(painter: &Painter, icon: Icon, allocation: Rect, ink: Color3
     let pixels = (side * painter.pixels_per_point()).round().clamp(1.0, 512.0) as u32;
     let key = (icon, compact, pixels);
     let ctx = painter.ctx();
-    let cached = ctx.memory_mut(|m| m.caches.cache::<Textures>().get(&key).cloned());
+    let cached = ctx.data_mut(|d| d.get_temp::<Textures>(store_id()).and_then(|m| m.get(&key).cloned()));
     let texture = match cached {
         Some(texture) => texture,
         None => {
             let Some(image) = raster(icon, compact, pixels) else { return };
-            ctx.load_texture(icon.name(), image, TextureOptions::LINEAR)
+            let texture = ctx.load_texture(icon.name(), image, TextureOptions::LINEAR);
+            let mut map = ctx.data_mut(|d| d.get_temp::<Textures>(store_id()).unwrap_or_default());
+            map.insert(key, texture.clone());
+            ctx.data_mut(|d| d.insert_temp(store_id(), map));
+            texture
         }
     };
     let id = texture.id();
-    ctx.memory_mut(|m| m.caches.cache::<Textures>().set(key, texture));
     painter.image(
         id,
         Rect::from_center_size(allocation.center(), vec2(side, side)),
@@ -59,7 +72,7 @@ mod tests {
         for &icon in Icon::ALL {
             for (compact, size) in [(true, 16), (false, 32)] {
                 let image = raster(icon, compact, size).ok_or_else(|| format!("Invalid SVG for {icon:?} at {size}"))?;
-                assert!(image.pixels.iter().any(|p| p.a() > 150), "{icon:?} at {size}");
+                assert!(image.pixels().iter().any(|p| p.a() > 150), "{icon:?} at {size}");
                 let edge = size as usize - 1;
                 for i in 0..=edge {
                     for xy in [(0, i), (edge, i), (i, 0), (i, edge)] {

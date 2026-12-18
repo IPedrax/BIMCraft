@@ -127,6 +127,10 @@ pub struct Settings {
     pub drawing: crate::software::Drawing,
     /// Fill what the 3D view's section box cuts.
     pub cut_fills_3d: bool,
+    /// The view house's roof, walls, door and window (House Colors).
+    pub house_colours: crate::view_house::Colours,
+    /// The gizmo in the corner of the project's 3D views and of the families', the view house or the triad.
+    pub gizmos: crate::view_house::Gizmos,
     pub window: Window,
     /// What High Contrast Point Clouds fills a view's scans with.
     pub high_contrast: [u8; 3],
@@ -143,6 +147,10 @@ pub struct Settings {
     pub drag_on_selection: bool,
     /// How guides and the live drawing's aids are drawn: the refined look, or the classic one to compare it with.
     pub guide_style: GuideStyle,
+    /// Colorized tabs: the switch and the colours assigned in order to open projects and families.
+    pub tab_colors: crate::tabcolors::TabColors,
+    /// Keep tabs of the same project next to each other (the tab right-click menu's checkbox).
+    pub tab_groups: bool,
     /// Save and Save As write the project zipped (`bimcraft_core::bimc`): a much smaller file, slower to save and open.
     pub compressed_save: bool,
     /// The plans' old origin marker (now the Internal Origin, Site's in Visibility/Graphics: kept so a settings file reads
@@ -188,6 +196,7 @@ impl Settings {
             ThemePreference::Light => "light",
             ThemePreference::System => "system",
         };
+        let tab_colors = self.tab_colors.to_json();
         json!({
             "theme": theme,
             "light_canvas": self.light_canvas,
@@ -210,11 +219,15 @@ impl Settings {
             "frame_limit": self.frame_limit.to_json(),
             "drawing": self.drawing.code(),
             "cut_fills_3d": self.cut_fills_3d,
+            "view_house": self.house_colours.to_json(),
+            "view_gizmo": self.gizmos.to_json(),
             "window": self.window.to_json(),
             "high_contrast": self.high_contrast,
             "point_clouds": {"memory_mb": self.cloud_memory_mb, "points_3d": self.cloud_points_3d, "index_dir": self.cloud_index_dir},
             "grid_snapping": self.grid_snapping,
             "guide_style": self.guide_style.code(),
+            "tab_colors": tab_colors,
+            "tab_groups": self.tab_groups,
             "compressed_save": self.compressed_save,
             "select_by_face": self.select_by_face,
             "drag_on_selection": self.drag_on_selection,
@@ -272,6 +285,8 @@ impl Settings {
             frame_limit: crate::pacing::Limit::from_json(&v["frame_limit"]).unwrap_or(base.frame_limit),
             drawing: v["drawing"].as_str().and_then(crate::software::Drawing::from_code).unwrap_or(base.drawing),
             cut_fills_3d: v["cut_fills_3d"].as_bool().unwrap_or(base.cut_fills_3d),
+            house_colours: crate::view_house::Colours::from_json(&v["view_house"], base.house_colours),
+            gizmos: crate::view_house::Gizmos::from_json(&v["view_gizmo"], base.gizmos),
             window: Window::from_json(&v["window"], base.window),
             high_contrast: colour(&v["high_contrast"]).unwrap_or(base.high_contrast),
             cloud_memory_mb: auto_or(&v["point_clouds"], "memory_mb", MEMORY_MB, base.cloud_memory_mb),
@@ -283,6 +298,8 @@ impl Settings {
             },
             grid_snapping: v["grid_snapping"].as_bool().unwrap_or(base.grid_snapping),
             guide_style: v["guide_style"].as_str().and_then(GuideStyle::from_code).unwrap_or(base.guide_style),
+            tab_colors: crate::tabcolors::TabColors::from_json(&v["tab_colors"], base.tab_colors),
+            tab_groups: v["tab_groups"].as_bool().unwrap_or(base.tab_groups),
             compressed_save: v["compressed_save"].as_bool().unwrap_or(base.compressed_save),
             select_by_face: v["select_by_face"].as_bool().unwrap_or(base.select_by_face),
             drag_on_selection: v["drag_on_selection"].as_bool().unwrap_or(base.drag_on_selection),
@@ -525,6 +542,8 @@ impl BimApp {
         self.frame_limit = kept.frame_limit;
         self.draw_on = kept.drawing;
         self.cut_fills_3d = kept.cut_fills_3d;
+        self.house_colours = kept.house_colours;
+        self.gizmos = kept.gizmos;
         self.window.kept = kept.window;
         self.scan_contrast = kept.high_contrast;
         (self.scan_memory_mb, self.scan_points) = (kept.cloud_memory_mb, kept.cloud_points_3d);
@@ -532,6 +551,8 @@ impl BimApp {
         self.session.index_dir = kept.cloud_index_dir.as_ref().map(std::path::PathBuf::from);
         self.grid_snapping = kept.grid_snapping;
         self.guide_style = kept.guide_style;
+        self.tab_colors = kept.tab_colors.clone();
+        self.tab_groups = kept.tab_groups;
         self.compressed_save = kept.compressed_save;
         (self.select_by_face, self.drag_on_selection) = (kept.select_by_face, kept.drag_on_selection);
         (self.show_origin, self.show_view_name) = (kept.origin_marker, kept.view_name);
@@ -564,7 +585,7 @@ impl BimApp {
 
     /// Lets the 3D view be drawn on the card `state` is the window's, when the user asks (Settings > Performance).
     pub fn use_graphics_card(&mut self, state: &eframe::egui_wgpu::RenderState) {
-        self.card.state = Some(state.clone());
+        self.card.set_device(state);
     }
 
     /// The bindings and the presets as the settings file keeps them: the current set, the user's
@@ -599,6 +620,8 @@ impl BimApp {
             frame_limit: self.frame_limit,
             drawing: self.draw_on,
             cut_fills_3d: self.cut_fills_3d,
+            house_colours: self.house_colours,
+            gizmos: self.gizmos,
             window: self.window.kept,
             high_contrast: self.scan_contrast,
             cloud_memory_mb: self.scan_memory_mb,
@@ -606,6 +629,8 @@ impl BimApp {
             cloud_index_dir: self.session.index_dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
             grid_snapping: self.grid_snapping,
             guide_style: self.guide_style,
+            tab_colors: self.tab_colors.clone(),
+            tab_groups: self.tab_groups,
             compressed_save: self.compressed_save,
             select_by_face: self.select_by_face,
             drag_on_selection: self.drag_on_selection,
@@ -646,7 +671,7 @@ impl BimApp {
     pub(crate) fn settings_window(&mut self, ctx: &Context) {
         let Some(mut page) = self.settings_page else { return };
         let mut close = false;
-        let r = Modal::new(UiId::new("settings"), t("Settings")).width(660.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("settings"), t("Settings")).width(660.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 // A fixed size, so the window doesn't grow or move under the pointer from one frame or page to the next.
@@ -851,6 +876,33 @@ impl BimApp {
             ui.checkbox(&mut reopen, t("Open the last project at startup"));
             ui.checkbox(&mut views, t("Reopen the views that were open"));
         });
+        heading(ui, msg!("Tabs"));
+        let mut colored = self.tab_colors.enabled;
+        if ui
+            .checkbox(&mut colored, t("Enable colored tabs"))
+            .on_hover_text(t("Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"))
+            .changed()
+        {
+            self.tab_colors.enabled = colored;
+        }
+        if ui
+            .button(t("Tab Colors…"))
+            .on_hover_text(t("Pick the colours assigned in order to the open projects' and families' tabs"))
+            .clicked()
+        {
+            self.tab_colors_open = true;
+        }
+        let mut grouped = self.tab_groups;
+        if ui
+            .checkbox(&mut grouped, t("Group Tabs"))
+            .on_hover_text(t("Keep the tabs of the same project next to each other; new tabs open within their project's group"))
+            .changed()
+        {
+            self.tab_groups = grouped;
+            if grouped {
+                self.regroup_tabs();
+            }
+        }
     }
 
     fn updates_page(&mut self, ui: &mut Ui) {

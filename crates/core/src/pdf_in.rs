@@ -251,7 +251,15 @@ impl<'a> hayro::hayro_interpret::Device<'a> for Collect {
 
     fn push_clip_path(&mut self, _: &hayro::hayro_interpret::ClipPath) {}
 
-    fn push_transparency_group(&mut self, _: f32, _: Option<hayro::hayro_interpret::SoftMask<'a>>, _: hayro::hayro_interpret::BlendMode) {}
+    fn push_transparency_group(
+        &mut self,
+        _: f32,
+        _: Option<hayro::hayro_interpret::SoftMask<'a>>,
+        _: hayro::hayro_interpret::BlendMode,
+        _: bool,
+        _: bool,
+    ) {
+    }
 
     fn draw_glyph_run(
         &mut self,

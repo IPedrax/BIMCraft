@@ -6,7 +6,7 @@
 //! its edits in `adaptive/edit.rs`); Undo here steps back through this editor's edits, and Apply or OK makes the family the
 //! project's.
 use crate::lang::t;
-use crate::orbit::{Cube, Input, Orbit};
+use crate::orbit::{Input, Orbit};
 use crate::style::pal;
 use bimcraft_core::adaptive::{
     Definition, Evaluated, Evaluation, Frame, Host, Operation, Picked, Plane, PointType, Show, WorkPlane, gizmo_end,
@@ -15,7 +15,7 @@ use bimcraft_core::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT, PlaneRef, Plan
 use bimcraft_core::view3d::{AZIMUTH, Camera, ELEVATION, P3};
 use bimcraft_i18n::msg;
 use egui::{Color32, Key, PointerButton, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, vec2};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// The tool the view's clicks are for.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -37,6 +37,35 @@ pub(crate) enum Draw {
     },
 }
 
+/// The candidates the tool handles on a click. Other clicks fall through to its work plane.
+fn takes(tool: &Draw, hit: &Picked) -> bool {
+    match tool {
+        Draw::Modify => true,
+        Draw::Point => matches!(hit, Picked::Point(_) | Picked::Curve(_, _)),
+        Draw::Line(_) | Draw::Move { .. } | Draw::Rotate { .. } => matches!(hit, Picked::Point(_)),
+    }
+}
+
+/// The explicitly cycled candidate's index after the distances at the pointer change. A different set starts afresh.
+fn cycle_at(here: &[Picked], under: &[String], cycle: Option<usize>) -> Option<usize> {
+    let index = cycle?;
+    if here.len() != under.len() || here.is_empty() {
+        return None;
+    }
+    let index = index % here.len();
+    if here.iter().map(Picked::id).eq(under.iter().map(String::as_str)) {
+        return Some(index);
+    }
+    let members: HashSet<&str> = here.iter().map(Picked::id).collect();
+    if under.iter().all(|id| members.contains(id.as_str())) { here.iter().position(|hit| hit.id() == under[index]) } else { None }
+}
+
+/// Take the cycled id at its current curve parameter, or the first hit until Tab makes an explicit choice.
+fn taken(here: Vec<Picked>, under: &[String], cycle: Option<usize>) -> Option<Picked> {
+    let index = cycle_at(&here, under, cycle).unwrap_or(0);
+    here.into_iter().nth(index)
+}
+
 /// A drag under way in the view.
 #[derive(Clone, Debug)]
 enum Drag {
@@ -54,6 +83,10 @@ pub(crate) struct Modeller {
     pub(crate) rect: Rect,
     pub(crate) tool: Draw,
     pub(crate) selection: Vec<String>,
+    /// Candidate ids under the pointer in the order the current tool takes them. Tab advances the click through them.
+    pub(crate) under: Vec<String>,
+    /// None follows the nearest candidate; a complete turn with Tab explicitly chooses the first again.
+    cycle: Option<usize>,
     drag: Option<Drag>,
     /// How the view turns, pans and zooms: the project's 3D view's navigation (`Orbit::navigate`), in the view's points.
     pub(crate) nav: Orbit,
@@ -65,6 +98,8 @@ pub(crate) struct Modeller {
     pub(crate) picking_plane: bool,
     /// Work Plane > Show: the work plane drawn, tinted, with a grid on it.
     pub(crate) show_work_plane: bool,
+    /// The view house's colours, the window's (House Colors).
+    pub(crate) house: crate::view_house::Colours,
 }
 
 impl Modeller {
@@ -89,12 +124,15 @@ impl Default for Modeller {
             rect: Rect::ZERO,
             tool: Draw::Modify,
             selection: Vec::new(),
+            under: Vec::new(),
+            cycle: None,
             drag: None,
             nav: Orbit::named("adaptive-view"),
             depth: 300.,
             work_plane: WorkPlane::default(),
             picking_plane: false,
             show_work_plane: false,
+            house: Default::default(),
         }
     }
 }
@@ -235,7 +273,7 @@ pub(crate) fn prompt(m: &Modeller) -> &'static str {
     }
     match &m.tool {
         Draw::Modify => msg!(
-            "Click to select, Ctrl adds; drag a box to select (left to right what is inside it, right to left what it touches); drag a point or a gizmo arrow to move it; Shift and the middle button orbit."
+            "Click to select, Tab for what's underneath, Ctrl adds; box: left to right inside, right to left touching; drag a point or arrow to move; Shift+middle orbits."
         ),
         Draw::Point => msg!("Click on the work plane for a reference point, on a line for a point hosted on it."),
         Draw::Line(chain) if chain.is_empty() => msg!("Click points or the work plane; click the first point again to close the profile."),
@@ -286,6 +324,25 @@ fn orthogonal_cursor(p: P3, m: &Modeller, r: &Evaluation, planes: Planes, shift:
 
 fn point_on_constraint(p: P3, constrained: P3) -> bool {
     (0..3).all(|i| (p[i] - constrained[i]).abs() < 1e-6)
+}
+
+/// What a click would take and where it would land, including the Shift constraint shown by Line, Move and Copy.
+struct Snap {
+    picked: Option<Picked>,
+    position: Option<P3>,
+    constrained: Option<P3>,
+}
+
+fn snap(picked: Option<Picked>, on_plane: Option<P3>, m: &Modeller, r: &Evaluation, planes: Planes, shift: bool) -> Snap {
+    let raw = match &picked {
+        Some(Picked::Point(id)) => r.origin(id),
+        _ => on_plane,
+    };
+    let constrained = raw.and_then(|p| orthogonal_cursor(p, m, r, planes, shift));
+    let picked = picked.filter(|hit| {
+        constrained.is_none_or(|to| matches!(hit, Picked::Point(id) if r.origin(id).is_some_and(|p| point_on_constraint(p, to))))
+    });
+    Snap { picked, position: constrained.or(raw), constrained }
 }
 
 /// A click of Move, Copy or Rotate at `p`: the first sets where it moves from (or where the angle starts), the second does it
@@ -386,7 +443,7 @@ pub(crate) fn show(
                 })
                 .map(|k| (id.clone(), k, *o))
         });
-        let on_cube = Orbit::cube_rect(rect).contains(origin);
+        let on_cube = crate::view_house::on(rect, crate::view_house::corner(rect), origin);
         // Else the view's navigation turns or pans it (below).
         m.drag = match (primary && !on_cube, m.tool == Draw::Modify, on_arrow) {
             (true, true, Some((id, k, o))) => Some(Drag::Axis(id, k, origin, o)),
@@ -454,20 +511,49 @@ pub(crate) fn show(
     }
     m.camera = Some(cam);
     let seen = hidden.seen(&r);
-    let hovered = hover.filter(|_| m.drag.is_none() && !m.nav.turning()).and_then(|at| seen.pick(&|p| screen_of(&cam, p), px(at)));
+    let candidates_at =
+        |at| seen.pick_all(&|p| screen_of(&cam, p), px(at)).into_iter().filter(|hit| takes(&m.tool, hit)).collect::<Vec<_>>();
+    let canvas_hover = hover.filter(|at| {
+        response.hovered() && !crate::view_house::on(rect, crate::view_house::corner(rect), *at) && m.drag.is_none() && !m.nav.turning()
+    });
+    let element_hover = canvas_hover.filter(|_| !m.picking_plane);
+    let here = element_hover.map(candidates_at).unwrap_or_default();
+    if !here.iter().map(Picked::id).eq(m.under.iter().map(String::as_str)) {
+        m.cycle = cycle_at(&here, &m.under, m.cycle);
+        m.under = here.iter().map(|hit| hit.id().to_owned()).collect();
+    }
+    // A window over the view keeps its Tab. Over the view, give back the focus egui assigned to a widget for this key.
+    if element_hover.is_some() && ui.input(|i| i.key_pressed(Key::Tab)) {
+        ui.ctx().memory_mut(|mem| {
+            if let Some(id) = mem.focused() {
+                mem.surrender_focus(id);
+            }
+        });
+        if here.len() > 1 {
+            m.cycle = Some((m.cycle.unwrap_or(0) + 1) % here.len());
+        }
+    }
+    let plane = m.work_plane.frame(&r, planes).unwrap_or_default();
+    let on_plane = |at| cam.on(px(at), plane.origin, plane.z);
+    let preview = snap(here.get(m.cycle.unwrap_or(0)).cloned(), element_hover.and_then(on_plane), m, &r, planes, mods.shift);
     // Placement Plane's Pick: the plane under the pointer lights up, and a click makes it the work plane; Escape gives up.
     let plane_at = |at: Pos2| {
         let half = PLANE_REACH / cam.scale.max(1e-9);
         r.pick_plane(planes, &|o, n| cam.on(px(at), o, n), &|p| cam.project(p).2, half, room(&r))
     };
-    let lit = if m.picking_plane { hover.and_then(plane_at) } else { None };
-    // The ViewCube: a face clicked looks at the family from that side; the house, Revit's default 3D view.
-    let on_cube = response.clicked().then(|| response.interact_pointer_pos()).flatten().filter(|at| Orbit::on_cube(rect, *at));
+    let lit = if m.picking_plane { canvas_hover.and_then(plane_at) } else { None };
+    // The view house: a zone clicked looks at the family from there; Home, Revit's default 3D view.
+    let corner = crate::view_house::corner(rect);
+    let on_cube =
+        response.clicked().then(|| response.interact_pointer_pos()).flatten().filter(|at| crate::view_house::on(rect, corner, *at));
     if let Some(at) = on_cube {
-        match Orbit::cube_click(&cam, rect, at) {
-            Some(Cube::Home) => m.camera = None,
-            Some(Cube::Look(azimuth, elevation)) => m.camera = Some(Camera { azimuth, elevation, ..cam }),
-            None => {}
+        if let Some(house) = crate::view_house::rect(rect, corner) {
+            if crate::view_house::home_rect(house).contains(at) {
+                m.camera = None;
+            } else if let Some(zone) = crate::view_house::zone_at(&cam, house, at) {
+                let (azimuth, elevation) = crate::view_house::look(zone);
+                m.camera = Some(Camera { azimuth, elevation, ..cam });
+            }
         }
     } else if m.picking_plane
         && response.clicked()
@@ -481,32 +567,17 @@ pub(crate) fn show(
         && let Some(at) = response.interact_pointer_pos()
     {
         let mods = crate::canvas::click_modifiers(ui);
-        let mut picked = seen.pick(&|p| screen_of(&cam, p), px(at));
-        // Where the click falls on the work plane (Ref. Level when the one chosen has gone).
-        let plane = m.work_plane.frame(&r, planes).unwrap_or_default();
-        let mut on_plane = cam.on(px(at), plane.origin, plane.z);
+        let target = snap(taken(candidates_at(at), &m.under, m.cycle), on_plane(at), m, &r, planes, mods.shift);
         let work_plane = m.work_plane.clone();
-        // Move, Copy and Rotate take clicks on points exactly, else on the work plane.
-        let raw = match &picked {
-            Some(Picked::Point(id)) => r.origin(id),
-            _ => on_plane,
-        };
-        let constrained = raw.and_then(|p| orthogonal_cursor(p, m, &r, planes, mods.shift));
-        if let Some(to) = constrained {
-            // A point off the constrained axis must not replace it with a diagonal snap.
-            picked = picked.filter(|hit| matches!(hit, Picked::Point(id) if r.origin(id).is_some_and(|p| point_on_constraint(p, to))));
-            on_plane = Some(to);
-        }
-        let clicked = constrained.or(raw);
         if let Draw::Move { .. } | Draw::Rotate { .. } = m.tool {
-            if let Some(p) = clicked
+            if let Some(p) = target.position
                 && let Err(e) = transform_click(d, m, &r, p, plane.z)
             {
-                ui.ctx().data_mut(|w| w.insert_temp(egui::Id::new("adaptive-view-problem"), e));
+                ui.ctx().data_mut(|w| w.insert_temp(egui::Id::unique("adaptive-view-problem"), e));
             }
         } else {
             match &mut m.tool {
-                Draw::Modify => match picked {
+                Draw::Modify => match target.picked {
                     Some(p) if mods.ctrl || mods.shift => {
                         let id = p.id().to_string();
                         if let Some(k) = m.selection.iter().position(|s| *s == id) {
@@ -519,21 +590,21 @@ pub(crate) fn show(
                     None => m.selection.clear(),
                 },
                 Draw::Point => {
-                    let made = match picked {
+                    let made = match target.picked {
                         Some(Picked::Curve(curve, t)) => d.add_hosted_point(&curve, t).ok(),
                         // Snapped onto the point under the pointer: exactly where it falls on the work plane (on that point's own
                         // plane, on it, at no offset).
                         Some(Picked::Point(snap)) => r.origin(&snap).and_then(|o| d.add_point_on(&work_plane, o, &r, planes).ok()),
-                        _ => on_plane.and_then(|p| d.add_point_on(&work_plane, p, &r, planes).ok()),
+                        _ => target.position.and_then(|p| d.add_point_on(&work_plane, p, &r, planes).ok()),
                     };
                     if let Some(id) = made {
                         m.selection = vec![id];
                     }
                 }
                 Draw::Line(chain) => {
-                    let point = match picked {
+                    let point = match target.picked {
                         Some(Picked::Point(id)) => Some(id),
-                        _ => on_plane.and_then(|p| d.add_point_on(&work_plane, p, &r, planes).ok()),
+                        _ => target.position.and_then(|p| d.add_point_on(&work_plane, p, &r, planes).ok()),
                     };
                     if let Some(id) = point {
                         let closes = chain.len() >= 3 && chain.first() == Some(&id);
@@ -576,16 +647,8 @@ pub(crate) fn show(
     }
     m.selection.retain(|id| d.nodes.iter().any(|n| &n.id == id));
     let r = d.evaluate(values, &d.preview);
-    let constrained = hover.and_then(|at| {
-        let plane = m.work_plane.frame(&r, planes)?;
-        let raw = cam.on(px(at), plane.origin, plane.z)?;
-        orthogonal_cursor(raw, m, &r, planes, mods.shift)
-    });
-    let hovered = hovered.filter(|hit| {
-        constrained.is_none_or(|to| matches!(hit, Picked::Point(id) if r.origin(id).is_some_and(|p| point_on_constraint(p, to))))
-    });
-    let hover = constrained.map(|p| to_screen(&cam, p)).or(hover);
-    draw(ui, rect, &cam, d, planes, &r, m, hovered.as_ref().map(Picked::id), hover, lit.as_ref(), hidden);
+    let hover = preview.constrained.map(|p| to_screen(&cam, p)).or(hover);
+    draw(ui, rect, &cam, d, planes, &r, m, preview.picked.as_ref().map(Picked::id), hover, lit.as_ref(), hidden);
 }
 
 /// What the view shows: the work plane, the forms shaded, the lines, the points with the adaptive ones numbered, the
@@ -902,8 +965,13 @@ fn draw(
             p.arrow(base, end - base, Stroke::new(2.0, color));
         }
     }
-    // The ViewCube, as Revit's: the faces turned to the eye, named, the one under the pointer lit; the house over its corner.
-    Orbit::draw_cube(&p, cam, rect, hover);
+    // The view house, as Revit's ViewCube: the zone under the pointer lit, the sides named while it is over it; Home over its corner.
+    let corner = crate::view_house::corner(rect);
+    if let Some(house) = crate::view_house::rect(rect, corner) {
+        let over = hover.filter(|h| crate::view_house::on(rect, corner, *h));
+        let names = ui.ctx().animate_bool_with_time(ui.scope_id().with("adaptive-house-names"), over.is_some(), 0.15);
+        crate::view_house::draw(&p, cam, house, over, names, &m.house);
+    }
     p.rect_stroke(rect, 2.0, Stroke::new(1.0, pal().border), StrokeKind::Inside);
     if all.order.is_empty() {
         p.text(
@@ -933,5 +1001,46 @@ mod ortho_tests {
         assert_eq!(preview, [650.0, 0.0, 0.0]);
         m.tool = Draw::Move { from: Some([0.0, 0.0, 500.0]), copy: false };
         assert_eq!(orthogonal_cursor([650.0, 200.0, 0.0], &m, &r, Planes::default(), true), Some([650.0, 0.0, 500.0]));
+    }
+}
+
+#[cfg(test)]
+mod cycle_tests {
+    use super::*;
+
+    #[test]
+    fn each_tool_cycles_through_what_its_click_handles() {
+        let hits = [Picked::Point("p".into()), Picked::Curve("c".into(), 0.3), Picked::Form("f".into())];
+        let accepts = |tool| hits.each_ref().map(|hit| takes(&tool, hit));
+        assert_eq!(accepts(Draw::Modify), [true, true, true]);
+        assert_eq!(accepts(Draw::Point), [true, true, false]);
+        for tool in [
+            Draw::Line(vec![]),
+            Draw::Move { from: None, copy: false },
+            Draw::Move { from: None, copy: true },
+            Draw::Rotate { centre: [0.; 3], start: None },
+        ] {
+            assert_eq!(accepts(tool), [true, false, false]);
+        }
+    }
+
+    #[test]
+    fn a_click_takes_the_cycled_id_with_its_current_curve_parameter() {
+        let point = Picked::Point("p".into());
+        let curve = Picked::Curve("line".into(), 0.7);
+        let hits = vec![point.clone(), curve.clone()];
+        let ids = [point.id().to_owned(), Picked::Curve("line".into(), 0.2).id().to_owned()];
+        assert_eq!(taken(hits.clone(), &ids, Some(3)), Some(curve));
+        assert_eq!(taken(hits, &["old".into(), "line".into()], Some(1)), Some(point.clone()));
+        assert_eq!(taken(vec![point.clone()], &ids, Some(1)), Some(point));
+        assert_eq!(taken(vec![], &ids, Some(1)), None);
+    }
+
+    #[test]
+    fn adaptive_review_a_click_keeps_the_chosen_curve_across_a_reordering() {
+        let under = ["a".to_owned(), "b".to_owned(), "c".to_owned()];
+        let new_parameter = Picked::Curve("b".into(), 0.8);
+        let at_click = vec![Picked::Curve("c".into(), 0.3), Picked::Curve("a".into(), 0.2), new_parameter.clone()];
+        assert_eq!(taken(at_click, &under, Some(1)), Some(new_parameter));
     }
 }

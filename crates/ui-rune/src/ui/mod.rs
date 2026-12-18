@@ -103,6 +103,10 @@ pub fn view(s: &App, _: &mut Cx<App>) -> El {
 /// been still for `app::SETTLE`. True when it was, so the view runs again; else asks for a frame when it is due.
 pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     s.tick(clock);
+    let zoomed = s.zoom_tick();
+    if zoomed {
+        tx.wake_after(Duration::from_millis(16));
+    }
     let drawn = s.settle_if_still();
     // Fly mode: the keys held fly the camera, a frame at a time. A camera view that has been still keeps where it stands.
     let flew = s.orbit_fly_tick();
@@ -176,7 +180,7 @@ pub fn poll(s: &mut App, clock: f64, tx: &mut Tx) -> bool {
     let designed = s.poll_families(tx) | revit::poll(s, tx);
     // The recovery copies' worker and timer, the swap warning, and a close that waited for a family document's answer.
     let guarded = guard::poll(s, tx);
-    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted || designed || guarded || agents
+    drawn || made || typed || ran || plugged || updated || flew || kept || talked || chatted || designed || guarded || agents || zoomed
 }
 
 /// Ctrl+K opens Find (or closes it) and Ctrl+, the settings. Delete deletes the selection; Ctrl+Z undoes, Ctrl+Shift+Z and Ctrl+Y do again

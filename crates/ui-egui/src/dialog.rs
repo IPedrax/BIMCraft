@@ -149,11 +149,15 @@ impl BimApp {
     fn start_dialog(&mut self, ctx: &Context, frame: Option<&eframe::Frame>, request: Request) {
         if let Some(open) = &self.dialog {
             if open.started.elapsed() < DIALOG_TIMEOUT {
-                self.status = Status { text: tf("A file dialog is already open ({}). Close it or wait.", &[t(open.what)]), error: false };
+                self.status = Status {
+                    text: tf("A file dialog is already open ({}). Close it or wait.", &[t(open.what)]),
+                    error: false,
+                    folders: Vec::new(),
+                };
                 return;
             }
             log::warn!("file dialog `{}` did not answer in {:?}; starting another", open.what, DIALOG_TIMEOUT);
-            self.status = Status { text: t("The file dialog did not answer; try again.").to_string(), error: true };
+            self.status = Status { text: t("The file dialog did not answer; try again.").to_string(), error: true, folders: Vec::new() };
             self.dialog = None;
         }
         let ask = match frame {
@@ -164,12 +168,18 @@ impl BimApp {
         let (tx, answer) = channel();
         wait(ctx, future, tx);
         self.dialog = Some(Dialog { answer, then: request.then, what: request.what, started: Instant::now() });
+        crate::popup::file_dialog_open(ctx, true);
         ctx.request_repaint();
     }
 
     /// Once a frame: acts on the path an open dialog has given. A thread that died leaves no answer, and the dialog is dropped.
     /// An answer that never comes lets the dialog go after [`DIALOG_TIMEOUT`], with a status that says to try again.
     pub(crate) fn dialog_answered(&mut self, ctx: &Context) {
+        self.dialog_answered_or_not(ctx);
+        crate::popup::file_dialog_open(ctx, self.dialog.is_some());
+    }
+
+    fn dialog_answered_or_not(&mut self, ctx: &Context) {
         let Some(open) = self.dialog.take() else { return };
         match open.answer.try_recv() {
             Ok(paths) => {
@@ -180,7 +190,8 @@ impl BimApp {
             Err(TryRecvError::Empty) => {
                 if open.started.elapsed() >= DIALOG_TIMEOUT {
                     log::warn!("file dialog `{}` timed out after {:?}", open.what, DIALOG_TIMEOUT);
-                    self.status = Status { text: t("The file dialog did not answer; try again.").to_string(), error: true };
+                    self.status =
+                        Status { text: t("The file dialog did not answer; try again.").to_string(), error: true, folders: Vec::new() };
                 } else {
                     let left = DIALOG_TIMEOUT - open.started.elapsed();
                     self.dialog = Some(open);

@@ -177,7 +177,7 @@ fn save_as_template_writes_a_bimt_lists_it_and_the_project_keeps_its_own_file() 
     h.run();
     // File > Save As > Template….
     press(&mut h, "File");
-    press(&mut h, "Save As ⏵");
+    press(&mut h, "Save As");
     press(&mut h, "Template…");
     answer(&mut h, &dir.path().join("Studio"));
     let template = dir.path().join("Studio.bimt");
@@ -201,6 +201,23 @@ fn enter_starts_an_empty_project_from_the_new_project_popup() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::N);
     h.run();
     h.get_by_label("Empty Project");
+    key(&mut h, Key::Enter);
+    dont_save(&mut h);
+    assert!(h.query_by_label("Start from a template").is_none(), "the popup is gone");
+    assert!(walls(&h).is_empty());
+    assert_eq!(h.state().session.path, None);
+}
+
+#[test]
+fn enter_starts_the_empty_project_in_a_dialog_window_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = with_templates(dir.path(), &[]);
+    // The release's path: dialogs are windows of their own. The harness has no viewport renderer,
+    // so show_viewport_immediate falls back to an embedded window, but the dialog still takes
+    // show_own's measuring pass first -- the pass that used to eat the focus and the Enter.
+    h.ctx.set_embed_viewports(false);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::N);
+    h.run();
     key(&mut h, Key::Enter);
     dont_save(&mut h);
     assert!(h.query_by_label("Start from a template").is_none(), "the popup is gone");
@@ -251,14 +268,15 @@ fn enter_in_the_popup_does_not_finish_the_wall_chain_behind_it() {
     click(&mut h, P2(1000.0, 1000.0));
     click(&mut h, P2(3000.0, 1000.0));
     let n = walls(&h).len();
+    let first = h.state().project_seq;
     h.key_press_modifiers(Modifiers::COMMAND, Key::N);
     h.run();
     key(&mut h, Key::Enter);
-    // The project's changes are asked about first; the chain behind the popup is open still.
-    h.get_by_label("Don't Save");
+    // A new project tab opens; the chain behind the popup is still open in the project it was in.
+    assert_eq!(h.state().project_count(), 2);
+    assert!(walls(&h).is_empty(), "the new project is empty");
+    assert!(h.state_mut().switch_project_uid(first));
     assert_eq!(walls(&h).len(), n, "Enter did not finish the chain");
-    press(&mut h, "Don't Save");
-    assert!(walls(&h).is_empty());
 }
 
 #[test]
@@ -310,7 +328,7 @@ fn templates_screenshots() {
         h.render().unwrap().save(Path::new(&folder).join(format!("settings-{look}.png"))).unwrap();
         press(&mut h, "Close");
         press(&mut h, "File");
-        press(&mut h, "Save As ⏵");
+        press(&mut h, "Save As");
         h.render().unwrap().save(Path::new(&folder).join(format!("save-as-{look}.png"))).unwrap();
     }
 }

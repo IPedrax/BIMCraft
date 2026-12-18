@@ -15,7 +15,8 @@ use serde_json::json;
 
 use crate::canvas::{PICK, Place, click_modifiers, color, paint};
 use crate::orbit::rgb;
-use crate::section_worker::{Frame, Renderer, Request};
+use crate::project_tab;
+use crate::section_worker::{Frame, PickWork, Renderer, Request};
 use crate::style::canvas_pal;
 use crate::view_worker::Latest;
 use crate::{BimApp, Sheet, Status, Tool};
@@ -42,6 +43,7 @@ pub struct Cut {
     /// What every section of a model asks of all of it, kept with the model (a snapshot) it was made of.
     #[cfg(test)]
     work: Option<(Arc<Model>, render::SectionWork)>,
+    picking: PickWork,
     /// How many times a picture was drawn (by the core, for the drawing over it or for the texture): a tick of the test that a
     /// pan or a zoom draws it once.
     #[cfg(test)]
@@ -64,6 +66,14 @@ pub struct Cut {
     requested: Option<Request>,
     fitted: Option<(Arc<Model>, Id, View)>,
     levels: std::collections::BTreeMap<Id, (f64, f64)>,
+    /// Where this frame put the picture and the drawing over it, while one is shown: what Move's preview moves.
+    placed: Option<(Place, Rect)>,
+    /// The silhouette of what Move or Copy shows moving, as a texture: of picture `generation`, for these elements, in this ink
+    /// (none where the picture shows none of them).
+    ghost: Option<(u64, Vec<Id>, Color32, Option<TextureHandle>)>,
+    /// The elements this frame showed moving, from the picture; none while Move shows nothing.
+    #[cfg(test)]
+    ghost_now: Option<Vec<Id>>,
 }
 
 // UI harnesses use deterministic inline execution; worker tests exercise real threads.
@@ -75,6 +85,50 @@ impl Default for Mode {
 }
 
 impl Cut {
+    /// The elements this frame showed moving (Move or Copy, once its base point is picked), from the picture or the drawing
+    /// over it.
+    #[cfg(test)]
+    pub(crate) fn ghost_shown(&self) -> Option<Vec<Id>> {
+        self.ghost_now.clone()
+    }
+
+    /// Where a click would leave `ids`, `by` on screen from where they are: the picture's pixels of them (their silhouette,
+    /// `Image::silhouette`), and what the drawing over it draws of them (their cut), moved.
+    pub(crate) fn paint_ghost(&mut self, ctx: &Context, p: &egui::Painter, ids: &[Id], by: egui::Vec2) {
+        let Some((place, rect)) = self.placed else { return };
+        let (generation, ink) = (self.generation, canvas_pal().accent);
+        if !self.ghost.as_ref().is_some_and(|(g, of, was, _)| *g == generation && of == ids && *was == ink) {
+            let texture = self.image.as_ref().and_then(|image| {
+                let marks = image.silhouette(ids)?;
+                let (inside, edge) = (ink.gamma_multiply(0.22), ink.gamma_multiply(0.9));
+                let pixels = marks
+                    .iter()
+                    .map(|m| match m {
+                        0 => Color32::TRANSPARENT,
+                        1 => inside,
+                        _ => edge,
+                    })
+                    .collect();
+                let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
+                Some(ctx.load_texture("section-ghost", colors, TextureOptions::NEAREST))
+            });
+            self.ghost = Some((generation, ids.to_vec(), ink, texture));
+        }
+        if let Some((.., Some(t))) = &self.ghost {
+            p.image(t.id(), rect.translate(by), Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        let drawn = self.drawn.as_ref().filter(|(g, ..)| *g == generation).map(|(.., d)| Arc::clone(d));
+        if let Some(d) = &drawn {
+            crate::canvas::ghost(p, place, d, ids, &|q| q + by);
+        }
+        #[cfg(test)]
+        {
+            let pictured = self.ghost.as_ref().is_some_and(|(.., t)| t.is_some());
+            let cut = drawn.is_some_and(|d| d.owners.iter().flatten().any(|o| ids.contains(o)));
+            self.ghost_now = (pictured || cut).then(|| ids.to_vec());
+        }
+    }
+
     /// Whether its worker is making a picture or a drawing over it, or has one not yet shown.
     pub(crate) fn busy(&self) -> bool {
         self.worker.as_ref().is_some_and(Latest::busy)
@@ -85,6 +139,7 @@ impl Cut {
         self.retained = Default::default();
         self.requested = None;
         self.fitted = None;
+        self.picking = PickWork::default();
     }
 
     fn request(&mut self, ctx: &Context, request: Request) -> Result<(), String> {
@@ -112,7 +167,7 @@ impl Cut {
     fn poll(&mut self, ctx: &Context, model: &Arc<Model>, id: Id, ground: Color32, grid_background: bool) {
         let Some(frame) = self.worker.as_ref().and_then(Latest::take) else { return };
         // The mailbox rejects superseded generations, and all display/pick data is installed together.
-        let Frame { mut request, view, pixels, image, drawing, rebuilt, levels } = frame;
+        let Frame { mut request, view, pixels, image, drawing, picking, rebuilt, levels } = frame;
         if !Arc::ptr_eq(&request.model, model) || request.id != id {
             return;
         }
@@ -125,6 +180,7 @@ impl Cut {
         self.shown = Some((Arc::clone(&request.model), request.id, view, pixels));
         self.tints = request.tints.clone();
         self.image = image;
+        self.picking = picking;
         self.levels = levels;
         self.requested = Some(request);
         #[cfg(test)]
@@ -210,7 +266,7 @@ impl Cut {
                     }
                 })
                 .collect();
-            let colors = ColorImage { size: [image.width as usize, image.height as usize], pixels, source_size: Default::default() };
+            let colors = ColorImage::new([image.width as usize, image.height as usize], pixels);
             match &mut self.texture {
                 Some(t) => t.set(colors, TextureOptions::NEAREST),
                 None => self.texture = Some(ctx.load_texture("section", colors, TextureOptions::NEAREST)),
@@ -251,7 +307,7 @@ impl BimApp {
                         card: self.card.section_device(),
                     };
                     if let Err(error) = self.cut.request(ui.ctx(), request) {
-                        self.status = Status { text: error, error: true };
+                        self.status = Status { text: error, error: true, folders: Vec::new() };
                     }
                     ui.painter_at(rect).rect_filled(rect, 0.0, color(render::PAPER));
                     self.nav_bar(ui, rect, id);
@@ -340,6 +396,14 @@ impl BimApp {
             Tool::PickLevel => pick_level(&d, q),
             _ => None,
         });
+        let modifying = self.tool == Tool::Modify && !self.passive;
+        let shown_pixels = displayed.filter(|(shown, ..)| Arc::ptr_eq(shown, &model)).map(|(_, _, _, pixels)| *pixels);
+        if modifying {
+            let frame = project_tab::Frame::Section(id, view, source, shown_pixels.unwrap_or(pixels));
+            self.project_tab.track(&model, frame, local.map(|(x, y)| (f64::from(x), f64::from(y))), hovered);
+        } else if !self.passive {
+            self.project_tab.clear();
+        }
         // The detail lines and the walls/runs under the cursor: Tab lights their tangent chain, as it does in a plan.
         let (detail_under, other_under): (Vec<Id>, Vec<Id>) = local
             .map(|q| {
@@ -381,9 +445,10 @@ impl BimApp {
         }
         // On the selected curtain wall under the cursor, Tab goes through its parts there, on the plane the view looks at.
         // The app's input hook takes Tab out of the events and leaves a flag, Shift+Tab's apart, as for the plan.
-        let (hooked, back) = (std::mem::take(&mut self.tab_cycle), std::mem::take(&mut self.face_cycle));
+        let (hooked, back) =
+            if self.passive { (false, false) } else { (std::mem::take(&mut self.tab_cycle), std::mem::take(&mut self.face_cycle)) };
         let pressed = ui.input(|i| i.key_pressed(egui::Key::Tab));
-        let tab = (hooked || back || pressed) && local.is_some();
+        let tab = (hooked || back || pressed) && !self.passive && local.is_some();
         if tab {
             ui.ctx().memory_mut(|m| {
                 if let Some(f) = m.focused() {
@@ -391,14 +456,28 @@ impl BimApp {
                 }
             });
         }
+        let project_nested = |p| render::section_px(&model, id, source, p);
+        let candidates = |front| {
+            let (Some(at), Some(pixels)) = (local.map(unproject), shown_pixels) else { return (vec![front], Vec::new()) };
+            let overlay = d.pick_all(at, PICK / k);
+            let pixel = (f64::from(at.0) * source_ppp[0], f64::from(at.1) * source_ppp[1]);
+            let work = self.cut.picking.get();
+            let prepared = work.as_deref();
+            #[cfg(test)]
+            let prepared = prepared.or_else(|| self.cut.work.as_ref().filter(|(m, _)| Arc::ptr_eq(m, &model)).map(|(_, work)| work));
+            let geometry = prepared.map_or_else(Vec::new, |work| render::section_pick_all(&model, work, id, pixels, pixel));
+            project_tab::candidates(front, overlay, geometry, |host| crate::nested_tab::at(&model, host, at, PICK / k, &project_nested))
+        };
         // Tab in Modify lights the walls/runs and detail lines under the pointer, chains first; a selected curtain wall there
         // keeps Tab for its parts, as in a plan.
         let on_parts =
             hovered.is_some_and(|w| crate::curtain::tab_wall(&model, &self.selection, &[w], Some(w), self.tool == Tool::Modify) == Some(w));
         let mut chain_tabbed = false;
-        if tab && !on_parts && self.tool == Tool::Modify && (!detail_under.is_empty() || !other_under.is_empty()) {
+        if tab && !on_parts && modifying && !self.project_tab.advancing_owners() && (!detail_under.is_empty() || !other_under.is_empty()) {
             let shift = back || ui.input(|i| i.modifiers.shift);
-            if self.canvas.chain_active {
+            if self.canvas.chain_wraps(shift) && shown_pixels.is_some() && self.project_tab.has_alternates(candidates) {
+                self.canvas.chain_clear();
+            } else if self.canvas.chain_active {
                 self.canvas.chain_advance(shift);
             } else {
                 let drawn: std::collections::BTreeSet<Id> = d.owners.iter().flatten().copied().collect();
@@ -406,19 +485,26 @@ impl BimApp {
                 let mut list = crate::chain::candidates3d(&other_under, 64, |_| lines.clone());
                 list.extend(crate::chain::plan_candidates(&model, id, &detail_under, &drawn, 64));
                 list.truncate(64);
-                self.canvas.chain_start(list, id, shift);
+                if list.iter().any(crate::chain::Candidate::is_chain)
+                    || shown_pixels.is_none()
+                    || !self.project_tab.has_alternates(candidates)
+                {
+                    self.canvas.chain_start(list, id, shift);
+                }
             }
             let n = self.canvas.chain_members().len();
             if n > 1 {
-                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false };
+                self.status = Status { text: crate::chain::status(n, self.canvas.chain_truncated()), error: false, folders: Vec::new() };
             } else if !self.status.error {
                 self.status = Status::default();
             }
             chain_tabbed = self.canvas.chain_active;
         }
-        let hovered = self.canvas.chain_seed().or(hovered);
+        let mut part_taken = false;
+        let mut finished_parts = false;
         if tab
             && !chain_tabbed
+            && !self.project_tab.advancing_owners()
             && let (Some(q), Some(wall)) = (local, hovered)
             && crate::curtain::tab_wall(&model, &self.selection, &[wall], Some(wall), self.tool == Tool::Modify) == Some(wall)
             && let Some((cam, _)) = render::section_camera(&model, id, view)
@@ -428,11 +514,23 @@ impl BimApp {
                 crate::curtain::parts_on_ray(&model, &laid, id, wall, cam.point_at(at, 0.0), cam.point_at(at, 1000.0), 1.0 / view.scale)
         {
             self.curtain_part = crate::curtain::next_part(self.curtain_part, wall, &list);
+            part_taken = self.curtain_part.is_some();
+            finished_parts = !list.is_empty() && !part_taken;
             self.curtain_more.clear();
             if self.curtain_part.is_some() {
                 self.selection = vec![wall];
             }
         }
+        if tab && modifying && !chain_tabbed && !part_taken && shown_pixels.is_some() {
+            if finished_parts {
+                self.project_tab.finish_parts(candidates);
+            } else {
+                let reverse = back || ui.input(|i| i.modifiers.shift);
+                self.project_tab.advance(reverse, candidates);
+            }
+            ui.ctx().request_repaint();
+        }
+        let hovered = self.canvas.chain_seed().or_else(|| if modifying { self.project_tab.current() } else { hovered });
         // A selected group lights its members, and a curtain wall selected stays as it is drawn, for the part Tab picks to be
         // seen on it; a group under the pointer lights its members, as a click would take it; in Edit Group the rest is greyed.
         let lit = crate::curtain::tinted_selection(&model, &self.lit_selection());
@@ -471,7 +569,7 @@ impl BimApp {
                 card: self.card.section_device(),
             };
             if let Err(error) = self.cut.request(ui.ctx(), request) {
-                self.status = Status { text: error, error: true };
+                self.status = Status { text: error, error: true, folders: Vec::new() };
             }
             if self.cut.ground != ground || self.cut.grid_background != grid_background {
                 self.cut.upload(ui.ctx(), ground, grid_background);
@@ -498,9 +596,14 @@ impl BimApp {
         let hold = self.cut.worker.as_ref().is_some_and(Latest::busy);
         let under = self.underlay_now(ui.ctx(), &model, id, view, hold);
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), false);
+        let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
         if let Some(t) = self.cut.texture.as_ref().filter(|_| displaying) {
-            let image_rect = Rect::from_min_size(place.origin, egui::vec2(source.width as f32, source.height as f32) * k);
             p.image(t.id(), image_rect, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+        }
+        self.cut.placed = displaying.then_some((place, image_rect));
+        #[cfg(test)]
+        {
+            self.cut.ghost_now = None;
         }
         // On the card, from triangles kept while the drawing is the same, as a plan is drawn; else egui's shapes.
         let pipeline = self.card.canvas();
@@ -510,6 +613,11 @@ impl BimApp {
         if !kept {
             paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
         }
+        if modifying && let Some((x, y)) = local {
+            self.project_tab
+                .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
+        }
+        crate::nested_tab::outline(&p, &model, hovered, &self.selection, &project_nested, |q| place.pos(q));
         self.paint_underlay(ui.ctx(), &p, rect, view, under.as_ref(), true);
         // Underlay Settings' Move or Rotate is picking here: the view's own clicks wait.
         let picking = self.underlay_pick(ui, &response, &p, rect, &view, id, None);
@@ -526,20 +634,23 @@ impl BimApp {
                     crate::curtain::mark_wall(&p, ring);
                 }
             }
-            let aim = crate::curtain::wall_to_tab(&model, &self.selection, &self.tool).zip(local).and_then(|(wall, q)| {
-                let at = (f64::from(q.0), f64::from(q.1));
-                let laid = self.curtain_laid.of(&model, wall);
-                let list = crate::curtain::parts_on_ray(
-                    &model,
-                    &laid,
-                    id,
-                    wall,
-                    cam.point_at(at, 0.0),
-                    cam.point_at(at, 1000.0),
-                    1.0 / view.scale,
-                )?;
-                Some((wall, list))
-            });
+            let aim = crate::curtain::wall_to_tab(&model, &self.selection, &self.tool)
+                .filter(|_| !modifying || !self.project_tab.advancing_owners())
+                .zip(local)
+                .and_then(|(wall, q)| {
+                    let at = (f64::from(q.0), f64::from(q.1));
+                    let laid = self.curtain_laid.of(&model, wall);
+                    let list = crate::curtain::parts_on_ray(
+                        &model,
+                        &laid,
+                        id,
+                        wall,
+                        cam.point_at(at, 0.0),
+                        cam.point_at(at, 1000.0),
+                        1.0 / view.scale,
+                    )?;
+                    Some((wall, list))
+                });
             self.curtain_part_aim(aim);
             let face_mark = |p: &egui::Painter, wall: Id, part, picked: bool| {
                 let l = self.curtain_laid.of(&model, wall);
@@ -702,7 +813,9 @@ impl BimApp {
                 // A member of a group is picked as its group, as in a plan; a chain Tab lit is taken whole.
                 let chain = self.canvas.chain_members();
                 let found: Vec<Id> = if chain.is_empty() {
-                    let found: Vec<Id> = pick(&self.cut, &d, q).into_iter().collect();
+                    let found =
+                        if modifying && local == Some(q) && self.project_tab.advancing_owners() { hovered } else { pick(&self.cut, &d, q) };
+                    let found: Vec<Id> = found.into_iter().collect();
                     self.group_picks(&self.session.model, &found, true)
                 } else {
                     self.group_picks(&self.session.model, &chain, true)
@@ -719,14 +832,17 @@ impl BimApp {
             (Some(q), Tool::Paste) => self.paste_at(id, at(q)),
             (Some(q), Tool::PickLevel) => match pick_level(&d, q) {
                 Some(l) => self.paste_on_level(l),
-                None => self.status = Status { text: crate::lang::t("click a level line").into(), error: true },
+                None => self.status = Status { text: crate::lang::t("click a level line").into(), error: true, folders: Vec::new() },
             },
             (Some(q), Tool::Spot) => {
                 self.run("spot", json!({"at": [at(q).0, at(q).1], "view": id}));
             }
             (Some(_), _) => {
-                self.status =
-                    Status { text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(), error: true }
+                self.status = Status {
+                    text: crate::lang::t("this tool works in plan views: open one from the Project Browser").into(),
+                    error: true,
+                    folders: Vec::new(),
+                }
             }
             (None, _) => {}
         }
@@ -757,7 +873,11 @@ mod worker_tests {
         let mut app = BimApp::new(session);
         app.cut.mode.0 = true;
         app.open_sheet(Sheet::Section(id));
-        let harness = egui_kittest::Harness::builder().with_size([1280.0, 800.0]).build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+        let harness = egui_kittest::Harness::builder()
+            .with_accessibility_check(false)
+            .allow_missing_glyphs()
+            .with_size([1280.0, 800.0])
+            .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
         (harness, id)
     }
 

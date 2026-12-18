@@ -118,6 +118,8 @@ fn a_wall_clicked_then_hidden_for_now_is_gone_from_the_card_with_the_pointer_sti
 #[test]
 fn the_door_and_window_tools_show_the_opening_on_the_wall_under_the_cursor_and_a_click_places_it() {
     let mut h = app(TWO);
+    h.set_size(vec2(1280.0, 1200.0));
+    h.run();
     press(&mut h, "Default 3D View");
     let front = ids(&h, "wall")[0];
     shortcut(&mut h, "DR");
@@ -163,7 +165,7 @@ fn the_door_and_window_tools_show_the_opening_on_the_wall_under_the_cursor_and_a
 }
 
 /// Hover at model point `q` in the 3D view for a few frames, then click there.
-fn click3(h: &mut Harness<BimApp>, q: [f64; 3]) {
+pub(super) fn click3(h: &mut Harness<BimApp>, q: [f64; 3]) {
     let at = h.state().screen3(q);
     for _ in 0..3 {
         h.hover_at(at);
@@ -297,7 +299,8 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     press(&mut h, "Default 3D View");
     let now = |h: &Harness<BimApp>| crate::background::of(&h.state().session.model, h.state().active_3d());
     assert_eq!(now(&h), Background::default());
-    press(&mut h, "None…");
+    // egui 0.38 names the row's button by its label: press the Background row, whatever it shows.
+    press(&mut h, "Background");
     assert!(h.state().background_dialog.is_some());
     pick(&mut h, Role::RadioButton, "Gradient");
     // A fourth colour, and the horizon with its ground.
@@ -312,12 +315,12 @@ fn the_3d_views_properties_open_the_background_dialog_and_ok_sets_it() {
     assert!(stops.iter().any(|s| s.at == 75.0), "halfway between the last two: {stops:?}");
     assert!(b.ground.is_some(), "the horizon is on");
     // The row says what it is now; Cancel changes nothing.
-    press(&mut h, "Gradient…");
+    press(&mut h, "Background");
     pick(&mut h, Role::RadioButton, "Solid Color");
     press(&mut h, "Cancel");
     assert_eq!(now(&h).fill.kind(), "gradient");
     // Back to none.
-    press(&mut h, "Gradient…");
+    press(&mut h, "Background");
     pick(&mut h, Role::RadioButton, "None");
     pick(&mut h, Role::CheckBox, "Horizon");
     press(&mut h, "OK");
@@ -374,4 +377,21 @@ fn on_the_plane_facing_a_side_moves_snap_to_levels_and_constrain_keeps_them_squa
     let w = h.state().session.model.wall(front).unwrap().clone();
     assert!((base_z(&h) - 4500.0).abs() <= 20.0, "up: {}", base_z(&h));
     assert!(w.start.dist(P2(0.0, 0.0)) < 1.0, "and not along: {:?}", w.start);
+}
+
+/// The Background row's button fills its column as every other row's does, whatever it says: as wide as Visibility/Graphics
+/// Overrides' Edit…, its left edge where that one's is.
+#[test]
+fn the_3d_views_background_button_is_as_wide_as_the_other_rows_buttons() {
+    let mut h = app(TWO);
+    press(&mut h, "Default 3D View");
+    // egui 0.38 names the row's button by its label: the Background row, whatever it shows.
+    h.get_by_label("Background").scroll_to_me();
+    h.run();
+    let background = h.get_by_label("Background").rect();
+    h.get_by_label("Edit Visibility/Graphics Overrides").scroll_to_me();
+    h.run();
+    let edit = h.get_by_label("Edit Visibility/Graphics Overrides").rect();
+    assert!((background.width() - edit.width()).abs() < 1.0, "{background:?} against {edit:?}");
+    assert!((background.left() - edit.left()).abs() < 1.0, "{background:?} against {edit:?}");
 }

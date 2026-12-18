@@ -265,7 +265,10 @@ impl Runner {
         for action in std::mem::take(&mut self.actions) {
             let Some(state) = self.state.as_mut() else { break };
             match action {
-                ActionRequested::Screenshot(data) => shots.push(data),
+                ActionRequested::Screenshot(callback) => shots.push(callback),
+                // The software window draws only while it is shown: a frame asked for while it is hidden is skipped, and the
+                // first frame after it is shown draws what was asked for.
+                ActionRequested::PaintWhileHidden => {}
                 ActionRequested::Cut => state.egui_input_mut().events.push(Event::Cut),
                 ActionRequested::Copy => state.egui_input_mut().events.push(Event::Copy),
                 ActionRequested::Paste => {
@@ -287,12 +290,9 @@ impl Runner {
             && let Ok(mut buffer) = surface.buffer_mut()
         {
             self.raster.draw(&mut buffer, w, h, ppp, CLEAR, primitives);
-            for data in shots {
+            for callback in shots {
                 let pixels = buffer.iter().map(|p| Color32::from_rgb((p >> 16) as u8, (p >> 8) as u8, *p as u8)).collect();
-                let image = Arc::new(ColorImage::new([w, h], pixels));
-                if let Some(state) = self.state.as_mut() {
-                    state.egui_input_mut().events.push(Event::Screenshot { viewport_id: ViewportId::ROOT, user_data: data, image });
-                }
+                callback.complete(Arc::new(ColorImage::new([w, h], pixels)));
                 self.ctx.request_repaint();
             }
             if buffer.present().is_ok() {
