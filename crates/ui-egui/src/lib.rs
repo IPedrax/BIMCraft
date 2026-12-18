@@ -248,6 +248,9 @@ pub enum Tool {
     Window,
     /// Wall: Sweep: the sweep a click adds to the wall under the cursor, at its height, shown halftone before (`orbit/sweeps.rs`).
     WallSweep,
+    /// Roof: Fascia: a click on a roof's level eave runs the profile along it, halftone before; a click on one that has it
+    /// takes it off (`orbit/fascias.rs`).
+    Fascia,
     /// Modify Returns on wall `wall`'s sweep `sweep`: a click returns the end under the cutter, or cuts it straight (`orbit/sweep_edit.rs`).
     SweepReturns {
         wall: Id,
@@ -1504,6 +1507,10 @@ pub struct BimApp {
     window_flip_facing: bool,
     /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
     sweep_pick: Option<(String, String)>,
+    /// The profile family and type Roof: Fascia places, as picked in its Options Bar.
+    fascia_pick: Option<(String, String)>,
+    /// Where on the eave's edge Roof: Fascia puts the profile's origin: at the underside of the roof (false) or its top.
+    fascia_top: bool,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
     sweep_vertical: bool,
     /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
@@ -2268,6 +2275,11 @@ const CURTAIN_TOOL: &str = msg!("Curtain Wall");
 /// Wall: Sweep, which Revit keeps under the Wall button: in the Build panel's list and the palette, where the ribbon has no
 /// width to spare for it.
 const SWEEP_TOOL: &str = msg!("Wall: Sweep");
+const FASCIA_TOOL: &str = msg!("Roof: Fascia");
+const FASCIA_TIP: &str =
+    msg!("Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre");
+const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
+const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
@@ -2665,6 +2677,8 @@ impl BimApp {
             rehost: None,
             window_flip_facing: false,
             sweep_pick: None,
+            fascia_pick: None,
+            fascia_top: false,
             sweep_vertical: false,
             sweep_sel: None,
             sweep_return: Default::default(),
@@ -2920,6 +2934,7 @@ impl BimApp {
             Tool::Door => Some(msg!("Place Door")),
             Tool::Window => Some(msg!("Place Window")),
             Tool::WallSweep => Some(msg!("Place Wall Sweep")),
+            Tool::Fascia => Some(msg!("Place Fascia")),
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => Some(msg!("Wall Sweeps")),
             Tool::Room => Some(msg!("Place Room")),
             Tool::RoomSeparator(_) => Some(msg!("Place Room Separation")),
@@ -6372,7 +6387,7 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
                 // Selector offers the same types.
-                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL) && !ribbon::listing() {
+                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL || *label == FASCIA_TOOL) && !ribbon::listing() {
                     continue;
                 }
                 // Wall and Curtain Wall are one tool, told apart by the type it draws.
@@ -6384,6 +6399,10 @@ impl BimApp {
                 // On the ribbon, Wall drops down its kinds from its name, as Revit's Wall button does: Wall, Curtain Wall and
                 // Wall: Sweep; its icon draws a wall.
                 if wall && *label == "Wall" && !ribbon::listing() && self.wall_drop_down(ui, &r) {
+                    continue;
+                }
+                // Roof drops down its kinds the same way, as Revit's Roof button does: by Footprint, by Extrusion, and Fascia.
+                if *label == "Roof" && !ribbon::listing() && self.roof_drop_down(ui, &r) {
                     continue;
                 }
                 if r.clicked() {
@@ -6454,6 +6473,49 @@ impl BimApp {
                 self.set_tool(Tool::Wall(Vec::new()));
             }
             None => {}
+        }
+        on_name
+    }
+
+    /// Roof's drop-down on the ribbon, as Wall's: a caret by its name, which a click on the name opens. Its rows are Roof by
+    /// Footprint, Roof by Extrusion and Roof: Fascia, each the tool. True when the click was the drop-down's, not the tool's.
+    fn roof_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
+        let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
+        let ink = if r.hovered() { pal().accent } else { pal().muted };
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![caret + vec2(-3.5, -2.0), caret + vec2(3.5, -2.0), caret + vec2(0.0, 2.0)],
+            ink,
+            Stroke::NONE,
+        ));
+        let on_name = r.clicked() && r.interact_pointer_pos().is_some_and(|p| p.y > r.rect.center().y + r.rect.height() * 0.1);
+        if on_name {
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(r));
+        }
+        let mut picked: Option<&'static str> = None;
+        egui::Popup::menu(r).open_memory(None).show(|ui| {
+            ui.set_min_width(170.0);
+            ui.set_max_width(200.0);
+            for (icon, label, tip) in [
+                (Icon::Roof, FOOTPRINT_TOOL, msg!("Roof by Footprint: click inside the walls to roof them, on the level above")),
+                (
+                    Icon::ExtrusionRoof,
+                    EXTRUSION_TOOL,
+                    msg!(
+                        "Roof by Extrusion: click a line's start and end, then how far across it's swept; its profile rises from the line"
+                    ),
+                ),
+                (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP),
+            ] {
+                if list_row(ui, icon, label, false, tip).clicked() {
+                    picked = Some(label);
+                }
+            }
+        });
+        match picked {
+            Some(FOOTPRINT_TOOL) => self.set_tool(Tool::Roof),
+            Some(EXTRUSION_TOOL) => self.set_tool(Tool::ExtrusionRoof(Vec::new())),
+            Some(FASCIA_TOOL) => self.set_tool(Tool::Fascia),
+            _ => {}
         }
         on_name
     }
@@ -6572,6 +6634,7 @@ impl BimApp {
                     ),
                     Tool::ExtrusionRoof(Vec::new()),
                 ),
+                (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP, Tool::Fascia),
                 (Icon::Floor, "Floor", msg!("Floor: click inside the walls to floor them"), Tool::Floor),
                 (Icon::Ceiling, "Ceiling", msg!("Ceiling: click inside a room for a ceiling out to its walls"), Tool::Ceiling),
             ],
@@ -8327,6 +8390,7 @@ impl BimApp {
                     }
                 }
                 Tool::WallSweep => self.sweep_options(ui),
+                Tool::Fascia => self.fascia_options(ui),
                 Tool::Offset => self.offset_options(ui),
                 Tool::Component => self.component_options(ui),
                 _ => {}
@@ -8638,6 +8702,12 @@ impl BimApp {
             (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
                 return msg!("Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends.");
             }
+            (Sheet::View3D, Tool::Fascia) => {
+                return msg!(
+                    "Point to a roof's eave: the fascia shows halftone under the deck. Click to add it, click an eave that has it to take it off; Esc ends."
+                );
+            }
+            (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
             }
@@ -8713,6 +8783,7 @@ impl BimApp {
             Tool::WallSweep => {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
+            Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
             Tool::RoomSeparator(Some(_)) => msg!("Click the line's next point; each click places a line. Esc ends the chain."),

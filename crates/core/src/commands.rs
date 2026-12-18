@@ -3004,6 +3004,40 @@ pub static ALL: &[Command] = &[
         wall_sweep_remove,
     ),
     edit(
+        "fascia",
+        msg!("Roof: Fascia"),
+        &[],
+        "{roof: id, edges?: [edge, …], profile, type, horizontal?, vertical?, at?: bottom|top, flip?, material?} runs a profile \
+         family's type (`family {category: profile}`) along a roof's level eaves, as Revit's Roof: Fascia: `edges` numbered as \
+         `gables` numbers them (edge i from point i to the next, the courtyards' after the boundary's), every level eave when \
+         left out; a gable's upright edge is a rake, refused. Its origin sits on the roof's outer edge at the underside of its \
+         build-up (`at: top`, at its top), moved `horizontal` mm out from the edge and `vertical` mm up; the profile's +x \
+         points out from the roof and +y up, so a cornice drawn under its origin hangs under the deck. `flip` mirrors it \
+         across its y axis; `material` (else the roof's look). It follows the roof. Where two fascias' runs meet end to end, \
+         on one roof or two, they mitre when they are the same (profile, type, offsets, at, flip) and their origins meet \
+         (the same x, y and z); else each end is cut square. There is no join switch. Each fascia gets its own id and GUID, \
+         as a part (`elements` shows them in `fascias`). Returns {roof, fascia: its index in the roof's `fascias`, edges}",
+        fascia,
+    ),
+    edit(
+        "fascia_modify",
+        msg!("Modify Fascia"),
+        &[],
+        "{roof: id, fascia, edges?, profile?, type?, horizontal?, vertical?, at?, flip?, material?} changes a roof's fascia \
+         `fascia` (its index in the roof's `fascias`, 0 first, or its own id or GUID): a key left out is kept; `edges` sets \
+         the eaves it runs along again (Revit's Add/Remove Segments), `material: \"\"` gives it the roof's look again. \
+         Returns {roof, fascia, edges}",
+        fascia_modify,
+    ),
+    edit(
+        "fascia_remove",
+        msg!("Remove Fascia"),
+        &[],
+        "{roof: id, fascia} takes a roof's fascia off: its index in `fascias` (0 first), or its own id or GUID. \
+         Returns {roof, removed}",
+        fascia_remove,
+    ),
+    edit(
         "copy",
         msg!("Copy"),
         &["CO"],
@@ -16919,6 +16953,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 plan = crate::shell::Plan { shape: crate::shell::Shape::Flat, gables: Vec::new(), notes: plan.notes };
             }
             let trial = |slope: f64, gables: &[usize]| Roof {
+                fascias: Vec::new(),
                 type_name: String::new(),
                 level,
                 boundary: ring.clone(),
@@ -20605,6 +20640,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
         (None, false, None) => roof_footprint(m, level, overhang).map_err(|e| bad(c, e))?,
     };
     let mut r = Roof {
+        fascias: Vec::new(),
         imported: None,
         params: Default::default(),
         type_name,
@@ -20750,6 +20786,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
     let boundary = [at - u * f + n * h, at - u * f - n * h, at + u * back - n * h, at + u * back + n * h].map(micron).to_vec();
     let model = s.model_mut();
     let roof = model.insert(Element::Roof(Roof {
+        fascias: Vec::new(),
         imported: None,
         params: Default::default(),
         type_name: hr.type_name.clone(),
@@ -24639,10 +24676,15 @@ fn family(s: &mut Session, p: &Value) -> R {
             {
                 f.clone_from(&to);
             }
-            // A wall's sweeps name their profile family.
+            // A wall's sweeps and a roof's fascias name their profile family.
             if let Element::Wall(w) = e {
                 for sw in w.sweeps.iter_mut().filter(|sw| sw.profile == name) {
                     sw.profile.clone_from(&to);
+                }
+            }
+            if let Element::Roof(r) = e {
+                for f in r.fascias.iter_mut().filter(|f| f.profile == name) {
+                    f.profile.clone_from(&to);
                 }
             }
         }
@@ -28578,6 +28620,176 @@ fn wall_sweep_remove(s: &mut Session, p: &Value) -> R {
     let n = sweep_named(c, id, w, p.get("sweep"))?;
     w.sweeps.remove(n);
     Ok(json!({"wall": id, "removed": n}))
+}
+
+/// The edges a fascia names in `v`: each a level eave of roof `id`, none twice; every level eave when left out.
+fn fascia_edges(c: &str, m: &Model, id: Id, r: &crate::model::Roof, v: Option<&Value>) -> Result<Vec<usize>, String> {
+    let list = match v {
+        None | Some(Value::Null) => {
+            let all = crate::fascia::eaves(m, r);
+            if all.is_empty() {
+                let why = crate::fascia::not_an_eave(m, r, 0).unwrap_or_else(|| "it has no level eaves".into());
+                return Err(bad(c, format!("roof {id} has no level eave for a fascia: {why}")));
+            }
+            return Ok(all);
+        }
+        Some(Value::Array(list)) => list,
+        Some(other) => return Err(bad(c, format!("`edges` is a list of the roof's edge numbers, not {other}"))),
+    };
+    if list.is_empty() || list.len() > crate::model::MAX_ROOF_POINTS {
+        return Err(bad(c, format!("`edges` names 1 to {} of the roof's edges", crate::model::MAX_ROOF_POINTS)));
+    }
+    let mut out = Vec::with_capacity(list.len());
+    for v in list {
+        let k = v.as_u64().filter(|k| *k < 1 << 20).ok_or_else(|| bad(c, format!("an edge is a number from 0, not {v}")))? as usize;
+        if out.contains(&k) {
+            return Err(bad(c, format!("edge {k} is named twice")));
+        }
+        if let Some(why) = crate::fascia::not_an_eave(m, r, k) {
+            return Err(bad(c, format!("roof {id}: {why}")));
+        }
+        out.push(k);
+    }
+    Ok(out)
+}
+
+/// A fascia's `at`: where on the roof's edge its origin sits.
+fn fascia_at(c: &str, p: &Value, was: crate::fascia::FasciaAt) -> Result<crate::fascia::FasciaAt, String> {
+    use crate::fascia::FasciaAt;
+    match string(c, p, "at")?.as_deref() {
+        None => Ok(was),
+        Some("bottom") => Ok(FasciaAt::Bottom),
+        Some("top") => Ok(FasciaAt::Top),
+        Some(other) => Err(bad(c, format!("`at` is \"bottom\" (the underside of the roof's edge) or \"top\", not {other:?}"))),
+    }
+}
+
+/// The roof `p` names in `roof`, for changing its fascias.
+fn fascia_roof<'a>(c: &str, s: &'a mut Session, p: &Value) -> Result<(Id, &'a mut crate::model::Roof), String> {
+    let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
+    let what = s.model.elements.get(id).map_or("nothing", Element::category);
+    match s.model_mut().elements.get_mut(id) {
+        Some(Element::Roof(r)) => Ok((id, r)),
+        _ => Err(bad(c, format!("{what} {id} isn't a roof"))),
+    }
+}
+
+/// Which of roof `id`'s fascias `v` names: its index in the roof's `fascias` (0 first), or its own id or GUID.
+fn fascia_named(c: &str, id: Id, r: &crate::model::Roof, v: Option<&Value>) -> Result<usize, String> {
+    let count = r.fascias.len();
+    let missing = || bad(c, "`fascia`, its index in the roof's `fascias` or its own id or GUID, is required");
+    let found = match v.filter(|v| !v.is_null()).ok_or_else(missing)? {
+        Value::String(t) => {
+            let g = crate::ids::Guid::parse(t).ok_or_else(|| bad(c, format!("`fascia` {t:?} isn't a GUID")))?;
+            r.fascias.iter().position(|x| x.guid == g)
+        }
+        Value::Number(n) => match n.as_u64() {
+            Some(k) if (k as usize) < count && k < crate::ids::FIRST_ID => Some(k as usize),
+            Some(k) if k >= crate::ids::FIRST_ID => r.fascias.iter().position(|x| x.id == k),
+            _ => None,
+        },
+        other => return Err(bad(c, format!("`fascia` is an index, an id or a GUID, not {other}"))),
+    };
+    found.ok_or_else(|| bad(c, format!("roof {id} has {count} fascias; none is {}", v.map_or(String::new(), Value::to_string))))
+}
+
+/// Refuses fascias on roof `id` that together make more triangles than a roof's fascias may.
+fn fascia_triangles(c: &str, m: &Model, id: Id) -> Result<(), String> {
+    let tris = crate::fascia::triangles(m, id);
+    if tris > crate::fascia::MAX_FASCIA_TRIANGLES {
+        return Err(bad(
+            c,
+            format!(
+                "roof {id}'s fascias would make {tris} triangles, past the {} a roof's fascias may; use a simpler profile or fewer fascias",
+                crate::fascia::MAX_FASCIA_TRIANGLES
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Roof: Fascia: a profile family's type run along a roof's level eaves, its ends mitred with the same fascia wherever
+/// their origins meet.
+fn fascia(s: &mut Session, p: &Value) -> R {
+    let c = "fascia";
+    only(c, p, &["roof", "edges", "profile", "type", "horizontal", "vertical", "at", "flip", "material"])?;
+    let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
+    let Some(Element::Roof(r)) = s.model.elements.get(id) else {
+        return Err(bad(c, format!("{} {id} isn't a roof", s.model.elements.get(id).map_or("nothing", Element::category))));
+    };
+    let edges = fascia_edges(c, &s.model, id, r, p.get("edges"))?;
+    let f = crate::fascia::Fascia {
+        id: 0,
+        guid: Guid::default(),
+        profile: string(c, p, "profile")?.ok_or_else(|| bad(c, "`profile`, a profile family's name, is required"))?,
+        type_name: string(c, p, "type")?.ok_or_else(|| bad(c, "`type`, the profile family's type, is required"))?,
+        edges: edges.clone(),
+        horizontal: num(c, p, "horizontal")?.unwrap_or(0.0),
+        vertical: num(c, p, "vertical")?.unwrap_or(0.0),
+        at: fascia_at(c, p, crate::fascia::FasciaAt::Bottom)?,
+        flip: flag(c, p, "flip")?,
+        material: string(c, p, "material")?.unwrap_or_default(),
+    };
+    let (id, r) = fascia_roof(c, s, p)?;
+    r.fascias.push(f);
+    let n = r.fascias.len() - 1;
+    fascia_triangles(c, &s.model, id)?;
+    Ok(json!({"roof": id, "fascia": n, "edges": edges}))
+}
+
+/// Modify Fascia: a fascia's eaves, profile, offsets, flip and material changed, the rest kept.
+fn fascia_modify(s: &mut Session, p: &Value) -> R {
+    let c = "fascia_modify";
+    only(c, p, &["roof", "fascia", "edges", "profile", "type", "horizontal", "vertical", "at", "flip", "material"])?;
+    let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
+    let Some(Element::Roof(r)) = s.model.elements.get(id) else {
+        return Err(bad(c, format!("{} {id} isn't a roof", s.model.elements.get(id).map_or("nothing", Element::category))));
+    };
+    let n = fascia_named(c, id, r, p.get("fascia"))?;
+    let edges = match p.get("edges") {
+        None | Some(Value::Null) => None,
+        v => Some(fascia_edges(c, &s.model, id, r, v)?),
+    };
+    let Some(mut f) = r.fascias.get(n).cloned() else { return Err(bad(c, format!("roof {id} has no fascia {n}"))) };
+    if let Some(e) = edges {
+        f.edges = e;
+    }
+    if let Some(v) = string(c, p, "profile")? {
+        f.profile = v;
+    }
+    if let Some(v) = string(c, p, "type")? {
+        f.type_name = v;
+    }
+    if let Some(v) = num(c, p, "horizontal")? {
+        f.horizontal = v;
+    }
+    if let Some(v) = num(c, p, "vertical")? {
+        f.vertical = v;
+    }
+    f.at = fascia_at(c, p, f.at)?;
+    if p.get("flip").is_some_and(|v| !v.is_null()) {
+        f.flip = flag(c, p, "flip")?;
+    }
+    if let Some(v) = string(c, p, "material")? {
+        f.material = v;
+    }
+    let edges = f.edges.clone();
+    let (id, r) = fascia_roof(c, s, p)?;
+    if let Some(slot) = r.fascias.get_mut(n) {
+        *slot = f;
+    }
+    fascia_triangles(c, &s.model, id)?;
+    Ok(json!({"roof": id, "fascia": n, "edges": edges}))
+}
+
+/// Remove Fascia: take one of a roof's fascias off.
+fn fascia_remove(s: &mut Session, p: &Value) -> R {
+    let c = "fascia_remove";
+    only(c, p, &["roof", "fascia"])?;
+    let (id, r) = fascia_roof(c, s, p)?;
+    let n = fascia_named(c, id, r, p.get("fascia"))?;
+    r.fascias.remove(n);
+    Ok(json!({"roof": id, "removed": n}))
 }
 
 fn wall_length(s: &mut Session, p: &Value) -> R {
