@@ -1305,6 +1305,15 @@ fn solids_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Optio
     solids_among_cancellable(m, None, cancelled)
 }
 
+/// The solids left in a 3D view after its phase filter, with absent elements not cutting hosts.
+pub(crate) fn solids_cancellable_for_view(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Vec<Solid>> {
+    let own = view.or(m.default_3d()).and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+    let omitted = crate::graphics::omitted_by_phase(m, &own);
+    let mut out = Vec::new();
+    solids_by_batch(m, None, cancelled, Some(&omitted), |batch| out.extend(batch))?;
+    Some(out)
+}
+
 /// [`solids_cancellable`] of the elements `among` names (none: all), each made against the whole model, so each is what it
 /// is in the whole scene.
 pub(crate) fn solids_among_cancellable(
@@ -1313,7 +1322,7 @@ pub(crate) fn solids_among_cancellable(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Vec<Solid>> {
     let mut out = Vec::new();
-    solids_by_batch(m, among, cancelled, |batch| out.extend(batch))?;
+    solids_by_batch(m, among, cancelled, None, |batch| out.extend(batch))?;
     Some(out)
 }
 
@@ -1327,6 +1336,7 @@ fn solids_by_batch(
     m: &Model,
     among: Option<&BTreeSet<Id>>,
     cancelled: &(dyn Fn() -> bool + Sync),
+    omitted: Option<&BTreeSet<Id>>,
     mut put: impl FnMut(Vec<Solid>),
 ) -> Option<()> {
     if cancelled() {
@@ -1334,8 +1344,8 @@ fn solids_by_batch(
     }
     // What is on each host's faces is found through it: made once, not by every job.
     m.lookup();
-    let elements = solid_candidates(m, among);
-    let index = walls::Index::new(m);
+    let elements: Vec<_> = solid_candidates(m, among).into_iter().filter(|(id, _)| !omitted.is_some_and(|ids| ids.contains(id))).collect();
+    let index = walls::Index::new_omitting(m, omitted);
     if cancelled() {
         return None;
     }
@@ -2062,6 +2072,7 @@ pub(crate) fn join_voids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec
     e.joined_by()
         .iter()
         .filter_map(|g| m.elements.id(*g))
+        .filter(|by| !index.is_some_and(|index| index.omits(*by)))
         .filter(|by| m.curtain_refusal(*by).is_none())
         .flat_map(|by| own_meshes(m, by, index))
         .collect()
@@ -2225,7 +2236,12 @@ pub(crate) fn top_solids(m: &Model, id: Id, (lo, hi): (P2, P2)) -> Vec<Solid> {
 
 fn host_slab_solids(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>) -> Vec<Solid> {
     let solids = slab_solids(m, id, e);
-    let mut voids: Vec<Vec<[P3; 3]>> = m.hosted_voids(id).into_iter().flat_map(|(_, v)| v).collect();
+    let mut voids: Vec<Vec<[P3; 3]>> = m
+        .hosted_voids(id)
+        .into_iter()
+        .filter(|(by, _)| !index.is_some_and(|index| index.omits(*by)))
+        .flat_map(|(_, v)| v)
+        .collect();
     voids.extend(join_voids(m, id, index));
     if voids.is_empty() {
         return solids;
@@ -2269,9 +2285,12 @@ pub(crate) fn reaching_voids(m: &Model, id: Id) -> Vec<(Id, Vec<Vec<[P3; 3]>>)> 
 
 /// The rings in plan where the level plane at height `z_at(centre)` cuts each void that a component on a face of `host`
 /// cuts it with: `z_at` given the middle of the void's box in plan, so a plan finds the hole just inside the face it sees.
-pub(crate) fn host_holes(m: &Model, host: Id, z_at: impl Fn(P2) -> Option<f64>) -> Vec<Vec<P2>> {
+pub(crate) fn host_holes(m: &Model, host: Id, omitted: Option<&BTreeSet<Id>>, z_at: impl Fn(P2) -> Option<f64>) -> Vec<Vec<P2>> {
     let mut out = Vec::new();
-    for (_, voids) in m.hosted_voids(host) {
+    for (by, voids) in m.hosted_voids(host) {
+        if omitted.is_some_and(|ids| ids.contains(&by)) {
+            continue;
+        }
         for v in voids {
             let (lo, hi) = tri_box(&v);
             let Some(z) = z_at(P2((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0)) else { continue };
@@ -3635,6 +3654,10 @@ fn by_elements(solids: Vec<Solid>, n: usize) -> Vec<Vec<Solid>> {
 /// The model as triangles, each with its plane, and its corner normals where it's a curve's: what
 /// every picture of it is drawn from.
 pub struct Scene {
+    /// The 3D view whose phase graphics shaped this scene.
+    geometry_view: Option<Id>,
+    /// Elements absent from that view's phase, omitted from joins and hosted openings too.
+    omitted_by_phase: BTreeSet<Id>,
     tris: tris::Tris,
     planes: Vec<u32>,
     smooth: Vec<Option<Arc<[P3; 3]>>>,
@@ -4181,7 +4204,14 @@ impl Scene {
     }
 
     pub fn new(m: &Model) -> Scene {
-        Self::new_cancellable(m, &|| false).unwrap_or_else(|| Scene {
+        Self::new_for_view(m, m.default_3d())
+    }
+
+    /// Build geometry using the phase graphics of `view`.
+    pub fn new_for_view(m: &Model, view: Option<Id>) -> Scene {
+        Self::new_for_view_cancellable(m, view, &|| false).unwrap_or_else(|| Scene {
+            geometry_view: view.or(m.default_3d()),
+            omitted_by_phase: BTreeSet::new(),
             tris: Vec::new().into(),
             planes: Vec::new(),
             smooth: Vec::new(),
@@ -4206,13 +4236,24 @@ impl Scene {
 
     /// Build a view snapshot, releasing superseded work between its expensive stages.
     pub fn new_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
-        Scene::new_among_cancellable(m, None, cancelled)
+        Self::new_for_view_cancellable(m, m.default_3d(), cancelled)
+    }
+
+    /// [`Scene::new_for_view`], stopping when `cancelled` says to stop.
+    pub fn new_for_view_cancellable(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        let view = view.or(m.default_3d());
+        let own = view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+        let omitted = crate::graphics::omitted_by_phase(m, &own);
+        Self::new_among_on(m, None, cancelled, view, Some(&omitted), render_pool())
     }
 
     /// The scene of the elements `among` names (none: every one), each as the whole scene has it: what a 3D view of a model too
     /// big for the memory there is holds ([`stream`]).
     pub fn new_among_cancellable(m: &Model, among: Option<&BTreeSet<Id>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
-        Self::new_among_on(m, among, cancelled, render_pool())
+        let view = m.default_3d();
+        let own = view.and_then(|id| crate::graphics::graphics_of(m, id)).cloned().unwrap_or_default();
+        let omitted = crate::graphics::omitted_by_phase(m, &own);
+        Self::new_among_on(m, among, cancelled, view, Some(&omitted), render_pool())
     }
 
     /// [`Scene::new_among_cancellable`], each batch's triangles made on `pool`'s threads, or on this one: the same scene, to
@@ -4221,6 +4262,8 @@ impl Scene {
         m: &Model,
         among: Option<&BTreeSet<Id>>,
         cancelled: &(dyn Fn() -> bool + Sync),
+        geometry_view: Option<Id>,
+        omitted: Option<&BTreeSet<Id>>,
         pool: Option<&rayon::ThreadPool>,
     ) -> Option<Scene> {
         if cancelled() {
@@ -4261,7 +4304,7 @@ impl Scene {
                 made.one(m, r);
             }
         };
-        solids_by_batch(m, among, cancelled, |batch| {
+        solids_by_batch(m, among, cancelled, omitted, |batch| {
             let mut solids = std::mem::take(&mut carried);
             solids.extend(batch);
             let last = solids.last().map(Solid::owner);
@@ -4290,6 +4333,8 @@ impl Scene {
         }
         let (masses, levels, scans) = whole_model(m, &made.spans);
         Some(Scene {
+            geometry_view,
+            omitted_by_phase: omitted.cloned().unwrap_or_default(),
             tris: made.tris,
             planes: made.planes,
             smooth: made.smooth,
@@ -4555,6 +4600,8 @@ impl Scene {
     /// A scene of `tris` alone: no planes, faces, textures, smooth normals, levels or scans.
     fn bare(tris: Vec<Tri>) -> Scene {
         Scene {
+            geometry_view: None,
+            omitted_by_phase: BTreeSet::new(),
             tris: tris.into(),
             planes: Vec::new(),
             smooth: Vec::new(),
@@ -9805,8 +9852,8 @@ mod tests {
         }
         let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
         for (what, s) in [("tower", &tower), ("painted", &painted)] {
-            let one = Scene::new_among_on(&s.model, None, &|| false, None).unwrap();
-            let many = Scene::new_among_on(&s.model, None, &|| false, Some(&pool)).unwrap();
+            let one = Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), None, None).unwrap();
+            let many = Scene::new_among_on(&s.model, None, &|| false, s.model.default_3d(), None, Some(&pool)).unwrap();
             assert!(one.tris.len() > 1000, "{what}: {} triangles", one.tris.len());
             assert!(one.tris == many.tris, "{what}: triangles");
             assert_eq!(one.planes, many.planes, "{what}: planes");
@@ -9821,7 +9868,7 @@ mod tests {
             let skins = |x: &Scene| x.skins.iter().map(Option::is_some).collect::<Vec<_>>();
             assert_eq!(skins(&one), skins(&many), "{what}: textures");
             assert_eq!(one.table.next, many.table.next, "{what}: planes numbered");
-            assert!(Scene::new_among_on(&s.model, None, &|| true, Some(&pool)).is_none(), "{what}: abandoned");
+            assert!(Scene::new_among_on(&s.model, None, &|| true, s.model.default_3d(), None, Some(&pool)).is_none(), "{what}: abandoned");
         }
     }
 }

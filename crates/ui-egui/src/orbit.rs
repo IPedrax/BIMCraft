@@ -156,8 +156,8 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
     }
     let scene = match (job.scene, job.from) {
         (Some(scene), _) => scene,
-        (None, Some((model, scene))) => Arc::new(scene.update_cancellable(&model, &job.model, &|| cancel.cancelled())?),
-        (None, None) => Arc::new(Scene::new_cancellable(&job.model, &|| cancel.cancelled())?),
+        (None, Some((model, scene))) => Arc::new(scene.update_for_view_cancellable(&model, &job.model, job.view, &|| cancel.cancelled())?),
+        (None, None) => Arc::new(Scene::new_for_view_cancellable(&job.model, job.view, &|| cancel.cancelled())?),
     };
     if cancel.cancelled() {
         return None;
@@ -222,7 +222,7 @@ struct CapDone {
 fn build_caps(job: CapJob, cancel: &crate::view_worker::Cancel) -> Option<CapDone> {
     let source = match job.source {
         Some(source) => source,
-        None => Arc::new(CapSource::new_cancellable(&job.model, &|| cancel.cancelled())?),
+        None => Arc::new(CapSource::new_for_view_cancellable(&job.model, job.view, &|| cancel.cancelled())?),
     };
     if cancel.cancelled() {
         return None;
@@ -490,6 +490,8 @@ pub struct Orbit {
     pub(crate) ppp: f32,
     /// The scene of the model shown last, in the 3D view or a section's.
     pub(crate) scene: Option<(Arc<Model>, Arc<Scene>)>,
+    /// The view whose phase/filter produced `scene`.
+    scene_view: Option<Id>,
     scene_generation: u64,
     pending_tab: Option<(Pos2, bool)>,
     /// What the model shown needs of a machine with less memory free than that: said over the view, which shows it whole.
@@ -630,6 +632,7 @@ impl Default for Orbit {
             rect: Rect::ZERO,
             ppp: 1.0,
             scene: None,
+            scene_view: None,
             scene_generation: 0,
             pending_tab: None,
             heavy: None,
@@ -1237,8 +1240,12 @@ impl Orbit {
         {
             self.install(done);
         }
-        let current = self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model));
-        let needs_mesh = card && !self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model));
+        // A cached scene is reusable only for the same model and the same 3D view.
+        // Different phases/filters can change hosted-opening and wall-join geometry.
+        let current = self.scene.as_ref().is_some_and(|(m, _)| {
+            Arc::ptr_eq(m, model) && self.scene_view == self.view
+        });
+        let needs_mesh = card && (!current || !self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)));
         if !current || needs_mesh || self.camera.is_none() {
             if !self.requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, model))
                 || (needs_mesh && !self.requested_card)
@@ -1254,8 +1261,17 @@ impl Orbit {
                     memory,
                     model: Arc::clone(model),
                     view: self.view,
-                    scene: self.scene.as_ref().filter(|(m, _)| Arc::ptr_eq(m, model)).map(|(_, s)| Arc::clone(s)),
-                    from: if current { None } else { self.scene.clone().or_else(|| self.last.clone()) },
+                    // Do not pass a scene from another view as an already-built scene.
+                    scene: self.scene.as_ref().filter(|(m, _)| {
+                        Arc::ptr_eq(m, model) && self.scene_view == self.view
+                    }).map(|(_, s)| Arc::clone(s)),
+                    // Incremental updates may reuse a scene only when it was built for this same view.
+                    // A different phase/filter requires a fresh scene, not an update of the previous view.
+                    from: if current { None } else if self.scene_view == self.view {
+                        self.scene.clone().or_else(|| self.last.clone())
+                    } else {
+                        None
+                    },
                     width,
                     height,
                     lens,
@@ -1328,6 +1344,7 @@ impl Orbit {
         }
         self.extent = scene.bounds();
         self.scene_generation = self.scene_generation.wrapping_add(1);
+        self.scene_view = done.view;
         self.scene = Some((done.model, scene));
         self.last = None;
     }
@@ -2167,7 +2184,7 @@ impl BimApp {
         if let Some(heavy) = o.heavy {
             let pal = crate::style::pal();
             // Over the picture, below the view's tabs, as wide as reads easily.
-            egui::Area::new(egui::Id::unique("heavy-3d-note"))
+            egui::Area::new(egui::Id::new("heavy-3d-note"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(rect.left_top() + vec2(12.0, 44.0))
                 .constrain_to(rect)

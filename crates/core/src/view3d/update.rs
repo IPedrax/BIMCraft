@@ -33,14 +33,37 @@ const ROUNDS: usize = 64;
 impl Scene {
     /// The scene of `after`, this being `before`'s, made by what changed between them.
     pub fn update(&self, before: &Model, after: &Model) -> Scene {
-        self.update_cancellable(before, after, &|| false).unwrap_or_else(|| Scene::new(after))
+        self.update_for_view(before, after, self.geometry_view.or(after.default_3d()))
+    }
+
+    /// Update the geometry for the view whose graphics the caller is showing.
+    pub fn update_for_view(&self, before: &Model, after: &Model, view: Option<Id>) -> Scene {
+        self.update_for_view_cancellable(before, after, view, &|| false)
+            .unwrap_or_else(|| Scene::new_for_view(after, view))
     }
 
     /// [`Scene::update`], none when `cancelled`.
     pub fn update_cancellable(&self, before: &Model, after: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Scene> {
+        self.update_for_view_cancellable(before, after, self.geometry_view.or(after.default_3d()), cancelled)
+    }
+
+    /// [`Scene::update_for_view`], none when `cancelled`.
+    pub fn update_for_view_cancellable(
+        &self,
+        before: &Model,
+        after: &Model,
+        view: Option<Id>,
+        cancelled: &(dyn Fn() -> bool + Sync),
+    ) -> Option<Scene> {
+        let view = view.or(after.default_3d());
+        let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
+        let omitted = crate::graphics::omitted_by_phase(after, &own);
+        if self.geometry_view != view || omitted != self.omitted_by_phase {
+            return Scene::new_for_view_cancellable(after, view, cancelled);
+        }
         match self.made_again(before, after, cancelled) {
             Made::Some(made) => self.spliced(after, made, cancelled),
-            Made::Whole => Scene::new_cancellable(after, cancelled),
+            Made::Whole => Scene::new_for_view_cancellable(after, view, cancelled),
             Made::Cancelled => None,
         }
     }
@@ -114,6 +137,8 @@ impl Scene {
         out.tris.shrink_to_fit();
         let (masses, levels, scans) = whole_model(after, &out.spans);
         Some(Scene {
+            geometry_view: self.geometry_view,
+            omitted_by_phase: self.omitted_by_phase.clone(),
             tris: out.tris,
             planes: out.planes,
             smooth: out.smooth,
@@ -309,7 +334,12 @@ impl Kept for Scene {
         self.spans.iter().filter(|s| reach.touches(&s.bounds)).map(|s| s.id).collect()
     }
     fn make(&self, m: &Model, elements: &[(Id, &Element)], index: &crate::walls::Index) -> HashMap<Id, Vec<Tri>> {
-        element_tris(m, elements, index)
+        if self.omitted_by_phase.is_empty() {
+            element_tris(m, elements, index)
+        } else {
+            let index = crate::walls::Index::new_omitting(m, Some(&self.omitted_by_phase));
+            element_tris(m, elements, &index)
+        }
     }
     fn differs(&self, id: Id, made: Option<&Vec<Tri>>) -> bool {
         let was = self.span(id).and_then(|s| self.tris.get(s.at.clone())).unwrap_or_default();
