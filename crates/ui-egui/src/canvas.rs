@@ -4123,6 +4123,13 @@ impl BimApp {
                     folders: Vec::new(),
                 };
             }
+            Tool::Fascia => {
+                self.status = Status {
+                    text: t("Roof: Fascia places in a 3D view: open one and click a roof's eave.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => {
                 self.status =
                     Status { text: t("Modify Returns and Add/Remove Walls work in a 3D view.").into(), error: true, folders: Vec::new() };

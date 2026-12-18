@@ -113,6 +113,9 @@ mod face_host_tests;
 #[cfg(test)]
 mod face_void_tests;
 pub mod falls;
+pub mod fascia;
+#[cfg(test)]
+mod fascia_tests;
 pub mod family;
 #[cfg(test)]
 mod family_angle_tests;
