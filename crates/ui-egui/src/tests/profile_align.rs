@@ -282,6 +282,19 @@ fn board_dxf(name: &str) -> std::path::PathBuf {
     path
 }
 
+/// Import CAD on the drawing at `path`, its every layer brought in as profile lines (`profile`) or as symbolic lines, OK
+/// pressed.
+fn import_all(h: &mut Harness<BimApp>, doc: crate::editor::tabs::DocId, path: &std::path::Path, profile: bool) {
+    use crate::editor::cad_dialog::LayerAs;
+    h.state_mut().open_cad_dialog(doc, path.to_path_buf());
+    h.run();
+    for l in &mut editor_mut(h).cad_dialog.as_mut().expect("the dialog open").layers {
+        l.into = if profile { LayerAs::Profile } else { LayerAs::Symbolic };
+    }
+    h.run();
+    press(h, "OK");
+}
+
 #[test]
 fn import_cad_in_a_profile_brings_a_drawing_in_as_its_outline_or_its_symbolic_lines_and_loads_with_them() {
     let (mut h, _) = open(r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}}"#, "Trim");
@@ -293,7 +306,7 @@ fn import_cad_in_a_profile_brings_a_drawing_in_as_its_outline_or_its_symbolic_li
     let doc = h.state().active_doc().unwrap();
     // The whole drawing as the outline would cross itself (the diagonal): refused, said, the draft as it was.
     let path = board_dxf("editor");
-    h.state_mut().import_cad_into_doc(doc, &path, true);
+    import_all(&mut h, doc, &path, true);
     h.run();
     assert!(h.state().status.error, "{}", h.state().status.text);
     assert!(editor(&h).draft_family().unwrap().forms.is_empty());
@@ -302,11 +315,11 @@ fn import_cad_in_a_profile_brings_a_drawing_in_as_its_outline_or_its_symbolic_li
     let cut = text.find("0\nLINE\n8\nBLOCKING").unwrap();
     let board = path.with_file_name("board-only.dxf");
     std::fs::write(&board, format!("{}0\nENDSEC\n0\nEOF\n", &text[..cut])).unwrap();
-    h.state_mut().import_cad_into_doc(doc, &board, true);
+    import_all(&mut h, doc, &board, true);
     h.run();
     assert!(!h.state().status.error, "{}", h.state().status.text);
     assert_eq!(editor(&h).draft_family().unwrap().forms.len(), 1, "the outline, edited as its form");
-    h.state_mut().import_cad_into_doc(doc, &path, false);
+    import_all(&mut h, doc, &path, false);
     h.run();
     assert!(!h.state().status.error, "{}", h.state().status.text);
     load(&mut h);
