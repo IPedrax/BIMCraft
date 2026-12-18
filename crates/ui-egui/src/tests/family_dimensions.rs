@@ -213,7 +213,11 @@ fn a_type_its_dimensions_cant_hold_asks_and_remove_constraints_takes_the_label_o
 fn a_reload_whose_dimensions_measure_to_nothing_asks_delete_dimensions_or_cancel() {
     let mut s = Session::new();
     s.script(&family(WIDTH)).unwrap();
-    let mut h = Harness::builder().with_size([1600.0, 1000.0]).build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
+    let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
+        .with_size([1600.0, 1000.0])
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), BimApp::new(s));
     h.run();
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("Box.json");

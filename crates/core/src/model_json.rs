@@ -112,13 +112,23 @@ fn connector_json((c, at, direction): &crate::family::PlacedConnector) -> Value 
     o
 }
 
+/// A parameter's value worked out, as JSON: a number, a material's name or words, or a family type's
+/// `{"family", "type"}` (null for none).
+pub(crate) fn val(v: &crate::family::Val) -> Value {
+    match v {
+        crate::family::Val::Number(x) => json!(x),
+        crate::family::Val::Text(t) => json!(t),
+        v @ crate::family::Val::Choice { .. } => v.chosen().map_or(Value::Null, |(f, t)| json!({"family": f, "type": t})),
+    }
+}
+
 /// A family's parameters' values, worked out, as JSON.
 fn values_json(v: BTreeMap<String, crate::family::Val>) -> Value {
     Value::Object(
         v.into_iter()
-            .map(|(k, v)| match v {
-                crate::family::Val::Number(x) => (k, json!(x)),
-                crate::family::Val::Text(t) => (k, json!(t)),
+            .map(|(k, v)| {
+                let j = val(&v);
+                (k, j)
             })
             .collect::<Map<String, Value>>(),
     )
@@ -149,8 +159,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     {
         extra.insert("room_bounding".into(), json!(room_bounding));
     }
+    // A wall's own room measurement, which a file leaves out while the project's setting is what it follows.
+    if let Element::Wall(w) = e {
+        extra.insert("room_area".into(), w.room_area.map_or(Value::Null, |a| json!(a.name())));
+    }
     // Its family's OmniClass number and title, where it has one.
-    if let Some(o) = e.family().and_then(|(f, _)| m.families.get(f)).and_then(|f| f.omniclass.as_ref()) {
+    if let Some(o) = m.family_of(e).and_then(|f| f.omniclass.as_ref()) {
         extra.insert("omniclass".into(), json!(o));
     }
     if m.is_pinned(id) {
@@ -364,6 +378,13 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
             extra.insert("labels".into(), json!(m.dimension_labels(d)));
         }
+        // A shared nested instance (T6b): what it is part of, and its family's values for its type.
+        Element::Nested(n) => {
+            extra.insert("host_component".into(), json!(m.elements.id(n.host)));
+            if let Some((_, v)) = m.nested_definition(n) {
+                extra.insert("values".into(), values_json(v));
+            }
+        }
         // Every parameter's value, worked out, and how high it reaches over its base.
         Element::Component(cp) => {
             if let Some(v) = m.families.get(&cp.family).and_then(|f| f.values(&cp.type_name, &cp.params).ok()) {
@@ -495,21 +516,21 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
         }
         Element::Sheet(sh) => {
-            // Which title block it's drawn with, the built-in one ("") too, which the file leaves out.
-            extra.insert("title_block".into(), json!(sh.title_block));
-            extra.insert("orientation".into(), json!(sh.orientation));
-            extra.insert("paper".into(), json!(sh.paper()));
-            // What its title block's fields say, filled in; and which of them are its own to give.
-            extra.insert("title_values".into(), json!(sheet::title_values(m, id)));
-            if let Some((name, tb)) = m.title_block_of(sh) {
-                // Named by none, drawn with the one that lists its paper.
-                if sh.title_block.is_empty() {
-                    extra.insert("title_block_by_size".into(), json!(name));
+            // The title block family placed on it, `Family: Type`, and its id; none, null. Its paper is the type's.
+            match m.title_block_on(id) {
+                Some((tb, a)) => {
+                    extra.insert("title_block".into(), json!(format!("{}: {}", a.family, a.type_name)));
+                    extra.insert("title_block_id".into(), json!(tb));
+                    if let Ok(said) = crate::family::title_block::lettered(m, id) {
+                        extra.insert("lettered".into(), json!(said));
+                    }
                 }
-                let own: Vec<&str> =
-                    tb.fields.iter().filter(|f| f.scope == crate::titleblock::Scope::Sheet).map(|f| f.key.as_str()).collect();
-                extra.insert("sheet_fields".into(), json!(own));
+                None => {
+                    extra.insert("title_block".into(), Value::Null);
+                }
             }
+            extra.insert("orientation".into(), json!(sh.orientation));
+            extra.insert("paper".into(), json!(m.sheet_paper(id)));
             let on: Vec<Id> =
                 m.elements.iter().filter(|(_, e)| matches!(e, Element::Viewport(v) if m.same(v.sheet, id))).map(|(id, _)| *id).collect();
             extra.insert("viewports".into(), json!(on));

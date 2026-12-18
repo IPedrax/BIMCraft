@@ -747,19 +747,21 @@ fn a_guests_edit_shows_at_once_and_the_hosts_answer_puts_it_right() {
     }
     assert_eq!(json_of(&sb.model), json_of(&host.model()));
     assert_eq!(walls(&host.model()), n + 1);
-    // An edit the host refuses comes off the copy, and the window hears why: the host lets guests only look, and the news of it
-    // reaches Bo after his move, which the host takes only once it has changed its mind.
+    // An edit the host refuses comes off the copy, and the window hears why: the host lets guests only look while Bo's move is
+    // on its way.
     let w = sb.model.elements.iter().filter(|(_, e)| matches!(e, Element::Wall(_))).map(|(id, _)| *id).max().unwrap();
     let at = |m: &Model| serde_json::to_string(m.elements.get(w).unwrap()).unwrap();
     let before = at(&sb.model);
-    let (set, done) = channel();
+    // The move goes only once the host has taken the job up: a pass of the host's that came first would let it through.
+    let (started, has_started) = channel();
     host.jobs
         .send(Box::new(move |_, h| {
+            started.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(300));
             h.as_mut().unwrap().edit = false;
-            set.send(()).unwrap();
         }))
         .unwrap();
-    done.recv().unwrap();
+    has_started.recv_timeout(Duration::from_secs(10)).unwrap();
     bo.exec(&mut sb, "move", &json!({"ids": [w], "by": [0, 500]})).unwrap();
     assert_ne!(at(&sb.model), before, "moved on his copy at once");
     let said = {

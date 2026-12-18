@@ -239,6 +239,59 @@ fn a_floors_or_a_walls_components_go_with_it_when_it_is_moved_turned_or_copied()
 }
 
 #[test]
+fn makemut_mirror_without_copy_keeps_unrelated_chunks_and_carries_the_wall_dependents() {
+    let mut s = Session::new();
+    light(&mut s, false);
+    let wall = first(&run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]]})));
+    let door = id_of(&run(&mut s, "door", json!({"wall": wall, "offset": 2000})));
+    let lamp = on(&mut s, wall, "exterior", json!([3000, 100, 1200]));
+    let witnesses = id_of(&run(
+        &mut s,
+        "dimension",
+        json!({
+            "refs": [{"id": wall, "face": "start"}, {"id": door}, {"id": door, "face": "end"}], "at": [0, -1000]
+        }),
+    ));
+    s.model_mut().next_id += 2048;
+    let far = first(&run(&mut s, "wall", json!({"points": [[0, 5000], [8000, 5000]]})));
+    let centres = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": wall}, {"id": far}], "at": [-500, 0]})));
+    let before = s.model.clone();
+    let steps = s.history().len();
+    let lengths = crate::commands::element_json(&before, witnesses)["values"].clone();
+
+    let result = run(&mut s, "mirror", json!({"ids": [wall], "axis": [[0, -1000], [8000, -1000]], "copy": false}));
+    let after = s.model.clone();
+    assert_eq!(result["mirrored"], json!([wall]));
+    assert_eq!(s.history().len(), steps + 1);
+    let mirrored = after.wall(wall).unwrap();
+    assert_eq!((mirrored.start, mirrored.end), (crate::geom::P2(8000., -2000.), crate::geom::P2(0., -2000.)));
+    let Element::Door(opening) = &after.elements[&door] else { panic!("expected the hosted door") };
+    assert_eq!((opening.offset, opening.flip_hand), (6000., true));
+    assert!(near(point(&s, lamp), [3000., -2100., 1200.]));
+    assert!(component(&s, lamp).mirrored);
+    let d = crate::commands::element_json(&after, witnesses);
+    assert_eq!(d["refs"][0]["face"], "end");
+    assert_eq!(d["refs"][2]["face"], "start");
+    assert_eq!(d["values"], lengths);
+    assert_eq!(crate::commands::element_json(&after, centres)["values"], json!([7000.0]));
+
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), before.to_json().unwrap());
+    run(&mut s, "redo", json!({}));
+    assert_eq!(s.model.to_json().unwrap(), after.to_json().unwrap());
+    let detached = after.elements.detached_chunks_from(&before.elements);
+    let touched = after.elements.touched();
+    println!("mirror wall: {detached} pre-existing chunks detached; touched {touched:?}");
+    for id in [far, centres] {
+        assert_eq!(after.elements.revision(id), before.elements.revision(id), "unchanged element {id}");
+    }
+    let touched = touched.expect("mirroring one wall retains its journal");
+    assert!([wall, door, lamp, witnesses].iter().all(|id| touched.contains(id)));
+    assert!(!touched.contains(&far) && !touched.contains(&centres));
+    assert_eq!(detached, 1);
+}
+
+#[test]
 fn deleting_the_host_deletes_its_components_and_one_its_face_no_longer_reaches_is_kept_with_a_warning() {
     let mut s = Session::new();
     light(&mut s, true);

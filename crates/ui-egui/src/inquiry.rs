@@ -80,7 +80,11 @@ impl BimApp {
             .map(|n| format!("{} {} ({})", t(&n.category), n.name, n.id))
             .collect();
         if found.ids.is_empty() && !library.is_empty() {
-            self.status = Status { text: tf("In the library, not elements to select: {}", &[&library.join(", ")]), error: false };
+            self.status = Status {
+                text: tf("In the library, not elements to select: {}", &[&library.join(", ")]),
+                error: false,
+                folders: Vec::new(),
+            };
             return;
         }
         if found.ids.is_empty() {
@@ -89,7 +93,7 @@ impl BimApp {
             } else {
                 tf("Nothing has that ID or GUID: {}", &[&found.missing.join(", ")])
             };
-            self.status = Status { text, error: true };
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         }
         if !add {
@@ -106,8 +110,12 @@ impl BimApp {
         }
         let n = found.ids.len().to_string();
         self.status = match found.missing.is_empty() {
-            true => Status { text: tf("Selected {}.", &[&n]), error: false },
-            false => Status { text: tf("Selected {}; nothing has these: {}", &[&n, &found.missing.join(", ")]), error: false },
+            true => Status { text: tf("Selected {}.", &[&n]), error: false, folders: Vec::new() },
+            false => Status {
+                text: tf("Selected {}; nothing has these: {}", &[&n, &found.missing.join(", ")]),
+                error: false,
+                folders: Vec::new(),
+            },
         };
     }
 
@@ -116,7 +124,7 @@ impl BimApp {
         let (mut ok, mut close) = (false, false);
         let found = inquiry::find(&self.session.model, &d.text);
         let any = !found.ids.is_empty() || !found.library.is_empty();
-        let r = Modal::new(UiId::new("select-by-id"), t("Select by ID")).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("select-by-id"), t("Select by ID")).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 let label = ui.label(t("IDs, GUIDs or IFC GlobalIds, as many as you like:"));
@@ -157,7 +165,7 @@ impl BimApp {
         let Some(d) = self.ids_of_selection.as_mut() else { return };
         let mut close = false;
         let mut copy: Option<(String, String)> = None;
-        let r = Modal::new(UiId::new("ids-of-selection"), t("IDs of Selection")).width(760.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("ids-of-selection"), t("IDs of Selection")).width(760.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ScrollArea::vertical().max_height(320.0).show(ui, |ui| {

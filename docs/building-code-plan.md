@@ -106,7 +106,7 @@ The rule goes in `CLAUDE.md`'s Rules, and a test enforces it (see [Enforcement](
 | `data/plumbing.json` | `plumbing.rs`, `water.rs`, `drainage.rs` | five fixtures: flows, weights, UHC, drain DN |
 | `data/building-demand.json` (#458, #483) | `building_demand.rs` | a building's demand: Celesc, Cemig, Fecoergs, Hidropan, Spain, Portugal, France, NEC |
 | `data/entrance-categories.json` (#484) | `entrance.rs` | entrance categories of Fecoergs, Hidropan, Energisa, Equatorial, Copel |
-| `data/arei-symbols.json` | `symbol_set.rs` | plan symbols. This is drafting, not a code, so it stays where it is. |
+| `data/iec-60617-symbols.json` | `symbol_set.rs` | plan symbols. This is drafting, not a code, so it stays where it is. |
 
 ### Numbers that are still in Rust
 
@@ -861,6 +861,7 @@ Each one is an entry per discipline. "Checked" only when a contributor has check
 | UK | Approved Documents K, M, B, F | Eurocodes + UK NA | BS 7671 | Approved Document F | Approved Document H, BS EN 12056 |
 | Germany | DIN 18065, MBO, DIN 18040 | Eurocodes + DE NA | DIN VDE 0100 | DIN EN 16798 | DIN 1988, DIN 1986-100 |
 | Japan | the existing stairs entry | | | | |
+| Ukraine | DBN V.2.2-15:2019, DBN V.2.2-9:2018, DBN V.2.2-40:2018 and DBN V.1.1-7:2016 (stairs, ramps, doors, rooms, egress, accessibility, fire), DBN V.2.6-31:2021 (envelope) | | | | |
 
 Only today's numbers are moved as they are. Every new entry starts unchecked and says so in its `checked`. The words in the
 data are ours: only the numbers, the document's name, item, table and page come from the standards, as #458 and #484 do.

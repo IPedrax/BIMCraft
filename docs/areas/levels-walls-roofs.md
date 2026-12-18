@@ -35,6 +35,20 @@ the centre lines that close rooms, separators and floor outlines still meet a pl
 footing under such a wall stops at its face as if it were a wall too. The desktop's right-click menu offers Disallow Join and
 Allow Join for the walls and runs selected (`context::Action`, a `modify {join}` command).
 
+Modify > Geometry > Join Geometry (JO) joins two walls, floors, roofs or ceilings that overlap or share a face.
+Pick the element that keeps its volume first, then the element it cuts. Tab cycles through overlapping picks. The plan
+shows the picks and the status bar reports the result. Inspect the cut in a section or 3D. A section omits the seam
+where matching materials meet and draws it where they differ. Switch Join Order reverses the cut. Unjoin Geometry
+removes the relationship. A curtain wall or a wall used as a curtain panel cannot be joined.
+Changing a joined wall to a curtain type suspends the join and shows a warning. The join survives reopening and
+Co-Work sync. Switching back to a plain wall restores it, unless you use Unjoin Geometry to remove it.
+
+The commands `join_geometry`, `switch_join_order` and `unjoin_geometry` take `first` and `second` by id or GUID.
+A join stores the cutting element's GUID in the other element's `joined_by`. A cycle is refused. Moving the elements
+apart preserves the join and raises a warning. Bringing them together restores the cut. Copy or insert the pair together
+to keep the join. IFC records the relationship with `IfcRelConnectsElements` and exports both bodies whole.
+For a cut made by a family's voids see *Cut Geometry in the project* in [Families](families.md).
+
 Where a wall joins one that stops lower (or starts higher), its end changes there (`walls::cap_heights`): up to the lower wall's
 top the two mitre, and above it the taller wall's end is square, as far out as the corner reached (`walls::cap_at`), so it closes
 the corner over the lower wall instead of showing its mitre's 45° face. `walls::prisms` parts a wall's end prisms at those
@@ -107,8 +121,10 @@ A copy is new walls with new GUIDs, so a copied corner can run the other core th
 core reads as one. The cap is then five points, a step round the core (`walls::cap`), and plans and sections draw each
 layer to where it ends (`walls::layer_geometry`, `LayerGeometry::band`, `LayerGeometry::interfaces`).
 
-Room areas are measured at the walls' centre
-lines, run on or back to meet at joins (`walls::centre_line`). A room separator (`roomseparator`, made by `room_separator` a line per segment) bounds rooms as a wall's centre line
+A project measures room areas at the walls' finish faces or centre lines (`Model::room_area`), or, with `By Wall`, as each
+wall's own `Wall::room_area` says (none: `Model::room_area_default`, the last centre/finish setting). A centre line is run
+on or back to meet at joins (`walls::centre_line`); a finish wall's face is run on to the chosen boundary of the wall it
+meets, so a mixed corner closes as one corner. A room separator (`roomseparator`, made by `room_separator` a line per segment) bounds rooms as a wall's centre line
 would and nothing else: it is no edge of a floor, a ceiling or a roof (`Model::bounding_lines` takes it, `wall_lines` and
 `face_lines` don't; an end drawn to a wall's face runs on to its centre line there, so the line splits rooms measured at
 the centre lines too; a parallel continuation touching a straight wall's end cap joins across that cap to the centre line without
@@ -125,7 +141,7 @@ space is swept that tall. A room's colour on plans (its type's, `RoomType::colou
 rendering style extends; `Step::surface_style`, which a material's style shares), so a viewer shades the space in it. The import
 reads it back from the colour the space's body is styled in (`import::item_colours`) as a room type of that colour (`Model::coloured_room_type`), so a round trip keeps it and a space
 another program styled comes in filled in its colour; a room that isn't enclosed has no body, so no colour, in IFC. A frozen room (`frozen`, an instance parameter: `room {frozen}` or `modify {id, frozen}`) keeps the
-boundary it has when frozen, both ways it can be measured (`Room::kept`, given after the command that froze it by
+boundary it has when frozen, every way it can be measured (`Room::kept`, given after the command that froze it by
 `Model::keep_rooms`, which the engine calls after every command, and let go when it is thawed): `room_region_at` returns it
 and the plan draws it without finding the level's lines, so the walls are never searched for it again, which saves the time
 of many rooms; moved, rotated or mirrored, its boundary goes with it, and only a bounded room can be frozen. An `IfcSpace`
@@ -152,7 +168,10 @@ makes a new one for a room whose own was disconnected or deleted (a connected on
 room takes its connected floor and ceiling unless `keep_finishes`; a type that no longer names one takes it out. `elements` gives
 a connected floor's or ceiling's `room`. Walls and columns (and structural columns) bound
 rooms while their Room Bounding is on (`Wall::room_bounding`, `Column::room_bounding`, on unless set; `Model::room_bounding`,
-`bounding_columns`, `room_lines`): a column's outline either way rooms are measured, a free one an island. A wall with it off
+`bounding_columns`, `room_lines`): a column's outline either way rooms are measured, a free one an island. A wall's own
+`room_area` (Properties' Area Measured At) says whether it measures at its centre line or its finish face when the project is
+`By Wall`; in a project measuring every wall one way the row shows that way and cannot be changed, and the wall keeps its own
+value for when the project measures by wall again. A wall with Room Bounding off
 still bounds floors and roofs picked by their walls. Walls and columns bound a level's rooms where its
 Computation Height (`Level::computation_height`, 1200 mm unless set) cuts them. Their room-boundary joins use only walls
 that bound rooms at that height too, so a raised wall cannot change the room below it; physical wall joins still use
@@ -482,7 +501,11 @@ stringer or treads fixed in a wall; none, read from its sizes by `StairType::bui
 part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
 override (Visibility/Graphics, `graphics::STAIR_SUBS`; Headroom, `stairs::clearance`, off until shown). A finish's front edge
 takes the type's `finish_profile` (`stairs::profiled`); its plan symbol, its `arrow`, `walk_start`, `cut_mark` and
-`walk_rounded`; a plan view may show every stair its own way (`stair_display`, `Graphics::stairs`). A stair's plan edges are
+`walk_rounded`; a plan view may show every stair its own way (`stair_display`, `Graphics::stairs`): in the desktop, one Stair
+Display row of a plan's Properties opens a dialog of By Type and the three levels' ways (`stairdisplay.rs`). A view template
+holds it too (`template {stairs}`, taken `from` a plan) and controls it as a setting of its own (`controls`' `stairs`,
+`Group::Stairs`, plans only, apart from its categories): a plan following it shows its stairs as it says and greys its row,
+and View Templates has the template's own Stair Display row. A stair's plan edges are
 references a dimension measures to (`Face::Edge`, `stairs::reference_edges`). IFC writes a stair's flights, landings, stringers
 (`IfcMember .STRINGER.`) and finishes as its type builds them, with `Pset_StairCommon`, `Pset_StairFlightCommon`, the flights'
 lengths and `BIMCraft_Stair` (the stair and its type as JSON), which an import makes a stair again. `stair_storeys` makes a

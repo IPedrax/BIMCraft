@@ -465,6 +465,11 @@ impl<'a> Scene<'a> {
                         }
                         None => (p.dist(c.at), near(&[c.at])),
                     };
+                    // Symbols moved off its point by a Symbol Offset are found near where they are drawn too.
+                    let (distance, hit) = match m.symbol_origin(c) {
+                        Some(o) if near(&[o]) => (distance.min(p.dist(o)), true),
+                        _ => (distance, hit),
+                    };
                     hit.then_some((distance, *id))
                 })
                 .collect();
@@ -1496,6 +1501,24 @@ pub fn orthogonal_step(from: P2, to: P2) -> (P2, bool) {
     (if along_x { P2(to.0, from.1) } else { P2(from.0, to.1) }, along_x)
 }
 
+/// Keep a drawn step square and slide its end onto the closest segment crossing its axis within reach.
+pub fn on_traces_square(from: P2, q: P2, traces: impl Iterator<Item = (P2, P2)>, reach: f64, o: &Snaps) -> P2 {
+    let (at, along_x) = orthogonal_step(from, q);
+    if !(o.intersection || o.nearest) || from.dist(at) < 1e-9 {
+        return at;
+    }
+    let axis = if along_x { P2(1.0, 0.0) } else { P2(0.0, 1.0) };
+    // Start the ray before the search window so it finds crossings on either side of the cursor.
+    let start = at - axis * (2.0 * reach);
+    traces
+        .filter_map(|(a, b)| {
+            let p = ray_hit(start, axis, a, b)?;
+            (geom::dist_to_segment(p, a, b) < 1e-6 && p.dist(at) <= reach && p.dist(from) > 1e-6).then_some(p)
+        })
+        .min_by(|a, b| a.dist(at).total_cmp(&b.dist(at)))
+        .unwrap_or(at)
+}
+
 fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps, nearest_lines: bool) -> Found {
     let last = from.last().copied();
     let mut p = p;
@@ -2407,6 +2430,24 @@ mod tests {
                 assert!(corner.is_some(), "off {line:?} at {}°: {f:?}", k * 15);
             }
         }
+    }
+
+    /// A Shift-constrained point slides along its axis onto an intersecting trace within reach.
+    #[test]
+    fn a_square_point_snaps_along_its_square_line() {
+        let traces = [(P2(1000.0, -1500.0), P2(1000.0, 1500.0)), (P2(-1500.0, 400.0), P2(1500.0, 400.0))];
+        let from = P2(500.0, 0.0);
+        // Across: along x from the first, onto x 1000.
+        assert_eq!(on_traces_square(from, P2(1010.0, 30.0), traces.into_iter(), 60.0, &Snaps::default()), P2(1000.0, 0.0));
+        // Up: along y, onto y 400, not onto the nearer point of x 1000's trace off the line.
+        assert_eq!(on_traces_square(P2(980.0, 0.0), P2(985.0, 420.0), traces.into_iter(), 60.0, &Snaps::default()), P2(980.0, 400.0));
+        // Along a trace's own line: none crosses it there, so squared only.
+        assert_eq!(on_traces_square(P2(1020.0, 0.0), P2(1030.0, 900.0), traces.into_iter(), 60.0, &Snaps::default()), P2(1020.0, 900.0));
+        // Nothing near, and snaps off.
+        assert_eq!(on_traces_square(from, P2(700.0, 30.0), traces.into_iter(), 60.0, &Snaps::default()), P2(700.0, 0.0));
+        assert_eq!(on_traces_square(from, P2(1010.0, 30.0), traces.into_iter(), 60.0, &Snaps::none()), P2(1010.0, 0.0));
+        // From on the trace itself, the crossing at the first point is no snap for the second.
+        assert_eq!(on_traces_square(P2(1000.0, 0.0), P2(1030.0, 10.0), traces.into_iter(), 60.0, &Snaps::default()), P2(1030.0, 0.0));
     }
 
     #[test]

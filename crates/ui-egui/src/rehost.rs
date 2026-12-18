@@ -41,6 +41,7 @@ impl BimApp {
             self.status = Status {
                 text: t("Pick New Host: select one unpinned, ungrouped door or window in an ordinary straight wall, in a plan.").into(),
                 error: true,
+                folders: Vec::new(),
             };
             return;
         }
@@ -60,7 +61,11 @@ impl BimApp {
         });
         if stale {
             self.set_tool(Tool::Modify);
-            self.status = Status { text: t("Pick New Host cancelled because the project or view changed.").into(), error: false };
+            self.status = Status {
+                text: t("Pick New Host cancelled because the project or view changed.").into(),
+                error: false,
+                folders: Vec::new(),
+            };
         }
     }
 
@@ -106,7 +111,7 @@ impl BimApp {
                     self.set_tool(Tool::Modify);
                 }
             }
-            Err(text) => self.status = Status { text, error: true },
+            Err(text) => self.status = Status { text, error: true, folders: Vec::new() },
         }
     }
 }

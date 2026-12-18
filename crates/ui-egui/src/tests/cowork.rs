@@ -51,13 +51,8 @@ fn the_interface_changes_the_project_only_through_exec() {
             found.extend(std::iter::repeat_n(format!("{name}: {call}"), joined.matches(call).count()));
         }
     }
-    // The funnel itself, and the sample house, which replaces the project (never a host's to run).
-    let funnel = [
-        "lib.rs: self.session.execute(",
-        "lib.rs: self.session.transaction(",
-        "lib.rs: self.session.script_atomic(",
-        "lib.rs: self.session.script_atomic(",
-    ];
+    // The funnel itself. The sample house is built in a session of its own, a new project tab, never the host's.
+    let funnel = ["lib.rs: self.session.execute(", "lib.rs: self.session.transaction(", "lib.rs: self.session.script_atomic("];
     for f in funnel {
         let at = found.iter().position(|x| x == f).unwrap_or_else(|| panic!("the funnel is there: {f}"));
         found.remove(at);
@@ -262,9 +257,8 @@ fn a_window_joins_a_session_edits_through_the_host_and_keeps_a_read_only_copy_wh
     assert!(h.state_mut().exec("inspect", &json!({})).is_ok());
     assert!(h.state_mut().session.execute("wall", &json!({"points": [[0, 12000], [5000, 12000]]})).is_err());
     assert!(h.state_mut().exec("new", &json!({})).unwrap_err().contains("leave"));
-    // The edit went at once and the host's answer follows, so let the host take it before it ends.
-    frames_until(&mut h, |h| matches!(&h.state().cowork, Some(Live::Guest(joined)) if joined.settled()));
-    // Ana ends it: the window says so and keeps the project, read-only.
+    // Ana ends it once she has answered the wall: the window says so and keeps the project, read-only.
+    frames_until(&mut h, |h| matches!(&h.state().cowork, Some(Live::Guest(j)) if j.settled()));
     stop.0.send("Ana ended the session").unwrap();
     let hosted = ana.join().unwrap();
     assert_eq!(wall_count(&hosted.model), n + 1);
@@ -653,11 +647,14 @@ fn a_host_with_guests_in_is_asked_before_the_window_closes() {
     assert!(close(&mut h), "held");
     h.run();
     h.get_by_label_contains("Bo are in your Co-Work session");
-    press(&mut h, "Cancel");
+    // The dialog's button, through its accessibility node; the modal closes, so nothing named Cancel is left to find.
+    h.get_by_label("Cancel").click_accesskit();
+    h.run();
     assert_eq!(h.state().cowork_quit, None);
     assert!(close(&mut h), "asked again");
     h.run();
-    press(&mut h, "End and Close");
+    h.get_by_label("End and Close").click_accesskit();
+    h.run();
     assert_eq!(h.state().cowork_quit, Some(true));
     // Then it closes as any window does (asking to save a changed project first), and is not held again.
     let held = close(&mut h);

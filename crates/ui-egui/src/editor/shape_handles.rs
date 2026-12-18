@@ -123,6 +123,7 @@ impl FamilyEditor {
     pub(crate) fn handles_shown(&self) -> bool {
         self.sketch.is_none()
             && self.views.modify.is_none()
+            && self.views.cutting.is_none()
             && self.adaptive.is_none()
             && self.placing.is_none()
             && self.views.drawing.is_none()

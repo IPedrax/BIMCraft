@@ -1,11 +1,36 @@
-# Read by the Windows and macOS jobs' `cargo test` (`--config ci/fast-build.toml`, in ci.yml). The workspace's own crates are built
-# without debug info: bimcraft-core is optimised even in a debug build, and on those runners its debug info made the compile the
-# longest part of the job (macOS: 3 cores and 7 GB).
+# Read by every job's `cargo test` and by the IFC job's `cargo run` (`--config ci/fast-build.toml`, in ci.yml). Two settings for
+# the dependencies, measured on Linux on 2026-12-18 (whole workspace, 8,268 tests passing):
+# - No debug info (`[profile.dev]` below). The workspace's own crates had none already (bimcraft-core is optimised even in a debug
+#   build, and its debug info made the compile the longest part of the job on macOS: 3 cores and 7 GB); the dependencies' now have none.
+# - Every dependency optimised (opt-level 2). They are built once and then restored from the cache, and the desktop's 2,892 tests (egui's
+#   layout and drawing, at opt-level 0 before) took 7.7 minutes instead of 31.6, the core's unit tests 11 minutes instead of 15.5.
+#   Optimising the core itself one level less (opt-level 1) was worse: its build 3 minutes faster, its tests 16 slower.
+# Together the Linux cache entry was 0.85 GB, against 2.5 GB.
 #
-# Only the workspace's crates are named, one by one. A `[profile.dev.package."*"]` entry, or a `[profile.dev]` one, also changes the
-# debug info of the build scripts and proc macros, and with it the fingerprint of nearly every dependency, so the build cache main
-# saves would no longer fit and all of them would compile again (163 crates did, on Windows). The Scripts job checks that every
-# crate of the workspace is named here.
+# Both change the fingerprint of nearly every dependency, of the build scripts and of the proc macros, so the cache saved before them no
+# longer fits and all of them compile once (163 crates did, on Windows): ci.yml's `key: fast` makes that a new cache entry, as the key
+# is made of the lockfile and the toolchain, not of this file. The crates are still named one by one below, which the Scripts job checks:
+# a new crate cannot slip in with debug info should the entries above ever be taken out.
+[profile.dev]
+debug = 0
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# Except the plugin sandbox's interpreter: built at opt-level 2 its executor died with STATUS_ACCESS_VIOLATION on Windows as soon as a
+# plugin ran (all three `bimcraft-plugin` test binaries and the desktop's plugin tests, branch run 50316517912), and it never did at
+# opt-level 0. The tests run tiny modules, so the slower interpreter costs nothing. Linux was fine either way.
+[profile.dev.package.wasmi]
+opt-level = 0
+
+[profile.dev.package.wasmi_collections]
+opt-level = 0
+
+[profile.dev.package.wasmi_core]
+opt-level = 0
+
+[profile.dev.package.wasmi_ir]
+opt-level = 0
 
 [profile.dev.package.bimcraft]
 debug = 0

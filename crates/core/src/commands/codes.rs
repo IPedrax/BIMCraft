@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use serde_json::{Map, Value, json};
 
+use crate::codes::checks::{RoomAreaStatus, RoomRules};
 use crate::codes::command::{Patches, absent, amend_rules, full, in_force_layered, said, trimmed};
 use crate::codes::*;
 use crate::commands::{bad, flag, only, string};
@@ -523,7 +524,8 @@ pub(crate) fn code_check(s: &mut Session, p: &Value) -> R {
         count += findings.len();
         out.push(json!({"id": id, "category": e.category(), "findings": findings}));
     }
-    Ok(json!({"elements": out, "count": count}))
+    let rooms = m.rules::<RoomRules>();
+    Ok(json!({"elements": out, "count": count, "room_area": RoomAreaStatus::of(m, &rooms)}))
 }
 
 pub(crate) fn discipline(c: &str, p: &Value) -> Result<Discipline, String> {

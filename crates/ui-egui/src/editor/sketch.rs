@@ -582,7 +582,7 @@ const CHAIN: &str = "family-sketch-chain";
 
 /// Chain, as the Options Bar last left it this session.
 pub(crate) fn chain(ctx: &Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(UiId::new(CHAIN))).unwrap_or(true)
+    ctx.data(|d| d.get_temp::<bool>(UiId::unique(CHAIN))).unwrap_or(true)
 }
 
 /// Where Pick Lines' Lock is kept for the session: off, unless the Options Bar turned it on (as Revit's starts).
@@ -590,7 +590,7 @@ const LOCK: &str = "family-sketch-lock";
 
 /// Pick Lines' Lock, as the Options Bar last left it this session.
 pub(crate) fn lock(ctx: &Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(UiId::new(LOCK))).unwrap_or(false)
+    ctx.data(|d| d.get_temp::<bool>(UiId::unique(LOCK))).unwrap_or(false)
 }
 
 /// Whether a line drawn is the Axis Line.
@@ -1429,7 +1429,7 @@ impl FamilyEditor {
                 s.targets = Some((key, targets));
             }
         }
-        let snaps = self.snaps;
+        let snaps = self.active_snaps();
         let shift = ui.input(|i| i.modifiers.shift);
         let options = self.views.modify_options.clone();
         let mut moved: Vec<Guid> = Vec::new();
@@ -1481,13 +1481,18 @@ impl FamilyEditor {
         if response.drag_stopped() {
             if let (Some(Drag::Grip(from)), Some(to)) = (s.sketch.drag, hover) {
                 s.sketch.move_end(from, to);
+                self.snap_once = None;
             }
             s.sketch.drag = None;
         }
         if response.clicked()
             && let Some(pos) = response.interact_pointer_pos()
         {
-            match at(pos).map(|raw| if snapping { snap(s, raw).at } else { raw }) {
+            let point = at(pos).map(|raw| if snapping { snap(s, raw).at } else { raw });
+            if snapping && point.is_some() {
+                self.snap_once = None;
+            }
+            match point {
                 Some(p) if s.pasting.is_some() => paste_at = Some(p),
                 Some(p) if s.edit.is_some() => {
                     // A Modify tool: on the lines picked, or the line clicked.
@@ -1839,7 +1844,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
             (crate::adaptive_editor::worth(&text_expr(&s.from), &values), crate::adaptive_editor::worth(&text_expr(&s.to), &values));
         let shown = from.zip(to).map(|(a, b)| units.length(b - a)).unwrap_or_else(|| "?".into());
         let free = s.to.trim().parse::<f64>().is_ok_and(f64::is_finite);
-        let key = UiId::new("family-sketch-depth");
+        let key = UiId::unique("family-sketch-depth");
         let mut text = ui.data(|d| d.get_temp::<String>(key)).unwrap_or(shown);
         let r = ui.add_enabled(free, TextEdit::singleline(&mut text).desired_width(90.0)).labelled_by(l.id);
         if r.changed()
@@ -1858,7 +1863,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
     if s.tool.is_some_and(Shape::chains) && !s.axis_tool {
         let mut on = chain(ui.ctx());
         if ui.checkbox(&mut on, t("Chain")).changed() {
-            ui.ctx().data_mut(|d| d.insert_temp(UiId::new(CHAIN), on));
+            ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(CHAIN), on));
             s.chain = on;
         }
         ui.separator();
@@ -1886,7 +1891,7 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
             msg!("Lock locks a line picked with no Offset, in a plan or an elevation")
         };
         if ui.add_enabled(usable, egui::Checkbox::new(&mut on, t("Lock"))).on_hover_text(t(tip)).on_disabled_hover_text(t(tip)).changed() {
-            ui.ctx().data_mut(|d| d.insert_temp(UiId::new(LOCK), on));
+            ui.ctx().data_mut(|d| d.insert_temp(UiId::unique(LOCK), on));
             s.lock = on;
         }
     }
@@ -2057,7 +2062,7 @@ impl BimApp {
             let swept = ed.sketch.as_ref().is_some_and(|s| s.kind.swept());
             match if swept { ed.enter_part(p, twist == i32::MIN) } else { ed.show_part(p) } {
                 Ok(()) => self.status = Status::default(),
-                Err(e) => self.status = Status { text: e, error: true },
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
         if let Some(s) = ed.sketch.as_mut() {
@@ -2199,7 +2204,7 @@ impl BimApp {
         if let Some(t) = tool {
             match ed.modify_tool_on(t) {
                 Ok(()) => self.status = Status::default(),
-                Err(e) => self.status = Status { text: e, error: true },
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
         self.sketch_mode_done(ed, finish, cancel, units);
@@ -2210,7 +2215,7 @@ impl BimApp {
         if finish {
             match ed.finish_form_sketch(units) {
                 Ok(()) => self.status = Status::default(),
-                Err(e) => self.status = Status { text: e, error: true },
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         }
         if cancel {
@@ -2235,7 +2240,7 @@ impl BimApp {
             edit = ui.add_enabled_ui(!mesh, |ui| crate::big_button(ui, Icon::Line, label, false, tip)).inner.clicked();
         });
         if edit && let Err(e) = ed.edit_form_sketch(i) {
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
         }
     }
 

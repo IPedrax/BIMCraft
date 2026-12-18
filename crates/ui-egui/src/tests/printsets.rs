@@ -11,7 +11,9 @@ sheet {"name": "Plans"}
 place {"sheet": "A101", "view": "Level 1"}"#;
 
 fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
-    let entries = h.get_all_by_label(label).filter(|n| n.rect().center().x < 290.0 && n.accesskit_node().role() == Role::Button);
+    let entries = h
+        .get_all_by_label(label)
+        .filter(|n| n.rect().center().x < 290.0 && matches!(n.accesskit_node().role(), Role::Button | Role::DisclosureTriangle));
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
@@ -32,7 +34,7 @@ fn ctrl_picks_views_in_the_browser_and_its_right_click_makes_them_a_print_set() 
     let mut h = app(PROJECT);
     let l = levels(&h);
     click_in(&mut h, "Level 1", Modifiers::NONE);
-    assert_eq!(h.state().browser_picked, vec![Pick::View(Sheet::Plan(l[0]))], "a click picks one, and opens it");
+    assert_eq!(h.state().browser_picked, vec![Pick::View(Sheet::Plan(l[0]))], "a click picks one, without opening it");
     click_in(&mut h, "Level 2", Modifiers::COMMAND);
     assert_eq!(h.state().browser_picked, vec![Pick::View(Sheet::Plan(l[0])), Pick::View(Sheet::Plan(l[1]))]);
     assert_eq!(h.state().sheet, Sheet::Plan(l[0]), "Ctrl picks, it doesn't open");
@@ -59,6 +61,9 @@ fn ctrl_picks_views_in_the_browser_and_its_right_click_makes_them_a_print_set() 
 #[test]
 fn shift_picks_a_run_and_mixed_kinds_are_multiple_categories() {
     let mut h = app(PROJECT);
+    // The whole browser tree, not only the rows a 800-point window shows.
+    h.set_size(vec2(1280.0, 2400.0));
+    h.run();
     let l = levels(&h);
     let sheet = h.state().session.model.sheets()[0];
     click_in(&mut h, "Level 1", Modifiers::NONE);
@@ -67,6 +72,7 @@ fn shift_picks_a_run_and_mixed_kinds_are_multiple_categories() {
     assert_eq!(picked.first(), Some(&Pick::View(Sheet::Plan(l[0]))));
     assert_eq!(picked.last(), Some(&Pick::View(Sheet::Paper(sheet))), "{picked:?}");
     assert!(picked.contains(&Pick::View(Sheet::Ceiling(l[1]))), "everything between: {picked:?}");
+    assert_eq!(h.state().sheet, Sheet::Plan(l[0]), "Shift picks a run, it doesn't open");
     assert!(h.query_by_label_contains("Multiple Categories").is_some());
     // A group's right-click: its views as a set, and folding.
     in_browser(&h, "Floor Plans").scroll_to_me();

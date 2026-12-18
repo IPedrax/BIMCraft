@@ -88,7 +88,11 @@ impl BimApp {
                             None => set = Some(json!({"lens": mm})),
                         },
                         Err(_) => {
-                            self.status = crate::Status { text: crate::lang::tf("`{}` is not a length", &[typed.trim()]), error: true }
+                            self.status = crate::Status {
+                                text: crate::lang::tf("`{}` is not a length", &[typed.trim()]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
                         }
                     }
                 }
@@ -100,7 +104,13 @@ impl BimApp {
                 if let Some(typed) = self.field(ui, widget, "camera.eye", shown, label.id, "") {
                     match units.parse(&typed) {
                         Some(mm) => raise = Some(mm),
-                        None => self.status = crate::Status { text: crate::lang::tf("`{}` is not a length", &[typed.trim()]), error: true },
+                        None => {
+                            self.status = crate::Status {
+                                text: crate::lang::tf("`{}` is not a length", &[typed.trim()]),
+                                error: true,
+                                folders: Vec::new(),
+                            }
+                        }
                     }
                 }
                 ui.end_row();
@@ -131,7 +141,13 @@ impl BimApp {
                     };
                     match (eye, target) {
                         (Some(eye), Some(target)) => moved = Some(json!({"eye": eye, "target": target})),
-                        _ => self.status = crate::Status { text: t("a point is three lengths, `x, y, z`").to_string(), error: true },
+                        _ => {
+                            self.status = crate::Status {
+                                text: t("a point is three lengths, `x, y, z`").to_string(),
+                                error: true,
+                                folders: Vec::new(),
+                            }
+                        }
                     }
                 }
             }
