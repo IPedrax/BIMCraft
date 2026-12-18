@@ -1907,6 +1907,13 @@ impl BimApp {
                         error: true,
                         folders: Vec::new(),
                     };
+                } else if self.placing_detail_item().is_some() {
+                    self.status = Status {
+                        text: t("Detail items go in a plan, a section, an elevation or a callout: open one from the Project Browser.")
+                            .into(),
+                        error: true,
+                        folders: Vec::new(),
+                    };
                 } else if let Some((family, ty)) = self.placing() {
                     let p = json!({"family": family, "type": ty, "at": [at.0, at.1], "level": plane.level, "offset": plane.offset,
                                    "angle": self.component_angle});

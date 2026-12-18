@@ -2903,6 +2903,7 @@ impl BimApp {
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
             Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(&self.tool),
+            Tool::Component if self.placing_detail_item().is_some() => Some(msg!("Place Detail Component")),
             Tool::Component => Some(msg!("Place Component")),
             Tool::Fixture(key) => mep::fixture(key).map(|f| f.title),
             Tool::Stair(_) => Some(msg!("Create Stair")),
@@ -8452,6 +8453,9 @@ impl BimApp {
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Component) if self.placing_annotation().is_some() => {
                 return msg!("Click where the annotation symbol goes.");
             }
+            (Sheet::Section(_), Tool::Component) if self.placing_detail_item().is_some() => {
+                return msg!("Click where the detail item goes: it is drawn at its size in the building.");
+            }
             (Sheet::Section(_), Tool::Spot) => return msg!("Click a point to mark its height."),
             (Sheet::Section(_), Tool::Dimension(..)) => {
                 return msg!("Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension.");
@@ -8909,6 +8913,11 @@ impl BimApp {
     /// The annotation family and type the Symbol tool places, when what it picked is one.
     pub(crate) fn placing_annotation(&self) -> Option<(String, String)> {
         self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(bimcraft_core::family::Family::is_annotation))
+    }
+
+    /// The detail item family and type the Component tool places (Annotate > Detail Component), when what it picked is one.
+    pub(crate) fn placing_detail_item(&self) -> Option<(String, String)> {
+        self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(bimcraft_core::family::Family::is_detail_item))
     }
 
     // ---------- the middle: view tabs, schedules ----------

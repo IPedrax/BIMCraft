@@ -1,0 +1,60 @@
+# Detail items
+
+A family of category `detail_item` is a detail item, as Revit's detail components are: two-dimensional, as an
+[annotation family](annotation-families.md) is, but its millimetres are the model's. A block drawn 38 × 140 mm is
+38 × 140 mm in the building, so it is half as big on paper at 1 : 20 as at 1 : 10, where a Generic Annotation keeps its
+paper size. Use a detail item for a thing in the building the model doesn't show (blocking, flashing, a bolt, a brick
+course in section), and a Generic Annotation for a mark that explains the drawing (a north arrow, a section head).
+
+## The family
+
+A detail item family is drawn with what an annotation family has: `line`, `arc`, `fill` (a filled or a masking region,
+of the project's filled region types), `text`, labels and `dot` symbols, its own text types, line styles and fill types.
+`Family::check` refuses forms, connectors and the component options on it, as on an annotation family. It has no
+`scale_with_view` (refused, with the reason): `Family::paper_scale` is false for it, `Family::space` is `model`, and
+`Category::is_symbol` (a Generic Annotation or a detail item) is what is placed as an `Annotation` element.
+`text_upright` and `text_rotates` are its options too.
+
+```text
+family {"name":"Blocking","category":"detail_item",
+        "parameters":[{"name":"Width","kind":"length","value":38.1},{"name":"Depth","kind":"length","value":139.7}],
+        "types":{"2x6":{}},
+        "symbols":[{"line":[[0,0],["Width",0],["Width","Depth"],[0,"Depth"],[0,0]]},
+                   {"line":[[0,0],["Width","Depth"]]},{"line":[["Width",0],[0,"Depth"]]}]}
+```
+
+## Placing one
+
+`detail_component {family, type?, view, at, angle?, mirrored?, params?}` is Revit's Detail Component: it places a
+type in a level's plan, a plan view, a ceiling plan, a section, an elevation or a callout, never on a sheet and never in
+3D. `at` is in the view's own terms, as an annotation's. The instance is an `Annotation` element (`model::Annotation`),
+so `modify`, `move`, `rotate`, `mirror`, `delete`, copy and paste and detail groups treat it as they treat a symbol.
+`annotation` refuses a detail item and points at `detail_component`; `detail_component` refuses a Generic Annotation.
+`Model::check` refuses a detail item on a sheet however it would get there. `elements` says `detail_item: true`, and
+its `size_model` is its size at any scale.
+
+It is drawn in the model's line weights, as an annotation family that doesn't grow with the view is. Visibility/Graphics
+and view filters know it as **Detail Items** (`graphics::DETAIL_ITEM`, `detailitem`; `detail items` is read as it too), apart from the Generic
+Annotations (`graphics::category_of`), so a view can hide or halftone its detail items alone. It is left out of the
+3D view, IFC and glTF, as annotation is.
+
+## On the desktop
+
+- **File > New > Family > Detail Items** opens its plan, a foot-square canvas (`Width` × `Height`, 304.8 mm) in the
+  model's millimetres. Family Category and Parameters shows Text Rotation and no Scale with View.
+- **Annotate > Detail > Detail Component** is the Component tool on a detail item's type: the one picked before, else
+  the project's first; with none loaded the status bar says how to make one. A click in a plan, a section or an
+  elevation places it (`placing_detail_item`); the 3D view says where it goes instead.
+- The Project Browser lists the families under **Families > Detail Items**.
+
+## Not yet
+
+These are the later slices of the plan, each its own pull request:
+
+- Constraints on a detail item's lines (labelled dimensions, EQ, Align and padlocks), shared with profile families'.
+- Line-based detail items, placed by two points and stretched along their length.
+- Draw order (Bring to Front, Send to Back) among a view's detail elements.
+- A repeating detail that repeats a detail item.
+- Detail Items schedules and Detail Item Tags.
+- Detail items nested in model families (seen in parallel views) and in profile families (seen where a sweep is cut).
+- Drafting views (upstream #789) take them once that lands.

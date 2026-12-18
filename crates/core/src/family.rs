@@ -123,6 +123,11 @@ pub enum Category {
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
     /// view and never built into the model.
     Annotation,
+    /// A detail item, as Revit's detail components: two-dimensional as an annotation family is, but its millimetres are the
+    /// model's, so it is drawn at the size of what it shows in the building. It is placed in a flat view (`detail_component`),
+    /// never on a sheet and never in 3D.
+    #[serde(rename = "detail_item")]
+    DetailItem,
     /// A title block: a sheet's paper, two-dimensional as an annotation family is, each type a paper (`title_block.rs`).
     #[serde(rename = "title_block")]
     TitleBlock,
@@ -202,7 +207,7 @@ impl Category {
             Category::Lighting => ("IFCLIGHTFIXTURE", OPEN, None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
-            Category::Annotation | Category::TitleBlock => ("", "", None),
+            Category::Annotation | Category::DetailItem | Category::TitleBlock => ("", "", None),
         }
     }
 
@@ -291,19 +296,31 @@ impl Category {
             Category::Door => "door",
             Category::Window => "window",
             Category::Annotation | Category::TitleBlock => "annotation",
+            Category::DetailItem => crate::graphics::DETAIL_ITEM,
             other => crate::graphics::component_category(other).unwrap_or(crate::graphics::COMPONENT),
         }
     }
 
-    /// Whether it is a two-dimensional annotation family rather than a component.
+    /// Whether it is a two-dimensional annotation family (Generic Annotation) rather than a component.
     pub fn is_annotation(self) -> bool {
         self == Category::Annotation
     }
 
-    /// Whether a family of it is two-dimensional on paper, its millimetres the paper's: an annotation family or a title
-    /// block. Only an annotation family is placed as a symbol, a heading or a tag.
+    /// Whether it is a detail item's: two-dimensional, at the model's size, placed in a view.
+    pub fn is_detail_item(self) -> bool {
+        self == Category::DetailItem
+    }
+
+    /// Whether a family of it is placed in a view as an `Annotation` element: a Generic Annotation or a detail item.
+    pub fn is_symbol(self) -> bool {
+        matches!(self, Category::Annotation | Category::DetailItem)
+    }
+
+    /// Whether a family of it is two-dimensional, drawn in a plan of its own: an annotation family, a detail item or a title
+    /// block. Only an annotation family is placed as a heading or a tag; a detail item's millimetres are the model's
+    /// ([`Family::space`]).
     pub fn is_paper(self) -> bool {
-        matches!(self, Category::Annotation | Category::TitleBlock)
+        matches!(self, Category::Annotation | Category::DetailItem | Category::TitleBlock)
     }
 }
 
@@ -2373,9 +2390,25 @@ impl Family {
         self.category.is_annotation()
     }
 
-    /// Whether it is two-dimensional on paper: an annotation family or a title block ([`Category::is_paper`]).
+    /// Whether it is two-dimensional: an annotation family, a detail item or a title block ([`Category::is_paper`]).
     pub fn is_paper(&self) -> bool {
         self.category.is_paper()
+    }
+
+    /// Whether it is a detail item ([`Category::DetailItem`]).
+    pub fn is_detail_item(&self) -> bool {
+        self.category.is_detail_item()
+    }
+
+    /// Whether it is placed in a view as an `Annotation` element ([`Category::is_symbol`]).
+    pub fn is_symbol(&self) -> bool {
+        self.category.is_symbol()
+    }
+
+    /// Whether a unit of it is a paper millimetre in a view, so that it grows with the view's scale: a Generic Annotation's
+    /// `scale_with_view`. A detail item's is always the model's; a component's too.
+    pub fn paper_scale(&self) -> bool {
+        self.is_paper() && !self.is_detail_item() && self.scale_with_view
     }
 
     /// Whether `name` is one its formulas and labels may say though it isn't one of its parameters: a door's or a window's
@@ -2391,7 +2424,7 @@ impl Family {
 
     /// Whether its millimetres are its paper's or the model's.
     pub fn space(&self) -> Space {
-        if self.is_paper() { Space::Annotation } else { Space::Model }
+        if self.is_paper() && !self.is_detail_item() { Space::Annotation } else { Space::Model }
     }
 
     /// Each material it names, given to `f`, which may put another in its place: its material parameters' values, its
@@ -2803,7 +2836,13 @@ impl Family {
                 return Err("a title block is two-dimensional: use symbols instead of model_lines".into());
             }
             if !self.forms.is_empty() {
-                let what = if self.is_title_block() { "a title block" } else { "an annotation family" };
+                let what = if self.is_title_block() {
+                    "a title block"
+                } else if self.is_detail_item() {
+                    "a detail item"
+                } else {
+                    "an annotation family"
+                };
                 return Err(format!("{what} is two-dimensional: it has no forms or connectors"));
             }
             for (what, present) in [

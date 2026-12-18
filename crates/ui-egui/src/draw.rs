@@ -212,7 +212,7 @@ impl BimApp {
     /// The shape `target` draws from now, its points so far dropped: a chain going on from where it is.
     pub(crate) fn set_shape(&mut self, target: Target, shape: Shape) {
         if target == Target::Sketch && self.editing_roof_profile() && !matches!(shape, Shape::Line | Shape::Polyline) {
-            self.status = crate::Status {
+            self.status = Status {
                 text: crate::lang::t("An extrusion roof profile supports straight lines and polylines").into(),
                 error: true,
                 folders: Vec::new(),
@@ -220,7 +220,7 @@ impl BimApp {
             return;
         }
         if target == Target::Sketch && self.editing_curtain_profile() && !crate::profile::straight(shape) {
-            self.status = crate::Status {
+            self.status = Status {
                 text: crate::lang::t("A curtain wall's profile takes straight lines only: its grid is cut along them").into(),
                 error: true,
                 folders: Vec::new(),
@@ -719,6 +719,11 @@ impl BimApp {
                 self.set_tool(Tool::DetailLine(Vec::new()));
                 (self.drawing.insulation, self.drawing.cloud) = (None, None);
             }
+            let tip = msg!("Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it");
+            let placing = self.tool == Tool::Component && self.placing_detail_item().is_some();
+            if crate::big_button(ui, Icon::Component, "Detail Component", placing, tip).clicked() {
+                self.detail_component_tool();
+            }
             let tip = msg!("Insulation: batt insulation drawn along each line, its width on the Options Bar");
             if crate::big_button(ui, Icon::Insulation, "Insulation", drawing && self.drawing.insulation.is_some(), tip).clicked() {
                 self.set_tool(Tool::DetailLine(Vec::new()));
@@ -752,6 +757,29 @@ impl BimApp {
                 }
             });
         });
+    }
+
+    /// Annotate > Detail Component: the Component tool on a detail item's type, the one picked before when it was one, else
+    /// the first the project has; none loaded, the status bar says how to make one.
+    pub(crate) fn detail_component_tool(&mut self) {
+        let m = &self.session.model;
+        let kept = self.placing_detail_item();
+        let first = || {
+            m.families.iter().filter(|(_, f)| f.is_detail_item()).find_map(|(n, f)| f.types.keys().next().map(|t| (n.clone(), t.clone())))
+        };
+        match kept.or_else(first) {
+            Some(picked) => {
+                self.component = Some(picked);
+                self.set_tool(Tool::Component);
+            }
+            None => {
+                self.status = Status {
+                    text: t("No detail item family is loaded: make one with File > New > Family > Detail Item, or load one.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+        }
     }
 
     /// The Options Bar's Width while drawing insulation.

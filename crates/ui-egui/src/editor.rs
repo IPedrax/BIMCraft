@@ -1102,6 +1102,10 @@ impl FamilyEditor {
             // A paper canvas: a width and a height to draw against, no forms, and one type to begin with.
             json!({"category": category, "parameters": [length("Width", 100.0), length("Height", 50.0)],
                    "types": {"Standard": {}}})
+        } else if category.is_detail_item() {
+            // A canvas in the model's millimetres: a foot square to draw against, as big as the thing it shows.
+            json!({"category": category, "parameters": [length("Width", 304.8), length("Height", 304.8)],
+                   "types": {"Standard": {}}})
         } else if category.hosted() {
             json!({"category": category, "parameters": [length("Width", 900.0), length("Height", if category == Category::Door { 2100.0 } else { 1200.0 }), length("Sill Height", if category == Category::Door { 0.0 } else { 900.0 })],
                    "types": {"900": {}},
@@ -1345,7 +1349,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 22] = [
+pub(crate) const CATEGORIES: [Category; 23] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1367,12 +1371,17 @@ pub(crate) const CATEGORIES: [Category; 22] = [
     Category::Door,
     Category::Window,
     Category::Annotation,
+    Category::DetailItem,
     Category::TitleBlock,
 ];
 
 /// What a paper family's one view (its plan) goes by in its tab, its title and the Project Browser.
 pub(crate) fn paper_view_name(c: Category) -> &'static str {
-    if c == Category::TitleBlock { msg!("Title Block") } else { msg!("Generic Annotation") }
+    match c {
+        Category::TitleBlock => msg!("Title Block"),
+        Category::DetailItem => msg!("Detail Item"),
+        _ => msg!("Generic Annotation"),
+    }
 }
 
 pub(crate) fn category_label(c: Category) -> String {
@@ -1398,6 +1407,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Door => "Door",
         Category::Window => "Window",
         Category::Annotation => msg!("Generic Annotation"),
+        Category::DetailItem => msg!("Detail Items"),
         Category::TitleBlock => msg!("Title Blocks"),
     })
     .to_string()
