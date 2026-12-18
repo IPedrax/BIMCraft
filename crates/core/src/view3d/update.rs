@@ -38,8 +38,7 @@ impl Scene {
 
     /// Update the geometry for the view whose graphics the caller is showing.
     pub fn update_for_view(&self, before: &Model, after: &Model, view: Option<Id>) -> Scene {
-        self.update_for_view_cancellable(before, after, view, &|| false)
-            .unwrap_or_else(|| Scene::new_for_view(after, view))
+        self.update_for_view_cancellable(before, after, view, &|| false).unwrap_or_else(|| Scene::new_for_view(after, view))
     }
 
     /// [`Scene::update`], none when `cancelled`.
@@ -58,7 +57,7 @@ impl Scene {
         let view = view.or(after.default_3d());
         let own = view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
         let omitted = crate::graphics::omitted_by_phase(after, &own);
-        if self.geometry_view != view || omitted != self.omitted_by_phase {
+        if self.geometry_view != view || omitted != Some(&self.omitted_by_phase) {
             return Scene::new_for_view_cancellable(after, view, cancelled);
         }
         match self.made_again(before, after, cancelled) {

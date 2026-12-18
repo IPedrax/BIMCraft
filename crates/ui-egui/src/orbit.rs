@@ -1242,9 +1242,7 @@ impl Orbit {
         }
         // A cached scene is reusable only for the same model and the same 3D view.
         // Different phases/filters can change hosted-opening and wall-join geometry.
-        let current = self.scene.as_ref().is_some_and(|(m, _)| {
-            Arc::ptr_eq(m, model) && self.scene_view == self.view
-        });
+        let current = self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model) && self.scene_view == self.view);
         let needs_mesh = card && (!current || !self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)));
         if !current || needs_mesh || self.camera.is_none() {
             if !self.requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, model))
@@ -1262,12 +1260,16 @@ impl Orbit {
                     model: Arc::clone(model),
                     view: self.view,
                     // Do not pass a scene from another view as an already-built scene.
-                    scene: self.scene.as_ref().filter(|(m, _)| {
-                        Arc::ptr_eq(m, model) && self.scene_view == self.view
-                    }).map(|(_, s)| Arc::clone(s)),
+                    scene: self
+                        .scene
+                        .as_ref()
+                        .filter(|(m, _)| Arc::ptr_eq(m, model) && self.scene_view == self.view)
+                        .map(|(_, s)| Arc::clone(s)),
                     // Incremental updates may reuse a scene only when it was built for this same view.
                     // A different phase/filter requires a fresh scene, not an update of the previous view.
-                    from: if current { None } else if self.scene_view == self.view {
+                    from: if current {
+                        None
+                    } else if self.scene_view == self.view {
                         self.scene.clone().or_else(|| self.last.clone())
                     } else {
                         None
@@ -2184,7 +2186,7 @@ impl BimApp {
         if let Some(heavy) = o.heavy {
             let pal = crate::style::pal();
             // Over the picture, below the view's tabs, as wide as reads easily.
-            egui::Area::new(egui::Id::new("heavy-3d-note"))
+            egui::Area::new(egui::Id::unique("heavy-3d-note"))
                 .order(egui::Order::Foreground)
                 .fixed_pos(rect.left_top() + vec2(12.0, 44.0))
                 .constrain_to(rect)
