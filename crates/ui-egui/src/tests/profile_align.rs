@@ -261,3 +261,56 @@ fn a_cornice_from_a_drawing_aligns_and_locks_to_its_planes() {
         run(&mut h, "wall_sweep", json!({"walls": [w], "profile": "Cornice", "type": t, "height": 2400}));
     }
 }
+
+/// A DXF in inches, written to a file of its own: a 1" by 2" board on `A-DETL` and a diagonal (blocking) on `BLOCKING`.
+fn board_dxf(name: &str) -> std::path::PathBuf {
+    let mut t = String::from("0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n1\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n");
+    for (layer, a, b) in [
+        ("A-DETL", [0.0, 0.0], [1.0, 0.0]),
+        ("A-DETL", [1.0, 0.0], [1.0, 2.0]),
+        ("A-DETL", [1.0, 2.0], [0.0, 2.0]),
+        ("A-DETL", [0.0, 2.0], [0.0, 0.0]),
+        ("BLOCKING", [0.0, 0.0], [1.0, 2.0]),
+    ] {
+        t.push_str(&format!("0\nLINE\n8\n{layer}\n10\n{}\n20\n{}\n11\n{}\n21\n{}\n", a[0], a[1], b[0], b[1]));
+    }
+    t.push_str("0\nENDSEC\n0\nEOF\n");
+    let dir = std::env::temp_dir().join(format!("bimcraft-ui-profile-cad-{}-{name}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("board.dxf");
+    std::fs::write(&path, t).unwrap();
+    path
+}
+
+#[test]
+fn import_cad_in_a_profile_brings_a_drawing_in_as_its_outline_or_its_symbolic_lines_and_loads_with_them() {
+    let (mut h, _) = open(r#"family {"name": "Trim", "category": "profile", "types": {"A": {}}}"#, "Trim");
+    assert!(editor(&h).draft_family().unwrap().forms.is_empty(), "an empty profile has no outline yet");
+    // Insert's buttons for a profile.
+    h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Insert;
+    h.run();
+    assert!(h.query_by_label("Import as Profile").is_some() && h.query_by_label("Import as Symbolic").is_some());
+    let doc = h.state().active_doc().unwrap();
+    // The whole drawing as the outline would cross itself (the diagonal): refused, said, the draft as it was.
+    let path = board_dxf("editor");
+    h.state_mut().import_cad_into_doc(doc, &path, true);
+    h.run();
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    assert!(editor(&h).draft_family().unwrap().forms.is_empty());
+    // Its board alone, written out without the blocking, as the outline; then the blocking as symbolic lines.
+    let text = std::fs::read_to_string(&path).unwrap();
+    let cut = text.find("0\nLINE\n8\nBLOCKING").unwrap();
+    let board = path.with_file_name("board-only.dxf");
+    std::fs::write(&board, format!("{}0\nENDSEC\n0\nEOF\n", &text[..cut])).unwrap();
+    h.state_mut().import_cad_into_doc(doc, &board, true);
+    h.run();
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(editor(&h).draft_family().unwrap().forms.len(), 1, "the outline, edited as its form");
+    h.state_mut().import_cad_into_doc(doc, &path, false);
+    h.run();
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    load(&mut h);
+    let f = &h.state().session.model.families["Trim"];
+    assert_eq!((f.profile.len(), f.symbols.len(), f.forms.len()), (4, 5, 0), "the outline, the drawing's five lines as symbolic");
+    assert!(near(extent(&h, "Trim", "A").0, [0.0, INCH, 0.0, 2.0 * INCH]));
+}

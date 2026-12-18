@@ -1516,7 +1516,7 @@ sweep's profile and what lies off its plane; paths across planes and Pick Path o
 its `profile` lines and arcs (`FormLine`s, numbers or formulas over its parameters) drawn in its own x and y, mm, closing into
 loops round its origin. The orientation is fixed for every user: the host's face lies along y and the shape stands out
 toward +x, away from the host, +y up. It carries no material (whatever sweeps it names one), and `Family::check`
-(`check_profiles`) refuses forms, symbols, connectors, nested instances and the component options on it, and a type that
+(`check_profiles`) refuses forms, connectors, nested instances and the component options on it, and a type that
 sizes it into no loops or no area, naming the type. An empty profile is one being drawn and is refused only where it is
 swept. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
 checks reach them. No other family has `profile` lines. The Family Editor carries them (`FamilyEditor::profile`), through its
@@ -1560,10 +1560,28 @@ to its planes, 3/4" by 3-1/2" and by 7-1/4"), and the editor's in `editor.rs`.
 Formats: a profile family, `sweep.family`, a wall's `sweeps` and a dimension's `profile` reference are FORMAT 22's, which a
 build that reads up to 21 refuses as newer. A file of 21 holds none of them and needs no step.
 
+### A profile's symbolic lines and CAD
+
+A profile family's `symbols` are its symbolic lines (Revit's lines a profile draws but never builds: a cornice's blocking,
+a mullion's detail): lines and arcs, numbers or formulas over its parameters, which `profile_regions` never reads. A section
+whose line cuts a wall sweep square to its run, within its length and not where a door or a window stops it, draws the
+profile's symbolic lines there, placed as its outline is (its offset and flip, sized by the sweep's type), in the projection
+pen over the cut (`walls::sweeps::symbolic`, drawn by `render::section_base`). A cut that isn't square, a plan, the 3D view
+and a vertical sweep draw none.
+
+`import_cad` with `family` (Import CAD in the Family Editor) explodes a DXF into a family: `as: profile` adds its lines, arcs
+(kept arcs) and circles to a profile family's outline, which builds, and `as: symbolic` adds its lines to the family's
+symbols; its polylines and splines come in as runs of lines. `layers` picks the layers brought in, `at` and `angle` place
+the drawing's origin, `units` or `scale` read it as a plan's import does, and points and texts are left out and counted. It
+goes through `family`, so each line gets its id and GUID and the whole is checked: a drawing whose lines can't make the
+outline is refused and nothing changes. Tests: `profile_cad_tests.rs` (a board drawn in inches, and, ignored, a user's
+cornice by `BIMCRAFT_CORNICE_DXF`), and `wall_sweep_tests.rs`.
+
 Left out, each a task: the Family Editor's Profile template (a new profile family drawn from nothing on screen; one is made
 by the `family` command and then edited) and Select Profile on screen; a profile family's usage (Revit's Profile Usage, which
-filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); detail items
-and CAD files placed in a profile, drawn where its sweeps are cut.
+filters pick lists); a profile's own type parameter on the host (a Family Type parameter of category profile); a CAD file kept whole in a
+profile (one insert, not exploded) and detail items nested in one; symbolic lines' constraints; Import CAD on the Family
+Editor's ribbon.
 
 ## Face tags
 

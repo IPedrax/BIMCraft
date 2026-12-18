@@ -986,7 +986,25 @@ impl BimApp {
                     }
                 });
                 ribbon::panel(ui, msg!("Import"), |ui| {
-                    later(ui, Icon::ImportCad, msg!("Import CAD"));
+                    // A DXF exploded into the family: a profile's outline or its symbolic lines (drawn where its sweeps are
+                    // cut square, never built); any other family's symbolic lines.
+                    if ed.category == bimcraft_core::family::Category::Profile {
+                        let tip = msg!("Import CAD as Profile: a DXF's lines and arcs added to the profile's outline, which builds");
+                        if big_button(ui, Icon::ImportCad, msg!("Import as Profile"), false, tip).clicked() {
+                            ed.ask.import_cad = Some(true);
+                        }
+                        let tip = msg!(
+                            "Import CAD as Symbolic: a DXF's lines added as symbolic lines, drawn where a sweep of the profile is cut square and never built"
+                        );
+                        if big_button(ui, Icon::ImportCad, msg!("Import as Symbolic"), false, tip).clicked() {
+                            ed.ask.import_cad = Some(false);
+                        }
+                    } else {
+                        let tip = msg!("Import CAD: a DXF's lines added to the family as symbolic lines");
+                        if big_button(ui, Icon::ImportCad, msg!("Import CAD"), false, tip).clicked() {
+                            ed.ask.import_cad = Some(false);
+                        }
+                    }
                     later(ui, Icon::Materials, msg!("Image"));
                 });
             }
