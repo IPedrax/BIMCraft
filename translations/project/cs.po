@@ -285,9 +285,9 @@ msgstr "Elektroinstalace – osvětlení"
 msgid "Electrical Power"
 msgstr "Elektroinstalace – napájení"
 
-#: crates/core/src/commands.rs:21567
-#: crates/core/src/commands.rs:21595
-#: crates/core/src/commands.rs:27810
+#: crates/core/src/commands.rs:21158
+#: crates/core/src/commands.rs:21186
+#: crates/core/src/commands.rs:27365
 msgid "Elevation"
 msgstr "Pohled"
 
@@ -865,8 +865,8 @@ msgstr "Potěr"
 msgid "Seat Height"
 msgstr "Výška sedáku"
 
-#: crates/core/src/commands.rs:21455
-#: crates/core/src/commands.rs:27809
+#: crates/core/src/commands.rs:21046
+#: crates/core/src/commands.rs:27364
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"

@@ -417,8 +417,8 @@ fn edit_type_on_a_title_opens_the_shared_text_type_dialog_and_assigns_the_made_t
     h.run();
     press(&mut h, "Edit Type…");
     assert!(h.state().text_type_dialog.is_some());
-    // Properties draws the title's format too: the dialog's check box is the last of the two, drawn over it.
-    h.query_all_by_role_and_label(Role::CheckBox, "Show Border").last().expect("the dialog's check box").click();
+    // The properties palette shows its own Show Border behind the dialog; the dialog's box is the one on top.
+    h.get_all_by_role_and_label(Role::CheckBox, "Show Border").last().expect("the dialog's Show Border").click();
     h.run();
     press(&mut h, "OK");
     assert!(h.state().text_type_dialog.is_none(), "{}", h.state().status.text);

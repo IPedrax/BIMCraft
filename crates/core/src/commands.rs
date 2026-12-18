@@ -26316,7 +26316,8 @@ fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("{} {id}: its `{k}` follow its type; change them in Edit Group (`edit_group`)", e.category())));
         }
-        if fields.keys().any(|k| k.starts_with("title_") && k != "title_block") {
+        let title_fields = ["title_visible", "title_offset", "title_margin", "title_type", "title_text"];
+        if fields.keys().any(|k| title_fields.contains(&k.as_str())) {
             let Element::Viewport(vp) = e else {
                 return Err(bad(c, format!("{} {id}: `title_*` fields are a viewport's", e.category())));
             };
@@ -26329,7 +26330,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
         for (k, val) in fields {
             let val = match k.as_str() {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
-                k if k.starts_with("title_") && k != "title_block" => {
+                k if title_fields.contains(&k) => {
                     let checked = match k {
                         "title_visible" => val
                             .as_bool()
