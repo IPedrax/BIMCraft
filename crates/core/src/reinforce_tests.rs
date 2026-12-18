@@ -1577,6 +1577,81 @@ fn where_strip_footings_meet_the_bars_along_the_one_running_north_lie_on_the_oth
 
 /// At a corner that is not square the bars along each strip still stop a cover short of the concrete: each bar where its own
 /// line leaves the two strips, not where the centre line does, which on the outer side of the corner is past the concrete.
+fn arm_strip_with(s: &mut Session, host: u64, extra: Value) -> Value {
+    let mut p = json!({"host": host, "cover": 50, "transverse": {"diameter": 12, "spacing": 200}, "longitudinal": {"diameter": 10, "spacing": 150}});
+    p.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    run(s, "reinforce", p)
+}
+
+/// With `corner_arm`, where a strip footing ends on another the bars along it bend in plan into the other by the arm, nested: a
+/// bar `q` across its own strip bends on the other's line `q` across it, so the outer bar turns on the outer line and the bars
+/// never cross. Given in diameters (`{"diameters": 50}`) or in mm. A free end stays straight, and so does every end without it.
+#[test]
+fn with_a_corner_arm_the_bars_along_a_strip_footing_bend_into_the_one_it_meets() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [5000.0, 0.0]);
+    let b = strip_from(&mut s, [5000.0, 0.0], [5000.0, 4000.0]);
+    arm_strip_with(&mut s, a, json!({"corner_arm": {"diameters": 50}}));
+    let along = on(&s, a, "longitudinal");
+    assert_eq!(along.len(), 5, "{along:?}");
+    for bar in &along {
+        // Three points: from a cover short of the free start, to the bend, then 50 x 10 = 500 mm north into B.
+        assert_eq!(bar["path"].as_array().map(Vec::len), Some(3), "{bar}");
+        let (start, bend, end) = (xy(bar, 0), xy(bar, 1), xy(bar, 2));
+        let q = start.1;
+        assert!((start.0 - 50.0).abs() < 1e-6, "{bar}");
+        assert!((bend.0 - (5000.0 - q)).abs() < 1e-6 && (bend.1 - q).abs() < 1e-6, "nested: {bar}");
+        assert!((end.0 - bend.0).abs() < 1e-6 && (end.1 - bend.1 - 500.0).abs() < 1e-6, "{bar}");
+    }
+    // In mm, and B's own, bending west into A on A's lines: its outer bar (x 5245) turns on A's outer line, y -245.
+    arm_strip_with(&mut s, b, json!({"corner_arm": 300}));
+    for bar in on(&s, b, "longitudinal") {
+        let n = bar["path"].as_array().map_or(0, Vec::len);
+        assert_eq!(n, 3, "{bar}");
+        let (bend, end) = (xy(&bar, 1), xy(&bar, 0));
+        assert!((bend.1 + (bend.0 - 5000.0)).abs() < 1e-6, "{bar}");
+        assert!((end.1 - bend.1).abs() < 1e-6 && (bend.0 - end.0 - 300.0).abs() < 1e-6, "{bar}");
+    }
+    // Without it, straight as before.
+    arm_strip_with(&mut s, a, json!({}));
+    assert!(on(&s, a, "longitudinal").iter().all(|b| b["path"].as_array().map(Vec::len) == Some(2)));
+    // At a T, the stem's bars bend each to its own side along the strip it ends on.
+    let mut s = Session::new();
+    let through = strip_from(&mut s, [0.0, 0.0], [6000.0, 0.0]);
+    let stem = strip_from(&mut s, [3000.0, 0.0], [3000.0, 3000.0]);
+    let _ = through;
+    arm_strip_with(&mut s, stem, json!({"corner_arm": {"diameters": 40}}));
+    for bar in on(&s, stem, "longitudinal") {
+        let (end, bend) = (xy(&bar, 0), xy(&bar, 1));
+        let side = bend.0 - 3000.0;
+        if side.abs() > 1.0 {
+            assert!((end.0 - bend.0).signum() == side.signum() && ((end.0 - bend.0).abs() - 400.0).abs() < 1e-6, "{bar}");
+        }
+    }
+    assert!(
+        fails(&mut s, "reinforce", json!({"host": stem, "cover": 50, "longitudinal": {"diameter": 10, "spacing": 150}, "corner_arm": -5}))
+            .contains("corner_arm")
+    );
+}
+
+/// The arm is an anchorage in the strip it bends into: checked against lbd (EN 1992-1-1 8.4.4) where fck and fyk are told, and
+/// said as not checked where they aren't.
+#[test]
+fn a_corner_arm_is_checked_as_an_anchorage() {
+    let mut s = Session::new();
+    let a = strip_from(&mut s, [0.0, 0.0], [5000.0, 0.0]);
+    strip_from(&mut s, [5000.0, 0.0], [5000.0, 4000.0]);
+    let arm = |s: &mut Session, extra: Value| arm_strip_with(s, a, en(&json!({}), extra));
+    // lb,rqd of a 10 mm bar of fyk 500 in C25/30 in good bond: 10/4 x 434.8 / 2.70 = 403 mm.
+    let r = arm(&mut s, json!({"corner_arm": 100, "exposure": "XC2", "fck": 25, "fyk": 500}));
+    let text = r["notes"].to_string();
+    assert!(text.contains("8.4.4") && text.contains("corner arm") && text.contains("100 mm"), "{r}");
+    let r = arm(&mut s, json!({"corner_arm": {"diameters": 50}, "exposure": "XC2", "fck": 25, "fyk": 500}));
+    assert!(!r["notes"].to_string().contains("corner arm"), "{r}");
+    let r = arm(&mut s, json!({"corner_arm": 100, "exposure": "XC2"}));
+    assert!(r["not_checked"].to_string().contains("corner arm"), "{r}");
+}
+
 /// EN 1992-1-1 9.8.2.1 (1) asks a footing's main bars 8 mm at least (recommended): a strip footing's are the bars across it.
 /// Their anchorage (9.8.2.2) is found from the soil's pressure, which a bar list doesn't hold: it isn't checked, and says so.
 #[test]

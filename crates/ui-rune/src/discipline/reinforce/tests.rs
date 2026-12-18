@@ -240,7 +240,14 @@ fn a_strip_footing_has_its_own_form_of_bars_across_and_along_it() {
     let id =
         app.session.model.elements.iter().filter(|(_, e)| matches!(e, Element::StripFooting(_))).map(|(id, _)| *id).max().expect("a strip");
     let mut d = Reinforce::open(&app.session.model, &[id]).unwrap_or_else(|why| panic!("{why}"));
-    for want in ["Bars across: Diameter", "Bars across: Spacing", "Bars along: Diameter", "Bars along: Spacing", "Ends turned up: Hook"] {
+    for want in [
+        "Bars across: Diameter",
+        "Bars across: Spacing",
+        "Bars along: Diameter",
+        "Bars along: Spacing",
+        "Ends turned up: Hook",
+        "Corners: Arm (diameters)",
+    ] {
         assert!(names(&d).iter().any(|n| n == want), "a box named {want}: {:?}", names(&d));
     }
     for (key, text) in [
@@ -250,6 +257,7 @@ fn a_strip_footing_has_its_own_form_of_bars_across_and_along_it() {
         ("longitudinal.diameter", "10"),
         ("longitudinal.spacing", "150"),
         ("hook", "100"),
+        ("corner_arm.diameters", "50"),
     ] {
         put(&mut d, key, text);
     }

@@ -652,7 +652,26 @@ pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String
             let (ax, ay) = (g.frame.a[0], g.frame.a[1]);
             let north = ay.abs() > ax.abs() + EPS_DIR || ((ay.abs() - ax.abs()).abs() <= EPS_DIR && ax * ay > 0.0);
             let lift = north && crate::runs::met(m, id, &geom);
-            let ends = Meets { meet: [reach(false), reach(true)], width: g.width, rings };
+            let nodes = [P2(geom.a[0], geom.a[1]), P2(geom.b[0], geom.b[1])];
+            // The ways from each end into the strips met there: along one that ends there, both ways along one it ends on.
+            let ways = [false, true].map(|at_end| {
+                let node = nodes[usize::from(at_end)];
+                let mut out = Vec::new();
+                for (w, along, other) in crate::runs::meeting(m, id, at_end, &geom) {
+                    let Some(og) = m.elements.get(other).and_then(|o| m.run_geom(o)) else { continue };
+                    let (oa, ob) = (P2(og.a[0], og.a[1]), P2(og.b[0], og.b[1]));
+                    if oa.dist(node) <= TOL {
+                        out.push((along, w));
+                    } else if ob.dist(node) <= TOL {
+                        out.push((P2(-along.0, -along.1), w));
+                    } else {
+                        out.push((along, w));
+                        out.push((P2(-along.0, -along.1), w));
+                    }
+                }
+                out
+            });
+            let ends = Meets { meet: [reach(false), reach(true)], width: g.width, rings, ways, nodes };
             let bars = strip(&g.frame, g.length, (g.width, g.depth), &ends, lift, &x, a)?;
             let said = check.map(|n| n.strip(g.depth, &x.cover, &g.frame, &bars)).unwrap_or_default();
             (bars, said)
@@ -1102,6 +1121,19 @@ struct Meets {
     meet: [f64; 2],
     width: f64,
     rings: Vec<Vec<P2>>,
+    /// At each end (its start, its end), the ways in plan from the meeting into the strips met there, each with that strip's
+    /// width: one where a strip ends there, two where the end lies on a strip's body (a T).
+    ways: [Vec<(P2, f64)>; 2],
+    /// The meeting points in plan, at its start and at its end.
+    nodes: [P2; 2],
+}
+
+/// How long the arm a bar along a strip footing bends by into the strip it meets: mm, or a count of the bar's diameters.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum Arm {
+    Mm(f64),
+    Bars { diameters: f64 },
 }
 
 impl Meets {
@@ -1137,6 +1169,53 @@ impl Meets {
         let done = if at_end { len - s0 } else { s0 };
         last - done
     }
+
+    /// How far from `from`, a point in the concrete, a walk along `way` (a unit vector) goes before it leaves `rings` taken
+    /// together; 0 where it starts outside them.
+    fn exit(&self, from: P2, way: P2) -> f64 {
+        let far = self.rings.iter().flatten().map(|p| (*p - from).length()).fold(0.0, f64::max) * 2.0 + 1.0;
+        let mut ts: Vec<f64> = self
+            .rings
+            .iter()
+            .flat_map(|r| (0..r.len()).filter_map(move |i| Some((*r.get(i)?, *r.get((i + 1) % r.len())?))))
+            .filter_map(|(a, b)| crate::geom::crossing(from, from + way * far, a, b))
+            .map(|t| t * far)
+            .filter(|t| *t > TOL)
+            .collect();
+        ts.sort_by(f64::total_cmp);
+        let inside = |t: f64| self.rings.iter().any(|r| crate::geom::contains(r, from + way * t));
+        let mut last = 0.0;
+        for t in ts {
+            if !inside((last + t) / 2.0) {
+                break;
+            }
+            last = t;
+        }
+        last
+    }
+
+    /// Where a bar along the strip (frame `f`, `len` long), `q` across it, bends into the strip met at its end (with `at_end`,
+    /// else at its start), and the way it bends: on the line of the strip met that lies as far across it as the bar lies across
+    /// its own, measured to the left of the way each runs from the bars' side, so the bars nest and never cross; at a T toward
+    /// the side the bar lies on. `inset` keeps the line inside the strip met (its side cover and the bar's half). None where
+    /// nothing is met there or the two lines don't cross.
+    fn bend(&self, f: &Frame, len: f64, q: f64, at_end: bool, inset: f64) -> Option<(P2, P2)> {
+        let i = usize::from(at_end);
+        let a = P2(f.a[0], f.a[1]);
+        let (into, q_into) = if at_end { (a, q) } else { (P2(-a.0, -a.1), -q) };
+        let left = |v: P2| P2(-v.1, v.0);
+        let (way, width) = *self.ways[i].iter().max_by(|x, y| {
+            let side = |w: &P2| w.dot(left(into)) * if q_into < 0.0 { -1.0 } else { 1.0 };
+            side(&x.0).total_cmp(&side(&y.0))
+        })?;
+        let most = (width / 2.0 - inset).max(0.0);
+        let t = q_into.clamp(-most, most);
+        let node = self.nodes[i];
+        let p = f.at(if at_end { len } else { 0.0 }, q, 0.0);
+        let on = node + left(way) * t;
+        let s = crate::geom::line_intersection(P2(p[0], p[1]), P2(p[0], p[1]) + into, on, on + way)?;
+        Some((s, way))
+    }
 }
 
 /// A strip footing `len` long, `w` wide and `h` thick, in the frame `f` of its centre line (`a` along it, `b` across, `c` up, the
@@ -1152,7 +1231,8 @@ fn strip(f: &Frame, len: f64, (w, h): (f64, f64), ends: &Meets, lift: bool, x: &
     let across = a.take::<Pitch>("transverse")?;
     let along = a.take::<Pitch>("longitudinal")?;
     let hook = reach("hook", a.take::<f64>("hook")?)?.unwrap_or(0.0);
-    a.done("a strip footing; it takes cover, grade, clearance, transverse, longitudinal and hook")?;
+    let arm = a.take::<Arm>("corner_arm")?;
+    a.done("a strip footing; it takes cover, grade, clearance, transverse, longitudinal, hook and corner_arm")?;
     if across.is_none() && along.is_none() {
         return Err("reinforce: nothing to reinforce with: give `transverse` or `longitudinal` bars".into());
     }
@@ -1197,12 +1277,45 @@ fn strip(f: &Frame, len: f64, (w, h): (f64, f64), ends: &Meets, lift: bool, x: &
             let raised = if lift { ", a bar higher where it meets another strip footing," } else { "" };
             return Err(format!("reinforce: the longitudinal bars{raised} don't fit under the top cover of a strip footing {h} mm thick"));
         }
+        let arm = match arm {
+            None => None,
+            Some(Arm::Mm(v)) => Some(v),
+            Some(Arm::Bars { diameters }) => Some(diameters * dia),
+        };
+        if arm.is_some_and(|v| !v.is_finite() || v <= 0.0 || v > MAX_COORD) {
+            return Err(format!("reinforce: `corner_arm` is a length over 0 mm, in mm or in `diameters`, up to {MAX_COORD} mm"));
+        }
         for q in places {
             // Into a strip it meets, each bar runs to a cover short of where its own line leaves the concrete; else a cover short
             // of its own end.
             let start = if meet[0] > 0.0 { ends.leaves(f, len, q, false) - cv.sides } else { -cv.sides };
             let end = if meet[1] > 0.0 { ends.leaves(f, len, q, true) - cv.sides } else { -cv.sides };
-            out.push("longitudinal", dia, &x.grade, vec![f.at(-start, q, c), f.at(len + end, q, c)])?;
+            let (from, to) = (f.at(-start, q, c), f.at(len + end, q, c));
+            let mut path = vec![from, to];
+            // With an arm, it bends in plan into the strip it meets instead: on that strip's line, then on along it by the arm,
+            // or a cover short of where the concrete ends.
+            if let Some(arm) = arm {
+                for at_end in [false, true] {
+                    if meet[usize::from(at_end)] <= 0.0 {
+                        continue;
+                    }
+                    let Some((p, way)) = ends.bend(f, len, q, at_end, cv.sides + dia / 2.0) else { continue };
+                    let leg = arm.min(ends.exit(p, way) - cv.sides);
+                    if leg <= TOL {
+                        continue;
+                    }
+                    let (bend, tip) = ([p.0, p.1, from[2]], [p.0 + way.0 * leg, p.1 + way.1 * leg, from[2]]);
+                    if at_end {
+                        let n = path.len();
+                        path[n - 1] = bend;
+                        path.push(tip);
+                    } else {
+                        path[0] = bend;
+                        path.insert(0, tip);
+                    }
+                }
+            }
+            out.push("longitudinal", dia, &x.grade, path)?;
         }
     }
     Ok(out.bars)

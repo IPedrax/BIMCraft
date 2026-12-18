@@ -679,6 +679,7 @@ impl Norm {
         let across = [("transverse", f.a)];
         self.main_bars(&across, bars, &mut notes);
         self.net(&across, (f, h / 2.0), cv, bars, &mut notes);
+        self.corner_arms(h, f, bars, &mut notes);
         if let Some(n) = &self.rules.footing_net
             && !n.along_item.is_empty()
             && on(bars, &["longitudinal"]).next().is_some()
@@ -686,6 +687,53 @@ impl Norm {
             notes.skip(format!("the bars along it under a concrete wall ({} {}: a foundation beam's)", n.standard, n.along_item));
         }
         notes.done()
+    }
+
+    /// The arms the bars along a strip footing `h` thick bend by in plan into a strip they meet (a leg that doesn't run along
+    /// the frame's `a`): each an anchorage in tension in the strip it bends into, checked against lbd with α1 to α5 1 (the
+    /// bend is in plan, its cover to the side not known), σsd = fyd.
+    fn corner_arms(&self, h: f64, f: &Frame, bars: &[Bar], notes: &mut Said) {
+        let a = [f.a[0], f.a[1]];
+        let leg = |p: &P3, q: &P3| {
+            let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+            let l = (dx * dx + dy * dy).sqrt();
+            ((dx * a[0] + dy * a[1]).abs() < l * (1.0 - 1e-6) && l > TOL).then_some(l)
+        };
+        // The shortest arm of each diameter and grade, with its bar's height over the bottom.
+        let mut arms: BTreeMap<(u64, String), (f64, f64, f64)> = BTreeMap::new();
+        for b in on(bars, &["longitudinal"]) {
+            let n = b.path.len();
+            if n < 3 {
+                continue;
+            }
+            let height = along(f, f.c, b.path[1]) + h / 2.0;
+            for l in [leg(&b.path[0], &b.path[1]), leg(&b.path[n - 2], &b.path[n - 1])].into_iter().flatten() {
+                let e = arms.entry(((b.diameter * 1000.0) as u64, b.grade.clone())).or_insert((l, b.diameter, height));
+                if l < e.0 {
+                    *e = (l, b.diameter, height);
+                }
+            }
+        }
+        if arms.is_empty() || self.unchecked("corner arm anchorage", &["bond", "anchorage"], notes) {
+            return;
+        }
+        let Some(r) = self.rules.anchorage.as_ref() else { return };
+        for ((_, grade), (l, d, height)) in arms {
+            let good = self.good(Some(height), h);
+            let Ok(lb) = self.lb_rqd(d, &grade, good) else {
+                notes.skip(format!("corner arm anchorage of {d} mm bars of {grade} (no bond factor for their surface)"));
+                continue;
+            };
+            let lbd = lb.max(r.tension_min.of(lb, d));
+            if l < lbd - EPS {
+                notes.push(format!(
+                    "{}: the bars of {d} mm along it bend by a corner arm of {l:.0} mm, under the lbd of {lbd:.0} mm in tension (α1 to α5 1, {} bond, σsd = fyd, C{})",
+                    self.cite("anchorage"),
+                    if good { "good" } else { "poor" },
+                    self.fck.unwrap_or_default()
+                ));
+            }
+        }
     }
 
     /// A footing's main bars (`layers`, by the axis they're spaced along): the code's least diameter, and their anchorage, which

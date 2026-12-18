@@ -186,6 +186,7 @@ fn a_strip_footing_has_its_own_form_of_bars_across_and_along_it() {
             ("Bars along: Diameter", "10"),
             ("Bars along: Spacing", "150"),
             ("Ends turned up: Hook", "100"),
+            ("Corners: Arm (diameters)", "50"),
         ],
     );
     press(&mut h, "OK");
