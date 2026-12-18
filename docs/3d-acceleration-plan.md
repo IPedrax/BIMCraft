@@ -510,6 +510,26 @@ view's eye and target, which the 3D view writes back each time the hand lets it 
 
 `a_section_box_moved_keeps_the_mesh_and_picks_through_the_new_box_and_an_edit_makes_a_new_one`, `only_a_change_of_the_section_box_is_said_to_leave_the_scene_as_it_was`, `a_mesh_picks_through_any_box_it_is_asked_as_a_mesh_made_for_that_box_does` and `a_view_being_made_keeps_the_last_picture_quietly_then_faded_with_its_bar_and_goes_on_from_there` hold it. A section box's grip also takes the hover colour under the pointer, and nothing behind it is tinted then (`section_box::grip_colours`).
 
+## An edit leaves the view live (2026-12-17)
+
+The scene was brought up to date after an edit (piece 7), but the view still waited for it: the scene, its mesh and its picker
+were let go as the edit's job was asked for, so the view showed its last picture, faded, and turned and picked nothing until
+the worker was done. On the annotated tower (release, Apple M4 Pro) the worker's part of an edit grows with the model:
+
+| Storeys | The scene up to date | The card's mesh | Pick hierarchy | Snap index | Upload |
+|---:|---:|---:|---:|---:|---:|
+| 10 | 0.08 s | 0.19 s | 0.08 s | 0.10 s | 0.07 s |
+| 30 | 0.25 s | 0.55 s | 0.24 s | 0.31 s | 0.19 s |
+
+About 1.5 s an edit at 30 storeys, and about 5 s at the 100 storeys `--tower` opens. Now the scene before an edit, its mesh
+on the card and its picker stay drawn, turned and picked while the worker makes the new one (`Orbit::prepare`, `install`), and
+what the edit removed isn't picked or boxed from it. Another project's model still waits for its own scene: a new model lets
+the view's scene go. The wait above is left for a view fitted afresh and for the upload of the new mesh.
+`an_edit_keeps_the_scene_before_drawn_turned_and_picked_until_its_own_is_made`,
+`an_element_an_edit_removed_is_not_picked_from_the_scene_before` and `another_project_waits_for_its_own_scene` hold it. What an
+edit costs the worker is still the whole mesh, pick hierarchy and upload: the next step draws an edit's elements as a patch
+over the mesh kept, so an edit shows in time with what it touched.
+
 ## Streaming a model bigger than memory (2026-11-14)
 
 Found in the window (`bimcraft --bench`): the 3D view of the annotated 100-storey tower passed 35 GB of the machine's 46 three
