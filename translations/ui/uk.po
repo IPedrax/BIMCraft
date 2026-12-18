@@ -4322,7 +4322,7 @@ msgstr "Клацніть форму, вкладений екземпляр, пл
 
 #: crates/ui-egui/src/editor/cutting.rs:149
 msgid "Click a form: in the view, or its row in the forms list."
-msgstr ""
+msgstr "Клацніть форму: у вигляді або її рядок у списку форм."
 
 #: crates/ui-egui/src/lib.rs:8735
 msgid "Click a level line in this section or elevation: the pasted elements go onto it. Esc cancels."
@@ -5319,7 +5319,7 @@ msgstr "Закрити неактивні перегляди: зберегти �
 #: crates/ui-egui/src/lib.rs:6287
 #: crates/ui-egui/src/lib.rs:9131
 msgid "Close Project"
-msgstr ""
+msgstr "Закрити проєкт"
 
 #: crates/ui-egui/src/codes.rs:1340
 msgid "Close Table"
@@ -5473,7 +5473,7 @@ msgstr "Кольоровий режим"
 
 #: crates/ui-egui/src/tabcolors.rs:114
 msgid "Colorized Tabs Properties"
-msgstr ""
+msgstr "Властивості кольорових вкладок"
 
 #: crates/ui-egui/src/cad.rs:92
 #: crates/ui-rune/src/messages.rs:87
@@ -5486,7 +5486,7 @@ msgstr "Кольори є RGB-наближеннями стандартних к
 
 #: crates/ui-egui/src/tabcolors.rs:116
 msgid "Colors are assigned in order to the open projects and families, up to 10."
-msgstr ""
+msgstr "Кольори призначаються по черзі відкритим проєктам і сімействам, максимум 10."
 
 #: crates/ui-egui/src/editor.rs:1795
 #: crates/ui-egui/src/editor.rs:1810
@@ -6132,7 +6132,7 @@ msgstr "Не вдалося відкрити файл: {}"
 
 #: crates/ui-egui/src/lib.rs:9057
 msgid "Could not open the folder: {}"
-msgstr ""
+msgstr "Не вдалося відкрити теку: {}"
 
 #: crates/ui-egui/src/shortcuts.rs:3955
 #: crates/ui-egui/src/shortcuts.rs:3970
@@ -6638,23 +6638,23 @@ msgstr "Вирізати візерунок переднього плану"
 #: crates/ui-egui/src/lib.rs:7915
 #: crates/ui-egui/src/shortcuts.rs:930
 msgid "Cut Geometry"
-msgstr ""
+msgstr "Вирізати геометрію"
 
 #: crates/ui-egui/src/editor/document.rs:1229
 msgid "Cut Geometry (GU): pick a form, then the form or void that cuts it; Uncut Geometry takes a cut back"
-msgstr ""
+msgstr "Вирізати геометрію (GU): виберіть форму, потім форму або порожнину, що її підрізає; «Скасувати вирізання геометрії» повертає вирізання назад"
 
 #: crates/ui-egui/src/lib.rs:7909
 msgid "Cut Geometry (GU): pick an element, then the component whose voids cut it. Uncut Geometry restores the cut material."
-msgstr ""
+msgstr "Вирізати геометрію (GU): виберіть елемент, потім компонент, чиї порожнини його прорізають. «Скасувати вирізання геометрії» відновлює вирізаний матеріал."
 
 #: crates/ui-egui/src/editor/cutting.rs:71
 msgid "Cut Geometry: click the form that cuts it, or a void's row in the forms list. Esc lets the first form go."
-msgstr ""
+msgstr "Вирізати геометрію: клацніть форму, що підрізає її, або рядок порожнини у списку форм. Esc звільняє першу форму."
 
 #: crates/ui-egui/src/editor/cutting.rs:69
 msgid "Cut Geometry: click the form to cut, in the view or in the forms list. Esc cancels."
-msgstr ""
+msgstr "Вирізати геометрію: клацніть форму для вирізання у вигляді або в списку форм. Esc скасовує."
 
 #: crates/ui-egui/src/materials.rs:641
 msgid "Cut Image Angle"
@@ -6744,7 +6744,7 @@ msgstr "Виріжте отвір у підлозі над сходами, де 
 
 #: crates/ui-egui/src/editor/cutting.rs:97
 msgid "Cut and Join require a model family with editable forms."
-msgstr ""
+msgstr "Для вирізання та зʼєднання потрібне сімейство моделі з редагованими формами."
 
 #: crates/core/src/commands.rs:3027
 #: crates/ui-egui/src/clipboard.rs:130
@@ -8391,7 +8391,7 @@ msgstr "Редагувати сімейство: вкладене сімейст
 
 #: crates/ui-egui/src/sketch.rs:1526
 msgid "Edit Family: this shared nested family isn't loaded in the project on its own; edit it from its host's family"
-msgstr ""
+msgstr "Редагувати сімейство: це спільне вкладене сімейство не завантажене в проєкт окремо; редагуйте його з сімейства його хоста"
 
 #: crates/ui-egui/src/properties.rs:3838
 #: crates/ui-egui/src/properties.rs:5513
@@ -8840,7 +8840,7 @@ msgstr "Увімкніть автоматичне оновлення"
 
 #: crates/ui-egui/src/settings.rs:889
 msgid "Enable colored tabs"
-msgstr ""
+msgstr "Увімкнути кольорові вкладки"
 
 #: crates/ui-egui/src/curtain.rs:423
 #: crates/ui-egui/src/properties.rs:215
@@ -9929,7 +9929,7 @@ msgstr "Спочатку закінчіть або скасуйте ескіз."
 
 #: crates/ui-egui/src/editor/cutting.rs:100
 msgid "Finish or cancel the sketch first: Cut and Join work on forms, not on a sketch's lines."
-msgstr ""
+msgstr "Спершу завершіть або скасуйте ескіз: вирізання та зʼєднання працюють із формами, а не з лініями ескізу."
 
 #: crates/ui-egui/src/fillpatterns.rs:780
 msgid "Finish or cancel the sketch first: a pattern's lines are picked in the plan."
@@ -10353,15 +10353,15 @@ msgstr "Форма"
 
 #: crates/ui-egui/src/editor/cutting.rs:209
 msgid "Form {} is joined to form {}, and cuts it."
-msgstr ""
+msgstr "Форма {} зʼєднана з формою {}, і підрізає її."
 
 #: crates/ui-egui/src/editor/cutting.rs:208
 msgid "Form {} no longer cuts form {}."
-msgstr ""
+msgstr "Форма {} більше не підрізає форму {}."
 
 #: crates/ui-egui/src/editor/cutting.rs:207
 msgid "Form {} now cuts form {}."
-msgstr ""
+msgstr "Форма {} тепер підрізає форму {}."
 
 #: crates/ui-egui/src/export/mod.rs:533
 #: crates/ui-egui/src/project_units.rs:292
@@ -10383,7 +10383,7 @@ msgstr "Форми та хост"
 
 #: crates/ui-egui/src/editor/cutting.rs:210
 msgid "Forms {} and {} are not joined any more."
-msgstr ""
+msgstr "Форми {} і {} більше не зʼєднані."
 
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/parameters.rs:1666
@@ -11004,7 +11004,7 @@ msgstr "Групу змінено"
 #: crates/ui-egui/src/lib.rs:2139
 #: crates/ui-egui/src/settings.rs:904
 msgid "Group Tabs"
-msgstr ""
+msgstr "Групувати вкладки"
 
 #: crates/ui-egui/src/parameters.rs:1055
 #: crates/ui-egui/src/parameters.rs:1663
@@ -11277,7 +11277,7 @@ msgstr "Приховані лінії"
 
 #: crates/ui-egui/src/lib.rs:2177
 msgid "Hidden tabs"
-msgstr ""
+msgstr "Приховані вкладки"
 
 #: crates/core/src/shortcuts.rs:52
 #: crates/ui-egui/src/lib.rs:7437
@@ -12288,7 +12288,7 @@ msgstr "Він збільшується на одиницю кожного ра�
 
 #: crates/ui-egui/src/properties.rs:6778
 msgid "It goes with its host: move the host, or change the instance in its family."
-msgstr ""
+msgstr "Воно йде разом зі своїм хостом: перемістіть хост або змініть екземпляр у його сімействі."
 
 #: crates/ui-rune/src/family/props/browser.rs:58
 #: crates/ui-rune/src/family/props.rs:378
@@ -12418,23 +12418,23 @@ msgstr "Приєднуйтесь"
 #: crates/ui-egui/src/lib.rs:7937
 #: crates/ui-egui/src/shortcuts.rs:932
 msgid "Join Geometry"
-msgstr ""
+msgstr "Зʼєднати геометрію"
 
 #: crates/ui-egui/src/editor/document.rs:1235
 msgid "Join Geometry (JO): pick a solid form, then another that cuts it where they overlap; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
-msgstr ""
+msgstr "Зʼєднати геометрію (JO): виберіть суцільну форму, потім іншу, що підрізає її там, де вони перетинаються; «Змінити порядок зʼєднання» міняє, яка підрізає яку, а «Розʼєднати геометрію» скасовує зʼєднання"
 
 #: crates/ui-egui/src/lib.rs:7922
 msgid "Join Geometry (JO): pick a wall, a floor, a roof or a ceiling, then another it meets, which it cuts; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
-msgstr ""
+msgstr "Зʼєднати геометрію (JO): виберіть стіну, підлогу, дах або стелю, потім іншу, з якою вона перетинається і яку підрізає; «Змінити порядок зʼєднання» міняє, яка підрізає яку, а «Розʼєднати геометрію» скасовує зʼєднання"
 
 #: crates/ui-egui/src/editor/cutting.rs:77
 msgid "Join Geometry: click the form to join, in the view or in the forms list. Esc cancels."
-msgstr ""
+msgstr "Зʼєднати геометрію: клацніть форму для зʼєднання у вигляді або в списку форм. Esc скасовує."
 
 #: crates/ui-egui/src/editor/cutting.rs:79
 msgid "Join Geometry: click the second solid form. Esc lets the first form go."
-msgstr ""
+msgstr "Зʼєднати геометрію: клацніть другу суцільну форму. Esc звільняє першу форму."
 
 #: crates/ui-egui/src/cowork.rs:702
 #: crates/ui-rune/src/ui/cowork.rs:156
@@ -12453,7 +12453,7 @@ msgstr "Обʼєднати в ламану лінію (PJ): вибрані лі�
 
 #: crates/ui-egui/src/canvas.rs:4402
 msgid "Joined: {} cuts {}."
-msgstr ""
+msgstr "Зʼєднано: {} підрізає {}."
 
 #: crates/core/src/import.rs:2873
 msgid "Joining walls"
@@ -12528,7 +12528,7 @@ msgstr "Зберігайте проєкт"
 
 #: crates/ui-egui/src/settings.rs:905
 msgid "Keep the tabs of the same project next to each other; new tabs open within their project's group"
-msgstr ""
+msgstr "Тримати вкладки одного проєкту поруч; нові вкладки відкриваються в групі свого проєкту"
 
 #: crates/ui-egui/src/favorites.rs:114
 msgid "Kept for every project: add one to this project with a click."
@@ -13478,7 +13478,7 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/exists.rs:393
 msgid "Load {} into which project?"
-msgstr ""
+msgstr "У який проєкт завантажити {}?"
 
 #: crates/ui-egui/src/classification.rs:377
 #: crates/ui-egui/src/manage_links.rs:61
@@ -15172,7 +15172,7 @@ msgstr "Вкладені екземпляри"
 
 #: crates/ui-egui/src/properties.rs:6772
 msgid "Nested in"
-msgstr ""
+msgstr "Вкладено в"
 
 #: crates/ui-egui/src/editor/modify.rs:591
 #: crates/ui-rune/src/family/tools/edit.rs:229
@@ -17810,11 +17810,11 @@ msgstr "Виберіть одну категорію вище, щоб перег
 
 #: crates/ui-egui/src/lib.rs:8801
 msgid "Pick one of a joined pair, to switch which cuts which."
-msgstr ""
+msgstr "Виберіть одну зі зʼєднаної пари, щоб змінити, яка підрізає яку."
 
 #: crates/ui-egui/src/lib.rs:8805
 msgid "Pick one of a joined pair, to unjoin them."
-msgstr ""
+msgstr "Виберіть одну зі зʼєднаної пари, щоб розʼєднати їх."
 
 #: crates/ui-egui/src/sketch.rs:1925
 msgid "Pick sketch lines (a box picks several); drag a picked line's end over its plane to move it; Shift and the middle button orbit; Delete removes them. Finish Edit Mode when every loop is closed."
@@ -17830,31 +17830,31 @@ msgstr "Виберіть текстові файли чи зображення �
 
 #: crates/ui-egui/src/settings.rs:897
 msgid "Pick the colours assigned in order to the open projects' and families' tabs"
-msgstr ""
+msgstr "Виберіть кольори, призначені по черзі вкладкам відкритих проєктів і сімейств"
 
 #: crates/ui-egui/src/lib.rs:8791
 msgid "Pick the component that no longer cuts the wall. Esc picks another wall."
-msgstr ""
+msgstr "Виберіть компонент, який більше не підрізає стіну. Esc вибирає іншу стіну."
 
 #: crates/ui-egui/src/lib.rs:8785
 msgid "Pick the component to remove its cut. Esc picks another element."
-msgstr ""
+msgstr "Виберіть компонент, щоб прибрати його виріз. Esc вибирає інший елемент."
 
 #: crates/ui-egui/src/lib.rs:8782
 msgid "Pick the component whose voids cut the element. Esc picks another element."
-msgstr ""
+msgstr "Виберіть компонент, чиї порожнини прорізають елемент. Esc вибирає інший елемент."
 
 #: crates/ui-egui/src/lib.rs:8788
 msgid "Pick the component whose voids cut the wall. Esc picks another wall."
-msgstr ""
+msgstr "Виберіть компонент, чиї порожнини прорізають стіну. Esc вибирає іншу стіну."
 
 #: crates/ui-egui/src/lib.rs:8779
 msgid "Pick the element to cut: a wall, floor, roof, ceiling or component."
-msgstr ""
+msgstr "Виберіть елемент для вирізання: стіну, підлогу, дах, стелю або компонент."
 
 #: crates/ui-egui/src/lib.rs:8780
 msgid "Pick the element to uncut."
-msgstr ""
+msgstr "Виберіть елемент, щоб скасувати вирізання."
 
 #: crates/ui-egui/src/lib.rs:8768
 msgid "Pick the element's highlighted edge to move and turn onto the reference."
@@ -17874,11 +17874,11 @@ msgstr "Виберіть першу лінію ескізу на частині,
 
 #: crates/ui-egui/src/lib.rs:8795
 msgid "Pick the first to join: a wall or a ceiling. Tab steps through what is under the cursor."
-msgstr ""
+msgstr "Виберіть перший для зʼєднання: стіну або стелю. Tab перебирає те, що під курсором."
 
 #: crates/ui-egui/src/lib.rs:8796
 msgid "Pick the first to join: a wall, a floor or a roof. Tab steps through what is under the cursor."
-msgstr ""
+msgstr "Виберіть перший для зʼєднання: стіну, підлогу або дах. Tab перебирає те, що під курсором."
 
 #: crates/ui-egui/src/lib.rs:8769
 msgid "Pick the first wall or line, on the part to keep."
@@ -17906,15 +17906,15 @@ msgstr "Виберіть наступне посилання або кінцев
 
 #: crates/ui-egui/src/lib.rs:8807
 msgid "Pick the one it is joined to: neither cuts the other from then on. Esc picks another."
-msgstr ""
+msgstr "Виберіть ту, з якою вона зʼєднана: відтоді жодна не підрізає іншу. Esc вибирає іншу."
 
 #: crates/ui-egui/src/lib.rs:8803
 msgid "Pick the one it is joined to: the one that was cut cuts the other. Esc picks another."
-msgstr ""
+msgstr "Виберіть ту, з якою вона зʼєднана: та, що була підрізана, тепер підрізає іншу. Esc вибирає іншу."
 
 #: crates/ui-egui/src/lib.rs:8799
 msgid "Pick the one it meets, which it cuts; Tab steps through what is there. Esc picks another first."
-msgstr ""
+msgstr "Виберіть ту, з якою вона перетинається і яку підрізає; Tab перебирає те, що там є. Esc вибирає іншу першу."
 
 #: crates/ui-egui/src/editor/sketch.rs:1820
 msgid "Pick the second line, on the part to keep."
@@ -22152,7 +22152,7 @@ msgstr "Сімʼя Вже завантажено"
 
 #: crates/ui-egui/src/properties.rs:6754
 msgid "Shared Nested Instance"
-msgstr ""
+msgstr "Спільний вкладений екземпляр"
 
 #: crates/core/src/schedule.rs:260
 msgid "Shared North"
@@ -23846,19 +23846,19 @@ msgstr "Перемикач розʼєму: що керування переми�
 #: crates/ui-egui/src/lib.rs:7938
 #: crates/ui-egui/src/shortcuts.rs:933
 msgid "Switch Join Order"
-msgstr ""
+msgstr "Змінити порядок зʼєднання"
 
 #: crates/ui-egui/src/editor/cutting.rs:86
 msgid "Switch Join Order: click one of two joined forms, in the view or in the forms list. Esc cancels."
-msgstr ""
+msgstr "Змінити порядок зʼєднання: клацніть одну з двох зʼєднаних форм у вигляді або в списку форм. Esc скасовує."
 
 #: crates/ui-egui/src/editor/cutting.rs:88
 msgid "Switch Join Order: click the form it is joined to. Esc lets the first form go."
-msgstr ""
+msgstr "Змінити порядок зʼєднання: клацніть форму, з якою вона зʼєднана. Esc звільняє першу форму."
 
 #: crates/ui-egui/src/canvas.rs:4403
 msgid "Switched: {} now cuts {}."
-msgstr ""
+msgstr "Змінено: {} тепер підрізає {}."
 
 #: crates/ui-egui/src/editor.rs:1407
 #: crates/ui-rune/src/messages.rs:357
@@ -24041,7 +24041,7 @@ msgstr "Вступ"
 
 #: crates/ui-egui/src/settings.rs:896
 msgid "Tab Colors…"
-msgstr ""
+msgstr "Кольори вкладок…"
 
 #: crates/ui-egui/src/editor/document.rs:1010
 msgid "Tab Windows"
@@ -24062,7 +24062,7 @@ msgstr "Вкладка з {}"
 
 #: crates/ui-egui/src/tabcolors.rs:120
 msgid "Tab {} Color"
-msgstr ""
+msgstr "Колір вкладки {}"
 
 #: crates/ui-egui/src/chain.rs:83
 msgid "Tab: select the chain, Shift+Tab: previous"
@@ -24086,7 +24086,7 @@ msgstr "Столи"
 
 #: crates/ui-egui/src/settings.rs:886
 msgid "Tabs"
-msgstr ""
+msgstr "Вкладки"
 
 #: crates/ui-egui/src/lang.rs:38
 #: crates/ui-rune/src/messages.rs:358
@@ -24428,7 +24428,7 @@ msgstr "Що більше не вибрано"
 
 #: crates/ui-egui/src/editor/cutting.rs:162
 msgid "That is the first form: pick another one."
-msgstr ""
+msgstr "Це перша форма: виберіть іншу."
 
 #: crates/ui-egui/src/editor/modify.rs:1027
 #: crates/ui-egui/src/editor/views.rs:2640
@@ -24497,7 +24497,7 @@ msgstr "Цей символ пішов."
 
 #: crates/ui-egui/src/canvas.rs:8213
 msgid "That would close a loop of joins, each cutting the next: {}. Join these two the other way round, or unjoin one of the loop first."
-msgstr ""
+msgstr "Це замкнуло б цикл зʼєднань, де кожне підрізає наступне: {}. Зʼєднайте ці дві в іншому порядку або спершу розʼєднайте одне з циклу."
 
 #: crates/ui-egui/src/settings.rs:932
 msgid "The 3D view is drawn on the processor: {}"
@@ -24700,19 +24700,19 @@ msgstr "Кольори дивного будинку в кутку 3D-погля
 
 #: crates/ui-egui/src/canvas.rs:8238
 msgid "The component cuts this wall already."
-msgstr ""
+msgstr "Компонент уже підрізає цю стіну."
 
 #: crates/ui-egui/src/canvas.rs:8240
 msgid "The component doesn't cut this wall: there is nothing to uncut."
-msgstr ""
+msgstr "Компонент не підрізає цю стіну: немає чого скасовувати."
 
 #: crates/ui-egui/src/canvas.rs:8236
 msgid "The component stands on a face of this wall and cuts it already."
-msgstr ""
+msgstr "Компонент стоїть на грані цієї стіни й уже підрізає її."
 
 #: crates/ui-egui/src/canvas.rs:8234
 msgid "The component's voids don't reach the wall. Move it so they pass into the wall, then cut."
-msgstr ""
+msgstr "Порожнини компонента не дістають до стіни. Перемістіть його, щоб вони входили в стіну, потім виріжте."
 
 #: crates/ui-rune/src/app/framing.rs:155
 msgid "The contour was cancelled."
@@ -24896,7 +24896,7 @@ msgstr "Файли з цим повідомленням не були"
 
 #: crates/ui-egui/src/editor/cutting.rs:159
 msgid "The first form is gone: pick it again."
-msgstr ""
+msgstr "Перша форма зникла: виберіть її знову."
 
 #: crates/ui-egui/src/cowork.rs:455
 msgid "The first guest hosts the session; the others move there"
@@ -24920,7 +24920,7 @@ msgstr "Підніжка перпендикулярної з останньої 
 
 #: crates/ui-egui/src/editor/cutting.rs:197
 msgid "The forms changed while they were cut: nothing was done."
-msgstr ""
+msgstr "Форми змінилися під час вирізання: нічого не зроблено."
 
 #: crates/ui-egui/src/properties.rs:5829
 msgid "The framing members stand in this structure layer: one layer at most"
@@ -24936,7 +24936,7 @@ msgstr "Графічна карта не може малювати 3D вигля
 
 #: crates/ui-egui/src/orbit.rs:634
 msgid "The graphics card stopped responding: restart BIMCraft to draw the 3D view again"
-msgstr ""
+msgstr "Відеокарта перестала відповідати: перезапустіть BIMCraft, щоб знову малювати 3D-вид"
 
 #: crates/ui-egui/src/settings.rs:805
 msgid "The ground of the ribbon, the palettes, the bars and the dialogs; their bands and buttons are a step off it"
@@ -24952,7 +24952,7 @@ msgstr "Підпишіться на розсилку інтерфейсу, зр�
 
 #: crates/ui-egui/src/editor/cutting.rs:211
 msgid "The join of forms {} and {} is switched."
-msgstr ""
+msgstr "Порядок зʼєднання форм {} і {} змінено."
 
 #: crates/ui-egui/src/cowork/chat.rs:325
 msgid "The key stays on this computer: the request is made from here. The answer holds for this session; File > Settings > Co-Work keeps a standing one."
@@ -25068,7 +25068,7 @@ msgstr "Кількість кожного стандартного набору 
 
 #: crates/ui-egui/src/canvas.rs:8218
 msgid "The one to cut is joined to {} that cut it already, the most there may be. Unjoin one of them first."
-msgstr ""
+msgstr "Та, що має підрізати, зʼєднана з {} формами, які вже підрізають її, — це максимум. Спершу розʼєднайте одну з них."
 
 #: crates/ui-egui/src/site/shell.rs:51
 msgid "The outer walls, floors and roof of {} buildings."
@@ -25811,15 +25811,15 @@ msgstr "Ці номери мають підлоги або стелі, підк�
 
 #: crates/ui-egui/src/canvas.rs:8206
 msgid "These two are joined already. Switch Join Order changes which cuts which."
-msgstr ""
+msgstr "Ці дві вже зʼєднані. «Змінити порядок зʼєднання» міняє, яка підрізає яку."
 
 #: crates/ui-egui/src/canvas.rs:8208
 msgid "These two aren't joined."
-msgstr ""
+msgstr "Ці дві не зʼєднані."
 
 #: crates/ui-egui/src/canvas.rs:8204
 msgid "These two don't meet. Move one so they overlap or share a face, then join them."
-msgstr ""
+msgstr "Ці дві не перетинаються. Перемістіть одну, щоб вони перекривалися або мали спільну грань, потім зʼєднайте їх."
 
 #: crates/ui-egui/src/parameters.rs:1204
 msgid "They become project parameters and keep their GUIDs."
@@ -26238,7 +26238,7 @@ msgstr "Тимбер стіни обрамлення"
 
 #: crates/ui-egui/src/settings.rs:890
 msgid "Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
-msgstr ""
+msgstr "Забарвлювати вкладки відкритих проєктів і сімейств до 10 кольорами, призначеними в порядку відкриття"
 
 #: crates/core/src/schedule.rs:766
 #: crates/core/src/title_starters.rs:36
@@ -26966,15 +26966,15 @@ msgstr "Незʼєднання висоти"
 #: crates/ui-egui/src/lib.rs:7915
 #: crates/ui-egui/src/shortcuts.rs:931
 msgid "Uncut Geometry"
-msgstr ""
+msgstr "Скасувати вирізання геометрії"
 
 #: crates/ui-egui/src/editor/cutting.rs:75
 msgid "Uncut Geometry: click the form that cuts it, or a void's row in the forms list. Esc lets the first form go."
-msgstr ""
+msgstr "Скасувати вирізання геометрії: клацніть форму, що підрізає її, або рядок порожнини у списку форм. Esc звільняє першу форму."
 
 #: crates/ui-egui/src/editor/cutting.rs:73
 msgid "Uncut Geometry: click the form that is cut, in the view or in the forms list. Esc cancels."
-msgstr ""
+msgstr "Скасувати вирізання геометрії: клацніть форму, яку підрізають, у вигляді або в списку форм. Esc скасовує."
 
 #: crates/core/src/commands.rs:2143
 #: crates/ui-egui/src/underlay.rs:290
@@ -27131,19 +27131,19 @@ msgstr "Формат одиниць"
 #: crates/ui-egui/src/lib.rs:7939
 #: crates/ui-egui/src/shortcuts.rs:934
 msgid "Unjoin Geometry"
-msgstr ""
+msgstr "Розʼєднати геометрію"
 
 #: crates/ui-egui/src/editor/cutting.rs:82
 msgid "Unjoin Geometry: click one of two joined forms, in the view or in the forms list. Esc cancels."
-msgstr ""
+msgstr "Розʼєднати геометрію: клацніть одну з двох зʼєднаних форм у вигляді або в списку форм. Esc скасовує."
 
 #: crates/ui-egui/src/editor/cutting.rs:84
 msgid "Unjoin Geometry: click the form it is joined to. Esc lets the first form go."
-msgstr ""
+msgstr "Розʼєднати геометрію: клацніть форму, з якою вона зʼєднана. Esc звільняє першу форму."
 
 #: crates/ui-egui/src/canvas.rs:4404
 msgid "Unjoined: {} and {}."
-msgstr ""
+msgstr "Розʼєднано: {} і {}."
 
 #: crates/ui-egui/src/shortcuts.rs:2078
 #: crates/ui-egui/src/shortcuts.rs:2134
@@ -29997,7 +29997,7 @@ msgstr "використано {}×"
 
 #: crates/ui-egui/src/tabcolors.rs:128
 msgid "value"
-msgstr ""
+msgstr "значення"
 
 #: crates/core/src/graphics.rs:1192
 msgid "view filter"
@@ -30436,7 +30436,7 @@ msgstr "{} час назад"
 
 #: crates/ui-egui/src/canvas.rs:8232
 msgid "{} has no void that cuts a host. Give it one in the Family Editor (a void that cuts the host, or both), then cut."
-msgstr ""
+msgstr "{} не має порожнини, яка підрізає хост. Додайте її в редакторі сімейств (порожнину, що підрізає хост або обидва), потім виріжте."
 
 #: crates/ui-egui/src/cowork.rs:302
 msgid "{} has the project for a moment, changing {}: your edits wait until they are done"
@@ -30471,7 +30471,7 @@ msgstr "{} в {} з · {} всього"
 
 #: crates/ui-egui/src/canvas.rs:8196
 msgid "{} is a curtain wall: its panels and mullions can't be joined or cut."
-msgstr ""
+msgstr "{} — це стіна-вітраж: її панелі та імпости не можна зʼєднувати чи підрізати."
 
 #: crates/ui-egui/src/editor/drag_move.rs:121
 #: crates/ui-rune/src/family/tools/edit.rs:154
@@ -30610,7 +30610,7 @@ msgstr "{} не масштабовано: Шкала приймає довідк
 
 #: crates/ui-egui/src/canvas.rs:8230
 msgid "{} isn't set to Cut with Voids When Loaded. Turn it on in the family's Family Category and Parameters, then cut."
-msgstr ""
+msgstr "Для {} не ввімкнено «Вирізати порожнинами під час завантаження». Увімкніть це в «Категорія та параметри сімейства» сімейства, потім виріжте."
 
 #: crates/ui-egui/src/codes.rs:198
 msgid "{} items"
@@ -30859,7 +30859,7 @@ msgstr "{} вибрано."
 
 #: crates/ui-egui/src/canvas.rs:8195
 msgid "{} stands in a curtain wall's panel: it can't be joined or cut."
-msgstr ""
+msgstr "{} стоїть у панелі стіни-вітража: його не можна зʼєднувати чи підрізати."
 
 #: crates/ui-egui/src/steel.rs:231
 #: crates/ui-rune/src/discipline/quantities.rs:181
@@ -32424,7 +32424,7 @@ msgstr "Проводи"
 #: crates/ui-egui/src/lib.rs:7934
 msgctxt "geometry"
 msgid "Join"
-msgstr "З'єднати"
+msgstr "Зʼєднати"
 
 #: crates/core/src/triad.rs:113
 msgctxt "side"
@@ -32466,5 +32466,14 @@ msgstr "Верх"
 #~ msgid "Replace with Wall"
 #~ msgstr "Замінити на"
 #: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/notes.rs:618
 #~ msgid "Show Border"
 #~ msgstr "Показати кордон"

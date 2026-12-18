@@ -287,7 +287,7 @@ msgstr "Силовое электрооборудование"
 
 #: crates/core/src/commands.rs:21567
 #: crates/core/src/commands.rs:21595
-#: crates/core/src/commands.rs:27810
+#: crates/core/src/commands.rs:27811
 msgid "Elevation"
 msgstr "Фасад"
 
@@ -866,7 +866,7 @@ msgid "Seat Height"
 msgstr "Высота сиденья"
 
 #: crates/core/src/commands.rs:21455
-#: crates/core/src/commands.rs:27809
+#: crates/core/src/commands.rs:27810
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
