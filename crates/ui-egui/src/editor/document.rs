@@ -1351,8 +1351,9 @@ impl BimApp {
                                     &[&symbolic.to_string(), &profile.to_string()],
                                 ),
                                 error: false,
+                                folders: Vec::new(),
                             },
-                            Err(e) => Status { text: e, error: true },
+                            Err(e) => Status { text: e, error: true, folders: Vec::new() },
                         };
                     }
                     if let Some(i) = ed.selected_nested() {
@@ -2871,8 +2872,8 @@ impl BimApp {
         let base = Arc::clone(&self.session.model);
         if let Some(done) = ed.cad_dialog(ctx, &base) {
             self.status = match done {
-                Ok(n) => Status { text: tf("Import CAD: {} lines brought in", &[&n.to_string()]), error: false },
-                Err(text) => Status { text, error: true },
+                Ok(n) => Status { text: tf("Import CAD: {} lines brought in", &[&n.to_string()]), error: false, folders: Vec::new() },
+                Err(text) => Status { text, error: true, folders: Vec::new() },
             };
         }
         // FE-20: Filter, Select by ID and IDs of Selection.
@@ -3077,7 +3078,7 @@ fn profile_detail_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
         crate::stacked(ui, |ui| {
             let on = subcategory_choice(ui, "profile-line-subcategory", symbolic);
             if on != symbolic {
-                ui.data_mut(|d| d.insert_temp(UiId::new("profile-line-subcategory"), on));
+                ui.data_mut(|d| d.insert_temp(UiId::unique("profile-line-subcategory"), on));
             }
         });
         later(ui, Icon::Component, msg!("Detail Component"));
@@ -3087,7 +3088,7 @@ fn profile_detail_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
 
 /// Whether the profile's Line draws symbolic profile lines (the Subcategory on its Detail panel), for the session.
 pub(super) fn profile_subcategory(ui: &Ui) -> bool {
-    ui.data(|d| d.get_temp::<bool>(UiId::new("profile-line-subcategory"))).unwrap_or(false)
+    ui.data(|d| d.get_temp::<bool>(UiId::unique("profile-line-subcategory"))).unwrap_or(false)
 }
 
 /// The Subcategory drop-down, labelled, showing `symbolic`'s: the one chosen.
