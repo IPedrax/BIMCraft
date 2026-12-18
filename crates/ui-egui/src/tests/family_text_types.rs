@@ -188,6 +188,7 @@ fn family_text_types_in_three_looks() {
                 unit: egui::MouseWheelUnit::Line,
                 delta: vec2(0.0, 3.0),
                 modifiers: Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.run();
         }

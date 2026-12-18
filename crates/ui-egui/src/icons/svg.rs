@@ -15,7 +15,7 @@ type Textures = HashMap<Key, TextureHandle>;
 /// per-frame caches: a `FramePublisher`'s entries are evicted when another viewport ends a pass in the same frame (a
 /// dialog in its own window does), and the icons were then rasterized again on every pass.
 fn store_id() -> Id {
-    Id::new("bimcraft-svg-icon-textures")
+    Id::unique("bimcraft-svg-icon-textures")
 }
 
 fn raster(icon: Icon, compact: bool, pixels: u32) -> Option<ColorImage> {
@@ -72,7 +72,7 @@ mod tests {
         for &icon in Icon::ALL {
             for (compact, size) in [(true, 16), (false, 32)] {
                 let image = raster(icon, compact, size).ok_or_else(|| format!("Invalid SVG for {icon:?} at {size}"))?;
-                assert!(image.pixels.iter().any(|p| p.a() > 150), "{icon:?} at {size}");
+                assert!(image.pixels().iter().any(|p| p.a() > 150), "{icon:?} at {size}");
                 let edge = size as usize - 1;
                 for i in 0..=edge {
                     for xy in [(0, i), (edge, i), (i, 0), (i, edge)] {
