@@ -65,6 +65,184 @@ activates the schedule and picks the row. Ctrl adds, Shift removes, as on the ca
 ground, outside its table, drops the pick as Escape does, and the Properties palette shows the schedule again. A schedule
 placed on a sheet is a picture and is opened by a double click, as before.
 
+## Formatting on sheets
+
+A schedule's `Schedule` holds its formatting: `text_type` (a text type of the project's: its title, headings and cells
+are lettered in it, in its colour; none keeps the built-in single-stroke lettering, 2.5 mm cells and a 3.5 mm title),
+`border_pen` (the pen its frame, rules and borders draw in, 0 to 16; none keeps the standard rule pens: `Pen::HEAVY`
+for the frame, `Pen::PROJECTION` under the title, `Pen::MEDIUM` under the headings and above the totals, `Pen::FINE`
+between rows and columns) and `border_weight_mm` (an exact width on paper, 0.01 to 20 mm, over `border_pen` when both
+are set), and `suppress_zero` (a cell whose value is zero is left empty, as a field with no value; `show_zero` is
+its opposite and wins where both are given). `schedule` takes these as optional fields; null clears a text type,
+pen or width. `schedule::check` refuses a missing text type, an invalid pen or a width outside `pen::WIDTH_RANGE`.
+The sheet and its PDF read them: `sheet::table_of`/`table_size`/`table` lay the text out with
+`text::layout` for its widths and draw it with `render::draw_label`, and give the frame and rules the exact weight or
+the pen's from the project's line weights; the CSV/XLSX it writes leaves zero cells empty too, and Schedule Properties'
+Formatting tab edits all four. The on-screen schedule table stays a plain, readable table (headings, rows, totals, no
+appearance, conditional or rule effects), so every effect is seen on the sheet and in the PDF. Without these fields the
+sheet table is exactly as before.
+
+Each field also carries its own formatting, as Revit's Formatting tab has it:
+
+- `alignment` (`left`, `center` or `right`) lines its cells up in their column; without one it follows
+  `appearance.cell.alignment` (left). `heading_alignment` lines its heading separately (following
+  `appearance.heading.alignment`, then the cells' alignment, without one).
+- `heading_orientation` (`horizontal` or `vertical`) turns this column's heading a quarter turn counter-clockwise on the
+  sheet and in its PDF, reading bottom to top; without it the column follows `appearance.heading.orientation` (horizontal).
+  `cell_orientation` does the same for the column's cell text (heading, cells and totals), following
+  `appearance.cell.orientation` without one. The heading row grows to the longest turned heading and its column shrinks
+  to its cells; vertical text turns in the sheet and PDF. `vertical_alignment` places the column's cells
+  (Top/Middle/Bottom) and `heading_vertical_alignment` its heading; both inherit the matching Appearance zone's vertical
+  alignment (Heading also falls back to Cells, and Cells to the older schedule-wide `vertical_alignment`). Vertical
+  headings place their rotated width by the heading alignment, so Left stays at the left.
+- `total` sums the field in the totals row and over groups; `middle` shows the arithmetic mean (average) in the same
+  places; the two are exclusive, and both apply to numeric fields only.
+- `width_mm` gives its column a width on paper (1 to 2000 mm); without one the column fits its heading and widest cell.
+  With `appearance.wrap`, text in such a column breaks at spaces to fit its inner width and its row grows to hold it.
+- `heading_text_type` and `cell_text_type` letter the column's heading and its cells (with totals) separately in text types
+  of the project's; each falls back to the legacy whole-column `text_type`, then to the appearance zone's `text_type`
+  (`appearance.heading.text_type` / `appearance.cell.text_type`), then to the schedule's `default` text type. Fonts,
+  sizes, bold/italic/underline, width factors and text colours come only from text types; legacy direct `heading_font`
+  / `cell_font` fields in old files are ignored. `heading_case` and `cell_case` (`as-typed` | `upper` | `lower`) case the
+  heading or cells alone, following the appearance's Heading/Cells case when unset; `cell_case` cases the whole cell
+  text, unit symbol included (`900 MM` in upper, `900 mm` in lower), while the heading's unit keeps the project's
+  lettering. The built-in single-stroke lettering has its own lower-case glyphs (at x-height), so As typed, Uppercase
+  and Lowercase read differently with it as with any outline font, on every field and zone.
+  `field_styles`/named styles copy these like the other visual field settings.
+- `prefix` and `suffix` wrap every non-empty cell of the field (text, numbers and yes/no alike, totals included); unlike
+  the old `format.prefix`/`format.suffix`, which still reads and maps there, they are field-wide rather than numeric-only.
+- `heading_border_line_style` and `cell_border_line_style` name line styles of the project (`Model::line_styles`: pen,
+  colour and dash pattern) drawing this column's own borders: the heading's (its top and left/right lines and the line
+  under the heading) and the cells' (their left/right lines under the heading, the line under the heading, between rows
+  and at the bottom, totals included). The table's rules skip those stretches rather than being drawn under the
+  column's lines, so a column's border style replaces them there (no solid line under a dashed one); the other columns
+  keep the table's rules. Each falls back to the legacy whole-column `border_line_style`, which still reads for old
+  projects. `border_weight_mm` (0.01 to 20 mm) overrides the style's pen on paper; the legacy `border_pen` (0 to 16)
+  applies only while no style is named. On the line under the heading the heading's style wins, else the cells'.
+  `field_styles`/named styles copy these like the other visual field settings.
+- `hidden` leaves the column out of the table, sheet and PDF, while the field still filters, sorts, sums and feeds
+  formulas. A schedule keeps at least one field shown.
+- `format` gives a number, length, area or volume (only those kinds have one): `decimals` (0 to 6, overriding the
+  project's length decimals or the usual two for areas and numbers and three for volumes), `show_units` (whether cells
+  carry their unit; for lengths, metric cells read `900 mm`; inches and feet read their marks in the number itself; unset
+  follows the project's `Show units in values` for that quantity, Manage > Project Units → Format, and hides units in
+  both cells and heading when that is off; an explicit Hide units keeps it in the heading as `Width (mm)` or `Area (m²)`
+  with the project's own symbol, never the heading's case), `thousands` (a comma every three digits
+  before the point in plain decimal numbers), and `prefix` and `suffix` around a non-empty value. The sheet, PDF,
+  on-screen table and totals all read it. `total_format` is the same for the totals row alone, where it differs.
+- `varies` says what a grouped cell shows when its rows hold several values: the word `<varies>` (`"varies"`) or custom
+  text (`{"custom": "text"}`); none leaves it empty.
+
+`schedule::check` validates these: formats only on numeric kinds, decimals 0 to 6, prefixes, suffixes and custom varies
+text one line of up to `MAX_TEXT`, column widths in `COLUMN_WIDTH_MM` (1 to 2000 mm), and at least one field not
+hidden. `schedule::table` applies hidden fields and `varies`; `schedule::shown_formatted` applies a field's format to a
+cell; `schedule::cell_look` evaluates conditional formats; `schedule::apply_style`/`field_styles` copy named styles.
+
+`Schedule::appearance` (`schedule {appearance: {...}}`, null resets) dresses the table, edited in Schedule Properties'
+**Appearance** tab:
+
+- Zone styles `title`, `heading`, `cell`, `total`: `{text_type?, background?: [r,g,b], alignment?: left|center|right,
+  orientation?: horizontal|vertical, vertical_alignment?: top|middle|bottom, case?: as-typed|upper|lower}`. Each zone
+  names the project `text_type` it is lettered in (that type's font, size, bold/italic/underline, width factor and
+  colour); none follows the schedule's `text_type`. It also gives the zone its own horizontal alignment, orientation,
+  vertical alignment and letter case (Vertical turns the text a quarter turn counter-clockwise, Title and Totals
+  included), and `background` fills the zone on paper. Legacy direct `font`/`size`/`bold`/`italic`/`underline`/
+  `width_factor`/`color` fields on zones are read from old files but ignored: fonts and text colours come only from
+  text types. A vertical Title's row grows to the turned text's length (plus
+  padding, and its table width to the lettering height), so the title frame contours round it and the text stays inside
+  its cell; Vertical alignment places it along the row (Top, Middle or Bottom).
+- `heading_case`: `as-typed` | `upper` | `lower` (older default for column headings; `heading.case` is the current one
+  and wins); `heading_orientation`: `horizontal` | `vertical` (an older default for
+  column headings; `heading.orientation` is the current one and wins); `vertical_alignment`: `top` | `middle` | `bottom`;
+  `wrap`: bool; `stripe`: colour filling every other body row; `title_visible` (default true) and `title_alignment`:
+  `left` | `center` | `right` (`title.alignment` is current and wins).
+- Geometry: `title_height_mm`, `heading_height_mm`, `row_height_mm`, `total_height_mm` (0.5 to 500 mm; a row still grows
+  when its lettering or wrapped lines need more) and `cell_padding_mm` (0 to 50 mm, horizontal each side and vertical
+  above and below in the automatic height).
+- `rules`: `frame` (outer border), `title` (under the title), `header` (under the headings), `rows` (between body rows),
+  `columns` (between columns) and `totals` (above the totals row). Each is `{visible?, line_style?: name of a project line
+  style, pen?: 0..16, weight_mm?: 0.01..20, color?: [r,g,b]}`. `line_style` draws the rule in that line style's pen, colour
+  and pattern (Dash, Dot, Hidden, Dash Dot…); without one a rule falls back to the schedule's `border_line_style`, then
+  the legacy `pen`/`border_pen` and `color`, then its standard pen (frame `Pen::HEAVY`, title `Pen::PROJECTION`, header
+  and totals `Pen::MEDIUM`, rows and columns `Pen::FINE`) in ink. `weight_mm` overrides the width on paper.
+  `visible: false` leaves the line out. `rules.title_edges` (`{top?, left?, right?}`) switches off the title's top, left
+  and right contour lines while keeping the line under the title (`rules.title`, toggled by its Bottom line in the
+  dialog); the title's contour is styled by `rules.title` and independent of the frame below it. `rules.frame_edges`
+  (`{right?, bottom?, left?}`) switches each side of the body frame around the heading, cells and totals on or off on its
+  own (none follows `rules.frame.visible`, so an old `frame.visible: false` still hides those sides until one is set);
+  the body's top side is the title's bottom line while the title shows, and closes the table at its top without a title.
+  A legacy `frame_edges.top` is read and ignored. The dialog shows Frame border lines checkboxes for Bottom, Left and
+  Right only (Top is gone, since it is the Title's bottom line), and Title border lines for Top, Bottom, Left and Right.
+
+`Schedule::total_label` words the totals row's first empty cell (the language's `Total` without one).
+
+`Schedule::conditional` (`schedule {conditional: [{field, op, value, text_color?, background?, bold?}]}`, up to
+`MAX_CONDITIONAL` = 32) colours or emboldens a shown field's cells whose value meets the comparison; operations are a
+filter's. Later matching rules win colour by colour and bold accumulates. The sheet and PDF both read it, the totals row
+included; the on-screen schedule table stays plain.
+
+The project keeps named schedule styles (`Model::schedule_styles`): `schedule {name, save_style: "Name"}` stores the
+schedule's `appearance`, `conditional` and each field's `FieldStyle` (`alignment`, `heading_alignment`,
+`heading_orientation`, `width_mm`, `format`, `total_format`) by field name; `schedule {name, style: "Name"}` dresses
+another schedule alike, keeping each field's formula, heading, hidden, total and varies.
+
+The sheet and PDF (`sheet::table_of`/`table_size`/`table`, `draw_rule`, `draw_lines`, `wrap_text`) read all of it: zone
+faces, widths and heights, padding, background fills, striping, conditional looks, separate totals format, custom total
+label and visibility of the title. The on-screen schedule editor shows the same headings, rows and totals as a plain
+table without those effects, for reading and picking rows. CSV/XLSX/ODS export values as before (suppress_zero still
+blankens zero cells). Schedule Properties has five top tabs — **Fields**, **Filter**, **Sorting/Grouping**, **Formatting**
+and **Appearance** — and the **Appearance** tab holds three sub-tabs: **Styles**, **Table** and **Lines**. The tab body has
+a fixed height (it scrolls when longer), so the dialog's top edge does not jump when switching tabs, sub-tabs or rules;
+grids inside it cap their column width and long hints wrap, so opening Field formatting never stretches the dialog.
+
+**Formatting** starts with the schedule's **Title** (Text Type and Case), then lists the fields at left and edits the
+picked field at right: Heading, Heading orientation (Use schedule
+setting or Horizontal/Vertical), Cell orientation, Heading Text Type and Cells Text Type (Use schedule text type or a
+project text type; each edits only the heading or the cells/totals of the column, migrating a legacy whole-column Text
+Type to the other half), Heading case and Cells case (Use schedule setting, As typed, Uppercase or Lowercase), Alignment,
+Vertical alignment (cells), Heading alignment, Heading vertical alignment, Column width, Heading Border Line Style and
+Cells Border Line Style (a project line style or Use table lines; each draws only that part of the column's borders,
+and editing one migrates a legacy whole-column style into the other half), Border Width, Hidden field, Calculation (`No calculation` / `Calculate totals` /
+`Calculate middle`, with a tooltip explaining total
+sums and middle averages), Multiple values indication as a dropdown (Use project settings / Display as `<varies>` / Display
+custom text, with its Custom text field and a note that it affects grouped schedules only), Prefix, Suffix, and below
+them the `Field formatting…` button and its bordered panel for the field's **cells**: Decimal places, Units (with a note:
+Show units writes the unit in the cell and removes it from the heading; Hide units puts it in the heading with the
+project's symbol unaffected by heading case; Use project settings follows Project Units' Show units in values for the
+quantity and hides units everywhere when that is off), and Thousands separator. The totals row's own format and label
+live in Appearance → Styles → Totals. Below the field settings are Copy formatting to all fields,
+Reset field, Conditional Formatting… and Suppress zero (with a tooltip explaining it leaves zero-valued numeric cells empty
+in the sheet, PDF, screen table and exports).
+
+**Appearance → Styles** holds the named styles row, the schedule's Default Text Type and the four zone tabs (Title,
+Heading, Cells, Totals). Every zone edits Orientation, Alignment, Vertical alignment, Text Type, Case (As typed,
+Uppercase, Lowercase) and Background; Title also has Show title, Cells has Wrap text and Row stripe. **Totals** also holds
+the totals row's formatting: **Total label** (words the first empty cell of the totals row), a **Field** picker over the
+fields that calculate totals or middle, **Separate format for totals**, and Decimal places / Units / Thousands separator
+for that field's totals. The Totals zone's Case applies to the totals cells and to the Total word/label (Uppercase gives
+`TOTAL`, Lowercase `total`). There are no direct Font, Size,
+Bold, Italic, Underline, Width Factor or text Color controls in the table settings: every font property comes from the
+chosen project Text Type (edit the type in Text Type Properties).
+Appearance → **Table** has only sizes: Title height, Heading height, Row height, Total height and Cell padding.
+Appearance → **Lines** has the fallback Border Line Style (a project line style; Standard rule pens for none) and Border
+Width, the six rules (Frame, Title, Header, Rows, Columns, Totals — each with a description and a hover hint, Totals
+explaining it is the line above the totals row shown only with a calculated total) with Line Style (Use
+all-lines style or a project line style — its pen, colour and dash pattern; there is no separate colour control) and
+Weight (mm); other rules have Visible, while **Frame** has three Frame border lines checkboxes (Bottom line, Left line,
+Right line — `rules.frame_edges`, falling back to `frame.visible`; its top line is the Title's bottom line) and **Title**
+has its Title border lines (Top line, Bottom line, Left line, Right line); Title has no Visible checkbox — its bottom
+line is the Bottom line toggle.
+At the bottom of each Appearance sub-tab is its own reset button: **Reset Styles** resets only the zone picked (Title,
+Heading, Cells or Totals: its Text Type, orientation, alignment, vertical alignment, case, background and that zone's
+own fields — Show title for Title, Wrap text/Row stripe for Cells, the legacy alignment/case fields), leaving the other
+zones and the Default Text Type untouched; **Reset Table** resets the five row heights and cell padding; **Reset Lines**
+resets all line rules, the title's frame lines and the fallback border line style and width.
+
+Not part of this model yet: splitting a long table into side-by-side column blocks on a sheet, fitting a table to the
+sheet's width, hiding a placed schedule only on sheets, subtotal rows between grouped rows, date formats (schedules have
+no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
+or renaming named styles.
+
 ## The same numbers as Revit
 
 `crosscheck.rs` holds the numbers schedules show against Revit's ([tools/revit-crosscheck](../../tools/revit-crosscheck/README.md)):
