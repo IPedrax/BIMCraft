@@ -2230,8 +2230,10 @@ impl Gpu {
         // Each mark's lines, from the mesh's origin so that f32 holds them.
         let mut lines = Words::new();
         let mut count = 0u32;
-        // The components' model lines (FE-15), as thin as a mark's thin lines.
-        for ([a, b], c) in mesh.strokes_cut(tints, cut) {
+        // The components' model lines (FE-15), as thin as a mark's thin lines: with a patch, the mesh's but those of what it
+        // names gone, and the patch's.
+        let strokes = patch.map_or_else(|| mesh.strokes_cut(tints, cut), |p| p.patched.strokes_cut(tints, cut));
+        for ([a, b], c) in strokes {
             let Some([a, b]) = cam.in_front(a, b) else { continue };
             let rel = |p: &[f64; 3]| std::array::from_fn::<f32, 3, _>(|i| (p[i] - mesh.origin[i]) as f32);
             let (a, b, c) = (rel(&a), rel(&b), rgb(c));
