@@ -929,8 +929,8 @@ impl FamilyEditor {
             writing: None,
             label_dialog: None,
         };
-        if f.category.is_paper() {
-            // Its one view is the plan, drawn in its own millimetres.
+        if f.category.is_paper() || f.is_profile() {
+            // Its one view is the plan, drawn in its own millimetres; a profile's x and y are the plan's.
             ed.views.show(Some(bimcraft_core::family::views::Which::Plan));
         }
         ed
@@ -1274,7 +1274,7 @@ impl FamilyEditor {
                 .insert(GHOST.into(), bimcraft_core::model::Material { color: [150, 150, 150], transparency: 65, ..Default::default() });
             // The scratch stands the family at its own size: an annotation family's paper scaling is a view's, not the
             // editor's, so it is drawn 1 : 1 here.
-            let mut scratch = family.clone();
+            let mut scratch = placeable(family.clone());
             if scratch.is_paper() {
                 scratch.scale_with_view = false;
             }
@@ -1526,6 +1526,15 @@ fn visible_row(ui: &mut Ui, visible: &mut String, name: String, values: &BTreeMa
         .inner;
     ui.end_row();
     pressed
+}
+
+/// What the editor's scratch project places of a family: a profile family, edited as its twin's one form, placed as a generic
+/// one, since a project never places a profile (`Family::profile_twin`).
+pub(crate) fn placeable(mut f: Family) -> Family {
+    if f.is_profile() {
+        f.category = Category::Generic;
+    }
+    f
 }
 
 /// Whether a form or a symbol whose Visible is typed `visible` shows with `values`: unless it says otherwise, it does.
