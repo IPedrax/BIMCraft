@@ -309,7 +309,7 @@ pub static ALL: &[Command] = &[
     other_files(
         "save",
         ui_msg!("Save"),
-        "{path?, ifc_origin?, compress?} .bimc saves the project (Save As with a path); .bimt saves it as a template, which `open` starts \
+        "{path?, viewer?, ifc_origin?, compress?} .bimc saves the project (Save As with a path); .bimt saves it as a template, which `open` starts \
          a new project from, and the project keeps its own file (the reply says `template: true`): compact JSON, \
          or with `compress: true` the same JSON in a zip of one entry, `project.json`, deflated on every core (several times \
          smaller, slower to save and open; a .json path is always plain; `open` reads either); .ifc exports IFC4, its \
@@ -317,7 +317,9 @@ pub static ALL: &[Command] = &[
          shared (the map's coordinates themselves), with the active location's IfcMapConversion and IfcProjectedCRS, true north, \
          and the site's latitude and longitude where the project has a CRS; .glb exports the default 3D view's scene as \
          glTF 2.0 (metres, y up, a node for each element named by its id, GUID and category in `extras`; returns `elements` and \
-         `triangles`); .svg or .png exports the lowest level's plan; .pdf prints every sheet, a page each",
+         `triangles`), or with `viewer: true` the viewable the web viewer (`web/viewer`) opens: each shape stored once and \
+         quantized, each element's properties and the levels in `extras` (returns `elements`, `triangles` and `shapes`); .svg or .png \
+         exports the lowest level's plan; .pdf prints every sheet, a page each",
         save,
         Files::Write,
     ),
@@ -6919,10 +6921,20 @@ pub(crate) fn save_at(s: &mut Session, file: Option<&Path>, p: &Value) -> R {
         }
     }
     let format = ext(&path);
+    let viewer = flag(c, p, "viewer")?;
+    if viewer && format != "glb" {
+        return Err(bad(c, format!("`viewer` makes a .glb for the web viewer, not a .{format}: save to a path ending in .glb")));
+    }
     let options = crate::export::Options { ifc_origin: ifc_origin(c, p)?, ..Default::default() };
     if format == "ifc" {
         save_through(s, c, "ifc4", &[None], &options, &path)?;
         return Ok(json!({"path": path, "format": "IFC4"}));
+    }
+    if format == "glb" && viewer {
+        let out = crate::viewable::export(&crate::link::seen(&s.model)).map_err(|e| bad(c, e))?;
+        std::fs::write(&path, &out.bytes).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+        return Ok(json!({"path": path, "format": "glTF 2.0, for the web viewer", "elements": out.elements, "triangles": out.triangles,
+            "shapes": out.shapes}));
     }
     if format == "glb" {
         let out = crate::gltf::export(&s.seen()).map_err(|e| bad(c, e))?;
