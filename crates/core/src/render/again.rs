@@ -545,7 +545,11 @@ fn merge(mut old: Old, old_raw: Raw, new: Raw) -> Option<Raw> {
     let underlay = underlay.into_iter().filter(|id| !only.contains(id)).chain(new_underlay).collect();
     let rooms = rooms.into_iter().filter(|(id, _)| !only.contains(id)).chain(new_rooms).collect();
     let coloured = coloured.into_iter().filter(|id| !only.contains(id)).chain(new_coloured).collect();
+    // The shared nested instances: the old drawing's of the hosts not drawn again, and the new one's of those that are.
+    let mut nested: Vec<crate::render::NestedPick> = old.d.nested.iter().filter(|n| !only.contains(&n.host)).cloned().collect();
+    nested.extend(std::mem::take(&mut b.nested).into_iter().filter(|n| only.contains(&n.host)));
     splice(&mut old, &mut b, u16::MAX, false)?;
+    b.nested = nested;
     if !old.under {
         b.pictured = old.d.pictured;
     }

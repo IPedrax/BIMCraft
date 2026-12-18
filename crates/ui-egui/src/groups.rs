@@ -86,7 +86,7 @@ impl BimApp {
     /// that can't make one group (both kinds, or with what no group holds) asks which kind to make of it, the rest left out.
     pub(crate) fn create_group(&mut self) {
         if self.selection.is_empty() {
-            self.status = Status { text: t("select the elements to group first").into(), error: true };
+            self.status = Status { text: t("select the elements to group first").into(), error: true, folders: Vec::new() };
             return;
         }
         if self.groupable().is_some() {
@@ -100,7 +100,7 @@ impl BimApp {
                 Err(e) => e,
                 Ok(_) => t("what is selected is in a group already: ungroup it, or exclude it from its group, first").into(),
             };
-            self.status = Status { text: why, error: true };
+            self.status = Status { text: why, error: true, folders: Vec::new() };
             return;
         }
         self.group_split = Some(split);
@@ -196,7 +196,7 @@ impl BimApp {
     pub(crate) fn ungroup(&mut self) {
         let groups = self.groups_selected();
         if groups.is_empty() {
-            self.status = Status { text: t("select a group to ungroup").into(), error: true };
+            self.status = Status { text: t("select a group to ungroup").into(), error: true, folders: Vec::new() };
             return;
         }
         if let Some(r) = self.run("ungroup", json!({"ids": groups})) {
@@ -279,7 +279,8 @@ impl BimApp {
     pub(crate) fn exclude_selected(&mut self) {
         let members = self.members_selected();
         if members.is_empty() {
-            self.status = Status { text: t("Tab to a member of a group and select it to exclude it").into(), error: true };
+            self.status =
+                Status { text: t("Tab to a member of a group and select it to exclude it").into(), error: true, folders: Vec::new() };
             return;
         }
         if self.run("exclude_member", json!({"ids": members})).is_some() {
@@ -307,7 +308,7 @@ impl BimApp {
     /// Edit Group, of the one group selected.
     pub(crate) fn edit_group(&mut self) {
         let Some(&g) = self.groups_selected().first() else {
-            self.status = Status { text: t("select a group to edit").into(), error: true };
+            self.status = Status { text: t("select a group to edit").into(), error: true, folders: Vec::new() };
             return;
         };
         if self.run("edit_group", json!({"id": g})).is_some() {
@@ -499,13 +500,17 @@ impl BimApp {
     /// Repeating Detail: the group along `a` to `b` in view `view`; whether it was made.
     pub(crate) fn repeat(&mut self, view: Id, a: P2, b: P2) -> bool {
         let Some(type_name) = self.placing_group() else {
-            self.status = Status { text: t("there's no detail group yet: select detail lines and Create Group").into(), error: true };
+            self.status = Status {
+                text: t("there's no detail group yet: select detail lines and Create Group").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return false;
         };
         let spacing = match self.spacing() {
             Ok(d) => d,
             Err(text) => {
-                self.status = Status { text, error: true };
+                self.status = Status { text, error: true, folders: Vec::new() };
                 return false;
             }
         };
@@ -516,7 +521,11 @@ impl BimApp {
     /// Place Detail Group: one where clicked, in view `view`.
     pub(crate) fn place_group(&mut self, view: Id, at: P2) {
         let Some(type_name) = self.placing_group() else {
-            self.status = Status { text: t("there's no detail group yet: select detail lines and Create Group").into(), error: true };
+            self.status = Status {
+                text: t("there's no detail group yet: select detail lines and Create Group").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         self.run("detail_group", json!({"type": type_name, "at": [at.0, at.1], "view": view}));
@@ -525,7 +534,11 @@ impl BimApp {
     /// Place Model Group: one where clicked, on level `level`.
     pub(crate) fn place_model_group(&mut self, level: Id, at: P2) {
         let Some(type_name) = self.placing_model_group() else {
-            self.status = Status { text: t("there's no model group yet: select model elements and Create Group").into(), error: true };
+            self.status = Status {
+                text: t("there's no model group yet: select model elements and Create Group").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         let p = json!({"type": type_name, "at": [at.0, at.1], "level": level, "flexible": self.group_flexible});

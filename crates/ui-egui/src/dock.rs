@@ -1053,10 +1053,17 @@ impl BimApp {
 
     /// Takes a docked view off the tab bar into a window of its own, the active view; the last tab stays.
     pub(crate) fn float_view(&mut self, sheet: Sheet, at: Pos2) {
-        if self.views.len() < 2 || !self.views.contains(&sheet) {
+        if !self.views.contains(&sheet) {
+            return;
+        }
+        // The project keeps a tab of its own: its last view in the row stays there, whatever family tabs are open.
+        let project_views = self.views.iter().filter(|v| !matches!(v, Sheet::Family(..))).count();
+        if self.views.len() < 2 || (!matches!(sheet, Sheet::Family(..)) && project_views < 2) {
             return;
         }
         self.views.retain(|v| *v != sheet);
+        let owner = self.tab_owner(sheet);
+        self.remove_tab(owner, sheet);
         self.floating.push(FloatView { sheet, at, size: VIEW_SIZE, edge: None, minimized: false, fullscreen: false });
         if self.front == sheet {
             self.front = self.views.last().copied().unwrap_or(sheet);
@@ -1069,6 +1076,11 @@ impl BimApp {
         self.floating.retain(|f| f.sheet != sheet);
         self.views.retain(|v| *v != sheet);
         self.views.insert(index.min(self.views.len()), sheet);
+        let owner = self.tab_owner(sheet);
+        self.tabs.retain(|t| !(t.owner == owner && t.sheet == sheet));
+        let at = index.min(self.tabs.len());
+        self.tabs.insert(at, crate::projects::OpenTab { owner, sheet });
+        self.sync_views_from_tabs();
         self.open_sheet(sheet);
         self.settle_arrange();
     }
@@ -1230,6 +1242,7 @@ impl BimApp {
         self.floating.clear();
         self.front = if self.views.contains(&self.sheet) { self.sheet } else { self.views.last().copied().unwrap_or(self.sheet) };
         self.arrange = if self.project_views() >= 2 { Arrange::Tile } else { Arrange::Tabs };
+        self.reconcile_tabs();
     }
 
     /// Dock All Views: every window back on the tab bar in the order it stands on screen, the tabbed view again.
@@ -1263,6 +1276,7 @@ impl BimApp {
         self.floating.clear();
         self.arrange = Arrange::Tabs;
         self.front = if self.views.contains(&self.sheet) { self.sheet } else { self.views.last().copied().unwrap_or(self.sheet) };
+        self.reconcile_tabs();
     }
 
     /// The views floating in windows of their own: each its title, Dock and Close, and the view; or, in Split and Tile,
@@ -1320,7 +1334,9 @@ impl BimApp {
                 let p = ui.painter();
                 p.rect_filled(head, CornerRadius { nw: 6, ne: 6, sw: 0, se: 0 }, pal().bar);
                 p.line_segment([head.left_bottom(), head.right_bottom()], Stroke::new(1.0, pal().border));
-                ui.scope_builder(UiBuilder::new().max_rect(head.shrink2(vec2(2.0, 1.0))), |ui| self.view_tabs(ui));
+                ui.scope_builder(UiBuilder::new().max_rect(head.shrink2(vec2(2.0, 1.0))), |ui| {
+                    self.view_tabs(ui, false);
+                });
                 self.view_pane(ui, front);
             });
     }
@@ -1694,6 +1710,7 @@ impl BimApp {
         }
         self.dragging = None;
         let corner = at - vec2(40.0, 13.0);
+        let dragged_owner = self.tab_drag_owner.take();
         match (drag, hit) {
             (Drag::Palette(p), Some(Land::Side(s))) => self.docking.put(p, Target::Side(s)),
             (Drag::Palette(p), Some(Land::With(q))) => self.docking.put(p, Target::With(q)),
@@ -1703,16 +1720,24 @@ impl BimApp {
             (Drag::Window(p), Some(Land::With(q))) => self.docking.put_window(p, Target::With(q)),
             (Drag::Window(p), Some(Land::Before(q))) => self.docking.put_window(p, Target::Before(q)),
             (Drag::View(s), Some(Land::Tabs(i))) => {
-                // Dropped back on the bar, it moves along it.
-                let from = self.views.iter().position(|v| *v == s).unwrap_or(i);
-                self.views.retain(|v| *v != s);
-                self.views.insert(if i > from { i - 1 } else { i }.min(self.views.len()), s);
+                // Dropped back on the tab row, it moves along it.
+                let owner =
+                    dragged_owner.or_else(|| self.tabs.iter().find(|t| t.sheet == s).map(|t| t.owner)).unwrap_or_else(|| self.tab_owner(s));
+                self.reorder_tab(owner, s, i);
             }
             (Drag::View(s), Some(Land::Snap(e))) => {
+                if let Some(owner) = dragged_owner {
+                    let _ = self.bring_owner_forward(owner, s);
+                }
                 self.float_view(s, corner);
                 self.snap_view(s, e);
             }
-            (Drag::View(s), _) => self.float_view(s, corner),
+            (Drag::View(s), _) => {
+                if let Some(owner) = dragged_owner {
+                    let _ = self.bring_owner_forward(owner, s);
+                }
+                self.float_view(s, corner);
+            }
             (Drag::ViewWindow(s), Some(Land::Tabs(i))) => self.dock_view(s, i),
             (Drag::ViewWindow(s), Some(Land::Snap(e))) => self.snap_view(s, e),
             (Drag::ViewWindow(s), None) => self.unsnap_view(s, corner),

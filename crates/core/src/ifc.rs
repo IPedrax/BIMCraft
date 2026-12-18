@@ -17,7 +17,7 @@ mod v2x3;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
-use crate::family::ConnectorKind;
+use crate::family::{ConnectorKind, Piece};
 use crate::geom::{self, P2};
 use serde_json::Value;
 
@@ -120,6 +120,7 @@ const FRAMING_MATERIALS: u64 = 103;
 const RAILING_PART: u64 = 104;
 const RAILING_PARTS: u64 = 105;
 const RAILING_PART_MATERIALS: u64 = 106;
+const JOINS: u64 = 107;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -594,6 +595,9 @@ struct Step {
     mapped: Vec<(&'static str, (u64, u64), Vec<u64>)>,
 }
 
+/// ObjectType of an explicit occurrence cut. Its IfcRelVoidsElement supplies the target.
+pub(crate) const PROJECT_VOID: &str = "BIMCraft Cut Geometry";
+
 /// The IFC schema a file is written in: IFC4 (ISO 16739-1:2018); IFC4.3 (ISO 16739-1:2024, `IFC4X3_ADD2`), which IFC4's
 /// entities are written in as they are, but for the attributes 4.3 added (a point list's tags, a virtual element's type); or
 /// IFC2x3 (ISO/PAS 16739:2005, TC1), for the programs that read nothing newer, which each entity is turned into as it is
@@ -807,9 +811,88 @@ impl Step {
         }
     }
 
+    /// A tool opening is placed in the axes of the product whose material it removes.
+    fn project_opening(&mut self, host: (Id, u64, u64), by: Id, items: &[u64], explicit: bool) {
+        let (id, product, placement) = host;
+        let shape = self.tessellated(items);
+        let at = self.place(Some(placement), (0.0, 0.0, 0.0), None);
+        let key = mix(by) ^ id;
+        let kind = if explicit { s(PROJECT_VOID) } else { "$".into() };
+        let opening =
+            self.add(format!("IFCOPENINGELEMENT({},$,'Opening',$,{kind},#{at},#{shape},'{by}',.OPENING.)", self.guid(FACE_OPENING, key)));
+        self.add(format!("IFCRELVOIDSELEMENT({},$,$,$,#{product},#{opening})", self.guid(FACE_VOIDS, key)));
+    }
+
+    /// An opening on a component with shared parts belongs to each product whose own closed mesh it cuts.
+    fn aggregate_openings<'a>(
+        &mut self,
+        product: (Id, u64, u64),
+        pieces: impl Iterator<Item = &'a Piece>,
+        tools: &[(Id, Vec<Vec<[P3; 3]>>)],
+        meter: &mut crate::csg::Meter,
+    ) {
+        if tools.is_empty() {
+            return;
+        }
+        let solids: Vec<_> = pieces
+            .filter_map(|p| {
+                let volume = crate::project_geometry::occupied(&p.tris)?;
+                let mut tris = p.tris.clone();
+                if volume < 0.0 {
+                    tris.iter_mut().for_each(|t| t.swap(1, 2));
+                }
+                Some(tris)
+            })
+            .collect();
+        for (by, voids) in tools {
+            let items: Vec<_> = voids
+                .iter()
+                .filter(|v| solids.iter().any(|mesh| crate::view3d::removes_material(mesh, v, meter)))
+                .map(|v| self.faceset(v))
+                .collect();
+            if !items.is_empty() {
+                self.project_opening(product, *by, &items, true);
+            }
+        }
+    }
+
     /// The GlobalId of the project, the site or the building (`role`): the one the file it was read from gave it, else its own.
     fn spatial(&self, role: u64, kept: Option<Guid>) -> String {
         kept.map_or_else(|| self.guid(role, 0), |g| s(&compress(g.as_u128())))
+    }
+
+    /// Shared nested instance `n` (element `id`, T6b) of a component, at its parent-relative placement: an element of its own of its
+    /// family's class, named by its family and type, placed with its host, its body `pieces` (in the host's axes) styled in
+    /// their materials. Its whole aggregates it.
+    fn nested_part(&mut self, m: &Model, id: Id, n: &crate::nested_elements::NestedElement, pieces: &[&Piece], at: u64) -> u64 {
+        let mut items = Vec::new();
+        let mut made_of: Vec<u64> = Vec::new();
+        for piece in pieces {
+            let set = self.faceset(&piece.tris);
+            if !piece.material.trim().is_empty() {
+                let (material, style) = self.material_style(m, piece.material.trim());
+                if let Some(style) = style {
+                    self.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
+                }
+                if !made_of.contains(&material) {
+                    made_of.push(material);
+                }
+            }
+            items.push(set);
+        }
+        let shape = self.tessellated(&items);
+        let (entity, kind, object_type) = match m.nested_definition(n) {
+            Some((f, _)) => f.ifc(),
+            None => ("IFCBUILDINGELEMENTPROXY".into(), ".NOTDEFINED.".into(), None),
+        };
+        let name = s(&format!("{}:{}", n.family, n.type_name));
+        let object = object_type.map_or_else(|| name.clone(), |o| s(&o));
+        let tail = classes::class(&entity).map_or_else(|| format!(",{kind}"), |c| classes::fill(c.1, &kind));
+        let ent = self.add(format!("{entity}({},$,{name},$,{object},#{at},#{shape},'{id}'{tail})", self.guid(ELEMENT, id)));
+        if let [one] = made_of.as_slice() {
+            self.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{one})", self.guid(COMPONENT_MATERIALS, id)));
+        }
+        ent
     }
 
     /// Part `i` of element `id`, for its GlobalId.
@@ -1851,6 +1934,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     let mut wholes: BTreeMap<Id, (u64, u64, f64, Vec<u64>)> = BTreeMap::new();
     // Reinforcing bars as (level, host, entity): aggregated to their host, else in their level.
     let mut bars: Vec<(Guid, Option<Id>, u64)> = Vec::new();
+    // Each component's shared nested instances (T6b), written as elements of their own: its parts, aggregated into it.
+    let mut nested_parts: BTreeMap<Id, Vec<u64>> = BTreeMap::new();
     // Framed walls' and floors' members, by their host: its parts.
     let mut framed: Vec<(Id, Vec<u64>)> = Vec::new();
     // The runs in each system, by its name, for the IfcSystem they are assigned to.
@@ -2320,19 +2405,29 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             // each form a closed face set styled in its material's colour.
             Element::Component(cp) => {
                 let (Some(&(_, storey)), Some(f)) = (storeys.get(&cp.level), m.families.get(&cp.family)) else { continue };
-                let pieces = m.component_local_pieces(cp);
+                let mut pieces = m.component_family_pieces(cp);
                 if pieces.is_empty() {
                     continue;
                 }
+                // Its shared nested instances' solids are theirs, written below as elements of their own (T6b).
+                let host_guid = m.guid(id);
+                let shared = m.nested_in(host_guid);
+                let theirs: Vec<Piece> = if shared.is_empty() {
+                    Vec::new()
+                } else {
+                    let (theirs, own): (Vec<Piece>, Vec<Piece>) = pieces.into_iter().partition(|p| !p.nested.is_empty());
+                    pieces = own;
+                    theirs
+                };
                 // Upright, turned about z; tilted with its work plane, its own axes. Its pieces are in its family's axes, so it
                 // is placed where their zero is ([`Model::component_placement`]): its insertion point less its family's origin.
-                let placed = m.component_placement(cp);
-                let zero: [f64; 3] = std::array::from_fn(|i| placed.origin[i] - placed.insertion[i]);
+                let placement = m.component_placement(cp);
+                let zero: [f64; 3] = std::array::from_fn(|i| placement.origin[i] - placement.insertion[i]);
                 let xyz = (cp.at.0 + zero[0], cp.at.1 + zero[1], cp.offset + zero[2]);
-                let at = if placed.upright {
+                let at = if placement.upright {
                     w.place(Some(storey), xyz, Some(heading(cp.angle)))
                 } else {
-                    w.place_tilted(storey, xyz, placed.axes[2], placed.axes[0])
+                    w.place_tilted(storey, xyz, placement.axes[2], placement.axes[0])
                 };
                 let mut items = Vec::new();
                 let mut made_of: Vec<u64> = Vec::new();
@@ -2364,7 +2459,43 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 if let Some(room) = rooms.component(cp) {
                     in_rooms.entry(room).or_default().push(ent);
                 }
+                let tools: Vec<_> = if theirs.is_empty() {
+                    if !cp.void_cuts.is_empty() {
+                        placed.insert(id, (ent, at));
+                    }
+                    Vec::new()
+                } else {
+                    m.explicit_voids(&cp.void_cuts, true)
+                        .map(|(by, voids)| {
+                            let local = voids.into_iter().map(|v| v.into_iter().map(|t| t.map(|p| placement.local(p))).collect()).collect();
+                            (by, local)
+                        })
+                        .collect()
+                };
+                let mut meter = crate::csg::Meter::default();
+                w.aggregate_openings((id, ent, at), pieces.iter(), &tools, &mut meter);
                 products.insert(id, ent);
+                let mut written: BTreeMap<&[Guid], Id> = BTreeMap::new();
+                for (nid, path) in &shared {
+                    let own: Vec<&Piece> = theirs.iter().filter(|p| p.nested == *path).collect();
+                    let Some(Element::Nested(n)) = m.elements.get(*nid) else { continue };
+                    if own.is_empty() {
+                        continue;
+                    }
+                    let position = w.place(Some(at), (0.0, 0.0, 0.0), None);
+                    let part = w.nested_part(m, *nid, n, &own, position);
+                    w.aggregate_openings((*nid, part, position), own.into_iter(), &tools, &mut meter);
+                    products.insert(*nid, part);
+                    written.insert(path, *nid);
+                }
+                // Each a part of the shared instance it is nested in, the nearest written, else of its host: one
+                // aggregation for each level (a knob of a handle of a cabinet).
+                for (path, nid) in &written {
+                    let whole = (1..path.len()).rev().find_map(|k| written.get(&path[..k]).copied()).unwrap_or(id);
+                    if let Some(part) = products.get(nid) {
+                        nested_parts.entry(whole).or_default().push(*part);
+                    }
+                }
                 let omniclass = f.omniclass.as_ref().map(|o| (o.number.clone(), o.title.clone()));
                 // Its type object, of the class it is written as, where IFC4 has one: with its family's kind's predefined type,
                 // or the one it remembers but `USERDEFINED` (which a type object would have to say), else none defined.
@@ -2787,6 +2918,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level. A framed
     // wall's, floor's or roof's members are its parts with them.
     let mut reinforced: BTreeMap<Id, Vec<u64>> = framed.into_iter().collect();
+    for (host, parts) in nested_parts {
+        reinforced.entry(host).or_default().extend(parts);
+    }
     // A materialized framing member is part of what it frames, where that host is written.
     for (id, e) in &m.elements {
         let Element::FramingMember(mb) = e else { continue };
@@ -2844,18 +2978,17 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     [d.dot(u), d.dot(u.perp()), p[2] - base]
                 })
             }
+            Element::Component(cp) if placed.contains_key(&host) => {
+                let placement = m.component_placement(cp);
+                Box::new(move |p| placement.local(p))
+            }
             _ => continue,
         };
         let Some((ent, at)) = hosts.get(&host).map(|h| (h.0, h.1)).or_else(|| placed.get(&host).copied()) else { continue };
         for (by, voids) in crate::view3d::reaching_voids(m, host) {
             let items: Vec<u64> = voids.iter().map(|v| w.faceset(&v.iter().map(|t| t.map(&frame)).collect::<Vec<_>>())).collect();
-            let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','Tessellation',({}))", w.body, refs(&items)));
-            let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
-            let o_at = w.place(Some(at), (0.0, 0.0, 0.0), None);
-            let key = mix(by) ^ host;
-            let opening =
-                w.add(format!("IFCOPENINGELEMENT({},$,'Opening',$,$,#{o_at},#{shape},'{by}',.OPENING.)", w.guid(FACE_OPENING, key)));
-            w.add(format!("IFCRELVOIDSELEMENT({},$,$,$,#{ent},#{opening})", w.guid(FACE_VOIDS, key)));
+            let explicit = !matches!(e, Element::Wall(_)) && e.void_cuts().is_some_and(|cuts| cuts.contains(&m.guid(by)));
+            w.project_opening((host, ent, at), by, &items, explicit);
         }
     }
     for (&id, e) in &m.elements {
@@ -3142,6 +3275,22 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 w.guid(SPACES, m.elements.id(*level).unwrap_or_default()),
                 refs(items)
             ));
+        }
+    }
+    // Join Geometry (T23): each pair said to be joined, the element that cuts relating, the one it cuts related. Neither body
+    // is clipped: each goes out whole, for IfcRelConnectsElements connects two elements and changes neither's shape. A join
+    // naming a curtain wall or a wall in a curtain panel's place (made before its type became a curtain one) cuts nothing in
+    // 3D or in a section (`view3d::join_voids`), so it isn't written either ([`Model::curtain_refusal`]).
+    for (&id, e) in &m.elements {
+        let Some(&cut) = products.get(&id) else { continue };
+        if m.curtain_refusal(id).is_some() {
+            continue;
+        }
+        for g in e.joined_by() {
+            let Some(by) = m.elements.id(*g).filter(|by| m.curtain_refusal(*by).is_none()) else { continue };
+            let Some(&cutter) = products.get(&by) else { continue };
+            let key = mix(by) ^ id;
+            w.add(format!("IFCRELCONNECTSELEMENTS({},$,$,$,$,#{cutter},#{cut})", w.guid(JOINS, key)));
         }
     }
     // Each element's values of the project's parameters: in the set its parameter names for its category, else a property set

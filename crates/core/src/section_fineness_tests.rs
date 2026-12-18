@@ -449,3 +449,60 @@ fn a_line_a_finer_curve_crosses_short_of_its_default_box_cuts_it() {
         }
     }
 }
+
+#[test]
+fn a_refined_component_reapplies_the_project_cut_after_its_tool_moves() {
+    let mut s = Session::new();
+    family(&mut s, "Cylinder", vec![standing()]);
+    let target = place(&mut s, "Cylinder", [0.0, 0.0], 0.0);
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Slot", "category": "generic", "types": {"A": {}},
+               "options": {"cut_with_voids_when_loaded": true},
+               "forms": [{"profile": [[-90,-1000],[90,-1000],[90,1000],[-90,1000]], "from": -100, "to": 2100, "void": true}]}),
+    );
+    let cutter = id(&run(&mut s, "component", json!({"family": "Slot", "at": [0.0, 1000.0]})));
+    run(&mut s, "cut_geometry", json!({"target": target, "cutter": cutter}));
+    let sec = section(&mut s, [-1000.0, -1000.0], [3000.0, -1000.0], 5000.0);
+    let view = View { angle: 0.0, scale: 0.6, cx: 1000.0, cy: 1000.0, width: 1100, height: 600 };
+    let before = s.model.clone();
+    let work = render::SectionWork::new_deferred(&before);
+    assert_eq!(render::section_needs_fine_cancellable(&before, &work, sec, view, &|| false), Some(true));
+    let seen = |m: &crate::model::Model, work: &render::SectionWork| {
+        let image = render::section_picture_with(m, work, sec, view, &[]).unwrap();
+        [1000.0, 1250.0].map(|x| {
+            let (px, py) = view.px(P2(x, 1000.0));
+            let hit = image.pick(px.into(), py.into()) == Some(target);
+            assert_eq!(render::section_pick_all(m, work, sec, view, (px.into(), py.into())).iter().any(|h| h.id == target), hit);
+            hit
+        })
+    };
+    assert_eq!(seen(&before, &work), [false, true]);
+    run(&mut s, "move", json!({"ids": [cutter], "by": [250.0, 0.0]}));
+    let after_work = render::SectionWork::new_deferred(&s.model);
+    assert_eq!(seen(&s.model, &after_work), [true, false]);
+    assert_eq!(seen(&before, &work), [false, true]);
+}
+
+#[test]
+fn shared_nested_tab_reaches_the_refined_edge_in_a_section() {
+    let mut s = Session::new();
+    family(&mut s, "Holder", Vec::new());
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Holder", "nest": {"name": "Ring", "definition": {
+            "category": "generic", "shared": true, "types": {"A": {}}, "forms": [ring()]
+        }}}),
+    );
+    run(&mut s, "family", json!({"name": "Holder", "nested_instance": {"family": "Ring", "type": "A", "at": [0, 0]}}));
+    let host = place(&mut s, "Holder", [0.0, 0.0], 0.0);
+    let nested = s.model.nested_in(s.model.guid(host))[0].0;
+    let section = section(&mut s, [0.0, -2000.0], [4000.0, -2000.0], 5000.0);
+    let at = P2(apex() - 1.0, 600.0);
+    let view = View { angle: 0.0, scale: 2.0, cx: at.0, cy: at.1, width: 120, height: 120 };
+    let pick = || render::nested_at(&render::section_nested(&s.model, section, view, host), view.px(at), 3.0);
+    assert!(without_fineness(pick).is_empty());
+    assert_eq!(pick(), [nested]);
+}

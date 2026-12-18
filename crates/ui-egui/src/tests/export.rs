@@ -57,9 +57,15 @@ fn ctrl_p_opens_the_export_dialog_on_the_plan_and_export_writes_the_pdf_on_a_thr
     // The project can be edited while it is written: the export is of the project as it was.
     h.state_mut().session.execute("level", &json!({"elevation": 9000})).unwrap();
     until(&mut h, |app| !app.exporting());
+    h.run();
     let bytes = std::fs::read(&file).unwrap_or_else(|e| panic!("{e}: {}", h.state().status.text));
     assert!(bytes.starts_with(b"%PDF"), "a PDF, named as the dialog gave it, braces and all");
     assert!(!h.state().status.error && h.state().status.text.contains("plan {1}.pdf"), "{}", h.state().status.text);
+    let folder = dir.path().to_path_buf();
+    assert_eq!(h.state().status.folders, vec![folder.clone()], "{}", h.state().status.text);
+    crate::platform::clear_opened_folders();
+    click_status_text(&mut h, &folder.display().to_string());
+    assert_eq!(crate::platform::opened_folders(), vec![folder], "the folder in the note opens on a click");
     // Its settings are kept for the next export.
     h.key_press_modifiers(Modifiers::COMMAND, Key::P);
     h.step();
@@ -89,8 +95,14 @@ fn a_cancelled_export_writes_nothing_more_and_says_so() {
     assert!(h.query_by_label("Cancelling…").is_some());
     open.send(()).unwrap();
     until(&mut h, |app| !app.exporting());
+    h.run();
     let status = &h.state().status.text;
     assert!(status.starts_with("Export cancelled"), "{status}");
+    let folder = dir.path().to_path_buf();
+    assert_eq!(h.state().status.folders, vec![folder.clone()], "{status}");
+    crate::platform::clear_opened_folders();
+    click_status_text(&mut h, &folder.display().to_string());
+    assert_eq!(crate::platform::opened_folders(), vec![folder]);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0, "nothing was written: it was stopped before the first");
 }
 
@@ -197,6 +209,33 @@ fn a_printer_prints_the_pdf_the_page_setup_makes_and_the_status_says_where_it_we
     assert_eq!((printer.as_str(), *copies, media.as_deref()), ("Office", 2, Some("A4")));
     assert!(head.starts_with(b"%PDF"));
     assert_eq!(h.state().status.text, "Sent to Office.");
+    assert!(h.state().status.folders.is_empty(), "the temporary folder removed after printing is no link");
+}
+
+#[test]
+fn an_export_error_that_names_the_job_folder_links_it_and_one_without_it_does_not() {
+    let mut h = app(SAMPLE);
+    let dir = tempfile::tempdir().unwrap();
+    // A file where the job's folder should be: making the folder fails and the error names it.
+    let blocked = dir.path().join("blocked");
+    std::fs::write(&blocked, b"not a folder").unwrap();
+    let item = bimcraft_core::export::Item { view: None, format: "pdf".into() };
+    let job = bimcraft_core::export::Job { items: vec![item], folder: blocked.clone(), ..Default::default() };
+    assert!(h.state_mut().start_export(job));
+    until(&mut h, |app| !app.exporting());
+    let status = h.state().status.clone();
+    assert!(status.error);
+    assert!(status.text.starts_with("Couldn't export:"), "{}", status.text);
+    assert!(status.text.contains(&blocked.display().to_string()), "{}", status.text);
+    assert_eq!(status.folders, vec![blocked]);
+    // An error that names no folder gets no link.
+    let job = bimcraft_core::export::Job { items: Vec::new(), folder: dir.path().to_path_buf(), ..Default::default() };
+    assert!(h.state_mut().start_export(job));
+    until(&mut h, |app| !app.exporting());
+    let status = h.state().status.clone();
+    assert!(status.error);
+    assert!(status.text.starts_with("Couldn't export:"), "{}", status.text);
+    assert!(status.folders.is_empty(), "{}", status.text);
 }
 
 #[test]

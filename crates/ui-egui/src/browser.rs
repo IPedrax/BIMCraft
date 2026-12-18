@@ -681,7 +681,7 @@ impl BimApp {
                     }
                 }
                 if views.is_empty() {
-                    self.status = crate::Status { text: t("None of these can be printed yet.").into(), error: true };
+                    self.status = crate::Status { text: t("None of these can be printed yet.").into(), error: true, folders: Vec::new() };
                 } else {
                     self.name_set = Some(crate::printsets::NameSet { name: self.free_set_name(), views, error: None });
                 }
@@ -1019,9 +1019,9 @@ impl BimApp {
                 let selection = &mut self.selection;
                 selection.retain(|id| model.elements.get(*id).is_some());
                 self.leave_deleted_view();
-                self.status = crate::Status { text: tf("Deleted {} items", &[&count.to_string()]), error: false };
+                self.status = crate::Status { text: tf("Deleted {} items", &[&count.to_string()]), error: false, folders: Vec::new() };
             }
-            Err(e) => self.status = crate::Status { text: e, error: true },
+            Err(e) => self.status = crate::Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -1179,13 +1179,14 @@ impl BimApp {
     /// Opens the name editor on `target`, or on the row picked when it is none. A second F2 on the same row selects the name.
     pub(crate) fn begin_browser_rename(&mut self, target: Option<Ren>) {
         let Some(ren) = target.or_else(|| self.browser_ren.clone()) else {
-            self.status = crate::Status { text: t("Select an item in the Project Browser to rename.").into(), error: false };
+            self.status =
+                crate::Status { text: t("Select an item in the Project Browser to rename.").into(), error: false, folders: Vec::new() };
             return;
         };
         if !self.ren_exists(&ren) {
             self.browser_ren = None;
             self.browser_edit = None;
-            self.status = crate::Status { text: t("This item can't be renamed.").into(), error: true };
+            self.status = crate::Status { text: t("This item can't be renamed.").into(), error: true, folders: Vec::new() };
             return;
         }
         self.browser_ren = Some(ren.clone());
@@ -1247,7 +1248,7 @@ impl BimApp {
             self.status = crate::Status::default();
         } else {
             self.browser_edit = None;
-            self.status = crate::Status { text: error, error: true };
+            self.status = crate::Status { text: error, error: true, folders: Vec::new() };
         }
     }
 

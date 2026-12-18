@@ -153,3 +153,29 @@ fn a_finer_curve_rising_past_the_view_depth_short_of_its_default_top_is_drawn_an
     let d = render::draw(&s.model, LEVEL_2, view);
     assert_eq!(picked(&d, &view, P2(5000.0, 0.0)), Some(c), "a click on its south edge, under its highest");
 }
+
+#[test]
+fn the_plan_lookup_finds_an_unhosted_component_tilted_into_another_storey() {
+    use crate::model::Element;
+
+    let mut s = Session::new();
+    family(&mut s, "Beam", vec![json!({"profile": [[0,0],[3400,0],[3400,1000],[0,1000]], "to": 600})]);
+    let owner = place(&mut s, "Beam", [0.0, 0.0], 0.0);
+    let view = View { angle: 0.0, scale: 1.0, cx: 500.0, cy: 300.0, width: 1200, height: 800 };
+    let at = P2(0.0, 200.0);
+    let seen = |s: &Session| picked(&render::draw_near(&s.model, LEVEL_2, view), &view, at);
+    assert_ne!(seen(&s), Some(owner));
+    assert!(!s.model.lookup().other().any(|id| id == owner));
+
+    let set_tilt = |s: &mut Session, tilt| {
+        let Some(Element::Component(c)) = s.model_mut().elements.get_mut(owner) else { panic!("component") };
+        c.tilt = tilt;
+    };
+    set_tilt(&mut s, Some([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0]]));
+    assert!(s.model.lookup().other().any(|id| id == owner));
+    assert_eq!(seen(&s), Some(owner));
+
+    set_tilt(&mut s, None);
+    assert!(!s.model.lookup().other().any(|id| id == owner));
+    assert_ne!(seen(&s), Some(owner));
+}

@@ -266,7 +266,11 @@ impl BimApp {
                 d.custom = true;
                 d.options.page.region = Some(region);
             } else {
-                self.status = Status { text: t("The region was drawn in another view than the one exported.").into(), error: true };
+                self.status = Status {
+                    text: t("The region was drawn in another view than the one exported.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
             }
             d.picking = false;
         }

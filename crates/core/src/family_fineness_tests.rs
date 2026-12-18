@@ -168,8 +168,10 @@ fn holed() -> Vec<Value> {
 fn a_build_too_fine_to_cut_falls_back_to_the_default() {
     let (f, v) = family(holed());
     let before = f.pieces(&v).unwrap_or_else(|e| panic!("{e}"));
-    assert!(Fineness::for_view(8.0).scoped(|| f.pieces(&v)).is_err(), "too much to cut that finely");
-    assert_eq!(f.pieces_fine(&v, Fineness::for_view(8.0)).unwrap_or_else(|e| panic!("{e}")), before, "built as always");
+    let fine = Fineness::for_view(8.0);
+    assert!(fine.scoped(|| f.pieces(&v)).is_err(), "too much to cut that finely");
+    assert_eq!(f.pieces_fine(&v, fine).unwrap_or_else(|e| panic!("{e}")), before, "built as always");
+    assert_eq!(fine.scoped(|| f.pieces_fine(&v, fine)).unwrap_or_else(|e| panic!("{e}")), before, "fallback in a fine scope");
     // In a plan at 50 times, the component is drawn as always: never an error, never nothing.
     let mut s = session(holed());
     let c = s.execute("component", &json!({"family": "Round", "at": [0, 0]})).unwrap_or_else(|e| panic!("{e}"));
@@ -179,6 +181,26 @@ fn a_build_too_fine_to_cut_falls_back_to_the_default() {
     let mut cache = crate::component_geometry::Components::for_view(&s.model, &view);
     assert_eq!(cache.pieces(c), s.model.component_pieces(c));
     assert!(render::draw(&s.model, 100000, view).owners.contains(&Some(id)), "drawn");
+}
+
+#[test]
+fn a_refined_void_can_consume_a_form_the_default_build_leaves() {
+    // This small extrusion sits beyond the middle of a default chord of the round void,
+    // but far enough inside the circle to be completely cut by the refined void.
+    let mut s = session(vec![
+        json!({"profile": [[991.8,96.8],[993.8,96.8],[993.8,98.8],[991.8,98.8]], "to": 100}),
+        json!({"circle": {"centre": [0, 0], "radius": 1000}, "from": -20, "to": 120, "void": true}),
+    ]);
+    let owner = s.execute("component", &json!({"family": "Round", "at": [0, 0]})).unwrap()["id"].as_u64().unwrap();
+    let Some(crate::model::Element::Component(c)) = s.model.elements.get(owner) else { panic!("component") };
+    assert!(!s.model.component_pieces(c).is_empty());
+    let view = View { angle: 0.0, scale: 8.0, cx: 992.8, cy: 97.8, width: 80, height: 80 };
+    let fine = Fineness::for_view(view.scale);
+    assert!(fine.scoped(|| s.model.try_component_family_pieces(c)).unwrap().is_empty());
+    let mut components = crate::component_geometry::Components::for_view(&s.model, &view);
+    assert_eq!(components.fineness(c), fine);
+    assert!(components.pieces(c).is_empty());
+    assert!(!render::draw(&s.model, 100000, view).owners.contains(&Some(owner)));
 }
 
 /// Under a fineness, every curve a build chords is chorded at it: a nested family's, a void's and a revolve's.

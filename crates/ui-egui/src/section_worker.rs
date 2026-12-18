@@ -23,6 +23,7 @@ pub(super) struct Request {
 pub(super) struct Device {
     pub device: eframe::egui_wgpu::wgpu::Device,
     pub queue: eframe::egui_wgpu::wgpu::Queue,
+    pub loss: crate::gpu::DeviceLoss,
 }
 
 impl Request {
@@ -151,7 +152,7 @@ fn on_card(
     cancelled: &(dyn Fn() -> bool + Sync),
 ) -> Option<Option<Image>> {
     if gpu.is_none() {
-        *gpu = Some(crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone()).ok()?);
+        *gpu = Some(crate::gpu::Gpu::from_device(device.device.clone(), device.queue.clone(), device.loss.clone()).ok()?);
     }
     let drawer = gpu.as_mut()?;
     let (cam, cut) = card.through(m, id, pixels)?;
