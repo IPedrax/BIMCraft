@@ -8,7 +8,8 @@
 use serde_json::{Value, json};
 
 use crate::commands::{
-    absent, bad, element_id, hundredth, level_param, num, only, points, run_modify, run_railing, run_wall, string, type_param,
+    absent, bad, element_id, hundredth, level_param, num, only, points, run_modify, run_railing, run_strip_footing, run_wall, string,
+    type_param,
 };
 use crate::engine::Session;
 use crate::geom::P2;
@@ -256,7 +257,7 @@ fn walls_given(c: &str, m: &Model, p: &Value) -> Result<Vec<Leg>, String> {
 /// The `retaining_wall` command.
 pub fn retaining_wall(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "retaining_wall";
-    only(c, p, &["host", "line", "walls", "step", "top_offset", "type", "level", "bottom", "embed", "round", "railing"])?;
+    only(c, p, &["host", "line", "walls", "step", "top_offset", "type", "level", "bottom", "embed", "round", "railing", "footing"])?;
     let m = &s.model;
     let length = |key: &str, default: f64, lo: f64| -> Result<f64, String> {
         let x = num(c, p, key)?.unwrap_or(default);
@@ -319,6 +320,16 @@ pub fn retaining_wall(s: &mut Session, p: &Value) -> Result<Value, String> {
     if railing.is_some() && step.is_none() {
         return Err(bad(c, "a railing runs along each level run of a stepped top: give `step` too"));
     }
+    // A wall footing under each wall, of a type the project has: only a straight bottom carries one.
+    let footing = string(c, p, "footing")?;
+    if let Some(name) = &footing {
+        if bottom != Bottom::Straight {
+            return Err(bad(c, "a footing runs under a straight bottom: give `bottom` straight too"));
+        }
+        if !m.types.runs.get("stripfooting").is_some_and(|t| t.contains_key(name)) {
+            return Err(bad(c, format!("no strip footing type `{name}`; `type` makes one (category stripfooting)")));
+        }
+    }
     let mut shaped: Vec<(Shaped, Vec<P2>, f64)> = Vec::with_capacity(legs.len());
     let mut count = 0;
     for leg in &legs {
@@ -333,6 +344,7 @@ pub fn retaining_wall(s: &mut Session, p: &Value) -> Result<Value, String> {
     }
     let levels: Vec<f64> = legs.iter().map(|l| m.elevation(l.level)).collect();
     let (mut walls, mut railings, mut told): (Vec<Id>, Vec<Id>, Vec<Value>) = (Vec::new(), Vec::new(), Vec::new());
+    let mut footings: Vec<Id> = Vec::new();
     let first = |r: &Value| -> Option<Id> { serde_json::from_value(r["ids"][0].clone()).ok() };
     for ((leg, (made, ring, base)), level) in legs.iter().zip(&shaped).zip(&levels) {
         let high = ring.iter().map(|q| q.1).fold(0.0, f64::max);
@@ -351,6 +363,10 @@ pub fn retaining_wall(s: &mut Session, p: &Value) -> Result<Value, String> {
         };
         run_modify(s, &json!({"id": id, "base_offset": base - level, "profile": [ring]}))?;
         walls.push(id);
+        if let Some(name) = &footing {
+            let under = json!({"points": [leg.a, leg.b], "type": name, "level": leg.level, "offset": base - level});
+            footings.extend(first(&run_strip_footing(s, &under)?));
+        }
         let len = (leg.b.0 - leg.a.0).hypot(leg.b.1 - leg.a.1);
         let along = |d: f64| P2(leg.a.0 + (leg.b.0 - leg.a.0) * d / len, leg.a.1 + (leg.b.1 - leg.a.1) * d / len);
         let xy = |q: P2| json!([hundredth(q.0), hundredth(q.1)]);
@@ -368,5 +384,5 @@ pub fn retaining_wall(s: &mut Session, p: &Value) -> Result<Value, String> {
             told.push(json!({"wall": id, "from": xy(leg.a), "to": xy(leg.b), "base": hundredth(*base), "top": hundredth(base + high)}));
         }
     }
-    Ok(json!({"walls": walls, "railings": railings, "runs": told}))
+    Ok(json!({"walls": walls, "railings": railings, "footings": footings, "runs": told}))
 }

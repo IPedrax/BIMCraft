@@ -61,6 +61,10 @@ pub(crate) struct StepBox {
     embed: String,
     round: String,
     railing: bool,
+    /// The bottom in one straight line under the lowest ground of each wall, not stepped with the top.
+    straight: bool,
+    /// The strip footing type put under a straight bottom; blank, none.
+    footing: String,
     error: Option<String>,
 }
 
@@ -133,7 +137,7 @@ impl BimApp {
                 "Terrain Analysis: how steep and how high the selected toposolids are, and the area in each band of slopes and heights"
             );
             let on = self.site.landscape.analysis.is_some();
-            let r = ui.add_enabled_ui(!grounds.is_empty(), |ui| big_button(ui, Icon::SlopeArrow, "Terrain Analysis", on, tip)).inner;
+            let r = ui.add_enabled_ui(!grounds.is_empty(), |ui| big_button(ui, Icon::TerrainAnalysis, "Terrain Analysis", on, tip)).inner;
             if r.on_disabled_hover_text(t("Select toposolids first")).clicked() {
                 self.site.landscape.analysis =
                     Some(AnalysisBox { ids: grounds.clone(), slopes: String::new(), elevations: String::new(), result: None, error: None });
@@ -144,7 +148,7 @@ impl BimApp {
             );
             let on = self.site.landscape.scatter.is_some();
             let one = (grounds.len() == 1).then(|| grounds.first().copied()).flatten();
-            let r = ui.add_enabled_ui(one.is_some(), |ui| big_button(ui, Icon::Component, "Scatter", on, tip)).inner;
+            let r = ui.add_enabled_ui(one.is_some(), |ui| big_button(ui, Icon::Scatter, "Scatter", on, tip)).inner;
             if r.on_disabled_hover_text(t("Select one toposolid first")).clicked()
                 && let Some(id) = one
             {
@@ -173,7 +177,7 @@ impl BimApp {
             }
             let tip = msg!("Number: number the selected elements, in the order they were selected, into a project parameter");
             let on = self.site.landscape.number.is_some();
-            let r = ui.add_enabled_ui(!self.selection.is_empty(), |ui| big_button(ui, Icon::TagAll, "Number", on, tip)).inner;
+            let r = ui.add_enabled_ui(!self.selection.is_empty(), |ui| big_button(ui, Icon::NumberElements, "Number", on, tip)).inner;
             if r.on_disabled_hover_text(t("Select the elements to number first, in order")).clicked() {
                 let parameter = self.numbering_parameters().into_iter().next().unwrap_or_default();
                 self.site.landscape.number = Some(NumberBox {
@@ -189,7 +193,7 @@ impl BimApp {
             }
             let tip = msg!("Step Walls: shape the selected walls so their tops and bottoms step in level runs with the ground under them");
             let on = self.site.landscape.step.is_some();
-            let r = ui.add_enabled_ui(!walls.is_empty(), |ui| big_button(ui, Icon::Wall, "Step Walls", on, tip)).inner;
+            let r = ui.add_enabled_ui(!walls.is_empty(), |ui| big_button(ui, Icon::StepWalls, "Step Walls", on, tip)).inner;
             if r.on_disabled_hover_text(t("Select walls over a toposolid first")).clicked() {
                 self.site.landscape.step = Some(StepBox {
                     walls: walls.clone(),
@@ -198,6 +202,8 @@ impl BimApp {
                     embed: units.length(0.0),
                     round: String::new(),
                     railing: false,
+                    straight: false,
+                    footing: String::new(),
                     error: None,
                 });
             }
@@ -519,6 +525,8 @@ impl BimApp {
 
     fn step_window(&mut self, ctx: &Context) {
         let units = self.session.model.units;
+        let footings: Vec<String> =
+            self.session.model.types.runs.get("stripfooting").map(|t| t.keys().cloned().collect()).unwrap_or_default();
         let Some(b) = self.site.landscape.step.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
         let r = Modal::new(UiId::new("site-step-walls"), t("Step Walls")).width(420.0).show(ctx, |ui| {
@@ -527,14 +535,33 @@ impl BimApp {
                 Grid::new("site-step-grid").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
                     field(ui, msg!("Top over the ground"), &mut b.height);
                     field(ui, msg!("Longest run"), &mut b.step);
-                    field(ui, msg!("Base under the ground"), &mut b.embed);
                     field(ui, msg!("Round tops up to"), &mut b.round);
                     ui.label("");
                     ui.checkbox(&mut b.railing, t("A railing along each top"));
                     ui.end_row();
+                    let l = ui.label(t("Bottom"));
+                    ui.vertical(|ui| {
+                        ui.radio_value(&mut b.straight, false, t("Stepped with the top")).labelled_by(l.id);
+                        ui.radio_value(&mut b.straight, true, t("Straight, under the lowest ground")).labelled_by(l.id);
+                    });
+                    ui.end_row();
+                    field(ui, msg!("Base under the ground"), &mut b.embed);
+                    // A wall footing under a straight bottom, of a type the project has.
+                    let l = ui.label(t("Wall footing"));
+                    let shown = if b.footing.is_empty() { t("None").to_string() } else { b.footing.clone() };
+                    ui.add_enabled_ui(b.straight, |ui| {
+                        let c = ComboBox::from_id_salt("site-step-footing").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                            ui.selectable_value(&mut b.footing, String::new(), t("None"));
+                            for n in &footings {
+                                ui.selectable_value(&mut b.footing, n.clone(), n);
+                            }
+                        });
+                        c.response.labelled_by(l.id);
+                    });
+                    ui.end_row();
                 });
                 let note = tf(
-                    "Lengths in {}. Each wall steps in level runs: a run's base under the lowest ground beside it, its top over the highest.",
+                    "Lengths in {}. Each wall's top steps in level runs, each over the highest ground beside it; its bottom steps with them, or runs straight under its lowest ground, where a wall footing can go under it.",
                     &[units.name()],
                 );
                 ui.label(RichText::new(note).color(pal().muted));
@@ -553,15 +580,19 @@ impl BimApp {
         if ok {
             let Some(b) = self.site.landscape.step.as_ref() else { return };
             let params = (|| -> Result<Value, String> {
-                Ok(json!({
+                let mut p = json!({
                     "walls": b.walls,
                     "top_offset": length(units, &b.height, msg!("Top over the ground"), None)?,
                     "step": length(units, &b.step, msg!("Longest run"), Some(2000.0))?,
-                    "bottom": "stepped",
+                    "bottom": if b.straight { "straight" } else { "stepped" },
                     "embed": length(units, &b.embed, msg!("Base under the ground"), Some(0.0))?,
                     "round": length(units, &b.round, msg!("Round tops up to"), Some(0.0))?,
                     "railing": b.railing,
-                }))
+                });
+                if let (true, false, Some(o)) = (b.straight, b.footing.is_empty(), p.as_object_mut()) {
+                    o.insert("footing".into(), json!(b.footing));
+                }
+                Ok(p)
             })();
             let made = params.and_then(|p| self.run("retaining_wall", p).ok_or_else(|| std::mem::take(&mut self.status).text));
             match made {

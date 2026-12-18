@@ -15,7 +15,8 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
   points file or a drawing the project holds, from any view: its box picks the level that hosts it and, for a points file,
   its Positioning: Center to Center, or By Shared Coordinates with Acquire).
 - **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
-  Surface and Label Contours (the last three on the one toposolid selected). Edit Boundary is the Mode panel's, as a
+  Surface and Label Contours (the last three on the one toposolid selected; a label line is picked with Tab and deleted
+  with Delete). Edit Boundary is the Mode panel's, as a
   floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add Split Line and Reset Shape, as a
   floor's, for a toposolid (a sub-division's top is its toposolid's).
 - **Properties**: a toposolid's Level, Height Offset From Level, Contour Interval (its type's Contour Display wins when it
@@ -67,6 +68,12 @@ them in every view, and a subcategory off unless shown stays hidden in a 3D view
 
 `label_contours {id, from, to, right_reading?}` adds a label line: each contour it crosses writes its elevation along the
 contour, its top uphill (Revit's labels read downhill), or right-reading when asked; `remove` and `clear` take them away.
+
+On the desktop a label line is picked with Tab: over a line of the toposolid selected alone (or, with nothing selected,
+of the one under the cursor), Tab steps through the label lines there (`site::contours::labels_near`), the one picked
+drawn lit with a dot at each end, its toposolid the selection. Delete then takes that line away and never the toposolid
+(`label_contours`' `remove`); a right click on toposolids with labels offers Remove Contour Labels, which clears them
+all in one Undo step.
 
 ## Simplify
 
@@ -183,7 +190,12 @@ would have no height somewhere, are refused.
 
 The ground is read when the command runs: the wall keeps its shape when the ground changes later, until a wall's base
 can attach to a toposolid (the plan's WP10). `host` is optional (without it the whole ground is read), and `walls`,
-`bottom`, `embed`, `round` and `railing` are beyond the plan's contract. `terrace` comes with the paths (the plan's S-8).
+`bottom`, `embed`, `round`, `railing` and `footing` are beyond the plan's contract. `terrace` comes with the paths (the
+plan's S-8).
+
+`footing`, a strip footing type's name, puts a wall footing under each wall with a straight bottom, its top on the
+wall's base (`strip_footing`, glued to the wall as any is). The desktop's Step Walls box offers both: Bottom, stepped
+with the top or straight under the lowest ground, and under a straight one a Wall footing of a type the project has.
 
 ## The type: what it is made of
 
@@ -193,6 +205,21 @@ from the top down: each layer a `function`, a `material` and a `thickness`. Its 
 project starts with `Generic - 300mm`, so a toposolid is 300 mm thick until its type says otherwise; `type {category:
 toposolid, name, thickness? | layers?}` makes or changes one, and every toposolid of it follows. `Model::migrate` gives a file
 from before `FORMAT` 21 that type.
+
+On the desktop Type Properties has the layer editor a floor type has (Insert Layer, Function, Material, Thickness, Up,
+Down, Delete), and the Properties palette draws the layers of the toposolid selected, top down, in their materials'
+colours.
+
+### A variable layer
+
+One layer of a toposolid type may be `variable` (the Variable box beside it in the layer editor; one at most, so
+ticking another unticks it), as a floor's or a roof's. The toposolid's bottom is then level instead of following its
+top: its type's thickness under the lowest point of its top, as Revit puts it, so the variable layer is as thick as its
+type says there and thicker everywhere else, the layers over it following the top and those under it level
+(`Model::toposolid_under`). Its Thickness stays its type's; its volume, its 3D mesh and its IFC body run down to that
+bottom (`site::topo::Slab`: a ring in plan between its bottom plane and its top's). Under a sub-division the toposolid
+is cut down to the sub-division's bottom as ever, and left out where that bottom comes under the level underside. A
+sub-division lies on its toposolid, so a variable layer in its own type changes nothing of it.
 
 A point's `z` is above the flat top, as a floor's shape points are. `toposolid`'s `points` are survey points whose z is in
 project coordinates, and the command stores them relative to `elevation(level) + offset`. `add_point {absolute}` does the same
@@ -250,11 +277,8 @@ The [roadmap](../../ROADMAP.md#site-tab-next-steps) holds the rest of Revit's To
 - **The rest of the type**: the coarse-scale fill pattern and colour, a structural material, and the function.
 - **Its layers in 3D**: a toposolid is not split by its compound structure as a floor is, so its sides take its top
   layer's material and its lower layers show no colour there.
-- **A variable layer**: a floor's or a roof's type may mark a layer `variable`, and a shaped one's underside then stays
-  level at its base, that layer taking up the shape. A toposolid type may too (same `Layer`), but a toposolid ignores
-  it: its bottom is always its top plumbed down by its layers' total, so the solid's volume is its plan area times that
-  thickness. Honouring it would give a terrain the flat base Revit's `Variable` layer gives, and a body of earth under
-  its lowest point instead of a slab thinning at every dip.
+- **A variable layer's layers drawn**: a section fills a toposolid's cut as one, so the layers over and under its
+  variable one are not drawn as lines there yet (the plan's WP9).
 - **Its area**: `area_m2` is its boundary's plan area. There is no area of its 3D top, so a schedule has no sloped
   figure beside the plan one to choose between.
 - **Split Element, and paint**: `split` takes walls and detail lines, so a toposolid cannot be sliced; its top has no

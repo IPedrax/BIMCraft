@@ -1134,7 +1134,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Retaining Wall"),
         &[],
         "{host?, line: [[x,y],…] | walls: [id,…], step?, top_offset?, type?, level?, bottom?: ground|stepped|straight, \
-         embed?, round?, railing?} a wall over sloping ground whose top follows the ground: one wall for each leg of \
+         embed?, round?, railing?, footing?} a wall over sloping ground whose top follows the ground: one wall for each leg of \
          `line`, of `type` on `level` (the lowest); or `walls`, straight walls that are there (with no door or window in \
          them), each shaped as it stands. The top runs `top_offset` mm (0) over the ground under the wall's line; with \
          `step`, it steps instead, in level runs of `step` mm at most (each leg in equal ones), each `top_offset` over \
@@ -1144,8 +1144,9 @@ pub static ALL: &[Command] = &[
          whole wall (straight). The ground is the highest toposolid top there (toposolid `host`'s and its \
          sub-divisions' only, when given), read when the command runs: the wall keeps its shape when the ground changes \
          later. A line that leaves the ground, and a wall that would have no height somewhere, are refused. `railing: \
-         true`, or a railing type's name, puts a railing along each level run. Each is an ordinary wall with an edited \
-         profile (`modify {id, profile: []}` takes it back); up to 500 runs; one Undo step. Returns walls, railings (ids, \
+         true`, or a railing type's name, puts a railing along each level run; `footing`, a strip footing type's name, \
+         puts a wall footing of that type under each wall with a straight bottom, its top on the wall's base. Each is an ordinary wall with an edited \
+         profile (`modify {id, profile: []}` takes it back); up to 500 runs; one Undo step. Returns walls, railings, footings (ids, \
          in order along the line) and runs: [{wall, from, to, base, top}] (mm, in the project's z; one for each wall \
          when its top isn't stepped)",
         crate::site::retaining::retaining_wall,
@@ -4831,6 +4832,10 @@ pub(crate) fn run_wall(s: &mut Session, p: &Value) -> R {
 
 pub(crate) fn run_railing(s: &mut Session, p: &Value) -> R {
     railing(s, p)
+}
+
+pub(crate) fn run_strip_footing(s: &mut Session, p: &Value) -> R {
+    strip_footing(s, p)
 }
 
 pub(crate) fn run_modify(s: &mut Session, p: &Value) -> R {

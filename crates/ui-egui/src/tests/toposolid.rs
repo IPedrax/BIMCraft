@@ -103,6 +103,63 @@ fn smooth_shading_is_a_checkbox_of_the_selected_toposolid_alone() {
     assert!(h.query_by_role_and_label(Role::Button, "Smooth Shading").is_none());
 }
 
+/// The toposolid selected with two label lines across its contours: at y 3 m and at y 7 m.
+fn labelled() -> (Harness<'static, BimApp>, Id) {
+    let (mut h, id) = on_ground();
+    for y in [3000, 7000] {
+        h.state_mut().run("label_contours", json!({"id": id, "from": [1000, y], "to": [9000, y]})).unwrap();
+    }
+    h.run();
+    (h, id)
+}
+
+#[test]
+fn tab_picks_a_contour_label_line_and_delete_takes_it_away() {
+    let (mut h, id) = labelled();
+    // Over the second line, Tab picks it; the toposolid stays the selection.
+    hover(&mut h, P2(5000.0, 7000.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().site.label_picked, Some((id, 1)));
+    assert_eq!(h.state().selection, vec![id]);
+    // Delete takes that line, never the toposolid; the other line is left.
+    key(&mut h, Key::Delete);
+    let t = toposolid(&h, id);
+    assert_eq!((t.labels.len(), t.labels[0].a), (1, P2(1000.0, 3000.0)), "{}", h.state().status.text);
+    assert_eq!(h.state().site.label_picked, None);
+    // One Undo puts it back.
+    h.state_mut().run("undo", json!({})).unwrap();
+    assert_eq!(toposolid(&h, id).labels.len(), 2);
+    // Away from any label line, Tab picks none; nor on a toposolid that isn't selected or under the cursor.
+    h.run();
+    hover(&mut h, P2(5000.0, 5000.0));
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().site.label_picked, None);
+    // With nothing selected, Tab over a line picks it and selects its toposolid.
+    h.state_mut().selection.clear();
+    h.run();
+    hover(&mut h, P2(5000.0, 3000.0));
+    key(&mut h, Key::Tab);
+    assert_eq!((h.state().site.label_picked, h.state().selection.clone()), (Some((id, 0)), vec![id]));
+    // Selecting something else lets the line go.
+    h.state_mut().selection.clear();
+    h.run();
+    assert_eq!(h.state().site.label_picked, None);
+}
+
+#[test]
+fn right_click_offers_remove_contour_labels_on_a_labelled_toposolid() {
+    let (mut h, id) = labelled();
+    let offered = |h: &Harness<BimApp>| h.state().context_items().into_iter().flatten().any(|i| i.action == Action::RemoveContourLabels);
+    assert!(offered(&h));
+    h.state_mut().act(Action::RemoveContourLabels);
+    h.run();
+    assert!(toposolid(&h, id).labels.is_empty(), "{}", h.state().status.text);
+    assert!(!offered(&h), "nothing left to remove");
+    // One Undo brings both lines back.
+    h.state_mut().run("undo", json!({})).unwrap();
+    assert_eq!(toposolid(&h, id).labels.len(), 2);
+}
+
 #[test]
 fn label_contours_draws_a_line_across_the_contours_in_two_clicks() {
     let (mut h, id) = on_ground();
@@ -257,6 +314,36 @@ fn contour_display_rows_go_on_the_toposolid_type() {
     let rows = h.state().session.model.types.toposolid[&name].contours.clone();
     assert_eq!(rows.len(), 1, "{}", h.state().status.text);
     assert_eq!((rows[0].start, rows[0].stop, rows[0].interval), (0.0, 10_000_000.0, 1000.0));
+}
+
+#[test]
+fn a_toposolid_types_layers_are_edited_and_one_of_them_made_variable() {
+    use egui_kittest::kittest::{By, NodeT};
+    let (mut h, id) = on_ground();
+    // Properties draws its type's layers, top down, as a floor's.
+    assert!(h.query_by_label("Layers, top down").is_some());
+    let before = h.state().session.model.toposolid_volume(&toposolid(&h, id));
+    press(&mut h, "Edit Type");
+    // A layer on top of its structure, then the structure under it made the variable one.
+    press(&mut h, "Insert Layer");
+    let boxes = |h: &Harness<BimApp>| {
+        h.query_all(By::new().role(Role::CheckBox).label("Variable")).map(|n| n.accesskit_node().id()).collect::<Vec<_>>()
+    };
+    assert_eq!(boxes(&h).len(), 2, "a Variable box beside each layer");
+    let (top, under) = (boxes(&h)[0], boxes(&h)[1]);
+    h.get_by(|n| n.id() == top).click();
+    h.run();
+    h.get_by(|n| n.id() == under).click();
+    h.run();
+    press(&mut h, "OK");
+    let t = &h.state().session.model.types.toposolid["Generic - 300mm"];
+    assert_eq!(t.layers.len(), 2, "{}", h.state().status.text);
+    assert_eq!((t.layers[0].variable, t.layers[1].variable), (false, true), "one at most: the one ticked last");
+    // Its bottom is level now, under the lowest point of its top: it holds the wedge of the slope more.
+    let ground = toposolid(&h, id);
+    let m = &h.state().session.model;
+    assert!(m.toposolid_under(&ground).is_some());
+    assert!(m.toposolid_volume(&ground) > before + 99.0e9, "{} against {before}", m.toposolid_volume(&ground));
 }
 
 /// The Site tab on a toposolid with a sub-division, Contour Display rows and labels, in the three looks, written to

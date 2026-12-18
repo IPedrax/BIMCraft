@@ -334,7 +334,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - A sub-division or a split refused because a point lies on its line.
 - Cut and fill drifting when the boundary or the type changes.
 - Contours between whole numbers: contours at exact multiples from a chosen datum (the base point or the survey point).
-- A point below the base: allowed already; a flat-bottom option through a variable layer is left.
+- A point below the base: allowed already; ~~a flat bottom through a variable layer~~ (S-0: a toposolid type's Variable
+  layer keeps its bottom level under its lowest point).
 - Imports with spikes and holes: #454 reports noise; filtering outliers is left.
 - Planting lost on sub-divisions, or when a toposolid is made again.
 

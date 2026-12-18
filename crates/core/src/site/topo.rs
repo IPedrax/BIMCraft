@@ -6,6 +6,9 @@
 //! With thickness `t` of its type and offset `o`, a sub-division's top is its host's plus `o`, and its bottom its host's
 //! plus `min(o, 0)` less `t`: raised, it stands on the ground with `t` of it below; lowered, it is dug in. Its host's top
 //! under it is that bottom, so the two never overlap and nothing is left between them.
+//!
+//! A toposolid follows its top, its thickness under it, unless its type has a variable layer: then its bottom is level,
+//! its thickness under the lowest point of its top, as Revit's is ([`Model::toposolid_under`]).
 
 use crate::geom::{self, P2};
 use crate::ids::Guid;
@@ -14,6 +17,37 @@ use crate::walls::{self, Plane};
 
 /// A piece of a top: a convex ring in plan, counter-clockwise, and the plane over it.
 pub type Piece = (Vec<P2>, Plane);
+
+/// A slab of a toposolid: a ring in plan and the planes it stands between, plumb.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Slab {
+    pub ring: Vec<P2>,
+    pub bottom: Plane,
+    pub top: Plane,
+}
+
+impl Slab {
+    /// Its bottom face in space.
+    pub fn floor(&self) -> Vec<[f64; 3]> {
+        self.bottom.lift(&self.ring)
+    }
+
+    /// Its top face in space.
+    pub fn roof(&self) -> Vec<[f64; 3]> {
+        self.top.lift(&self.ring)
+    }
+
+    /// The most it rises from its bottom to its top, at one of its corners.
+    pub fn rise(&self) -> f64 {
+        self.ring.iter().map(|q| self.top.at(*q) - self.bottom.at(*q)).fold(0.0, f64::max)
+    }
+
+    /// How much it holds, mm³: both faces are planes, so its area in plan times how far apart they are at its middle.
+    pub fn volume(&self) -> f64 {
+        let c = geom::centroid(&self.ring);
+        geom::area(&self.ring).abs() * (self.top.at(c) - self.bottom.at(c))
+    }
+}
 
 /// The sub-divisions of the toposolid whose GUID is `host`, by id, in the order of their ids.
 pub fn subdivisions(m: &Model, host: Guid) -> Vec<(Id, &Toposolid)> {
@@ -133,19 +167,21 @@ pub fn depth(m: &Model, sub: &Toposolid) -> f64 {
     m.toposolid_thickness(sub) - sub.offset.min(0.0)
 }
 
-/// Toposolid `t`'s slabs: each a bottom face in space, counter-clockwise, and how far it rises to the top, plumb. A host's
-/// are its top's pieces its thickness deep, and under each sub-division what is left of it below the sub-division's bottom;
-/// a sub-division's, its top's pieces down to its bottom.
-pub fn slabs(m: &Model, t: &Toposolid) -> Vec<(Vec<[f64; 3]>, f64)> {
+/// Toposolid `t`'s slabs. A host's are its top's pieces its thickness deep, and under each sub-division what is left of it
+/// below the sub-division's bottom; with a variable layer they run down to its level underside instead. A sub-division's
+/// are its top's pieces down to its bottom.
+pub fn slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
     let thickness = m.toposolid_thickness(t);
-    let slab = |ring: &[P2], top: Plane, rise: f64| (Plane { z: top.z - rise, ..top }.lift(ring), rise);
+    let under = m.toposolid_under(t).map(|(plane, _)| plane);
+    // A slab from `top` down: `rise` deep, or to the level underside.
+    let slab = |ring: Vec<P2>, top: Plane, rise: f64| Slab { ring, bottom: under.unwrap_or(Plane { z: top.z - rise, ..top }), top };
     match t.host {
         Some(_) => {
             let rise = thickness + t.offset.max(0.0);
-            top(m, t).iter().map(|(ring, plane)| slab(ring, *plane, rise)).collect()
+            top(m, t).into_iter().map(|(ring, plane)| slab(ring, plane, rise)).collect()
         }
         None => {
-            let mut out: Vec<(Vec<[f64; 3]>, f64)> = top(m, t).iter().map(|(ring, plane)| slab(ring, *plane, thickness)).collect();
+            let mut out: Vec<Slab> = top(m, t).into_iter().map(|(ring, plane)| slab(ring, plane, thickness)).collect();
             let subs = subdivisions_of(m, t);
             if subs.is_empty() {
                 return out;
@@ -153,12 +189,20 @@ pub fn slabs(m: &Model, t: &Toposolid) -> Vec<(Vec<[f64; 3]>, f64)> {
             for (ring, plane) in whole_top(m, t) {
                 for sub in &subs {
                     let d = depth(m, sub);
-                    let rise = thickness - d;
-                    if rise <= 0.01 {
-                        continue;
-                    }
-                    for piece in inside(&ring, &sub.boundary) {
-                        out.push(slab(&piece, Plane { z: plane.z - d, ..plane }, rise));
+                    // What is left of the ground under the sub-division: from its bottom down.
+                    let left = Plane { z: plane.z - d, ..plane };
+                    match under {
+                        None if thickness - d <= 0.01 => {}
+                        None => out.extend(inside(&ring, &sub.boundary).into_iter().map(|piece| slab(piece, left, thickness - d))),
+                        // Down to the level underside, where the sub-division's bottom is still over it.
+                        Some(u) => out.extend(
+                            inside(&ring, &sub.boundary)
+                                .into_iter()
+                                .map(|piece| geom::clip(&piece, |q| left.at(q) - u.at(q)))
+                                .filter(|piece| piece.len() >= 3 && geom::area(piece).abs() > 1e-6)
+                                .map(|piece| slab(piece, left, 0.0))
+                                .filter(|s| s.rise() > 0.01),
+                        ),
                     }
                 }
             }
@@ -167,9 +211,9 @@ pub fn slabs(m: &Model, t: &Toposolid) -> Vec<(Vec<[f64; 3]>, f64)> {
     }
 }
 
-/// How much toposolid `t` holds, mm³: each slab's area in plan times its rise (its top and bottom are parallel).
+/// How much toposolid `t` holds, mm³: its slabs'.
 pub fn volume(m: &Model, t: &Toposolid) -> f64 {
-    slabs(m, t).iter().map(|(face, rise)| geom::area(&face.iter().map(|p| P2(p[0], p[1])).collect::<Vec<_>>()).abs() * rise).sum()
+    slabs(m, t).iter().map(Slab::volume).sum()
 }
 
 /// What a lowered sub-division digs out of its host, mm³: its area times how far under its host's top it lies (Revit's
@@ -209,33 +253,38 @@ pub fn folds(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
 }
 
 /// A toposolid's slabs as one mesh: their bottoms and sides first, then their tops, which the 3D view shades as one smooth
-/// surface (Smooth Shading) or as one face of flat facets, so no edge runs between them either way. Each slab is a planar
-/// ring, of any shape (a piece round a shaft is not convex), and how far its top lies over it. The triangles, each
+/// surface (Smooth Shading) or as one face of flat facets, so no edge runs between them either way. Each slab is a ring in
+/// plan, of any shape (a piece round a shaft is not convex), between its two planes. The triangles, each
 /// counter-clockwise seen from outside, and how many come before the tops.
-pub fn ground_mesh(slabs: &[(Vec<[f64; 3]>, f64)]) -> (Vec<[[f64; 3]; 3]>, usize) {
-    let up = |p: [f64; 3], rise: f64| [p[0], p[1], p[2] + rise];
+pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
     let mut flat = Vec::new();
     let mut tops = Vec::new();
-    for (face, rise) in slabs {
-        if face.len() < 3 {
+    for slab in slabs {
+        if slab.ring.len() < 3 {
             continue;
         }
-        let mut face = face.clone();
-        let plan = |f: &[[f64; 3]]| f.iter().map(|p| P2(p[0], p[1])).collect::<Vec<P2>>();
-        if geom::area(&plan(&face)) < 0.0 {
-            face.reverse();
+        let mut ring = slab.ring.clone();
+        if geom::area(&ring) < 0.0 {
+            ring.reverse();
         }
-        let at = |i: usize| face.get(i).copied().unwrap_or_default();
-        for [i, j, k] in geom::triangulate(&plan(&face)) {
+        let at = |i: usize| ring.get(i).copied().unwrap_or_default();
+        let low = |q: P2| [q.0, q.1, slab.bottom.at(q)];
+        let high = |q: P2| [q.0, q.1, slab.top.at(q)];
+        for [i, j, k] in geom::triangulate(&ring) {
             // The bottom faces down: each triangle turned the other way.
-            flat.push([at(i), at(k), at(j)]);
-            tops.push([up(at(i), *rise), up(at(j), *rise), up(at(k), *rise)]);
+            flat.push([low(at(i)), low(at(k)), low(at(j))]);
+            tops.push([high(at(i)), high(at(j)), high(at(k))]);
         }
-        let n = face.len();
+        let n = ring.len();
         for k in 0..n {
             let (a, b) = (at(k), at((k + 1) % n));
-            flat.push([a, b, up(b, *rise)]);
-            flat.push([a, up(b, *rise), up(a, *rise)]);
+            // A side, in two triangles; none of one where the top comes down to the bottom at a corner.
+            if high(b)[2] - low(b)[2] > 1e-9 {
+                flat.push([low(a), low(b), high(b)]);
+            }
+            if high(a)[2] - low(a)[2] > 1e-9 {
+                flat.push([low(a), high(b), high(a)]);
+            }
         }
     }
     let caps = flat.len();
@@ -259,14 +308,15 @@ mod tests {
 
     #[test]
     fn a_ground_mesh_puts_its_tops_last_and_cuts_a_ring_that_is_not_convex() {
-        let face = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
-        let (tris, caps) = ground_mesh(&[(face, 5.0)]);
+        let slab = |ring: Vec<P2>, rise: f64| Slab { ring, bottom: Plane::flat(0.0), top: Plane::flat(rise) };
+        let face = vec![P2(0.0, 0.0), P2(10.0, 0.0), P2(10.0, 10.0), P2(0.0, 10.0)];
+        let (tris, caps) = ground_mesh(&[slab(face, 5.0)]);
         assert_eq!(tris.len(), 2 + 8 + 2);
         assert_eq!(caps, 10);
         assert!(tris[caps..].iter().all(|t| t.iter().all(|p| p[2] == 5.0)));
         // An L, clockwise: its top covers its own area, never the notch a fan from its first corner would span.
-        let l = [[0.0, 0.0], [0.0, 10.0], [4.0, 10.0], [4.0, 4.0], [10.0, 4.0], [10.0, 0.0]].map(|[x, y]| [x, y, 0.0]);
-        let (tris, caps) = ground_mesh(&[(l.to_vec(), 1.0)]);
+        let l = [[0.0, 0.0], [0.0, 10.0], [4.0, 10.0], [4.0, 4.0], [10.0, 4.0], [10.0, 0.0]].map(|[x, y]| P2(x, y));
+        let (tris, caps) = ground_mesh(&[slab(l.to_vec(), 1.0)]);
         let area: f64 = tris[caps..].iter().map(|[a, b, c]| ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2.0).sum();
         assert!((area - 64.0).abs() < 1e-9, "{area}");
     }

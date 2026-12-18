@@ -54,7 +54,7 @@ msgstr "Tuğla"
 msgid "Brick 225 x 75"
 msgstr "Tuğla 225 × 75"
 
-#: crates/core/src/commands.rs:8839
+#: crates/core/src/commands.rs:8840
 msgid "Camera"
 msgstr "Kamera"
 
@@ -134,11 +134,11 @@ msgstr "Bağlı Yük (VA)"
 msgid "Copper"
 msgstr "Bakır"
 
-#: crates/core/src/commands.rs:3074
+#: crates/core/src/commands.rs:3075
 msgid "Copy"
 msgstr "Kopyala"
 
-#: crates/core/src/commands.rs:3083
+#: crates/core/src/commands.rs:3084
 msgid "Copy to Clipboard"
 msgstr "Panoya Kopyala"
 
@@ -154,7 +154,7 @@ msgstr "Oluşturan"
 msgid "Crosshatch"
 msgstr "Kare Tarama"
 
-#: crates/core/src/commands.rs:3093
+#: crates/core/src/commands.rs:3094
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
@@ -190,7 +190,7 @@ msgstr "Varsayılan Antet Bloğu"
 msgid "Demand Factor"
 msgstr "Talep Faktörü"
 
-#: crates/core/src/commands.rs:21704
+#: crates/core/src/commands.rs:21705
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -208,7 +208,7 @@ msgid "Desk"
 msgstr "Çalışma Masası"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21497
+#: crates/core/src/commands.rs:21498
 msgid "Detail"
 msgstr "Detay"
 
@@ -285,9 +285,9 @@ msgstr "Aydınlatma Tesisatı"
 msgid "Electrical Power"
 msgstr "Kuvvet Tesisatı"
 
-#: crates/core/src/commands.rs:21336
-#: crates/core/src/commands.rs:21364
-#: crates/core/src/commands.rs:27446
+#: crates/core/src/commands.rs:21337
+#: crates/core/src/commands.rs:21365
+#: crates/core/src/commands.rs:27447
 msgid "Elevation"
 msgstr "Görünüş"
 
@@ -370,7 +370,7 @@ msgstr "Sürgülü Vana"
 
 #: crates/core/src/family.rs:4464
 #: crates/core/src/model.rs:5163
-#: crates/core/src/view3d.rs:3041
+#: crates/core/src/view3d.rs:3040
 msgid "Glass"
 msgstr "Cam"
 
@@ -518,7 +518,7 @@ msgstr "Ayak Genişliği"
 msgid "Length"
 msgstr "Uzunluk"
 
-#: crates/core/src/commands.rs:11955
+#: crates/core/src/commands.rs:11956
 #: crates/core/src/model.rs:7078
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -568,7 +568,7 @@ msgstr "İşaret"
 msgid "Masking"
 msgstr "Maskeleme"
 
-#: crates/core/src/commands.rs:15430
+#: crates/core/src/commands.rs:15431
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Kütle"
@@ -598,8 +598,8 @@ msgstr "Orta Kalınlıkta Çizgiler"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:5853
-#: crates/core/src/commands.rs:25651
+#: crates/core/src/commands.rs:5854
+#: crates/core/src/commands.rs:25652
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4464
 #: crates/core/src/model.rs:9236
@@ -687,7 +687,7 @@ msgstr "Sayfa"
 msgid "Panel"
 msgstr "Pano"
 
-#: crates/core/src/commands.rs:3101
+#: crates/core/src/commands.rs:3102
 msgid "Paste"
 msgstr "Yapıştır"
 
@@ -745,8 +745,8 @@ msgstr "Dikey"
 msgid "Profile"
 msgstr "Profil"
 
-#: crates/core/src/commands.rs:6301
-#: crates/core/src/commands.rs:6336
+#: crates/core/src/commands.rs:6302
+#: crates/core/src/commands.rs:6337
 #: crates/core/src/engine.rs:1590
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -758,7 +758,7 @@ msgstr "Proje"
 msgid "Project no."
 msgstr "Proje No."
 
-#: crates/core/src/commands.rs:13385
+#: crates/core/src/commands.rs:13386
 msgid "Property Line"
 msgstr "Parsel Sınırı"
 
@@ -809,7 +809,7 @@ msgstr "Sarmal"
 msgid "Roof tiles"
 msgstr "Kiremit"
 
-#: crates/core/src/commands.rs:16842
+#: crates/core/src/commands.rs:16843
 msgid "Room"
 msgstr "Mahal"
 
@@ -847,8 +847,8 @@ msgstr "Şap"
 msgid "Seat Height"
 msgstr "Oturma Yüksekliği"
 
-#: crates/core/src/commands.rs:21224
-#: crates/core/src/commands.rs:27445
+#: crates/core/src/commands.rs:21225
+#: crates/core/src/commands.rs:27446
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1052,7 +1052,7 @@ msgstr "Kereste"
 msgid "Title"
 msgstr "Başlık"
 
-#: crates/core/src/commands.rs:13427
+#: crates/core/src/commands.rs:13428
 #: crates/core/src/site/import.rs:378
 msgid "Toposolid"
 msgstr "Topoğrafik Katı"
@@ -1093,7 +1093,7 @@ msgstr "Sınırsız Yükseklik"
 msgid "Unclassified"
 msgstr "Sınıflandırılmamış"
 
-#: crates/core/src/commands.rs:22077
+#: crates/core/src/commands.rs:22078
 msgid "Unnamed"
 msgstr "Adsız"
 

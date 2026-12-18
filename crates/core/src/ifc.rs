@@ -2116,7 +2116,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     // With sub-divisions, its slabs: each its own rise, a host's thinner under a sub-division.
                     None => {
                         let base = m.elevation(t.level);
-                        let breps: Vec<u64> = m.toposolid_slabs(t).iter().map(|(face, rise)| w.brep(face, base, *rise)).collect();
+                        let lower = |face: Vec<[f64; 3]>| face.into_iter().map(|p| [p[0], p[1], p[2] - base]).collect::<Vec<_>>();
+                        let breps: Vec<u64> = m.toposolid_slabs(t).iter().map(|s| w.shell(&lower(s.floor()), &lower(s.roof()))).collect();
                         w.solid(&breps, &[])
                     }
                 };

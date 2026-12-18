@@ -111,7 +111,7 @@ impl BimApp {
             }
             let on = matches!(self.tool, Tool::LabelContours(..));
             let tip = msg!("Label Contours: draw a line across the selected toposolid's contours; each one it crosses reads its elevation");
-            let r = ui.add_enabled_ui(toposolid.is_some(), |ui| big_button(ui, Icon::Text, "Label Contours", on, tip)).inner;
+            let r = ui.add_enabled_ui(toposolid.is_some(), |ui| big_button(ui, Icon::LabelContours, "Label Contours", on, tip)).inner;
             if r.on_disabled_hover_text(t(why)).clicked()
                 && let Some((id, _)) = toposolid
             {
@@ -400,6 +400,20 @@ impl BimApp {
 
     /// While Sub-Divide sketches: its offset on the Properties palette, what Finish gives the new sub-division's top over its
     /// toposolid's.
+    /// The toposolids selected that have contour labels.
+    pub(crate) fn labelled_toposolids(&self) -> Vec<Id> {
+        let m = &self.session.model;
+        let labelled = |id: &&Id| matches!(m.elements.get(**id), Some(Element::Toposolid(t)) if !t.labels.is_empty());
+        self.selection.iter().filter(labelled).copied().collect()
+    }
+
+    /// Right-click > Remove Contour Labels: every label line of the toposolids selected, in one Undo step.
+    pub(crate) fn remove_contour_labels(&mut self) {
+        let params = self.labelled_toposolids().into_iter().map(|id| json!({"id": id, "clear": true})).collect();
+        self.site.label_picked = None;
+        self.run_all(msg!("Remove Contour Labels"), "label_contours", params);
+    }
+
     pub(crate) fn subdivide_offset_field(&mut self, ui: &mut Ui) {
         if !matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Subdivide(_))) {
             return;

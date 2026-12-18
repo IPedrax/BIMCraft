@@ -736,3 +736,86 @@ fn a_toposolids_lines_in_3d_are_its_subcategories_as_visibility_graphics_says() 
         .fold(f64::NEG_INFINITY, f64::max);
     assert_eq!(peak, 2500.0 + 5.0);
 }
+
+// ---- A toposolid type's layers, and its variable layer (`Model::toposolid_under`) ----
+
+/// A toposolid type of three layers, 600 mm in all, its middle one variable when asked.
+fn layered(s: &mut Session, variable: bool) {
+    let mut layers = json!([
+        {"function": "finish", "material": "", "thickness": 100},
+        {"function": "structure", "material": "", "thickness": 400},
+        {"function": "substrate", "material": "", "thickness": 100},
+    ]);
+    layers[1]["variable"] = json!(variable);
+    run(s, "type", json!({"category": "toposolid", "name": "Layered", "layers": layers}));
+}
+
+/// The lowest and the highest the element `id` reaches in 3D.
+fn heights(s: &Session, id: u64) -> (f64, f64) {
+    let among = std::collections::BTreeSet::from([id as crate::model::Id]);
+    let b = crate::view3d::bounds_among(&s.model, &among);
+    b.get(&(id as crate::model::Id)).map_or((f64::NAN, f64::NAN), |[lo, hi]| (lo[2], hi[2]))
+}
+
+#[test]
+fn a_variable_layer_keeps_a_toposolids_bottom_level_under_its_lowest_point() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    layered(&mut s, false);
+    // Its layers follow its top: 600 mm of it everywhere, from 600 under its low edge.
+    run(&mut s, "modify", json!({"id": ground, "type": "Layered"}));
+    assert_eq!((volume(&mut s, ground), heights(&s, ground)), (60.0, (-600.0, 2000.0)));
+    assert_eq!(num(&element(&mut s, ground)["thickness"]), 600.0);
+    // With a variable layer its bottom is level, 600 under the lowest point of its top: the wedge of the slope more.
+    layered(&mut s, true);
+    assert_eq!((volume(&mut s, ground), heights(&s, ground)), (160.0, (-600.0, 2000.0)));
+    assert_eq!(num(&element(&mut s, ground)["thickness"]), 600.0, "its Thickness is its type's still");
+    let t = match s.model.elements.get(ground as crate::model::Id) {
+        Some(Element::Toposolid(t)) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    let (under, v) = s.model.toposolid_under(&t).expect("a level underside");
+    assert_eq!((under.z, under.g, v.index, v.above, v.below), (-600.0, P2(0.0, 0.0), 1, 100.0, 100.0));
+    for slab in s.model.toposolid_slabs(&t) {
+        assert!(slab.ring.iter().all(|q| slab.bottom.at(*q) == -600.0 && (slab.top.at(*q) - 0.2 * q.0).abs() < 1e-6), "{slab:?}");
+    }
+    // Raised on its level, its bottom goes with it; the whole of it one closed solid for IFC, down to that bottom.
+    run(&mut s, "modify", json!({"id": ground, "offset": 1000}));
+    assert_eq!(heights(&s, ground), (400.0, 3000.0));
+    let t = match s.model.elements.get(ground as crate::model::Id) {
+        Some(Element::Toposolid(t)) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    let (corners, _) = s.model.toposolid_solid(&t).expect("a solid");
+    let low = corners.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+    assert_eq!((low, corners.iter().filter(|p| p[2] == 400.0).count()), (400.0, 4));
+}
+
+#[test]
+fn a_subdivision_cuts_a_toposolid_with_a_variable_layer_down_to_its_level_bottom() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    layered(&mut s, true);
+    run(&mut s, "modify", json!({"id": ground, "type": "Layered"}));
+    assert_eq!(volume(&mut s, ground), 160.0);
+    // 4 m by 4 m of the default 300 mm type, level with the ground: 300 mm of the ground gone under it.
+    let r = run(&mut s, "subdivide", json!({"id": ground, "boundary": square(2000.0, 6000.0), "type": "Generic - 300mm"}));
+    assert_eq!(r["volume_m3"], json!(4.8), "{r}");
+    assert_eq!(volume(&mut s, ground), 155.2);
+    // Dug 2 m in, its bottom comes under the level underside on its low side: the ground under it is cut away there, and
+    // never turned inside out. Its bottom is 0.2 x - 2300, over -600 where x is over 8.5 m: nowhere in this one.
+    run(&mut s, "modify", json!({"id": id(&r), "offset": -2000}));
+    let host = volume(&mut s, ground);
+    // The ground outside the sub-division: 160 less the 16 m² column over it (its top from 400 to 1200, bottom -600).
+    let outside = 160.0 - 16.0 * (0.8 + 0.6);
+    assert!((host - outside).abs() < 0.011, "{host} against {outside}");
+    assert_eq!(heights(&s, ground).0, -600.0);
+    // A sub-division's own type may have a variable layer: it lies on its toposolid as ever.
+    run(&mut s, "modify", json!({"id": id(&r), "offset": 0, "type": "Layered"}));
+    assert_eq!(volume(&mut s, id(&r)), 9.6);
+    // A wall type takes none.
+    let layers = json!([{"function": "structure", "material": "", "thickness": 200, "variable": true}]);
+    assert!(
+        refused(&mut s, "type", json!({"category": "wall", "name": "Odd", "layers": layers})).contains("toposolid's layer can be variable")
+    );
+}
