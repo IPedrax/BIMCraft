@@ -2,6 +2,16 @@
 # ships for (the release workflow tests on all three too, but only once a tag is pushed, which is late to find a Windows or macOS break).
 # It runs for pull requests from forks as well, with a read-only token and no secrets: `pull_request`, never `pull_request_target`.
 # A first-time contributor's run waits for a maintainer's approval on GitHub's side (Actions > the run > Approve and run).
+#
+# What keeps it from hogging the runners (a run took 25 minutes on 2026-10-22 and 112 to 163 on 2026-12-18):
+# - A push to a pull request or a work branch cancels the run before it. main's runs are never cut off (see `concurrency`).
+# - Only main saves the build cache, and cache-cleanup.yml keeps the newest entry of each kind inside the repository's 10 GB.
+#   Rune UI's workflow has its own key prefix (`rune`) and goes first when they run short.
+# - macOS is the scarce runner: GitHub runs five macOS jobs at a time in all, and a macOS run takes two hours. Keep it one job, and
+#   think twice before another workflow starts one (rune-ui.yml starts it on main and the Rune work branches only).
+# - A test that runs for more than a few minutes on its own goes in `sweeps` and in the matrix's `--skip` list, not at the end of the
+#   matrix job, where the hostile sweep ran alone for 49 minutes. Each command or payload added to it makes it longer.
+# - A new job that builds the workspace restores the matrix job's cache (`shared-key: check`, `save-if: false`) and saves none.
 name: CI
 
 on:
@@ -16,10 +26,12 @@ on:
 permissions:
   contents: read
 
-# A newer push to the same pull request makes the run before it pointless.
+# A newer push to the same pull request or work branch makes the run before it pointless. Not on main: a run there that is cut off
+# saves no cache, and main's runs (macOS's took two hours, and nine of seventeen were cut off since 2026-12-05) are what every other
+# run restores. A push to main waits behind the one running, and only the newest waiting one is kept.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   check:
@@ -81,10 +93,13 @@ jobs:
           esac
 
       # The dependencies' builds, kept between runs (egui and wgpu from scratch take about 15 minutes). Only main saves the cache, so
-      # branch runs reuse it without filling the repository's 10 GB of caches with a copy each.
+      # branch runs reuse it without filling the repository's 10 GB of caches with a copy each, and it saves when a test fails too: the
+      # build was done. The 10 GB held five entries of 1.5 to 2.5 GB on 2026-12-18 and none was macOS's, which then compiled every
+      # dependency (405 crates, 22 minutes more) on each run. cache-cleanup.yml keeps the newest entry of each kind.
       - uses: Swatinem/rust-cache@v2
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
 
       - name: Format
         if: runner.os == 'Linux'
@@ -184,9 +199,11 @@ jobs:
       - name: Rust
         run: rustup update stable && rustup default stable
 
+      # The dependencies are the ones the matrix job's Linux cache holds (as in `sweeps`), so this keeps no entry of its own.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: check
+          save-if: false
 
       - uses: actions/setup-python@v5
         with:
