@@ -1471,6 +1471,9 @@ impl Model {
                 w.framing_edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
                 w.sweeps.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
+            if let crate::model::Element::Roof(r) = e {
+                r.fascias.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            }
             if let crate::model::Element::Railing(rl) = e {
                 rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
@@ -1638,6 +1641,12 @@ impl crate::model::Element {
                 f(&Kind::Type(category), &mut x.type_name);
                 if let Some(framing) = &mut x.framing {
                     f(&Kind::Type("framing".into()), framing);
+                }
+                for fa in &mut x.fascias {
+                    family_and_type(&mut fa.profile, &mut fa.type_name, f);
+                    if !fa.material.is_empty() {
+                        f(&Kind::Material, &mut fa.material);
+                    }
                 }
             }
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
@@ -2171,7 +2180,7 @@ const ELEMENT_PARTS: [&str; 8] =
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
 /// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, then a railing's
 /// parts, each with what it is, its place in its list, its id and its GUID.
-fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
+pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
     if let Some(lines) = e.sketch() {
         out.extend(lines.iter().enumerate().map(|(k, l)| ("sketch line", k, l.id, l.guid)));
@@ -2187,6 +2196,9 @@ fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     if let Element::Wall(w) = e {
         out.extend(w.framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
         out.extend(w.sweeps.iter().enumerate().map(|(k, x)| ("wall sweep", k, x.id, x.guid)));
+    }
+    if let Element::Roof(r) = e {
+        out.extend(r.fascias.iter().enumerate().map(|(k, x)| ("fascia", k, x.id, x.guid)));
     }
     if let Element::Railing(rl) = e {
         out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
@@ -2210,6 +2222,9 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     if let Element::Wall(w) = e {
         w.framing_edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
         w.sweeps.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Roof(r) = e {
+        r.fascias.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
     if let Element::Railing(rl) = e {
         rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));

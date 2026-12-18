@@ -3232,6 +3232,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let (openings, courtyards): (Vec<Vec<P2>>, Vec<Vec<P2>>) =
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
+                    fascias: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3297,6 +3298,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let overhang = if pitched && below > 0.0 { below / rd.slope.to_radians().tan() } else { 0.0 };
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
+                    fascias: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),

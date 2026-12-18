@@ -174,6 +174,8 @@ const MAX_BANDS: i64 = 64;
 /// thousandth of a million elements.
 pub const RARE: &[&str] = &[
     "refplane",
+    // Roofs: a fascia's ends look for the same fascia on any roof.
+    "roof",
     "pointcloud",
     "cadimport",
     "image",
