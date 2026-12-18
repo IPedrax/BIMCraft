@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 pub(crate) struct Candidate {
     pub(crate) key: Arc<Key>,
     pub(crate) forms: bool,
+    pub(crate) model_lines: bool,
     pub(crate) placement: Placement,
     pub(super) bounds: Bounds,
 }
@@ -23,7 +24,7 @@ pub(crate) type Candidates = BTreeMap<Id, Candidate>;
 #[derive(Clone, Copy)]
 pub(crate) struct Query {
     pub(crate) window: Option<[f64; 4]>,
-    /// View depth and highest visible form. Ceiling plans have no component forms.
+    /// View depth and highest visible form. Ceiling plans have no component forms or model lines.
     pub(crate) heights: Option<[f64; 2]>,
     pub(crate) level: Option<Guid>,
     pub(crate) cut: Option<f64>,
@@ -43,6 +44,12 @@ impl Query {
             }
         }
     }
+
+    fn reaches_model_lines(self, bounds: Bounds) -> bool {
+        let (Some([depth, _]), Some(cut)) = (self.heights, self.cut) else { return false };
+        let heights = Some([depth - crate::model::TOL, cut + crate::model::TOL]);
+        Self { heights, cut: None, ..self }.reaches(bounds, true)
+    }
 }
 
 fn shown_over_cut(m: &Model, c: &Component) -> bool {
@@ -50,11 +57,45 @@ fn shown_over_cut(m: &Model, c: &Component) -> bool {
     category.is_some_and(crate::view_range::shown_over_cut)
 }
 
-fn local(m: &Model, c: &Component) -> Bounds {
+/// A label can select any nested family of its category. Keep the host eligible for
+/// level symbols even when the selected family's forms are outside the plan window.
+fn may_draw_symbols(f: &Family) -> bool {
+    !f.symbols.is_empty() || (!f.nested_instances.is_empty() && f.nested.iter().any(|n| may_draw_symbols(&n.family)))
+}
+
+fn local_forms(m: &Model, c: &Component) -> Bounds {
     if m.families.get(&c.family).is_some_and(|f| f.forms.is_empty() && f.nested_instances.is_empty() && f.adaptive.is_none()) {
         Bounds::Empty
     } else {
         super::local_envelope(m, c).map_or(Bounds::Unknown, Bounds::Box)
+    }
+}
+
+fn local_model_lines(m: &Model, c: &Component) -> Bounds {
+    if !m.families.get(&c.family).is_some_and(|f| !f.model_lines.is_empty()) {
+        return Bounds::Empty;
+    }
+    let lines = m.component_local_model_lines(c);
+    let mut points = lines
+        .iter()
+        .filter(|(_, vis, _)| vis.is_none_or(|v| v.plan && !v.only_when_cut))
+        .flat_map(|(ends, _, _)| ends.iter().copied())
+        .peekable();
+    if points.peek().is_none() { Bounds::Empty } else { crate::bounds::padded(points) }
+}
+
+/// The local model-line ends are already mirrored.
+pub(crate) fn model_line_bounds(m: &Model, c: &Component) -> Bounds {
+    placed(&m.component_placement(c), false, local_model_lines(m, c))
+}
+
+fn union(a: Bounds, b: Bounds) -> Bounds {
+    match (a, b) {
+        (Bounds::Empty, b) | (b, Bounds::Empty) => b,
+        (Bounds::Box([a, b]), Bounds::Box([c, d])) => {
+            Bounds::Box([std::array::from_fn(|i| a[i].min(c[i])), std::array::from_fn(|i| b[i].max(d[i]))])
+        }
+        _ => Bounds::Unknown,
     }
 }
 
@@ -78,6 +119,7 @@ fn cells([x0, y0, x1, y1]: [f64; 4], limit: u64) -> Option<Vec<(i64, i64)>> {
 struct Placed {
     key: Arc<Key>,
     forms: Bounds,
+    model_lines: Bounds,
     placement: Placement,
     over_cut: bool,
     symbols: Option<Guid>,
@@ -91,7 +133,7 @@ struct Index {
     revisions: RevisionSnapshot,
     types: Identity<Types>,
     placed: BTreeMap<Id, Placed>,
-    locals: BTreeMap<Arc<Key>, (Bounds, usize)>,
+    locals: BTreeMap<Arc<Key>, ((Bounds, Bounds), usize)>,
     grid: HashMap<(i64, i64), HashSet<Id>>,
     large: BTreeSet<Id>,
     symbols: BTreeMap<Guid, BTreeSet<Id>>,
@@ -150,11 +192,13 @@ impl Index {
         }
         let key = m.shape_key(c);
         let key = self.locals.get_key_value(&key).map(|(key, _)| Arc::clone(key)).unwrap_or_else(|| Arc::new(key));
-        let (local, uses) = self.locals.entry(Arc::clone(&key)).or_insert_with(|| (local(m, c), 0));
+        let ((forms, model_lines), uses) =
+            self.locals.entry(Arc::clone(&key)).or_insert_with(|| ((local_forms(m, c), local_model_lines(m, c)), 0));
         *uses += 1;
         let placement = m.component_placement(c);
-        let forms = placed(&placement, c.mirrored, *local);
-        let cells = match forms {
+        let forms = placed(&placement, c.mirrored, *forms);
+        let model_lines = placed(&placement, false, *model_lines);
+        let cells = match union(forms, model_lines) {
             Bounds::Empty => Some(Vec::new()),
             Bounds::Unknown => None,
             Bounds::Box([lo, hi]) => cells([lo[0], lo[1], hi[0], hi[1]], 256),
@@ -169,7 +213,7 @@ impl Index {
                 self.large.insert(id);
             }
         }
-        let symbols = m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty()).then_some(c.level);
+        let symbols = m.families.get(&c.family).is_some_and(may_draw_symbols).then_some(c.level);
         if let Some(level) = symbols {
             self.symbols.entry(level).or_default().insert(id);
         }
@@ -179,6 +223,13 @@ impl Index {
             refs.insert(owner);
             if let Some(host) = m.elements.get(owner) {
                 refs.extend(host.refs());
+                // A joined roof's faces are trimmed against the other roof's slopes at its current level.
+                if let Element::Roof(roof) = host
+                    && let Some(join) = roof.join
+                    && let Some(Element::Roof(other)) = m.elements.get(join)
+                {
+                    refs.insert(other.level);
+                }
             }
         }
         let dependencies = refs
@@ -195,7 +246,17 @@ impl Index {
             .collect();
         self.placed.insert(
             id,
-            Placed { key, forms, placement, over_cut: shown_over_cut(m, c), symbols, dependencies, cells, hosted: c.host.is_some() },
+            Placed {
+                key,
+                forms,
+                model_lines,
+                placement,
+                over_cut: shown_over_cut(m, c),
+                symbols,
+                dependencies,
+                cells,
+                hosted: c.host.is_some(),
+            },
         );
     }
     fn remove(&mut self, id: Id) -> Option<Arc<Key>> {
@@ -294,8 +355,9 @@ impl Index {
             .filter_map(|id| {
                 let p = self.placed.get(&id)?;
                 let forms = query.reaches(p.forms, p.over_cut);
-                (forms || p.symbols.is_some() && p.symbols == query.level)
-                    .then(|| (id, Candidate { key: Arc::clone(&p.key), forms, placement: p.placement, bounds: p.forms }))
+                let model_lines = query.reaches_model_lines(p.model_lines);
+                (forms || model_lines || p.symbols.is_some() && p.symbols == query.level)
+                    .then(|| (id, Candidate { key: Arc::clone(&p.key), forms, model_lines, placement: p.placement, bounds: p.forms }))
             })
             .collect()
     }
@@ -340,10 +402,12 @@ pub(crate) fn scan(m: &Model, query: Query) -> Candidates {
         .filter_map(|(&id, e)| {
             let Element::Component(c) = e else { return None };
             let placement = m.component_placement(c);
-            let bounds = placed(&placement, c.mirrored, local(m, c));
+            let bounds = placed(&placement, c.mirrored, local_forms(m, c));
             let forms = query.reaches(bounds, shown_over_cut(m, c));
-            let marked = query.level == Some(c.level) && m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty());
-            (forms || marked).then(|| (id, Candidate { key: Arc::new(m.shape_key(c)), forms, placement, bounds }))
+            let marked = query.level == Some(c.level) && m.families.get(&c.family).is_some_and(may_draw_symbols);
+            let model_lines = query.reaches_model_lines(model_line_bounds(m, c));
+            (forms || model_lines || marked)
+                .then(|| (id, Candidate { key: Arc::new(m.shape_key(c)), forms, model_lines, placement, bounds }))
         })
         .collect()
 }

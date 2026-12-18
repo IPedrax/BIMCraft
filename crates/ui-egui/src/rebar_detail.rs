@@ -111,8 +111,11 @@ impl BimApp {
             })
             .collect();
         if hosts.is_empty() || hosts.len() != self.selection.len() {
-            self.status =
-                Status { text: t("Select the reinforced beams, columns, footings or floors to detail first.").into(), error: true };
+            self.status = Status {
+                text: t("Select the reinforced beams, columns, footings or floors to detail first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         self.detail_dialog = Some(DetailDialog {
@@ -232,7 +235,7 @@ impl BimApp {
                     (None, Some(view)) => self.open_sheet(Sheet::Table(view)),
                     (None, None) => {}
                 }
-                self.status = Status { text: t("Made the Reinforcement Detail.").into(), error: false };
+                self.status = Status { text: t("Made the Reinforcement Detail.").into(), error: false, folders: Vec::new() };
                 false
             }
             Err(e) => {

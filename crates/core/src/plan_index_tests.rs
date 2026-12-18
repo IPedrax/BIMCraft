@@ -473,6 +473,46 @@ fn a_reference_plane_tilt_repositions_its_unchanged_component() {
 }
 
 #[test]
+fn a_joined_roofs_level_edit_refreshes_its_hosted_component_in_the_plan_index() {
+    let mut s = boxes();
+    let lower = id_of(&run(&mut s, "level", json!({"name": "Roof base", "elevation": -1000})));
+    let flat = id_of(&run(
+        &mut s,
+        "roof",
+        json!({"level": lower, "slope": 0,
+        "boundary": [[-1000, -1000], [6000, -1000], [6000, 5000], [-1000, 5000]]}),
+    ));
+    let pitched = id_of(&run(
+        &mut s,
+        "roof",
+        json!({"level": LEVEL, "slope": 30,
+        "boundary": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]]}),
+    ));
+    run(&mut s, "modify", json!({"id": pitched, "join": flat}));
+    let component = id_of(&run(
+        &mut s,
+        "component",
+        json!({"family": "Box", "level": LEVEL, "at": [2500, 800],
+        "host": {"face": {"element": pitched, "face": "top"}}}),
+    ));
+    let query = index::Query { window: None, heights: Some([f64::NEG_INFINITY, f64::INFINITY]), level: None, cut: None };
+    let before = index::candidates(&s.model, query);
+    assert!(!before[&component].placement.upright);
+
+    // The flat roof now trims away every slope of the pitched roof. With no remaining face,
+    // the component uses its upright placement.
+    let old = s.model.clone();
+    run(&mut s, "modify", json!({"id": lower, "elevation": 5000}));
+    for id in [flat, pitched, component] {
+        assert_eq!(s.model.elements.revision(id), old.elements.revision(id));
+    }
+    let fresh = index::scan(&s.model, query);
+    assert!(fresh[&component].placement.upright);
+    assert_eq!(index::candidates(&s.model, query), fresh);
+    index::check_fresh(&s.model);
+}
+
+#[test]
 fn updating_a_crowded_cell_removes_one_membership_per_component() {
     let mut s = grid(32);
     let at = crate::geom::P2(1000.0, 1000.0);
@@ -492,6 +532,109 @@ fn updating_a_crowded_cell_removes_one_membership_per_component() {
     assert_eq!(index::candidates(&s.model, query).len(), 1024);
     assert_eq!(index::REMOVALS.get(), 1024);
     index::check_fresh(&s.model);
+}
+
+#[test]
+fn a_line_only_component_uses_its_placed_bounds_and_the_plan_visibility() {
+    use crate::geom::P2;
+
+    let mut s = Session::new();
+    let upper = id_of(&run(&mut s, "level", json!({"name": "Upper", "elevation": 4500})));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Rail", "category": "generic", "types": {"A": {}},
+        "model_lines": [
+            {"start": [-700, 0, -4200], "end": [-300, 0, -4200],
+             "host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()}, "visibility": {"fine": false}},
+            {"start": [-700, 0, -4100], "end": [-300, 0, -4100],
+             "host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()}, "visibility": {"plan": false}}
+        ]}),
+    );
+    let id = id_of(&run(&mut s, "component", json!({"family": "Rail", "level": upper, "at": [50000, 0], "angle": 90})));
+    let point = P2(50000.0, -500.0);
+    let view = View { scale: 0.8, cx: point.0, cy: point.1, ..at(0.0, 0.0) };
+    let pick = |d: Drawing| d.pick(view.px(point), 1.0);
+
+    run(&mut s, "detail", json!({"view": LEVEL, "detail": "medium"}));
+    assert_eq!(pick(check(&s.model, LEVEL, view, "line-only family")), Some(id));
+    assert_eq!(pick(render::draw(&s.model, LEVEL, view)), Some(id));
+    assert!(render::plan_shows(&s.model, LEVEL).contains(&P2(50000.0, -700.0)));
+    assert_ne!(pick(render::draw_near(&s.model, upper, view)), Some(id));
+    assert_ne!(pick(render::draw_ceiling(&s.model, LEVEL, view)), Some(id));
+
+    let query =
+        index::Query { window: Some([49990.0, -550.0, 50010.0, -450.0]), heights: Some([0.0, 2000.0]), level: None, cut: Some(1200.0) };
+    let found = index::candidates(&s.model, query);
+    assert!(found.get(&id).is_some_and(|p| p.model_lines && !p.forms));
+    let remote = index::Query { window: Some([-10.0, -550.0, 10.0, -450.0]), ..query };
+    assert!(!index::candidates(&s.model, remote).contains_key(&id));
+
+    run(&mut s, "detail", json!({"view": LEVEL, "detail": "fine"}));
+    assert_ne!(pick(render::draw_near(&s.model, LEVEL, view)), Some(id));
+}
+
+#[test]
+fn a_visible_model_line_keeps_its_underlay_style_when_the_forms_are_outside_the_window() {
+    use crate::geom::P2;
+
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Rail", "category": "generic", "types": {"A": {}},
+        "forms": [{"profile": [[0, 0], [300, 0], [300, 100], [0, 100]], "to": 500}],
+        "model_lines": [{"start": [50000, 0, 1200], "end": [50500, 0, 1200],
+                         "host": {"plane": crate::family::CENTER_FRONT_BACK.to_string()}}]}),
+    );
+    let id = id_of(&run(&mut s, "component", json!({"family": "Rail", "at": [0, 0], "offset": -1000})));
+    run(&mut s, "modify", json!({"id": LEVEL, "view_range": {"depth": -1500}}));
+    let point = P2(50250.0, 0.0);
+    let view = at(point.0, point.1);
+    let near = render::draw_near(&s.model, LEVEL, view);
+    let full = render::draw(&s.model, LEVEL, view);
+    assert_eq!(near.pick(view.px(point), 1.0), Some(id));
+    assert_eq!(render::png(&near).unwrap(), render::png(&full).unwrap());
+}
+
+#[test]
+fn two_targets_of_one_cutter_keep_their_own_cut_as_the_tool_moves() {
+    use crate::geom::P2;
+
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Panel", "category": "generic", "types": {"A": {}},
+        "forms": [{"profile": [[0, -700], [3000, -700], [3000, 700], [0, 700]], "from": 100, "to": 500}]}),
+    );
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Tool", "category": "generic", "types": {"A": {}},
+        "options": {"cut_with_voids_when_loaded": true},
+        "forms": [{"void": true, "profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "from": 0, "to": 600}]}),
+    );
+    let first = id_of(&run(&mut s, "component", json!({"family": "Panel", "at": [0, 0]})));
+    let second = id_of(&run(&mut s, "component", json!({"family": "Panel", "at": [600, 0]})));
+    let cutter = id_of(&run(&mut s, "component", json!({"family": "Tool", "at": [1300, 0]})));
+    for target in [first, second] {
+        run(&mut s, "cut_geometry", json!({"target": target, "cutter": cutter}));
+    }
+    let view = View { scale: 0.2, ..at(1800.0, 0.0) };
+    let owners = |d: &Drawing, x: f64| {
+        let hits = d.pick_all(view.px(P2(x, 0.0)), 1.0);
+        [first, second].map(|id| hits.contains(&id))
+    };
+    let (before, kept) = render::draw_near_kept(&s.model, LEVEL, view, false, None);
+    assert_eq!(owners(&before, 1100.0), [true, true]);
+    assert_eq!(owners(&before, 1700.0), [false, false]);
+    let previous = s.model.clone();
+    run(&mut s, "move", json!({"ids": [cutter], "by": [800, 0]}));
+    let (after, _) = render::draw_near_kept(&s.model, LEVEL, view, false, Some(kept));
+    assert_eq!(owners(&after, 1100.0), [false, false]);
+    assert_eq!(owners(&after, 1900.0), [true, true]);
+    assert_eq!(owners(&render::draw_near(&previous, LEVEL, view), 1100.0), [true, true]);
 }
 
 fn facade(side: usize) -> Session {

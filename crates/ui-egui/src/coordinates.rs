@@ -1290,7 +1290,11 @@ impl BimApp {
         }
         if std::mem::take(&mut d.reset) {
             if self.run("coordinates", serde_json::json!({"reset": true})).is_some() {
-                self.status = Status { text: t("Coordinates reset: shared coordinates are the file's own.").into(), error: false };
+                self.status = Status {
+                    text: t("Coordinates reset: shared coordinates are the file's own.").into(),
+                    error: false,
+                    folders: Vec::new(),
+                };
             }
             self.manage_done(&mut d);
         }
@@ -1379,7 +1383,7 @@ impl BimApp {
         });
         if let Err(e) = done {
             d.error = Some(e.clone());
-            self.status = Status { text: e, error: true };
+            self.status = Status { text: e, error: true, folders: Vec::new() };
             return false;
         }
         self.status = Status::default();
@@ -1444,6 +1448,7 @@ impl BimApp {
                     )
                     .into(),
                     error: true,
+                    folders: Vec::new(),
                 }
             }
             Point::Base => {

@@ -110,7 +110,7 @@ impl BimApp {
                 if let Some(sk) = &mut self.sketch {
                     sk.wrong = wrong;
                 }
-                self.status = Status { text, error: true };
+                self.status = Status { text, error: true, folders: Vec::new() };
                 return;
             }
         };
@@ -191,7 +191,8 @@ impl BimApp {
             None => match self.session.model.units.parse(&self.ceiling_height) {
                 Some(offset) => Some((level, offset)),
                 None => {
-                    self.status = Status { text: tf("ceiling: `{}` is not a height", &[&self.ceiling_height]), error: true };
+                    self.status =
+                        Status { text: tf("ceiling: `{}` is not a height", &[&self.ceiling_height]), error: true, folders: Vec::new() };
                     None
                 }
             },
@@ -228,7 +229,7 @@ impl BimApp {
                     q
                 }
                 Err(e) => {
-                    self.status = Status { text: tf("shaft: {}", &[&e]), error: true };
+                    self.status = Status { text: tf("shaft: {}", &[&e]), error: true, folders: Vec::new() };
                     return;
                 }
             }
@@ -268,7 +269,7 @@ impl BimApp {
                     self.contour_made(made["id"].as_u64(), None);
                 }
             }
-            Err(e) => self.status = Status { text: tf("shaft: {}", &[&e]), error: true },
+            Err(e) => self.status = Status { text: tf("shaft: {}", &[&e]), error: true, folders: Vec::new() },
         }
     }
 
@@ -463,7 +464,7 @@ impl BimApp {
                 true
             }
             Err(e) => {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
                 true
             }
         }
@@ -492,6 +493,7 @@ impl BimApp {
         self.status = Status {
             text: tf("roof: the slope `{}` and the overhang `{}` must be numbers", &[&self.roof_slope, &self.roof_overhang]),
             error: true,
+            folders: Vec::new(),
         };
     }
 

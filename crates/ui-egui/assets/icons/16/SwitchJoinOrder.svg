@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>SwitchJoinOrder</title>
+<g transform="translate(-0.39 -0.39) scale(0.6989)">
+<g fill="none" stroke="#353535" stroke-width="2.03" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9.00 3.00L15.00 3.00L15.00 10.00L21.00 10.00L21.00 16.00L15.00 16.00L15.00 21.00L9.00 21.00L9.00 16.00L3.00 16.00L3.00 10.00L9.00 10.00Z" fill="none"/>
+<path d="M9.00 10.00L15.00 10.00" fill="none"/>
+<path d="M9.00 16.00L15.00 16.00" fill="none"/>
+</g>
+</g>
+</svg>

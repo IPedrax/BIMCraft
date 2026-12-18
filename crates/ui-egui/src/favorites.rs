@@ -201,7 +201,7 @@ impl BimApp {
                 }
             }
             if self.run("favorite", p).is_some() && action == "load" {
-                self.status = Status { text: tf("Added {} to the project", &[&name]), error: false };
+                self.status = Status { text: tf("Added {} to the project", &[&name]), error: false, folders: Vec::new() };
             }
             d = FavoritesDialog { tab: d.tab, kept: read(self.favorites_path.as_ref()), swatches: HashMap::new() };
         }

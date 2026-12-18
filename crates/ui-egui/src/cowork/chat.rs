@@ -230,7 +230,7 @@ impl BimApp {
             }
             Err(why) => {
                 self.assistant.input = text;
-                self.status = crate::Status { text: why, error: true };
+                self.status = crate::Status { text: why, error: true, folders: Vec::new() };
             }
         }
     }

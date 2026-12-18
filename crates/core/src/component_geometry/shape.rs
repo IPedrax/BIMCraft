@@ -16,7 +16,14 @@ pub(super) struct Built {
 
 impl Built {
     fn new(model: &Model, component: &Component) -> Self {
-        let pieces = model.component_local_pieces(component);
+        Self::from_pieces(model.component_family_pieces(component))
+    }
+
+    pub(super) fn cut(model: &Model, component: &Component, own: &Self) -> Option<Self> {
+        crate::project_geometry::cut_pieces(model, component, &own.pieces).map(Self::from_pieces)
+    }
+
+    fn from_pieces(pieces: Vec<Piece>) -> Self {
         let bounds = if pieces.is_empty() {
             Bounds::Empty
         } else {
@@ -44,8 +51,22 @@ fn piece_bytes(pieces: &Vec<Piece>) -> usize {
                     + allocated(&p.holes)
                     + p.holes.iter().map(allocated).sum::<usize>()
                     + p.material.capacity()
+                    + allocated(&p.nested)
+                    + allocated(&p.path)
+                    + allocated(&p.faces)
+                    + allocated(&p.keys)
+                    + p.keys.iter().map(face_bytes).sum::<usize>()
+                    + allocated(&p.paint)
+                    + p.paint.iter().map(String::capacity).sum::<usize>()
             })
             .sum::<usize>()
+}
+
+fn face_bytes(face: &crate::family::FormFace) -> usize {
+    match face {
+        crate::family::FormFace::Cut { face, .. } => size_of::<crate::family::FormFace>() + face_bytes(face),
+        _ => 0,
+    }
 }
 
 fn allocated<T>(v: &Vec<T>) -> usize {
