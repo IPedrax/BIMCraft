@@ -24,6 +24,7 @@
 
 mod openings;
 mod placement;
+mod fascias;
 mod sweep_edit;
 pub(crate) use sweep_edit::ReturnOptions;
 mod sweeps;
@@ -582,6 +583,8 @@ pub struct Orbit {
     opening: Option<openings::OpeningAim>,
     /// The sweep the Wall: Sweep tool would add where the cursor is (`sweeps.rs`).
     sweep: Option<sweeps::SweepAim>,
+    /// The eave the Roof: Fascia tool would give or take a fascia where the cursor is (`fascias.rs`).
+    fascia: Option<fascias::FasciaAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
     sweep_edit: sweep_edit::Hover,
     /// Move's or Copy's base point, as clicked in the 3D view: where a move on a plane facing the camera goes up from.
@@ -685,6 +688,7 @@ impl Default for Orbit {
             placement_drag: None,
             opening: None,
             sweep: None,
+            fascia: None,
             sweep_edit: Default::default(),
             base3: None,
             fitted: None,
@@ -2055,6 +2059,7 @@ impl BimApp {
         if !placement_captured {
             self.opening_hover(&model, on_view);
             self.sweep_hover(&model, on_view);
+            self.fascia_hover(&model, on_view);
             self.hold_sweep_height(&model);
             self.sweep_edit_hover(&model, on_view);
         }
@@ -3307,6 +3312,7 @@ impl BimApp {
             Some(_) if attaching => {}
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
+            Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
             Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
             Some(_) if matches!(self.tool, Tool::SweepWalls { .. }) => self.sweep_walls_click(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
@@ -3384,6 +3390,7 @@ impl BimApp {
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
         self.paint_sweep(&p, &screen);
+        self.paint_fascia(&p, &screen);
         self.paint_sweep_edit(ui, &p, &screen, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.
         if editing {

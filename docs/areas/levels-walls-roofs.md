@@ -173,6 +173,35 @@ goes back to the sweep selected. A selected sweep's ends at the wall's start and
 it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
 a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`).
 
+A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fascia; `fascia.rs`): `Roof::fascias` holds each
+as `{profile, type, edges, horizontal?, vertical?, at?: bottom|top, flip?, material?}`, a profile family of the project of
+one of its types (the same profiles wall sweeps use), run along the footprint's `edges`, numbered as `gables` numbers them.
+Its origin sits on the roof's outer edge, plumb, at the underside of its build-up (`roof_eave_height`, where the overhang has
+already taken it), or at its top with `at: top`; moved `horizontal` mm out from the edge and `vertical` mm up, the
+profile's +x out from the roof and +y up, mirrored when `flip`. So a cornice drawn under its origin hangs under the deck
+and the deck and its finish run over it, as when a roof type is the deck with its finish on top and the roof's lines are
+drawn to the exterior face of stud. Only level eaves take one: a gable's upright edge is a rake, and a roof by extrusion or
+a shaped flat roof has none yet (`fascia::not_an_eave`). `fascia {roof, edges?, …}` adds one (every level eave when `edges`
+is left out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), profile, offsets, `at`, flip or material,
+and `fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
+GUID. Two runs mitre where one ends and the other starts when they are the same fascia, the same profile family and type,
+offsets, `at` and flip, and their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, over the
+roofs, which the lookup keeps as a rare kind): that is the only rule, as in Revit, with no join switch; anything else is cut
+square to the run. Nothing lines roofs up for the user, so two roofs' fascias meet only where their eaves do. A roof edited
+under a fascia (an edge made a gable, a footprint with fewer edges) is no error: the runs on edges that aren't level eaves
+any more aren't built until they are again. The 3D view draws each run as a mesh of the roof's in its material's colour
+(else the roof's), also on a roof another program drew; a plan draws one it cuts in the cut pen and one below the cut, down
+to the view depth, as what it covers, as a wall's sweeps. `Model::check` (`fascia::check`) refuses more than `MAX_FASCIAS`,
+numbers past the model, an edge named twice or none, a profile that isn't a profile family of the project or a type it
+hasn't, and a material the library hasn't; a roof's fascias together make at most `MAX_FASCIA_TRIANGLES`. A rename of the
+profile follows, and Purge keeps a profile a fascia uses. In the desktop, Roof: Fascia (under Roof on the ribbon, a row of
+the Build panel's list) works in a 3D view (`orbit/fascias.rs`): the level eave nearest the cursor, within 10 pixels
+(`fascia::eave_at`), lights in the accent with the fascia a click adds halftone under it, mitred with what is there
+(`fascia::preview`); a click adds it to the roof's fascia of the profile picked in the Options Bar (Under Deck or Top of
+Roof), or starts one, and a click on an eave that has it already lights it in the error colour and takes it off. Left out:
+gutters, soffits, rake fascias and their cornice returns, a fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias
+on roofs by extrusion and on shaped roofs, IFC and schedules.
+
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
 unattached, with the same base and top; each type three layers, finish, structure and finish, each with a material and a

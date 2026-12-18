@@ -2997,6 +2997,9 @@ pub struct Roof {
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// Its fascias (Revit's Roof: Fascia): profile families carried along its level eaves ([`crate::fascia`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fascias: Vec<crate::fascia::Fascia>,
 }
 
 impl Element {
@@ -14907,6 +14910,7 @@ impl Model {
             Element::Roof(r) => {
                 known(&who, &r.type_name, &self.types.roof)?;
                 level_ok(r.level)?;
+                crate::fascia::check(self, r, &who)?;
                 coord(&format!("{who} overhang"), r.overhang)?;
                 coord(&format!("{who} offset"), r.offset)?;
                 match &r.extrusion {
