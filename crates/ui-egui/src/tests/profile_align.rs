@@ -39,6 +39,7 @@ fn opened(f: &Value, px: f32) -> Harness<'static, BimApp> {
             delta: egui::vec2(0.0, 120.0),
             phase: egui::TouchPhase::Move,
             modifiers: egui::Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
     }

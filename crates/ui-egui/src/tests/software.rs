@@ -259,6 +259,7 @@ fn profile_constraint_shots() {
                 delta: egui::vec2(0.0, 240.0),
                 phase: egui::TouchPhase::Move,
                 modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.run();
         }
@@ -313,6 +314,7 @@ fn cornice_constraint_shots() {
                 delta: egui::vec2(0.0, 240.0),
                 phase: egui::TouchPhase::Move,
                 modifiers: egui::Modifiers::NONE,
+                source: egui::MouseWheelSource::Unknown,
             });
             h.run();
         }
