@@ -1,8 +1,9 @@
-//! Scatter: components placed over an area, on a grid or at random, each standing on the ground under it — a planting
-//! bed's shrubs, a car park's lamps, a rockery ([the site](../../../../docs/areas/site.md#scatter)).
+//! Scatter and Hedge: components placed over an area, at random or on a grid, or in rows along a line, each standing on
+//! the ground under it — a rockery, a car park's lamps, a road's trees ([the site](../../../../docs/areas/site.md#scatter)).
 //!
-//! The places are worked out first, then each is one `component`, so a scatter is one Undo step and what it places are
-//! ordinary components. A seed makes the random ones the same each time: a script, a test and Redo place what was placed.
+//! The places are worked out first, then each is one `component` and the lot one model group, so a scatter is one Undo
+//! step and what it places are ordinary components. A seed makes the random ones the same each time: a script, a test and
+//! Redo place what was placed.
 
 use std::collections::BTreeMap;
 
@@ -11,14 +12,19 @@ use serde_json::{Value, json};
 use crate::commands::{absent, bad, flag, hundredth, level_param, num, only, optional_flag, points, ring, run_component, string};
 use crate::engine::Session;
 use crate::geom::{self, P2};
+use crate::groups::commands::{create_group, free_model_name};
 use crate::ids::Guid;
-use crate::model::{Element, Id, MAX_COORD, MAX_TEXT};
+use crate::model::{Element, Id, MAX_COORD, MAX_TEXT, Model};
 use crate::site::ground::{Ground, toposolid_opt};
 
 /// The most components one scatter places, the most kinds it mixes, and the closest a grid's places stand, mm.
 pub const MAX_SCATTER: usize = 2000;
 pub const MAX_MIX: usize = 20;
 pub const MIN_SPACING: f64 = 10.0;
+/// The fewest and the most a square metre holds, and the most rows a hedge has.
+pub const MIN_DENSITY: f64 = 0.01;
+pub const MAX_DENSITY: f64 = 100.0;
+pub const MAX_ROWS: u64 = 3;
 /// The most places of a grid looked at (those over the area's box), and how many times a random place is tried.
 const MAX_NODES: f64 = 250_000.0;
 const TRIES: usize = 50;
@@ -155,31 +161,38 @@ fn name(c: &str, v: Option<&Value>, what: &str) -> Result<Option<String>, String
     }
 }
 
-/// `family` and `type`, or `mix` [{family, type?, weight?}, …]: what is scattered.
-fn kinds(c: &str, p: &Value) -> Result<Vec<Kind>, String> {
-    match (string(c, p, "family")?, p.get("mix")) {
-        (Some(family), v) if absent(v) => Ok(vec![Kind { family, type_name: string(c, p, "type")?, weight: 1.0 }]),
-        (None, Some(Value::Array(a))) if !a.is_empty() && a.len() <= MAX_MIX => a
-            .iter()
-            .map(|k| {
-                let o = k.as_object().ok_or_else(|| bad(c, format!("`mix` lists {{family, type?, weight?}}, not {k}")))?;
-                if let Some(key) = o.keys().find(|key| !["family", "type", "weight"].contains(&key.as_str())) {
-                    return Err(bad(c, format!("`mix`: `{key}` isn't one of family, type, weight")));
-                }
-                let family = name(c, o.get("family"), "`mix`: a `family`")?.ok_or_else(|| bad(c, "`mix`: each needs its `family`"))?;
-                let weight = match o.get("weight") {
-                    v if absent(v) => 1.0,
-                    Some(v) => v
-                        .as_f64()
-                        .filter(|w| w.is_finite() && *w > 0.0 && *w <= 1e6)
-                        .ok_or_else(|| bad(c, format!("`mix`: a `weight` is a number over 0, not {v}")))?,
-                    None => 1.0,
-                };
-                Ok(Kind { family, type_name: name(c, o.get("type"), "`mix`: a `type`")?, weight })
-            })
-            .collect(),
-        (None, Some(Value::Array(_))) => Err(bad(c, format!("`mix` lists 1 to {MAX_MIX} kinds"))),
-        _ => Err(bad(c, "give `family` (with `type`), one kind, or `mix` [{family, type?, weight?}, …], several")),
+/// One of `key`'s {family, type?, weight?}, a family the project has.
+fn kind(c: &str, m: &Model, key: &str, k: &Value) -> Result<Kind, String> {
+    let o = k.as_object().ok_or_else(|| bad(c, format!("`{key}` lists {{family, type?, weight?}}, not {k}")))?;
+    if let Some(other) = o.keys().find(|other| !["family", "type", "weight"].contains(&other.as_str())) {
+        return Err(bad(c, format!("`{key}`: `{other}` isn't one of family, type, weight")));
+    }
+    let family =
+        name(c, o.get("family"), &format!("`{key}`: a `family`"))?.ok_or_else(|| bad(c, format!("`{key}`: each needs its `family`")))?;
+    let weight = match o.get("weight") {
+        v if absent(v) => 1.0,
+        Some(v) => v
+            .as_f64()
+            .filter(|w| w.is_finite() && *w > 0.0 && *w <= 1e6)
+            .ok_or_else(|| bad(c, format!("`{key}`: a `weight` is a number over 0, not {v}")))?,
+        None => 1.0,
+    };
+    let type_name = name(c, o.get("type"), &format!("`{key}`: a `type`"))?;
+    let f = m.families.get(&family).ok_or_else(|| bad(c, format!("no family `{family}`; `inspect` lists the families")))?;
+    if let Some(t) = &type_name
+        && !f.types.contains_key(t)
+    {
+        return Err(bad(c, format!("family `{family}` has no type `{t}`")));
+    }
+    Ok(Kind { family, type_name, weight })
+}
+
+/// `families` [{family, type?, weight?}, …]: what is scattered.
+fn kinds(c: &str, m: &Model, p: &Value) -> Result<Vec<Kind>, String> {
+    match p.get("families") {
+        Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_MIX => a.iter().map(|k| kind(c, m, "families", k)).collect(),
+        Some(Value::Array(_)) => Err(bad(c, format!("`families` lists 1 to {MAX_MIX} kinds"))),
+        _ => Err(bad(c, "give `families` [{family, type?, weight?}, …]: what to scatter, each as often as its weight")),
     }
 }
 
@@ -197,76 +210,174 @@ fn spacing(c: &str, p: &Value) -> Result<Option<(f64, f64)>, String> {
         .ok_or_else(|| bad(c, format!("`spacing` is mm, {MIN_SPACING} at least: one number, or [along the rows, between them]")))
 }
 
+fn seed(c: &str, p: &Value) -> Result<u64, String> {
+    match p.get("seed") {
+        v if absent(v) => Ok(1),
+        Some(v) => v.as_u64().ok_or_else(|| bad(c, format!("`seed` is a whole number, 0 or more, not {v}"))),
+        None => Ok(1),
+    }
+}
+
+/// How each is turned.
+#[derive(Clone, Copy, PartialEq)]
+enum Rotate {
+    None,
+    Random,
+    /// The way the line runs under it: a hedge's.
+    Along,
+}
+
+fn rotate(c: &str, p: &Value, along: bool) -> Result<Rotate, String> {
+    match string(c, p, "rotate")?.as_deref() {
+        None | Some("none") => Ok(Rotate::None),
+        Some("random") => Ok(Rotate::Random),
+        Some("along") if along => Ok(Rotate::Along),
+        Some(other) if along => Err(bad(c, format!("`rotate` is none, random or along (the way the line runs), not `{other}`"))),
+        Some(other) => Err(bad(c, format!("`rotate` is none or random, not `{other}`"))),
+    }
+}
+
+/// How the components stand: over which toposolid, on which level, how far over the ground, and how each is turned.
+struct Standing {
+    host: Option<Id>,
+    level: Guid,
+    lift: f64,
+    ground: Option<Ground>,
+    turn: Rotate,
+}
+
+fn standing(c: &str, m: &Model, p: &Value, along: bool) -> Result<Standing, String> {
+    let host = toposolid_opt(c, m, p, "host")?;
+    let level: Guid = match (absent(p.get("level")), host.and_then(|id| m.elements.get(id))) {
+        (true, Some(Element::Toposolid(t))) => t.level,
+        _ => level_param(c, m, p, "level")?,
+    };
+    let lift = num(c, p, "offset")?.unwrap_or(0.0);
+    if !(lift.is_finite() && lift.abs() <= MAX_COORD) {
+        return Err(bad(c, "`offset` is mm over the ground"));
+    }
+    let ground = optional_flag(c, p, "ground")?.unwrap_or(true).then(|| Ground::of(m, host));
+    Ok(Standing { host, level, lift, ground, turn: rotate(c, p, along)? })
+}
+
+/// The places made components, each of a kind picked by the weights, and the lot one model group named after `group`.
+fn place(
+    s: &mut Session,
+    c: &str,
+    places: &[(P2, f64)],
+    kinds: &[Kind],
+    on: &Standing,
+    rng: &mut Rng,
+    group: &str,
+) -> Result<Value, String> {
+    if places.is_empty() {
+        return Err(bad(c, "nothing fits: the area or the line is smaller than the spacing or the inset leaves"));
+    }
+    if places.len() > MAX_SCATTER {
+        let n = places.len();
+        return Err(bad(c, format!("{n} places, more than the {MAX_SCATTER} one call makes: space them wider, or cover less")));
+    }
+    let base = s.model.elevation(on.level);
+    let total: f64 = kinds.iter().map(|k| k.weight).sum();
+    let mut made: Vec<Value> = Vec::with_capacity(places.len());
+    for (q, way) in places {
+        // Its kind by the weights, its turn, and its height over the level.
+        let mut pick = rng.unit() * total;
+        let kind = kinds.iter().find(|k| {
+            pick -= k.weight;
+            pick < 0.0
+        });
+        let Some(kind) = kind.or(kinds.last()) else { continue };
+        let angle = match on.turn {
+            Rotate::None => 0.0,
+            Rotate::Random => (rng.unit() * 3600.0).floor() / 10.0,
+            Rotate::Along => hundredth(*way),
+        };
+        let z = on.ground.as_ref().and_then(|g| g.height(*q)).map_or(0.0, |z| z - base);
+        let mut one = json!({"family": kind.family, "at": q, "level": on.level, "angle": angle, "offset": hundredth(z + on.lift)});
+        if let (Some(t), Some(o)) = (&kind.type_name, one.as_object_mut()) {
+            o.insert("type".into(), json!(t));
+        }
+        made.push(one);
+    }
+    let mut ids: Vec<Id> = Vec::with_capacity(made.len());
+    let mut by: BTreeMap<String, usize> = BTreeMap::new();
+    for one in &made {
+        let r = run_component(s, one)?;
+        let id: Id = serde_json::from_value(r["id"].clone()).map_err(|_| bad(c, "a component came back with no id"))?;
+        ids.push(id);
+        if let Some(family) = one["family"].as_str() {
+            *by.entry(family.to_string()).or_default() += 1;
+        }
+    }
+    let name = free_model_name(&s.model, group);
+    let g = create_group(s, &json!({"ids": ids, "name": name, "level": on.level}))?;
+    Ok(json!({"ids": ids, "count": ids.len(), "by": by, "group": g["id"], "group_name": name}))
+}
+
 /// The `scatter` command.
 pub fn scatter(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "scatter";
-    only(
-        c,
-        p,
-        &[
-            "family", "type", "mix", "boundary", "on", "along", "pattern", "spacing", "stagger", "turn", "count", "apart", "inset", "seed",
-            "angle", "level", "offset", "ground",
-        ],
-    )?;
+    let keys = [
+        "boundary",
+        "families",
+        "density",
+        "seed",
+        "min_spacing",
+        "host",
+        "rotate",
+        "pattern",
+        "spacing",
+        "stagger",
+        "turn",
+        "inset",
+        "level",
+        "offset",
+        "ground",
+    ];
+    only(c, p, &keys)?;
     let m = &s.model;
-    let kinds = kinds(c, p)?;
-    for k in &kinds {
-        let f = m.families.get(&k.family).ok_or_else(|| bad(c, format!("no family `{}`; `inspect` lists the families", k.family)))?;
-        if let Some(t) = &k.type_name
-            && !f.types.contains_key(t)
-        {
-            return Err(bad(c, format!("family `{}` has no type `{t}`", k.family)));
-        }
-    }
-    // Where: an outline given, or the toposolid's (or sub-division's) own.
-    let on = toposolid_opt(c, m, p, "on")?;
-    // Or along a line: a row of trees by a road, lamps down a path.
-    let along: Option<Vec<P2>> = if absent(p.get("along")) { None } else { Some(points(c, p, "along")?) };
-    let outline: Vec<P2> = match (absent(p.get("boundary")), on.and_then(|id| m.elements.get(id)), &along) {
-        (true, _, Some(_)) => Vec::new(),
-        (false, _, Some(_)) => return Err(bad(c, "give `boundary`, an area, or `along`, a line, not both")),
-        (false, _, None) => ring(points(c, p, "boundary")?),
-        (true, Some(Element::Toposolid(t)), None) => t.boundary.clone(),
-        _ => {
-            let how = "give `boundary` [[x, y], …], the area, `on`, a toposolid or a sub-division to cover, or `along`, a line";
-            return Err(bad(c, how));
-        }
+    let kinds = kinds(c, m, p)?;
+    let on = standing(c, m, p, false)?;
+    // Where: an outline given, or the host's own.
+    let outline: Vec<P2> = match (absent(p.get("boundary")), on.host.and_then(|id| m.elements.get(id))) {
+        (false, _) => ring(points(c, p, "boundary")?),
+        (true, Some(Element::Toposolid(t))) => t.boundary.clone(),
+        _ => return Err(bad(c, "give `boundary` [[x, y], …], the area, or `host`, a toposolid or a sub-division to cover")),
     };
-    if along.is_none() && (outline.len() < 3 || geom::area(&outline).abs() < 1.0) {
+    let area = geom::area(&outline).abs();
+    if outline.len() < 3 || area < 1.0 {
         return Err(bad(c, "`boundary` needs three corners at least, round an area"));
     }
     let inset = num(c, p, "inset")?.unwrap_or(0.0);
     if !(0.0..=MAX_COORD).contains(&inset) {
         return Err(bad(c, "`inset`, how far in from the edge, is 0 or more, mm"));
     }
-    let seed = match p.get("seed") {
-        v if absent(v) => 1,
-        Some(v) => v.as_u64().ok_or_else(|| bad(c, format!("`seed` is a whole number, 0 or more, not {v}")))?,
-        None => 1,
-    };
-    let mut rng = Rng::new(seed);
-    // The way the line runs at each place, for the ones along one.
-    let mut ways: Vec<f64> = Vec::new();
-    let pattern = string(c, p, "pattern")?;
-    let places: Vec<P2> = match (pattern.as_deref().unwrap_or(if along.is_some() { "line" } else { "grid" }), &along) {
-        ("line", Some(path)) => {
-            if ["stagger", "turn", "count", "apart"].iter().any(|k| !absent(p.get(*k))) {
-                return Err(bad(c, "along a line there is `spacing` and `inset` (from its ends); the others are an area's"));
+    let mut rng = Rng::new(seed(c, p)?);
+    let places: Vec<P2> = match string(c, p, "pattern")?.as_deref().unwrap_or("random") {
+        "random" => {
+            if ["spacing", "stagger", "turn"].iter().any(|k| !absent(p.get(*k))) {
+                return Err(bad(c, "`spacing`, `stagger` and `turn` are a grid's; a random scatter has `density` and `min_spacing`"));
             }
-            let step = match p.get("spacing") {
-                Some(Value::Number(_)) => spacing(c, p)?.map(|(x, _)| x),
-                _ => None,
-            };
-            let step = step.ok_or_else(|| bad(c, format!("along a line, `spacing` is one number, mm, {MIN_SPACING} at least")))?;
-            let (at, way): (Vec<P2>, Vec<f64>) = line(path, step, inset).into_iter().unzip();
-            ways = way;
-            at
+            let density = num(c, p, "density")?
+                .filter(|d| (MIN_DENSITY..=MAX_DENSITY).contains(d))
+                .ok_or_else(|| bad(c, format!("a scatter needs its `density`, {MIN_DENSITY} to {MAX_DENSITY} a square metre")))?;
+            let count = (density * area / 1e6).round().max(1.0);
+            if count > MAX_SCATTER as f64 {
+                return Err(bad(
+                    c,
+                    format!("{count} places, more than the {MAX_SCATTER} one call makes: lower `density`, or scatter a smaller area"),
+                ));
+            }
+            let apart = num(c, p, "min_spacing")?.unwrap_or(0.0);
+            if !(0.0..=MAX_COORD).contains(&apart) {
+                return Err(bad(c, "`min_spacing`, the least distance between two, is 0 or more, mm"));
+            }
+            random(&outline, count as usize, apart, inset, &mut rng)
         }
-        ("line", None) => return Err(bad(c, "`pattern` line needs `along` [[x, y], …], the line")),
-        (_, Some(_)) => return Err(bad(c, "`along` is a line's: leave `pattern` out, or make it line")),
-        ("grid", None) => {
-            if !absent(p.get("count")) || !absent(p.get("apart")) {
-                return Err(bad(c, "`count` and `apart` are a random scatter's; a grid has `spacing`, `stagger` and `turn`"));
+        "grid" => {
+            if !absent(p.get("density")) || !absent(p.get("min_spacing")) {
+                return Err(bad(c, "`density` and `min_spacing` are a random scatter's; a grid has `spacing`, `stagger` and `turn`"));
             }
             let spacing = spacing(c, p)?.ok_or_else(|| bad(c, "a grid needs its `spacing`, mm"))?;
             let turn = num(c, p, "turn")?.unwrap_or(0.0);
@@ -275,87 +386,56 @@ pub fn scatter(s: &mut Session, p: &Value) -> Result<Value, String> {
             }
             grid(&outline, spacing, turn, flag(c, p, "stagger")?, inset).map_err(|e| bad(c, e))?
         }
-        ("random", None) => {
-            if !absent(p.get("spacing")) || !absent(p.get("stagger")) || !absent(p.get("turn")) {
-                return Err(bad(c, "`spacing`, `stagger` and `turn` are a grid's; a random scatter has `count` and `apart`"));
+        other => return Err(bad(c, format!("`pattern` is random or grid, not `{other}`"))),
+    };
+    let places: Vec<(P2, f64)> = places.into_iter().map(|q| (q, 0.0)).collect();
+    place(s, c, &places, &kinds, &on, &mut rng, "Scatter")
+}
+
+/// The `hedge` command.
+pub fn hedge(s: &mut Session, p: &Value) -> Result<Value, String> {
+    let c = "hedge";
+    only(c, p, &["line", "plant", "spacing", "density", "rows", "stagger", "seed", "rotate", "host", "level", "offset", "ground"])?;
+    let m = &s.model;
+    // The plant: a family by its name, or {family, type}.
+    let plant = match p.get("plant") {
+        Some(Value::String(_)) => kind(c, m, "plant", &json!({"family": p["plant"]}))?,
+        Some(v @ Value::Object(o)) if !o.contains_key("weight") => kind(c, m, "plant", v)?,
+        _ => return Err(bad(c, "give `plant`: a family's name, or {family, type}")),
+    };
+    let on = standing(c, m, p, true)?;
+    let path = points(c, p, "line")?;
+    // A plant every `spacing` mm, or `density` of them a metre.
+    let step = match (num(c, p, "spacing")?, num(c, p, "density")?) {
+        (Some(x), None) if x.is_finite() && (MIN_SPACING..=MAX_COORD).contains(&x) => x,
+        (None, Some(d)) if (MIN_DENSITY..=MAX_DENSITY).contains(&d) => 1000.0 / d,
+        (Some(_), None) => return Err(bad(c, format!("`spacing` is mm, {MIN_SPACING} at least"))),
+        (None, Some(_)) => return Err(bad(c, format!("`density` is plants a metre, {MIN_DENSITY} to {MAX_DENSITY}"))),
+        _ => return Err(bad(c, "give `spacing`, mm between two plants, or `density`, plants a metre, one of them")),
+    };
+    let rows = match p.get("rows") {
+        v if absent(v) => 1,
+        Some(v) => v.as_u64().filter(|n| (1..=MAX_ROWS).contains(n)).ok_or_else(|| bad(c, format!("`rows` is 1 to {MAX_ROWS}")))?,
+        None => 1,
+    };
+    let stagger = flag(c, p, "stagger")?;
+    let mut rng = Rng::new(seed(c, p)?);
+    let mut places: Vec<(P2, f64)> = Vec::new();
+    for row in 0..rows {
+        // Rows a spacing apart, the middle of them on the line; every other one half a place on when staggered.
+        let aside = (row as f64 - (rows - 1) as f64 / 2.0) * step;
+        let start = if stagger && row % 2 == 1 { step / 2.0 } else { 0.0 };
+        for (q, way) in line(&path, step, start) {
+            let (sin, cos) = way.to_radians().sin_cos();
+            places.push((P2(q.0 - sin * aside, q.1 + cos * aside), way));
+            if places.len() > MAX_SCATTER {
+                break;
             }
-            let count = p
-                .get("count")
-                .and_then(Value::as_u64)
-                .and_then(|n| usize::try_from(n).ok())
-                .filter(|n| (1..=MAX_SCATTER).contains(n))
-                .ok_or_else(|| bad(c, format!("a random scatter needs its `count`, 1 to {MAX_SCATTER}")))?;
-            let apart = num(c, p, "apart")?.unwrap_or(0.0);
-            if !(0.0..=MAX_COORD).contains(&apart) {
-                return Err(bad(c, "`apart`, the least distance between two, is 0 or more, mm"));
-            }
-            random(&outline, count, apart, inset, &mut rng)
         }
-        (other, None) => return Err(bad(c, format!("`pattern` is grid, random or line, not `{other}`"))),
+    }
+    let label = match &plant.type_name {
+        Some(t) => format!("Hedge – {} {t}", plant.family),
+        None => format!("Hedge – {}", plant.family),
     };
-    if places.is_empty() {
-        return Err(bad(c, "nothing fits: the area or the line is smaller than the spacing or the inset leaves"));
-    }
-    if places.len() > MAX_SCATTER {
-        return Err(bad(
-            c,
-            format!("{} places, more than the {MAX_SCATTER} one scatter makes: space them wider, or scatter a smaller area", places.len()),
-        ));
-    }
-    // How each stands: turned by `angle` (or each its own way), on the ground under it unless told not to.
-    let follows = matches!(p.get("angle"), Some(Value::String(a)) if a == "along");
-    if follows && along.is_none() {
-        return Err(bad(c, "`angle` \"along\" turns each the way a line runs: it needs `along`"));
-    }
-    let turned: Option<f64> = match p.get("angle") {
-        v if absent(v) || follows => Some(0.0),
-        Some(Value::String(r)) if r == "random" => None,
-        Some(v) => {
-            let how = "`angle` is degrees, \"random\", or \"along\" a line";
-            Some(v.as_f64().filter(|a| a.is_finite() && a.abs() <= 360.0).ok_or_else(|| bad(c, how))?)
-        }
-        None => Some(0.0),
-    };
-    let level: Guid = match (absent(p.get("level")), on.and_then(|id| m.elements.get(id))) {
-        (true, Some(Element::Toposolid(t))) => t.level,
-        _ => level_param(c, m, p, "level")?,
-    };
-    let lift = num(c, p, "offset")?.unwrap_or(0.0);
-    if lift.abs() > MAX_COORD {
-        return Err(bad(c, "`offset` is mm over the ground"));
-    }
-    let ground = optional_flag(c, p, "ground")?.unwrap_or(true).then(|| Ground::of(m, on));
-    let base = m.elevation(level);
-    let total: f64 = kinds.iter().map(|k| k.weight).sum();
-    let mut made: Vec<Value> = Vec::with_capacity(places.len());
-    for (i, q) in places.iter().enumerate() {
-        // Its kind by the weights, its turn, and its height over the level.
-        let mut pick = rng.unit() * total;
-        let kind = kinds.iter().find(|k| {
-            pick -= k.weight;
-            pick < 0.0
-        });
-        let Some(kind) = kind.or(kinds.last()) else { continue };
-        let angle = match (follows, ways.get(i)) {
-            (true, Some(way)) => hundredth(*way),
-            _ => turned.unwrap_or_else(|| (rng.unit() * 3600.0).floor() / 10.0),
-        };
-        let z = ground.as_ref().and_then(|g| g.height(*q)).map_or(0.0, |z| z - base);
-        let mut place = json!({"family": kind.family, "at": q, "level": level, "angle": angle, "offset": z + lift});
-        if let (Some(t), Some(o)) = (&kind.type_name, place.as_object_mut()) {
-            o.insert("type".into(), json!(t));
-        }
-        made.push(place);
-    }
-    let mut ids: Vec<Id> = Vec::with_capacity(made.len());
-    let mut by: BTreeMap<String, usize> = BTreeMap::new();
-    for place in &made {
-        let r = run_component(s, place)?;
-        let id: Id = serde_json::from_value(r["id"].clone()).map_err(|_| bad(c, "a component came back with no id"))?;
-        ids.push(id);
-        if let Some(family) = place["family"].as_str() {
-            *by.entry(family.to_string()).or_default() += 1;
-        }
-    }
-    Ok(json!({"ids": ids, "count": ids.len(), "by": by}))
+    place(s, c, &places, &[plant], &on, &mut rng, &label)
 }

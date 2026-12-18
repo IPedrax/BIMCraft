@@ -105,14 +105,16 @@ toposolids come with their own setting, so a smooth one is smooth in the host's 
 ## Landscape tools
 
 What a landscape plugin adds to Revit, as commands of the core (`site/analysis.rs`, `ground.rs`, `scatter.rs`,
-`numbering.rs`, `stepped.rs`; tests in `landscape_tests.rs`). Each is made of what the project already has, so what it
-makes are ordinary components, walls and railings, and each call is one Undo step.
+`numbering.rs`, `retaining.rs`; tests in `landscape_tests.rs`). Each is made of what the project already has, so what it
+makes are ordinary components, groups, walls and railings, and each call is one Undo step. `ground_at`, `scatter`,
+`hedge` and `retaining_wall` are the site plan's commands (its WP17, WP26 and WP22), with what each adds to its contract
+said below.
 
 On the desktop they are the Site tab's Landscape panel (`ui-egui/src/site/landscape.rs`), each a box over what is
 selected: Terrain Analysis over the toposolids selected (its totals and both tables, read again with the breaks typed),
 Scatter over the one toposolid or sub-division selected, Number over the selection in the order it was selected, and
-Step Walls over the walls selected (`stepped_wall`'s `walls`). `ground_height` and numbering `along` a line are the
-commands' alone so far.
+Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). `ground_at`, `hedge`
+and numbering `along` a line are the commands' alone so far.
 
 ### Terrain analysis
 
@@ -126,22 +128,35 @@ bands of its own (`own_breaks`: steps of 1, 2 or 5 times a power of ten), so no 
 
 ### Ground height
 
-`ground_height {at | points, id?}` tells how high the ground stands at a point, how steep it is there and which way it
-falls: the top of the toposolid or sub-division under the point, the highest where they overlap. `site::ground::Ground`
-holds the tops once and answers for many points; Scatter and the stepped wall stand on it.
+`ground_at {at | points, id?}` tells the ground at a point: how high the top of the toposolid or sub-division under it
+stands (the highest where they overlap), its slope in percent and in degrees, and its aspect, the compass bearing of the
+way down, from project north (`aspect`) and from true north as the active site turns the project (`aspect_true`). Past
+the ground's edge every one of them is null, which is no error: a script asks about many points and reads which are on
+the ground. `site::ground::Ground` holds the tops once and answers for many points; Scatter, Hedge and the retaining
+wall stand on it, and `Ground::breaks` tells where a line crosses from one flat piece of a top to the next.
 
 ### Scatter
 
-`scatter {family | mix, boundary | on | along, pattern, …}` places components over an area or along a line: a planting
-bed's shrubs, a car park's lamps, a road's trees. One family, or a `mix` picked by `weight`; inside a `boundary`, or over a toposolid or a sub-division (`on`), no
-nearer the edge than `inset`. A `grid` has a place every `spacing` (one number, or along the rows and between them), its
-rows turned by `turn` and every other one shifted half a place with `stagger` (a planting triangle); `random` has `count`
-places none nearer another than `apart`, fewer when they will not fit. Each stands on the ground under it plus `offset`
-(`ground: false`, on the level), turned `angle` degrees or each its own way. The random ones come from `seed` through a
-generator of the module's own (SplitMix64): the same seed places the same scatter, so a script, a test and Redo agree.
-`along` a line there is a place every `spacing` from `inset` past its start to `inset` short of its end (a place on a
-corner takes the leg that reaches it), and `angle: "along"` turns each the way the line runs there.
-One call places 2000 at most; a grid too fine for its area is refused before it is counted.
+`scatter {boundary, families, density, seed?, min_spacing?, host?, rotate?, …}` scatters components over an area: rocks,
+site furniture, a car park's lamps. `families` are picked by `weight`; the area is `boundary`, or toposolid or
+sub-division `host`'s own outline, no nearer the edge than `inset`. At random there are `density` a square metre times
+the area in places, none nearer another than `min_spacing` (fewer when they will not fit); `rotate: random` turns each
+its own way. The random ones come from `seed` through a generator of the module's own (SplitMix64): the same seed places
+the same scatter, so a script, a test and Redo agree. Each stands on the ground under it plus `offset` (`ground: false`,
+on the level). What it places is one model group (Scatter, Scatter 2…), so a click picks the lot and Tab one of them.
+Beyond the plan's contract it has `pattern: grid`: a place every `spacing` (one number, or along the rows and between
+them), its rows turned by `turn` and every other one shifted half a place with `stagger` (a planting triangle). `scale`
+is left out: a component has no scale of its own yet. One call places 2000 at most; a grid too fine for its area is
+refused before it is counted.
+
+### Hedge
+
+`hedge {line, plant, spacing | density, rows?, stagger?, rotate?}` places components in rows along a line: a hedge, a
+road's trees, lamps down a path. One every `spacing`, or `density` of them a metre, from the line's start to its end (a
+place on a corner takes the leg that reaches it); up to three `rows` a spacing apart with the middle of them on the
+line, every other one half a place on with `stagger`; `rotate: along` turns each the way the line runs there. They are
+one model group named `Hedge – <plant>`. Until the Planting category is there (the plan's WP23), `plant` is a family's
+name or `{family, type}`.
 
 ### Numbering
 
@@ -151,17 +166,24 @@ the order it meets them (their 3D boxes in plan, `view3d::bounds_among`), and on
 ground under a row of trees is left alone (`categories` narrows it further). A text parameter holds prefix, the number
 padded to `digits`, and suffix (`T-001`); an integer or a number parameter the number itself.
 
-### Stepped walls
+### Retaining walls
 
-`stepped_wall {points, height, step?, embed?, round?, type?, level?, ground?, railing?}` makes a wall along a line over
-sloping ground, stepping as the ground falls. The line is cut into lengths of `step` at most (each leg into equal ones);
-each length is a wall of its own standing level, its base `embed` under the lowest ground beside it and its top `height`
-over the highest, read along its middle and both its faces (`site::stepped::beside`); `round` takes each top up to the
-next multiple, so the tops step by round heights. `railing` puts a railing along each length's top. They are ordinary
-walls and railings with their Base Offset and Unconnected Height set: they do not follow the ground when it changes
-later (make the wall again), and a line that leaves the ground is refused. With `walls` in place of `points` it steps
-straight walls that are there: each is cut and made again of its own type on its own level and the old one deleted
-(`replaced`), all in one Undo step; a wall with a door or a window in it is refused, since its lengths would lose them.
+`retaining_wall {host?, line | walls, step?, top_offset?, type?, bottom?, embed?, round?, railing?}` makes a wall over
+sloping ground whose top follows the ground: one wall for each leg of `line`, or the straight `walls` that are there,
+each shaped as it stands (a wall with a door or a window in it is refused, since its base moves). Its top runs
+`top_offset` over the ground under its line, read exactly (`retaining::under`: a point at each place the ground breaks,
+two where a sub-division's edge makes it jump). With `step` the top steps instead, in level runs of `step` at most (each
+leg in equal ones), each over the highest ground beside it, read along its middle and both its faces
+(`retaining::beside`); `round` takes each top up to the next multiple, so the tops step by round heights, and `railing`
+puts a railing along each run. The `bottom` runs `embed` under the ground: following it (`ground`, the default), level
+under each run's lowest ground (`stepped`), or in one straight line under the lowest ground of the whole wall
+(`straight`). The wall is an ordinary wall with an edited profile (`walls/profile.rs`), so it draws, joins, schedules
+and exports as one, and `modify {id, profile: []}` takes its shape back. A line that leaves the ground, and a wall that
+would have no height somewhere, are refused.
+
+The ground is read when the command runs: the wall keeps its shape when the ground changes later, until a wall's base
+can attach to a toposolid (the plan's WP10). `host` is optional (without it the whole ground is read), and `walls`,
+`bottom`, `embed`, `round` and `railing` are beyond the plan's contract. `terrace` comes with the paths (the plan's S-8).
 
 ## The type: what it is made of
 

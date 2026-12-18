@@ -1,6 +1,6 @@
 //! The ground under a point: the tops of the project's toposolids and their sub-divisions held once, and asked how high
 //! they stand at a point in plan and which way they fall there ([the site](../../../../docs/areas/site.md#ground-height)).
-//! What stands on the ground reads it here: scattered components, a stepped wall, and `ground_height` for agents.
+//! What stands on the ground reads it here: scattered components, a retaining wall, and `ground_at` for agents.
 
 use serde_json::{Value, json};
 
@@ -88,6 +88,44 @@ impl Ground {
     pub fn height(&self, q: P2) -> Option<f64> {
         self.at(q).map(|(_, z, _)| z)
     }
+
+    /// Where the ground breaks along the line from `a` to `b`: how far along it, mm, the line crosses an edge of a piece
+    /// of a top, in order, with both its ends. Between two of them the ground under the line is one plane.
+    pub fn breaks(&self, a: P2, b: P2) -> Vec<f64> {
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let mut out = vec![0.0, len];
+        if !(len.is_finite() && len > 1e-6) {
+            return vec![0.0];
+        }
+        let u = P2((b.0 - a.0) / len, (b.1 - a.1) / len);
+        let (lo, hi) = (P2(a.0.min(b.0), a.1.min(b.1)), P2(a.0.max(b.0), a.1.max(b.1)));
+        for (_, [tl, th], pieces) in &self.tops {
+            if hi.0 < tl.0 - TOL || hi.1 < tl.1 - TOL || lo.0 > th.0 + TOL || lo.1 > th.1 + TOL {
+                continue;
+            }
+            for (ring, _) in pieces {
+                let n = ring.len();
+                for i in 0..n {
+                    let (Some(c), Some(d)) = (ring.get(i), ring.get((i + 1) % n)) else { continue };
+                    let e = P2(d.0 - c.0, d.1 - c.1);
+                    // Where the line through a and b meets the edge's: none when they run alike.
+                    let cross = u.0 * e.1 - u.1 * e.0;
+                    if cross.abs() < 1e-12 {
+                        continue;
+                    }
+                    let w = P2(c.0 - a.0, c.1 - a.1);
+                    let along = (w.0 * e.1 - w.1 * e.0) / cross;
+                    let on_edge = (w.0 * u.1 - w.1 * u.0) / cross;
+                    if along > 1e-3 && along < len - 1e-3 && (-1e-9..=1.0 + 1e-9).contains(&on_edge) {
+                        out.push(along);
+                    }
+                }
+            }
+        }
+        out.sort_by(f64::total_cmp);
+        out.dedup_by(|x, y| (*x - *y).abs() < 1e-3);
+        out
+    }
 }
 
 /// The toposolid `key` of command `c` names, if it names one.
@@ -100,9 +138,15 @@ pub(crate) fn toposolid_opt(c: &str, m: &Model, p: &Value, key: &str) -> Result<
     }
 }
 
-/// The `ground_height` command.
-pub fn ground_height(s: &mut Session, p: &Value) -> Result<Value, String> {
-    let c = "ground_height";
+/// A compass bearing, degrees clockwise from north (+y), of the direction `d` in plan: 0 north, 90 east.
+fn bearing(d: P2) -> f64 {
+    let b = d.0.atan2(d.1).to_degrees();
+    hundredth(if b < 0.0 { b + 360.0 } else { b }) % 360.0
+}
+
+/// The `ground_at` command.
+pub fn ground_at(s: &mut Session, p: &Value) -> Result<Value, String> {
+    let c = "ground_at";
     only(c, p, &["at", "points", "id"])?;
     let m = &s.model;
     let asked: Vec<P2> = match (point_opt(c, p, "at")?, absent(p.get("points"))) {
@@ -114,16 +158,31 @@ pub fn ground_height(s: &mut Session, p: &Value) -> Result<Value, String> {
         return Err(bad(c, format!("`points` has more than {MAX_POINTS} points")));
     }
     let ground = Ground::of(m, toposolid_opt(c, m, p, "id")?);
+    // True north from project north: a direction in plan as the active site's map turns it.
+    let site = m.site();
+    let origin = site.to_shared([0.0; 3]);
+    let on_map = |d: P2| {
+        let q = site.to_shared([d.0, d.1, 0.0]);
+        P2(q[0] - origin[0], q[1] - origin[1])
+    };
     let read: Vec<Value> = asked
         .iter()
         .map(|q| match ground.at(*q) {
             Some((id, z, plane)) => {
                 let slope = plane.g.0.hypot(plane.g.1);
-                // The way down: against the gradient, a unit in plan; none on the level.
-                let toward = (slope > 1e-9).then(|| [hundredth(-plane.g.0 / slope), hundredth(-plane.g.1 / slope)]);
-                json!({"at": q, "id": id, "z": hundredth(z), "slope": hundredth(slope * 100.0), "toward": toward})
+                // The way down: against the gradient; none on the level.
+                let down = (slope > 1e-9).then(|| P2(-plane.g.0 / slope, -plane.g.1 / slope));
+                json!({
+                    "at": q,
+                    "id": id,
+                    "z": hundredth(z),
+                    "slope": hundredth(slope * 100.0),
+                    "slope_degrees": hundredth(slope.atan().to_degrees()),
+                    "aspect": down.map(bearing),
+                    "aspect_true": down.map(|d| bearing(on_map(d))),
+                })
             }
-            None => json!({"at": q, "id": null, "z": null, "slope": null, "toward": null}),
+            None => json!({"at": q, "id": null, "z": null, "slope": null, "slope_degrees": null, "aspect": null, "aspect_true": null}),
         })
         .collect();
     Ok(json!({"points": read}))

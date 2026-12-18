@@ -1073,37 +1073,47 @@ pub static ALL: &[Command] = &[
         crate::site::analysis::terrain_analysis,
     ),
     other(
-        "ground_height",
+        "ground_at",
         ui_msg!("Ground Height"),
-        "{at: [x, y] | points: [[x, y],…], id?} how high the ground stands at a point, or at each of several: the top of \
-         the toposolid or sub-division under it, the highest where they overlap (of toposolid `id` and its sub-divisions \
-         only, when given). Returns `points`, each {at, id (whose top), z (mm, in the project's z), slope (percent, rise \
-         over run) and toward ([dx, dy], the way down in plan, a unit; null on the level)}; id, z, slope and toward are \
-         null where no toposolid lies under the point",
-        crate::site::ground::ground_height,
+        "{at: [x, y] | points: [[x, y],…], id?} the ground at a point, or at each of several: the top of the toposolid or \
+         sub-division under it, the highest where they overlap (of toposolid `id` and its sub-divisions only, when \
+         given). Returns `points`, each {at, id (whose top), z (mm, in the project's z), slope (percent, rise over run), \
+         slope_degrees, aspect (the compass bearing of the way down, degrees clockwise from project north; null on the \
+         level) and aspect_true (the same from true north, as the active site turns the project)}; all but `at` are null \
+         where no toposolid lies under the point, which is no error",
+        crate::site::ground::ground_at,
     ),
     edit(
         "scatter",
         ui_msg!("Scatter"),
         &[],
-        "{family, type? | mix: [{family, type?, weight?},…], boundary?: [[x,y],…], on?, along?: [[x,y],…], pattern?: \
-         grid|random|line, spacing?, stagger?, turn?, count?, apart?, inset?, seed?, angle?, level?, offset?, ground?} \
-         components placed over an area or along a line: a planting bed's shrubs, a car park's lamps, a road's trees. \
-         What: one `family` (its `type`, its first by default), or a `mix` \
-         of up to 20, each picked as often as its `weight` (1) against the others'. Where: inside `boundary`, or over \
-         toposolid or sub-division `on`, no nearer the edge than `inset` mm; or `along` a line. How: `pattern` grid (the \
-         default over an area), a place \
-         every `spacing` mm (one number, or [along the rows, between them]), the rows turned `turn` degrees from +x and \
-         every other one shifted half a place with `stagger`; or random, `count` places, none nearer another than `apart` \
-         mm (fewer than `count` when they will not fit); or line (the default with `along`), a place every `spacing` mm \
-         along it from `inset` past its start to `inset` short of its end. `seed` (1) makes a random scatter, a mix and \
-         random angles the \
-         same each time. Each is turned `angle` degrees, each its own way with \"random\", or the way the line runs \
-         there with \"along\", and stands on the ground \
-         under it (the highest toposolid top there; of `on` only, when given) plus `offset` mm, or on `level` where there \
-         is none or with `ground: false`. Up to 2000 a call, each an ordinary component; one Undo step. Returns ids, \
-         count, and by: how many of each family",
+        "{boundary?: [[x,y],…], families: [{family, type?, weight?},…], density?, seed?, min_spacing?, host?, rotate?: \
+         random|none, pattern?: random|grid, spacing?, stagger?, turn?, inset?, level?, offset?, ground?} components \
+         scattered over an area: rocks, site furniture, a car park's lamps. What: `families`, up to 20, each picked as \
+         often as its `weight` (1) against the others' (its `type`, its first by default). Where: inside `boundary`, or \
+         over toposolid or sub-division `host` (its own outline unless `boundary` is given), no nearer the edge than \
+         `inset` mm. How: at random (the default), `density` a square metre (0.01 to 100) times the area in places, none \
+         nearer another than `min_spacing` mm (fewer when they will not fit); or `pattern` grid, a place every `spacing` \
+         mm (one number, or [along the rows, between them]), the rows turned `turn` degrees from +x and every other one \
+         shifted half a place with `stagger`. `seed` (1) makes the places, the mix and the angles the same each time; \
+         `rotate` random turns each its own way. Each stands on the ground under it (the highest toposolid top there; \
+         `host`'s only, when given) plus `offset` mm, or on `level` where there is none or with `ground: false`. Up to \
+         2000 a call, ordinary components in one model group (Scatter, Scatter 2…); one Undo step. Returns ids, count, by \
+         (how many of each family), group and group_name",
         crate::site::scatter::scatter,
+    ),
+    edit(
+        "hedge",
+        ui_msg!("Hedge"),
+        &[],
+        "{line: [[x,y],…], plant: family | {family, type?}, spacing? | density?, rows?, stagger?, rotate?: \
+         none|random|along, seed?, host?, level?, offset?, ground?} components in rows along a line: a hedge, a road's \
+         trees, lamps down a path. One every `spacing` mm, or `density` of them a metre, from the line's start to its \
+         end; `rows` 1 to 3, a spacing apart with the middle of them on the line, every other one half a place on with \
+         `stagger`. `rotate` along turns each the way the line runs there, random each its own way (`seed`, 1). Each \
+         stands on the ground under it (`host`'s only, when given) plus `offset` mm, as `scatter`'s do. Up to 2000 a \
+         call, in one model group named Hedge – <plant>; one Undo step. Returns ids, count, by, group and group_name",
+        crate::site::scatter::hedge,
     ),
     edit(
         "number",
@@ -1120,21 +1130,25 @@ pub static ALL: &[Command] = &[
         crate::site::numbering::number,
     ),
     edit(
-        "stepped_wall",
-        ui_msg!("Stepped Wall"),
+        "retaining_wall",
+        ui_msg!("Retaining Wall"),
         &[],
-        "{points: [[x,y],…] | walls: [id,…], height, step?, embed?, round?, type?, level?, ground?, railing?} a wall along \
-         `points` over sloping ground, stepping as the ground falls; or `walls`, straight walls that are there (with no door \
-         or window in them), each made again stepped, of its own type on its own level, the old ones deleted (`replaced`). \
-         The line is cut into lengths of `step` mm at most (2000; each leg into equal ones), and each length is a wall of its own standing level, its base `embed` mm (0) under the \
-         lowest ground beside it and its top `height` mm over the highest (read along its middle and both its faces; \
-         with `round`, up to the next multiple of that many mm, so the tops step by round heights). The ground is the \
-         highest toposolid top under it (of toposolid `ground` and its sub-divisions only, when given); a line that \
-         leaves the ground is refused. `railing: true`, or a railing type's name, puts a railing along each length's \
-         top. Up to 500 lengths, each an ordinary wall (and railing) on `level` (the lowest) with its Base Offset and \
-         Unconnected Height set; one Undo step. Returns walls, railings (ids, in order along the line) and lengths: \
-         [{from, to, base, top}] (mm, in the project's z)",
-        crate::site::stepped::stepped_wall,
+        "{host?, line: [[x,y],…] | walls: [id,…], step?, top_offset?, type?, level?, bottom?: ground|stepped|straight, \
+         embed?, round?, railing?} a wall over sloping ground whose top follows the ground: one wall for each leg of \
+         `line`, of `type` on `level` (the lowest); or `walls`, straight walls that are there (with no door or window in \
+         them), each shaped as it stands. The top runs `top_offset` mm (0) over the ground under the wall's line; with \
+         `step`, it steps instead, in level runs of `step` mm at most (each leg in equal ones), each `top_offset` over \
+         the highest ground beside it (read along its middle and both its faces; with `round`, up to the next multiple of \
+         that many mm). The `bottom` runs `embed` mm (0) under the ground: following it (ground, the default), level \
+         under each run's lowest ground (stepped, with `step`), or in one straight line under the lowest ground of the \
+         whole wall (straight). The ground is the highest toposolid top there (toposolid `host`'s and its \
+         sub-divisions' only, when given), read when the command runs: the wall keeps its shape when the ground changes \
+         later. A line that leaves the ground, and a wall that would have no height somewhere, are refused. `railing: \
+         true`, or a railing type's name, puts a railing along each level run. Each is an ordinary wall with an edited \
+         profile (`modify {id, profile: []}` takes it back); up to 500 runs; one Undo step. Returns walls, railings (ids, \
+         in order along the line) and runs: [{wall, from, to, base, top}] (mm, in the project's z; one for each wall \
+         when its top isn't stepped)",
+        crate::site::retaining::retaining_wall,
     ),
     edit(
         "subdivide",
@@ -4821,10 +4835,6 @@ pub(crate) fn run_railing(s: &mut Session, p: &Value) -> R {
 
 pub(crate) fn run_modify(s: &mut Session, p: &Value) -> R {
     modify(s, p)
-}
-
-pub(crate) fn run_delete(s: &mut Session, p: &Value) -> R {
-    delete(s, p)
 }
 
 pub(crate) fn absent(v: Option<&Value>) -> bool {

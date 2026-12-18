@@ -342,8 +342,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 
 - **LandXML**: surfaces, breaklines and contours in; toposolids and floors out (the schema is public).
 - **Matching surfaces**: a floor or a path draped on the toposolid, Floor to Toposolid, a pad joined to the ground.
-- **Interpolation**: ~~the height at any picked point and its slope~~ (done: `ground_height`); left: a point's or a
-  line's height between two or three known ones, a grade between two points, and picking it in the desktop.
+- **Interpolation**: ~~the height at any picked point, its slope and its aspect~~ (#916: `ground_at`); left: a point's
+  or a line's height between two or three known ones, a grade between two points, and picking it in the desktop.
 - **Irrigation**, from plumbing's pipes and `network.rs`: spray, rotor and drip heads with radius, arc and flow; zones on
   valves with head-to-head coverage shown; each zone's flow, pipes sized by velocity from rules in `data/codes/`;
   precipitation rate and a schedule. No Revit plugin does it natively.
@@ -351,7 +351,7 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   need, hardiness zone, native, evergreen, sun, bloom season); a generic stylised 2D symbol and 3D shape by habit (round,
   cone, column, shrub, groundcover) sized by age; a plant schedule, planting areas with a mix and a density scatter, and a
   line scatter for hedges.
-- **Analysis**: ~~areas by bands of elevation and slope, mean slope and height~~ (done: `terrain_analysis`); left: the
+- **Analysis**: ~~areas by bands of elevation and slope, mean slope and height~~ (#916: `terrain_analysis`); left: the
   bands coloured in plans and 3D with a legend, aspect, a schedule of them, and a cut and fill heat map between the
   existing and the proposed ground.
 - **Ground from elsewhere**: a LAS point cloud's ground points (class 2, `cloud.rs` reads them) as a toposolid; open
@@ -359,12 +359,13 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - **Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.
 - **Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.
 - **Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.
-- **Terracing and retaining walls**: ~~stepped walls that follow the ground, with a railing along each top~~ (done:
-  `stepped_wall`); left: walls that follow the ground when it changes, terraces, and an unfolded elevation of a wall
-  chain for its drawings.
-- **Scatter**: ~~components scattered over an area, on a grid or at random, or along a line, a mix by weight, on the
-  ground~~ (done: `scatter`); left: the planting families to scatter (see Plants), and Scatter along a line in the desktop.
-- **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (done: `number`).
+- **Terracing and retaining walls**: ~~walls whose tops follow the ground or step with it, their bottoms following it,
+  stepped or straight, with a railing along each level run~~ (#916: `retaining_wall`); left: walls that follow the ground
+  when it changes, terraces, and an unfolded elevation of a wall chain for its drawings.
+- **Scatter**: ~~components scattered over an area by a density or on a grid, a mix by weight, on the ground, in a model
+  group; rows along a line~~ (#916: `scatter`, `hedge`); left: the planting families to scatter (see Plants), a
+  component's scale, and Hedge in the desktop.
+- **Numbering**: ~~elements numbered in a row into a parameter, by ids or along a line~~ (#916: `number`).
 - **Ground from flat contours**: contour lines drawn or imported flat, set to their heights by a start and an interval
   along a line across them, then Create from Import; and a ground from the edges of the elements round it.
 
