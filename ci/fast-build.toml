@@ -17,6 +17,21 @@ debug = 0
 [profile.dev.package."*"]
 opt-level = 2
 
+# Except the plugin sandbox's interpreter: built at opt-level 2 its executor died with STATUS_ACCESS_VIOLATION on Windows as soon as a
+# plugin ran (all three `bimcraft-plugin` test binaries and the desktop's plugin tests, branch run 50316517912), and it never did at
+# opt-level 0. The tests run tiny modules, so the slower interpreter costs nothing. Linux was fine either way.
+[profile.dev.package.wasmi]
+opt-level = 0
+
+[profile.dev.package.wasmi_collections]
+opt-level = 0
+
+[profile.dev.package.wasmi_core]
+opt-level = 0
+
+[profile.dev.package.wasmi_ir]
+opt-level = 0
+
 [profile.dev.package.bimcraft]
 debug = 0
 
