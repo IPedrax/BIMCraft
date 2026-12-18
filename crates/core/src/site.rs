@@ -2,9 +2,14 @@
 //! from the map's ([`bearing`]).
 use crate::geom::P2;
 
+pub mod analysis;
 pub mod contours;
+pub mod ground;
 pub mod import;
+pub mod numbering;
+pub mod scatter;
 pub mod simplify;
+pub mod stepped;
 pub mod subdivide;
 pub mod surface;
 pub mod topo;
