@@ -22,9 +22,9 @@
 //! alone. The project's tools (grips, the section box, shape editing, sketching, dimensions, the work plane) stay in
 //! `BimApp::view3d`, between them.
 
+mod fascias;
 mod openings;
 mod placement;
-mod fascias;
 mod sweep_edit;
 pub(crate) use sweep_edit::ReturnOptions;
 mod sweeps;

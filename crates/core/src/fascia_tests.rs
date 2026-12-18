@@ -45,9 +45,8 @@ fn cornice(s: &mut Session) {
 fn hip() -> (Session, Id) {
     let mut s = Session::new();
     cornice(&mut s);
-    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"]
-        .as_u64()
-        .unwrap() as Id;
+    let id =
+        run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap() as Id;
     (s, id)
 }
 
@@ -103,8 +102,7 @@ fn a_fascia_runs_only_along_level_eaves() {
     let mut s = Session::new();
     cornice(&mut s);
     // A gable roof: its short ends (east 1, west 3) stand upright, rakes, not eaves.
-    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "slope": 30, "gables": [1, 3]}))
-        ["id"]
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [6000, 0], [6000, 4000], [0, 4000]], "slope": 30, "gables": [1, 3]}))["id"]
         .as_u64()
         .unwrap() as Id;
     let r = run(&mut s, "fascia", json!({"roof": id, "profile": "Cornice", "type": "Small"}));

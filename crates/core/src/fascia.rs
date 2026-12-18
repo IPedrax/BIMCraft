@@ -351,7 +351,9 @@ pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
         }
         match fam.profile_regions(&f.type_name, &Default::default()) {
             Ok(g) if !g.is_empty() => {}
-            Ok(_) => return Err(format!("{what}: profile `{}` type `{}` has no outline yet; draw its profile first", f.profile, f.type_name)),
+            Ok(_) => {
+                return Err(format!("{what}: profile `{}` type `{}` has no outline yet; draw its profile first", f.profile, f.type_name));
+            }
             Err(e) => return Err(format!("{what}: profile `{}` type `{}` doesn't make an outline: {e}", f.profile, f.type_name)),
         }
         if !f.material.is_empty() && !m.materials.contains_key(&f.material) {
