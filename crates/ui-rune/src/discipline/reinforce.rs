@@ -145,6 +145,7 @@ const STRIP_FOOTING: &[Group] = &[
         fields: &[field("longitudinal.diameter", "Diameter", Read::Diameter), field("longitudinal.spacing", "Spacing", Read::Length)],
     },
     Group { name: "Ends turned up", fields: &[field("hook", "Hook", Read::Length)] },
+    Group { name: "Corners", fields: &[field("corner_arm.diameters", "Arm (diameters)", Read::Number)] },
 ];
 const FLOOR: &[Group] = &[
     Group { name: "Bottom ends turned up", fields: &[field("bottom.hook", "Hook", Read::Length)] },

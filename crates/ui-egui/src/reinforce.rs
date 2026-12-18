@@ -172,6 +172,7 @@ const STRIP_FOOTING: &[Group] = &[
         ],
     },
     Group { name: msg!("Ends turned up"), fields: &[field("hook", msg!("Hook"), Kind::Length)] },
+    Group { name: msg!("Corners"), fields: &[field("corner_arm.diameters", msg!("Arm (diameters)"), Kind::Number)] },
 ];
 const FLOOR: &[Group] = &[
     Group { name: msg!("Bottom ends turned up"), fields: &[field("bottom.hook", msg!("Hook"), Kind::Length)] },
