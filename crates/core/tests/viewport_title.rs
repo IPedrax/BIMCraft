@@ -251,6 +251,7 @@ mod tests {
             italic: true,
             underline: true,
             width_factor: 1.2,
+            letter_spacing: 1.5,
             color: [1, 2, 3],
             border: true,
             border_offset: 2.0,

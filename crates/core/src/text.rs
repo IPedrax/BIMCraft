@@ -283,8 +283,22 @@ impl TextType {
     /// every setting is kept and those measured from the text's height scale with it. The pattern names every field so
     /// that one added to `TextType` has to be looked at here.
     pub fn scaled(&self, factor: f64) -> TextType {
-        let TextType { font, size, bold, italic, underline, width_factor, color, border, border_offset, border_pen } = self.clone();
-        TextType { font, size: size * factor, bold, italic, underline, width_factor, color, border, border_offset, border_pen }
+        let TextType { font, size, bold, italic, underline, width_factor, letter_spacing, color, border, border_offset, border_pen } =
+            self.clone();
+        // The letter spacing is a setting in paper mm like `border_offset`: kept as typed, not scaled with the size.
+        TextType {
+            font,
+            size: size * factor,
+            bold,
+            italic,
+            underline,
+            width_factor,
+            letter_spacing,
+            color,
+            border,
+            border_offset,
+            border_pen,
+        }
     }
 }
 
