@@ -351,6 +351,24 @@ fn extents(m: &Model, s: &WallSweep) -> Option<(f64, f64, f64, f64)> {
     (e.0 <= e.1 && e.2 <= e.3).then_some(e)
 }
 
+/// Where horizontal sweep `s`'s profile reaches up the wall, from its bottom to its top in the model, and the wall's base and top:
+/// what [`on_wall`] compares. None for a vertical sweep, or a profile that doesn't build.
+pub(crate) fn heights(m: &Model, w: &Wall, s: &WallSweep) -> Option<((f64, f64), (f64, f64))> {
+    if s.vertical {
+        return None;
+    }
+    let (_, _, bottom, top) = extents(m, s)?;
+    let z = m.base_z(w) + s.height;
+    Some(((z + bottom, z + top), (m.base_z(w), m.top_z(w))))
+}
+
+/// Whether horizontal sweep `s`'s profile touches wall `w` between its base and its top: a cornice on the top or a band
+/// hanging under the base does, one wholly over or under it would float, and isn't built (as a wall too short for its
+/// sweep). A vertical sweep, or one whose profile doesn't build, says yes: it has its own checks.
+pub(crate) fn on_wall(m: &Model, w: &Wall, s: &WallSweep) -> bool {
+    heights(m, w, s).is_none_or(|((lo, hi), (base, top))| lo <= top + TOL && hi >= base - TOL)
+}
+
 /// A wall sweep worked out: its triangles in the model, the material it names, what it covers seen from above (a ring,
 /// counter-clockwise) and the heights it spans.
 pub(crate) struct Built {
@@ -466,6 +484,9 @@ fn mesh(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Index>) -> Re
     let (a, b) = run(m, id, w, s, index).ok_or("no face line")?;
     if s.vertical {
         return vertical(m, id, w, s, &regions, (a, b), index);
+    }
+    if !on_wall(m, w, s) {
+        return Err("it misses the wall's height".into());
     }
     let d = (b - a).unit();
     let length = a.dist(b);

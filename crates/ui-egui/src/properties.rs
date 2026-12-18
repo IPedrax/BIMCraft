@@ -2703,6 +2703,10 @@ impl BimApp {
         if self.roof_edge_launcher(ui) {
             return;
         }
+        // A wall's sweep picked: its own Properties, as Revit's Wall Sweeps, not its wall's.
+        if self.sweep_properties(ui) {
+            return;
+        }
         if self.editing_roof_profile() {
             ui.heading(t("Roof Profile"));
             self.roof_profile_coordinates(ui);

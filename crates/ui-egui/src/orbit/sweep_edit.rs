@@ -452,44 +452,120 @@ impl BimApp {
                 self.sweep_sel = Some((wall, sweep));
             }
         });
-        if !matches!(self.tool, Tool::SweepReturns { .. }) {
-            return;
+    }
+
+    /// Modify Returns' Return Options in the Options Bar, as Revit's: Straight Cut or Return, and the Angle a return turns by.
+    /// In the bar rather than the ribbon, so a short window's tool palette never hides the Angle.
+    pub(crate) fn sweep_return_options(&mut self, ui: &mut Ui) {
+        if ui.radio(!self.sweep_return.returned, t("Straight Cut")).clicked() {
+            self.sweep_return.returned = false;
         }
-        crate::ribbon::panel(ui, msg!("Return Options"), |ui| {
-            ui.vertical(|ui| {
-                if ui.selectable_label(!self.sweep_return.returned, t("Straight Cut")).clicked() {
-                    self.sweep_return.returned = false;
+        if ui.radio(self.sweep_return.returned, t("Return")).clicked() {
+            self.sweep_return.returned = true;
+        }
+        let l = ui.label(t("Angle:"));
+        let r = ui.add_enabled(self.sweep_return.returned, egui::TextEdit::singleline(&mut self.sweep_angle_text).desired_width(64.0));
+        let r = r.labelled_by(l.id);
+        // Taken as it is typed, where it is an angle a return can have; set out again when the field is left.
+        let typed = self.sweep_angle_text.trim().trim_end_matches('°').trim();
+        let angle = typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a > 0.0 && *a < 180.0);
+        if r.changed()
+            && let Some(a) = angle
+        {
+            self.sweep_return.angle = a;
+        }
+        if r.lost_focus() {
+            if angle.is_none() {
+                self.status =
+                    Status { text: t("A return's angle is more than 0° and less than 180°.").into(), error: true, folders: Vec::new() };
+            }
+            self.sweep_angle_text = format!("{:.2}°", self.sweep_return.angle);
+        }
+    }
+}
+
+/// What the Wall Sweeps palette shows for a profile family's type: Revit's "Family : Type".
+fn profile_label(family: &str, type_name: &str) -> String {
+    format!("{family} : {type_name}")
+}
+
+impl BimApp {
+    /// The selected sweep's Properties, as Revit's Wall Sweeps: its type (a profile family's), Offset From Wall, Offset From
+    /// Level (or, of a vertical one, where it stands along the wall), its face, Flip and material; each change one
+    /// `wall_sweep_set`. False while no sweep is selected, so the palette shows what it would.
+    pub(crate) fn sweep_properties(&mut self, ui: &mut egui::Ui) -> bool {
+        let Some((wall, n)) = self.sweep_sel.filter(|_| self.tool == Tool::Modify) else { return false };
+        let model = Arc::clone(&self.session.model);
+        let Some(sw) = model.wall(wall).and_then(|w| w.sweeps.get(n)) else { return false };
+        let units = model.units;
+        let mut change: Option<Value> = None;
+        let profiles = sweeps::profiles(&model);
+        let options: Vec<String> = profiles.iter().flat_map(|(f, types)| types.iter().map(move |ty| profile_label(f, ty))).collect();
+        let current = profile_label(&sw.profile, &sw.type_name);
+        // The type selector at the top, as Revit's, then the filter's line: what is selected and how many.
+        let label = ui.label(t("Profile"));
+        if let Some(picked) = crate::properties::combo(ui, (wall, "sweep-type"), label.id, &current, &options)
+            && let Some((f, ty)) =
+                profiles.iter().flat_map(|(f, types)| types.iter().map(move |ty| (f, ty))).find(|(f, ty)| profile_label(f, ty) == picked)
+        {
+            change = Some(json!({"profile": f, "type": ty}));
+        }
+        ui.label(tf("Wall Sweeps ({})", &["1"]));
+        ui.add_space(4.0);
+        crate::properties::group_header(ui, t("Constraints"), true);
+        let mut length_row = |app: &mut BimApp, ui: &mut egui::Ui, key: &'static str, name: &str, value: f64| {
+            let label = ui.label(name);
+            if let Some(typed) = app.field(ui, wall, &format!("sweep-{n}-{key}"), units.length(value), label.id, "") {
+                match units.parse(&typed) {
+                    Some(v) => change = Some(json!({key: v})),
+                    None => app.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() },
                 }
-                if ui.selectable_label(self.sweep_return.returned, t("Return")).clicked() {
-                    self.sweep_return.returned = true;
-                }
-                ui.horizontal(|ui| {
-                    let l = ui.label(t("Angle:"));
-                    let r = ui.add_enabled(
-                        self.sweep_return.returned,
-                        egui::TextEdit::singleline(&mut self.sweep_angle_text).desired_width(64.0),
-                    );
-                    let r = r.labelled_by(l.id);
-                    // Taken as it is typed, where it is an angle a return can have; set out again when the field is left.
-                    let typed = self.sweep_angle_text.trim().trim_end_matches('°').trim();
-                    let angle = typed.parse::<f64>().ok().filter(|a| a.is_finite() && *a > 0.0 && *a < 180.0);
-                    if r.changed()
-                        && let Some(a) = angle
-                    {
-                        self.sweep_return.angle = a;
-                    }
-                    if r.lost_focus() {
-                        if angle.is_none() {
-                            self.status = Status {
-                                text: t("A return's angle is more than 0° and less than 180°.").into(),
-                                error: true,
-                                folders: Vec::new(),
-                            };
-                        }
-                        self.sweep_angle_text = format!("{:.2}°", self.sweep_return.angle);
-                    }
-                });
-            });
+            }
+            ui.end_row();
+        };
+        crate::properties::grid(ui, ("sweep-constraints", wall, n), |ui| {
+            length_row(self, ui, "offset", t("Offset From Wall"), sw.offset);
+            if sw.vertical {
+                length_row(self, ui, "along", t("Distance Along Wall"), sw.along);
+            } else {
+                length_row(self, ui, "height", t("Offset From Level"), sw.height);
+            }
         });
+        crate::properties::group_header(ui, t("Identity Data"), true);
+        crate::properties::grid(ui, ("sweep-identity", wall, n), |ui| {
+            let label = ui.label(t("Face"));
+            let faces = [t("Exterior").to_string(), t("Interior").to_string()];
+            let now = match sw.face {
+                SweepFace::Exterior => &faces[0],
+                SweepFace::Interior => &faces[1],
+            };
+            if let Some(picked) = crate::properties::combo(ui, (wall, "sweep-face"), label.id, now, &faces) {
+                change = Some(json!({"face": if picked == faces[0] { "exterior" } else { "interior" }}));
+            }
+            ui.end_row();
+            let label = ui.label(t("Flip"));
+            let mut flip = sw.flip;
+            if ui.checkbox(&mut flip, "").labelled_by(label.id).changed() {
+                change = Some(json!({"flip": flip}));
+            }
+            ui.end_row();
+            let label = ui.label(t("Material"));
+            let by_wall = t("By Wall").to_string();
+            let mut materials = vec![by_wall.clone()];
+            materials.extend(model.materials.keys().cloned());
+            let now = if sw.material.is_empty() { by_wall.clone() } else { sw.material.clone() };
+            if let Some(picked) = crate::properties::combo(ui, (wall, "sweep-material"), label.id, &now, &materials) {
+                change = Some(json!({"material": if picked == by_wall { String::new() } else { picked }}));
+            }
+            ui.end_row();
+        });
+        if let Some(Value::Object(mut p)) = change {
+            p.insert("wall".into(), json!(wall));
+            p.insert("sweep".into(), json!(n));
+            self.run("wall_sweep_set", Value::Object(p));
+            // The same sweep stays selected: its index doesn't move.
+            self.sweep_sel = Some((wall, n));
+        }
+        true
     }
 }
