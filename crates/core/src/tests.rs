@@ -7407,6 +7407,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
     // Russian as a project language (`ru`) is 22's too.
     // Ukrainian as a project language (`uk`) is 22's too.
+    // Curtain walls' panel openings and a type's typical panel are 22's too.
     assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);

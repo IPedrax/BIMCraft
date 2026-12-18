@@ -20145,10 +20145,6 @@ msgstr ""
 msgid "Replace with"
 msgstr ""
 
-#: crates/ui-egui/src/curtain.rs:672
-msgid "Replace with Wall"
-msgstr ""
-
 #: crates/ui-egui/src/asset_manager.rs:31
 msgid "Replace with the file's"
 msgstr ""
@@ -32410,4 +32406,42 @@ msgstr ""
 
 #: crates/ui-egui/src/camera.rs:127
 msgid "Projection Type"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:850
+msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:1190
+msgid "As Pattern"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4055
+msgid "Click a panel of the curtain wall to put the opening in."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:735
+#: crates/ui-egui/src/curtain.rs:737
+msgid "Empty"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:1213
+msgid "Opening and Wall are set on one panel in the model: Tab to the panel, then use Properties."
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:733
+msgid "Opening:"
+msgstr ""
+
+#: crates/core/src/commands.rs:838
+#: crates/ui-egui/src/properties.rs:2637
+msgid "Restore Panel"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:1201
+msgid "Typical Panel"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:757
+msgid "Wall Type:"
 msgstr ""

@@ -1172,6 +1172,10 @@ pub struct BimApp {
     go_to_view: Option<profile::GoToView>,
     /// The one part of the selected curtain wall Tab has gone to: what Properties and Delete then act on.
     curtain_part: Option<(Id, bimcraft_core::curtain::Address)>,
+    /// A curtain panel's Type set to Openings: the cell whose Opening list is open.
+    curtain_opening_pick: Option<(Id, bimcraft_core::curtain::Address)>,
+    /// A curtain panel's Type set to Wall: the cell whose wall type list is open.
+    curtain_wall_pick: Option<(Id, bimcraft_core::curtain::Address)>,
     /// With a mullion's whole grid picked, the other places on it.
     curtain_more: Vec<bimcraft_core::curtain::Address>,
     /// Where the Curtain Grid tool would place a line: the wall, how far, and the way.
@@ -2471,6 +2475,8 @@ impl BimApp {
             railing_hosts: None,
             go_to_view: None,
             curtain_part: None,
+            curtain_opening_pick: None,
+            curtain_wall_pick: None,
             railing_part: None,
             curtain_more: Vec::new(),
             curtain_hover: None,

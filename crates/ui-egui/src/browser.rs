@@ -1852,12 +1852,15 @@ impl BimApp {
             .into_iter()
             .filter_map(|(category, family)| {
                 let names = m.type_names(category);
-                let leaves = names
+                let leaves: Vec<Node> = names
                     .iter()
                     .map(|ty| {
                         let on = self.types.get(category).is_some_and(|t| t == ty);
                         Node::leaf(ty, Act::Pick(category, ty.to_string()), on)
-                            .with_menu(vec![(msg!("Edit Type"), Act::EditType(category, ty.to_string()))])
+                            .with_menu(vec![
+                                (msg!("Edit Type"), Act::EditType(category, ty.to_string())),
+                                ("New Type", Act::NewType(category)),
+                            ])
                             .renamed(Ren::Type { category: Some(category), family: None, name: ty.to_string() })
                     })
                     .collect();

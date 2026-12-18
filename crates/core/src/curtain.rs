@@ -216,7 +216,15 @@ pub(crate) fn check_element(m: &Model, id: u64, e: &Element, taken: &mut BTreeSe
             check_panel_wall(m, id, w, taken)
         }
         Element::Door(o) | Element::Window(o) if m.wall(o.host).is_some_and(|w| pattern(m, w).is_some()) => {
-            Err(format!("{} {id} is in a curtain wall: replace a panel with a wall first, and put it in that wall", e.category()))
+            // A door or window that fills a panel (ТЗ-082) is allowed; one hosted in the curtain wall itself is not.
+            if o.cell.is_none() {
+                Err(format!(
+                    "{} {id} is in a curtain wall: give it `column` and `row` to fill a panel, or a panel wall to stand in",
+                    e.category()
+                ))
+            } else {
+                Ok(())
+            }
         }
         _ => Ok(()),
     }
@@ -349,6 +357,10 @@ pub struct CurtainLayout {
     pub columns: Direction,
     pub rows: Direction,
     pub panels: Vec<Vec<Option<String>>>,
+    /// The typical panel of the type: every cell without a panel of its own takes it, and a new cell a stretched or edited wall
+    /// makes does too. None: as the pattern's `panels` say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_panel: Option<String>,
     pub vertical: Vec<Vec<Option<MullionPick>>>,
     pub horizontal: Vec<Vec<Option<MullionPick>>>,
     #[serde(default)]
@@ -398,6 +410,10 @@ pub struct CurtainEdits {
     /// The cells walls stand in ([`PanelOf`]): what the walls say, kept here so a layout doesn't look through the model.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub walled: Vec<(i64, i64)>,
+    /// The cells a curtain panel door or window fills (ТЗ-082): their panels aren't drawn, and the opening family fills the
+    /// cell. Kept here, as `walled` is, so a layout doesn't look through the model.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub openings: Vec<(i64, i64)>,
     /// The grid lines this wall has by hand: they stay where they are when its pattern changes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grids: Vec<Grid>,
@@ -417,6 +433,7 @@ impl CurtainEdits {
             && !self.absorb_rows
             && self.parts.is_empty()
             && self.walled.is_empty()
+            && self.openings.is_empty()
             && self.grids.is_empty()
             && self.levels.is_empty()
             && self.removed.is_empty()
@@ -431,6 +448,12 @@ impl CurtainEdits {
             *a = a.renamed(way, from, to);
         }
         for (column, row) in &mut self.walled {
+            let index = if way == GridWay::Vertical { column } else { row };
+            if *index == from {
+                *index = to;
+            }
+        }
+        for (column, row) in &mut self.openings {
             let index = if way == GridWay::Vertical { column } else { row };
             if *index == from {
                 *index = to;
@@ -501,6 +524,14 @@ impl crate::library::HasPart for PartEdit {
     fn ident(&mut self) -> (&mut crate::ids::Id, &mut crate::ids::Guid) {
         (&mut self.id, &mut self.guid)
     }
+}
+
+/// A cell of a curtain wall a panel opening fills: its column and row on the grid.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PanelCell {
+    pub column: i64,
+    pub row: i64,
 }
 
 /// What makes a wall a curtain wall's panel: which wall and which cell. It stays fitted to the cell after every command
@@ -717,6 +748,8 @@ pub struct Layout {
     /// The places of a shaped wall that aren't found by its columns and rows: its region's edges and a turned or staggered
     /// pattern's cells and segments, each with a part there or none.
     pub places: HashSet<Address>,
+    /// The cells a panel opening fills, each with the clear box its family takes: along from and to, up from and to.
+    pub openings: HashMap<(i64, i64), [f64; 4]>,
 }
 
 impl Layout {
@@ -1565,7 +1598,7 @@ fn build<'a>(
             let at = Address::Cell { column: column.index, row: row.index };
             let name = match edits.parts.get(&at) {
                 Some(name) => *name,
-                None => l.panels.get(row.seg).and_then(|x| x.get(column.seg)).and_then(|n| n.as_deref()),
+                None => l.panels.get(row.seg).and_then(|x| x.get(column.seg)).and_then(|n| n.as_deref()).or(l.default_panel.as_deref()),
             };
             let Some((name, t)) = name.and_then(|n| m.types.curtain_panel.get(n).map(|t| (n, t))) else { continue };
             let across = (t.offset - t.thickness / 2.0, t.offset + t.thickness / 2.0);
@@ -1723,7 +1756,7 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
     let region = region_of(m, w, length, height);
     let mut edits = Edits::of(w.curtain.as_ref(), walled);
     if l.is_free() {
-        return free_layout(m, l, &edits, region, straight, length, height);
+        return remove_openings(free_layout(m, l, &edits, region, straight, length, height), w.curtain.as_ref());
     }
     edits.shaped = !region.is_empty();
     // A shaped wall's grid reaches as high as its region does, and from as low where that's under its base.
@@ -1796,21 +1829,40 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
     }
     let corners = [meets[0].as_ref().is_some_and(|x| x.holds), meets[1].as_ref().is_some_and(|x| x.holds)];
     let surface = if w.arc != 0.0 { Surface::curved(m, w, plane, &built.columns, length) } else { straight };
-    Layout {
-        surface,
-        walls,
-        columns: built.columns,
-        rows: built.rows,
-        shapes,
-        parts,
-        malformed,
-        corners,
-        gone: built.gone,
-        merged: built.merged,
-        region,
-        free: false,
-        places,
+    remove_openings(
+        Layout {
+            surface,
+            walls,
+            columns: built.columns,
+            rows: built.rows,
+            shapes,
+            parts,
+            malformed,
+            corners,
+            gone: built.gone,
+            merged: built.merged,
+            region,
+            free: false,
+            places,
+            openings: HashMap::new(),
+        },
+        w.curtain.as_ref(),
+    )
+}
+
+/// `laid` less the panels of the cells openings fill, each such cell's clear box kept in [`Layout::openings`].
+fn remove_openings(mut laid: Layout, edits: Option<&CurtainEdits>) -> Layout {
+    let Some(edits) = edits else { return laid };
+    for &(column, row) in &edits.openings {
+        let at = Address::Cell { column, row };
+        let Some(i) = laid.parts.iter().position(|p| p.address == at) else { continue };
+        let part = laid.parts.remove(i);
+        if let Some(shape) = laid.shapes.get(part.shape as usize) {
+            let [a, v, _] = shape.size.map(|x| x / 2.0);
+            laid.openings.insert((column, row), [part.centre[0] - a, part.centre[0] + a, part.centre[1] - v, part.centre[1] + v]);
+        }
     }
+    laid
 }
 
 /// Whether wall `w`'s grid fills a region of its face of its own ([`shaped`]): its profile edited, its top or its base attached,
@@ -2911,6 +2963,7 @@ impl CurtainLayout {
             columns,
             rows,
             panels: vec![vec![panel.map(String::from); nc]; nr],
+            default_panel: None,
             vertical: vec![vec![pick(); nc]; nr],
             horizontal: vec![vec![pick(); nc]; nr],
             borders: Borders { left: pick(), right: pick(), bottom: pick(), top: pick() },
@@ -3171,6 +3224,9 @@ fn check_pattern(m: &Model, n: &str, l: &CurtainLayout) -> Result<(), String> {
     }
     if let Some(p) = l.panels.iter().flatten().flatten().find(|p| !m.types.curtain_panel.contains_key(*p)) {
         return Err(format!("{who}: there is no curtain panel type `{p}`; make it with `type`"));
+    }
+    if let Some(p) = l.default_panel.as_ref().filter(|p| !m.types.curtain_panel.contains_key(*p)) {
+        return Err(format!("{who}: there is no curtain panel type `{p}` for its typical panel; make it with `type`"));
     }
     if let Some(p) = l.picks().find(|p| !m.types.mullion.contains_key(&p.type_name)) {
         return Err(format!("{who}: there is no mullion type `{}`; make it with `type`", p.type_name));
