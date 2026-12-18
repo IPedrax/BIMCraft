@@ -152,6 +152,7 @@ mod templates;
 #[cfg(test)]
 mod tests;
 mod textformat;
+mod texttypes;
 mod titlebar;
 mod triad;
 mod typeprops;
@@ -1142,6 +1143,8 @@ pub struct BimApp {
     table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
+    /// Manage > Annotation Settings > Text Types, while it's open.
+    text_types_dialog: Option<texttypes::TextTypesDialog>,
     dimension_type_dialog: Option<dimtypes::DimensionTypeDialog>,
     /// Spot Coordinate Type Properties, while it's open.
     spot_type_dialog: Option<spots::SpotTypeDialog>,
@@ -2460,6 +2463,7 @@ impl BimApp {
             note_edit: None,
             table_edit: None,
             text_type_dialog: None,
+            text_types_dialog: None,
             dimension_type_dialog: None,
             spot_type_dialog: None,
             spot_elevation_type_dialog: None,
@@ -2800,6 +2804,7 @@ impl BimApp {
             (self.line_weights_dialog.is_some(), "Line Weights"),
             (self.line_styles_dialog.is_some(), "Line Styles"),
             (self.fill_patterns_dialog.is_some(), "Fill Patterns"),
+            (self.text_types_dialog.is_some(), "Text Types"),
             (self.materials_dialog.is_some(), "Materials"),
             (self.parameter_manager.is_some(), "Project Parameters"),
             (self.phasing_dialog.is_some(), "Phasing"),
@@ -3507,6 +3512,7 @@ impl BimApp {
     pub(crate) fn keys_taken(&self, ctx: &Context) -> bool {
         self.type_dialog.is_some()
             || self.text_type_dialog.is_some()
+            || self.text_types_dialog.is_some()
             || self.dimension_type_dialog.is_some()
             || self.spot_type_dialog.is_some()
             || self.spot_elevation_type_dialog.is_some()
@@ -3580,6 +3586,7 @@ impl BimApp {
     fn keys(&mut self, ctx: &Context) {
         // A family's text being written on its canvas takes the keys as a note does (`editor/writing.rs`).
         if self.text_type_dialog.is_none()
+            && self.text_types_dialog.is_none()
             && !ctx.egui_wants_keyboard_input()
             && self.active_family().is_some_and(|ed| ed.writing.is_some() && !ed.modal())
         {
@@ -3593,7 +3600,7 @@ impl BimApp {
         if self.note_edit.is_some() {
             if !matches!(self.tool, Tool::Text | Tool::Modify) {
                 self.finish_note();
-            } else if !ctx.egui_wants_keyboard_input() && self.text_type_dialog.is_none() {
+            } else if !ctx.egui_wants_keyboard_input() && self.text_type_dialog.is_none() && self.text_types_dialog.is_none() {
                 self.note_keys(ctx);
                 return;
             }
@@ -7190,14 +7197,16 @@ impl BimApp {
                     self.open_purge();
                 }
             });
-            // What annotation draws with: pens, line styles and patterns, fill patterns; one button that lists them.
+            // What annotation draws with: pens, line styles and patterns, fill patterns, text types; one button that lists them.
             let open = self.line_weights_dialog.is_some()
                 || self.line_styles_dialog.is_some()
                 || self.fill_patterns_dialog.is_some()
+                || self.text_types_dialog.is_some()
                 || self.asset_manager.is_some()
                 || self.halftone_dialog.is_some();
-            let tip =
-                msg!("Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager");
+            let tip = msg!(
+                "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
+            );
             let r = big_button(ui, Icon::AnnotationSettings, "Annotation Settings", open, tip);
             ribbon::choices(ui, &r, false, |ui| {
                 // As wide as its longest name, not the window.
@@ -7218,6 +7227,12 @@ impl BimApp {
                 let tip = msg!("Fill Patterns: the patterns filled regions and materials fill with, simple or made from lines drawn");
                 if list_row(ui, Icon::FillPatterns, "Fill Patterns", false, tip).clicked() {
                     self.fill_patterns_dialog = Some(fillpatterns::FillPatternsDialog::new(&self.session.model));
+                }
+                let tip = msg!(
+                    "Text Types: the project's fonts and text types — family, size, bold/italic/underline, width factor, colour and border; used by notes and annotation family labels"
+                );
+                if list_row(ui, Icon::Text, "Text Types", false, tip).clicked() {
+                    self.text_types_dialog = Some(texttypes::TextTypesDialog::new(&self.session.model, None));
                 }
                 let tip = msg!(
                     "Halftone/Underlay: how far toward the paper halftone draws, and so a plan's underlay between its bottom and its view depth"
@@ -9554,6 +9569,7 @@ impl BimApp {
         self.select_title_block_window(ctx);
         self.fill_patterns_window(ctx);
         self.text_type_window(ctx);
+        self.text_types_window(ctx);
         self.table_editor_window(ctx);
         self.dimension_type_window(ctx);
         self.spot_type_window(ctx);
