@@ -1022,6 +1022,7 @@ impl<'a> Reader<'a> {
         let guid = Guid::seeded(seed ^ 0x009e_a1e5, key);
         planes.borrow_mut().entry(guid).or_insert_with(|| crate::family::RefPlane {
             id: 0,
+            pinned: false,
             guid,
             name: String::new(),
             start: [0.0; 3],
@@ -2904,6 +2905,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             profile: Vec::new(),
             framing_edits: Vec::new(),
             imported: None,
+            sweeps: Vec::new(),
         };
         let id = m.insert(Element::Wall(wall));
         from.insert(id, who(w.ifc));
@@ -4009,6 +4011,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 family.connectors.push(Connector {
                     id: 0,
                     guid: Guid::default(),
+                    pinned: false,
                     name: String::new(),
                     kind,
                     system: Some(system),
@@ -4754,6 +4757,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             flip_facing,
             flip_hand,
             slanted: false,
+            cell: None,
         };
         let oid = m.insert(if is_door { Element::Door(op) } else { Element::Window(op) });
         from.insert(oid, who(id));

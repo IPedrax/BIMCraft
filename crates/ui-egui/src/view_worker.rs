@@ -22,6 +22,23 @@ impl Cancel {
     }
 }
 
+/// Lets `x` go on a thread of its own: what a big model's scene, mesh and patch hold takes the allocator a second and more to
+/// give back (measured on the 100-storey tower), which no frame is held for. Let go where it is if that thread can't start.
+pub(crate) fn drop_later<T: Send + 'static>(x: T) {
+    type Held = Box<dyn Send>;
+    static BIN: OnceLock<Option<Mutex<mpsc::Sender<Held>>>> = OnceLock::new();
+    let bin = BIN.get_or_init(|| {
+        let (send, receive) = mpsc::channel::<Held>();
+        let bin = std::thread::Builder::new().name("bimcraft-let-go".into()).spawn(move || receive.into_iter().for_each(drop));
+        bin.ok().map(|_| Mutex::new(send))
+    });
+    let x: Held = Box::new(x);
+    // A send that fails gives `x` back in its error, which is let go here.
+    if let Some(Ok(send)) = bin.as_ref().map(Mutex::lock) {
+        let _ = send.send(x);
+    }
+}
+
 struct Pool {
     send: mpsc::SyncSender<Task>,
 }
@@ -195,6 +212,19 @@ impl<I: Send + 'static, O: Send + 'static> Drop for Latest<I, O> {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn what_is_let_go_later_is_let_go_on_a_thread_of_its_own() {
+        struct Told(mpsc::Sender<Option<String>>);
+        impl Drop for Told {
+            fn drop(&mut self) {
+                let _ = self.0.send(std::thread::current().name().map(str::to_string));
+            }
+        }
+        let (tell, told) = mpsc::channel();
+        drop_later(Told(tell));
+        assert_eq!(told.recv_timeout(Duration::from_secs(5)).unwrap().as_deref(), Some("bimcraft-let-go"));
+    }
 
     #[test]
     fn superseded_work_is_cancelled_and_only_the_latest_input_is_rendered_next() {

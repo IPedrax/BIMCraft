@@ -13,6 +13,8 @@ mod assets_tests;
 pub mod autosave;
 #[cfg(test)]
 mod autosave_tests;
+#[cfg(test)]
+mod axonometric_tests;
 pub mod background_grid;
 #[cfg(test)]
 mod background_tests;
@@ -75,6 +77,8 @@ pub mod curtain;
 #[cfg(test)]
 mod curtain_grid_tests;
 #[cfg(test)]
+mod curtain_panel_opening_tests;
+#[cfg(test)]
 mod curtain_shape_tests;
 #[cfg(test)]
 mod curtain_tests;
@@ -123,6 +127,8 @@ mod family_cutting_tests;
 #[cfg(test)]
 mod family_face_tests;
 #[cfg(test)]
+mod family_fineness_tests;
+#[cfg(test)]
 mod family_label_tests;
 #[cfg(test)]
 mod family_model_line_view_tests;
@@ -135,9 +141,13 @@ mod family_paint_tests;
 #[cfg(test)]
 mod family_parameter_tests;
 #[cfg(test)]
+mod family_pin_tests;
+#[cfg(test)]
 mod family_pivot_tests;
 #[cfg(test)]
 mod family_plane_tests;
+#[cfg(test)]
+mod family_profile_tests;
 #[cfg(test)]
 mod family_purge_tests;
 #[cfg(test)]
@@ -371,6 +381,8 @@ mod scope_box_tests;
 mod section_box_tests;
 #[cfg(test)]
 mod section_dimension_tests;
+#[cfg(test)]
+mod section_fineness_tests;
 pub mod selection;
 #[cfg(test)]
 mod shape_tests;
@@ -392,6 +404,9 @@ mod spot_coordinate_tests;
 pub mod spots;
 pub mod stairs;
 pub mod standards;
+pub mod starting_view;
+#[cfg(test)]
+mod starting_view_tests;
 pub mod step;
 pub mod storm;
 pub mod styles;
@@ -427,6 +442,8 @@ pub mod view_range;
 mod view_range_tests;
 #[cfg(test)]
 mod wall_mitre_tests;
+#[cfg(test)]
+mod wall_sweep_tests;
 #[cfg(test)]
 mod wall_top_offset_tests;
 pub mod walls;
@@ -467,6 +484,8 @@ mod network_tests;
 mod panel_schedule_tests;
 #[cfg(test)]
 mod panel_tests;
+#[cfg(test)]
+mod plan_fineness_tests;
 #[cfg(test)]
 mod plan_view_tests;
 #[cfg(test)]

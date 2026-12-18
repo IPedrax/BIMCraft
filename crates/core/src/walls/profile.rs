@@ -61,6 +61,12 @@ pub(crate) fn planes_at(m: &Model, w: &Wall, s: f64) -> Vec<(Plane, Plane)> {
     edges_at(w, s).into_iter().map(|(b, t)| (plane(b), plane(t))).collect()
 }
 
+/// The stretches up the wall its profile covers at `s` along it, as heights above its base, from the bottom up: none past its
+/// ends.
+pub(crate) fn heights_at(w: &Wall, s: f64) -> Vec<(f64, f64)> {
+    edges_at(w, s).into_iter().map(|(b, t)| (b.at(s), t.at(s))).filter(|(b, t)| t - b > 1e-6).collect()
+}
+
 /// The lowest and the highest the profile reaches above the wall's base.
 pub(crate) fn extent(w: &Wall) -> Option<(f64, f64)> {
     let ring = w.profile.first()?;

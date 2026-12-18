@@ -232,7 +232,14 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
         }
         // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
-        Element::Wall(w) => (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) },
+        Element::Wall(w) => {
+            (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) };
+            // Its sweeps, the mirror image of where they were: from the other end, on the face that is the image of theirs.
+            if mo.mirror {
+                let length = w.start.dist(w.end);
+                w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
+            }
+        }
         Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
         // Its line goes as a grid's, each end keeping its height; its `up` turns with it (a mirror image's too).
         Element::RefPlane(rp) => {

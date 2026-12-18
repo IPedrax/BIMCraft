@@ -169,6 +169,10 @@ fn stage(r: &Request, cancelled: Cancelled<'_>) -> Result<Option<Staged3>, Strin
         display: Default::default(),
         work_plane: None,
         parallel_frame: None,
+        oblique: None,
+        oblique_angle: None,
+        oblique_scale: None,
+        axonometric: None,
         background: Default::default(),
         scope_box: None,
     }));

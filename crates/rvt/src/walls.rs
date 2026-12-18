@@ -399,6 +399,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 profile: Vec::new(),
                 framing_edits: Vec::new(),
                 imported: None,
+                sweeps: Vec::new(),
             };
             let note = if tid == 0 {
                 "no_type".to_string()

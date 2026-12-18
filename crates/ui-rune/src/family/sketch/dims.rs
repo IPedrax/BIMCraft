@@ -73,6 +73,7 @@ impl FormSketch {
         let (g, circle, here) = (line.guid, matches!(line.curve, Curve::Circle { .. }), way(line));
         let make = |refs: Vec<DimRef>| FamilyDimension {
             id: 0,
+            pinned: false,
             guid: Guid::new(),
             view: DimView::of(which),
             refs,

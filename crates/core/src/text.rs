@@ -27,6 +27,8 @@ pub const PLEX_MONO: &[u8] = include_bytes!("../../../assets/fonts/ibm-plex-mono
 
 /// The text size a project's first text type has, mm on paper.
 pub const DEFAULT_SIZE: f64 = 2.5;
+/// Range of a text type's letter spacing, mm on paper.
+pub const LETTER_SPACING_RANGE: std::ops::RangeInclusive<f64> = -2.0..=20.0;
 /// Formatting runs one note may have.
 pub const MAX_RUNS: usize = 1000;
 /// Characters one note may have.
@@ -186,6 +188,9 @@ pub struct TextType {
     pub underline: bool,
     #[serde(default = "one", skip_serializing_if = "is_one")]
     pub width_factor: f64,
+    /// Extra advance after every character but the last on a line, mm on paper.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub letter_spacing: f64,
     #[serde(default)]
     pub color: [u8; 3],
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -208,6 +213,9 @@ fn one() -> f64 {
 fn is_one(x: &f64) -> bool {
     *x == 1.0
 }
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
+}
 fn default_offset() -> f64 {
     1.0
 }
@@ -224,6 +232,7 @@ impl Default for TextType {
             italic: false,
             underline: false,
             width_factor: 1.0,
+            letter_spacing: 0.0,
             color: [0, 0, 0],
             border: false,
             border_offset: default_offset(),
@@ -251,6 +260,14 @@ impl TextType {
         if !(0.1..=10.0).contains(&self.width_factor) {
             return Err(format!("{who}: its width factor, {}, isn't from 0.1 to 10", self.width_factor));
         }
+        if !(self.letter_spacing.is_finite() && LETTER_SPACING_RANGE.contains(&self.letter_spacing)) {
+            return Err(format!(
+                "{who}: its letter spacing, {} mm, isn't from {} to {} mm",
+                self.letter_spacing,
+                LETTER_SPACING_RANGE.start(),
+                LETTER_SPACING_RANGE.end()
+            ));
+        }
         if !(0.0..=50.0).contains(&self.border_offset) {
             return Err(format!("{who}: its border offset, {} mm, isn't from 0 to 50", self.border_offset));
         }
@@ -261,7 +278,195 @@ impl TextType {
     pub fn style(&self) -> Style {
         Style { bold: self.bold, italic: self.italic, underline: self.underline }
     }
+
+    /// A copy of this type for text a fraction `factor` of its size (a viewport title's scale line, 2/3 of its name):
+    /// every setting is kept and those measured from the text's height scale with it. The pattern names every field so
+    /// that one added to `TextType` has to be looked at here.
+    pub fn scaled(&self, factor: f64) -> TextType {
+        let TextType { font, size, bold, italic, underline, width_factor, letter_spacing, color, border, border_offset, border_pen } =
+            self.clone();
+        // The letter spacing is a setting in paper mm like `border_offset`: kept as typed, not scaled with the size.
+        TextType {
+            font,
+            size: size * factor,
+            bold,
+            italic,
+            underline,
+            width_factor,
+            letter_spacing,
+            color,
+            border,
+            border_offset,
+            border_pen,
+        }
+    }
 }
+
+/// The look of a viewport title whose `title_type` is none: the built-in single-stroke lettering as it always was, with
+/// its name 3 mm tall (and its scale 2/3 of that). Editing its formatting in Properties makes a project type of it.
+pub fn builtin_title() -> TextType {
+    TextType { font: LETTERING.into(), size: 3.0, ..TextType::default() }
+}
+
+/// One of the formatting fields of a [`TextType`], as Properties and Text Type Properties lay them out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextTypeFieldKind {
+    Font,
+    Size,
+    Bold,
+    Italic,
+    Underline,
+    WidthFactor,
+    LetterSpacing,
+    Color,
+    Border,
+    BorderOffset,
+    BorderPen,
+}
+
+/// What a [`TextTypeField`] is: its widget, its group and label in the interface, and, for a number, its range and steps.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextTypeField {
+    pub kind: TextTypeFieldKind,
+    /// The msgid of the group it is under: "Graphics" or "Text".
+    pub group: &'static str,
+    /// The msgid of its label.
+    pub label: &'static str,
+    /// A number's least and greatest values, its drag speed and decimals; zero for a field that isn't a number or a pen.
+    pub min: f64,
+    pub max: f64,
+    pub speed: f64,
+    pub decimals: u32,
+    /// A number shown with the millimetre suffix.
+    pub mm: bool,
+}
+
+impl TextTypeField {
+    /// The key this field has in a `TextType`'s JSON (and in [`TextType`]'s own serialization).
+    pub fn key(self) -> &'static str {
+        match self.kind {
+            TextTypeFieldKind::Font => "font",
+            TextTypeFieldKind::Size => "size",
+            TextTypeFieldKind::Bold => "bold",
+            TextTypeFieldKind::Italic => "italic",
+            TextTypeFieldKind::Underline => "underline",
+            TextTypeFieldKind::WidthFactor => "width_factor",
+            TextTypeFieldKind::LetterSpacing => "letter_spacing",
+            TextTypeFieldKind::Color => "color",
+            TextTypeFieldKind::Border => "border",
+            TextTypeFieldKind::BorderOffset => "border_offset",
+            TextTypeFieldKind::BorderPen => "border_pen",
+        }
+    }
+}
+
+/// Every formatting field of a [`TextType`], in the order Text Type Properties and the Properties palette show them:
+/// its `Graphics` and then its `Text`. A formatting setting added to `TextType` is listed here once and appears in both
+/// places; [`TextType::scaled`] and this list name every field, so a new one cannot be forgotten silently.
+pub const TEXT_TYPE_FIELDS: &[TextTypeField] = &[
+    TextTypeField {
+        kind: TextTypeFieldKind::Color,
+        group: "Graphics",
+        label: "Color",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::BorderPen,
+        group: "Graphics",
+        label: "Border Line Weight",
+        min: 0.0,
+        max: crate::pen::MAX_PEN as f64,
+        speed: 1.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Border,
+        group: "Graphics",
+        label: "Show Border",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::BorderOffset,
+        group: "Graphics",
+        label: "Leader/Border Offset",
+        min: 0.0,
+        max: 50.0,
+        speed: 0.1,
+        decimals: 2,
+        mm: true,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Font,
+        group: "Text",
+        label: "Text Font",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Size,
+        group: "Text",
+        label: "Text Size",
+        min: 0.1,
+        max: 100.0,
+        speed: 0.1,
+        decimals: 2,
+        mm: true,
+    },
+    TextTypeField { kind: TextTypeFieldKind::Bold, group: "Text", label: "Bold", min: 0.0, max: 0.0, speed: 0.0, decimals: 0, mm: false },
+    TextTypeField {
+        kind: TextTypeFieldKind::Italic,
+        group: "Text",
+        label: "Italic",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::Underline,
+        group: "Text",
+        label: "Underline",
+        min: 0.0,
+        max: 0.0,
+        speed: 0.0,
+        decimals: 0,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::WidthFactor,
+        group: "Text",
+        label: "Width Factor",
+        min: 0.1,
+        max: 10.0,
+        speed: 0.01,
+        decimals: 2,
+        mm: false,
+    },
+    TextTypeField {
+        kind: TextTypeFieldKind::LetterSpacing,
+        group: "Text",
+        label: "Letter Spacing",
+        // shortcut: LETTER_SPACING_RANGE's ends repeated as literals; the_letter_spacing_field_spans_its_range keeps them equal.
+        min: -2.0,
+        max: 20.0,
+        speed: 0.05,
+        decimals: 2,
+        mm: true,
+    },
+];
 
 /// The text types a project starts with: 2.5, 3.5 and 5 mm in Arial.
 pub fn types(_language: Language) -> BTreeMap<String, TextType> {
@@ -274,6 +479,23 @@ pub fn types(_language: Language) -> BTreeMap<String, TextType> {
 /// [`types`] in English: what a file from before text types has.
 pub fn default_types() -> BTreeMap<String, TextType> {
     types(Language::English)
+}
+
+/// A free name for a text type made from a viewport title's built-in formatting: "View Title", or the first
+/// "View Title N" the project hasn't.
+pub fn title_type_name(types: &BTreeMap<String, TextType>) -> String {
+    let base = "View Title";
+    if !types.contains_key(base) {
+        return base.into();
+    }
+    let mut n = 2;
+    loop {
+        let name = format!("{base} {n}");
+        if !types.contains_key(&name) {
+            return name;
+        }
+        n += 1;
+    }
 }
 
 /// The type a new note gets when none is named: 2.5mm, else the first.
@@ -605,6 +827,7 @@ pub struct Layout {
     pub font: String,
     pub size: f64,
     pub width_factor: f64,
+    pub letter_spacing: f64,
     pub lines: Vec<Line>,
     /// How wide its widest line is, and how far down its last line's descenders go.
     pub width: f64,
@@ -614,6 +837,7 @@ pub struct Layout {
 /// `text` laid out in type `t`, each character in its `styles` (as [`styles`] gives them).
 pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
     let (font, size, wf) = (t.font.clone(), t.size, t.width_factor);
+    let letter = t.letter_spacing;
     let mut lines = Vec::new();
     let mut index = 0;
     let mut byte_start = 0;
@@ -621,7 +845,8 @@ pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
         let top = i as f64 * LINE_PITCH * size;
         let mut x = 0.0;
         let mut chars = Vec::new();
-        for (byte, ch) in line.char_indices() {
+        let count = line.chars().count();
+        for (n, (byte, ch)) in line.char_indices().enumerate() {
             let style = styles.get(index).copied().unwrap_or_default();
             let face = resolve(&font, style.bold, style.italic);
             let shape = shape(&face, ch);
@@ -629,6 +854,9 @@ pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
             let text_range = byte_start + byte..byte_start + byte + ch.len_utf8();
             chars.push(Placed { index, text_range, shape, slant: face.slant, ch, x, advance, style });
             x += advance;
+            if n + 1 < count {
+                x += letter;
+            }
             index += 1;
         }
         lines.push(Line { start: index - chars.len(), end: index, top, baseline: top + size, width: x, chars });
@@ -637,7 +865,7 @@ pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
     }
     let width = lines.iter().map(|l| l.width).fold(0.0, f64::max);
     let height = lines.last().map_or(size, |l| l.baseline + 0.3 * size);
-    Layout { font, size, width_factor: wf, lines, width, height }
+    Layout { font, size, width_factor: wf, letter_spacing: letter, lines, width, height }
 }
 
 impl Layout {
@@ -674,6 +902,9 @@ impl Layout {
             }
             let x = |i: usize| l.chars.iter().find(|c| c.index >= i).map_or(l.width, |c| c.x);
             let (a, b) = (x(from.max(l.start)), x(to.min(l.end)));
+            // The last selected character's advance ends at its glyph; the spacing before the next character is not
+            // part of the selection.
+            let b = if to > from.max(l.start) && to < l.end { b - self.letter_spacing } else { b };
             // A line break taken in shows as a sliver past its line's end.
             let b = if to > l.end && from <= l.end { b + 0.3 * self.size } else { b };
             if b > a {
@@ -933,6 +1164,39 @@ mod tests {
         let d = l.drawn();
         assert_eq!(d.underlines.len(), 1);
         assert_eq!(d.underlines[0].1.0, l.lines[0].chars[2].x);
+    }
+
+    #[test]
+    fn the_letter_spacing_field_spans_its_range() {
+        let field = TEXT_TYPE_FIELDS.iter().find(|f| f.kind == TextTypeFieldKind::LetterSpacing);
+        let field = field.expect("letter spacing is a formatting field");
+        assert_eq!((field.min, field.max), (*LETTER_SPACING_RANGE.start(), *LETTER_SPACING_RANGE.end()));
+        assert_eq!(field.key(), "letter_spacing");
+    }
+
+    #[test]
+    fn text_type_checks_letter_spacing_range() {
+        for x in [-2.0, 0.0, 20.0, 1.25, -0.3] {
+            let t = TextType { letter_spacing: x, ..TextType::default() };
+            assert!(t.check("T").is_ok(), "{x}: {:?}", t.check("T"));
+        }
+        for x in [-2.01, 20.01, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let t = TextType { letter_spacing: x, ..TextType::default() };
+            let e = t.check("Bad").unwrap_err();
+            assert!(e.contains("`Bad`") && e.contains("letter spacing"), "{x}: {e}");
+        }
+        assert_eq!(TextType::default().letter_spacing, 0.0);
+        assert!(types(Language::English).values().all(|t| t.letter_spacing == 0.0));
+        // Saved only when not zero: at 0 the key is left out; an old type without it is read as 0.
+        let zero = serde_json::to_value(TextType::default()).unwrap();
+        assert!(zero.get("letter_spacing").is_none(), "{zero}");
+        assert_eq!(serde_json::from_value::<TextType>(zero).unwrap().letter_spacing, 0.0);
+        let spaced = TextType { letter_spacing: 1.2, ..TextType::default() };
+        let saved = serde_json::to_value(&spaced).unwrap();
+        assert_eq!(saved["letter_spacing"], 1.2);
+        assert_eq!(serde_json::from_value::<TextType>(saved).unwrap(), spaced);
+        let old: TextType = serde_json::from_str(r#"{"font":"Arial","size":2.5}"#).unwrap();
+        assert_eq!(old.letter_spacing, 0.0);
     }
 
     #[test]

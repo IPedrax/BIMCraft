@@ -40,7 +40,16 @@ const STUD: f64 = 1220.0 / 3.0;
 fn seen(s: &Session) -> impl Fn(f64, f64) -> Option<Id> + use<> {
     let scene = Scene::new(&s.model);
     let look = Look::of_3d(&s.model);
-    let cam = Camera { azimuth: -90.0, elevation: 0.0, scale: 0.1, target: [3660.0, 0.0, 1224.0], width: 800, height: 300, lens: None };
+    let cam = Camera {
+        azimuth: -90.0,
+        elevation: 0.0,
+        scale: 0.1,
+        target: [3660.0, 0.0, 1224.0],
+        width: 800,
+        height: 300,
+        lens: None,
+        oblique: None,
+    };
     let image = scene.render_in(&cam, &[], &look);
     move |x, z| {
         let (u, v, _) = cam.project([x, 0.0, z]);

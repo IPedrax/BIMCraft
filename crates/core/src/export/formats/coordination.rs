@@ -109,6 +109,14 @@ fn write_view(version: Version, items: &[Prepared], options: &Options, ctx: &Ctx
         Some(_) => return Err(format!("{} isn't a 3D view", item.title)),
         None => (&default, Look::of_3d(&seen)),
     };
+    // BCF has no oblique camera: write the nearest orthographic parallel view from the view's azimuth/elevation.
+    let regular;
+    let v = if v.oblique.is_some() {
+        regular = crate::model::View3D { oblique: None, camera: None, parallel_frame: None, ..v.clone() };
+        &regular
+    } else {
+        v
+    };
     // Fitted at a small scale, then at the one that makes it the snapshot's width.
     let small = crate::view3d::camera_of(&seen, v, 0.01, 0.0, &look);
     let k = SNAPSHOT / f64::from(small.width.max(1));

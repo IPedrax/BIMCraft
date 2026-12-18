@@ -6,7 +6,7 @@
 use super::*;
 use crate::orbit::Orbit;
 use crate::view_house::{self, Gizmo, Zone};
-use bimcraft_core::model::Element;
+use bimcraft_core::model::{Element, Oblique, ViewCamera};
 use bimcraft_core::view3d::{AZIMUTH, Camera, ELEVATION};
 
 const SECTION: &str = r#"section {"start": [-1000, 3000], "end": [9000, 3000], "depth": 2000, "name": "Cut Across"}"#;
@@ -199,6 +199,183 @@ fn the_menu_goes_home_fits_and_turns_perspective_on_and_off() {
     h.state_mut().orbit.camera = Some(Camera { scale: fitted * 3.0, ..camera(&h) });
     house_menu(&mut h, &["Zoom to Fit"]);
     assert!((camera(&h).scale - fitted).abs() < fitted * 0.05, "fitted again: {} against {fitted}", camera(&h).scale);
+}
+
+#[test]
+fn view_house_menu_axonometric_presets_call_commands() {
+    let mut h = three_d(true, BOX);
+    let view = |h: &Harness<BimApp>| {
+        let m = &h.state().session.model;
+        m.default_3d().and_then(|id| match m.elements.get(id) {
+            Some(Element::View3D(v)) => Some((v.oblique, v.perspective.map(|p| p.on), v.azimuth, v.elevation)),
+            _ => None,
+        })
+    };
+    house_menu(&mut h, &["Axonometric ⏵", "Military"]);
+    h.run();
+    h.run();
+    let state = view(&h).expect("the default 3D view exists");
+    assert_eq!((state.0, state.1), (Some(Oblique::Military), Some(false)), "{state:?}");
+    assert!(!h.state().status.error);
+    let cam = camera(&h);
+    assert!(cam.lens.is_none() && cam.oblique.map(|o| o.kind) == Some(Oblique::Military), "{cam:?}");
+    let sides: Vec<&str> = view_house::sides_seen(&cam, house(&h)).into_iter().map(|s| s.1).collect();
+    assert_eq!(sides, ["TOP", "FRONT", "RIGHT"], "the navigation house keeps an orthonormal 3D orientation in Military");
+
+    house_menu(&mut h, &["Axonometric ⏵", "Isometric"]);
+    h.run();
+    h.run();
+    let state = view(&h).unwrap();
+    let isometric_elevation = 0.5f64.sqrt().atan().to_degrees();
+    assert_eq!((state.0, state.1), (None, Some(false)), "{state:?}");
+    assert!((state.2 + 45.0).abs() < 1e-6 && (state.3 - isometric_elevation).abs() < 1e-6, "{state:?}");
+    assert!(!h.state().status.error);
+
+    house_menu(&mut h, &["Axonometric ⏵", "Cavalier"]);
+    h.run();
+    h.run();
+    assert_eq!(view(&h).unwrap().0, Some(Oblique::Cavalier));
+    assert!(!h.state().status.error);
+    let cavalier = camera(&h);
+    let sides: Vec<&str> = view_house::sides_seen(&cavalier, house(&h)).into_iter().map(|s| s.1).collect();
+    assert_eq!(sides, ["TOP", "FRONT", "RIGHT"], "the navigation house keeps an orthonormal 3D orientation in Cavalier");
+
+    house_menu(&mut h, &["Axonometric ⏵", "Free Axonometric"]);
+    h.run();
+    h.run();
+    assert_eq!((view(&h).unwrap().0, view(&h).unwrap().1), (None, Some(false)));
+    assert!(!h.state().status.error);
+}
+
+#[test]
+fn a_military_view_edits_its_oblique_angle_and_scale_in_properties() {
+    let mut h = three_d(true, BOX);
+    house_menu(&mut h, &["Axonometric ⏵", "Military"]);
+    h.run();
+    h.run();
+    assert!(h.query_by_label("Oblique Angle").is_some() && h.query_by_label("Oblique Scale").is_some());
+    assert!(h.query_by_label("Azimuth").is_none() && h.query_by_label("Elevation").is_none(), "angles do not turn an oblique view");
+    type_into(&mut h, "Oblique Angle", "30");
+    h.key_press(Key::Enter);
+    h.run();
+    type_into(&mut h, "Oblique Scale", "0.5");
+    h.key_press(Key::Enter);
+    h.run();
+    h.run();
+    let id = h.state().active_3d().expect("the default 3D view");
+    match h.state().session.model.elements.get(id) {
+        Some(Element::View3D(v)) => assert_eq!((v.oblique_angle(), v.oblique_scale()), (30.0, 0.5)),
+        other => panic!("not a 3D view: {other:?}"),
+    }
+    let cam = camera(&h);
+    let oblique = cam.oblique.expect("the camera draws the oblique projection");
+    assert_eq!((oblique.kind, oblique.angle, oblique.scale), (Oblique::Military, 30.0, 0.5), "{cam:?}");
+    let sides: Vec<&str> = view_house::sides_seen(&cam, house(&h)).into_iter().map(|s| s.1).collect();
+    assert_eq!(sides, ["TOP", "FRONT", "RIGHT"]);
+}
+
+#[test]
+fn a_viewport_shows_oblique_controls_instead_of_azimuth_and_elevation() {
+    let mut h =
+        app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}\nplace {{\"sheet\": \"A101\", \"view\": \"{{3D}}\", \"at\": [100, 100]}}"));
+    let id = h.state_mut().run("axonometric", json!({"view": "{3D}", "kind": "cavalier"})).unwrap()["view"].as_u64().unwrap();
+    let sheet = ids(&h, "sheet")[0];
+    let viewport = ids(&h, "viewport")[0];
+    h.state_mut().open_sheet(Sheet::Paper(sheet));
+    h.run();
+    h.state_mut().selection = vec![viewport];
+    h.run();
+    assert!(h.query_by_label("Oblique Angle").is_some() && h.query_by_label("Oblique Scale").is_some());
+    assert!(h.query_by_label("Azimuth").is_none() && h.query_by_label("Elevation").is_none(), "an oblique view has its own controls");
+    type_into(&mut h, "Oblique Angle", "30");
+    h.key_press(Key::Enter);
+    h.run();
+    type_into(&mut h, "Oblique Scale", "0.5");
+    h.key_press(Key::Enter);
+    h.run();
+    match h.state().session.model.elements.get(id) {
+        Some(Element::View3D(v)) => assert_eq!((v.oblique_angle(), v.oblique_scale()), (30.0, 0.5)),
+        other => panic!("not a 3D view: {other:?}"),
+    }
+}
+
+#[test]
+fn parallel_perspective_toggle_keeps_camera_direction() {
+    let mut h = three_d(true, BOX);
+    let eye = [-6000.0, -9000.0, 6000.0];
+    let target = [4000.0, 3000.0, 1500.0];
+    h.state_mut().run("camera", json!({"view": "{3D}", "eye": eye, "target": target}));
+    h.run();
+    h.run();
+    let (back_before, ..) = camera(&h).axes();
+    let stored = |h: &Harness<BimApp>| {
+        let m = &h.state().session.model;
+        match m.default_3d().and_then(|id| m.elements.get(id)) {
+            Some(Element::View3D(v)) => (v.perspective.map(|p| p.on), v.camera),
+            _ => panic!("the default 3D view"),
+        }
+    };
+    assert_eq!(stored(&h).0, Some(true));
+
+    house_menu(&mut h, &["Parallel"]);
+    h.run();
+    h.run();
+    assert_eq!(stored(&h).0, Some(false));
+    assert_eq!(stored(&h).1, Some(ViewCamera { eye, target }));
+    let parallel = camera(&h);
+    assert!(parallel.lens.is_none(), "{parallel:?}");
+    let (back_parallel, ..) = parallel.axes();
+    assert!((0..3).all(|i| (back_parallel[i] - back_before[i]).abs() < 1e-3), "{back_parallel:?} against {back_before:?}");
+    assert!((0..3).all(|i| (parallel.target[i] - target[i]).abs() < 0.1), "{:?} against {target:?}", parallel.target);
+
+    house_menu(&mut h, &["Perspective"]);
+    h.run();
+    h.run();
+    assert_eq!(stored(&h).0, Some(true));
+    assert_eq!(stored(&h).1, Some(ViewCamera { eye, target }));
+    let perspective = camera(&h);
+    assert_eq!(perspective.lens, Some(bimcraft_core::view3d::LENS));
+    let (back_perspective, ..) = perspective.axes();
+    assert!((0..3).all(|i| (back_perspective[i] - back_before[i]).abs() < 1e-6), "{back_perspective:?} against {back_before:?}");
+}
+
+#[test]
+fn a_camera_view_keeps_its_place_through_axonometric_and_back_to_perspective() {
+    let mut h = three_d(true, BOX);
+    let eye = [-1000.0, 3000.0, 1600.0];
+    let target = [4000.0, 3000.0, 1200.0];
+    let id = h.state_mut().run("camera", json!({"view": "{3D}", "eye": eye, "target": target})).unwrap()["id"].as_u64().unwrap();
+    h.run();
+    h.run();
+    let stored = |h: &Harness<BimApp>| match h.state().session.model.elements.get(id) {
+        Some(Element::View3D(v)) => v.camera,
+        _ => None,
+    };
+    assert_eq!(stored(&h), Some(ViewCamera { eye, target }));
+
+    house_menu(&mut h, &["Axonometric ⏵", "Military"]);
+    h.run();
+    h.run();
+    assert_eq!(stored(&h), Some(ViewCamera { eye, target }), "the camera survives the axonometric preset");
+    let cam = camera(&h);
+    assert!(cam.lens.is_none() && cam.oblique.map(|o| o.kind) == Some(Oblique::Military), "{cam:?}");
+    // Its mark is still on the plan, at the same eye, and picks the view.
+    topmost(&mut h, "Level 1");
+    h.run();
+    click(&mut h, P2(eye[0], eye[1]));
+    assert_eq!(h.state().selection, vec![id], "the camera mark stays on the plan through axonometric");
+    // Back in perspective, the camera is where it was.
+    h.state_mut().open_sheet(Sheet::View3D);
+    h.run();
+    h.run();
+    house_menu(&mut h, &["Perspective"]);
+    h.run();
+    h.run();
+    assert_eq!(stored(&h), Some(ViewCamera { eye, target }));
+    let perspective = camera(&h);
+    assert_eq!(perspective.lens, Some(bimcraft_core::view3d::LENS));
+    assert!(perspective.eye().unwrap().iter().zip(eye).all(|(a, b)| (a - b).abs() < 1e-2), "{:?}", perspective.eye());
+    assert!(perspective.target.iter().zip(target).all(|(a, b)| (a - b).abs() < 1e-2), "{:?}", perspective.target);
 }
 
 #[test]

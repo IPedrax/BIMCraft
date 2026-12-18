@@ -539,6 +539,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("title".into(), json!(m.view_name(v.view)));
             extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
+            extra.insert("title_visible".into(), json!(v.title_visible));
+            extra.insert("title_offset".into(), json!(v.title_offset));
+            extra.insert("title_margin".into(), json!(v.title_margin));
+            extra.insert("title_type".into(), json!(v.title_type));
+            extra.insert("title_text".into(), json!(v.title_text));
+            extra.insert("title_rendered".into(), json!(sheet::title_text(m, id)));
         }
         Element::Section(v) => {
             let l = v.looking();

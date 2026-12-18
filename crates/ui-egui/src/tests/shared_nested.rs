@@ -71,11 +71,20 @@ fn in_an_elevation_tab_reaches_a_shared_nested_instance_after_its_host() {
 
 #[test]
 fn elevation_tab_steps_from_the_host_to_its_nested_instance_then_to_the_concealed_owner() {
+    for density in [1.0, 2.0] {
+        elevation_tab_at_density(density);
+    }
+}
+
+fn elevation_tab_at_density(density: f32) {
     let mut h = app(&format!(
         "{FRONT}\n{}\n{}",
         r#"family {"name":"Rear Box","category":"generic","types":{"Standard":{}},"forms":[{"profile":[[0,0],[600,0],[600,400],[0,400]],"to":800}]}"#,
         r#"component {"family":"Rear Box","type":"Standard","at":[5000,600]}"#
     ));
+    // Keep the logical viewport fixed as a high-density monitor would. Changing UI zoom
+    // instead would also shrink the viewport during the first fit of the elevation.
+    h.input_mut().viewports.get_mut(&egui::ViewportId::ROOT).unwrap().native_pixels_per_point = Some(density);
     let cabinet = find(&h, |e| matches!(e, Element::Component(c) if c.family == "Cabinet"));
     let rear = find(&h, |e| matches!(e, Element::Component(c) if c.family == "Rear Box"));
     let handle = handle(&h);
@@ -83,6 +92,7 @@ fn elevation_tab_steps_from_the_host_to_its_nested_instance_then_to_the_conceale
     h.state_mut().open_sheet(Sheet::Section(front));
     h.run();
     h.run();
+    assert_eq!(h.ctx.pixels_per_point(), density);
     let at = h.state().screen(P2(FRONT_HANDLE[0] - 4000.0, FRONT_HANDLE[2]));
 
     click_at(&mut h, at);

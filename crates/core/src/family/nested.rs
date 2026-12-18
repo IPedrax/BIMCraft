@@ -49,6 +49,9 @@ pub struct NestedInstance {
     pub id: Id,
     #[serde(default, skip_serializing_if = "Guid::is_nil")]
     pub guid: Guid,
+    /// Pin keeps this part in place. Copies start unpinned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     pub family: String,
     #[serde(rename = "type")]
     pub type_name: String,
@@ -462,14 +465,28 @@ impl Family {
         nested: &Family,
         values: &BTreeMap<String, Val>,
     ) -> Result<BTreeMap<String, Val>, String> {
+        self.seeds(&inst.params, &inst.family, nested, values, inst.label.is_some())
+    }
+
+    /// `params`, the values a use of nested family `family` (`nested`) sets its parameters to, worked out over the host's
+    /// `values`: a placed instance's, or a sweep's profile's ([`super::profile::ProfileUse`]). `labelled` where a family type
+    /// parameter picks the family: a parameter it hasn't is left out, as another the label may pick has it.
+    pub(super) fn seeds(
+        &self,
+        params: &BTreeMap<String, Expr>,
+        family: &str,
+        nested: &Family,
+        values: &BTreeMap<String, Val>,
+        labelled: bool,
+    ) -> Result<BTreeMap<String, Val>, String> {
         let mut out = BTreeMap::new();
         let mut read = HashMap::new();
-        for (name, e) in &inst.params {
+        for (name, e) in params {
             let Some(p) = nested.parameters.iter().find(|p| p.name == *name) else {
-                if inst.label.is_some() {
+                if labelled {
                     continue;
                 }
-                return Err(format!("`{name}` isn't a parameter of nested family `{}`", inst.family));
+                return Err(format!("`{name}` isn't a parameter of nested family `{family}`"));
             };
             let v = if p.kind == Kind::FamilyType {
                 match e {
