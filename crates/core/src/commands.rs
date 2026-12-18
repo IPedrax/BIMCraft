@@ -119,9 +119,9 @@ pub static ALL: &[Command] = &[
     other_files(
         "new",
         ui_msg!("New"),
-        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi|ru, file?, path?, overwrite?, discard_current?} an empty project with Level 1 \
+        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi|ru|uk, file?, path?, overwrite?, discard_current?} an empty project with Level 1 \
          (0) and Level 2 (3000), named in its language (Nível 1, Nível 2 in Portuguese; Nivel 1, Nivel 2 in Spanish; Nivå 1, Nivå 2 in \
-         Swedish; Niveau 1, Niveau 2 in Dutch; Tầng 1, Tầng 2 in Vietnamese; Уровень 1, Уровень 2 in Russian). With `file` the project is written there at once and \
+         Swedish; Niveau 1, Niveau 2 in Dutch; Tầng 1, Tầng 2 in Vietnamese; Уровень 1, Уровень 2 in Russian; Рівень 1, Рівень 2 in Ukrainian). With `file` the project is written there at once and \
          becomes the session's own: an existing file is refused unless `overwrite: true`, and the current project is saved to its \
          own file first when it has unsaved changes (one that has never been saved is refused unless `discard_current: true`)",
         new,
@@ -3615,9 +3615,9 @@ pub static ALL: &[Command] = &[
         "language",
         ui_msg!("Project Language"),
         &[],
-        "{code?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi|ru} the language the project's drawings speak (a stair's UP, a title block's SCALE, a \
+        "{code?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi|ru|uk} the language the project's drawings speak (a stair's UP, a title block's SCALE, a \
          schedule's headings) and new names come in (levels, sections, elevations, sheets, rooms, schedules): English, Brazilian \
-         Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish, Vietnamese or Russian. What's already named stays named",
+         Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Russian or Ukrainian. What's already named stays named",
         language,
     )
     .menu("Manage > Project Language"),

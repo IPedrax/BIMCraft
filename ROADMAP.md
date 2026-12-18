@@ -228,7 +228,7 @@ The goal is that someone could run a real small project on it.
 | Signed installers on all three operating systems (macOS signing is wired up and waits for a Developer ID) | M | Open request: #576 (digitally signed Windows installer) |
 | A documentation site: user guide, command reference generated from `catalog()`, API guide | M | |
 | ~~Move interface and project translations into separate `.po` catalogs with English fallback~~ | S | |
-| More interface and project languages, through community translation of the `.po` catalogs ([workflow](docs/areas/translations.md)): the desktop speaks English, Brazilian Portuguese, Spanish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Turkish and Chinese so far | S each | In review: #870 (Ukrainian interface and project language, with the UA technical standard and FORMAT 23), #865 (Russian interface and project drawings), #871 (Turkish project catalog), #868 and #814 (Polish project catalog). Polish UI, Dutch and Turkish interface merged |
+| More interface and project languages, through community translation of the `.po` catalogs ([workflow](docs/areas/translations.md)): the desktop speaks English, Brazilian Portuguese, Spanish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Russian, Ukrainian, Turkish and Chinese so far | S each | In review: #871 (Turkish project catalog), #868 and #814 (Polish project catalog). Polish UI, Dutch and Turkish interface merged |
 
 **Exit criteria**: performance budgets met on a 50k-element model; no data-loss bugs open; the release passes a scripted
 end-to-end project (model, document, print, IFC) on all three operating systems.
@@ -406,10 +406,10 @@ and the roadmap rows name each one beside the item it advances.
 - **#789 Drafting views, Replace View and reference callouts** — 0.7's drafting views row.
 - **#872 Graphic Legend in drafting views and Graphic Schedule in the schedule browser** — answers #807 and #819; based on
   #789; also ports the OpenGL-only renderer fix.
-- **#890 Viewport title with editable `{Parameter}` template** — advances 0.7's viewports row and #808; FORMAT 23.
+- **#890 Viewport title with editable `{Parameter}` template** — advances 0.7's viewports row and #808; FORMAT 22.
 - **#883 Parallel and axonometric 3D views on sheets** — parallel cameras on sheets, Military and Cavalier oblique views,
-  axonometric presets; answers #809 item 2; FORMAT 24.
-- **#884 Text types: letter spacing** — answers #809 item 4; FORMAT 23.
+  axonometric presets; answers #809 item 2; FORMAT 22.
+- **#884 Text types: letter spacing** — answers #809 item 4; FORMAT 22.
 - **#877 Hide whole detail and model groups in a view** — answers #809 item 1.
 - **#767 Export: vector projected edges for sections and elevations on PDF sheets** — opt-in `pdf.vector_projected_edges`;
   #731 part 2, builds on merged #766.
@@ -452,7 +452,7 @@ and the roadmap rows name each one beside the item it advances.
   cancels.
 - **#850 Assistant: a LiteLLM provider** — a provider for a self-hosted LiteLLM proxy and its model list.
 - **#870 Ukrainian interface and project language** — complete `uk` catalogs, the UA technical standard by default for new
-  Ukrainian projects, FORMAT 23.
+  Ukrainian projects, FORMAT 22.
 - **#865 Russian interface and project drawings** — complete `ru` catalogs, Cyrillic shortcut hints (carried in #866).
 - **#871 Turkish project catalog translation**.
 - **#868 Polish project catalog translation**, and **#814 Po.pl** (Polish UI catalog regeneration).

@@ -1,5 +1,5 @@
 //! The interface's language: English, as the code writes it, Brazilian Portuguese, Spanish, Polish, Czech, French, German, Dutch,
-//! Italian, Vietnamese, Russian, Turkish or Simplified Chinese. What
+//! Italian, Vietnamese, Russian, Turkish, Simplified or Traditional Chinese, or Ukrainian. What
 //! the window shows goes through [`t`], English being its own key; the widget helpers translate
 //! their labels and tips, so most call sites pass English and read it back translated. What a
 //! project holds (names, what its drawings say) follows the project's language instead, and the
@@ -13,6 +13,9 @@
 //!
 //! Vietnamese is a project's language too: the window's catalog is `translations/ui/vi.po`, the drawings'
 //! `translations/project/vi.po`, and the window's own fonts and a drawing's lettering both have its letters.
+//!
+//! Ukrainian is a project's language too: the window's catalog is `translations/ui/uk.po`, the drawings'
+//! `translations/project/uk.po`, and IBM Plex Sans and the stroke lettering both have its letters.
 
 use bimcraft_i18n::msg;
 
@@ -60,10 +63,11 @@ pub enum Lang {
     Turkish,
     Chinese,
     TraditionalChinese,
+    Ukrainian,
 }
 
 impl Lang {
-    pub const ALL: [Lang; 14] = [
+    pub const ALL: [Lang; 15] = [
         Lang::English,
         Lang::Portuguese,
         Lang::Spanish,
@@ -78,6 +82,7 @@ impl Lang {
         Lang::Turkish,
         Lang::Chinese,
         Lang::TraditionalChinese,
+        Lang::Ukrainian,
     ];
 
     /// Whether it is drawn in hanzi, which the window's own fonts have none of.
@@ -99,6 +104,7 @@ impl Lang {
             Lang::Italian => Language::Italian,
             Lang::Vietnamese => Language::Vietnamese,
             Lang::Russian => Language::Russian,
+            Lang::Ukrainian => Language::Ukrainian,
         }
     }
 
@@ -157,6 +163,7 @@ impl From<Language> for Lang {
             Language::Italian => Lang::Italian,
             Language::Vietnamese => Lang::Vietnamese,
             Language::Russian => Lang::Russian,
+            Language::Ukrainian => Lang::Ukrainian,
         }
     }
 }
@@ -486,6 +493,24 @@ mod tests {
         for code in ["vi", "vi-VN", "vi_VN.UTF-8", "VI", "vietnamese", "Tiếng Việt"] {
             assert_eq!(Lang::from_code(code), Some(Lang::Vietnamese), "{code}");
         }
+    }
+
+    #[test]
+    fn ukrainian_has_its_own_words_and_names_projects_in_ukrainian() {
+        set(Lang::Ukrainian);
+        assert_eq!((t("File"), t("Copy"), t("Wall Schedule")), ("Файл", "Копіювати", "Відомість стін"));
+        assert_eq!(tf("Save changes to {}?", &["house"]), "Зберегти зміни до house?");
+        assert_eq!((category("wall", true), category("level", false)), ("Стіни".to_string(), "Рівень".to_string()));
+        set(Lang::English);
+        assert_eq!((Lang::Ukrainian.code(), Lang::Ukrainian.label(), Lang::Ukrainian.project()), ("uk", "Українська", Language::Ukrainian));
+        assert_eq!(Lang::from(Language::Ukrainian), Lang::Ukrainian);
+        for code in ["uk", "uk-UA", "uk_UA.UTF-8", "UK", "ukr", "ukrainian", "Українська", "ua"] {
+            assert_eq!(Lang::from_code(code), Some(Lang::Ukrainian), "{code}");
+        }
+        let path = std::env::temp_dir().join(format!("bimcraft-settings-uk-{}.json", std::process::id()));
+        std::fs::write(&path, r#"{"language": "uk"}"#).unwrap();
+        assert_eq!(crate::settings::language_in(&path), Some(Lang::Ukrainian));
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
