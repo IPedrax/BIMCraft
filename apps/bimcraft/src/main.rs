@@ -204,9 +204,9 @@ fn main() -> ExitCode {
     if let Some(files) = &files {
         wgpu_log::install(files.log.clone());
     }
-    // What the arguments built is where the user starts: nothing to undo, nothing unsaved.
-    let (model, path) = ((*session.model).clone(), session.path.clone());
-    session.reset(model, path);
+    // What the arguments built is where the user starts: nothing to undo, nothing unsaved, and checked as their commands left
+    // it, so the first edit checks only what it changes.
+    session.start_here();
     let mut app = BimApp::new(session);
     app.lang = language;
     let benching = bench.is_some();

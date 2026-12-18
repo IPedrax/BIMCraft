@@ -7671,6 +7671,7 @@ mod light_canvas;
 mod lines;
 mod lineweights;
 mod links;
+mod live_edit3d;
 mod look;
 mod manage_links;
 mod materials;

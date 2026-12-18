@@ -11161,20 +11161,26 @@ impl Model {
     }
 
     /// The centre lines of the straight walls `level`'s plan cuts, and the grids, each as a reference to it: what temporary
-    /// dimensions measure to.
+    /// dimensions measure to. A selected wall's are found on every frame, so they are looked for among the grids and the
+    /// walls whose heights may reach the plan's cut, from the lookup when it is made (not every element of a tower), in
+    /// order of id as among every element.
     fn plan_lines(&self, level: impl Key) -> Vec<(Reference, Line)> {
-        self.elements
-            .with_guids()
-            .filter_map(|(_, id, e)| match e {
-                Element::Grid(g) => Some((Reference::line(id, Face::Centre), (g.start, g.end))),
-                Element::Wall(w) if self.straight_at(w, level) => {
-                    let (axis, (ext, int)) = (walls::Axis::of(w), walls::faces(self, w));
-                    let mid = (ext + int) / 2.0;
-                    Some((Reference::line(id, Face::Centre), (axis.at(0.0, mid), axis.at(axis.length(), mid))))
-                }
-                _ => None,
-            })
-            .collect()
+        let line = |guid: Guid, e: &Element| match e {
+            Element::Grid(g) => Some((Reference::line(guid, Face::Centre), (g.start, g.end))),
+            Element::Wall(w) if self.straight_at(w, level) => {
+                let (axis, (ext, int)) = (walls::Axis::of(w), walls::faces(self, w));
+                let mid = (ext + int) / 2.0;
+                Some((Reference::line(guid, Face::Centre), (axis.at(0.0, mid), axis.at(axis.length(), mid))))
+            }
+            _ => None,
+        };
+        match self.derived.made(&self.elements) {
+            Some(look) => {
+                let near: BTreeSet<Id> = look.grids().chain(look.walls_at(self.plan_range(level).cut)).collect();
+                near.into_iter().filter_map(|id| line(self.guid(id), self.elements.get(id)?)).collect()
+            }
+            None => self.elements.with_guids().filter_map(|(_, guid, e)| line(guid, e)).collect(),
+        }
     }
 
     /// The stretch of its wall's location line a door or window stands in, as distances along it: from the nearest face,
