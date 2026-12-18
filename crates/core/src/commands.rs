@@ -1081,7 +1081,7 @@ pub static ALL: &[Command] = &[
         "reinforce",
         ui_msg!("Reinforce"),
         &[],
-        "{host | hosts: [id, …], preset?, cover?, grade?, grade_stirrup?, clearance?, …} bars by rules for a beam, a column, a footing or a floor: the engineer \
+        "{host | hosts: [id, …], preset?, cover?, grade?, grade_stirrup?, clearance?, …} bars by rules for a beam, a column, a footing, a strip footing or a floor: the engineer \
          says how many, how thick and how far apart (no standard's number sets them) and it lays them inside the cover and checks \
          that they fit, saying what to change. All: `cover` (mm: one number, or {top, bottom, sides}, top and bottom the faces of a \
          beam, a footing or a floor and the ends of a column; else the host's Cobrimento or ConcreteCover parameter), `grade` \
@@ -1093,11 +1093,16 @@ pub static ALL: &[Command] = &[
          `bars` {diameter, x?, y?, hook?, jog?} (`hook`, a leg turned into the section at the foot and the top, or {below, above}; `jog` {by, from_top, slope?} steps the bars in `by` mm toward the axis, starting `from_top` mm below the top and running `slope` mm up for each mm across (6 unless told), to leave room for the column above; bars along each face across its width and across its depth, corners counted, \
          2 each; a round column takes `count` instead of x and y, evenly round its circle, with hoops of 24 sides), `stirrup`, `ties` {diameter, hook?} \
          across a rectangular section between bars that are not at a corner (`hook`, a tail in mm at each end), `anchor` {below?, above?}. \
-         Footing: `mesh` {x?, y?: {diameter, spacing}, hook?} (hook turns the ends up; a round footing's bars stop at its circle). Floor: `bottom` and \
+         Footing: `mesh` {x?, y?: {diameter, spacing}, hook?} (hook turns the ends up; a round footing's bars stop at its circle). \
+         Strip footing: `transverse` {diameter, spacing} across it on the bottom cover, spaced along it, with `hook` mm turned up at their ends, and \
+         `longitudinal` {diameter, spacing} along it over them, spaced across it, a cover short of its ends; where another strip footing \
+         meets an end (a corner, or a T where it ends on one), its bars along it run on across the other to a cover short of its far face and its bars across stop at its near face; \
+         where strips meet, the bars along the one running more nearly north lie a bar higher, on the other's; with `corner_arm` (mm, or {diameters}) \
+         the bars along it bend in plan into the strip they meet by that arm, nested at a corner and each to its own side at a T. Floor: `bottom` and \
          `top` {x?, y?: {diameter, spacing}, hook?} (bars along east and north; `hook`, a leg turned up from a bottom mesh and down from a top one), \
          stopping a cover short of its outline and its openings; a sloped floor's bars follow its top, the cover square to it. \
          The bars are `rebar` elements of the host, each on a `layer`; reinforcing again replaces the ones it made and leaves \
-         any drawn by hand. `check` \"NBR 6118\" (with `aggressiveness` 1 to 4 for the cover, and `fck` in MPa) or \"EN 1992-1-1\" (with `exposure`, one of X0, XC1 to XC4, XD1 to XD3, XS1 to XS3, for the cover; `fck` and `fyk` in MPa, which its least steel and stirrup ratio need) adds `notes` to the reply where the bars made fall short of that standard's usual limits (cover, bar sizes and spacings, stirrups, least and most steel, and NBR 6118's skin bars): each note starts with the standard and a clause, they are notes, never a refusal, the numbers typed from handbooks and not the standard's text (EN 1992-1-1's are the recommended values, which a National Annex may change), so check one against a copy before relying on it; each standard refuses the other's parameter. `preset` names a `reinforcement_preset` of the host's kind, whose parameters stand for the ones not given here. `hosts` arms each of a list alike (up to 1000, and 20000 bars in all); if one refuses, none is armed, \
+         any drawn by hand. `check` names a structural code's concrete limits by their standard (\"NBR 6118\", \"EN 1992-1-1\": the project's structural code's, with its amendments and changes, else BIMCraft's library's; a National Annex is an amendment over the Eurocode), with the class for the cover as `aggressiveness` (its number, from 1) or `exposure` (its name: NBR 6118's I to IV, EN 1992-1-1's X0, XC1 to XC4, XD1 to XD3, XS1 to XS3), `fck` and `fyk` in MPa (which a least steel, a stirrup ratio of fctm or sqrt(fck), an anchorage and a lap need) and `aggregate`, the aggregate's largest size dg in mm (for the clear distance between bars); it adds `notes` to the reply where the bars made fall short of that code's usual limits (cover, bar sizes and spacings, stirrups, least and most steel, skin bars, the clear distance between bars, the anchorage of bars run past a beam's end or a column's base and the lap of a column's bars over its top, where the code has them), and `not_checked`, apart, what it couldn't check and why (`spacing (no `spacing` rules)`, `anchorage (no fck, fyk)`: a code without a section of these, or a field not given): each note starts with the standard and a clause, they are notes, never a refusal, one set of checks reads every code's numbers, typed from handbooks and not the standards' text (EN 1992-1-1's are the recommended values), so check one against a copy before relying on it. `preset` names a `reinforcement_preset` of the host's kind, whose parameters stand for the ones not given here. `hosts` arms each of a list alike (up to 1000, and 20000 bars in all); if one refuses, none is armed, \
          and the refusal names it. Returns ids, count, hosts, removed, weight_kg and notes",
         reinforce_host,
     ),
@@ -13416,6 +13421,7 @@ fn reinforce_host(s: &mut Session, p: &Value) -> R {
     let several = hosts.len() > 1;
     let mut made = Vec::new();
     let mut notes: Vec<String> = Vec::new();
+    let mut not_checked: Vec<String> = Vec::new();
     let mut total = 0;
     for id in &hosts {
         let element = m.elements.get(*id).ok_or_else(|| bad(c, format!("no element {id}")))?;
@@ -13423,9 +13429,15 @@ fn reinforce_host(s: &mut Session, p: &Value) -> R {
         if let Some((name, kind)) = kind.filter(|(_, k)| crate::reinforce::kind_of(element) != Some(*k)) {
             return Err(bad(c, format!("preset `{name}` is for a {kind}, and {id} is a {}", element.category())));
         }
-        let crate::reinforce::Made { bars, notes: its } = crate::reinforce::bars(m, element, p)
+        let crate::reinforce::Made { bars, notes: its, not_checked: skipped } = crate::reinforce::bars(m, *id, element, p)
             .map_err(|e| if several { format!("{e} (for the {} {id})", element.category()) } else { e })?;
         notes.extend(its.into_iter().map(|n| if several { format!("{n} (for the {} {id})", element.category()) } else { n }));
+        // What wasn't checked is said once for all the hosts: the reason is the code's or the fields', not a host's.
+        for w in skipped {
+            if !not_checked.contains(&w) {
+                not_checked.push(w);
+            }
+        }
         total += bars.len();
         if total > rebar::MAX_BARS_ALL {
             return Err(bad(
@@ -13468,9 +13480,11 @@ fn reinforce_host(s: &mut Session, p: &Value) -> R {
         }
     }
     notes.truncate(rebar::MAX_NOTES);
-    Ok(
-        json!({"ids": ids, "count": ids.len(), "hosts": hosts.len(), "removed": old.len(), "weight_kg": (weight * 1000.0).round() / 1000.0, "notes": notes}),
-    )
+    not_checked.truncate(rebar::MAX_NOTES);
+    Ok(json!({
+        "ids": ids, "count": ids.len(), "hosts": hosts.len(), "removed": old.len(),
+        "weight_kg": (weight * 1000.0).round() / 1000.0, "notes": notes, "not_checked": not_checked
+    }))
 }
 
 fn reinforcement_preset(s: &mut Session, p: &Value) -> R {

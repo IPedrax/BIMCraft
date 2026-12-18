@@ -24,6 +24,7 @@ files! {
     "structural/generic.json",
     "structural/nbr-6118.json",
     "structural/eurocode.json",
+    "structural/ro-na.json",
     "electrical/generic.json",
     "electrical/nbr-5410.json",
     "electrical/celesc.json",

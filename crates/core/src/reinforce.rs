@@ -2,20 +2,21 @@
 //! rules here are geometry only: that what is asked fits the section, with room between the bars. How many bars, how thick and
 //! how far apart is the engineer's, not this module's; no standard's table is in it.
 
+use std::sync::Arc;
+
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::geom::P2;
-use crate::model::{Column, Element, MAX_COORD, MAX_TEXT, Model, TOL, heading};
+use crate::model::{Column, Element, Id, MAX_COORD, MAX_TEXT, Model, TOL, heading};
 use crate::rebar::{DIAMETERS, GRADE, MAX_BARS};
 use crate::view3d::{P3, add, mul, sub, unit};
 use crate::walls::Plane;
 
-mod en1992;
+pub mod detailing;
 pub mod norm;
-use en1992::{En1992, Exposure};
-use norm::Norm;
+use norm::{ConcreteRules, Norm, Said};
 
 /// A bar to make: on `layer` of its host's, `diameter` mm thick, of steel `grade`, along `path` (mm, over the host's level).
 pub struct Bar {
@@ -486,104 +487,106 @@ impl Out {
     }
 }
 
-/// What a command makes for `host`: the bars, in the host's level, and the notes of the standard it was told to check against.
+/// What a command makes for `host`: the bars, in the host's level, the notes of the standard it was told to check against,
+/// and what that check couldn't check, and why.
 pub struct Made {
     pub bars: Vec<Bar>,
     pub notes: Vec<String>,
+    pub not_checked: Vec<String>,
 }
 
-/// The standard a `check` names, with what it is told: the project's structural code's Concrete section, which names it
-/// (`NBR 6118` in BIMCraft's library), or EN 1992-1-1.
-enum Check {
-    Nbr(Norm),
-    En(En1992),
+/// A standard's name as `check` compares it: its letters and digits, in lower case, so `nbr6118:2014` is NBR 6118's.
+fn plain(name: &str) -> String {
+    name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase()
 }
 
-impl Check {
-    fn beam(&self, size: (f64, f64), cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
-        match self {
-            Check::Nbr(n) => n.beam(size, cv, f, bars),
-            Check::En(n) => n.beam(size, cv, f, bars),
+/// The Concrete section a `check` names, by its `standard`: the project's structural code's, then one of the project's own
+/// codes', then one of BIMCraft's library's (EN 1992-1-1 is the Eurocode's), each with what the project changed where it is
+/// one of the project's layers. And the standards it could have named, for a refusal.
+fn concrete(m: &Model, name: &str) -> (Option<Arc<ConcreteRules>>, Vec<String>) {
+    let key = plain(name);
+    let names = |r: &ConcreteRules| {
+        let s = plain(&r.standard);
+        !s.is_empty() && key.starts_with(&s)
+    };
+    let mine = m.rules::<ConcreteRules>();
+    let mut known = vec![mine.standard.clone()];
+    if names(&mine) {
+        return (Some(mine), known);
+    }
+    let structural = crate::codes::Discipline::Structural;
+    let holds =
+        |c: &crate::codes::BuildingCode| c.discipline == structural && c.section(<ConcreteRules as crate::codes::Section>::KEY).is_some();
+    let mut codes: Vec<String> = m.codes.own.iter().filter(|c| holds(c)).map(|c| c.code.clone()).collect();
+    codes.extend(crate::codes::of(structural).filter(|c| holds(c)).map(|c| c.code.clone()));
+    for code in codes {
+        if let Some(r) = m.rules_in::<ConcreteRules>(&code) {
+            if names(&r) {
+                return (Some(r), known);
+            }
+            if !known.contains(&r.standard) {
+                known.push(r.standard.clone());
+            }
         }
     }
-
-    fn column(&self, size: (f64, f64), round: bool, cv: &Cover, f: &Frame, bars: &[Bar]) -> Vec<String> {
-        match self {
-            Check::Nbr(n) => n.column(size, round, cv, f, bars),
-            Check::En(n) => n.column(size, round, cv, f, bars),
-        }
-    }
-
-    fn floor(&self, thick: f64, cv: &Cover, bars: &[Bar]) -> Vec<String> {
-        match self {
-            Check::Nbr(n) => n.floor(thick, cv, bars),
-            Check::En(n) => n.floor(thick, cv, bars),
-        }
-    }
-
-    fn footing(&self, cv: &Cover) -> Vec<String> {
-        match self {
-            Check::Nbr(n) => n.footing(cv),
-            Check::En(n) => n.footing(cv),
-        }
-    }
+    (None, known)
 }
 
-fn norm(a: &mut Args, m: &Model) -> Result<Option<Check>, String> {
-    let rules = m.rules::<norm::ConcreteRules>();
+/// The check `check` asks for, with the class (`aggressiveness`, the code's class by number from 1, or `exposure`, by its
+/// name) and the strengths it is told: one set of checks, whatever the standard, reading its numbers from the code's
+/// Concrete section.
+fn norm(a: &mut Args, m: &Model) -> Result<Option<Norm>, String> {
     let check = a.take::<String>("check")?;
     let class = a.take::<u8>("aggressiveness")?;
     let fck = a.take::<f64>("fck")?;
     let exposure = a.take::<String>("exposure")?;
     let fyk = a.take::<f64>("fyk")?;
+    let aggregate = a.take::<f64>("aggregate")?;
+    let quoted = |known: &[String]| known.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>().join(" or ");
     let Some(name) = check else {
-        return if class.is_none() && fck.is_none() && exposure.is_none() && fyk.is_none() {
-            Ok(None)
-        } else {
-            Err(format!(
-                "reinforce: `aggressiveness`, `exposure`, `fck` and `fyk` go with `check`: give `check` {:?} or \"EN 1992-1-1\"",
-                rules.standard
-            ))
-        };
+        if class.is_none() && fck.is_none() && exposure.is_none() && fyk.is_none() && aggregate.is_none() {
+            return Ok(None);
+        }
+        let (_, known) = concrete(m, "");
+        return Err(format!(
+            "reinforce: `aggressiveness`, `exposure`, `fck`, `fyk` and `aggregate` go with `check`: give `check` {}",
+            quoted(&known)
+        ));
     };
-    let key: String = name.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
-    let standard: String = rules.standard.chars().filter(char::is_ascii_alphanumeric).collect::<String>().to_ascii_lowercase();
+    let (rules, known) = concrete(m, &name);
+    let Some(rules) = rules else {
+        return Err(format!("reinforce: `check` {name:?} isn't one this knows: it is {}", quoted(&known)));
+    };
     if fck.is_some_and(|c| !(10.0..=100.0).contains(&c)) {
         return Err("reinforce: `fck` is the concrete's strength in MPa, 10 to 100".into());
     }
-    if !standard.is_empty() && key.starts_with(&standard) {
-        if exposure.is_some() || fyk.is_some() {
-            return Err(format!(
-                "reinforce: `exposure` and `fyk` go with `check` \"EN 1992-1-1\"; {} takes `aggressiveness` and `fck`",
-                rules.standard
-            ));
-        }
-        let classes = rules.classes.len();
-        if class.is_some_and(|c| c == 0 || usize::from(c) > classes) {
-            return Err(format!("reinforce: `aggressiveness` is the class 1 to {classes} ({})", rules.classes.join(", ")));
-        }
-        return Ok(Some(Check::Nbr(Norm { class, fck, rules })));
+    if fyk.is_some_and(|y| !(200.0..=1000.0).contains(&y)) {
+        return Err("reinforce: `fyk` is the steel's yield strength in MPa, 200 to 1000".into());
     }
-    if key.starts_with("en1992") {
-        if class.is_some() {
-            return Err(format!(
-                "reinforce: `aggressiveness` goes with `check` {:?}; EN 1992-1-1 takes `exposure`, `fck` and `fyk`",
-                rules.standard
-            ));
-        }
-        let exposure = match exposure {
-            Some(e) => Some(Exposure::read(&e).ok_or_else(|| format!("reinforce: `exposure` is {}", Exposure::NAMES))?),
-            None => None,
-        };
-        if fyk.is_some_and(|y| !(200.0..=1000.0).contains(&y)) {
-            return Err("reinforce: `fyk` is the steel's yield strength in MPa, 200 to 1000".into());
-        }
-        return Ok(Some(Check::En(En1992 { exposure, fck, fyk })));
+    if aggregate.is_some_and(|g| !(1.0..=125.0).contains(&g)) {
+        return Err("reinforce: `aggregate` is the largest size of the aggregate (dg), 1 to 125 mm".into());
     }
-    Err(format!("reinforce: `check` {name:?} isn't one this knows: it is {:?} or \"EN 1992-1-1\"", rules.standard))
+    let classes = rules.classes.join(", ");
+    let class = match (class, exposure) {
+        (Some(_), Some(_)) => {
+            return Err("reinforce: give the class as `aggressiveness` (a number) or `exposure` (a name), not both".into());
+        }
+        (Some(c), None) => match usize::from(c).checked_sub(1).filter(|i| *i < rules.classes.len()) {
+            Some(i) => Some(i),
+            None => {
+                return Err(format!("reinforce: `aggressiveness` is {}'s class 1 to {} ({classes})", rules.standard, rules.classes.len()));
+            }
+        },
+        (None, Some(e)) => match rules.classes.iter().position(|c| c.eq_ignore_ascii_case(e.trim())) {
+            Some(i) => Some(i),
+            None => return Err(format!("reinforce: `exposure` is one of {}'s classes: {classes}", rules.standard)),
+        },
+        (None, None) => None,
+    };
+    Ok(Some(Norm { class, fck, fyk, aggregate, rules }))
 }
 
-pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
+pub fn bars(m: &Model, id: Id, host: &Element, p: &Value) -> Result<Made, String> {
     let mut a = Args::new(p)?;
     let own = host.params().and_then(|v| ["Cobrimento", "ConcreteCover"].iter().find_map(|k| v.get(*k))).and_then(Value::as_f64);
     let grade = a.take::<String>("grade")?.unwrap_or_else(|| GRADE.into());
@@ -598,30 +601,80 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
     let check = norm(&mut a, m)?;
     let cv = cover(a.take("cover")?, own)?;
     let x = Common { cover: cv, grade, grade_stirrup, clearance };
-    let (bars, notes) = match host {
+    let (bars, said): (_, Said) = match host {
         Element::Beam(_) => {
             let b = beam_frame(m, host).ok_or("reinforce: the beam has no type")?;
             if b.round {
                 return Err("reinforce: a round beam isn't reinforced yet; a rectangular one is".into());
             }
             let bars = beam(&b.frame, b.length, (b.width, b.depth), &x, a)?;
-            let notes = check.map(|n| n.beam((b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.beam((b.length, b.width, b.depth), &x.cover, &b.frame, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Column(col) | Element::StructuralColumn(col) => {
             let t = m.column_type(host).ok_or("reinforce: the column has no type")?;
             let (bottom, top) = m.column_span(host);
             let f = column_frame(m, col, bottom);
             let bars = column(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            let notes = check.map(|n| n.column((t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.column((top - bottom, t.width, t.depth), t.round, &x.cover, &f, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Footing(col) => {
             let t = m.column_type(host).ok_or("reinforce: the footing has no type")?;
             let (bottom, top) = m.column_span(host);
             let f = footing_frame(m, col, bottom);
             let bars = footing(&f, top - bottom, (t.width, t.depth), t.round, &x, a)?;
-            (bars, check.map(|n| n.footing(&x.cover)).unwrap_or_default())
+            let said = check.map(|n| n.footing(top - bottom, &x.cover, &f, &bars)).unwrap_or_default();
+            (bars, said)
+        }
+        Element::StripFooting(_) => {
+            let g = beam_frame(m, host).ok_or("reinforce: the strip footing has no type")?;
+            if g.round {
+                return Err("reinforce: a round strip footing isn't reinforced; a rectangular one is".into());
+            }
+            let geom = m.run_geom(host).ok_or("reinforce: the strip footing has no type")?;
+            // The concrete the bars along it may run into at each end: its own outline and those of the strips meeting it there.
+            let mut rings = vec![crate::runs::outline(m, id)];
+            for at_end in [false, true] {
+                for (_, _, other) in crate::runs::meeting(m, id, at_end, &geom) {
+                    rings.push(crate::runs::outline(m, other));
+                }
+            }
+            let reach = |at_end| {
+                crate::runs::meeting(m, id, at_end, &geom).into_iter().fold(0.0, |most: f64, (w, way, _)| {
+                    // How far along this strip the other's body reaches from their meeting: its half width, slanted.
+                    let sine = g.frame.a[0] * way.1 - g.frame.a[1] * way.0;
+                    if sine.abs() < MIN_SINE { most } else { most.max(w / 2.0 / sine.abs()) }
+                })
+            };
+            // Where strips meet, the bars along the one running more nearly north lie on the other's, a bar higher, so the two
+            // never cut through each other, whichever is armed first. Due north-east or south-east, the north-east one.
+            let (ax, ay) = (g.frame.a[0], g.frame.a[1]);
+            let north = ay.abs() > ax.abs() + EPS_DIR || ((ay.abs() - ax.abs()).abs() <= EPS_DIR && ax * ay > 0.0);
+            let lift = north && crate::runs::met(m, id, &geom);
+            let nodes = [P2(geom.a[0], geom.a[1]), P2(geom.b[0], geom.b[1])];
+            // The ways from each end into the strips met there: along one that ends there, both ways along one it ends on.
+            let ways = [false, true].map(|at_end| {
+                let node = nodes[usize::from(at_end)];
+                let mut out = Vec::new();
+                for (w, along, other) in crate::runs::meeting(m, id, at_end, &geom) {
+                    let Some(og) = m.elements.get(other).and_then(|o| m.run_geom(o)) else { continue };
+                    let (oa, ob) = (P2(og.a[0], og.a[1]), P2(og.b[0], og.b[1]));
+                    if oa.dist(node) <= TOL {
+                        out.push((along, w));
+                    } else if ob.dist(node) <= TOL {
+                        out.push((P2(-along.0, -along.1), w));
+                    } else {
+                        out.push((along, w));
+                        out.push((P2(-along.0, -along.1), w));
+                    }
+                }
+                out
+            });
+            let ends = Meets { meet: [reach(false), reach(true)], width: g.width, rings, ways, nodes };
+            let bars = strip(&g.frame, g.length, (g.width, g.depth), &ends, lift, &x, a)?;
+            let said = check.map(|n| n.strip(g.depth, &x.cover, &g.frame, &bars)).unwrap_or_default();
+            (bars, said)
         }
         Element::Floor(fl) => {
             // A shaped floor's structure is level under a variable layer above it: its bars keep to it, between the
@@ -638,8 +691,8 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
                 };
                 let top = Plane { z: under.z + v.below, ..under };
                 let bars = slab(fl, &top, m.elevation(fl.level), v.below, &x, a)?;
-                let notes = check.map(|n| n.floor(v.below, &x.cover, &bars)).unwrap_or_default();
-                return Ok(Made { bars, notes });
+                let said = check.map(|n| n.floor(v.below, &x.cover, &bars)).unwrap_or_default();
+                return Ok(Made { bars, notes: said.notes, not_checked: said.not_checked });
             }
             // Its thickness is square to its top, which may slope; the cover and the bars are measured from it.
             let thick = m.types.floor.get(&fl.type_name).map_or(0.0, |t| t.thickness);
@@ -647,12 +700,17 @@ pub fn bars(m: &Model, host: &Element, p: &Value) -> Result<Made, String> {
                 return Err("reinforce: the floor's type has no thickness".into());
             }
             let bars = slab(fl, &m.floor_top(fl), m.elevation(fl.level), thick, &x, a)?;
-            let notes = check.map(|n| n.floor(thick, &x.cover, &bars)).unwrap_or_default();
-            (bars, notes)
+            let said = check.map(|n| n.floor(thick, &x.cover, &bars)).unwrap_or_default();
+            (bars, said)
         }
-        other => return Err(format!("reinforce: a {} can't be armed: a beam, a column, a footing or a floor can", other.category())),
+        other => {
+            return Err(format!(
+                "reinforce: a {} can't be armed: a beam, a column, a footing, a strip footing or a floor can",
+                other.category()
+            ));
+        }
     };
-    Ok(Made { bars, notes })
+    Ok(Made { bars, notes: said.notes, not_checked: said.not_checked })
 }
 
 fn beam(f: &Frame, len: f64, (w, h): (f64, f64), x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
@@ -1057,6 +1115,212 @@ fn layer_at(lo: f64, hi: f64, p: &Pitch, gap: Option<f64>, what: &str) -> Result
     Ok((d, places))
 }
 
+/// What a strip footing's ends meet: how far along it the strips meeting each end (its start, its end) reach from the meeting, 0
+/// where none does, and the outlines in plan of it and of them, the concrete its bars along it may run into.
+struct Meets {
+    meet: [f64; 2],
+    width: f64,
+    rings: Vec<Vec<P2>>,
+    /// At each end (its start, its end), the ways in plan from the meeting into the strips met there, each with that strip's
+    /// width: one where a strip ends there, two where the end lies on a strip's body (a T).
+    ways: [Vec<(P2, f64)>; 2],
+    /// The meeting points in plan, at its start and at its end.
+    nodes: [P2; 2],
+}
+
+/// How long the arm a bar along a strip footing bends by into the strip it meets: mm, or a count of the bar's diameters.
+#[derive(Clone, Copy, Deserialize)]
+#[serde(untagged)]
+enum Arm {
+    Mm(f64),
+    Bars { diameters: f64 },
+}
+
+impl Meets {
+    /// How far past its end (with `at_end`, else past its start) the line `q` mm across a strip `len` long in frame `f` leaves the
+    /// concrete of `rings` taken together: from well inside, the first gap between the crossings of its edges that lies inside
+    /// none of them.
+    fn leaves(&self, f: &Frame, len: f64, q: f64, at_end: bool) -> f64 {
+        let way = if at_end { P2(f.a[0], f.a[1]) } else { P2(-f.a[0], -f.a[1]) };
+        // Back from the end by the most any meeting strip reaches and the strip's own width, so the walk starts in concrete.
+        let back = self.meet.iter().fold(0.0, |m: f64, x| m.max(*x)) + self.width;
+        let s0 = if at_end { (len - back).max(len / 2.0) } else { back.min(len / 2.0) };
+        let p = f.at(s0, q, 0.0);
+        let from = P2(p[0], p[1]);
+        // A walk this long passes every edge of strips that meet at one end.
+        let far = len + 4.0 * back;
+        let mut ts: Vec<f64> = self
+            .rings
+            .iter()
+            .flat_map(|r| (0..r.len()).filter_map(move |i| Some((*r.get(i)?, *r.get((i + 1) % r.len())?))))
+            .filter_map(|(a, b)| crate::geom::crossing(from, from + way * far, a, b))
+            .map(|t| t * far)
+            .filter(|t| *t > TOL)
+            .collect();
+        ts.sort_by(f64::total_cmp);
+        let inside = |t: f64| self.rings.iter().any(|r| crate::geom::contains(r, from + way * t));
+        let mut last = 0.0;
+        for t in ts {
+            if !inside((last + t) / 2.0) {
+                break;
+            }
+            last = t;
+        }
+        let done = if at_end { len - s0 } else { s0 };
+        last - done
+    }
+
+    /// How far from `from`, a point in the concrete, a walk along `way` (a unit vector) goes before it leaves `rings` taken
+    /// together; 0 where it starts outside them.
+    fn exit(&self, from: P2, way: P2) -> f64 {
+        let far = self.rings.iter().flatten().map(|p| (*p - from).length()).fold(0.0, f64::max) * 2.0 + 1.0;
+        let mut ts: Vec<f64> = self
+            .rings
+            .iter()
+            .flat_map(|r| (0..r.len()).filter_map(move |i| Some((*r.get(i)?, *r.get((i + 1) % r.len())?))))
+            .filter_map(|(a, b)| crate::geom::crossing(from, from + way * far, a, b))
+            .map(|t| t * far)
+            .filter(|t| *t > TOL)
+            .collect();
+        ts.sort_by(f64::total_cmp);
+        let inside = |t: f64| self.rings.iter().any(|r| crate::geom::contains(r, from + way * t));
+        let mut last = 0.0;
+        for t in ts {
+            if !inside((last + t) / 2.0) {
+                break;
+            }
+            last = t;
+        }
+        last
+    }
+
+    /// Where a bar along the strip (frame `f`, `len` long), `q` across it, bends into the strip met at its end (with `at_end`,
+    /// else at its start), and the way it bends: on the line of the strip met that lies as far across it as the bar lies across
+    /// its own, measured to the left of the way each runs from the bars' side, so the bars nest and never cross; at a T toward
+    /// the side the bar lies on. `inset` keeps the line inside the strip met (its side cover and the bar's half). None where
+    /// nothing is met there or the two lines don't cross.
+    fn bend(&self, f: &Frame, len: f64, q: f64, at_end: bool, inset: f64) -> Option<(P2, P2)> {
+        let i = usize::from(at_end);
+        let a = P2(f.a[0], f.a[1]);
+        let (into, q_into) = if at_end { (a, q) } else { (P2(-a.0, -a.1), -q) };
+        let left = |v: P2| P2(-v.1, v.0);
+        let (way, width) = *self.ways[i].iter().max_by(|x, y| {
+            let side = |w: &P2| w.dot(left(into)) * if q_into < 0.0 { -1.0 } else { 1.0 };
+            side(&x.0).total_cmp(&side(&y.0))
+        })?;
+        let most = (width / 2.0 - inset).max(0.0);
+        let t = q_into.clamp(-most, most);
+        let node = self.nodes[i];
+        let p = f.at(if at_end { len } else { 0.0 }, q, 0.0);
+        let on = node + left(way) * t;
+        let s = crate::geom::line_intersection(P2(p[0], p[1]), P2(p[0], p[1]) + into, on, on + way)?;
+        Some((s, way))
+    }
+}
+
+/// A strip footing `len` long, `w` wide and `h` thick, in the frame `f` of its centre line (`a` along it, `b` across, `c` up, the
+/// section centred on it): `transverse` bars across it on the bottom cover, spaced along it, their ends turned `hook` mm up, and
+/// `longitudinal` bars along it over them, spaced across it. The side cover holds at its ends too, but where another strip
+/// footing meets an end, `meet` mm of it along this one (at its start, at its end): there the bars along it run on across the
+/// other to a cover short of its far face, and the bars across it stop at its near face, so the two strips' bars along them
+/// mesh where they cross, and no bars across are laid there twice.
+///
+/// With `lift`, the bars along it lie a bar higher, on the ones along the strip it meets, which are taken to be alike.
+fn strip(f: &Frame, len: f64, (w, h): (f64, f64), ends: &Meets, lift: bool, x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
+    let meet = ends.meet;
+    let across = a.take::<Pitch>("transverse")?;
+    let along = a.take::<Pitch>("longitudinal")?;
+    let hook = reach("hook", a.take::<f64>("hook")?)?.unwrap_or(0.0);
+    let arm = a.take::<Arm>("corner_arm")?;
+    a.done("a strip footing; it takes cover, grade, clearance, transverse, longitudinal, hook and corner_arm")?;
+    if across.is_none() && along.is_none() {
+        return Err("reinforce: nothing to reinforce with: give `transverse` or `longitudinal` bars".into());
+    }
+    let cv = &x.cover;
+    if cv.bottom + cv.top >= h - TOL {
+        return Err(format!(
+            "reinforce: a cover of {} mm below and {} mm above leaves nothing of a strip footing {h} mm thick",
+            cv.bottom, cv.top
+        ));
+    }
+    let (half, top) = (w / 2.0 - cv.sides, h / 2.0 - cv.top);
+    if half <= TOL || len - 2.0 * cv.sides <= TOL {
+        return Err("reinforce: the strip footing is too small for that cover".into());
+    }
+    let mut out = Out { bars: Vec::new() };
+    // The layers one on the other from the bottom cover up.
+    let mut level = -h / 2.0 + cv.bottom;
+    if let Some(p) = across {
+        let from = |m: f64| if m > 0.0 { m } else { cv.sides };
+        let (lo, hi) = (from(meet[0]) + p.diameter / 2.0, len - from(meet[1]) - p.diameter / 2.0);
+        let (dia, places) = layer_at(lo, hi, &p, x.clearance, "transverse")?;
+        let c = level + dia / 2.0;
+        level += dia;
+        if c + hook + dia / 2.0 > top + TOL {
+            return Err(format!(
+                "reinforce: a hook of {hook} mm turned up from the transverse bars reaches past the top cover of a strip footing {h} mm thick"
+            ));
+        }
+        for q in places {
+            let mut path = vec![f.at(q, -half, c), f.at(q, half, c)];
+            if hook > 0.0 {
+                path.insert(0, f.at(q, -half, c + hook));
+                path.push(f.at(q, half, c + hook));
+            }
+            out.push("transverse", dia, &x.grade, path)?;
+        }
+    }
+    if let Some(p) = along {
+        let (dia, places) = layer_at(-half + p.diameter / 2.0, half - p.diameter / 2.0, &p, x.clearance, "longitudinal")?;
+        let c = level + dia / 2.0 + if lift { dia } else { 0.0 };
+        if c + dia / 2.0 > top + TOL {
+            let raised = if lift { ", a bar higher where it meets another strip footing," } else { "" };
+            return Err(format!("reinforce: the longitudinal bars{raised} don't fit under the top cover of a strip footing {h} mm thick"));
+        }
+        let arm = match arm {
+            None => None,
+            Some(Arm::Mm(v)) => Some(v),
+            Some(Arm::Bars { diameters }) => Some(diameters * dia),
+        };
+        if arm.is_some_and(|v| !v.is_finite() || v <= 0.0 || v > MAX_COORD) {
+            return Err(format!("reinforce: `corner_arm` is a length over 0 mm, in mm or in `diameters`, up to {MAX_COORD} mm"));
+        }
+        for q in places {
+            // Into a strip it meets, each bar runs to a cover short of where its own line leaves the concrete; else a cover short
+            // of its own end.
+            let start = if meet[0] > 0.0 { ends.leaves(f, len, q, false) - cv.sides } else { -cv.sides };
+            let end = if meet[1] > 0.0 { ends.leaves(f, len, q, true) - cv.sides } else { -cv.sides };
+            let (from, to) = (f.at(-start, q, c), f.at(len + end, q, c));
+            let mut path = vec![from, to];
+            // With an arm, it bends in plan into the strip it meets instead: on that strip's line, then on along it by the arm,
+            // or a cover short of where the concrete ends.
+            if let Some(arm) = arm {
+                for at_end in [false, true] {
+                    if meet[usize::from(at_end)] <= 0.0 {
+                        continue;
+                    }
+                    let Some((p, way)) = ends.bend(f, len, q, at_end, cv.sides + dia / 2.0) else { continue };
+                    let leg = arm.min(ends.exit(p, way) - cv.sides);
+                    if leg <= TOL {
+                        continue;
+                    }
+                    let (bend, tip) = ([p.0, p.1, from[2]], [p.0 + way.0 * leg, p.1 + way.1 * leg, from[2]]);
+                    if at_end {
+                        let n = path.len();
+                        path[n - 1] = bend;
+                        path.push(tip);
+                    } else {
+                        path[0] = bend;
+                        path.insert(0, tip);
+                    }
+                }
+            }
+            out.push("longitudinal", dia, &x.grade, path)?;
+        }
+    }
+    Ok(out.bars)
+}
+
 fn footing(f: &Frame, thick: f64, (w, d): (f64, f64), round: bool, x: &Common, mut a: Args) -> Result<Vec<Bar>, String> {
     let mesh = a.take::<Mesh>("mesh")?;
     a.done("a footing; it takes cover, grade, clearance and mesh")?;
@@ -1230,8 +1494,14 @@ fn span(xs: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
     xs.fold(None, |s: Option<(f64, f64)>, x| Some(s.map_or((x, x), |(lo, hi)| (lo.min(x), hi.max(x)))))
 }
 
+/// Under this sine of the angle between two strip footings that meet, they run on nearly in line: the bars of one lap with the
+/// other's rather than cross it, and its end is left square.
+const MIN_SINE: f64 = 0.1;
+/// How near two components of a strip footing's way in plan count as equal, for which of two meeting strips runs more nearly north.
+const EPS_DIR: f64 = 1e-9;
+
 /// The kinds of host a preset is for.
-pub const KINDS: [&str; 4] = ["beam", "column", "footing", "floor"];
+pub const KINDS: [&str; 5] = ["beam", "column", "footing", "strip_footing", "floor"];
 /// The most presets a project holds, and the most bytes one's parameters take as JSON.
 pub const MAX_PRESETS: usize = 256;
 const MAX_PRESET_BYTES: usize = 16 * 1024;
@@ -1251,6 +1521,7 @@ pub fn kind_of(e: &Element) -> Option<&'static str> {
         Element::Beam(_) => Some("beam"),
         Element::Column(_) | Element::StructuralColumn(_) => Some("column"),
         Element::Footing(_) => Some("footing"),
+        Element::StripFooting(_) => Some("strip_footing"),
         Element::Floor(_) => Some("floor"),
         _ => None,
     }
@@ -1262,6 +1533,7 @@ fn own(kind: &str) -> &'static [&'static str] {
         "beam" => &["bottom", "top", "stirrup", "skin", "anchor"],
         "column" => &["bars", "stirrup", "ties", "anchor"],
         "footing" => &["mesh"],
+        "strip_footing" => &["transverse", "longitudinal", "hook"],
         _ => &["bottom", "top"],
     }
 }
