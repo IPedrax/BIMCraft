@@ -792,7 +792,7 @@ impl BimApp {
                         self.curtain_part = None;
                     }
                 }
-                Err(e) => self.status = Status { text: e, error: true },
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         } else if let Some(choice) = opening_pick {
             let mut commands: Vec<(&str, serde_json::Value)> = Vec::new();
@@ -816,7 +816,7 @@ impl BimApp {
                     }
                 }
                 // Keep the Opening list open and say why: a cut or merged panel, a family without Width and Height.
-                Err(e) => self.status = Status { text: e, error: true },
+                Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
             }
         } else if reset {
             let params = json!({"wall": id, "parts": picks, "reset": true});
@@ -849,6 +849,7 @@ impl BimApp {
             self.status = Status {
                 text: t("A door or window in a curtain panel needs a family with Width and Height; the project has none.").into(),
                 error: true,
+                folders: Vec::new(),
             };
             return false;
         };

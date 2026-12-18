@@ -65,7 +65,8 @@ impl BimApp {
             }
         };
         if self.run("starting_view", params).is_some() {
-            self.status = Status { text: t("The project now opens on this view, framed as it is.").into(), error: false };
+            self.status =
+                Status { text: t("The project now opens on this view, framed as it is.").into(), error: false, folders: Vec::new() };
         }
     }
 
@@ -111,6 +112,7 @@ impl BimApp {
                 width: 800,
                 height: 600,
                 lens: None,
+                oblique: None,
             });
         }
     }

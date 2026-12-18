@@ -4184,7 +4184,11 @@ impl BimApp {
                 let host = hovered.unwrap_or_default();
                 let up = if door { 1.0 } else { 900.0 };
                 if !self.place_opening_in_panel(host, v.mm(at), up, door) {
-                    self.status = Status { text: t("Click a panel of the curtain wall to put the opening in.").into(), error: true };
+                    self.status = Status {
+                        text: t("Click a panel of the curtain wall to put the opening in.").into(),
+                        error: true,
+                        folders: Vec::new(),
+                    };
                 }
             }
             Tool::Door | Tool::Window => {
