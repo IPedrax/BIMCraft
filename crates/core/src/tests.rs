@@ -7403,10 +7403,9 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 23 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    // 22 is title block families' (a sheet's title block a family placed on it).
-    // 23 is text types' letter spacing (a sheet's title block is a family placed on it, and a project's walls measure as
-    // they say); a file of 22 opens as it is, without the field, and draws as it always did.
-    assert_eq!(FORMAT, 23);
+    // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
+    // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
+    assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

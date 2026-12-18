@@ -548,8 +548,8 @@ fn text_type_command_sets_letter_spacing_and_persists() {
     assert_eq!(back.text_types["Base"].letter_spacing, 1.2);
     assert_eq!(back.families["Tag"].text_types["Fam"].letter_spacing, 1.5);
     let value: Value = serde_json::from_str(&saved).unwrap();
-    assert_eq!(value["format"], 23);
-    // An old file (format 22) whose types have no `letter_spacing` opens with 0.
+    assert_eq!(value["format"], 22);
+    // An old file (format 21) whose types have no `letter_spacing` opens with 0.
     fn drop_spacing(v: &mut Value) {
         match v {
             Value::Object(o) => {
@@ -561,7 +561,7 @@ fn text_type_command_sets_letter_spacing_and_persists() {
         }
     }
     let mut old = value.clone();
-    old["format"] = json!(22);
+    old["format"] = json!(21);
     drop_spacing(&mut old);
     let (was, left_out) = Model::read(&old.to_string()).unwrap();
     assert!(left_out.is_empty(), "{left_out:?}");

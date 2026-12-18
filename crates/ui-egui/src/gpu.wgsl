@@ -124,8 +124,8 @@ struct Seg {
 
 // Lit from over the viewer's left shoulder; a face turned away from the light keeps 62%.
 fn lit(n: vec3<f32>) -> f32 {
-    let v = vec3<f32>(dot(n, g.right.xyz), dot(n, g.up.xyz), dot(n, g.back.xyz));
-    return 0.62 + 0.38 * max(dot(v, normalize(vec3<f32>(-0.35, 0.55, 0.75))), 0.0);
+    let light = normalize(-0.35 * g.right.xyz + 0.55 * g.up.xyz + 0.75 * g.back.xyz);
+    return 0.62 + 0.38 * max(dot(n, light), 0.0);
 }
 
 fn texel(s: Skin, x: i32, y: i32) -> vec3<f32> {

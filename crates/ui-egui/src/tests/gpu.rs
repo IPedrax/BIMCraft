@@ -300,6 +300,40 @@ fn a_section_box_stays_on_the_card_and_what_it_cuts_away_is_not_picked() {
 }
 
 #[test]
+fn gpu_parallel_and_oblique_views_with_a_section_box_pick_what_the_processor_does() {
+    let Some(gpu) = headless() else {
+        eprintln!("no graphics adapter here: the card's 3D view is not driven");
+        return;
+    };
+    let mut h = app(BOX);
+    h.state_mut().card = Card::with(gpu);
+    h.state_mut().run("camera", json!({"view": "{3D}", "eye": [-6000, -9000, 6000], "target": [4000, 3000, 1500], "parallel": true}));
+    h.state_mut().run("section_box", json!({"view": "{3D}", "min": [-1000, -1000, -1000], "max": [9000, 7000, 1500]}));
+    press(&mut h, "Default 3D View");
+    h.run();
+    h.run();
+    assert!(h.state().orbit.on_card, "the card draws the parallel camera: {:?}", h.state().card.note);
+    let wall = find(&h, |e| matches!(e, Element::Wall(w) if w.start == P2(0.0, 0.0)));
+    let kept = h.state().screen3([5000.0, -100.0, 1000.0]);
+    click_at(&mut h, kept);
+    assert_eq!(h.state().selection, [wall], "below the section box's top");
+    h.state_mut().selection.clear();
+    h.run();
+    let gone = h.state().screen3([7000.0, -100.0, 2600.0]);
+    click_at(&mut h, gone);
+    assert!(h.state().selection.is_empty(), "the parallel section box cuts the card's pick too");
+
+    h.state_mut().run("axonometric", json!({"view": "{3D}", "kind": "military"}));
+    h.run();
+    h.run();
+    assert!(h.state().orbit.on_card, "the card draws an oblique view: {:?}", h.state().card.note);
+    let kept = h.state().screen3([5000.0, -100.0, 1000.0]);
+    click_at(&mut h, kept);
+    assert_eq!(h.state().selection, [wall], "the oblique card view picks the wall where it shows it");
+    assert!(h.state().orbit.on_card);
+}
+
+#[test]
 fn a_scan_stays_on_the_card_and_picks_its_points() {
     let Some(gpu) = headless() else {
         eprintln!("no graphics adapter here: the card's 3D view is not driven");

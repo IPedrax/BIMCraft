@@ -4019,7 +4019,9 @@ floor {}"#,
         cut_through(&mut s, [0.6, 0.7, 0.45]);
         s.execute("graphics", &serde_json::json!({"view": "{3D}", "categories": {"walls": {"transparency": 50}}})).unwrap();
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
-        let cam = scene.fit_in(AZIMUTH, ELEVATION, 640, 480, &look);
+        // This compares the card's passes for the cut with the processor's at the whole model's framing; fitting to the cut
+        // is compared in `the_card_cuts_to_a_section_box_as_the_processor_does`.
+        let cam = scene.fit(AZIMUTH, ELEVATION, 640, 480);
         let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
         let cpu = scene.render_in(&cam, &[], &look);
         gpu.draw(&mesh, &cam, &[], PAPER).unwrap();
@@ -4052,7 +4054,16 @@ floor {}"#,
         let look = Look::of_3d(&s.model);
         let scene = Scene::new(&s.model);
         let mesh = Arc::new(Mesh::new(&scene, &look).unwrap());
-        let cam = Camera { azimuth: -90., elevation: 35., scale: 0.25, target: [-600., 0., 0.], width: 400, height: 300, lens: None };
+        let cam = Camera {
+            azimuth: -90.,
+            elevation: 35.,
+            scale: 0.25,
+            target: [-600., 0., 0.],
+            width: 400,
+            height: 300,
+            lens: None,
+            oblique: None,
+        };
         let tints = [(id, Rgb(255, 0, 0))];
         let mut frames = 1;
         while !gpu.draw(&mesh, &cam, &tints, PAPER).unwrap() {

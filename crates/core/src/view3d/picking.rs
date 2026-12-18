@@ -362,7 +362,16 @@ mod tests {
         let line = line_only_component(&mut s);
         let wall = s.execute("wall", &json!({"points": [[0, 200], [5000, 200]]})).unwrap()["ids"][0].as_u64().unwrap();
         let scene = Scene::new(&s.model);
-        let cam = Camera { azimuth: -90., elevation: 0., scale: 0.1, target: [2500., 1400., 1400.], width: 400, height: 320, lens: None };
+        let cam = Camera {
+            azimuth: -90.,
+            elevation: 0.,
+            scale: 0.1,
+            target: [2500., 1400., 1400.],
+            width: 400,
+            height: 320,
+            lens: None,
+            oblique: None,
+        };
         let (x, y, _) = cam.project([2500., 1400., 1400.]);
         let pick = |look: &Look, at| scene.pick_all(&cam, at, look, None, &[], 4., &Detail::default());
         let look = Look::of_3d(&s.model);
@@ -420,7 +429,7 @@ mod tests {
     fn scope_box_marks_are_not_picked_in_wireframe() {
         let mut scene = Scene::bare(Vec::new());
         scene.boxes = vec![(84, vec![[[-200., 0., 0.], [200., 0., 0.]]])];
-        let cam = Camera { azimuth: -90., elevation: 0., scale: 0.5, target: [0.; 3], width: 400, height: 320, lens: None };
+        let cam = Camera { azimuth: -90., elevation: 0., scale: 0.5, target: [0.; 3], width: 400, height: 320, lens: None, oblique: None };
         let visible = Look::default();
         let image = scene.render_in(&cam, &[], &visible);
         let at = (0..cam.width).map(|x| (f64::from(x), 160.)).find(|&(x, y)| image.pick(x, y) == Some(84)).unwrap();

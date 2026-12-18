@@ -23,13 +23,14 @@ use crate::lines::{DetailLine, LineStyle};
 use crate::massing;
 use crate::memory;
 use crate::model::{
-    Annotation, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView, DimKind,
-    Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule, FramingSystem,
-    Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE,
-    MAX_TEXT, Mass, MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
-    Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof,
-    RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot,
-    Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
+    Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView,
+    DimKind, Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule,
+    FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS,
+    MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES,
+    ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
+    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
+    SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall,
+    WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -4097,8 +4098,28 @@ pub static ALL: &[Command] = &[
          in perspective, as through a camera, or with `on: false` parallel (axonometric) again, as the ViewCube's Toggle to \
          Perspective and Toggle to Parallel do. `lens` is the focal length it is seen through, 10 to 600 mm on a 35 mm camera \
          (whose 36 mm of film is the picture's width): 35 unless given or set before; turned off, it keeps it. The eye stands \
-         back from the middle of the picture as far as the lens and the zoom say; `render` takes how high it stands",
+         back from the middle of the picture as far as the lens and the zoom say; `render` takes how high it stands. A \
+         parallel view with a camera keeps its direction when turned to parallel again; turning perspective on clears any \
+         oblique projection (`axonometric`) and returns the view to an ordinary perspective",
         perspective,
+    ),
+    edit(
+        "axonometric",
+        ui_msg!("Axonometric"),
+        &[],
+        "{view?: a 3D view's name or id ({3D} unless given), kind?: isometric | free | military | cavalier, azimuth?: \
+         degrees, elevation?: degrees, angle?: degrees, scale?: factor} an axonometric parallel projection of a 3D view: \
+         `isometric` from the cube corner (azimuth -45°, elevation 35.2643897°), `free` from the given azimuth/elevation \
+         (the view's current angles unless given), `military` oblique with the plan rotated by `angle` (45° unless given) \
+         and height vertical scaled by `scale` (1 unless given), or `cavalier` oblique with the front true size and depth \
+         at `angle` from horizontal (45° unless given) scaled by `scale` (1 unless given; 0.5 is cabinet-like). `angle` \
+         may be -360° to 360°, `scale` 0 to 10. The view is set parallel (keeping its lens for turning back to \
+         perspective) and its parallel framing cleared; a stored camera is kept, not used while the preset turns the \
+         view, so its mark stays on the plan and perspective finds it in place. Switching between military and cavalier \
+         keeps its angle and scale unless given. Without `kind` and angles it reads the view's projection back: `view`, `kind` (`free` \
+         where no oblique is stored), `azimuth`, `elevation`, `angle`, `scale`, `oblique`, `perspective` and `parallel`; \
+         reading changes nothing",
+        axonometric,
     ),
     edit(
         "graphic_display_options",
@@ -4137,13 +4158,15 @@ pub static ALL: &[Command] = &[
         "camera",
         ui_msg!("Camera"),
         &[],
-        "{eye?: [x, y, z], target?: [x, y, z], lens?: mm, view?: a 3D view's name or id, name?} a 3D camera as Revit's \
-         Camera tool makes one: with `eye` (where the camera stands, mm) and `target` (what it looks at, mm) it makes a new \
-         named perspective 3D view looking from `eye` at `target` through `lens` (35 mm unless given, 10 to 600), named \
-         `name` or by number (\"Camera 1\", \"Camera 2\"…). With `view` too, it gives that 3D view the camera instead (its \
-         id stays; `{3D}` may be given one): a point left out stays as that camera has it, so `lens` alone or one point \
-         alone changes just that, and a view without a camera yet needs both. With `view` and none of `eye`, `target` or \
-         `lens` it reads the camera back: `eye`, `target`, `lens` and whether the view is in perspective (null eye/target \
+        "{eye?: [x, y, z], target?: [x, y, z], lens?: mm, view?: a 3D view's name or id, name?, parallel?: true | false} a \
+         3D camera as Revit's Camera tool makes one: with `eye` (where the camera stands, mm) and `target` (what it looks \
+         at, mm) it makes a new named perspective 3D view looking from `eye` at `target` through `lens` (35 mm unless given, \
+         10 to 600), named `name` or by number (\"Camera 1\", \"Camera 2\"…). With `view` too, it gives that 3D view the \
+         camera instead (its id stays; `{3D}` may be given one): a point left out stays as that camera has it, so `lens` \
+         alone or one point alone changes just that, and a view without a camera yet needs both. With `parallel: true` the \
+         camera is parallel (`perspective.on = false`) and looks along `eye` → `target`, keeping the lens for a return to \
+         perspective; any oblique projection is cleared. With `view` and none of `eye`, `target`, `lens` or `parallel` it \
+         reads the camera back: `eye`, `target`, `lens`, whether the view is in perspective and `parallel` (null eye/target \
          for a view with no camera yet). The eye is never on the target, so the view always has a direction to look in",
         camera,
     ),
@@ -7479,23 +7502,62 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         _ => None,
     };
     if let Some(three) = three_d {
-        let (azimuth, elevation) = (num(c, p, "azimuth")?.unwrap_or(view3d::AZIMUTH), num(c, p, "elevation")?.unwrap_or(view3d::ELEVATION));
-        let scene = view3d::Scene::new(m);
-        // As the view asked for says: what it hides, its filters and template, its section box.
-        let look = Look::of_3d_view(m, three);
-        // Through the view's lens, if it's in perspective, and from as high as the eye is put.
         let held = three.and_then(|v| match m.elements.get(v) {
             Some(Element::View3D(v3)) => Some(v3.clone()),
             _ => None,
         });
+        let azimuth = num(c, p, "azimuth")?.unwrap_or_else(|| held.as_ref().map_or(view3d::AZIMUTH, |v| v.azimuth));
+        let elevation = num(c, p, "elevation")?.unwrap_or_else(|| held.as_ref().map_or(view3d::ELEVATION, |v| v.elevation));
+        let scene = view3d::Scene::new(m);
+        // As the view asked for says: what it hides, its filters and template, its section box.
+        let look = Look::of_3d_view(m, three);
+        // Through the view's lens, if it's in perspective, and from as high as the eye is put.
         let lens = held.as_ref().and_then(View3D::lens);
         let name = held.as_ref().map_or_else(|| "{3D}".to_string(), |v| v.name.clone());
-        let camera = held.as_ref().and_then(|v| v.camera);
-        // A camera view is seen from its eye at its target through its lens; the default is fitted over the model.
-        let fitted = held
-            .as_ref()
-            .and_then(|v| view3d::placed_camera(v, w3, h3))
-            .unwrap_or_else(|| scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look));
+        let camera = held.as_ref().and_then(|v| v.active_camera());
+        // A camera view is seen from its eye at its target through its lens; an oblique or a parallel camera without a
+        // stored framing is fitted along its direction over what the view shows; the default is fitted over the model.
+        let fitted = match held.as_ref() {
+            Some(v) if v.lens().is_none() && v.parallel_frame.is_none() && (v.oblique.is_some() || v.active_camera().is_some()) => {
+                let base = if let Some(oblique) = view3d::ObliqueView::from_view(v) {
+                    view3d::Camera {
+                        azimuth: v.azimuth,
+                        elevation: v.elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST),
+                        scale: 1.0,
+                        target: [0.0; 3],
+                        width: w3,
+                        height: h3,
+                        lens: None,
+                        oblique: Some(oblique),
+                    }
+                } else {
+                    let c = v.active_camera().unwrap_or(crate::model::ViewCamera { eye: [0.0, -1000.0, 0.0], target: [0.0; 3] });
+                    view3d::Camera::parallel_at(c.eye, c.target, 1.0, w3, h3)
+                };
+                scene.fit_from(base, &look)
+            }
+            Some(v) if v.lens().is_none() && (v.active_camera().is_some() || v.parallel_frame.is_some()) => {
+                view3d::placed_camera(v, w3, h3).unwrap_or_else(|| {
+                    scene.fit_from(
+                        view3d::Camera {
+                            azimuth,
+                            elevation: elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST),
+                            scale: 1.0,
+                            target: [0.0; 3],
+                            width: w3,
+                            height: h3,
+                            lens: None,
+                            oblique: view3d::ObliqueView::from_view(v),
+                        },
+                        &look,
+                    )
+                })
+            }
+            _ => held
+                .as_ref()
+                .and_then(|v| view3d::placed_camera(v, w3, h3))
+                .unwrap_or_else(|| scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look)),
+        };
         let cam = match (num(c, p, "eye_elevation")?, lens) {
             (Some(z), Some(_)) if z.is_finite() && z.abs() <= MAX_COORD => fitted.with_eye_elevation(z),
             (Some(z), Some(_)) => return Err(bad(c, format!("`eye_elevation`: {z} mm is not a usable height"))),
@@ -7521,7 +7583,8 @@ fn render_view(s: &mut Session, p: &Value) -> R {
             p,
             png,
             json!({"width": w3, "height": h3, "view": name, "kind": "3D view", "azimuth": cam.azimuth, "elevation": cam.elevation,
-                "lens": lens, "eye_elevation": cam.eye_elevation(), "eye": camera.map(|c| c.eye), "target": camera.map(|c| c.target)}),
+                "lens": lens, "oblique": held.as_ref().and_then(|v| v.oblique).map(Oblique::as_str),
+                "eye_elevation": cam.eye_elevation(), "eye": camera.map(|c| c.eye), "target": camera.map(|c| c.target)}),
         );
     }
     // A section or elevation, by name or id.
@@ -8399,17 +8462,152 @@ fn orient_to_view(s: &mut Session, p: &Value) -> R {
     };
     let boxed = o.section_box.filter(|_| cut);
     let mut out = json!({"view": view, "to": to, "azimuth": o.azimuth, "elevation": o.elevation, "section_box": null});
-    if let Some((min, max)) = boxed {
+    if view.is_some() || boxed.is_some() {
         let v = match view {
             Some(v) => v,
             None => s.model_mut().insert(Element::View3D(View3D::default_view())),
         };
         if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
-            v3.section_box = Some(SectionBox { min, max, on: true });
+            v3.azimuth = o.azimuth;
+            v3.elevation = o.elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST);
+            v3.oblique = None;
+            v3.oblique_angle = None;
+            v3.oblique_scale = None;
+            // A parallel view with a stored camera still turns by its angles: the camera stays for perspective or a
+            // plain parallel view, and the free axonometric projection frames this orientation now.
+            v3.axonometric = if v3.lens().is_none() { Some(Axonometric::Free) } else { None };
+            if let Some((min, max)) = boxed {
+                v3.section_box = Some(SectionBox { min, max, on: true });
+            }
         }
-        (out["view"], out["section_box"]) = (json!(v), json!({"min": min, "max": max}));
+        if let Some((min, max)) = boxed {
+            (out["view"], out["section_box"]) = (json!(v), json!({"min": min, "max": max}));
+        }
     }
     Ok(out)
+}
+
+fn axonometric(s: &mut Session, p: &Value) -> R {
+    let c = "axonometric";
+    only(c, p, &["view", "kind", "azimuth", "elevation", "angle", "scale"])?;
+    let m = &s.model;
+    let default = absent(p.get("view"))
+        || matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
+    let az = angle_param(c, p, "azimuth")?;
+    let el = angle_param(c, p, "elevation")?;
+    let angle = angle_param(c, p, "angle")?;
+    let scale = num(c, p, "scale")?;
+    if let Some(a) = angle
+        && !(view3d::MIN_OBLIQUE_ANGLE..=view3d::MAX_OBLIQUE_ANGLE).contains(&a)
+    {
+        return Err(bad(c, format!("`angle`: {a}° isn't between {}° and {}°", view3d::MIN_OBLIQUE_ANGLE, view3d::MAX_OBLIQUE_ANGLE)));
+    }
+    if let Some(s) = scale
+        && !(s.is_finite() && (view3d::MIN_OBLIQUE_SCALE..=view3d::MAX_OBLIQUE_SCALE).contains(&s))
+    {
+        return Err(bad(c, format!("`scale`: {s} isn't between {} and {}", view3d::MIN_OBLIQUE_SCALE, view3d::MAX_OBLIQUE_SCALE)));
+    }
+    let kind_given = string(c, p, "kind")?;
+    let reading = kind_given.is_none() && az.is_none() && el.is_none() && angle.is_none() && scale.is_none();
+    let is_name = matches!(p.get("view"), Some(Value::String(n)) if Guid::parse(n).is_none());
+    let view = if default {
+        m.default_3d()
+    } else if is_name
+        && let Some(name) = p.get("view").and_then(Value::as_str)
+        && m.view_named(name).is_none()
+    {
+        if reading {
+            return Err(bad(c, format!("no view named `{name}`")));
+        }
+        None
+    } else {
+        let v = view_param(c, m, p, false)?;
+        if !matches!(m.elements.get(v), Some(Element::View3D(_))) {
+            return Err(bad(c, format!("{} isn't a 3D view; axonometric applies to a 3D view", view_title(m, v))));
+        }
+        Some(v)
+    };
+    let held = view.and_then(|id| match m.elements.get(id) {
+        Some(Element::View3D(v)) => Some(v.clone()),
+        _ => None,
+    });
+    if reading {
+        let (azimuth, elevation) = held.as_ref().map_or((view3d::AZIMUTH, view3d::ELEVATION), |v| (v.azimuth, v.elevation));
+        let oblique = held.as_ref().and_then(|v| v.oblique);
+        let kind = oblique.map_or("free", Oblique::as_str);
+        let perspective = held.as_ref().is_some_and(|v| v.lens().is_some());
+        let (angle, scale) =
+            held.as_ref().map_or((view3d::OBLIQUE_ANGLE, view3d::OBLIQUE_SCALE), |v| (v.oblique_angle(), v.oblique_scale()));
+        return Ok(json!({
+            "view": view, "kind": kind, "azimuth": azimuth, "elevation": elevation,
+            "angle": angle, "scale": scale,
+            "oblique": oblique.map(Oblique::as_str), "perspective": perspective, "parallel": !perspective
+        }));
+    }
+    let kind = kind_given.unwrap_or_else(|| "free".to_string()).trim().to_ascii_lowercase();
+    if (angle.is_some() || scale.is_some()) && !matches!(kind.as_str(), "military" | "cavalier") {
+        return Err(bad(c, "`angle` and `scale` apply to `military` and `cavalier` oblique projections"));
+    }
+    let (current_az, current_el) = held.as_ref().map_or((view3d::AZIMUTH, view3d::ELEVATION), |v| (v.azimuth, v.elevation));
+    let kept_angle = held.as_ref().filter(|v| v.oblique.is_some()).and_then(|v| v.oblique_angle);
+    let kept_scale = held.as_ref().filter(|v| v.oblique.is_some()).and_then(|v| v.oblique_scale);
+    let oblique_angle = angle.or(kept_angle);
+    let oblique_scale = scale.or(kept_scale);
+    let (azimuth, elevation, oblique, preset) = match kind.as_str() {
+        "isometric" => {
+            let isometric_elevation = 0.5f64.sqrt().atan().to_degrees();
+            (-45.0, isometric_elevation, None, Some(Axonometric::Isometric))
+        }
+        "military" => (current_az, current_el, Some(Oblique::Military), None),
+        "cavalier" => (current_az, current_el, Some(Oblique::Cavalier), None),
+        "free" => {
+            let azimuth = az.unwrap_or(current_az);
+            let elevation = el.unwrap_or(current_el);
+            if !(-view3d::STEEPEST..=view3d::STEEPEST).contains(&elevation) {
+                return Err(bad(c, format!("`elevation`: {elevation}° isn't between -90° and 90°")));
+            }
+            (azimuth, elevation, None, Some(Axonometric::Free))
+        }
+        _ => return Err(bad(c, format!("`kind` must be isometric, free, military or cavalier, got `{kind}`"))),
+    };
+    let lens = held.as_ref().and_then(|v| v.perspective.map(|p| p.lens)).unwrap_or(view3d::LENS);
+    let id = match view {
+        Some(v) => v,
+        None => {
+            let name = if default { "{3D}".to_string() } else { p.get("view").and_then(Value::as_str).unwrap_or("{3D}").to_string() };
+            if name.trim().is_empty() {
+                return Err(bad(c, "a view needs a name"));
+            }
+            s.model_mut().insert(Element::View3D(View3D { name, ..View3D::default_view() }))
+        }
+    };
+    let (oblique_angle, oblique_scale) = if oblique.is_some() {
+        (
+            oblique_angle.or(Some(view3d::OBLIQUE_ANGLE)).filter(|a| *a != view3d::OBLIQUE_ANGLE),
+            oblique_scale.or(Some(view3d::OBLIQUE_SCALE)).filter(|s| *s != view3d::OBLIQUE_SCALE),
+        )
+    } else {
+        (None, None)
+    };
+    if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(id) {
+        v3.azimuth = azimuth;
+        v3.elevation = elevation;
+        v3.oblique = oblique;
+        v3.oblique_angle = oblique_angle;
+        v3.oblique_scale = oblique_scale;
+        v3.axonometric = preset;
+        v3.parallel_frame = None;
+        v3.perspective = Some(Perspective { lens, on: false });
+    }
+    let (angle_shown, scale_shown) = match oblique {
+        Some(_) => (oblique_angle.unwrap_or(view3d::OBLIQUE_ANGLE), oblique_scale.unwrap_or(view3d::OBLIQUE_SCALE)),
+        None => (view3d::OBLIQUE_ANGLE, view3d::OBLIQUE_SCALE),
+    };
+    Ok(json!({
+        "view": id, "kind": kind, "azimuth": azimuth, "elevation": elevation,
+        "angle": angle_shown, "scale": scale_shown,
+        "oblique": oblique.map(Oblique::as_str), "perspective": false, "parallel": true
+    }))
 }
 
 fn perspective(s: &mut Session, p: &Value) -> R {
@@ -8445,6 +8643,12 @@ fn perspective(s: &mut Session, p: &Value) -> R {
     let set = Perspective { lens, on };
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
         v3.perspective = Some(set);
+        if on {
+            v3.oblique = None;
+            v3.oblique_angle = None;
+            v3.oblique_scale = None;
+            v3.axonometric = None;
+        }
     }
     Ok(json!({"view": v, "on": on, "lens": lens}))
 }
@@ -8689,13 +8893,14 @@ fn camera(s: &mut Session, p: &Value) -> R {
         Some(_) if named_view && default_3d => m.default_3d(),
         _ => None,
     };
-    let reading = named_view && !eye_given && !target_given && absent(p.get("lens"));
+    let parallel = optional_flag(c, p, "parallel")?.unwrap_or(false);
+    let reading = named_view && !eye_given && !target_given && absent(p.get("lens")) && absent(p.get("parallel"));
     // A point given must be a point, by its name; one left out stays as the view has it (below).
     let eye = if eye_given { Some(point3_req(c, p, "eye")?) } else { None };
     let target = if target_given { Some(point3_req(c, p, "target")?) } else { None };
     let lens = num(c, p, "lens")?;
     let was = v.and_then(|id| match m.elements.get(id) {
-        Some(Element::View3D(v3)) => v3.perspective.filter(|p| p.on).map(|p| p.lens),
+        Some(Element::View3D(v3)) => v3.perspective.map(|p| p.lens),
         _ => None,
     });
     // Read: the camera as the view has it, with what its perspective says. Reading makes nothing: the default `{3D}`
@@ -8706,9 +8911,10 @@ fn camera(s: &mut Session, p: &Value) -> R {
             _ => (None, None, "{3D}".to_string()),
         };
         let (on, lens) = pers.unwrap_or((false, lens.unwrap_or(view3d::LENS)));
-        return Ok(
-            json!({"view": v, "name": name, "eye": cam.map(|c| c.eye), "target": cam.map(|c| c.target), "lens": lens, "perspective": on}),
-        );
+        return Ok(json!({
+            "view": v, "name": name, "eye": cam.map(|c| c.eye), "target": cam.map(|c| c.target), "lens": lens,
+            "perspective": on, "parallel": !on
+        }));
     }
     // Set: the points kept from the camera the view has when they are not given, so a lens alone (or one point) changes
     // just that; a view without a camera yet needs both. The eye is never on the target.
@@ -8744,9 +8950,16 @@ fn camera(s: &mut Session, p: &Value) -> R {
     };
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(id) {
         v3.camera = Some(set);
-        v3.perspective = Some(Perspective { lens, on: true });
+        v3.perspective = Some(Perspective { lens, on: !parallel });
+        v3.oblique = None;
+        v3.oblique_angle = None;
+        v3.oblique_scale = None;
+        v3.axonometric = None;
     }
-    Ok(json!({"view": id, "id": id, "name": s.model.view_name(id), "eye": eye, "target": target, "lens": lens, "perspective": true}))
+    Ok(json!({
+        "view": id, "id": id, "name": s.model.view_name(id), "eye": eye, "target": target, "lens": lens,
+        "perspective": !parallel, "parallel": parallel
+    }))
 }
 
 fn work_plane(s: &mut Session, p: &Value) -> R {
@@ -26139,6 +26352,18 @@ fn modify(s: &mut Session, p: &Value) -> R {
         // the model to refuse.
         if let Element::Section(section) | Element::Elevation(section) = &mut e2 {
             section.near = section.near.filter(|n| *n != 0.0);
+        }
+        // Editing a parallel 3D view's azimuth or elevation changes its axonometric preset: isometric while the angles are
+        // still the isometric ones, free otherwise. A reset that gives `axonometric` itself keeps what it asks for.
+        if let Element::View3D(view) = &mut e2
+            && view.lens().is_none()
+            && view.oblique.is_none()
+            && !fields.contains_key("axonometric")
+            && (fields.contains_key("azimuth") || fields.contains_key("elevation"))
+        {
+            let isometric_elevation = 0.5f64.sqrt().atan().to_degrees();
+            let isometric = (view.azimuth + 45.0).abs() <= 1e-2 && (view.elevation - isometric_elevation).abs() <= 1e-2;
+            view.axonometric = Some(if isometric { Axonometric::Isometric } else { Axonometric::Free });
         }
         // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)

@@ -144,7 +144,11 @@ type Row = (&'static str, &'static str, &'static str, Kind);
 fn field_of(e: &Value, key: &str, kind: Kind) -> Value {
     match key.split('.').try_fold(e, |v, k| v.get(k)) {
         Some(v) => v.clone(),
-        None if matches!(kind, Length | Number | Angle | RoofPitch | Slope) => json!(0.0),
+        None if matches!(kind, Length | Number | Angle | RoofPitch | Slope) => match key {
+            "oblique_angle" => json!(bimcraft_core::view3d::OBLIQUE_ANGLE),
+            "oblique_scale" => json!(bimcraft_core::view3d::OBLIQUE_SCALE),
+            _ => json!(0.0),
+        },
         None => Value::Null,
     }
 }
@@ -166,6 +170,9 @@ fn relevant(e: &Value, key: &str) -> bool {
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
+        // An oblique parallel view is not turned by azimuth/elevation: it has its own oblique angle and scale instead.
+        (_, "azimuth" | "elevation") => e["oblique"].is_null(),
+        (_, "oblique_angle" | "oblique_scale") => !e["oblique"].is_null(),
         _ => true,
     }
 }
@@ -395,6 +402,8 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "View Name", Text),
             (msg!("Camera"), "azimuth", "Azimuth", Angle),
             ("Camera", "elevation", "Elevation", Angle),
+            ("Camera", "oblique_angle", msg!("Oblique Angle"), Angle),
+            ("Camera", "oblique_scale", msg!("Oblique Scale"), Number),
             ("Extents", "scope_box", "Scope Box", ScopeBox),
         ],
         "tag" => &[
@@ -409,7 +418,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Other", "orientation", msg!("Orientation"), PaperOrientation),
         ],
         "viewport" => &[
-            ("Identity Data", "title", "View Name", Shown),
+            ("Identity Data", "view", "View Name", ViewName),
             ("Graphics", "scale", msg!("View Scale (1 : n)"), Number),
             ("Graphics", "follow_scale", msg!("Follow View Scale"), Flag),
             ("Graphics", "angle", msg!("Rotation"), Angle),
@@ -2703,8 +2712,12 @@ impl BimApp {
             self.point_properties(ui, p);
             return;
         }
-        // Views picked in the Project Browser, several of them: what they share.
-        if self.selection.is_empty() && self.browser_picked.len() > 1 {
+        // Views picked in the Project Browser, one or several, that aren't the view on screen: what they share or their
+        // own parameters. The view on screen keeps its full Properties (Graphics, view type and all).
+        if self.selection.is_empty()
+            && !self.browser_picked.is_empty()
+            && !(self.browser_picked.len() == 1 && self.browser_pick_shows_active())
+        {
             self.picked_views_properties(ui);
             return;
         }
@@ -2868,8 +2881,8 @@ impl BimApp {
         ui.with_layout(Layout::right_to_left(Align::Min), apply);
     }
 
-    /// Several views picked in the Project Browser: of one kind, its parameters, those they share filled in and a change
-    /// made to all of them; of several, how many of each.
+    /// Views picked in the Project Browser: one view's parameters, or of several of one kind those they share filled in and
+    /// a change made to all of them; of several kinds, how many of each.
     fn picked_views_properties(&mut self, ui: &mut Ui) {
         let model = Arc::clone(&self.session.model);
         // Each one's kind, as the palette names it, its element and its rows.
@@ -2885,7 +2898,14 @@ impl BimApp {
                         None => (msg!("Floor Plans"), Some(id), PLAN),
                     },
                 },
-                crate::browser::Pick::View(Sheet::Ceiling(id)) => (msg!("Ceiling Plans"), Some(id), &[]),
+                crate::browser::Pick::View(Sheet::Ceiling(id)) => match model.elements.get(id) {
+                    Some(Element::DetailView(_)) => (msg!("Callouts"), Some(id), rows("detail")),
+                    _ => match model.plan_view(id) {
+                        Some(v) if v.parent.is_some() && !v.primary => (msg!("Ceiling Plans"), Some(id), PLAN_DEPENDENT),
+                        Some(_) => (msg!("Ceiling Plans"), Some(id), PLAN_VIEW),
+                        None => (msg!("Ceiling Plans"), Some(id), PLAN),
+                    },
+                },
                 crate::browser::Pick::View(Sheet::Section(id)) => match model.elements.get(id).map(|e| e.category()) {
                     Some("elevation") => (msg!("Elevations"), Some(id), rows("elevation")),
                     Some("detail") => (msg!("Callouts"), Some(id), rows("detail")),
@@ -3501,6 +3521,8 @@ impl BimApp {
         let mut range = false;
         // An element a link was clicked for: the selection.
         let mut select = None;
+        // A view named in a view or a viewport's rows: its own properties replace this element's.
+        let mut view_properties = None;
         // A stair's sign clicked: the rules it is outside of, in a window of their own.
         let mut findings = false;
         // A framing type whose Type Properties were asked for.
@@ -3597,8 +3619,17 @@ impl BimApp {
                             ui.label(RichText::new(level_name(val)).color(pal().muted));
                         }
                         ViewName => {
-                            let name = id_of(val).and_then(|v| model.view_name(v)).unwrap_or_default();
-                            ui.label(RichText::new(name).color(pal().muted));
+                            let view = id_of(val).filter(|v| model.view_name(*v).is_some());
+                            let name = view.and_then(|v| model.view_name(v)).unwrap_or_default();
+                            if view.is_some() && !name.is_empty() {
+                                let r = ui.link(name);
+                                r.widget_info(|| WidgetInfo::labeled(Role::Link, true, name));
+                                if r.clicked() {
+                                    view_properties = view;
+                                }
+                            } else {
+                                ui.label(RichText::new(name).color(pal().muted));
+                            }
                         }
                         Range => {
                             // One plan's from its levels by name; plans picked together, each from its own level.
@@ -3959,6 +3990,9 @@ impl BimApp {
         }
         if let Some(other) = select {
             self.selection = vec![other];
+        }
+        if let Some(view) = view_properties {
+            self.show_view_properties(view);
         }
         if range {
             self.open_view_ranges(ids);

@@ -53,7 +53,16 @@ fn drawn_near(img: &Image, (x, y, _): (f64, f64, f64), id: Id, color: Option<Rgb
 /// A 3D view from the south-west, a little above, round (-300, -300, 500), which the line turned a quarter about the origin
 /// is as near: 0.5 px a mm.
 fn camera() -> Camera {
-    Camera { azimuth: -120.0, elevation: 20.0, scale: 0.5, target: [-300.0, -300.0, 500.0], width: 800, height: 800, lens: None }
+    Camera {
+        azimuth: -120.0,
+        elevation: 20.0,
+        scale: 0.5,
+        target: [-300.0, -300.0, 500.0],
+        width: 800,
+        height: 800,
+        lens: None,
+        oblique: None,
+    }
 }
 
 fn in_3d(s: &Session, tints: &[(Id, Rgb)]) -> Image {

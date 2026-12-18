@@ -13,6 +13,8 @@ mod assets_tests;
 pub mod autosave;
 #[cfg(test)]
 mod autosave_tests;
+#[cfg(test)]
+mod axonometric_tests;
 pub mod background_grid;
 #[cfg(test)]
 mod background_tests;

@@ -32377,3 +32377,37 @@ msgstr ""
 #: crates/ui-egui/src/notes.rs:652
 msgid "Letter Spacing"
 msgstr ""
+
+#: crates/ui-egui/src/camera.rs:113
+#: crates/ui-egui/src/view_house.rs:1025
+msgid "Cavalier"
+msgstr ""
+
+#: crates/ui-egui/src/camera.rs:125
+#: crates/ui-egui/src/view_house.rs:1026
+msgid "Free Axonometric"
+msgstr ""
+
+#: crates/ui-egui/src/camera.rs:125
+#: crates/ui-egui/src/view_house.rs:1023
+msgid "Isometric"
+msgstr ""
+
+#: crates/ui-egui/src/camera.rs:112
+#: crates/ui-egui/src/view_house.rs:1024
+msgid "Military"
+msgstr ""
+
+#: crates/ui-egui/src/camera.rs:133
+#: crates/ui-egui/src/properties.rs:405
+msgid "Oblique Angle"
+msgstr ""
+
+#: crates/ui-egui/src/camera.rs:144
+#: crates/ui-egui/src/properties.rs:406
+msgid "Oblique Scale"
+msgstr ""
+
+#: crates/ui-egui/src/camera.rs:127
+msgid "Projection Type"
+msgstr ""

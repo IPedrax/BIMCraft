@@ -445,7 +445,7 @@ pub const TEXT_TYPE_FIELDS: &[TextTypeField] = &[
         kind: TextTypeFieldKind::LetterSpacing,
         group: "Text",
         label: "Letter Spacing",
-        // LETTER_SPACING_RANGE's ends: a const cannot read them through its methods on every toolchain.
+        // shortcut: LETTER_SPACING_RANGE's ends repeated as literals; the_letter_spacing_field_spans_its_range keeps them equal.
         min: -2.0,
         max: 20.0,
         speed: 0.05,
@@ -1150,6 +1150,14 @@ mod tests {
         let d = l.drawn();
         assert_eq!(d.underlines.len(), 1);
         assert_eq!(d.underlines[0].1.0, l.lines[0].chars[2].x);
+    }
+
+    #[test]
+    fn the_letter_spacing_field_spans_its_range() {
+        let field = TEXT_TYPE_FIELDS.iter().find(|f| f.kind == TextTypeFieldKind::LetterSpacing);
+        let field = field.expect("letter spacing is a formatting field");
+        assert_eq!((field.min, field.max), (*LETTER_SPACING_RANGE.start(), *LETTER_SPACING_RANGE.end()));
+        assert_eq!(field.key(), "letter_spacing");
     }
 
     #[test]

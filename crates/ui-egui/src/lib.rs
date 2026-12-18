@@ -5215,6 +5215,13 @@ impl BimApp {
             self.insert_open_tab(projects::TabOwner::Project(self.project_seq), sheet);
         }
         self.sheet = sheet;
+        // A view picked in the browser for Properties stays picked only while it is the view opened; opening another through
+        // the ribbon, the title bar or a tab lets the stale pick go so Properties follows the view on screen.
+        if !self.browser_picked.is_empty() && !(self.browser_picked.len() == 1 && self.browser_pick_shows_active()) {
+            self.browser_sel.clear();
+            self.browser_picked.clear();
+            self.browser_anchor = None;
+        }
         if !self.floats(sheet) {
             self.front = sheet;
         }
@@ -5312,7 +5319,15 @@ impl BimApp {
         });
         let made = self.schedules().into_iter().map(|(id, name)| (json!(id), tf("Schedule: {}", &[name]), name));
         let boards = self.panel_schedules().into_iter().map(|(id, name)| (json!(id), tf("Panel Schedule: {}", &[name]), name));
-        let others = std::iter::once((json!("{3D}"), t("3D View: {3D}").to_string(), "{3D}")).chain(builtin).chain(made).chain(boards);
+        let views_3d = m.elements.iter().filter_map(|(id, e)| match e {
+            Element::View3D(v) if v.name != "{3D}" => Some((json!(id), tf("3D View: {}", &[&v.name]), v.name.as_str())),
+            _ => None,
+        });
+        let others = std::iter::once((json!("{3D}"), t("3D View: {3D}").to_string(), "{3D}"))
+            .chain(views_3d)
+            .chain(builtin)
+            .chain(made)
+            .chain(boards);
         plans.chain(cuts).chain(others).filter(|(_, _, name)| !placed.contains(name)).map(|(v, label, _)| (v, label)).collect()
     }
 

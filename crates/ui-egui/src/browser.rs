@@ -11,7 +11,7 @@ use egui::{
     Align, Button, CollapsingHeader, Key, Layout, Rect, Role, Sense, Stroke, StrokeKind, TextEdit, TextStyle, Ui, WidgetInfo, vec2,
 };
 
-use bimcraft_core::model::{Element, Id, MAX_TEXT};
+use bimcraft_core::model::{Element, Id, MAX_TEXT, Model};
 use bimcraft_core::schedule;
 
 use crate::icons::{self, Icon};
@@ -160,6 +160,19 @@ impl Pick {
         crate::printsets::element_of(&match self {
             Pick::View(s) => crate::find::Found::View(s),
             Pick::View3D(id) => crate::find::Found::View3D(id),
+        })
+    }
+
+    /// The view element `view` as its Project Browser row picks it, whichever group lists it.
+    pub(crate) fn of_view(m: &Model, view: Id) -> Option<Pick> {
+        Some(match m.elements.get(view)? {
+            Element::View3D(_) => Pick::View3D(Some(view)),
+            Element::PlanView(v) => Pick::View(if v.ceiling { Sheet::Ceiling(view) } else { Sheet::Plan(view) }),
+            Element::Level(_) => Pick::View(Sheet::Plan(view)),
+            Element::Section(_) | Element::Elevation(_) => Pick::View(Sheet::Section(view)),
+            Element::DetailView(_) => Pick::View(if m.plan_level(view).is_some() { Sheet::Plan(view) } else { Sheet::Section(view) }),
+            Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) => Pick::View(Sheet::Table(view)),
+            _ => return None,
         })
     }
 }
@@ -892,11 +905,17 @@ impl BimApp {
                 self.browser_focus = true;
                 let mods = ui.input(|i| i.modifiers);
                 if let Some(s) = sel.clone().filter(|_| mods.command || mods.shift) {
+                    if matches!(s, BrowserSel::View(_)) {
+                        self.selection.clear();
+                    }
                     *act = Some(Act::Choose(s, mods.shift, mods.command));
                 } else {
                     if let Some(s) = sel.clone() {
                         self.browser_sel = vec![s.clone()];
                         self.browser_anchor = Some(s);
+                        if view_row {
+                            self.selection.clear();
+                        }
                         self.sync_browser_picked();
                     }
                     // A view or a sheet is picked by a click and opened by a double click.
@@ -1058,6 +1077,35 @@ impl BimApp {
                 _ => None,
             })
             .collect();
+    }
+
+    /// Whether the single view picked in the Project Browser is the one the window shows now, so Properties shows its full
+    /// palette (Graphics, View Scale, Focal Length and the rest) as it does for the active view alone.
+    pub(crate) fn browser_pick_shows_active(&self) -> bool {
+        let [pick] = self.browser_picked.as_slice() else { return false };
+        match *pick {
+            Pick::View(Sheet::View3D) => self.sheet == Sheet::View3D,
+            Pick::View(sheet) => self.sheet == sheet,
+            Pick::View3D(id) => {
+                self.sheet == Sheet::View3D
+                    && match (id, self.active_3d()) {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => a == b,
+                        _ => false,
+                    }
+            }
+        }
+    }
+
+    /// Picks the view `view` in the Project Browser as its row's click does: the selection lets go, and Properties shows the
+    /// view's own parameters.
+    pub(crate) fn show_view_properties(&mut self, view: Id) {
+        let Some(pick) = Pick::of_view(&self.session.model, view) else { return };
+        self.selection.clear();
+        let picked = BrowserSel::View(pick);
+        self.browser_sel = vec![picked.clone()];
+        self.browser_anchor = Some(picked);
+        self.sync_browser_picked();
     }
 
     /// A deletion that took the view on screen opens the first plan, or the 3D view when the project has no level left.
