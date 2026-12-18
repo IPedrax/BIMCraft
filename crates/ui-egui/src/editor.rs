@@ -2392,13 +2392,15 @@ mod tests {
             "profile": [{"start": [0, 0], "end": [50, 0]}, {"start": [50, 0], "end": [50, 80]}, {"start": [50, 80], "end": [0, 0]}]}))
         .unwrap();
         assert_eq!(family.profile.len(), 3);
+        // Its lines as drawn (lines that come with no GUID are given one on the way, as the project would give them).
+        let curves = |f: &Family| f.profile.iter().map(|l| l.curve.clone()).collect::<Vec<_>>();
         let mut ed = FamilyEditor::of("Band", &family);
-        assert_eq!(ed.stored().unwrap().profile, family.profile);
+        assert_eq!(curves(&ed.stored().unwrap()), curves(&family));
         assert_eq!(ed.forms.len(), 1, "edited as its twin's one form");
         let draft = document::Draft::of(&ed);
         ed.forms.clear();
         draft.restore(&mut ed);
-        assert_eq!(ed.stored().unwrap().profile, family.profile, "an undo brings it back");
+        assert_eq!(curves(&ed.stored().unwrap()), curves(&family), "an undo brings it back");
         assert!(ed.stored().unwrap().forms.is_empty());
     }
 
