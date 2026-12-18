@@ -113,6 +113,7 @@ impl FamilyEditor {
                 (self.params, self.types, self.forms, self.symbols) = (e.params, e.types, e.forms, e.symbols);
                 (self.adaptive, self.connectors, self.planes, self.lines) = (e.adaptive, e.connectors, e.planes, e.lines);
                 self.options = e.options;
+                self.nested_instances = e.nested_instances;
             }
             Err(_) => {
                 for p in self.params.iter_mut().filter(|p| p.name.trim() == old) {
@@ -318,7 +319,7 @@ fn row(
 ) -> bool {
     let (units, show_units, display) = (f.units, f.show_units, &f.display);
     let h = ui.spacing().interact_size.y;
-    let FamilyEditor { params, types, picked, types_dialog, dimensions, .. } = ed;
+    let FamilyEditor { params, types, picked, types_dialog, dimensions, nested, .. } = ed;
     let p = &mut params[i];
     let name = p.name.trim().to_string();
     if p.derived {
@@ -341,9 +342,28 @@ fn row(
     match p.kind {
         _ if !p.formula.trim().is_empty() => computed(ui, value_label, p.kind, values.get(&name), VALUE_W, f),
         Holds::FamilyType => {
-            let mut none = t("(none)").to_string();
-            let r = ui.add_enabled_ui(false, |ui| ui.add_sized([VALUE_W, h], TextEdit::singleline(&mut none)));
-            r.inner.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, false, value_label.as_str()));
+            let typed = own.as_ref().and_then(|(_, set)| set.get(&name));
+            let current = super::text_choice(typed.unwrap_or(&p.value));
+            let of = p.original.of;
+            let choices: Vec<(String, String)> = nested
+                .iter()
+                .filter(|n| Some(n.family.category) == of)
+                .flat_map(|n| n.family.types.keys().map(|ty| (n.name.clone(), ty.clone())))
+                .collect();
+            let picked = cell(ui, VALUE_W, |ui| {
+                crate::properties::choice_combo(ui, ("family-types-choice", &name), Some(&value_label), &current, &choices).1
+            });
+            if let Some(v) = picked {
+                match own {
+                    Some((_, set)) if v.is_null() => {
+                        set.remove(&name);
+                    }
+                    Some((_, set)) => {
+                        set.insert(name.clone(), super::choice_text(&v));
+                    }
+                    None => p.value = super::choice_text(&v),
+                }
+            }
         }
         kind => {
             // A type parameter's value is the type's own, else the family's; an instance's, a reporting one's (no type sets
@@ -382,9 +402,10 @@ fn row(
             }
         }
     }
-    // Words take no formula, nor does a reporting parameter: its dimension says what it is.
+    // Words take no formula, nor does a reporting parameter: its dimension says what it is. A family type's picks another of
+    // its category (T24).
     let formula_label = format!("{} {name}", t("Parameter Formula"));
-    if p.kind.text() || p.original.reporting {
+    if (p.kind.text() && p.kind != Holds::FamilyType) || p.original.reporting {
         let r = ui.add_enabled_ui(false, |ui| ui.add_sized([FORMULA_W, h], TextEdit::singleline(&mut p.formula.clone())));
         r.inner.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, false, formula_label.as_str()));
     } else {
@@ -674,6 +695,13 @@ fn editing(ctx: &Context, ed: &mut FamilyEditor, base: &Model) {
                     });
                     c.response.labelled_by(l.id);
                     ui.end_row();
+                    if let Some(category) = e.of {
+                        ui.label(t("Nested Families"));
+                        let names: Vec<_> = ed.nested.iter().filter(|n| n.family.category == category).map(|n| n.name.as_str()).collect();
+                        let hint = if names.is_empty() { t("<None>").to_string() } else { names.join(", ") };
+                        ui.label(RichText::new(hint).color(pal().muted));
+                        ui.end_row();
+                    }
                 }
                 let l = ui.label(t("Group parameter under:"));
                 // Revit's groups, then the headings of the family's own.

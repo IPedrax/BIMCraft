@@ -2143,14 +2143,27 @@ labels and formulas (`Family::rename_parameter`); deleting it while it labels, o
 FORMAT 22 holds `label` and these values. Readers through 21 refuse the file as newer. Earlier readers of 22
 refuse a file in which a family type parameter holds a value or a formula. A labelled instance supplies a value.
 See `family_type_param_tests.rs`.
-The desktop's editing of them (a picker in Family Types, a Label on the Options Bar, an editable Properties row) is to come;
-until then Properties shows a component's choice read only, `Family : Type`.
 
 The family check tries each Family Type choice with the parameter bindings of the visible nested instances it controls
 (`Family::check_bound_choices`). It follows the active branch of choice formulas and tests one selector at a time, sharing
 the family's build budgets; types whose authored inputs are the same share one trial. A project component checks the choice it
 actually uses with its own overrides. A failed build names the nested instance, its label, the chosen family and type, and
 the part that failed, and the command keeps the family or component as it was. Tests: `family_type_param_tests/bound_choice_tests.rs`.
+
+In the family document, Parameter Properties lists the nested families loaded for the selected category. In Family Types,
+choose `<None>` or a `Family : Type` in that category, or enter a choice formula.
+
+Select a nested instance to show **Label** in the Options Bar. Choose a Family Type parameter of the instance's category,
+choose `<None>` to remove the label, or use **Create Parameter…** to create and assign a type or instance parameter.
+When labelled, the instance's disabled **Type** field and selection name show what the label picks for the previewed type.
+Properties shows `Labelled by …` below the Type field. Removing the label keeps the family and type from the preview and
+removes bindings for parameters the chosen family lacks. Use **=** to associate a nested family's own Family Type parameter
+with one of the host's parameters of the same category.
+
+In the project, Properties edits a component's instance choice through `modify {params}`. Type Properties sends changed
+Family Type values when applied. Closing Family Types or Type Properties with **OK** and no edits leaves the values as they are.
+`tests/family_type_params.rs` covers these workflows. Set `BIMCRAFT_T24_UI_DUMP` to a directory to record screenshots of the
+Label and Family Types pickers, the labelled instance's Properties, and the project's Properties before and after the swap.
 
 ## Reloading a family
 
