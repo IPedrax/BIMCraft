@@ -1483,7 +1483,7 @@ msgstr "Quota allineata (DI): scegli facce parallele di muri, estremità di muri
 msgid "Aligned Dimension in 3D"
 msgstr "Quota allineata in 3D"
 
-#: crates/ui-egui/src/orbit.rs:1943
+#: crates/ui-egui/src/orbit.rs:1950
 msgid "Aligned dimension: {}"
 msgstr "Quota allineata: {}"
 
@@ -1952,7 +1952,7 @@ msgstr ""
 msgid "Annotation pen {}"
 msgstr "Penna di annotazione {}"
 
-#: crates/ui-egui/src/orbit.rs:1906
+#: crates/ui-egui/src/orbit.rs:1913
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr ""
 
@@ -3131,7 +3131,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3177
-#: crates/ui-egui/src/orbit.rs:2160
+#: crates/ui-egui/src/orbit.rs:2168
 msgid "Building 3D view…"
 msgstr "Costruzione della vista 3D…"
 
@@ -6067,7 +6067,7 @@ msgid "Cost"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3181
-#: crates/ui-egui/src/orbit.rs:2164
+#: crates/ui-egui/src/orbit.rs:2172
 msgid "Could not fit the 3D view: {}"
 msgstr "Impossibile adattare la vista 3D: {}"
 
@@ -11272,7 +11272,7 @@ msgstr "Evidenzia ciò che è sotto il cursore"
 msgid "Home"
 msgstr "Home"
 
-#: crates/ui-egui/src/orbit.rs:3501
+#: crates/ui-egui/src/orbit.rs:3514
 msgid "Home View"
 msgstr "Vista iniziale"
 
@@ -13408,7 +13408,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3407
-#: crates/ui-egui/src/orbit.rs:2453
+#: crates/ui-egui/src/orbit.rs:2463
 msgid "Loading 3D view onto the card…"
 msgstr "Caricamento della vista 3D sulla scheda grafica…"
 
@@ -17398,11 +17398,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Scegli un cerchio o un arco, poi clicca dove va la quota."
 
-#: crates/ui-egui/src/orbit.rs:1948
+#: crates/ui-egui/src/orbit.rs:1955
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Scegli un vertice, uno spigolo o una faccia del modello da quotare."
 
-#: crates/ui-egui/src/orbit.rs:3302
+#: crates/ui-egui/src/orbit.rs:3315
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Scegli un vertice, uno spigolo o una faccia del modello da misurare."
 
@@ -17410,7 +17410,7 @@ msgstr "Scegli un vertice, uno spigolo o una faccia del modello da misurare."
 msgid "Pick a curved wall or an arc."
 msgstr "Scegli un muro curvo o un arco."
 
-#: crates/ui-egui/src/orbit.rs:3238
+#: crates/ui-egui/src/orbit.rs:3251
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Scegli una faccia di un muro, un solaio, un controsoffitto o una copertura su cui posizionarlo."
 
@@ -17946,12 +17946,12 @@ msgid "Place Centre"
 msgstr "Inserisci centro"
 
 #: crates/ui-egui/src/lib.rs:2904
-#: crates/ui-egui/src/orbit.rs:1966
+#: crates/ui-egui/src/orbit.rs:1973
 msgid "Place Column"
 msgstr "Inserisci pilastro"
 
 #: crates/ui-egui/src/lib.rs:2906
-#: crates/ui-egui/src/orbit.rs:1968
+#: crates/ui-egui/src/orbit.rs:1975
 msgid "Place Component"
 msgstr "Inserisci componente"
 
@@ -18145,7 +18145,7 @@ msgid "Place Voice Outlet"
 msgstr "Inserisci presa telefonica"
 
 #: crates/ui-egui/src/lib.rs:2871
-#: crates/ui-egui/src/orbit.rs:1965
+#: crates/ui-egui/src/orbit.rs:1972
 msgid "Place Wall"
 msgstr "Inserisci muro"
 
@@ -25380,7 +25380,7 @@ msgstr "La vista è di taglio rispetto al piano dello schizzo: ruotala per scegl
 msgid "The view isn't made yet: try again in a moment."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1930
+#: crates/ui-egui/src/orbit.rs:1937
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "La vista è allineata alla quota: ruotala per posizionarne la linea."
 
@@ -28503,7 +28503,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3655
 #: crates/ui-egui/src/editor/document.rs:1992
-#: crates/ui-egui/src/orbit.rs:3504
+#: crates/ui-egui/src/orbit.rs:3517
 #: crates/ui-egui/src/view_house.rs:1002
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -28930,11 +28930,11 @@ msgstr "clicca una linea di griglia della facciata continua"
 msgid "click on the curtain wall"
 msgstr "clicca sulla facciata continua"
 
-#: crates/ui-egui/src/orbit.rs:3398
+#: crates/ui-egui/src/orbit.rs:3411
 msgid "click on the floor's top"
 msgstr "clicca sulla superficie superiore del solaio"
 
-#: crates/ui-egui/src/orbit.rs:3274
+#: crates/ui-egui/src/orbit.rs:3287
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "clicca sul piano di lavoro, dove la vista non gli è allineata"
 
@@ -29643,7 +29643,7 @@ msgstr "non c'è ancora un gruppo di dettaglio: seleziona linee di dettaglio e u
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:1839
+#: crates/ui-egui/src/orbit.rs:1846
 msgid "there's no face to paint there"
 msgstr "lì non c'è una faccia da dipingere"
 
@@ -29664,7 +29664,7 @@ msgstr "questa macchina"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3260
+#: crates/ui-egui/src/orbit.rs:3273
 #: crates/ui-egui/src/paper.rs:264
 #: crates/ui-egui/src/section.rs:842
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -30424,7 +30424,7 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:7994
-#: crates/ui-egui/src/orbit.rs:3026
+#: crates/ui-egui/src/orbit.rs:3039
 msgid "{} of {} {}"
 msgstr "{} di {} {}"
 
@@ -30919,11 +30919,11 @@ msgstr "{}: colonna {}, riga {}"
 msgid "{}: how far over the level it is measured from"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1979
+#: crates/ui-egui/src/orbit.rs:1986
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}: nella vista 3D si appoggia su una faccia orizzontale (la superficie di un solaio, una copertura piana o un piano): puntane una"
 
-#: crates/ui-egui/src/orbit.rs:1975
+#: crates/ui-egui/src/orbit.rs:1982
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}: nella vista 3D i suoi punti vanno su una faccia orizzontale (la superficie di un solaio, un pilastro, una copertura piana o un piano): puntane una"
 
