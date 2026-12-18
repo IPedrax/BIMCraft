@@ -1784,18 +1784,19 @@ pub static ALL: &[Command] = &[
         "text_type",
         ui_msg!("Text Types"),
         &[],
-        "{name?, font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, border_offset?, border_pen?, \
-         like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one BIMCraft carries \
-         (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, letters on any system \
-         (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM Plex Sans), and a font a \
-         file names that this system hasn't is stood in for likewise. Its capitals' height on paper (`size`, mm, 2.5 for a new \
-         one), bold, italic and underlined or not (a family's own bold and italic faces where it has them), `width_factor` (1: \
-         as the font draws it), its colour (\"#rrggbb\" or [r, g, b], black unless told), and whether a border is drawn round \
-         its notes, `border_offset` mm on paper out from their text (where a leader starts too; 1), in pen `border_pen` (0 to \
-         16; 1). A new one starts as `like` says, or as 2.5mm Arial. A project starts with 2.5mm, 3.5mm and 5mm. `rename` \
-         renames it, its notes following; `delete` takes it away while no note is of it. Without `name`, it lists every type, \
-         the fonts this system has, and the font that letters each type here (`drawn_with`). Under a built-in technical standard its \
-         text types are read-only: `custom_standard` makes a copy",
+        "{name?, font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, border_offset?, \
+         border_pen?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
+         BIMCraft carries (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, \
+         letters on any system (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM \
+         Plex Sans), and a font a file names that this system hasn't is stood in for likewise. Its capitals' height on paper \
+         (`size`, mm, 2.5 for a new one), bold, italic and underlined or not (a family's own bold and italic faces where it has \
+         them), `width_factor` (1: as the font draws it), `letter_spacing` (mm on paper added after every character of a \
+         line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
+         told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
+         leader starts too; 1), in pen `border_pen` (0 to 16; 1). A new one starts as `like` says, or as 2.5mm Arial. A \
+         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes following; `delete` takes it away while no \
+         note is of it. Without `name`, it lists every type, the fonts this system has, and the font that letters each type \
+         here (`drawn_with`). Under a built-in technical standard its text types are read-only: `custom_standard` makes a copy",
         text_type,
     ),
     edit(
@@ -2600,7 +2601,7 @@ pub static ALL: &[Command] = &[
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
          on: Edit Vertices' Twist)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
          its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
-         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
+         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          paint?: {form: id | guid, face: key | null, material: name | null} (the face of the form whose key is `face` \
@@ -17737,7 +17738,8 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
 
 fn text_type(s: &mut Session, p: &Value) -> R {
     let c = "text_type";
-    let keys = ["font", "size", "bold", "italic", "underline", "width_factor", "color", "border", "border_offset", "border_pen"];
+    let keys =
+        ["font", "size", "bold", "italic", "underline", "width_factor", "letter_spacing", "color", "border", "border_offset", "border_pen"];
     only(c, p, &[&["name", "like", "rename", "delete"][..], &keys[..]].concat())?;
     let Some(name) = name_param(c, p, "name")? else {
         // What letters each type here: its font, or what stands in for it.
@@ -17797,7 +17799,12 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             })?;
         }
     }
-    for (key, slot) in [("size", &mut t.size), ("width_factor", &mut t.width_factor), ("border_offset", &mut t.border_offset)] {
+    for (key, slot) in [
+        ("size", &mut t.size),
+        ("width_factor", &mut t.width_factor),
+        ("letter_spacing", &mut t.letter_spacing),
+        ("border_offset", &mut t.border_offset),
+    ] {
         if let Some(x) = num(c, p, key)? {
             *slot = x;
         }

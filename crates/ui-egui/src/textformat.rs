@@ -38,6 +38,7 @@ pub(crate) fn text_format_controls<S: FormatSink + ?Sized>(sink: &mut S, tt: &mu
             TextTypeFieldKind::Italic => sink.check(field.label, &mut tt.italic),
             TextTypeFieldKind::Underline => sink.check(field.label, &mut tt.underline),
             TextTypeFieldKind::WidthFactor => sink.number(field, &mut tt.width_factor),
+            TextTypeFieldKind::LetterSpacing => sink.number(field, &mut tt.letter_spacing),
         }
     }
 }
@@ -47,7 +48,7 @@ pub(crate) fn text_format_controls<S: FormatSink + ?Sized>(sink: &mut S, tt: &mu
 pub(crate) fn type_params(name: &str, like: Option<&str>, t: &TextType) -> serde_json::Value {
     let mut p = serde_json::json!({
         "name": name, "font": t.font, "size": t.size, "bold": t.bold, "italic": t.italic, "underline": t.underline,
-        "width_factor": t.width_factor, "color": t.color, "border": t.border, "border_offset": t.border_offset,
+        "width_factor": t.width_factor, "letter_spacing": t.letter_spacing, "color": t.color, "border": t.border, "border_offset": t.border_offset,
         "border_pen": t.border_pen.0
     });
     if let Some(like) = like {

@@ -33301,3 +33301,11 @@ msgstr ""
 #: crates/ui-egui/src/notes.rs:618
 #~ msgid "Show Border"
 #~ msgstr "Rand tonen"
+
+#: crates/ui-egui/src/notes.rs:658
+msgid "Extra space after each letter, mm on paper; negative tightens it."
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:652
+msgid "Letter Spacing"
+msgstr ""

@@ -79,16 +79,16 @@ fn the_first_cuts_the_second_in_section_and_in_3d_and_switch_and_unjoin_take_it_
 }
 
 #[test]
-fn a_join_is_saved_undone_and_redone_and_the_file_is_of_format_22() {
+fn a_join_is_saved_undone_and_redone_and_the_file_is_of_format_23() {
     let (mut s, w, f) = crossing();
     join(&mut s, w, f).unwrap();
     let path = std::env::temp_dir().join(format!("bimcraft-join-{}.bimc", std::process::id()));
     run(&mut s, "save", json!({"path": path}));
     let text = std::fs::read_to_string(&path).unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
-    // Readers through 21 refuse a project of 22 as newer. Earlier projects need no join data.
-    assert_eq!(FORMAT, 22);
-    assert_eq!(file["format"], json!(22));
+    // Readers through 22 refuse a project of 23 as newer. Earlier projects need no join data.
+    assert_eq!(FORMAT, 23);
+    assert_eq!(file["format"], json!(23));
     let mut older = file.clone();
     older["format"] = json!(21);
     for element in older["elements"].as_object_mut().unwrap().values_mut() {
