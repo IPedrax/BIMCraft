@@ -632,7 +632,14 @@ impl BimApp {
                     // Depth grows toward the eye: into the view is less of it.
                     (cam.point_at(at, 0.0), cam.point_at(at, -1000.0))
                 });
-                self.sweep_hover_ray(&model, ray);
+                // Only a wall the view shows: the one under the cursor, where the picture names one; else any it doesn't hide.
+                let under = local.and_then(|q| pick(&self.cut, &d, q));
+                let look = bimcraft_core::graphics::Look::of(&model, id);
+                let shown = |w: Id| match under {
+                    Some(u) if model.wall(u).is_some() => u == w,
+                    _ => look.shows(w),
+                };
+                self.sweep_hover_ray(&model, ray, &shown);
                 self.hold_sweep_height(&model);
                 self.paint_sweep(&p, &screen);
             }

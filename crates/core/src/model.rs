@@ -14166,6 +14166,13 @@ impl Model {
                         c.family
                     ));
                 }
+                if f.is_profile() {
+                    return Err(format!(
+                        "{who}: family `{}` is a profile, swept along a wall (`wall_sweep`) or a family's Sweep, never placed on \
+                         its own",
+                        c.family
+                    ));
+                }
                 level_ok(c.level)?;
                 point(&who, c.at)?;
                 coord(&format!("{who} angle"), c.angle)?;

@@ -20,6 +20,8 @@ use crate::view3d::P3;
 
 /// How many sweeps one wall holds.
 pub const MAX_SWEEPS: usize = 32;
+/// The most triangles a wall's sweeps make together, as many as a family may have: past it, the sweeps after are left out.
+pub const MAX_SWEEP_TRIANGLES: usize = crate::family::MAX_TRIANGLES;
 
 /// Which face of its wall a sweep runs along.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -192,7 +194,6 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
     if crate::curtain::pattern(m, w).is_some() {
         return Err(format!("{who}: a curtain wall has no face for a sweep to run along, as in Revit; clear its `sweeps`"));
     }
-    let length = w.start.dist(w.end);
     for (i, s) in w.sweeps.iter().enumerate() {
         let what = format!("{who} sweep {i}");
         for (k, v) in
@@ -206,12 +207,6 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
             if v < 0.0 {
                 return Err(format!("{what}: `{k}` is how far short of the wall's end it stops, 0 or more mm, not {v}"));
             }
-        }
-        if !s.vertical && s.start_offset + s.end_offset >= length - TOL {
-            return Err(format!(
-                "{what}: `start_offset` {} and `end_offset` {} leave nothing of it on a wall {} mm long; make them less",
-                s.start_offset, s.end_offset, length
-            ));
         }
         for (k, v) in ["start_angle", "end_angle", "openings_angle"].into_iter().zip(s.returns.angles()) {
             if !(v > 0.0 && v < 180.0) {
@@ -271,6 +266,26 @@ pub(super) fn run(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Ind
         SweepFace::Exterior => (b, a),
         SweepFace::Interior => (a, b),
     })
+}
+
+/// How long the face is that sweep `i` of wall `id` runs on, what its offsets are measured along: past the location line
+/// where a corner's join takes the face on, short of it where one cuts it back. None for no such sweep, or no face.
+pub fn run_length(m: &Model, id: Id, i: usize) -> Option<f64> {
+    let w = m.wall(id)?;
+    run(m, id, w, w.sweeps.get(i)?, None).map(|(a, b)| a.dist(b))
+}
+
+/// Where plan point `p` is along the face sweep `s` of wall `id` runs on, from the end at the wall's start, and how long that
+/// face is: what a split there shares the sweep's offsets by.
+pub(crate) fn along_face(m: &Model, id: Id, s: &WallSweep, p: P2) -> Option<(f64, f64)> {
+    let w = m.wall(id)?;
+    let (a, b) = run(m, id, w, s, None)?;
+    // The run goes from the wall's end to its start on the exterior.
+    let (from, to) = match s.face {
+        SweepFace::Exterior => (b, a),
+        SweepFace::Interior => (a, b),
+    };
+    Some(((p - from).dot((to - from).unit()), a.dist(b)))
 }
 
 /// The right of `d` in plan, square to it.
@@ -358,7 +373,23 @@ pub(crate) fn built(m: &Model, id: Id, index: Option<&Index>) -> Vec<Built> {
     if w.sweeps.is_empty() || w.arc != 0.0 || w.slant != 0.0 || crate::curtain::pattern(m, w).is_some() {
         return Vec::new();
     }
-    w.sweeps.iter().filter_map(|s| mesh(m, id, w, s, index).ok()).flatten().collect()
+    let mut total = 0;
+    let mut out = Vec::new();
+    for b in w.sweeps.iter().filter_map(|s| mesh(m, id, w, s, index).ok()) {
+        total += b.iter().map(|x| x.tris.len()).sum::<usize>();
+        if total > MAX_SWEEP_TRIANGLES {
+            break;
+        }
+        out.extend(b);
+    }
+    out
+}
+
+/// How many triangles wall `id`'s sweeps would make together, uncapped: what a command checks against
+/// [`MAX_SWEEP_TRIANGLES`] before it adds one.
+pub(crate) fn triangles(m: &Model, id: Id) -> usize {
+    let Some(w) = m.wall(id) else { return 0 };
+    w.sweeps.iter().filter_map(|s| mesh(m, id, w, s, None).ok()).flatten().map(|b| b.tris.len()).sum()
 }
 
 /// What sweep `s` would be on wall `id` were it added: its triangles, as a tool shows a sweep before the click. None on a wall
@@ -372,8 +403,9 @@ pub fn preview(m: &Model, id: Id, s: &WallSweep) -> Vec<[P3; 3]> {
 }
 
 /// The face of a straight, upright wall that a ray from `a` through `b` meets first (at or past `a`), as an elevation or a
-/// section looks: the wall, where on it, and whether it is the wall's exterior face. What Wall: Sweep places on there.
-pub fn wall_on_ray(m: &Model, a: P3, b: P3) -> Option<(Id, P3, bool)> {
+/// section looks: the wall, where on it, and whether it is the wall's exterior face. What Wall: Sweep places on there. Only
+/// walls `shown` says the view shows are met, and each face as far as it runs, past the location line at a corner's join.
+pub fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Option<(Id, P3, bool)> {
     let mut best: Option<(f64, Id, P3, bool)> = None;
     // `t` counts the ray's own length: what is behind its start by more than a model tolerance is behind the eye.
     let ray = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
@@ -383,7 +415,7 @@ pub fn wall_on_ray(m: &Model, a: P3, b: P3) -> Option<(Id, P3, bool)> {
     let behind = TOL / ray;
     for (id, e) in m.elements.iter() {
         let Element::Wall(w) = e else { continue };
-        if w.arc != 0.0 || w.slant != 0.0 || w.start.dist(w.end) <= TOL || crate::curtain::pattern(m, w).is_some() {
+        if w.arc != 0.0 || w.slant != 0.0 || w.start.dist(w.end) <= TOL || crate::curtain::pattern(m, w).is_some() || !shown(*id) {
             continue;
         }
         // Along it from its start and to its left, unclamped: a straight wall's axis is a line.
@@ -397,10 +429,18 @@ pub fn wall_on_ray(m: &Model, a: P3, b: P3) -> Option<(Id, P3, bool)> {
             if (lb - la).abs() <= 1e-12 {
                 continue;
             }
+            // How far the face runs along the wall: its face line's ends, else the location line's.
+            let face = if exterior { Face::ExteriorFinish } else { Face::InteriorFinish };
+            let span = match super::face_line_in(m, *id, face, 0.0, None) {
+                Some(crate::curves::Curve::Poly { points, .. }) if points.len() >= 2 => {
+                    points.iter().map(|p| (*p - w.start).dot(u)).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
+                }
+                _ => (0.0, w.start.dist(w.end)),
+            };
             let t = (left - la) / (lb - la);
             let z = a[2] + (b[2] - a[2]) * t;
             let along = sa + (sb - sa) * t;
-            if t < -behind || !(z0..=z1).contains(&z) || !(0.0..=w.start.dist(w.end)).contains(&along) {
+            if t < -behind || !(z0..=z1).contains(&z) || !(span.0 - TOL..=span.1 + TOL).contains(&along) {
                 continue;
             }
             if best.as_ref().is_none_or(|(bt, ..)| t < *bt) {

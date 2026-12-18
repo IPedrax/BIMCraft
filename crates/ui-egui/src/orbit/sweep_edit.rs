@@ -41,7 +41,7 @@ pub(crate) struct Grip {
     out: P2,
     /// Its offset from the wall's end now, mm.
     offset: f64,
-    /// The wall's length, and the other end's offset from the wall's other end.
+    /// The length of the face it runs on, which its offsets are measured along, and the other end's offset from the other end.
     length: f64,
     other: f64,
 }
@@ -91,8 +91,9 @@ impl Grip {
 /// The grips of sweep `sel` (its wall and index): its ends at the wall's start and end. None for no sweep, or a vertical one.
 pub(super) fn grips(m: &Model, sel: Option<(Id, usize)>) -> Vec<Grip> {
     let Some((wall, sweep)) = sel else { return Vec::new() };
-    let Some((w, s)) = m.wall(wall).and_then(|w| Some((w, w.sweeps.get(sweep)?))) else { return Vec::new() };
-    let length = w.start.dist(w.end);
+    let Some(s) = m.wall(wall).and_then(|w| w.sweeps.get(sweep)) else { return Vec::new() };
+    // Offsets are measured along the face the sweep runs on, past the location line at a corner's join.
+    let Some(length) = bimcraft_core::walls::sweeps::run_length(m, wall, sweep) else { return Vec::new() };
     sweep_ends::ends(m, wall)
         .into_iter()
         .filter(|e| e.sweep == sweep)

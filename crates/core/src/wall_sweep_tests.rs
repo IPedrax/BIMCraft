@@ -381,15 +381,16 @@ fn an_elevation_looks_at_the_face_it_meets_first() {
     let near = run(&mut s, "wall", json!({"points": [[0, 0], [5000, 0]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
     run(&mut s, "wall", json!({"points": [[0, 3000], [5000, 3000]], "height": 3000}));
     let (ext, int) = crate::walls::faces(&s.model, s.model.wall(near).unwrap());
-    let hit = crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, -9000.0, 1200.0], [2000.0, -8000.0, 1200.0]);
+    let hit = crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, -9000.0, 1200.0], [2000.0, -8000.0, 1200.0], &|_| true);
     let (id, at, exterior) = hit.expect("a wall in front");
     assert_eq!((id, exterior), (near, false));
     assert!((at[1] - int).abs() < 1e-6 && (at[0] - 2000.0).abs() < 1e-6 && (at[2] - 1200.0).abs() < 1e-6, "{at:?}");
     // Looking south from between them, the near wall's exterior; past a wall's end or over its top, none.
-    let (_, at, exterior) = crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 1500.0, 1200.0], [2000.0, 1000.0, 1200.0]).unwrap();
+    let (_, at, exterior) =
+        crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 1500.0, 1200.0], [2000.0, 1000.0, 1200.0], &|_| true).unwrap();
     assert!(exterior && (at[1] - ext).abs() < 1e-6);
-    assert!(crate::walls::sweeps::wall_on_ray(&s.model, [6000.0, -9000.0, 1200.0], [6000.0, -8000.0, 1200.0]).is_none());
-    assert!(crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, -9000.0, 3500.0], [2000.0, -8000.0, 3500.0]).is_none());
+    assert!(crate::walls::sweeps::wall_on_ray(&s.model, [6000.0, -9000.0, 1200.0], [6000.0, -8000.0, 1200.0], &|_| true).is_none());
+    assert!(crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, -9000.0, 3500.0], [2000.0, -8000.0, 3500.0], &|_| true).is_none());
 }
 
 #[test]
@@ -477,6 +478,40 @@ fn end_offsets_that_leave_a_sweep_no_length_are_refused() {
     let e = err(&mut s, "wall_sweep_extent", json!({"wall": w, "sweep": 0, "start_offset": 3000, "end_offset": 2500}));
     assert!(e.contains("start_offset") && e.contains("end_offset"), "{e}");
     run(&mut s, "wall_sweep_extent", json!({"wall": w, "sweep": 0, "start_offset": 3000, "end_offset": 1500}));
+    // A wall shortened under its sweep's offsets is no error: the sweep isn't built until there's room again.
+    run(&mut s, "move", json!({"ids": [w], "by": [-2000, 0], "end": "end"}));
+    assert!(corners(&s.model, w).is_empty(), "nothing of it fits on a wall 3000 long");
+    run(&mut s, "move", json!({"ids": [w], "by": [2000, 0], "end": "end"}));
+    assert!(!corners(&s.model, w).is_empty(), "built again once the wall is long enough");
+}
+
+#[test]
+fn offsets_are_measured_along_the_face_the_sweep_runs_on_past_the_location_line() {
+    // The room's north wall: its exterior face runs past the location line's 4000 by the face's offset at each corner.
+    let (mut s, ids) = room();
+    let t = face(&s.model, ids[1]);
+    run(&mut s, "wall_sweep", json!({"walls": [ids[1]], "profile": "Band", "type": "Small", "height": 1000}));
+    // Offsets that add up to more than the location line, less than the face: what's left is 1.5 t long.
+    run(&mut s, "wall_sweep_extent", json!({"wall": ids[1], "sweep": 0, "start_offset": 2000, "end_offset": 2000.0 + t / 2.0}));
+    let xs: Vec<f64> = corners(&s.model, ids[1]).iter().map(|p| p[0]).collect();
+    let (lo, hi) = (xs.iter().cloned().fold(f64::MAX, f64::min), xs.iter().cloned().fold(f64::MIN, f64::max));
+    assert!((lo - (2000.0 - t)).abs() < 1e-3 && (hi - (2000.0 + t / 2.0)).abs() < 1e-3, "{lo} {hi} (t {t})");
+    // Split where the location line is 2000 along: nothing of it lost or moved.
+    run(&mut s, "wall_sweep_extent", json!({"wall": ids[1], "sweep": 0, "start_offset": 2000.0 + t / 2.0, "end_offset": 0}));
+    let before = corners(&s.model, ids[1]);
+    let r = run(&mut s, "split", json!({"id": ids[1], "at": [2000, 4000]}));
+    let second = r["ids"][1].as_u64().unwrap() as Id;
+    let mut after = corners(&s.model, ids[1]);
+    after.extend(corners(&s.model, second));
+    let x_range = |c: &[P3]| {
+        let xs = c.iter().map(|p| p[0]);
+        (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max))
+    };
+    let (b, a) = (x_range(&before), x_range(&after));
+    assert!((b.0 - a.0).abs() < 1e-3 && (b.1 - a.1).abs() < 1e-3, "before {b:?}, after {a:?}");
+    // And its grips, the UI's length, the face's.
+    let len = crate::walls::sweeps::run_length(&s.model, second, 0).unwrap();
+    assert!((len - (2000.0 + t)).abs() < 1e-3, "{len}");
 }
 
 #[test]
@@ -485,7 +520,7 @@ fn a_rays_pick_never_takes_a_wall_behind_where_it_starts() {
     // Looking south from y 1000: one wall 500 behind the eye, one 500 in front of where the ray's 1000 mm end is.
     run(&mut s, "wall", json!({"points": [[0, 1500], [5000, 1500]], "height": 3000}));
     let front = run(&mut s, "wall", json!({"points": [[0, -500], [5000, -500]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
-    let hit = crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 1000.0, 1200.0], [2000.0, 0.0, 1200.0]);
+    let hit = crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 1000.0, 1200.0], [2000.0, 0.0, 1200.0], &|_| true);
     assert_eq!(hit.map(|h| h.0), Some(front));
 }
 
@@ -538,7 +573,10 @@ fn a_curtain_wall_and_an_empty_profile_are_refused() {
     );
     let cw = run(&mut s, "wall", json!({"points": [[0, 3000], [5000, 3000]], "height": 3000, "type": "CW"}))["ids"][0].as_u64().unwrap();
     assert!(err(&mut s, "wall_sweep", json!({"walls": [cw], "profile": "Band", "type": "Small", "height": 1000})).contains("curtain"));
-    assert!(crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 9000.0, 1200.0], [2000.0, 8000.0, 1200.0]).is_some_and(|h| h.0 == w));
+    assert!(
+        crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 9000.0, 1200.0], [2000.0, 8000.0, 1200.0], &|_| true)
+            .is_some_and(|h| h.0 == w)
+    );
     run(&mut s, "family", json!({"name": "Empty", "category": "profile", "types": {"A": {}}}));
     let e = err(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Empty", "type": "A", "height": 1000}));
     assert!(e.contains("Empty"), "{e}");
@@ -667,4 +705,51 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("wall_sweep_extent", json!({"wall": a, "sweep": {"id": 1}, "end_offset": 10})),
         ("wall_sweep_extent", json!({"wall": a, "sweep": 0, "start_offset": 2000, "end_offset": 2000})),
     ]
+}
+
+#[test]
+fn a_profile_family_is_never_placed_as_a_component() {
+    let (mut s, _) = one_wall();
+    let e = err(&mut s, "component", json!({"family": "Band", "type": "Small", "at": [1000, 1000]}));
+    assert!(e.contains("profile"), "{e}");
+}
+
+#[test]
+fn a_rays_pick_skips_walls_the_view_hides_and_meets_a_face_as_far_as_it_runs() {
+    let (s, ids) = room();
+    let t = face(&s.model, ids[1]);
+    // From the north, looking south at the north wall's exterior: past the location line's end at x -t/2, still its face.
+    let (a, b) = ([-t / 2.0, 9000.0, 1200.0], [-t / 2.0, 8000.0, 1200.0]);
+    let hit = crate::walls::sweeps::wall_on_ray(&s.model, a, b, &|_| true).expect("the face runs to the corner");
+    assert_eq!((hit.0, hit.2), (ids[1], true));
+    // The north wall hidden: the ray goes on to the south wall's interior.
+    let hit = crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, 9000.0, 1200.0], [2000.0, 8000.0, 1200.0], &|w| w != ids[1]);
+    assert_eq!(hit.map(|h| (h.0, h.2)), Some((ids[3], false)));
+}
+
+#[test]
+fn a_walls_sweeps_together_are_held_to_a_number_of_triangles() {
+    let (mut s, w) = one_wall();
+    // A round moulding of 1000 sides: each sweep of it some thousands of triangles.
+    let n = 1000;
+    let at = |k: usize| {
+        let a = std::f64::consts::TAU * k as f64 / n as f64;
+        json!([260.0 + 250.0 * a.cos(), 260.0 + 250.0 * a.sin()])
+    };
+    let lines: Vec<Value> = (0..n).map(|k| json!({"start": at(k), "end": at((k + 1) % n)})).collect();
+    run(&mut s, "family", json!({"name": "Round", "category": "profile", "types": {"A": {}}, "profile": lines}));
+    let mut refused = None;
+    for k in 0..crate::walls::sweeps::MAX_SWEEPS {
+        match s.execute("wall_sweep", &json!({"walls": [w], "profile": "Round", "type": "A", "height": 100 + 80 * k})) {
+            Ok(_) => {}
+            Err(e) => {
+                refused = Some(e);
+                break;
+            }
+        }
+    }
+    let e = refused.expect("refused before the wall holds them all");
+    assert!(e.contains("triangles"), "{e}");
+    let built: usize = sweeps(&s.model, w).iter().map(Vec::len).sum();
+    assert!(built <= crate::walls::sweeps::MAX_SWEEP_TRIANGLES, "{built}");
 }
