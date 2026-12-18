@@ -2195,6 +2195,31 @@ pub struct Schedule {
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takeoff: Option<crate::takeoff::Takeoff>,
+    /// The text type its title, headings and cells are lettered in; the built-in single-stroke lettering without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
+    /// The pen its frame, rules and borders draw in; each rule's standard pen without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_pen: Option<crate::pen::Pen>,
+    /// A line style of the project's drawing its frame, rules and borders; a rule's own `line_style` wins, and without
+    /// either the legacy `border_pen` and standard rule pens apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_line_style: Option<String>,
+    /// How wide its frame, rules and borders draw on paper, mm; over `border_pen` and the standard pens when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_weight_mm: Option<f64>,
+    /// Whether a cell whose value is zero is left empty, as a parameter with no value is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suppress_zero: bool,
+    /// How its table is dressed: zone lettering and fills, title, row heights, padding, striping and lines.
+    #[serde(default, skip_serializing_if = "crate::schedule::Appearance::is_empty")]
+    pub appearance: crate::schedule::Appearance,
+    /// Conditional cell formats, in order: a rule matching a field's value colours that field's cell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditional: Vec<crate::schedule::ConditionalFormat>,
+    /// The word left of the summed fields in the totals row; the language's "Total" without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_label: Option<String>,
 }
 
 impl Schedule {
@@ -4019,6 +4044,7 @@ pub struct FramingSystem {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "category", rename_all = "lowercase")]
+#[allow(clippy::large_enum_variant)]
 pub enum Element {
     Level(Level),
     Grid(Grid),
@@ -6114,6 +6140,10 @@ pub struct Model {
     /// Its view templates, by name: settings views follow.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub view_templates: BTreeMap<String, ViewTemplate>,
+    /// Its named schedule styles, by name: a table's appearance, conditional formats and fields' visual formatting, kept to
+    /// dress schedules alike.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schedule_styles: BTreeMap<String, crate::schedule::ScheduleStyle>,
     /// Its phases, in order: what an element is made in, and may be taken down in, a later one.
     #[serde(default = "phasing::default_phases", skip_serializing_if = "phasing::is_default_phases")]
     pub phases: Vec<String>,
@@ -6818,6 +6848,7 @@ impl Model {
             parameter_map: BTreeMap::new(),
             view_filters: BTreeMap::new(),
             view_templates: graphics::starter_templates(language),
+            schedule_styles: BTreeMap::new(),
             phases: phasing::phases(language),
             phase_filters: phasing::filters(language),
             phase_overrides: phasing::overrides(),
@@ -12852,6 +12883,9 @@ impl Model {
         for (n, t) in &self.text_types {
             t.check(n)?;
         }
+        for (n, style) in &self.schedule_styles {
+            crate::schedule::check_style(self, n, style)?;
+        }
         if self.reinforcement.len() > crate::reinforce::MAX_PRESETS {
             return Err(format!(
                 "the project has {} reinforcement presets; it holds up to {}",
@@ -15650,6 +15684,7 @@ impl Model {
             parameter_map,
             view_filters,
             view_templates,
+            schedule_styles,
             phases,
             phase_filters,
             phase_overrides,
@@ -15723,6 +15758,7 @@ impl Model {
             && *parameter_map == o.parameter_map
             && *view_filters == o.view_filters
             && *view_templates == o.view_templates
+            && *schedule_styles == o.schedule_styles
             && *phases == o.phases
             && *phase_filters == o.phase_filters
             && *phase_overrides == o.phase_overrides
