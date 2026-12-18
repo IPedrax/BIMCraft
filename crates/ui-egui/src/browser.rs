@@ -1820,14 +1820,9 @@ impl BimApp {
         };
         let mut annotations: Vec<Node> =
             m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
-        let mut details: Vec<Node> =
-            m.families.iter().filter(|(_, f)| f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();
-        let mut components: Vec<Node> = m
-            .families
-            .iter()
-            .filter(|(_, f)| !f.is_annotation() && !f.is_detail_item())
-            .map(|(name, f)| family_node(name, f))
-            .collect();
+        let mut details: Vec<Node> = m.families.iter().filter(|(_, f)| f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();
+        let mut components: Vec<Node> =
+            m.families.iter().filter(|(_, f)| !f.is_annotation() && !f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();
         // Alphabetical by the name shown, case aside (the families' map order would put capitals first).
         let mut categories: Vec<Node> = system.chain(curtain).collect();
         categories.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
