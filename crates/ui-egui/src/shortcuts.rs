@@ -1069,7 +1069,7 @@ const CYRILLIC: &[(char, Key)] = &[
     ('ё', Key::Backtick),
 ];
 
-/// The Cyrillic letter a physical key carries on the Russian layout, for the `(Ctrl+В)` hint.
+/// The physical key for a typed character in a shortcut.
 pub(crate) fn key_of_char(c: char) -> Option<Key> {
     if c.is_ascii_alphabetic() {
         return Key::from_name(&c.to_ascii_uppercase().to_string());
@@ -1319,6 +1319,9 @@ const ALTGR_LETTERS: &[(Lang, &[(Key, char)])] = &[(
 
 /// What the interface language's layout prints on a physical key, where it is not the US glyph.
 fn layout_glyph(key: Key, lang: Lang) -> Option<char> {
+    if lang == Lang::Russian {
+        return CYRILLIC.iter().find(|(_, k)| *k == key)?.0.to_uppercase().next();
+    }
     LAYOUTS.iter().find(|(l, _)| *l == lang)?.1.iter().find(|(k, _)| *k == key).map(|(_, glyph)| *glyph)
 }
 

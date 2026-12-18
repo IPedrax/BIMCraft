@@ -318,6 +318,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// field ("unknown field `letter_spacing`") rather than say "saved by a newer BIMCraft".
 /// 22 also: a 3D view may be an oblique parallel projection (military or cavalier); nothing in a file of 21 changes, and
 /// `Model::migrate` has no step for it.
+/// 22 also: Russian (`ru`) is a project language. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
+/// build of 22 cannot deserialize `ru`. A file of 21 needs no step: it holds no Russian.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -8223,6 +8225,7 @@ impl Model {
                 }
             }
         }
+        // 21 to 22 (Russian as a project language): no conversion. Existing names and the project's language stay as saved.
         self.format = FORMAT;
     }
 

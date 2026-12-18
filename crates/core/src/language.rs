@@ -1,6 +1,6 @@
 //! A project's language: the words its drawings print (a stair's UP, a title block's SCALE, a
 //! schedule's headings) and the names commands give what they make (levels, views, sheets, rooms).
-//! English, Brazilian Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish or Vietnamese. Names
+//! English, Brazilian Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish, Vietnamese or Russian. Names
 //! already given stay as they are; the core's messages, which agents read, stay English.
 
 use serde::{Deserialize, Serialize};
@@ -32,10 +32,12 @@ pub enum Language {
     Polish,
     #[serde(rename = "vi")]
     Vietnamese,
+    #[serde(rename = "ru")]
+    Russian,
 }
 
 impl Language {
-    pub const ALL: [Language; 11] = [
+    pub const ALL: [Language; 12] = [
         Language::English,
         Language::Portuguese,
         Language::Spanish,
@@ -47,11 +49,12 @@ impl Language {
         Language::Italian,
         Language::Polish,
         Language::Vietnamese,
+        Language::Russian,
     ];
 
-    /// Its code in commands and files: en, pt, es, sv, cs, fr, de, nl, it, pl, vi.
+    /// Its code in commands and files: en, pt, es, sv, cs, fr, de, nl, it, pl, vi, ru.
     pub fn code(self) -> &'static str {
-        self.of(["en", "pt", "es", "sv", "cs", "fr", "de", "nl", "it", "pl", "vi"])
+        self.of(["en", "pt", "es", "sv", "cs", "fr", "de", "nl", "it", "pl", "vi", "ru"])
     }
 
     /// Its name, in itself.
@@ -68,11 +71,15 @@ impl Language {
             "Italiano",
             "Polski",
             "Tiếng Việt",
+            "Русский",
         ])
     }
 
     /// Of one thing in each language, English first, this language's.
-    pub fn of<T>(self, [english, portuguese, spanish, swedish, czech, french, german, dutch, italian, polish, vietnamese]: [T; 11]) -> T {
+    pub fn of<T>(
+        self,
+        [english, portuguese, spanish, swedish, czech, french, german, dutch, italian, polish, vietnamese, russian]: [T; 12],
+    ) -> T {
         match self {
             Language::English => english,
             Language::Portuguese => portuguese,
@@ -85,10 +92,11 @@ impl Language {
             Language::Italian => italian,
             Language::Polish => polish,
             Language::Vietnamese => vietnamese,
+            Language::Russian => russian,
         }
     }
 
-    /// A language by its code or its name, or from a locale as systems give one: pt-BR, es_419.UTF-8, sv-SE, cs-CZ, fr-FR, de-DE, nl-BE, it-IT, pl-PL, vi-VN.
+    /// A language by its code or its name, or from a locale as systems give one: pt-BR, es_419.UTF-8, sv-SE, cs-CZ, fr-FR, de-DE, nl-BE, it-IT, pl-PL, vi-VN, ru-RU.
     pub fn from_code(code: &str) -> Option<Language> {
         let code = code.trim().to_lowercase();
         Some(match code.split(['-', '_', '.']).next().unwrap_or_default() {
@@ -103,6 +111,7 @@ impl Language {
             "it" | "italian" | "italiano" => Language::Italian,
             "pl" | "polish" | "polski" => Language::Polish,
             "vi" | "vietnamese" | "tiếng việt" | "tieng viet" => Language::Vietnamese,
+            "ru" | "russian" | "русский" => Language::Russian,
             _ => return None,
         })
     }
