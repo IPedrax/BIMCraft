@@ -107,7 +107,7 @@ One line per module: what it owns. Read the module's file and, for the areas it 
   `sectiontypes.rs`: Section and Elevation Type Properties, which Edit Type opens for a section or an elevation.
   `headingui.rs`: the Heading group they share with Spot Elevation and Level Type Properties: annotation family, type, offsets, Parameter Links, label.
   `gridtypes.rs`: Grid Type Properties, which Edit Type opens for a grid, and the type the Grid tool draws in ([grid types](../../docs/areas/views-and-graphics.md#grid-types)).
-- `site/`: the Site tab: the ground's tools (`site/toposolid.rs`: Toposolid, Create from Import, Smooth Shading, Sub-Divide,
+- `site/`: the Site tab: the ground's tools (`site/toposolid.rs`: Toposolid, Create from Import, Sub-Divide,
   Simplify Surface, Label Contours), a toposolid type's Contour Display (`site/contour_display.rs`), Import from OpenStreetMap and Build Shell (`site/shell.rs`), the fetch on a thread of its
   own handed back to its unchanged command, and the map an area is drawn on (`site/map.rs`) ([geofetch](../../docs/areas/geofetch.md#the-site-tabs-context-tools)).
 - `materials.rs`: Manage > Materials, its three columns, and the Standard Colors window ([materials](../../docs/areas/materials.md)).

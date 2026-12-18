@@ -181,24 +181,59 @@ pub fn excavation(t: &Toposolid) -> f64 {
     }
 }
 
-/// Slabs as one mesh for Toposolid Smooth Shading: their bottoms and sides first, flat, then their tops, which shade as
-/// one smooth surface. The triangles, each counter-clockwise seen from outside, and how many come before the tops.
-pub fn smooth_mesh(slabs: &[(Vec<[f64; 3]>, f64)]) -> (Vec<[[f64; 3]; 3]>, usize) {
+/// Toposolid `t`'s Folding Lines: where two planes of its top meet inside its outline, each end at the top's height there
+/// (the project's z). None for a sub-division, whose top is its toposolid's, nor for one with Smooth Shading, whose top
+/// shades as one surface.
+pub fn folds(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
+    if t.smooth || t.host.is_some() {
+        return Vec::new();
+    }
+    let key = |p: P2| ((p.0 * 100.0).round() as i64, (p.1 * 100.0).round() as i64);
+    // Each edge of the top's convex pieces once, with the planes either side: a fold where two differ.
+    type Edge = ((i64, i64), (i64, i64));
+    let mut edges: std::collections::BTreeMap<Edge, (P2, P2, Vec<Plane>)> = std::collections::BTreeMap::new();
+    for (ring, plane) in whole_top(m, t) {
+        for (a, b) in geom::ring_edges(&ring) {
+            let k = if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) };
+            edges.entry(k).or_insert_with(|| (a, b, Vec::new())).2.push(plane);
+        }
+    }
+    let same = |p: &Plane, q: &Plane| (p.z - q.z).abs() < 1e-6 && p.g.dist(q.g) < 1e-9;
+    edges
+        .into_values()
+        .filter_map(|(a, b, planes)| match planes.as_slice() {
+            [p, q] if !same(p, q) => Some([[a.0, a.1, p.at(a)], [b.0, b.1, p.at(b)]]),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A toposolid's slabs as one mesh: their bottoms and sides first, then their tops, which the 3D view shades as one smooth
+/// surface (Smooth Shading) or as one face of flat facets, so no edge runs between them either way. Each slab is a planar
+/// ring, of any shape (a piece round a shaft is not convex), and how far its top lies over it. The triangles, each
+/// counter-clockwise seen from outside, and how many come before the tops.
+pub fn ground_mesh(slabs: &[(Vec<[f64; 3]>, f64)]) -> (Vec<[[f64; 3]; 3]>, usize) {
     let up = |p: [f64; 3], rise: f64| [p[0], p[1], p[2] + rise];
     let mut flat = Vec::new();
     let mut tops = Vec::new();
     for (face, rise) in slabs {
-        let n = face.len();
-        if n < 3 {
+        if face.len() < 3 {
             continue;
         }
-        for k in 1..n - 1 {
-            // The bottom faces down: its fan turned the other way.
-            flat.push([face[0], face[k + 1], face[k]]);
-            tops.push([up(face[0], *rise), up(face[k], *rise), up(face[k + 1], *rise)]);
+        let mut face = face.clone();
+        let plan = |f: &[[f64; 3]]| f.iter().map(|p| P2(p[0], p[1])).collect::<Vec<P2>>();
+        if geom::area(&plan(&face)) < 0.0 {
+            face.reverse();
         }
+        let at = |i: usize| face.get(i).copied().unwrap_or_default();
+        for [i, j, k] in geom::triangulate(&plan(&face)) {
+            // The bottom faces down: each triangle turned the other way.
+            flat.push([at(i), at(k), at(j)]);
+            tops.push([up(at(i), *rise), up(at(j), *rise), up(at(k), *rise)]);
+        }
+        let n = face.len();
         for k in 0..n {
-            let (a, b) = (face[k], face[(k + 1) % n]);
+            let (a, b) = (at(k), at((k + 1) % n));
             flat.push([a, b, up(b, *rise)]);
             flat.push([a, up(b, *rise), up(a, *rise)]);
         }
@@ -223,11 +258,16 @@ mod tests {
     }
 
     #[test]
-    fn a_smooth_mesh_puts_its_tops_last() {
+    fn a_ground_mesh_puts_its_tops_last_and_cuts_a_ring_that_is_not_convex() {
         let face = vec![[0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [10.0, 10.0, 0.0], [0.0, 10.0, 0.0]];
-        let (tris, caps) = smooth_mesh(&[(face, 5.0)]);
+        let (tris, caps) = ground_mesh(&[(face, 5.0)]);
         assert_eq!(tris.len(), 2 + 8 + 2);
         assert_eq!(caps, 10);
         assert!(tris[caps..].iter().all(|t| t.iter().all(|p| p[2] == 5.0)));
+        // An L, clockwise: its top covers its own area, never the notch a fan from its first corner would span.
+        let l = [[0.0, 0.0], [0.0, 10.0], [4.0, 10.0], [4.0, 4.0], [10.0, 4.0], [10.0, 0.0]].map(|[x, y]| [x, y, 0.0]);
+        let (tris, caps) = ground_mesh(&[(l.to_vec(), 1.0)]);
+        let area: f64 = tris[caps..].iter().map(|[a, b, c]| ((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2.0).sum();
+        assert!((area - 64.0).abs() < 1e-9, "{area}");
     }
 }

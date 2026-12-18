@@ -192,6 +192,7 @@ const SUBDIVISION: &[Row] = &[
     ("Dimensions", "area_m2", "Area", AreaShown),
     ("Dimensions", "volume_m3", "Volume", VolumeShown),
     ("Dimensions", "excavation_m3", msg!("Excavation"), VolumeShown),
+    ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
     ("Identity Data", "name", "Name", Text),
     ("Other", "host", msg!("Toposolid"), Link),
 ];
@@ -319,6 +320,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
             ("Graphics", "interval", msg!("Contour Interval"), Length),
             ("Graphics", "pattern_angle", "Pattern Angle", Angle),
+            ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
             ("Identity Data", "name", "Name", Text),
         ],
         "propertyline" => &[

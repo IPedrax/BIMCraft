@@ -89,13 +89,18 @@ fn a_toposolid_offers_edit_boundary() {
 }
 
 #[test]
-fn smooth_shading_turns_over_for_the_whole_project() {
-    let mut h = app(BOX);
+fn smooth_shading_is_a_checkbox_of_the_selected_toposolid_alone() {
+    let (mut h, id) = on_ground();
+    let smooth = |h: &Harness<'static, BimApp>, id: Id| toposolid(h, id).smooth;
+    h.get_by_role_and_label(Role::CheckBox, "Smooth Shading").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Smooth Shading");
+    assert!(smooth(&h, id), "{}", h.state().status.text);
+    pick(&mut h, Role::CheckBox, "Smooth Shading");
+    assert!(!smooth(&h, id));
+    // The Site tab has no switch for every toposolid at once.
     press(&mut h, "Site");
-    press(&mut h, "Smooth Shading");
-    assert!(h.state().session.model.toposolid_smooth);
-    press(&mut h, "Smooth Shading");
-    assert!(!h.state().session.model.toposolid_smooth);
+    assert!(h.query_by_role_and_label(Role::Button, "Smooth Shading").is_none());
 }
 
 #[test]

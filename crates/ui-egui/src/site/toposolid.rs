@@ -66,8 +66,6 @@ const UNITS: [(&str, &str); 5] = [("m", "m"), ("mm", "mm"), ("cm", "cm"), ("ft",
 impl BimApp {
     /// The Site tab: the ground (Model Site), what changes it (Modify Site), and what stands round it (Context).
     pub(crate) fn site_tab(&mut self, ui: &mut Ui) {
-        let m = &self.session.model;
-        let smooth = m.toposolid_smooth;
         panel(ui, msg!("Model Site"), |ui| {
             let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::Toposolid(_)));
             let tip = msg!("Toposolid: sketch its boundary on the plan's level; its points and split lines shape its top");
@@ -79,10 +77,6 @@ impl BimApp {
             );
             if big_button(ui, Icon::ImportCad, "Create from Import", self.site.import.is_some(), tip).clicked() {
                 self.open_toposolid_import();
-            }
-            let tip = msg!("Toposolid Smooth Shading: the 3D view shades every toposolid's top as one smooth surface, not facet by facet");
-            if big_button(ui, Icon::Visibility, "Smooth Shading", smooth, tip).clicked() {
-                self.run("toposolid_smooth_shading", json!({"on": !smooth}));
             }
         });
         let toposolid = self.selected_toposolid();

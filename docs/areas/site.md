@@ -4,7 +4,7 @@ Revit 2024's Toposolid: the project's ground as a **solid** — a boundary on a 
 by elevation points and split lines. The element is `Toposolid` (`model.rs`); its ground with sub-divisions is
 `site/topo.rs`, its contours and labels `site/contours.rs`, Simplify `site/simplify.rs`, Create from Import `site/import.rs`
 on #454's surface (`site/surface.rs`), Sub-Divide and Edit Boundary `site/subdivide.rs`. The commands are `toposolid`,
-`toposolid_import`, `subdivide`, `simplify_toposolid`, `contours`, `label_contours` and `toposolid_smooth_shading`; the tests
+`toposolid_import`, `subdivide`, `simplify_toposolid`, `contours` and `label_contours`; the tests
 are in `site_tests.rs` and `tests.rs`, the desktop's in `ui-egui/src/tests/toposolid.rs`.
 
 ## The Site tab
@@ -13,7 +13,7 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 
 - **Model Site**: Toposolid (its boundary sketched on the plan's level, the type Properties shows), Create from Import (a
   points file or a drawing the project holds, from any view: its box picks the level that hosts it and, for a points file,
-  its Positioning: Center to Center, or By Shared Coordinates with Acquire), Smooth Shading.
+  its Positioning: Center to Center, or By Shared Coordinates with Acquire).
 - **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
   Surface and Label Contours (the last three on the one toposolid selected). Edit Boundary is the Mode panel's, as a
   floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add Split Line and Reset Shape, as a
@@ -48,9 +48,21 @@ of points is triangulated once.
 A toposolid type's `contours` are its Contour Display: rows `{start, stop, interval, single, sub, on}`, each drawing a line
 every `interval` from `start` to `stop` (or one at `start` when `single`) in Primary or Secondary Contours; the first row to
 draw a height wins. With no row on, the toposolid's own `interval` draws Primary Contours. A host's contours leave its
-sub-divisions out; a sub-division draws its own on its raised top. The subcategories Primary Contours, Secondary Contours,
-Contour Labels and Folding Lines (off by default: where the top's planes meet) are the `toposolid` category's in
-Visibility/Graphics and Object Styles.
+sub-divisions out; a sub-division draws its own on its raised top.
+
+The `toposolid` category's four subcategories in Visibility/Graphics and Object Styles each draw lines of their own:
+
+| Subcategory | What it draws | Plans | 3D |
+|---|---|---|---|
+| Primary Contours | contours of a Primary row, or the toposolid's own `interval` | yes | yes, on the top at their heights |
+| Secondary Contours | contours of a Secondary row | yes | yes |
+| Contour Labels | `label_contours`' elevations | yes | no (Revit's are a plan's too) |
+| Folding Lines | where two planes of the top meet inside its outline (`site::topo::folds`); off by default, as Revit's | yes, when shown | yes, when shown |
+
+A toposolid with Smooth Shading has no Folding Lines, nor does a sub-division (its top is its toposolid's). In 3D a
+toposolid's top is never cut by edges between its facets: what shows its breaks is its Folding Lines, so hiding them hides
+them in every view, and a subcategory off unless shown stays hidden in a 3D view until its row shows it
+(`Look::line_edge`).
 
 `label_contours {id, from, to, right_reading?}` adds a label line: each contour it crosses writes its elevation along the
 contour, its top uphill (Revit's labels read downhill), or right-reading when asked; `remove` and `clear` take them away.
@@ -81,8 +93,13 @@ survey of the site follows. A drawing's points are where the drawing is placed, 
 
 `edit_boundary` takes a toposolid as a floor: its outline sketched again, one ring. The points inside stay; each new corner
 gets a point at the old top's height there (or the nearest old edge's), so the ground keeps its shape. A sub-division's
-outline changes alone. `toposolid_smooth_shading {on?}` is the project's: the 3D view shades every toposolid's top as one
-smooth mesh.
+outline changes alone.
+
+Smooth Shading is each toposolid's own (`smooth`, a checkbox in its Properties, `modify {id, smooth}`), so one can be an
+earth ramp with its breaks shown and the next smooth ground. In 3D a toposolid is one mesh of its slabs
+(`site::topo::ground_mesh`): with Smooth Shading its top shades with normals averaged at each point and has no Folding
+Lines; without, each facet shades flat and its folds draw as Folding Lines where a view shows them. A linked model's
+toposolids come with their own setting, so a smooth one is smooth in the host's 3D view.
 
 ## The type: what it is made of
 
@@ -133,7 +150,8 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
   a named fill pattern or a built-in one — laid over the whole top in one frame, from `pattern_origin` and turned by
   `pattern_angle` (degrees counter-clockwise), so the pattern runs unbroken over a fold. `contours {id}` gives the lines as
   data.
-- **3D**: its top's pieces, each a slab down to the plane under it, and its type's finish material's texture, on the plan's
+- **3D**: one mesh of its top's pieces, each a slab down to the plane under it (less the shafts through it), shaded smooth
+  or by facet as its Smooth Shading says, its contours and Folding Lines drawn on it, and its type's finish material's texture, on the plan's
   axes turned by the same angle from the same origin: a paving meets itself at a fold, and turns as the plan's pattern does.
 - **Schedules**: category `toposolid`: Name, Level, Area, Volume, Thickness.
 - **IFC**: an `IfcSlab` with `.BASESLAB.`, a closed faceted Brep, in the level's storey, with `Qto_SlabBaseQuantities`.

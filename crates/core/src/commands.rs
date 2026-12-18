@@ -1116,14 +1116,6 @@ pub static ALL: &[Command] = &[
         crate::site::contours::label_contours,
     ),
     edit(
-        "toposolid_smooth_shading",
-        ui_msg!("Toposolid Smooth Shading"),
-        &[],
-        "{on?} Revit's Toposolid Smooth Shading: toposolids' tops shade smoothly across their facets in the 3D view (in \
-         Shaded, Consistent Colors, Textures and Realistic); without `on`, it turns over. Returns on",
-        toposolid_smooth_shading,
-    ),
-    edit(
         "room_separator",
         ui_msg!("Room Separator"),
         &[],
@@ -13344,6 +13336,7 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         params: BTreeMap::new(),
         host: None,
         labels: Vec::new(),
+        smooth: false,
     };
     let id = s.model_mut().insert(Element::Toposolid(solid));
     let Some(Element::Toposolid(t)) = s.model.elements.get(id) else {
@@ -13380,14 +13373,6 @@ fn contours(s: &mut Session, p: &Value) -> R {
         .map(|l| json!({"at": l.at, "angle": hundredth(l.angle.to_degrees()), "z": hundredth(l.z), "label": l.label}))
         .collect();
     Ok(json!({"id": id, "interval": t.interval, "levels": levels, "labels": labels}))
-}
-
-fn toposolid_smooth_shading(s: &mut Session, p: &Value) -> R {
-    let c = "toposolid_smooth_shading";
-    only(c, p, &["on"])?;
-    let on = if absent(p.get("on")) { !s.model.toposolid_smooth } else { flag(c, p, "on")? };
-    s.model_mut().toposolid_smooth = on;
-    Ok(json!({"on": on}))
 }
 
 fn room_separator(s: &mut Session, p: &Value) -> R {
