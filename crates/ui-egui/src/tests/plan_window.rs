@@ -22,6 +22,7 @@ fn row() -> Harness<'static, BimApp> {
             delta: vec2(0.0, 120.0),
             phase: TouchPhase::Move,
             modifiers: Modifiers::NONE,
+            source: egui::MouseWheelSource::Unknown,
         });
         h.run();
     }

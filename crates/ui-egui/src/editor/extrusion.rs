@@ -98,7 +98,7 @@ fn width(ui: &Ui) -> f32 {
 
 /// The value column's width, for a field with no "=" beside it.
 fn column(ui: &Ui) -> f32 {
-    ui.ctx().data(|w| w.get_temp::<f32>(UiId::new("family-group-column"))).unwrap_or(160.0)
+    ui.ctx().data(|w| w.get_temp::<f32>(UiId::unique("family-group-column"))).unwrap_or(160.0)
 }
 
 /// A number typed into a field labelled by `label`, kept as typed while the field has the focus (so "2." is not read back as
@@ -343,7 +343,7 @@ pub(super) fn depth(ui: &mut Ui, units: Units, f: &mut FormText, values: &BTreeM
     match from {
         Some(start) if free => {
             let typed =
-                ui.allocate_ui(size, |ui| typed(ui, UiId::new("family-options-depth"), l.id, shown, 90.0, |s| units.parse(s))).inner;
+                ui.allocate_ui(size, |ui| typed(ui, UiId::unique("family-options-depth"), l.id, shown, 90.0, |s| units.parse(s))).inner;
             if let Some(d) = typed {
                 f.to = number_text(start + d);
             }
