@@ -244,6 +244,18 @@ pub enum Tool {
     Wall(Vec<P2>),
     Door,
     Window,
+    /// Wall: Sweep: the sweep a click adds to the wall under the cursor, at its height, shown halftone before (`orbit/sweeps.rs`).
+    WallSweep,
+    /// Modify Returns on wall `wall`'s sweep `sweep`: a click returns the end under the cutter, or cuts it straight (`orbit/sweep_edit.rs`).
+    SweepReturns {
+        wall: Id,
+        sweep: usize,
+    },
+    /// Add/Remove Walls for wall `wall`'s sweep `sweep`: a click runs it along another wall, or takes it off one (`orbit/sweep_edit.rs`).
+    SweepWalls {
+        wall: Id,
+        sweep: usize,
+    },
     Room,
     /// Room separation lines, one a click from the point before: the last point clicked, while the chain goes on.
     RoomSeparator(Option<P2>),
@@ -1482,6 +1494,17 @@ pub struct BimApp {
     rehost: Option<rehost::Pending>,
     /// Face for this run of the Window tool, over the one the pointer's side picks.
     window_flip_facing: bool,
+    /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
+    sweep_pick: Option<(String, String)>,
+    /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
+    sweep_vertical: bool,
+    /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
+    sweep_sel: Option<(Id, usize)>,
+    /// Modify Returns' Return Options, and the Angle as typed.
+    sweep_return: orbit::ReturnOptions,
+    sweep_angle_text: String,
+    /// Wall: Sweep's height in the model, held from the last sweep placed until Restart Wall Sweep.
+    sweep_lock: Option<f64>,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
@@ -2234,6 +2257,9 @@ fn rail_button(ui: &mut Ui, icon: Icon, label: &str, open: bool) -> Response {
 
 /// The ribbon's name for the Wall tool drawing a curtain wall type.
 const CURTAIN_TOOL: &str = msg!("Curtain Wall");
+/// Wall: Sweep, which Revit keeps under the Wall button: in the Build panel's list and the palette, where the ribbon has no
+/// width to spare for it.
+const SWEEP_TOOL: &str = msg!("Wall: Sweep");
 
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
@@ -2627,6 +2653,12 @@ impl BimApp {
             door_flip_hand: false,
             rehost: None,
             window_flip_facing: false,
+            sweep_pick: None,
+            sweep_vertical: false,
+            sweep_sel: None,
+            sweep_return: Default::default(),
+            sweep_angle_text: "90.00°".into(),
+            sweep_lock: None,
             adaptive_clicks: Vec::new(),
             adaptive_grip: None,
             placement_plane: None,
@@ -2874,6 +2906,8 @@ impl BimApp {
             Tool::PickNewHost => Some(msg!("Pick New Host")),
             Tool::Door => Some(msg!("Place Door")),
             Tool::Window => Some(msg!("Place Window")),
+            Tool::WallSweep => Some(msg!("Place Wall Sweep")),
+            Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => Some(msg!("Wall Sweeps")),
             Tool::Room => Some(msg!("Place Room")),
             Tool::RoomSeparator(_) => Some(msg!("Place Room Separation")),
             Tool::Level => Some(msg!("Place Level")),
@@ -2918,6 +2952,9 @@ impl BimApp {
         };
         if let Some(what) = place {
             return Some(format!("{} | {}", t("Modify"), t(what)));
+        }
+        if self.sweep_sel.is_some() && self.tool == Tool::Modify {
+            return Some(format!("{} | {}", t("Modify"), t("Wall Sweeps")));
         }
         let m = &self.session.model;
         // A component goes by its family's category, as Revit's Modify | Furniture.
@@ -3399,6 +3436,13 @@ impl BimApp {
         });
         if self.curtain_part.is_none() {
             self.curtain_more.clear();
+        }
+        // A sweep picked stays while its wall is alone selected and the sweep is still there.
+        self.sweep_sel = self.sweep_sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.sweeps.len()));
+        if let Tool::SweepReturns { wall, sweep } | Tool::SweepWalls { wall, sweep } = self.tool
+            && !m.wall(wall).is_some_and(|w| sweep < w.sweeps.len())
+        {
+            self.tool = Tool::Modify;
         }
         // A framing member picked stays while its wall is alone selected and the member is still there.
         self.framing_member =
@@ -4412,7 +4456,8 @@ impl BimApp {
             self.new_level = (self.session.model.field(top + 3000.0), String::new());
         }
         let shaping = matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
-        let placing_grid = matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. });
+        let placing_grid =
+            matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. } | Tool::SweepReturns { .. } | Tool::SweepWalls { .. });
         if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid {
             self.selection.clear();
         }
@@ -4840,6 +4885,14 @@ impl BimApp {
         if self.cancel_roof_edge_edit() {
             return;
         }
+        // Modify Returns and Add/Remove Walls end with their sweep still selected.
+        if let Tool::SweepReturns { wall, sweep } | Tool::SweepWalls { wall, sweep } = self.tool {
+            self.set_tool(Tool::Modify);
+            self.selection = vec![wall];
+            self.sweep_sel = Some((wall, sweep));
+            self.status = Status::default();
+            return;
+        }
         if self.tool == Tool::PickNewHost {
             self.set_tool(Tool::Modify);
             self.status = Status::default();
@@ -4998,6 +5051,11 @@ impl BimApp {
         // With one part of a curtain wall picked, that part, and never the wall.
         if let Some((id, at)) = self.curtain_part {
             self.delete_curtain_part(id, at);
+            return;
+        }
+        // With a wall sweep picked (Modify | Wall Sweeps), that sweep, and never the wall.
+        if let Some((wall, sweep)) = self.sweep_sel.take() {
+            self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep}));
             return;
         }
         // With one framing member picked, it's left out, and never the wall.
@@ -6285,7 +6343,7 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
                 // Selector offers the same types.
-                if *label == CURTAIN_TOOL && !ribbon::listing() {
+                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL) && !ribbon::listing() {
                     continue;
                 }
                 // Wall and Curtain Wall are one tool, told apart by the type it draws.
@@ -6293,7 +6351,13 @@ impl BimApp {
                     self.types.get("wall").is_some_and(|n| self.session.model.types.wall.get(n).is_some_and(|t| t.curtain.is_some()));
                 let wall = matches!(tool, Tool::Wall(_));
                 let active = structure::same_tool(&self.tool, tool) && (!wall || curtain_type == (*label == CURTAIN_TOOL));
-                if big_button(ui, *icon, label, active, tip).clicked() {
+                let r = big_button(ui, *icon, label, active, tip);
+                // On the ribbon, Wall drops down its kinds from its name, as Revit's Wall button does: Wall, Curtain Wall and
+                // Wall: Sweep; its icon draws a wall.
+                if wall && *label == "Wall" && !ribbon::listing() && self.wall_drop_down(ui, &r) {
+                    continue;
+                }
+                if r.clicked() {
                     if wall && curtain_type != (*label == CURTAIN_TOOL) {
                         let m = &self.session.model;
                         let name = if *label == CURTAIN_TOOL {
@@ -6309,6 +6373,60 @@ impl BimApp {
                 }
             }
         });
+    }
+
+    /// Wall's drop-down on the ribbon: a caret by its name, which a click on the name opens. Its rows are Wall, Curtain Wall and
+    /// Wall: Sweep, each the tool. True when the click was the drop-down's, not the tool's.
+    fn wall_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
+        let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
+        let ink = if r.hovered() { pal().accent } else { pal().muted };
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![caret + vec2(-3.5, -2.0), caret + vec2(3.5, -2.0), caret + vec2(0.0, 2.0)],
+            ink,
+            Stroke::NONE,
+        ));
+        // The name's half of the button, the lower, is the drop-down's; the icon's starts the tool.
+        let on_name = r.clicked() && r.interact_pointer_pos().is_some_and(|p| p.y > r.rect.center().y + r.rect.height() * 0.1);
+        if on_name {
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(r));
+        }
+        let mut picked: Option<&'static str> = None;
+        egui::Popup::menu(r).open_memory(None).show(|ui| {
+            ui.set_min_width(170.0);
+            // As narrow as its rows: a menu otherwise stretches to the window's width.
+            ui.set_max_width(200.0);
+            for (icon, label, tip) in [
+                (Icon::Wall, "Wall", msg!("Wall (WA): each click builds a wall; Enter or Esc ends the chain")),
+                (Icon::CurtainWall, CURTAIN_TOOL, msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions")),
+                (
+                    Icon::WallSweep,
+                    SWEEP_TOOL,
+                    msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
+                ),
+            ] {
+                if list_row(ui, icon, label, false, tip).clicked() {
+                    picked = Some(label);
+                }
+            }
+        });
+        match picked {
+            Some(SWEEP_TOOL) => self.set_tool(Tool::WallSweep),
+            Some(label) => {
+                let m = &self.session.model;
+                let curtain = label == CURTAIN_TOOL;
+                let name = if curtain {
+                    m.types.wall.iter().find(|(_, t)| t.curtain.is_some()).map(|(n, _)| n.clone())
+                } else {
+                    m.default_type("wall").map(String::from)
+                };
+                if let Some(name) = name {
+                    self.types.insert("wall", name);
+                }
+                self.set_tool(Tool::Wall(Vec::new()));
+            }
+            None => {}
+        }
+        on_name
     }
 
     fn massing_tab(&mut self, ui: &mut Ui) {
@@ -6405,6 +6523,12 @@ impl BimApp {
                     CURTAIN_TOOL,
                     msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions"),
                     Tool::Wall(Vec::new()),
+                ),
+                (
+                    Icon::WallSweep,
+                    SWEEP_TOOL,
+                    msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
+                    Tool::WallSweep,
                 ),
                 (Icon::Door, "Door", msg!("Door (DR): click a wall"), Tool::Door),
                 (Icon::Window, "Window", msg!("Window (WN): click a wall"), Tool::Window),
@@ -7625,10 +7749,13 @@ impl BimApp {
             });
         }
         self.curtain_grid_panel(ui);
+        self.sweep_panels(ui);
         // Walls selected: Revit's Modify Wall panel.
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
-        if !attachable.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) {
+        // A sweep picked is what's selected, as in Revit, not its wall: Modify | Wall Sweeps has no wall's panels.
+        let sweep = self.sweep_sel.is_some();
+        if !attachable.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) && !sweep {
             let title = if walls.is_empty() { msg!("Modify Column") } else { msg!("Modify Wall") };
             // With one wall's Mode panel beside it, it makes room first, keeping Flip: a narrow ribbon lists Attach and Detach
             // before it takes the Modify panel's tools, as the Mode panel would otherwise make it.
@@ -7654,6 +7781,7 @@ impl BimApp {
         // One straight, upright wall: Revit's Mode panel of Modify | Walls, its shape in elevation sketched again.
         if let [id] = self.selected_walls().as_slice()
             && self.tool == Tool::Modify
+            && !sweep
             && profile::profile_editable(&self.session.model, *id)
         {
             let id = *id;
@@ -8169,6 +8297,7 @@ impl BimApp {
                         self.attach_base = true;
                     }
                 }
+                Tool::WallSweep => self.sweep_options(ui),
                 Tool::Offset => self.offset_options(ui),
                 Tool::Component => self.component_options(ui),
                 _ => {}
@@ -8477,6 +8606,9 @@ impl BimApp {
             }
             (Sheet::View3D, Tool::AddPoint | Tool::AddSplitLine(_) | Tool::Attach | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
             (Sheet::View3D, Tool::Paste) => return msg!("Click on the work plane where the pasted elements go. Esc cancels."),
+            (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
+                return msg!("Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends.");
+            }
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
             }
@@ -8500,6 +8632,11 @@ impl BimApp {
             }
             // A paste follows the cursor in these views as in a plan; a section's level lines are picked.
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Paste) | (Sheet::Section(_), Tool::PickLevel) => {}
+            // Modify | Wall Sweeps' tools work where a sweep shows: their prompts follow.
+            (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {}
+            (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {
+                return msg!("This tool works in 3D views: open one from the Project Browser.");
+            }
             (Sheet::View3D | Sheet::Section(_) | Sheet::Paper(_), _) => {
                 return msg!("This tool works in plan views: open one from the Project Browser.");
             }
@@ -8517,6 +8654,12 @@ impl BimApp {
         }
         match &self.tool {
             Tool::Table => msg!("Click a sheet to place a TextTable, then edit its Markdown table."),
+            Tool::SweepReturns { .. } => {
+                msg!("Click an end of the sweep: Return turns it back into the wall at the Angle, Straight Cut stops it square. Esc ends.")
+            }
+            Tool::SweepWalls { .. } => {
+                msg!("Click a wall to run the sweep along it at the same height, or a wall that has it to take it off. Esc ends.")
+            }
             Tool::Legend => msg!("Click a sheet to place a legend of a category's types."),
             Tool::NoteBlock => msg!("Click a sheet to place a numbered note block."),
             Tool::Modify if self.selection_flips() => {
@@ -8537,6 +8680,9 @@ impl BimApp {
             }
             Tool::Window => {
                 msg!("Click a wall to place the window. Space flips its face; the pointer's side sets which face is out.")
+            }
+            Tool::WallSweep => {
+                msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
@@ -8898,7 +9044,8 @@ impl BimApp {
         let m = &self.session.model;
         let fits = |f: &bimcraft_core::family::Family| match self.tool {
             Tool::Fixture(key) => mep::kinds(key).contains(&f.category),
-            _ => true,
+            // A profile is swept along a wall or a path, never placed on its own.
+            _ => !f.is_profile(),
         };
         self.component
             .clone()

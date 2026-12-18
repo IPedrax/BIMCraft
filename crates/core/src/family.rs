@@ -35,6 +35,7 @@ mod options;
 mod origin;
 mod paint;
 mod planes;
+pub mod profile;
 pub mod purge;
 pub(crate) mod reload;
 pub mod select;
@@ -126,6 +127,10 @@ pub enum Category {
     /// A title block: a sheet's paper, two-dimensional as an annotation family is, each type a paper (`title_block.rs`).
     #[serde(rename = "title_block")]
     TitleBlock,
+    /// A profile: a flat cross-section and nothing else (`profile.rs`), closed loops in its own x and y, mm, around its
+    /// origin, which whatever sweeps it places on its path. The host's face lies along y and the shape stands out toward +x.
+    /// It is never placed, built or drawn by itself.
+    Profile,
 }
 
 /// Whether a family's millimetres are its paper's or the model's: what `scale_with_view` chooses.
@@ -202,7 +207,7 @@ impl Category {
             Category::Lighting => ("IFCLIGHTFIXTURE", OPEN, None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
-            Category::Annotation | Category::TitleBlock => ("", "", None),
+            Category::Annotation | Category::TitleBlock | Category::Profile => ("", "", None),
         }
     }
 
@@ -1457,6 +1462,10 @@ pub struct Family {
     pub model_lines: Vec<ModelLine>,
     #[serde(default)]
     pub forms: Vec<Form>,
+    /// A profile family's cross-section ([`profile`]): lines and arcs in its own x and y, mm, numbers or formulas over its
+    /// parameters, closing into loops around its origin. Only a family of [`Category::Profile`] has them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profile: Vec<sketch::FormLine>,
     /// Its dimensions (F7): between its planes and its extrusions' ends, labelled, locked and EQ, and the locks Align leaves;
     /// what they hold is solved when a type is built (`constraints.rs`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1555,6 +1564,7 @@ impl Default for Family {
             lines: Vec::new(),
             model_lines: Vec::new(),
             forms: Vec::new(),
+            profile: Vec::new(),
             dimensions: Vec::new(),
             symbols: Vec::new(),
             operation: None,
@@ -2482,8 +2492,10 @@ impl Family {
                 values.insert(new.to_string(), v);
             }
         }
+        self.profile.iter_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
         for form in &mut self.forms {
             form.all_lines_mut().flat_map(sketch::FormLine::exprs_mut).for_each(&mut expr);
+            form.sweep.iter_mut().flat_map(|s| s.family.iter_mut()).flat_map(profile::ProfileUse::exprs_mut).for_each(&mut expr);
             [&mut form.from, &mut form.to].into_iter().for_each(&mut expr);
             form.visible.iter_mut().for_each(&mut expr);
             if form.material == old {
@@ -2839,6 +2851,7 @@ impl Family {
         if let Some(m) = &self.ifc {
             m.check()?;
         }
+        self.check_profiles()?;
         self.check_planes()?;
         self.check_dimensions()?;
         self.check_pivots()?;
@@ -2955,7 +2968,9 @@ impl Family {
                 material_ok(&who, &form.material)?;
             }
             self.check_paint(form, &who, &material_ok)?;
-            let mut exprs = form.all_lines().flat_map(sketch::FormLine::exprs).chain([&form.from, &form.to]).chain(&form.visible);
+            let used = form.sweep.iter().flat_map(|s| s.family.iter()).flat_map(profile::ProfileUse::exprs);
+            let mut exprs =
+                form.all_lines().flat_map(sketch::FormLine::exprs).chain([&form.from, &form.to]).chain(&form.visible).chain(used);
             if exprs.any(|e| matches!(e, Expr::Formula(f) if long(f))) {
                 return Err(format!("{who}: a formula of it is longer than {MAX_FORMULA} characters"));
             }
@@ -3604,7 +3619,11 @@ impl Family {
             mesh(&form.mesh, material)?
         } else if form.kind() != forms::FormKind::Extrusion && form.kind() != forms::FormKind::Revolve {
             let frame = self.frame(&form.host).map_err(|e| format!("its host: {e}"))?;
-            let (made, plan) = forms::build(form, &frame, &mut num)?.unwrap_or_default();
+            let given = match form.sweep.as_ref().and_then(|s| s.family.as_ref()) {
+                Some(u) => Some(self.used_profile(u, values)?),
+                None => None,
+            };
+            let (made, plan) = forms::build(form, &frame, &mut num, given)?.unwrap_or_default();
             let kernel::Mesh { tris, faces, keys, .. } = made;
             let (bottom, top) = heights(&tris);
             // Seen from above: a sweep on a level plane, the band it covers; else the hull of what it builds.

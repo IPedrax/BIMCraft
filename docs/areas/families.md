@@ -1499,9 +1499,43 @@ Finish checks each part (`finish_f6`), putting the part at fault on screen with 
 every type as F5 does (`commit_form`); Edit Blend, Edit Sweep and Edit Swept Blend (and a double click) sketch it again,
 each part keeping its lines' formulas where they don't move.
 
-Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); profile families (BIMCraft has no
-Profile category: loading one, `sweep.family`, its offsets and angle); dimensions between a sweep's profile and what lies off its plane;
-paths across planes and Pick Path of 3D edges (F6e).
+Left out, each a task: Edit Vertices' connecting chosen vertex pairs by hand (F6b); the Family Editor's Select Profile
+(choosing a profile family on screen: `sweep.family` is set by command for now, see Profile families); dimensions between a
+sweep's profile and what lies off its plane; paths across planes and Pick Path of 3D edges (F6e).
+
+## Profile families
+
+`family/profile.rs`. A family of category `profile` is a flat cross-section and nothing else, as Revit's Profile families are:
+its `profile` lines and arcs (`FormLine`s, numbers or formulas over its parameters) drawn in its own x and y, mm, closing into
+loops round its origin. The orientation is fixed for every user: the host's face lies along y and the shape stands out
+toward +x, away from the host, +y up. It carries no material (whatever sweeps it names one), and `Family::check`
+(`check_profiles`) refuses forms, symbols, connectors, nested instances and the component options on it, and a type that
+sizes it into no loops or no area, naming the type. An empty profile is one being drawn and is refused only where it is
+swept. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
+checks reach them. No other family has `profile` lines. The Family Editor carries them (`FamilyEditor::profile`), through its
+undo too, so a profile family opened there and loaded back keeps its outline; a project never places one as a component.
+
+`Family::profile_regions(type, seeds)` works its loops out for a type, its parameters seeded, as a sketched profile's are
+(`forms::profile_loops`). Its users:
+
+- **A family's Sweep** names one in place of profile lines of its own: `sweep.family` (`ProfileUse`) is `{family, type,
+  params?, offset?, angle?, flip?}`, the profile family nested in the host (`nest`) by its name there, one of its types, its
+  parameters set by numbers or formulas over the host's (as a nested instance's are, `Family::seeds`), and where its origin
+  goes on the profile plane: mirrored across its y axis when `flip`, turned `angle` degrees counter-clockwise about the
+  origin, moved by `offset` (x across, y up the plane). `Family::used_profile` works it out for the host's values and
+  `forms::build` sweeps it as it sweeps drawn lines. A sweep has its own `profile` lines or a `family`, never both, and a
+  swept blend's two profiles stay its own (`forms::check_kind`). The family named must be nested, a profile family, of that
+  type, and set only parameters it has; a profile family is swept, never placed as a nested instance. In the Family
+  Editor, Edit Sweep on such a sweep finishes with no profile drawn (`finish_f6` checks the path alone), and the sweep keeps
+  its family.
+- **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
+
+Formats: a profile family, `sweep.family` and a wall's `sweeps` are FORMAT 22's, which a build that reads up to 21 refuses as
+newer. A file of 21 holds none of them and needs no step.
+
+Left out, each a task: the Family Editor's Profile template and Select Profile on screen; a profile family's usage
+(Revit's Profile Usage, which filters pick lists); dimensions and constraints among a profile family's lines (its lines are
+sized by formulas for now); a profile's own type parameter on the host (a Family Type parameter of category profile).
 
 ## Face tags
 

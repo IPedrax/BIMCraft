@@ -5477,6 +5477,21 @@ pub(crate) fn plan_raw(
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
+        // Its sweeps ([`walls::sweeps`]): one the cut plane crosses, its cut outline in the cut pen; one under it, down to the
+        // view depth, what it covers seen from above.
+        for b in walls::sweeps::built(m, id, index) {
+            if b.top <= range.depth - TOL || b.bottom > range.cut {
+                continue;
+            }
+            d.owner = Some(id);
+            if b.bottom < range.cut && b.top > range.cut {
+                for ring in crate::family::views::plan_cut_outlines(&b.tris, range.cut) {
+                    d.line(&ring, Pen::CUT, INK, true);
+                }
+            } else {
+                d.line(&b.footprint, BY_CATEGORY, INK, true);
+            }
+        }
         if w.slant == 0.0 || crate::curtain::pattern(m, w).is_some() {
             continue;
         }

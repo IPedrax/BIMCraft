@@ -283,6 +283,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
 /// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
 /// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
+/// 22 also: a family may be a profile family (`category: profile`, its `profile` lines), a family's Sweep may take its profile
+/// from one it nests (`sweep.family`), and a wall may carry sweeps of one (`Wall::sweeps`); a build that reads up to 21 would
+/// refuse the category and leave the others out as fields it doesn't know. A file of 21 needs no step: it holds none.
 /// 22 also: families can hold straight model lines (`model_lines`). A dimension can measure to a line
 /// (`{"model_line": guid}`) or to an end (with `point`). Readers through 21 refuse a file of 22 as newer.
 /// An earlier reader of 22 lists `model_lines` as left out and loses them on save. It refuses a file with
@@ -578,6 +581,9 @@ pub struct Wall {
     /// ([`crate::imported`]); once it is edited, or a door in it is, it is drawn from its layers again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// Its sweeps (Revit's Wall Sweep): profile families' cross-sections carried along its faces ([`crate::walls::sweeps`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sweeps: Vec<crate::walls::sweeps::WallSweep>,
 }
 
 /// An element's shape as another program drew it: its triangles in the model's axes, mm, by the material each is in, and the key
@@ -13660,6 +13666,7 @@ impl Model {
                     None => size(&format!("{who} height"), w.height)?,
                 }
                 coord(&format!("{who} top offset"), w.top_offset)?;
+                walls::sweeps::check(self, w, &who)?;
                 if !(w.slant.is_finite() && w.slant.abs() <= walls::MAX_SLANT) {
                     return Err(format!("{who}: slant {}° isn't between -{max}° and {max}° from upright", w.slant, max = walls::MAX_SLANT));
                 }
@@ -14543,6 +14550,13 @@ impl Model {
                 if f.category.hosted() {
                     return Err(format!(
                         "{who}: family `{}` is a door's or a window's: it stands in a wall, placed with `door` or `window`",
+                        c.family
+                    ));
+                }
+                if f.is_profile() {
+                    return Err(format!(
+                        "{who}: family `{}` is a profile, swept along a wall (`wall_sweep`) or a family's Sweep, never placed on \
+                         its own",
                         c.family
                     ));
                 }
@@ -16029,6 +16043,7 @@ mod tests {
             profile: Vec::new(),
             framing_edits: Vec::new(),
             imported: None,
+            sweeps: Vec::new(),
         })
     }
 

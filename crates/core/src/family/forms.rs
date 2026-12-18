@@ -63,6 +63,10 @@ pub struct Swept {
     /// A Swept Blend's second profile, at its path's end; none, a Sweep.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub end: Vec<FormLine>,
+    /// A Sweep's profile taken from a profile family it nests, in place of `profile` lines of its own
+    /// ([`super::profile::ProfileUse`]): Revit's Select Profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub family: Option<super::profile::ProfileUse>,
 }
 
 impl Form {
@@ -730,6 +734,32 @@ pub fn sweep(
     Ok((solid(tris, tags, table)?, plan))
 }
 
+/// One straight run of a sweep, for an element that works its ends out itself (a wall sweep, [`crate::walls::sweeps`]):
+/// `regions` (in the profile plane's axes) carried from `a` to `b`, the profile's y along `up` and its x along `xa` at the
+/// start and `xb` at the end, each a vector in the plane its end is cut in (square to the run, of length 1; mitred, longer,
+/// as [`stations`] makes it). Its triangles, turned out.
+pub(crate) fn sweep_run(regions: &[Region], (a, xa): (P3, P3), (b, xb): (P3, P3), up: P3) -> Result<Vec<[P3; 3]>, String> {
+    let st = [Station { at: a, x: xa, y: up }, Station { at: b, x: xb, y: up }];
+    let rings: Vec<&Vec<P2>> = regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).collect();
+    if 4 * rings.iter().map(|r| r.len()).sum::<usize>() > super::MAX_TRIANGLES {
+        return Err(format!("it would be more than {} triangles", super::MAX_TRIANGLES));
+    }
+    let mut tris = Vec::new();
+    for ring in &rings {
+        let along: Vec<Vec<P3>> = st.iter().map(|s| ring.iter().map(|q| placed(s, *q)).collect()).collect();
+        // A wall sweep's run: no face keys to tag.
+        bands(&mut tris, &mut Vec::new(), &along, false, &mut |_, _| 0);
+    }
+    for (points, caps) in super::caps(regions)? {
+        for [i, j, k] in caps {
+            let (pa, pb, pc) = (points[i], points[j], points[k]);
+            tris.push([placed(&st[0], pa), placed(&st[0], pc), placed(&st[0], pb)]);
+            tris.push([placed(&st[1], pa), placed(&st[1], pb), placed(&st[1], pc)]);
+        }
+    }
+    closed(tris.into_iter().filter(|t| area3(t) > 1e-6).collect())
+}
+
 /// A Swept Blend: profile `a` at `path`'s start turning into `b` at its end (each one loop, in its profile plane's axes,
 /// mapped as a Blend's), its triangles turned out. Each is tagged as a Blend's are, a side of the first profile's `along`
 /// the path's line ([`sweep`]'s `along`).
@@ -790,11 +820,12 @@ pub fn swept_blend(
 }
 
 /// Form `form`'s triangles when it is a Blend, a Sweep or a Swept Blend (none for another kind), on `host`, its numbers
-/// read by `num`.
+/// read by `num`. `given` is a Sweep's profile worked out already, a profile family's (`sweep.family`), in place of its lines.
 pub(crate) fn build<'a>(
     form: &'a Form,
     host: &Frame,
     num: &mut dyn FnMut(&'a Expr) -> Result<f64, String>,
+    given: Option<Vec<Region>>,
 ) -> Result<Option<Built>, String> {
     let made = match form.kind() {
         FormKind::Extrusion | FormKind::Revolve => return Ok(None),
@@ -809,8 +840,14 @@ pub(crate) fn build<'a>(
         }
         FormKind::Sweep => {
             let p = path(&form.sketch, num)?;
-            let profile = form.sweep.as_ref().map(|s| s.profile.as_slice()).unwrap_or_default();
-            let (regions, edges) = profile_loops(profile, "profile", num)?;
+            let (regions, edges) = match given {
+                // A profile family's: its edges have no keys of their own here.
+                Some(regions) => (regions, Vec::new()),
+                None => {
+                    let profile = form.sweep.as_ref().map(|s| s.profile.as_slice()).unwrap_or_default();
+                    profile_loops(profile, "profile", num)?
+                }
+            };
             let along = path_lines(form, &p);
             sweep((&regions, &edges), &p, &along, host)?
         }
@@ -862,6 +899,14 @@ pub fn check_kind(form: &Form) -> Result<(), String> {
     }
     if (!form.top.is_empty() || form.sweep.is_some()) && !form.mesh.is_empty() {
         return Err("a `mesh` is as it is: it takes no `top` or `sweep`".into());
+    }
+    if let Some(s) = form.sweep.as_ref().filter(|s| s.family.is_some()) {
+        if !s.profile.is_empty() {
+            return Err("its profile is a profile family's (`sweep.family`) or its own `sweep.profile` lines, one of them".into());
+        }
+        if !s.end.is_empty() {
+            return Err("a profile family (`sweep.family`) is a Sweep's: a swept blend's two profiles are its own lines".into());
+        }
     }
     if form.twist.abs() > MAX_TWIST {
         return Err(format!("its twist is {}; it may be up to {MAX_TWIST} either way", form.twist));

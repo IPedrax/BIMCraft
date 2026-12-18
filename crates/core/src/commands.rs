@@ -2563,7 +2563,7 @@ pub static ALL: &[Command] = &[
         "family",
         ui_msg!("Load Family"),
         &[],
-        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window, parameters?: [{name, kind?: length|number|\
+        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window|profile, parameters?: [{name, kind?: length|number|\
          integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
@@ -2571,11 +2571,15 @@ pub static ALL: &[Command] = &[
          horizontal|vertical|start|end}, plane?: xy|xz|yz, sketch?: [{start: [a, b], end: [a, b], turn?, axis?} | {centre: [a, b], radius}, …], \
          profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, visibility?, \
          void?, top?: [sketch lines] (a Blend: `sketch` its base at `from`, `top` its top at `to`, each one closed loop in the \
-         host plane's axes), sweep?: {profile: [sketch lines], end?: [sketch lines]} (a Sweep: `sketch` is its path, a chain of \
+         host plane's axes), sweep?: {profile?: [sketch lines], end?: [sketch lines], family?: {family, type, params?: {parameter: value | \
+         formula}, offset?: [x, y], angle?, flip?}} (a Sweep: `sketch` is its path, a chain of \
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
-         looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
+         looking along it and y the host's normal; or `family`, a profile family it nests (`nest`) in place of `profile`: \
+         its type and parameters, its origin moved by `offset` on the profile plane, turned `angle` degrees, `flip` mirrored \
+         across its y axis first; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         on: Edit Vertices' Twist)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
@@ -2914,6 +2918,56 @@ pub static ALL: &[Command] = &[
          move evenly, one joined moves its free end alone; a curved wall keeps its turn, its end moving along its chord. \
          Returns {moved, by, length}",
         wall_length,
+    ),
+    edit(
+        "wall_sweep",
+        msg!("Wall Sweep"),
+        &[],
+        "{walls: [id, …], profile, type, face?: exterior|interior, height, offset?, flip?, material?} runs a profile family's \
+         type (`family {category: profile}`) along each straight, upright wall's face, as Revit's Wall Sweep: its origin on the \
+         face `height` mm over the wall's base, `offset` mm out from it, the profile's +x away from the wall and +y up, \
+         `flip` mirrored across its y axis, in `material` (else the wall's look). It follows the wall. Where two walls' sweeps \
+         are the same (profile, type, face, offset, flip) and their origins meet at a corner (the same height in the model), \
+         they mitre; else each end is cut square. `returns`: true makes every free end (the wall's start and end where no \
+         sweep mitres, and the jambs of the doors and windows that stop it) return into the wall, mitred on itself, as Revit's \
+         Modify Returns; or {start?, end?, openings?}, each true or false. `vertical: true` with `along` (mm from each wall's \
+         start, along its location line) in place of `height` runs it up the face from the wall's base to its top instead, \
+         as Revit's Vertical placement: the profile's +y the wall's way, both ends square, no returns. `start_offset` and \
+         `end_offset`: mm short of the wall's start and end it stops. Not on a curtain wall. Each sweep gets its own id and \
+         GUID, as a part (`elements` shows them in `sweeps`). Returns {walls, sweeps: the index of the sweep added on each \
+         wall, in the order of `walls`}",
+        wall_sweep,
+    ),
+    edit(
+        "wall_sweep_returns",
+        msg!("Modify Returns"),
+        &[],
+        "{wall: id, sweep, start?, end?, openings?} sets which free ends of the wall's sweep `sweep` (its index in the wall's \
+         `sweeps`, 0 first, or its own id or GUID) return into the \
+         wall, mitred on themselves, instead of stopping square, as Revit's Modify Returns: `start` and `end` the wall's ends \
+         (an end that mitres with another sweep doesn't return), `openings` the jambs of the doors and windows that stop it; \
+         each true or false, a key left out kept. `angle` (degrees, above 0 and below 180, 90 if never given) is what the ends \
+         this call names return at. A return needs room on its run for the profile's depth over the angle's sine. Returns \
+         {wall, sweep, start, end, openings, start_angle, end_angle, openings_angle}",
+        wall_sweep_returns,
+    ),
+    edit(
+        "wall_sweep_extent",
+        msg!("Wall Sweep Ends"),
+        &[],
+        "{wall: id, sweep, start_offset?, end_offset?} sets how far short of the wall's start and of its end (mm along \
+         the wall, 0 or more, leaving it some length) the wall's sweep `sweep` (an index, an id or a GUID) stops, as dragging a sweep's end in Revit; its returns go with its ends. \
+         Returns {wall, sweep, start_offset, end_offset}",
+        wall_sweep_extent,
+    ),
+    edit(
+        "wall_sweep_remove",
+        msg!("Remove Wall Sweep"),
+        &[],
+        "{wall: id, sweep} takes the wall's sweep `sweep` off: its index in `sweeps` as `elements` shows them (0 first), or \
+         its own id or GUID. \
+         Returns {wall, removed}",
+        wall_sweep_remove,
     ),
     edit(
         "copy",
@@ -14765,6 +14819,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 profile: Vec::new(),
                 framing_edits: Vec::new(),
                 imported: None,
+                sweeps: Vec::new(),
             }))),
             _ => None,
         })
@@ -14950,6 +15005,9 @@ fn flip(s: &mut Session, p: &Value) -> R {
         if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
             std::mem::swap(&mut w.start, &mut w.end);
             w.arc = -w.arc + 0.0;
+            // Its sweeps stay where they were: on the same face, as far from the same end.
+            let length = w.start.dist(w.end);
+            w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, true)).collect();
         }
     }
     for (id, offset, h, f) in turned {
@@ -20372,6 +20430,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             profile: Vec::new(),
             framing_edits: Vec::new(),
             imported: None,
+            sweeps: Vec::new(),
         })
     };
     let (l, r) = (micron(at + n * (w / 2.0)), micron(at - n * (w / 2.0)));
@@ -23467,6 +23526,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             "parameters",
             "types",
             "forms",
+            "profile",
             "symbols",
             "operation",
             "connectors",
@@ -23599,6 +23659,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         "ifc",
         "parameters",
         "forms",
+        "profile",
         "symbols",
         "operation",
         "connectors",
@@ -23806,6 +23867,16 @@ fn family(s: &mut Session, p: &Value) -> R {
         f.forms.iter().zip(forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
         patches.forms_replaced = forms.len();
         f.forms = forms;
+    }
+    // A profile family's cross-section, the whole list replaced, each line keeping its id and GUID by place.
+    if let Some(v) = p.get("profile").filter(|v| !v.is_null()) {
+        let mut lines: Vec<crate::family::sketch::FormLine> = serde_json::from_value(v.clone()).map_err(|e| field("profile", e))?;
+        for (n, o) in lines.iter_mut().zip(&f.profile) {
+            if n.guid.is_nil() {
+                (n.id, n.guid) = (o.id, o.guid);
+            }
+        }
+        f.profile = lines;
     }
     // Its own text types, the whole map replaced: what its texts and labels are lettered in.
     if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
@@ -24112,6 +24183,12 @@ fn family(s: &mut Session, p: &Value) -> R {
                 && *f == name
             {
                 f.clone_from(&to);
+            }
+            // A wall's sweeps name their profile family.
+            if let Element::Wall(w) = e {
+                for sw in w.sweeps.iter_mut().filter(|sw| sw.profile == name) {
+                    sw.profile.clone_from(&to);
+                }
             }
         }
     }
@@ -26320,7 +26397,14 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
         }
         // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
-        Element::Wall(w) => (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) },
+        Element::Wall(w) => {
+            (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) };
+            // Its sweeps, the mirror image of where they were: from the other end, on the face that is the image of theirs.
+            if mo.mirror {
+                let length = w.start.dist(w.end);
+                w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
+            }
+        }
         Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
         // Its line goes as a grid's, each end keeping its height; its `up` turns with it (a mirror image's too).
         Element::RefPlane(rp) => {
@@ -27752,6 +27836,249 @@ fn resize_wall(s: &mut Session, c: &str, id: Id, growth: &WallGrowth) -> Result<
 
 /// A wall given its length, as a temporary dimension beside it types one: both ends free or both joined move apart
 /// evenly, one joined moves its free end alone; a curved wall keeps its turn, its end moving along its chord.
+/// Wall Sweep: a profile family's type run along walls' faces, one sweep on each wall, so their corners mitre.
+fn wall_sweep(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep";
+    only(
+        c,
+        p,
+        &[
+            "walls",
+            "profile",
+            "type",
+            "face",
+            "height",
+            "offset",
+            "flip",
+            "material",
+            "returns",
+            "vertical",
+            "along",
+            "start_offset",
+            "end_offset",
+        ],
+    )?;
+    let Some(Value::Array(list)) = p.get("walls") else { return Err(bad(c, "`walls` is a list of the walls' ids")) };
+    if list.is_empty() || list.len() > crate::model::MAX_POINTS {
+        return Err(bad(c, format!("`walls` names 1 to {} walls", crate::model::MAX_POINTS)));
+    }
+    let mut ids = Vec::with_capacity(list.len());
+    for v in list {
+        let id = element_id(c, &s.model, v)?;
+        if s.model.wall(id).is_none() {
+            return Err(bad(c, format!("{} {id} isn't a wall", s.model.elements.get(id).map_or("nothing", Element::category))));
+        }
+        if ids.contains(&id) {
+            return Err(bad(c, format!("wall {id} is named twice")));
+        }
+        ids.push(id);
+    }
+    let face = match string(c, p, "face")?.as_deref() {
+        None | Some("exterior") => crate::walls::sweeps::SweepFace::Exterior,
+        Some("interior") => crate::walls::sweeps::SweepFace::Interior,
+        Some(other) => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
+    };
+    let vertical = flag(c, p, "vertical")?;
+    if vertical && p.get("height").is_some_and(|v| !v.is_null()) {
+        return Err(bad(c, "a vertical sweep runs base to top: give `along`, not `height`"));
+    }
+    if !vertical && p.get("along").is_some_and(|v| !v.is_null()) {
+        return Err(bad(c, "`along` places a vertical sweep: add `vertical: true`, or give `height` alone"));
+    }
+    let sweep = crate::walls::sweeps::WallSweep {
+        id: 0,
+        guid: Guid::default(),
+        profile: string(c, p, "profile")?.ok_or_else(|| bad(c, "`profile`, a profile family's name, is required"))?,
+        type_name: string(c, p, "type")?.ok_or_else(|| bad(c, "`type`, the profile family's type, is required"))?,
+        face,
+        height: if vertical {
+            0.0
+        } else {
+            num(c, p, "height")?.ok_or_else(|| bad(c, "`height`, mm over the wall's base, is required"))?
+        },
+        offset: num(c, p, "offset")?.unwrap_or(0.0),
+        flip: flag(c, p, "flip")?,
+        material: string(c, p, "material")?.unwrap_or_default(),
+        returns: sweep_returns(c, p.get("returns"), crate::walls::sweeps::SweepReturns::default())?,
+        start_offset: num(c, p, "start_offset")?.unwrap_or(0.0),
+        end_offset: num(c, p, "end_offset")?.unwrap_or(0.0),
+        vertical,
+        along: if vertical {
+            num(c, p, "along")?.ok_or_else(|| bad(c, "`along`, mm from the wall's start, is required for a vertical sweep"))?
+        } else {
+            0.0
+        },
+    };
+    let mut at = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(*id) else { return Err(bad(c, format!("wall {id} is gone"))) };
+        w.sweeps.push(sweep.clone());
+        at.push(w.sweeps.len() - 1);
+    }
+    for (id, n) in ids.iter().zip(&at) {
+        sweep_has_room(c, &s.model, *id, *n)?;
+        let tris = crate::walls::sweeps::triangles(&s.model, *id);
+        if tris > crate::walls::sweeps::MAX_SWEEP_TRIANGLES {
+            return Err(bad(
+                c,
+                format!(
+                    "wall {id}'s sweeps would make {tris} triangles, past the {} a wall's sweeps may; use a simpler profile or fewer sweeps",
+                    crate::walls::sweeps::MAX_SWEEP_TRIANGLES
+                ),
+            ));
+        }
+    }
+    Ok(json!({"walls": ids, "sweeps": at}))
+}
+
+/// Refuses offsets that leave sweep `n` of wall `id` nothing to run on, as they're given: measured along the face it runs
+/// on. A wall shortened under them after is no error; the sweep isn't built until it fits again.
+fn sweep_has_room(c: &str, m: &Model, id: Id, n: usize) -> Result<(), String> {
+    let Some(sw) = m.wall(id).and_then(|w| w.sweeps.get(n)) else { return Ok(()) };
+    if sw.vertical {
+        return Ok(());
+    }
+    let Some(length) = crate::walls::sweeps::run_length(m, id, n) else { return Ok(()) };
+    if sw.start_offset + sw.end_offset >= length - crate::model::TOL {
+        return Err(bad(
+            c,
+            format!(
+                "`start_offset` {} and `end_offset` {} leave nothing of the sweep on wall {id}'s face, {} mm long; make them less",
+                sw.start_offset,
+                sw.end_offset,
+                (length * 100.0).round() / 100.0
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// A sweep's `returns`: `true` (every free end returns), `false` (none), or {start?, end?, openings?, start_angle?, end_angle?,
+/// openings_angle?} over `was`.
+fn sweep_returns(
+    c: &str,
+    v: Option<&Value>,
+    was: crate::walls::sweeps::SweepReturns,
+) -> Result<crate::walls::sweeps::SweepReturns, String> {
+    use crate::walls::sweeps::SweepReturns;
+    match v {
+        None | Some(Value::Null) => Ok(was),
+        Some(Value::Bool(b)) => Ok(SweepReturns { start: *b, end: *b, openings: *b, ..was }),
+        Some(o @ Value::Object(_)) => {
+            only(c, o, &["start", "end", "openings", "start_angle", "end_angle", "openings_angle"])?;
+            let pick = |k: &str, old: bool| match o.get(k) {
+                None => Ok(old),
+                Some(Value::Bool(b)) => Ok(*b),
+                Some(other) => Err(bad(c, format!("`{k}` is true or false, not {other}"))),
+            };
+            let angle = |k: &str, old: Option<f64>| match o.get(k) {
+                None => Ok(old),
+                Some(Value::Null) => Ok(None),
+                Some(v) => match v.as_f64() {
+                    Some(a) if a > 0.0 && a < 180.0 => Ok(if a == 90.0 { None } else { Some(a) }),
+                    _ => Err(bad(c, format!("`{k}` is an angle in degrees between 0 and 180, not {v}"))),
+                },
+            };
+            Ok(SweepReturns {
+                start: pick("start", was.start)?,
+                end: pick("end", was.end)?,
+                openings: pick("openings", was.openings)?,
+                start_angle: angle("start_angle", was.start_angle)?,
+                end_angle: angle("end_angle", was.end_angle)?,
+                openings_angle: angle("openings_angle", was.openings_angle)?,
+            })
+        }
+        Some(other) => Err(bad(c, format!("`returns` is true, false or {{start?, end?, openings?, …_angle?}}, not {other}"))),
+    }
+}
+
+/// The wall's `sweep`th sweep named by `p`'s `wall` and `sweep`, for changing.
+/// Which of wall `id`'s sweeps `v` names: its index in the wall's `sweeps` (0 first), or its own id or GUID.
+fn sweep_named(c: &str, id: Id, w: &Wall, v: Option<&Value>) -> Result<usize, String> {
+    let count = w.sweeps.len();
+    let missing = || bad(c, "`sweep`, its index in the wall's `sweeps` or its own id or GUID, is required");
+    let found = match v.filter(|v| !v.is_null()).ok_or_else(missing)? {
+        Value::String(t) => {
+            let g = crate::ids::Guid::parse(t).ok_or_else(|| bad(c, format!("`sweep` {t:?} isn't a GUID")))?;
+            w.sweeps.iter().position(|x| x.guid == g)
+        }
+        Value::Number(n) => match n.as_u64() {
+            Some(k) if (k as usize) < count && k < crate::ids::FIRST_ID => Some(k as usize),
+            Some(k) if k >= crate::ids::FIRST_ID => w.sweeps.iter().position(|x| x.id == k),
+            _ => None,
+        },
+        other => return Err(bad(c, format!("`sweep` is an index, an id or a GUID, not {other}"))),
+    };
+    found.ok_or_else(|| bad(c, format!("wall {id} has {count} sweeps; none is {}", v.map_or(String::new(), Value::to_string))))
+}
+
+fn sweep_of<'a>(c: &str, s: &'a mut Session, p: &Value) -> Result<(Id, usize, &'a mut crate::walls::sweeps::WallSweep), String> {
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    let what = s.model.elements.get(id).map_or("nothing", Element::category);
+    let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, format!("{what} {id} isn't a wall"))) };
+    let n = sweep_named(c, id, w, p.get("sweep"))?;
+    let sw = w.sweeps.get_mut(n).ok_or_else(|| bad(c, format!("wall {id} has no sweep {n}")))?;
+    Ok((id, n, sw))
+}
+
+/// Modify Returns: which of a sweep's free ends return into the wall, mitred on themselves, at what angle, and which stop square.
+fn wall_sweep_returns(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep_returns";
+    only(c, p, &["wall", "sweep", "start", "end", "openings", "angle"])?;
+    let mut ends = serde_json::Map::new();
+    for k in ["start", "end", "openings"] {
+        if let Some(v) = p.get(k) {
+            ends.insert(k.to_string(), v.clone());
+            // The angle goes to each end this call names.
+            if let Some(a) = p.get("angle") {
+                ends.insert(format!("{k}_angle"), a.clone());
+            }
+        }
+    }
+    if p.get("angle").is_some() && ends.is_empty() {
+        return Err(bad(c, "`angle` goes to the ends named: add `start`, `end` or `openings`"));
+    }
+    let (id, n, sw) = sweep_of(c, s, p)?;
+    sw.returns = sweep_returns(c, Some(&Value::Object(ends)), sw.returns)?;
+    let r = sw.returns;
+    let [start_angle, end_angle, openings_angle] = r.angles();
+    Ok(json!({"wall": id, "sweep": n, "start": r.start, "end": r.end, "openings": r.openings,
+              "start_angle": start_angle, "end_angle": end_angle, "openings_angle": openings_angle}))
+}
+
+/// A sweep's ends dragged: how far short of the wall's start and end it stops.
+fn wall_sweep_extent(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep_extent";
+    only(c, p, &["wall", "sweep", "start_offset", "end_offset"])?;
+    let start = num(c, p, "start_offset")?;
+    let end = num(c, p, "end_offset")?;
+    if start.is_none() && end.is_none() {
+        return Err(bad(c, "give `start_offset`, `end_offset` or both, mm short of the wall's ends"));
+    }
+    let (id, n, sw) = sweep_of(c, s, p)?;
+    if let Some(v) = start {
+        sw.start_offset = v;
+    }
+    if let Some(v) = end {
+        sw.end_offset = v;
+    }
+    let (start, end) = (sw.start_offset, sw.end_offset);
+    sweep_has_room(c, &s.model, id, n)?;
+    Ok(json!({"wall": id, "sweep": n, "start_offset": start, "end_offset": end}))
+}
+
+/// Remove Wall Sweep: take one of a wall's sweeps off.
+fn wall_sweep_remove(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep_remove";
+    only(c, p, &["wall", "sweep"])?;
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    let what = s.model.elements.get(id).map_or("nothing", Element::category);
+    let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, format!("{what} {id} isn't a wall"))) };
+    let n = sweep_named(c, id, w, p.get("sweep"))?;
+    w.sweeps.remove(n);
+    Ok(json!({"wall": id, "removed": n}))
+}
+
 fn wall_length(s: &mut Session, p: &Value) -> R {
     let c = "wall_length";
     only(c, p, &["id", "value"])?;
@@ -28386,7 +28713,11 @@ fn scale_elements(s: &mut Session, p: &Value) -> R {
         }
         match (&before, now) {
             (Element::Wall(old), Element::Wall(w)) => {
-                w.profile = old.profile.iter().map(|l| l.iter().map(|q| along(*q)).collect()).collect()
+                w.profile = old.profile.iter().map(|l| l.iter().map(|q| along(*q)).collect()).collect();
+                // Its sweeps as far along it, their profiles and heights as they were.
+                for (sw, was) in w.sweeps.iter_mut().zip(&old.sweeps) {
+                    (sw.along, sw.start_offset, sw.end_offset) = (was.along * k, was.start_offset * k, was.end_offset * k);
+                }
             }
             (Element::Roof(Roof { extrusion: Some(old), .. }), Element::Roof(Roof { extrusion: Some(x), .. })) => {
                 x.profile = old.profile.iter().map(|q| along(*q)).collect();
@@ -28501,6 +28832,18 @@ fn split(s: &mut Session, p: &Value) -> R {
     }
     let (mut first, mut second) = (w.clone(), w);
     (first.end, second.start) = (cut, cut);
+    // Each part keeps the sweeps on it, measured from its own start.
+    // Its offsets are along the face it runs on, which a corner's join takes past the location line or cuts back.
+    let shared: Vec<_> = first
+        .sweeps
+        .iter()
+        .map(|sw| match crate::walls::sweeps::along_face(m, id, sw, cut).filter(|_| !sw.vertical) {
+            Some((at, length)) => sw.split(at, length),
+            None => sw.split(along, len),
+        })
+        .collect();
+    first.sweeps = shared.iter().filter_map(|(a, _)| a.clone()).collect();
+    second.sweeps = shared.into_iter().filter_map(|(_, b)| b).collect();
     // Neither piece is the mass's face now.
     massing::detach(&mut first.params);
     massing::detach(&mut second.params);
