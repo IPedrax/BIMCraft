@@ -11,7 +11,11 @@ family {"name": "Band", "category": "profile", "types": {"Small": {}}, "profile"
 
 /// The app on [`SWEPT`] with the band on the first wall, in the 3D view: the app and the two walls.
 fn swept() -> (Harness<'static, BimApp>, Id, Id) {
-    let mut h = app(SWEPT);
+    swept_in(app(SWEPT))
+}
+
+/// [`swept`] in harness `h` on [`SWEPT`]: in another profile or window.
+fn swept_in(mut h: Harness<'static, BimApp>) -> (Harness<'static, BimApp>, Id, Id) {
     let walls = ids(&h, "wall");
     let (front, back) = (walls[0], walls[1]);
     let r = h
@@ -374,5 +378,62 @@ fn sweep_looks() {
             }
             save(&mut h, "5-finding-it");
         }
+    }
+}
+
+#[test]
+fn a_selected_sweeps_properties_are_its_own_and_change_it() {
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    // Revit's Wall Sweeps palette, not the wall's.
+    let _ = h.get_by_label("Wall Sweeps (1)");
+    assert!(h.query_by_label("Base Constraint").is_none(), "not the wall's rows");
+    let _ = text_field(&h, "Offset From Wall");
+    let undo = h.state().session.history().len();
+    type_role(&mut h, Role::TextInput, "Offset From Level", "1500");
+    let w = h.state().session.model.wall(front).cloned().expect("the wall");
+    assert_eq!(w.sweeps[0].height, 1500.0);
+    assert_eq!(h.state().session.history().len(), undo + 1, "one wall_sweep_set");
+    assert_eq!(h.state().sweep_selected(), Some((front, 0)), "still selected");
+    // Flip and the other face, each a click.
+    h.get_by_role_and_label(Role::CheckBox, "Flip").click();
+    h.run();
+    assert!(h.state().session.model.wall(front).is_some_and(|w| w.sweeps[0].flip));
+    // One the wall can't hold is refused, said in the corner, and the sweep stays.
+    type_role(&mut h, Role::TextInput, "Offset From Level", "9000");
+    assert!(h.state().status.error, "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.wall(front).map(|w| w.sweeps[0].height), Some(1500.0));
+}
+
+#[test]
+fn return_options_stand_in_the_options_bar_whole_in_a_short_window_and_the_house_goes_under_it() {
+    for (profile, size) in [("BIMCraft", egui::vec2(1280.0, 560.0)), ("Rev", egui::vec2(1280.0, 560.0))] {
+        let h = if profile == "Rev" { app(SWEPT) } else { bimcraft(SWEPT) };
+        let (mut h, front, _) = swept_in(h);
+        h.set_size(size);
+        h.run();
+        pick_band(&mut h, front);
+        // Down the Tools palette, which scrolls in a short window.
+        h.get_by_label("Modify Returns").scroll_to_me();
+        h.run();
+        press(&mut h, "Modify Returns");
+        assert!(matches!(h.state().tool, Tool::SweepReturns { .. }), "{profile}: {:?}", h.state().tool);
+        let bar = h.state().options_rect;
+        assert!(bar.is_positive(), "{profile}: an Options Bar");
+        let angle = text_field(&h, "Angle:").rect();
+        assert!(bar.contains_rect(angle), "{profile}: the Angle in the Options Bar, {angle:?} in {bar:?}");
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, size);
+        assert!(screen.contains_rect(angle), "{profile}: on screen");
+        let straight = h.get_by_role_and_label(Role::RadioButton, "Straight Cut").rect();
+        assert!(bar.contains_rect(straight), "{profile}: Straight Cut beside it");
+        // Wall: Sweep's long bar never runs over the house.
+        h.key_press(egui::Key::Escape);
+        h.run();
+        h.state_mut().set_tool(Tool::WallSweep);
+        h.run();
+        let view = h.state().orbit.rect;
+        let house = crate::orbit::Orbit::house_rect(view, h.state().nav_corner(view));
+        let bar = h.state().options_rect;
+        assert!(house.is_none_or(|r| !r.intersects(bar)), "{profile}: {house:?} clear of {bar:?}");
     }
 }

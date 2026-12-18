@@ -753,3 +753,69 @@ fn a_walls_sweeps_together_are_held_to_a_number_of_triangles() {
     let built: usize = sweeps(&s.model, w).iter().map(Vec::len).sum();
     assert!(built <= crate::walls::sweeps::MAX_SWEEP_TRIANGLES, "{built}");
 }
+
+#[test]
+fn a_placed_sweep_changes_its_type_offsets_face_flip_and_material() {
+    let (mut s, w) = one_wall();
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 1000}));
+    let guid = s.model.wall(w).unwrap().sweeps[0].guid;
+    // Revit's Wall Sweeps properties: its type, Offset From Wall, Offset From Level; and which face, flip and material.
+    let r = run(
+        &mut s,
+        "wall_sweep_set",
+        json!({"wall": w, "sweep": 0, "type": "Large", "offset": 25, "height": 1500, "flip": true, "material": "Concrete"}),
+    );
+    assert_eq!(r["sweep"], 0);
+    let sw = &s.model.wall(w).unwrap().sweeps[0];
+    assert_eq!((sw.type_name.as_str(), sw.offset, sw.height, sw.flip, sw.material.as_str()), ("Large", 25.0, 1500.0, true, "Concrete"));
+    assert_eq!(sw.guid, guid, "the same sweep, changed");
+    assert!(corners(&s.model, w).iter().all(|q| q[2] >= 1500.0 - 1e-6 && q[2] <= 1800.0 + 1e-6), "300 high from 1500");
+    // A key left out is kept; an empty material is the wall's again; the other face.
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": guid.to_string(), "material": "", "face": "interior"}));
+    let sw = &s.model.wall(w).unwrap().sweeps[0];
+    assert_eq!((sw.type_name.as_str(), sw.material.as_str(), sw.face), ("Large", "", crate::walls::sweeps::SweepFace::Interior));
+    // What can't be is refused, and the sweep stays as it was.
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "type": "Huge"}));
+    assert!(e.contains("Huge"), "{e}");
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "profile": "Crown"}));
+    assert!(e.contains("Crown"), "{e}");
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "height": "high"}));
+    assert!(!e.is_empty());
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "along": 100}));
+    assert!(e.contains("vertical"), "{e}");
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0}));
+    assert!(e.contains("change"), "{e}");
+    assert_eq!(s.model.wall(w).unwrap().sweeps[0].type_name, "Large");
+    // A vertical sweep moves along the wall, and has no height to set.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 1000}));
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 1, "along": 2000}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps[1].along, 2000.0);
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 1, "height": 100}));
+    assert!(e.contains("vertical"), "{e}");
+    // Undone in one step.
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps[1].along, 1000.0);
+}
+
+#[test]
+fn a_sweep_off_its_walls_height_is_refused_and_one_a_lowered_wall_leaves_isnt_built() {
+    let (mut s, w) = one_wall();
+    // The Band runs 200 up from its origin: over the 3000 wall's top, or below its base, it would float.
+    for height in [3100.0, -300.0] {
+        let e = err(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": height}));
+        assert!(e.contains("misses the wall"), "{e}");
+    }
+    // On its top, a cornice, and just under its base, a base band, are on the wall.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 3000}));
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": -150}));
+    assert_eq!(sweeps(&s.model, w).len(), 2);
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "height": 5000}));
+    assert!(e.contains("misses the wall"), "{e}");
+    // Lowered under it, the wall keeps the cornice but doesn't build it, as a wall too short for its sweep; raised again, it's back.
+    run(&mut s, "modify", json!({"id": w, "height": 2500}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps.len(), 2);
+    assert_eq!(sweeps(&s.model, w).len(), 1, "no cornice in mid-air");
+    assert!(corners(&s.model, w).iter().all(|q| q[2] <= 50.0 + 1e-6));
+    run(&mut s, "modify", json!({"id": w, "height": 3000}));
+    assert_eq!(sweeps(&s.model, w).len(), 2);
+}

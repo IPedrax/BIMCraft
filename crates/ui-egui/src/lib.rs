@@ -7975,7 +7975,14 @@ impl BimApp {
 
     /// Where a view's navigation bar starts: at its top right, or under the Options Bar when that reaches over it.
     pub(crate) fn nav_corner(&self, view: Rect) -> Pos2 {
-        self.under_options(view, view.right_top() + vec2(-46.0, 14.0))
+        let at = view.right_top() + vec2(-46.0, 14.0);
+        // In the 3D view the house (or the triad in its place) stands left of the bar: the two go under the Options Bar where
+        // it reaches over the house, too.
+        let house = (self.sheet == Sheet::View3D).then(|| crate::view_house::rect(view, at)).flatten();
+        match house {
+            Some(h) => pos2(at.x, self.under_options(view, pos2(h.left(), at.y)).y),
+            None => self.under_options(view, at),
+        }
     }
 
     /// `at`, near the top of `view`, or under the Options Bar where the bar would cover it there.
@@ -8018,6 +8025,7 @@ impl BimApp {
             }
             match self.tool {
                 Tool::Wall(_) => self.wall_options(ui),
+                Tool::SweepReturns { .. } => self.sweep_return_options(ui),
                 Tool::Linework => self.linework_options(ui),
                 Tool::DetailGroup => self.group_options(ui),
                 Tool::ModelGroup => self.model_group_options(ui),
