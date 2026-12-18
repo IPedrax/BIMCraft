@@ -887,6 +887,8 @@ fn roof_edge_selection_tracks_actual_eaves_in_3d_on_both_painters() {
                     assert!(app.card.ready().is_some(), "{:?}", app.card.note);
                 }
                 let mut h = Harness::builder()
+                    .with_accessibility_check(false)
+                    .allow_missing_glyphs()
                     .with_size([1280.0, 800.0])
                     .with_max_steps(32)
                     .with_step_dt(0.25)

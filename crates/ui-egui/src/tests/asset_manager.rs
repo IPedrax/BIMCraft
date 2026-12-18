@@ -46,7 +46,7 @@ fn hovering_the_asset_managers_rows_leaves_it_where_it_stands() {
     let mut h = app(&format!("{BOX}\nmaterial {{\"name\": \"Oak\", \"color\": \"#a0522d\"}}"));
     h.state_mut().open_asset_manager();
     h.run();
-    let rect = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::new("asset-manager"))).expect("the window");
+    let rect = |h: &Harness<BimApp>| h.ctx.memory(|m| m.area_rect(egui::Id::unique("asset-manager"))).expect("the window");
     let first = rect(&h);
     let names: Vec<String> =
         h.state().asset_manager.as_ref().unwrap().rows().iter().take(6).filter_map(|r| r["name"].as_str().map(str::to_string)).collect();
@@ -97,6 +97,6 @@ fn a_long_name_leaves_the_asset_manager_its_width() {
     let mut h = app(&format!("material {{\"name\": \"{long}\", \"color\": \"#a0522d\"}}"));
     h.state_mut().open_asset_manager();
     h.run();
-    let w = h.ctx.memory(|m| m.area_rect(egui::Id::new("asset-manager"))).unwrap().width();
+    let w = h.ctx.memory(|m| m.area_rect(egui::Id::unique("asset-manager"))).unwrap().width();
     assert!(w < 800.0, "{w} wide");
 }

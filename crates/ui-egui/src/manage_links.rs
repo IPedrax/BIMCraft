@@ -113,7 +113,7 @@ impl BimApp {
         let Some(mut d) = self.manage_links.take() else { return };
         let (mut close, mut reload, mut from, mut unload, mut add) = (false, false, false, false, false);
         // Of one size whatever its tab lists, so changing tabs never moves it.
-        let r = Modal::new(UiId::new("manage-links"), t("Manage Links")).width(760.0).min_height(LIST + 120.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("manage-links"), t("Manage Links")).width(760.0).min_height(LIST + 120.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     for (i, (kind, label)) in TABS.iter().enumerate() {

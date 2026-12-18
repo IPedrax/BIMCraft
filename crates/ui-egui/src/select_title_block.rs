@@ -52,7 +52,7 @@ impl BimApp {
         let all = choices(&self.session.model);
         let (mut ok, mut cancel, mut load) = (false, false, false);
         let title = if d.sheet.is_some() { t("Title Block") } else { t("New Sheet") };
-        let r = Modal::new(UiId::new("select-title-block"), title).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("select-title-block"), title).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(RichText::new(t("Select titleblocks:")).strong());
                 ScrollArea::vertical().id_salt("title-block-choices").max_height(260.0).show(ui, |ui| {

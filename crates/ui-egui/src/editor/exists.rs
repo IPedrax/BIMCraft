@@ -388,7 +388,7 @@ impl BimApp {
         let projects = self.open_project_list();
         let mut chosen: Option<u64> = None;
         let mut cancel = false;
-        let r = Modal::new(UiId::new("family-load-project"), t("Load into Project")).width(440.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-load-project"), t("Load into Project")).width(440.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(tf("Load {} into which project?", &[&family]));
                 ui.add_space(10.0);
@@ -480,7 +480,7 @@ impl BimApp {
             }
         };
         let (mut chosen, mut cancel) = (None, false);
-        let r = Modal::new(UiId::new("family-already-exists"), title).width(520.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("family-already-exists"), title).width(520.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.label(text.as_str());
                 ui.add_space(10.0);
