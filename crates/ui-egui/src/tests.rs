@@ -7741,6 +7741,7 @@ mod starting_view;
 mod status_links;
 mod steel;
 mod templates;
+mod texttypes;
 mod themes;
 mod title_block_sheets;
 mod titlebar;

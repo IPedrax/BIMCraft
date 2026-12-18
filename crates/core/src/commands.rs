@@ -1806,9 +1806,11 @@ pub static ALL: &[Command] = &[
          line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
          leader starts too; 1), in pen `border_pen` (0 to 16; 1). A new one starts as `like` says, or as 2.5mm Arial. A \
-         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes following; `delete` takes it away while no \
-         note is of it. Without `name`, it lists every type, the fonts this system has, and the font that letters each type \
-         here (`drawn_with`). Under a built-in technical standard its text types are read-only: `custom_standard` makes a copy",
+         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes, viewport titles and annotation-family \
+         labels that fall back to it following; `delete` takes it away while no note, viewport title or annotation-family \
+         label uses it. Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
+         (`drawn_with`), the types the standard owns (`owned`) and what uses each type (`usage`: notes, viewport titles and \
+         annotation-family labels). Under a built-in technical standard its text types are read-only: `custom_standard` makes a copy",
         text_type,
     ),
     edit(
@@ -18064,6 +18066,18 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
     Ok(json!({"tables": out}))
 }
 
+/// A text type's name: trimmed, not empty, at most `MAX_TEXT` characters on one line.
+fn check_text_type_name(c: &str, raw: &str) -> Result<String, String> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err(bad(c, "a text type needs a name"));
+    }
+    if name.chars().count() > MAX_TEXT || name.chars().any(char::is_control) {
+        return Err(bad(c, format!("a text type's name is 1 to {MAX_TEXT} characters on one line")));
+    }
+    Ok(name.to_string())
+}
+
 fn text_type(s: &mut Session, p: &Value) -> R {
     let c = "text_type";
     let keys =
@@ -18075,9 +18089,19 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             s.model.text_types.iter().map(|(n, t)| (n.clone(), json!(crate::text::resolve(&t.font, false, false).family()))).collect();
         let definition = s.model.standard_definition();
         let owned: Vec<&String> = definition.text_types.keys().filter(|n| s.model.text_types.contains_key(*n)).collect();
+        let usage = crate::text::text_type_usage(&s.model);
         return Ok(json!({
-            "types": s.model.text_types, "fonts": crate::text::families(), "drawn_with": drawn, "owned": owned
+            "types": s.model.text_types, "fonts": crate::text::families(), "drawn_with": drawn, "owned": owned, "usage": usage
         }));
+    };
+    if name.chars().any(char::is_control) {
+        return Err(bad(c, format!("a text type's name is 1 to {MAX_TEXT} characters on one line")));
+    }
+    let rename_to = match p.get("rename") {
+        None => None,
+        Some(v) if absent(Some(v)) => None,
+        Some(Value::String(s)) => Some(check_text_type_name(c, s)?),
+        Some(v) => return Err(bad(c, format!("`rename` must be text, not {v}"))),
     };
     let exists = s.model.text_types.contains_key(&name);
     let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
@@ -18089,13 +18113,14 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         if !m.text_types.contains_key(&name) {
             return Err(bad(c, format!("there's no text type `{name}`")));
         }
-        if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Text(n) if n.type_name == name)) {
-            return Err(bad(c, format!("note {id} is of `{name}`; give it another type first")));
-        }
-        if let Some((id, _)) =
-            m.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(v) if v.title_type.as_deref() == Some(name.as_str())))
-        {
-            return Err(bad(c, format!("viewport {id} is of text type `{name}`; give it another type first")));
+        let uses = crate::text::text_type_usage(m).remove(&name).unwrap_or_default();
+        let count = uses.notes.len() + uses.views.len() + uses.families.len();
+        if count > 0 {
+            let mut said: Vec<String> = uses.notes.iter().map(|id| format!("note {id} is of `{name}`")).collect();
+            said.extend(uses.views.iter().map(|id| format!("viewport {id} is of text type `{name}`")));
+            said.extend(uses.families.iter().map(|u| format!("annotation family `{}` symbol {} uses `{name}`", u.family, u.symbol)));
+            let tail = if count == 1 { "give it another type first" } else { "give them another type first" };
+            return Err(bad(c, format!("{}; {tail}", said.join("; "))));
         }
         m.text_types.remove(&name);
         m.standard_text_type_changed(&name, None);
@@ -18148,7 +18173,7 @@ fn text_type(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("border_pen").filter(|v| !v.is_null()) {
         t.border_pen = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`border_pen`: {e}")))?;
     }
-    let name = match name_param(c, p, "rename")? {
+    let name = match rename_to {
         Some(to) if to != name => {
             if m.text_types.contains_key(&to) {
                 return Err(bad(c, format!("there's already a text type `{to}`")));
@@ -31844,6 +31869,22 @@ pub(crate) fn rename_entry(m: &mut Model, kind: &LibKind, from: &str, to: &str) 
             *n = to.to_string();
         }
     });
+    // An annotation family's label that names no type of its own takes the project's type of that name (`Family::text_type`):
+    // it follows a rename of the project's type; a family's own type of that name is not touched.
+    if *kind == LibKind::TextType {
+        for family in m.families.values_mut() {
+            if family.text_types.contains_key(from) {
+                continue;
+            }
+            for symbol in &mut family.symbols {
+                if let Some(label) = &mut symbol.text
+                    && label.text_type.as_deref() == Some(from)
+                {
+                    label.text_type = Some(to.to_string());
+                }
+            }
+        }
+    }
 }
 
 /// An error naming the first key of `p` that isn't one of `keys`, the ones command `c` takes.

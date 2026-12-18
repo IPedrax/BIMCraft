@@ -263,6 +263,25 @@ fn edit_type_scrolls_in_a_window_too_short_for_it_so_its_buttons_stay_in_reach()
 }
 
 #[test]
+fn text_types_with_forty_types_and_long_names_stay_inside_the_least_window_with_their_buttons_in_reach() {
+    let mut h = crowded();
+    let s = &mut h.state_mut().session;
+    for i in 0..40 {
+        s.execute("text_type", &json!({"name": format!("A Rather Long Text Type Name For A Small Window {i:02}"), "like": "2.5mm"}))
+            .unwrap();
+    }
+    let model = h.state().session.model.clone();
+    h.state_mut().text_types_dialog = Some(crate::texttypes::TextTypesDialog::new(&model, None));
+    h.run();
+    dialog_fits(
+        &h,
+        "text-types",
+        &["Text Types", "New…", "Duplicate…", "Rename…", "Delete", "Sample", "OK", "Cancel", "Apply"],
+        "Text Types",
+    );
+}
+
+#[test]
 fn line_styles_with_forty_of_each_stay_inside_the_least_window_with_their_buttons_in_reach() {
     let mut h = crowded();
     let model = h.state().session.model.clone();
