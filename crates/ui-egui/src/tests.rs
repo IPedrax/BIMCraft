@@ -1501,7 +1501,22 @@ fn sa_selects_every_element_of_the_selected_ones_type_the_view_shows() {
 fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
     let mut h = app(BOX);
     shortcut(&mut h, "KS");
-    for label in ["Create Similar", "CS", "Select All Instances", "SA", "CR", "WA", "KS", "ZF", "ZE", "ZA", "Demolish", "DW"] {
+    for label in [
+        "Create Similar",
+        "CS",
+        "Select All Instances",
+        "SA",
+        "CR",
+        "WA",
+        "KS",
+        "ZF",
+        "ZE",
+        "ZA",
+        "Demolish",
+        "DW",
+        "Select Pinned Elements",
+        "PE",
+    ] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
     shortcut(&mut h, "WA");
@@ -1526,7 +1541,8 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         for b in 'A'..='Z' {
             let mut app = BimApp::new(Session::new());
             app.typed = format!("{a}{b}");
-            assert_eq!(app.shortcut(), listed.contains(&format!("{a}{b}").as_str()), "{a}{b}");
+            let project_shortcut = app.typed != "PE" && listed.contains(&app.typed.as_str());
+            assert_eq!(app.shortcut(), project_shortcut, "{a}{b}");
         }
     }
     use crate::lang::Lang;
@@ -1535,6 +1551,7 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Graphic Display Options",
         "Pin",
         "Unpin",
+        "Select Pinned Elements",
         "Duct",
         "Down Conductor",
         "Earthing Conductor",
@@ -8853,6 +8870,7 @@ mod family_open;
 mod family_origin;
 mod family_ortho;
 mod family_paint;
+mod family_pin;
 mod family_pivots;
 mod family_properties;
 mod family_reference_line;

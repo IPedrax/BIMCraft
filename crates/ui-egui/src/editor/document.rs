@@ -1076,6 +1076,7 @@ impl BimApp {
                         let held = self.family_clip.as_ref();
                         let tip = super::clipboard::COPY_TIP;
                         asked = crate::clipboard::panel(ui, ed.pasting(), tip, |c| ed.clipboard_blocked(c, held, doc));
+                        ribbon::full_height(ui);
                     }
                     None => later(ui, Icon::Copy, msg!("Paste")),
                 });
@@ -1083,7 +1084,8 @@ impl BimApp {
                     self.family_clipboard_asked(c);
                 }
                 let mut modify: Option<super::modify::Tool> = None;
-                ribbon::panel(ui, msg!("Modify"), |ui| {
+                let form_context = tab == DocTab::Context && ed.selected_form().is_some();
+                let modify_tools = |ui: &mut Ui| {
                     let some = !ed.modeller.selection.is_empty();
                     // Align, in a plan or an elevation of a family that isn't adaptive (F7): what is picked second onto what is
                     // picked first, and a padlock that locks them.
@@ -1158,13 +1160,33 @@ impl BimApp {
                             ed.last_tool = None;
                         }
                     }
+                    // FE-17: Pin, or Unpin where all that is selected is pinned already: one slot, so the panel keeps its width.
+                    let (on, icon, label, tip) = if ed.can_pin(true) || !ed.can_pin(false) {
+                        (true, Icon::Pin, "Pin", msg!("Prevent the selected elements from being moved or deleted."))
+                    } else {
+                        (false, Icon::Unpin, "Unpin", msg!("Allow the selected elements to be moved or deleted."))
+                    };
+                    if ui.add_enabled_ui(ed.can_pin(on), |ui| crate::small_button(ui, icon, label, false, tip)).inner.clicked() {
+                        ed.pin_selected(on);
+                    }
                     let tip = msg!("Delete (DE): what is selected, with what depends on it");
-                    if ui.add_enabled_ui(some || ed.deletable(), |ui| big_button(ui, Icon::Delete, "Delete", false, tip)).inner.clicked()
+                    if ui
+                        .add_enabled_ui(some || ed.deletable(), |ui| crate::small_button(ui, Icon::Delete, "Delete", false, tip))
+                        .inner
+                        .clicked()
                         && let Err(e) = ed.delete_selected()
                     {
                         self.status = Status { text: e, error: true, folders: Vec::new() };
                     }
-                });
+                    // Small buttons only, in one row: the panel keeps the ribbon's height, its name on the others' baseline.
+                    ribbon::full_height(ui);
+                };
+                if form_context {
+                    // Give the selected form's Work Plane and Mode panels room before folding either.
+                    ribbon::yielding(ui, msg!("Modify"), modify_tools);
+                } else {
+                    ribbon::panel(ui, msg!("Modify"), modify_tools);
+                }
                 if let Some(tool) = modify {
                     match ed.modify_tool_on(tool) {
                         Ok(()) => self.status = Status::default(),
@@ -1650,10 +1672,8 @@ impl BimApp {
             Form(usize),
             Symbol(usize),
             Move(usize, isize),
-            DeleteForm(usize),
-            DeleteSymbol(usize),
             Connector(usize),
-            DeleteConnector(usize),
+            Delete(Picked),
             Edit(usize),
         }
         // What is selected, each row of it lit: one, or several (FE-1).
@@ -1735,7 +1755,7 @@ impl BimApp {
                                 }
                                 ui.separator();
                                 if ui.button(t("Delete")).clicked() {
-                                    asked = Some(Asked::DeleteForm(i));
+                                    asked = Some(Asked::Delete(Picked::Form(i)));
                                 }
                             });
                         }
@@ -1753,7 +1773,7 @@ impl BimApp {
                                     asked = Some(Asked::Symbol(i));
                                 }
                                 if ui.button(t("Delete")).clicked() {
-                                    asked = Some(Asked::DeleteSymbol(i));
+                                    asked = Some(Asked::Delete(Picked::Symbol(i)));
                                 }
                             });
                         }
@@ -1772,7 +1792,7 @@ impl BimApp {
                                     asked = Some(Asked::Connector(i));
                                 }
                                 if ui.button(t("Delete")).clicked() {
-                                    asked = Some(Asked::DeleteConnector(i));
+                                    asked = Some(Asked::Delete(Picked::Connector(i)));
                                 }
                             });
                         }
@@ -1792,10 +1812,12 @@ impl BimApp {
             },
             Some(Asked::Symbol(i)) => ed.select_symbol(i),
             Some(Asked::Move(i, by)) => ed.move_form(i, by),
-            Some(Asked::DeleteForm(i)) => ed.remove_form(i),
-            Some(Asked::DeleteSymbol(i)) => ed.remove_symbol(i),
             Some(Asked::Connector(i)) => ed.select_connector(i),
-            Some(Asked::DeleteConnector(i)) => ed.remove_connector(i),
+            Some(Asked::Delete(p)) => {
+                if let Err(e) = ed.delete_items(&[p]) {
+                    self.status = Status { text: e, error: true, folders: Vec::new() };
+                }
+            }
             Some(Asked::Edit(i)) => {
                 ed.select_only_form(i);
                 if let Err(e) = ed.edit_form_sketch(i) {
@@ -1822,6 +1844,7 @@ impl BimApp {
         }
         ed.snap_once = self.snap_once;
         (ed.selecting.by_face, ed.selecting.drag_faces) = (self.select_by_face, self.drag_on_selection);
+        ed.selecting.pins = self.select_pinned;
         let pane = ui.available_rect_before_wrap();
         self.pane = pane;
         // A plan, an elevation and {3D} are drawn below the tabs that float over the view's top (as they were last drawn),
@@ -2310,13 +2333,21 @@ impl BimApp {
         if ed.aligns_in_3d() {
             out.push("Align");
         }
-        // The selection's commands (FE-20), in a family that isn't adaptive, outside a sketch; the status bar's two toggles
-        // where they change something.
+        // The selection's commands (FE-20) outside a sketch and the status bar's toggles where they apply.
         if ed.adaptive.is_none() && !ed.sketching() {
             out.extend([msg!("Filter Selection"), msg!("Select Previous"), msg!("Select by ID")]);
         }
+        if ed.adaptive.is_none() {
+            out.push(msg!("Select Pinned Elements"));
+        }
         if ed.adaptive.is_none() && ed.picks_by_face() {
             out.extend([msg!("Select Elements by Face"), msg!("Drag Elements on Selection")]);
+        }
+        if ed.can_pin(true) {
+            out.push("Pin");
+        }
+        if ed.can_pin(false) {
+            out.push("Unpin");
         }
         // The Modify panel's tools, in a family that isn't adaptive: one that can't be used now says why, as its greyed
         // button's tooltip does.
@@ -2490,6 +2521,11 @@ impl BimApp {
             | "Override Graphics by Element" => self.family_view_element(action),
             "Select Elements by Face" => self.select_by_face = !self.select_by_face,
             "Drag Elements on Selection" => self.drag_on_selection = !self.drag_on_selection,
+            "Select Pinned Elements" => self.select_pinned = !self.select_pinned,
+            "Pin" | "Unpin" => {
+                let Some(ed) = self.active_family_mut() else { return false };
+                ed.pin_selected(action == "Pin");
+            }
             "Selection Box" => self.family_selection_box(),
             "Close Inactive Views" => self.close_inactive_family_views(),
             "Tile Windows" | "Tab Windows" => {
@@ -2569,6 +2605,10 @@ impl BimApp {
         "ui.assistant",
     ];
 
+    /// Editing actions shared by family sequences and custom chords.
+    pub(super) const FAMILY_EDIT_SHORTCUTS: &'static [&'static str] =
+        &["app.select_pinned", "cmd.pin", "cmd.unpin", "cmd.measure", "legacy.create_similar"];
+
     /// Save and Save As on a family tab (the Quick Access Toolbar's Save, File > Save Family and Save Family As…, Ctrl+S and
     /// Ctrl+Shift+S): the active family document to its file, as Revit saves the active document; the project never.
     pub(crate) fn family_save(&mut self, ask: bool) {
@@ -2600,7 +2640,7 @@ impl BimApp {
                 let physical = physical_key.unwrap_or(*key);
                 let chord = crate::shortcuts::KeyChord::from_event(physical, *modifiers);
                 let Some(action) = self.shortcuts.action_for_chord(&chord).cloned() else { continue };
-                let accepted = if crate::shortcuts::is_snap_override(&action) {
+                let accepted = if crate::shortcuts::is_snap_override(&action) || Self::FAMILY_EDIT_SHORTCUTS.contains(&action.as_ref()) {
                     !focused
                 } else {
                     // The document's own handlers still take its ordinary bare keys.
@@ -3209,6 +3249,7 @@ impl BimApp {
             if ed.views.modify.is_none() && !ed.sketching() && (tab || ed.views.chain_active) {
                 ed.lines
                     .iter()
+                    .filter(|l| ed.selecting.pins || !l.pinned)
                     .filter_map(|l| {
                         Some(bimcraft_core::chain::ChainLine {
                             key: Picked::Line(l.guid),
@@ -3248,7 +3289,7 @@ impl BimApp {
             .unwrap_or_default();
         if ed.views.chain_active {
             let members = ed.views.chain_members();
-            if !line_under.iter().any(|p| members.contains(p)) {
+            if !line_under.iter().any(|p| members.contains(p)) || (!ed.selecting.pins && members.iter().any(|p| ed.is_pinned(*p))) {
                 ed.views.chain_clear();
             }
         }
@@ -3295,11 +3336,20 @@ impl BimApp {
         let size = [w, h];
         let project = on_pane(cam, size, pane);
         let part_at = |ed: &FamilyEditor, at: egui::Pos2| {
+            use bimcraft_core::family::views::Part;
             let id = ed.orbit.hit(&input, &cam, at)?.id;
-            ed.scene3d.as_ref()?.part.get(&id).copied()
+            let part = *ed.scene3d.as_ref()?.part.get(&id)?;
+            let picked = match part {
+                Part::Form(i) => Picked::Form(i),
+                Part::Nested(i) => Picked::Nested(i),
+            };
+            (ed.selecting.pins || !ed.is_pinned(picked)).then_some(part)
         };
         // What the pointer is over and what a click picks, in the picture on screen: the connectors' symbols first.
         let marks = ed.connector_marks();
+        let pickable_marks =
+            (!ed.selecting.pins).then(|| marks.iter().copied().filter(|m| !ed.is_pinned(Picked::Connector(m.index))).collect::<Vec<_>>());
+        let pick_connector = |p| super::connector_marks::pick(pickable_marks.as_deref().unwrap_or(&marks), &project, p);
         // A Modify tool in hand: a click is a point of its, on the work plane, and selects nothing.
         let mut tool_click = None;
         if ed.sketching() {
@@ -3355,12 +3405,12 @@ impl BimApp {
         } else {
             let still = !response.dragged() && ui.input(|i| !i.pointer.any_down());
             let at = input.hover.filter(|h| still && off_gizmo(h));
-            ed.connector_hover = at.and_then(|p| super::connector_marks::pick(&marks, &project, p));
+            ed.connector_hover = at.and_then(pick_connector);
             ed.views.hover3d = at.filter(|_| ed.connector_hover.is_none()).map(|p| (p, cam, part_at(ed, p)));
             let click = response.clicked().then(|| response.interact_pointer_pos()).flatten().or(self.canvas.quick_press());
             // A click on a handle, with no drag: the selection stays.
             if let Some(p) = click.filter(|p| off_gizmo(p) && on_handle(*p).is_none()) {
-                match super::connector_marks::pick(&marks, &project, p) {
+                match pick_connector(p) {
                     Some(i) => ed.select_connector(i),
                     None => {
                         let members = ed.views.chain_members();

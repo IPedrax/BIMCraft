@@ -33041,3 +33041,33 @@ msgstr ""
 #: crates/ui-egui/src/tabcolors.rs:114
 #~ msgid "Colorized tabs"
 #~ msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1164
+msgid "Allow the selected elements to be moved or deleted."
+msgstr ""
+
+#: crates/ui-egui/src/editor/selection.rs:397
+msgid "Include pinned elements when selecting by click or box."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1162
+msgid "Prevent the selected elements from being moved or deleted."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2338
+#: crates/ui-egui/src/shortcuts.rs:532
+msgid "Select Pinned Elements"
+msgstr ""
+
+#: crates/ui-egui/src/editor/pin.rs:33
+msgid "This element is pinned. Unpin it before moving or deleting it."
+msgstr ""
+
+#: crates/ui-rune/src/family/tools/edit.rs:137
+#: crates/ui-rune/src/family/tools/edit.rs:202
+msgid "{} is pinned."
+msgstr ""
+
+#: crates/ui-egui/src/editor/pin.rs:10
+msgid "{} is pinned. Unpin it before moving or deleting it."
+msgstr ""

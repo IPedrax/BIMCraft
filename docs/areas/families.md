@@ -1015,6 +1015,13 @@ does nothing. None is a step of the document's history, and nothing reaches the 
   (`HasPart`). One made in the document since has no id until the family is loaded into a project and opened again (a dash),
   and is found by its GUID, which a plane and a dimension drawn there and a form sketched there are given as they are made; a
   symbol, a connector and a nested instance made since have neither yet, and nothing names them.
+- **Pin and Unpin** (PN and UP) keep selected forms, reference planes and lines, dimensions, symbols, connectors and
+  nested instances in place in an ordinary family. The Modify panel offers one action at a time. Pin acts on the
+  unpinned members of a mixed selection. Datums always stay pinned. A move, rotation, mirror, scale, alignment or
+  deletion that would change a pinned part is refused. Copies, including a paste or a Ctrl-drag, start unpinned.
+  The family file stores `pinned` only when true.
+- **Select Pinned Elements** (PE) is on by default. Turn it off in the status bar to skip pinned parts when selecting
+  by click or box and when starting a drag. The window remembers the setting as `select_pinned`.
 - **Select Elements by Face** (the toggle left of the status bar's funnel on the tab of a family that isn't adaptive, lit
   while on and crossed out while off; the window's setting, `select_by_face` in `settings.json`, on to begin with since a click
   has always taken a form by its face): on, a click on a form's or a nested instance's face
