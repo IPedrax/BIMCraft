@@ -92,11 +92,7 @@ impl BimApp {
                 edges.push(edge);
                 ("fascia_modify", json!({"roof": roof, "fascia": j, "edges": edges}), false)
             }
-            None => (
-                "fascia",
-                json!({"roof": roof, "edges": [edge], "profile": profile, "type": type_name, "at": at_word}),
-                false,
-            ),
+            None => ("fascia", json!({"roof": roof, "edges": [edge], "profile": profile, "type": type_name, "at": at_word}), false),
         };
         let tris = if removing { Vec::new() } else { fascia::preview(base, roof, &probe) };
         Some(FasciaAim { roof, edge, line, command, params, removing, tris })
