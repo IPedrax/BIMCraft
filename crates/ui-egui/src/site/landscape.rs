@@ -143,70 +143,77 @@ impl BimApp {
                     Some(AnalysisBox { ids: grounds.clone(), slopes: String::new(), elevations: String::new(), result: None, error: None });
                 self.analyse();
             }
-            let tip = msg!(
-                "Scatter: components over the selected toposolid or sub-division, on a grid or at random, each standing on the ground"
-            );
-            let on = self.site.landscape.scatter.is_some();
-            let one = (grounds.len() == 1).then(|| grounds.first().copied()).flatten();
-            let r = ui.add_enabled_ui(one.is_some(), |ui| big_button(ui, Icon::Scatter, "Scatter", on, tip)).inner;
-            if r.on_disabled_hover_text(t("Select one toposolid first")).clicked()
-                && let Some(id) = one
-            {
-                // What it placed last, while the project still has it; else the first family there is.
-                let families = &self.session.model.families;
-                let kept = self.site.landscape.scattered.clone().filter(|(f, t)| families.get(f).is_some_and(|f| f.types.contains_key(t)));
-                let (family, type_name) = kept.unwrap_or_else(|| {
-                    let family = families.keys().next().cloned().unwrap_or_default();
-                    let type_name = families.get(&family).and_then(|f| f.types.keys().next().cloned()).unwrap_or_default();
-                    (family, type_name)
-                });
-                self.site.landscape.scatter = Some(ScatterBox {
-                    on: id,
-                    family,
-                    type_name,
-                    random: false,
-                    spacing: units.length(2000.0),
-                    stagger: false,
-                    density: "0.2".into(),
-                    apart: units.length(1000.0),
-                    inset: units.length(0.0),
-                    turned: false,
-                    seed: "1".into(),
-                    error: None,
-                });
-            }
-            let tip = msg!("Number: number the selected elements, in the order they were selected, into a project parameter");
-            let on = self.site.landscape.number.is_some();
-            let r = ui.add_enabled_ui(!self.selection.is_empty(), |ui| big_button(ui, Icon::NumberElements, "Number", on, tip)).inner;
-            if r.on_disabled_hover_text(t("Select the elements to number first, in order")).clicked() {
-                let parameter = self.numbering_parameters().into_iter().next().unwrap_or_default();
-                self.site.landscape.number = Some(NumberBox {
-                    ids: self.selection.clone(),
-                    parameter,
-                    start: "1".into(),
-                    step: "1".into(),
-                    prefix: String::new(),
-                    suffix: String::new(),
-                    digits: String::new(),
-                    error: None,
-                });
-            }
-            let tip = msg!("Step Walls: shape the selected walls so their tops and bottoms step in level runs with the ground under them");
-            let on = self.site.landscape.step.is_some();
-            let r = ui.add_enabled_ui(!walls.is_empty(), |ui| big_button(ui, Icon::StepWalls, "Step Walls", on, tip)).inner;
-            if r.on_disabled_hover_text(t("Select walls over a toposolid first")).clicked() {
-                self.site.landscape.step = Some(StepBox {
-                    walls: walls.clone(),
-                    height: units.length(1000.0),
-                    step: units.length(2000.0),
-                    embed: units.length(0.0),
-                    round: String::new(),
-                    railing: false,
-                    straight: false,
-                    footing: String::new(),
-                    error: None,
-                });
-            }
+            // The rest stacked three high, so the tab keeps every panel in sight.
+            crate::stacked(ui, |ui| {
+                let tip = msg!(
+                    "Scatter: components over the selected toposolid or sub-division, on a grid or at random, each standing on the ground"
+                );
+                let on = self.site.landscape.scatter.is_some();
+                let one = (grounds.len() == 1).then(|| grounds.first().copied()).flatten();
+                let r = ui.add_enabled_ui(one.is_some(), |ui| crate::stacked_button(ui, Icon::Scatter, "Scatter", on, tip)).inner;
+                if r.on_disabled_hover_text(t("Select one toposolid first")).clicked()
+                    && let Some(id) = one
+                {
+                    // What it placed last, while the project still has it; else the first family there is.
+                    let families = &self.session.model.families;
+                    let kept =
+                        self.site.landscape.scattered.clone().filter(|(f, t)| families.get(f).is_some_and(|f| f.types.contains_key(t)));
+                    let (family, type_name) = kept.unwrap_or_else(|| {
+                        let family = families.keys().next().cloned().unwrap_or_default();
+                        let type_name = families.get(&family).and_then(|f| f.types.keys().next().cloned()).unwrap_or_default();
+                        (family, type_name)
+                    });
+                    self.site.landscape.scatter = Some(ScatterBox {
+                        on: id,
+                        family,
+                        type_name,
+                        random: false,
+                        spacing: units.length(2000.0),
+                        stagger: false,
+                        density: "0.2".into(),
+                        apart: units.length(1000.0),
+                        inset: units.length(0.0),
+                        turned: false,
+                        seed: "1".into(),
+                        error: None,
+                    });
+                }
+                let tip = msg!("Number: number the selected elements, in the order they were selected, into a project parameter");
+                let on = self.site.landscape.number.is_some();
+                let r = ui
+                    .add_enabled_ui(!self.selection.is_empty(), |ui| crate::stacked_button(ui, Icon::NumberElements, "Number", on, tip))
+                    .inner;
+                if r.on_disabled_hover_text(t("Select the elements to number first, in order")).clicked() {
+                    let parameter = self.numbering_parameters().into_iter().next().unwrap_or_default();
+                    self.site.landscape.number = Some(NumberBox {
+                        ids: self.selection.clone(),
+                        parameter,
+                        start: "1".into(),
+                        step: "1".into(),
+                        prefix: String::new(),
+                        suffix: String::new(),
+                        digits: String::new(),
+                        error: None,
+                    });
+                }
+                let tip =
+                    msg!("Step Walls: shape the selected walls so their tops and bottoms step in level runs with the ground under them");
+                let on = self.site.landscape.step.is_some();
+                let r = ui.add_enabled_ui(!walls.is_empty(), |ui| crate::stacked_button(ui, Icon::StepWalls, "Step Walls", on, tip)).inner;
+                if r.on_disabled_hover_text(t("Select walls over a toposolid first")).clicked() {
+                    self.site.landscape.step = Some(StepBox {
+                        walls: walls.clone(),
+                        height: units.length(1000.0),
+                        step: units.length(2000.0),
+                        embed: units.length(0.0),
+                        round: String::new(),
+                        railing: false,
+                        straight: false,
+                        footing: String::new(),
+                        error: None,
+                    });
+                }
+            });
         });
     }
 

@@ -7817,18 +7817,6 @@ impl BimApp {
             });
         }
         // A toposurface selected: it is not edited, and ground to edit is made from it.
-        // A floor selected: laid on the ground under it.
-        if let Some(floor) = self
-            .selected_shapeable()
-            .filter(|id| self.tool == Tool::Modify && matches!(self.session.model.elements.get(*id), Some(Element::Floor(_))))
-        {
-            panel(ui, msg!("Topography"), |ui| {
-                let tip = msg!("Shape by Topography: lay this floor on the toposolid under it, its points and split lines the ground's");
-                if big_button(ui, Icon::Toposolid, msg!("Shape by Topography"), false, tip).clicked() {
-                    self.shape_by_topography(floor);
-                }
-            });
-        }
         if let Some(surface) = self.selected_toposurface().filter(|_| self.tool == Tool::Modify) {
             panel(ui, msg!("Toposurface"), |ui| {
                 let tip = msg!(
