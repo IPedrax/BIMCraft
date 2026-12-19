@@ -2369,7 +2369,9 @@ pub static ALL: &[Command] = &[
         ui_msg!("Paint"),
         &["PT"],
         "{id | ids, face?, material} paints a face of the elements with a material of the library, as Revit's Paint does: its \
-         colour and texture show in the 3D view over what their types are made of. `face`: a wall's `exterior` or `interior`, a \
+         colour and texture show in the 3D view over what their types are made of. `face`: a wall's `exterior`, `interior`, \
+         `start`, `end`, `top` or `bottom`, a standard column's `top`, `bottom` and either `side` (round) or `left`, `right`, \
+         `front`, `back` (rectangular), a \
          floor's, roof's or ceiling's `top` or `bottom`, and `all` for a column, a component, a door, a window, a stair, a ramp or \
          a railing; without it, every face the elements have. `material` null takes the paint off. \
          {id | ids, form, nested?, face, material} paints one face of a component: `form`, the form's GUID (or the \
@@ -15256,6 +15258,8 @@ fn flip(s: &mut Session, p: &Value) -> R {
     for id in walls {
         if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
             std::mem::swap(&mut w.start, &mut w.end);
+            // Its end caps keep their paint where they are.
+            crate::paint::swap_faces(&mut w.params, &[("start", "end")]);
             w.arc = -w.arc + 0.0;
             // Its sweeps stay where they were: on the same face, as far from the same end.
             let length = w.start.dist(w.end);
@@ -23020,17 +23024,39 @@ fn paint(s: &mut Session, p: &Value) -> R {
     }
     let m = s.model_mut();
     for &id in &ids {
-        let e = m.elements.get_mut(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        let (category, faces) = (e.category(), paint::faces(e.category()));
-        let Some(params) = e.params_mut().filter(|_| !faces.is_empty()) else {
+        let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+        let faces = paint::available(m, id, e);
+        let category = e.category();
+        let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut).filter(|_| !faces.is_empty()) else {
             return Err(bad(c, format!("{category} {id} has no face to paint")));
         };
+        let mut now = params.get(paint::KEY).and_then(Value::as_object).cloned().unwrap_or_default();
+        // Paint is taken off any face it's held on, one the element's shape no longer has too (a wall since made a curtain
+        // wall, a column since made round), so none is left that nothing can take off.
+        let saved = |f: &str| material.is_none() && now.contains_key(f) && paint::faces(category).contains(&f);
         let touched: Vec<&str> = match face.as_deref() {
-            Some(f) if faces.contains(&f) => vec![f],
+            Some(f) if faces.contains(&f) || saved(f) => vec![f],
             Some(f) => return Err(bad(c, format!("a {category} has no face `{f}`; its faces are {}", faces.join(", ")))),
             None => faces.to_vec(),
         };
-        let mut now = params.get(paint::KEY).and_then(Value::as_object).cloned().unwrap_or_default();
+        let column = matches!(category, "column" | "structuralcolumn");
+        // Whole-column paint resets any overrides, including those from an earlier section; so does taking all paint off.
+        let touched = if (column && face.as_deref().is_none_or(|f| f == "all")) || (material.is_none() && face.is_none()) {
+            now.clear();
+            if column { vec!["all"] } else { Vec::new() }
+        } else {
+            touched
+        };
+        // A face of a column painted as a whole loses its paint, the rest keeping it.
+        if column
+            && material.is_none()
+            && let Some(f) = face.as_deref().filter(|f| *f != "all" && !now.contains_key(*f))
+            && let Some(all) = now.remove("all")
+        {
+            for g in faces.iter().filter(|g| **g != "all" && **g != f) {
+                now.entry((*g).to_string()).or_insert_with(|| all.clone());
+            }
+        }
         for f in touched {
             match &material {
                 Some(n) => now.insert(f.to_string(), json!(n)),
@@ -26816,7 +26842,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             let (at, angle) = turned(f, v.at, v.angle);
             (v.at, v.angle) = (at, crate::model::normalize_angle(angle));
         }
-        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => (col.at, col.angle) = turned(f, col.at, col.angle),
+        Element::Column(col) | Element::StructuralColumn(col) | Element::Footing(col) => {
+            (col.at, col.angle) = turned(f, col.at, col.angle);
+            // Its right still faces along its angle, the image of what it faced; its front and back trade places in the mirror.
+            if mo.mirror {
+                crate::paint::swap_faces(&mut col.params, &[("front", "back")]);
+            }
+        }
         // A run keeps its heights at its ends; its section is the same either way round.
         crate::model::run_arm!(r) => (r.start, r.end) = (f(r.start), f(r.end)),
         // A shared nested instance goes with its host, worked out again from it; never on its own.
@@ -26900,6 +26932,10 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
         Element::Wall(w) => {
             (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) };
+            // Its end caps' paint goes with them: what was painted on its start is now at its end.
+            if mo.mirror {
+                crate::paint::swap_faces(&mut w.params, &[("start", "end")]);
+            }
             // Its sweeps, the mirror image of where they were: from the other end, on the face that is the image of theirs.
             if mo.mirror {
                 let length = w.start.dist(w.end);
