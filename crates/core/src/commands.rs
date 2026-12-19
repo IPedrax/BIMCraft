@@ -27018,7 +27018,8 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
             fl.arrow = fl.arrow.map(|a| a.map(f));
             // Its joists turn with it, as a Revit beam system's direction does; unset, they follow the outline anyway.
-            fl.framing_angle = fl.framing_angle.map(|a| turned(f, fl.pattern_origin, a).1);
+            // The points' micron rounding would leave a few millionths of a degree off: kept to a ten-thousandth.
+            fl.framing_angle = fl.framing_angle.map(|a| (turned(f, fl.pattern_origin, a).1 * 1e4).round() / 1e4);
             (fl.pattern_origin, fl.pattern_angle) = turned(f, fl.pattern_origin, fl.pattern_angle);
             // Its shape's points and lines go with it, each at its height.
             fl.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
