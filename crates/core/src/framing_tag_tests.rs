@@ -367,8 +367,10 @@ fn a_floors_joist_takes_a_mark_that_its_tag_reads_and_that_lasts_through_a_file_
     let mut s = Session::new();
     let floor = cabin(&mut s);
     let joist = keys(&mut s, floor, "joist").into_iter().next().unwrap_or_else(|| panic!("no joist"));
-    let tag = first(&run(&mut s, "tag", json!({"id": floor, "member": joist, "label": "Mark"})));
+    let r = run(&mut s, "tag", json!({"id": floor, "member": joist, "label": "Mark"}));
+    let tag = first(&r);
     assert_eq!(text(&mut s, tag), "?", "no mark yet");
+    assert!(r["warnings"][0].as_str().is_some_and(|w| w.contains("no mark yet") && w.contains(&joist)), "the reply says so: {r}");
     run(&mut s, "framing_member", json!({"id": floor, "key": joist, "mark": "J1"}));
     assert_eq!(text(&mut s, tag), "J1");
     let e = edits(&mut s, floor);
@@ -399,8 +401,9 @@ fn a_roofs_rafter_takes_a_mark_too() {
     let r = run(&mut s, "framing", json!({"id": roof}));
     let key = r["members"][0]["key"].as_str().map(str::to_string).unwrap_or_else(|| panic!("{r}"));
     run(&mut s, "framing_member", json!({"id": roof, "key": key, "mark": "R2"}));
-    let tag = first(&run(&mut s, "tag", json!({"id": roof, "member": key, "label": "Mark"})));
-    assert_eq!(text(&mut s, tag), "R2");
+    let r = run(&mut s, "tag", json!({"id": roof, "member": key, "label": "Mark"}));
+    assert_eq!(text(&mut s, first(&r)), "R2");
+    assert!(r["warnings"].as_array().is_some_and(Vec::is_empty), "marked: no warning {r}");
 }
 
 #[test]
