@@ -690,6 +690,8 @@ pub(crate) fn symbolic(m: &Model, id: Id, start: P2, u: P2, index: Option<&Index
     for s in w.sweeps.iter().filter(|s| !s.vertical) {
         let Some(f) = m.families.get(&s.profile).filter(|f| !f.symbols.is_empty()) else { continue };
         let Ok(values) = f.values(&s.type_name, &Default::default()) else { continue };
+        // Its symbolic lines as its type's locks carry them with the outline.
+        let Ok(f) = f.flexed(&values) else { continue };
         let Ok(marks) = f.marks_tagged(&values) else { continue };
         let Some((a, b)) = run(m, id, w, s, index) else { continue };
         let length = a.dist(b);

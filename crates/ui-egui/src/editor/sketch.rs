@@ -307,6 +307,10 @@ impl FormSketch {
             Some(Some(_)) => return "Edit Boundary",
             None => {}
         }
+        // A profile's outline, edited as its twin's one form: Revit's tab for drawing a profile's lines.
+        if self.guid == bimcraft_core::family::PROFILE_SKETCH {
+            return msg!("Modify | Place Lines");
+        }
         match (self.kind, self.part, self.void) {
             (FormKind::Extrusion | FormKind::Revolve, _, _) => self.sketch.title(),
             (FormKind::Sweep, ..) if self.parent() => msg!("Modify | Sweep"),
@@ -1851,7 +1855,8 @@ pub(crate) fn options_bar(ui: &mut Ui, ed: &mut FamilyEditor, units: bimcraft_co
         }
         return;
     }
-    if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) && s.region.is_none() {
+    // A profile's outline has no depth: it is lines.
+    if matches!(s.kind, FormKind::Extrusion | FormKind::Blend) && s.region.is_none() && s.guid != bimcraft_core::family::PROFILE_SKETCH {
         let l = ui.label(t("Depth"));
         let (from, to) =
             (crate::adaptive_editor::worth(&text_expr(&s.from), &values), crate::adaptive_editor::worth(&text_expr(&s.to), &values));
@@ -1977,6 +1982,10 @@ impl BimApp {
                 Some(_) => (
                     msg!("Finish Edit Mode: the profile, closed into loops, back to the sweep"),
                     msg!("Cancel Edit Mode: the profile as it was, back to the sweep"),
+                ),
+                None if ed.sketch.as_ref().is_some_and(|s| s.guid == bimcraft_core::family::PROFILE_SKETCH) => (
+                    msg!("Finish Edit Mode: the lines, closed into loops, become the profile's outline"),
+                    msg!("Cancel Edit Mode: drop the lines, keep the outline as it was"),
                 ),
                 None if ed.sketch.as_ref().is_some_and(|s| s.region.is_some()) => (
                     msg!("Finish Edit Mode: the lines, closed into loops, become the outline and its holes"),
@@ -2185,7 +2194,9 @@ impl BimApp {
             let tip =
                 msg!("Set: the plane the sketch is drawn on, by name or picked in the view (the Work Plane dialog); its lines go with it");
             let on = ed.views.dialog.is_some() || ed.views.picking.is_some();
-            if !region && crate::big_button(ui, Icon::WorkPlane, msg!("Set"), on, tip).clicked() {
+            // A profile's outline stays on Ref. Level, the plane a sweep reads it on.
+            let profile = ed.sketch.as_ref().is_some_and(|s| s.guid == bimcraft_core::family::PROFILE_SKETCH);
+            if !region && !profile && crate::big_button(ui, Icon::WorkPlane, msg!("Set"), on, tip).clicked() {
                 ed.open_work_plane_dialog(super::work_plane::Target::Sketch);
             }
             crate::stacked(ui, |ui| {
@@ -2266,6 +2277,14 @@ impl BimApp {
         let Some(s) = ed.sketch.as_mut() else { return };
         if s.region.is_some() {
             ui.label(RichText::new(t("Filled Region")).strong());
+            return;
+        }
+        // A profile's outline: lines, which have no ends, material or void of their own.
+        if s.guid == bimcraft_core::family::PROFILE_SKETCH {
+            ui.label(RichText::new(t("Profile Lines")).strong());
+            ui.add_space(4.0);
+            let note = t("The lines, closed into loops, become the profile's outline: what a sweep builds.");
+            ui.add(egui::Label::new(RichText::new(note).color(crate::style::pal().muted)).wrap());
             return;
         }
         let what = match (s.kind, s.void) {

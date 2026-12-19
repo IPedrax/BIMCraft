@@ -211,6 +211,8 @@ impl FamilyEditor {
     /// `p` alone selected, whatever was selected let go: as a click or the Project Browser selects one.
     pub(crate) fn select_only(&mut self, p: Picked) {
         self.views.chain_clear();
+        // A profile's outline selected so is all of it, whatever lines of it were picked before.
+        self.outline_picks = None;
         self.selection.apply(&[p], How::Replace);
     }
 
@@ -263,6 +265,7 @@ impl FamilyEditor {
     /// it away, else it alone is selected; a click on nothing lets the selection go, unless Ctrl or Shift is held.
     pub(crate) fn click_select(&mut self, hit: Option<Picked>, mods: Modifiers) {
         self.views.chain_clear();
+        self.outline_picks = None;
         match (hit, How::of(mods)) {
             (Some(p), how) => self.selection.apply(&[p], how),
             (None, How::Replace) => self.let_everything_go(),
@@ -358,6 +361,8 @@ impl FamilyEditor {
 /// flexes it and its values, the scratch model and drawing it is drawn from, where the drawing is on screen, and the
 /// dimensions' and connectors' marks the view draws over it.
 pub(super) struct Scene<'a> {
+    /// A profile's outline lines picked one by one: what of its outline is lit as selected (none, all of it).
+    pub(super) outline_lines: &'a [Guid],
     pub(super) family: &'a Family,
     pub(super) values: &'a BTreeMap<String, Val>,
     pub(super) staged: &'a Staged,
@@ -680,6 +685,15 @@ impl Scene<'_> {
             match p {
                 // A form or a nested instance by its own edges as the view sees it (its notches, its holes): what it is
                 // picked and boxed by too.
+                // A profile's outline lines picked one by one: those alone.
+                Picked::Form(_) if !self.outline_lines.is_empty() => {
+                    for (_, pts) in self.family.profile_lines_drawn(self.values).iter().filter(|(g, _)| self.outline_lines.contains(g)) {
+                        for w in pts.windows(2) {
+                            painter
+                                .line_segment([self.at([w[0].0, w[0].1, 0.0]), self.at([w[1].0, w[1].1, 0.0])], Stroke::new(2.0, picked));
+                        }
+                    }
+                }
                 Picked::Form(_) | Picked::Nested(_) => {
                     for s in self.edges(*p) {
                         painter.line_segment(s, Stroke::new(2.0, picked));

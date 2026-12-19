@@ -214,7 +214,113 @@ impl Family {
         let (to_symbolic, to_profile) = (made_symbols.len(), self.symbols.len() - symbols.len());
         profile.extend(made_lines);
         symbols.extend(made_symbols);
+        // What's left of the outline must still close into loops: said here, in a user's words, rather than as the sketch's.
+        if !profile.is_empty() {
+            let mut read = HashMap::new();
+            let mut num = |e| number(e, values, &mut read);
+            if forms::profile_loops(&profile, "profile", &mut num).is_err() {
+                let these = if guids.len() == 1 { "this line" } else { "these lines" };
+                return Err(format!(
+                    "converting {these} would leave its outline open: a profile's lines close into loops. Convert every line of a \
+                     loop together, or draw the lines that close it first"
+                ));
+            }
+        }
         Ok((profile, symbols, to_symbolic, to_profile))
+    }
+
+    /// Each line of this profile twin's outline (the form [`PROFILE_SKETCH`]) as it is drawn for `values`, its formulas and
+    /// locks worked out: its GUID and its points in plan, an arc's as straight pieces. What a view picks one line by.
+    pub fn profile_lines_drawn(&self, values: &BTreeMap<String, Val>) -> Vec<(Guid, Vec<P2>)> {
+        let Ok(flexed) = self.flexed(values) else { return Vec::new() };
+        let Some(form) = flexed.forms.iter().find(|f| f.guid == PROFILE_SKETCH) else { return Vec::new() };
+        let mut read = HashMap::new();
+        let mut out = Vec::new();
+        for l in &form.sketch {
+            let mut num = |e| number(e, values, &mut read);
+            if let Ok(drawn) = l.curve(&mut num) {
+                out.push((l.guid, sketch::chorded(&drawn).points()));
+            }
+        }
+        out
+    }
+
+    /// Its outline's lines: the profile's, or, in its twin, the sketch of the form [`PROFILE_SKETCH`].
+    fn outline_lines(&self) -> &[sketch::FormLine] {
+        if !self.profile.is_empty() {
+            return &self.profile;
+        }
+        self.forms.iter().find(|f| f.guid == PROFILE_SKETCH).map_or(&[], |f| f.sketch.as_slice())
+    }
+
+    /// Its symbolic lines carried with its outline as `flexed`, this profile (or its twin) with its dimensions and locks
+    /// solved, has moved it: a point drawn as numbers on a corner of the outline stays on that corner, and one on a
+    /// reference plane of its own that moved goes with the plane. A point drawn by a formula is the formula's; an arc, a
+    /// text, a dot or a fill stays where it is drawn.
+    pub(super) fn symbols_following(&self, flexed: &Family, values: &BTreeMap<String, Val>) -> Vec<Symbol> {
+        // Within a thousandth of a millimetre: a drawing's points rounded as a file keeps them.
+        const ON: f64 = 1e-3;
+        let ends = |lines: &[sketch::FormLine]| -> Vec<(Guid, P2, P2)> {
+            lines
+                .iter()
+                .filter_map(|l| match &l.curve {
+                    sketch::FormCurve::Line { start, end, .. } => {
+                        let n = |e: &Expr| number(e, values, &mut HashMap::new()).ok();
+                        Some((l.guid, P2(n(&start[0])?, n(&start[1])?), P2(n(&end[0])?, n(&end[1])?)))
+                    }
+                    sketch::FormCurve::Circle { .. } => None,
+                })
+                .collect()
+        };
+        let (was, now) = (ends(self.outline_lines()), ends(flexed.outline_lines()));
+        let corners: Vec<(P2, P2)> =
+            was.iter().filter_map(|(g, a, b)| now.iter().find(|(h, ..)| h == g).map(|(_, c, d)| [(*a, *c), (*b, *d)])).flatten().collect();
+        // The planes of its own that moved, drawn in plan: their traces as drawn, and by how much.
+        let planes: Vec<(P2, P2, P2)> = self
+            .planes
+            .iter()
+            .filter(|p| !p.level && !p.datum() && (p.up[2] - 1.0).abs() < 1e-9)
+            .filter_map(|p| {
+                let q = flexed.planes.iter().find(|q| q.guid == p.guid)?;
+                let by = P2(q.start[0] - p.start[0], q.start[1] - p.start[1]);
+                (by.length() > 0.0).then_some((P2(p.start[0], p.start[1]), P2(p.end[0], p.end[1]), by))
+            })
+            .collect();
+        let carried = |q: P2| -> Option<P2> {
+            if let Some((_, to)) = corners.iter().find(|(from, _)| from.dist(q) <= ON) {
+                return Some(*to);
+            }
+            // Its distance from a trace's line, run past its ends.
+            let off = |a: P2, b: P2| {
+                let (d, e) = (b - a, q - a);
+                let l = d.length();
+                if l > 0.0 { (d.0 * e.1 - d.1 * e.0).abs() / l } else { a.dist(q) }
+            };
+            planes.iter().find(|(a, b, _)| off(*a, *b) <= ON).map(|(.., by)| P2(q.0 + by.0, q.1 + by.1))
+        };
+        let mut symbols = self.symbols.clone();
+        for y in &mut symbols {
+            for p in &mut y.line {
+                if let [Expr::Number(x), Expr::Number(z)] = p
+                    && let Some(to) = carried(P2(*x, *z))
+                {
+                    *p = [Expr::Number(to.0), Expr::Number(to.1)];
+                }
+            }
+        }
+        symbols
+    }
+
+    /// The line of this profile twin's outline passing nearest `at` (plan millimetres), within `reach`.
+    pub fn profile_line_at(&self, values: &BTreeMap<String, Val>, at: P2, reach: f64) -> Option<Guid> {
+        self.profile_lines_drawn(values)
+            .into_iter()
+            .filter_map(|(g, pts)| {
+                let d = pts.windows(2).map(|w| crate::geom::dist_to_segment(at, w[0], w[1])).fold(f64::INFINITY, f64::min);
+                (d <= reach).then_some((d, g))
+            })
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            .map(|(_, g)| g)
     }
 
     /// Its profile's loops for its type `type_name`, its parameters seeded by `seeds`: each outline counter-clockwise with
