@@ -6582,10 +6582,8 @@ impl BimApp {
             }
             // As Revit's: the roofs' kinds, a rule, then what hangs on a roof's eaves (Soffit, Fascia, Gutter).
             ui.separator();
-            for (icon, label, tip) in [(Icon::Fascia, FASCIA_TOOL, FASCIA_TIP)] {
-                if menu_row(ui, icon, label, tip).clicked() {
-                    picked = Some(label);
-                }
+            if menu_row(ui, Icon::Fascia, FASCIA_TOOL, FASCIA_TIP).clicked() {
+                picked = Some(FASCIA_TOOL);
             }
         });
         match picked {
