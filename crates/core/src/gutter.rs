@@ -228,13 +228,16 @@ fn everyone<'a>(m: &'a Model, r: &Roof, ours: &[&Gutter]) -> Everyone<'a> {
     all
 }
 
-/// The way the run of the same gutter that meets a run of `g` end to end at `at`, `out` from it and at height `z`, runs, if
-/// one does: on any roof (`all`). `ends_here` looks for one whose run ends at `at` (it comes before), else one that starts
-/// there.
-fn meeting(all: &Everyone<'_>, g: &Gutter, at: P2, out: f64, z: f64, ends_here: bool) -> Option<P2> {
-    all.iter().filter(|(o, _)| o.same(g)).flat_map(|(_, runs)| runs).find_map(|run| {
+/// The way the run of the same gutter that meets a run of `g` going `d` end to end at `at`, `out` from it and at height `z`,
+/// runs, if one does: `g`'s own runs on its roof (`mine`) first, so a run keeps its own roof's corner where another roof's
+/// gutter touches it, then any roof's (`all`). `ends_here` looks for one whose run ends at `at` (it comes before), else one
+/// that starts there. A run going back along the same line (the other roof's side of an edge they share) meets nothing.
+fn meeting(mine: &[Run], all: &Everyone<'_>, g: &Gutter, (at, d): (P2, P2), out: f64, z: f64, ends_here: bool) -> Option<P2> {
+    let theirs = all.iter().filter(|(o, _)| o.same(g)).flat_map(|(_, runs)| runs);
+    mine.iter().chain(theirs).find_map(|run| {
         let end = if ends_here { run.b } else { run.a };
-        (end.dist(at) <= TOL && (run.z - z).abs() <= TOL && (run.out - out).abs() <= TOL).then(|| (run.b - run.a).unit())
+        let way = (run.b - run.a).unit();
+        (end.dist(at) <= TOL && (run.z - z).abs() <= TOL && (run.out - out).abs() <= TOL && way.dot(d) > -0.99).then_some(way)
     })
 }
 
@@ -246,7 +249,8 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
     // Upside down is mirrored across its x axis: turned half round and mirrored across its y, as a fascia is.
     let (angle, flip) = (g.angle + if g.upside_down { 180.0 } else { 0.0 }, g.flip != g.upside_down);
     let mut out = Vec::new();
-    for run in runs(m, r, g) {
+    let mine = runs(m, r, g);
+    for run in &mine {
         let placed = crate::family::profile::placed(regions.clone(), P2(run.out + g.horizontal, g.vertical), angle, flip);
         let (lo, hi, bottom, top) = placed
             .iter()
@@ -256,12 +260,21 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
             return Err("no profile".into());
         }
         let d = (run.b - run.a).unit();
-        let before = meeting(all, g, run.a, run.out, run.z, true);
-        let after = meeting(all, g, run.b, run.out, run.z, false);
-        let (xa, xb) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)));
+        let before = meeting(&mine, all, g, (run.a, d), run.out, run.z, true);
+        let after = meeting(&mine, all, g, (run.b, d), run.out, run.z, false);
         let at = |p: P2| [p.0, p.1, run.z];
         let flat = |v: P2| [v.0, v.1, 0.0];
-        let tris = crate::family::forms::sweep_run(&placed, (at(run.a), flat(xa)), (at(run.b), flat(xb)), [0.0, 0.0, 1.0])?;
+        let sweep =
+            |xa: P2, xb: P2| crate::family::forms::sweep_run(&placed, (at(run.a), flat(xa)), (at(run.b), flat(xb)), [0.0, 0.0, 1.0]);
+        // A mitre that can't be swept (a run met at too sharp a turn) leaves that run cut square, not the whole gutter unbuilt.
+        let (mut xa, mut xb) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)));
+        let tris = match sweep(xa, xb) {
+            Ok(t) => t,
+            Err(_) => {
+                (xa, xb) = (across(d, d), across(d, d));
+                sweep(xa, xb)?
+            }
+        };
         let mut footprint = vec![run.a + xa * lo, run.b + xb * lo, run.b + xb * hi, run.a + xa * hi];
         if crate::geom::area(&footprint) < 0.0 {
             footprint.reverse();

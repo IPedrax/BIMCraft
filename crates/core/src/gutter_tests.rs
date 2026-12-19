@@ -592,3 +592,38 @@ fn the_gutter_tools_hover_reads_the_fascias_profile_once_an_eave() {
     let (_, n) = evals(|| crate::gutter::host_at(&s.model, &cam, (800.0, 500.0), 8.0, &|_| true));
     assert_eq!(n, 6, "the fascia's profile worked out once for each of the six eaves a frame, not again for each corner");
 }
+
+/// Two roofs `a` and `b` side by side, the same gutter on every eave of `b`, then of both; and `b`'s gutters' volumes,
+/// first alone and then with `a`'s.
+fn beside(b_boundary: Value) -> (Vec<f64>, Vec<f64>, usize) {
+    let mut s = Session::new();
+    profiles(&mut s);
+    let a =
+        run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap() as Id;
+    let b = run(&mut s, "roof", json!({"boundary": b_boundary, "slope": 30}))["id"].as_u64().unwrap() as Id;
+    run(&mut s, "gutter", json!({"roof": b, "type": "K5"}));
+    let alone: Vec<f64> = gutters(&s.model, b).iter().map(|t| volume(t)).collect();
+    run(&mut s, "gutter", json!({"roof": a, "type": "K5"}));
+    let both: Vec<f64> = gutters(&s.model, b).iter().map(|t| volume(t)).collect();
+    (alone, both, gutters(&s.model, a).len())
+}
+
+#[test]
+fn gutters_on_two_roofs_sharing_an_edge_both_build_each_mitred_round_its_own_roof() {
+    let (alone, both, a) = beside(json!([[4000, 0], [8000, 0], [8000, 4000], [4000, 4000]]));
+    assert_eq!(alone.len(), 4);
+    assert_eq!(a, 4, "the first roof's gutter builds on all four eaves");
+    assert_eq!(both.len(), 4, "the second roof's gutter doesn't vanish when the first's runs along the edge they share");
+    for (x, y) in alone.iter().zip(&both) {
+        assert!((x - y).abs() < 1.0, "each run keeps its own roof's mitres: {alone:?} then {both:?}");
+    }
+}
+
+#[test]
+fn gutters_on_two_roofs_touching_at_a_corner_keep_their_own_roofs_mitres() {
+    let (alone, both, a) = beside(json!([[4000, 4000], [8000, 4000], [8000, 8000], [4000, 8000]]));
+    assert_eq!((alone.len(), a, both.len()), (4, 4, 4));
+    for (x, y) in alone.iter().zip(&both) {
+        assert!((x - y).abs() < 1.0, "a corner the other roof touches keeps the mitre round this roof: {alone:?} then {both:?}");
+    }
+}
