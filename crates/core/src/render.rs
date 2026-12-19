@@ -5615,6 +5615,30 @@ pub(crate) fn plan_raw(
     // plane, in projection, but where what is cut covers them.
     d.stage(stage::SLANT);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
+        // A roof's fascias ([`crate::fascia`]), as a wall's sweeps: cut, or seen from above down to the view depth.
+        if let Element::Roof(_) = e {
+            // Roofs > Fascias hidden: none drawn.
+            if resolved.hides("rooffascia") {
+                continue;
+            }
+            d.drawing(Some(id));
+            d.sub(Some("rooffascia"));
+            for b in crate::fascia::built(m, id) {
+                if b.top <= range.depth - TOL || b.bottom > range.cut {
+                    continue;
+                }
+                d.owner = Some(id);
+                if b.bottom < range.cut && b.top > range.cut {
+                    for ring in crate::family::views::plan_cut_outlines(&b.tris, range.cut) {
+                        d.line(&ring, Pen::CUT, INK, true);
+                    }
+                } else {
+                    d.line(&b.footprint, BY_CATEGORY, INK, true);
+                }
+            }
+            d.sub(None);
+            continue;
+        }
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
         // Its sweeps ([`walls::sweeps`]): one the cut plane crosses, its cut outline in the cut pen; one under it, down to the

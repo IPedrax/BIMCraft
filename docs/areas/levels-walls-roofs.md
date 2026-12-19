@@ -173,6 +173,62 @@ goes back to the sweep selected. A selected sweep's ends at the wall's start and
 it, as in Revit, and the sweep runs between the two, but the two ends never meet in one point (within 1.6 mm). Delete with
 a sweep picked takes that sweep off, never the wall (`wall_sweep_remove`).
 
+A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fascia; `fascia.rs`). As in Revit, a fascia is of
+a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, name, profile, profile_type, material?}`), which
+holds the profile family's type it carries (the same profiles wall sweeps use) and its material; `Roof::fascias` holds each
+fascia as `{type, edges, horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?}`, run along the
+footprint's `edges`, numbered as `gables` numbers them. Its origin sits on the roof's outer edge, plumb, at the underside of
+its build-up (`roof_eave_height`, where the overhang has already taken it), or at its top with `at: top`, Revit's two edges
+of an eave (`fascia::ORIGINS`); moved `horizontal` mm out from the edge and `vertical` mm up (each within
+`MAX_FASCIA_OFFSET`), the profile's +x out from the roof and +y up, mirrored across y when `flip` (Revit's Flip About
+Vertical Axis) and across x when `upside_down` (Flip About Horizontal Axis), and turned `angle` degrees about its origin
+(Revit's Angle, -360 to 360); `mark` is Revit's Mark, and `fascia` and `fascia_modify` return its `length` along its origin
+out to its mitres (`fascia::length`, Revit's Length). So a cornice drawn under its origin hangs under the deck and the deck
+and its finish run over it, as when a roof type is the deck with its finish on top and the roof's lines are drawn to the
+exterior face of stud. Only level eaves take one: a gable's upright edge is a rake, and a roof by extrusion or a shaped flat
+roof has none yet (`fascia::not_an_eave`). `fascia {roof, type, edges?, …}` adds one (every level eave when `edges` is left
+out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, offsets, `at`, flips, angle or mark, and
+`fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
+GUID. An eave takes the same fascia once (another type, or the same at another offset, is another fascia). After every
+command, `fascia::keep` numbers a changed footprint's edges again (`fascia::remap_edges`, which gutters can use too): a
+footprint with as many edges as before (moved, turned, mirrored, a point dragged) keeps the numbers; else each edge goes to
+the new edges along it (both halves of one cut in two), one that is gone is dropped, and a fascia left on none goes. Two runs
+mitre where one ends and the other starts when they are the same fascia, the same type, offsets, `at`, flips and angle, and
+their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, among the runs `fascia::partners` gathers
+once for a fascia: the same fascias on roofs whose footprint's box touches its roof's, since a run ends at a footprint corner): that is the only rule, as in Revit, with no join switch; anything else is cut square to the run. A fascia
+never mitres with a wall sweep (the user's rule): each looks only at its own kind. A roof edited under a fascia so that an
+edge is a gable now is no error: that run isn't built until it is an eave again. The 3D view draws each run as a mesh of
+the roof's in its type's material's colour (else the roof's), also on a roof another program drew; a plan draws one it cuts
+in the cut pen and one below the cut, down to the view depth, as what it covers, as a wall's sweeps. Fascias are Roofs >
+Fascias (`rooffascia`), a subcategory a view shows or hides as Revit's (`Look::fascias_hidden`, the pieces packed as
+`visibility::FASCIA`), and `schedule {category: fascia}` lists them, a row for each (type, length, mark, roof, level).
+`Model::check` (`fascia::check`, `fascia::check_types`) refuses more than `MAX_FASCIAS`, offsets past the cap, an edge named
+twice or none, a fascia type the project hasn't, and a fascia type whose profile isn't a profile family's type of the
+project or whose material the library hasn't; a roof's fascias together make at most `MAX_FASCIA_TRIANGLES`. A rename of
+the profile family or of the fascia type follows, and Purge keeps a fascia type a fascia uses and the profile it names. In
+the desktop, Roof on the ribbon is one button, as Revit's: its kinds are under its name (Roof by Footprint, Roof by
+Extrusion, Roof by Face, a rule, Roof: Fascia), with no button of its own for Roof by Extrusion, and the Build panel's list
+and BIMCraft's Tools palette, which have no drop-down, list each as a row, Roof by Face after Roof by Extrusion. Roof:
+Fascia works in a 3D view
+(`orbit/fascias.rs`): the level eave nearest the cursor, within 10 pixels (`fascia::eave_at`), over both of the eave's lines
+(its underside and its top, as Revit offers a roof edge's two), lights along the whole eave in the canvas's pre-selection
+colour, as Revit lights what a click picks, with no halftone. The Type Selector picks the fascia type and Edit Type sets its
+Profile and Material (Fascia Type Properties); the Options Bar has nothing of its own, as Revit's. The first click starts a
+fascia of that type on that line and the clicks after it add their eaves to it on that roof, until Restart Fascia (the
+Placement panel, as Revit's) starts another; a click on an eave that a fascia of that type has already lights it in the
+error colour and takes it off. Revit's help says a restarted fascia doesn't mitre with others; in Revit 2027 it does when
+its type and origin match, and BIMCraft follows Revit as tested. In Modify, a click on a fascia selects it with its roof
+(`fascia::which`, the fascia whose triangles the pick lies within 5 mm of), as Revit's Modify | Fascias: the fascia is lit
+alone, in the selection's tint, and its roof takes neither that tint nor the hover's (`BimApp::lit_in_3d`,
+`paint_fascia_selected`), as a wall sweep picked is lit over its wall; its Properties
+are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal Profile Offset, Angle, Mark, and Length read
+only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
+Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
+eave of its roof on the fascia's own line, a click adding the eave to it or taking it off (its last taken off, the fascia
+goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, rake fascias and their cornice returns, a
+fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias on roofs by extrusion and on shaped roofs, segments on
+another roof than the fascia's, and IFC.
+
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
 unattached, with the same base and top; each type three layers, finish, structure and finish, each with a material and a

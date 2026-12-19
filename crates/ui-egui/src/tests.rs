@@ -230,6 +230,10 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_label("Architecture").scroll_to_me();
     h.run();
     press(h, "Architecture");
+    // A kind the ribbon keeps under another's drop-down (Roof by Extrusion under Roof) is in its panel's list.
+    if h.query_by_label(label).is_none() {
+        press(h, "Build ▾");
+    }
     press(h, label);
 }
 
@@ -4063,6 +4067,10 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
             key(&mut h, Key::Escape);
             if let Some(tool) = tool {
                 press(&mut h, tr("Architecture"));
+                // Roof by Extrusion is under Roof's drop-down on the ribbon, and in its panel's list.
+                if h.query_by_label(tr(tool)).is_none() {
+                    press(&mut h, &format!("{} ▾", tr("Build")));
+                }
                 press(&mut h, tr(tool));
             } else {
                 click(&mut h, at);
@@ -5179,7 +5187,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 36);
+    assert_eq!(categories.len(), 37, "with Fascias");
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
@@ -7664,6 +7672,7 @@ mod draw;
 mod electrical;
 mod export;
 mod family_formulas;
+mod fascia;
 mod file_extensions;
 mod fills;
 mod filter;
@@ -7844,6 +7853,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
     assert!(h.state().status.error, "{}", h.state().status.text);
 }
 
+mod roof_menu;
 mod structure;
 mod sweep_edit;
 

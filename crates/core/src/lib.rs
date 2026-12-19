@@ -168,6 +168,9 @@ mod family_transform_tests;
 mod family_type_param_tests;
 #[cfg(test)]
 mod family_visibility_tests;
+pub mod fascia;
+#[cfg(test)]
+mod fascia_tests;
 pub mod favorites;
 #[cfg(test)]
 mod file_extension_tests;

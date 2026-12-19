@@ -808,6 +808,7 @@ fn icon(category: &str) -> Icon {
         "viewport" => Icon::PlaceView,
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
+        "fascia" => Icon::Fascia,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -1633,6 +1634,8 @@ pub(crate) struct TypeDialog {
     /// A run type's section: whether it is round (then it has a diameter and no depth) and what it is made of ("" for nothing).
     /// A curtain panel's or a mullion's too, which is never round.
     shape: Option<(bool, String)>,
+    /// A fascia type's profile, as `Family : Type` (Revit's Fascia type's Profile); its material is `shape`'s.
+    pub(crate) fascia_profile: Option<String>,
     /// A room type's own: its rooms' floor and ceiling, and their colour on plans.
     pub(crate) room: Option<RoomRows>,
     /// A framing type's own: its spacing, plates, openings, joins, material and stock.
@@ -2237,8 +2240,11 @@ impl TypeDialog {
             "cornermullion" => {
                 m.types.corner_mullion.get(&name).or_else(|| m.types.corner_mullion.values().next()).map(|t| (false, t.material.clone()))
             }
+            "fascia" => Some((false, m.types.fascia.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
             _ => shape,
         };
+        let fascia_profile = (category == "fascia")
+            .then(|| m.types.fascia.get(&name).map(|t| format!("{} : {}", t.profile, t.profile_type)).unwrap_or_default());
         let curtain =
             (category == "wall").then(|| m.types.wall.get(&name)).flatten().and_then(|t| t.curtain.clone().map(|l| (l, t.thickness)));
         let railing = (category == "railing").then(|| m.types.railing.get(&name).cloned()).flatten();
@@ -2259,6 +2265,7 @@ impl TypeDialog {
             layers_were: layers.clone(),
             layers,
             shape,
+            fascia_profile,
             room: (category == "room").then(|| RoomRows::new(m, &name_of)),
             framing: (category == "framing").then(|| FramingRows::new(m, &name_of)),
             framing_for: None,
@@ -2401,10 +2408,15 @@ impl TypeDialog {
             p[*key] = json!(original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
         }
         if let Some((round, material)) = &self.shape {
-            if !self.curtain_part() {
+            if !self.curtain_part() && self.category != "fascia" {
                 p["round"] = json!(round);
             }
             p["material"] = json!(material);
+        }
+        if let Some(profile) = &self.fascia_profile {
+            let (family, ty) = profile.split_once(" : ").ok_or_else(|| t("Pick the fascia's Profile").to_string())?;
+            p["profile"] = json!(family);
+            p["profile_type"] = json!(ty);
         }
         if let Some(room) = &self.room {
             room.params(&mut p, units)?;
@@ -2516,6 +2528,7 @@ impl BimApp {
             ([], Tool::Ramp(_), _) => Subject::New("ramp"),
             ([], Tool::Railing(_), _) => Subject::New("railing"),
             ([], Tool::Roof | Tool::ExtrusionRoof(_), _) => Subject::New("roof"),
+            ([], Tool::Fascia, _) => Subject::New("fascia"),
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
@@ -2574,6 +2587,11 @@ impl BimApp {
                 }
                 _ => {}
             }
+        }
+        // A fascia picked: its fascia type, its roof's never.
+        if let Some((roof, n)) = self.fascia_in_hand() {
+            let Some(Element::Roof(r)) = m.elements.get(roof) else { return None };
+            return r.fascias.get(n).map(|f| ("fascia", f.type_name.clone(), Vec::new()));
         }
         let category = match self.subject() {
             Subject::Element(id) => m.elements.get(id)?.category(),
@@ -2698,6 +2716,11 @@ impl BimApp {
     pub(crate) fn properties(&mut self, ui: &mut Ui) {
         if self.roof_edge_edit.is_some() {
             self.roof_edge_properties(ui);
+            return;
+        }
+        // A fascia picked (Modify | Fascias): its own Properties, not its roof's.
+        if let Some((roof, n)) = self.fascia_in_hand() {
+            self.fascia_properties(ui, roof, n);
             return;
         }
         if self.roof_edge_launcher(ui) {
@@ -5374,8 +5397,8 @@ impl BimApp {
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
                 let mut groups: Vec<&str> = Vec::new();
                 let extra = [
-                    (layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some(), "Construction"),
-                    (d.shape.is_some(), "Dimensions"),
+                    (layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some() || d.fascia_profile.is_some(), "Construction"),
+                    (d.shape.is_some() && d.fascia_profile.is_none(), "Dimensions"),
                     (d.shape.is_some(), msg!("Materials and Finishes")),
                     (d.room.is_some(), ROOM_FINISHES),
                     (d.room.is_some(), GRAPHICS),
@@ -5456,6 +5479,15 @@ impl BimApp {
                         }
                         if let Some(room) = &mut d.room {
                             room.rows(tb, g, &model);
+                        }
+                        if g == "Construction"
+                            && let Some(profile) = &mut d.fascia_profile
+                        {
+                            let profiles: Vec<String> = bimcraft_core::walls::sweeps::profiles(&model)
+                                .into_iter()
+                                .flat_map(|(f, types)| types.into_iter().map(move |ty| format!("{f} : {ty}")))
+                                .collect();
+                            tb.pick(t("Profile"), profile, &profiles);
                         }
                         if g == "Construction"
                             && let Some((_, thickness)) = &d.curtain
