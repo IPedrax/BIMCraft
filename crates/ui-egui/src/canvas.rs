@@ -1936,7 +1936,9 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::ScopeBox(start)
         | Tool::Measure(start)
         | Tool::LabelContours(_, start)
+        | Tool::Grade(_, start)
         | Tool::Run(_, start) => start.as_slice(),
+        Tool::InterpolatePoint(_, picked) => picked.as_slice(),
         Tool::Member(pl) => pl.start.as_slice(),
         _ => &[],
     }
@@ -1999,7 +2001,9 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::AddSplitLine(p)
         | Tool::Measure(p)
         | Tool::LabelContours(_, p)
+        | Tool::Grade(_, p)
         | Tool::Run(_, p) => p.iter().copied().collect(),
+        Tool::InterpolatePoint(_, picked) => picked.last().copied().into_iter().collect(),
         Tool::Member(pl) => pl.start.iter().copied().collect(),
         Tool::Mirror { start, .. }
         | Tool::PatternCorner(start)
@@ -4333,6 +4337,22 @@ impl BimApp {
                     Some(_) => {}
                 }
             }
+            // The surface tools: a reading kept, a point interpolated, a grade between two clicks, a legend placed.
+            Tool::GroundHeight => self.ground_height_click(v.mm(at)),
+            Tool::InterpolatePoint(id, picked) => {
+                let (id, picked) = (*id, picked.clone());
+                let p = self.snap_point(m, level, v, at, &picked, mods.shift);
+                self.interpolate_click(id, picked, p);
+            }
+            &Tool::Grade(id, first) => {
+                let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);
+                match first {
+                    None => self.tool = Tool::Grade(id, Some(p)),
+                    Some(a) if a.dist(p) > TOL => self.grade_click(id, a, p),
+                    Some(_) => {}
+                }
+            }
+            Tool::AnalysisLegend => self.analysis_legend_click(key, v.mm(at)),
             // A ruler: its start, then its end, which stays on show until Esc or another start.
             &Tool::Measure(first) => {
                 let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);
@@ -7138,9 +7158,18 @@ impl BimApp {
             | Tool::PatternCorner(None)
             | Tool::SlopeArrow(None)
             | Tool::Measure(_)
+            | Tool::Grade(..)
+            | Tool::InterpolatePoint(..)
             | Tool::LabelContours(..) => start_of(&self.tool),
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
+            // Ground Height: what the ground reads under the cursor, beside it.
+            Tool::GroundHeight => {
+                if let Some(text) = self.ground_reading(sc.v.mm(q)) {
+                    label(cursor, text);
+                }
+                return;
+            }
             // The point a click would add, and how high above the level it would be; Add or Remove Point rings one it
             // would take off instead.
             Tool::AddPoint | Tool::AddRemovePoint => {

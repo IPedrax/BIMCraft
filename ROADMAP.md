@@ -353,9 +353,11 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 
 - ~~**LandXML**: surfaces, breaklines and contours in; toposolids and floors out (the schema is public).~~ (S-6:
   `landxml_import`, `landxml_export`, and toposurfaces, terrain kept as it came.)
-- **Matching surfaces**: a floor or a path draped on the toposolid, Floor to Toposolid, a pad joined to the ground.
-- **Interpolation**: ~~the height at any picked point, its slope and its aspect~~ (#916: `ground_at`); left: a point's
-  or a line's height between two or three known ones, a grade between two points, and picking it in the desktop.
+- **Matching surfaces**: ~~a floor draped on the toposolid, Floor to Toposolid~~ (S-7: `floor_from_toposolid`,
+  `shape_by_topography`; a pad joined to the ground is that and `excavate`); left: a path (S-8).
+- ~~**Interpolation**: the height at any picked point, its slope and its aspect (#916: `ground_at`); a point's
+  height between two or three known ones, a grade between two points, and picking it in the desktop~~ (S-7:
+  `interpolate_point`, `grade`, Site > Surface Tools).
 - **Irrigation**, from plumbing's pipes and `network.rs`: spray, rotor and drip heads with radius, arc and flow; zones on
   valves with head-to-head coverage shown; each zone's flow, pipes sized by velocity from rules in `data/codes/`;
   precipitation rate and a schedule. No Revit plugin does it natively.
@@ -363,9 +365,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   need, hardiness zone, native, evergreen, sun, bloom season); a generic stylised 2D symbol and 3D shape by habit (round,
   cone, column, shrub, groundcover) sized by age; a plant schedule, planting areas with a mix and a density scatter, and a
   line scatter for hedges.
-- **Analysis**: ~~areas by bands of elevation and slope, mean slope and height~~ (#916: `terrain_analysis`); left: the
-  bands coloured in plans and 3D with a legend, aspect, a schedule of them, and a cut and fill heat map between the
-  existing and the proposed ground.
+- **Analysis**: ~~areas by bands of elevation and slope, mean slope and height~~ (#916: `terrain_analysis`); ~~the
+  bands coloured in plans with a legend, aspect, and a cut and fill heat map between the existing and the proposed
+  ground~~ (S-7: a view's `surface_analysis`); left: the colours in 3D, and a schedule of the bands.
 - **Ground from elsewhere**: a LAS point cloud's ground points (class 2, `cloud.rs` reads them) as a toposolid; open
   elevation data (Copernicus, SRTM) through geofetch, with aerial imagery as its texture.
 - **Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.

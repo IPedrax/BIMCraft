@@ -2143,3 +2143,467 @@ fn timing_of_one_point_edits_on_big_surveys() {
         );
     }
 }
+
+#[test]
+fn ground_at_off_the_ground_is_null_not_an_error() {
+    let mut s = Session::new();
+    slope_east(&mut s);
+    let r = run(&mut s, "ground_at", json!({"points": [[5000, 5000], [50000, 50000]]}));
+    assert!(r["points"][0]["z"].is_number());
+    let off = &r["points"][1];
+    assert_eq!(off["at"], json!([50000.0, 50000.0]));
+    for key in ["id", "z", "slope", "slope_degrees", "aspect", "aspect_true"] {
+        assert!(off[key].is_null(), "{key} of a point off the ground is {}", off[key]);
+    }
+}
+
+#[test]
+fn ground_at_reads_a_toposurface_too() {
+    let mut s = Session::new();
+    // A tent 10 m square, 2 m high at its middle, 20 m east of a toposolid.
+    let points = json!([[20000, 0, 0], [30000, 0, 0], [30000, 10000, 0], [20000, 10000, 0], [25000, 5000, 2000]]);
+    let surface = id(&run(&mut s, "toposurface", json!({"points": points, "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]})));
+    let ground = slope_east(&mut s);
+    let r = run(&mut s, "ground_at", json!({"points": [[22500, 5000], [5000, 5000]]}));
+    // On the tent's west face: half way up, falling west at 40 %.
+    let on = &r["points"][0];
+    assert_eq!(on["id"], surface);
+    assert_eq!(on["z"], 1000.0);
+    assert_eq!(on["slope"], 40.0);
+    assert_eq!(on["aspect"], 270.0);
+    assert_eq!(r["points"][1]["id"], ground);
+    // Asked of the toposurface alone, the toposolid is not read; and the other way round.
+    let r = run(&mut s, "ground_at", json!({"points": [[22500, 5000], [5000, 5000]], "id": surface}));
+    assert_eq!(r["points"][0]["z"], 1000.0);
+    assert!(r["points"][1]["z"].is_null());
+    let r = run(&mut s, "ground_at", json!({"points": [[22500, 5000], [5000, 5000]], "id": ground}));
+    assert!(r["points"][0]["z"].is_null());
+    assert!(r["points"][1]["z"].is_number());
+}
+
+#[test]
+fn interpolate_point_lies_on_the_line() {
+    let mut s = Session::new();
+    // Flat ground at the level: a point half way between one at 1 m and one at 3 m stands at 2 m.
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+    let r = run(&mut s, "interpolate_point", json!({"id": ground, "at": [5000, 5000], "from": [[2000, 5000, 1000], [8000, 5000, 3000]]}));
+    assert_eq!(r["z"], 2000.0);
+    assert_eq!(r["offset"], 2000.0);
+    assert_eq!(heights_at(&mut s, &[[5000.0, 5000.0]], Some(ground)), vec![2000.0]);
+    assert_eq!(toposolid_of(&s, ground).shape.points.len(), 1);
+    // Off the line in plan, it takes the height of its foot on it; past an end, the line carried on.
+    let r = run(&mut s, "interpolate_point", json!({"id": ground, "at": [3500, 8000], "from": [[2000, 5000, 1000], [8000, 5000, 3000]]}));
+    assert_eq!(r["z"], 1500.0);
+    let r = run(&mut s, "interpolate_point", json!({"id": ground, "at": [9500, 2000], "from": [[2000, 5000, 1000], [8000, 5000, 3000]]}));
+    assert_eq!(r["z"], 3500.0);
+    // Three points: on the plane through them. z = 0.1 x + 0.2 y.
+    let plane = json!([[0, 0, 0], [10000, 0, 1000], [0, 10000, 2000]]);
+    let r = run(&mut s, "interpolate_point", json!({"id": ground, "at": [4000, 1000], "from3": plane}));
+    assert_eq!(r["z"], 600.0);
+    // A point there already takes the height: no second point.
+    let before = toposolid_of(&s, ground).shape.points.len();
+    let r = run(&mut s, "interpolate_point", json!({"id": ground, "at": [4000, 1000], "from": [[0, 0, 100], [10000, 0, 100]]}));
+    assert_eq!(r["z"], 100.0);
+    assert_eq!(toposolid_of(&s, ground).shape.points.len(), before);
+    // A point given as [x, y] is the ground's own height there.
+    let r = run(&mut s, "interpolate_point", json!({"id": ground, "at": [6500, 5000], "from": [[5000, 5000], [8000, 5000, 5000]]}));
+    assert_eq!(r["z"], 3500.0, "half way from the 2 m there to 5 m");
+    // Refused: two points that are one, three in a line, neither or both, a point outside.
+    let e = refused(&mut s, "interpolate_point", json!({"id": ground, "at": [1000, 1000], "from": [[2000, 5000, 0], [2000, 5000, 900]]}));
+    assert!(e.contains("one in plan"), "{e}");
+    let line = json!([[0, 0, 0], [5000, 5000, 100], [10000, 10000, 300]]);
+    let e = refused(&mut s, "interpolate_point", json!({"id": ground, "at": [1000, 1000], "from3": line}));
+    assert!(e.contains("in one line"), "{e}");
+    let e = refused(&mut s, "interpolate_point", json!({"id": ground, "at": [1000, 1000]}));
+    assert!(e.contains("give `from`"), "{e}");
+    let e = refused(&mut s, "interpolate_point", json!({"id": ground, "at": [1000, 1000], "from": [[0, 0, 0]]}));
+    assert!(e.contains("`from` is 2 points"), "{e}");
+    let e = refused(&mut s, "interpolate_point", json!({"id": ground, "at": [90000, 1000], "from": [[0, 0, 0], [10000, 0, 10]]}));
+    assert!(!e.is_empty());
+    // A floor's shape takes one too.
+    let slab = floor(&mut s, json!([[20000, 0], [24000, 0], [24000, 4000], [20000, 4000]]), 0.0);
+    let r = run(&mut s, "interpolate_point", json!({"id": slab, "at": [22000, 2000], "from": [[20000, 0, 0], [24000, 4000, 80]]}));
+    assert_eq!(r["z"], 40.0);
+}
+
+#[test]
+fn grade_sets_a_linear_slope() {
+    let mut s = Session::new();
+    // A hump: graded from its west edge to its east at 2 %, the ground along the line is one straight line.
+    let ground = hump(&mut s, "Level 1");
+    let r = run(&mut s, "grade", json!({"id": ground, "from": [1000, 5000, 100], "to_xy": [9000, 5000], "slope": 2}));
+    assert_eq!(r["from"], json!([1000.0, 5000.0, 100.0]));
+    assert_eq!(r["to"], json!([9000.0, 5000.0, 260.0]));
+    assert_eq!((r["length"].clone(), r["rise"].clone(), r["grade"].clone()), (json!(8000.0), json!(160.0), json!(2.0)));
+    assert_eq!(r["grade_degrees"], 1.15);
+    // The hump's own point at the middle lay on the line: it took the grade's height.
+    assert_eq!(r["points"], 3);
+    let along: Vec<[f64; 2]> = (0..=16).map(|k| [1000.0 + 500.0 * f64::from(k), 5000.0]).collect();
+    let read = heights_at(&mut s, &along, Some(ground));
+    for (q, z) in along.iter().zip(&read) {
+        assert!((z - (100.0 + 0.02 * (q[0] - 1000.0))).abs() < 0.02, "at {q:?}: {z}");
+    }
+    let t = toposolid_of(&s, ground);
+    assert_eq!(t.shape.lines.len(), 1, "a split line along the grade");
+    // To a height given: 1 m up over 5 m, across the first grade, which it crosses at a point both run through.
+    let r = run(&mut s, "grade", json!({"id": ground, "from": [3000, 2000, 0], "to": [3000, 7000, 1000]}));
+    assert_eq!(r["grade"], 20.0);
+    assert_eq!(r["points"], 3, "its ends and the crossing");
+    let across: Vec<[f64; 2]> = (0..=10).map(|k| [3000.0, 2000.0 + 500.0 * f64::from(k)]).collect();
+    let read = heights_at(&mut s, &across, Some(ground));
+    for (q, z) in across.iter().zip(&read) {
+        assert!((z - 0.2 * (q[1] - 2000.0)).abs() < 0.02, "at {q:?}: {z}");
+    }
+    assert_eq!(toposolid_of(&s, ground).shape.lines.len(), 2);
+    // Ends given as [x, y] keep the ground's heights: the line between them made straight.
+    let before = heights_at(&mut s, &[[6000.0, 1000.0], [9000.0, 4000.0]], Some(ground));
+    let r = run(&mut s, "grade", json!({"id": ground, "from": [6000, 1000], "to": [9000, 4000]}));
+    assert!((r["rise"].as_f64().unwrap() - (before[1] - before[0])).abs() < 0.02, "{r}");
+    let mid = heights_at(&mut s, &[[7500.0, 2500.0]], Some(ground))[0];
+    assert!((mid - (before[0] + before[1]) / 2.0).abs() < 0.02, "{mid}");
+    // Refused: one point, a height and a slope both, no far end, a line that leaves the ground.
+    let e = refused(&mut s, "grade", json!({"id": ground, "from": [1000, 1000, 0], "to": [1000, 1000, 500]}));
+    assert!(e.contains("one point in plan"), "{e}");
+    let e = refused(&mut s, "grade", json!({"id": ground, "from": [1000, 1000, 0], "to": [5000, 1000, 500], "slope": 3}));
+    assert!(e.contains("takes no `slope`"), "{e}");
+    let e = refused(&mut s, "grade", json!({"id": ground, "from": [1000, 1000, 0]}));
+    assert!(e.contains("give `to`"), "{e}");
+    let e = refused(&mut s, "grade", json!({"id": ground, "from": [1000, 1000, 0], "to": [15000, 1000, 500]}));
+    assert!(e.contains("leaves the element's outline"), "{e}");
+    // One undo step each.
+    run(&mut s, "undo", json!({}));
+    assert_eq!(toposolid_of(&s, ground).shape.lines.len(), 2);
+}
+
+/// How high the top of floor `id` stands at each of `at`: the piece of its top over the point.
+fn floor_top_at(s: &Session, id: u64, at: &[[f64; 2]]) -> Vec<f64> {
+    let m = &s.model;
+    let f = m.shapeable(id as crate::model::Id).unwrap_or_else(|e| panic!("{id}: {e}"));
+    let faces = m.floor_faces(&f);
+    at.iter()
+        .map(|q| {
+            let q = P2(q[0], q[1]);
+            let near = |r: &[P2]| geom::contains(r, q) || geom::ring_edges(r).any(|(a, b)| geom::dist_to_segment(q, a, b) <= 1.0);
+            faces.iter().find(|(r, _)| near(r)).map_or(f64::NAN, |(_, plane)| plane.at(q))
+        })
+        .collect()
+}
+
+#[test]
+fn a_floor_from_the_toposolid_matches_its_heights_at_every_vertex() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    // An L of floor across the ground's folds, 100 mm over it.
+    let outline = json!([[1200, 800], [8300, 800], [8300, 4100], [4600, 4100], [4600, 9100], [1200, 9100]]);
+    let r = run(&mut s, "floor_from_toposolid", json!({"toposolid": ground, "boundary": outline, "offset": 100}));
+    let floor = id(&r);
+    assert!(r["simplified"].is_null(), "{r}");
+    assert_eq!(r["off_ground"], 0);
+    assert!(r["points"].as_u64().unwrap() > 12 && r["lines"].as_u64().unwrap() > 8, "{r}");
+    assert!(matches!(s.model.elements.get(floor as crate::model::Id), Some(Element::Floor(_))));
+    // At every vertex of the ground inside it, at its own corners, and at points between: the ground's height and 100.
+    let mut at: Vec<[f64; 2]> =
+        vec![[1200.0, 800.0], [8300.0, 800.0], [8300.0, 4100.0], [4600.0, 4100.0], [4600.0, 9100.0], [1200.0, 9100.0]];
+    at.extend([[2500.0, 2500.0], [5000.0, 2500.0], [7500.0, 2500.0], [2500.0, 5000.0], [2500.0, 7500.0]]);
+    let mut rng = crate::site::scatter::Rng::new(3);
+    for _ in 0..60 {
+        let q = [1300.0 + rng.unit() * 6900.0, 900.0 + rng.unit() * 8100.0];
+        if q[0] < 4500.0 || q[1] < 4000.0 {
+            at.push(q);
+        }
+    }
+    let ground_z = heights_at(&mut s, &at, Some(ground));
+    let floor_z = floor_top_at(&s, floor, &at);
+    for k in 0..at.len() {
+        assert!(
+            (floor_z[k] - ground_z[k] - 100.0).abs() < 0.05,
+            "at {:?}: the floor {} over the ground {}",
+            at[k],
+            floor_z[k],
+            ground_z[k]
+        );
+    }
+    // Over a sub-division it follows the sub-division's top.
+    run(&mut s, "subdivide", json!({"id": ground, "boundary": [[2000, 2000], [4000, 2000], [4000, 4000], [2000, 4000]], "offset": 300}));
+    let r = run(
+        &mut s,
+        "floor_from_toposolid",
+        json!({"toposolid": ground, "boundary": [[1500, 1500], [4500, 1500], [4500, 4500], [1500, 4500]]}),
+    );
+    let inner = [[3000.0, 3000.0], [2500.0, 3500.0]];
+    let (g, f) = (heights_at(&mut s, &inner, None), floor_top_at(&s, id(&r), &inner));
+    for k in 0..2 {
+        assert!((f[k] - g[k]).abs() < 0.05, "over the sub-division at {:?}: {} against {}", inner[k], f[k], g[k]);
+    }
+    // Refused: no toposolid, a sub-division named, a floor nowhere over the ground.
+    let e = refused(&mut s, "floor_from_toposolid", json!({"boundary": outline}));
+    assert!(e.contains("`toposolid`"), "{e}");
+    let sub = run(&mut s, "elements", json!({"category": "toposolid"}))["elements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| !e["host"].is_null())
+        .map(id)
+        .unwrap();
+    let e = refused(&mut s, "floor_from_toposolid", json!({"toposolid": sub, "boundary": outline}));
+    assert!(e.contains("is a sub-division"), "{e}");
+    let e = refused(
+        &mut s,
+        "floor_from_toposolid",
+        json!({"toposolid": ground, "boundary": [[20000, 0], [24000, 0], [24000, 4000], [20000, 4000]]}),
+    );
+    assert!(e.contains("nowhere over the toposolid"), "{e}");
+}
+
+#[test]
+fn shape_by_topography_keeps_the_floors_own_points_outside_the_ground() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    // A floor half on the ground (x up to 10 m) and half past it, with a point of its own out there.
+    let slab = floor(&mut s, json!([[6000, 2000], [14000, 2000], [14000, 6000], [6000, 6000]]), 0.0);
+    run(&mut s, "add_point", json!({"id": slab, "at": [12000, 4000], "z": 250}));
+    run(&mut s, "add_point", json!({"id": slab, "at": [8000, 4000], "z": 40}));
+    let r = run(&mut s, "shape_by_topography", json!({"id": slab, "toposolid": ground, "offset": 50}));
+    assert_eq!(r["off_ground"], 2, "its two corners past the ground");
+    // Over the ground it lies on it, 50 up: the ground's 0.2 x.
+    let on = [[6000.0, 2000.0], [8000.0, 4000.0], [9500.0, 5500.0], [10000.0, 3000.0]];
+    for (q, z) in on.iter().zip(floor_top_at(&s, slab, &on)) {
+        assert!((z - (0.2 * q[0] + 50.0)).abs() < 0.05, "at {q:?}: {z}");
+    }
+    // Past it, its own point is as it was.
+    let f = s.model.shapeable(slab as crate::model::Id).unwrap();
+    let own = f.shape.points.iter().find(|x| x.at == P2(12000.0, 4000.0)).expect("its own point");
+    assert_eq!(own.z, 250.0);
+    assert!(!f.shape.points.iter().any(|x| x.at == P2(8000.0, 4000.0) && x.z == 40.0), "the one over the ground took the ground's height");
+    // A toposolid is not laid on a toposolid; a floor nowhere over the ground is refused.
+    let e = refused(&mut s, "shape_by_topography", json!({"id": ground, "toposolid": ground}));
+    assert!(e.contains("is a toposolid"), "{e}");
+    let away = floor(&mut s, json!([[30000, 0], [34000, 0], [34000, 4000], [30000, 4000]]), 0.0);
+    let e = refused(&mut s, "shape_by_topography", json!({"id": away, "toposolid": ground}));
+    assert!(e.contains("nowhere over the toposolid"), "{e}");
+}
+
+#[test]
+fn the_point_cap_simplifies_and_reports() {
+    let mut s = Session::new();
+    // A survey of 2,500 points: more than a floor's 2,000.
+    let (ground, points) = big_survey(&mut s, 2500);
+    let far = 50.0 * 2000.0;
+    let outline = json!([[100, 100], [far - 100.0, 100], [far - 100.0, far - 100.0], [100, far - 100.0]]);
+    let r = run(&mut s, "floor_from_toposolid", json!({"toposolid": ground, "boundary": outline}));
+    let from = r["simplified"]["from"].as_u64().unwrap();
+    let to = r["simplified"]["to"].as_u64().unwrap();
+    assert!(from > 2000 && to <= 2000 && to > 1500, "{r}");
+    assert_eq!(r["points"], to);
+    assert_eq!(r["lines"], 0, "the folds' lines are left out");
+    // Still near the ground: within a few hundred millimetres of a survey whose points stand 2 m apart.
+    let at: Vec<[f64; 2]> = points.iter().step_by(97).map(|p| [p[0], p[1]]).collect();
+    let (g, f) = (heights_at(&mut s, &at, Some(ground)), floor_top_at(&s, id(&r), &at));
+    let worst = g.iter().zip(&f).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+    assert!(worst < 400.0, "{worst} mm off the ground");
+}
+
+/// The colour a plan of the lowest level has at each model point of `at`, drawn 800 px square over the plot.
+fn plan_colours(s: &Session, view: &str, at: &[[f64; 2]]) -> Vec<(u8, u8, u8)> {
+    let key = s.model.levels().iter().find(|(_, l)| l.name == view).map(|(id, _)| *id).unwrap_or_else(|| panic!("no level {view}"));
+    let shown = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
+    let d = crate::render::draw(&s.model, key, shown);
+    let png = crate::render::png(&d).unwrap();
+    let pm = tiny_skia::Pixmap::decode_png(&png).unwrap();
+    at.iter()
+        .map(|q| {
+            let (x, y) = shown.px(P2(q[0], q[1]));
+            let c = pm.pixel(x as u32, y as u32).unwrap();
+            (c.red(), c.green(), c.blue())
+        })
+        .collect()
+}
+
+/// Ground whose top rises at 10 % west of x = 5 m and at 50 % east of it.
+fn two_slopes(s: &mut Session) -> u64 {
+    let points = json!([[0, 0, 0], [0, 10000, 0], [5000, 0, 500], [5000, 10000, 500], [10000, 0, 3000], [10000, 10000, 3000]]);
+    id(&run(s, "toposolid", json!({"boundary": plot(), "points": points, "interval": 0})))
+}
+
+#[test]
+fn slope_bands_colour_exactly_at_their_boundary() {
+    let mut s = Session::new();
+    let ground = two_slopes(&mut s);
+    let bands = json!([{"from": 0, "to": 20, "color": [20, 200, 20]}, {"from": 20, "to": 100, "color": [200, 20, 20]}]);
+    let r = run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "slope", "bands": bands}}));
+    assert_eq!(r["surface_analysis"]["kind"], "slope");
+    assert_eq!(r["surface_analysis"]["shown"].as_array().unwrap().len(), 2);
+    // A pixel either side of the fold at x = 5 m: one band's colour, then the other's.
+    let got = plan_colours(&s, "Level 1", &[[4960.0, 5000.0], [5040.0, 5000.0], [1000.0, 2000.0], [9000.0, 8000.0]]);
+    assert_eq!(got, vec![(20, 200, 20), (200, 20, 20), (20, 200, 20), (200, 20, 20)]);
+    // By elevation the bands' edges are the contours: the top is 250 mm at x = 2.5 m, and 1 m at x = 6 m.
+    let bands = json!([{"from": 0, "to": 250, "color": [10, 10, 250]}, {"from": 250, "to": 1000, "color": [250, 250, 10]}, {"from": 1000, "to": 3000, "color": [250, 10, 250]}]);
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "elevation", "bands": bands}}));
+    let got = plan_colours(&s, "Level 1", &[[2460.0, 3000.0], [2540.0, 3000.0], [5960.0, 7000.0], [6040.0, 7000.0]]);
+    assert_eq!(got, vec![(10, 10, 250), (250, 250, 10), (250, 250, 10), (250, 10, 250)], "cut inside a facet, not averaged over it");
+    // By aspect: it all falls west (270°); a band through north holds none of it, the western sector all.
+    let bands = json!([{"from": 315, "to": 45, "color": [1, 2, 3]}, {"from": 225, "to": 315, "color": [40, 50, 60]}]);
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "aspect", "bands": bands}}));
+    assert_eq!(plan_colours(&s, "Level 1", &[[2000.0, 2000.0], [8000.0, 8000.0]]), vec![(40, 50, 60), (40, 50, 60)]);
+    // No bands given: six made over the ground's range, in steps a person would choose.
+    let r = run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "elevation", "ids": [ground]}}));
+    let shown = r["surface_analysis"]["shown"].as_array().unwrap();
+    assert_eq!(shown.len(), 6);
+    assert_eq!((shown[0]["from"].clone(), shown[0]["to"].clone(), shown[5]["to"].clone()), (json!(0.0), json!(500.0), json!(3000.0)));
+    assert_eq!(r["surface_analysis"]["bands"], json!([]), "the made ones are not stored");
+    assert_eq!(r["surface_analysis"]["ids"], json!([ground]));
+    // Off again, the ground is its own colour.
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": null}));
+    assert_eq!(plan_colours(&s, "Level 1", &[[2000.0, 2000.0]]), vec![(255, 255, 255)]);
+    // Refused: a kind that is none, a band back to front, something that is no ground.
+    let e = refused(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "wetness"}}));
+    assert!(e.contains("elevation, slope, aspect or cutfill"), "{e}");
+    let e = refused(
+        &mut s,
+        "graphics",
+        json!({"view": "Level 1", "surface_analysis": {"kind": "slope", "bands": [{"from": 30, "to": 10, "color": [0, 0, 0]}]}}),
+    );
+    assert!(e.contains("band 0 runs from 30 to 10"), "{e}");
+    let level = s.model.levels()[0].0;
+    let e = refused(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "slope", "ids": [level]}}));
+    assert!(e.contains("toposolids and toposurfaces, not a level"), "{e}");
+}
+
+#[test]
+fn cutfill_colours_cut_and_fill() {
+    let mut s = Session::new();
+    run(&mut s, "phase", json!({"name": "Design"}));
+    // Level ground at 1 m, graded: its west dug to 400 mm, its east filled to 1.8 m, the middle left.
+    let points = json!([[0, 0, 1000], [0, 10000, 1000], [10000, 0, 1000], [10000, 10000, 1000]]);
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot(), "points": points, "interval": 0})));
+    let proposed = id(&run(&mut s, "graded_region", json!({"id": ground})));
+    for (x, z) in [(0, 400), (3000, 1000), (7000, 1000), (10000, 1800)] {
+        for y in [0, 10000] {
+            run(&mut s, "add_point", json!({"id": proposed, "at": [x, y], "z": z, "absolute": true}));
+        }
+    }
+    let bands = json!([{"from": -1000, "to": -1, "color": [220, 30, 30]}, {"from": 1, "to": 1000, "color": [30, 30, 220]}]);
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "cutfill", "bands": bands}}));
+    let got = plan_colours(&s, "Level 1", &[[1000.0, 5000.0], [9000.0, 5000.0], [5000.0, 5000.0]]);
+    assert_eq!(got[0], (220, 30, 30), "cut where the proposed ground lies under the existing");
+    assert_eq!(got[1], (30, 30, 220), "fill where it stands over it");
+    assert_eq!(got[2], (255, 255, 255), "neither where nothing changed: in no band, not coloured");
+    // With the bands made for it too, ground that is as it was is in neither cut nor fill: it is not coloured.
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "cutfill"}}));
+    assert_eq!(plan_colours(&s, "Level 1", &[[5000.0, 5000.0]]), vec![(255, 255, 255)]);
+    // The bands made for it: three of cut and three of fill, as deep either way as the deeper (800 mm: steps of 500).
+    let r = run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "cutfill"}}));
+    let shown = r["surface_analysis"]["shown"].as_array().unwrap();
+    assert_eq!(shown.len(), 6);
+    assert_eq!((shown[0]["from"].clone(), shown[2]["to"].clone(), shown[5]["to"].clone()), (json!(-1500.0), json!(0.0), json!(1500.0)));
+}
+
+#[test]
+fn the_legend_lists_the_bands() {
+    let mut s = Session::new();
+    two_slopes(&mut s);
+    // No analysis yet: nothing to list.
+    let e = refused(&mut s, "legend", json!({"view": "Level 1", "at": [12000, 9000], "kind": "surface_analysis"}));
+    assert!(e.contains("no analysis colours to list"), "{e}");
+    let bands = json!([{"from": 0, "to": 20, "color": [20, 200, 20]}, {"from": 20, "to": 100, "color": [200, 20, 20]}]);
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "slope", "bands": bands}}));
+    let r = run(&mut s, "legend", json!({"view": "Level 1", "at": [12000, 9000], "kind": "surface_analysis"}));
+    assert_eq!((r["kind"].clone(), r["of"].clone(), r["bands"].clone()), (json!("legend"), json!("surface_analysis"), json!(2)));
+    let legend = id(&r);
+    let table = |s: &Session| match s.model.elements.get(legend as crate::model::Id) {
+        Some(Element::Table(t)) => t.clone(),
+        other => panic!("{other:?}"),
+    };
+    let t = table(&s);
+    assert_eq!(t.columns[0].heading, "Slope");
+    let rows: Vec<&str> = t.rows.iter().map(|r| r[0].value.as_str()).collect();
+    assert_eq!(rows, vec!["0 – 20 %", "20 – 100 %"]);
+    assert_eq!(t.types, vec!["#14c814", "#c81414"]);
+    // Drawn, each row has its band's colour beside it.
+    let level = s.model.levels()[0].0;
+    let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 9000.0, cy: 6000.0, width: 900, height: 900 };
+    let d = crate::render::draw(&s.model, level, view);
+    let fills: Vec<crate::render::Rgb> = d
+        .prims
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| d.owners.get(*i) == Some(&Some(legend as crate::model::Id)))
+        .filter_map(|(_, p)| match p {
+            crate::render::Prim::Fill { color, .. } => Some(*color),
+            _ => None,
+        })
+        .collect();
+    assert!(fills.contains(&crate::render::Rgb(20, 200, 20)) && fills.contains(&crate::render::Rgb(200, 20, 20)), "{fills:?}");
+    // The view's bands changed: the legend lists them as they are now.
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "elevation"}}));
+    let t = table(&s);
+    assert_eq!(t.columns[0].heading, "Elevation");
+    assert_eq!(t.rows.len(), 6);
+    assert_eq!(t.rows[0][0].value, "0 – 500");
+    // A legend of types still takes its category, and `kind` is for this alone.
+    let e = refused(&mut s, "legend", json!({"view": "Level 1", "at": [0, 0], "kind": "walls"}));
+    assert!(e.contains("`kind` is surface_analysis"), "{e}");
+}
+
+#[test]
+fn analysis_is_the_views_own() {
+    let mut s = Session::new();
+    two_slopes(&mut s);
+    let bands = json!([{"from": 0, "to": 100, "color": [20, 200, 20]}]);
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "slope", "bands": bands}}));
+    // Level 2's plan looks down on the same ground and is not coloured; nor does it say it has an analysis.
+    let upper = s.model.levels().iter().find(|(_, l)| l.name == "Level 2").map(|(id, _)| *id).unwrap();
+    run(&mut s, "modify", json!({"id": upper, "view_range": {"bottom": -4000, "depth": -4000}}));
+    assert_eq!(plan_colours(&s, "Level 1", &[[2000.0, 2000.0]]), vec![(20, 200, 20)]);
+    assert_eq!(plan_colours(&s, "Level 2", &[[2000.0, 2000.0]]), vec![(255, 255, 255)]);
+    assert!(run(&mut s, "graphics", json!({"view": "Level 2"}))["surface_analysis"].is_null());
+    // A template holds none: it is a view's own.
+    run(&mut s, "template", json!({"name": "Site", "from": "Level 1"}));
+    let e = refused(&mut s, "template", json!({"name": "Site", "surface_analysis": {"kind": "slope"}}));
+    assert!(e.contains("surface_analysis"), "{e}");
+    // Saved and read again, the view keeps its colours.
+    let text = serde_json::to_string(&*s.model).unwrap();
+    let (m, left_out) = crate::model::Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let level = m.levels()[0].0;
+    let kept = crate::graphics::graphics_of(&m, level).and_then(|g| g.surface_analysis.clone()).expect("the view's analysis");
+    assert_eq!(kept.kind, crate::site::colours::Kind::Slope);
+    assert_eq!(kept.bands.len(), 1);
+    // The ground deleted, the view's colours name nothing and nothing fails.
+    let ground = run(&mut s, "elements", json!({"category": "toposolid"}))["elements"][0]["id"].clone();
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "slope", "ids": [ground]}}));
+    run(&mut s, "delete", json!({"ids": [ground]}));
+    assert_eq!(plan_colours(&s, "Level 1", &[[2000.0, 2000.0]]), vec![(255, 255, 255)]);
+}
+
+#[test]
+fn grading_one_place_changes_the_ground_nowhere_else() {
+    let mut s = Session::new();
+    run(&mut s, "phase", json!({"name": "Design"}));
+    // A survey on a square grid: every four neighbours lie on one circle, so either diagonal of a cell would do.
+    let mut points = Vec::new();
+    for i in 0..=10 {
+        for j in 0..=10 {
+            let (x, y) = (f64::from(i) * 1000.0, f64::from(j) * 1000.0);
+            points.push(json!([x, y, (300.0 * (x / 2100.0).sin() + 200.0 * (y / 1700.0).cos()).round()]));
+        }
+    }
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot(), "points": points, "interval": 0})));
+    let proposed = id(&run(&mut s, "graded_region", json!({"id": ground})));
+    // One point raised in one cell, off the grid.
+    run(&mut s, "add_point", json!({"id": proposed, "at": [2400, 7600], "offset": 500}));
+    let r = run(&mut s, "cut_fill", json!({"id": proposed}));
+    assert_eq!(r["cut_m3"], 0.0, "{r}");
+    // What it fills is its own cell's: a pyramid on a 1 m square, 500 mm high, a sixth of a cubic metre.
+    assert!((r["fill_m3"].as_f64().unwrap() - 0.167).abs() < 0.002, "{r}");
+    // Away from that cell the two grounds are one: the same height everywhere, to the hundredth of a millimetre.
+    let mut rng = crate::site::scatter::Rng::new(11);
+    let at: Vec<[f64; 2]> = (0..400)
+        .map(|_| [rng.unit() * 10000.0, rng.unit() * 10000.0])
+        .filter(|q| !(q[0] > 1990.0 && q[0] < 3010.0 && q[1] > 6990.0 && q[1] < 8010.0))
+        .collect();
+    let (was, now) = (heights_at(&mut s, &at, Some(ground)), heights_at(&mut s, &at, Some(proposed)));
+    for k in 0..at.len() {
+        assert!((was[k] - now[k]).abs() < 0.011, "at {:?}: {} is now {}", at[k], was[k], now[k]);
+    }
+}

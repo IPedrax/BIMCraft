@@ -7604,6 +7604,7 @@ mod standards;
 mod start;
 mod status_links;
 mod steel;
+mod surface_tools;
 mod templates;
 mod themes;
 mod title_block_sheets;

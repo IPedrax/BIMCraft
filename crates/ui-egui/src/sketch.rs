@@ -39,6 +39,8 @@ pub enum Of {
     /// The line the toposolid is split along (Modify | Toposolids > Split): lines joined end to end across its boundary,
     /// or closing a loop inside it.
     SplitToposolid(Id),
+    /// A new floor lying on the toposolid's top (Site > Floor from Toposolid): its outline.
+    FloorOnGround(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
     Region { view: Id, masking: bool },
     /// The element's outline and holes, redrawn.
@@ -180,6 +182,7 @@ impl Sketch {
             Of::Toposolid(_) => msg!("Create Toposolid Boundary"),
             Of::Subdivide(_) => msg!("Create Sub-Division Boundary"),
             Of::SplitToposolid(_) => msg!("Split Toposolid"),
+            Of::FloorOnGround(_) => msg!("Create Floor from Toposolid"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -1026,6 +1029,7 @@ impl BimApp {
                 ("toposolid", p)
             }
             Of::Subdivide(host) => ("subdivide", self.subdivide_params(host, lines)),
+            Of::FloorOnGround(ground) => ("floor_from_toposolid", self.floor_on_ground_params(ground, lines)),
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
@@ -1823,6 +1827,8 @@ impl BimApp {
         if self.sketch.is_none() {
             return;
         }
+        // Floor from Toposolid: how far over the ground the floor lies.
+        self.surface_options(ui);
         // Walls' Outline's own Options Bar, with its DRAW: nothing else is drawn while it is open.
         if self.outline_pending {
             let floor = match self.sketch.as_ref().map(|sk| sk.of) {

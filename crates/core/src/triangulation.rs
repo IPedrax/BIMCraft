@@ -177,6 +177,7 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
     }
     let all = mesh.interior();
     mesh.legalize(all)?;
+    mesh.settle()?;
     let rims: HashSet<(usize, usize)> = pieces.iter().filter(|(_, (ring, _))| *ring).map(|(k, _)| *k).collect();
     let keep = mesh.inside(&rims);
     let mut triangles: Vec<[usize; 3]> = mesh
@@ -517,6 +518,30 @@ impl Mesh {
         Ok(())
     }
 
+    /// Where four corners lie on one circle either diagonal is Delaunay, and which one the flips left depends on what
+    /// else was triangulated. Here the choice is made the four's own: the diagonal that does not hold the last of them
+    /// (corners are in order, so the last is the greatest), which is the one the sweep gives four corners alone. A
+    /// triangulation is then the same wherever its corners are the same: a point added far off turns no diagonal here,
+    /// so two grounds that differ in one place differ nowhere else. Each flip lowers the last corner of one of the two
+    /// triangles and raises none, so it ends.
+    fn settle(&mut self) -> Result<(), String> {
+        let mut stack = self.interior();
+        while let Some((a, b)) = stack.pop() {
+            if self.fixed.contains(&key(a, b)) {
+                continue;
+            }
+            let (Some((_, c)), Some((_, d))) = (self.apex(a, b), self.apex(b, a)) else { continue };
+            if incircle(self.pt(a), self.pt(b), self.pt(c), self.pt(d)) != 0 {
+                continue;
+            }
+            let last = a.max(b).max(c).max(d);
+            if (last == a || last == b) && self.flip(a, b)? {
+                stack.extend([(a, d), (d, b), (b, c), (c, a)]);
+            }
+        }
+        Ok(())
+    }
+
     /// The edge from `u` to `v` made one of the triangulation's, and fixed. Sloan's way: the edges it crosses, found by
     /// walking from `u` to `v`, are flipped one at a time; one that can't be yet (its quadrilateral isn't convex) waits
     /// its turn again, and a flipped one that still crosses goes back in line.
@@ -830,6 +855,49 @@ mod tests {
             rng.shuffle(&mut grid);
             assert_eq!(constrained(&outline, &[], &grid, &[]).unwrap(), t);
         }
+    }
+
+    #[test]
+    fn a_point_added_far_off_turns_no_diagonal_elsewhere() {
+        // A 1 m grid over a 10 m square: every cell's four corners lie on one circle, so either diagonal would do. A
+        // point dropped into one cell changes that cell's triangles and no other's.
+        let outline = rect(0.0, 0.0, 10000.0, 10000.0);
+        let grid: Vec<P2> = (0..=10).flat_map(|i| (0..=10).map(move |j| P2(1000.0 * f64::from(i), 1000.0 * f64::from(j)))).collect();
+        let before = constrained(&outline, &[], &grid, &[]).unwrap();
+        let cell = |q: P2| (2000.0..=3000.0).contains(&q.0) && (7000.0..=8000.0).contains(&q.1);
+        let elsewhere = |t: &Triangulation| -> std::collections::BTreeSet<[(i64, i64); 3]> {
+            t.triangles
+                .iter()
+                .map(|k| corners(t, k))
+                .filter(|c| !c.iter().all(|q| cell(*q)))
+                .map(|c| {
+                    let mut c = c.map(|q| (q.0 as i64, q.1 as i64));
+                    c.sort_unstable();
+                    c
+                })
+                .collect()
+        };
+        for extra in [P2(2300.0, 7600.0), P2(2500.0, 7500.0), P2(2990.0, 7010.0)] {
+            let mut with = grid.clone();
+            with.push(extra);
+            let after = constrained(&outline, &[], &with, &[]).unwrap();
+            assert_eq!(elsewhere(&after), elsewhere(&before), "a point at {extra:?} turned a diagonal outside its cell");
+        }
+        // Every cell takes the diagonal that does not hold its last corner (the greatest x, then y): from its top left
+        // to its bottom right.
+        assert!(before.triangles.iter().all(|k| {
+            let c = corners(&before, k);
+            let (lo, hi) = (
+                P2(c.iter().map(|q| q.0).fold(f64::INFINITY, f64::min), c.iter().map(|q| q.1).fold(f64::INFINITY, f64::min)),
+                P2(c.iter().map(|q| q.0).fold(f64::NEG_INFINITY, f64::max), c.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max)),
+            );
+            c.contains(&P2(lo.0, hi.1)) && c.contains(&P2(hi.0, lo.1))
+        }));
+        // A line across a cell is kept, whichever diagonal it is.
+        let line = [(P2(4000.0, 4000.0), P2(5000.0, 5000.0))];
+        let t = constrained(&outline, &[], &grid, &line).unwrap();
+        assert!(!crossed(&t, line[0].0, line[0].1));
+        delaunay(&t, &line);
     }
 
     #[test]

@@ -9,6 +9,7 @@ mod contour_display;
 mod landscape;
 mod map;
 mod shell;
+mod surface;
 mod toposolid;
 mod toposurface;
 
@@ -88,6 +89,12 @@ pub(crate) struct Site {
     simplify: Option<toposolid::SimplifyBox>,
     /// The Import LandXML box.
     landxml: Option<toposurface::LandXmlBox>,
+    /// The Edit Bands box of the view's analysis colours.
+    bands: Option<surface::BandsBox>,
+    /// Grade Between Points' slope, percent, as typed on the Options Bar; blank, the ground's own between the two ends.
+    pub(crate) grade_slope: String,
+    /// Floor from Toposolid's offset over the ground, as typed on the Options Bar.
+    pub(crate) floor_offset: String,
     /// A toposolid type's Contour Display.
     contours: Option<contour_display::ContourDisplay>,
     /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),
@@ -614,6 +621,7 @@ impl BimApp {
         self.shell_window(ctx);
         self.toposolid_windows(ctx);
         self.toposurface_windows(ctx);
+        self.surface_windows(ctx);
         self.contour_display_window(ctx);
         self.landscape_windows(ctx);
     }
