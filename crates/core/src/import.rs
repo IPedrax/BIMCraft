@@ -5072,7 +5072,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let held = if whole { wholes_of(&mut bodied.iter().chain(elements_from.keys()).copied()) } else { HashSet::new() };
         for &id in &candidates {
             let Some(x) = e(id).filter(|x| !seen.contains(&id) && candidate(x) && l.parts.contains_key(&id) == whole) else { continue };
-            if owned(id, &seen) || held.contains(&id) {
+            // A covering is never its host's body, though IFC4.3 makes it its host's part (a wall's sweep): it comes in too.
+            if (owned(id, &seen) && x.name != "IFCCOVERING") || held.contains(&id) {
                 continue;
             }
             let class = remember(id, x);
