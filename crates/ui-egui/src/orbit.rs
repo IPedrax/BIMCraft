@@ -2507,10 +2507,10 @@ impl BimApp {
         let placing_on_face = matches!(self.tool, Tool::Component) && self.place_on_face && self.placing_on_work_plane();
         // Site's points the view shows, and which is selected: read before the view's state is borrowed.
         let shown_points = self.points_in_3d();
-        let mut lit_ids = self.lit_selection();
-        // A sweep picked is lit alone, over its wall (`sweep_edit.rs`), which neither the selection's tint nor the hover's takes.
-        let sweep_wall = self.sweep_in_hand().map(|(wall, _)| wall);
-        lit_ids.retain(|id| Some(*id) != sweep_wall);
+        // A sweep or a fascia picked is lit alone, over its wall or its roof (`sweep_edit.rs`, `fascias.rs`), which neither the
+        // selection's tint nor the hover's takes.
+        let mut lit_ids = self.lit_in_3d();
+        let lit_alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().map(|(roof, _)| roof)];
         lit_ids.extend_from_slice(self.coordination_lights(active));
         // In Edit Group only the group's own lights and picks, and the rest is greyed.
         let (scope, pick_mode) = (self.session.group_scope(), self.group_pick());
@@ -3156,7 +3156,7 @@ impl BimApp {
                     .iter()
                     .filter(|id| self.roof_edge_edit.is_none() && !lit_ids.contains(id))
                     // Nor the wall of a sweep picked: the sweep is what's lit.
-                    .filter(|id| sweep_wall != Some(**id))
+                    .filter(|id| !lit_alone.contains(&Some(**id)))
                     .map(|id| (*id, rgb(canvas_pal().hover))),
             )
             .collect();
@@ -3801,6 +3801,7 @@ impl BimApp {
         // The opening the Door or Window tool would place, as a shadow.
         self.paint_opening(&p, &screen);
         self.paint_sweep(&p, &screen);
+        self.paint_fascia_selected(&p, &screen);
         self.paint_fascia(&p, &screen);
         self.paint_sweep_edit(ui, &p, &screen, hover);
         // The edit tool's point, the shadow of what it would move and the line to it; on a plane facing the camera, a word saying so.

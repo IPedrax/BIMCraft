@@ -264,6 +264,33 @@ fn on_fascia(h: &Harness<BimApp>, id: Id, n: usize) -> [f64; 3] {
 }
 
 #[test]
+fn a_fascia_picked_is_lit_alone_not_its_whole_roof() {
+    // As a wall sweep picked: the fascia is what's lit in the 3D view, and its roof takes neither the selection's tint nor
+    // the hover's; the roof picked by its slope is lit as ever.
+    let mut h = wide(ROOF);
+    let (id, _) = the_roof(&h);
+    let r = h.state_mut().session.execute("fascia", &json!({"roof": id, "edges": [0], "type": "Cornice"}));
+    assert!(r.is_ok(), "{r:?}");
+    press(&mut h, "Default 3D View");
+    let q = on_fascia(&h, id, 0);
+    let at = hover(&mut h, q);
+    click_at(&mut h, at);
+    assert_eq!(h.state().fascia_selected(), Some((id, 0)));
+    assert!(!h.state().lit_in_3d().contains(&id), "the roof isn't lit");
+    assert_eq!(h.state().fascia_lit_alone(), Some((id, 0)), "the fascia is");
+    // Add/Remove Segments keeps it so.
+    press(&mut h, "Add/Remove Segments");
+    assert!(!h.state().lit_in_3d().contains(&id));
+    assert_eq!(h.state().fascia_lit_alone(), Some((id, 0)));
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().fascia_selected(), None);
+    h.state_mut().selection = vec![id];
+    h.run();
+    assert!(h.state().lit_in_3d().contains(&id), "the roof itself picked is lit");
+}
+
+#[test]
 fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segments() {
     // As Revit's Modify | Fascias: the fascia picked, not its roof; its Properties its type's and its own; Delete takes it alone.
     // Wide, so the Modify tab's panels stand on the ribbon rather than folding into lists.

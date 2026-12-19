@@ -206,7 +206,10 @@ Fascias (`rooffascia`), a subcategory a view shows or hides as Revit's (`Look::f
 twice or none, a fascia type the project hasn't, and a fascia type whose profile isn't a profile family's type of the
 project or whose material the library hasn't; a roof's fascias together make at most `MAX_FASCIA_TRIANGLES`. A rename of
 the profile family or of the fascia type follows, and Purge keeps a fascia type a fascia uses and the profile it names. In
-the desktop, Roof: Fascia (under Roof on the ribbon, a row of the Build panel's list) works in a 3D view
+the desktop, Roof on the ribbon is one button, as Revit's: its kinds are under its name (Roof by Footprint, Roof by
+Extrusion, Roof by Face, a rule, Roof: Fascia), with no button of its own for Roof by Extrusion, and the Build panel's list
+and BIMCraft's Tools palette, which have no drop-down, list each as a row, Roof by Face after Roof by Extrusion. Roof:
+Fascia works in a 3D view
 (`orbit/fascias.rs`): the level eave nearest the cursor, within 10 pixels (`fascia::eave_at`), over both of the eave's lines
 (its underside and its top, as Revit offers a roof edge's two), lights along the whole eave in the canvas's pre-selection
 colour, as Revit lights what a click picks, with no halftone. The Type Selector picks the fascia type and Edit Type sets its
@@ -215,7 +218,9 @@ fascia of that type on that line and the clicks after it add their eaves to it o
 Placement panel, as Revit's) starts another; a click on an eave that a fascia of that type has already lights it in the
 error colour and takes it off. Revit's help says a restarted fascia doesn't mitre with others; in Revit 2027 it does when
 its type and origin match, and BIMCraft follows Revit as tested. In Modify, a click on a fascia selects it with its roof
-(`fascia::which`, the fascia whose triangles the pick lies within 5 mm of), as Revit's Modify | Fascias: its Properties
+(`fascia::which`, the fascia whose triangles the pick lies within 5 mm of), as Revit's Modify | Fascias: the fascia is lit
+alone, in the selection's tint, and its roof takes neither that tint nor the hover's (`BimApp::lit_in_3d`,
+`paint_fascia_selected`), as a wall sweep picked is lit over its wall; its Properties
 are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal Profile Offset, Angle, Mark, and Length read
 only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
 Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
