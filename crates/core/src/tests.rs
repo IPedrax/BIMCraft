@@ -6047,6 +6047,19 @@ fn a_doors_family_sizes_its_opening_and_a_windows_gives_it_its_sill() {
 }
 
 #[test]
+fn a_door_takes_a_sill_raising_it_off_the_floor_as_revit_lets_it() {
+    let mut s = family_house();
+    let sill = |s: &Session, id: u64| crate::element_json(&s.model, id)["sill"].clone();
+    let raised = run(&mut s, "door", json!({"at": [5000, 0], "family": "Single Door", "sill": 300}))["id"].as_u64().unwrap();
+    assert_eq!(sill(&s, raised), json!(300.0), "placed 300 up");
+    run(&mut s, "modify", json!({"id": raised, "sill": 450}));
+    assert_eq!(sill(&s, raised), json!(450.0), "raised further in its properties");
+    assert_eq!(sill(&s, 100006), json!(0.0), "without `sill`, a door stands on the floor");
+    let e = s.execute("door", &json!({"at": [6500, 0], "family": "Single Door", "sill": 5000})).unwrap_err();
+    assert!(e.contains("sill") && e.contains("top"), "{e}");
+}
+
+#[test]
 fn a_door_familys_instance_parameters_are_its_own_and_its_type_parameters_its_types() {
     let mut s = family_house();
     run(
