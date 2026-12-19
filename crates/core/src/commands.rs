@@ -24646,6 +24646,15 @@ fn family(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+        // So does a mullion type shaped by it.
+        let types = &mut *m.types;
+        for t in types.mullion.values_mut().chain(types.corner_mullion.values_mut()) {
+            if let crate::curtain::MullionProfile::Family { family, .. } = &mut t.profile
+                && *family == name
+            {
+                family.clone_from(&to);
+            }
+        }
     }
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
     warnings.extend(style_warnings);
@@ -25430,9 +25439,10 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`clear_section` is for a conduit or cable tray type"));
     }
     let (thickness, width, height, sill) = (num(c, p, "thickness")?, num(c, p, "width")?, num(c, p, "height")?, num(c, p, "sill")?);
-    // A stair type's `profile` is its risers' (straight or slanted), not a steel section.
+    // A stair type's `profile` is its risers' (straight or slanted), and a mullion's a profile family's, not a steel section.
+    let own_profile = matches!(cat.as_str(), "stair" | "mullion" | "cornermullion");
     if !matches!(cat.as_str(), "structuralcolumn" | "beam")
-        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| !absent(p.get(key)) && !(cat == "stair" && *key == "profile"))
+        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| !absent(p.get(key)) && !(own_profile && *key == "profile"))
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
@@ -25871,11 +25881,41 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         "mullion" | "cornermullion" => {
             let corner = cat == "cornermullion";
             let old = if corner { m.types.corner_mullion.get(&name).cloned() } else { m.types.mullion.get(&name).cloned() };
+            let depth = num(c, p, "depth")?;
+            // Its section: a profile family's type (`profile`), or a rectangle (`width`, `depth`; `profile: null` turns a
+            // profiled type back into one).
+            let rectangle = |old: Option<&crate::curtain::MullionType>| -> Result<crate::curtain::MullionProfile, String> {
+                let old = old.filter(|t| !t.is_profiled());
+                Ok(crate::curtain::MullionProfile::Rectangular {
+                    width: width.or(old.map(|t| t.width())).ok_or_else(|| need("width"))?,
+                    depth: depth.or(old.map(|t| t.depth())).ok_or_else(|| need("depth"))?,
+                })
+            };
+            let profile = match p.get("profile") {
+                None if width.is_none() && depth.is_none() && old.as_ref().is_some_and(|t| t.is_profiled()) => {
+                    old.as_ref().map(|t| t.profile.clone()).ok_or_else(|| need("profile"))?
+                }
+                None | Some(Value::Null) => rectangle(old.as_ref())?,
+                Some(_) if corner => return Err(bad(c, "a corner mullion takes no profile, as in Revit; give it a width and depth")),
+                Some(_) if width.is_some() || depth.is_some() => {
+                    return Err(bad(c, "`profile` takes the place of `width` and `depth`: give one or the other"));
+                }
+                Some(v) => {
+                    #[derive(serde::Deserialize)]
+                    #[serde(deny_unknown_fields)]
+                    struct Given {
+                        family: String,
+                        #[serde(rename = "type")]
+                        type_name: String,
+                    }
+                    let g: Given = serde_json::from_value(v.clone()).map_err(|e| {
+                        bad(c, format!("`profile` is {{\"family\": a profile family, \"type\": its type}}, or null for a rectangle: {e}"))
+                    })?;
+                    crate::curtain::MullionProfile::Family { family: g.family, type_name: g.type_name }
+                }
+            };
             let t = crate::curtain::MullionType {
-                profile: crate::curtain::MullionProfile::Rectangular {
-                    width: width.or(old.as_ref().map(|t| t.width())).ok_or_else(|| need("width"))?,
-                    depth: num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth())).ok_or_else(|| need("depth"))?,
-                },
+                profile,
                 offset_x: num(c, p, "offset_x")?.or(old.as_ref().map(|t| t.offset_x)).unwrap_or(0.0),
                 offset_y: num(c, p, "offset_y")?.or(old.as_ref().map(|t| t.offset_y)).unwrap_or(0.0),
                 material: string(c, p, "material")?.or(old.as_ref().map(|t| t.material.clone())).unwrap_or_default(),

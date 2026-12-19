@@ -1517,19 +1517,23 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
     let span = |p: &curtain::Part, size: [f64; 3]| {
         corners(p, size).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| (lo.min(c[2]), hi.max(c[2])))
     };
+    // A part drawn from its triangles (a shaped wall's cut part, a profiled mullion): where the cut plane passes through its
+    // own faces, or seen below it, its middle; each ring of it, a profile's holes too.
+    let slices = |p: &curtain::Part, s: &curtain::Shape| -> Vec<Vec<P2>> {
+        let [along, up, across] = p.centre;
+        let (ax, o) = (f.axes(along, p.turn), f.at(along, up, across));
+        let world = |c: [f64; 3]| std::array::from_fn(|k| o[k] + ax[0][k] * c[0] + ax[1][k] * c[1] + ax[2][k] * c[2]);
+        let tris: Vec<[[f64; 3]; 3]> = s.tris().into_iter().map(|t| t.map(world)).collect();
+        let (lo, hi) = tris.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2])));
+        let z = if lo <= range.cut && range.cut < hi { range.cut } else { (lo + hi) / 2.0 };
+        view3d::level_slice(&tris, z)
+    };
     let ring = |p: &curtain::Part, s: &curtain::Shape| -> Vec<P2> {
         if s.plan.is_some() {
             return p.corners(s).iter().map(|q| f.at(q[0], 0.0, q[1])).map(|c| P2(c[0], c[1])).collect();
         }
-        if s.face.is_some() {
-            // A shaped wall's cut part: where the cut plane passes through its own faces, or seen below it, its middle.
-            let [along, up, across] = p.centre;
-            let (ax, o) = (f.axes(along, p.turn), f.at(along, up, across));
-            let world = |c: [f64; 3]| std::array::from_fn(|k| o[k] + ax[0][k] * c[0] + ax[1][k] * c[1] + ax[2][k] * c[2]);
-            let tris: Vec<[[f64; 3]; 3]> = s.tris().into_iter().map(|t| t.map(world)).collect();
-            let (lo, hi) = tris.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2])));
-            let z = if lo <= range.cut && range.cut < hi { range.cut } else { (lo + hi) / 2.0 };
-            return view3d::level_slice(&tris, z).into_iter().max_by_key(Vec::len).unwrap_or_default();
+        if s.face.is_some() || s.profile.is_some() {
+            return slices(p, s).into_iter().max_by_key(Vec::len).unwrap_or_default();
         }
         let c = corners(p, s.size);
         if f.leans() {
@@ -1605,16 +1609,20 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
         else {
             continue;
         };
-        let r = ring(p, s);
-        if r.len() < 3 {
+        // A profiled mullion is its outline where the plan cuts it, holes and all; the rest their box's ring.
+        let rings: Vec<Vec<P2>> =
+            if s.profile.is_some() { slices(p, s).into_iter().filter(|r| r.len() >= 3).collect() } else { vec![ring(p, s)] };
+        if rings.iter().all(|r| r.len() < 3) {
             continue;
         }
         let own = look.part(PartKind::Mullion);
         if !own.cut.no_fill.unwrap_or_else(|| look.no_fill(id, true)) {
             let filled = own.cut.fill.map_or_else(|| look.cut_fill(id, POCHE), |[r, g, b]| Rgb(r, g, b));
-            d.fill(std::slice::from_ref(&r), if own.halftone { look.fade().apply(filled) } else { filled });
+            d.fill(&rings, if own.halftone { look.fade().apply(filled) } else { filled });
         }
-        ink(d, &r, PartKind::Mullion, true, true);
+        for r in &rings {
+            ink(d, r, PartKind::Mullion, true, true);
+        }
     }
 }
 

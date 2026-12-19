@@ -79,6 +79,8 @@ mod curtain_grid_tests;
 #[cfg(test)]
 mod curtain_panel_opening_tests;
 #[cfg(test)]
+mod curtain_profile_tests;
+#[cfg(test)]
 mod curtain_shape_tests;
 #[cfg(test)]
 mod curtain_tests;
