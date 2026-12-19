@@ -262,6 +262,10 @@ pub mod loads;
 #[cfg(test)]
 mod macro_files_tests;
 pub mod map;
+#[cfg(test)]
+mod mass_blend_ifc_tests;
+#[cfg(test)]
+mod mass_blend_tests;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;

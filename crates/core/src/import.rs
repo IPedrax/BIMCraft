@@ -351,6 +351,11 @@ fn open(mut pts: Vec<P2>) -> Vec<P2> {
     pts
 }
 
+/// The same corner to a tenth of a millimetre, ordered south-west first.
+fn loop_key(p: P2) -> (i64, i64) {
+    ((p.1 * 10.0).round() as i64, (p.0 * 10.0).round() as i64)
+}
+
 /// The loops the edges of `faces` no two share make, each face turned counter-clockwise in plan: a
 /// region's outline counter-clockwise, its holes clockwise. An edge with another face's corner on it
 /// is two edges, there. Each loop starts at its south-west corner, and they come in that order: as
@@ -358,7 +363,7 @@ fn open(mut pts: Vec<P2>) -> Vec<P2> {
 fn loops<'a>(faces: impl Iterator<Item = &'a Vec<P3>>) -> Vec<Vec<P2>> {
     // Points by y, then x: in order, south-west first.
     type K = (i64, i64);
-    let key = |p: P2| -> K { ((p.1 * 10.0).round() as i64, (p.0 * 10.0).round() as i64) };
+    let key = loop_key;
     let rings: Vec<Vec<P2>> = faces
         .map(|f| {
             let ring: Vec<P2> = f.iter().map(|p| P2(p[0], p[1])).collect();
@@ -551,6 +556,38 @@ fn span(xs: impl Iterator<Item = f64>) -> Option<(f64, f64)> {
 /// Whether two rings have the same corners, to the millimetre.
 fn same(a: &[P2], b: &[P2]) -> bool {
     a.len() == b.len() && a.iter().all(|p| b.iter().any(|q| q.dist(*p) < 1.0))
+}
+
+/// Whether a blend's cap matches its authored ring, which can have different points along the same straight runs.
+fn same_blend_cap(authored: &[P2], body: &[P2]) -> bool {
+    if !(3..=MAX_POINTS).contains(&authored.len()) {
+        return false;
+    }
+    let corners = |ring: &[P2]| -> Vec<P2> {
+        geom::ring_edges(ring)
+            .zip(ring.iter().copied().cycle().skip(2))
+            .filter_map(|((a, b), c)| {
+                let ab = b - a;
+                let bc = c - b;
+                // Use the same angle and point-on-edge tolerances as the cap outline and its loop grid.
+                let straight = ab.unit().cross(bc.unit()).abs() <= 1e-6 || geom::dist_to_segment(b, a, c) <= 0.05;
+                (ab.dot(bc) <= 0.0 || !straight).then_some(b)
+            })
+            .collect()
+    };
+    // The body joins corners in the same grid cell. Coalesce them for comparison only.
+    let distinct: Vec<_> = geom::ring_edges(authored).filter_map(|(a, b)| (loop_key(a) != loop_key(b)).then_some(a)).collect();
+    let mut authored = corners(&distinct);
+    let body = corners(body);
+    if authored.len() < 3 || authored.len() != body.len() {
+        return false;
+    }
+    if geom::area(&authored) < 0.0 {
+        authored.reverse();
+    }
+    body.iter()
+        .enumerate()
+        .any(|(i, p)| p.dist(authored[0]) < 1.0 && authored.iter().zip(body.iter().cycle().skip(i)).all(|(p, q)| p.dist(*q) < 1.0))
 }
 
 /// A run found in a body's points.
@@ -3407,6 +3444,12 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         bottom: Vec<P2>,
         top: Vec<P2>,
     }
+    impl Loft {
+        fn matches_caps(&self, bottom: &[P2], top: &[P2]) -> bool {
+            let matches = if self.bottom.len() == self.top.len() { same } else { same_blend_cap };
+            matches(&self.bottom, bottom) && matches(&self.top, top)
+        }
+    }
     let lofts: Vec<(Vec<u64>, Loft)> = named(&["IFCRELDEFINESBYPROPERTIES"])
         .into_iter()
         .filter_map(e)
@@ -3439,9 +3482,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let base = outline(&faces, Plane::flat(z0), false).filter(|g| g.holes.is_empty()).map(flat);
         let noted = lofts.iter().find(|(on, _)| on.contains(&id)).map(|(_, l)| l);
         let (boundary, top) = match (noted, base) {
-            (Some(l), Some(b))
-                if same(&l.bottom, &b) && same(&l.top, &crown) && crate::massing::loft_problem(&l.bottom, &l.top).is_none() =>
-            {
+            (Some(l), Some(b)) if l.matches_caps(&b, &crown) && crate::massing::loft_problem(&l.bottom, &l.top).is_none() => {
                 (l.bottom.clone(), Some(l.top.clone()))
             }
             (_, Some(b)) if !same(&b, &crown) => {

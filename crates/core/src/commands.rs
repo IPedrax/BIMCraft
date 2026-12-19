@@ -805,9 +805,9 @@ pub static ALL: &[Command] = &[
         &["MS"],
         "{boundary: [[x,y],…], level?, top_level?, height?, base_offset?, top?: [[x,y],…], lean?: [dx,dy], name?} a mass, Revit's \
          conceptual volume: the footprint extruded from `base_offset` above the level up to the next level, or `height` mm, or up \
-         to `top_level`. With `top`, an outline of as many points as the footprint (twin for twin, running the same way round), \
-         it is lofted straight from the footprint to it; `lean` makes one by moving the footprint sideways by [dx, dy] for its \
-         top, a sloped mass. Drawn dashed in plans and sections (the outline at the height they cut it, between the two when \
+         to `top_level`. With `top`, an outline running the same way round, loft it from the footprint to the top. Equal counts \
+         pair corners in order. Different counts pair equal perimeter fractions from the first counter-clockwise corners. \
+         `lean` moves the footprint sideways by [dx, dy] for its top, a sloped mass. Drawn dashed in plans and sections (the outline at the height they cut it, between the two when \
          lofted), a see-through solid in 3D; its own category, `mass`, which views may hide. Its areas and volumes, per level \
          too, are those of the cross sections between its outlines, exactly. Make \
          floors from it with `mass_floors`, walls, a floor and a roof from its faces with `wall_by_face`, `floor_by_face` \
@@ -15624,7 +15624,7 @@ fn mass(s: &mut Session, p: &Value) -> R {
         }
         (true, true) => None,
     };
-    // Counter-clockwise, and its top outline the same way round, twin for twin.
+    // Keep both outlines in the same order, starting at their first counter-clockwise corners.
     if geom::area(&boundary) < 0.0 {
         boundary.reverse();
         if let Some(t) = top.as_mut() {
@@ -15750,9 +15750,10 @@ fn wall_by_face(s: &mut Session, p: &Value) -> R {
     let (ring, crown) = (ms.footprint(), ms.top_ring());
     let n = ring.len();
     // A wall stands plumb, so only on a face whose top edge is right over its bottom edge.
+    let plumb = massing::plumb_faces(&ring, &crown);
     let faces: BTreeSet<usize> = match p.get("faces") {
         v if absent(v) => {
-            let faces: BTreeSet<usize> = (0..n).filter(|f| massing::plumb(&ring, &crown, *f)).collect();
+            let faces: BTreeSet<usize> = (0..n).filter(|f| plumb[*f]).collect();
             if faces.is_empty() {
                 return Err(bad(c, "every face of the mass leans, and a wall stands plumb; none can stand on one"));
             }
@@ -15764,11 +15765,7 @@ fn wall_by_face(s: &mut Session, p: &Value) -> R {
                 let face = v.as_u64().and_then(|f| usize::try_from(f).ok()).filter(|f| *f < n).ok_or_else(|| {
                     bad(c, format!("face {v} isn't an edge of the footprint: 0 to {}, from its first point", n.saturating_sub(1)))
                 })?;
-                if massing::plumb(&ring, &crown, face) {
-                    Ok(face)
-                } else {
-                    Err(bad(c, format!("face {face} leans, and a wall stands plumb")))
-                }
+                if plumb[face] { Ok(face) } else { Err(bad(c, format!("face {face} leans, and a wall stands plumb"))) }
             })
             .collect::<Result<_, _>>()?,
         Some(v) => return Err(bad(c, format!("`faces` must be a list of edge numbers, got {v}"))),
@@ -16862,7 +16859,8 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
             let mut q = json!({"mass": mass});
             if !cut.is_empty() {
                 let (ring, crown) = (ms.footprint(), ms.top_ring());
-                let faces: Vec<usize> = (0..ring.len()).filter(|f| !cut.contains(f) && massing::plumb(&ring, &crown, *f)).collect();
+                let plumb = massing::plumb_faces(&ring, &crown);
+                let faces: Vec<usize> = (0..ring.len()).filter(|f| !cut.contains(f) && plumb[*f]).collect();
                 q["faces"] = json!(faces);
             }
             match wall_by_face(s, &q) {
@@ -26972,12 +26970,22 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 }
             }
         }
-        // Its top outline goes the same way, twin for twin.
         Element::Mass(Mass { boundary, top, .. }) => {
+            // Keep the first counter-clockwise corner of each blend outline fixed when reversing direction.
+            // Reversing both whole rings would pair their last corners, changing the shape.
+            let blend = mo.mirror && top.as_ref().is_some_and(|t| t.len() != boundary.len());
+            let clockwise = blend && geom::area(boundary) < 0.0;
             for ring in std::iter::once(boundary).chain(top.as_mut()) {
                 ring.iter_mut().for_each(|q| *q = f(*q));
                 if mo.mirror {
                     ring.reverse();
+                    if blend && !ring.is_empty() {
+                        if clockwise {
+                            ring.rotate_left(1);
+                        } else {
+                            ring.rotate_right(1);
+                        }
+                    }
                 }
             }
         }

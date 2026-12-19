@@ -4086,7 +4086,7 @@ msgid "Checking for updates…"
 msgstr "Recherche de mises à jour…"
 
 #: crates/core/src/commands.rs:6492
-#: crates/core/src/import.rs:5589
+#: crates/core/src/import.rs:5630
 msgid "Checking the model"
 msgstr ""
 
@@ -7239,7 +7239,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:21935
+#: crates/core/src/commands.rs:21933
 msgid "Dependent"
 msgstr "Dépendante"
 
@@ -7345,7 +7345,7 @@ msgstr "Détacher haut/base"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:21728
+#: crates/core/src/commands.rs:21726
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:885
 #: crates/ui-egui/src/editor/document.rs:930
@@ -9836,7 +9836,7 @@ msgid "Fine"
 msgstr "Élevée"
 
 #: crates/core/src/graphics.rs:191
-#: crates/core/src/import.rs:2154
+#: crates/core/src/import.rs:2191
 #: crates/ui-egui/src/notes.rs:491
 #: crates/ui-egui/src/properties.rs:1457
 #: crates/ui-egui/src/railingtype.rs:731
@@ -12151,7 +12151,7 @@ msgstr ""
 msgid "Instances of {} are placed in the family: delete them first."
 msgstr "Des instances de {} sont placées dans la famille: les supprimer d'abord."
 
-#: crates/core/src/import.rs:2153
+#: crates/core/src/import.rs:2190
 #: crates/ui-egui/src/draw.rs:723
 msgid "Insulation"
 msgstr "Isolant"
@@ -12455,7 +12455,7 @@ msgstr "Joindre en polyligne (PJ): les lignes sélectionnées, bout à bout, for
 msgid "Joined: {} cuts {}."
 msgstr ""
 
-#: crates/core/src/import.rs:2873
+#: crates/core/src/import.rs:2910
 msgid "Joining walls"
 msgstr ""
 
@@ -14235,7 +14235,7 @@ msgid "Members: {}"
 msgstr ""
 
 #: crates/core/src/graphics.rs:190
-#: crates/core/src/import.rs:2156
+#: crates/core/src/import.rs:2193
 #: crates/ui-egui/src/properties.rs:1456
 msgid "Membrane"
 msgstr "Membrane"
@@ -17418,7 +17418,7 @@ msgstr "Phase de démolition"
 msgid "Phase Filter"
 msgstr "Filtre de phase"
 
-#: crates/core/src/ifc.rs:3489
+#: crates/core/src/ifc.rs:3491
 msgid "Phase Filters"
 msgstr "Filtres de phase"
 
@@ -18376,7 +18376,7 @@ msgstr ""
 msgid "Placing"
 msgstr ""
 
-#: crates/core/src/import.rs:2878
+#: crates/core/src/import.rs:2915
 msgid "Placing walls"
 msgstr ""
 
@@ -19436,23 +19436,23 @@ msgstr "Convention de lecture"
 msgid "Reading OpenRouter's model list…"
 msgstr ""
 
-#: crates/core/src/import.rs:3601
+#: crates/core/src/import.rs:3642
 msgid "Reading beams, pipes and ducts"
 msgstr ""
 
-#: crates/core/src/import.rs:3121
+#: crates/core/src/import.rs:3158
 msgid "Reading ceilings"
 msgstr ""
 
-#: crates/core/src/import.rs:3484
+#: crates/core/src/import.rs:3525
 msgid "Reading columns"
 msgstr ""
 
-#: crates/core/src/import.rs:4100
+#: crates/core/src/import.rs:4141
 msgid "Reading components"
 msgstr ""
 
-#: crates/core/src/import.rs:4681
+#: crates/core/src/import.rs:4722
 msgid "Reading doors and windows"
 msgstr ""
 
@@ -19460,35 +19460,35 @@ msgstr ""
 msgid "Reading elements"
 msgstr ""
 
-#: crates/core/src/import.rs:2979
+#: crates/core/src/import.rs:3016
 msgid "Reading floors"
 msgstr ""
 
-#: crates/core/src/import.rs:3422
+#: crates/core/src/import.rs:3465
 msgid "Reading masses"
 msgstr ""
 
-#: crates/core/src/import.rs:2918
+#: crates/core/src/import.rs:2955
 msgid "Reading openings"
 msgstr ""
 
-#: crates/core/src/import.rs:5217
+#: crates/core/src/import.rs:5258
 msgid "Reading properties"
 msgstr ""
 
-#: crates/core/src/import.rs:4498
+#: crates/core/src/import.rs:4539
 msgid "Reading railings"
 msgstr ""
 
-#: crates/core/src/import.rs:3170
+#: crates/core/src/import.rs:3207
 msgid "Reading roofs"
 msgstr ""
 
-#: crates/core/src/import.rs:4780
+#: crates/core/src/import.rs:4821
 msgid "Reading rooms"
 msgstr ""
 
-#: crates/core/src/import.rs:4306
+#: crates/core/src/import.rs:4347
 msgid "Reading stairs"
 msgstr ""
 
@@ -19510,7 +19510,7 @@ msgstr ""
 msgid "Reading the project"
 msgstr ""
 
-#: crates/core/src/import.rs:2752
+#: crates/core/src/import.rs:2789
 msgid "Reading walls"
 msgstr ""
 
@@ -23654,7 +23654,7 @@ msgid "Subject"
 msgstr ""
 
 #: crates/core/src/graphics.rs:188
-#: crates/core/src/import.rs:2155
+#: crates/core/src/import.rs:2192
 #: crates/ui-egui/src/properties.rs:1454
 msgid "Substrate"
 msgstr "Substrat"
@@ -27196,7 +27196,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Déverrouiller l'alignement"
 
-#: crates/core/src/commands.rs:22308
+#: crates/core/src/commands.rs:22306
 msgid "Unnamed"
 msgstr "Sans nom"
 

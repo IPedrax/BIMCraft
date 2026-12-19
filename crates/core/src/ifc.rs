@@ -187,8 +187,8 @@ pub const PANEL: &str = "BIMCraft_Panel";
 /// board's GUID) and `Wires` (JSON). Its devices are what is assigned to it, with its breaker, an `IfcProtectiveDevice`.
 pub const CIRCUIT_SET: &str = "BIMCraft_Circuit";
 
-/// The property set a lofted mass records how its footprint and its top outline pair up in, corner for corner (the body is
-/// a closed face set that doesn't say): `Loft`, JSON `{bottom, top}`.
+/// The property set a lofted mass records its ordered footprint and top outlines in: `Loft`, JSON `{bottom, top}`.
+/// The closed face set may add vertices along these outlines to join the two.
 pub const LOFT: &str = "BIMCraft_Mass";
 
 /// A wall's authored location line (`Location`), and the GlobalIds of the roof or floor its top and base follow
@@ -2250,12 +2250,14 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 let Some(&(_, storey)) = storeys.get(&ms.level) else { continue };
                 let (bottom, top) = m.span(ms.level, ms.base_offset, ms.top_level, ms.height);
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
-                let shape = if ms.lofted() {
-                    let skin = crate::massing::tris(&ms.footprint(), &ms.top_ring(), (ms.base_offset, ms.base_offset + top - bottom));
+                let footprint = ms.footprint();
+                let crown = ms.lofted().then(|| ms.top_ring());
+                let shape = if let Some(crown) = &crown {
+                    let skin = crate::massing::tris(&footprint, crown, (ms.base_offset, ms.base_offset + top - bottom));
                     let set = w.faceset(&skin);
                     w.tessellated(&[set])
                 } else {
-                    let profile = w.profile(&ms.footprint(), &[]);
+                    let profile = w.profile(&footprint, &[]);
                     w.body(profile, ms.base_offset, top - bottom, &[])
                 };
                 let ent = w.add(format!(
@@ -2263,8 +2265,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     w.guid(ELEMENT, id),
                     s(&ms.name)
                 ));
-                if ms.lofted() {
-                    let loft = serde_json::json!({"bottom": ms.footprint(), "top": ms.top_ring()}).to_string();
+                if let Some(crown) = crown {
+                    let loft = serde_json::json!({"bottom": footprint, "top": crown}).to_string();
                     let prop = w.text_property("Loft", None, &loft);
                     w.define(ent, LOFT, &[prop], (LOFTED, LOFTED_DEFINES), id);
                 }
