@@ -71,7 +71,7 @@ msgstr "Kategori"
 msgid "Ceiling Luminaire"
 msgstr "Tavan Armatürü"
 
-#: crates/core/src/render.rs:6355
+#: crates/core/src/render.rs:6362
 msgid "Ceiling Plan"
 msgstr "Tavan Planı"
 
@@ -158,8 +158,8 @@ msgstr "Kare Tarama"
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
-#: crates/core/src/render.rs:8123
-#: crates/core/src/render.rs:8639
+#: crates/core/src/render.rs:8140
+#: crates/core/src/render.rs:8656
 msgid "DN"
 msgstr "AŞAĞI"
 
@@ -370,7 +370,7 @@ msgstr "Sürgülü Vana"
 
 #: crates/core/src/family.rs:4506
 #: crates/core/src/model.rs:5220
-#: crates/core/src/view3d.rs:2916
+#: crates/core/src/view3d.rs:2931
 msgid "Glass"
 msgstr "Cam"
 
@@ -620,7 +620,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montaj Yüksekliği"
 
-#: crates/core/src/render.rs:5987
+#: crates/core/src/render.rs:5994
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -776,7 +776,7 @@ msgstr "Proje No."
 msgid "Property Line"
 msgstr "Parsel Sınırı"
 
-#: crates/core/src/render.rs:5987
+#: crates/core/src/render.rs:5994
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -1093,8 +1093,8 @@ msgstr "Açma Akımı"
 msgid "Type"
 msgstr "Tip"
 
-#: crates/core/src/render.rs:8123
-#: crates/core/src/render.rs:8639
+#: crates/core/src/render.rs:8140
+#: crates/core/src/render.rs:8656
 msgid "UP"
 msgstr "YUKARI"
 

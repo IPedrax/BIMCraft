@@ -71,7 +71,7 @@ msgstr "Categoria"
 msgid "Ceiling Luminaire"
 msgstr "Plafoniera"
 
-#: crates/core/src/render.rs:6355
+#: crates/core/src/render.rs:6362
 msgid "Ceiling Plan"
 msgstr "Pianta dei controsoffitti"
 
@@ -158,8 +158,8 @@ msgstr "Tratteggio incrociato"
 msgid "Cut to Clipboard"
 msgstr "Taglia negli appunti"
 
-#: crates/core/src/render.rs:8123
-#: crates/core/src/render.rs:8639
+#: crates/core/src/render.rs:8140
+#: crates/core/src/render.rs:8656
 msgid "DN"
 msgstr "GIÙ"
 
@@ -370,7 +370,7 @@ msgstr "Saracinesca"
 
 #: crates/core/src/family.rs:4506
 #: crates/core/src/model.rs:5220
-#: crates/core/src/view3d.rs:2916
+#: crates/core/src/view3d.rs:2931
 msgid "Glass"
 msgstr "Vetro"
 
@@ -620,7 +620,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Altezza di installazione"
 
-#: crates/core/src/render.rs:5987
+#: crates/core/src/render.rs:5994
 msgid "NOT ENCLOSED"
 msgstr "NON CHIUSA"
 
@@ -776,7 +776,7 @@ msgstr "Progetto n."
 msgid "Property Line"
 msgstr "Confine di proprietà"
 
-#: crates/core/src/render.rs:5987
+#: crates/core/src/render.rs:5994
 msgid "REDUNDANT"
 msgstr "RIDONDANTE"
 
@@ -1093,8 +1093,8 @@ msgstr "Taratura"
 msgid "Type"
 msgstr "Tipo"
 
-#: crates/core/src/render.rs:8123
-#: crates/core/src/render.rs:8639
+#: crates/core/src/render.rs:8140
+#: crates/core/src/render.rs:8656
 msgid "UP"
 msgstr "SU"
 

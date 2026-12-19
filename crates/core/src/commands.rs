@@ -7519,7 +7519,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         });
         let azimuth = num(c, p, "azimuth")?.unwrap_or_else(|| held.as_ref().map_or(view3d::AZIMUTH, |v| v.azimuth));
         let elevation = num(c, p, "elevation")?.unwrap_or_else(|| held.as_ref().map_or(view3d::ELEVATION, |v| v.elevation));
-        let scene = view3d::Scene::new(m);
+        let scene = view3d::Scene::new_for_view(m, three);
         // As the view asked for says: what it hides, its filters and template, its section box.
         let look = Look::of_3d_view(m, three);
         // Through the view's lens, if it's in perspective, and from as high as the eye is put.
@@ -7578,7 +7578,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         let mut image = scene.render_in(&cam, &[], &look);
         // What its section box cuts, filled.
         if look.section_box().is_some() {
-            image.capped(&cam, &view3d::CapSource::new(m).caps_in(m, three, &look), &[], &look);
+            image.capped(&cam, &view3d::CapSource::new_for_view(m, three).caps_in(m, three, &look), &[], &look);
         }
         // Its background where nothing is drawn.
         if let Some(v) = &held {
