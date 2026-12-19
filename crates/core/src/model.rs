@@ -326,6 +326,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
+/// 22 also: a dimension may measure to a wall's core faces and core centre line (`core-left`, `core-right`, `core-centre`) and to
+/// its layers' boundaries by layer GUID (`layer`, `layer-inside`). A build that reads up to 21 refuses a file of 22 as newer, and
+/// an earlier build of 22 leaves such a dimension out (an unknown `face`); a file of 21 holds none, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

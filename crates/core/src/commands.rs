@@ -17502,7 +17502,7 @@ fn segment_pair_is(a: &Reference, b: &Reference, c: &Reference, d: &Reference) -
 }
 
 /// Where the segment between references `a` and `b` lies in `stations`: its index, when they are two neighbours there.
-fn segment_of(stations: &[(f64, Line, Reference)], a: &Reference, b: &Reference) -> Option<usize> {
+pub(crate) fn segment_of(stations: &[(f64, Line, Reference)], a: &Reference, b: &Reference) -> Option<usize> {
     stations.windows(2).position(|w| segment_pair_is(a, b, &w[0].2, &w[1].2))
 }
 
@@ -30100,7 +30100,7 @@ fn purge_keep(c: &str, p: &Value) -> Result<Vec<(String, String)>, String> {
     }
 }
 
-fn delete(s: &mut Session, p: &Value) -> R {
+pub(crate) fn delete(s: &mut Session, p: &Value) -> R {
     // A group goes with its members.
     let grouped = with_members_param(s, p)?;
     let p = grouped.as_ref().unwrap_or(p);

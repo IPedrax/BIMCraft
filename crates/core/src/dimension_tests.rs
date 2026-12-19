@@ -672,11 +672,26 @@ fn a_dimension_measures_to_a_walls_core_faces_core_centre_and_layer_lines() {
     run(&mut s, "move", json!({"ids": [east], "by": [1000, 0]}));
     assert!(close(&values(&mut s, id_of(&core)), 9015.0));
     assert!(close(&values(&mut s, id_of(&stud)), 9015.0));
-    // Another type for the east wall, which has no such layer: refused, naming the dimension, as a family load that takes away a
-    // plane a dimension measures to is.
+    // A chain of three: the studs' face of each wall and the grid between them.
+    let grid = id_of(&run(&mut s, "grid", json!({"start": [4000, -1000], "end": [4000, 7000]})));
+    let chain = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": {"layer": studs}}, {"id": grid}, {"id": east, "face": {"layer": studs}}], "at": [4000, 5500]}),
+    );
+    // Another type for the east wall, which has no such layer: as Revit, the change goes through and the dimensions to that
+    // layer lose it, the reply warning; one left with a single reference is deleted. The core's faces stay, its core's.
     run(&mut s, "type", json!({"category": "wall", "name": "Block", "layers": [{"function": "structure", "thickness": 200}]}));
-    let e = err(&mut s, "modify", json!({"id": east, "type": "Block"}));
-    assert!(e.contains("no layer"), "{e}");
+    let r = run(&mut s, "modify", json!({"id": east, "type": "Block"}));
+    let warning = r["warning"].as_str().unwrap_or_default().to_string();
+    assert!(warning.contains(&format!("dimension {}", id_of(&stud))) && warning.contains("deleted"), "{warning}");
+    assert!(warning.contains(&format!("dimension {}", id_of(&chain))) && warning.contains("lost"), "{warning}");
+    assert!(s.model.elements.get(id_of(&stud)).is_none(), "the studs' dimension went");
+    assert!(close(&values(&mut s, id_of(&chain)), 4007.5), "the chain keeps the west studs and the grid");
+    assert!(close(&values(&mut s, id_of(&core)), 9107.5), "{}", values(&mut s, id_of(&core)));
+    // Undo brings both back as they were: one step.
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.elements.get(id_of(&stud)).is_some());
     // A layer the type doesn't have is refused, saying what to do.
     let e =
         err(&mut s, "dimension", json!({"refs": [{"id": west, "face": {"layer": crate::ids::Guid::new()}}, {"id": east}], "at": [0, 0]}));
