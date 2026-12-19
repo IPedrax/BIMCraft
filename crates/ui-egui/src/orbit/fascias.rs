@@ -309,7 +309,7 @@ impl BimApp {
         match change {
             Some((key, Some(v), _)) => self.fascia_set(roof, n, key, v),
             Some((_, None, typed)) => {
-                self.status = Status { text: tf("`{}` is not a value here", &[typed.trim()]).into(), error: true, folders: Vec::new() };
+                self.status = Status { text: tf("`{}` is not a value here", &[typed.trim()]), error: true, folders: Vec::new() };
             }
             None => {}
         }
