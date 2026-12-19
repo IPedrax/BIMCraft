@@ -106,5 +106,7 @@ predefined type `USERDEFINED` with the object type `FASCIA` (`CLADDING` would fi
 its `IfcCoveringType`'s its fascia type's (`types.fascia`), the type of none defined. Its GlobalId is its own GUID, its Tag its Mark, else its id. It
 covers its roof (`IfcRelCoversBldgElements`; aggregated into the roof in IFC4.3) and stands in the roof's storey.
 `BIMCraft_Fascia` holds Profile and Type (the profile family and its type the fascia type carries), Host, Edges (the footprint's edge numbers), At, Horizontal, Vertical, Flip, UpsideDown
-and Angle (degrees); its quantities and its profile's Export to IFC As are as a wall sweep's. Revit writes a fascia through
+and Angle (in the file's plane angle unit, the radian); its quantities are as a wall sweep's but for Length, which is the
+fascia's own (`fascia::length`, Revit's Length: along its origin, out to its mitres, as the `fascia` command and
+Properties give it), and its profile's Export to IFC As is as a wall sweep's. Revit writes a fascia through
 its generic exporter, a proxy by default. It comes back from IFC as a generic component, as a wall's sweep does.
