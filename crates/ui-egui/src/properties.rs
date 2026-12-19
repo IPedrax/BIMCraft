@@ -272,6 +272,15 @@ fn rows(category: &str) -> &'static [Row] {
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
+        "soffit" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", msg!("Height Offset From Level"), Length),
+            ("Dimensions", "slope", "Slope", Slope),
+            ("Dimensions", "perimeter_m", "Perimeter", MetresShown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Dimensions", "thickness", "Thickness", LengthShown),
+        ],
         "ceiling" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "offset", "Height Offset From Level", Length),
@@ -758,6 +767,7 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         "roof" => &[(C, "thickness", msg!("Thickness"))],
+        "soffit" => &[(C, "thickness", msg!("Thickness"))],
         "ceiling" => &[(C, "thickness", msg!("Thickness")), (C, "grid", msg!("Tile Size"))],
         "railing" => &[(C, "height", msg!("Height")), (C, "spacing", msg!("Baluster Spacing"))],
         "ramp" => &[(C, "thickness", msg!("Thickness"))],
@@ -2502,6 +2512,13 @@ impl BimApp {
         if matches!(self.sketch.as_ref().map(|sk| sk.of), Some(crate::sketch::Of::Region { .. })) {
             return Subject::New("region");
         }
+        // A soffit's boundary being sketched: the Type Selector and Properties of the soffit Finish makes, as Revit's.
+        if let Some(crate::sketch::Of::Contour(draft)) = self.sketch.as_ref().map(|sk| sk.of)
+            && matches!(draft.target, crate::contour::ContourTarget::Soffit { .. })
+            && self.palette_ids().is_empty()
+        {
+            return Subject::New("soffit");
+        }
         let ids = self.palette_ids();
         match (ids.as_slice(), &self.tool, self.sheet) {
             (&[id], _, _) => Subject::Element(id),
@@ -2539,6 +2556,7 @@ impl BimApp {
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
+            ([], Tool::Soffit, _) => Subject::New("soffit"),
             ([], Tool::Shaft(_), _) => Subject::New("shaft"),
             ([], Tool::Mass(_), _) => Subject::New("mass"),
             // A section's or an elevation's view shows its own parameters.

@@ -380,6 +380,11 @@ const OWN: &[(&str, usize, &[Own])] = &[
         5,
         &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
+    (
+        "soffit",
+        5,
+        &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
+    ),
     ("toposolid", 5, &[NAME, LEVEL, AREA, VOLUME, THICKNESS, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "roof",
@@ -1280,6 +1285,7 @@ impl Row<'_> {
             "floor" => m.types.floor.get(ty).map(|t| &t.layers),
             "roof" => m.types.roof.get(ty).map(|t| &t.layers),
             "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
+            "soffit" => m.types.soffit.get(ty).map(|t| &t.layers),
             "toposolid" => m.types.toposolid.get(ty).map(|t| &t.layers),
             _ => None,
         };

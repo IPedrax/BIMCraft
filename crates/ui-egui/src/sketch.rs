@@ -133,6 +133,11 @@ pub struct Sketch {
     pub styled: bool,
     /// A ramp's sketch drawing its run lines (its start, its end, a landing's ends), not its sides.
     pub run: bool,
+    /// A soffit's slope arrow, tail then head, as Slope Arrow drew it (or its soffit had, for Edit Boundary).
+    pub arrow: Option<[P2; 2]>,
+    /// A soffit's lines locked, by GUID: shut padlocks. Pick Roof Edges' and Pick Walls' lines come in locked (with the Options
+    /// Bar's Lock on), a drawn line open, and a click on its padlock opens or shuts it, as in Revit.
+    pub locked: BTreeSet<bimcraft_core::ids::Guid>,
     /// The plan it began in: the sketch belongs to it, and Finish Edit Mode makes its element there.
     pub plan: Sheet,
     /// The work plane a new one begun in the 3D view lies on (`workplane.rs`): what it makes stands on the level below it.
@@ -202,6 +207,8 @@ impl Sketch {
             region: (String::new(), None),
             styled: false,
             run: false,
+            arrow: None,
+            locked: BTreeSet::new(),
             plan: Sheet::View3D,
             surface: None,
             history: Vec::new(),
@@ -407,6 +414,10 @@ impl Sketch {
         }
         if matches!(self.of, Of::Ramp(_) | Of::RampEdit(_)) {
             l.style = self.run.then(|| bimcraft_core::model::RAMP_RUN.to_string());
+        }
+        // Each line its own GUID, which its padlock is known by.
+        if l.guid.is_nil() {
+            l.guid = bimcraft_core::ids::Guid::new();
         }
         if l.curve.check("").is_ok() {
             self.lines.push(l);
@@ -621,6 +632,15 @@ impl Sketch {
             };
             p.add(Shape::line(shown.points().into_iter().map(&at).collect(), Stroke::new(width, colour)));
         }
+        // A soffit's slope arrow, in the sketch's colour, its head filled.
+        if let Some([tail, head]) = self.arrow {
+            let (a, b) = (at(tail), at(head));
+            p.line_segment([a, b], Stroke::new(2.0, SKETCH));
+            if a.distance(b) > 1.0 {
+                let (u, n) = ((b - a).normalized() * 12.0, (b - a).normalized().rot90() * 5.0);
+                p.add(Shape::convex_polygon(vec![b, b - u + n, b - u - n], SKETCH, Stroke::NONE));
+            }
+        }
         for l in self.picked.iter().filter_map(|&i| self.lines.get(i)) {
             for q in l.curve.handles() {
                 let r = Rect::from_center_size(at(moved(q)), vec2(8.0, 8.0));
@@ -634,9 +654,33 @@ impl Sketch {
     }
 }
 
+/// A soffit sketch line's padlock, as Revit shows it: the line, where on the screen it stands, whether it is shut, and whether
+/// what the line lies along is a roof's edge (else a wall's face).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Padlock {
+    pub line: usize,
+    pub at: Pos2,
+    pub shut: bool,
+    pub roof: bool,
+}
+
+/// How near a click to a padlock's middle opens or shuts it, pixels: a 22 px target.
+pub(crate) const PADLOCK_REACH: f32 = 11.0;
+
 /// Whether `x`, on the line through `a` and `b`, lies between them.
 fn on(x: P2, a: P2, b: P2) -> bool {
     geom::dist_to_segment(x, a, b) <= 1e-6 * a.dist(b).max(1.0)
+}
+
+/// The lines of a soffit's sketch whose padlocks are shut, by their place: the ones the soffit locks. Pick Walls' and Pick
+/// Roof Edges' come in shut, a drawn line's open, as in Revit.
+pub(crate) fn soffit_picked(sk: &Sketch) -> Vec<usize> {
+    soffit_lines(sk, true)
+}
+
+/// The lines of a soffit's sketch locked (`shut`) or not, by their place.
+fn soffit_lines(sk: &Sketch, shut: bool) -> Vec<usize> {
+    sk.lines.iter().enumerate().filter(|(_, l)| sk.locked.contains(&l.guid) == shut).map(|(i, _)| i).collect()
 }
 
 /// The face of wall `id` a Pick Walls click at `at` takes: the side the cursor is on (its left is the exterior one), or,
@@ -754,6 +798,16 @@ impl BimApp {
         };
         let seen = lines.clone();
         let plan = self.sheet;
+        // Edit Boundary of a soffit starts with its slope arrow, and its locked lines' padlocks shut.
+        let (arrow, locked) = match of {
+            Of::Edit(id) => match m.elements.get(id) {
+                Some(Element::Soffit(so)) => {
+                    (so.arrow, so.locks.iter().filter_map(|k| so.sketch.get(k.line)).map(|l| l.guid).filter(|g| !g.is_nil()).collect())
+                }
+                _ => (None, BTreeSet::new()),
+            },
+            _ => (None, BTreeSet::new()),
+        };
         // Pick Walls starts on the core for a floor, as Revit's does, and on the finish for a roof; an edit of a floor
         // keeps the floor's. A new sketch starts again with no offset.
         self.pick_core = match of {
@@ -782,6 +836,8 @@ impl BimApp {
             region,
             styled,
             run: false,
+            arrow,
+            locked,
             plan,
             surface: None,
             history: Vec::new(),
@@ -868,7 +924,12 @@ impl BimApp {
         match self.selection.as_slice() {
             [id] => match self.session.model.elements.get(*id) {
                 Some(
-                    Element::Floor(_) | Element::Ceiling(_) | Element::Shaft(_) | Element::FilledRegion(_) | Element::FramingSystem(_),
+                    Element::Floor(_)
+                    | Element::Ceiling(_)
+                    | Element::Shaft(_)
+                    | Element::FilledRegion(_)
+                    | Element::FramingSystem(_)
+                    | Element::Soffit(_),
                 ) => true,
                 Some(Element::Roof(r)) => r.extrusion.is_none(),
                 _ => false,
@@ -981,6 +1042,10 @@ impl BimApp {
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
+            // A soffit's lines picked on roofs and walls are locked, as Revit's picked lines are.
+            Of::Edit(id) if matches!(m.elements.get(id), Some(Element::Soffit(_))) => {
+                ("edit_boundary", json!({"id": id, "sketch": lines, "picked": soffit_picked(sk), "unlocked": soffit_lines(sk, false)}))
+            }
             Of::Edit(id) => ("edit_boundary", json!({"id": id, "sketch": lines})),
             // Its outline and holes as the wall's profile; the wall's own rectangle, none.
             Of::Profile(id) => {
@@ -1001,8 +1066,21 @@ impl BimApp {
             Some(Of::Profile(wall)) => Some(wall),
             _ => None,
         };
+        // A soffit's slope arrow drawn anew: its arrow and slope after its boundary.
+        let arrowed = match self.sketch.as_ref().map(|sk| sk.of) {
+            Some(Of::Edit(soffit)) => match self.session.model.elements.get(soffit) {
+                Some(Element::Soffit(so)) => {
+                    self.soffit_arrow().filter(|(a, _)| so.arrow != Some([P2(a[0][0], a[0][1]), P2(a[1][0], a[1][1])])).map(|a| (soffit, a))
+                }
+                _ => None,
+            },
+            _ => None,
+        };
         // Solved, it may still be refused for what it makes (a shaft with a hole): the command says why.
         if let Some(made) = self.run(id, p) {
+            if let Some((soffit, (arrow, slope))) = arrowed {
+                self.run("modify", json!({"id": soffit, "arrow": arrow, "slope": slope}));
+            }
             self.sketch = None;
             self.tool = Tool::Modify;
             // The lines picked for a fillet were the sketch's: their places mean nothing in the next one.
@@ -1242,6 +1320,29 @@ impl BimApp {
                 Some(_) => {}
                 None => chain.push(p),
             },
+            // Pick Roof Edges: a line along the roof's edge under the cursor, which the soffit locks to.
+            Tool::SketchPickRoof => {
+                let Some((_, _, [a, b])) = bimcraft_core::soffit::roof_edge_near(m, raw, reach) else {
+                    self.status = Status { text: t("Pick Roof Edges: click on a roof's edge.").into(), error: true, folders: Vec::new() };
+                    return;
+                };
+                let taken = sk.lines.iter().any(|l| {
+                    let (s, e) = (l.curve.start(), l.curve.end());
+                    (s.dist(a) <= TOL && e.dist(b) <= TOL) || (s.dist(b) <= TOL && e.dist(a) <= TOL)
+                });
+                if taken {
+                    self.status = Status { text: t("That roof edge has its line already.").into(), error: true, folders: Vec::new() };
+                } else {
+                    // Locked as it comes in, unless the Options Bar's Lock is off.
+                    if let Some(i) = sk.add(SketchLine::new(a, b))
+                        && self.pick_lock
+                        && let Some(l) = sk.lines.get(i)
+                    {
+                        sk.locked.insert(l.guid);
+                    }
+                    self.status = Status::default();
+                }
+            }
             // A line on the wall's face under the cursor: its core or its finish, out by the Options Bar's offset.
             Tool::SketchPick => {
                 let Some(id) = wall else { return };
@@ -1262,6 +1363,12 @@ impl BimApp {
                 if let Some(curve) = walls::face_line(m, id, face, offset) {
                     if let Some(i) = sk.add(SketchLine::from(curve)) {
                         sk.picks.insert(i, Pick { wall: id, face, offset });
+                        // A soffit's picked line is locked as it comes in, unless the Options Bar's Lock is off.
+                        if self.pick_lock
+                            && let Some(l) = sk.lines.get(i)
+                        {
+                            sk.locked.insert(l.guid);
+                        }
                         sk.join_picked_corners(m);
                     }
                     self.status = if no_core {
@@ -1354,6 +1461,15 @@ impl BimApp {
             origin + vec2(x, y)
         };
         match (&self.tool, self.sketch.as_ref().and_then(|sk| sk.drag)) {
+            // Pick Roof Edges: the roof's edge under the pointer lit along its length, a strip in the pre-selection colour
+            // with a halo, as Revit lights what a click picks; no halftone line stands for it.
+            (Tool::SketchPickRoof, _) => {
+                if let Some([a, b]) = self.roof_edge_lit(view, q) {
+                    let ink = canvas_pal().hover;
+                    p.line_segment([at(a), at(b)], Stroke::new(12.0, ink.gamma_multiply(0.3)));
+                    p.line_segment([at(a), at(b)], Stroke::new(6.0, ink));
+                }
+            }
             (Tool::SketchPick, _) => {
                 let m = &self.session.model;
                 let Some(id) = wall else { return };
@@ -1391,6 +1507,97 @@ impl BimApp {
             (Tool::Modify, Some(Drag::Box(from))) => p.extend(box_shapes(p.clip_rect(), from, q)),
             _ => {}
         }
+    }
+
+    /// Whether the sketch open is a soffit's boundary: a new soffit's, or Edit Boundary of one.
+    pub(crate) fn sketching_soffit(&self) -> bool {
+        match self.sketch.as_ref().map(|sk| sk.of) {
+            Some(Of::Contour(draft)) => matches!(draft.target, ContourTarget::Soffit { .. }),
+            Some(Of::Edit(id)) => matches!(self.session.model.elements.get(id), Some(Element::Soffit(_))),
+            _ => false,
+        }
+    }
+
+    /// A soffit's sketch padlocks, as Revit's: on the line just picked and the lines selected, each straight one lying along a
+    /// roof's edge or a wall's face (one it could lock to), where on the screen its padlock stands, beside the line's middle,
+    /// and whether it is shut.
+    pub(crate) fn soffit_padlocks(&self) -> Vec<Padlock> {
+        let Some(sk) = self.sketch.as_ref().filter(|_| self.sketching_soffit()) else { return Vec::new() };
+        let m = &self.session.model;
+        let shown = self.soffit_lines_shown();
+        // The sketch's middle on the screen: a padlock stands on the side of its line away from it, off the loop, clear of the
+        // building's lines and the context toolbar inside.
+        let ends: Vec<Pos2> = sk.lines.iter().flat_map(|l| [self.screen(l.curve.start()), self.screen(l.curve.end())]).collect();
+        let middle = ends.iter().fold(vec2(0.0, 0.0), |acc, q| acc + q.to_vec2()) / ends.len().max(1) as f32;
+        sk.lines
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| shown.contains(i))
+            .filter_map(|(i, l)| {
+                if l.curve.kind() != "line" {
+                    return None;
+                }
+                let lock = bimcraft_core::soffit::locks_of(m, &sk.lines, &[i]).into_iter().next()?;
+                let (a, b) = (self.screen(l.curve.start()), self.screen(l.curve.end()));
+                let along = b - a;
+                if along.length() < 24.0 {
+                    return None;
+                }
+                let mid = a + along * 0.5;
+                let mut n = along.normalized().rot90();
+                if n.dot(mid.to_vec2() - middle) < 0.0 {
+                    n = -n;
+                }
+                Some(Padlock { line: i, at: mid + n * 14.0, shut: sk.locked.contains(&l.guid), roof: lock.edge.is_some() })
+            })
+            .collect()
+    }
+
+    /// The lines of a soffit's sketch that show their padlock and reference: those selected, and the last one while Pick Walls or
+    /// Pick Roof Edges is in hand, as Revit shows the padlock of the line just picked.
+    fn soffit_lines_shown(&self) -> BTreeSet<usize> {
+        let Some(sk) = &self.sketch else { return BTreeSet::new() };
+        let mut shown = sk.picked.clone();
+        if matches!(self.tool, Tool::SketchPick | Tool::SketchPickRoof) && !sk.lines.is_empty() {
+            shown.insert(sk.lines.len() - 1);
+        }
+        shown
+    }
+
+    /// What the soffit sketch's lines shown (`soffit_lines_shown`) lie along, a roof's edge or a wall's face, which the plan draws
+    /// dashed, as Revit shows what a selected line is locked or aligned to.
+    pub(crate) fn soffit_references(&self) -> Vec<[P2; 2]> {
+        let Some(sk) = self.sketch.as_ref().filter(|_| self.sketching_soffit()) else { return Vec::new() };
+        let m = &self.session.model;
+        self.soffit_lines_shown()
+            .into_iter()
+            .filter_map(|i| sk.lines.get(i))
+            .filter_map(|l| bimcraft_core::soffit::reference_of(m, l))
+            .collect()
+    }
+
+    /// A click at `at` on one of a soffit sketch's padlocks opens or shuts it: whether it was on one.
+    pub(crate) fn padlock_click(&mut self, at: Pos2) -> bool {
+        let Some(i) = self.soffit_padlocks().into_iter().find(|k| k.at.distance(at) <= PADLOCK_REACH).map(|k| k.line) else {
+            return false;
+        };
+        let Some(sk) = &mut self.sketch else { return false };
+        let Some(l) = sk.lines.get_mut(i) else { return false };
+        // A line with no GUID yet (made by a trim, say) takes one, so that its padlock is its own.
+        if l.guid.is_nil() {
+            l.guid = bimcraft_core::ids::Guid::new();
+        }
+        let g = l.guid;
+        if !sk.locked.remove(&g) {
+            sk.locked.insert(g);
+        }
+        true
+    }
+
+    /// The roof edge Pick Roof Edges lights with the pointer at pixel `q` of plan `view`, and a click there picks.
+    pub(crate) fn roof_edge_lit(&self, view: &View, q: (f32, f32)) -> Option<[P2; 2]> {
+        let reach = f64::from(crate::canvas::PICK) / view.scale;
+        bimcraft_core::soffit::roof_edge_near(&self.session.model, view.mm(q), reach).map(|(.., line)| line)
     }
 
     /// The contextual tab's Draw panel while sketching: every shape, and Pick Walls.
@@ -1777,6 +1984,14 @@ impl BimApp {
             }
             return;
         }
+        // A soffit's Slope Arrow: its slope, as a floor's slope arrow has.
+        if matches!(self.tool, Tool::SlopeArrow(_)) && self.sketching_soffit() {
+            let l = ui.label(t("Slope:"));
+            ui.add(TextEdit::singleline(&mut self.floor_slope).desired_width(48.0).hint_text("°")).labelled_by(l.id);
+            // Degrees, not a rise or a length.
+            ui.label("°");
+            return;
+        }
         // A ceiling's or a shaft's own parameters, and a roof's, are on the Options Bar while the contour is drawn; Finish
         // reads them again.
         let target = self.sketch.as_ref().and_then(|sk| match sk.of {
@@ -1785,6 +2000,11 @@ impl BimApp {
         });
         match target {
             Some(ContourTarget::Roof { .. }) => self.roof_sketch_options(ui),
+            Some(ContourTarget::Soffit { .. }) => {
+                let l = ui.label(t("Height Offset From Level:"));
+                let hint = self.session.model.units.name();
+                ui.add(TextEdit::singleline(&mut self.soffit_offset).desired_width(64.0).hint_text(hint)).labelled_by(l.id);
+            }
             Some(ContourTarget::Ceiling { .. }) => {
                 let l = ui.label(t("Height Offset:"));
                 let hint = self.session.model.units.name();
@@ -1825,6 +2045,10 @@ impl BimApp {
                     }
                 }
             }
+        }
+        // A soffit's Pick Walls and Pick Roof Edges: Lock, whether the lines picked come in locked, as Revit's Options Bar has.
+        if self.sketching_soffit() && matches!(self.tool, Tool::SketchPick | Tool::SketchPickRoof) {
+            ui.checkbox(&mut self.pick_lock, t("Lock"));
         }
         // The lines picked that Pick Walls placed: the options apply to them at once.
         let picked: Vec<usize> =

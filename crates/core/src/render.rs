@@ -6060,7 +6060,36 @@ pub(crate) fn plan_raw(
                     ceiling(&mut d, m, id, c, look.no_fill(id, false));
                 }
             }
+            // A roof soffit over the cut plane, under the view range's top: its outline, seen from below.
+            Element::Soffit(so) if up => {
+                let (lo, hi) = soffit_span(m, so);
+                if range.cut < hi && lo <= range.top {
+                    d.drawing(Some(id));
+                    d.owner = Some(id);
+                    for ring in std::iter::once(&so.boundary).chain(&so.openings) {
+                        d.line(ring, BY_CATEGORY, INK, true);
+                    }
+                }
+            }
             _ if up => {}
+            // A roof soffit: cut, its outline in the cut pen; under the cut, down to the view depth, its outline seen.
+            Element::Soffit(so) => {
+                let (lo, hi) = soffit_span(m, so);
+                let pen = if lo < range.cut && range.cut < hi {
+                    Some(Pen::CUT)
+                } else if hi <= range.cut && hi > range.depth {
+                    Some(BY_CATEGORY)
+                } else {
+                    None
+                };
+                if let Some(pen) = pen {
+                    d.drawing(Some(id));
+                    d.owner = Some(id);
+                    for ring in std::iter::once(&so.boundary).chain(&so.openings) {
+                        d.line(ring, pen, INK, true);
+                    }
+                }
+            }
             // A mass the plane passes through: its outline, dashed.
             Element::Mass(ms) if m.mass_cut_by(ms, range.cut) => d.dashed(&m.mass_outline(ms, range.cut), BY_CATEGORY, MASS, true),
             Element::Stair(st) => stair(&mut d, m, st, level, &stair_subs, look.no_fill(id, false)),
@@ -6412,6 +6441,13 @@ fn opening_over(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, 
     }
     d.line(&axis.points(h.s0, h.s1, (ext + int) / 2.0), BY_CATEGORY, INK, false);
     d.part(part);
+}
+
+/// How low a soffit's underside and how high its top reach, mm.
+fn soffit_span(m: &Model, so: &crate::soffit::Soffit) -> (f64, f64) {
+    m.soffit_slabs(so).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (face, rise)| {
+        face.iter().fold((lo, hi), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2] + rise)))
+    })
 }
 
 /// Whether a plan of range `r` sees toposolid `t` of another level from above: none, where it doesn't; else whether it is in

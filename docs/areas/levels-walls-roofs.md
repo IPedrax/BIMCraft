@@ -262,6 +262,43 @@ until Restart Gutter (the Placement panel); a click on an eave that a gutter of 
 the error colour and takes it off. Left out: downspouts (to be sized by `storm_size`), end caps, gutters on model lines,
 soffits and sloped edges, a placed gutter picked on its own (its Properties), and IFC.
 
+A roof soffit (Revit's Roof: Soffit; `soffit.rs`) is an element of its own, as Revit's is, not a part of a roof: a slab
+sketched under the eaves, of a layered soffit type (`types.soffit`, a floor type's thickness and layers; a new project has
+`Soffit - 19mm`, a 3/4" board), on a level with a Height Offset From Level (`offset`, its underside, as Revit's: a 4" soffit at 10'-0" has its bottom face at 10'-0"). `soffit {sketch | loops |
+boundary + openings, level?, type?, offset?, slope?, arrow?}` makes one: `sketch` is drawn lines, as a floor's; `loops` is
+Revit's Pick Roof Edges and Pick Walls, each loop a list of picks (`{roof, edge}`, `{wall, face?}` with `face` a wall's
+`exterior-finish` by default, `interior-finish` or a core face, or a drawn `[[x,y],[x,y]]`), each pick the line it lies on,
+trimmed to meet the next (`soffit::lines_of_loops`), so the roof's edges and the walls' outer faces make a ring with the
+house as its hole. It slopes as a floor does: `slope` degrees along a slope `arrow`, or a sketch line with `defines_slope`
+and `slope`, made into an arrow from its middle square across it into the outline (`soffit::arrow_of`); its slab is its
+thickness plumb over its underside, so thicker in plan by 1 / cos of the slope, and its slope is at most `MAX_SLOPE`, as a roof's.
+As Revit locks only the lines Pick Roof Edges and Pick Walls make, a line is locked only when it was picked (each pick of
+`loops` but a drawn line; with `sketch`, the lines `picked` names by number) and lies along a roof's edge or a wall's face,
+not its centre line (`Soffit::locks`, `soffit::locks_of`); Edit Boundary keeps the locks of the lines it keeps (by their GUID)
+and adds those `picked` names, and `modify {locks}` takes locks off, as Revit's padlock opens. After every command
+(`soffit::keep`, from the engine) a locked line is moved onto where its host is now and its neighbours run on along
+themselves to meet it again, so the soffit follows the roof and walls it was picked on; undo takes both back together. A
+soffit moved or redrawn by the command keeps only the locks that still hold, a host deleted leaves its line where it was,
+unlocked, and a roof given more or fewer edges (which numbers them anew) takes each lock with its edge to its new number
+(`fascia::remap_edges`, to the half its line lies along where the edge was cut in two), letting go where the edge is gone. `elements` gives its `thickness`, `area_m2`, `perimeter_m` (its outline and openings) and `volume_m3`. `modify` changes its type, level,
+offset, slope and arrow; `type {category: "soffit"}` makes a type; move, rotate, mirror, scale, Change Base Level, copy and
+Insert from File take it; groups don't (it follows its hosts). A floor plan draws its outline in the cut pen where the cut
+passes through it and seen below the cut, down to the view depth; a ceiling plan draws it over the cut up to the range's
+top; the 3D view draws its slab in the ceiling colour; IFC writes an `IfcCovering` of `.USERDEFINED.` type `Soffit` with
+its covering quantities; schedules list it as "soffit". In the desktop, Roof: Soffit (under Roof, after Roof: Fascia) opens
+Create Soffit Boundary at once in a plan or a ceiling plan, with the Draw panel, Pick Walls and Pick Roof Edges: the roof
+edge nearest the pointer (`soffit::roof_edge_near`, any edge, eave or rake) lights along its whole length in the
+pre-selection colour, a 6 px strip with a halo and no halftone, and a click puts a line on it; Finish sends the lines Pick
+Walls and Pick Roof Edges made as `picked` (a line drawn along an edge is not locked, as in Revit). Boundary Line and Slope
+Arrow head the Draw panel, as Revit's: Slope Arrow draws the sketch's arrow, tail then head, at the Options Bar's Slope, and
+Finish sends it as `arrow` and `slope` (Edit Boundary as a `modify` after). The Options Bar has the Height Offset From Level
+and the Type Selector the soffit types; Finish makes it, and Edit Boundary redraws it. Revit's sketch padlocks: the line
+just picked and each line selected that lies along a roof's edge or a wall's face shows a padlock beside its middle, shut
+when locked (Pick Roof Edges' and Pick Walls' lines come in shut while the Options Bar's Lock is on; a drawn line comes in
+open), and what it lies along drawn dashed (`soffit::reference_of`); a click opens or shuts it, Finish locks the shut ones,
+and Edit Boundary sends `picked` and `unlocked`. Left out: Room Bounding, Join Geometry with walls and roofs, a lock on a curved wall or a curved line, and picking in
+the 3D view.
+
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
 unattached, with the same base and top; each type three layers, finish, structure and finish, each with a material and a

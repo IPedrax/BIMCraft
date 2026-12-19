@@ -768,6 +768,7 @@ impl Model {
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
                 "footing" => self.types.footing.remove(name).is_some(),
                 "toposolid" => self.types.toposolid.remove(name).is_some(),
+                "soffit" => self.types.soffit.remove(name).is_some(),
                 run if RUN_CATEGORIES.contains(&run) => self.types.runs.get_mut(run).is_some_and(|t| t.remove(name).is_some()),
                 _ => false,
             },
@@ -824,6 +825,7 @@ impl Model {
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
                 "footing" => mv(&mut self.types.footing, from, to),
                 "toposolid" => mv(&mut self.types.toposolid, from, to),
+                "soffit" => mv(&mut self.types.soffit, from, to),
                 run if RUN_CATEGORIES.contains(&run) => self.types.runs.get_mut(run).is_some_and(|t| mv(t, from, to)),
                 _ => false,
             },
@@ -914,6 +916,7 @@ impl Model {
         add(Kind::Type("column".into()), &mut t.column.keys());
         add(Kind::Type("roof".into()), &mut t.roof.keys());
         add(Kind::Type("ceiling".into()), &mut t.ceiling.keys());
+        add(Kind::Type("soffit".into()), &mut t.soffit.keys());
         add(Kind::Type("railing".into()), &mut t.railing.keys());
         add(Kind::Type("room".into()), &mut t.room.keys());
         add(Kind::Type("stair".into()), &mut t.stair.keys());
@@ -1095,6 +1098,10 @@ impl Model {
         for (n, x) in &t.ceiling {
             add(&mut out, "layer", "ceiling type", n, x.layers.iter().map(|l| (l.id, l.guid)));
             owner_end(PartOwner::Ceiling, out.len());
+        }
+        for (n, x) in &t.soffit {
+            add(&mut out, "layer", "soffit type", n, x.layers.iter().map(|l| (l.id, l.guid)));
+            owner_end(PartOwner::Soffit, out.len());
         }
         for (n, f) in &self.families {
             add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
@@ -1448,7 +1455,8 @@ impl Model {
             .chain(t.floor.values_mut().flat_map(|x| x.layers.iter_mut()))
             .chain(t.roof.values_mut().flat_map(|x| x.layers.iter_mut()))
             .chain(t.ceiling.values_mut().flat_map(|x| x.layers.iter_mut()))
-            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()));
+            .chain(t.toposolid.values_mut().flat_map(|x| x.layers.iter_mut()))
+            .chain(t.soffit.values_mut().flat_map(|x| x.layers.iter_mut()));
         for l in layers {
             (l.id, l.guid) = (0, Guid::default());
         }
@@ -1657,6 +1665,7 @@ impl crate::model::Element {
                 }
             }
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
+            Element::Soffit(x) => f(&Kind::Type(category), &mut x.type_name),
             Element::Railing(x) => {
                 f(&Kind::Type(category), &mut x.type_name);
                 for material in x.parts.iter_mut().filter_map(|p| p.material.as_mut()).filter(|m| !m.is_empty()) {
@@ -2107,6 +2116,7 @@ enum PartOwner {
     Toposolid,
     Roof,
     Ceiling,
+    Soffit,
     Family,
     DetailGroup,
     ModelGroup,
@@ -2131,6 +2141,7 @@ impl PartOwner {
             Self::Toposolid => layers(&mut m.types.toposolid.get_mut(name)?.layers),
             Self::Roof => layers(&mut m.types.roof.get_mut(name)?.layers),
             Self::Ceiling => layers(&mut m.types.ceiling.get_mut(name)?.layers),
+            Self::Soffit => layers(&mut m.types.soffit.get_mut(name)?.layers),
             Self::Family => assign_family_parts(m.families.get_mut(name)?, &mut give),
             Self::DetailGroup | Self::ModelGroup => {
                 let groups = if matches!(self, Self::DetailGroup) { &mut m.detail_groups } else { &mut m.model_groups };
