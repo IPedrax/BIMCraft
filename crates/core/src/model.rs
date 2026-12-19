@@ -283,6 +283,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a wall may measure rooms at its own centre line or finish face (`Wall::room_area`), and a project may measure
 /// each wall as it says (`RoomArea::Wall`) with the last uniform setting in `Model::room_area_default`; a build that reads up
 /// to 21 would refuse `By Wall` and leave the wall's field out. A file of 21 needs the step in `Model::migrate`.
+/// 22 also: a family may be a profile family (`category: profile`, its `profile` lines), a family's Sweep may take its profile
+/// from one it nests (`sweep.family`), and a wall may carry sweeps of one (`Wall::sweeps`); a build that reads up to 21 would
+/// refuse the category and leave the others out as fields it doesn't know. A file of 21 needs no step: it holds none.
 /// 22 also: families can hold straight model lines (`model_lines`). A dimension can measure to a line
 /// (`{"model_line": guid}`) or to an end (with `point`). Readers through 21 refuse a file of 22 as newer.
 /// An earlier reader of 22 lists `model_lines` as left out and loses them on save. It refuses a file with
@@ -306,6 +309,23 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
 /// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
 /// See `family::cutting` for validation and cutter order.
+/// 22 also: a viewport's title is on its own (`title_visible`, `title_offset`, `title_margin`, `title_type`, `title_text`): hidden,
+/// moved from its base place, spaced, lettered in one of the project's text types and written as a template of `{Parameter}`
+/// values of its view (`{View Name}` by default); an earlier build of 22 would refuse one with those fields (unknown
+/// fields of `Viewport`) and draw older viewports as before. No file of 21 needs a step.
+/// 22 also: a text type may have letter spacing (`letter_spacing`, mm on paper); a file of 21 needs no step: without it a
+/// text type draws as it always did, and `Model::migrate` has no step for it. An earlier build of 22 would refuse the
+/// field ("unknown field `letter_spacing`") rather than say "saved by a newer BIMCraft".
+/// 22 also: a 3D view may be an oblique parallel projection (military or cavalier); nothing in a file of 21 changes, and
+/// `Model::migrate` has no step for it.
+/// 22 also: Russian (`ru`) is a project language. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
+/// build of 22 cannot deserialize `ru`. A file of 21 needs no step: it holds no Russian.
+/// 22 also: Ukrainian (`uk`) is a project language. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
+/// build of 22 cannot deserialize `uk`. A file of 21 needs no step: it holds no Ukrainian.
+/// 22 also: a door or window may fill a curtain wall's panel (`Opening.cell`), the wall keeps the cells its panels leave in
+/// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
+/// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
+/// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -578,6 +598,9 @@ pub struct Wall {
     /// ([`crate::imported`]); once it is edited, or a door in it is, it is drawn from its layers again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// Its sweeps (Revit's Wall Sweep): profile families' cross-sections carried along its faces ([`crate::walls::sweeps`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sweeps: Vec<crate::walls::sweeps::WallSweep>,
 }
 
 /// An element's shape as another program drew it: its triangles in the model's axes, mm, by the material each is in, and the key
@@ -656,6 +679,28 @@ fn is_zero_u32(x: &u32) -> bool {
 
 fn is_zero(x: &f64) -> bool {
     *x == 0.0
+}
+
+/// The default gap between a viewport's turned frame and its title, mm on paper.
+pub const TITLE_MARGIN: f64 = 12.0;
+
+/// What a viewport title says until it is given a template of its own: its view's name.
+pub const DEFAULT_TITLE_TEXT: &str = "{View Name}";
+
+fn default_title_margin() -> f64 {
+    TITLE_MARGIN
+}
+
+fn is_title_margin(x: &f64) -> bool {
+    *x == TITLE_MARGIN
+}
+
+fn default_title_text() -> String {
+    DEFAULT_TITLE_TEXT.into()
+}
+
+fn is_default_title_text(s: &String) -> bool {
+    s == DEFAULT_TITLE_TEXT
 }
 
 fn is_origin(p: &P2) -> bool {
@@ -1285,6 +1330,10 @@ pub struct Opening {
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// The curtain wall cell it fills instead of a panel (ТЗ-082): its family takes the cell's clear size, and no panel is
+    /// drawn there. Its host is the curtain wall.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell: Option<crate::curtain::PanelCell>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2245,6 +2294,43 @@ impl DetailView {
     }
 }
 
+/// An oblique parallel projection of a 3D view: military (plan at ±45°, height vertical) or cavalier (front true size,
+/// depth at 45° full length).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Oblique {
+    Military,
+    Cavalier,
+}
+
+impl Oblique {
+    /// Its name as the `axonometric` command and BCF reports spell it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Oblique::Military => "military",
+            Oblique::Cavalier => "cavalier",
+        }
+    }
+}
+
+/// The orthographic axonometric preset a 3D view was last set to: isometric or free angles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Axonometric {
+    Isometric,
+    Free,
+}
+
+impl Axonometric {
+    /// Its name as the `axonometric` command and the view house's menu spell it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Axonometric::Isometric => "isometric",
+            Axonometric::Free => "free",
+        }
+    }
+}
+
 /// A 3D view, seen from `azimuth` degrees round from east (counter-clockwise) and `elevation`
 /// degrees up.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -2263,7 +2349,9 @@ pub struct View3D {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub perspective: Option<Perspective>,
     /// Where the view's camera stands and what it looks at, when it was placed as Revit's Camera tool does (an eye and a
-    /// target in the model). None for a view that is fitted over the model rather than through a camera of its own.
+    /// target in the model). None for a view that is fitted over the model rather than through a camera of its own. Kept
+    /// (though not framing the view) while an oblique or axonometric projection turns it, so its plan mark and a return to
+    /// perspective keep it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<ViewCamera>,
     /// A placed parallel view's centre and vertical framing, in model millimetres.
@@ -2281,6 +2369,21 @@ pub struct View3D {
     /// The scope box it is cropped to: its section box the box ([`crate::scope_box`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope_box: Option<Guid>,
+    /// The oblique parallel projection it is seen in (military or cavalier); none for an ordinary orthographic or
+    /// perspective view. Ignored while the view is in perspective (`lens().is_some()`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique: Option<Oblique>,
+    /// The oblique projection's angle, degrees from horizontal (45 unless set): the depth axis's direction for Cavalier,
+    /// the plan's rotation for Military. Ignored unless `oblique` is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique_angle: Option<f64>,
+    /// The oblique projection's scale along its depth (Cavalier) or height (Military) axis (1 unless set).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique_scale: Option<f64>,
+    /// The orthographic axonometric preset last chosen: isometric or free angles, kept apart from `azimuth`/`elevation`
+    /// when the two happen to coincide.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axonometric: Option<Axonometric>,
 }
 
 /// A 3D view's camera: the model point its eye stands at, and the model point it looks at, in mm. The view is seen in
@@ -2317,6 +2420,24 @@ impl View3D {
         self.perspective.filter(|p| p.on).map(|p| p.lens)
     }
 
+    /// The oblique projection's angle in degrees, 45 unless set.
+    pub fn oblique_angle(&self) -> f64 {
+        self.oblique_angle.unwrap_or(crate::view3d::OBLIQUE_ANGLE)
+    }
+
+    /// The oblique projection's depth or height scale, 1 unless set.
+    pub fn oblique_scale(&self) -> f64 {
+        self.oblique_scale.unwrap_or(crate::view3d::OBLIQUE_SCALE)
+    }
+
+    /// The stored camera that frames the view now: in perspective, or in parallel while no oblique or axonometric
+    /// projection turns the view instead. The camera itself is kept through those projections, so its mark stays on the
+    /// plan and returning to perspective finds it in the same place.
+    pub fn active_camera(&self) -> Option<ViewCamera> {
+        let uses_camera = self.lens().is_some() || (self.oblique.is_none() && self.axonometric.is_none());
+        self.camera.filter(|_| uses_camera)
+    }
+
     /// The default 3D view, `{3D}`, as it is before anything changes it.
     pub fn default_view() -> View3D {
         View3D {
@@ -2332,6 +2453,10 @@ impl View3D {
             background: Default::default(),
             work_plane: None,
             scope_box: None,
+            oblique: None,
+            oblique_angle: None,
+            oblique_scale: None,
+            axonometric: None,
         }
     }
 }
@@ -3331,6 +3456,22 @@ pub struct Viewport {
     /// A section's number on this sheet, if given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_number: Option<u64>,
+    /// Whether the view's title is drawn on its sheet. Written only when off, one of FORMAT 22's.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub title_visible: bool,
+    /// Paper mm added to the title's base place: +x right, +y up. Written only when not zero, one of FORMAT 22's.
+    #[serde(default, skip_serializing_if = "is_origin")]
+    pub title_offset: P2,
+    /// Paper mm from the turned frame's left bound to the title's left end. Written only when not 12, one of FORMAT 22's.
+    #[serde(default = "default_title_margin", skip_serializing_if = "is_title_margin")]
+    pub title_margin: f64,
+    /// Project text type naming the title's lettering; none, the built-in single-stroke lettering. One of FORMAT 22's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_type: Option<String>,
+    /// What the title says, with `{Parameter}` fields filled from the view (`{View Name}` by default). Written only when
+    /// it isn't the default, one of FORMAT 22's.
+    #[serde(default = "default_title_text", skip_serializing_if = "is_default_title_text")]
+    pub title_text: String,
 }
 
 /// `degrees` brought into `[0, 360)`, counter-clockwise: what a viewport's `angle` is kept as. A number that isn't
@@ -6074,6 +6215,10 @@ pub struct Model {
     /// Its publishing sets, by name: print sets in folders, each written as a format, published together.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub publish_sets: BTreeMap<String, crate::publish::PublishSet>,
+    /// The view it opens on, as Revit's Starting View, and where that view was framed (`starting_view.rs`). None: the
+    /// desktop opens on the lowest level's plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starting_view: Option<crate::starting_view::StartingView>,
     /// Its electrical voltages, by name, each with the band a device may read within.
     #[serde(default = "crate::electrical::voltages")]
     pub voltages: BTreeMap<String, crate::electrical::Voltage>,
@@ -6643,6 +6788,7 @@ impl Model {
     pub fn new_in(name: &str, language: Language) -> Model {
         let standard = match language {
             Language::Portuguese => Some(crate::standards::StandardRef::Builtin(crate::standards::TechnicalStandard::Nbr)),
+            Language::Ukrainian => Some(crate::standards::StandardRef::Builtin(crate::standards::TechnicalStandard::Ua)),
             _ => None,
         };
         let mut m = Model {
@@ -6705,6 +6851,7 @@ impl Model {
             reinforcement: BTreeMap::new(),
             print_sets: BTreeMap::new(),
             publish_sets: BTreeMap::new(),
+            starting_view: None,
             voltages: crate::electrical::voltages(),
             distribution_systems: crate::electrical::distribution_systems(),
             wire_types: crate::electrical::wire_types(),
@@ -7217,19 +7364,25 @@ impl Model {
     /// for one that doesn't build.
     pub fn component_local_pieces(&self, c: &Component) -> Vec<Piece> {
         let own = self.component_family_pieces(c);
-        crate::project_geometry::cut_pieces(self, c, &own).unwrap_or(own)
+        crate::project_geometry::cut_pieces(self, c, &own).ok().flatten().unwrap_or(own)
     }
 
     /// The shared family shape, before occurrence-specific project cuts.
     pub(crate) fn component_family_pieces(&self, c: &Component) -> Vec<Piece> {
-        let Some(f) = self.families.get(&c.family) else { return Vec::new() };
-        let Ok(pieces) = f.values(&c.type_name, &c.params).and_then(|v| f.pieces_at(&v, c.adaptive.as_ref())) else { return Vec::new() };
+        self.try_component_family_pieces(c).unwrap_or_default()
+    }
+
+    /// Build the shared family shape while preserving any build error.
+    pub(crate) fn try_component_family_pieces(&self, c: &Component) -> Result<Vec<Piece>, String> {
+        let f = self.families.get(&c.family).ok_or_else(|| format!("there's no family `{}`", c.family))?;
+        let values = f.values(&c.type_name, &c.params)?;
+        let pieces = f.pieces_at(&values, c.adaptive.as_ref())?;
         if !c.mirrored {
-            return pieces;
+            return Ok(pieces);
         }
         // Mirrored, its y turns about its x, and so do its triangles' and outlines' windings.
         let flip = |p: [f64; 3]| [p[0], -p[1], p[2]];
-        pieces
+        Ok(pieces
             .into_iter()
             .map(|pc| Piece {
                 tris: pc.tris.iter().map(|[a, b, t]| [flip(*a), flip(*t), flip(*b)]).collect(),
@@ -7237,7 +7390,7 @@ impl Model {
                 holes: pc.holes.iter().map(|h| h.iter().rev().map(|q| P2(q.0, -q.1)).collect()).collect(),
                 ..pc
             })
-            .collect()
+            .collect())
     }
 
     /// Component `c`'s plan marks in the model: its family's symbols in its own axes, mirrored if it is, turned and moved to
@@ -7826,6 +7979,7 @@ impl Model {
     /// (its id, then) points at its GUID, and the ids move up to six digits, by as much as takes the first to [`FIRST_ID`]
     /// (`1` is `100000`, `7` is `100006`).
     pub fn migrate(&mut self) {
+        // 21 to 22 (Ukrainian as a project's language) has no step: a file of 21 holds none.
         self.codes_from_386();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.
@@ -7868,6 +8022,8 @@ impl Model {
         self.next_id = self.next_id.max(FIRST_ID);
         // 20 to 21 (tables, legends and note blocks on sheets and views, a category 20 doesn't know and would refuse) has no
         // step: a file of 21 holds none.
+        // 21 to 22 (a text type's letter spacing) has no step: a file of 21 holds none, and without it a text type draws as
+        // it always did.
         // 20 to 21: a file from before stair types has none: it gets the ones a project starts with. Its stairs stay solid. The
         // rest of 21 (stairs along a path, spirals, sketches, multistorey, offsets, landing edges and turns, dimensions to a
         // stair's edge, its subcategories and plan display, the building code and its electrical methods) needs nothing of a
@@ -8061,6 +8217,7 @@ impl Model {
         // 20 to 21 (a shaft's `openings`) has no step: a file of 20 holds none, which is empty.
         // `near` (a section's or an elevation's near clip), also 24's, has no step: without it a view starts at its line, as it did.
         // 20 to 21 (north arrows) has no step: a file of 20 holds none.
+        // 21 to 22 (an oblique parallel projection, `View3D::oblique`) has no step: a file of 21 holds none.
         // 21 to 22: the project may measure each wall as it says (`By Wall`). A file of 21 measures every wall one way, so
         // its walls follow that way until one is given its own, and a frozen room keeps the boundary it had as the
         // boundary of each wall's way too.
@@ -8080,6 +8237,9 @@ impl Model {
                 }
             }
         }
+        // 21 to 22 (a door or window in a curtain panel, and a curtain wall type's typical panel) has no step: a file of 21
+        // holds none, and `cell` and `default_panel` default to none.
+        // 21 to 22 (Russian as a project language): no conversion. Existing names and the project's language stay as saved.
         self.format = FORMAT;
     }
 
@@ -8954,11 +9114,68 @@ impl Model {
         Some((name.as_str(), ty.as_str()))
     }
 
+    /// Whether curtain wall `host` draws a panel in `cell`, or an opening fills it: `open` adds or takes away the cell in its
+    /// edits, kept there so a layout doesn't look through the model (ТЗ-082).
+    pub fn set_panel_opening(&mut self, host: Guid, cell: crate::curtain::PanelCell, open: bool) {
+        let Some(id) = self.elements.id(host) else { return };
+        let Some(Element::Wall(w)) = self.elements.get_mut(id) else { return };
+        let key = (cell.column, cell.row);
+        let edits = w.curtain.get_or_insert_with(Default::default);
+        edits.openings.retain(|x| *x != key);
+        if open {
+            edits.openings.push(key);
+        }
+    }
+
+    /// Give curtain wall `host` its Glazed panel back in `cell` (ТЗ-082): the opening that filled it is gone, and the part is
+    /// edited to `Glazed`, whatever its pattern says.
+    pub fn restore_glazed_panel(&mut self, host: Guid, cell: crate::curtain::PanelCell) {
+        let Some(id) = self.elements.id(host) else { return };
+        let Some(Element::Wall(w)) = self.elements.get_mut(id) else { return };
+        let key = (cell.column, cell.row);
+        let at = crate::curtain::Address::Cell { column: cell.column, row: cell.row };
+        let edits = w.curtain.get_or_insert_with(Default::default);
+        edits.openings.retain(|x| *x != key);
+        if let Some(part) = edits.parts.iter_mut().find(|p| p.at == at) {
+            part.type_name = Some(crate::curtain::GLAZED.to_string());
+        } else {
+            edits.parts.push(crate::curtain::PartEdit { at, type_name: Some(crate::curtain::GLAZED.to_string()), ..Default::default() });
+        }
+    }
+
+    /// The clear box of the curtain wall cell door or window `o` fills: along from and to, up from and to, in its wall's
+    /// axes. None for one hosted in a wall, or whose cell holds no panel now.
+    pub fn opening_cell_box(&self, o: &Opening) -> Option<[f64; 4]> {
+        let cell = o.cell?;
+        let w = self.wall(o.host)?;
+        crate::curtain::pattern(self, w)?;
+        crate::curtain::layout(self, w).openings.get(&(cell.column, cell.row)).copied()
+    }
+
+    /// The values a panel opening's family is built with: its own, over the cell's `Width` and `Height` (ТЗ-082).
+    fn opening_seeds(&self, o: &Opening) -> BTreeMap<String, crate::family::Val> {
+        let mut seeds = BTreeMap::new();
+        if let Some([u0, u1, v0, v1]) = self.opening_cell_box(o) {
+            seeds.insert(crate::family::WIDTH.to_string(), crate::family::Val::Number((u1 - u0).max(0.0)));
+            seeds.insert(crate::family::HEIGHT.to_string(), crate::family::Val::Number((v1 - v0).max(0.0)));
+        }
+        seeds
+    }
+
     /// The size of a door or window and its default sill: its type's, or its family's `Width`, `Height` and
     /// `Sill Height` for the type it is, in its wall, with the values it holds of its own; or why it has none.
     pub fn opening_dims(&self, e: &Element) -> Result<OpeningType, String> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Err(format!("{} isn't a door or a window", e.category())) };
         let is_door = matches!(e, Element::Door(_));
+        // A panel opening takes the clear box of its curtain wall cell (ТЗ-082), whatever its type's size.
+        if let Some([u0, u1, v0, v1]) = self.opening_cell_box(o) {
+            return Ok(OpeningType {
+                width: (u1 - u0).max(0.0),
+                height: (v1 - v0).max(0.0),
+                sill: v0,
+                operation: self.door_operation(o.family.as_deref(), &o.type_name).flatten(),
+            });
+        }
         let Some(name) = &o.family else {
             let types = if is_door { &self.types.door } else { &self.types.window };
             return types.get(&o.type_name).copied().ok_or_else(|| {
@@ -9060,6 +9277,21 @@ impl Model {
     /// it the same whichever way the opening stands.
     fn opening_placement_as(&self, o: &Opening, slanted: bool) -> Option<crate::hosting::Placement> {
         let w = self.wall(o.host)?;
+        // A curtain panel opening stands on the grid plane, filling its cell (ТЗ-082).
+        if let Some([u0, u1, v0, _]) = self.opening_cell_box(o) {
+            let along = (u0 + u1) / 2.0;
+            let axis = walls::Axis::of(w);
+            let u = axis.tangent(along);
+            let n = u.perp();
+            let at = axis.at(along, crate::curtain::grid_plane(self, w));
+            let insertion = [at.0, at.1, self.own_base(w) + v0];
+            return Some(crate::hosting::Placement::by_origin(
+                insertion,
+                [[u.0, u.1, 0.0], [n.0, n.1, 0.0], [0.0, 0.0, 1.0]],
+                true,
+                self.opening_origin(o),
+            ));
+        }
         let sill = self.own_base(w) + o.sill;
         let across = if slanted || w.slant == 0.0 { sill } else { sill + self.opening_rise(o) / 2.0 };
         let axis = walls::Axis::of(w);
@@ -9077,6 +9309,9 @@ impl Model {
 
     /// A door's or window's height, as its type or family says; 0 where neither does.
     fn opening_rise(&self, o: &Opening) -> f64 {
+        if let Some([_, _, v0, v1]) = self.opening_cell_box(o) {
+            return (v1 - v0).max(0.0);
+        }
         let Some(name) = &o.family else {
             return self.types.door.get(&o.type_name).or_else(|| self.types.window.get(&o.type_name)).map_or(0.0, |t| t.height);
         };
@@ -9114,6 +9349,9 @@ impl Model {
     /// its bottom is. Its family's datums, Center (Left/Right) and Ref. Level, are the opening's middle and bottom, so this is
     /// `offset` and `sill` until a plane of the family's own takes the origin over (O1).
     pub fn opening_middle(&self, o: &Opening) -> (f64, f64) {
+        if let Some([u0, u1, v0, _]) = self.opening_cell_box(o) {
+            return ((u0 + u1) / 2.0, v0);
+        }
         let [x, _, z] = self.opening_origin(o);
         if x == 0.0 && z == 0.0 {
             return (o.offset, o.sill);
@@ -9134,7 +9372,8 @@ impl Model {
         let (Element::Door(o) | Element::Window(o)) = e else { return None };
         let (pieces, marks) = if let Some(name) = &o.family {
             let f = self.families.get(name)?;
-            let values = f.values_in(&o.type_name, &o.params, self.thickness(self.wall(o.host)?)).ok()?;
+            let wall = self.wall(o.host)?;
+            let values = f.values_seeded(&o.type_name, &o.params, self.thickness(wall), &self.opening_seeds(o)).ok()?;
             let marks = match detail {
                 Some(d) => f.marks_in(&values, d),
                 None => f.marks_tagged(&values),
@@ -9175,12 +9414,17 @@ impl Model {
     /// has none, or doesn't build, whose wall the rectangle of its width and height cuts.
     pub fn opening_voids_local(&self, e: &Element) -> Vec<Vec<[crate::view3d::P3; 3]>> {
         let (Element::Door(o) | Element::Window(o)) = e else { return Vec::new() };
+        // A panel opening fills a cell; there is no wall there to cut.
+        if o.cell.is_some() {
+            return Vec::new();
+        }
         let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) else { return Vec::new() };
         if !f.category.hosted() || !f.forms.iter().any(|x| x.void) {
             return Vec::new();
         }
         let Some(w) = self.wall(o.host) else { return Vec::new() };
-        let Ok(voids) = f.values_in(&o.type_name, &o.params, self.thickness(w)).and_then(|v| f.host_voids(&v)) else {
+        let Ok(voids) = f.values_seeded(&o.type_name, &o.params, self.thickness(w), &self.opening_seeds(o)).and_then(|v| f.host_voids(&v))
+        else {
             return Vec::new();
         };
         let (fx, fy) = (if o.flip_hand { -1.0 } else { 1.0 }, if o.flip_facing { -1.0 } else { 1.0 });
@@ -11144,20 +11388,26 @@ impl Model {
     }
 
     /// The centre lines of the straight walls `level`'s plan cuts, and the grids, each as a reference to it: what temporary
-    /// dimensions measure to.
+    /// dimensions measure to. A selected wall's are found on every frame, so they are looked for among the grids and the
+    /// walls whose heights may reach the plan's cut, from the lookup when it is made (not every element of a tower), in
+    /// order of id as among every element.
     fn plan_lines(&self, level: impl Key) -> Vec<(Reference, Line)> {
-        self.elements
-            .with_guids()
-            .filter_map(|(_, id, e)| match e {
-                Element::Grid(g) => Some((Reference::line(id, Face::Centre), (g.start, g.end))),
-                Element::Wall(w) if self.straight_at(w, level) => {
-                    let (axis, (ext, int)) = (walls::Axis::of(w), walls::faces(self, w));
-                    let mid = (ext + int) / 2.0;
-                    Some((Reference::line(id, Face::Centre), (axis.at(0.0, mid), axis.at(axis.length(), mid))))
-                }
-                _ => None,
-            })
-            .collect()
+        let line = |guid: Guid, e: &Element| match e {
+            Element::Grid(g) => Some((Reference::line(guid, Face::Centre), (g.start, g.end))),
+            Element::Wall(w) if self.straight_at(w, level) => {
+                let (axis, (ext, int)) = (walls::Axis::of(w), walls::faces(self, w));
+                let mid = (ext + int) / 2.0;
+                Some((Reference::line(guid, Face::Centre), (axis.at(0.0, mid), axis.at(axis.length(), mid))))
+            }
+            _ => None,
+        };
+        match self.derived.made(&self.elements) {
+            Some(look) => {
+                let near: BTreeSet<Id> = look.grids().chain(look.walls_at(self.plan_range(level).cut)).collect();
+                near.into_iter().filter_map(|id| line(self.guid(id), self.elements.get(id)?)).collect()
+            }
+            None => self.elements.with_guids().filter_map(|(_, guid, e)| line(guid, e)).collect(),
+        }
     }
 
     /// The stretch of its wall's location line a door or window stands in, as distances along it: from the nearest face,
@@ -11165,6 +11415,10 @@ impl Model {
     /// plan of its wall's level, else from the wall's start and to its end. What its temporary dimensions measure to, as
     /// Revit's do to wall faces. None on a curved wall.
     pub fn opening_span(&self, o: &Opening) -> Option<(f64, f64)> {
+        // A panel opening fills its cell: it doesn't slide along its host.
+        if o.cell.is_some() {
+            return None;
+        }
         let host = self.wall(o.host).filter(|w| w.arc == 0.0)?;
         let axis = walls::Axis::of(host);
         let length = axis.length();
@@ -12624,6 +12878,9 @@ impl Model {
         for (n, p) in &self.publish_sets {
             p.check(n)?;
         }
+        if let Some(v) = &self.starting_view {
+            v.check().map_err(|e| format!("the starting view: {e}"))?;
+        }
         for (n, t) in &self.dimension_types {
             t.check(n)?;
         }
@@ -13660,6 +13917,7 @@ impl Model {
                     None => size(&format!("{who} height"), w.height)?,
                 }
                 coord(&format!("{who} top offset"), w.top_offset)?;
+                walls::sweeps::check(self, w, &who)?;
                 if !(w.slant.is_finite() && w.slant.abs() <= walls::MAX_SLANT) {
                     return Err(format!("{who}: slant {}° isn't between -{max}° and {max}° from upright", w.slant, max = walls::MAX_SLANT));
                 }
@@ -13794,50 +14052,92 @@ impl Model {
             }
             Element::Door(o) | Element::Window(o) => {
                 let w = self.wall(o.host).ok_or(format!("{who}: host wall {} doesn't exist", self.shown(o.host)))?;
-                let t = self.opening_dims(e).map_err(|e| format!("{who}: {e}"))?;
-                if let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) {
-                    self.family_values_ok(&who, o.family.as_deref().unwrap_or_default(), f, &o.params)?;
-                    let values = f.values_in(&o.type_name, &o.params, self.thickness(w)).map_err(|e| format!("{who}: {e}"))?;
+                if let Some(cell) = o.cell {
+                    if crate::curtain::pattern(self, w).is_none() {
+                        return Err(format!("{who}: its host {} isn't a curtain wall, so it has no panel to fill", self.shown(o.host)));
+                    }
+                    if self.opening_cell_box(o).is_none() {
+                        return Err(format!(
+                            "{who}: its panel at column {}, row {} is gone: the curtain wall's grid no longer has a whole panel there",
+                            cell.column, cell.row
+                        ));
+                    }
+                    let Some(name) = &o.family else {
+                        return Err(format!("{who}: a door or window in a curtain panel needs a family with `Width` and `Height`"));
+                    };
+                    let f = self.families.get(name).ok_or(format!("{who}: family `{name}` doesn't exist"))?;
+                    if Some(f.category) != e.hosted_category() {
+                        return Err(format!("{who}: family `{name}` isn't a {} family", e.category()));
+                    }
+                    self.family_values_ok(&who, name, f, &o.params)?;
+                    let values = f
+                        .values_seeded(&o.type_name, &o.params, self.thickness(w), &self.opening_seeds(o))
+                        .map_err(|e| format!("{who}: {e}"))?;
                     f.pieces(&values).and_then(|_| f.marks(&values)).map_err(|e| format!("{who}: {e}"))?;
-                    size(&format!("{who} width"), t.width)?;
-                    size(&format!("{who} height"), t.height)?;
-                }
-                coord(&format!("{who} offset"), o.offset)?;
-                coord(&format!("{who} sill"), o.sill)?;
-                text(&who, "mark", &o.mark)?;
-                // Its opening, its family's datums' middle and bottom (`opening_middle`), in the wall.
-                let (middle, sill) = self.opening_middle(o);
-                let (a, b) = (middle - t.width / 2.0, middle + t.width / 2.0);
-                let length = crate::walls::Axis::of(w).length();
-                if a < -TOL || b > length + TOL {
-                    return Err(format!(
-                        "{who}: {} mm wide at offset {} doesn't fit wall {}, {length} mm long",
-                        t.width,
-                        o.offset,
-                        self.shown(o.host)
-                    ));
-                }
-                // Its sill in the wall: on or over its base, and under its top all across it (which a roof it's attached to may
-                // raise). Its head may rise past the top, as Revit lets it: the wall is cut up to its top, a notch open there.
-                if sill < 0.0 {
-                    return Err(format!("{who}: sill {} is under wall {}'s base; give it a sill of 0 or more", sill, self.shown(o.host)));
-                }
-                let top =
-                    [a, middle, b].map(|s| crate::walls::top_at(self, w, s)).into_iter().fold(f64::INFINITY, f64::min) - self.own_base(w);
-                if sill > top - TOL {
-                    return Err(format!(
-                        "{who}: sill {} is at or over the top of wall {}, {} mm up from its base there, so nothing of it is in the \
+                    let same = self
+                        .lookup()
+                        .referrers(&o.host)
+                        .filter(|other| {
+                            *other != id
+                                && matches!(self.elements.get(*other), Some(Element::Door(x) | Element::Window(x)) if x.cell == Some(cell))
+                        })
+                        .count();
+                    if same > 0 {
+                        return Err(format!("{who}: another door or window already fills its panel"));
+                    }
+                    coord(&format!("{who} offset"), o.offset)?;
+                    coord(&format!("{who} sill"), o.sill)?;
+                    text(&who, "mark", &o.mark)?;
+                } else {
+                    let t = self.opening_dims(e).map_err(|e| format!("{who}: {e}"))?;
+                    if let Some(f) = o.family.as_ref().and_then(|n| self.families.get(n)) {
+                        self.family_values_ok(&who, o.family.as_deref().unwrap_or_default(), f, &o.params)?;
+                        let values = f.values_in(&o.type_name, &o.params, self.thickness(w)).map_err(|e| format!("{who}: {e}"))?;
+                        f.pieces(&values).and_then(|_| f.marks(&values)).map_err(|e| format!("{who}: {e}"))?;
+                        size(&format!("{who} width"), t.width)?;
+                        size(&format!("{who} height"), t.height)?;
+                    }
+                    coord(&format!("{who} offset"), o.offset)?;
+                    coord(&format!("{who} sill"), o.sill)?;
+                    text(&who, "mark", &o.mark)?;
+                    // Its opening, its family's datums' middle and bottom (`opening_middle`), in the wall.
+                    let (middle, sill) = self.opening_middle(o);
+                    let (a, b) = (middle - t.width / 2.0, middle + t.width / 2.0);
+                    let length = crate::walls::Axis::of(w).length();
+                    if a < -TOL || b > length + TOL {
+                        return Err(format!(
+                            "{who}: {} mm wide at offset {} doesn't fit wall {}, {length} mm long",
+                            t.width,
+                            o.offset,
+                            self.shown(o.host)
+                        ));
+                    }
+                    // Its sill in the wall: on or over its base, and under its top all across it (which a roof it's attached to may
+                    // raise). Its head may rise past the top, as Revit lets it: the wall is cut up to its top, a notch open there.
+                    if sill < 0.0 {
+                        return Err(format!(
+                            "{who}: sill {} is under wall {}'s base; give it a sill of 0 or more",
+                            sill,
+                            self.shown(o.host)
+                        ));
+                    }
+                    let top = [a, middle, b].map(|s| crate::walls::top_at(self, w, s)).into_iter().fold(f64::INFINITY, f64::min)
+                        - self.own_base(w);
+                    if sill > top - TOL {
+                        return Err(format!(
+                            "{who}: sill {} is at or over the top of wall {}, {} mm up from its base there, so nothing of it is in the \
                          wall; lower its sill to {} or less, or raise the wall's top",
-                        sill,
-                        self.shown(o.host),
-                        (top * 100.0).round() / 100.0,
-                        ((top - TOL) * 100.0).round() / 100.0
-                    ));
+                            sill,
+                            self.shown(o.host),
+                            (top * 100.0).round() / 100.0,
+                            ((top - TOL) * 100.0).round() / 100.0
+                        ));
+                    }
+                    let span = OpeningSpan { start: a, end: b, sill, head: sill + t.height, id };
+                    let list = spans.entry(o.host).or_default();
+                    let at = list.partition_point(|held| held.start <= a);
+                    list.insert(at, span);
                 }
-                let span = OpeningSpan { start: a, end: b, sill, head: sill + t.height, id };
-                let list = spans.entry(o.host).or_default();
-                let at = list.partition_point(|held| held.start <= a);
-                list.insert(at, span);
             }
             Element::Room(r) => {
                 level_ok(r.level)?;
@@ -14405,6 +14705,24 @@ impl Model {
                 if !(-crate::view3d::STEEPEST..=crate::view3d::STEEPEST).contains(&v.elevation) {
                     return Err(format!("{who}: elevation {}° isn't between -90° and 90°", v.elevation));
                 }
+                if let Some(a) = v.oblique_angle
+                    && !(a.is_finite() && (crate::view3d::MIN_OBLIQUE_ANGLE..=crate::view3d::MAX_OBLIQUE_ANGLE).contains(&a))
+                {
+                    return Err(format!(
+                        "{who}: its oblique angle {a}° isn't between {}° and {}°",
+                        crate::view3d::MIN_OBLIQUE_ANGLE,
+                        crate::view3d::MAX_OBLIQUE_ANGLE
+                    ));
+                }
+                if let Some(s) = v.oblique_scale
+                    && !(s.is_finite() && (crate::view3d::MIN_OBLIQUE_SCALE..=crate::view3d::MAX_OBLIQUE_SCALE).contains(&s))
+                {
+                    return Err(format!(
+                        "{who}: its oblique scale {s} isn't between {} and {}",
+                        crate::view3d::MIN_OBLIQUE_SCALE,
+                        crate::view3d::MAX_OBLIQUE_SCALE
+                    ));
+                }
                 v.graphics.check(self).map_err(|e| format!("{who}: {e}"))?;
                 if let Some(b) = &v.section_box {
                     section_box_ok(&who, b)?;
@@ -14543,6 +14861,13 @@ impl Model {
                 if f.category.hosted() {
                     return Err(format!(
                         "{who}: family `{}` is a door's or a window's: it stands in a wall, placed with `door` or `window`",
+                        c.family
+                    ));
+                }
+                if f.is_profile() {
+                    return Err(format!(
+                        "{who}: family `{}` is a profile, swept along a wall (`wall_sweep`) or a family's Sweep, never placed on \
+                         its own",
                         c.family
                     ));
                 }
@@ -15001,6 +15326,36 @@ impl Model {
                 if !(v.angle.is_finite() && (0.0..360.0).contains(&v.angle)) {
                     return Err(format!("{who}: rotation {}° isn't between 0° and 360°", v.angle));
                 }
+                if !(v.title_margin.is_finite() && v.title_margin >= 0.0) {
+                    return Err(format!("{who}: `title_margin` {} isn't a number 0 mm or more", v.title_margin));
+                }
+                if !v.title_offset.is_finite() {
+                    return Err(format!("{who}: `title_offset` {:?} isn't a point [x, y] in mm", [v.title_offset.0, v.title_offset.1]));
+                }
+                if let Some(name) = &v.title_type
+                    && !self.text_types.contains_key(name)
+                {
+                    let there: Vec<&str> = self.text_types.keys().map(String::as_str).collect();
+                    return Err(format!(
+                        "{who}: its title's text type `{name}` isn't in the project: there are {}",
+                        if there.is_empty() { "none".to_string() } else { there.join(", ") }
+                    ));
+                }
+                if v.title_text.chars().count() > MAX_TEXT || v.title_text.chars().any(|c| c.is_control()) {
+                    return Err(format!(
+                        "{who}: `title_text` is one line of up to {MAX_TEXT} characters, filled with `{{Parameter}}` fields"
+                    ));
+                }
+                let untitled = matches!(self.elements.get(v.view), Some(Element::Schedule(_) | Element::PanelSchedule(_)));
+                if untitled
+                    && (v.title_type.is_some()
+                        || !v.title_visible
+                        || v.title_offset != P2(0.0, 0.0)
+                        || v.title_margin != TITLE_MARGIN
+                        || v.title_text != DEFAULT_TITLE_TEXT)
+                {
+                    return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
+                }
                 if let Some(other) = placed.insert(v.view, v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());
                     return Err(format!("{who}: {name} is on sheet {number} already; a view goes on one sheet"));
@@ -15327,6 +15682,7 @@ impl Model {
             reinforcement,
             print_sets,
             publish_sets,
+            starting_view,
             voltages,
             distribution_systems,
             wire_types,
@@ -15396,6 +15752,7 @@ impl Model {
             && *reinforcement == o.reinforcement
             && *print_sets == o.print_sets
             && *publish_sets == o.publish_sets
+            && *starting_view == o.starting_view
             && *voltages == o.voltages
             && *distribution_systems == o.distribution_systems
             && *wire_types == o.wire_types
@@ -16029,6 +16386,7 @@ mod tests {
             profile: Vec::new(),
             framing_edits: Vec::new(),
             imported: None,
+            sweeps: Vec::new(),
         })
     }
 
@@ -16054,6 +16412,7 @@ mod tests {
             flip_facing: false,
             flip_hand: false,
             slanted: false,
+            cell: None,
         })
     }
 

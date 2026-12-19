@@ -21,6 +21,17 @@ pub(crate) fn outline(
     project: &dyn Fn([f64; 3]) -> Option<(f32, f32)>,
     to_screen: impl Fn((f32, f32)) -> Pos2,
 ) {
+    outline_seen(p, model, hovered, selection, |host| model.nested_seen(host, project), to_screen);
+}
+
+pub(crate) fn outline_seen(
+    p: &Painter,
+    model: &Model,
+    hovered: Option<Id>,
+    selection: &[Id],
+    seen: impl FnMut(Id) -> Vec<render::NestedPick>,
+    to_screen: impl Fn((f32, f32)) -> Pos2,
+) {
     let hosts: BTreeSet<_> = hovered
         .into_iter()
         .chain(selection.iter().copied())
@@ -29,7 +40,7 @@ pub(crate) fn outline(
             _ => None,
         })
         .collect();
-    for n in hosts.into_iter().flat_map(|host| model.nested_seen(host, project)) {
+    for n in hosts.into_iter().flat_map(seen) {
         let ink = if hovered == Some(n.id) {
             canvas_pal().hover
         } else if selection.contains(&n.id) {

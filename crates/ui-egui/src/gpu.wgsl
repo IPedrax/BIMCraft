@@ -124,8 +124,8 @@ struct Seg {
 
 // Lit from over the viewer's left shoulder; a face turned away from the light keeps 62%.
 fn lit(n: vec3<f32>) -> f32 {
-    let v = vec3<f32>(dot(n, g.right.xyz), dot(n, g.up.xyz), dot(n, g.back.xyz));
-    return 0.62 + 0.38 * max(dot(v, normalize(vec3<f32>(-0.35, 0.55, 0.75))), 0.0);
+    let light = normalize(-0.35 * g.right.xyz + 0.55 * g.up.xyz + 0.75 * g.back.xyz);
+    return 0.62 + 0.38 * max(dot(n, light), 0.0);
 }
 
 fn texel(s: Skin, x: i32, y: i32) -> vec3<f32> {
@@ -226,9 +226,25 @@ fn scene_out(position: vec3<f32>, normal: vec3<f32>, face: vec3<f32>, color: u32
     return o;
 }
 
+// Whether an owner is left out: an element an edit's patch drawn over the mesh made again (its edge's w below 0).
+fn left_out(owner: u32) -> bool {
+    return owner != 0u && owners[owner - 1u].edge.w < 0.0;
+}
+
+// A triangle of an owner left out, all its corners at one point outside the picture: nothing is drawn of it.
+fn gone(o: SceneOut) -> SceneOut {
+    var out = o;
+    out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    return out;
+}
+
 @vertex
 fn vs_scene(v: SceneIn) -> SceneOut {
-    return scene_out(v.position, v.normal.xyz, v.face.xyz, v.look, vec2<u32>(v.plane, v.owner), tex_of(v.look));
+    let o = scene_out(v.position, v.normal.xyz, v.face.xyz, v.look, vec2<u32>(v.plane, v.owner), tex_of(v.look));
+    if left_out(v.owner) {
+        return gone(o);
+    }
+    return o;
 }
 
 // A copy of a shape: where its shape's origin is from the mesh's origin, where its axes go (square to each other: turned, and a
@@ -258,7 +274,11 @@ fn normal_of(n: vec3<f32>, c: InstanceIn) -> vec3<f32> {
 fn placed(v: SceneIn, c: InstanceIn, k: u32, owner: u32) -> SceneOut {
     let plane = planes[c.planes + k / 3u];
     let position = moved(v.position, c) + c.at;
-    return scene_out(position, normal_of(v.normal.xyz, c), normal_of(v.face.xyz, c), v.look, vec2<u32>(plane, owner), tex_of(v.look));
+    let o = scene_out(position, normal_of(v.normal.xyz, c), normal_of(v.face.xyz, c), v.look, vec2<u32>(plane, owner), tex_of(v.look));
+    if left_out(owner) {
+        return gone(o);
+    }
+    return o;
 }
 
 @vertex

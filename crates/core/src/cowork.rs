@@ -123,7 +123,7 @@ settings!(
         format, name, uid, units, decimals, language, room_area, room_area_default, halftone, types, materials, parameters, dictionaries, parameter_map, classification, view_filters, view_templates, phases, phase_filters,
         phase_overrides, option_sets, line_weights, standard, codes, object_styles, line_patterns, line_styles, fill_patterns,
         region_types, text_types, dimension_types, spot_coordinate_types, grid_types, detail_groups, model_groups, title_blocks,
-        title_values, reinforcement, print_sets, publish_sets, voltages, distribution_systems, wire_types, georeference,
+        title_values, reinforcement, print_sets, publish_sets, starting_view, voltages, distribution_systems, wire_types, georeference,
         spatial_guids, pinned, demand_factors, coordinates, library, signs, rounding, display, standards, adopt_dimension_types,
         spot_elevation_types, level_types, section_types, elevation_types,
     ],
@@ -567,6 +567,12 @@ pub struct Look {
     pub height: u32,
     #[serde(default)]
     pub lens: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique: Option<crate::model::Oblique>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique_angle: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oblique_scale: Option<f64>,
 }
 
 impl Look {
@@ -579,12 +585,16 @@ impl Look {
             width: c.width,
             height: c.height,
             lens: c.lens,
+            oblique: c.oblique.map(|o| o.kind),
+            oblique_angle: c.oblique.map(|o| o.angle),
+            oblique_scale: c.oblique.map(|o| o.scale),
         }
     }
 
     pub fn camera(&self) -> crate::view3d::Camera {
-        let Look { azimuth, elevation, scale, target, width, height, lens } = *self;
-        crate::view3d::Camera { azimuth, elevation, scale, target, width, height, lens }
+        let Look { azimuth, elevation, scale, target, width, height, lens, oblique, oblique_angle, oblique_scale } = *self;
+        let oblique = oblique.map(|kind| crate::view3d::ObliqueView::new(kind, oblique_angle, oblique_scale));
+        crate::view3d::Camera { azimuth, elevation, scale, target, width, height, lens, oblique }
     }
 
     /// Where it looks from, to draw it in another's 3D view: the eye in perspective; in a parallel view, which has none, back
@@ -619,12 +629,18 @@ impl Presence {
         if let Some(c) = &self.camera {
             let lens = c.lens.is_none_or(|l| (crate::view3d::MIN_LENS..=crate::view3d::MAX_LENS).contains(&l));
             let size = (1..=16_384).contains(&c.width) && (1..=16_384).contains(&c.height);
+            let oblique = c
+                .oblique_angle
+                .is_none_or(|a| a.is_finite() && (crate::view3d::MIN_OBLIQUE_ANGLE..=crate::view3d::MAX_OBLIQUE_ANGLE).contains(&a))
+                && c.oblique_scale
+                    .is_none_or(|s| s.is_finite() && (crate::view3d::MIN_OBLIQUE_SCALE..=crate::view3d::MAX_OBLIQUE_SCALE).contains(&s));
             if !(c.azimuth.is_finite()
                 && (-90.0..=90.0).contains(&c.elevation)
                 && scale(c.scale)
                 && c.target.iter().all(|v| near(*v))
                 && lens
-                && size)
+                && size
+                && oblique)
             {
                 return Err("a camera no 3D view could have".into());
             }

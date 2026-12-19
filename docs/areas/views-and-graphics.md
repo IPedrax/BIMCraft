@@ -303,7 +303,9 @@ note.
 
 Text notes and text types (`text.rs`). A `Note` is drawn in one view, as a detail line is, and is of a text type
 (`Model::text_types`, library entries of `Kind::TextType`, so a file names a note's type by GUID and `rename_entry` follows a
-rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, underline, width factor, colour, and a border
+rename): Revit's font, size (its capitals' height on paper, mm), bold, italic, underline, width factor, letter spacing
+(`letter_spacing`, mm on paper added after every character of a line except the last, spaces and tabs included; from -2 to 20,
+negative tightening, `LETTER_SPACING_RANGE`, 0 unless set and left out of the file at 0), colour, and a border
 `border_offset` mm on paper round its text in pen `border_pen`, from whose side nearer its end a leader starts: straight from
 there, in two segments (a shoulder level with the note, its lettering's height long, then to the point), or as an arc bowing from
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). A project starts
@@ -328,14 +330,17 @@ slanting it. A character a face hasn't is lettered from Plex Sans, then Plex Mon
 lets its `runs` (character ranges, a line break one character) count, each setting any of the three either way, so a part
 stays bold, or not, whatever type the note gets. `modify` with new `text` alone keeps the runs on what didn't change
 (`text::remap`: the common start and end keep theirs, what came in takes the format before it). `text::layout` lays a note out
-in mm on paper (lines `LINE_PITCH` sizes apart, each character's place and width), which notes and title blocks carry in
+in mm on paper (lines `LINE_PITCH` sizes apart, each character's place and width), adding `letter_spacing` after every
+character of a line except the last (so `Line.width`, `Layout.width` and `Layout.letter_spacing` keep it and `Placed.advance`
+stays the glyph's own width), and notes and title blocks carry it in
 `Prim::Text` with placement and exact fallback paint (letters as non-zero `Prim::Fill` rings, our lettering, Plex Mono's bold
 and underlines as lines; `Part::Text`). Existing painters draw that fallback. The desktop's editor reads the layout
-for its caret, its selection and a click's place (`Layout::caret`, `boxes`, `index_at`;
+for its caret, its selection and a click's place (`Layout::caret`, `boxes`, `index_at`; `boxes` stops at the selected glyph's
+end, not in the spacing before the next character, and a click in that spacing selects the next character;
 `Drawing::note_frame` turns layout mm into the drawing's pixels and back). The canvas fills a letter, holes and all, from
 `text::triangles` (strips between every corner's and crossing's height), kept by its points for the frames that draw it again.
-A file of format 7 has notes with a `size`: reading it gives each a type of that size (`Model::typed_notes`), and `Model::check`
-refuses a `size` left on one. A note holds up to `MAX_NOTE` (4,000) characters and `MAX_RUNS` (1,000) runs.
+FORMAT 22 holds `letter_spacing`, which an older file reads as 0; a file of format 7 has notes with a `size`: reading it
+gives each a type of that size (`Model::typed_notes`), and `Model::check` refuses a `size` left on one. A note holds up to `MAX_NOTE` (4,000) characters and `MAX_RUNS` (1,000) runs.
 
 Detail groups (`groups.rs`) are Revit's, and so are model groups: both are written up in [groups](groups.md). `create_group`
 (GP) makes the detail lines, filled regions, text notes and dimensions given, all of one view (a dimension only with what it
@@ -574,6 +579,46 @@ back to where it was left. A camera moved elsewhere — its mark dragged on a pl
 it: `Orbit::built` holds the camera the picture was built from, and a difference with the model's means the picture stands from the
 model anew instead of its old camera being written back over the move; a floating window, drawn while the hand works in another
 view, writes nothing.
+
+**Parallel cameras and axonometric views (FORMAT 22).** A 3D view with a stored `camera` and `perspective.on == false` is drawn
+parallel along its `eye` → `target` direction: `Camera::parallel_at` builds that camera, `placed_camera` returns it for
+`(camera = Some, lens = None, …)` (scale from `parallel_frame.height` when present, otherwise 1.0 for the caller to fit), and
+`perspective {on: false}` after `camera` keeps the direction (and pan/zoom) instead of falling back to `azimuth`/`elevation`.
+`camera {…, parallel: true}` makes a parallel camera at once (`perspective.on = false`, `parallel: true` in its reply, keeping
+the lens for a return to perspective); `perspective {on: true}` returns perspective and clears any oblique preset.
+An `axonometric` preset keeps a stored `camera` but does not use it while the oblique or axonometric projection frames the view
+(`View3D::active_camera` is `None` then): the camera keeps its mark on the plan in plan views, editing the projection never
+loses its eye and target, and returning to perspective puts the view back in the same place. Parallel framing is cleared by
+the preset, so the preset fits the visible content again.
+`View3D::oblique` is `None`, `Military` or `Cavalier` (FORMAT 22: `axonometric` kinds; files of 21 have none, and
+`Model::migrate` needs no step). `axonometric {view?, kind?, azimuth?, elevation?, angle?, scale?}` sets `isometric`
+(`azimuth = -45°`, `elevation = atan(1/√2) ≈ 35.2643897°`), `free` (given angles, current ones where left out), `military` (plan
+x-y true size rotated by `angle`, 45° unless set, z vertical scaled by `scale`, 1 unless set) or `cavalier` (front x-z true
+size, depth +y at `angle` from horizontal, 45° unless set, scaled by `scale`, 1 unless set; 0.5 is a cabinet-like depth);
+`angle` is -360° to 360°, `scale` 0 to 10, kept when switching between military and cavalier and cleared on leaving oblique.
+The same values are editable in Properties as **Oblique Angle** and **Oblique Scale** (`oblique_angle`, `oblique_scale` on
+`View3D`, omitted when default), where an oblique view shows those instead of the unused `azimuth`/`elevation`; a `modify` of
+those fields updates the projection and refits the view. Without `kind` or angles it reads `kind`, `azimuth`, `elevation`,
+`angle`, `scale`, `oblique`, `perspective` and `parallel` without changing the model. `Camera::axes` gives
+oblique views their non-orthonormal `(back, right, up)` axes from the kind, angle and scale, `dual_axes` keeps the inverse basis so `Camera::project`,
+`unproject`, `point_at`, `at_depth` and the ray methods (`on_plane`, `on_slope`, `on`) stay mutual inverses, and `Boxed` uses the
+same inverse basis to cut triangles and pixels to the section box. `Look::shows` plus the section box (including a scope box
+followed into `View3D::section_box`) bound `visible_extent` and the clipped framing points: `camera_in` and `camera_of` fit only
+visible clipped geometry (falling back to the whole model when nothing is visible), and on a sheet a parallel or oblique view is
+centred on that visible content at the sheet's scale `k = DENSITY / scale`, so `sheet::framing`/`size`/`corners`, `place`,
+`default_scale`/`free_spot` and PDF/PNG/SVG exports shrink to the section box plus `ROOM` instead of the whole model.
+`render` and the desktop's `Orbit` fit through the same `Scene::fit_from`/`fit_from_target` (respecting the view's camera,
+oblique preset and clipped look; a parallel camera without a stored frame keeps its target), and `Orbit::built` also notices
+changes of oblique preset and angles. Panning or zooming a parallel camera or oblique view writes its `parallel_frame`
+(`target`, `height`) back; the direction stays the camera's or the preset's. The ViewCube menu offers Isometric, Military,
+Cavalier and Free Axonometric (calling `axonometric`), and Properties shows the current projection type and the editable Oblique
+Angle/Scale. The ViewCube house itself is an orthonormal orientation indicator: an oblique projection's axes are not an
+orthonormal camera, so its house turns by the view's ordinary azimuth/elevation rather than showing only the roof. The card projects
+oblique axes through the same `right`/`up`/`back` dot products in `gpu.wgsl`, lighting with the processor's normalized light,
+and cuts the same section box uniform in parallel and perspective; oblique meshes skip the screen-side culling in
+`Mesh::visible_cut`. BCF keeps its perspective and orthographic cameras; an orthographic viewpoint imports as
+`parallel_frame` and now frames through `camera_of`, while an oblique view exports as the nearest orthographic parallel camera
+by its `azimuth`/`elevation`.
 
 
 The 3D view is drawn on the graphics card where there is one ([where this is going](../3d-acceleration-plan.md): no limit on size) (File > Settings > Performance turns it off: `BimApp::card`, `settings.json`'s
@@ -1462,3 +1507,18 @@ and take both, with the finished `heading_text`.
 Edits are in Section/Elevation Type Properties (`sectiontypes.rs`), opened by Edit Type. The marker, heading label and text
 offset, numbering and lettering are there; the preview shows the head. Level and spot dialogs (`leveltypes.rs`) also carry a
 Heading group with the same label and text-offset fields; their families are reserved for the same family work.
+
+## Starting view
+
+As Revit's Starting View, a project names the view it opens on (`Model::starting_view`, `starting_view.rs`). There is no
+button for it: the Project Browser's right-click menu has Make Starting View on every view of the project (a plan, a
+ceiling plan, a section, an elevation, a callout or a drafting view, a 3D view, a sheet, a schedule), and it runs the
+`starting_view` command with that view and where it was last shown. A drawn view keeps its middle and its zoom (`at`:
+model mm, paper mm on a sheet, and pixels per mm), the 3D view its camera (`camera`: azimuth, elevation, the zoom at the
+target and the target); a view never shown keeps neither and is fitted as it opens. It is an edit of the project's, an
+undo step saved with it.
+
+When a project opens (`BimApp::new`, so a file opened from the menu, the start page or the command line), the window opens
+the starting view as its one tab and sets its framing or camera. The view is held by GUID; a deleted view leaves the
+starting view pointing at nothing (`StartingView::resolve` finds none), and the project opens on its lowest plan as one
+with no starting view does. `starting_view {}` says what it is, `{clear: true}` forgets it.

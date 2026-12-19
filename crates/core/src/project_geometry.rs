@@ -89,9 +89,13 @@ fn outline(tris: &[[P3; 3]]) -> Vec<[P2; 2]> {
 
 /// Subtract the live project tools in the target's local axes, preserving the origin, materials,
 /// nested paths and the face tags of every surviving triangle. A shared family build is never edited.
-pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::family::Piece]) -> Option<Vec<crate::family::Piece>> {
+pub(crate) fn cut_pieces(
+    m: &Model,
+    c: &crate::model::Component,
+    own: &[crate::family::Piece],
+) -> Result<Option<Vec<crate::family::Piece>>, String> {
     if c.void_cuts.is_empty() || own.is_empty() {
-        return None;
+        return Ok(None);
     }
     let place = m.component_placement(c);
     let voids: Vec<Vec<[P3; 3]>> = m
@@ -100,7 +104,7 @@ pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::f
         .map(|v| v.into_iter().map(|t| t.map(|p| place.local(p))).collect())
         .collect();
     if voids.is_empty() {
-        return None;
+        return Ok(None);
     }
     let mut meter = crate::csg::Meter::default();
     let mut out = Vec::new();
@@ -126,7 +130,7 @@ pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::f
             }
             // The walls of a project hole inherit the target material, with no authored family face key.
             let hole = vec![u32::MAX; v.len()];
-            let (tris, tags) = crate::csg::subtract_tagged(&result.tris, &result.faces, v, &hole, &mut meter).ok()?;
+            let (tris, tags) = crate::csg::subtract_tagged(&result.tris, &result.faces, v, &hole, &mut meter)?;
             if tris == result.tris {
                 continue;
             }
@@ -142,5 +146,5 @@ pub(crate) fn cut_pieces(m: &Model, c: &crate::model::Component, own: &[crate::f
             out.push(result);
         }
     }
-    changed.then_some(out)
+    Ok(changed.then_some(out))
 }
