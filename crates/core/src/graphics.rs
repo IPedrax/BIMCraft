@@ -178,6 +178,11 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "toposolidfolding", parent: "toposolid", name: ui_msg!("Folding Lines"), off: true },
     // A path's centreline, hidden unless a view shows it.
     Sub { key: "toposolidpath", parent: "toposolid", name: ui_msg!("Path Centrelines"), off: true },
+    // Where stormwater runs, drawn where a view's `flow` asks: arrows down the slope, the edges water gathers along, and
+    // the low points it stays at.
+    Sub { key: "toposolidflow", parent: "toposolid", name: ui_msg!("Flow Arrows"), off: false },
+    Sub { key: "toposolidvalley", parent: "toposolid", name: ui_msg!("Valleys"), off: false },
+    Sub { key: "toposolidsink", parent: "toposolid", name: ui_msg!("Sinks"), off: false },
     // A toposurface's contour lines, every fifth a primary one, and its triangles' edges, hidden unless a view shows them.
     Sub { key: "toposurfaceprimary", parent: "toposurface", name: ui_msg!("Primary Contours"), off: false },
     Sub { key: "toposurfacesecondary", parent: "toposurface", name: ui_msg!("Secondary Contours"), off: false },
@@ -766,6 +771,9 @@ pub struct Graphics {
     /// The ground coloured by its elevation, slope or aspect, or by what grading cuts and fills: the view's own.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub surface_analysis: Option<crate::site::colours::SurfaceAnalysis>,
+    /// Where stormwater runs on the ground, drawn in this view: arrows down the slope, valleys, low points.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flow: Option<crate::site::flow::Shown>,
 }
 
 /// Which north a plan has up, as Revit's view Orientation: Project North (the model's y), or True North (the active
@@ -903,6 +911,9 @@ impl Graphics {
         self.background_grid.check()?;
         if let Some(a) = &self.surface_analysis {
             a.check(m)?;
+        }
+        if let Some(f) = &self.flow {
+            f.check()?;
         }
         if self.categories.len() > MAX_ENTRIES || self.elements.len() > MAX_ENTRIES {
             return Err(format!("it has more than {MAX_ENTRIES} overrides"));

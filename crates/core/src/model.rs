@@ -321,7 +321,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// the terrace following the ground. A file of 25 needs no step: it holds none.
 /// 25: a project may hold toposurfaces (the `toposurface` category: terrain brought in from other software, kept as it
 /// came); a build that reads up to 24 would leave them out and lose them on save. A file of 24 needs no step: it holds none.
-pub const FORMAT: u32 = 26;
+/// 27: a floor may be open to the sky (`Floor::exterior`), and a view may show where stormwater runs
+/// (`Graphics::flow`); a build that reads up to 26 would leave both out, and follow rain over the ground under a terrace.
+/// A file of 26 needs no step: it holds neither.
+pub const FORMAT: u32 = 27;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -1086,6 +1089,10 @@ pub struct Floor {
     /// Carries load: a structural floor, as Revit's Floor: Structural makes one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub structural: bool,
+    /// Open to the sky: a terrace, a paved yard, a deck. Rain falls on it, so stormwater is followed over its top
+    /// ([`crate::site::flow`]) and not over the ground under it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exterior: bool,
     /// Where its top's model pattern starts, and how far it's turned, degrees: Revit's aligned and rotated pattern.
     #[serde(default, skip_serializing_if = "crate::fills::at_origin")]
     pub pattern_origin: P2,
@@ -9771,6 +9778,7 @@ impl Model {
             slope: 0.0,
             arrow: None,
             structural: false,
+            exterior: false,
             pattern_origin: P2::default(),
             pattern_angle: 0.0,
             sketch: Vec::new(),
@@ -9797,6 +9805,7 @@ impl Model {
             slope: 0.0,
             arrow: None,
             structural: false,
+            exterior: false,
             pattern_origin: P2::default(),
             pattern_angle: 0.0,
             sketch: Vec::new(),

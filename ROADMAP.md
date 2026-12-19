@@ -370,7 +370,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   ground~~ (S-7: a view's `surface_analysis`); left: the colours in 3D, and a schedule of the bands.
 - **Ground from elsewhere**: a LAS point cloud's ground points (class 2, `cloud.rs` reads them) as a toposolid; open
   elevation data (Copernicus, SRTM) through geofetch, with aerial imagery as its texture.
-- **Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.
+- ~~**Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.~~ (S-10:
+  `flow`, `catchments`, `drainage_check`, a view's `flow`; left: the arrows in 3D, and walls and kerbs turning the water.)
 - **Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.
 - ~~**Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.~~ (S-8: `path`,
   `curb`; a path is a sub-division with a centreline, and a curb stops where another path meets it.)

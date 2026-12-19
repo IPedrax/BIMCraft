@@ -6243,6 +6243,10 @@ pub(crate) fn plan_raw(
             _ => {}
         }
     }
+    // Where stormwater runs on the ground this plan shows, where the view asks for it.
+    if let Some(flow) = resolved.flow.filter(|f| f.any() && !up) {
+        stormwater(&mut d, m, &flow, crate::graphics::scale_of(m, key), &shown, &|sub| resolved.hides(sub));
+    }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
     // Property text waits for room bounds, independent of element creation order. Hidden,
@@ -8770,6 +8774,80 @@ fn walk(d: &mut Drawing, m: &Model, line: &[(P2, f64)], up: bool) {
     // Before the walk line's start, clear of it however long the word is.
     let back = font::width(label, d.px(9.0)) / 2.0 * x.abs() + d.px(5.0) * y.abs() + d.px(8.0);
     d.text(label, (a.0 - x * back, a.1 - y * back), d.px(9.0), INK);
+}
+
+/// The colour water is drawn in.
+const WATER: Rgb = Rgb(28, 108, 196);
+
+/// Where stormwater runs ([`crate::site::flow`]), as view setting `show` asks, in a plan at 1:`scale`: an arrow down the
+/// slope at each seed, the valleys heavier, and each sink a circle with a cross and the area of the water standing there.
+/// Each is drawn for the element whose top it lies on, where `seen` shows that element and the view hides no
+/// subcategory of it (`hides`).
+fn stormwater(
+    d: &mut Drawing,
+    m: &Model,
+    show: &crate::site::flow::Shown,
+    scale: f64,
+    seen: &dyn Fn(Id) -> bool,
+    hides: &dyn Fn(&str) -> bool,
+) {
+    let Ok(net) = crate::site::flow::Net::of(m, None) else { return };
+    if net.pieces.is_empty() {
+        return;
+    }
+    let owner = |piece: u32| net.of.get(piece as usize).copied().filter(|id| seen(*id));
+    let own = |d: &mut Drawing, id: Id| {
+        d.drawing(Some(id));
+        d.owner = Some(id);
+    };
+    if show.arrows && !hides("toposolidflow") {
+        let spacing = show.spacing_at(scale);
+        let (long, head) = (spacing * 0.45, spacing * 0.12);
+        d.sub(Some("toposolidflow"));
+        for (at, way, piece) in net.arrows(spacing) {
+            let Some(id) = owner(piece) else { continue };
+            own(d, id);
+            let (mid, side) = (P2(at[0], at[1]), way.perp());
+            let (tail, tip) = (mid - way * (long / 2.0), mid + way * (long / 2.0));
+            d.line(&[tail, tip], BY_CATEGORY, WATER, false);
+            d.line(&[tip - way * head + side * (head / 2.0), tip, tip - way * head - side * (head / 2.0)], BY_CATEGORY, WATER, false);
+        }
+        d.sub(None);
+    }
+    if show.valleys && !hides("toposolidvalley") {
+        d.sub(Some("toposolidvalley"));
+        for ([a, b], piece) in net.lines().0 {
+            let Some(id) = owner(piece) else { continue };
+            own(d, id);
+            d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], Pen(4), WATER, false);
+        }
+        d.sub(None);
+    }
+    if show.sinks && !hides("toposolidsink") {
+        let drains = crate::site::flow::drains(m, &net, None);
+        let catch = net.catchments(&drains);
+        // 2.5 mm on paper.
+        let r = 2.5 * scale.max(1.0);
+        d.sub(Some("toposolidsink"));
+        for o in catch.outfalls.iter().filter(|o| o.kind == crate::site::flow::OutfallKind::Sink) {
+            let Some(id) = o.pieces.first().and_then(|p| owner(*p)) else { continue };
+            own(d, id);
+            let ring: Vec<P2> =
+                (0..24).map(|k| f64::from(k) * std::f64::consts::TAU / 24.0).map(|a| o.at + P2(a.cos(), a.sin()) * r).collect();
+            d.line(&ring, BY_CATEGORY, WATER, true);
+            d.line(&[o.at - P2(r, 0.0), o.at + P2(r, 0.0)], BY_CATEGORY, WATER, false);
+            d.line(&[o.at - P2(0.0, r), o.at + P2(0.0, r)], BY_CATEGORY, WATER, false);
+            if let Some(pond) = o.pond.filter(|p| p.area > 0.0) {
+                let (area, unit) = m.area(pond.area);
+                let px = (2.0 * sheet::DENSITY) as f32 * d.paper();
+                // Under the circle, clear of it.
+                let at = d.view.px(o.at - P2(0.0, r * 2.2));
+                d.text(&format!("{area:.1} {unit}"), at, px, WATER);
+            }
+        }
+        d.sub(None);
+    }
+    d.owner = None;
 }
 
 /// An arrowhead at pixel `b`, pointing from `a`; the way it points, on screen.

@@ -365,6 +365,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         slope: 0.0,
                         arrow: None,
                         structural: false,
+                        exterior: false,
                         params: Default::default(),
                         sketch: Vec::new(),
                         shape: shape_of(&s.vertices, s.top, p),

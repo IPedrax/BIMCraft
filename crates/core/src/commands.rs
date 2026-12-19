@@ -660,8 +660,9 @@ pub static ALL: &[Command] = &[
         ui_msg!("Floor"),
         &[],
         "{boundary?: [[x,y],…], openings?: [[[x,y],…],…] | sketch?: [[[x,y],[x,y]],…], level?, type?, offset?, slope?, arrow?: \
-         [[x,y],[x,y]], structural?, outline?: \"centre\" | \"exterior-finish\" | \"interior-finish\" | \"exterior-core\" | \
-         \"interior-core\", outline_offset?} a slab (a structural one with `structural`, as Revit's Floor: Structural), its top at \
+         [[x,y],[x,y]], structural?, exterior?, outline?: \"centre\" | \"exterior-finish\" | \"interior-finish\" | \"exterior-core\" | \
+         \"interior-core\", outline_offset?} a slab (a structural one with `structural`, as Revit's Floor: Structural; open to the \
+         sky with `exterior`: a terrace or a paved yard, whose top stormwater is followed over, see `flow`), its top at \
          the level, or `offset` mm above it, open through `openings` (holes inside it, apart); no boundary = the outline of the \
          level's walls along their centre lines, or along `outline`'s face, `outline_offset` mm out from it (a positive offset \
          moves the line away from the wall, so `interior-core` is the floor inside the finish faces and `interior-finish` is \
@@ -1089,6 +1090,56 @@ pub static ALL: &[Command] = &[
          level) and aspect_true (the same from true north, as the active site turns the project)}; all but `at` are null \
          where no ground lies under the point, which is no error",
         crate::site::ground::ground_at,
+    ),
+    other(
+        "flow",
+        ui_msg!("Stormwater Flow"),
+        "{ids?, spacing?, view?, drain_radius?} where rain runs on the ground: the tops of the toposolids (their sub-divisions, paths \
+         and terraces with them) and of the floors marked `exterior`, which cover the ground under them; the toposurfaces too where \
+         the project has no toposolid; or of `ids` only (toposolids, toposurfaces, floors). Each flat piece of the top sends its \
+         water straight down its slope; where two pieces fall to their shared edge, or one falls to the foot of a step up, the \
+         water runs along that edge. Nothing is stored or drawn. Returns `sinks` [{at, z, area_m2 (the water standing there \
+         before it spills over the lowest point round it), depth (mm), catchment_m2}]: the low points with no way down, a \
+         level piece too; `valleys` and `ridges`, each [[x, y, z], [x, y, z]] (at most 50,000 of each, `more_lines` when there \
+         were more); `paths`, the way down from each point of a grid `spacing` mm apart (the default 2000; with `view` and no \
+         spacing, 10 mm on that view's paper; widened, and told in `spacing`, when it would make more than 5,000 paths), each \
+         [[x, y, z], …], with `path_ends` (drain, sink, edge or lost) beside it; `outfalls` [{at, z, kind: drain|edge, id?}], \
+         where water leaves: a drain (a component of the drain category standing on the surface, which takes what passes \
+         within its own size, or within `drain_radius` mm), or a run of the ground's rim; `drains`, the ids of those that take water. \
+         More than 300,000 pieces is an error. A plan draws it with `graphics {view, flow}`. It changes nothing",
+        crate::site::stormwater::flow,
+    ),
+    other(
+        "catchments",
+        ui_msg!("Catchments"),
+        "{ids?, rainfall?, coefficient?: low|mid|high, drain_radius?} the ground that drains to each outfall of `flow`, and the \
+         water it sends there in a storm, by the Rational Method: Q = C · i · A. Each piece of the surface goes whole to the \
+         outfall the water from its middle comes to. `rainfall` is i, mm/h (without it the project's Site and Climate's, \
+         `site_climate`; without that the storm code's default, which holds only up to the area the code allows it for: \
+         above it, an error). C is the building code's runoff coefficient (Plumbing > Stormwater Runoff) for the kind of \
+         surface each piece is: its element's top material read by the code's words (Grass, Asphalt, Concrete, Paving, …, in \
+         English or the project's language; a material no word matches is the code's `ground`, or `paving` for a floor), and \
+         for a lawn its own slope; the code gives a range, of which `coefficient` takes the `high` end (the default, for a \
+         peak flow), the `mid` or the `low`. Returns `rainfall`, `rainfall_from` (given, site or default), `area_m2` and \
+         `outfalls` [{at, z, kind: drain|sink|edge, id?, area_m2, c_weighted, flow_l_min, ponding_m2? (a sink's), \
+         storm_size_hint: {kind: horizontal, flow}}]: the hint, with a `slope`, is `storm_size`'s parameters for the drain \
+         that takes that water. It changes nothing",
+        crate::site::stormwater::catchments,
+    ),
+    other(
+        "drainage_check",
+        ui_msg!("Drainage Check"),
+        "{ids?, tolerance_m2?, spacing?, reach?, drain_radius?} what is wrong with how the ground drains, as `warnings` \
+         [{kind, at, ids, message, …}]: `ponding`, a low point with no drain where more than `tolerance_m2` of water stands \
+         before it spills (0 by default: every one; with area_m2 and depth); `toward_wall`, water from open ground that \
+         comes to a wall standing in the ground it runs on, or within `reach` mm of it (0 by default), found by following \
+         the paths of `flow` from a grid `spacing` mm apart (2000 by default; a path that starts under a floor not marked \
+         exterior is under the building and left out), with the wall in `ids` and how many paths end there; `flat_paving`, \
+         paving (a piece the runoff code reads as a paved kind of surface) that falls less than the code's least slope for \
+         a paved surface (Plumbing > Stormwater Runoff, `paving_min_slope`), one for each element with its area and its \
+         least slope. Also `sinks` (how many low points), `drains`, `paths` (how many were followed) and \
+         `paving_min_slope`. No warnings is an empty list, not an error. It changes nothing",
+        crate::site::stormwater::drainage_check,
     ),
     edit(
         "floor_from_toposolid",
@@ -4341,7 +4392,10 @@ pub static ALL: &[Command] = &[
          this view alone: by height in mm, slope in percent, the compass bearing of the way down, or a graded region's \
          height over the ground it was graded from, under 0 cut and over 0 fill; no `bands`, six made for the ground, \
          eight sectors for an aspect; no `ids`, every toposolid and toposurface; the reply's `surface_analysis.shown` are \
-         the bands in force, and `legend {view, at, kind: surface_analysis}` lists them), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         the bands in force, and `legend {view, at, kind: surface_analysis}` lists them), flow?: {arrows?, valleys?, sinks?, spacing?} | null (where stormwater runs, \
+         drawn in a plan as `flow` works it out: an arrow down the slope at each point of a grid `spacing` mm apart, 10 mm on the view's paper \
+         without one; the valleys, a heavier line; the sinks, a circle with a cross and the area of the water that stands there; in the \
+         subcategories Flow Arrows, Valleys and Sinks of toposolids, which a view may hide or restyle), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -8407,7 +8461,7 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool, view: Option<Id>) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
     let views_own =
-        ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation", "surface_analysis"];
+        ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation", "surface_analysis", "flow"];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
     }
@@ -8441,6 +8495,18 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     }
     if flag(c, p, "reset")? {
         *g = Graphics::default();
+    }
+    // Where stormwater runs: given whole, or null for none.
+    match p.get("flow") {
+        None => {}
+        Some(Value::Null) => g.flow = None,
+        Some(v) => {
+            let shown: crate::site::flow::Shown = serde_json::from_value(v.clone()).map_err(|_| {
+                bad(c, "`flow` is {arrows?, valleys?, sinks?, spacing?} (each of the three true or false, `spacing` mm), or null for none")
+            })?;
+            shown.check().map_err(|e| bad(c, e))?;
+            g.flow = shown.any().then_some(shown);
+        }
     }
     // Analysis colours: given whole, or null for none. Its elements are named by id and kept by GUID.
     match p.get("surface_analysis") {
@@ -8721,6 +8787,7 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["template"] = json!(g.template);
     reply["controlled"] = json!(controlled);
     reply["surface_analysis"] = g.surface_analysis.as_ref().map_or(Value::Null, |a| crate::site::colours::told(m, a));
+    reply["flow"] = json!(g.flow);
     // A legend of its bands in the view lists them as they are now.
     if g.surface_analysis != was.surface_analysis
         && let Some(v) = view
@@ -9949,7 +10016,7 @@ fn measure(_: &mut Session, p: &Value) -> R {
 }
 
 /// A number of `key` within `lo..=hi`, or `default` when absent.
-fn within(c: &str, p: &Value, key: &str, default: f64, lo: f64, hi: f64) -> Result<f64, String> {
+pub(crate) fn within(c: &str, p: &Value, key: &str, default: f64, lo: f64, hi: f64) -> Result<f64, String> {
     match p.get(key) {
         v if absent(v) => Ok(default),
         Some(v) => v
@@ -10017,7 +10084,7 @@ fn rules_of<T: serde::de::DeserializeOwned>(s: &Session, c: &str, key: &str, all
         .ok_or_else(|| bad(c, format!("the building codes have no `{key}` section (Manage > Building Codes > Electrical)")))
 }
 
-fn choice<'a>(c: &str, p: &'a Value, key: &str, names: &[&str], default: &'a str) -> Result<&'a str, String> {
+pub(crate) fn choice<'a>(c: &str, p: &'a Value, key: &str, names: &[&str], default: &'a str) -> Result<&'a str, String> {
     match p.get(key) {
         v if absent(v) => Ok(default),
         Some(Value::String(t)) if names.contains(&t.as_str()) => Ok(t.as_str()),
@@ -15705,6 +15772,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
     };
     let (offset, slope) = (num(c, p, "offset")?.unwrap_or(0.0), num(c, p, "slope")?.unwrap_or(0.0));
     let structural = flag(c, p, "structural")?;
+    let exterior = flag(c, p, "exterior")?;
     // Its openings lie inside it and apart, or the model refuses it.
     let area = m2(geom::area(&boundary) - openings.iter().map(|o| geom::area(o).abs()).sum::<f64>());
     let id = s.model_mut().insert(Element::Floor(Floor {
@@ -15718,6 +15786,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
         slope,
         arrow,
         structural,
+        exterior,
         sketch,
         shape: Default::default(),
         framing: None,

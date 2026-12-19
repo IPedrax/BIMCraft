@@ -10,6 +10,7 @@ mod landscape;
 mod map;
 mod paths;
 mod shell;
+mod stormwater;
 mod surface;
 mod toposolid;
 mod toposurface;
@@ -92,6 +93,10 @@ pub(crate) struct Site {
     landxml: Option<toposurface::LandXmlBox>,
     /// The Edit Bands box of the view's analysis colours.
     bands: Option<surface::BandsBox>,
+    /// The stormwater boxes: Flow Spacing, Catchments and Drainage Check.
+    pub(crate) flow_spacing: Option<stormwater::SpacingBox>,
+    pub(crate) catchments: Option<stormwater::CatchmentsBox>,
+    pub(crate) drainage: Option<stormwater::DrainageBox>,
     /// Grade Between Points' slope, percent, as typed on the Options Bar; blank, the ground's own between the two ends.
     pub(crate) grade_slope: String,
     /// Floor from Toposolid's offset over the ground, as typed on the Options Bar.
@@ -625,6 +630,7 @@ impl BimApp {
         self.toposolid_windows(ctx);
         self.toposurface_windows(ctx);
         self.surface_windows(ctx);
+        self.stormwater_windows(ctx);
         self.path_windows(ctx);
         self.contour_display_window(ctx);
         self.landscape_windows(ctx);

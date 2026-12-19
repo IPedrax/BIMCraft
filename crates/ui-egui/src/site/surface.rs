@@ -87,9 +87,9 @@ impl BimApp {
                         self.shape_by_topography(id);
                     }
                 });
-                let on = now.is_some() || self.site.bands.is_some() || self.tool == Tool::AnalysisLegend;
+                let on = now.is_some() || self.site.bands.is_some() || self.tool == Tool::AnalysisLegend || self.flow_shown().any();
                 let tip = msg!(
-                    "Analysis: colour the ground in this view by elevation, slope, aspect, or what grading cuts and fills; edit the bands; place a legend"
+                    "Analysis: colour the ground in this view by elevation, slope, aspect, or what grading cuts and fills; edit the bands; place a legend; show where stormwater runs, what drains where, and what is wrong with it"
                 );
                 let r = ui.add_enabled_ui(view.is_some(), |ui| crate::stacked_button(ui, Icon::Theme, "Analysis", on, tip)).inner;
                 let r = r.on_disabled_hover_text(t("Open a plan to colour the ground in"));
@@ -116,6 +116,7 @@ impl BimApp {
                     if ui.add_enabled(now.is_some(), Button::new(t("Analysis Legend"))).on_disabled_hover_text(why).clicked() {
                         self.set_tool(Tool::AnalysisLegend);
                     }
+                    self.stormwater_items(ui, view);
                 });
                 self.path_button(ui, ground, selected);
             });
