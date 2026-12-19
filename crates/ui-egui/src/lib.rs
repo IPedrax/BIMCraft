@@ -9192,7 +9192,7 @@ impl BimApp {
 
     /// The annotation family and type the Symbol tool places, when what it picked is one.
     pub(crate) fn placing_annotation(&self) -> Option<(String, String)> {
-        self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(bimcraft_core::family::Family::is_annotation))
+        self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(|f| f.is_annotation() && !f.is_detail_item()))
     }
 
     /// The detail item family and type the Component tool places (Annotate > Detail Component), when what it picked is one.

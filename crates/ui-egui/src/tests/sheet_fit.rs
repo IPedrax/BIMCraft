@@ -18,7 +18,7 @@ fn place_view_fits_a_large_3d_view_above_the_sheet_title_block() {
     press(&mut h, "3D View: {3D}");
     let vp = ids(&h, "viewport");
     assert_eq!(vp.len(), 1);
-    assert_eq!(field(&h, vp[0], "scale"), 250.0);
+    assert_eq!(field(&h, vp[0], "scale"), 200.0);
     let (frame, (x, y)) = bimcraft_core::sheet::frame(&h.state().session.model, vp[0]).unwrap();
     // A3 at 5 px a mm: the title block's border 10 mm in (50 to 2050 px across, 50 to 1435 down), its title box the bottom
     // right 180 by 50 mm (1150 to 2050 across, 1185 to 1435 down).
