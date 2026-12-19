@@ -38,8 +38,10 @@ view's own terms, as an annotation's. The instance is an `Annotation` element (`
 `move`, `rotate`, `mirror`, `delete`, copy and paste and detail groups treat it as they treat a symbol.
 `detail_component` refuses a Generic Annotation that scales with the view, and names `annotation`; `annotation` places a
 point-based detail item in a view too. A sheet holds none, as in Revit, where detail components can't go on sheets and
-symbols (Generic Annotations) can: `Model::check` refuses one however it would get there, and turning a family's Scale
-with View off while it stands on a sheet is refused so. `elements` says `detail_item: true`, and its `size_model` is its
+symbols (Generic Annotations) can. The rule is the commands', not `Model::check`'s: `annotation` and
+`detail_component` refuse a sheet for one, `copy` and `paste` refuse to make one there, and `family` refuses to turn a
+family's Scale with View off while it stands on a sheet. A file from before the rule may hold one on a sheet, as upstream
+once allowed: it still opens, edits and draws at the sheet's size. `elements` says `detail_item: true`, and its `size_model` is its
 size at any scale.
 
 It is drawn in the model's line weights, as an annotation family that doesn't grow with the view is, and Visibility/Graphics
