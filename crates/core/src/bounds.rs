@@ -222,7 +222,7 @@ pub(crate) fn primitive(m: &Model, id: Id) -> Bounds {
     }
     if let crate::model::Element::Component(c) = e {
         let Some(family) = m.families.get(&c.family) else { return Bounds::Unknown };
-        let Ok(values) = family.values(&c.type_name, &c.params) else { return Bounds::Unknown };
+        let Ok(values) = m.component_values(family, c) else { return Bounds::Unknown };
         // An adaptive family's geometry is where its instance's points put it: the box of what it builds there.
         let local = match family.adaptive {
             Some(_) => family.pieces_at(&values, c.adaptive.as_ref()).ok().and_then(|pieces| {

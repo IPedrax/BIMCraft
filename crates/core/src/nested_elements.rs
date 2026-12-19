@@ -86,7 +86,7 @@ impl Model {
         if !f.nested.iter().any(|n| n.family.shared) {
             return (Vec::new(), Vec::new());
         }
-        let Ok(values) = f.values(&c.type_name, &c.params) else { return all() };
+        let Ok(values) = self.component_values(f, c) else { return all() };
         let (shared, failed) = f.shared_instances_whole(&values);
         let placed = self.component_placement(c);
         let flip = |p: P3| [p[0], if c.mirrored { -p[1] } else { p[1] }, p[2]];
@@ -336,7 +336,7 @@ impl Model {
     pub fn nested_definition(&self, n: &NestedElement) -> Option<(&crate::family::Family, BTreeMap<String, crate::family::Val>)> {
         let c = self.nested_host(n)?;
         let f = self.families.get(&c.family)?;
-        let values = f.values(&c.type_name, &c.params).ok()?;
+        let values = self.component_values(f, c).ok()?;
         f.nested_values(&n.path, &values)
     }
 

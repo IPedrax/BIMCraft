@@ -6992,6 +6992,9 @@ impl Model {
             ("Metal", [150, 152, 158], Pattern::Solid, Pattern::None, Some(Kind::Metal)),
             ("PVC", [226, 226, 214], Pattern::Solid, Pattern::None, None),
             (msg!("Copper"), [184, 115, 51], Pattern::Solid, Pattern::None, Some(Kind::Metal)),
+            // What the generic plant families are made of (`crate::plants::generic`).
+            (msg!("Foliage"), crate::plants::generic::FOLIAGE_COLOR, Pattern::None, Pattern::None, None),
+            (msg!("Bark"), crate::plants::generic::BARK_COLOR, Pattern::None, Pattern::None, None),
         ] {
             let texture = texture.map(Texture::new);
             // Glass is the one that lets the building behind it show.
@@ -7483,7 +7486,7 @@ impl Model {
     pub fn component_adaptive_evaluation(&self, c: &Component) -> Result<crate::adaptive::Evaluation, String> {
         let family = self.families.get(&c.family).ok_or("Unknown family")?;
         let definition = family.adaptive.as_ref().ok_or("Family is not adaptive")?;
-        let values = family.values(&c.type_name, &c.params)?;
+        let values = self.component_values(family, c)?;
         Ok(definition.evaluate(&values, c.adaptive.as_ref().unwrap_or(&definition.preview)))
     }
 
@@ -7510,10 +7513,31 @@ impl Model {
     /// `params` too, but no form reads them ([`crate::family::Family::values`] reads its own parameters by name), so copies
     /// differing only in them, as an IFC's copies of one shape do, are built once.
     pub(crate) fn shape_key(&self, c: &Component) -> crate::component_geometry::Key {
-        let params = self.families.get(&c.family).map(|family| {
-            c.params.iter().filter(|(name, _)| family.parameters.iter().any(|p| p.name == **name)).collect::<BTreeMap<_, _>>()
+        use crate::plants::generic::{AGE, HEIGHT, PLANTED_HEIGHT, SPREAD};
+        let family = self.families.get(&c.family);
+        // A plant's shape is its shown size's, in steps: plants of any age that come to one size share one shape.
+        let grown = family.and_then(|f| crate::plants::generic::seeds(self, f, c));
+        let sized = |name: &str| grown.is_some() && [AGE, HEIGHT, PLANTED_HEIGHT, SPREAD].contains(&name);
+        let params = family.map(|family| {
+            c.params
+                .iter()
+                .filter(|(name, _)| !sized(name) && family.parameters.iter().any(|p| p.name == **name))
+                .collect::<BTreeMap<_, _>>()
         });
-        (c.family.clone(), c.type_name.clone(), c.mirrored, serde_json::to_string(&(&params, &c.adaptive)).unwrap_or_default())
+        let key = match &grown {
+            Some(grown) => serde_json::to_string(&(&params, &c.adaptive, grown)),
+            None => serde_json::to_string(&(&params, &c.adaptive)),
+        };
+        (c.family.clone(), c.type_name.clone(), c.mirrored, key.unwrap_or_default())
+    }
+
+    /// Component `c`'s values of its family `f`'s parameters: its type's, its own over them, and for a plant that grows
+    /// its shown height and spread over both ([`crate::plants::generic::seeds`]).
+    pub fn component_values(&self, f: &Family, c: &Component) -> Result<BTreeMap<String, crate::family::Val>, String> {
+        match crate::plants::generic::seeds(self, f, c) {
+            Some(seeds) => f.values_seeded(&c.type_name, &c.params, crate::family::DEFAULT_WALL, &seeds),
+            None => f.values(&c.type_name, &c.params),
+        }
     }
 
     /// Component `c`'s solids in its own axes, mirrored if it is: each visible form's triangles, its
@@ -7527,7 +7551,7 @@ impl Model {
     /// The shared family shape, before occurrence-specific project cuts.
     pub(crate) fn component_family_pieces(&self, c: &Component) -> Vec<Piece> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
-        let Ok(pieces) = f.values(&c.type_name, &c.params).and_then(|v| f.pieces_at(&v, c.adaptive.as_ref())) else { return Vec::new() };
+        let Ok(pieces) = self.component_values(f, c).and_then(|v| f.pieces_at(&v, c.adaptive.as_ref())) else { return Vec::new() };
         if !c.mirrored {
             return pieces;
         }
@@ -7556,8 +7580,37 @@ impl Model {
         self.component_marks_at(c, Some(detail))
     }
 
+    /// A generic plant's plan symbol in the model ([`crate::plants::symbol`]), each mark with the subcategory it is drawn in
+    /// (its canopy's or its trunk's): as a plan at detail level `detail` draws it, its outline its own by `seed` (its
+    /// GUID), or with no detail level its simple symbol, which is what it reaches. None for what is no generic plant, and
+    /// for one tilted with its plane, which has no plan of its own.
+    pub fn plant_marks(&self, c: &Component, detail: Option<crate::graphics::Detail>, seed: Guid) -> Option<Vec<crate::family::Tagged>> {
+        use crate::plants::{generic, symbol};
+        let f = self.families.get(&c.family)?;
+        let g = f.kind.as_deref().filter(|_| f.category == crate::family::Category::Planting).and_then(generic::generic)?;
+        let shown = generic::shown(self, f, c)?;
+        let placed = self.component_placement(c);
+        if !placed.upright {
+            return Some(Vec::new());
+        }
+        let style = detail.map_or(symbol::Style::Simple, |d| symbol::style(generic::plan_symbol(f, &c.type_name), d));
+        let trunk = g.trunk.map_or(0.0, |(_, radius)| 2.0 * radius * generic::bucket(shown.height));
+        let seed = (seed.as_u128() ^ (seed.as_u128() >> 64)) as u64;
+        let flip = if c.mirrored { -1.0 } else { 1.0 };
+        let place = |q: P2| {
+            let p = placed.place([q.0, flip * q.1, 0.0]);
+            P2(p[0], p[1])
+        };
+        let marks = symbol::marks(g.kind, generic::bucket(shown.spread), trunk, style, seed);
+        Some(marks.into_iter().map(|(k, sub, color)| (k.map(place), sub, color)).collect())
+    }
+
     fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
+        // A generic plant's symbol is drawn in code; asked for with no GUID to make its outline from, it is the simple one.
+        if let Some(marks) = self.plant_marks(c, None, Guid::default()) {
+            return marks.into_iter().map(|(k, _, color)| (k, color)).collect();
+        }
         // Its own symbols, and those of the nested instances standing upright on its level planes.
         if f.symbols.is_empty() && f.nested_instances.is_empty() {
             return Vec::new();
@@ -7568,7 +7621,7 @@ impl Model {
             return Vec::new();
         }
         // An offset the checks would refuse (a tool's preview isn't checked) moves nothing.
-        let marks = f.values(&c.type_name, &c.params).and_then(|v| {
+        let marks = self.component_values(f, c).and_then(|v| {
             let by = crate::family::symbol_offset(&v).unwrap_or(P2(0.0, 0.0));
             match detail {
                 Some(d) => f.marks_in(&v, d),
@@ -7595,7 +7648,7 @@ impl Model {
             return None;
         }
         let placed = self.component_placement(c);
-        let by = f.values(&c.type_name, &c.params).ok().and_then(|v| crate::family::symbol_offset(&v).ok())?;
+        let by = self.component_values(f, c).ok().and_then(|v| crate::family::symbol_offset(&v).ok())?;
         if !placed.upright || by == P2(0.0, 0.0) {
             return None;
         }
@@ -7610,7 +7663,7 @@ impl Model {
     pub(crate) fn component_local_model_lines(&self, c: &Component) -> Arc<Vec<crate::family::ModelLinePart>> {
         let Some(f) = self.families.get(&c.family).filter(|f| !f.model_lines.is_empty()) else { return Arc::default() };
         self.derived.model_lines(&self.families, &self.shape_key(c), || {
-            let Ok(values) = f.values(&c.type_name, &c.params) else { return Vec::new() };
+            let Ok(values) = self.component_values(f, c) else { return Vec::new() };
             let flip = |p: [f64; 3]| [p[0], if c.mirrored { -p[1] } else { p[1] }, p[2]];
             f.model_line_parts(&values).into_iter().map(|(ends, vis, sub)| (ends.map(flip), vis, sub)).collect()
         })
@@ -7684,7 +7737,7 @@ impl Model {
         if !placed.upright || self.placed_by_points(c) {
             return Vec::new();
         }
-        let Ok(values) = f.values(&c.type_name, &c.params) else { return Vec::new() };
+        let Ok(values) = self.component_values(f, c) else { return Vec::new() };
         let Ok(flexed) = f.flexed(&values) else { return Vec::new() };
         let flip = if c.mirrored { -1.0 } else { 1.0 };
         let place = |p: [f64; 3]| {
@@ -7720,7 +7773,7 @@ impl Model {
     pub fn component_room_point(&self, c: &Component) -> [f64; 3] {
         let placed = self.component_placement(c);
         let local =
-            self.families.get(&c.family).and_then(|f| f.values(&c.type_name, &c.params).ok().and_then(|v| f.room_point(&v).ok().flatten()));
+            self.families.get(&c.family).and_then(|f| self.component_values(f, c).ok().and_then(|v| f.room_point(&v).ok().flatten()));
         let Some([x, y, z]) = local else { return placed.insertion };
         placed.place([x, if c.mirrored { -y } else { y }, z])
     }
@@ -12960,6 +13013,7 @@ impl Model {
             p.check(n)?;
         }
         crate::plants::database::check(self)?;
+        crate::plants::generic::check(self)?;
         for (n, t) in &self.dimension_types {
             t.check(n)?;
         }
@@ -15014,6 +15068,7 @@ impl Model {
                 })?;
                 crate::electrical::check_panel(self, id, c)?;
                 crate::paint::check_faces(self, &who, c, f)?;
+                crate::plants::generic::check_component(&who, f, c)?;
                 if f.category.hosted() {
                     return Err(format!(
                         "{who}: family `{}` is a door's or a window's: it stands in a wall, placed with `door` or `window`",
@@ -15115,7 +15170,7 @@ impl Model {
                 }
                 // Its shape, built once for each family, type and values the project's components have.
                 let build = || {
-                    f.values(&c.type_name, &c.params)
+                    self.component_values(f, c)
                         .and_then(|v| f.pieces(&v).and(f.marks(&v)).and(crate::family::symbol_offset(&v)))
                         .map(|_| ())
                 };

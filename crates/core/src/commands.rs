@@ -1115,6 +1115,24 @@ pub static ALL: &[Command] = &[
          changed botanical name keep ids and GUIDs",
         crate::plants::commands::plant_database,
     ),
+    edit(
+        "plant",
+        ui_msg!("Place Plant"),
+        &[],
+        "{plant | habit, family?} a plant's type, ready to place with `component`. `plant` is a plant's GUID or botanical \
+         name, of the project's databases or BIMCraft's plant library (`plant_search` finds them); its type is made in the \
+         generic plant family that draws how it grows (Generic Tree - Round, - Oval, - Conical, - Columnar, - Weeping, \
+         - Spreading, Generic Palm, Shrub, Climber, Perennial, Grass, Groundcover, Succulent, Vegetable), which is loaded \
+         into a project that has none, or in `family`, a planting family of the project. The type is named as the plant \
+         is, linked to it (so its plant parameters are the entry's), and its foliage is a material of its own in the \
+         entry's colour; a family that already has a type of the plant gives that one. `habit` alone (one of a plant's: \
+         tree_round, shrub, grass…) gives the generic family of that way of growing and its own type, of no plant. \
+         Returns {family, type, made, loaded, kind, plant}. Place it with `component {family, type, at, age? | \
+         planted_height?}`: a plant is drawn at its mature size (the middle of its entry's range), at `age` years by its \
+         growth curve (its entry's years to maturity and growth rate), or at `planted_height` mm with its spread in \
+         proportion, which wins over an age; 0 is not said",
+        crate::plants::commands::plant,
+    ),
     other(
         "plant_search",
         ui_msg!("Search Plants"),
@@ -6050,6 +6068,20 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     {
         extra.insert("plant".into(), told);
     }
+    // How big a plant that grows is shown, and from what: its age, the height it is planted at, or its mature size.
+    if let Element::Component(c) = e
+        && let Some(shown) = m.families.get(&c.family).and_then(|f| crate::plants::generic::shown(m, f, c))
+    {
+        extra.insert("shown_height".into(), json!(hundredth(shown.height)));
+        extra.insert("shown_spread".into(), json!(hundredth(shown.spread)));
+        extra.insert("mature_height".into(), json!(hundredth(shown.mature.0)));
+        extra.insert("mature_spread".into(), json!(hundredth(shown.mature.1)));
+        extra.insert("age".into(), json!(shown.age));
+        extra.insert("planted_height".into(), json!(shown.planted_height));
+        extra.insert("sized_by".into(), json!(shown.by.word()));
+        extra.insert("years_to_mature".into(), json!(shown.years.map(hundredth)));
+        extra.insert("years_estimated".into(), json!(shown.years_estimated));
+    }
     // What a board's circuits load: worked out from them, never saved.
     if let Some(t) = crate::electrical::board_totals(m, id) {
         extra.insert("installed_va".into(), json!(t.installed_va));
@@ -6276,7 +6308,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         }
         // Every parameter's value, worked out, and how high it reaches over its base.
         Element::Component(cp) => {
-            if let Some(v) = m.families.get(&cp.family).and_then(|f| f.values(&cp.type_name, &cp.params).ok()) {
+            if let Some(v) = m.families.get(&cp.family).and_then(|f| m.component_values(f, cp).ok()) {
                 extra.insert("values".into(), values_json(v));
             }
             // What it draws and where it joins a system, as its family's connectors say for its type, placed where it

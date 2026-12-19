@@ -147,7 +147,7 @@ fn on_face(c: &str, m: &Model, element: Guid, face: FaceRole, given: (bool, P3))
 /// The `component` command: a family's type placed on a level, or on a reference plane (`host`).
 pub(super) fn component(s: &mut Session, p: &Value) -> R {
     let c = "component";
-    only(c, p, &["family", "type", "at", "level", "angle", "offset", "mirrored", "params", "adaptive", "host"])?;
+    only(c, p, &["family", "type", "at", "level", "angle", "offset", "mirrored", "params", "adaptive", "host", "age", "planted_height"])?;
     let m = &s.model;
     let family = string(c, p, "family")?.ok_or_else(|| bad(c, "`family` is required; `inspect` lists the families"))?;
     let f = m.families.get(&family).ok_or_else(|| {
@@ -158,11 +158,22 @@ pub(super) fn component(s: &mut Session, p: &Value) -> R {
         Some(t) => t,
         None => f.types.keys().next().cloned().ok_or_else(|| bad(c, format!("family `{family}` has no type")))?,
     };
-    let params = match p.get("params") {
+    let mut params: BTreeMap<String, Value> = match p.get("params") {
         Some(Value::Object(o)) => o.iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k.clone(), v.clone())).collect(),
         v if absent(v) => BTreeMap::new(),
         v => return Err(bad(c, format!("`params` is {{parameter: value}}, not {}", v.unwrap_or(&Value::Null)))),
     };
+    // A plant's age or the height it is planted at: its `Age` and `Planted Height`, by a shorter name.
+    for (key, name) in [("age", crate::plants::generic::AGE), ("planted_height", crate::plants::generic::PLANTED_HEIGHT)] {
+        let Some(x) = num(c, p, key)? else { continue };
+        if !f.parameters.iter().any(|q| q.name == name && q.instance) {
+            return Err(bad(c, format!("`{key}`: family `{family}` has no `{name}` to take it: only a plant that grows has one")));
+        }
+        if x < 0.0 {
+            return Err(bad(c, format!("`{key}` is 0 (not said) or more, not {x}")));
+        }
+        params.insert(name.to_string(), json!(x));
+    }
     let adaptive = p
         .get("adaptive")
         .filter(|v| !v.is_null())
