@@ -169,6 +169,7 @@ icon_names! {
     Ramp,
     Railing,
     ExtrusionRoof,
+    RoofByFace,
     Dormer,
     GableEdge,
     Materials,
@@ -1530,6 +1531,15 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(3.0, 15.0), (9.0, 8.0), (15.0, 15.0)]);
             g.line(&[(9.0, 8.0), (15.0, 4.0), (21.0, 11.0), (15.0, 15.0)]);
             g.line(&[(3.0, 15.0), (9.0, 11.0)]);
+        }
+        Icon::RoofByFace => {
+            // A mass's block, and a roof's slab lifted off the top face it was made on.
+            g.closed(&[(4.0, 14.0), (12.0, 17.5), (20.0, 14.0), (20.0, 20.0), (12.0, 22.0), (4.0, 20.0)]);
+            g.line(&[(12.0, 17.5), (12.0, 22.0)]);
+            g.closed(&[(3.0, 8.0), (12.0, 3.0), (21.0, 8.0), (12.0, 13.0)]);
+            if !compact {
+                g.line(&[(3.0, 8.0), (3.0, 10.0), (12.0, 15.0), (21.0, 10.0), (21.0, 8.0)]);
+            }
         }
         Icon::Dormer => {
             // A glazed gabled projection. The front IS the window, with a roof
