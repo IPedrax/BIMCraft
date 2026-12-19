@@ -1,8 +1,9 @@
 # bimcraft-plugin: the sandbox
 
-The plugin folder (`lib.rs`), the manifest (`manifest.rs`), the WASM runtime (`runtime.rs`) and the update channel
-(`update.rs`). The core knows nothing of WASM: this crate fills `Session`'s external command registry and calls
-`Session::execute` for everything a plugin does.
+The plugin folder (`lib.rs`), the manifest (`manifest.rs`), the WASM runtime (`runtime.rs`), the update channel
+(`update.rs`) and the MCP script tools' host logic (`scripts.rs`: the list panels' rows, field values checked
+against a row's schema, the `next` batch loop, joined reports and the undo step names). The core knows nothing of
+WASM: this crate fills `Session`'s external command registry and calls `Session::execute` for everything a plugin does.
 
 - **Everything a plugin gets is a command, except its update channel.** A new host function is a change to the ABI: bump
   `manifest::ABI`, add it to `runtime::HOST` and `install`, its limit and its log line, cover it with a test in

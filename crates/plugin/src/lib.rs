@@ -14,6 +14,7 @@
 pub mod answer;
 pub mod manifest;
 pub mod runtime;
+pub mod scripts;
 pub mod storage;
 pub mod testing;
 pub mod update;

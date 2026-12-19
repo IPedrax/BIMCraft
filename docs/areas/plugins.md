@@ -401,10 +401,58 @@ with a `"plugin"` field:
 BIMCRAFT_PLUGINS="$PWD/plugins" cargo run -q -p bimcraft-cli -- run --cmd 'plugin:rooms:summary'
 ```
 
-The MCP `execute` tool takes the same command; there are no new tools for plugins. In `mcp --connect` mode the
-window's catalog is requested over the bridge (`{"op": "catalog"}`), so an agent also sees the open window's
-plugins. In a session that is allowed only to read (`mcp --read-only` or the window's setting for agents), plugin
-commands follow the same mode: reads answer, changes are refused and rolled back.
+The MCP `execute` tool takes the same command. In `mcp --connect` mode the window's catalog is requested over
+the bridge (`{"op": "catalog"}`), so an agent also sees the open window's plugins. In a session that is allowed only
+to read (`mcp --read-only` or the window's setting for agents), plugin commands follow the same mode: reads answer,
+changes are refused and rolled back.
+
+### MCP script tools
+
+A plugin's list panels (the panels of ABI 3/4 whose widgets include a `list`) are also reachable through two MCP
+tools, without the agent knowing the panel's functions or its `next` batches:
+
+- `plugin_script_list` (`{"plugin"?, "panel"?}`) reads every loaded plugin's list panels, calling each panel's
+  `on_open` (or `refresh` when it has none) with `{}` and taking its `panel.list.rows`, as the window shows them.
+  It answers `{"scripts": [{plugin, panel, row, title, subtitle?, icon?, fields, actions}], "errors": [{plugin,
+  panel, error}]}`: `row` is the row's id, `fields` the row's schema as the plugin sent it (with `type`, `enum`,
+  `default`, `unit`, `minimum`, `maximum`, `required` and `x-bimcraft` kinds), and `actions` its functions (the first
+  is the row's default action; unknown icons and actions naming functions the plugin hasn't are dropped with a log
+  line, as in the panel). `plugin` and `panel` filter; an unknown or disabled plugin, or a `panel` that names no list
+  panel, is an error. The catalog only reads: the call runs in a read-only transaction, changes nothing in the model
+  or undo history, and an error of one panel goes to `errors` without failing the others. A panel without `on_open`
+  or `refresh`, or that isn't a list panel, adds no rows.
+- `plugin_script_run` (`{"plugin", "row", "panel"?, "action"?, "values"?}`) runs the row's action: `panel` is needed
+  when the row id is ambiguous across panels; `action` is the action's `function` from the list (the first when
+  omitted); `values` is an object keyed by the row's field ids, in internal units (mm, mm², mm³, degrees), checked
+  against each field's `type`, `enum`, `minimum`, `maximum` and `required`. Missing optional fields are not filled in,
+  so the plugin applies its own defaults. The call is `plugin:<plugin>:<function>` with `{"row": id, ...values}`,
+  exactly as the row's button calls it. When the answer has a `next` object, the host copies all its keys to the top
+  level of the next call's parameters (`preserving row`, the original values and the plugin's own `__run` and other
+  keys), runs the next batch on a fresh wasm call with the same limits, and repeats until an answer has no `next`:
+  every batch sees the project the previous one accepted. Each batch's `report` is joined like the panel's (parts
+  separated by a blank line; Markdown when any part is Markdown; an unknown format or unreadable report is one
+  warning in the plugin log, not an error). A successful run answers `{plugin, panel, row, action, batches,
+  report}` with `report` as `{"text", "format"}` (`"text"` or `"markdown"`) or `null` when no batch reported. Every
+  batch is its own transaction named the command's step (`<plugin name>: <function label>`); the run's accepted
+  batches are merged into one undo step named `<step> (all batches)`. A failing batch, Cancel or a dropped connection
+  stops before the next batch, keeps the batches already accepted (as one undo step), and an error names the plugin,
+  panel, row, action, the 1-based batch that failed and the original error; validation errors list the available
+  rows, actions or fields and never call the plugin.
+- **Window (`mcp --connect`).** The two tools go over the bridge as `{"op": "plugin_script_list", "plugin"?,
+  "panel"?}` and `{"op": "plugin_script_run", "plugin", "row", "panel"?, "action"?, "values"?}`. The catalog runs on
+  the window's session in the frame, in a read-only transaction, and answers at once. The run is checked against the
+  fresh catalog and then its batches run on a worker thread, one session at a time, with the window's selection
+  snapshot (see `host_info().selection`), the window's phase/option/demolish, the plugin functions registered, and
+  the `read_only` reason when the agent asked to only read or the window lets agents only read. The window keeps
+  drawing; the status bar shows the running script's progress (`@progress` stage and counts, batch number) and
+  Cancel, which stops the batches still to come (`Progress::cancel`). The bridge reply waits until the last batch or
+  the failure with no ten-minute cap, while the per-batch 30-minute hang guard still applies; if the connection drops,
+  the remaining batches stop and the accepted ones stay. Only one plugin script runs at a time in a project (from a
+  panel or from MCP): a second `plugin_script_run` is refused as busy. While a script runs in the window, other MCP
+  `execute`/`script` requests only read (a change is refused as read-only until the run ends), and `lifecycle`
+  requests (`save`, `new`, `open`) are refused; the same read-only refusal applies to commands from the window's own
+  interface. In a headless server the two tools run on the server's own session, and on a central folder replica
+  they answer an explicit error (there are no plugins there).
 
 ## The plugins window and the ribbon
 

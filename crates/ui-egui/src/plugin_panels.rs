@@ -3,8 +3,8 @@
 //! plugin's code: it declares, the window draws, and a call still goes through the session's transaction.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use base64::Engine as _;
@@ -12,6 +12,7 @@ use bimcraft_core::engine::Session;
 use bimcraft_core::model::Model;
 use bimcraft_core::progress::Progress;
 use bimcraft_core::units::Units;
+use bimcraft_plugin::scripts::{Reports, ScriptCatalog, ScriptRunPlan, all_batches_label, collect_report, run_cancelled, run_failure};
 use bimcraft_plugin::{Align, Column, ListAction, ListRow, PanelAnswer, PanelList, PanelTable, Plugins, Unit, Widget};
 use egui::{ComboBox, Grid, Label, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde_json::{Map, Value, json};
@@ -147,6 +148,12 @@ pub(crate) struct PanelJob {
     /// The window's selection when this run started: the same snapshot for every batch of the run.
     selection: Vec<bimcraft_core::model::Id>,
     plugins: Plugins,
+    /// The read-only reason a worker's session carries: a window that lets agents only read, or an agent that asked
+    /// to only read (`plugin_script_run` through `mcp --connect`). None for a panel's own call.
+    read_only: Option<&'static str>,
+    /// A `plugin_script_run` an MCP agent is waiting on: its bridge reply, its abandoned flag, the checked plan and
+    /// the reports joined across its batches. None for a panel's own call.
+    mcp: Option<McpJob>,
     /// The reports of the batches so far, opened once when the run ends; `@progress` never gets here.
     report: String,
     report_markdown: bool,
@@ -159,6 +166,15 @@ pub(crate) struct PanelJob {
     /// The sender a test uses for the next batch, when `no_spawn`.
     #[cfg(test)]
     test_sender: Option<mpsc::Sender<JobReply>>,
+}
+
+/// The MCP `plugin_script_run` a worker job is answering: where its one reply goes, whether the agent's connection
+/// went away, the checked row/action and the reports its batches wrote so far.
+pub(crate) struct McpJob {
+    reply: mpsc::Sender<String>,
+    abandoned: Arc<AtomicBool>,
+    plan: ScriptRunPlan,
+    reports: Reports,
 }
 
 impl PanelJob {
@@ -183,6 +199,7 @@ impl PanelJob {
         refresh: Option<String>,
         batch: usize,
         progress: Arc<Progress>,
+        read_only: Option<&'static str>,
     ) -> PanelJob {
         let (tx, rx) = mpsc::channel();
         spawn_job(
@@ -196,6 +213,7 @@ impl PanelJob {
             plugins.clone(),
             params.clone(),
             Arc::clone(&progress),
+            read_only,
             tx,
         );
         PanelJob {
@@ -215,6 +233,8 @@ impl PanelJob {
             demolish,
             selection,
             plugins,
+            read_only,
+            mcp: None,
             report: String::new(),
             report_markdown: false,
             progress,
@@ -246,6 +266,7 @@ impl PanelJob {
                 self.plugins.clone(),
                 params.clone(),
                 Arc::clone(&self.progress),
+                self.read_only,
                 tx,
             );
             None
@@ -262,6 +283,7 @@ impl PanelJob {
             self.plugins.clone(),
             params.clone(),
             Arc::clone(&self.progress),
+            self.read_only,
             tx,
         );
         PanelJob {
@@ -281,6 +303,8 @@ impl PanelJob {
             demolish: self.demolish.clone(),
             selection: self.selection.clone(),
             plugins: self.plugins.clone(),
+            read_only: self.read_only,
+            mcp: None,
             report: self.report.clone(),
             report_markdown: self.report_markdown,
             progress: Arc::clone(&self.progress),
@@ -309,12 +333,14 @@ fn spawn_job(
     plugins: Plugins,
     params: Map<String, Value>,
     progress: Arc<Progress>,
+    read_only: Option<&'static str>,
     tx: mpsc::Sender<JobReply>,
 ) {
     let fail = tx.clone();
     let spawned = std::thread::Builder::new().name("plugin-call".into()).spawn(move || {
         let mut session = Session::new();
         session.reset_shared(model, path);
+        session.read_only = read_only;
         (session.phase, session.option, session.demolish) = (phase, option, demolish);
         session.selection = selection;
         session.progress = Some(Arc::clone(&progress));
@@ -372,6 +398,8 @@ impl BimApp {
             demolish: self.session.demolish.clone(),
             selection: self.selection.clone(),
             plugins: self.plugins.clone(),
+            read_only: None,
+            mcp: None,
             report: String::new(),
             report_markdown: false,
             progress: Arc::clone(&progress),
@@ -614,7 +642,8 @@ impl BimApp {
             row,
             refresh,
             1,
-            progress,
+            progress.clone(),
+            None,
         );
         if let Some(state) = self.plugin_panel_states.get_mut(name) {
             state.running = true;
@@ -627,13 +656,115 @@ impl BimApp {
         self.plugin_job = Some(job);
     }
 
+    /// The loaded plugins' list-panel rows for `plugin_script_list`, called on this session in a read-only
+    /// transaction so the catalog never changes the project, its undo history or the open panels. `read_only` is an
+    /// agent's own ask (`mcp --connect --read-only`), which says so in a refusal; a window that lets agents only read
+    /// says that instead.
+    pub(crate) fn plugin_script_catalog(
+        &mut self,
+        plugin: Option<&str>,
+        panel: Option<&str>,
+        read_only: bool,
+    ) -> Result<ScriptCatalog, String> {
+        let how = if !self.agents.edit {
+            bimcraft_core::bridge::LET_EDIT
+        } else if read_only {
+            bimcraft_core::bridge::ASKED
+        } else {
+            bimcraft_plugin::scripts::CATALOG_READ_ONLY
+        };
+        self.session.selection = self.selection.clone();
+        let plugins = &self.plugins;
+        let session = &mut self.session;
+        session.reading(how, |s| {
+            bimcraft_plugin::scripts::list_scripts_with(plugins, plugin, panel, &mut |command, params| s.execute(command, params))
+        })
+    }
+
+    /// Starts an MCP `plugin_script_run`: the checked plan's first batch on a worker thread, its one reply sent when
+    /// the last (or failing) batch ends. A second run while one is going is refused.
+    pub(crate) fn start_mcp_script_job(
+        &mut self,
+        plan: ScriptRunPlan,
+        reply: mpsc::Sender<String>,
+        abandoned: Arc<AtomicBool>,
+        read_only: bool,
+    ) -> Result<(), String> {
+        if self.plugin_job.is_some() {
+            return Err("a plugin script is already running; wait for it to finish".into());
+        }
+        let how = if !self.agents.edit {
+            Some(bimcraft_core::bridge::LET_EDIT)
+        } else if read_only {
+            Some(bimcraft_core::bridge::ASKED)
+        } else {
+            None
+        };
+        let progress = Arc::new(Progress::new());
+        let mut job = PanelJob::start(
+            "mcp",
+            &plan.plugin,
+            &plan.command,
+            &plan.action.function,
+            &plan.step,
+            Arc::clone(&self.session.model),
+            self.session.path.clone(),
+            self.session.phase.clone(),
+            self.session.option.clone(),
+            self.session.demolish.clone(),
+            self.selection.clone(),
+            self.plugins.clone(),
+            plan.initial_params(),
+            Some(plan.row.id.clone()),
+            None,
+            1,
+            progress,
+            how,
+        );
+        job.mcp = Some(McpJob { reply, abandoned, plan, reports: Reports::default() });
+        self.plugin_job = Some(job);
+        Ok(())
+    }
+
+    /// The progress row of an MCP `plugin_script_run` in the status bar: the stage and counts of the batch running,
+    /// its batch number, and Cancel, which stops the batches after the one running. Nothing for a panel's call.
+    pub(crate) fn plugin_script_progress(&mut self, ui: &mut Ui) {
+        let Some(job) = self.plugin_job.as_ref().filter(|job| job.mcp.is_some()) else { return };
+        let (progress, batch, started) = (Arc::clone(&job.progress), job.batch, job.started);
+        let (done, total) = progress.counts();
+        let reported_batch = progress.batch();
+        let shown_batch = if reported_batch > 0 { reported_batch } else { batch as u64 };
+        let text = if total > 0 {
+            format!("{} / {total}", done.min(total))
+        } else {
+            format!("{} {:.1}s", t("Running…"), started.elapsed().as_secs_f32())
+        };
+        let fraction = if total > 0 { (done.min(total) as f32 / total as f32).clamp(0.0, 1.0) } else { 0.0 };
+        ui.add(egui::ProgressBar::new(fraction).desired_width(120.0).fill(pal().accent).text(text));
+        let stage = progress.label();
+        if !stage.is_empty() {
+            ui.label(RichText::new(stage).color(pal().muted).size(12.0));
+        }
+        ui.label(RichText::new(format!("{} {}", t("batch"), shown_batch)).color(pal().muted).size(11.0));
+        if ui.button(t("Cancel")).clicked() {
+            progress.cancel();
+        }
+    }
+
     /// Takes a worker's answer when it has one, every frame while it runs: the batch is accepted as one step, the panel
     /// shows its answer, and a `next` starts the next batch by itself. The bar is the script's `@progress`
     /// and survives batch boundaries; Cancel and the 30-minute hang guard stop the run.
     pub(crate) fn poll_plugin_job(&mut self, ctx: &egui::Context) {
         let Some(mut job) = self.plugin_job.take() else { return };
+        if job.mcp.as_ref().is_some_and(|mcp| mcp.abandoned.load(Ordering::SeqCst)) {
+            job.progress.cancel();
+        }
         match job.rx.try_recv() {
             Ok(reply) => {
+                if job.mcp.is_some() {
+                    self.poll_mcp_job(job, reply, ctx);
+                    return;
+                }
                 let name = job.name.clone();
                 match reply.answer {
                     Ok(mut value) => {
@@ -732,11 +863,85 @@ impl BimApp {
             }
             Err(mpsc::TryRecvError::Disconnected) => {
                 let why = "the plugin call's thread ended without an answer".to_string();
-                if let Some(state) = self.plugin_panel_states.get_mut(&job.name) {
-                    state.running = false;
-                    state.error = Some(why.clone());
+                if let Some(mcp) = job.mcp.take() {
+                    let abandoned = mcp.abandoned.load(Ordering::SeqCst);
+                    let error = run_failure(mcp.plan.context(), job.batch, job.batch - 1, &why);
+                    let _ = mcp.reply.send(bimcraft_core::bridge::reply(Err(error.clone())));
+                    if !abandoned {
+                        self.status = crate::Status { text: error, error: true, folders: Vec::new() };
+                    }
+                } else {
+                    if let Some(state) = self.plugin_panel_states.get_mut(&job.name) {
+                        state.running = false;
+                        state.error = Some(why.clone());
+                    }
+                    self.status = crate::Status { text: why, error: true, folders: Vec::new() };
                 }
-                self.status = crate::Status { text: why, error: true, folders: Vec::new() };
+            }
+        }
+    }
+
+    /// One finished batch of an MCP `plugin_script_run`: its report joins the run's, the batch is accepted into the
+    /// project, a `next` starts the following batch on a worker thread, and the last (or a failure, or Cancel between
+    /// batches) sends the single bridge reply. Already accepted batches stay either way.
+    fn poll_mcp_job(&mut self, mut job: PanelJob, reply: JobReply, ctx: &egui::Context) {
+        let Some(mut mcp) = job.mcp.take() else { return };
+        let context = mcp.plan.context();
+        let abandoned = mcp.abandoned.load(Ordering::SeqCst);
+        match reply.answer {
+            Ok(value) => {
+                collect_report(&mut mcp.reports, &value, &job.plugin, &self.plugins);
+                if let Some(session) = reply.session {
+                    self.session.accept_background(session, &job.step);
+                    // Every batch is one step of its own in the worker; the window shows one per run.
+                    self.session.merge_steps(&job.step, &job.step);
+                }
+                let next = value.get("next").and_then(Value::as_object).cloned();
+                let cancelled = job.progress.cancelled();
+                if next.is_some() && !cancelled {
+                    let mut params = job.params.clone();
+                    if let Some(next) = next {
+                        params.extend(next);
+                    }
+                    let batch = job.batch + 1;
+                    // The next host batch starts without the previous batch's `@batch` label: a script numbers it
+                    // again if it wants to.
+                    job.progress.clear_reported_batch();
+                    // The next batch starts from the project the last one was accepted into.
+                    job.model = Arc::clone(&self.session.model);
+                    let mut next_job = job.next(params, batch);
+                    next_job.mcp = Some(mcp);
+                    self.plugin_job = Some(next_job);
+                    ctx.request_repaint_after(Duration::from_millis(100));
+                    return;
+                }
+                self.session.merge_steps(&job.step, &all_batches_label(&job.step));
+                if next.is_some() {
+                    // Cancelled (or the hang guard stopped it) with batches left: the accepted ones stay.
+                    let why = job.progress.why();
+                    let error = run_cancelled(context, job.batch, job.batch, &why);
+                    let _ = mcp.reply.send(bimcraft_core::bridge::reply(Err(error.clone())));
+                    if !abandoned {
+                        self.status = crate::Status { text: error, error: true, folders: Vec::new() };
+                    }
+                    return;
+                }
+                let result = json!({
+                    "plugin": job.plugin,
+                    "panel": mcp.plan.panel,
+                    "row": job.row.clone().unwrap_or_default(),
+                    "action": job.function,
+                    "batches": job.batch,
+                    "report": mcp.reports.json(),
+                });
+                let _ = mcp.reply.send(bimcraft_core::bridge::reply(Ok(result)));
+            }
+            Err(why) => {
+                let error = run_failure(context, job.batch, job.batch - 1, &why);
+                let _ = mcp.reply.send(bimcraft_core::bridge::reply(Err(error.clone())));
+                if !abandoned {
+                    self.status = crate::Status { text: error, error: true, folders: Vec::new() };
+                }
             }
         }
     }

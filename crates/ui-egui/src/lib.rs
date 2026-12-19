@@ -2791,8 +2791,15 @@ impl BimApp {
             self.session.selection = self.selection.clone();
         }
         let params = &self.in_ceiling(id, params);
+        // A plugin script running on its worker session accepts its batches into the project between calls: while
+        // it runs, an interface command only reads (a change says to wait), so nothing is overwritten when the next
+        // batch is accepted.
+        let busy = self.plugin_job.is_some();
         let result = match &mut self.cowork {
-            Some(cowork::Live::Guest(joined)) => joined.exec(&mut self.session, id, params),
+            Some(cowork::Live::Guest(joined)) if !busy => joined.exec(&mut self.session, id, params),
+            _ if busy => self
+                .session
+                .reading("a plugin script is running: wait for it to finish before changing the project", |s| s.execute(id, params)),
             _ => self.session.execute(id, params),
         };
         if let (Err(e), true) = (&result, matches!(id, "undo" | "redo")) {
@@ -8791,6 +8798,7 @@ impl BimApp {
                 // family document's own selection. A click on it filters the selection.
                 let selected = self.active_family().map_or(self.selection.len(), |ed| ed.selected_count());
                 ui.label(format!(":{selected}"));
+                self.plugin_script_progress(ui);
                 self.export_progress(ui);
                 let (r, funnel) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
                 icons::paint(ui.painter(), Icon::Filter, r, pal().icon);

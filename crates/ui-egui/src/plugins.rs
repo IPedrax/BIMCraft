@@ -67,22 +67,7 @@ enum Asked {
 }
 
 /// How a plugin wrote its report: plain text, as every plugin did before Markdown, or Markdown for the window to lay out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ReportFormat {
-    Text,
-    Markdown,
-}
-
-impl ReportFormat {
-    /// The format a report object names; `None` when it names one this version doesn't know.
-    pub(crate) fn named(name: &str) -> Option<ReportFormat> {
-        match name {
-            "text" => Some(ReportFormat::Text),
-            "markdown" => Some(ReportFormat::Markdown),
-            _ => None,
-        }
-    }
-}
+pub(crate) use bimcraft_plugin::scripts::{ReportFormat, report_parts};
 
 /// What a plugin's function asked the window to show: the text it wrote, under the label of the button that ran it, kept
 /// until it is closed. The title and the text are the plugin's own data, so they are not translated.
@@ -166,27 +151,6 @@ fn cut_report(text: &str) -> (&str, bool) {
         end -= 1;
     }
     (&text[..end], true)
-}
-
-/// What a plugin's answer's `report` holds: a string is a text report, and an object carries the text and,
-/// optionally, its format. Anything else is refused with one line that says why.
-pub(crate) fn report_parts(report: &serde_json::Value) -> Result<(String, ReportFormat), String> {
-    match report {
-        serde_json::Value::String(text) => Ok((text.clone(), ReportFormat::Text)),
-        serde_json::Value::Object(fields) => {
-            let Some(text) = fields.get("text").and_then(serde_json::Value::as_str) else {
-                return Err("report.text must be a string".to_string());
-            };
-            let format = match fields.get("format") {
-                None => ReportFormat::Text,
-                Some(serde_json::Value::String(name)) => ReportFormat::named(name)
-                    .ok_or_else(|| format!("report.format `{name}` isn't known: only `text` and `markdown` are"))?,
-                Some(other) => return Err(format!("report.format must be a string, not {other}")),
-            };
-            Ok((text.to_string(), format))
-        }
-        other => Err(format!("report must be a string or an object with `text`, not {other}")),
-    }
 }
 
 /// A Settings button: it runs a function of the plugin and keeps no value, so it is the window's and never the form's.
