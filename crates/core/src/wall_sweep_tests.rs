@@ -753,3 +753,48 @@ fn a_walls_sweeps_together_are_held_to_a_number_of_triangles() {
     let built: usize = sweeps(&s.model, w).iter().map(Vec::len).sum();
     assert!(built <= crate::walls::sweeps::MAX_SWEEP_TRIANGLES, "{built}");
 }
+
+#[test]
+fn a_sweeps_cut_square_to_its_run_is_its_profile_and_its_face_run_is_what_it_is_measured_along() {
+    // The room's south wall runs from (4000, 0) to (0, 0) (drawn clockwise), its exterior face to the south.
+    let (mut s, ids) = room();
+    let w = ids[3];
+    run(&mut s, "wall_sweep", json!({"wall": w, "profile": "Band", "type": "Small", "height": 1000}));
+    let m = &s.model;
+    let (a, b) = crate::walls::sweeps::face_run(m, w, crate::walls::sweeps::SweepFace::Exterior).unwrap();
+    // From its end at the wall's start to its end at the wall's end, out of the face's side of the location line.
+    let f = face(m, w);
+    assert!(a.0 > b.0 && (a.1 + f).abs() < 1e-6 && (b.1 + f).abs() < 1e-6, "{a:?} {b:?}");
+    assert!((a.dist(b) - crate::walls::sweeps::run_length(m, w, 0).unwrap()).abs() < 1e-6);
+    // Cut square to the run half way along, looking out of the face (south): the 100 by 200 band, 1000 up, on the face.
+    let tris = &sweeps(m, w)[0];
+    let mid = crate::geom::P2((a.0 + b.0) / 2.0, a.1);
+    let loops = crate::view3d::cut_upright(tris, mid, crate::geom::P2(0.0, -1.0)).unwrap();
+    let [ring] = &loops[..] else { panic!("{loops:?}") };
+    let (lo, hi) = ring
+        .iter()
+        .fold(([f64::MAX; 2], [f64::MIN; 2]), |(lo, hi), p| ([lo[0].min(p.0), lo[1].min(p.1)], [hi[0].max(p.0), hi[1].max(p.1)]));
+    assert!([lo[0], lo[1], hi[0], hi[1]].iter().zip([0.0, 1000.0, 100.0, 1200.0]).all(|(g, w)| (g - w).abs() < 1e-6), "{ring:?}");
+    // An L-shaped extrusion cut off the axes reads as its L, stretched by the angle; a direction of no length cuts nothing.
+    let l = [[0.0, 0.0], [300.0, 0.0], [300.0, 100.0], [100.0, 100.0], [100.0, 400.0], [0.0, 400.0]];
+    let mut ext: Vec<[P3; 3]> = Vec::new();
+    let (x0, x1) = (-500.0, 500.0);
+    for k in 0..l.len() {
+        let (p, q) = (l[k], l[(k + 1) % l.len()]);
+        let c = |x: f64, v: [f64; 2]| [x, v[0], v[1]];
+        ext.push([c(x0, p), c(x1, p), c(x1, q)]);
+        ext.push([c(x0, p), c(x1, q), c(x0, q)]);
+    }
+    let caps = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 5]];
+    for t in caps {
+        ext.push(t.map(|i| [x1, l[i][0], l[i][1]]));
+        ext.push([t[0], t[2], t[1]].map(|i| [x0, l[i][0], l[i][1]]));
+    }
+    let turn = 20f64.to_radians();
+    let loops = crate::view3d::cut_upright(&ext, crate::geom::P2(0.0, 0.0), crate::geom::P2(turn.sin(), turn.cos())).unwrap();
+    let [ring] = &loops[..] else { panic!("{loops:?}") };
+    assert_eq!(ring.len(), 6, "{ring:?}");
+    let widest = ring.iter().map(|p| p.0).fold(f64::MIN, f64::max);
+    assert!((widest - 300.0 / turn.cos()).abs() < 1e-3, "{widest}");
+    assert!(crate::view3d::cut_upright(&ext, crate::geom::P2(0.0, 0.0), crate::geom::P2(0.0, 0.0)).is_none());
+}
