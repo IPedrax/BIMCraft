@@ -19,8 +19,6 @@ use crate::{BimApp, Sheet};
 /// Which end of the code's range a runoff coefficient is taken from, as `catchments` names them and as the box shows them.
 const PICKS: [(&str, &str); 3] = [("high", msg!("High (peak flow)")), ("mid", msg!("Middle")), ("low", msg!("Low"))];
 
-/// One of the Analysis list's flow items: its name, its tip, whether it is on, and what a click changes.
-
 /// The Flow Spacing box: the view, and the spacing as typed (blank: by the view's scale).
 pub(crate) struct SpacingBox {
     view: Id,

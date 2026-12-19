@@ -38,6 +38,16 @@ User-Agent that says who is asking: BIMCraft's does). The tile policy was read o
 `Geofetch::desktop` gives none when `BIMCRAFT_NO_NETWORK` is set or in a Flatpak (which is not given the network). The cache folder is
 `cache` beside the settings file (`geofetch::cache_dir(favorites::default_path())`); with none, nothing is kept.
 
+## A plant's picture
+
+The Plant Database's **Show a picture** (off until ticked, and off again the next time the app starts) asks for one
+picture of the plant picked, by its botanical name: the picture of Wikipedia's page of that name
+(`en.wikipedia.org/api/rest_v1/page/summary/<name>`), and where Wikipedia has none, the picture of DuckDuckGo's Instant
+Answer about the name (`pictures.rs`). One request for a plant picked, kept in the cache for a month, never ahead or in
+bulk. The name is all that is asked, so nothing says the picture is of that plant, and the window says so in small text
+under it, with the page it came from. A picture is shown and cached, never put in a project: its licence is its
+owner's. With no network (`BIMCRAFT_NO_NETWORK`, a Flatpak) the tick does nothing but say so.
+
 ## The Site tab's context tools
 
 The window never waits on the network. `crates/ui-egui/src/site/` takes the box's area and options on the window's thread, asks the

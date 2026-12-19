@@ -74,7 +74,7 @@ pub(super) fn host_param(c: &str, m: &Model, p: &Value) -> Result<Option<Given>,
         let face: FaceRole = serde_json::from_value(f["face"].clone())
             .map_err(|_| bad(c, format!("`host` `face` is exterior, interior, top or bottom, not {}", f["face"])))?;
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        if !matches!(e.category(), "wall" | "floor" | "ceiling" | "roof" | "toposolid") {
+        if !matches!(e.category(), "wall" | "floor" | "hardscape" | "ceiling" | "roof" | "toposolid") {
             return Err(bad(
                 c,
                 format!(

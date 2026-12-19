@@ -46,14 +46,14 @@ and MCP server, and milestone 2, the egui desktop app, are done. What works: [do
   HTTPS feed and archive of a plugin the user allowed to update, at start and when asked. [`crates/assistant`](crates/assistant/CLAUDE.md):
   the AI provider the user chose, once they have given a key and sent a message; what it reads of the open project goes with
   it. [`crates/cowork`](crates/cowork/CLAUDE.md): the host or guests the user chose, by a code or an address, never a server;
-  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings and map tiles when
+  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings, map tiles and a plant's picture when
   asked for, never by a plugin or a Co-Work guest. Only the updater, the assistant and geofetch use `ureq`. The core, the CLI
   and the MCP server depend on none of the four (they link the updater through the sandbox, with no network), and a test reads
   every manifest. What comes from the network is hostile, and no test reaches it.
 - **Test first.** Write the failing test, watch it fail, then write the code. Drawings and IFC are tested through their output:
   pixels of the PNG, entity references in the STEP file.
 - **Keep the agent docs layered.** This file stays short: the rules, the checks, the conventions and a map of the modules. A
-  feature's detail lives in `docs/areas/<area>.md` or the nearest crate's `CLAUDE.md`, never here (see the end of this file).
+  feature's detail lives in `docs/areas/<area>.md` or the nearest crate's `CLAUDE.md`, never here.
 
 ## Before you finish
 
@@ -157,7 +157,7 @@ PyAddins, the user's scripts: [notes](crates/pyaddins/CLAUDE.md), [area](docs/ar
 
 `crates/ui-rune` (Rune, not shipped yet): [notes](crates/ui-rune/CLAUDE.md), [area](docs/areas/rune-ui.md), [tools](docs/areas/rune-ui-tools.md), [dialogs](docs/areas/rune-ui-dialogs.md), [properties](docs/areas/rune-ui-properties.md), [views](docs/areas/rune-ui-views.md), [families](docs/areas/rune-family-editor.md).
 
-`apps/bimcraft` (the desktop: `main.rs`, `startup.rs`: the log and graphics fallback) and `apps/bimcraft-cli` (`main.rs`; `mcp.rs` the MCP server; `pyaddins.rs` PyAddins; `window.rs`: `mcp --connect`; `revit.rs`); notes: [apps/CLAUDE.md](apps/CLAUDE.md). More: `packaging/` (installers: [packaging](docs/areas/packaging.md)), `docs/` (design notes), `.github/workflows/` (CI on every pull request, and the release).
+`apps/bimcraft` (the desktop: `main.rs`, `startup.rs`: the log and graphics fallback) and `apps/bimcraft-cli` (`main.rs`; `mcp.rs` the MCP server; `pyaddins.rs` PyAddins; `window.rs`: `mcp --connect`; `revit.rs`); notes: [apps/CLAUDE.md](apps/CLAUDE.md). More: `packaging/` (installers: [packaging](docs/areas/packaging.md)), `docs/` (design notes), `.github/workflows/` (CI on every pull request, the release).
 
 ## Keep the agent docs layered
 

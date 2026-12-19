@@ -763,7 +763,7 @@ impl Model {
         match kind {
             Kind::Type(category) => match category.as_str() {
                 "wall" => self.types.wall.remove(name).is_some(),
-                "floor" => self.types.floor.remove(name).is_some(),
+                "floor" | "hardscape" => self.types.floor.remove(name).is_some(),
                 "door" => self.types.door.remove(name).is_some(),
                 "window" => self.types.window.remove(name).is_some(),
                 "column" => self.types.column.remove(name).is_some(),
@@ -817,7 +817,7 @@ impl Model {
         match kind {
             Kind::Type(category) => match category.as_str() {
                 "wall" => mv(&mut self.types.wall, from, to),
-                "floor" => mv(&mut self.types.floor, from, to),
+                "floor" | "hardscape" => mv(&mut self.types.floor, from, to),
                 "door" => mv(&mut self.types.door, from, to),
                 "window" => mv(&mut self.types.window, from, to),
                 "column" => mv(&mut self.types.column, from, to),

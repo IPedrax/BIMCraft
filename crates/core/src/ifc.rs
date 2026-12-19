@@ -1285,6 +1285,12 @@ impl Step {
         let name = if name.is_empty() { "$".to_string() } else { s(name) };
         let radius = if p.radius > 0.0 { real(p.radius) } else { "$".into() };
         let (w, d) = (real(width), real(depth));
+        // A curb's section has no parameterized profile in IFC4: its outline.
+        if p.shape.curb() {
+            let ring = p.rings(width, depth).into_iter().next().unwrap_or_default();
+            let o = self.polyline(&ring);
+            return self.add(format!("IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,{name},#{o})"));
+        }
         self.add(match p.shape {
             Shape::I => {
                 format!("IFCISHAPEPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},{},{radius},$,$)", real(p.web), real(p.flange))
@@ -1298,6 +1304,8 @@ impl Step {
             }
             Shape::Rhs => format!("IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},$,$)", real(p.thickness)),
             Shape::Chs => format!("IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{},{})", real(width / 2.0), real(p.thickness)),
+            // Written above, as its outline.
+            Shape::Splayed | Shape::Battered | Shape::Bullnose => String::new(),
         })
     }
 

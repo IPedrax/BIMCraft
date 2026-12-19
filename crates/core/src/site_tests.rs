@@ -3159,7 +3159,7 @@ fn curb_length_schedules() {
         "path",
         json!({"host": ground, "boundary": [[4000, 14000], [10000, 14000], [10000, 18000], [4000, 18000]], "name": "Court"}),
     ));
-    let r = run(&mut s, "curb", json!({"id": court, "from": 1, "to": 0}));
+    let r = run(&mut s, "path_curb", json!({"id": court, "from": 1, "to": 0}));
     assert_eq!(r["curbs"], 1);
     assert_eq!(r["curb_m"], 14.0);
     let r = run(&mut s, "schedule", json!({"name": "Paving", "category": "toposolid", "fields": ["Name", "Path Length", "Curb Length"]}));
@@ -3169,13 +3169,13 @@ fn curb_length_schedules() {
     assert_eq!((row("Road")[1].clone(), row("Road")[2].clone()), (json!(16000.0), json!(16000.0)), "{r}");
     assert_eq!(row("Court")[2], json!(14000.0), "{r}");
     // All the way round, then none.
-    run(&mut s, "curb", json!({"id": court, "remove": true}));
-    assert_eq!(run(&mut s, "curb", json!({"id": court}))["curb_m"], 20.0);
-    assert_eq!(run(&mut s, "curb", json!({"id": court, "remove": true}))["curbs"], 0);
+    run(&mut s, "path_curb", json!({"id": court, "remove": true}));
+    assert_eq!(run(&mut s, "path_curb", json!({"id": court}))["curb_m"], 20.0);
+    assert_eq!(run(&mut s, "path_curb", json!({"id": court, "remove": true}))["curbs"], 0);
     // Refused: on the toposolid itself, a corner it has not.
-    let e = refused(&mut s, "curb", json!({"id": ground}));
+    let e = refused(&mut s, "path_curb", json!({"id": ground}));
     assert!(e.contains("a toposolid of its own"), "{e}");
-    let e = refused(&mut s, "curb", json!({"id": court, "from": 0, "to": 9}));
+    let e = refused(&mut s, "path_curb", json!({"id": court, "from": 0, "to": 9}));
     assert!(e.contains("`to` is a corner of its outline, 0 to 3"), "{e}");
     // IFC: the road's curb is a kerb, a proxy that says so, with its length.
     let ifc = crate::ifc::export(&s.model);

@@ -123,7 +123,7 @@ impl FaceRole {
     pub fn of(self, category: &str) -> bool {
         match category {
             "wall" => matches!(self, FaceRole::Exterior | FaceRole::Interior),
-            "floor" | "ceiling" | "roof" => matches!(self, FaceRole::Top | FaceRole::Bottom),
+            "floor" | "hardscape" | "ceiling" | "roof" => matches!(self, FaceRole::Top | FaceRole::Bottom),
             "toposolid" => self == FaceRole::Top,
             _ => false,
         }
@@ -532,7 +532,7 @@ impl Model {
                 let axis = Axis::of(w);
                 wall_side(view3d_unit(normal), axis.tangent(axis.project(P2(at[0], at[1])).0).perp())
             }
-            e if matches!(e.category(), "floor" | "ceiling" | "roof") => slab_side(view3d_unit(normal)),
+            e if matches!(e.category(), "floor" | "hardscape" | "ceiling" | "roof") => slab_side(view3d_unit(normal)),
             Element::Toposolid(_) => slab_side(view3d_unit(normal)).filter(|f| *f == FaceRole::Top),
             _ => None,
         }
@@ -733,7 +733,7 @@ impl Model {
                     let Some(g) = self.elements.guid(id) else { continue };
                     for r in lookup.referrers(&g) {
                         out.insert(r);
-                        if self.elements.get(r).is_some_and(|e| matches!(e.category(), "wall" | "floor" | "ceiling" | "roof"))
+                        if self.elements.get(r).is_some_and(|e| matches!(e.category(), "wall" | "floor" | "hardscape" | "ceiling" | "roof"))
                             && let Some(rg) = self.elements.guid(r)
                         {
                             out.extend(lookup.referrers(&rg));

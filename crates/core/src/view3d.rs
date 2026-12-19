@@ -5262,7 +5262,7 @@ fn rules_of(m: &Model, owners: impl Iterator<Item = Id>) -> HashMap<Id, Rule> {
         }
         let rule = match m.elements.get(id) {
             Some(Element::Wall(w)) => Some(Rule::Wall(Axis::of(w))),
-            Some(e) if matches!(e.category(), "floor" | "roof" | "ceiling") => Some(Rule::Slab),
+            Some(e) if matches!(e.category(), "floor" | "hardscape" | "roof" | "ceiling") => Some(Rule::Slab),
             Some(e) if paint::faces(e.category()).contains(&"all") => Some(Rule::Whole),
             _ => None,
         };

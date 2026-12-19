@@ -280,6 +280,19 @@ fn rows(category: &str) -> &'static [Row] {
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
+        "hardscape" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "host", msg!("Toposolid"), Shown),
+            ("Constraints", "offset_from_ground", msg!("Offset from Ground"), LengthShown),
+            ("Constraints", "offset", msg!("Height Offset From Level"), Length),
+            ("Dimensions", "width", "Width", LengthShown),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "plan_area_m2", msg!("Plan Area"), AreaShown),
+            ("Dimensions", "thickness", "Thickness", LengthShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Graphics", "pattern_angle", "Pattern Angle", Angle),
+        ],
         "ceiling" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "offset", "Height Offset From Level", Length),
@@ -769,6 +782,8 @@ fn type_json<'a>(types: &'a Value, category: &str, name: &str) -> &'a Value {
         "curtainpanel" => &types["curtain_panel"],
         "cornermullion" => &types["corner_mullion"],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &types["runs"][category],
+        // Hardscape types are kept with the floors'.
+        "hardscape" => &types["floor"],
         other => &types[other],
     };
     &of[name]
@@ -788,7 +803,16 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
     const F: &str = msg!("Finishes");
     match category {
         "wall" => &[(C, "thickness", msg!("Width"))],
-        "floor" => &[(C, "thickness", msg!("Default Thickness"))],
+        "floor" | "hardscape" => &[(C, "thickness", msg!("Default Thickness"))],
+        // A curb's section: how wide and how high, how far its top stands over the edge it is placed on, and its cut corner.
+        "curb" => &[
+            (D, "width", msg!("Width")),
+            (D, "depth", msg!("Height")),
+            (D, "lift", msg!("Vertical Offset")),
+            (D, "web", msg!("Splay Width")),
+            (D, "flange", msg!("Splay Height")),
+            (D, "radius", msg!("Corner Radius")),
+        ],
         "door" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height"))],
         "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
@@ -862,6 +886,8 @@ fn icon(category: &str) -> Icon {
         "stair" => Icon::Stair,
         "roof" => Icon::Roof,
         "floor" => Icon::Floor,
+        "hardscape" => Icon::Hardscape,
+        "curb" => Icon::Curb,
         "ceiling" | "ceiling plan" => Icon::Ceiling,
         "shaft" => Icon::Shaft,
         "mass" => Icon::Mass,
@@ -1385,7 +1411,7 @@ impl OriginalLength {
 }
 
 /// The categories whose types have layers: a wall's from its exterior in, the others' from the top down.
-const LAYERED: [&str; 6] = ["wall", "floor", "roof", "ceiling", "ramp", "toposolid"];
+const LAYERED: [&str; 7] = ["wall", "floor", "hardscape", "roof", "ceiling", "ramp", "toposolid"];
 
 /// What a layer does, as the layer editor names it.
 const FUNCTIONS: [(Function, &str); 5] = [
@@ -1561,6 +1587,8 @@ pub(crate) struct TypeDialog {
     fields: Vec<TypeField>,
     /// A corner mullion type's Auto Rotation; none for the rest.
     auto_rotation: Option<bool>,
+    /// A curb type's section shape, as `type` names it; none for the rest.
+    curb_shape: Option<&'static str>,
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
     /// What stopped OK, Apply, Duplicate or Rename.
@@ -2157,6 +2185,20 @@ fn header_editor(ui: &mut Ui, rows: &mut Vec<HeaderRow>, units: Units) {
 }
 
 /// The groups a room type's parameters are under.
+/// A curb's section shapes, as `type` names them and as Type Properties shows them, each with the sizes it has.
+const CURB_SHAPES: [(&str, &str, &[&str]); 4] = [
+    ("square", msg!("Square"), &[]),
+    ("splayed", msg!("Splayed"), &["web", "flange"]),
+    ("half_battered", msg!("Half Battered"), &["web", "flange"]),
+    ("bullnose", msg!("Bullnose"), &["radius"]),
+];
+
+/// Whether a curb type of `shape` has size `key`: a splay's width and height, a bullnose's radius; every other size, always.
+fn curb_has(shape: Option<&str>, key: &str) -> bool {
+    !matches!(key, "web" | "flange" | "radius")
+        || shape.is_none_or(|s| CURB_SHAPES.iter().any(|(k, _, sizes)| *k == s && sizes.contains(&key)))
+}
+
 const ROOM_FINISHES: &str = msg!("Floor and Ceiling");
 const GRAPHICS: &str = msg!("Graphics");
 
@@ -2186,6 +2228,10 @@ impl TypeDialog {
             category,
             show_units,
             auto_rotation,
+            curb_shape: (category == "curb").then(|| {
+                let shape = m.types.runs.get("curb").and_then(|t| t.get(&name_of)).and_then(|t| t.profile.as_ref()).map(|p| p.shape);
+                CURB_SHAPES.iter().map(|(k, ..)| *k).find(|k| bimcraft_core::profiles::Shape::parse(k) == shape).unwrap_or("square")
+            }),
             name,
             elements,
             fields,
@@ -2326,8 +2372,18 @@ impl TypeDialog {
         }
         let round = self.shape.as_ref().is_some_and(|(round, _)| *round);
         for (_, key, label, typed, original) in self.fields.iter().filter(|(_, key, ..)| {
-            !(layered && *key == "thickness") && !(round && *key == "depth") && self.stair.as_ref().is_none_or(|s| s.used(key))
+            !(layered && *key == "thickness")
+                && !(round && *key == "depth")
+                && self.stair.as_ref().is_none_or(|s| s.used(key))
+                && curb_has(self.curb_shape, key)
         }) {
+            // A curb's cut corner left blank or at 0 is as its shape usually is.
+            if self.curb_shape.is_some()
+                && matches!(*key, "web" | "flange" | "radius")
+                && original.parse(units, typed).is_none_or(|v| v <= 0.0)
+            {
+                continue;
+            }
             if *key == "rotation" {
                 let angle = typed.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|a| a.is_finite());
                 p[*key] = json!(angle.ok_or_else(|| tf("`{}` is not an angle", &[typed.trim()]))?);
@@ -2336,10 +2392,13 @@ impl TypeDialog {
             p[*key] = json!(original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
         }
         if let Some((round, material)) = &self.shape {
-            if !self.curtain_part() {
+            if !self.curtain_part() && self.curb_shape.is_none() {
                 p["round"] = json!(round);
             }
             p["material"] = json!(material);
+        }
+        if let Some(shape) = self.curb_shape {
+            p["shape"] = json!(shape);
         }
         if let Some(room) = &self.room {
             room.params(&mut p, units)?;
@@ -2419,6 +2478,9 @@ impl BimApp {
         match self.sketch.as_ref().map(|sk| sk.of) {
             Some(crate::sketch::Of::Region { .. }) => return Subject::New("region"),
             Some(crate::sketch::Of::Toposolid(_)) => return Subject::New("toposolid"),
+            Some(crate::sketch::Of::HardscapeCentreline(_) | crate::sketch::Of::HardscapeArea(_) | crate::sketch::Of::Hardscape(_)) => {
+                return Subject::New("hardscape");
+            }
             _ => {}
         }
         let ids = self.palette_ids();
@@ -2448,6 +2510,7 @@ impl BimApp {
             ([], Tool::Camera(_), _) => Subject::View3D,
             ([], Tool::Column, _) => Subject::New("column"),
             ([], Tool::Run(category, _) | Tool::Stand(category), _) => Subject::New(category),
+            ([], Tool::CurbEdges(false), _) => Subject::New("curb"),
             ([], Tool::Component | Tool::Fixture(_), _) => Subject::New("component"),
             ([], Tool::Stair(_), _) => Subject::New("stair"),
             ([], Tool::Ramp(_), _) => Subject::New("ramp"),
@@ -5147,8 +5210,8 @@ impl BimApp {
                     for g in groups {
                         tb.group(g);
                         for (_, key, label, typed, original) in d.fields.iter_mut().filter(|f| f.0 == g) {
-                            // A round section has a diameter and no depth.
-                            if round && *key == "depth" {
+                            // A round section has a diameter and no depth; a curb, the sizes of its shape.
+                            if (round && *key == "depth") || !curb_has(d.curb_shape, key) {
                                 continue;
                             }
                             let label = t(if round && *key == "width" { "Diameter" } else { label });
@@ -5168,8 +5231,25 @@ impl BimApp {
                         {
                             tb.check(t(msg!("Auto Rotation")), on);
                         }
+                        if g == "Dimensions"
+                            && let Some(shape) = &mut d.curb_shape
+                        {
+                            tb.row(t(msg!("Shape")), |ui, l| {
+                                let shown = CURB_SHAPES.iter().find(|(k, ..)| k == shape).map_or("", |(_, n, _)| *n);
+                                egui::ComboBox::from_id_salt("curb-type-shape")
+                                    .selected_text(t(shown))
+                                    .width(ui.available_width())
+                                    .show_ui(ui, |ui| {
+                                        for (k, n, _) in CURB_SHAPES {
+                                            ui.selectable_value(shape, k, t(n));
+                                        }
+                                    })
+                                    .response
+                                    .labelled_by(l)
+                            });
+                        }
                         match (g, &mut d.shape) {
-                            ("Dimensions", Some((round, _))) if !part => tb.check(t("Round"), round),
+                            ("Dimensions", Some((round, _))) if !part && d.curb_shape.is_none() => tb.check(t("Round"), round),
                             ("Materials and Finishes", Some((_, material))) => tb.pick(t("Material"), material, &materials),
                             _ => {}
                         }

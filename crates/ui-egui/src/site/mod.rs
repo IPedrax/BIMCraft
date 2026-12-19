@@ -7,9 +7,10 @@
 
 mod contour_display;
 mod excavate;
+mod hardscape;
+mod in3d;
 mod landscape;
 mod map;
-mod paths;
 mod shell;
 mod stormwater;
 mod surface;
@@ -107,8 +108,8 @@ pub(crate) struct Site {
     pub(crate) grade_slope: String,
     /// Floor from Toposolid's offset over the ground, as typed on the Options Bar.
     pub(crate) floor_offset: String,
-    /// Path's Options Bar and its Curb box.
-    pub(crate) path: paths::PathOptions,
+    /// Hardscape's Options Bar: its width and its offset.
+    pub(crate) hardscape: hardscape::HardscapeOptions,
     /// A toposolid type's Contour Display.
     contours: Option<contour_display::ContourDisplay>,
     /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),
@@ -637,7 +638,6 @@ impl BimApp {
         self.toposurface_windows(ctx);
         self.surface_windows(ctx);
         self.stormwater_windows(ctx);
-        self.path_windows(ctx);
         self.contour_display_window(ctx);
         self.landscape_windows(ctx);
     }

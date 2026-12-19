@@ -41,10 +41,12 @@ pub enum Of {
     SplitToposolid(Id),
     /// A new floor lying on the toposolid's top (Site > Floor from Toposolid): its outline.
     FloorOnGround(Id),
-    /// A new path on the toposolid by its centreline (Site > Path > By Centreline): lines joined end to end.
-    PathCentreline(Id),
-    /// A new paved area on the toposolid (Site > Path > By Area): its outline.
-    PathArea(Id),
+    /// A new hardscape on the toposolid by its centreline (Site > Hardscape > By Centerline): lines joined end to end.
+    HardscapeCentreline(Id),
+    /// A new hardscape on the toposolid as an area (Site > Hardscape > By Area): its outline.
+    HardscapeArea(Id),
+    /// A new hardscape drawn free on the level (Site > Hardscape > By Sketch): its outline, as a floor's.
+    Hardscape(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
     Region { view: Id, masking: bool },
     /// The element's outline and holes, redrawn.
@@ -187,8 +189,8 @@ impl Sketch {
             Of::Subdivide(_) => msg!("Create Sub-Division Boundary"),
             Of::SplitToposolid(_) => msg!("Split Toposolid"),
             Of::FloorOnGround(_) => msg!("Create Floor from Toposolid"),
-            Of::PathCentreline(_) => msg!("Create Path Centreline"),
-            Of::PathArea(_) => msg!("Create Path Boundary"),
+            Of::HardscapeCentreline(_) => msg!("Create Hardscape Centerline"),
+            Of::HardscapeArea(_) | Of::Hardscape(_) => msg!("Create Hardscape Boundary"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -939,8 +941,8 @@ impl BimApp {
             }
             return;
         }
-        // A path's centreline: the lines joined end to end, made a path at the Options Bar's width.
-        if let Of::PathCentreline(ground) = sk.of {
+        // A hardscape's centreline: the lines joined end to end, made paving at the Options Bar's width.
+        if let Of::HardscapeCentreline(ground) = sk.of {
             let line = match solver::open_path(&sk.lines) {
                 Ok(line) => line,
                 Err(_) => {
@@ -950,8 +952,8 @@ impl BimApp {
                     return;
                 }
             };
-            let Some(p) = self.path_params(ground, line) else { return };
-            if let Some(made) = self.run("path", p) {
+            let Some(p) = self.hardscape_line_params(ground, line) else { return };
+            if let Some(made) = self.run("hardscape", p) {
                 self.sketch = None;
                 self.tool = Tool::Modify;
                 self.forget_picks();
@@ -1056,7 +1058,14 @@ impl BimApp {
             }
             Of::Subdivide(host) => ("subdivide", self.subdivide_params(host, lines)),
             Of::FloorOnGround(ground) => ("floor_from_toposolid", self.floor_on_ground_params(ground, lines)),
-            Of::PathArea(ground) => ("path", self.path_area_params(ground, lines)),
+            Of::HardscapeArea(ground) => match self.hardscape_area_params(Some(ground), None, lines) {
+                Some(p) => ("hardscape", p),
+                None => return,
+            },
+            Of::Hardscape(level) => match self.hardscape_area_params(None, Some(level), lines) {
+                Some(p) => ("hardscape", p),
+                None => return,
+            },
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
@@ -1079,7 +1088,7 @@ impl BimApp {
             | Of::RailingPath(_)
             | Of::Ramp(_)
             | Of::RampEdit(_)
-            | Of::PathCentreline(_)
+            | Of::HardscapeCentreline(_)
             | Of::SplitToposolid(_) => return,
         };
         // Edit Profile's wall stays selected.
@@ -1855,9 +1864,9 @@ impl BimApp {
         if self.sketch.is_none() {
             return;
         }
-        // Floor from Toposolid: how far over the ground the floor lies. Path: its width, offset, cross slope and curbs.
+        // Floor from Toposolid: how far over the ground the floor lies. Hardscape: its width and its offset.
         self.surface_options(ui);
-        self.path_options(ui);
+        self.hardscape_options(ui);
         // Walls' Outline's own Options Bar, with its DRAW: nothing else is drawn while it is open.
         if self.outline_pending {
             let floor = match self.sketch.as_ref().map(|sk| sk.of) {

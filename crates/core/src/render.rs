@@ -1142,6 +1142,8 @@ fn cut_outlines(m: &Model, elements: &[(Id, &Element)], z: f64, look: &Look, ind
             // Its outline at the cut plane: its ends as what it joins there has them, a slanted one where it has leant to, an
             // edited profile's only where that reaches the plane.
             Element::Wall(w) if m.spans(w, z) => walls::plan_cut(m, id, index, z).into_iter().map(|o| (id, o)).collect(),
+            // A curb lies on the ground, which a plan sees whole whatever its cut plane: seen from above, never cut.
+            Element::Curb(_) => Vec::new(),
             _ => stands(m, id, e, index)
                 .filter(|(_, bottom, top)| *bottom <= z && z < *top)
                 .map(|(outline, ..)| (id, outline))
@@ -1236,6 +1238,11 @@ fn seen_below(m: &Model, elements: &[(Id, &Element)], r: &PlanRange, look: &Look
                         return None;
                     }
                     (walls::outline_in(m, id, index), top)
+                }
+                // A curb is seen with the ground it edges, which the plan draws whole however high or low it lies.
+                Element::Curb(_) => {
+                    let (outline, _, top) = stands(m, id, e, index)?;
+                    return Some((id, outline, top));
                 }
                 _ if e.run().is_some() => {
                     let top = m.run_geom(e)?.z_span().1;
@@ -1441,6 +1448,8 @@ fn plan_filter<'a>(
             Element::ModelGroup(_) => false,
             Element::FramingMember(mb) => reaches(mb.start[2].min(mb.end[2]), mb.start[2].max(mb.end[2])),
             _ if e.column().is_some() => stands(m, *id, e, None).is_none_or(|(_, bottom, top)| reaches(bottom, top)),
+            // A curb shows with the ground, at any height.
+            Element::Curb(_) => true,
             _ if e.run().is_some() => m.run_geom(e).is_none_or(|g| {
                 let (bottom, top) = g.z_span();
                 reaches(bottom, top)
@@ -5487,10 +5496,12 @@ pub(crate) fn plan_raw(
         d.drawing(Some(id));
         let top = m.floor_top(f);
         let (lo, hi) = f.boundary.iter().map(|q| top.at(*q)).fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
-        if hi < range.depth - TOL || lo > range.cut {
+        // Paving on the ground shows with the ground, which a plan draws whole however high or low it lies.
+        let on_ground = f.hardscape.as_ref().is_some_and(|h| h.ground.is_some());
+        if !on_ground && (hi < range.depth - TOL || lo > range.cut) {
             continue;
         }
-        if range.under(hi) {
+        if range.under(hi) && !on_ground {
             underlay.insert(id);
         }
         d.owner = Some(id);
@@ -5599,10 +5610,20 @@ pub(crate) fn plan_raw(
         d.drawing(Some(id));
         d.owner = Some(id);
         if !look.no_fill(id, false) {
-            override_patterns(&mut d, m, std::slice::from_ref(&o), false, (P2(0.0, 0.0), 0.0));
+            let replaced = override_patterns(&mut d, m, std::slice::from_ref(&o), false, (P2(0.0, 0.0), 0.0));
+            // A curb's top in its material, as the paving and the ground beside it show theirs.
+            if !replaced
+                && d.detail == Detail::Fine
+                && let Some(Element::Curb(run)) = m.elements.get(id)
+                && let Some(x) = m.types.runs.get("curb").and_then(|t| t.get(&run.type_name)).and_then(|t| m.materials.get(&t.material))
+            {
+                let [r, g, b] = x.color;
+                d.fill(std::slice::from_ref(&o), Rgb(r, g, b));
+                material_surface(&mut d, m, x, &o, FAINT, (P2(0.0, 0.0), 0.0));
+            }
         }
-        // Past the bottom, in the underlay: lightened with the rest of it.
-        if range.under(top) {
+        // Past the bottom, in the underlay: lightened with the rest of it. A curb is the ground's, drawn as it is.
+        if range.under(top) && !matches!(m.elements.get(id), Some(Element::Curb(_))) {
             underlay.insert(id);
         }
         let ink = INK;
@@ -5650,6 +5671,10 @@ pub(crate) fn plan_raw(
     // A run's centre line, faint and dashed, where it is seen but not cut: Revit's mark of a beam, and where to pick it.
     d.stage(stage::RUN_LINE);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
+        // A curb is drawn by its outline alone.
+        if matches!(e, Element::Curb(_)) {
+            continue;
+        }
         let Some(g) = m.run_geom(e).filter(|g| !g.vertical()) else { continue };
         d.drawing(Some(id));
         let (lo, hi) = g.z_span();
@@ -6258,7 +6283,7 @@ pub(crate) fn plan_raw(
             }
             // Overhead too: a run over the cut plane and under the view range's top, dashed.
             crate::model::run_arm!(_) => {
-                if m.run_geom(e).is_some_and(|g| range.cut < g.z_span().0 && g.z_span().0 <= range.top) {
+                if !matches!(e, Element::Curb(_)) && m.run_geom(e).is_some_and(|g| range.cut < g.z_span().0 && g.z_span().0 <= range.top) {
                     let pts = crate::runs::outline_in(m, id, index).iter().map(|p| d.view.px(*p)).collect();
                     let dash = d.dash(&DASHED);
                     d.stroke(pts, BY_CATEGORY, INK, dash, true);
