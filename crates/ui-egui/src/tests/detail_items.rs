@@ -86,7 +86,7 @@ fn a_line_based_detail_item_is_placed_by_two_clicks_and_stretched_by_its_end_gri
     press(&mut h, "Detail Component");
     click(&mut h, P2(1000.0, 2000.0));
     assert!(ids(&h, "annotation").is_empty(), "the first click is its start");
-    assert!(h.state().detail_start.is_some());
+    assert!(h.state().detail_start.is_some(), "{} {:?}", h.state().status.text, h.state().tool);
     click(&mut h, P2(3000.0, 2000.0));
     let made = ids(&h, "annotation");
     assert_eq!(made.len(), 1, "the second places it: {}", h.state().status.text);

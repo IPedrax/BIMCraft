@@ -1186,6 +1186,7 @@ impl BimApp {
                         if let Some(e) = status {
                             self.status = Status { text: e, error: true, folders: Vec::new() };
                         }
+                        ribbon::full_height(ui);
                         return;
                     }
                     align(ui, ed);

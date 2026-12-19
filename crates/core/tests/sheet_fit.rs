@@ -24,7 +24,7 @@ mod tests {
         let mut s = building(60000.0, 40000.0);
         let placed = s.execute("place", &json!({"sheet": "A101", "view": "{3D}"})).unwrap();
         let vp = viewport(&mut s);
-        assert_eq!(vp["scale"], 250.0, "a 1 : 100 picture would be 734 x 405 mm on A3");
+        assert_eq!(vp["scale"], 200.0, "a 1 : 100 picture would be 734 x 405 mm on A3; at 1 : 200 it and its title fit the drawing area");
         assert_eq!(placed["scale"], vp["scale"], "the command reports the scale it chose");
 
         let id = placed["id"].as_u64().unwrap();
@@ -144,7 +144,7 @@ mod tests {
         let mut s = building(60000.0, 40000.0);
         s.execute("place", &json!({"sheet": "A101", "view": "{3D}", "at": [90, 120]})).unwrap();
         let vp = viewport(&mut s);
-        assert_eq!(vp["scale"], 250.0);
+        assert_eq!(vp["scale"], 200.0);
         assert_eq!(vp["at"], json!([90.0, 120.0]));
     }
 

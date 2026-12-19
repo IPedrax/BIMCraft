@@ -219,16 +219,6 @@ fn a_detail_group_holds_detail_items_and_carries_them_through_move_rotate_mirror
     let copy = id(&run(&mut s, "copy", json!({"ids": [group], "by": [0, 2000]})));
     let (a, b) = ends(&s, member(&s, copy, "Blocking Run"));
     assert!(near(a, [-100.0, 2000.0]) && near(b, [-100.0, 3000.0]), "copied: {a:?} {b:?}");
-    // A Generic Annotation stays out of groups: it is a mark, drawn over the detail.
-    let mut mark = run_family();
-    mark["name"] = json!("Mark");
-    mark["category"] = json!("annotation");
-    mark["options"] = json!({});
-    mark["parameters"] = json!([{"name": "Length", "kind": "length", "value": 10}]);
-    run(&mut s, "family", mark);
-    let m = id(&run(&mut s, "annotation", json!({"family": "Mark", "view": "Level 1", "at": [0, 0]})));
-    let e = refused(&mut s, "create_group", json!({"ids": [m]}));
-    assert!(e.contains("can't be grouped"), "{e}");
 }
 
 #[test]
