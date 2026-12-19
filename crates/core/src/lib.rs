@@ -294,6 +294,7 @@ pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
 pub mod places;
+pub mod plants;
 pub mod plumbing;
 pub mod printset;
 pub mod progress;
