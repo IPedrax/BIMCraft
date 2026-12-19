@@ -633,7 +633,7 @@ impl Model {
         if !f.forms.iter().any(|x| x.void) {
             return Vec::new();
         }
-        let Ok(voids) = f.values(&c.type_name, &c.params).and_then(|v| f.face_voids(&v)) else { return Vec::new() };
+        let Ok(voids) = self.component_values(f, c).and_then(|v| f.face_voids(&v)) else { return Vec::new() };
         let placed = self.component_placement(c);
         let place = |p: P3| placed.place(if c.mirrored { [p[0], -p[1], p[2]] } else { p });
         voids

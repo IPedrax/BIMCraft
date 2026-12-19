@@ -297,6 +297,8 @@ pub mod pen;
 pub mod phasing;
 pub mod places;
 #[cfg(test)]
+mod plant_family_tests;
+#[cfg(test)]
 mod planting_tests;
 pub mod plants;
 pub mod plumbing;

@@ -5600,8 +5600,17 @@ pub(crate) fn plan_raw(
         // Its symbols are annotation of its level: in that level's plan and ceiling plan, whatever height its forms reach, at
         // the detail levels their Visibility Settings say (Medium and Fine, unless they say).
         if c.level == level {
-            let shown = m.component_marks_in(c, d.detail);
-            marks(&mut d, m, &shown);
+            // A generic plant's canopy and trunk are subcategories of Planting, which a view hides and restyles apart.
+            if let Some(plant) = m.plant_marks(c, Some(d.detail), m.guid(id)) {
+                for (mark, sub, color) in plant.into_iter().filter(|(_, sub, _)| !sub.is_some_and(|s| resolved.hides(s))) {
+                    d.sub(sub);
+                    marks(&mut d, m, &[(mark, color)]);
+                }
+                d.sub(None);
+            } else {
+                let shown = m.component_marks_in(c, d.detail);
+                marks(&mut d, m, &shown);
+            }
         }
     }
     // Walls and columns below the cut plane, as seen from it; past the bottom, faint.
