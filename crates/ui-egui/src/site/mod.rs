@@ -89,6 +89,8 @@ pub(crate) struct Site {
     import: Option<toposolid::ImportBox>,
     /// The Simplify Surface box.
     simplify: Option<toposolid::SimplifyBox>,
+    /// The Graded Region box.
+    pub(crate) graded: Option<toposolid::GradedBox>,
     /// The Import LandXML box.
     landxml: Option<toposurface::LandXmlBox>,
     /// The Edit Bands box of the view's analysis colours.

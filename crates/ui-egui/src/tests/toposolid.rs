@@ -309,6 +309,17 @@ fn graded_region_makes_the_proposed_ground_and_opens_shape_editing() {
     let (mut h, id) = on_ground();
     press(&mut h, "Site");
     press(&mut h, "Graded Region");
+    // The box says what will happen before anything does, and offers the phases after the ground's.
+    assert_eq!(ids(&h, "toposolid").len(), 1, "nothing is made until the box is accepted");
+    assert!(h.query_by_label("What will happen").is_some());
+    assert!(h.query_by_label_contains("Cut is the earth to dig out").is_some());
+    assert_eq!(h.state().site.graded.as_ref().map(|b| b.phase.as_str()), Some("New Construction"));
+    // Cancel leaves the ground alone.
+    press(&mut h, "Cancel");
+    assert!(h.state().site.graded.is_none() && ids(&h, "toposolid").len() == 1);
+    press(&mut h, "Graded Region");
+    press(&mut h, "Make Graded Region");
+    assert!(h.state().site.graded.is_none(), "{}", h.state().status.text);
     let made = ids(&h, "toposolid");
     assert_eq!(made.len(), 2, "{}", h.state().status.text);
     let proposed = made.into_iter().find(|x| *x != id).unwrap();
@@ -327,7 +338,9 @@ fn graded_region_makes_the_proposed_ground_and_opens_shape_editing() {
     assert!(h.query_by_label("Net Cut/Fill").is_none(), "the existing ground has no cut or fill of its own");
     press(&mut h, "Site");
     press(&mut h, "Graded Region");
-    assert!(h.state().status.error && h.state().status.text.contains("already graded"), "{}", h.state().status.text);
+    press(&mut h, "Make Graded Region");
+    let said = h.state().site.graded.as_ref().and_then(|b| b.error.clone()).unwrap_or_default();
+    assert!(said.contains("already graded"), "the box stays, and says why: {said}");
 }
 
 #[test]

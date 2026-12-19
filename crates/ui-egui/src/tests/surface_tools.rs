@@ -86,7 +86,21 @@ fn interpolate_point_takes_two_known_points_then_places_one_between() {
     click(&mut h, P2(5000.0, 5000.0));
     assert_eq!(h.state().session.history().len(), steps + 1, "{}", h.state().status.text);
     assert!((ground_z(&h, id, P2(5000.0, 5000.0)) - 2500.0).abs() < 0.05, "{}", ground_z(&h, id, P2(5000.0, 5000.0)));
+    assert!(h.state().status.text.contains("Point added at height 2500"), "{}", h.state().status.text);
+    // The two points stay picked: another click places another point on the same line, past its end too.
+    assert_eq!(h.state().tool, Tool::InterpolatePoint(id, vec![P2(2500.0, 5000.0), P2(7500.0, 5000.0)]));
+    click(&mut h, P2(8500.0, 5000.0));
+    assert_eq!(h.state().session.history().len(), steps + 2, "{}", h.state().status.text);
+    assert!((ground_z(&h, id, P2(8500.0, 5000.0)) - 3200.0).abs() < 0.05, "{}", ground_z(&h, id, P2(8500.0, 5000.0)));
+    // Each step says what to click, in the Options Bar as in the status bar; Esc lets the points go one by one, then the tool.
+    assert!(h.query_by_label_contains("Step 3 of 3").is_some());
+    key(&mut h, Key::Escape);
+    assert!(h.query_by_label_contains("Step 2 of 3").is_some());
+    key(&mut h, Key::Escape);
     assert_eq!(h.state().tool, Tool::InterpolatePoint(id, Vec::new()));
+    assert!(h.query_by_label_contains("Step 1 of 3").is_some());
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Modify);
 }
 
 #[test]
