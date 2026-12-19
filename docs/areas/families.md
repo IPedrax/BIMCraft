@@ -1608,8 +1608,30 @@ Lines, Symbolic Lines or Don't Import (a layer with lines starts as Symbolic Lin
 Lines; one with none, or hidden in its file, is left out), and its units; OK runs `import_cad` for each kind, origin to
 origin, as one step of the draft's history. Tests: `tests/profile_align.rs`.
 
-Left out, each a task: the Family Editor's Profile template (a new profile family is made by the `family` command, then
-drawn with Line); Select Profile on screen; a profile family's usage (Revit's Profile Usage, which filters pick lists);
+### Profile templates
+
+A new profile starts from a template, as Revit's New Family offers its profile templates (`profile::PROFILE_TEMPLATES`,
+`template_notes`, `template_family`; the wording is BIMCraft's own). `family` with `template` makes one: category profile,
+one type, Standard, unless `types` gives others, and the template's notes; it refuses a family of that name already, another
+category, `symbols` given with it, and a template loaded from `path` or `definition`. No template draws an outline or adds a
+plane: each one's notes stand beside the centre planes, which cross at the origin a sweep places, and are text, which a
+sweep's section never draws (it draws lines only).
+
+| Template | Notes |
+|---|---|
+| Profile | none: blank |
+| Profile - Hosted | Host Face on the vertical plane, above and below; Host to its left (the host on the left, the profile toward +x) |
+| Profile - Reveal | Wall Face on the vertical plane; Wall to its right (a reveal is cut into the wall) |
+| Profile - Mullion | Center of Mullion (the grid line, x = 0) beside Center (Front/Back), the panels' plane at y = 0, which the datum names; Interior above, Exterior below, and that curtain panels stop where the outline crosses Center (Front/Back) |
+| Profile - Rail | Rail Centerline and Rail Top |
+| Profile - Stair Nosing | Tread Surface and Riser Face, and "Draw the nosing in this quadrant" below the tread, in front of the riser |
+
+The Family Editor frames a template's notes as it frames an outline (`views::profile_room`). In the desktop, New Family lists
+Profiles among the categories; picked, its templates follow under it, indented, Profile first, and OK opens the one picked
+(`BimApp::new_profile`). The start page's New Family menu gives them as a menu of their own under Profiles. Tests:
+`profile_template_tests.rs`, `tests/family_open.rs`. Revit's Profile Usage, which each template also sets, has no field here.
+
+Left out, each a task: Select Profile on screen; a profile family's usage (Revit's Profile Usage, which filters pick lists);
 a profile's own type parameter on the host (a Family Type parameter of category profile); a CAD file kept whole in a profile
 (one insert, not exploded) and detail items nested in one; symbolic lines' constraints and their own Visibility/Graphics
 subcategory; symbolic lines aligned and locked themselves (they follow corners and planes, as above); Arc Length

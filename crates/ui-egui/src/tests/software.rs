@@ -338,6 +338,41 @@ fn profile_import_tab_shots() {
     }
 }
 
+/// New Family's profile templates, in both layouts and the Light and Dark looks: the dialog with Profiles picked and its
+/// templates under it, then each template but the blank one open in the Family Editor (`BIMCRAFT_SHOTS`).
+#[test]
+#[ignore = "writes screenshots: BIMCRAFT_SHOTS=dir"]
+fn profile_template_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let save = |h: &mut Harness<'static, BimApp>, name: String| {
+        if let Ok(shot) = h.render() {
+            let _ = shot.save(std::path::Path::new(&folder).join(name));
+        }
+    };
+    for layout in crate::style::Profile::ALL {
+        let l = if layout == crate::style::Profile::Rev { "rev" } else { "bimcraft" };
+        for dark in [false, true] {
+            let look = if dark { "dark" } else { "light" };
+            let mut h = drawn("", layout, dark, false);
+            h.state_mut().new_family_dialog = Some(bimcraft_core::family::Category::Profile);
+            h.state_mut().new_profile_template = crate::editor::PROFILE_TEMPLATES[1];
+            for _ in 0..4 {
+                h.run();
+            }
+            save(&mut h, format!("new-family-profiles-{l}-{look}.png"));
+            for template in &crate::editor::PROFILE_TEMPLATES[1..] {
+                let mut h = drawn("", layout, dark, false);
+                h.state_mut().new_profile(template);
+                for _ in 0..6 {
+                    h.run();
+                }
+                let slug = template.trim_start_matches("Profile - ").to_lowercase().replace(' ', "-");
+                save(&mut h, format!("profile-template-{slug}-{l}-{look}.png"));
+            }
+        }
+    }
+}
+
 /// A profile family's Revit-style ribbon and Import CAD's dialog, in the Light and Dark looks: the Create tab (Line and its
 /// Subcategory), the outline selected (Modify | Lines, Convert Lines) and the layers of a drawing being brought in.
 #[test]

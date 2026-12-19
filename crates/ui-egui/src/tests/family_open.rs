@@ -155,3 +155,59 @@ fn edit_family_is_on_the_contextual_tab_of_a_family_instance_and_of_place_compon
     press(&mut h, "Edit Family");
     assert_eq!(open_family(&h), Some(placing));
 }
+
+/// The notes of the open family document's profile.
+fn profile_notes(h: &Harness<BimApp>) -> Vec<String> {
+    let f = h.state().active_family().expect("the family document is open").draft_family().unwrap();
+    assert_eq!(f.category, bimcraft_core::family::Category::Profile);
+    assert!(f.profile.is_empty(), "a template draws no outline");
+    f.symbols.iter().filter_map(|s| s.text.as_ref()).map(|l| l.value.clone()).collect()
+}
+
+#[test]
+fn new_familys_profiles_go_on_to_their_templates_and_profile_alone_is_blank() {
+    let mut h = app(BOX);
+    assert!(h.query_by_label("Profile - Hosted").is_none());
+    new_family_of(&mut h, "Profiles");
+    assert!(profile_notes(&h).is_empty(), "Profile is blank");
+    press(&mut h, "Close Family");
+    // Picked, Profiles lists its templates under it; one double-clicked opens.
+    file_menu(&mut h, "New", "Family…");
+    let top = h.get_by_label("Category:").rect().top();
+    let row = h.get_all_by_label("Profiles").map(|n| n.rect()).find(|r| r.top() > top).unwrap();
+    click_at(&mut h, row.center());
+    let names = ["Profile", "Profile - Hosted", "Profile - Mullion", "Profile - Rail", "Profile - Reveal", "Profile - Stair Nosing"];
+    let tops: Vec<f32> = names.iter().map(|n| h.get_by_label(n).rect().top()).collect();
+    assert!(tops.windows(2).all(|w| w[0] < w[1]) && tops[0] > row.top(), "listed in order under Profiles: {tops:?}");
+    assert!(h.get_by_label("Profile - Hosted").rect().left() > row.left(), "indented under it");
+    let hosted = h.get_by_label("Profile - Hosted").rect().center();
+    click_at(&mut h, hosted);
+    press_near(&mut h, "OK", "Category:");
+    let notes = profile_notes(&h);
+    assert_eq!(notes.iter().filter(|n| *n == "Host Face").count(), 2, "{notes:?}");
+    assert!(notes.iter().any(|n| n == "Host"), "{notes:?}");
+    assert_eq!(walls(&h).len(), 4, "the project is as it was");
+}
+
+#[test]
+fn the_start_pages_new_family_has_the_profile_templates_in_a_menu_of_their_own() {
+    let mut h = home();
+    press(&mut h, "New Family");
+    // Its templates open beside it as the pointer comes to it, as a submenu does.
+    let profiles = h.get_by_label("Profiles").rect().center();
+    h.hover_at(profiles);
+    for _ in 0..3 {
+        h.run();
+    }
+    press(&mut h, "Profile - Mullion");
+    assert!(!h.state().home.shown, "the family document has the window");
+    let notes = profile_notes(&h);
+    for n in ["Center of Mullion", "Interior", "Exterior"] {
+        assert!(notes.iter().any(|m| m == n), "{n} in {notes:?}");
+    }
+}
+
+#[test]
+fn the_desktops_profile_templates_are_the_cores() {
+    assert_eq!(crate::editor::PROFILE_TEMPLATES, bimcraft_core::family::PROFILE_TEMPLATES);
+}

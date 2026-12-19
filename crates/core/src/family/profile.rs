@@ -422,3 +422,66 @@ impl Family {
         Ok(())
     }
 }
+
+/// The templates a new profile family starts from (`family` with `template`), after Revit's profile templates: a blank one,
+/// and ones whose notes say where the profile meets what it is drawn against. Each draws no outline and adds no plane: its
+/// notes stand on the centre planes, which cross at the origin a sweep places, and are text, which a sweep's section never
+/// draws ([`crate::walls::sweeps::symbolic`] draws lines only). The wording is BIMCraft's own.
+pub const PROFILE_TEMPLATES: [&str; 6] =
+    ["Profile", "Profile - Hosted", "Profile - Mullion", "Profile - Rail", "Profile - Reveal", "Profile - Stair Nosing"];
+
+/// A template's notes' height, mm in the profile's own size, and how far they stand from the centre planes.
+const NOTE: f64 = 6.0;
+const OUT: f64 = 80.0;
+
+/// `template` (one of [`PROFILE_TEMPLATES`], its case ignored) as its name and the `symbols` the `family` command takes:
+/// its notes.
+pub fn template_notes(template: &str) -> Result<(&'static str, serde_json::Value), String> {
+    let Some(name) = PROFILE_TEMPLATES.iter().copied().find(|t| t.eq_ignore_ascii_case(template.trim())) else {
+        return Err(format!("`template` is one of {}, not `{template}`", PROFILE_TEMPLATES.join(", ")));
+    };
+    let note = |x: f64, y: f64, value: &str, align: &str, valign: &str| serde_json::json!({"text": {"at": [x, y], "height": NOTE, "value": value, "align": align, "valign": valign}});
+    let gap = NOTE / 2.0;
+    let notes = match name {
+        // The host on the left of its face, the vertical centre plane.
+        "Profile - Hosted" => vec![
+            note(gap, OUT, "Host Face", "left", "middle"),
+            note(gap, -OUT, "Host Face", "left", "middle"),
+            note(-2.0 * NOTE, OUT / 2.0, "Host", "right", "middle"),
+            note(-2.0 * NOTE, -OUT / 2.0, "Host", "right", "middle"),
+        ],
+        // The wall on the right of its face: a reveal is cut into it.
+        "Profile - Reveal" => vec![
+            note(-gap, OUT, "Wall Face", "right", "middle"),
+            note(-gap, -OUT, "Wall Face", "right", "middle"),
+            note(2.0 * NOTE, OUT / 2.0, "Wall", "left", "middle"),
+            note(2.0 * NOTE, -OUT / 2.0, "Wall", "left", "middle"),
+        ],
+        // The grid line at x = 0; the panels' plane at y = 0, the inside up. Center (Front/Back) names itself, as a datum.
+        "Profile - Mullion" => vec![
+            note(gap, OUT, "Center of Mullion", "left", "middle"),
+            note(-OUT / 2.0, OUT / 2.0, "Interior", "right", "middle"),
+            note(-OUT / 2.0, -OUT / 2.0, "Exterior", "right", "middle"),
+            note(OUT / 2.0, -OUT / 2.0, "Curtain panels stop where the outline crosses Center (Front/Back).", "left", "middle"),
+        ],
+        "Profile - Rail" => vec![note(gap, OUT, "Rail Centerline", "left", "middle"), note(OUT / 2.0, NOTE, "Rail Top", "left", "bottom")],
+        // The stair below the tread and behind the riser; the nosing in front of the riser, under the tread.
+        "Profile - Stair Nosing" => vec![
+            note(OUT / 2.0, NOTE, "Tread Surface", "left", "bottom"),
+            note(gap, -OUT, "Riser Face", "left", "middle"),
+            note(-gap, -OUT / 2.0, "Draw the nosing in this quadrant", "right", "middle"),
+        ],
+        _ => Vec::new(),
+    };
+    Ok((name, serde_json::Value::Array(notes)))
+}
+
+/// A new profile family from `template` (one of [`PROFILE_TEMPLATES`]): its notes and one type, Standard, to begin with, as
+/// the `family` command's `template` makes it. The Family Editor's New Family opens it.
+pub fn template_family(template: &str) -> Result<Family, String> {
+    let (_, notes) = template_notes(template)?;
+    let f: Family = serde_json::from_value(serde_json::json!({"category": "profile", "symbols": notes, "types": {"Standard": {}}}))
+        .map_err(|e| e.to_string())?;
+    f.check(&|_| true)?;
+    Ok(f)
+}

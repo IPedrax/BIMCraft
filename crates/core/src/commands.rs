@@ -2622,7 +2622,10 @@ pub static ALL: &[Command] = &[
         "family",
         ui_msg!("Load Family"),
         &[],
-        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window|profile, parameters?: [{name, kind?: length|number|\
+        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window|profile, template?: Profile|Profile - Hosted|\
+         Profile - Mullion|Profile - Rail|Profile - Reveal|Profile - Stair Nosing (a new profile family started as Revit's profile \
+         templates start one: no outline, and notes on the centre planes saying where the host, wall, mullion centre, rail or \
+         tread is, text a sweep's section never draws), parameters?: [{name, kind?: length|number|\
          integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
@@ -24273,7 +24276,35 @@ fn family(s: &mut Session, p: &Value) -> R {
         }
         p = Value::Object(family);
     }
-    // The family to read, change or delete; without a name, the project's families are listed.
+    // A new profile from a template: its category and its notes, as Revit's profile templates start one.
+    if let Some(v) = p.get("template").filter(|v| !v.is_null()).cloned() {
+        let Value::String(template) = v else {
+            return Err(bad(c, format!("`template` is one of {}, not {v}", crate::family::PROFILE_TEMPLATES.join(", "))));
+        };
+        if loading {
+            return Err(bad(c, "`template` starts a new family; a family loaded from `path` or `definition` brings its own"));
+        }
+        let (_, notes) = crate::family::profile::template_notes(&template).map_err(|e| bad(c, e))?;
+        let name = string(c, &p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
+        let name = name.ok_or_else(|| bad(c, "`name` is required: the new family's"))?;
+        if s.model.families.contains_key(&name) {
+            return Err(bad(c, format!("`{name}` is already a family; `template` starts a new one")));
+        }
+        if p.get("category").is_some_and(|v| !v.is_null() && v.as_str() != Some("profile")) {
+            return Err(bad(c, "a template starts a profile family: leave out `category` or make it profile"));
+        }
+        if p.get("symbols").is_some_and(|v| !v.is_null()) {
+            return Err(bad(c, "`template` gives the new profile its notes: add symbols after, with `symbol`"));
+        }
+        if let Value::Object(o) = &mut p {
+            o.remove("template");
+            o.insert("category".into(), json!("profile"));
+            o.insert("symbols".into(), notes);
+            if o.get("types").is_none_or(Value::is_null) {
+                o.insert("types".into(), json!({"Standard": {}}));
+            }
+        }
+    }
     let name = string(c, &p, "name")?.map(|n| n.trim().to_string()).filter(|n| !n.is_empty());
     // Saved to a file a family of the project's is: the file `path` loads it back from.
     if let Some(file) = string(c, &p, "save")? {
