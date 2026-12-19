@@ -1537,6 +1537,23 @@ pub enum Face {
     /// dimension measures to them ([`crate::drawing_plane::reference`]). New in file format 21.
     Top,
     Bottom,
+    /// A wall's structural core's face on its left (its exterior side) or its right: Revit's Faces of core. A wall whose type
+    /// has no structure layer has no core, so its finish face is measured. New in file format 22.
+    #[serde(rename = "core-left")]
+    CoreLeft,
+    #[serde(rename = "core-right")]
+    CoreRight,
+    /// The line half way through a wall's core: Revit's Center of core; the wall's centre line where it has no core. New in
+    /// file format 22.
+    #[serde(rename = "core-centre", alias = "core-center")]
+    CoreCentre,
+    /// The boundary on the exterior (left) side of a wall's layer, by the layer's GUID in the wall's type: the exterior face of
+    /// its studs, say. New in file format 22.
+    Layer(Guid),
+    /// The boundary on the interior (right) side of a wall's layer, by its GUID: what a flipped wall's `layer` becomes. New in
+    /// file format 22.
+    #[serde(rename = "layer-inside")]
+    LayerInside(Guid),
 }
 
 impl Face {
@@ -1556,11 +1573,15 @@ impl Face {
         match self {
             Face::Left => Face::Right,
             Face::Right => Face::Left,
+            Face::CoreLeft => Face::CoreRight,
+            Face::CoreRight => Face::CoreLeft,
+            Face::Layer(g) => Face::LayerInside(g),
+            Face::LayerInside(g) => Face::Layer(g),
             other => other.mirrored(),
         }
     }
 
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Face::Centre => "centre line",
             Face::Across => "across line",
@@ -1572,7 +1593,18 @@ impl Face {
             Face::Plane(_) => "reference plane",
             Face::Top => "top",
             Face::Bottom => "bottom",
+            Face::CoreLeft => "left core face",
+            Face::CoreRight => "right core face",
+            Face::CoreCentre => "core centre line",
+            Face::Layer(_) => "layer's exterior face",
+            Face::LayerInside(_) => "layer's interior face",
         }
+    }
+
+    /// Whether it is one of a wall's lines across its thickness that only a wall has: its core's faces and centre line, and
+    /// its layers' boundaries.
+    pub fn of_layers(self) -> bool {
+        matches!(self, Face::CoreLeft | Face::CoreRight | Face::CoreCentre | Face::Layer(_) | Face::LayerInside(_))
     }
 }
 
@@ -11109,7 +11141,15 @@ impl Model {
             Face::Right => (c.at - v * d - u * w, c.at - v * d + u * w),
             Face::Start => (c.at - u * w - v * d, c.at - u * w + v * d),
             Face::End => (c.at + u * w - v * d, c.at + u * w + v * d),
-            Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
+            Face::Edge(_)
+            | Face::Plane(_)
+            | Face::Top
+            | Face::Bottom
+            | Face::CoreLeft
+            | Face::CoreRight
+            | Face::CoreCentre
+            | Face::Layer(_)
+            | Face::LayerInside(_) => {
                 return Err(format!("column {id} has no numbered edges or reference planes; measure to its centre lines or faces"));
             }
         })
@@ -11175,14 +11215,18 @@ impl Model {
                         (along.iter().copied().fold(0.0, f64::min), along.iter().copied().fold(axis.length(), f64::max))
                     }
                 };
+                if let Some(off) = walls::reference_offset(self, w, face) {
+                    let off = off.map_err(|e| format!("wall {}'s {}: {e}", r.id, face.name()))?;
+                    return Ok((axis.at(a, off), axis.at(b, off)));
+                }
                 Ok(match face {
-                    Face::Centre => (axis.at(a, (ext + int) / 2.0), axis.at(b, (ext + int) / 2.0)),
-                    Face::Left => (axis.at(a, ext), axis.at(b, ext)),
-                    Face::Right => (axis.at(a, int), axis.at(b, int)),
                     Face::Start => (axis.at(a, int), axis.at(a, ext)),
                     Face::End => (axis.at(b, int), axis.at(b, ext)),
-                    Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
-                        return Err(format!("wall {} has no across line; measure to its centre line, faces or ends", r.id));
+                    _ => {
+                        return Err(format!(
+                            "wall {} has no across line; measure to its centre line, faces, core faces, layers or ends",
+                            r.id
+                        ));
                     }
                 })
             }
@@ -11196,7 +11240,18 @@ impl Model {
                     Face::Centre => middle,
                     Face::Start => middle - t.width / 2.0,
                     Face::End => middle + t.width / 2.0,
-                    Face::Left | Face::Right | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
+                    Face::Left
+                    | Face::Right
+                    | Face::Across
+                    | Face::Edge(_)
+                    | Face::Plane(_)
+                    | Face::Top
+                    | Face::Bottom
+                    | Face::CoreLeft
+                    | Face::CoreRight
+                    | Face::CoreCentre
+                    | Face::Layer(_)
+                    | Face::LayerInside(_) => {
                         return Err(format!("{what} has a centre and two jambs, start and end; measure to one of those"));
                     }
                 };
@@ -11218,9 +11273,18 @@ impl Model {
                     Face::Centre => Ok((a, b)),
                     Face::Start => Ok((a - n, a + n)),
                     Face::End => Ok((b - n, b + n)),
-                    Face::Left | Face::Right | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
-                        Err(format!("detail line {} has a line and two ends; measure to one of those", r.id))
-                    }
+                    Face::Left
+                    | Face::Right
+                    | Face::Across
+                    | Face::Edge(_)
+                    | Face::Plane(_)
+                    | Face::Top
+                    | Face::Bottom
+                    | Face::CoreLeft
+                    | Face::CoreRight
+                    | Face::CoreCentre
+                    | Face::Layer(_)
+                    | Face::LayerInside(_) => Err(format!("detail line {} has a line and two ends; measure to one of those", r.id)),
                 }
             }
             (Some(e), _) => Err(format!("{} {} isn't a wall, a door, a window, a column, a grid or a detail line", e.category(), r.id)),
@@ -11239,6 +11303,8 @@ impl Model {
         let Some(end) = r.point else { return Err(format!("{} {} is measured to as a line", self.cat(r.id), self.shown(r.id))) };
         let pick = |(a, b): Line| if end == End::Start { a } else { b };
         match (self.elements.get(r.id), r.face) {
+            // A core's or a layer's line ends where the wall's outline reaches along it.
+            (Some(Element::Wall(_)), face) if face.of_layers() => self.reference_line(&Reference::line(r.id, face)).map(pick),
             (Some(Element::Wall(w)), face @ (Face::Centre | Face::Left | Face::Right)) => {
                 let axis = walls::Axis::of(w);
                 let (ext, int) = walls::faces(self, w);
@@ -11329,8 +11395,19 @@ impl Model {
         if let Some(Element::Component(c)) = self.elements.get(id) {
             return self.component_reference_lines(c).into_iter().map(|(face, l)| (Reference::line(id, face), l)).collect();
         }
+        // A wall's core's and layers' lines, after its own.
+        if let Some(Element::Wall(w)) = self.elements.get(id) {
+            let mut faces = vec![Face::Centre, Face::Left, Face::Right, Face::Start, Face::End];
+            faces.extend(walls::layer_references(self, w));
+            return faces
+                .into_iter()
+                .filter_map(|face| {
+                    let r = Reference::line(id, face);
+                    Some((r, self.reference_line(&r).ok()?))
+                })
+                .collect();
+        }
         let faces: &[Face] = match self.elements.get(id) {
-            Some(Element::Wall(_)) => &[Face::Centre, Face::Left, Face::Right, Face::Start, Face::End],
             Some(Element::Column(_) | Element::StructuralColumn(_)) => {
                 &[Face::Centre, Face::Across, Face::Left, Face::Right, Face::Start, Face::End]
             }
@@ -11510,14 +11587,9 @@ impl Model {
             Some(Element::Wall(w)) => {
                 let axis = walls::Axis::of(w);
                 let Some((c, radius, a0, sweep)) = axis.arc() else { return Err(format!("wall {} is straight; {what}", r.id)) };
-                let (ext, int) = walls::faces(self, w);
-                let off = match r.face {
-                    Face::Left => ext,
-                    Face::Right => int,
-                    Face::Centre => (ext + int) / 2.0,
-                    Face::Start | Face::End | Face::Across | Face::Edge(_) | Face::Plane(_) | Face::Top | Face::Bottom => {
-                        return Err(format!("wall {}'s ends are straight; {what}", r.id));
-                    }
+                let off = match walls::reference_offset(self, w, r.face) {
+                    Some(off) => off.map_err(|e| format!("wall {}'s {}: {e}", r.id, r.face.name()))?,
+                    None => return Err(format!("wall {}'s ends are straight; {what}", r.id)),
                 };
                 Ok((c, radius - sweep.signum() * off, a0, sweep))
             }

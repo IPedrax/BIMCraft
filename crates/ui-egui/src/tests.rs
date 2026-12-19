@@ -9024,3 +9024,54 @@ fn the_window_at_a_retina_scale() {
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("retina.png")).unwrap();
 }
+
+/// A wall 1200 mm thick along y = 0, running east so its exterior is north: stone 300, sheathing 200, studs 500 (its core)
+/// and board 200; its exterior face at y 600, the studs from y 100 down to y -400. A grid along y = 3000.
+const STUD_WALL: &str = r#"type {"category": "wall", "name": "Thick studs", "layers": [{"function": "finish", "thickness": 300}, {"function": "substrate", "thickness": 200}, {"function": "structure", "thickness": 500}, {"function": "finish", "thickness": 200}]}
+wall {"points": [[0, 0], [8000, 0]], "type": "Thick studs"}
+grid {"start": [-1000, 3000], "end": [9000, 3000]}"#;
+
+#[test]
+fn a_dimension_picked_over_a_wall_measures_to_the_line_prefer_names() {
+    let mut h = app(STUD_WALL);
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    assert!(h.query_by_label("Prefer:").is_some(), "the Options Bar has Prefer");
+    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::WallCentrelines, "Revit's default");
+    // Over the wall, between its lines: its centre line, to the grid.
+    click(&mut h, P2(4000.0, 200.0));
+    click(&mut h, P2(4000.0, 3000.0));
+    click(&mut h, P2(2000.0, 1500.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!(field(&h, dims[0], "values"), json!([3000.0]));
+    // Faces of core: the studs' exterior face, the nearer of the core's two.
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::CoreFaces;
+    click(&mut h, P2(4000.0, 200.0));
+    click(&mut h, P2(4000.0, 3000.0));
+    click(&mut h, P2(3000.0, 1500.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!(field(&h, dims[1], "values"), json!([2900.0]));
+    assert_eq!(field(&h, dims[1], "refs")[0]["face"], json!("core-left"));
+}
+
+#[test]
+fn tab_over_a_wall_steps_through_its_core_and_layer_lines() {
+    use bimcraft_core::model::Face;
+    let mut h = app(STUD_WALL);
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    hover(&mut h, P2(4000.0, 200.0));
+    let mut seen = Vec::new();
+    for _ in 0..12 {
+        key(&mut h, Key::Tab);
+        if let Some((_, r)) = h.state().dimension_reference_hover {
+            seen.push(r.face);
+        }
+    }
+    // The one a click would take first (the centre line, as Prefer says), then the rest, the core's and layers' among them.
+    assert_eq!(seen.first(), Some(&Face::Centre), "{seen:?}");
+    for f in [Face::Left, Face::Right, Face::CoreLeft, Face::CoreRight, Face::CoreCentre] {
+        assert!(seen.contains(&f), "{f:?} in {seen:?}");
+    }
+    assert!(seen.iter().any(|f| matches!(f, Face::Layer(_))), "a layer's line in {seen:?}");
+}

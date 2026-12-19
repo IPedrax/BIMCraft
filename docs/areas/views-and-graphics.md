@@ -1171,6 +1171,22 @@ hold the view GUID. Format 21 protects that interpretation; format 20 needs no d
 measure only: locks, equality and driving values are refused. The plan reference/constraint behavior below remains
 unchanged. See [vertical drawing tools](desktop.md#drawing-tools-in-sections-and-elevations) for the supported input.
 
+A wall is measured across its thickness as Revit measures a compound wall (issues 579 and 680; file format 22): beyond its
+centre line and finish faces (`left`, `right`), its core's faces (`core-left`, `core-right`: Revit's Faces of core) and centre line
+(`core-centre`: Center of core), and its layers' boundaries, each named by the layer's GUID in the wall's type
+(`{"layer": GUID}`, the boundary on the exterior side of that layer: the exterior face of the studs, say; `{"layer-inside":
+GUID}`, its interior side, which is what a flipped wall's `layer` becomes, as `left` becomes `right`). The core is the span of the
+type's structure layers (`walls::core_faces`); a wall with none falls back to its finish faces and centre line, as Pick Walls'
+core does. `walls::reference_offset` places each line; `walls::layer_references` lists those that lie apart from the centre line
+and finish faces, once each, the core's before the layers' (so a point on the studs' face finds the core's face), and
+`Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
+through. A type change or an Edit Type that takes away a layer a dimension measures to is refused, naming the dimension, as a
+family load that takes away a plane is. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
+centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
+the pointer (`dims::preferred`), unless a line lies right under the pointer (within half the pick reach), and Tab starts from that
+line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
+on for a floor, as Revit's.
+
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
 (`Reference {id, face}`: a wall's centre line, faces and ends, a door's or window's centre and jambs, a column's or structural column's two
 centre lines, along its angle and across it (`Face::Across`, file format 18), its left and right faces and its start and end caps (`Model::column_reference_line`;
