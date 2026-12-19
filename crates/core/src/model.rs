@@ -10043,7 +10043,7 @@ impl Model {
     /// moved out by rise over slope: the tops are a roof of the same slopes over the footprint with each edge moved out so.
     /// None where they all rise alike (their tops meet over their undersides' lines), for any other roof, and where the
     /// moved footprint has no skeleton: its faces are then cut plumb, as before.
-    pub fn roof_tops(&self, r: &Roof) -> Option<Vec<(Vec<P2>, walls::Plane)>> {
+    pub(crate) fn roof_tops(&self, r: &Roof) -> Option<Vec<(Vec<P2>, walls::Plane)>> {
         if r.extrusion.is_some() || r.slope == 0.0 || !r.shape.is_empty() {
             return None;
         }
@@ -10084,6 +10084,11 @@ impl Model {
             moved.push(points);
             first += n;
         }
+        // Moved out past a short edge beside a reflex corner, or a small courtyard moved into itself, a ring can fold over
+        // itself (a swallowtail), which the skeleton doesn't see: such a roof is cut plumb, as before.
+        if !Self::moved_rings_hold(&rings, &moved) {
+            return None;
+        }
         let faces = crate::skeleton::faces(&moved, &speeds).ok()?;
         let eave = self.roof_eave_height(r);
         let edges = rings.iter().flat_map(|ring| geom::ring_edges(ring));
@@ -10100,6 +10105,33 @@ impl Model {
                 })
                 .collect(),
         )
+    }
+
+    /// Whether rings moved out (`roof_tops`) are still what they were: each finite, wound as it was, every edge still
+    /// running the way it ran (an edge turned round is a fold: the edges either side of it overlap), and crossing neither
+    /// itself nor another.
+    fn moved_rings_hold(rings: &[Vec<P2>], moved: &[Vec<P2>]) -> bool {
+        let finite = moved.iter().flatten().all(|p| p.0.is_finite() && p.1.is_finite());
+        let wound = rings.iter().zip(moved).all(|(a, b)| geom::area(a).signum() == geom::area(b).signum() && geom::area(b).abs() > 1.0);
+        let onward = rings
+            .iter()
+            .zip(moved)
+            .all(|(a, b)| geom::ring_edges(a).zip(geom::ring_edges(b)).all(|((p, q), (u, v))| (q - p).dot(v - u) > 1e-9));
+        if !finite || !wound || !onward {
+            return false;
+        }
+        // Every edge, with its ring and its place round it; two edges that share a corner can't cross properly.
+        let edges: Vec<(usize, usize, usize, P2, P2)> = moved
+            .iter()
+            .enumerate()
+            .flat_map(|(k, ring)| geom::ring_edges(ring).enumerate().map(move |(i, (a, b))| (k, i, ring.len(), a, b)))
+            .collect();
+        edges.iter().enumerate().all(|(x, &(k, i, n, a, b))| {
+            edges.iter().skip(x + 1).all(|&(l, j, _, c, d)| {
+                let neighbours = k == l && (j == i + 1 || (i == 0 && j + 1 == n));
+                neighbours || geom::crossing(a, b, c, d).is_none()
+            })
+        })
     }
 
     pub fn roof_pitch_summary(&self, r: &Roof) -> Result<RoofPitchSummary, String> {
@@ -10202,8 +10234,18 @@ impl Model {
     /// A roof's slabs as prisms: each of its pieces (`roof_pieces`) in plan, from its underside's plane up to its top's,
     /// `roof_rise` over it; a shaped one's underside level at its base under a variable layer (`roof_under`).
     pub fn roof_prisms(&self, r: &Roof) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
+        self.roof_prisms_under(r, self.roof_tops(r))
+    }
+
+    /// [`Model::roof_prisms`] under `tops`, the roof's top where its slopes are mitred (`roof_tops`, worked out once by a
+    /// caller that needs it twice).
+    pub(crate) fn roof_prisms_under(
+        &self,
+        r: &Roof,
+        tops: Option<Vec<(Vec<P2>, walls::Plane)>>,
+    ) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
         let under = self.roof_under(r).map(|(p, _)| p);
-        let tops: Vec<_> = self.roof_tops(r).unwrap_or_default().into_iter().map(|(p, top)| (geom::ring_box(&p, 1e-6), p, top)).collect();
+        let tops: Vec<_> = tops.unwrap_or_default().into_iter().map(|(p, top)| (geom::ring_box(&p, 1e-6), p, top)).collect();
         let mut out = Vec::new();
         for (ring, p) in self.roof_pieces(r).unwrap_or_default() {
             let own = walls::Plane { z: p.z + self.roof_rise(r, &p), ..p };
@@ -10317,8 +10359,10 @@ impl Model {
         // top's, its underside level.
         let shaped = self.roof_under(r).is_some();
         let pitch = |bottom: &walls::Plane, top: &walls::Plane| if shaped { top.g } else { bottom.g };
+        // Its openings don't move its top.
+        let tops = self.roof_tops(r);
         let (mut net, mut plan, mut volume) = (0.0, 0.0, 0.0);
-        for (ring, bottom, top) in self.roof_prisms(r) {
+        for (ring, bottom, top) in self.roof_prisms_under(r, tops.clone()) {
             let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
             let pieces = self.less_shafts(&bottom.lift(&ring), rise).0;
             let area: f64 = pieces.iter().map(|p| geom::area(p).abs()).sum();
@@ -10336,7 +10380,7 @@ impl Model {
         let mut whole = r.clone();
         whole.openings.clear();
         let gross: f64 = self
-            .roof_prisms(&whole)
+            .roof_prisms_under(&whole, tops)
             .into_iter()
             .map(|(ring, bottom, top)| {
                 let g = pitch(&bottom, &top);
