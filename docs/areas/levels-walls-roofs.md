@@ -194,8 +194,8 @@ command, `fascia::keep` numbers a changed footprint's edges again (`fascia::rema
 footprint with as many edges as before (moved, turned, mirrored, a point dragged) keeps the numbers; else each edge goes to
 the new edges along it (both halves of one cut in two), one that is gone is dropped, and a fascia left on none goes. Two runs
 mitre where one ends and the other starts when they are the same fascia, the same type, offsets, `at`, flips and angle, and
-their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, over the roofs, which the lookup keeps as
-a rare kind): that is the only rule, as in Revit, with no join switch; anything else is cut square to the run. A fascia
+their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, among the runs `fascia::partners` gathers
+once for a fascia: the same fascias on roofs whose footprint's box touches its roof's, since a run ends at a footprint corner): that is the only rule, as in Revit, with no join switch; anything else is cut square to the run. A fascia
 never mitres with a wall sweep (the user's rule): each looks only at its own kind. A roof edited under a fascia so that an
 edge is a gable now is no error: that run isn't built until it is an eave again. The 3D view draws each run as a mesh of
 the roof's in its type's material's colour (else the roof's), also on a roof another program drew; a plan draws one it cuts

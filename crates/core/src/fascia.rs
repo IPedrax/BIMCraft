@@ -194,21 +194,35 @@ fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
         .collect()
 }
 
-/// The way the run of the same fascia that meets a run of `f` end to end at `at`, height `z`, runs, if one does: on roof
-/// `id` or any other. `ends_here` looks for one whose run ends at `at` (it comes before), else one that starts there.
-fn meeting(m: &Model, f: &Fascia, at: P2, z: f64, ends_here: bool) -> Option<P2> {
+/// The runs of every fascia the same as `f` that could meet one of its ends: on roof `r` and on the roofs whose footprint's
+/// box touches `r`'s (a run's ends are corners of its footprint, so a roof that doesn't touch has none to meet). Gathered
+/// once for a fascia, so building every roof grows with the roofs near each, not with the square of their number.
+fn partners(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
+    let mine = crate::geom::ring_box(&r.boundary, TOL);
+    let touches = |o: &Roof| {
+        let b = crate::geom::ring_box(&o.boundary, 0.0);
+        b[0] <= mine[2] && mine[0] <= b[2] && b[1] <= mine[3] && mine[1] <= b[3]
+    };
+    let mut out = Vec::new();
     for rid in m.rare("roof") {
-        let Some(Element::Roof(r)) = m.elements.get(rid) else { continue };
-        for o in r.fascias.iter().filter(|o| o.same(f)) {
-            for run in runs(m, r, o) {
-                let end = if ends_here { run.b } else { run.a };
-                if end.dist(at) <= TOL && (run.z - z).abs() <= TOL {
-                    return Some((run.b - run.a).unit());
-                }
-            }
+        let Some(Element::Roof(o)) = m.elements.get(rid) else { continue };
+        if !o.fascias.iter().any(|g| g.same(f)) || !touches(o) {
+            continue;
+        }
+        for g in o.fascias.iter().filter(|g| g.same(f)) {
+            out.extend(runs(m, o, g));
         }
     }
-    None
+    out
+}
+
+/// The way the run among `partners` that meets a run end to end at `at`, height `z`, runs, if one does. `ends_here` looks
+/// for one whose run ends at `at` (it comes before), else one that starts there.
+fn meeting(partners: &[Run], at: P2, z: f64, ends_here: bool) -> Option<P2> {
+    partners.iter().find_map(|run| {
+        let end = if ends_here { run.b } else { run.a };
+        (end.dist(at) <= TOL && (run.z - z).abs() <= TOL).then(|| (run.b - run.a).unit())
+    })
 }
 
 /// Fascia `f` of roof `r`, worked out: one piece for each run, its ends mitred where the same fascia meets them, else square.
@@ -226,11 +240,12 @@ fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
     if lo > hi {
         return Err("no profile".into());
     }
+    let near = partners(m, r, f);
     let mut out = Vec::new();
     for run in runs(m, r, f) {
         let d = (run.b - run.a).unit();
-        let before = meeting(m, f, run.a, run.z, true);
-        let after = meeting(m, f, run.b, run.z, false);
+        let before = meeting(&near, run.a, run.z, true);
+        let after = meeting(&near, run.b, run.z, false);
         let (xa, xb) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)));
         let at = |p: P2| [p.0, p.1, run.z];
         let flat = |v: P2| [v.0, v.1, 0.0];
@@ -248,12 +263,13 @@ fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
 pub fn length(m: &Model, id: Id, n: usize) -> f64 {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return 0.0 };
     let Some(f) = r.fascias.get(n) else { return 0.0 };
+    let near = partners(m, r, f);
     runs(m, r, f)
         .into_iter()
         .map(|run| {
             let d = (run.b - run.a).unit();
-            let xa = across(meeting(m, f, run.a, run.z, true).unwrap_or(d), d);
-            let xb = across(d, meeting(m, f, run.b, run.z, false).unwrap_or(d));
+            let xa = across(meeting(&near, run.a, run.z, true).unwrap_or(d), d);
+            let xb = across(d, meeting(&near, run.b, run.z, false).unwrap_or(d));
             (run.a + xa * f.horizontal).dist(run.b + xb * f.horizontal)
         })
         .sum()
