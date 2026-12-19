@@ -1429,6 +1429,7 @@ fn plan_filter<'a>(
             Element::Room(x) => x.level == level,
             Element::RoomSeparator(x) => x.level == level,
             Element::PropertyLine(pl) => pl.level == level,
+            Element::PlantingArea(a) => a.level == level,
             Element::Rebar(_) => m.level_of(e) == Some(level),
             Element::Ceiling(_) => false,
             // A 3D view's own dimension shows in no plan.
@@ -2177,6 +2178,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::ScopeBox(b) if b.drawn_in(Some(key), b.crossed_at(r.cut)) => extent.extend(&b.outline),
             Element::RoomSeparator(rs) if rs.level == level => extent.extend([rs.start, rs.end]),
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
+            Element::PlantingArea(a) if a.level == level => extent.extend(&a.boundary),
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
             Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
             Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.anchor(t.host).map(|a| a + t.offset)),
@@ -6082,6 +6084,7 @@ pub(crate) fn plan_raw(
                 }
             }
             Element::PropertyLine(pl) if pl.level == level => property_outline(&mut d, pl),
+            Element::PlantingArea(a) if a.level == level => planting_area(&mut d, m, id, a, &|sub| resolved.hides(sub)),
             // A framing member: its section where the cut plane passes through it, else what it covers in plan. A materialized
             // member is a real beam, so its outline is solid: the dashed line in a plan is a framing system's contour, not its
             // members.
@@ -6555,6 +6558,50 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
             }
         }
     }
+}
+
+/// A planting area in its level's plan: its edge dashed, and each of its plants its symbol where it stands, as a placed
+/// plant's is drawn at the view's detail level; an area of more than [`crate::site::planting::MAX_OUTLINES`] plants
+/// draws them all simple, and one of more than [`crate::site::planting::MAX_CIRCLES`] each plant's centre mark alone.
+fn planting_area(d: &mut Drawing, m: &Model, id: Id, a: &crate::model::PlantingArea, hides: &dyn Fn(&str) -> bool) {
+    use crate::plants::{generic, symbol};
+    d.dashed(&a.boundary, BY_CATEGORY, INK, true);
+    let places = crate::site::planting::places(a);
+    let detail = if places.len() > crate::site::planting::MAX_OUTLINES { Detail::Coarse } else { d.detail };
+    let own = m.guid(id);
+    let dense = places.len() > crate::site::planting::MAX_CIRCLES;
+    // Each plant of the mix: how it is drawn, how wide, how thick its trunk.
+    let kinds: Vec<Option<(&str, symbol::Style, f64, f64)>> = a
+        .mix
+        .iter()
+        .map(|s| {
+            let f = m.families.get(&s.family)?;
+            let ((height, spread), _, _) = generic::mature(m, f, &s.type_name);
+            let g = f.kind.as_deref().and_then(generic::generic);
+            let style = if places.len() > crate::site::planting::MAX_OUTLINES {
+                symbol::Style::Simple
+            } else {
+                symbol::style(generic::plan_symbol(f, &s.type_name), detail)
+            };
+            let trunk = g.and_then(|g| g.trunk).map_or(0.0, |(_, r)| 2.0 * r * height);
+            Some((g.map_or("shrub", |g| g.kind), style, if generic::grows(f) { generic::bucket(spread) } else { 500.0 }, trunk))
+        })
+        .collect();
+    for (i, place) in places.iter().enumerate() {
+        let Some(Some((kind, style, spread, trunk))) = kinds.get(place.of) else { continue };
+        let seed = crate::site::planting::seed_of(own, i).as_u128();
+        let (sin, cos) = place.angle.to_radians().sin_cos();
+        let put = |q: P2| P2(place.at.0 + q.0 * cos - q.1 * sin, place.at.1 + q.0 * sin + q.1 * cos);
+        for (mark, sub, color) in symbol::marks(kind, *spread, *trunk, *style, (seed ^ (seed >> 64)) as u64) {
+            // A bed of thousands: each plant its centre mark alone, which is what a plan of it can show.
+            if sub.is_some_and(hides) || (dense && sub == Some(symbol::CANOPY)) {
+                continue;
+            }
+            d.sub(sub);
+            marks(d, m, &[(mark.map(put), color)]);
+        }
+    }
+    d.sub(None);
 }
 
 /// A component family's fill symbol: its rings nested as a drafting filled region's sketch is (`family::fill_profile`), each

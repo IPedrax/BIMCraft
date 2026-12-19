@@ -5066,7 +5066,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 39);
+    assert_eq!(categories.len(), 40);
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
@@ -7293,7 +7293,8 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     h.state_mut().favorites_path = Some(file.clone());
     press(&mut h, "Manage");
     press(&mut h, "Materials");
-    // Brick comes first, with its pattern; give it a tile's, of its own size and turned.
+    // Brick, with its pattern; give it a tile's, of its own size and turned.
+    press(&mut h, "Brick");
     let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
     pick(&mut h, Role::ComboBox, "Texture");
@@ -7574,6 +7575,7 @@ mod panel_lists;
 mod parameters;
 mod patterns;
 mod perspective;
+mod planting;
 mod plants;
 mod planviews;
 mod plugins;

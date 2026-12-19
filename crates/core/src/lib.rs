@@ -299,6 +299,8 @@ pub mod places;
 #[cfg(test)]
 mod plant_family_tests;
 #[cfg(test)]
+mod planting_area_tests;
+#[cfg(test)]
 mod planting_tests;
 pub mod plants;
 pub mod plumbing;

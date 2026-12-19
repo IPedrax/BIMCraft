@@ -1694,6 +1694,11 @@ impl crate::model::Element {
                 }
             }
             Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
+            Element::PlantingArea(a) => {
+                for s in &mut a.mix {
+                    family_and_type(&mut s.family, &mut s.type_name, f);
+                }
+            }
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
             Element::FramingSystem(sys) if !sys.type_name.is_empty() => f(&Kind::Type("framingsystem".into()), &mut sys.type_name),
             // A framing member's material is the library's, as a run's type's is.

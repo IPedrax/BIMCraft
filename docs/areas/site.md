@@ -24,6 +24,7 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 - **Properties**: a toposolid's Level, Height Offset From Level, Contour Interval (its type's Contour Display wins when it
   has rows), Pattern Angle and Name; a sub-division's Sub-Divide Offset and its toposolid.
 - **Surface**: [Surface Tools](#surface-tools), [Hardscape](#hardscape) and [Curb](#curbs).
+- **Planting**: Place Plant and Planting Area ([planting](planting.md#the-window)).
 - **Context**: Import from OpenStreetMap and Build Shell. Location stays on Manage.
 - **Landscape**: Terrain Analysis, Scatter, Number and Step Walls ([landscape tools](#landscape-tools)).
 - **Modify | Toposolids**, with a toposolid selected: Surface Tools, Excavate and Terrain Analysis too, so they are at

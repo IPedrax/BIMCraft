@@ -101,6 +101,7 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::Room(_)
             | Element::RoomSeparator(_)
             | Element::PropertyLine(_)
+            | Element::PlantingArea(_)
             | Element::Ceiling(_)
             | Element::Text(_)
             | Element::DetailLine(_)

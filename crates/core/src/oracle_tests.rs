@@ -422,6 +422,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "nested",
     "northarrow",
     "panelschedule",
+    "plantingarea",
     "planview",
     "pointcloud",
     "project",
