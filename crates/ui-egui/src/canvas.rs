@@ -4590,13 +4590,18 @@ impl BimApp {
                         }
                         self.set_tool(Tool::Modify);
                     }
+                } else if self.placing_line_based().is_some() && self.detail_start.is_none() {
+                    // A line-based detail item's first click is its start; the next, its end, places it.
+                    self.detail_start = Some(self.snap_point(m, level, v, at, &[], false));
                 } else if let Some((family, ty)) = self.placing_detail_item() {
                     // A detail item, at the model's size in this view (Revit's Detail Component).
-                    let at = self.snap_point(m, level, v, at, &[], false);
-                    if let Some(made) = self.run(
-                        "detail_component",
-                        json!({"family": family, "type": ty, "view": key, "at": point(at), "angle": self.component_angle}),
-                    ) {
+                    let from: Vec<P2> = self.detail_start.into_iter().collect();
+                    let at = self.snap_point(m, level, v, at, &from, false);
+                    let p = match self.detail_start.take() {
+                        Some(start) => json!({"family": family, "type": ty, "view": key, "at": point(start), "end": point(at)}),
+                        None => json!({"family": family, "type": ty, "view": key, "at": point(at), "angle": self.component_angle}),
+                    };
+                    if let Some(made) = self.run("detail_component", p) {
                         if let Some(id) = made["id"].as_u64() {
                             self.selection = vec![id];
                         }
@@ -5947,7 +5952,10 @@ impl BimApp {
         let m = &self.session.model;
         match (self.selection.as_slice(), &self.tool) {
             (&[id], Tool::Modify)
-                if m.wall(id).is_some() || m.run_of(id).is_some() || matches!(m.elements.get(id), Some(Element::Grid(_))) =>
+                if m.wall(id).is_some()
+                    || m.run_of(id).is_some()
+                    || matches!(m.elements.get(id), Some(Element::Grid(_)))
+                    || Self::line_based(m, id).is_some() =>
             {
                 Some(id)
             }
@@ -5955,11 +5963,21 @@ impl BimApp {
         }
     }
 
-    /// The ends of the element whose ends are grips, `(start, end)`: a wall's, a run's or a grid's line.
+    /// A line-based detail item's two points, `(start, end)`, if `id` is one.
+    fn line_based(m: &Model, id: Id) -> Option<(P2, P2)> {
+        match m.elements.get(id)? {
+            Element::Annotation(a) => Some((a.at, a.end?)),
+            _ => None,
+        }
+    }
+
+    /// The ends of the element whose ends are grips, `(start, end)`: a wall's, a run's, a grid's line or a line-based detail
+    /// item's.
     fn grip_ends(m: &Model, id: Id) -> Option<(P2, P2)> {
         match m.elements.get(id)? {
             Element::Wall(w) => Some((w.start, w.end)),
             Element::Grid(g) => Some((g.start, g.end)),
+            Element::Annotation(a) => Some((a.at, a.end?)),
             e => Some((e.run()?.start, e.run()?.end)),
         }
     }
@@ -6022,7 +6040,12 @@ impl BimApp {
                 let (_, to) = self.grip_target(&m, level, view, (ends, start), (q.x - rect.min.x, q.y - rect.min.y), mods);
                 self.snap_once = None;
                 let by = to - if start { ends.0 } else { ends.1 };
-                if by.length() > 1e-6 {
+                if by.length() > 1e-6 && Self::line_based(&m, id).is_some() {
+                    // A line-based detail item's end goes where it is dropped; the other stays, and it stretches.
+                    let mut p = json!({"id": id});
+                    p[if start { "at" } else { "end" }] = json!(point(to));
+                    self.run("modify", p);
+                } else if by.length() > 1e-6 {
                     self.run("move", json!({"ids": [id], "by": point(by), "end": if start { "start" } else { "end" }}));
                 }
             }
@@ -6040,7 +6063,7 @@ impl BimApp {
         };
         let Some(ends) = Self::grip_ends(m, id) else { return };
         let wall = m.wall(id).cloned();
-        let is_grid = matches!(m.elements.get(id), Some(Element::Grid(_)));
+        let is_grid = matches!(m.elements.get(id), Some(Element::Grid(_))) || Self::line_based(m, id).is_some();
         let p = ui.painter_at(rect);
         let at = |q: P2| pos(rect.min, v.px(q));
         let held = self.canvas.grip.filter(|(g, _)| *g == id).map(|(_, start)| start);
@@ -7477,6 +7500,29 @@ impl BimApp {
                             tag(p, at, Align2::CENTER_CENTER, text);
                         }
                     }
+                }
+                return;
+            }
+            // A line-based detail item from its start to the cursor, stretched, and how long it would be.
+            Tool::Component if self.placing_line_based().is_some() => {
+                if let (Some(start), Some((family, type_name))) = (self.detail_start, self.placing_line_based()) {
+                    let end = self.found(sc, q, &[start], shift);
+                    if start.dist(end) >= bimcraft_core::model::MIN_DETAIL_LENGTH {
+                        let a = bimcraft_core::model::Annotation {
+                            view: m.guid(level),
+                            family,
+                            type_name,
+                            at: start,
+                            angle: 0.0,
+                            mirrored: false,
+                            params: Default::default(),
+                            order: 0,
+                            end: Some(end),
+                        };
+                        sketched(&Element::Annotation(a));
+                    }
+                    dashed(sc.screen(start), sc.screen(end));
+                    label(cursor, m.length(start.dist(end)));
                 }
                 return;
             }

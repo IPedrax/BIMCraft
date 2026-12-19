@@ -4478,6 +4478,8 @@ impl BimApp {
             if values.iter().all(|x| &x[k] == v) { v.clone() } else { Value::Null }
         };
         let mut change = None;
+        // A line-based detail item's Length is the distance between its points, which its grips and `modify` move.
+        let line_based = matches!(self.session.model.elements.get(id), Some(Element::Annotation(a)) if a.end.is_some());
         for p in params {
             let val = shared(&p.name);
             let name = ui.label(&p.name);
@@ -4490,7 +4492,7 @@ impl BimApp {
             };
             match p.kind {
                 // What a formula works out, or a reporting parameter reads: shown, not typed.
-                _ if p.formula.is_some() || p.reporting => {
+                _ if p.formula.is_some() || p.reporting || (line_based && p.name == bimcraft_core::family::options::LENGTH) => {
                     ui.label(RichText::new(shown(kind, &val, fmt)).color(pal().muted));
                 }
                 // A family and a type it nests, read only: `Family : Type`.

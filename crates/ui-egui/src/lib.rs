@@ -1330,7 +1330,8 @@ pub struct BimApp {
     /// File > New, Open, Close or quitting, its family documents closed: the project's question next.
     after_documents: Option<Pending>,
     /// File > New > Family…'s dialog, while it is open: the category picked.
-    pub(crate) new_family_dialog: Option<bimcraft_core::family::Category>,
+    /// File > New > Family's dialog, open: the category picked, and whether as a line-based detail item.
+    pub(crate) new_family_dialog: Option<(bimcraft_core::family::Category, bool)>,
     /// The family document was opened from the start page with no project behind it: closed, the start page comes back.
     pub(crate) family_from_home: bool,
     /// A family being loaded into the project, waiting on "Family Already Exists" (`editor::exists`).
@@ -1484,6 +1485,8 @@ pub struct BimApp {
     window_flip_facing: bool,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
+    /// A line-based detail item's start, once clicked in the view, before the click at its end places it.
+    pub(crate) detail_start: Option<P2>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
     pub(crate) adaptive_grip: Option<(Id, u32)>,
     /// The Component tool's Placement Plane for a work plane-based family: a reference plane of the project, by GUID; none,
@@ -2628,6 +2631,7 @@ impl BimApp {
             rehost: None,
             window_flip_facing: false,
             adaptive_clicks: Vec::new(),
+            detail_start: None,
             adaptive_grip: None,
             placement_plane: None,
             place_on_face: false,
@@ -2929,6 +2933,10 @@ impl BimApp {
             .map(|e| {
                 match e {
                     Element::Component(c) => m.families.get(&c.family).map(|f| editor::category_label(f.category)),
+                    // A detail item, as Revit's Modify | Detail Items.
+                    Element::Annotation(a) => {
+                        m.families.get(&a.family).filter(|f| f.is_detail_item()).map(|f| editor::category_label(f.category))
+                    }
                     _ => None,
                 }
                 .unwrap_or_else(|| lang::category(m.parameter_category(e), true))
@@ -4316,6 +4324,7 @@ impl BimApp {
         }
         self.rehost = None;
         self.adaptive_clicks.clear();
+        self.detail_start = None;
         if !matches!(tool, Tool::Paste | Tool::PickLevel) {
             self.pasting = None;
         }
@@ -6187,7 +6196,7 @@ impl BimApp {
                 self.new_project();
             }
             if item(ui, msg!("Family…"), None) {
-                self.new_family_dialog = Some(bimcraft_core::family::Category::Generic);
+                self.new_family_dialog = Some((bimcraft_core::family::Category::Generic, false));
             }
         });
         SubMenuButton::new(t("Open")).ui(ui, |ui| {
@@ -8232,6 +8241,10 @@ impl BimApp {
     /// The Component tool's Options Bar, for a work plane-based family: Place on Work Plane, its Placement Plane (the view's
     /// level or a reference plane of the project) and Rotate after placement.
     fn component_options(&mut self, ui: &mut Ui) {
+        // A line-based detail item is turned by its two clicks: nothing to rotate after.
+        if self.placing_line_based().is_some() {
+            return;
+        }
         if !self.placing_on_work_plane() {
             ui.checkbox(&mut self.rotate_after, t("Rotate after placement"));
             return;
@@ -8485,6 +8498,13 @@ impl BimApp {
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Component) if self.placing_annotation().is_some() => {
                 return msg!("Click where the annotation symbol goes.");
             }
+            (Sheet::Section(_), Tool::Component) if self.placing_line_based().is_some() => {
+                return if self.detail_start.is_some() {
+                    msg!("Click where the detail item ends: it stretches from its start to here.")
+                } else {
+                    msg!("Click where the detail item starts, then where it ends.")
+                };
+            }
             (Sheet::Section(_), Tool::Component) if self.placing_detail_item().is_some() => {
                 return msg!("Click where the detail item goes: it is drawn at its size in the building.");
             }
@@ -8707,6 +8727,10 @@ impl BimApp {
             Tool::Camera(Some(_)) => msg!("Click what the camera looks at; its eye and target heights are the Options Bar's."),
             Tool::Column => msg!("Click to place a column, as high as the Options Bar says."),
             Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::hint(&self.tool).unwrap_or_default(),
+            Tool::Component if self.placing_line_based().is_some() && self.detail_start.is_some() => {
+                msg!("Click where the detail item ends: it stretches from its start to here.")
+            }
+            Tool::Component if self.placing_line_based().is_some() => msg!("Click where the detail item starts, then where it ends."),
             Tool::Component | Tool::Fixture(_) => msg!("Click where the component goes; Space turns it a quarter turn."),
             Tool::Stair(pts) if self.stair_shape == StairShape::Risers && pts.len() % 2 == 0 => {
                 msg!("Click the left end of the next riser, going up. Enter makes the stair of the risers drawn; Esc cancels.")
@@ -8950,6 +8974,11 @@ impl BimApp {
     /// The detail item family and type the Component tool places (Annotate > Detail Component), when what it picked is one.
     pub(crate) fn placing_detail_item(&self) -> Option<(String, String)> {
         self.placing().filter(|(f, _)| self.session.model.families.get(f).is_some_and(bimcraft_core::family::Family::is_detail_item))
+    }
+
+    /// The line-based detail item's type the Component tool places, if it places one: two clicks, its start and its end.
+    pub(crate) fn placing_line_based(&self) -> Option<(String, String)> {
+        self.placing_detail_item().filter(|(f, _)| self.session.model.families.get(f).is_some_and(|f| f.line_based))
     }
 
     // ---------- the middle: view tabs, schedules ----------

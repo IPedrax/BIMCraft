@@ -1867,6 +1867,41 @@ pub struct Annotation {
     /// Its place in its view's draw order among detail elements (`arrange`): higher draws over lower; 0, as placed.
     #[serde(default, skip_serializing_if = "crate::model::is_zero_order")]
     pub order: i32,
+    /// A line-based detail item's second point: it runs from `at` to here, its family's `Length` the distance and its
+    /// direction the line's (its `angle` stays 0). None for every other annotation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<P2>,
+}
+
+/// The shortest a line-based detail item may run between its two points, mm.
+pub const MIN_DETAIL_LENGTH: f64 = 1.0;
+
+impl Annotation {
+    /// How long a line-based detail item runs, mm: the distance between its points; none for one placed by a point.
+    pub fn length(&self) -> Option<f64> {
+        self.end.map(|e| (e.0 - self.at.0).hypot(e.1 - self.at.1))
+    }
+
+    /// The degrees it is turned by, counter-clockwise: a line-based one's, its line's direction; another's, its `angle`.
+    pub fn turn(&self) -> f64 {
+        match self.end {
+            Some(e) => (e.1 - self.at.1).atan2(e.0 - self.at.0).to_degrees(),
+            None => self.angle,
+        }
+    }
+
+    /// Its instance values as its family reads them: its own, and a line-based one's `Length`, the distance between its
+    /// points, which is never stored.
+    pub fn given(&self) -> std::borrow::Cow<'_, BTreeMap<String, serde_json::Value>> {
+        match self.length() {
+            Some(l) => {
+                let mut p = self.params.clone();
+                p.insert(crate::family::options::LENGTH.into(), serde_json::json!(l));
+                std::borrow::Cow::Owned(p)
+            }
+            None => std::borrow::Cow::Borrowed(&self.params),
+        }
+    }
 }
 
 /// Whether a draw order is the one an element is placed with, and left out of a file.
@@ -12223,8 +12258,42 @@ impl Model {
                     let names: Vec<&str> = f.parameters.iter().map(|p| p.name.as_str()).collect();
                     return Err(format!("{who}: `{k}` isn't a parameter of `{}` (there are: {})", a.family, names.join(", ")));
                 }
-                self.family_values_ok(who, &a.family, f, &a.params)?;
-                let values = f.values(&a.type_name, &a.params).map_err(|e| format!("{who}: {e}"))?;
+                match (f.line_based, a.end) {
+                    (true, None) => {
+                        return Err(format!(
+                            "{who}: family `{}` is line-based: it runs between two points, `at` and `end`; give its `end`",
+                            a.family
+                        ));
+                    }
+                    (false, Some(_)) => {
+                        return Err(format!(
+                            "{who}: family `{}` isn't line-based: it is placed by one point, `at`, and takes no `end`",
+                            a.family
+                        ));
+                    }
+                    (true, Some(e)) => {
+                        point(&format!("{who} end"), e)?;
+                        let l = a.length().unwrap_or(0.0);
+                        if l.is_nan() || l < MIN_DETAIL_LENGTH {
+                            return Err(format!(
+                                "{who}: its two points are {l} mm apart: a line-based detail item runs at least {MIN_DETAIL_LENGTH} mm long"
+                            ));
+                        }
+                        if a.angle != 0.0 {
+                            return Err(format!(
+                                "{who}: a line-based detail item takes no `angle`: it points from `at` to `end`; move its `end` to turn it"
+                            ));
+                        }
+                        if a.params.contains_key(crate::family::options::LENGTH) {
+                            return Err(format!(
+                                "{who}: a line-based detail item's `Length` is the distance between its points: move its `end` instead"
+                            ));
+                        }
+                    }
+                    (false, None) => {}
+                }
+                self.family_values_ok(who, &a.family, f, &a.given())?;
+                let values = f.values(&a.type_name, &a.given()).map_err(|e| format!("{who}: {e}"))?;
                 crate::family::annotation::marks(f, &values).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::DetailLine(l) => {
@@ -12776,7 +12845,7 @@ impl Model {
                 let mut seen = BTreeSet::new();
                 for (i, m) in g.members.iter().enumerate() {
                     let who = format!("{what} member {i}");
-                    match crate::groups::kind_of(&m.element) {
+                    match crate::groups::kind_of(self, &m.element) {
                         Ok(k) if k == kind => {}
                         Ok(_) => return Err(format!("{who}: a {} can't be in a {} group", m.element.category(), kind.name())),
                         Err(why) => return Err(format!("{who}: a {} can't be in a group: {why}", m.element.category())),

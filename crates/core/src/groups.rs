@@ -70,7 +70,7 @@ impl Kind {
 }
 
 /// The kind of group `e` can be in, or why it can be in none.
-pub fn kind_of(e: &Element) -> Result<Kind, String> {
+pub fn kind_of(m: &Model, e: &Element) -> Result<Kind, String> {
     use Element as E;
     match e {
         E::Wall(_)
@@ -136,6 +136,8 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         E::Toposolid(_) => Err("a toposolid is the site's ground, placed on its own, not in a group".into()),
         E::Circuit(_) => Err("a circuit has no place: group its devices".into()),
         E::FramingSystem(_) => Err("a framing system has no place: group its members".into()),
+        // A detail item is drawn in its view as a detail line is, so a detail group holds it, as Revit's does.
+        E::Annotation(a) if m.families.get(&a.family).is_some_and(|f| f.is_detail_item()) => Ok(Kind::Detail),
         E::Annotation(_) => Err("an annotation symbol is placed on a sheet or a view; group its lines as a detail group if needed".into()),
         E::ProjectInfo(_) => Err("the project's information is no group's".into()),
         E::Nested(_) => Err("a shared nested instance is part of its host: group the host".into()),
@@ -147,7 +149,7 @@ pub fn kind_of_all(m: &Model, ids: &[Id]) -> Result<Kind, String> {
     let mut kind: Option<(Kind, Id)> = None;
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
-        let k = kind_of(e).map_err(|why| format!("{} {id} can't be grouped: {why}", e.category()))?;
+        let k = kind_of(m, e).map_err(|why| format!("{} {id} can't be grouped: {why}", e.category()))?;
         match kind {
             Some((was, other)) if was != k => {
                 return Err(format!(
@@ -191,7 +193,7 @@ pub fn split(m: &Model, ids: &[Id]) -> Split {
         if group_of(m, id).is_some() {
             continue;
         }
-        match kind_of(e) {
+        match kind_of(m, e) {
             Ok(Kind::Model) if !out.model.contains(&id) => out.model.push(id),
             Ok(Kind::Detail) => {
                 let here = m.annotation_plan(e);
@@ -247,7 +249,7 @@ impl Scope {
                 continue;
             }
             let Some(e) = m.elements.get(id) else { continue };
-            if kind_of(e) != Ok(self.kind) || (self.kind == Kind::Detail && m.annotation_plan(e) != Some(self.on)) {
+            if kind_of(m, e) != Ok(self.kind) || (self.kind == Kind::Detail && m.annotation_plan(e) != Some(self.on)) {
                 continue;
             }
             if group_of(m, id).is_some_and(|g| g != self.group) {
@@ -908,6 +910,7 @@ pub fn points_of(m: &Model, e: &Element) -> Vec<P2> {
         Element::Room(r) => vec![r.point],
         Element::Dimension(d) => vec![d.at],
         Element::Text(n) => vec![n.at],
+        Element::Annotation(a) => std::iter::once(a.at).chain(a.end).collect(),
         Element::Door(_) | Element::Window(_) => Vec::new(),
         Element::Rebar(rb) => rb.path.iter().map(|q| P2(q[0], q[1])).collect(),
         Element::Component(c) => vec![c.at],
@@ -1407,7 +1410,7 @@ pub(crate) fn check_instance(m: &Model, id: Id, who: &str, e: &Element, grouped:
             (false, false) => {}
         }
         let Some(el) = m.elements.get(s.element) else { continue };
-        if !kind_of(el).is_ok_and(|k| k == inst.kind) {
+        if !kind_of(m, el).is_ok_and(|k| k == inst.kind) {
             return Err(format!("{who}: {} {} can't be in a {} group", el.category(), m.shown(s.element), inst.kind.name()));
         }
         if Model::annotation_ceiling(el) {

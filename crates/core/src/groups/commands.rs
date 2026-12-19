@@ -456,7 +456,7 @@ pub(crate) fn add_to_group(s: &mut Session, p: &Value) -> R {
     let Some(inst) = m.elements.get(group).and_then(instance) else { return Err(bad(c, "the group in Edit Group is gone")) };
     for &id in &ids {
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        let k = super::kind_of(e).map_err(|why| bad(c, format!("{} {id} can't be grouped: {why}", e.category())))?;
+        let k = super::kind_of(m, e).map_err(|why| bad(c, format!("{} {id} can't be grouped: {why}", e.category())))?;
         if k != inst.kind {
             return Err(bad(c, format!("{} {id} can't join a {} group", e.category(), inst.kind.name())));
         }

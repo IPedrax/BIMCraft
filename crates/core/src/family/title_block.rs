@@ -609,6 +609,7 @@ pub(crate) fn migrate(m: &mut Model) -> Vec<String> {
             angle: 0.0,
             mirrored: false,
             params,
+            end: None,
         }));
     }
     m.title_blocks.clear();

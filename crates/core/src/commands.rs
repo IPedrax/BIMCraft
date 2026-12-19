@@ -1740,8 +1740,12 @@ pub static ALL: &[Command] = &[
          size: its millimetres are the building's at any view scale (a 38 × 140 block is 38 × 140 mm in the model, half as \
          big on paper at 1:20 as at 1:10). `type` is its first unless told. `at` is in the view's own terms: plan mm in a \
          plan, along the section's line and up in a section or an elevation. `modify`, `move`, `rotate`, `mirror`, \
-         `delete` and copy and paste treat it as an annotation symbol. Returns {id, family, type, view, at, size, \
-         detail_item: true, text_upright, text_rotates}",
+         `delete` and copy and paste treat it as an annotation symbol, and a detail group holds it. A line-based family's \
+         (`options` `line_based`) is placed by two points, as a detail line: `end` [x, y] too, where it runs to from \
+         `at`, at least 1 mm away, and no `angle`: it points from `at` to `end`, and its instance `Length` is the \
+         distance between them, never given in `params`. `modify {id, at?, end?}` moves either end, and every edit that \
+         moves it carries both. Returns {id, family, type, view, at, size, detail_item: true, text_upright, \
+         text_rotates}, and a line-based one's `end` and `length`",
         detail_component,
     ),
     edit(
@@ -5526,10 +5530,19 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 if f.is_detail_item() {
                     extra.insert("detail_item".into(), json!(true));
                 }
+                if f.line_based {
+                    extra.insert("line_based".into(), json!(true));
+                }
+                if let Some(l) = a.length() {
+                    extra.insert("length".into(), json!(l));
+                }
                 extra.insert("scale_with_view".into(), json!(f.paper_scale()));
                 extra.insert("text_upright".into(), json!(f.text_upright));
                 extra.insert("text_rotates".into(), json!(f.text_rotates));
-                if let Ok(values) = f.values(&a.type_name, &a.params)
+                if let Ok(values) = f.values(&a.type_name, &a.given()) {
+                    extra.insert("values".into(), values_json(values));
+                }
+                if let Ok(values) = f.values(&a.type_name, &a.given())
                     && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values)
                 {
                     let size = P2(hi.0 - lo.0, hi.1 - lo.1);
@@ -17340,7 +17353,7 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
         if p.get("sheet").is_some_and(|v| !v.is_null()) {
             return Err(bad(c, "a detail item goes in a view (`view`), at the model's size: a sheet can't hold one"));
         }
-        only(c, p, &["family", "type", "view", "at", "angle", "mirrored", "params"])?;
+        only(c, p, &["family", "type", "view", "at", "end", "angle", "mirrored", "params"])?;
     } else {
         only(c, p, &["family", "type", "sheet", "view", "at", "angle", "mirrored", "params"])?;
     }
@@ -17408,15 +17421,24 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
         let names: Vec<&str> = f.parameters.iter().map(|p| p.name.as_str()).collect();
         return Err(bad(c, format!("`params`: `{k}` isn't a parameter of `{family}` (there are: {})", names.join(", "))));
     }
-    let values = f.values(&type_name, &params).map_err(|e| bad(c, e))?;
-    crate::family::annotation::marks(f, &values).map_err(|e| bad(c, e))?;
-    let size = crate::family::annotation::bounds(f, &values)
-        .map_err(|e| bad(c, e))?
-        .map_or(json!([0.0, 0.0]), |[lo, hi]| json!([hi.0 - lo.0, hi.1 - lo.1]));
-    let scale = f.paper_scale();
-    let upright = f.text_upright;
-    let rotates = f.text_rotates;
-    let id = s.model_mut().insert(Element::Annotation(Annotation {
+    // A line-based detail item runs from `at` to `end`, which turns it; one placed by a point takes no end.
+    let end = match p.get("end").filter(|v| !v.is_null()) {
+        None if f.line_based => {
+            return Err(bad(c, format!("`{family}` is line-based: give `end` [x, y] too, where it runs to from `at`")));
+        }
+        None => None,
+        Some(_) if !f.line_based => {
+            return Err(bad(c, format!("`end`: `{family}` isn't line-based; it is placed by one point, `at`, and turned by `angle`")));
+        }
+        Some(_) if p.get("angle").is_some_and(|v| !v.is_null()) => {
+            return Err(bad(c, "`angle` or `end`, not both: a line-based detail item points from `at` to `end`"));
+        }
+        Some(_) => Some(point_req(c, p, "end")?),
+    };
+    if let Some(k) = params.keys().find(|k| end.is_some() && *k == crate::family::options::LENGTH) {
+        return Err(bad(c, format!("`params`: `{k}` is the distance between `at` and `end`; move `end` to change it")));
+    }
+    let placing = Annotation {
         order: 0,
         view: view_guid,
         family: family.clone(),
@@ -17425,9 +17447,30 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
         angle: num(c, p, "angle")?.unwrap_or(0.0),
         mirrored: flag(c, p, "mirrored")?,
         params,
-    }));
+        end,
+    };
+    if let Some(l) = placing.length().filter(|l| l.is_nan() || *l < crate::model::MIN_DETAIL_LENGTH) {
+        return Err(bad(
+            c,
+            format!("`at` and `end` are {l} mm apart: a line-based detail item runs at least {} mm long", crate::model::MIN_DETAIL_LENGTH),
+        ));
+    }
+    let values = f.values(&type_name, &placing.given()).map_err(|e| bad(c, e))?;
+    crate::family::annotation::marks(f, &values).map_err(|e| bad(c, e))?;
+    let size = crate::family::annotation::bounds(f, &values)
+        .map_err(|e| bad(c, e))?
+        .map_or(json!([0.0, 0.0]), |[lo, hi]| json!([hi.0 - lo.0, hi.1 - lo.1]));
+    let scale = f.paper_scale();
+    let upright = f.text_upright;
+    let rotates = f.text_rotates;
+    let length = placing.length();
+    let id = s.model_mut().insert(Element::Annotation(placing));
     let mut out = json!({"id": id, "family": family, "type": type_name, "view": view_guid, "at": at, "size": size,
         "scale_with_view": scale, "text_upright": upright, "text_rotates": rotates});
+    if let (Some(e), Some(l)) = (end, length) {
+        out["end"] = json!(e);
+        out["length"] = json!(l);
+    }
     if let Some(n) = sheet_number {
         out["sheet"] = json!(n);
     }
@@ -22084,6 +22127,7 @@ fn put_title_block(m: &mut Model, sheet: Id, which: TitleChoice, paper: Option<P
         angle: 0.0,
         mirrored: false,
         params,
+        end: None,
     };
     match had {
         Some((id, _)) => {
@@ -24115,6 +24159,8 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         None => None,
     };
     let to = rename.clone().unwrap_or_else(|| name.clone());
+    // A detail item just turned line-based gets its instance `Length`, the distance between its points.
+    f.give_length(was.as_ref());
     // Drop redundant cut relationships after reordering forms.
     f.tidy_cutting();
     // A family type parameter a nested instance is labelled with by this command holds what it showed, where it held none
@@ -26288,7 +26334,9 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         Element::Annotation(a) => {
             let (at, angle) = turned(f, a.at, a.angle);
             // A mirrored annotation keeps its lettering readable, as a note does.
-            (a.at, a.angle) = (at, if mo.mirror { a.angle } else { angle });
+            // A line-based one points from its start to its end, both carried; its angle stays 0.
+            (a.at, a.angle) = (at, if mo.mirror || a.end.is_some() { a.angle } else { angle });
+            a.end = a.end.map(f);
             a.mirrored ^= mo.mirror;
         }
         Element::Table(t) => t.at = f(t.at),

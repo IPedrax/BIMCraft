@@ -1130,8 +1130,23 @@ impl FamilyEditor {
         editor
     }
 
+    /// A new line-based detail item's document: an instance `Length`, the distance its two points are apart, and a depth
+    /// to draw a run against, in the model's millimetres.
+    pub(crate) fn blank_line_based() -> FamilyEditor {
+        let family = json!({"category": Category::DetailItem, "line_based": true,
+            "parameters": [{"name": bimcraft_core::family::options::LENGTH, "instance": true,
+                            "value": bimcraft_core::family::options::DEFAULT_LENGTH},
+                           {"name": "Depth", "value": 38.1}],
+            "types": {"Standard": {}}});
+        let family: Family = serde_json::from_value(family).unwrap_or_default();
+        let mut editor = FamilyEditor::of(t("New Family"), &family);
+        editor.original = None;
+        editor.views.show(Some(bimcraft_core::family::views::Which::Plan));
+        editor
+    }
+
     /// The family as typed, or the first thing that isn't what it should be.
-    fn family(&self) -> Result<Family, String> {
+    pub(crate) fn family(&self) -> Result<Family, String> {
         let parameters: Vec<Parameter> = self.params.iter().filter(|p| !p.derived).map(ParamText::parameter).collect::<Result<_, _>>()?;
         let own: BTreeMap<&str, Holds> =
             parameters.iter().filter(|p| !p.instance && p.formula.is_none()).map(|p| (p.name.as_str(), p.kind)).collect();
@@ -1278,6 +1293,19 @@ impl FamilyEditor {
                 None => s.model_mut().insert(bimcraft_core::model::Element::Level(bimcraft_core::model::Level::new("Ref. Level", 0.0))),
             };
             let view = s.model_mut().guid(level);
+            // A line-based detail item runs along +x from its origin, as long as its Length says.
+            let mut params = self.preview_params.clone();
+            let end = family.line_based.then(|| {
+                let length = params
+                    .remove(bimcraft_core::family::options::LENGTH)
+                    .and_then(|v| v.as_f64())
+                    .or_else(|| {
+                        family.parameters.iter().find(|p| p.name == bimcraft_core::family::options::LENGTH).and_then(|p| p.value.as_f64())
+                    })
+                    .filter(|l| *l >= bimcraft_core::model::MIN_DETAIL_LENGTH)
+                    .unwrap_or(bimcraft_core::family::options::DEFAULT_LENGTH);
+                bimcraft_core::geom::P2(length, 0.0)
+            });
             s.model_mut().insert(bimcraft_core::model::Element::Annotation(bimcraft_core::model::Annotation {
                 view,
                 family: name.to_string(),
@@ -1285,8 +1313,9 @@ impl FamilyEditor {
                 at: bimcraft_core::geom::P2(0.0, 0.0),
                 angle: 0.0,
                 mirrored: false,
-                params: self.preview_params.clone(),
+                params,
                 order: 0,
+                end,
             }));
         } else {
             let mut p = json!({"family": name, "type": type_name, "at": [0, 0], "params": self.preview_params});
@@ -1966,7 +1995,13 @@ impl BimApp {
 
     /// Open the Family Editor on a new family of `category`: "Family1", "Family2" and so on.
     pub(crate) fn new_family(&mut self, category: Category) {
-        let mut editor = FamilyEditor::blank(category);
+        self.new_family_from(category, false);
+    }
+
+    /// Open the Family Editor on a new family of `category`, with `line_based` a line-based detail item's (Revit's Detail Item
+    /// line based template): placed by two points, its instance `Length` the distance between them.
+    pub(crate) fn new_family_from(&mut self, category: Category, line_based: bool) {
+        let mut editor = if line_based { FamilyEditor::blank_line_based() } else { FamilyEditor::blank(category) };
         // A title block starts on the open project's standard: its paper, border and title box.
         if category == Category::TitleBlock
             && let Ok(f) = bimcraft_core::family::title_block::starter(&self.session.model)
@@ -2039,10 +2074,16 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.label(t("Category:"));
                 // The body scrolls past the window's height: the list needs no scrolling of its own.
-                for c in CATEGORIES {
-                    let row = ui.selectable_label(picked == c, category_label(c));
+                // A detail item has a second template, as Revit's Detail Item line based: placed by two points.
+                let rows = CATEGORIES.into_iter().flat_map(|c| {
+                    let line = c.is_detail_item().then_some((c, true));
+                    std::iter::once((c, false)).chain(line)
+                });
+                for (c, line) in rows {
+                    let label = if line { t("Detail Item line based").to_string() } else { category_label(c) };
+                    let row = ui.selectable_label(picked == (c, line), label);
                     if row.clicked() {
-                        picked = c;
+                        picked = (c, line);
                     }
                     if row.double_clicked() {
                         ok = true;
@@ -2059,7 +2100,7 @@ impl BimApp {
         if ok {
             self.new_family_dialog = None;
             let home = self.home.shown;
-            self.new_family(picked);
+            self.new_family_from(picked.0, picked.1);
             if home {
                 self.family_from_start_page();
             }

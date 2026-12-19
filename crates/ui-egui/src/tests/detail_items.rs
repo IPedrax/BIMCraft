@@ -69,3 +69,44 @@ fn arrange_brings_a_selected_region_to_the_front_of_the_views_draw_order() {
     press(&mut h, "Send to Back");
     assert!(order(&h) < front);
 }
+
+/// A run of 2x blocking: line-based, as long as the distance between its two points.
+const RUN: &str = r#"family {"name": "Blocking Run", "category": "detail_item", "options": {"line_based": true}, "types": {"2x": {}}, "symbols": [{"line": [[0, 0], ["Length", 0], ["Length", 38], [0, 38], [0, 0]]}]}"#;
+
+/// A line-based detail item takes two clicks, its start and its end, as a detail line does; selected, a grip at each end
+/// stretches it, the other end staying.
+#[test]
+fn a_line_based_detail_item_is_placed_by_two_clicks_and_stretched_by_its_end_grip() {
+    let mut h = app(&format!("{BOX}\n{RUN}"));
+    press(&mut h, "Annotate");
+    press(&mut h, "Detail Component");
+    click(&mut h, P2(1000.0, 2000.0));
+    assert!(ids(&h, "annotation").is_empty(), "the first click is its start");
+    assert!(h.state().detail_start.is_some());
+    click(&mut h, P2(3000.0, 2000.0));
+    let made = ids(&h, "annotation");
+    assert_eq!(made.len(), 1, "the second places it: {}", h.state().status.text);
+    let ends = |h: &Harness<BimApp>| match h.state().session.model.elements.get(made[0]) {
+        Some(Element::Annotation(a)) => (a.at, a.end.unwrap_or_else(|| panic!("no end"))),
+        e => panic!("{e:?}"),
+    };
+    let (a, b) = ends(&h);
+    assert!(a.dist(P2(1000.0, 2000.0)) < 1.0 && b.dist(P2(3000.0, 2000.0)) < 1.0, "{a:?} {b:?}");
+    assert_eq!(h.state().selection, made);
+    h.state_mut().tab = crate::Tab::Modify;
+    drag(&mut h, P2(3000.0, 2000.0), P2(2500.0, 2600.0));
+    let (a2, b2) = ends(&h);
+    assert!(a2.dist(a) < 1e-6, "the start stays: {a2:?}");
+    assert!(b2.dist(P2(2500.0, 2600.0)) < 1.0, "the end goes where it is dropped: {b2:?}");
+}
+
+#[test]
+fn new_family_offers_a_line_based_detail_item_template() {
+    let mut h = app(BOX);
+    h.state_mut().new_family_dialog = Some((bimcraft_core::family::Category::DetailItem, true));
+    h.run();
+    assert!(h.query_by_label("Detail Item line based").is_some(), "the dialog lists it");
+    press(&mut h, "OK");
+    let f = h.state().active_family().map(|d| d.family()).unwrap_or_else(|| panic!("no family document")).unwrap_or_else(|e| panic!("{e}"));
+    assert!(f.line_based && f.parameters.iter().any(|p| p.name == "Length" && p.instance), "{f:?}");
+}
