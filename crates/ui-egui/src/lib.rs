@@ -1263,6 +1263,8 @@ pub struct BimApp {
     dimension_segment_hover: Option<(Id, usize)>,
     /// The reference of an element Tab is stepping over while a dimension is picked or its references are edited.
     dimension_reference_hover: Option<(Id, Reference)>,
+    /// The reference a click would take now, before any Tab: lit so it is seen before it is picked, as Revit lights it.
+    dimension_reference_preview: Option<(Id, Reference)>,
     /// A selected wall's angle being typed: the wall, whether it turns about its start (else its
     /// end), the angle so far.
     angle_edit: Option<(Id, bool, String)>,
@@ -2515,6 +2517,7 @@ impl BimApp {
             dimension_segment: None,
             dimension_segment_hover: None,
             dimension_reference_hover: None,
+            dimension_reference_preview: None,
             temporary: HashMap::new(),
             shadow: None,
             linked_3d: None,
@@ -8838,7 +8841,9 @@ impl BimApp {
             Tool::Paint => msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever."),
             Tool::Unpaint => msg!("Click a painted face to take its paint off."),
             Tool::Dimension(_, refs) if refs.is_empty() => {
-                msg!("Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from.")
+                msg!(
+                    "Pick a wall line (as Prefer says; Tab steps to its faces, core and layers) or end, a door, a window, a grid, or an endpoint to measure from."
+                )
             }
             Tool::Dimension(_, refs) if refs.len() == 1 => msg!("Pick the next reference or endpoint."),
             Tool::Dimension(..) => msg!(

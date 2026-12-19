@@ -1183,7 +1183,7 @@ and finish faces, once each, the core's before the layers' (so a point on the st
 through. A type change or an Edit Type that takes away a layer a dimension measures to is refused, naming the dimension, as a
 family load that takes away a plane is. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
 centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
-the pointer (`dims::preferred`), unless a line lies right under the pointer (within half the pick reach), and Tab starts from that
+the pointer (`dims::preferred`), unless a line lies right under the pointer (within half the pick reach, 3 pixels), and Tab starts from that
 line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
 on for a floor, as Revit's.
 
