@@ -12494,12 +12494,6 @@ impl Model {
                         "{who}: family `{}` is a component's, not an annotation family (its category is not `annotation`)",
                         a.family
                     ));
-                } else if f.is_detail_item() && self.sheet(a.view).is_some() {
-                    return Err(format!(
-                        "{who}: family `{}` is a detail item, drawn at the model's size in a view (its Scale with View is off): a \
-                         sheet can't hold one, as in Revit; a Generic Annotation that scales with the view can go on a sheet",
-                        a.family
-                    ));
                 } else if a.order != 0 && !f.is_detail_item() {
                     return Err(format!(
                         "{who}: family `{}` is a Generic Annotation's, which draws over the detail elements: only a detail item has a draw order",

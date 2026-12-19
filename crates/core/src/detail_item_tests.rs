@@ -175,3 +175,33 @@ fn a_placed_detail_item_follows_its_familys_scale_with_view() {
     run(&mut s, "family", json!({"name": "Blocking", "options": {"scale_with_view": true}}));
     assert!(close(size_model(&s, id), [38.1 * 50.0, 139.7 * 50.0]), "{:?}", size_model(&s, id));
 }
+
+/// The rule that a sheet holds no detail item is the commands', not `Model::check`'s: a file from before it, with a Generic
+/// Annotation whose Scale with View is off standing on a sheet, still opens and edits; only copying or pasting one there
+/// is refused.
+#[test]
+fn a_file_with_a_detail_item_already_on_a_sheet_still_opens_and_edits() {
+    let mut s = Session::new();
+    run(&mut s, "family", symbol());
+    run(&mut s, "sheet", json!({"number": "A101", "name": "Details"}));
+    let id = run(&mut s, "annotation", json!({"family": "Symbol", "sheet": "A101", "at": [10, 10]}))["id"].as_u64().unwrap();
+    // As an older file had it.
+    if let Some(f) = s.model_mut().families.get_mut("Symbol") {
+        f.scale_with_view = false;
+    }
+    assert!(s.model.families["Symbol"].is_detail_item());
+    s.model.check().unwrap_or_else(|e| panic!("the model still checks: {e}"));
+    let text = serde_json::to_string(&*s.model).unwrap();
+    let (opened, _) = crate::model::Model::read(&text).unwrap_or_else(|e| panic!("the file still opens: {e}"));
+    let mut s = Session::new();
+    s.reset(opened, None);
+    run(&mut s, "move", json!({"ids": [id], "by": [5, 0]}));
+    run(&mut s, "rotate", json!({"ids": [id], "about": [10, 10], "angle": 15}));
+    let e = refused(&mut s, "copy", json!({"ids": [id], "by": [20, 0]}));
+    assert!(e.contains("sheet") && e.contains("Symbol"), "{e}");
+    let clip = run(&mut s, "copy_to_clipboard", json!({"ids": [id]}));
+    let sheet = s.model.sheet_numbered("A101").unwrap();
+    let e = refused(&mut s, "paste", json!({"clipboard": clip["clipboard"].clone(), "by": [0, 20], "view": sheet}));
+    assert!(e.contains("sheet"), "{e}");
+    run(&mut s, "delete", json!({"ids": [id]}));
+}

@@ -17757,6 +17757,28 @@ fn detail_component(s: &mut Session, p: &Value) -> R {
     place_symbol(s, p, true)
 }
 
+/// Why a detail item can't go on a sheet. The rule is the commands' (placing, copying, pasting, Scale with View turned off),
+/// not `Model::check`'s: a file from before it may hold one on a sheet, which still opens and draws at the sheet's size.
+fn on_sheet(family: &str) -> String {
+    format!(
+        "family `{family}` is a detail item, drawn at the model's size in a view (its Scale with View is off): a sheet can't \
+         hold one, as in Revit; a Generic Annotation that scales with the view can go on a sheet"
+    )
+}
+
+/// Refuses `ids` when one is a detail item on a sheet: what `copy` and `paste` made.
+fn none_on_sheets(c: &str, m: &Model, ids: &[Id]) -> Result<(), String> {
+    for id in ids {
+        if let Some(Element::Annotation(a)) = m.elements.get(*id)
+            && m.families.get(&a.family).is_some_and(|f| f.is_detail_item())
+            && m.sheet(a.view).is_some()
+        {
+            return Err(bad(c, on_sheet(&a.family)));
+        }
+    }
+    Ok(())
+}
+
 /// A Generic Annotation's type (`annotation`) or a detail item's (`detail_component`, `detail`) placed as an `Annotation`.
 fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
     let c = if detail { "detail_component" } else { "annotation" };
@@ -17822,6 +17844,9 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
         (None, None) => return Err(bad(c, "`sheet` or `view` is required: where the symbol goes")),
         (Some(_), Some(_)) => return Err(bad(c, "`sheet` or `view`, not both: where the symbol goes")),
     };
+    if sheet.is_some() && f.is_detail_item() {
+        return Err(bad(c, on_sheet(&family)));
+    }
     let view_guid = m.guid(view);
     let at = point_req(c, p, "at")?;
     let params: BTreeMap<String, Value> = match p.get("params") {
@@ -24028,11 +24053,26 @@ fn same_but_ids(a: &crate::family::Family, b: &crate::family::Family) -> bool {
 fn family(s: &mut Session, p: &Value) -> R {
     // A line-based detail item stands on two points and another on one: a family switched between the two waits until none
     // of it is placed.
-    let before: Vec<(String, bool)> =
-        s.model.families.iter().filter(|(_, f)| f.is_symbol()).map(|(n, f)| (n.clone(), f.line_based)).collect();
+    // A Generic Annotation whose Scale with View is turned off becomes a detail item, which a sheet can't hold.
+    let before: Vec<(String, bool, bool)> =
+        s.model.families.iter().filter(|(_, f)| f.is_symbol()).map(|(n, f)| (n.clone(), f.line_based, f.is_detail_item())).collect();
     let out = family_body(s, p)?;
-    for (name, line_based) in before {
+    for (name, line_based, detail) in before {
         let Some(f) = s.model.families.get(&name) else { continue };
+        if f.is_detail_item() && !detail {
+            let m = &s.model;
+            let on =
+                m.elements.iter().filter(|(_, e)| matches!(e, Element::Annotation(a) if a.family == name && m.sheet(a.view).is_some()));
+            if let Some(n) = std::num::NonZeroUsize::new(on.count()) {
+                return Err(bad(
+                    "family",
+                    format!(
+                        "`{name}` has {n} placed on sheets: its `scale_with_view` can't turn off while they stand there, since \
+                         a sheet can't hold a detail item, as in Revit. Move them into views, or make a new family"
+                    ),
+                ));
+            }
+        }
         if f.line_based == line_based {
             continue;
         }
@@ -29074,6 +29114,7 @@ fn copy(s: &mut Session, p: &Value) -> R {
     let mut out = duplicate(c, s, &ids, &Motion { map: &|q| q + by, slide: Some(by), mirror: false })?;
     let copies: Vec<Id> = out["ids"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
     lift(c, s, &copies, dz)?;
+    none_on_sheets(c, &s.model, &copies)?;
     if !made.is_empty()
         && let Some(a) = out["ids"].as_array_mut()
     {
@@ -29198,6 +29239,7 @@ fn paste(s: &mut Session, p: &Value) -> R {
         }
     };
     let made = crate::clipboard::paste(s.model_mut(), &clip, &mode, view).map_err(|e| bad(c, e))?;
+    none_on_sheets(c, &s.model, &made.ids)?;
     // What is pasted comes in on top of its view's draw order, as a new detail element does.
     let model = s.model_mut();
     for id in &made.ids {
