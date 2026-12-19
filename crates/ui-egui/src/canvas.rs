@@ -501,6 +501,8 @@ pub struct Canvas {
     callout_drag: Option<(Id, usize)>,
     /// The callout whose mark is being dragged.
     callout_mark_drag: Option<Id>,
+    /// A line-based detail item's end being dragged in a section or an elevation: the item, and whether it's its start.
+    pub(crate) section_grip: Option<(Id, bool)>,
     /// A selected wall's end being dragged: the wall, and whether it's its start.
     grip: Option<(Id, bool)>,
     /// A part of the selected section or elevation being dragged in plan: the view, the part (its line, an end, its far
@@ -589,6 +591,7 @@ impl Default for Canvas {
             chain_view: None,
             crop_drag: None,
             callout_drag: None,
+            section_grip: None,
             callout_mark_drag: None,
             grip: None,
             view_grip: None,
@@ -3628,6 +3631,7 @@ impl BimApp {
             && self.canvas.callout_drag.is_none()
             && self.canvas.callout_mark_drag.is_none()
             && self.canvas.level_grip.is_none()
+            && self.canvas.section_grip.is_none()
             && let Some(o) = ui.input(|i| i.pointer.press_origin()).map(local)
         {
             self.canvas.prior = None;

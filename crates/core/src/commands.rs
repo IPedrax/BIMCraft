@@ -23516,15 +23516,30 @@ fn same_but_ids(a: &crate::family::Family, b: &crate::family::Family) -> bool {
 fn family(s: &mut Session, p: &Value) -> R {
     // A detail item is drawn at the building's size and a Generic Annotation at the paper's: a family switched between the
     // two would resize what is placed of it unasked, so the switch waits until none is placed.
-    let before: Vec<(String, bool)> =
-        s.model.families.iter().filter(|(_, f)| f.is_symbol()).map(|(n, f)| (n.clone(), f.is_detail_item())).collect();
+    let before: Vec<(String, bool, bool)> =
+        s.model.families.iter().filter(|(_, f)| f.is_symbol()).map(|(n, f)| (n.clone(), f.is_detail_item(), f.line_based)).collect();
     let out = family_body(s, p)?;
-    for (name, detail) in before {
+    for (name, detail, line_based) in before {
         let Some(f) = s.model.families.get(&name) else { continue };
+        let placed = || s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Annotation(a) if a.family == name)).count();
+        // Placed by one point or by two: what stands can't be turned from one to the other.
+        if f.is_detail_item() && detail && f.line_based != line_based {
+            let placed = placed();
+            if placed > 0 {
+                let (was, now) = if line_based { ("by two points", "by one") } else { ("by one point", "by two") };
+                return Err(bad(
+                    "family",
+                    format!(
+                        "`{name}` has {placed} placed, each {was}: `line_based` can't change while they stand, since each would \
+                         need placing {now}. Delete them, or make a new family with the other template (File > New > Family)"
+                    ),
+                ));
+            }
+        }
         if !f.is_symbol() || f.is_detail_item() == detail {
             continue;
         }
-        let placed = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Annotation(a) if a.family == name)).count();
+        let placed = placed();
         if placed > 0 {
             let (was, now) = if detail { ("a detail item", "a Generic Annotation") } else { ("a Generic Annotation", "a detail item") };
             return Err(bad(
