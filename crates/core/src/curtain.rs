@@ -45,11 +45,43 @@ pub struct CurtainPanelType {
     pub offset: f64,
 }
 
-/// A mullion's section. Only a rectangle for now; a drawn profile will be another kind.
+/// A mullion's section: a rectangle, or a profile family's type (Revit's Profile on a mullion type). A profile is drawn as
+/// Revit's Profile - Mullion template has it: the interior above its y = 0 line and the exterior below, its origin on the grid
+/// line (the Center of Mullion) in the grid's plane, as a plan of the wall reads with its exterior toward the bottom of the
+/// page. So its -y is toward the wall's exterior and its x runs against the wall's direction (down the face, for a horizontal
+/// mullion). Its y = 0 line is the Center (Front/Back) plane panels stop at ([`Section::stop`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum MullionProfile {
-    Rectangular { width: f64, depth: f64 },
+    Rectangular {
+        width: f64,
+        depth: f64,
+    },
+    Family {
+        family: String,
+        #[serde(rename = "type")]
+        type_name: String,
+    },
+}
+
+/// The most corners a profiled mullion's outline may have, holes and all.
+pub const MAX_PROFILE_POINTS: usize = 2000;
+
+/// A mullion type's section worked out: the box round it, which lays out, joins and picks its mullions as a rectangle's would,
+/// and for a profile, its outline.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    /// Across its line, along the wall's face (up it, for a horizontal mullion), mm.
+    pub width: f64,
+    /// Across the wall, mm.
+    pub depth: f64,
+    /// Its box's centre from the profile's origin, (along the wall, toward its exterior): none for a rectangle.
+    pub middle: [f64; 2],
+    /// Where the profile's y = 0 line crosses it, along the wall from its origin: what panels stop at either side. None for a rectangle (its
+    /// panels stop at its box), and none either for a profile the line misses (they run to the grid line).
+    pub stop: Option<(f64, f64)>,
+    /// A profile's outline, each region from its box's centre, (along the wall, toward its exterior): none for a rectangle.
+    pub rings: Option<std::sync::Arc<Vec<geom::Region>>>,
 }
 
 /// A type of a mullion family: its section, centred `offset_x` mm from its grid line along the wall's face and `offset_y` mm
@@ -78,19 +110,90 @@ fn is_zero(v: &f64) -> bool {
 }
 
 impl MullionType {
-    /// How wide it is along the wall's face.
+    /// How wide a rectangle is along the wall's face; a profile's is its [`MullionType::section`]'s, and this is 0.
     pub fn width(&self) -> f64 {
         match self.profile {
             MullionProfile::Rectangular { width, .. } => width,
+            MullionProfile::Family { .. } => 0.0,
         }
     }
 
-    /// How deep it is across the wall.
+    /// How deep a rectangle is across the wall; a profile's is its [`MullionType::section`]'s, and this is 0.
     pub fn depth(&self) -> f64 {
         match self.profile {
             MullionProfile::Rectangular { depth, .. } => depth,
+            MullionProfile::Family { .. } => 0.0,
         }
     }
+
+    /// Whether a profile family shapes it.
+    pub fn is_profiled(&self) -> bool {
+        matches!(self.profile, MullionProfile::Family { .. })
+    }
+
+    /// Its section in model `m`: a rectangle's box, or its profile's outline turned by `rotation` (Revit's Angle) about its
+    /// origin and the box round it. Refused, saying why, where the profile can't be.
+    pub fn section(&self, m: &Model) -> Result<Section, String> {
+        let (family, type_name) = match &self.profile {
+            MullionProfile::Rectangular { width, depth } => {
+                return Ok(Section { width: *width, depth: *depth, middle: [0.0, 0.0], stop: None, rings: None });
+            }
+            MullionProfile::Family { family, type_name } => (family, type_name),
+        };
+        let f = m.families.get(family).ok_or_else(|| format!("its profile `{family}` isn't a family of the project: load it first"))?;
+        let regions = f.profile_regions(type_name, &BTreeMap::new()).map_err(|e| format!("its profile `{family}: {type_name}`: {e}"))?;
+        let points: usize = regions.iter().map(|r| r.outer.len() + r.holes.iter().map(Vec::len).sum::<usize>()).sum();
+        if points > MAX_PROFILE_POINTS {
+            return Err(format!("its profile `{family}` has {points} corners; a mullion's has at most {MAX_PROFILE_POINTS}"));
+        }
+        // Half a turn stands the drawing's exterior, below its centre plane, on the wall's exterior (exactly: no sines); then
+        // `rotation` turns it on.
+        let turned = |r: &[P2]| r.iter().map(|p| P2(-p.0, -p.1)).collect::<Vec<P2>>();
+        let regions: Vec<geom::Region> =
+            regions.iter().map(|r| geom::Region { outer: turned(&r.outer), holes: r.holes.iter().map(|h| turned(h)).collect() }).collect();
+        let regions =
+            if self.rotation == 0.0 { regions } else { crate::family::profile::placed(regions, P2(0.0, 0.0), self.rotation, false) };
+        let all = || regions.iter().flat_map(|r| r.outer.iter().chain(r.holes.iter().flatten()));
+        let (lo, hi) = all().fold((P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN)), |(lo, hi), p| {
+            (P2(lo.0.min(p.0), lo.1.min(p.1)), P2(hi.0.max(p.0), hi.1.max(p.1)))
+        });
+        if !(lo.0 < hi.0 && lo.1 < hi.1 && lo.is_finite() && hi.is_finite()) {
+            return Err(format!("its profile `{family}: {type_name}` has no area"));
+        }
+        let middle = [(lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0];
+        // Where y = 0 crosses the outline's edges: the nearest and the farthest along x.
+        let mut stop: Option<(f64, f64)> = None;
+        for r in &regions {
+            for ring in std::iter::once(&r.outer).chain(&r.holes) {
+                for (a, b) in geom::ring_edges(ring) {
+                    let xs: Vec<f64> = if a.1 == 0.0 && b.1 == 0.0 {
+                        vec![a.0, b.0]
+                    } else if (a.1 <= 0.0) != (b.1 <= 0.0) {
+                        vec![a.0 + (b.0 - a.0) * (0.0 - a.1) / (b.1 - a.1)]
+                    } else {
+                        Vec::new()
+                    };
+                    for x in xs.into_iter().filter(|x| x.is_finite()) {
+                        stop = Some(stop.map_or((x, x), |(l, h)| (l.min(x), h.max(x))));
+                    }
+                }
+            }
+        }
+        let shift = |p: &P2| P2(p.0 - middle[0], p.1 - middle[1]);
+        let rings = regions
+            .iter()
+            .map(|r| geom::Region {
+                outer: r.outer.iter().map(shift).collect(),
+                holes: r.holes.iter().map(|h| h.iter().map(shift).collect()).collect(),
+            })
+            .collect();
+        Ok(Section { width: hi.0 - lo.0, depth: hi.1 - lo.1, middle, stop, rings: Some(std::sync::Arc::new(rings)) })
+    }
+}
+
+/// Every mullion type's section that can be worked out, by name: what one build of a wall reads.
+pub(crate) fn sections(m: &Model) -> HashMap<&str, Section> {
+    m.types.mullion.iter().filter_map(|(n, t)| Some((n.as_str(), t.section(m).ok()?))).collect()
 }
 
 /// The panels and the mullion a project starts with, those it doesn't have yet.
@@ -174,13 +277,19 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
     }
     for (n, t) in &m.types.mullion {
         let who = format!("mullion type `{n}`");
-        size(&who, "width", t.width())?;
-        size(&who, "depth", t.depth())?;
+        if t.is_profiled() && !(t.rotation.is_finite() && t.rotation.abs() <= 180.0) {
+            return Err(format!("{who}: rotation {} degrees; it is from -180 to 180", t.rotation));
+        }
+        let section = t.section(m).map_err(|e| format!("{who}: {e}"))?;
+        size(&who, "width", section.width)?;
+        size(&who, "depth", section.depth)?;
         offset(&who, "offset_x", t.offset_x)?;
         offset(&who, "offset_y", t.offset_y)?;
         material(&who, &t.material)?;
-        if t.rotation != 0.0 {
-            return Err(format!("{who}: a rotation is a corner mullion's; make it with `category: cornermullion`"));
+        if t.rotation != 0.0 && !t.is_profiled() {
+            return Err(format!(
+                "{who}: a rectangle turns only as a corner mullion (`category: cornermullion`); a profile's rotation is its Angle"
+            ));
         }
         if t.auto_rotation {
             return Err(format!("{who}: auto_rotation is a corner mullion's; make it with `category: cornermullion`"));
@@ -188,6 +297,9 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
     }
     for (n, t) in &m.types.corner_mullion {
         let who = format!("corner mullion type `{n}`");
+        if t.is_profiled() {
+            return Err(format!("{who}: a corner mullion takes no profile, as in Revit; give it a width and depth"));
+        }
         size(&who, "width", t.width())?;
         size(&who, "depth", t.depth())?;
         offset(&who, "offset_x", t.offset_x)?;
@@ -593,6 +705,16 @@ pub struct Shape {
     pub plan: Option<Quad>,
     /// Whether its type is of the Corner Mullion family.
     pub corner: bool,
+    /// A profiled mullion's outline, carried its length: none for a box or a cut part.
+    pub profile: Option<Profiled>,
+}
+
+/// A profiled mullion's outline as its shape carries it: the regions from its box's centre, (x, y), x along the face across
+/// its line and y across the wall; `upright` for a vertical mullion, carried up, else along the wall.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Profiled {
+    pub rings: std::sync::Arc<Vec<geom::Region>>,
+    pub upright: bool,
 }
 
 /// Four corners on a wall's face.
@@ -609,13 +731,48 @@ impl Shape {
         }
     }
 
-    /// Whether it's cut, so drawn from its [`Shape::tris`], not a box.
+    /// Whether it's cut or profiled, so drawn from its [`Shape::tris`], not a box.
     pub fn is_cut(&self) -> bool {
-        self.face.is_some() || self.plan.is_some()
+        self.face.is_some() || self.plan.is_some() || self.profile.is_some()
+    }
+
+    /// A profiled shape's triangles, as [`Shape::tris`] gives them: each region triangulated at both ends, and its sides.
+    fn profiled_tris(&self, p: &Profiled) -> Vec<[[f64; 3]; 3]> {
+        // (x, y) of the profile at `t` along the run to (along, across, up): upright, x is along and the run up; else x is up
+        // and the run along, which mirrors it, so its triangles are walked the other way to keep facing out.
+        let (half, upright) = (if p.upright { self.size[1] } else { self.size[0] } / 2.0, p.upright);
+        let at = |q: P2, t: f64| if upright { [q.0, q.1, t] } else { [t, q.1, q.0] };
+        let tri = |a: [f64; 3], b: [f64; 3], c: [f64; 3]| if upright { [a, b, c] } else { [a, c, b] };
+        let mut out = Vec::new();
+        for r in p.rings.iter() {
+            let flat: Vec<[P2; 3]> = if r.holes.is_empty() {
+                geom::triangulate(&r.outer).into_iter().map(|t| t.map(|i| r.outer.get(i).copied().unwrap_or_default())).collect()
+            } else {
+                crate::triangulation::constrained(&r.outer, &r.holes, &[], &[]).map_or_else(
+                    |_| Vec::new(),
+                    |t| t.triangles.iter().map(|k| k.map(|i| t.points.get(i).copied().unwrap_or_default())).collect(),
+                )
+            };
+            for [a, b, c] in flat {
+                out.push(tri(at(a, half), at(b, half), at(c, half)));
+                out.push(tri(at(a, -half), at(c, -half), at(b, -half)));
+            }
+            for ring in std::iter::once(&r.outer).chain(&r.holes) {
+                for (a, b) in geom::ring_edges(ring) {
+                    let (na, nb, fa, fb) = (at(a, -half), at(b, -half), at(a, half), at(b, half));
+                    out.push(tri(na, nb, fb));
+                    out.push(tri(na, fb, fa));
+                }
+            }
+        }
+        out
     }
 
     /// Its triangles from its centre, as (along, across, up), turned outward: for a shape with a [`Shape::face`] or a [`Shape::plan`].
     pub fn tris(&self) -> Vec<[[f64; 3]; 3]> {
+        if let Some(p) = &self.profile {
+            return self.profiled_tris(p);
+        }
         if let Some(q) = self.plan {
             let half = self.size[1] / 2.0;
             let (low, high) = (q.map(|c| [c[0], c[1], -half]), q.map(|c| [c[0], c[1], half]));
@@ -1031,20 +1188,32 @@ struct Bar<'a> {
     across: (f64, f64),
     offset: f64,
     depth: f64,
+    /// A profiled mullion's: where panels stop either side of it, along its line's cross direction ([`Section::stop`]).
+    stop: Option<(f64, f64)>,
+    profiled: bool,
 }
 
 impl Bar<'_> {
-    fn of<'a>(m: &'a Model, name: Option<&'a str>, join: Join, at: At) -> Option<Bar<'a>> {
+    /// Mullion type `name`'s bar at `at`, its section read from `sections` ([`sections`]). A profiled one's box stands where its
+    /// outline does: its origin on the line (or at the border's inner edge, as a rectangle's), moved by the offsets.
+    fn of<'a>(m: &'a Model, sections: &HashMap<&str, Section>, name: Option<&'a str>, join: Join, at: At) -> Option<Bar<'a>> {
         let name = name?;
         let t = m.types.mullion.get(name)?;
-        let (w, x) = (t.width(), t.offset_x);
+        let sec = sections.get(name)?;
+        let (w, x) = (sec.width, t.offset_x);
         let lo = match at {
             At::Line(p) => p - w / 2.0,
             At::Start => 0.0,
             At::End(length) => length - w,
         } + x;
-        let half = t.depth() / 2.0;
-        Some(Bar { pick: name, join, lo, hi: lo + w, across: (t.offset_y - half, t.offset_y + half), offset: t.offset_y, depth: t.depth() })
+        let lo = lo + if matches!(at, At::Line(_)) { sec.middle[0] } else { 0.0 };
+        // The profile's origin, from its box's low side.
+        let origin = lo + w / 2.0 - sec.middle[0];
+        let offset = t.offset_y + sec.middle[1];
+        let half = sec.depth / 2.0;
+        let profiled = sec.rings.is_some();
+        let stop = if profiled { Some(sec.stop.map_or((origin, origin), |(l, h)| (origin + l, origin + h))) } else { None };
+        Some(Bar { pick: name, join, lo, hi: lo + w, across: (offset - half, offset + half), offset, depth: sec.depth, stop, profiled })
     }
 
     fn middle(&self) -> f64 {
@@ -1065,7 +1234,10 @@ impl Bar<'_> {
 
     /// Whether a mitre can join it to `o`: both ask for one and they're the same size in the same place across the wall.
     fn mitres_with(&self, o: &Bar) -> bool {
-        self.join == Join::Mitre
+        // Profiled mullions butt for now: a mitre of two outlines is two extrusions cut by the plane between them.
+        !self.profiled
+            && !o.profiled
+            && self.join == Join::Mitre
             && o.join == Join::Mitre
             && (self.hi - self.lo - (o.hi - o.lo)).abs() < SAME
             && (self.depth - o.depth).abs() < SAME
@@ -1140,6 +1312,27 @@ fn narrowed<'a>(range: (f64, f64), across: (f64, f64), bars: impl Iterator<Item 
                 lo = lo.max(b.hi);
             } else {
                 hi = hi.min(b.lo);
+            }
+        }
+    }
+    (lo, hi)
+}
+
+/// [`narrowed`] for a panel: a profiled mullion stops it where its profile crosses its centre plane ([`Bar::stop`]), whatever
+/// the panel's depth; a rectangle where its box does.
+fn narrowed_panel<'a>(range: (f64, f64), across: (f64, f64), bars: impl Iterator<Item = &'a Bar<'a>>) -> (f64, f64) {
+    let middle = (range.0 + range.1) / 2.0;
+    let (mut lo, mut hi) = range;
+    for b in bars {
+        let (from, to, meets) = match b.stop {
+            Some((from, to)) => (from, to, true),
+            None => (b.lo, b.hi, b.across.0 < across.1 && across.0 < b.across.1),
+        };
+        if meets && b.lo < range.1 && range.0 < b.hi {
+            if b.middle() <= middle {
+                lo = lo.max(to);
+            } else {
+                hi = hi.min(from);
             }
         }
     }
@@ -1408,12 +1601,20 @@ fn build<'a>(
     let (nc, nr) = (columns.len(), rows.len());
     let index = |spans: &[Span], i: usize| spans.get(i).map_or_else(|| past_line(spans), |s| s.index);
     let merged = merges(&columns, &rows, &edits.removed, &edits.walled);
+    let sections = sections(m);
     let bar = |at: Address, p: Option<&'a MullionPick>, place: At| {
         if merged.gone.contains(&at) {
             return None;
         }
         let name = edits.parts.get(&at).copied().unwrap_or(p.map(|x| x.type_name.as_str()));
-        Bar::of(m, name, p.map_or(Join::Butt, |x| x.join), place)
+        Bar::of(m, &sections, name, p.map_or(Join::Butt, |x| x.join), place)
+    };
+    // A bar's shape square to the wall: a box, or its profile carried up (`upright`) or along it.
+    let square = |out: &mut Shapes, b: &Bar, size: [f64; 3], upright: bool| -> u32 {
+        match sections.get(b.pick).and_then(|x| x.rings.clone()).filter(|_| b.profiled) {
+            Some(rings) => out.put_profiled(b.pick, size, Profiled { rings, upright }),
+            None => out.of(PartKind::Mullion, b.pick, size, None),
+        }
     };
     let mut vertical: Lines = Vec::with_capacity(nc + 1);
     for i in 0..=nc {
@@ -1506,7 +1707,7 @@ fn build<'a>(
                 let ring = [[b.lo, left.0], [b.hi, right.0], [b.hi, right.1], [b.lo, left.1]];
                 parts.push(cut_part(&mut out, b, ring, address));
             } else if v1 - v0 > SAME {
-                let shape = out.of(PartKind::Mullion, b.pick, [b.hi - b.lo, v1 - v0, b.depth], None);
+                let shape = square(&mut out, b, [b.hi - b.lo, v1 - v0, b.depth], true);
                 parts.push(Part { shape, centre: [b.middle(), (v0 + v1) / 2.0, b.offset], address, turn: 0.0 });
             }
         }
@@ -1562,7 +1763,7 @@ fn build<'a>(
                 let ring = [[under.0, b.lo], [under.1, b.lo], [over.1, b.hi], [over.0, b.hi]];
                 parts.push(cut_part(&mut out, b, ring, address));
             } else if u1 - u0 > SAME {
-                let shape = out.of(PartKind::Mullion, b.pick, [u1 - u0, b.hi - b.lo, b.depth], None);
+                let shape = square(&mut out, b, [u1 - u0, b.hi - b.lo, b.depth], false);
                 parts.push(Part { shape, centre: [(u0 + u1) / 2.0, b.middle(), b.offset], address, turn: 0.0 });
             }
         }
@@ -1586,8 +1787,8 @@ fn build<'a>(
             // A wall stands between the mullions, however deep it is.
             if edits.walled.contains(&(column.index, row.index)) {
                 let across = (f64::MIN, f64::MAX);
-                let (u0, u1) = narrowed(u_span, across, by_columns.into_iter());
-                let (v0, v1) = narrowed(v_span, across, by_rows.into_iter());
+                let (u0, u1) = narrowed_panel(u_span, across, by_columns.into_iter());
+                let (v0, v1) = narrowed_panel(v_span, across, by_rows.into_iter());
                 let u0 = post_start.as_ref().filter(|_| c == 0).map_or(u0, |p| p.reach((0.0, 0.0), false));
                 let u1 = post_end.as_ref().filter(|_| c + 1 == nc).map_or(u1, |p| p.reach((0.0, 0.0), true));
                 if u1 - u0 > l.min_panel && v1 - v0 > l.min_panel {
@@ -1602,8 +1803,8 @@ fn build<'a>(
             };
             let Some((name, t)) = name.and_then(|n| m.types.curtain_panel.get(n).map(|t| (n, t))) else { continue };
             let across = (t.offset - t.thickness / 2.0, t.offset + t.thickness / 2.0);
-            let (u0, u1) = narrowed(u_span, across, by_columns.into_iter());
-            let (v0, v1) = narrowed(v_span, across, by_rows.into_iter());
+            let (u0, u1) = narrowed_panel(u_span, across, by_columns.into_iter());
+            let (v0, v1) = narrowed_panel(v_span, across, by_rows.into_iter());
             let u0 = post_start.as_ref().filter(|_| c == 0).map_or(u0, |p| p.clear_of_glass(across, false));
             let u1 = post_end.as_ref().filter(|_| c1 + 1 == nc).map_or(u1, |p| p.clear_of_glass(across, true));
             let (narrow, low) = (u1 - u0 <= l.min_panel, v1 - v0 <= l.min_panel);
@@ -1656,7 +1857,7 @@ struct Built {
 }
 
 /// What makes two shapes one: kind, type, and size, face, its holes and outline to within [`SAME`].
-type ShapeKey = (PartKind, String, [i64; 3], Option<Vec<CutKey>>, Vec<Vec<CutKey>>, Option<[CutKey; 4]>);
+type ShapeKey = (PartKind, String, [i64; 3], Option<Vec<CutKey>>, Vec<Vec<CutKey>>, Option<[CutKey; 4]>, Option<bool>);
 
 /// A cut shape's corner, to within [`SAME`].
 type CutKey = [i64; 2];
@@ -1695,12 +1896,36 @@ impl Shapes {
             face.as_deref().map(ring),
             holes.iter().map(|h| ring(h)).collect(),
             plan.map(|q| q.map(|c| c.map(rounded))),
+            None,
         );
         if let Some(&s) = self.known.get(&key) {
             return s;
         }
         let s = self.shapes.len() as u32;
-        self.shapes.push(Shape { kind, type_name: name.to_string(), size, face, holes, plan, corner: false });
+        self.shapes.push(Shape { kind, type_name: name.to_string(), size, face, holes, plan, corner: false, profile: None });
+        self.known.insert(key, s);
+        s
+    }
+
+    /// A profiled mullion's shape: one for each type, size and way it runs.
+    fn put_profiled(&mut self, name: &str, size: [f64; 3], p: Profiled) -> u32 {
+        let rounded = |x: f64| (x / SAME).round() as i64;
+        let key = (PartKind::Mullion, name.to_string(), size.map(rounded), None, Vec::new(), None, Some(p.upright));
+        if let Some(&s) = self.known.get(&key) {
+            return s;
+        }
+        let s = self.shapes.len() as u32;
+        let shape = Shape {
+            kind: PartKind::Mullion,
+            type_name: name.to_string(),
+            size,
+            face: None,
+            holes: Vec::new(),
+            plan: None,
+            corner: false,
+            profile: Some(p),
+        };
+        self.shapes.push(shape);
         self.known.insert(key, s);
         s
     }
@@ -1821,6 +2046,7 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
                 holes: Vec::new(),
                 plan: None,
                 corner: true,
+                profile: None,
             });
             let (centre, turn) = (post.centre, post.turn);
             let address = Address::Corner { column: end as i64, row: 0 };
@@ -1976,7 +2202,7 @@ fn cut_to(
                 places.insert(at);
                 let name = edits.get(&at).copied().unwrap_or_else(|| shaped::border_of(l, a, b).map(|x| x.type_name.as_str()));
                 let name = name.filter(|x| m.types.mullion.contains_key(*x));
-                w.push(name.and_then(|x| m.types.mullion.get(x)).map_or(0.0, MullionType::width));
+                w.push(name.and_then(|x| m.types.mullion.get(x)).and_then(|t| t.section(m).ok()).map_or(0.0, |x| x.width));
                 n.push(name);
             }
             widths.push(w);
@@ -1988,7 +2214,9 @@ fn cut_to(
             let Some(t) = m.types.mullion.get(name) else { continue };
             let at = Address::Edge { column: ring_no + k as i64, row: i as i64 };
             let r = Region { outline: strip, holes: Vec::new() };
-            parts.push(placed(out, PartKind::Mullion, name, &r, t.depth(), t.offset_y, at));
+            // A profiled one is its box here, cut to the region as a rectangle is.
+            let Ok(sec) = t.section(m) else { continue };
+            parts.push(placed(out, PartKind::Mullion, name, &r, sec.depth, t.offset_y + sec.middle[1], at));
         }
         ring_no += piece.rings().count() as i64;
         if !inner.is_empty() {
@@ -2032,14 +2260,16 @@ fn free_layout(m: &Model, l: &CurtainLayout, edits: &Edits, region: Vec<Region>,
     if !(lo.0 < hi.0 && lo.1 < hi.1) {
         return Layout::default();
     }
-    let width_of = |n: &str| m.types.mullion.get(n).map_or(0.0, MullionType::width);
+    let sections = sections(m);
+    let width_of = |n: &str| sections.get(n).map_or(0.0, |x| x.width);
     let (rows, columns, laid, laid_at) = shaped::free(l, lo, hi, &width_of, &edits.parts);
     let raw = laid
         .into_iter()
         .filter_map(|x| {
             let (kind, depth, offset) = if x.mullion {
                 let t = m.types.mullion.get(&x.type_name)?;
-                (PartKind::Mullion, t.depth(), t.offset_y)
+                let sec = sections.get(x.type_name.as_str())?;
+                (PartKind::Mullion, sec.depth, t.offset_y + sec.middle[1])
             } else {
                 let t = m.types.curtain_panel.get(&x.type_name)?;
                 (PartKind::Panel, t.thickness, t.offset)
@@ -2257,7 +2487,12 @@ fn panel_band(m: &Model, l: &CurtainLayout) -> Option<(f64, f64)> {
 /// What a pattern's mullions take up across its wall, from the grid's plane: from and to.
 fn bar_band(m: &Model, l: &CurtainLayout) -> Option<(f64, f64)> {
     let t = l.picks().filter_map(|p| m.types.mullion.get(&p.type_name));
-    t.map(|t| (t.offset_y - t.depth() / 2.0, t.offset_y + t.depth() / 2.0)).reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
+    t.filter_map(|t| {
+        let sec = t.section(m).ok()?;
+        let middle = t.offset_y + sec.middle[1];
+        Some((middle - sec.depth / 2.0, middle + sec.depth / 2.0))
+    })
+    .reduce(|a, b| (a.0.min(b.0), a.1.max(b.1)))
 }
 
 /// The least angle between two walls for their horizontal mullions to mitre, radians: a sharper one throws a spike past the corner.
@@ -2281,6 +2516,9 @@ struct Mitre {
 impl Mitre {
     /// Where bar `b` ends at the mitre, along this wall: on its two faces across it. None without one of its size at its height.
     fn ends(&self, b: &Bar) -> Option<(f64, f64)> {
+        if b.profiled {
+            return None;
+        }
         let same = |o: &[f64; 4]| {
             (o[0] - b.lo).abs() < SAME && (o[1] - b.hi).abs() < SAME && (o[2] - b.depth).abs() < SAME && (o[3] - b.offset).abs() < SAME
         };
@@ -2339,7 +2577,7 @@ fn mitre_at(m: &Model, w: &Wall, meet: Option<&Meeting>) -> Option<Mitre> {
             Some(e) => e.type_name.as_deref(),
             None => pick.map(|x| x.type_name.as_str()),
         };
-        if let Some(b) = Bar::of(m, name, Join::Butt, place) {
+        if let Some(b) = Bar::of(m, &sections(m), name, Join::Butt, place).filter(|b| !b.profiled) {
             others.push([b.lo + shift, b.hi + shift, b.depth, b.offset]);
         }
     }
@@ -2437,7 +2675,10 @@ pub fn grid_plane(m: &Model, w: &Wall) -> f64 {
 /// thickness, their sum. None when it uses none.
 pub fn envelope(m: &Model, l: &CurtainLayout) -> Option<(f64, f64)> {
     let panels = l.panels.iter().flatten().flatten().filter_map(|n| m.types.curtain_panel.get(n)).map(|t| (t.offset, t.thickness));
-    let mullions = l.picks().filter_map(|p| m.types.mullion.get(&p.type_name)).map(|t| (t.offset_y, t.depth()));
+    let mullions = l
+        .picks()
+        .filter_map(|p| m.types.mullion.get(&p.type_name))
+        .filter_map(|t| t.section(m).ok().map(|sec| (t.offset_y + sec.middle[1], sec.depth)));
     panels.chain(mullions).fold(None, |e: Option<(f64, f64)>, (offset, size)| {
         let (front, back) = (offset + size / 2.0, size / 2.0 - offset);
         Some(e.map_or((front, back), |(f, b)| (f.max(front), b.max(back))))
