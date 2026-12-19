@@ -1445,3 +1445,218 @@ fn outliers_null_keeps_everything() {
     // Too few points to hold one against its neighbours: none is dropped.
     assert!(crate::site::import::outliers(&[[0.0, 0.0, 0.0], [1000.0, 0.0, 9000.0], [0.0, 1000.0, 0.0]], 8, 3.0).is_empty());
 }
+
+// ---- Earthworks: Graded Region, Cut and Fill, a flat bottom (`site::graded`, `site::cutfill`) ----
+
+/// A flat ground over the plot, and its graded region tilted to `0.2 x - 1000`: a metre down along x = 0, a metre up
+/// along x = 10 m. The existing and the proposed.
+fn tilted(s: &mut Session) -> (u64, u64) {
+    let existing = id(&run(s, "toposolid", json!({"boundary": plot()})));
+    let proposed = id(&run(s, "graded_region", json!({"id": existing})));
+    for (x, y, z) in [(0, 0, -1000), (0, 10000, -1000), (10000, 0, 1000), (10000, 10000, 1000)] {
+        run(s, "add_point", json!({"id": proposed, "at": [x, y], "z": z, "absolute": true}));
+    }
+    (existing, proposed)
+}
+
+fn cut_fill_of(s: &Session, id: u64) -> crate::site::cutfill::CutFill {
+    crate::site::cutfill::of(&s.model, &toposolid_of(s, id)).expect("a graded region")
+}
+
+#[test]
+fn graded_region_demolishes_the_ground_and_makes_a_proposed_copy_in_this_phase() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 3000.0), "offset": 50})));
+    run(&mut s, "label_contours", json!({"id": ground, "from": [500, 5000], "to": [9500, 5000]}));
+    let r = run(&mut s, "graded_region", json!({"id": ground}));
+    // With no phase set, the one after the ground's: the project's New Construction.
+    assert_eq!((r["existing"].clone(), r["phase"].clone()), (json!(ground), json!("New Construction")), "{r}");
+    let proposed = id(&r);
+    let (old, new) = (toposolid_of(&s, ground), toposolid_of(&s, proposed));
+    assert_eq!(old.params.get("Phase Demolished"), Some(&json!("New Construction")));
+    assert_eq!((new.params.get("Phase Created"), new.params.get("Phase Demolished")), (Some(&json!("New Construction")), None));
+    assert_eq!(new.graded_from, Some(s.model.guid(ground as crate::model::Id)));
+    // The copy is the ground over again: its outline, its points, its labels, each part with an id of its own.
+    assert_eq!((&new.boundary, new.shape.points.len(), new.labels.len()), (&old.boundary, old.shape.points.len(), 1));
+    assert!(new.shape.points.iter().zip(&old.shape.points).all(|(a, b)| (a.at, a.z) == (b.at, b.z) && a.id != b.id && a.guid != b.guid));
+    assert_ne!((new.labels[0].id, &new.name), (old.labels[0].id, &old.name));
+    // Its sub-division is copied onto it, and the old one comes down with the old ground.
+    let copy = r["subdivisions"][0].as_u64().unwrap();
+    assert_eq!(toposolid_of(&s, copy).host, Some(s.model.guid(proposed as crate::model::Id)));
+    assert_eq!(toposolid_of(&s, sub).params.get("Phase Demolished"), Some(&json!("New Construction")));
+    assert_eq!(element(&mut s, proposed)["graded_from"], json!(ground));
+    // One Undo takes the copy back and stands the ground up again.
+    run(&mut s, "undo", json!({}));
+    assert!(!toposolid_of(&s, ground).params.contains_key("Phase Demolished"));
+    assert_eq!(run(&mut s, "elements", json!({"category": "toposolid"}))["elements"].as_array().map(Vec::len), Some(2));
+    // In the phase the session works in, when it has one; or the one named.
+    run(&mut s, "phase", json!({"name": "Landscape"}));
+    run(&mut s, "phase", json!({"now": "Landscape"}));
+    assert_eq!(run(&mut s, "graded_region", json!({"id": ground}))["phase"], "Landscape");
+    run(&mut s, "undo", json!({}));
+    assert_eq!(run(&mut s, "graded_region", json!({"id": ground, "phase": "New Construction"}))["phase"], "New Construction");
+}
+
+#[test]
+fn a_second_graded_region_is_refused() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 3000.0)})));
+    let no = |s: &mut Session, p: Value| refused(s, "graded_region", p);
+    assert!(no(&mut s, json!({"id": sub})).contains("grade the toposolid it divides"));
+    assert!(no(&mut s, json!({"id": ground, "phase": "Existing"})).contains("needs a phase after the ground's"));
+    assert!(no(&mut s, json!({"id": ground, "phase": "Later"})).contains("no phase `Later`"));
+    let proposed = id(&run(&mut s, "graded_region", json!({"id": ground})));
+    assert!(no(&mut s, json!({"id": ground})).contains(&format!("is already graded by {proposed}: edit {proposed}")));
+    assert!(no(&mut s, json!({"id": proposed})).contains("is itself the graded region"));
+    // A project of one phase has none after the ground's.
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    run(&mut s, "phase", json!({"name": "New Construction", "delete": true}));
+    assert!(refused(&mut s, "graded_region", json!({"id": ground})).contains("needs a phase after the ground's"));
+    // A file may not chain them, nor grade into the ground's own phase.
+    let mut s = Session::new();
+    let (existing, proposed) = tilted(&mut s);
+    let chained = refused(&mut s, "modify", json!({"id": existing, "graded_from": proposed}));
+    assert!(chained.contains("itself a graded region") || chained.contains("phase must come after"), "{chained}");
+    let same = refused(&mut s, "modify", json!({"id": proposed, "params": {"Phase Created": "Existing"}}));
+    assert!(same.contains("phase must come after"), "{same}");
+}
+
+#[test]
+fn deleting_the_proposed_restores_nothing_but_leaves_the_existing_demolished() {
+    let mut s = Session::new();
+    let (existing, proposed) = tilted(&mut s);
+    run(&mut s, "delete", json!({"ids": [proposed]}));
+    // As Revit does: the existing ground stays demolished; its Phase Demolished is the user's to set back.
+    assert_eq!(toposolid_of(&s, existing).params.get("Phase Demolished"), Some(&json!("New Construction")));
+    run(&mut s, "undo", json!({}));
+    // Deleting the existing one leaves the proposed a ground of its own, graded from nothing.
+    run(&mut s, "delete", json!({"ids": [existing]}));
+    assert_eq!(toposolid_of(&s, proposed).graded_from, None);
+    assert!(refused(&mut s, "cut_fill", json!({"id": proposed})).contains("graded from nothing"));
+}
+
+#[test]
+fn cut_and_fill_of_a_tilted_plane_against_a_flat_one_is_exact() {
+    let mut s = Session::new();
+    let (existing, proposed) = tilted(&mut s);
+    // A wedge each way: half the plot, a metre at its deep end. 25 m³ cut, 25 m³ fill.
+    let r = cut_fill_of(&s, proposed);
+    let wedge = 0.5 * 5000.0 * 1000.0 * 10000.0;
+    assert!((r.cut - wedge).abs() <= wedge * 1e-9 && (r.fill - wedge).abs() <= wedge * 1e-9, "{r:?}");
+    assert!((r.area - 1.0e8).abs() < 1e-3 && r.outside == 0.0, "{r:?}");
+    let told = run(&mut s, "cut_fill", json!({"id": proposed}));
+    assert_eq!(
+        told,
+        json!({"id": proposed, "existing": existing, "cut_m3": 25.0, "fill_m3": 25.0, "net_m3": 0.0, "area_m2": 100.0, "outside_m2": 0.0})
+    );
+    // Raised 500 all over: the line where they meet moves to x = 2.5 m.
+    run(&mut s, "modify", json!({"id": proposed, "offset": 500}));
+    let r = cut_fill_of(&s, proposed);
+    let (cut, fill) = (0.5 * 2500.0 * 500.0 * 10000.0, 0.5 * 7500.0 * 1500.0 * 10000.0);
+    assert!((r.cut - cut).abs() <= cut * 1e-9 && (r.fill - fill).abs() <= fill * 1e-9, "{r:?}");
+    assert!(refused(&mut s, "cut_fill", json!({"id": existing})).contains("graded from nothing"));
+}
+
+#[test]
+fn cut_fill_does_not_change_when_the_type_thickness_changes() {
+    let mut s = Session::new();
+    let (_, proposed) = tilted(&mut s);
+    let before = cut_fill_of(&s, proposed);
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "thickness": 2400}));
+    assert_eq!(cut_fill_of(&s, proposed), before);
+    // Nor with a variable layer, nor a flat bottom: the tops are what they were.
+    layered(&mut s, true);
+    run(&mut s, "modify", json!({"id": proposed, "type": "Layered", "flat_bottom": -5000}));
+    assert_eq!(cut_fill_of(&s, proposed), before);
+}
+
+#[test]
+fn cut_fill_follows_a_boundary_edit_exactly() {
+    let mut s = Session::new();
+    let (_, proposed) = tilted(&mut s);
+    // The proposed ground kept to its low half: the cut alone, all of it.
+    let ring = |x0: f64| json!([[[x0, 0], [5000, 0]], [[5000, 0], [5000, 10000]], [[5000, 10000], [x0, 10000]], [[x0, 10000], [x0, 0]]]);
+    run(&mut s, "edit_boundary", json!({"id": proposed, "sketch": ring(0.0)}));
+    let r = cut_fill_of(&s, proposed);
+    let wedge = 0.5 * 5000.0 * 1000.0 * 10000.0;
+    assert!((r.cut - wedge).abs() <= wedge * 1e-9 && r.fill.abs() < 1e-3, "{r:?}");
+    assert!((r.area - 5.0e7).abs() < 1e-3 && r.outside == 0.0, "{r:?}");
+    // Carried 2 m past the existing ground's edge: what lies past it is neither cut nor fill, and is said.
+    run(&mut s, "edit_boundary", json!({"id": proposed, "sketch": ring(-2000.0)}));
+    let r = cut_fill_of(&s, proposed);
+    assert!((r.outside - 2.0e7).abs() < 1e-3 && (r.area - 5.0e7).abs() < 1e-3, "{r:?}");
+    assert_eq!(run(&mut s, "cut_fill", json!({"id": proposed}))["outside_m2"], json!(20.0));
+}
+
+#[test]
+fn cut_and_fill_cancel_for_identical_surfaces() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    let proposed = id(&run(&mut s, "graded_region", json!({"id": ground})));
+    let r = cut_fill_of(&s, proposed);
+    assert_eq!((r.cut, r.fill, r.outside), (0.0, 0.0, 0.0), "{r:?}");
+    assert!((r.area - 1.0e8).abs() < 1e-3);
+    // One point lowered 300: a cut, and no fill.
+    run(&mut s, "add_point", json!({"id": proposed, "at": [5000, 5000], "offset": -300}));
+    let r = cut_fill_of(&s, proposed);
+    assert!(r.cut > 0.0 && r.fill == 0.0, "{r:?}");
+}
+
+#[test]
+fn schedule_shows_cut_fill_and_net() {
+    let mut s = Session::new();
+    let (_, proposed) = tilted(&mut s);
+    run(&mut s, "modify", json!({"id": proposed, "offset": 500}));
+    let r =
+        run(&mut s, "schedule", json!({"name": "Earthworks", "category": "toposolid", "fields": ["Name", "Cut", "Fill", "Net Cut/Fill"]}));
+    assert_eq!(r["columns"], json!(["Name", "Cut (m³)", "Fill (m³)", "Net Cut/Fill (m³)"]), "{r}");
+    let rows: Vec<Value> = r["rows"].as_array().cloned().unwrap_or_default();
+    let name = toposolid_of(&s, proposed).name;
+    let row = rows.iter().find(|row| row[0] == json!(name)).unwrap_or_else(|| panic!("no row of {name}: {r}"));
+    // 6.25 m³ cut, 56.25 m³ fill, 50 m³ brought in.
+    assert_eq!((row[1].clone(), row[2].clone(), row[3].clone()), (json!(6.25), json!(56.25), json!(50.0)), "{r}");
+    let e = element(&mut s, proposed);
+    assert_eq!((e["cut_m3"].clone(), e["fill_m3"].clone(), e["net_cut_fill_m3"].clone()), (json!(6.25), json!(56.25), json!(50.0)), "{e}");
+}
+
+#[test]
+fn a_flat_bottom_makes_the_volume_top_minus_plane() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    assert_eq!(volume(&mut s, ground), 30.0);
+    // Its bottom level, 2 m under the level: from there up to the slope (0.2 x, a metre high on the mean).
+    run(&mut s, "modify", json!({"id": ground, "flat_bottom": -2000}));
+    assert_eq!((volume(&mut s, ground), heights(&s, ground)), (300.0, (-2000.0, 2000.0)));
+    assert_eq!(num(&element(&mut s, ground)["thickness"]), 300.0, "its Thickness is its type's still");
+    let t = toposolid_of(&s, ground);
+    assert!(s.model.toposolid_slabs(&t).iter().all(|slab| slab.ring.iter().all(|q| slab.bottom.at(*q) == -2000.0)));
+    // Taken away, its bottom follows its top again.
+    run(&mut s, "modify", json!({"id": ground, "flat_bottom": null}));
+    assert_eq!((volume(&mut s, ground), heights(&s, ground)), (30.0, (-300.0, 2000.0)));
+    // A sub-division has none of its own.
+    let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(2000.0, 4000.0)})));
+    assert!(refused(&mut s, "modify", json!({"id": sub, "flat_bottom": -500})).contains("give that the flat bottom"));
+}
+
+#[test]
+fn the_type_thickness_is_the_minimum_where_the_top_dips() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    // The bottom at 700: the slope is over 1000 (its 300 thick and more) only east of x = 5 m. West of there the
+    // bottom drops to keep the type's 300 under the top.
+    run(&mut s, "modify", json!({"id": ground, "flat_bottom": 700}));
+    let t = toposolid_of(&s, ground);
+    let at = |x: f64| {
+        let q = P2(x, 5000.0);
+        let slab = s.model.toposolid_slabs(&t).into_iter().find(|slab| crate::geom::contains(&slab.ring, q)).unwrap();
+        (slab.bottom.at(q), slab.top.at(q))
+    };
+    assert_eq!((at(2000.0), at(8000.0)), ((100.0, 400.0), (700.0, 1600.0)));
+    // 50 m² at 300, and 50 m² from 700 up to a mean of 1500.
+    let exact = 5.0e7 * 300.0 + 5.0e7 * 800.0;
+    assert!((s.model.toposolid_volume(&t) - exact).abs() < 1.0, "{}", s.model.toposolid_volume(&t));
+    assert_eq!(heights(&s, ground), (-300.0, 2000.0));
+}

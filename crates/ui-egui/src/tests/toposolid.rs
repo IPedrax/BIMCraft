@@ -300,6 +300,48 @@ fn excavate_cuts_the_selected_toposolid_with_what_is_selected_with_it() {
     assert_eq!(h.state().session.model.toposolid_volume(&toposolid(&h, id)), whole);
 }
 
+#[test]
+fn graded_region_makes_the_proposed_ground_and_opens_shape_editing() {
+    let (mut h, id) = on_ground();
+    press(&mut h, "Site");
+    press(&mut h, "Graded Region");
+    let made = ids(&h, "toposolid");
+    assert_eq!(made.len(), 2, "{}", h.state().status.text);
+    let proposed = made.into_iter().find(|x| *x != id).unwrap();
+    // The proposed ground is selected with Modify Sub Elements on; the existing one comes down in the next phase.
+    assert_eq!((h.state().selection.clone(), h.state().tool.clone()), (vec![proposed], Tool::ModifySubElements));
+    assert_eq!(toposolid(&h, proposed).graded_from, Some(h.state().session.model.guid(id)));
+    assert_eq!(toposolid(&h, id).params.get("Phase Demolished"), Some(&json!("New Construction")));
+    // Properties shows its Cut and Fill: nought while it is the ground over again.
+    key(&mut h, Key::Escape);
+    h.state_mut().selection = vec![proposed];
+    h.run();
+    assert!(h.query_by_label("Net Cut/Fill").is_some());
+    // The existing ground, graded already, is not graded twice: the box says why.
+    h.state_mut().selection = vec![id];
+    h.run();
+    assert!(h.query_by_label("Net Cut/Fill").is_none(), "the existing ground has no cut or fill of its own");
+    press(&mut h, "Site");
+    press(&mut h, "Graded Region");
+    assert!(h.state().status.error && h.state().status.text.contains("already graded"), "{}", h.state().status.text);
+}
+
+#[test]
+fn flat_bottom_is_a_checkbox_and_an_elevation_in_properties() {
+    let (mut h, id) = on_ground();
+    assert!(h.query_by_role_and_label(Role::TextInput, "Bottom Elevation").is_none());
+    h.get_by_role_and_label(Role::CheckBox, "Flat Bottom").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Flat Bottom");
+    // Level where its lowest point's bottom was: 300 under the foot of the slope.
+    assert_eq!(toposolid(&h, id).flat_bottom, Some(-300.0), "{}", h.state().status.text);
+    type_into(&mut h, "Bottom Elevation", "-2000");
+    key(&mut h, Key::Enter);
+    assert_eq!(toposolid(&h, id).flat_bottom, Some(-2000.0), "{}", h.state().status.text);
+    pick(&mut h, Role::CheckBox, "Flat Bottom");
+    assert_eq!(toposolid(&h, id).flat_bottom, None);
+}
+
 /// The toposolid selected with two label lines across its contours: at y 3 m and at y 7 m.
 fn labelled() -> (Harness<'static, BimApp>, Id) {
     let (mut h, id) = on_ground();

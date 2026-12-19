@@ -34,7 +34,9 @@ counter-clockwise; concave fine), `openings` (holes through it, each a ring insi
 as a floor's are: its sketch's inner loops, `toposolid`'s `openings`, or what a closed loop split off left), `offset` (its flat top's height over the level), `shape` (points and split lines on its top,
 a floor's `Shape`), `interval` (the mm between the contour lines plans draw when its type has no Contour Display; 1000, 0 for
 none), a `name` and `params` (phases, design options, project parameters); `host`, the GUID of the toposolid it sub-divides,
-`labels`, its Label Contours lines (parts with ids and GUIDs), and `excavated_by`, the elements that excavate it.
+`labels`, its Label Contours lines (parts with ids and GUIDs), `excavated_by`, the elements that excavate it,
+`graded_from`, the existing toposolid a proposed one was graded from, and `flat_bottom`, its bottom's height when that is
+level.
 
 ## Sub-divisions
 
@@ -134,6 +136,54 @@ not a floor, a roof, a toposolid or a component. `Model::check` holds a file to 
 
 On the desktop Site > Modify Site has Excavate, on the toposolid selected together with what is to cut it, and Remove
 Excavation, on an excavated toposolid alone (everything) or with the cutters to take away.
+
+## Graded Region
+
+`graded_region {id, phase?}` is Revit's Graded Region: the ground as it stands is kept and demolished in a phase
+(its Phase Demolished), and a copy of it, made in that phase, is the proposed ground to shape, its sub-divisions copied
+onto it and the old ones demolished with the old ground. The phase is the one named, else the session's (`phase
+{now}`), else the one after the ground's own; it must come after the ground's, so a project of one phase needs another
+first. The copy remembers what it was graded from (`Toposolid::graded_from`); each of its points, split lines and labels
+is a part with an id of its own.
+
+Refused: a sub-division, a ground already graded ("Toposolid X is already graded by Y: edit Y"), a graded region
+itself, and a ground demolished already. `Model::check` holds a file to the same: `graded_from` names an existing
+toposolid of its own that is not graded itself, made in an earlier phase, so there are no chains.
+
+Deleting the proposed ground restores nothing: the existing one stays demolished, as Revit leaves it, and its Phase
+Demolished is the user's to set back (`modify {id, params: {"Phase Demolished": null}}`). Deleting the existing ground
+leaves the proposed one a ground of its own, graded from nothing.
+
+On the desktop it is Site > Modify Site > Graded Region, on the toposolid selected: the proposed ground comes out
+selected with Modify Sub Elements on.
+
+## Cut and Fill
+
+`cut_fill {id}` tells what grading takes away and brings, for a proposed toposolid against the existing one it was
+graded from: `cut_m3`, `fill_m3`, `net_m3` (fill less cut), `area_m2` (the plan both cover) and `outside_m2` (what of
+the proposed ground lies past the existing, where there is neither). A schedule of toposolids has Cut, Fill and Net
+Cut/Fill, the Properties palette shows them for a graded region, and `elements` tells them as `cut_m3`, `fill_m3` and
+`net_cut_fill_m3`.
+
+They are exact, surface against surface (`site::cutfill::between`). Both grounds' tops, with their sub-divisions', are
+flat pieces: a convex ring under a plane. Where a piece of the one lies over a piece of the other, the difference of
+their heights is a plane too; cut along the line where it is nought, each part's volume is its area times the difference
+at its middle. A grid of the existing pieces' boxes keeps each proposed piece to those near it. So the figures follow
+the two tops alone: a type's thickness, a variable layer or a flat bottom never moves them, and a boundary edit moves
+them only by what it covers or uncovers. A plane tilted a metre either way over a flat 10 m square cuts 25 m³ and fills
+25 m³ to nine figures (`cut_and_fill_of_a_tilted_plane_against_a_flat_one_is_exact`).
+
+## A flat bottom
+
+`modify {id, flat_bottom: z | null}` gives a toposolid a level bottom at a height of its own (mm, the project's z)
+instead of one that follows its top: the solid runs from there up to the top. The type's thickness becomes the least it
+is: where the top comes nearer than that to the bottom, or under it, the bottom drops to keep the thickness
+(`site::topo::whole_slabs`). Volume, the 3D mesh and IFC follow; its Thickness stays its type's. A sub-division has
+none: it lies on its toposolid. With one, a variable layer's own level underside is not used.
+
+The stored field is `flat_bottom`, not the plan's `bottom`: `bottom` is already what `toposolid` and `elements` tell,
+the lowest and highest its underside runs. On the desktop Properties has Flat Bottom, a checkbox that levels the
+bottom where its lowest point is now, and Bottom Elevation under it.
 
 ## Simplify
 

@@ -193,6 +193,37 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
             let rise = thickness + t.offset.max(0.0);
             top(m, t).into_iter().map(|(ring, plane)| slab(ring, plane, rise)).collect()
         }
+        // A level bottom at a height of its own: down to it, and where the top comes nearer than the type's thickness,
+        // that thickness still, the bottom dropping under it.
+        None if t.flat_bottom.is_some() => {
+            let level = Plane::flat(t.flat_bottom.unwrap_or(0.0));
+            let mut out = Vec::new();
+            let mut lay = |ring: Vec<P2>, top: Plane, least: f64| {
+                let over = |q: P2| top.at(q) - least - level.at(q);
+                let deep = geom::clip(&ring, over);
+                if deep.len() >= 3 && geom::area(&deep).abs() > 1e-6 {
+                    out.push(Slab { ring: deep, bottom: level, top });
+                }
+                let thin = geom::clip(&ring, |q| -over(q));
+                if least > 0.01 && thin.len() >= 3 && geom::area(&thin).abs() > 1e-6 {
+                    out.push(Slab { ring: thin, bottom: Plane { z: top.z - least, ..top }, top });
+                }
+            };
+            for (ring, plane) in top(m, t) {
+                lay(ring, plane, thickness);
+            }
+            // Under a sub-division, what is left of the ground below the sub-division's bottom.
+            let subs = subdivisions_of(m, t);
+            for (ring, plane) in if subs.is_empty() { Vec::new() } else { whole_top(m, t) } {
+                for sub in &subs {
+                    let d = depth(m, sub);
+                    for piece in inside(&ring, &sub.boundary) {
+                        lay(piece, Plane { z: plane.z - d, ..plane }, (thickness - d).max(0.0));
+                    }
+                }
+            }
+            out
+        }
         None => {
             let mut out: Vec<Slab> = top(m, t).into_iter().map(|(ring, plane)| slab(ring, plane, thickness)).collect();
             let subs = subdivisions_of(m, t);

@@ -316,8 +316,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 
 - ~~**Split Element**: a toposolid cut by a sketched line into two, each keeping its points.~~ (S-1: `split_toposolid`,
   a line across or a closed loop; a toposolid may have holes.)
-- **Graded Region**: the existing toposolid copied as demolished in its phase, the copy the proposed ground; Cut, Fill and
-  Net Cut/Fill worked out exactly, surface against surface, never from the type, and in schedules.
+- ~~**Graded Region**: the existing toposolid copied as demolished in its phase, the copy the proposed ground; Cut, Fill and
+  Net Cut/Fill worked out exactly, surface against surface, never from the type, and in schedules.~~
+  (S-2: `graded_region`, `cut_fill`, and Cut, Fill and Net Cut/Fill in schedules and Properties.)
 - ~~**Excavate**: a floor, roof or other toposolid cutting it, removable later, and after it has been sub-divided.~~
   (S-1: `excavate`; a component cuts by its box.)
 - **Every view**: drawn in every plan, section and elevation, with its type's cut pattern; today only its own level's plan.
@@ -334,11 +335,11 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - A pattern distorting on a sloped or shape-edited top, and a section's cut pattern: the plan's is laid in one frame now;
   sections and the fill's own outline are left.
 - A sub-division or a split refused because a point lies on its line.
-- Cut and fill drifting when the boundary or the type changes.
+- ~~Cut and fill drifting when the boundary or the type changes.~~ (S-2: worked out between the two tops alone.)
 - ~~Contours between whole numbers: contours at exact multiples from a chosen datum (the base point or the survey
   point).~~ (S-1: a toposolid type's `contour_datum`.)
 - A point below the base: allowed already; ~~a flat bottom through a variable layer~~ (S-0: a toposolid type's Variable
-  layer keeps its bottom level under its lowest point).
+  layer keeps its bottom level under its lowest point; S-2: `flat_bottom`, a level bottom at a height of its own).
 - ~~Imports with spikes and holes: #454 reports noise; filtering outliers is left.~~ (S-1: `toposolid_import`'s
   `outliers`.)
 - Planting lost on sub-divisions, or when a toposolid is made again.

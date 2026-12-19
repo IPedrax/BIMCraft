@@ -314,7 +314,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// reads up to 23 would leave them out and draw the ground whole, over the piece split out of it. A file of 23 needs no
 /// step: it holds none. 24 also: a toposolid may name what excavates it (`Toposolid::excavated_by`), which an earlier
 /// build would leave out and draw the ground uncut; and a toposolid type where its contours count from
-/// (`FloorType::contour_datum`), without which they would be drawn at other heights.
+/// (`FloorType::contour_datum`), without which they would be drawn at other heights. 24 also: a toposolid may be graded
+/// from another (`graded_from`) and have a level bottom at a set height (`flat_bottom`).
 pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -502,6 +503,15 @@ pub struct Toposolid {
     /// its toposolid cuts it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excavated_by: Vec<Guid>,
+    /// The existing toposolid this proposed one was graded from (Revit's Graded Region): that one is demolished in the
+    /// phase this one is made in, and Cut and Fill are worked out between the two ([`crate::site::cutfill`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub graded_from: Option<Guid>,
+    /// Its bottom's height, mm in the project's z, when it is level instead of following its top: the solid runs from
+    /// there up to its top, and where the top comes nearer than its type's thickness the bottom drops to keep that much.
+    /// None, the bottom follows the top (or lies level under a variable layer). A sub-division has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flat_bottom: Option<f64>,
 }
 
 fn contour_interval() -> f64 {
@@ -3631,6 +3641,9 @@ macro_rules! visit_refs {
                     f(h);
                 }
                 for g in & $($m)? t.excavated_by { f(g) }
+                if let Some(g) = & $($m)? t.graded_from {
+                    f(g);
+                }
             }
             Element::Circuit(c) => {
                 f(& $($m)? c.panel);
@@ -10285,7 +10298,7 @@ impl Model {
     /// everywhere else, the layers over it following the top and those under it level. None otherwise, its underside
     /// following its top; and for a sub-division, which lies on its toposolid.
     pub fn toposolid_under(&self, t: &Toposolid) -> Option<(walls::Plane, Variable)> {
-        if t.host.is_some() {
+        if t.host.is_some() || t.flat_bottom.is_some() {
             return None;
         }
         let v = Variable::of(self.type_layers("toposolid", &t.type_name))?;
@@ -10300,7 +10313,11 @@ impl Model {
     /// boundary. None for a boundary that doesn't triangulate, and for a sub-division or a toposolid with any, whose slabs
     /// (`toposolid_slabs`) are what it is.
     pub fn toposolid_solid(&self, t: &Toposolid) -> Option<Polyhedron> {
-        if t.host.is_some() || !crate::site::topo::subdivisions_of(self, t).is_empty() {
+        if t.host.is_some()
+            || t.flat_bottom.is_some()
+            || !t.excavated_by.is_empty()
+            || !crate::site::topo::subdivisions_of(self, t).is_empty()
+        {
             return None;
         }
         self.solid_under_shape(
@@ -13762,6 +13779,15 @@ impl Model {
                 }
                 if let Some(h) = t.host {
                     self.check_subdivision(&who, id, t, h)?;
+                }
+                if let Some(z) = t.flat_bottom {
+                    coord(&format!("{who} flat bottom"), z)?;
+                    if t.host.is_some() {
+                        return Err(format!("{who}: a sub-division lies on its toposolid; give that the flat bottom"));
+                    }
+                }
+                if let Some(g) = t.graded_from {
+                    crate::site::graded::check(self, &who, t, g)?;
                 }
                 if t.excavated_by.len() > crate::site::excavate::MAX_CUTTERS {
                     return Err(format!("{who}: excavated by more than {} elements", crate::site::excavate::MAX_CUTTERS));

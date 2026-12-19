@@ -4,7 +4,9 @@ use crate::geom::P2;
 
 pub mod analysis;
 pub mod contours;
+pub mod cutfill;
 pub mod excavate;
+pub mod graded;
 pub mod ground;
 pub mod import;
 pub mod numbering;
