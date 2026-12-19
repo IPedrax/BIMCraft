@@ -376,6 +376,29 @@ const OWN: &[(&str, usize, &[Own])] = &[
         ],
     ),
     (
+        "hardscape",
+        5,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            AREA,
+            THICKNESS,
+            PLAN_AREA,
+            OPENINGS_AREA,
+            OFFSET,
+            COUNT,
+            (ui_msg!("Structural"), Kind::YesNo, From::Flag("structural")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            VOLUME,
+            FORMWORK,
+            REBAR_WEIGHT,
+            REBAR_RATIO,
+        ],
+    ),
+    (
         "ceiling",
         5,
         &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
@@ -614,6 +637,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ),
     ("downconductor", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     ("groundconductor", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    ("curb", 7, &[ID, TYPE, LEVEL, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "wire",
         6,
@@ -1301,7 +1325,7 @@ impl Row<'_> {
         let ty = self.json.get("type").and_then(Value::as_str).unwrap_or_default();
         let layers = match e.category() {
             "wall" => m.types.wall.get(ty).map(|t| &t.layers),
-            "floor" => m.types.floor.get(ty).map(|t| &t.layers),
+            "floor" | "hardscape" => m.types.floor.get(ty).map(|t| &t.layers),
             "roof" => m.types.roof.get(ty).map(|t| &t.layers),
             "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
             "toposolid" => m.types.toposolid.get(ty).map(|t| &t.layers),

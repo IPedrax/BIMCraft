@@ -238,6 +238,7 @@ impl BimApp {
     }
 
     /// Whether the Terrain Analysis box is open.
+    #[cfg(test)]
     pub(crate) fn terrain_analysis_open(&self) -> bool {
         self.site.landscape.analysis.is_some()
     }
@@ -455,7 +456,8 @@ impl BimApp {
                             ui.add_space(8.0);
                             // The two tables of bands side by side, each half the column.
                             ui.columns(2, |cols| {
-                                let tables: [(&str, &str, &dyn Fn(f64) -> String); 2] = [
+                                type Shown<'a> = &'a dyn Fn(f64) -> String;
+                                let tables: [(&str, &str, Shown); 2] = [
                                     (msg!("By slope"), "slope_bands", &pct),
                                     (msg!("By height"), "elevation_bands", &|mm: f64| units.length(mm)),
                                 ];

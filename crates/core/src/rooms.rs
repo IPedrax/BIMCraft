@@ -447,6 +447,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
         .collect();
     match part {
         Part::Floor => Element::Floor(Floor {
+            hardscape: None,
             imported: None,
             type_name: ty.into(),
             level: r.level,

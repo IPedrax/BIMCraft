@@ -382,6 +382,9 @@ pub enum Tool {
     Grade(Id, Option<P2>),
     /// Site > Excavate: on the toposolid, the elements picked so far to dig it; Finish Picking opens the Excavate box.
     Excavate(Id, Vec<Id>),
+    /// Site > Curb > Add to Edges, or Remove from Edges when true: each click on an edge of a hardscape, a floor or a
+    /// toposolid stands a curb along it, or takes its curb away.
+    CurbEdges(bool),
     /// Site > Analysis Legend: the click that places a legend of the view's analysis colours.
     AnalysisLegend,
     /// Tag the door or window clicked.
@@ -2948,6 +2951,8 @@ impl BimApp {
             Tool::InterpolatePoint(..) => Some(msg!("Interpolate Point")),
             Tool::Grade(..) => Some(msg!("Grade Between Points")),
             Tool::Excavate(..) => Some(msg!("Excavate")),
+            Tool::CurbEdges(false) => Some(msg!("Add Curb to Edges")),
+            Tool::CurbEdges(true) => Some(msg!("Remove Curb from Edges")),
             Tool::AnalysisLegend => Some(msg!("Analysis Legend")),
             Tool::Tag => Some("Tag"),
             Tool::Section(_) => Some("Section"),
@@ -7846,7 +7851,7 @@ impl BimApp {
                     "Split: cut the toposolid along a line drawn across its boundary, or cut an island out with a closed loop inside it"
                 );
                 if big_button(ui, Icon::Split, msg!("Split Toposolid"), false, tip).clicked() {
-                    self.start_sketch(sketch::Of::SplitToposolid(ground), Vec::new());
+                    self.start_site_sketch(sketch::Of::SplitToposolid(ground));
                 }
             });
         }
@@ -8062,6 +8067,7 @@ impl BimApp {
                         height_options(ui, &self.session.model, level, &mut self.column_top, &mut self.column_height, "column-top");
                     }
                 }
+                Tool::Run("curb", _) | Tool::CurbEdges(_) => self.curb_options(ui),
                 Tool::Run(category, _) => self.run_options(ui, category),
                 Tool::Member(_) => self.member_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
@@ -8874,6 +8880,12 @@ impl BimApp {
             Tool::Excavate(..) => msg!(
                 "Excavate, step 1 of 2: click more elements, or one again to take it out. Press Enter or Finish Picking to choose how to dig. Esc cancels."
             ),
+            Tool::CurbEdges(false) => {
+                msg!(
+                    "Add Curb to Edges: click an edge of a hardscape, a floor or a toposolid. Each click stands a curb along that edge. Esc ends."
+                )
+            }
+            Tool::CurbEdges(true) => msg!("Remove Curb from Edges: click an edge to take the curb along it away. Esc ends."),
             Tool::Grade(_, None) => msg!("Click where the grade starts."),
             Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
             Tool::AnalysisLegend => msg!("Click where the legend's top left goes."),

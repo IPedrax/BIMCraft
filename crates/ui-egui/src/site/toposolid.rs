@@ -109,11 +109,11 @@ impl BimApp {
             let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PropertyLine(_)));
             let tip = msg!("Property Line: sketch the site's boundary; plans draw it dash-dot with its name and area");
             if big_button(ui, Icon::Line, "Property Line", on, tip).clicked() {
-                match self.plan_level() {
-                    Some(level) => self.start_sketch(Of::PropertyLine(level), Vec::new()),
+                match self.site_level() {
+                    Some(level) => self.start_site_sketch(Of::PropertyLine(level)),
                     None => {
-                        self.status =
-                            Status { text: t("Open a plan to sketch a property line in.").into(), error: true, folders: Vec::new() }
+                        let text = t("Open a plan or the 3D view to sketch a property line in.").into();
+                        self.status = Status { text, error: true, folders: Vec::new() }
                     }
                 }
             }
@@ -124,7 +124,7 @@ impl BimApp {
             if r.on_disabled_hover_text(t(why)).clicked()
                 && let Some(id) = ground
             {
-                self.start_sketch(Of::Subdivide(id), Vec::new());
+                self.start_site_sketch(Of::Subdivide(id));
             }
             let tip = msg!("Simplify Surface: keep the share of the selected toposolid's points that shape its top most");
             let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::ResetShape, "Simplify Surface", false, tip)).inner;
@@ -170,7 +170,7 @@ impl BimApp {
                 }
             }
         });
-        self.surface_panel(ui, ground, toposolid);
+        self.surface_panel(ui, ground);
         self.landscape_panel(ui);
         self.site_panels(ui);
     }
@@ -210,26 +210,32 @@ impl BimApp {
 
     /// Site > Toposolid (TS): its boundary sketched on the plan's level.
     pub(crate) fn toposolid_tool(&mut self) {
-        match self.plan_level() {
+        match self.site_level() {
             Some(level) => {
                 self.selection.clear();
-                self.start_sketch(Of::Toposolid(level), Vec::new());
+                self.start_site_sketch(Of::Toposolid(level));
             }
-            None => self.status = Status { text: t("Open a plan to sketch a toposolid in.").into(), error: true, folders: Vec::new() },
+            None => {
+                let text = t("Open a plan or the 3D view to sketch a toposolid in.").into();
+                self.status = Status { text, error: true, folders: Vec::new() }
+            }
         }
     }
 
     /// Site > Toposolid > By Points: click points in the plan, each at the Options Bar's elevation, then Finish Edit Mode
     /// makes the toposolid.
     pub(crate) fn toposolid_by_points_tool(&mut self) {
-        match self.plan_level() {
+        match self.site_level() {
             Some(_) => {
                 if self.site.points_elevation.trim().is_empty() {
                     self.site.points_elevation = "0".into();
                 }
                 self.set_tool(Tool::ToposolidPoints { points: Vec::new(), undo: false });
             }
-            None => self.status = Status { text: t("Open a plan to place toposolid points in.").into(), error: true, folders: Vec::new() },
+            None => {
+                let text = t("Open a plan or the 3D view to place toposolid points in.").into();
+                self.status = Status { text, error: true, folders: Vec::new() }
+            }
         }
     }
 
@@ -261,8 +267,9 @@ impl BimApp {
     pub(crate) fn finish_toposolid_points(&mut self) {
         let Tool::ToposolidPoints { points, .. } = &self.tool else { return };
         let points = points.clone();
-        let Some(level) = self.plan_level() else {
-            self.status = Status { text: t("Open a plan to place toposolid points in.").into(), error: true, folders: Vec::new() };
+        let Some(level) = self.site_level() else {
+            let text = t("Open a plan or the 3D view to place toposolid points in.").into();
+            self.status = Status { text, error: true, folders: Vec::new() };
             return;
         };
         let mut p = json!({

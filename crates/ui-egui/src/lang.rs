@@ -383,6 +383,8 @@ pub fn category(category: &str, several: bool) -> String {
         "cabletray" => (msg!("category", "Cable Tray"), msg!("category-plural", "Cable Trays")),
         "wire" => (msg!("category", "Wire"), msg!("category-plural", "Wires")),
         "cable" => (msg!("category", "Cable"), msg!("category-plural", "Cables")),
+        "curb" => (msg!("category", "Curb"), msg!("category-plural", "Curbs")),
+        "hardscape" => (msg!("category", "Hardscape"), msg!("category-plural", "Hardscape")),
         "downconductor" => (msg!("category", "Down Conductor"), msg!("category-plural", "Down Conductors")),
         "groundconductor" => (msg!("category", "Earthing Conductor"), msg!("category-plural", "Earthing Conductors")),
         "text" => (msg!("category", "Text Note"), msg!("category-plural", "Text Notes")),

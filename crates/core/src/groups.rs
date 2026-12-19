@@ -96,6 +96,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         | E::DownConductor(_)
         | E::GroundConductor(_)
         | E::Cable(_)
+        | E::Curb(_)
         | E::Rebar(_)
         | E::Stair(_)
         | E::Ramp(_)

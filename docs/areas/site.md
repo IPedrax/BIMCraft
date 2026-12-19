@@ -18,13 +18,18 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
   Import Toposurface > From LandXML… ([toposurfaces](#toposurfaces), [LandXML](landxml.md)).
 - **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
   Surface and Label Contours (the last three on the one toposolid selected; a label line is picked with Tab and deleted
-  with Delete). Edit Boundary is the Mode panel's, as a
+  with Delete), [Graded Region](#graded-region), [Excavate](#excavate) and Remove Excavation. Edit Boundary is the Mode panel's, as a
   floor's; Modify | Toposolids has Shape Editing's Modify Sub Elements, Add Point, Add or Remove Point, Add Split Line and Reset Shape, as a
   floor's, for a toposolid (a sub-division's top is its toposolid's).
 - **Properties**: a toposolid's Level, Height Offset From Level, Contour Interval (its type's Contour Display wins when it
   has rows), Pattern Angle and Name; a sub-division's Sub-Divide Offset and its toposolid.
+- **Surface**: [Surface Tools](#surface-tools), [Hardscape](#hardscape) and [Curb](#curbs).
 - **Context**: Import from OpenStreetMap and Build Shell. Location stays on Manage.
 - **Landscape**: Terrain Analysis, Scatter, Number and Step Walls ([landscape tools](#landscape-tools)).
+- **Modify | Toposolids**, with a toposolid selected: Surface Tools, Excavate and Terrain Analysis too, so they are at
+  hand without going back to the Site tab.
+
+The tools work in a plan and in the 3D view ([the site tools in the 3D view](#the-site-tools-in-the-3d-view)).
 
 A toposolid type's Contour Display opens from Type Properties (Construction > Contour Display: Edit…).
 
@@ -54,7 +59,9 @@ of points is triangulated once.
 
 A toposolid type's `contours` are its Contour Display: rows `{start, stop, interval, single, sub, on}`, each drawing a line
 every `interval` from `start` to `stop` (or one at `start` when `single`) in Primary or Secondary Contours; the first row to
-draw a height wins. With no row on, the toposolid's own `interval` draws Primary Contours. A host's contours leave its
+draw a height wins. With no row on, the toposolid's own `interval` draws Primary Contours; it is 0, none, unless one is
+given, so a ground draws only what its type says. A new project's `Generic - 300mm` draws a line every metre, every
+fifth in Primary Contours. A host's contours leave its
 sub-divisions out; a sub-division draws its own on its raised top.
 
 The `toposolid` category's four subcategories in Visibility/Graphics and Object Styles each draw lines of their own:
@@ -135,8 +142,29 @@ edges (`excavate::outlines`): where a cutter opens the top.
 Refused: a sub-division (excavate its toposolid), a toposolid by itself or by its own sub-division, and anything that is
 not a floor, a roof, a toposolid or a component. `Model::check` holds a file to the same.
 
-On the desktop Site > Modify Site has Excavate, on the toposolid selected together with what is to cut it, and Remove
-Excavation, on an excavated toposolid alone (everything) or with the cutters to take away.
+Two flags change what a cutter takes, each a list of cutters kept beside `excavated_by` (`Toposolid::dug_open`,
+`filled_under`; `FORMAT` 29):
+
+- **`open`**: the ground is dug open from the cutter's underside up to the sky, not only where the cutter's own solid
+  is: a basement slab's pit, with nothing left over it (`excavate::cutters` lifts the prism's top).
+- **`fill`**: where the ground lies under the cutter's underside, ground is brought up to it (`excavate::filled`, before
+  the cut). `fill_m3` is what that adds, `volume_m3` the ground with it.
+
+**`slope`** (percent, 1 to 1000) is another thing: no cutter is kept, the ground itself is reshaped
+(`excavate::sloped`). Under each element named the ground is set to its underside (cut, and filled too with `fill`), and
+from the element's outline it rises or falls at `slope` until it meets the ground as it lies (it daylights), found by
+marching out from each corner and along each edge and bisecting to within a micron; where it reaches the toposolid's
+edge first it ends there at the graded height. The points are the tool's: an inner ring at the outline, an outer ring
+where the slope runs out, fold lines round both and between them. Refused: `open` with `slope`, an element that stands
+off the toposolid, and a slope that does not meet the ground within 200 m. What it does is an edit of the top, undone
+with Undo and not with Remove Excavation.
+
+On the desktop Site > Modify Site (and Modify | Toposolids) has **Excavate**, lit once one toposolid is selected
+(`ui-egui/src/site/excavate.rs`). Step 1: click each element that digs (a click again takes it out; what cannot dig is
+passed over), in a plan or the 3D view, then Finish Picking or Enter; with the cutters selected beforehand it goes
+straight to step 2. Step 2, a box: **Dig only** or **Dig and fill**, **Straight down** (`open`) or **Sloped**, with the
+Steepness in percent read back as "1 up for every N along" and the angle, and a warning that a sloped cut changes the
+ground itself. Remove Excavation works on an excavated toposolid alone (everything) or with the cutters to take away.
 
 ## Graded Region
 
@@ -155,8 +183,11 @@ Deleting the proposed ground restores nothing: the existing one stays demolished
 Demolished is the user's to set back (`modify {id, params: {"Phase Demolished": null}}`). Deleting the existing ground
 leaves the proposed one a ground of its own, graded from nothing.
 
-On the desktop it is Site > Modify Site > Graded Region, on the toposolid selected: the proposed ground comes out
-selected with Modify Sub Elements on.
+On the desktop it is Site > Modify Site > Graded Region, on the toposolid selected: a box says in four plain steps what
+will happen (the ground kept as existing, a copy made the proposed ground in the phase picked, the copy opened for
+shaping, cut and fill read between the two) and offers the phases after the ground's own; Make Graded Region does it,
+and the proposed ground comes out selected with Modify Sub Elements on. Its cut and fill are in
+[Terrain Analysis](#terrain-analysis).
 
 ## Cut and Fill
 
@@ -284,13 +315,15 @@ Heights set between known ones, floors laid on the ground, and the ground colour
   there. A pad joined to the ground is this and `excavate {id: toposolid, by: [floor]}`.
 
 In the window: the Site tab's **Surface** panel > **Surface Tools**, a list: Ground Height (the height, slope and
-aspect read beside the cursor, a click keeping the reading in the status bar), Interpolate Point (two clicks on points
-of known height, a third where the point goes), Grade Between Points (two clicks, at the Options Bar's Slope % when one
-is typed), Floor from Toposolid (a sketch, with Offset from Ground on the Options Bar) and Shape by Topography (the
-floor selected laid on the toposolid under it).
+aspect read beside the cursor, a click keeping the reading in the status bar), Interpolate Point (three steps the
+Options Bar and the status bar name: two clicks on points whose height is right, each marked with its height and joined
+by a line, then a click wherever a new point goes, its height read beside the cursor before the click; the two stay
+picked, so point after point is placed, and Esc picks two new ones), Grade Between Points (two clicks, at the Options
+Bar's Slope % when one is typed), Floor from Toposolid (a sketch, with Offset from Ground on the Options Bar) and Shape
+by Topography (the floor selected laid on the toposolid under it).
 
 The Site tab is as wide as its tools: one too many and its last panels fold into lists, their buttons out of sight. So
-the Surface panel's two tools are small buttons stacked, each a list, and the Landscape panel stacks Scatter, Number and
+the Surface panel's three tools are small buttons stacked, and the Landscape panel stacks Scatter, Number and
 Step Walls; `the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width` holds the tab to 1280 px.
 
 ### Analysis colours
@@ -316,14 +349,90 @@ between two pieces; what lies in no band keeps its own look.
 `surface_analysis`): a row a band, its colour beside it, headed Elevation, Slope, Aspect or Cut and Fill. It lists the
 bands again whenever the view's analysis changes.
 
-In the window: the Surface panel's **Analysis** list has Elevation, Slope, Aspect, Cut and Fill and None for the plan
+In the window: **Terrain Analysis**'s left column (Site > Landscape, and Modify | Toposolids) has Elevation, Slope,
+Aspect, Cut and Fill and None for the plan
 on screen (the kind chosen again turns it off), Edit Bands… (a table of from, to and colour, with Add, Remove and Auto)
 and Analysis Legend (a click places it).
 
 Not yet: the colours in 3D views. The 3D scene's solids are shared by every view and a view's look recolours whole
 elements, so tinting part of one element by band needs geometry of the view's own in both renderers.
 
-## Paths and curbs
+## Hardscape
+
+Paving (a path, a drive, a patio) is an element of the **`hardscape`** category (`site/hardscape.rs`): a floor that
+says so (`Floor::hardscape`), so all a floor is drawn, cut, shaped, scheduled and exported by serves it, with a category
+of its own for Visibility/Graphics, Object Styles, schedules and classification.
+
+- **Types** are floor types that say so (`FloorType::hardscape`), kept with the floors' so no two share a name, and
+  listed apart: `type_names("hardscape")` and `type {category: hardscape, name, layers | thickness}`. They have a
+  floor type's layers. A new project has `Paver - 75mm`, 75 mm of Paving. A floor of a hardscape type, and a hardscape
+  of a floor type, are refused by `Model::check`.
+- **`hardscape {host, centreline, width, offset?, type?}`**: on toposolid `host`, `width` wide along the line, its
+  corners mitred (`path::outline`). An end drawn past the ground's edge is cut back to the edge, and an end on the edge
+  ends along it, so a path may be drawn from outside the site (the old `path` refused that).
+- **`hardscape {host, boundary | sketch, openings?, offset?, type?}`**: an area on the toposolid.
+- On a toposolid its top is the ground's (`drape::draped`, as Floor from Toposolid) raised by `offset`, its Offset
+  from Ground; the ground is cut where it lies in it (it is among the ground's `excavated_by`); and after any command
+  that reshapes the ground, a sub-division of it or the hardscape, it is laid on the ground again
+  (`hardscape::follow`, run by the engine after each command). So its top is not shaped by hand while it is on a ground.
+  Moved or its boundary edited, a centreline's hardscape keeps the outline it has and is an area from then on. A copy
+  cuts the ground as the first does. With its ground deleted it stays as it lies, a hardscape drawn free.
+- **`hardscape {boundary | sketch, level?, offset?, type?}`**: drawn free as a floor is, on a level at an offset.
+- `modify {id, hardscape: {centreline?, width?, offset?}}` changes one on a toposolid and works its outline out again.
+- Refused, saying where: an outline or a path's edge outside the toposolid, a centreline that leaves the ground between
+  its ends or turns back too sharply for its width, a sub-division as host, a floor type.
+- It is an exterior floor (rain falls on it: [stormwater](#stormwater)). A plan draws paving that lies on a ground
+  whatever the view range, as it draws the ground.
+
+In the window: Site > Surface > **Hardscape**, a list: **By Centerline (on Toposolid)** (lines joined end to end; the
+Options Bar has Width, 1.5 m when blank, and Offset from Ground), **By Area (on Toposolid)** (an outline) and **By
+Sketch** (an outline anywhere, with Offset from Level). The first two take the toposolid selected, or the project's only
+one. While it is sketched Properties shows the hardscape types, and the one picked is the new one's
+(`ui-egui/src/site/hardscape.rs`).
+
+## Curbs
+
+A curb is an element of the **`curb`** category (`site/curb.rs`): a run, as a beam is, whose section is a curb's.
+
+- **Types** (`types.runs["curb"]`, `type {category: curb, …}`): `width`, `depth` (its height), `material`, a `shape`
+  (`square`, `splayed`, `half_battered` or `bullnose`: `profiles::Shape`, the cut corner on the paving's side, sized by
+  `web` and `flange` or by `radius`) and **`lift`**, its Vertical Offset: how far its top stands over the edge it is
+  placed on. Changing a type's `lift` moves its curbs by as much. A new project has a square, a splayed, a half battered
+  and a bullnose one and a flush edging.
+- **`curb {start, end | points, …}`** draws curbs as `beam` draws beams.
+- **`curb {host, edges?, type?}`** stands curbs along edges of the outline of a hardscape, a floor, a toposolid or a
+  sub-division (`edges` counted from 0 round the outline counter-clockwise; all that have none when left out): outside
+  the edge and against it, mitred where two curbed edges meet, its top the host's top there plus `lift`, in as many
+  pieces as the top has slopes along the edge. An edge that has one is refused. `remove: true` takes the curbs along
+  those edges away. A curb is not hosted: it stays where it was put when the host changes.
+- A plan draws a curb seen from above whatever the view range, as it draws the ground, its top in its material at fine
+  detail; sections and the 3D view cut and show its shape; IFC writes it as an `IfcMember` (user defined, `CURB`) with
+  its section's outline as the profile; schedules list curbs by type and length.
+
+In the window: Site > Surface > **Curb**. Its Options Bar has **Draw** (a line, click by click, as a beam), **Add to
+Edges** (each click on an edge stands a curb of the type in Properties along it; the edge under the cursor lights up)
+and **Remove from Edges**. Type Properties has Shape, Width, Height, Vertical Offset, the splay's or the corner's
+sizes, and Material.
+
+## The site tools in the 3D view
+
+The Site tab's tools work in the 3D view as in a plan (`ui-egui/src/site/in3d.rs`):
+
+- **Sketches** (Toposolid By Sketch, Property Line, Sub-Divide, Split, Floor from Toposolid, Hardscape) are drawn on a
+  level plane: a level's, or for one on a toposolid a plane half way up its top, so a click lands near what the picture
+  shows under the cursor. The lines are plan lines either way: what is made lies on the ground, not on that plane.
+- **Point tools** (Ground Height, Interpolate Point, Grade Between Points, Label Contours, Toposolid By Points, Curb's
+  Add to and Remove from Edges) take the plan point of what the picture shows under the cursor, or of the lowest level's
+  plane where it shows nothing; the points they hold are marked on the ground.
+- Excavate picks what digs there, and Shape Editing's tools were there already.
+
+Not in the 3D view: Analysis Legend (a legend belongs to a plan) and the stormwater display, which are a plan's.
+
+## Paths and curbs on sub-divisions
+
+The first paths were sub-divisions, and the commands remain for scripts and for files that have them; the window makes
+[Hardscape](#hardscape) and [Curbs](#curbs) now. `curb` is the element's command, so a sub-division's kerbs are
+`path_curb`.
 
 A **path** is a sub-division drawn as a line with a width (`site/path.rs`, `Toposolid::path`): `path {host,
 centreline, width, offset?, cross_slope?, crown?, type?, curbs?}`.
@@ -345,7 +454,7 @@ centreline, width, offset?, cross_slope?, crown?, type?, curbs?}`.
 A **curb** is a kerb standing against an edge, on the ground beside the path: `width` wide, `height` deep, its top
 `reveal` over the path's top at the edge, its section `square`, `splayed` or `half_battered`, in a `material`.
 
-- A path's are its `curbs: {left?, right?}`; a paved area's go on its outline with `curb {id, from?, to?, …}` (from one
+- A path's are its `curbs: {left?, right?}`; a paved area's go on its outline with `path_curb {id, from?, to?, …}` (from one
   corner round to another, or all the way round; `remove` takes them off) and are kept in `Toposolid::curbs`.
 - It follows the edge's line in space, cut into straight stretches (`path::stretches`); it **stops where its body lies
   in another path or paved area** of the same toposolid, so where a lane meets a road the road's curb opens for it and
@@ -363,13 +472,10 @@ between each two of the lines drawn across a slope, and a retaining wall along e
 at the higher ground beside it and its foot under the lower. `subdivide {…, flat_top}` makes a pad the same way, and
 `modify {id, flat_top}` moves one.
 
-In the window: the Surface panel's **Path** list: By Centreline (lines joined end to end; the Options Bar has Width,
-Offset, Cross Slope %, Crown, Curb Left, Curb Right and Curb…), By Area (an outline), Add Curb All Round and Remove
-Curbs on the path or paved area selected, and Curb… (profile, height, width, reveal). Properties show a sub-division's
-Level Top, Path Length and Curb Length.
+Properties show a sub-division's Level Top, Path Length and Curb Length.
 
-Not yet: a curb's edges picked one by one in the window (the `curb` command takes them), dropped kerbs placed in the
-window, arcs and splines in a centreline other than as the sketch facets them, and a Terrace tool in the window.
+Not yet: a hardscape's cross slope and crown (a sub-division path has them), dropped kerbs on curb elements, arcs and
+splines in a centreline other than as the sketch facets them, and a Terrace tool in the window.
 
 ## Stormwater
 
@@ -420,7 +526,7 @@ A plan draws it where its view asks: `graphics {view, flow: {arrows?, valleys?, 
 on a grid `spacing` mm apart (10 mm on the view's paper without one: 2 m at 1:200), the valleys are a heavier line,
 and a sink is a circle with a cross and the area of the water that stands there. They are the subcategories Flow
 Arrows, Valleys and Sinks of toposolids, each drawn for the element whose top it lies on, so a view hides or restyles
-them as any other. In the window they are in Site > Surface > Analysis, with Flow Spacing, Catchments and Drainage
+them as any other. In the window they are in Terrain Analysis's left column, with Flow Spacing, Catchments and Drainage
 Check, whose Show opens the plan at the place (`site/stormwater.rs` of the desktop).
 
 Not yet: the arrows in a 3D view; a wall or a kerb's body turning the water (only a step in the ground does); a
@@ -497,7 +603,9 @@ makes are ordinary components, groups, walls and railings, and each call is one 
 said below.
 
 On the desktop they are the Site tab's Landscape panel (`ui-egui/src/site/landscape.rs`), each a box over what is
-selected: Terrain Analysis over the toposolids selected (its totals and both tables, read again with the breaks typed),
+selected: Terrain Analysis over the toposolids selected, or every ground with none selected (two columns that fill the
+box: on the left what colours the plan and shows rain water, the old Analysis list; on the right the ground's totals,
+both tables side by side, read again with the breaks typed, and the cut and fill of a graded region),
 Scatter over the one toposolid or sub-division selected, Number over the selection in the order it was selected, and
 Step Walls over the walls selected (`retaining_wall`'s `walls`, with `step` and `bottom: stepped`). `ground_at`, `hedge`
 and numbering `along` a line are the commands' alone so far.
@@ -574,15 +682,18 @@ can attach to a toposolid (the plan's WP10). `host` is optional (without it the 
 plan's S-8).
 
 `footing`, a strip footing type's name, puts a wall footing under each wall with a straight bottom, its top on the
-wall's base (`strip_footing`, glued to the wall as any is). The desktop's Step Walls box offers both: Bottom, stepped
-with the top or straight under the lowest ground, and under a straight one a Wall footing of a type the project has.
+wall's base (`strip_footing`, glued to the wall as any is), and under each level run of a stepped one, its top on the
+base there; a bottom that follows the ground has none, since a footing is level. The desktop's Step Walls box offers
+both: Bottom, stepped with the top or straight under the lowest ground, and a Wall footing of any wall footing type the
+project has, the default one too.
 
 ## The type: what it is made of
 
 A toposolid type (`Model::types.toposolid`, a `FloorType`: `thickness` and `layers`) is a compound structure like a floor's,
 from the top down: each layer a `function`, a `material` and a `thickness`. Its thickness is its layers' total, Revit's
 **Default Thickness**, and that is how thick every toposolid of the type is: the instance's Thickness is read-only. The
-project starts with `Generic - 300mm`, so a toposolid is 300 mm thick until its type says otherwise; `type {category:
+project starts with `Generic - 300mm`, 10 mm of Grass, a finish, on 290 mm of Gravel, [variable](#a-variable-layer), so a
+toposolid is 300 mm thick until its type says otherwise; `type {category:
 toposolid, name, thickness? | layers?}` makes or changes one, and every toposolid of it follows. `Model::migrate` gives a file
 from before `FORMAT` 21 that type.
 
@@ -662,6 +773,9 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
   a named fill pattern or a built-in one — laid over the whole top in one frame, from `pattern_origin` and turned by
   `pattern_angle` (degrees counter-clockwise), so the pattern runs unbroken over a fold. `contours {id}` gives the lines as
   data.
+- **Under what stands on it**: a plan draws the ground's surface (its material, its analysis colours) in a pass of its
+  own under every element (`pass::GROUND`), so a wall, a floor or a column over the ground is never covered by it,
+  whatever the cut plane.
 - **Plans of other levels**: one whose view range sees it under its cut plane draws it as its own does (seen from above,
   or in the underlay). One whose cut plane passes through it cuts the ground over that plane, as Revit does: that part
   filled as what a plan cuts is, in its top layer's cut pattern, its edge the line where the top comes through the plane,
@@ -678,7 +792,9 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
   top's. No line stands between two pieces of one top: a side of a slab that another stands against, as high, is not
   drawn (`topo::ground_mesh`).
 - **3D**: one mesh of its top's pieces, each a slab down to the plane under it (less the shafts through it), shaded smooth
-  or by facet as its Smooth Shading says, its contours and Folding Lines drawn on it, and its type's finish material's texture, on the plan's
+  or by facet as its Smooth Shading says, its contours and Folding Lines drawn on it. Each layer of its type shows in its
+  own material: the finish on the top only, and on the sides the layers one under another as thick as they are (the
+  finish does not run down the side), a variable layer taking up what is left. The top has its type's finish material's texture, on the plan's
   axes turned by the same angle from the same origin: a paving meets itself at a fold, and turns as the plan's pattern does.
 - **Schedules**: category `toposolid`: Name, Level, Area, Volume, Thickness.
 - **IFC**: an `IfcGeographicElement` with `.TERRAIN.` and the object type `TERRAIN`, a closed faceted Brep, in the
@@ -695,8 +811,6 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
 The [roadmap](../../ROADMAP.md#site-tab-next-steps) holds the rest of Revit's Toposolid and the Site tab's next tools.
 
 - **The rest of the type**: the coarse-scale fill pattern and colour, a structural material, and the function.
-- **Its layers in 3D**: a toposolid is not split by its compound structure as a floor is, so its sides take its top
-  layer's material and its lower layers show no colour there.
 - **A variable layer's layers drawn**: a section fills a toposolid's cut as one, so the layers over and under its
   variable one are not drawn as lines there yet (the plan's WP9).
 - **Its area**: `area_m2` is its boundary's plan area. There is no area of its 3D top, so a schedule has no sloped

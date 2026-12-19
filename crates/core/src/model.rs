@@ -1141,6 +1141,29 @@ pub struct Floor {
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// What makes it a hardscape (paving: a path, a drive, a patio): its category is then `hardscape`, and its type one
+    /// of the hardscape types ([`crate::site::hardscape`]). None, a floor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hardscape: Option<Hardscape>,
+}
+
+/// What a hardscape has that a floor has not: the ground it lies on, and the line it was drawn by.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Hardscape {
+    /// The toposolid it lies on: its top is that ground's raised by `lift`, the ground is cut where it lies in it, and
+    /// it is laid on the ground again after a command reshapes the ground. None, drawn free as a floor is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ground: Option<Guid>,
+    /// Its Offset from Ground, mm: how far its top is over the ground's. 0 without a ground.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub lift: f64,
+    /// Drawn by a centreline: the line, and how wide it is. Its outline is worked out from them by the commands that set
+    /// them, and kept. Empty and 0, an outline of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub centreline: Vec<P2>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub width: f64,
 }
 
 /// A floor's top folded into planes: points raised or lowered on it, and split lines it folds along. Between them it's
@@ -3503,6 +3526,7 @@ macro_rules! run_arm {
             | Element::DownConductor($r)
             | Element::GroundConductor($r)
             | Element::Cable($r)
+            | Element::Curb($r)
     };
 }
 pub(crate) use run_arm;
@@ -3573,7 +3597,15 @@ macro_rules! visit_refs {
                 for g in & $($m)? w.joined_by { f(g) }
                 if let Some(p) = & $($m)? w.panel_of { f(& $($m)? p.host) }
             }
-            Element::Floor(Floor { level, joined_by, void_cuts, .. }) | Element::Ceiling(Ceiling { level, joined_by, void_cuts, .. }) => {
+            Element::Floor(Floor { level, joined_by, void_cuts, hardscape, .. }) => {
+                f(level);
+                for g in joined_by { f(g) }
+                for g in void_cuts { f(g) }
+                if let Some(h) = hardscape {
+                    if let Some(g) = & $($m)? h.ground { f(g) }
+                }
+            }
+            Element::Ceiling(Ceiling { level, joined_by, void_cuts, .. }) => {
                 f(level);
                 for g in joined_by { f(g) }
                 for g in void_cuts { f(g) }
@@ -4078,6 +4110,9 @@ pub enum Element {
     DownConductor(Run),
     GroundConductor(Run),
     Cable(Run),
+    /// A curb (a kerb): a run along the edge of paving or ground, its section a curb's shape (`profiles::Shape`), its
+    /// top the height it was placed at.
+    Curb(Run),
     /// A reinforcing bar in a concrete element, bent along its points.
     Rebar(Rebar),
     Component(Component),
@@ -4359,6 +4394,7 @@ impl Element {
             "downconductor" => Some(Element::DownConductor(r)),
             "groundconductor" => Some(Element::GroundConductor(r)),
             "cable" => Some(Element::Cable(r)),
+            "curb" => Some(Element::Curb(r)),
             _ => None,
         }
     }
@@ -4433,6 +4469,7 @@ impl Element {
             Element::Grid(_) => "grid",
             Element::RefPlane(_) => "refplane",
             Element::Wall(_) => "wall",
+            Element::Floor(f) if f.hardscape.is_some() => "hardscape",
             Element::Floor(_) => "floor",
             Element::Ceiling(_) => "ceiling",
             Element::Shaft(_) => "shaft",
@@ -4468,6 +4505,7 @@ impl Element {
             Element::DownConductor(_) => "downconductor",
             Element::GroundConductor(_) => "groundconductor",
             Element::Cable(_) => "cable",
+            Element::Curb(_) => "curb",
             // Scheduled, counted and tagged as the components are.
             Element::Component(_) | Element::Nested(_) => "component",
             Element::Stair(_) => "stair",
@@ -4517,6 +4555,10 @@ pub struct FloorType {
     /// are measured from, and what its labels print. The Internal Origin unless told.
     #[serde(default, skip_serializing_if = "ContourDatum::is_default")]
     pub contour_datum: ContourDatum,
+    /// A hardscape type: one of the `hardscape` category's, which only hardscapes are of; a floor type otherwise. Both
+    /// are kept together, so no two of them share a name.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hardscape: bool,
 }
 
 /// Where a toposolid type's contours count their heights from: an origin, and `at` mm over it where the multiples start.
@@ -5507,11 +5549,15 @@ pub struct RunType {
     /// Measured usable section, independently of the drawn outside dimensions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clear_section: Option<crate::carrier_fill::ClearSection>,
+    /// A curb type's Vertical Offset, mm: how far the top of a curb of it stands over the edge it is placed along
+    /// (0, flush with it; under 0, sunk). No other run's type has one.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub lift: f64,
 }
 
 /// The categories whose elements are runs, as `Element::run` returns them.
-pub const RUN_CATEGORIES: [&str; 10] =
-    ["beam", "stripfooting", "pipe", "duct", "conduit", "cabletray", "wire", "downconductor", "groundconductor", "cable"];
+pub const RUN_CATEGORIES: [&str; 11] =
+    ["beam", "stripfooting", "pipe", "duct", "conduit", "cabletray", "wire", "downconductor", "groundconductor", "cable", "curb"];
 
 /// A roof type: how thick its roofs are across their slope and, a compound one, its layers from
 /// the top down.
@@ -5829,7 +5875,7 @@ pub struct Classification {
 pub const MAX_PROJECT_PARAMETERS: usize = 4096;
 
 /// The categories project parameters are for.
-pub const PARAMETER_CATEGORIES: [&str; 34] = [
+pub const PARAMETER_CATEGORIES: [&str; 36] = [
     "wall",
     "floor",
     "ceiling",
@@ -5860,6 +5906,8 @@ pub const PARAMETER_CATEGORIES: [&str; 34] = [
     "downconductor",
     "groundconductor",
     "cable",
+    "curb",
+    "hardscape",
     "project",
     "material",
     "sheet",
@@ -7076,9 +7124,16 @@ impl Model {
         m.types.framing.insert(crate::framing::DEFAULT_TYPE.into(), crate::framing::FramingType::american(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EXTERIOR_TYPE.into(), crate::framing::FramingType::exterior(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EUROPEAN_TYPE.into(), crate::framing::FramingType::european(Some(pine)));
+        m.types.floor.insert("Generic - 200mm".into(), FloorType { thickness: 200.0, layers: Vec::new(), ..Default::default() });
+        // Hardscape: 75 mm of paving, a path's, a drive's or a patio's.
         m.types.floor.insert(
-            "Generic - 200mm".into(),
-            FloorType { thickness: 200.0, layers: Vec::new(), framing: None, contours: Vec::new(), contour_datum: Default::default() },
+            "Paver - 75mm".into(),
+            FloorType {
+                thickness: 75.0,
+                layers: vec![layer(Function::Finish, msg!("Paving"), 75.0)],
+                hardscape: true,
+                ..Default::default()
+            },
         );
         // The ground a new project starts with: 10 mm of grass on gravel, the gravel variable, so the grass follows the
         // top and the gravel fills down to a level underside.
@@ -7091,7 +7146,7 @@ impl Model {
         let contours = vec![lines(5000.0, ContourSub::Primary), lines(1000.0, ContourSub::Secondary)];
         m.types.toposolid.insert(
             "Generic - 300mm".into(),
-            FloorType { thickness: 300.0, layers: ground, framing: None, contours, contour_datum: Default::default() },
+            FloorType { hardscape: false, thickness: 300.0, layers: ground, framing: None, contours, contour_datum: Default::default() },
         );
         for (n, w) in [("Single 900 x 2100", 900.0), ("Single 800 x 2100", 800.0)] {
             m.types.door.insert(n.into(), OpeningType { width: w, height: 2100.0, sill: 0.0, operation: None });
@@ -7119,6 +7174,7 @@ impl Model {
             material: language.word(material).into(),
             profile: None,
             clear_section: None,
+            lift: 0.0,
         };
         let beams = [
             ("Beam 200 x 500", run(200.0, 500.0, false, "Concrete")),
@@ -7173,6 +7229,29 @@ impl Model {
         let cables =
             [("Cat6", run(6.0, 6.0, true, "PVC")), ("Cat6A", run(7.5, 7.5, true, "PVC")), ("Optical 3", run(3.0, 3.0, true, "PVC"))];
         m.types.runs.insert("cable".into(), cables.into_iter().map(|(n, t)| (n.to_string(), t)).collect());
+        // Curbs: a square one, a splayed one, a half battered one and a bullnosed one standing 100 over the paving they
+        // edge, and a flush edging; each its section's width by its depth.
+        let curb = |width: f64, depth: f64, lift: f64, shape: Option<(crate::profiles::Shape, f64, f64, f64)>| RunType {
+            lift,
+            profile: shape.map(|(shape, web, flange, radius)| Profile {
+                shape,
+                name: String::new(),
+                web,
+                flange,
+                thickness: 0.0,
+                radius,
+                turned: false,
+            }),
+            ..run(width, depth, false, "Concrete")
+        };
+        let curbs = [
+            ("Curb 150 x 300", curb(150.0, 300.0, 100.0, None)),
+            ("Splayed 150 x 300", curb(150.0, 300.0, 100.0, Some((crate::profiles::Shape::Splayed, 75.0, 75.0, 0.0)))),
+            ("Half Battered 125 x 255", curb(125.0, 255.0, 100.0, Some((crate::profiles::Shape::Battered, 15.0, 100.0, 0.0)))),
+            ("Bullnose 125 x 255", curb(125.0, 255.0, 100.0, Some((crate::profiles::Shape::Bullnose, 0.0, 0.0, 20.0)))),
+            ("Flush Edging 50 x 150", curb(50.0, 150.0, 0.0, None)),
+        ];
+        m.types.runs.insert("curb".into(), curbs.into_iter().map(|(n, t)| (n.to_string(), t)).collect());
         m.types.runs.insert("wire".into(), wires.into_iter().map(|(n, t)| (n.to_string(), t)).collect());
         // The electrical's: PVC and steel conduits (eletrodutos), perforated trays (eletrocalhas) and wires, by their outside size.
         let conduits = [
@@ -7220,7 +7299,8 @@ impl Model {
     pub fn layered_types(&self) -> impl Iterator<Item = (&'static str, &str, f64, &[Layer])> + '_ {
         let t = &self.types;
         let walls = t.wall.iter().map(|(n, x)| ("wall", n.as_str(), x.thickness, x.layers.as_slice()));
-        let floors = t.floor.iter().map(|(n, x)| ("floor", n.as_str(), x.thickness, x.layers.as_slice()));
+        let floors =
+            t.floor.iter().map(|(n, x)| (if x.hardscape { "hardscape" } else { "floor" }, n.as_str(), x.thickness, x.layers.as_slice()));
         let roofs = t.roof.iter().map(|(n, x)| ("roof", n.as_str(), x.thickness, x.layers.as_slice()));
         let ceilings = t.ceiling.iter().map(|(n, x)| ("ceiling", n.as_str(), x.thickness, x.layers.as_slice()));
         let toposolids = t.toposolid.iter().map(|(n, x)| ("toposolid", n.as_str(), x.thickness, x.layers.as_slice()));
@@ -7231,7 +7311,9 @@ impl Model {
     /// The layers of type `name` of `category`, a wall's from its exterior in, the others' from
     /// the top down; none for a type without layers.
     pub fn type_layers(&self, category: &str, name: &str) -> &[Layer] {
-        self.layered_types().find(|(c, n, ..)| *c == category && *n == name).map_or(&[], |(.., l)| l)
+        // Floor types and hardscape types are kept together, no two of a name: either word finds one.
+        let slab = |c: &str| matches!(c, "floor" | "hardscape");
+        self.layered_types().find(|(c, n, ..)| (*c == category || (slab(c) && slab(category))) && *n == name).map_or(&[], |(.., l)| l)
     }
 
     /// Every type's layers, to change.
@@ -8192,6 +8274,7 @@ impl Model {
         // 20 to 21: a file of 20 or before has no toposolid type, the one a new toposolid is made of, which `default_type` names.
         if self.format < 21 {
             self.types.toposolid.entry("Generic - 300mm".into()).or_insert(FloorType {
+                hardscape: false,
                 thickness: 300.0,
                 layers: Vec::new(),
                 framing: None,
@@ -9088,7 +9171,8 @@ impl Model {
             "elevation" => names(&self.elevation_types),
             "grid" => names(&self.grid_types),
             "wall" => names(&self.types.wall),
-            "floor" => names(&self.types.floor),
+            "floor" => self.types.floor.iter().filter(|(_, t)| !t.hardscape).map(|(n, _)| n.as_str()).collect(),
+            "hardscape" => self.types.floor.iter().filter(|(_, t)| t.hardscape).map(|(n, _)| n.as_str()).collect(),
             "door" => names(&self.types.door),
             "window" => names(&self.types.window),
             "column" => names(&self.types.column),
@@ -9152,6 +9236,8 @@ impl Model {
             "downconductor" => "Steel 8",
             "groundconductor" => "Copper 9",
             "cable" => "Cat6",
+            "curb" => "Curb 150 x 300",
+            "hardscape" => "Paver - 75mm",
             _ => "Fixed 1200 x 1500",
         };
         let names = self.type_names(category);
@@ -9799,6 +9885,7 @@ impl Model {
     /// a floor's; `roof_faces` lays its underside the thickness below.
     pub fn roof_as_floor(&self, r: &Roof) -> Floor {
         Floor {
+            hardscape: None,
             imported: None,
             type_name: String::new(),
             level: r.level,
@@ -9826,6 +9913,7 @@ impl Model {
     /// thickness under.
     pub fn toposolid_as_floor(&self, t: &Toposolid) -> Floor {
         Floor {
+            hardscape: None,
             imported: None,
             type_name: String::new(),
             level: t.level,
@@ -10289,6 +10377,8 @@ impl Model {
             Element::Ceiling(c) => walls::Plane::flat(self.elevation(c.level) + c.offset),
             Element::Roof(r) if r.extrusion.is_none() => walls::Plane::flat(self.elevation(r.level) + r.offset),
             Element::Shaft(s) => walls::Plane::flat(self.elevation(s.level) + s.base_offset),
+            // A toposolid's outline is edited on a level plane at its own height: its top is its points', not the sketch's.
+            Element::Toposolid(t) => walls::Plane::flat(self.elevation(t.level) + t.offset),
             _ => return None,
         };
         (p.z.is_finite() && p.g.0.is_finite() && p.g.1.is_finite()).then_some(p)
@@ -13250,7 +13340,7 @@ impl Model {
                 size(&format!("{cat} type `{n}` width"), t.width)?;
                 size(&format!("{cat} type `{n}` depth"), t.depth)?;
                 if let Some(p) = &t.profile {
-                    if cat != "structural column" {
+                    if cat != "structural column" || p.shape.curb() {
                         return Err(format!("{cat} type `{n}`: a steel section is a structural column's or a beam's, not a {cat}'s"));
                     }
                     p.check(&format!("{cat} type `{n}`"), t.width, t.depth, t.round)?;
@@ -13269,10 +13359,19 @@ impl Model {
                     return Err(format!("{who}: a round section is as deep as it is wide ({} mm), not {} mm", t.width, t.depth));
                 }
                 if let Some(p) = &t.profile {
-                    if cat != "beam" {
-                        return Err(format!("{who}: a steel section is a structural column's or a beam's, not a {cat}'s"));
+                    // A beam's is a steel section, a curb's a curb's shape; no other run has one.
+                    match (cat.as_str(), p.shape.curb()) {
+                        ("beam", false) | ("curb", true) => {}
+                        ("beam", true) => return Err(format!("{who}: a {} section is a curb's, not a beam's", p.shape.word())),
+                        ("curb", false) => {
+                            return Err(format!("{who}: a curb's shape is splayed, half battered or bullnose, not a steel section"));
+                        }
+                        _ => return Err(format!("{who}: a steel section is a structural column's or a beam's, not a {cat}'s")),
                     }
                     p.check(&who, t.width, t.depth, t.round)?;
+                }
+                if t.lift != 0.0 && (cat != "curb" || !t.lift.is_finite() || t.lift.abs() > 10_000.0) {
+                    return Err(format!("{who}: `lift`, the Vertical Offset, is a curb type's, a height within 10 m"));
                 }
                 if let Some(section) = t.clear_section {
                     section.check(&who, cat, t)?;
@@ -14087,7 +14186,19 @@ impl Model {
             Element::Floor(f) => {
                 point(&format!("{who} pattern origin"), f.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), f.pattern_angle)?;
-                known(&who, &f.type_name, &self.types.floor)?;
+                let of = known(&who, &f.type_name, &self.types.floor)?;
+                // A hardscape is of a hardscape type, a floor of a floor type.
+                if of.hardscape != f.hardscape.is_some() {
+                    let (is, wants) = if of.hardscape { ("a hardscape type", "a floor") } else { ("a floor type", "a hardscape") };
+                    return Err(format!(
+                        "{who}: `{}` is {is}, and this is {wants}: give it one of {}",
+                        f.type_name,
+                        self.type_names(if of.hardscape { "floor" } else { "hardscape" }).join(", ")
+                    ));
+                }
+                if let Some(spec) = &f.hardscape {
+                    crate::site::hardscape::check(self, &who, f, spec)?;
+                }
                 level_ok(f.level)?;
                 boundary(&who, &f.boundary)?;
                 openings(&who, &f.boundary, &f.openings)?;
@@ -14954,7 +15065,7 @@ impl Model {
                         }
                         (HostRef::Face { face, .. }, Some(e)) if face.of(e.category()) => {}
                         (HostRef::Face { face, .. }, Some(e))
-                            if matches!(e.category(), "wall" | "floor" | "ceiling" | "roof" | "toposolid") =>
+                            if matches!(e.category(), "wall" | "floor" | "hardscape" | "ceiling" | "roof" | "toposolid") =>
                         {
                             let has = match e.category() {
                                 "wall" => "exterior and interior",

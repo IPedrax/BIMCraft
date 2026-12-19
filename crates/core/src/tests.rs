@@ -7380,7 +7380,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // Contour Display and each toposolid's Smooth Shading.
     // 24 a toposolid's holes, excavation and grading; 25 toposurfaces.
     // 26 paths, curbs and terraces; 27 exterior floors and a view's stormwater flow; 28 planting and plant databases.
-    assert_eq!(FORMAT, 28);
+    // 29 excavations dug open and filled under, curbs as elements and hardscape.
+    assert_eq!(FORMAT, 29);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -8629,7 +8630,7 @@ fn a_toposolid_point_is_in_project_coordinates_over_its_level() {
 
 #[test]
 fn contours_cut_a_toposolid_at_each_interval() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     let id = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}))["id"].clone();
     // Its top rises from its lowest to its highest by 2 m: a line at 500, 1000 and 1500, one cut through its one raised half.
     let c = run(&mut s, "contours", json!({"id": id}));

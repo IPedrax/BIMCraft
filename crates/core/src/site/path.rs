@@ -743,7 +743,7 @@ pub fn modify(s: &mut Session, c: &str, id: Id, patch: &Value) -> Result<(), Str
 
 /// The `curb` command: a curb along edges of a sub-division's outline, or taken off them.
 pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
-    let c = "curb";
+    let c = "path_curb";
     only(c, p, &["id", "edges", "from", "to", "remove", "height", "width", "reveal", "profile", "material", "ramps"])?;
     let id =
         element_id(c, &s.model, p.get("id").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`id`, the path or paved area, is required"))?)?;

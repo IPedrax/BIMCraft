@@ -4644,6 +4644,8 @@ impl BimApp {
                     self.excavate_pick(id);
                 }
             }
+            // Curb's edges: a curb stood along the edge clicked, or taken off it.
+            &Tool::CurbEdges(remove) => self.curb_edge_click(Some(v.mm(at)), 2.0 * f64::from(PICK) / v.scale, remove),
             Tool::Component | Tool::Fixture(_) => {
                 if self.adaptive_count().is_some() {
                     self.adaptive_click(m, level, v, at);
@@ -4940,38 +4942,12 @@ impl BimApp {
             // By Points: each click adds a point at plan position and the Options Bar's elevation; a click on an existing
             // point's spot moves its height.
             Tool::ToposolidPoints { .. } => {
-                let z = match self.toposolid_point_elevation(m, level) {
-                    Ok(z) => z,
-                    Err(e) => {
-                        self.status = Status { text: e, error: true, folders: Vec::new() };
-                        return;
-                    }
-                };
                 let from: Vec<P2> = match &self.tool {
                     Tool::ToposolidPoints { points, .. } => points.iter().map(|[x, y, _]| P2(*x, *y)).collect(),
                     _ => Vec::new(),
                 };
                 let p = self.snap_point(m, level, v, at, &from, mods.shift);
-                let mut too_many = false;
-                if let Tool::ToposolidPoints { points, undo } = &mut self.tool {
-                    *undo = false;
-                    if let Some(q) = points.iter_mut().find(|[x, y, _]| P2(*x, *y).dist(p) <= TOL) {
-                        q[2] = z;
-                    } else if points.len() >= bimcraft_core::model::MAX_POINTS {
-                        too_many = true;
-                    } else {
-                        points.push([p.0, p.1, z]);
-                    }
-                }
-                if too_many {
-                    self.status = Status {
-                        text: tf("A toposolid holds at most {} points", &[&bimcraft_core::model::MAX_POINTS.to_string()]),
-                        error: true,
-                        folders: Vec::new(),
-                    };
-                } else {
-                    self.status = Status::default();
-                }
+                self.toposolid_point_click(level, p);
             }
             // A point of the selected floor's shape or a corner picked, or else an edge (a split line's, the outline's or an
             // opening's): selected, or with Shift or Ctrl added to the selection; the Options Bar's Elevation then reads it.
@@ -7199,6 +7175,13 @@ impl BimApp {
             }
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
+            // Curb's edges: the edge a click would take, lit.
+            Tool::CurbEdges(_) => {
+                if let Some((_, _, a, b)) = self.curb_edge_at(sc.v.mm(q), 2.0 * f64::from(PICK) / sc.v.scale) {
+                    p.line_segment([sc.screen(a), sc.screen(b)], egui::Stroke::new(4.0, canvas_pal().accent));
+                }
+                return;
+            }
             // Ground Height: what the ground reads under the cursor, beside it.
             Tool::GroundHeight => {
                 if let Some(text) = self.ground_reading(sc.v.mm(q)) {

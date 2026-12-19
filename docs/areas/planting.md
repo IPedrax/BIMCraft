@@ -137,9 +137,13 @@ relink it or import its database`); only planting families' types have plants.
 
 ## The window
 
-Manage > Plant Database (PD; `plants.rs` of the desktop) lists both layers in one table that lays out only the rows in
-sight: the sources on the left (all, the library, each database), the search and the filters over it (habit, light,
-leaf, water, native region), and the plant picked on the right, each value with its source on hover. A library plant
+Manage > Plant Database (PD; `plants.rs` of the desktop) lists both layers in one table that fills the dialog's height
+and lays out only the rows in sight: the sources on the left in a narrow column (all, the library, each database, with
+Import and Export), the search and the filters over the table in one row (habit, light, leaf, water, native region),
+and the plant picked on the right, each value with its source on hover. A row is lit and picked as a whole, wherever
+it is pointed at. Under the plant's soil, **Show a picture** (off until ticked) shows a picture found by the botanical
+name, from Wikipedia or else DuckDuckGo, with a line saying it may not be of this plant
+([geofetch](geofetch.md#a-plants-picture)). A library plant
 is read-only, with Copy to Project to Edit; a project's has its common name and mature height to change. Use for Type
 gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
 licences shows `SOURCES.md`.

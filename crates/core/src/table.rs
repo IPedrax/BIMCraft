@@ -602,7 +602,7 @@ fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     if field.contains("thick") {
         let t = match cat.as_str() {
             "wall" => m.types.wall.get(name).map(|t| t.thickness),
-            "floor" => m.types.floor.get(name).map(|t| t.thickness),
+            "floor" | "hardscape" => m.types.floor.get(name).map(|t| t.thickness),
             "roof" => m.types.roof.get(name).map(|t| t.thickness),
             "ceiling" => m.types.ceiling.get(name).map(|t| t.thickness),
             "toposolid" => m.types.toposolid.get(name).map(|t| t.thickness),

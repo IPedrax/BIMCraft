@@ -2070,6 +2070,9 @@ impl BimApp {
             Tool::Excavate(ground, _) => Some(*ground),
             _ => None,
         };
+        // A Site tool that takes points of the ground takes them here too; the points it holds are marked.
+        let site_tool = self.site_tool_3d() && sketch_z.is_none();
+        let site_marks = if site_tool { self.site_marks_3d() } else { Vec::new() };
         // Trim/Extend in the 3D view takes walls as a plan does, at the point of the face clicked.
         let trimming = matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. }) && self.sketch.is_none();
         let trim_first = match self.tool {
@@ -3199,6 +3202,26 @@ impl BimApp {
             }
         });
 
+        // A Site tool's click: the plan point of what the picture shows there, or of the lowest level's plane where it
+        // shows nothing, and how many mm a few pixels are there.
+        let site_point = |at: Pos2| -> Option<P2> {
+            let on = surface(&o.picker, &cam, at).map(|s| s.at).or_else(|| {
+                let ground = model.levels().first().map(|(_, l)| l.elevation)?;
+                cam.on_plane(px(at), ground)
+            })?;
+            Some(P2(on[0], on[1]))
+        };
+        let site_click = click.filter(|_| site_tool).map(|at| {
+            let q = site_point(at);
+            let reach = q.zip(site_point(at + vec2(12.0, 0.0))).map_or(500.0, |(a, b)| a.dist(b).clamp(1.0, 5000.0));
+            (q, reach)
+        });
+        // The points a Site tool holds, marked where they are.
+        for q in site_marks {
+            let c = on_screen(&cam, rect, ppp, q);
+            p.circle_filled(c, 4.0, crate::style::pal().accent);
+            p.circle_stroke(c, 5.0, egui::Stroke::new(1.0, Color32::WHITE));
+        }
         let dim_click = click.filter(|_| dimming).map(|at| (px(at), dim_pick(at)));
         let measure_click = click.filter(|_| measuring).map(measure_pick);
         // Where on the face a Trim click is: the side of the wall it keeps.
@@ -3272,6 +3295,11 @@ impl BimApp {
             }
             Some(_) if trimming => {}
             Some(_) if attaching => {}
+            Some(_) if site_tool => {
+                if let Some((q, reach)) = site_click {
+                    self.site_click_3d(q, reach);
+                }
+            }
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(_) if editing => self.edit_click(edit_point, edit_hit),
             Some(_) => {

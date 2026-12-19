@@ -1211,6 +1211,26 @@ pub static ALL: &[Command] = &[
         crate::site::stormwater::drainage_check,
     ),
     edit(
+        "hardscape",
+        ui_msg!("Hardscape"),
+        &[],
+        "{host, centreline: [[x,y],…], width, offset?, type?} | {host, boundary: [[x,y],…] | sketch, openings?, offset?, \
+         type?} | {boundary | sketch, openings?, level?, offset?, type?} hardscape: paving (a path, a drive, a patio), an \
+         element of the `hardscape` category, built as a floor is: of a hardscape `type` (`type {category: hardscape, name, \
+         layers | thickness}`; the project's first when not given, 75 mm of paving in a new project), with layers, a \
+         boundary to edit, a top to shape. On toposolid `host` it follows the ground: by `centreline` it is `width` mm \
+         wide along the line (its corners mitred, an end off the ground cut back to the ground's edge, and an end at the \
+         edge ending along it), or its outline is `boundary` or `sketch`; its top is the ground's raised by `offset` (0: \
+         flush with the ground), the ground is cut where it lies in it (`excavate`), and it is laid on the ground again \
+         after any command that reshapes the ground. Without `host` it is drawn free as a floor is, on `level` at \
+         `offset`. `modify {id, hardscape: {centreline?, width?, offset?}}` changes one on a toposolid and works its \
+         outline out again; `curb {host: id}` stands curbs along its edges. Refused: a type that is a floor's, a \
+         sub-division as `host`, an outline or a path's edge that runs outside the toposolid (saying where), a \
+         centreline that leaves the ground between its ends or turns back too sharply for its width. Returns id, type, \
+         host, area_m2, length and width (a centreline's), offset, boundary and top",
+        crate::site::hardscape::hardscape,
+    ),
+    edit(
         "floor_from_toposolid",
         ui_msg!("Floor from Toposolid"),
         &[],
@@ -1350,14 +1370,35 @@ pub static ALL: &[Command] = &[
         crate::site::path::path,
     ),
     edit(
+        "path_curb",
+        ui_msg!("Path Curb"),
+        &[],
+        "{id, from?, to?, height?, width?, reveal?, profile?, material?, ramps?} | {id, remove: true} a curb along the \
+         outline of sub-division `id` (a paved area, a path), kept as part of the sub-division and drawn with it: from \
+         corner `from` round to corner `to` (counted from 0, counter-clockwise; neither, all the way round), standing \
+         outside the edge, as a path's curbs do (`path`). `remove` takes off every curb put on its outline this way. A \
+         curb that is an element of its own, with a type and its own category, is `curb`. Returns id, curbs and curb_m, \
+         their length",
+        crate::site::path::curb,
+    ),
+    edit(
         "curb",
         ui_msg!("Curb"),
         &[],
-        "{id, from?, to?, height?, width?, reveal?, profile?, material?, ramps?} | {id, remove: true} a curb along the \
-         outline of sub-division `id` (a paved area, a path): from corner `from` round to corner `to` (counted from 0, \
-         counter-clockwise; neither, all the way round), standing outside the edge, as a path's curbs do (`path`). \
-         `remove` takes off every curb put on its outline this way. Returns id, curbs and curb_m, their length",
-        crate::site::path::curb,
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?} curbs (kerbs) drawn as a beam is: one \
+         for each segment, of a curb `type` (the project's first when not given), `offset` the height of its top over \
+         `level` (`end_offset`, of its far end, for one that slopes). Or {host, edges?: [i,…], type?} curbs along the edges \
+         of `host`'s outline, a floor's, a hardscape's or a toposolid's (a sub-division's too): edge i runs from corner i \
+         to the next, counted from 0; without `edges`, every edge that has none yet. Each stands outside the edge, against \
+         it, its top the host's top there raised by its type's Vertical Offset (`lift`), in as many pieces as the host's \
+         top has slopes along the edge, mitred where two meet at a corner. They are elements of their own, of the `curb` \
+         category (Visibility/Graphics, Object Styles, schedules), and stay where they were placed when the host changes. \
+         {host, edges?, remove: true} deletes the curbs that lie along those edges (every edge's without `edges`). A curb \
+         type (`type {category: curb, name, width, depth, material?, shape?: square|splayed|half_battered|bullnose, web?, \
+         flange?, radius?, lift?}`) is its section: `width` across by `depth` deep; a splayed or half battered one's top \
+         corner on the paving's side is cut `web` across and `flange` down, a bullnose's rounded by `radius`; changing \
+         `lift` moves the curbs of the type by as much. Returns ids (made), and with `host`: host, edges and removed",
+        crate::site::curb::curb,
     ),
     edit(
         "terrace",
@@ -6434,6 +6475,18 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Floor(f) => {
             planar_quantities(m, id, &mut extra);
             extra.insert("thickness".into(), json!(m.types.floor.get(&f.type_name).map_or(0.0, |t| t.thickness)));
+            // A hardscape: the ground it lies on, how far over it, and the line it was drawn by.
+            if let Some(h) = &f.hardscape {
+                extra.insert("host".into(), json!(h.ground.and_then(|g| m.elements.id(g))));
+                if h.ground.is_some() {
+                    extra.insert("offset_from_ground".into(), json!(h.lift));
+                }
+                if !h.centreline.is_empty() {
+                    extra.insert("centreline".into(), json!(h.centreline));
+                    extra.insert("width".into(), json!(h.width));
+                    extra.insert("length".into(), json!(hundredth(h.centreline.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>())));
+                }
+            }
             // Its framing type's name, its own or its type's.
             extra.insert("framing".into(), json!(m.floor_framing(f)));
             // How high its top is, at its lowest and its highest, its shape's points too.
@@ -15874,6 +15927,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
     // Its openings lie inside it and apart, or the model refuses it.
     let area = m2(geom::area(&boundary) - openings.iter().map(|o| geom::area(o).abs()).sum::<f64>());
     let id = s.model_mut().insert(Element::Floor(Floor {
+        hardscape: None,
         imported: None,
         params: Default::default(),
         type_name,
@@ -20430,7 +20484,7 @@ fn cabling(s: &mut Session, p: &Value) -> R {
     chain(s, p, "cable")
 }
 
-fn chain(s: &mut Session, p: &Value, category: &str) -> R {
+pub(crate) fn chain(s: &mut Session, p: &Value, category: &str) -> R {
     from_catalogue(s, p, category);
     let made = runs_of(&s.model, p, category)?;
     let m = s.model_mut();
@@ -20470,7 +20524,7 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
     let m = s.model_mut();
     if category == "beam" {
         let material = steel_material(&m.language, &m.materials).unwrap_or_default();
-        let t = crate::model::RunType { width, depth, round: false, material, profile: Some(profile), clear_section: None };
+        let t = crate::model::RunType { width, depth, round: false, material, profile: Some(profile), clear_section: None, lift: 0.0 };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
     } else {
         m.types.structural_column.insert(name.to_string(), ColumnType { width, depth, round: false, profile: Some(profile) });
@@ -20496,6 +20550,7 @@ pub fn command_of(category: &str) -> &'static str {
         "downconductor" => "down_conductor",
         "groundconductor" => "ground_conductor",
         "cable" => "cabling",
+        "curb" => "curb",
         "footing" => "footing",
         _ => "column",
     }
@@ -25720,8 +25775,11 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     }
     let (thickness, width, height, sill) = (num(c, p, "thickness")?, num(c, p, "width")?, num(c, p, "height")?, num(c, p, "sill")?);
     // A stair type's `profile` is its risers' (straight or slanted), not a steel section.
+    // And a curb type's `shape` is a curb's, with its `web`, `flange` or `radius`.
     if !matches!(cat.as_str(), "structuralcolumn" | "beam")
-        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| !absent(p.get(key)) && !(cat == "stair" && *key == "profile"))
+        && ["profile", "shape", "web", "flange", "radius"]
+            .iter()
+            .any(|key| !absent(p.get(key)) && !(cat == "stair" && *key == "profile") && !(cat == "curb" && *key != "profile"))
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
@@ -25810,7 +25868,16 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             m.types.framing_system.insert(name.clone(), t.clone());
             json!(t)
         }
-        "floor" => {
+        // A floor's, and a hardscape's, kept with the floors': no two of them share a name.
+        "floor" | "hardscape" => {
+            let paving = cat == "hardscape";
+            if let Some(old) = m.types.floor.get(&name).filter(|t| t.hardscape != paving) {
+                let (is, word) = if old.hardscape { ("a hardscape type", "hardscape") } else { ("a floor type", "floor") };
+                return Err(bad(c, format!("`{name}` is {is}: change it as `category: {word}`, or give this one another name")));
+            }
+            if paving && !absent(p.get("framing")) {
+                return Err(bad(c, "a hardscape is not framed: `framing` is a floor type's"));
+            }
             let (thickness, layers) =
                 layered(c, p, m.types.floor.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
             let framing = match p.get("framing") {
@@ -25832,6 +25899,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 framing,
                 contours: Vec::new(),
                 contour_datum: Default::default(),
+                hardscape: paving,
             };
             m.types.floor.insert(name.clone(), t.clone());
             json!(t)
@@ -25860,7 +25928,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 })?,
                 None => Default::default(),
             };
-            let t = FloorType { thickness, layers, framing: None, contours, contour_datum };
+            let t = FloorType { hardscape: false, thickness, layers, framing: None, contours, contour_datum };
             m.types.toposolid.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -25904,6 +25972,81 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             json!(t)
         }
         // A beam's or another run's: a section `width` across by `depth` deep, or round; made of a material.
+        // A curb's: its section `width` across by `depth` deep, of a `shape` (square, splayed, half_battered or bullnose:
+        // a splayed and a half battered one cut `web` across and `flange` down, a bullnose rounded by `radius`), made
+        // of a material, its top `lift` over the edge it is placed along.
+        "curb" => {
+            let old = m.types.runs.get("curb").and_then(|t| t.get(&name)).cloned();
+            let width = width.or(old.as_ref().map(|t| t.width)).ok_or_else(|| need("width"))?;
+            let depth = num(c, p, "depth")?.or(old.as_ref().map(|t| t.depth)).ok_or_else(|| need("depth"))?;
+            let lift = num(c, p, "lift")?.or(old.as_ref().map(|t| t.lift)).unwrap_or(0.0);
+            if !(lift.is_finite() && lift.abs() <= 10_000.0) {
+                return Err(bad(c, format!("`lift`, a curb's Vertical Offset, is a height within 10 m, not {lift}")));
+            }
+            let part = |k: &str| -> Result<Option<f64>, String> {
+                match num(c, p, k)? {
+                    Some(x) if !(x.is_finite() && x >= 0.0) => Err(bad(c, format!("`{k}` must be a length of 0 or more, got {x}"))),
+                    x => Ok(x),
+                }
+            };
+            let (web, flange, radius) = (part("web")?, part("flange")?, part("radius")?);
+            let before = old.as_ref().and_then(|t| t.profile.clone());
+            let shape = match string(c, p, "shape")? {
+                None => before.as_ref().map(|x| x.shape),
+                Some(w) if matches!(w.trim().to_lowercase().as_str(), "square" | "rectangle") => None,
+                Some(w) => Some(
+                    crate::profiles::Shape::parse(&w)
+                        .filter(|x| x.curb())
+                        .ok_or_else(|| bad(c, format!("a curb's `shape` is square, splayed, half_battered or bullnose, not `{w}`")))?,
+                ),
+            };
+            let profile = match shape {
+                None => {
+                    if let Some(k) = ["web", "flange", "radius"].into_iter().find(|k| !absent(p.get(*k))) {
+                        return Err(bad(c, format!("a square curb has no `{k}`: give `shape` splayed, half_battered or bullnose")));
+                    }
+                    None
+                }
+                Some(shape) => {
+                    // The same shape keeps what it has; another starts from the proportions a curb of it usually has.
+                    let kept = before.filter(|x| x.shape == shape);
+                    let small = width.min(depth);
+                    let (w0, f0, r0) = match (&kept, shape) {
+                        (Some(k), _) => (k.web, k.flange, k.radius),
+                        (None, crate::profiles::Shape::Splayed) => (small / 2.0, small / 2.0, 0.0),
+                        (None, crate::profiles::Shape::Battered) => (width / 8.0, depth * 0.4, 0.0),
+                        (None, _) => (0.0, 0.0, small / 6.0),
+                    };
+                    let takes: &[&str] = if shape == crate::profiles::Shape::Bullnose { &["radius"] } else { &["web", "flange"] };
+                    if let Some(k) = ["web", "flange", "radius"].into_iter().find(|k| !absent(p.get(*k)) && !takes.contains(k)) {
+                        return Err(bad(c, format!("a {} curb takes {}, not `{k}`", shape.word().to_lowercase(), takes.join(" and "))));
+                    }
+                    let (web, flange, radius) = match shape {
+                        crate::profiles::Shape::Bullnose => (0.0, 0.0, radius.unwrap_or(r0)),
+                        _ => (web.unwrap_or(w0), flange.unwrap_or(f0), 0.0),
+                    };
+                    let made = crate::model::Profile { shape, name: String::new(), web, flange, thickness: 0.0, radius, turned: false };
+                    made.check(&format!("curb type `{name}`"), width, depth, false).map_err(|e| bad(c, e))?;
+                    Some(made)
+                }
+            };
+            let material = string(c, p, "material")?.or(old.as_ref().map(|t| t.material.clone())).unwrap_or_default();
+            let t = crate::model::RunType { width, depth, round: false, material, profile, clear_section: None, lift };
+            // Its curbs stand as much higher or lower as its Vertical Offset changed.
+            let rise = lift - old.as_ref().map_or(lift, |t| t.lift);
+            if rise != 0.0 {
+                for e in m.elements.values_mut() {
+                    if let Element::Curb(r) = e
+                        && r.type_name == name
+                    {
+                        r.offset += rise;
+                        r.end_offset = r.end_offset.map(|z| z + rise);
+                    }
+                }
+            }
+            m.types.runs.entry(cat.clone()).or_default().insert(name.clone(), t.clone());
+            json!(t)
+        }
         run if crate::model::RUN_CATEGORIES.contains(&run) => {
             let types = m.types.runs.entry(cat.clone()).or_default();
             let old = types.get(&name).cloned();
@@ -25926,7 +26069,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 None => old.as_ref().and_then(|t| t.clear_section),
             };
             let material = string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default();
-            let t = crate::model::RunType { width, depth, round, material, profile, clear_section };
+            let t = crate::model::RunType { width, depth, round, material, profile, clear_section, lift: 0.0 };
             types.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -26350,6 +26493,8 @@ fn steel(c: &str, p: &Value, cat: &str, old: Option<&crate::model::Profile>) -> 
         Shape::I | Shape::U | Shape::T => &["web", "flange", "radius"],
         Shape::L => &["thickness", "radius"],
         Shape::Rhs | Shape::Chs => &["thickness"],
+        Shape::Splayed | Shape::Battered => &["web", "flange"],
+        Shape::Bullnose => &["radius"],
     };
     if let Some(k) = plates.iter().find(|k| said(k) && !takes.contains(k)) {
         let list: Vec<String> = takes.iter().map(|t| format!("`{t}`")).collect();
@@ -26582,6 +26727,21 @@ fn modify(s: &mut Session, p: &Value) -> R {
     // (A railing's `path` is its own line, and a stair's: only a toposolid's is this.)
     let grounds =
         |m: &Model| ids_param(c, m, p).ok().filter(|ids| ids.iter().all(|id| matches!(m.elements.get(*id), Some(Element::Toposolid(_)))));
+    // A hardscape's own (`hardscape`): its line, its width and its Offset from Ground.
+    if let Some(patch) = p.get("hardscape").filter(|v| !v.is_null()) {
+        let ids = ids_param(c, &s.model, p)?;
+        for &id in &ids {
+            crate::site::hardscape::modify(s, c, id, patch)?;
+        }
+        let mut rest = p.clone();
+        if let Some(o) = rest.as_object_mut() {
+            o.remove("hardscape");
+        }
+        if rest.as_object().is_some_and(|o| o.keys().all(|k| k == "id" || k == "ids")) {
+            return Ok(json!({"ids": ids}));
+        }
+        return modify(s, &rest);
+    }
     if let (Some(patch), Some(ids)) = (p.get("path").filter(|v| !v.is_null()), grounds(&s.model)) {
         for &id in &ids {
             crate::site::path::modify(s, c, id, patch)?;
@@ -27443,7 +27603,7 @@ fn face_hosted(m: &Model, ids: &[Id]) -> (Vec<Id>, Vec<Id>) {
     let (mut slabs, mut sides) = (Vec::new(), Vec::new());
     for &id in ids {
         let Some(e) = m.elements.get(id) else { continue };
-        if !matches!(e.category(), "wall" | "floor" | "ceiling" | "roof") {
+        if !matches!(e.category(), "wall" | "floor" | "hardscape" | "ceiling" | "roof") {
             continue;
         }
         let g = m.guid(id);

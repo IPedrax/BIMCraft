@@ -3116,6 +3116,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     &base,
                     |k| (k.thickness - t).abs() < 0.05 && (layers.is_empty() || k.layers == layers),
                     FloorType {
+                        hardscape: false,
                         thickness: t,
                         layers: layers.clone(),
                         framing: None,
@@ -3193,7 +3194,14 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 &mut m.types.floor,
                 &base,
                 |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-                FloorType { thickness: t, layers: layers.clone(), framing: None, contours: Vec::new(), contour_datum: Default::default() },
+                FloorType {
+                    hardscape: false,
+                    thickness: t,
+                    layers: layers.clone(),
+                    framing: None,
+                    contours: Vec::new(),
+                    contour_datum: Default::default(),
+                },
             );
             let level = level_near(high).unwrap_or_else(|| level_for(id, high));
             let shape = crate::model::Shape {
@@ -3204,6 +3212,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 lines: creases.into_iter().map(|(a, b)| crate::model::SplitLine { a: flat(a), b: flat(b), ..Default::default() }).collect(),
             };
             let floor = Floor {
+                hardscape: None,
                 imported: None,
                 params: Default::default(),
                 sketch: Vec::new(),
@@ -3266,11 +3275,19 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             &mut m.types.floor,
             &base,
             |k| (k.thickness - t).abs() < 0.05 && k.layers == layers,
-            FloorType { thickness: t, layers: layers.clone(), framing: None, contours: Vec::new(), contour_datum: Default::default() },
+            FloorType {
+                hardscape: false,
+                thickness: t,
+                layers: layers.clone(),
+                framing: None,
+                contours: Vec::new(),
+                contour_datum: Default::default(),
+            },
         );
         let z = top.at(tail);
         let level = level_near(z).unwrap_or_else(|| level_for(id, z));
         let floor = Floor {
+            hardscape: None,
             imported: None,
             params: Default::default(),
             sketch: Vec::new(),
@@ -3838,7 +3855,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             types,
             &base,
             same,
-            RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), clear_section: None },
+            RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), clear_section: None, lift: 0.0 },
         );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.

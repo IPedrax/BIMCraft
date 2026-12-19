@@ -354,7 +354,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - ~~**LandXML**: surfaces, breaklines and contours in; toposolids and floors out (the schema is public).~~ (S-6:
   `landxml_import`, `landxml_export`, and toposurfaces, terrain kept as it came.)
 - **Matching surfaces**: ~~a floor draped on the toposolid, Floor to Toposolid~~ (S-7: `floor_from_toposolid`,
-  `shape_by_topography`; a pad joined to the ground is that and `excavate`); left: a path (S-8).
+  `shape_by_topography`; a pad joined to the ground is that and `excavate`); ~~a path~~ (S-8, then the `hardscape`
+  category: paving that follows the ground, with curbs as elements of their own).
 - ~~**Interpolation**: the height at any picked point, its slope and its aspect (#916: `ground_at`); a point's
   height between two or three known ones, a grade between two points, and picking it in the desktop~~ (S-7:
   `interpolate_point`, `grade`, Site > Surface Tools).

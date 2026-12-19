@@ -81,7 +81,7 @@ impl BimApp {
             if pick.on_hover_text(t("Sketch a floor that lies on the selected toposolid's top")).clicked()
                 && let Some(id) = ground
             {
-                self.start_sketch(Of::FloorOnGround(id), Vec::new());
+                self.start_site_sketch(Of::FloorOnGround(id));
             }
             let pick =
                 ui.add_enabled(floor.is_some(), Button::new(t("Shape by Topography"))).on_disabled_hover_text(t("Select one floor first"));
@@ -93,13 +93,14 @@ impl BimApp {
         });
     }
 
-    /// The Site tab's Surface panel: Surface Tools and Path, each a list under a small button, stacked so the tab keeps its
-    /// other panels in sight. What colours the ground is Terrain Analysis's, in the Landscape panel.
-    pub(crate) fn surface_panel(&mut self, ui: &mut Ui, ground: Option<Id>, selected: Option<(Id, bool)>) {
+    /// The Site tab's Surface panel: Surface Tools, Hardscape and Curb, small buttons stacked so the tab keeps its other
+    /// panels in sight. What colours the ground is Terrain Analysis's, in the Landscape panel.
+    pub(crate) fn surface_panel(&mut self, ui: &mut Ui, ground: Option<Id>) {
         panel(ui, msg!("Surface"), |ui| {
             crate::stacked(ui, |ui| {
                 self.surface_tools_button(ui, ground, false);
-                self.path_button(ui, ground, selected);
+                self.hardscape_button(ui, ground);
+                self.curb_button(ui);
             });
         });
     }

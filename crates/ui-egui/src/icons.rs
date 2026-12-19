@@ -286,6 +286,8 @@ icon_names! {
     StepWalls,
     LabelContours,
     Excavate,
+    Hardscape,
+    Curb,
     RemoveExcavation,
     GradedRegion,
     Toposurface,
@@ -1503,6 +1505,35 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(10.0, 19.0), (12.0, 12.5)]);
             }
             g.line(&[(15.0, 19.0), (17.5, 11.0)]);
+        }
+        Icon::Hardscape => {
+            // A paved path winding in an S, seen from above: its two edges, and two joints across it.
+            g.line(&[(8.8, 3.0), (11.8, 5.2), (13.0, 7.5), (11.8, 9.8), (8.8, 12.0), (5.8, 14.2), (4.6, 16.5), (5.8, 18.8), (8.8, 21.0)]);
+            g.line(&[
+                (15.2, 3.0),
+                (18.2, 5.2),
+                (19.4, 7.5),
+                (18.2, 9.8),
+                (15.2, 12.0),
+                (12.2, 14.2),
+                (11.0, 16.5),
+                (12.2, 18.8),
+                (15.2, 21.0),
+            ]);
+            if !compact {
+                g.line(&[(12.8, 7.5), (19.2, 7.5)]);
+                g.line(&[(4.8, 16.5), (11.2, 16.5)]);
+            }
+        }
+        Icon::Curb => {
+            // A curb cut across: its section with a splayed top corner, the paving it edges on one side and the ground on
+            // the other.
+            g.closed(&[(8.5, 6.0), (13.0, 6.0), (15.5, 8.5), (15.5, 19.0), (8.5, 19.0)]);
+            g.line(&[(15.5, 10.5), (22.0, 10.5)]);
+            g.line(&[(2.0, 13.0), (8.5, 13.0)]);
+            if !compact {
+                g.line(&[(15.5, 12.5), (22.0, 12.5)]);
+            }
         }
         Icon::Excavate => {
             // The slab of ground with a pit cut into its top.
