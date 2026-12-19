@@ -162,3 +162,104 @@ fn a_framed_roofs_callout_reads_its_rafters_on_the_slope_given() {
     assert!((a.1 - b.1).abs() < 1e-6 && (a.0 - b.0).abs() > 5000.0, "{a:?} {b:?}");
     assert!(s.execute("tag", &json!({"id": roof, "span": true, "slope": 7})).is_err(), "the shed has one slope");
 }
+
+#[test]
+fn a_callout_goes_with_its_floor_through_move_rotate_mirror_and_copy() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "span": [[1000, 1500], [4000, 1500]]})));
+    let span = |s: &mut Session, id: u64| {
+        let e = element(s, id);
+        (p2(&e["span"][0]), p2(&e["span"][1]))
+    };
+    // Moved, the floor takes its callout with it, as a tag goes with what it tags.
+    run(&mut s, "move", json!({"ids": [floor], "by": [1000, 0]}));
+    let (a, b) = span(&mut s, tag);
+    assert!(a.dist(P2(2000.0, 1500.0)) < 1e-6 && b.dist(P2(5000.0, 1500.0)) < 1e-6, "{a:?} {b:?}");
+    assert_eq!(text(&mut s, tag), "38x184 JOISTS @ 407 O.C.");
+    // Turned a quarter, the joists run east and the callout north, still across them.
+    run(&mut s, "rotate", json!({"ids": [floor], "about": [0, 0], "angle": 90}));
+    let (a, b) = span(&mut s, tag);
+    assert!((a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() > 2900.0, "upright: {a:?} {b:?}");
+    assert_eq!(text(&mut s, tag), "38x184 JOISTS @ 407 O.C.", "it still crosses the joists");
+    // Mirrored with it.
+    run(&mut s, "mirror", json!({"ids": [floor], "axis": [[0, 0], [0, 1000]]}));
+    let (a2, b2) = span(&mut s, tag);
+    assert!((a2.0 + a.0).abs() < 1e-6 && (b2.0 + b.0).abs() < 1e-6, "mirrored: {a2:?} {b2:?}");
+    // Copied with the floor, the copy names the copied floor and stands as far over.
+    let r = run(&mut s, "copy", json!({"ids": [floor, tag], "by": [0, 20000]}));
+    let made: Vec<u64> = r["ids"].as_array().map(|v| v.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    let copy = made.iter().copied().find(|id| element(&mut s, *id)["category"] == "tag").unwrap_or_else(|| panic!("{r}"));
+    let (a3, _) = span(&mut s, copy);
+    assert!(a3.dist(a2 + P2(0.0, 20000.0)) < 1e-6, "{a3:?}");
+    assert_eq!(text(&mut s, copy), "38x184 JOISTS @ 407 O.C.");
+}
+
+#[test]
+fn a_roofs_callout_goes_with_its_roof() {
+    let mut s = Session::new();
+    let (roof, _) = crate::framing_roof_tests::cabin(&mut s, json!({}));
+    let tag = first(&run(&mut s, "tag", json!({"id": roof, "span": true})));
+    let before = p2(&element(&mut s, tag)["span"][0]);
+    run(&mut s, "move", json!({"ids": [roof], "by": [500, -300]}));
+    let after = p2(&element(&mut s, tag)["span"][0]);
+    assert!(after.dist(before + P2(500.0, -300.0)) < 1e-6, "{before:?} {after:?}");
+    assert_eq!(text(&mut s, tag), "38x235 RAFTERS @ 407 O.C.");
+}
+
+#[test]
+fn a_callout_that_crosses_no_member_reads_a_question_mark() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    // Along a joist's line north of the floor, crossing none.
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "span": [[1000, 8000], [4000, 8000]]})));
+    assert_eq!(text(&mut s, tag), "?");
+}
+
+#[test]
+fn a_tag_on_a_joist_names_its_station_so_a_new_spacing_moves_it_to_that_stations_joist() {
+    // Grid joists are keyed by their station from the start of the field (`joist/<n>`): a tag names the nth joist, and when
+    // the spacing changes it stays on the nth joist, wherever that now stands, as a lasting key can only say.
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let f = crate::framing::tags::framing(&s.model, floor).unwrap();
+    let joist = f.members.iter().find(|m| m.key.starts_with("joist/")).map(|m| m.key.clone()).unwrap();
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "member": joist})));
+    let before = p2(&element(&mut s, tag)["at"]);
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "spacing": 609.6}));
+    let after = p2(&element(&mut s, tag)["at"]);
+    assert_eq!(text(&mut s, tag), "38x184", "still a joist");
+    assert!(keys(&mut s, floor, "joist").contains(&joist));
+    let f = crate::framing::tags::framing(&s.model, floor).unwrap();
+    let now = crate::geom::centroid(&f.ring(crate::framing::tags::member(&f, &joist).unwrap()));
+    assert!(after.dist(now + P2(400.0, 400.0)) < 1e-6, "on the station's joist now: {after:?} by {now:?} (was {before:?})");
+}
+
+/// A plan with a tag on each joist of a 20 m floor (51 of them): each tag reads the floor's framing, which the derived cache works out once.
+/// `cargo test -p bimcraft-core --lib framing_tag_tests::timing -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn timing_a_plan_of_a_tag_on_every_joist_of_a_twenty_metre_floor() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "floor", "name": "2x8 Floor", "layers": [
+            {"function": "substrate", "material": "Timber", "thickness": 18},
+            {"function": "structure", "material": "Timber", "thickness": 184}]}),
+    );
+    run(&mut s, "type", json!({"category": "framing", "name": "Joists", "spacing": 406.4}));
+    let floor = first(&run(&mut s, "floor", json!({"boundary": [[0, 0], [20000, 0], [20000, 6000], [0, 6000]], "type": "2x8 Floor"})));
+    run(&mut s, "frame", json!({"id": floor, "type": "Joists", "angle": 90}));
+    let joists: Vec<String> = keys(&mut s, floor, "joist").into_iter().collect();
+    for k in &joists {
+        run(&mut s, "tag", json!({"id": floor, "member": k}));
+    }
+    let view = render::View { angle: 0.0, scale: 0.04, cx: 10000.0, cy: 3000.0, width: 1000, height: 400 };
+    let t = std::time::Instant::now();
+    let d = render::draw(&s.model, 100000, view);
+    let drawn = t.elapsed();
+    let t = std::time::Instant::now();
+    let _ = render::png(&d);
+    println!("{} tags: drawn in {drawn:?}, lettered in {:?}", joists.len(), t.elapsed());
+}

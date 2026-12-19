@@ -771,7 +771,10 @@ keeps its key. Both read the framing, which is derived, so they follow every cha
 stored. The section reads the framing type's `size` (the name a plan calls a member by, as `2x10`, like a Revit beam type's
 name) where the member is the field's own size, else its sawn size (`1 1/2" x 9 1/4"`, `38x235`). A tag whose member is gone
 (fewer joists after a wider spacing) is kept: it reads `?` and is drawn nowhere until the member is back, so no command has to
-scan the model's tags after each edit. `Model::check` holds that the host is a wall, floor or roof, a tag has a member or a
+scan the model's tags after each edit. A field's members are keyed by station from the start of the field (`joist/<n>`), so
+after a new spacing a tag stays on the nth joist, wherever that now stands. A callout's line goes with its host when the host
+is moved, rotated, mirrored, scaled or copied with it, and a line that crosses none of the members reads `?`. Each tag reads
+the host's framing from the model's derived cache, so a plan works a floor's framing out once, however many tags it has. `Model::check` holds that the host is a wall, floor or roof, a tag has a member or a
 span and not both and no `label`, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
 **Framing Callout** (two clicks across a framed host, or the same spot twice for the whole field) and **Framing Tag** (a click
 on a member). Not yet: a member's Mark (floors and roofs keep no edits of their members), line subcategories by the members'
