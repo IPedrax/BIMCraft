@@ -1,5 +1,6 @@
 //! The assistant's network: HTTPS to the four providers' API hosts, through ureq with rustls (Mozilla's root certificates
-//! built in), and nowhere else. A request goes only to an address [`allowed`] says yes to, a redirect is never followed (so no
+//! built in), and to the user's own LiteLLM proxy ([`crate::litellm`]: HTTPS, or plain HTTP on this machine only), and nowhere
+//! else. A request goes only to an address [`allowed`] or the proxy's says yes to, a redirect is never followed (so no
 //! reply can send the key anywhere else), and a reply is read up to [`MAX_REPLY`]. The key travels in a header, never in an
 //! address, and no message made here has it in it.
 
@@ -56,6 +57,10 @@ const WAIT: Duration = Duration::from_secs(5 * 60);
 
 pub struct Ureq {
     agent: Agent,
+    /// For a LiteLLM proxy on this machine only, which may listen on plain HTTP ([`crate::litellm::base_ok`]).
+    plain: Agent,
+    /// The LiteLLM proxy's address ([`crate::litellm::base`]), the one address besides [`HOSTS`] a request may go to.
+    litellm: String,
     /// In a test, the one address a request may go to (a server on this machine); none: what [`allowed`] allows.
     only: Option<String>,
 }
@@ -82,17 +87,22 @@ fn agent(https_only: bool) -> Agent {
 
 impl Ureq {
     pub fn new() -> Ureq {
-        Ureq { agent: agent(true), only: None }
+        Ureq::with_litellm(&crate::litellm::base())
+    }
+
+    /// The four providers, and the LiteLLM proxy at `litellm` when [`crate::litellm::base_ok`] allows it.
+    pub fn with_litellm(litellm: &str) -> Ureq {
+        Ureq { agent: agent(true), plain: agent(false), litellm: litellm.to_string(), only: None }
     }
 
     /// For tests: talks plain HTTP to the server at `base` on this machine, and to nothing else.
     #[cfg(test)]
     pub(crate) fn loopback(base: &str) -> Ureq {
-        Ureq { agent: agent(false), only: Some(format!("{base}/")) }
+        Ureq { agent: agent(false), plain: agent(false), litellm: String::new(), only: Some(format!("{base}/")) }
     }
 
     fn allowed(&self, url: &str) -> bool {
-        self.only.as_ref().map_or_else(|| allowed(url), |only| url.starts_with(only))
+        self.only.as_ref().map_or_else(|| allowed(url) || crate::litellm::serves(&self.litellm, url), |only| url.starts_with(only))
     }
 }
 
@@ -113,16 +123,18 @@ impl Ureq {
             return Err(format!("won't send to {}", host_of(&request.url)));
         }
         let host = host_of(&request.url);
+        // Plain HTTP only gets this far for a LiteLLM proxy on this machine; everything else is HTTPS-only.
+        let agent = if request.url.starts_with("http://") { &self.plain } else { &self.agent };
         let response = match body {
             Some(bytes) => {
-                let mut call = self.agent.post(&request.url).header("Content-Type", "application/json");
+                let mut call = agent.post(&request.url).header("Content-Type", "application/json");
                 for (name, value) in &request.headers {
                     call = call.header(name, value);
                 }
                 call.send(bytes)
             }
             None => {
-                let mut call = self.agent.get(&request.url);
+                let mut call = agent.get(&request.url);
                 for (name, value) in &request.headers {
                     call = call.header(name, value);
                 }

@@ -338,20 +338,27 @@ impl State {
         self.chat.as_ref().map_or(&[], |c| c.log.as_slice())
     }
 
-    /// Asks the network for OpenRouter's catalogue of models, on a thread of its own; the palette fills its model list from it. Asking
-    /// again while one is on its way does nothing. An empty catalogue is the fetch's error, not an empty list.
+    /// Asks the network for the provider's catalogue of models (OpenRouter's, or the LiteLLM proxy's on the key the page has), on a
+    /// thread of its own; the palette fills its model list from it. Asking again while one is on its way does nothing. An empty
+    /// catalogue is the fetch's error, not an empty list.
     pub(crate) fn load_catalog(&mut self, ctx: &Context) {
         if self.catalog_pending.is_some() {
             return;
         }
         let Some(chat) = self.chat.as_ref() else { return };
         let net = chat.net();
+        let provider = self.provider;
+        let key = self.key();
+        let litellm = bimcraft_assistant::litellm::normalize((self.env)(bimcraft_assistant::litellm::BASE_ENV).as_deref());
         let (tx, rx) = std::sync::mpsc::channel();
         self.catalog_pending = Some(rx);
         self.catalog_problem = None;
         let ctx = ctx.clone();
         std::thread::spawn(move || {
-            let result = bimcraft_assistant::openrouter::catalog(net.as_ref());
+            let result = match provider {
+                Provider::LiteLLM => bimcraft_assistant::litellm::catalog(&litellm, net.as_ref(), &key),
+                _ => bimcraft_assistant::openrouter::catalog(net.as_ref()),
+            };
             let _ = tx.send(result);
             ctx.request_repaint();
         });
@@ -519,9 +526,11 @@ impl BimApp {
     pub(crate) fn assistant_page(&mut self, ui: &mut Ui) {
         let chats = self.chats_dir();
         let a = &mut self.assistant;
-        // OpenRouter's models are whatever it is serving: read its catalogue once, when the page first shows it. A failure waits for
-        // the user to ask again rather than trying again every frame.
-        if a.provider == Provider::OpenRouter && a.catalog.is_none() && a.catalog_pending.is_none() && a.catalog_problem.is_none() {
+        // OpenRouter's models are whatever it is serving, and a LiteLLM proxy's whatever its config names: read the catalogue once,
+        // when the page first shows it (the proxy's once there is a key to ask with). A failure waits for the user to ask again rather
+        // than trying again every frame.
+        let reads_catalog = a.provider == Provider::OpenRouter || (a.provider == Provider::LiteLLM && key_ok(&a.key()));
+        if reads_catalog && a.catalog.is_none() && a.catalog_pending.is_none() && a.catalog_problem.is_none() {
             a.load_catalog(ui.ctx());
         }
         heading(ui, msg!("Provider and model"));
@@ -535,6 +544,8 @@ impl BimApp {
             });
             if a.provider != before {
                 a.model = a.provider.default_model().into();
+                // One provider's catalogue is no list of the other's models.
+                (a.catalog, a.catalog_pending, a.catalog_problem) = (None, None, None);
             }
         });
         // The model's id is typed (any the provider has), with a drop-down of the ones worth suggesting — OpenRouter's being the whole
@@ -546,7 +557,7 @@ impl BimApp {
                 let mut pick: Option<String> = None;
                 egui::ComboBox::from_id_salt("assistant-models").selected_text("").width(0.0).show_ui(ui, |ui| {
                     match (a.provider, a.catalog.as_deref()) {
-                        (Provider::OpenRouter, Some(models)) => {
+                        (Provider::OpenRouter | Provider::LiteLLM, Some(models)) => {
                             let filter = a.catalog_filter.to_lowercase();
                             for m in models.iter().filter(|m| filter.is_empty() || m.to_lowercase().contains(&filter)) {
                                 if ui.selectable_label(a.model == *m, m.as_str()).clicked() {
@@ -570,8 +581,9 @@ impl BimApp {
                 ui.add_sized([width, 20.0], TextEdit::singleline(&mut a.model).hint_text(a.provider.default_model())).labelled_by(l.id);
             });
         });
-        // OpenRouter only: what the catalogue fetch said, the Refresh that asks again, and the Filter that narrows a list of hundreds.
-        if a.provider == Provider::OpenRouter {
+        // OpenRouter and LiteLLM: what the catalogue fetch said, the Refresh that asks again, and the Filter that narrows a long list.
+        if matches!(a.provider, Provider::OpenRouter | Provider::LiteLLM) {
+            let router = a.provider == Provider::OpenRouter;
             ui.horizontal(|ui| {
                 let said = match (&a.catalog, &a.catalog_problem, &a.catalog_pending) {
                     (Some(models), _, _) => tf("{} models from OpenRouter", &[&models.len().to_string()]),
@@ -579,6 +591,8 @@ impl BimApp {
                     (None, None, Some(_)) => t("Reading OpenRouter's model list…").to_string(),
                     (None, None, None) => String::new(),
                 };
+                // The proxy's list needs no count or progress line; only why a fetch failed.
+                let said = if router { said } else { a.catalog_problem.clone().unwrap_or_default() };
                 if !said.is_empty() {
                     ui.label(RichText::new(said).small().color(pal().muted));
                 }
