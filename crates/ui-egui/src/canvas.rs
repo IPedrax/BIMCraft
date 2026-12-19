@@ -2026,15 +2026,15 @@ pub(crate) fn box_shapes(rect: Rect, from: (f32, f32), q: (f32, f32)) -> Vec<Sha
 }
 
 /// The reference of element `id` a click at `p` adds to a dimension after `refs`: an end or a corner within `near` mm; else a
-/// line right under the pointer (within half that); else, over a wall, its line `prefer` names (Revit's Prefer); else the
-/// nearest line within `near`.
+/// line right under the pointer (within a quarter of that, half the pick reach); else, over a wall, its line `prefer` names
+/// (Revit's Prefer, whose other lines Tab reaches); else the nearest line within `near`.
 fn dimension_pick(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64, prefer: Prefer) -> Option<Reference> {
     if let Some((r, _)) = m.endpoint_at(id, p).filter(|(_, d)| *d <= near) {
         return Some(r);
     }
     let first = refs.iter().find(|r| r.point.is_none());
     let line = first.and_then(|r| m.reference_line(r).ok());
-    reference_for(m, DimKind::Aligned, first, id, p, near / 2.0)
+    reference_for(m, DimKind::Aligned, first, id, p, near / 4.0)
         .or_else(|| bimcraft_core::dims::preferred(m, id, p, prefer, |l| line.is_none_or(|(a, b)| geom::parallel(a, b, l.0, l.1))))
         .or_else(|| reference_for(m, DimKind::Aligned, first, id, p, near))
 }
@@ -2746,6 +2746,7 @@ impl BimApp {
             }
             _ => None,
         };
+        self.dimension_reference_preview = reference_context.as_ref().and_then(|(id, c)| c.first().map(|r| (*id, *r)));
         if self
             .dimension_reference_hover
             .as_ref()
@@ -2939,6 +2940,7 @@ impl BimApp {
         // Walls' Outline open: with Ctrl the wall under the pointer is what a click picks for it; without it the
         // sketch's lines are picked as Modify picks them.
         let outline_walls = self.outline_pending && (mods.ctrl || mods.command);
+        let dim_prefer = self.dim_prefer;
         let under_at = |q: (f32, f32)| {
             if outline_walls {
                 return d.pick_all(q, PICK).into_iter().find(|id| model.wall(*id).is_some());
@@ -2995,7 +2997,7 @@ impl BimApp {
                 Tool::Dimension(_, refs) => d
                     .pick_all_measured(q, PICK)
                     .into_iter()
-                    .find(|id| dimension_pick(&model, refs, *id, view.mm(q), near, self.dim_prefer).is_some()),
+                    .find(|id| dimension_pick(&model, refs, *id, view.mm(q), near, dim_prefer).is_some()),
                 Tool::Angular(refs) if refs.len() < 2 => d
                     .pick_all(q, PICK)
                     .into_iter()
@@ -6489,13 +6491,18 @@ impl BimApp {
 
     /// The reference Tab picked on the element under the cursor, drawn over the plan: a line brightened, or a corner ringed.
     fn dimension_reference_highlight(&self, ui: &Ui, m: &Model, v: &View, rect: Rect) {
-        let Some((_, r)) = self.dimension_reference_hover else { return };
+        // The one Tab reached in the accent; else the one a click would take, in the hover colour.
+        let (r, ink) = match (self.dimension_reference_hover, self.dimension_reference_preview) {
+            (Some((_, r)), _) => (r, pal().accent),
+            (None, Some((_, r))) => (r, pal().hover),
+            (None, None) => return,
+        };
         let Ok((a, b)) = m.reference_geometry(&r) else { return };
         let p = ui.painter_at(rect);
         if a.dist(b) > 1e-9 {
-            p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(3.5, pal().accent));
+            p.line_segment([pos(rect.min, v.px(a)), pos(rect.min, v.px(b))], Stroke::new(3.5, ink));
         } else {
-            p.circle_stroke(pos(rect.min, v.px(a)), 6.0, Stroke::new(2.0, pal().accent));
+            p.circle_stroke(pos(rect.min, v.px(a)), 6.0, Stroke::new(2.0, ink));
         }
     }
 

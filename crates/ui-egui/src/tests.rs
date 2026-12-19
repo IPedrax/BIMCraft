@@ -9075,3 +9075,29 @@ fn tab_over_a_wall_steps_through_its_core_and_layer_lines() {
     }
     assert!(seen.iter().any(|f| matches!(f, Face::Layer(_))), "a layer's line in {seen:?}");
 }
+
+/// What the Dimension tool's Prefer looks like, for a person to look at: `BIMCRAFT_PREFER_DUMP=<folder>` writes the wall with
+/// the core's face Tab reached lit, and Prefer's list open, in both profiles and the three looks.
+#[test]
+fn prefer_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_PREFER_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let builds: [(&str, fn(&str) -> Harness<'static, BimApp>); 2] = [("rev", app), ("bimcraft", bimcraft)];
+    for (profile, build) in builds {
+        for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-light-canvas", true, true)] {
+            let mut h = build(STUD_WALL);
+            h.set_size(vec2(1600.0, 900.0));
+            h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+            h.state_mut().light_canvas = light_canvas;
+            h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::CoreFaces;
+            h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+            h.run();
+            hover(&mut h, P2(4000.0, -100.0));
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("prefer-{profile}-{look}-hover.png"))).unwrap();
+            h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Prefer:").click();
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("prefer-{profile}-{look}-list.png"))).unwrap();
+        }
+    }
+}
