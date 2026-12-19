@@ -7067,9 +7067,15 @@ impl Model {
             "Generic - 200mm".into(),
             FloorType { thickness: 200.0, layers: Vec::new(), framing: None, contours: Vec::new(), contour_datum: Default::default() },
         );
+        // The ground a new project starts with: 10 mm of grass on gravel, the gravel variable, so the grass follows the
+        // top and the gravel fills down to a level underside.
+        let ground = vec![
+            layer(Function::Finish, msg!("Grass"), 10.0),
+            Layer { variable: true, ..layer(Function::Structure, msg!("Gravel"), 290.0) },
+        ];
         m.types.toposolid.insert(
             "Generic - 300mm".into(),
-            FloorType { thickness: 300.0, layers: Vec::new(), framing: None, contours: Vec::new(), contour_datum: Default::default() },
+            FloorType { thickness: 300.0, layers: ground, framing: None, contours: Vec::new(), contour_datum: Default::default() },
         );
         for (n, w) in [("Single 900 x 2100", 900.0), ("Single 800 x 2100", 800.0)] {
             m.types.door.insert(n.into(), OpeningType { width: w, height: 2100.0, sill: 0.0, operation: None });

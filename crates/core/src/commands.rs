@@ -13988,6 +13988,8 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
     let (lo, hi) = s.model.toposolid_range(t);
     let volume = (s.model.toposolid_volume(t) / 1e6).round() / 1e3;
     let thickness = s.model.toposolid_thickness(t);
+    // Its underside: its thickness under its top, or level where its type has a variable layer.
+    let under = s.model.toposolid_under(t).map_or([lo - thickness, hi - thickness], |(plane, _)| [plane.z, plane.z]);
     Ok(json!({
         "id": id,
         "name": name,
@@ -13995,7 +13997,7 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         "volume_m3": volume,
         "thickness": thickness,
         "top": [hundredth(lo), hundredth(hi)],
-        "bottom": [hundredth(lo - thickness), hundredth(hi - thickness)],
+        "bottom": under.map(hundredth),
     }))
 }
 

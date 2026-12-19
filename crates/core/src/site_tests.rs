@@ -13,6 +13,17 @@ fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
 }
 
+/// A new project whose ground type is one plain solid, as these tests were written for: a new project's own is 10 mm of
+/// grass on variable gravel (`a_new_projects_toposolid_type_is_grass_over_variable_gravel`), which has a level underside
+/// and a picture on its top.
+fn plain() -> Session {
+    let mut s = Session::new();
+    if let Some(t) = s.model_mut().types.toposolid.get_mut("Generic - 300mm") {
+        t.layers.clear();
+    }
+    s
+}
+
 /// The error `id` gives with `p`, the project left as it was.
 fn refused(s: &mut Session, id: &str, p: Value) -> String {
     let before = run(s, "elements", json!({}));
@@ -52,7 +63,7 @@ fn slope_east(s: &mut Session) -> u64 {
 
 #[test]
 fn a_toposolid_by_points_takes_their_hull_and_keeps_every_point() {
-    let mut s = Session::new();
+    let mut s = plain();
     let given = [[0.0, 0.0, 0.0], [10000.0, 0.0, 500.0], [10000.0, 10000.0, 1500.0], [0.0, 10000.0, 1000.0], [5000.0, 5000.0, 2000.0]];
     let points: Vec<Value> = given.iter().map(|p| json!(p)).collect();
     let r = run(&mut s, "toposolid", json!({"points": points, "interval": 500}));
@@ -106,7 +117,7 @@ fn a_concave_outline_follows_an_l_of_points_and_never_spans_its_notch() {
     let given = l_points();
     let points: Vec<Value> = given.iter().map(|p| json!(p)).collect();
     // A concave outline edge at most 3 m long keeps the 2 m grid's triangles and leaves the empty 8 m notch out.
-    let mut s = Session::new();
+    let mut s = plain();
     let r = run(&mut s, "toposolid", json!({"points": points, "outline": "concave", "concavity": 3000.0}));
     let t = id(&r);
     let Some(Element::Toposolid(solid)) = s.model.elements.get(t).cloned() else { panic!("no toposolid") };
@@ -127,7 +138,7 @@ fn a_concave_outline_follows_an_l_of_points_and_never_spans_its_notch() {
     }
     assert_eq!(solid.shape.points.len(), given.len(), "every point is kept");
     // The default concavity (3× the median nearest-neighbour spacing, 6 m here) still leaves the deep notch out.
-    let mut d = Session::new();
+    let mut d = plain();
     let r = run(&mut d, "toposolid", json!({"points": points, "outline": "concave"}));
     let Some(Element::Toposolid(wide)) = d.model.elements.get(id(&r)).cloned() else { panic!("no toposolid") };
     let wide_area = geom::area(&wide.boundary).abs() / 1e6;
@@ -138,7 +149,7 @@ fn a_concave_outline_follows_an_l_of_points_and_never_spans_its_notch() {
 
 #[test]
 fn duplicate_plan_points_are_one_at_their_mean_height() {
-    let mut s = Session::new();
+    let mut s = plain();
     let points = json!([
         [0.0, 0.0, 0.0],
         [10000.0, 0.0, 200.0],
@@ -160,7 +171,7 @@ fn duplicate_plan_points_are_one_at_their_mean_height() {
 fn a_concavity_alone_asks_for_a_concave_outline_and_bad_outlines_are_refused() {
     let given = l_points();
     let points: Vec<Value> = given.iter().map(|p| json!(p)).collect();
-    let mut s = Session::new();
+    let mut s = plain();
     // No `outline` key, only `concavity`: it asks for the concave hull.
     let r = run(&mut s, "toposolid", json!({"points": points, "concavity": 3000.0}));
     let t = id(&r);
@@ -181,7 +192,7 @@ fn a_concavity_alone_asks_for_a_concave_outline_and_bad_outlines_are_refused() {
 
 #[test]
 fn a_concavity_too_small_for_the_points_is_refused() {
-    let mut s = Session::new();
+    let mut s = plain();
     let points = json!([[0, 0, 0], [1000, 0, 100], [1000, 1000, 200], [0, 1000, 300]]);
     let e = refused(&mut s, "toposolid", json!({"points": points, "outline": "concave", "concavity": 10}));
     assert!(e.contains("`concavity` 10 mm is too small to outline these points"), "{e}");
@@ -190,7 +201,7 @@ fn a_concavity_too_small_for_the_points_is_refused() {
 
 #[test]
 fn points_in_a_line_are_refused_and_change_nothing() {
-    let mut s = Session::new();
+    let mut s = plain();
     for points in [json!([[0, 0, 0], [2000, 0, 100], [4000, 0, 200]]), json!([[0, 0, 0], [1000, 1000, 100]]), json!([])] {
         let e = refused(&mut s, "toposolid", json!({"points": points}));
         assert!(e.contains("A toposolid by points needs at least three points that are not in one line"), "{e}");
@@ -256,7 +267,7 @@ fn contours_levels_follow_the_types_rows_or_the_toposolids_interval() {
 
 #[test]
 fn contours_cut_the_top_at_each_level_in_its_subcategory() {
-    let mut s = Session::new();
+    let mut s = plain();
     let t = slope_east(&mut s);
     // 0.2 x: the 500 line at x = 2500, the 1000 at 5000, the 1500 at 7500, each from the south edge to the north.
     let got = contour_levels(&mut s, t);
@@ -292,7 +303,7 @@ fn contours_cut_the_top_at_each_level_in_its_subcategory() {
 
 #[test]
 fn contours_of_a_toposolid_leave_its_subdivisions_out_and_theirs_are_raised() {
-    let mut s = Session::new();
+    let mut s = plain();
     let t = slope_east(&mut s);
     let Some(Element::Toposolid(host)) = s.model.elements.get(t).cloned() else { panic!("no toposolid") };
     // A sub-division over the middle, 100 mm over the ground: its top is 0.2 x + 100.
@@ -334,7 +345,7 @@ fn written(s: &mut Session, id: u64) -> Vec<(P2, f64, f64)> {
 
 #[test]
 fn contour_labels_read_uphill_or_right_reading() {
-    let mut s = Session::new();
+    let mut s = plain();
     let t = slope_east(&mut s);
     // A line across the three contours, east-west through the middle: an elevation where it crosses each.
     let r = run(&mut s, "label_contours", json!({"id": t, "from": [1000, 5000], "to": [9000, 5000]}));
@@ -368,7 +379,7 @@ fn contour_labels_read_uphill_or_right_reading() {
 
 #[test]
 fn a_label_line_through_the_joints_of_a_contour_writes_each_elevation_once() {
-    let mut s = Session::new();
+    let mut s = plain();
     let t = bumpy(&mut s);
     run(&mut s, "modify", json!({"id": t, "interval": 100}));
     // Up the grid line through the bump: each contour crosses it where two of the top's pieces meet, which gave an elevation
@@ -384,7 +395,7 @@ fn a_label_line_through_the_joints_of_a_contour_writes_each_elevation_once() {
 
 #[test]
 fn label_contours_adds_removes_and_refuses() {
-    let mut s = Session::new();
+    let mut s = plain();
     let t = slope_east(&mut s);
     run(&mut s, "label_contours", json!({"id": t, "from": [1000, 5000], "to": [9000, 5000]}));
     // A label line is a part of its toposolid: an id and a GUID of its own.
@@ -428,7 +439,7 @@ fn shape_points(s: &Session, id: u64) -> Vec<(P2, f64)> {
 
 #[test]
 fn simplify_keeps_the_points_that_shape_the_top() {
-    let mut s = Session::new();
+    let mut s = plain();
     let t = bumpy(&mut s);
     let before = shape_points(&s, t);
     let r = run(&mut s, "simplify_toposolid", json!({"id": t, "keep": 50}));
@@ -446,7 +457,7 @@ fn simplify_keeps_the_points_that_shape_the_top() {
 
 #[test]
 fn simplify_keeps_split_lines_and_refuses_what_it_cannot_do() {
-    let mut s = Session::new();
+    let mut s = plain();
     let t = bumpy(&mut s);
     // A fold from one point to another: both its ends stay, however few are kept, and the line with them.
     run(&mut s, "add_split_line", json!({"id": t, "a": [1000, 1000], "b": [9000, 9000]}));
@@ -503,7 +514,7 @@ fn grid_text() -> String {
 
 #[test]
 fn a_toposolid_comes_from_a_points_file() {
-    let mut s = Session::new();
+    let mut s = plain();
     // Origin to Origin: the file's coordinates are the project's.
     let r = run(&mut s, "toposolid_import", json!({"text": grid_text(), "position": "origin"}));
     assert_eq!(r["area_m2"], 100.0, "{r}");
@@ -529,7 +540,7 @@ fn a_toposolid_comes_from_a_points_file() {
 #[cfg(unix)]
 #[test]
 fn a_points_file_is_read_no_further_than_its_cap() {
-    let mut s = Session::new();
+    let mut s = plain();
     let e = refused(&mut s, "toposolid_import", json!({"file": "/dev/zero"}));
     assert!(e.contains("more than the"), "{e}");
 }
@@ -558,7 +569,7 @@ fn plan_box(s: &mut Session, id: u64) -> [[f64; 2]; 2] {
 
 #[test]
 fn a_survey_far_off_comes_in_centred_on_the_origin_its_foot_on_the_level() {
-    let mut s = Session::new();
+    let mut s = plain();
     // Center to Center, the default: its middle on the origin, its lowest point on Level 1, its shape kept.
     let r = run(&mut s, "toposolid_import", json!({"text": far_text()}));
     assert_eq!(r["top"], json!([0.0, 220.0]), "{r}");
@@ -576,7 +587,7 @@ fn a_survey_far_off_comes_in_centred_on_the_origin_its_foot_on_the_level() {
 
 #[test]
 fn a_survey_by_shared_coordinates_lands_where_the_site_puts_it_whatever_its_level() {
-    let mut s = Session::new();
+    let mut s = plain();
     // The site: the project's origin at 1 km east, 2 km north and 100 m up.
     run(&mut s, "georeference", json!({"eastings": 1_000_000.0, "northings": 2_000_000.0, "height": 100_000.0}));
     let r = run(&mut s, "toposolid_import", json!({"text": far_text(), "position": "shared"}));
@@ -590,7 +601,7 @@ fn a_survey_by_shared_coordinates_lands_where_the_site_puts_it_whatever_its_leve
 
 #[test]
 fn a_survey_acquires_the_sites_coordinates_so_it_lands_on_the_origin() {
-    let mut s = Session::new();
+    let mut s = plain();
     // No site yet: Acquire sets one from the survey, its middle and foot rounded to the metre, so it lands on the origin.
     let r = run(&mut s, "toposolid_import", json!({"text": far_text(), "position": "shared", "acquire": true}));
     assert_eq!(r["top"], json!([340.0, 560.0]), "{r}");
@@ -607,7 +618,7 @@ fn a_survey_acquires_the_sites_coordinates_so_it_lands_on_the_origin() {
 
 #[test]
 fn a_survey_is_placed_only_one_way() {
-    let mut s = Session::new();
+    let mut s = plain();
     assert!(refused(&mut s, "toposolid_import", json!({"text": far_text(), "position": "middle"})).contains("position"));
     assert!(refused(&mut s, "toposolid_import", json!({"text": far_text(), "acquire": true})).contains("shared"));
     let cad = id(&run(
@@ -621,7 +632,7 @@ fn a_survey_is_placed_only_one_way() {
 
 #[test]
 fn a_toposolid_comes_from_a_drawings_contours() {
-    let mut s = Session::new();
+    let mut s = plain();
     let cad =
         id(&run(&mut s, "import_cad", json!({"path": crate::cad_tests::file("site-cad", "survey.dxf", &crate::cad_tests::survey(true))})));
     // Its three contours (2881, 2882 and 2885 m) and its 3D polyline (2883 to 2883.5 m): 10 m by 6 m of ground.
@@ -635,7 +646,7 @@ fn a_toposolid_comes_from_a_drawings_contours() {
 
 #[test]
 fn toposolid_import_refuses_what_it_cannot_read() {
-    let mut s = Session::new();
+    let mut s = plain();
     assert!(refused(&mut s, "toposolid_import", json!({})).contains("file"));
     let cad = id(&run(
         &mut s,
@@ -668,7 +679,7 @@ fn volume(s: &mut Session, id: u64) -> f64 {
 
 #[test]
 fn a_subdivision_lies_on_its_toposolid_and_cuts_it() {
-    let mut s = Session::new();
+    let mut s = plain();
     let host = deep(&mut s);
     assert_eq!(volume(&mut s, host), 100.0);
     // 6 m by 6 m, level with the ground: 300 mm of its type's in the toposolid's place.
@@ -705,7 +716,7 @@ fn a_subdivision_lies_on_its_toposolid_and_cuts_it() {
 
 #[test]
 fn a_subdivision_refuses_to_lie_outside_its_toposolid_or_over_another() {
-    let mut s = Session::new();
+    let mut s = plain();
     let host = deep(&mut s);
     let sub = id(&run(&mut s, "subdivide", json!({"id": host, "boundary": square(2000.0, 8000.0)})));
     assert!(refused(&mut s, "subdivide", json!({"id": host, "boundary": square(8000.0, 12000.0)})).contains("past"));
@@ -720,7 +731,7 @@ fn a_subdivision_refuses_to_lie_outside_its_toposolid_or_over_another() {
 
 #[test]
 fn a_subdivision_goes_with_its_toposolid() {
-    let mut s = Session::new();
+    let mut s = plain();
     let host = deep(&mut s);
     let sub = id(&run(&mut s, "subdivide", json!({"id": host, "boundary": square(2000.0, 8000.0)})));
     run(&mut s, "move", json!({"ids": [host], "by": [1000, 0]}));
@@ -737,7 +748,7 @@ fn height_at(s: &Session, id: u64, q: P2) -> Option<f64> {
 
 #[test]
 fn edit_boundary_keeps_the_top_inside_the_new_outline() {
-    let mut s = Session::new();
+    let mut s = plain();
     let t = slope_east(&mut s);
     run(&mut s, "add_point", json!({"id": t, "at": [5000, 5000], "z": 1000}));
     run(&mut s, "add_point", json!({"id": t, "at": [1000, 1000], "z": 200}));
@@ -761,7 +772,7 @@ fn edit_boundary_keeps_the_top_inside_the_new_outline() {
 
 #[test]
 fn edit_boundary_keeps_subdivisions_inside() {
-    let mut s = Session::new();
+    let mut s = plain();
     let host = deep(&mut s);
     let sub = id(&run(&mut s, "subdivide", json!({"id": host, "boundary": square(3000.0, 7000.0)})));
     // The toposolid can't shrink off its sub-division.
@@ -811,7 +822,7 @@ fn strokes(m: &crate::model::Model, id: u64) -> std::collections::BTreeMap<&'sta
 
 #[test]
 fn smooth_shading_is_each_toposolids_own() {
-    let mut s = Session::new();
+    let mut s = plain();
     let (ramp, smooth) = (hump(&mut s, "Level 1"), hump(&mut s, "Level 2"));
     run(&mut s, "modify", json!({"id": smooth, "smooth": true}));
     assert_eq!(element(&mut s, smooth)["smooth"], true);
@@ -835,12 +846,12 @@ fn a_linked_toposolid_keeps_its_smooth_shading() {
     let dir = std::env::temp_dir().join(format!("bimcraft-site-link-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("Site.bimc").to_string_lossy().into_owned();
-    let mut site = Session::new();
+    let mut site = plain();
     let (ramp, smooth) = (hump(&mut site, "Level 1"), hump(&mut site, "Level 2"));
     run(&mut site, "modify", json!({"id": smooth, "smooth": true}));
     let _ = ramp;
     run(&mut site, "save", json!({"path": path}));
-    let mut s = Session::new();
+    let mut s = plain();
     run(&mut s, "link", json!({"path": path}));
     let seen = s.seen();
     let grounds: Vec<(u64, bool)> = seen
@@ -861,7 +872,7 @@ fn a_linked_toposolid_keeps_its_smooth_shading() {
 #[test]
 fn a_toposolids_lines_in_3d_are_its_subcategories_as_visibility_graphics_says() {
     use crate::graphics::Look;
-    let mut s = Session::new();
+    let mut s = plain();
     let t = hump(&mut s, "Level 2");
     let ink = crate::render::Rgb(0, 0, 0);
     let shows = |s: &Session, sub: &'static str| Look::of_3d(&s.model).line_edge(t, Some(sub), ink).is_some();
@@ -909,9 +920,78 @@ fn heights(s: &Session, id: u64) -> (f64, f64) {
     b.get(&(id as crate::model::Id)).map_or((f64::NAN, f64::NAN), |[lo, hi]| (lo[2], hi[2]))
 }
 
+/// What a toposolid of 10 mm of grass over 290 mm of gravel shows: its plumb sides by colour, each as how far under the
+/// top (`0.2 x`) it reaches from and to, and the colours of the faces that look up from the top itself.
+fn bands(s: &Session, id: u64) -> (std::collections::BTreeMap<[u8; 3], (f64, f64)>, std::collections::BTreeSet<[u8; 3]>) {
+    let (mut sides, mut tops) = (std::collections::BTreeMap::new(), std::collections::BTreeSet::new());
+    for (p, colour) in crate::view3d::coloured(&s.model, id as crate::model::Id) {
+        let (u, v) = ([p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]]);
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let size = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        let under = |q: [f64; 3]| 0.2 * q[0] - q[2];
+        if size > 1e-6 && n[2].abs() / size < 1e-6 {
+            let band: &mut (f64, f64) = sides.entry([colour.0, colour.1, colour.2]).or_insert((f64::INFINITY, f64::NEG_INFINITY));
+            for q in p {
+                *band = (band.0.min(under(q)), band.1.max(under(q)));
+            }
+        } else if n[2] > 0.0 && p.iter().all(|q| under(*q).abs() < 1e-6) {
+            tops.insert([colour.0, colour.1, colour.2]);
+        }
+    }
+    (sides, tops)
+}
+
+#[test]
+fn a_toposolids_sides_show_its_layers_and_only_its_top_is_its_finish() {
+    let mut s = Session::new();
+    let lawn = slope_east(&mut s);
+    let mut layers = json!([
+        {"function": "finish", "material": "Grass", "thickness": 10},
+        {"function": "structure", "material": "Gravel", "thickness": 290},
+    ]);
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Lawn", "layers": layers}));
+    run(&mut s, "modify", json!({"id": lawn, "type": "Lawn"}));
+    let (grass, gravel) = ([71, 85, 45], [106, 98, 70]);
+    // The grass is the top and the 10 mm of the sides under it; the rest of the sides is gravel, down to the bottom.
+    let (sides, tops) = bands(&s, lawn);
+    let near = |band: Option<&(f64, f64)>, from: f64, to: f64| band.is_some_and(|b| (b.0 - from).abs() < 1e-6 && (b.1 - to).abs() < 1e-6);
+    assert!(near(sides.get(&grass), 0.0, 10.0), "{sides:?}");
+    assert!(near(sides.get(&gravel), 10.0, 300.0), "{sides:?}");
+    assert_eq!((sides.len(), tops), (2, std::collections::BTreeSet::from([grass])));
+    assert_eq!((volume(&mut s, lawn), heights(&s, lawn)), (30.0, (-300.0, 2000.0)), "the ground is what it was");
+    // The gravel variable: the grass lies on the top still, and the gravel fills down to the level bottom, 300 under the
+    // lowest point of the top, so 2300 under its highest.
+    layers[1]["variable"] = json!(true);
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Lawn", "layers": layers}));
+    let (sides, tops) = bands(&s, lawn);
+    assert!(near(sides.get(&grass), 0.0, 10.0), "{sides:?}");
+    assert!(near(sides.get(&gravel), 10.0, 2300.0), "{sides:?}");
+    assert_eq!((sides.len(), tops), (2, std::collections::BTreeSet::from([grass])));
+    assert_eq!(heights(&s, lawn), (-300.0, 2000.0));
+    // A type of no layers is one solid in its own colour, as before.
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Plain", "thickness": 300}));
+    run(&mut s, "modify", json!({"id": lawn, "type": "Plain"}));
+    assert_eq!(ground(&s.model, lawn).len(), 1);
+    run(&mut s, "modify", json!({"id": lawn, "type": "Lawn"}));
+    assert_eq!(ground(&s.model, lawn).len(), 2, "a mesh for each layer");
+}
+
+#[test]
+fn a_new_projects_toposolid_type_is_grass_over_variable_gravel() {
+    let mut s = Session::new();
+    // A ground of it has a level underside, 300 under its lowest point, and says so as it is made.
+    let points = json!([[0, 0, 0], [0, 10000, 0], [10000, 0, 2000], [10000, 10000, 2000]]);
+    let made = run(&mut s, "toposolid", json!({"boundary": plot(), "points": points}));
+    assert_eq!((made["top"].clone(), made["bottom"].clone()), (json!([0.0, 2000.0]), json!([-300.0, -300.0])));
+    let layers = s.model.type_layers("toposolid", "Generic - 300mm");
+    let told: Vec<(&str, f64, bool)> = layers.iter().map(|l| (l.material.as_str(), l.thickness, l.variable)).collect();
+    assert_eq!(told, [("Grass", 10.0, false), ("Gravel", 290.0, true)]);
+    assert_eq!(layers[0].function, crate::model::Function::Finish);
+}
+
 #[test]
 fn a_variable_layer_keeps_a_toposolids_bottom_level_under_its_lowest_point() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     layered(&mut s, false);
     // Its layers follow its top: 600 mm of it everywhere, from 600 under its low edge.
@@ -945,7 +1025,7 @@ fn a_variable_layer_keeps_a_toposolids_bottom_level_under_its_lowest_point() {
 
 #[test]
 fn a_subdivision_cuts_a_toposolid_with_a_variable_layer_down_to_its_level_bottom() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     layered(&mut s, true);
     run(&mut s, "modify", json!({"id": ground, "type": "Layered"}));
@@ -1016,7 +1096,7 @@ fn all_volume(s: &Session) -> f64 {
 
 #[test]
 fn a_line_across_splits_a_toposolid_in_two_and_the_tops_meet_without_a_step() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     // The ground read all over, before: every 700 mm, off the survey's own lines.
     let mut grid = Vec::new();
@@ -1054,7 +1134,7 @@ fn a_line_across_splits_a_toposolid_in_two_and_the_tops_meet_without_a_step() {
 
 #[test]
 fn a_point_on_the_split_line_goes_to_both_pieces() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     // Along x = 5 m, through five of the survey's points.
     let r = run(&mut s, "split_toposolid", json!({"id": ground, "sketch": [[5000, -100], [5000, 10100]]}));
@@ -1068,7 +1148,7 @@ fn a_point_on_the_split_line_goes_to_both_pieces() {
 
 #[test]
 fn a_closed_loop_cuts_an_island() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     let volume = all_volume(&s);
     let r = run(
@@ -1095,7 +1175,7 @@ fn a_closed_loop_cuts_an_island() {
 
 #[test]
 fn a_sub_division_follows_its_piece_and_one_crossed_is_split() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     let west = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 3000.0), "offset": 50})));
     let east = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": [[7000, 1000], [9000, 1000], [9000, 3000], [7000, 3000]]})));
@@ -1121,7 +1201,7 @@ fn a_sub_division_follows_its_piece_and_one_crossed_is_split() {
 
 #[test]
 fn split_is_one_undo_step() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     run(&mut s, "subdivide", json!({"id": ground, "boundary": [[4000, 1000], [6000, 1000], [6000, 3000], [4000, 3000]]}));
     let before = run(&mut s, "elements", json!({}));
@@ -1133,7 +1213,7 @@ fn split_is_one_undo_step() {
 
 #[test]
 fn a_split_that_cuts_nothing_is_refused() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     let no = |s: &mut Session, p: Value| refused(s, "split_toposolid", p);
     // Beside it, ending inside it, and a loop outside it.
@@ -1158,7 +1238,7 @@ fn a_split_that_cuts_nothing_is_refused() {
 
 #[test]
 fn a_toposolid_takes_holes_and_keeps_them_clear() {
-    let mut s = Session::new();
+    let mut s = plain();
     let hole = json!([[4000, 4000], [6000, 4000], [6000, 6000], [4000, 6000]]);
     let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot(), "openings": [hole]})));
     let e = element(&mut s, ground);
@@ -1188,7 +1268,7 @@ fn floor(s: &mut Session, ring: Value, offset: f64) -> u64 {
 
 #[test]
 fn a_floor_below_the_ground_excavates_its_footprint_and_volume() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = thick(&mut s);
     // 4 m by 4 m, its top 2 m down: 200 mm of the ground is in its place, 16 m² of it.
     let slab = floor(&mut s, square(3000.0, 7000.0), -2000.0);
@@ -1230,7 +1310,7 @@ fn a_floor_below_the_ground_excavates_its_footprint_and_volume() {
 
 #[test]
 fn removing_an_excavation_restores_the_volume_exactly() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     let before = s.model.toposolid_volume(&toposolid_of(&s, ground));
     let slab = floor(&mut s, square(3000.0, 7000.0), 100.0);
@@ -1247,7 +1327,7 @@ fn removing_an_excavation_restores_the_volume_exactly() {
 
 #[test]
 fn excavation_works_after_sub_dividing() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = thick(&mut s);
     // A sub-division of the default 300 mm over the middle, level with the ground; then a floor through both, its top
     // 100 down: 200 mm of it, 100 m² of the plot.
@@ -1273,7 +1353,7 @@ fn excavation_works_after_sub_dividing() {
 
 #[test]
 fn deleting_the_cutter_drops_it_from_excavated_by() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = thick(&mut s);
     let slab = floor(&mut s, square(3000.0, 7000.0), -2000.0);
     let other = id(&run(&mut s, "toposolid", json!({"boundary": square(8000.0, 12000.0), "offset": -500})));
@@ -1293,7 +1373,7 @@ fn deleting_the_cutter_drops_it_from_excavated_by() {
 
 #[test]
 fn the_cut_shows_in_plan_and_3d() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = thick(&mut s);
     // A floor whose top is the ground's: it opens the top, a pit 200 deep where the floor is.
     let slab = floor(&mut s, square(3000.0, 7000.0), 0.0);
@@ -1328,7 +1408,7 @@ fn contour_heights(s: &mut Session, id: u64) -> Vec<(f64, f64)> {
 
 #[test]
 fn contours_from_the_survey_point_fall_on_whole_metres_of_shared_elevation() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     // As it comes: every 500 of the file's own heights, each read as it stands.
     assert_eq!(contour_heights(&mut s, ground), vec![(500.0, 500.0), (1000.0, 1000.0), (1500.0, 1500.0)]);
@@ -1356,7 +1436,7 @@ fn contours_from_the_survey_point_fall_on_whole_metres_of_shared_elevation() {
 
 #[test]
 fn labels_print_the_datums_height() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     run(&mut s, "georeference", json!({"height": 100250}));
     run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "contour_datum": {"origin": "survey"}}));
@@ -1390,7 +1470,7 @@ fn sloping_text(extra: &str) -> String {
 
 #[test]
 fn a_spike_in_a_flat_survey_is_dropped_and_reported() {
-    let mut s = Session::new();
+    let mut s = plain();
     // One point 4 m up in the middle of a square, and one 3 m down: a spike and a hole.
     let text = sloping_text("5.5 5.5 4.2\n8.5 2.5 -3.0\n");
     let p = json!({"text": text, "position": "origin", "outliers": {}});
@@ -1413,12 +1493,12 @@ fn a_real_ridge_is_kept() {
     for j in 0..=12 {
         ridge.push_str(&format!("6.5 {j} 1.2\n"));
     }
-    let mut s = Session::new();
+    let mut s = plain();
     let r = run(&mut s, "toposolid_import", json!({"text": sloping_text(&ridge), "position": "origin", "outliers": true}));
     assert_eq!((r["outliers"]["count"].clone(), r["points"].clone()), (json!(0), json!(182)), "{r}");
     assert_eq!(r["top"][1], 1200.0, "{r}");
     // A tighter sigma still keeps it, and a spike beside it still goes.
-    let mut s = Session::new();
+    let mut s = plain();
     let text = sloping_text(&format!("{ridge}2.5 2.5 3.0\n"));
     let r = run(&mut s, "toposolid_import", json!({"text": text, "position": "origin", "outliers": {"k": 6, "sigma": 2}}));
     assert_eq!(r["outliers"]["count"], 1, "{r}");
@@ -1429,12 +1509,12 @@ fn a_real_ridge_is_kept() {
 fn outliers_null_keeps_everything() {
     let text = sloping_text("5.5 5.5 4.2\n");
     for keep in [json!(null), json!(false)] {
-        let mut s = Session::new();
+        let mut s = plain();
         let r = run(&mut s, "toposolid_import", json!({"text": text, "position": "origin", "outliers": keep}));
         assert!(r["outliers"].is_null() && r["points"] == 170 && r["top"][1] == 4200.0, "{r}");
     }
     // Left out, the same: a script written before the filter imports what it did.
-    let mut s = Session::new();
+    let mut s = plain();
     let r = run(&mut s, "toposolid_import", json!({"text": text, "position": "origin"}));
     assert!(r["outliers"].is_null() && r["points"] == 170, "{r}");
     let no = |s: &mut Session, o: Value| refused(s, "toposolid_import", json!({"text": text, "position": "origin", "outliers": o}));
@@ -1465,7 +1545,7 @@ fn cut_fill_of(s: &Session, id: u64) -> crate::site::cutfill::CutFill {
 
 #[test]
 fn graded_region_demolishes_the_ground_and_makes_a_proposed_copy_in_this_phase() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 3000.0), "offset": 50})));
     run(&mut s, "label_contours", json!({"id": ground, "from": [500, 5000], "to": [9500, 5000]}));
@@ -1500,7 +1580,7 @@ fn graded_region_demolishes_the_ground_and_makes_a_proposed_copy_in_this_phase()
 
 #[test]
 fn a_second_graded_region_is_refused() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 3000.0)})));
     let no = |s: &mut Session, p: Value| refused(s, "graded_region", p);
@@ -1511,12 +1591,12 @@ fn a_second_graded_region_is_refused() {
     assert!(no(&mut s, json!({"id": ground})).contains(&format!("is already graded by {proposed}: edit {proposed}")));
     assert!(no(&mut s, json!({"id": proposed})).contains("is itself the graded region"));
     // A project of one phase has none after the ground's.
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     run(&mut s, "phase", json!({"name": "New Construction", "delete": true}));
     assert!(refused(&mut s, "graded_region", json!({"id": ground})).contains("needs a phase after the ground's"));
     // A file may not chain them, nor grade into the ground's own phase.
-    let mut s = Session::new();
+    let mut s = plain();
     let (existing, proposed) = tilted(&mut s);
     let chained = refused(&mut s, "modify", json!({"id": existing, "graded_from": proposed}));
     assert!(chained.contains("itself a graded region") || chained.contains("phase must come after"), "{chained}");
@@ -1526,7 +1606,7 @@ fn a_second_graded_region_is_refused() {
 
 #[test]
 fn deleting_the_proposed_restores_nothing_but_leaves_the_existing_demolished() {
-    let mut s = Session::new();
+    let mut s = plain();
     let (existing, proposed) = tilted(&mut s);
     run(&mut s, "delete", json!({"ids": [proposed]}));
     // As Revit does: the existing ground stays demolished; its Phase Demolished is the user's to set back.
@@ -1540,7 +1620,7 @@ fn deleting_the_proposed_restores_nothing_but_leaves_the_existing_demolished() {
 
 #[test]
 fn cut_and_fill_of_a_tilted_plane_against_a_flat_one_is_exact() {
-    let mut s = Session::new();
+    let mut s = plain();
     let (existing, proposed) = tilted(&mut s);
     // A wedge each way: half the plot, a metre at its deep end. 25 m³ cut, 25 m³ fill.
     let r = cut_fill_of(&s, proposed);
@@ -1562,7 +1642,7 @@ fn cut_and_fill_of_a_tilted_plane_against_a_flat_one_is_exact() {
 
 #[test]
 fn cut_fill_does_not_change_when_the_type_thickness_changes() {
-    let mut s = Session::new();
+    let mut s = plain();
     let (_, proposed) = tilted(&mut s);
     let before = cut_fill_of(&s, proposed);
     run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "thickness": 2400}));
@@ -1575,7 +1655,7 @@ fn cut_fill_does_not_change_when_the_type_thickness_changes() {
 
 #[test]
 fn cut_fill_follows_a_boundary_edit_exactly() {
-    let mut s = Session::new();
+    let mut s = plain();
     let (_, proposed) = tilted(&mut s);
     // The proposed ground kept to its low half: the cut alone, all of it.
     let ring = |x0: f64| json!([[[x0, 0], [5000, 0]], [[5000, 0], [5000, 10000]], [[5000, 10000], [x0, 10000]], [[x0, 10000], [x0, 0]]]);
@@ -1593,7 +1673,7 @@ fn cut_fill_follows_a_boundary_edit_exactly() {
 
 #[test]
 fn cut_and_fill_cancel_for_identical_surfaces() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     let proposed = id(&run(&mut s, "graded_region", json!({"id": ground})));
     let r = cut_fill_of(&s, proposed);
@@ -1607,7 +1687,7 @@ fn cut_and_fill_cancel_for_identical_surfaces() {
 
 #[test]
 fn schedule_shows_cut_fill_and_net() {
-    let mut s = Session::new();
+    let mut s = plain();
     let (_, proposed) = tilted(&mut s);
     run(&mut s, "modify", json!({"id": proposed, "offset": 500}));
     let r =
@@ -1624,7 +1704,7 @@ fn schedule_shows_cut_fill_and_net() {
 
 #[test]
 fn a_flat_bottom_makes_the_volume_top_minus_plane() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     assert_eq!(volume(&mut s, ground), 30.0);
     // Its bottom level, 2 m under the level: from there up to the slope (0.2 x, a metre high on the mean).
@@ -1643,7 +1723,7 @@ fn a_flat_bottom_makes_the_volume_top_minus_plane() {
 
 #[test]
 fn the_type_thickness_is_the_minimum_where_the_top_dips() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     // The bottom at 700: the slope is over 1000 (its 300 thick and more) only east of x = 5 m. West of there the
     // bottom drops to keep the type's 300 under the top.
@@ -1693,7 +1773,7 @@ fn lines_of(d: &crate::render::Drawing, id: u64, part: crate::render::Part) -> V
 
 #[test]
 fn a_section_through_a_hump_draws_its_profile_and_layers() {
-    let mut s = Session::new();
+    let mut s = plain();
     run(&mut s, "material", json!({"name": "Topsoil", "color": [120, 90, 60]}));
     two_layers(&mut s, "Topsoil", "Concrete");
     let ground = ridge(&mut s, "Two");
@@ -1735,7 +1815,7 @@ fn a_section_through_a_hump_draws_its_profile_and_layers() {
 
 #[test]
 fn the_cut_pattern_is_continuous_across_a_fold() {
-    let mut s = Session::new();
+    let mut s = plain();
     run(&mut s, "material", json!({"name": "Hatched", "color": [120, 90, 60], "cut": "diagonal"}));
     two_layers(&mut s, "Hatched", "Hatched");
     let ground = ridge(&mut s, "Two");
@@ -1773,7 +1853,7 @@ fn the_cut_pattern_is_continuous_across_a_fold() {
 
 #[test]
 fn a_plan_cutting_through_the_ground_draws_the_cut_outline() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = ridge(&mut s, "Generic - 300mm");
     // A level 500 up: its plan cuts 1200 over it, at 1700, through the ridge (2 m): the ground over 1700 is cut, a strip
     // 750 either side of the ridge line.
@@ -1808,7 +1888,7 @@ fn a_plan_cutting_through_the_ground_draws_the_cut_outline() {
 
 #[test]
 fn elevations_show_the_top_silhouette() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = ridge(&mut s, "Generic - 300mm");
     // A line south of the ground, looking north at it: nothing of it is cut, and its outline is its silhouette.
     let sec = id(&run(&mut s, "section", json!({"start": [-1000, -3000], "end": [11000, -3000]})));
@@ -1850,7 +1930,7 @@ fn stands_at(s: &mut Session, id: u64) -> f64 {
 
 #[test]
 fn a_component_on_a_toposolid_stands_on_its_top_and_moves_with_a_shape_edit() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     let chair = chair_on(&mut s, ground, [5000.0, 5000.0]);
     // On the slope (0.2 x), and upright: a chair is always vertical.
@@ -1877,7 +1957,7 @@ fn a_component_on_a_toposolid_stands_on_its_top_and_moves_with_a_shape_edit() {
 
 #[test]
 fn a_component_stays_hosted_when_the_ground_is_sub_divided_and_rises_with_the_sub_division() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     let (on_path, beside) = (chair_on(&mut s, ground, [3000.0, 3000.0]), chair_on(&mut s, ground, [8000.0, 8000.0]));
     assert_eq!((stands_at(&mut s, on_path), stands_at(&mut s, beside)), (600.0, 1600.0));
@@ -1903,7 +1983,7 @@ fn a_component_stays_hosted_when_the_ground_is_sub_divided_and_rises_with_the_su
 
 #[test]
 fn a_split_moves_hosted_components_to_their_piece() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     let (west, east) = (chair_on(&mut s, ground, [2000.0, 5000.0]), chair_on(&mut s, ground, [8000.0, 5000.0]));
     let r = run(&mut s, "split_toposolid", json!({"id": ground, "sketch": [[5000, -100], [5000, 10100]]}));
@@ -1922,7 +2002,7 @@ fn a_split_moves_hosted_components_to_their_piece() {
 
 #[test]
 fn a_railing_on_a_toposolid_follows_its_top() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     let rail = run(&mut s, "railing", json!({"path": [[1000, 5000], [9000, 5000]], "hosts": [ground]}))["ids"][0].as_u64().unwrap();
     let Some(Element::Railing(rl)) = s.model.elements.get(rail).cloned() else { panic!("no railing") };
@@ -1940,7 +2020,7 @@ fn a_railing_on_a_toposolid_follows_its_top() {
 
 #[test]
 fn a_wall_base_attached_to_the_ground_follows_it() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     // A wall up the slope, 3 m to its top from the level, its base on the ground.
     let wall = run(&mut s, "wall", json!({"points": [[1000, 5000], [9000, 5000]], "height": 3000, "attach_base": ground}))["ids"][0]
@@ -1972,7 +2052,7 @@ fn a_wall_base_attached_to_the_ground_follows_it() {
 
 #[test]
 fn a_spot_elevation_on_a_hump_reads_the_surface() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = hump(&mut s, "Level 1");
     // Half way up the hump's east face: the peak (2500) at the middle, 0 along the edge.
     let r = run(&mut s, "spot", json!({"at": [7500, 5000]}));
@@ -1989,7 +2069,7 @@ fn a_spot_elevation_on_a_hump_reads_the_surface() {
 
 #[test]
 fn spot_slope_reads_the_facet() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     // One plane, 20 %, falling to the west.
     let r = run(&mut s, "spot_slope", json!({"at": [5000, 5000]}));
@@ -2004,7 +2084,7 @@ fn spot_slope_reads_the_facet() {
 
 #[test]
 fn a_toposolid_is_tagged() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     // A tag with its name, or any field its schedule has, at the middle of its outline.
     let r = run(&mut s, "tag", json!({"ids": [ground], "label": "Name"}));
@@ -2023,7 +2103,7 @@ fn pattern_lines(s: &Session, id: u64) -> usize {
 
 #[test]
 fn paint_changes_the_top_pattern() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     // Its type's top has no pattern: a plan draws none. Painted with a material that has one, a fine plan draws that.
     assert_eq!(pattern_lines(&s, ground), 0);
@@ -2040,7 +2120,7 @@ fn paint_changes_the_top_pattern() {
 
 #[test]
 fn a_vg_pattern_override_replaces_the_types() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     assert_eq!(pattern_lines(&s, ground), 0);
     // The plan's Visibility/Graphics row for toposolids, its surface pattern: drawn over every toposolid's top there.
@@ -2061,7 +2141,7 @@ fn a_vg_pattern_override_replaces_the_types() {
 #[test]
 fn a_shape_point_is_an_endpoint_snap() {
     use crate::snap::{Kind, Reach, Snaps, snap};
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = bumpy(&mut s);
     let reach = Reach { point: 150.0, line: 150.0 };
     let at = |s: &Session, q: P2| snap(&s.model, 100000, q, reach, &[], false, &Snaps::default());
@@ -2105,7 +2185,7 @@ fn timing_of_one_point_edits_on_big_surveys() {
     use std::time::Instant;
     // The last is the most points one `toposolid` command takes.
     for n in [1_000, 5_000, 9_800] {
-        let mut s = Session::new();
+        let mut s = plain();
         let made = Instant::now();
         let (ground, points) = big_survey(&mut s, n);
         let made = made.elapsed();
@@ -2146,7 +2226,7 @@ fn timing_of_one_point_edits_on_big_surveys() {
 
 #[test]
 fn ground_at_off_the_ground_is_null_not_an_error() {
-    let mut s = Session::new();
+    let mut s = plain();
     slope_east(&mut s);
     let r = run(&mut s, "ground_at", json!({"points": [[5000, 5000], [50000, 50000]]}));
     assert!(r["points"][0]["z"].is_number());
@@ -2159,7 +2239,7 @@ fn ground_at_off_the_ground_is_null_not_an_error() {
 
 #[test]
 fn ground_at_reads_a_toposurface_too() {
-    let mut s = Session::new();
+    let mut s = plain();
     // A tent 10 m square, 2 m high at its middle, 20 m east of a toposolid.
     let points = json!([[20000, 0, 0], [30000, 0, 0], [30000, 10000, 0], [20000, 10000, 0], [25000, 5000, 2000]]);
     let surface = id(&run(&mut s, "toposurface", json!({"points": points, "triangles": [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]]})));
@@ -2183,7 +2263,7 @@ fn ground_at_reads_a_toposurface_too() {
 
 #[test]
 fn interpolate_point_lies_on_the_line() {
-    let mut s = Session::new();
+    let mut s = plain();
     // Flat ground at the level: a point half way between one at 1 m and one at 3 m stands at 2 m.
     let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
     let r = run(&mut s, "interpolate_point", json!({"id": ground, "at": [5000, 5000], "from": [[2000, 5000, 1000], [8000, 5000, 3000]]}));
@@ -2228,7 +2308,7 @@ fn interpolate_point_lies_on_the_line() {
 
 #[test]
 fn grade_sets_a_linear_slope() {
-    let mut s = Session::new();
+    let mut s = plain();
     // A hump: graded from its west edge to its east at 2 %, the ground along the line is one straight line.
     let ground = hump(&mut s, "Level 1");
     let r = run(&mut s, "grade", json!({"id": ground, "from": [1000, 5000, 100], "to_xy": [9000, 5000], "slope": 2}));
@@ -2291,7 +2371,7 @@ fn floor_top_at(s: &Session, id: u64, at: &[[f64; 2]]) -> Vec<f64> {
 
 #[test]
 fn a_floor_from_the_toposolid_matches_its_heights_at_every_vertex() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = survey(&mut s);
     // An L of floor across the ground's folds, 100 mm over it.
     let outline = json!([[1200, 800], [8300, 800], [8300, 4100], [4600, 4100], [4600, 9100], [1200, 9100]]);
@@ -2357,7 +2437,7 @@ fn a_floor_from_the_toposolid_matches_its_heights_at_every_vertex() {
 
 #[test]
 fn shape_by_topography_keeps_the_floors_own_points_outside_the_ground() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = slope_east(&mut s);
     // A floor half on the ground (x up to 10 m) and half past it, with a point of its own out there.
     let slab = floor(&mut s, json!([[6000, 2000], [14000, 2000], [14000, 6000], [6000, 6000]]), 0.0);
@@ -2385,7 +2465,7 @@ fn shape_by_topography_keeps_the_floors_own_points_outside_the_ground() {
 
 #[test]
 fn the_point_cap_simplifies_and_reports() {
-    let mut s = Session::new();
+    let mut s = plain();
     // A survey of 2,500 points: more than a floor's 2,000.
     let (ground, points) = big_survey(&mut s, 2500);
     let far = 50.0 * 2000.0;
@@ -2427,7 +2507,7 @@ fn two_slopes(s: &mut Session) -> u64 {
 
 #[test]
 fn slope_bands_colour_exactly_at_their_boundary() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = two_slopes(&mut s);
     let bands = json!([{"from": 0, "to": 20, "color": [20, 200, 20]}, {"from": 20, "to": 100, "color": [200, 20, 20]}]);
     let r = run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "slope", "bands": bands}}));
@@ -2471,7 +2551,7 @@ fn slope_bands_colour_exactly_at_their_boundary() {
 
 #[test]
 fn cutfill_colours_cut_and_fill() {
-    let mut s = Session::new();
+    let mut s = plain();
     run(&mut s, "phase", json!({"name": "Design"}));
     // Level ground at 1 m, graded: its west dug to 400 mm, its east filled to 1.8 m, the middle left.
     let points = json!([[0, 0, 1000], [0, 10000, 1000], [10000, 0, 1000], [10000, 10000, 1000]]);
@@ -2500,7 +2580,7 @@ fn cutfill_colours_cut_and_fill() {
 
 #[test]
 fn the_legend_lists_the_bands() {
-    let mut s = Session::new();
+    let mut s = plain();
     two_slopes(&mut s);
     // No analysis yet: nothing to list.
     let e = refused(&mut s, "legend", json!({"view": "Level 1", "at": [12000, 9000], "kind": "surface_analysis"}));
@@ -2547,7 +2627,7 @@ fn the_legend_lists_the_bands() {
 
 #[test]
 fn analysis_is_the_views_own() {
-    let mut s = Session::new();
+    let mut s = plain();
     two_slopes(&mut s);
     let bands = json!([{"from": 0, "to": 100, "color": [20, 200, 20]}]);
     run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "slope", "bands": bands}}));
@@ -2578,7 +2658,7 @@ fn analysis_is_the_views_own() {
 
 #[test]
 fn grading_one_place_changes_the_ground_nowhere_else() {
-    let mut s = Session::new();
+    let mut s = plain();
     run(&mut s, "phase", json!({"name": "Design"}));
     // A survey on a square grid: every four neighbours lie on one circle, so either diagonal of a cell would do.
     let mut points = Vec::new();
@@ -2618,7 +2698,7 @@ fn long_slope(s: &mut Session) -> u64 {
 
 #[test]
 fn a_path_follows_the_ground_lengthwise_and_tilts_across() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     // A path 3 m wide running east up the slope along y = 10 m, falling 2 % to its right (south).
     let r = run(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000, "cross_slope": 2}));
@@ -2663,7 +2743,7 @@ fn a_path_follows_the_ground_lengthwise_and_tilts_across() {
 
 #[test]
 fn a_crowned_path_falls_both_ways() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     let path = id(&run(
         &mut s,
@@ -2681,7 +2761,7 @@ fn a_crowned_path_falls_both_ways() {
 
 #[test]
 fn a_path_leaving_the_ground_is_refused() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     let e = refused(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [22000, 10000]], "width": 3000, "name": "Drive"}));
     assert!(e.contains("Path Drive runs outside its toposolid at (22000, 8500)"), "{e}");
@@ -2713,7 +2793,7 @@ fn a_path_leaving_the_ground_is_refused() {
 
 #[test]
 fn editing_the_centreline_re_derives_the_boundary() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     let path = id(&run(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000})));
     // A new line and a new width: the outline is worked out again, the rest of its own kept.
@@ -2739,7 +2819,7 @@ fn editing_the_centreline_re_derives_the_boundary() {
 
 #[test]
 fn a_curb_runs_along_the_path_edge_at_its_reveal() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     let curbs = json!({"left": true, "right": {"height": 250, "width": 120, "reveal": 100, "profile": "splayed"}});
     let r = run(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000, "curbs": curbs}));
@@ -2799,7 +2879,7 @@ fn a_curb_runs_along_the_path_edge_at_its_reveal() {
 
 #[test]
 fn curbs_meet_where_paths_cross() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     let both = json!({"left": true, "right": true});
     // A road east-west and a lane across it north-south, each 3 m wide with curbs: where one passes through the other
@@ -2828,7 +2908,7 @@ fn curbs_meet_where_paths_cross() {
 
 #[test]
 fn a_curb_ramp_drops_to_zero_at_the_codes_slope() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     // The project's building code allows a ramp its `slope_max`: a 150 mm kerb comes down over 150 / that.
     let slope = s.model.rules::<crate::codes::checks::RampRules>().slope_max;
@@ -2871,7 +2951,7 @@ fn a_curb_ramp_drops_to_zero_at_the_codes_slope() {
 
 #[test]
 fn curb_length_schedules() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     run(
         &mut s,
@@ -2911,7 +2991,7 @@ fn curb_length_schedules() {
 
 #[test]
 fn terraces_make_flat_steps_between_walls() {
-    let mut s = Session::new();
+    let mut s = plain();
     let ground = long_slope(&mut s);
     // Three lines across the slope, at x = 4, 10 and 16 m: two terraces between them, level at 700 and 1300.
     let lines = json!([[[4000, 2000], [4000, 18000]], [[10000, 2000], [10000, 18000]], [[16000, 2000], [16000, 18000]]]);
