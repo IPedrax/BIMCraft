@@ -3234,6 +3234,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
                     fascias: Vec::new(),
+                    gutters: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3300,6 +3301,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
                     fascias: Vec::new(),
+                    gutters: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),

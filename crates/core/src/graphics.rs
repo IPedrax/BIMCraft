@@ -170,6 +170,7 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "roofframing", parent: "roof", name: ui_msg!("Framing"), off: false },
     Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: false },
     Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
+    Sub { key: "roofgutter", parent: "roof", name: ui_msg!("Gutters"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -1312,6 +1313,8 @@ pub struct Look {
     unframed_roofs: bool,
     /// Roofs > Fascias hidden: no roof's fascias drawn.
     fascias_hidden: bool,
+    /// Roofs > Gutters hidden: no roof's gutters drawn.
+    gutters_hidden: bool,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1477,6 +1480,9 @@ impl Look {
         if crate::family::visibility::layer(vis).is_some_and(|f| self.hides_layer(f)) {
             return false;
         }
+        if vis & crate::family::visibility::GUTTER == crate::family::visibility::GUTTER {
+            return !self.gutters_hidden;
+        }
         if vis & crate::family::visibility::FASCIA == crate::family::visibility::FASCIA {
             return !self.fascias_hidden;
         }
@@ -1511,6 +1517,11 @@ impl Look {
     /// Whether it hides roofs' fascias: Roofs > Fascias hidden.
     pub fn fascias_hidden(&self) -> bool {
         self.fascias_hidden
+    }
+
+    /// Whether it hides roofs' gutters: Roofs > Gutters hidden.
+    pub fn gutters_hidden(&self) -> bool {
+        self.gutters_hidden
     }
 
     /// Whether it draws a framed roof's structure layer in place of its members: Roofs > Framing hidden.
@@ -1580,6 +1591,7 @@ impl Look {
             unframed_floors: g.hides("floorframing"),
             unframed_roofs: g.hides("roofframing"),
             fascias_hidden: g.hides("rooffascia"),
+            gutters_hidden: g.hides("roofgutter"),
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());

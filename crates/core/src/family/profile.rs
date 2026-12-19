@@ -91,6 +91,8 @@ impl Family {
     /// its holes clockwise. Refused, saying why, where it isn't a profile family, the type isn't its, or the lines don't close
     /// into loops with area.
     pub fn profile_regions<'a>(&'a self, type_name: &str, seeds: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+        #[cfg(test)]
+        EVALS.with(|n| n.set(n.get() + 1));
         if !self.is_profile() {
             return Err("it isn't a profile family (`category: profile`)".into());
         }
@@ -181,4 +183,17 @@ impl Family {
         }
         Ok(())
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread has worked out a profile's outline ([`Family::profile_regions`]): what tests hold the
+    /// tools that read profiles to, so that their cost doesn't grow with the model.
+    static EVALS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many profile outlines this thread has worked out so far (tests only).
+#[cfg(test)]
+pub(crate) fn evals() -> usize {
+    EVALS.with(|n| n.get())
 }

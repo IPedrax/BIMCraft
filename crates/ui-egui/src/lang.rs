@@ -342,6 +342,7 @@ pub fn category(category: &str, several: bool) -> String {
         "viewport" => (msg!("category", "Viewport"), msg!("category-plural", "Viewports")),
         "column" => (msg!("category", "Column"), msg!("category-plural", "Columns")),
         "fascia" => (msg!("category", "Fascia"), msg!("category-plural", "Fascias")),
+        "gutter" => (msg!("category", "Gutter"), msg!("category-plural", "Gutters")),
         "component" => (msg!("category", "Component"), msg!("category-plural", "Components")),
         "furniture" => (msg!("category", "Furniture"), msg!("category-plural", "Furniture")),
         "casework" => (msg!("category", "Casework"), msg!("category-plural", "Casework")),
