@@ -354,3 +354,196 @@ fn on_a_hipped_slope_the_callout_stops_at_the_last_rafter_that_reaches_it_not_th
     run(&mut s, "type", json!({"category": "framing", "name": "Cabin Roof", "size": "2x10"}));
     assert_eq!(text(&mut s, tag), "2x10 RAFTERS @ 407 O.C.");
 }
+
+/// Host `id`'s edits, as `framing` lists them.
+fn edits(s: &mut Session, id: u64) -> Vec<Value> {
+    run(s, "framing", json!({"id": id}))["edits"].as_array().cloned().unwrap_or_default()
+}
+
+#[test]
+fn a_floors_joist_takes_a_mark_that_its_tag_reads_and_that_lasts_through_a_file_and_a_copy() {
+    // Revit's structural framing tag can read a beam's Mark; a framing plan names a joist that differs (a doubled one under a
+    // wall, a header) by it. Floors and roofs keep marks in the same member edits a wall keeps.
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let joist = keys(&mut s, floor, "joist").into_iter().next().unwrap_or_else(|| panic!("no joist"));
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "member": joist, "label": "Mark"})));
+    assert_eq!(text(&mut s, tag), "?", "no mark yet");
+    run(&mut s, "framing_member", json!({"id": floor, "key": joist, "mark": "J1"}));
+    assert_eq!(text(&mut s, tag), "J1");
+    let e = edits(&mut s, floor);
+    assert_eq!((e.len(), e[0]["key"].as_str(), e[0]["mark"].as_str()), (1, Some(joist.as_str()), Some("J1")));
+    assert!(e[0]["guid"].as_str().is_some_and(|g| !g.is_empty()), "the edit is a part with a GUID: {e:?}");
+    // A plain tag on the same joist still reads its section.
+    let plain = first(&run(&mut s, "tag", json!({"id": floor, "member": joist})));
+    assert_eq!(text(&mut s, plain), "38x184");
+    // Saved and read back.
+    let file = s.model.to_json().unwrap_or_else(|e| panic!("{e}"));
+    let back = crate::model::Model::read(&file).unwrap_or_else(|e| panic!("{e}")).0;
+    let kept = crate::framing::edit::of(&back, floor, &joist).and_then(|e| e.mark.clone());
+    assert_eq!(kept.as_deref(), Some("J1"));
+    // Copied, the copy's joist keeps its mark.
+    let r = run(&mut s, "copy", json!({"ids": [floor], "by": [0, 20000]}));
+    let copy = first(&r);
+    assert_eq!(crate::framing::edit::of(&s.model, copy, &joist).and_then(|e| e.mark.clone()).as_deref(), Some("J1"));
+    // Null takes it away and the edit with it; the tag asks again.
+    run(&mut s, "framing_member", json!({"id": floor, "key": joist, "mark": null}));
+    assert_eq!(text(&mut s, tag), "?");
+    assert!(edits(&mut s, floor).is_empty());
+}
+
+#[test]
+fn a_roofs_rafter_takes_a_mark_too() {
+    let mut s = Session::new();
+    let (roof, _) = crate::framing_roof_tests::cabin(&mut s, json!({}));
+    let r = run(&mut s, "framing", json!({"id": roof}));
+    let key = r["members"][0]["key"].as_str().map(str::to_string).unwrap_or_else(|| panic!("{r}"));
+    run(&mut s, "framing_member", json!({"id": roof, "key": key, "mark": "R2"}));
+    let tag = first(&run(&mut s, "tag", json!({"id": roof, "member": key, "label": "Mark"})));
+    assert_eq!(text(&mut s, tag), "R2");
+}
+
+#[test]
+fn a_floors_members_take_only_a_mark_and_a_mark_is_checked() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let joist = keys(&mut s, floor, "joist").into_iter().next().unwrap_or_else(|| panic!("no joist"));
+    for p in [
+        json!({"id": floor, "key": joist, "plies": 2}),
+        json!({"id": floor, "key": joist, "section": [38, 235]}),
+        json!({"id": floor, "key": joist, "exclude": true}),
+        json!({"id": floor, "key": "joist/nowhere", "mark": "J1"}),
+        json!({"id": floor, "key": joist, "mark": 7}),
+        json!({"id": floor, "key": joist, "mark": "x".repeat(crate::model::MAX_TEXT + 1)}),
+        json!({"id": floor, "key": joist}),
+    ] {
+        assert!(s.execute("framing_member", &p).is_err(), "refused: {p}");
+    }
+    assert!(edits(&mut s, floor).is_empty(), "nothing kept");
+    // Only Mark is a member tag's label, and a callout takes none.
+    assert!(s.execute("tag", &json!({"id": floor, "member": joist, "label": "Comments"})).is_err());
+    assert!(s.execute("tag", &json!({"id": floor, "span": true, "label": "Mark"})).is_err());
+    // A mark in a file, on a floor, can't carry a size: the check refuses it, as it refuses a hand-edited one.
+    let mut m = (*s.model).clone();
+    if let Some(crate::model::Element::Floor(f)) = m.elements.get_mut(floor) {
+        f.framing_edits.push(crate::framing::edit::MemberEdit { key: joist.clone(), plies: Some(2), ..Default::default() });
+    }
+    assert!(m.check().is_err(), "a floor's member edit is a mark only");
+}
+
+#[test]
+fn a_framing_tag_points_at_its_members_start_middle_or_end_and_follows_that_point() {
+    // Revit's framing tag's Tag Location: the start, middle or end of the beam.
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let joist = keys(&mut s, floor, "joist").into_iter().next().unwrap_or_else(|| panic!("no joist"));
+    let at = |s: &mut Session, id: u64| p2(&element(s, id)["at"]);
+    let mut tags = Vec::new();
+    for a in ["start", "middle", "end"] {
+        tags.push(first(&run(&mut s, "tag", json!({"id": floor, "member": joist, "attach": a, "offset": [0, 0]}))));
+    }
+    let f = crate::framing::tags::framing(&s.model, floor).unwrap();
+    let [a, b] = crate::framing::tags::member_axis(&f, crate::framing::tags::member(&f, &joist).unwrap());
+    let (start, middle, end) = (at(&mut s, tags[0]), at(&mut s, tags[1]), at(&mut s, tags[2]));
+    assert!(start.dist(a) < 1e-6 && end.dist(b) < 1e-6, "{start:?} {end:?} on {a:?} {b:?}");
+    assert!(middle.dist((a + b) * 0.5) < 1e-6, "{middle:?}");
+    assert!(a.dist(b) > 1000.0, "a joist's length apart");
+    assert_eq!(element(&mut s, tags[0])["attach"], "start");
+    // Moved with everything under it, the end's tag stays at the end.
+    let all: Vec<u64> = s
+        .model
+        .elements
+        .iter()
+        .filter(|(_, e)| !matches!(e, crate::model::Element::Tag(_)) && e.category() != "level")
+        .map(|(id, _)| *id)
+        .collect();
+    run(&mut s, "move", json!({"ids": all, "by": [0, 500]}));
+    assert!(at(&mut s, tags[2]).dist(b + P2(0.0, 500.0)) < 1e-6);
+    // Placing words are a member's tag's: refused elsewhere.
+    for p in [
+        json!({"id": floor, "member": joist, "attach": "top"}),
+        json!({"id": floor, "span": true, "attach": "start"}),
+        json!({"id": floor, "span": true, "rotate": true}),
+        json!({"id": floor, "rotate": true}),
+        json!({"id": floor, "member": joist, "rotate": "yes"}),
+    ] {
+        assert!(s.execute("tag", &p).is_err(), "refused: {p}");
+    }
+}
+
+#[test]
+fn a_rotated_framing_tag_letters_along_its_member_and_a_level_one_across_the_page() {
+    // Revit's Rotate with Component: the joists run north, so a rotated tag reads up the page.
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let joist = keys(&mut s, floor, "joist").into_iter().next().unwrap_or_else(|| panic!("no joist"));
+    let level = first(&run(&mut s, "tag", json!({"id": floor, "member": joist})));
+    let turned = first(&run(&mut s, "tag", json!({"id": floor, "member": joist, "rotate": true, "offset": [-600, 0]})));
+    assert_eq!(element(&mut s, turned)["rotate"], true);
+    let view = render::View { angle: 0.0, scale: 0.08, cx: 3600.0, cy: 3000.0, width: 700, height: 600 };
+    let d = render::draw(&s.model, 100000, view);
+    // The extent of each tag's lettering on screen: wide for the level one, tall for the turned one.
+    let extent = |id: u64| {
+        let (mut lo, mut hi) = ((f32::MAX, f32::MAX), (f32::MIN, f32::MIN));
+        for (p, o) in d.prims.iter().zip(&d.owners) {
+            if *o != Some(id) {
+                continue;
+            }
+            let pts: Vec<(f32, f32)> = match p {
+                render::Prim::Line { pts, .. } => pts.clone(),
+                _ => Vec::new(),
+            };
+            for (x, y) in pts {
+                (lo, hi) = ((lo.0.min(x), lo.1.min(y)), (hi.0.max(x), hi.1.max(y)));
+            }
+        }
+        (hi.0 - lo.0, hi.1 - lo.1)
+    };
+    let (lw, lh) = extent(level);
+    let (tw, th) = extent(turned);
+    assert!(lw > lh && th > tw, "level {lw}x{lh}, turned {tw}x{th}");
+}
+
+#[test]
+fn tagging_framing_by_category_tags_each_member_shown_once_of_the_roles_asked() {
+    // Revit's Beam Annotations: every beam in the view, those already tagged left alone.
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let joists = keys(&mut s, floor, "joist");
+    let r = run(&mut s, "tag", json!({"category": "framing", "roles": ["joist"], "rotate": true, "attach": "start"}));
+    let ids: Vec<u64> = r["ids"].as_array().map(|v| v.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    assert_eq!(ids.len(), joists.len());
+    let named: std::collections::BTreeSet<String> =
+        ids.iter().map(|id| element(&mut s, *id)["member"].as_str().unwrap_or_default().to_string()).collect();
+    assert_eq!(named, joists.iter().cloned().collect());
+    assert!(ids.iter().all(|id| element(&mut s, *id)["attach"] == "start"));
+    // Again: nothing left untagged of those.
+    assert!(s.execute("tag", &json!({"category": "framing", "roles": ["joist"]})).is_err());
+    // Every role: the rest of the members.
+    let all = run(&mut s, "framing", json!({"id": floor}))["members"].as_array().map_or(0, Vec::len);
+    let rest = run(&mut s, "tag", json!({"category": "framing", "ids": [floor]}));
+    assert_eq!(rest["ids"].as_array().map_or(0, Vec::len), all - joists.len());
+    assert!(s.execute("tag", &json!({"category": "framing", "roles": ["truss"]})).is_err(), "no such role");
+    assert!(s.execute("tag", &json!({"category": "framing", "label": "Type"})).is_err());
+}
+
+#[test]
+fn a_mark_on_members_of_different_sizes_is_kept_with_a_warning() {
+    // As Revit warns that elements share a Mark, never refusing it.
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let joists = keys(&mut s, floor, "joist");
+    let warned = |r: &Value| -> Vec<String> {
+        r["warnings"].as_array().map(|w| w.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    };
+    run(&mut s, "framing_member", json!({"id": floor, "key": joists[0], "mark": "J1"}));
+    let r = run(&mut s, "framing_member", json!({"id": floor, "key": joists[1], "mark": "J1"}));
+    assert!(!warned(&r).iter().any(|w| w.contains("`J1`")), "alike: no warning {r}");
+    // A wall's stud, a 2x4, given the joists' mark: warned of, and kept.
+    let wall =
+        first(&run(&mut s, "wall", json!({"points": [[0, -20000], [6000, -20000]], "type": "Timber Frame - 134mm", "height": 2700})));
+    run(&mut s, "frame", json!({"id": wall, "type": crate::framing::DEFAULT_TYPE}));
+    let r = run(&mut s, "framing_member", json!({"id": wall, "key": "stud/start", "mark": "J1"}));
+    assert!(warned(&r).iter().any(|w| w.contains("`J1`") && w.contains(&joists[0])), "{r}");
+    assert_eq!(crate::framing::edit::of(&s.model, wall, "stud/start").and_then(|e| e.mark.clone()).as_deref(), Some("J1"), "kept");
+}

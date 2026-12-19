@@ -1474,6 +1474,9 @@ impl Model {
             if let crate::model::Element::Railing(rl) = e {
                 rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
+            if let Some(edits) = floor_or_roof_edits(e) {
+                edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            }
             if let Some(lines) = e.sketch_mut() {
                 lines.iter_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             }
@@ -2196,7 +2199,19 @@ fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     if let Element::Railing(rl) = e {
         out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
     }
+    if let Element::Floor(crate::model::Floor { framing_edits, .. }) | Element::Roof(crate::model::Roof { framing_edits, .. }) = e {
+        out.extend(framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
+    }
     out
+}
+
+/// A floor's or a roof's framing members edited by hand: parts of it, as a wall's are.
+fn floor_or_roof_edits(e: &mut Element) -> Option<&mut Vec<crate::framing::edit::MemberEdit>> {
+    match e {
+        Element::Floor(f) => Some(&mut f.framing_edits),
+        Element::Roof(r) => Some(&mut r.framing_edits),
+        _ => None,
+    }
 }
 
 /// Each of an element's own parts' id and GUID, given to `f` in the order of [`element_parts`].
@@ -2218,6 +2233,9 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     }
     if let Element::Railing(rl) = e {
         rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Some(edits) = floor_or_roof_edits(e) {
+        edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
 }
 

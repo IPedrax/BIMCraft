@@ -80,6 +80,26 @@ pub fn member_point(f: &Framing, mem: &Member) -> P2 {
     ring.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / ring.len().max(1) as f64)
 }
 
+/// A member's centre line in plan, from its start to its end: along its longer side (a joist's length, a block's across a bay).
+pub fn member_axis(f: &Framing, mem: &Member) -> [P2; 2] {
+    let r = f.ring(mem);
+    let [a, b, c, d] = r[..] else {
+        let p = member_point(f, mem);
+        return [p, p];
+    };
+    if a.dist(b) >= b.dist(c) { [(a + d) * 0.5, (b + c) * 0.5] } else { [(a + b) * 0.5, (d + c) * 0.5] }
+}
+
+/// Where a framing tag points on its member: its start, middle or end, on its centre line.
+pub fn member_point_at(f: &Framing, mem: &Member, attach: crate::model::Attach) -> P2 {
+    let [a, b] = member_axis(f, mem);
+    match attach {
+        crate::model::Attach::Start => a,
+        crate::model::Attach::Middle => member_point(f, mem),
+        crate::model::Attach::End => b,
+    }
+}
+
 /// The plural a callout names its members by, as framing plans letter it.
 fn plural(role: Role) -> &'static str {
     match role {

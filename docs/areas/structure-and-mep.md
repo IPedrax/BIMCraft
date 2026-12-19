@@ -429,8 +429,10 @@ under Families, a click opens one's Type Properties and its right-click menu del
 #### Members edited one by one
 
 A wall's members can be changed by hand, each kept by its key (`framing/edit.rs`): `framing_member {id, key | keys, section?,
-plies?, exclude?, reset?}` gives one another section ([thickness, depth] of a ply) or number of plies, leaves it out, takes it back
-or drops its edits. Each is a `MemberEdit` in the wall's `framing_edits`, with an id and a GUID of its own (a part, `framing edit`
+plies?, exclude?, mark?, reset?}` gives one another section ([thickness, depth] of a ply) or number of plies, leaves it out, takes it back,
+gives it a mark (text, as Revit's Mark; null or "" takes it away) or drops its edits. A floor's and a roof's members take a mark
+(or a reset) only, kept the same way in the floor's or roof's own `framing_edits`; another size or leaving one out is a wall's for
+now, and `Model::check` refuses it on a floor or roof. Each is a `MemberEdit` in the wall's `framing_edits`, with an id and a GUID of its own (a part, `framing edit`
 in `library.rs`'s `element_parts`); `Model::check` holds them to 4096 a wall, one to a key, sections 1 to 1000 mm and 1 to 8
 plies. They're laid over the members whenever `framing::wall` works them out (`edit::apply`, after `framing::unedited`), so the 3D
 view, plans, sections, the schedule, the cut list and IFC all take them. A member resized keeps its place (option A): an upright
@@ -775,10 +777,14 @@ scan the model's tags after each edit. A field's members are keyed by station fr
 after a new spacing a tag stays on the nth joist, wherever that now stands. A callout's line goes with its host when the host
 is moved, rotated, mirrored, scaled or copied with it, and a line that crosses none of the members reads `?`. Each tag reads
 the host's framing from the model's derived cache, so a plan works a floor's framing out once, however many tags it has. `Model::check` holds that the host is a wall, floor or roof, a tag has a member or a
-span and not both and no `label`, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
+span and not both, a label only as `Mark` on a member's tag (it reads the member's mark, `?` without one), `attach` and
+`rotate` only on a member's tag, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
 **Framing Callout** (two clicks across a framed host, or the same spot twice for the whole field) and **Framing Tag** (a click
-on a member). Not yet: a member's Mark (floors and roofs keep no edits of their members), line subcategories by the members'
-kind, a tag's attachment point and rotation, tagging many members at once, and trusses.
+on a member). A member's tag takes `attach` (start, middle or end of the member, Revit's Tag Location; the start is the
+end its `s` starts from) and `rotate` (its lettering along the member, read upright, Revit's Rotate with Component), and
+`tag {category: framing, roles?, ids?}` tags every member of the plan's framed floors and roofs (or of the hosts named) not
+tagged in it yet, as Revit's Beam Annotations, at most 4096 at once. The members' plan lines go by kind, each under Framing
+Lines ([views and graphics](views-and-graphics.md)). Not yet: trusses.
 
 ### Timber wall framing
 

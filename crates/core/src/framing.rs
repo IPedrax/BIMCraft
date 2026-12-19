@@ -1635,8 +1635,8 @@ pub(crate) fn query(s: &mut Session, p: &Value) -> Result<Value, String> {
         "origin": [f.origin.0, f.origin.1], "x_axis": [f.x_axis.0, f.x_axis.1], "depth_axis": [f.depth_axis().0, f.depth_axis().1],
         "members": f.members.iter().map(|m| member_json(&f, m)).collect::<Vec<_>>(), "cut_list": cuts, "warnings": f.warnings,
     });
-    if let Some(w) = m.wall(id).filter(|w| !w.framing_edits.is_empty()) {
-        out["edits"] = serde_json::to_value(&w.framing_edits).unwrap_or(Value::Null);
+    if let Some(edits) = edit::edits_of(m, id).filter(|e| !e.is_empty()) {
+        out["edits"] = serde_json::to_value(edits).unwrap_or(Value::Null);
     }
     if let Some(span) = f.span {
         let supports: Vec<Id> = f.supports.iter().filter_map(|g| m.elements.id(*g)).collect();
