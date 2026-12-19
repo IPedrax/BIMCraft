@@ -230,6 +230,10 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_label("Architecture").scroll_to_me();
     h.run();
     press(h, "Architecture");
+    // A kind the ribbon keeps under another's drop-down (Roof by Extrusion under Roof) is in its panel's list.
+    if h.query_by_label(label).is_none() {
+        press(h, "Build ▾");
+    }
     press(h, label);
 }
 
@@ -4063,6 +4067,10 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
             key(&mut h, Key::Escape);
             if let Some(tool) = tool {
                 press(&mut h, tr("Architecture"));
+                // Roof by Extrusion is under Roof's drop-down on the ribbon, and in its panel's list.
+                if h.query_by_label(tr(tool)).is_none() {
+                    press(&mut h, &format!("{} ▾", tr("Build")));
+                }
                 press(&mut h, tr(tool));
             } else {
                 click(&mut h, at);
@@ -7845,6 +7853,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
     assert!(h.state().status.error, "{}", h.state().status.text);
 }
 
+mod roof_menu;
 mod structure;
 mod sweep_edit;
 
