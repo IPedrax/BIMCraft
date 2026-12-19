@@ -1572,6 +1572,43 @@ impl Step {
     }
 }
 
+/// Roof `id`'s fascias as the writer takes them (`coverings`): a covering of the user's kind FASCIA each (IFC has no value
+/// for one), named by its fascia type, its Tag its Mark where it has one, its placement in its own set.
+fn roof_fascias<'m>(m: &'m Model, id: Id, r: &'m crate::model::Roof) -> Vec<coverings::Swept<'m>> {
+    use coverings::Value::{Bool, Label, Length};
+    crate::fascia::built_each(m, id)
+        .into_iter()
+        .filter_map(|(i, pieces)| {
+            let f = r.fascias.get(i)?;
+            let kind = m.types.fascia.get(&f.type_name)?;
+            let at = match f.at {
+                crate::fascia::FasciaAt::Bottom => "bottom",
+                crate::fascia::FasciaAt::Top => "top",
+            };
+            let edges: Vec<String> = f.edges.iter().map(ToString::to_string).collect();
+            Some(coverings::Swept {
+                guid: f.guid,
+                pieces,
+                label: f.type_name.clone(),
+                profile: &kind.profile,
+                type_name: &kind.profile_type,
+                kind: coverings::Kind::User("FASCIA"),
+                set: "BIMCraft_Fascia",
+                values: vec![
+                    ("Edges", Label(edges.join(" "))),
+                    ("At", Label(at.into())),
+                    ("Horizontal", Length(f.horizontal)),
+                    ("Vertical", Length(f.vertical)),
+                    ("Flip", Bool(f.flip)),
+                    ("UpsideDown", Bool(f.upside_down)),
+                    ("Angle", coverings::Value::Angle(f.angle)),
+                ],
+                tag: if f.mark.is_empty() { f.id.to_string() } else { f.mark.clone() },
+            })
+        })
+        .collect()
+}
+
 /// Wall `id`'s sweeps as the writer takes them (`coverings`): a MOLDING each, its placement in its own set.
 fn wall_sweeps<'m>(m: &'m Model, id: Id, wl: &'m crate::model::Wall) -> Vec<coverings::Swept<'m>> {
     use coverings::Value::{Bool, Label, Length};
@@ -1599,6 +1636,7 @@ fn wall_sweeps<'m>(m: &'m Model, id: Id, wl: &'m crate::model::Wall) -> Vec<cove
             Some(coverings::Swept {
                 guid: sw.guid,
                 pieces,
+                label: format!("{} : {}", sw.profile, sw.type_name),
                 profile: &sw.profile,
                 type_name: &sw.type_name,
                 kind: coverings::Kind::Predefined("MOLDING"),
@@ -2955,6 +2993,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // Its type is flat only where the roof is (the test its own kind takes above), else NOTDEFINED.
                 let flat = r.extrusion.is_none() && r.slope == 0.0;
                 w.typed("IFCROOFTYPE", if flat { ".FLAT_ROOF." } else { ".NOTDEFINED." }, &r.type_name, ent);
+                // Its fascias, each a product of its own covering it.
+                let swept = roof_fascias(m, id, r);
+                if !swept.is_empty() {
+                    let standing = w.sweeps(m, id, ent, storey, m.elevation(r.level), swept);
+                    contained.entry(r.level).or_default().extend(standing);
+                }
                 hosts.insert(id, (ent, at, m.elevation(r.level)));
                 // Framed, its members are its parts, each placed in its slope's frame in the roof's own placement (at the plan's
                 // origin and axes), none in a placement of its own that would place no product (IFC2x3 holds each to one); it

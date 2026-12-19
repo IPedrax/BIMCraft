@@ -278,15 +278,21 @@ pub fn length(m: &Model, id: Id, n: usize) -> f64 {
 /// Roof `id`'s fascias worked out ([`Built`], a piece for each run): those that can't be built left out, and those past
 /// [`MAX_FASCIA_TRIANGLES`] together.
 pub(crate) fn built(m: &Model, id: Id) -> Vec<Built> {
+    built_each(m, id).into_iter().flat_map(|(_, b)| b).collect()
+}
+
+/// Roof `id`'s fascias worked out, each by its index in the roof's `fascias` with its pieces: what IFC writes a product of
+/// each. Those that can't be built are left out, and those past [`MAX_FASCIA_TRIANGLES`] together, as [`built`] leaves them.
+pub(crate) fn built_each(m: &Model, id: Id) -> Vec<(usize, Vec<Built>)> {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Vec::new() };
     let mut total = 0;
     let mut out = Vec::new();
-    for b in r.fascias.iter().filter_map(|f| mesh(m, r, f).ok()) {
+    for (i, b) in r.fascias.iter().enumerate().filter_map(|(i, f)| Some((i, mesh(m, r, f).ok()?))) {
         total += b.iter().map(|x| x.tris.len()).sum::<usize>();
         if total > MAX_FASCIA_TRIANGLES {
             break;
         }
-        out.extend(b);
+        out.push((i, b));
     }
     out
 }
