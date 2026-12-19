@@ -61,6 +61,7 @@ pub use nested::{Keep, NestedFamily, NestedInstance};
 pub use options::{MAX_OMNICLASS, OPTION_KEYS, OmniClass};
 pub use origin::PlacedOrigin;
 pub use paint::unread_paint;
+pub use profile::PROFILE_SKETCH;
 pub use visibility::Visibility;
 
 /// A resolved model line and its project subcategory.
