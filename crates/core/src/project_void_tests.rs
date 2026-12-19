@@ -457,7 +457,7 @@ fn check_project_void_target(category: &str) {
     let (before, left_out) = crate::model::Model::read(&before.to_string()).unwrap();
     assert!(left_out.is_empty());
     reopened_session.model = before.into();
-    assert_eq!(hits(&reopened_session), solid, "{category}: a FORMAT 22 file without the extension");
+    assert_eq!(hits(&reopened_session), solid, "{category}: a file without the extension");
     // Embedding the cutter in the target's IFC frame keeps only that occurrence cut on reimport.
     for schema in [crate::ifc::Schema::Ifc2x3, crate::ifc::Schema::Ifc4, crate::ifc::Schema::Ifc4x3] {
         let text = crate::ifc::export_as(&s.model, crate::ifc::Origin::Internal, schema);

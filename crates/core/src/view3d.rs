@@ -11,7 +11,7 @@ use std::sync::{Arc, OnceLock};
 
 use crate::geom::{self, P2};
 use crate::graphics::{Look, VisualStyle};
-use crate::model::{Element, Id, Layer, Model, TOL};
+use crate::model::{Element, Id, Layer, Model, Oblique, TOL};
 use crate::paint;
 use crate::render::{PAPER, Rgb, clip};
 use crate::stairs;
@@ -51,6 +51,14 @@ pub type P3 = [f64; 3];
 /// Revit's default 3D view looks from the south-east, from above.
 pub const AZIMUTH: f64 = -45.0;
 pub const ELEVATION: f64 = 30.0;
+/// A military or cavalier oblique projection's defaults: its axis from horizontal, degrees, and the scale along its depth
+/// (Cavalier) or height (Military), where 1 is true length and 0.5 a cabinet-like depth.
+pub const OBLIQUE_ANGLE: f64 = 45.0;
+pub const OBLIQUE_SCALE: f64 = 1.0;
+pub const MIN_OBLIQUE_ANGLE: f64 = -360.0;
+pub const MAX_OBLIQUE_ANGLE: f64 = 360.0;
+pub const MIN_OBLIQUE_SCALE: f64 = 0.0;
+pub const MAX_OBLIQUE_SCALE: f64 = 10.0;
 /// The steepest the camera looks, degrees up or down: the top view straight down, the bottom view straight up. Its axes hold
 /// there, its right being level whatever its elevation.
 pub const STEEPEST: f64 = 90.0;
@@ -402,6 +410,15 @@ impl Scene {
     pub(crate) fn paint_of(&self, i: u32) -> u32 {
         self.tris.get(i as usize).map_or(0, |t| t.paint)
     }
+
+    /// Whether a front-facing triangle uses any of the marked paint materials.
+    pub(crate) fn has_painted_front(&self, patterned: &[bool], toward: P3) -> bool {
+        self.tris.iter().any(|t| {
+            t.paint != 0
+                && patterned.get((t.paint - 1) as usize) == Some(&true)
+                && crate::component_geometry::facing(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])), toward)
+        })
+    }
 }
 
 /// One more than where material `name` is in the library; 0 where it isn't.
@@ -568,7 +585,11 @@ impl PreparedSolids {
 
 mod caps;
 mod fragments;
+mod patch;
+#[cfg(test)]
+mod patch_tests;
 mod picking;
+pub use patch::{Patch, Patched};
 pub use picking::PickCandidate;
 mod screen;
 mod tris;
@@ -1690,7 +1711,33 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     } else {
         cut_by_voids(m, id, WALL, prisms, &voids).unwrap_or_else(|| walls::prisms_rect_in(m, id, index).into_iter().map(prism).collect())
     };
-    framed(m, id, body)
+    let mut out = framed(m, id, body);
+    out.extend(sweep_solids(m, id, index));
+    out
+}
+
+/// Wall `id`'s sweeps ([`walls::sweeps`]), each a mesh of the wall's, in its material's colour (none, the wall's); a section
+/// cuts them as it cuts any mesh.
+fn sweep_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
+    walls::sweeps::meshes(m, id, index)
+        .into_iter()
+        .map(|(tris, material)| {
+            let color = m.materials.get(&material).map_or(WALL, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+            Solid::Mesh {
+                owner: id,
+                color,
+                tex: skin(m, &material),
+                caps: 0,
+                round: false,
+                shared: false,
+                cut: true,
+                tris,
+                vis: crate::family::visibility::SWEEP,
+                part: 0,
+                skins: None,
+            }
+        })
+        .collect()
 }
 
 /// A framed wall's solids ([`crate::framing`]): its `body` with its structure layer split off (`FRAMED`, drawn only where a
@@ -2456,6 +2503,10 @@ fn solids_in_with(
             && let Some(solids) = imported_solids(m, id, imported_color(e))
         {
             out.extend(solids);
+            // A wall's sweeps are this project's own, on whatever drew the wall.
+            if matches!(e, Element::Wall(_)) {
+                out.extend(sweep_solids(m, id, index));
+            }
             continue;
         }
         match e {
@@ -2993,6 +3044,104 @@ struct PlaneTable {
 }
 
 impl PlaneTable {
+    /// A table that adds to `base` without changing it, for an edit's patch (`patch.rs`): empty of planes, faces and curves of
+    /// its own, numbering on from `base`'s next, and with `base`'s last few parts' triangles.
+    fn over(base: &PlaneTable) -> PlaneTable {
+        PlaneTable {
+            found: QuickMap::default(),
+            curves: QuickMap::default(),
+            faces: QuickMap::default(),
+            next: base.next,
+            part: base.part.clone(),
+        }
+    }
+
+    /// The number [`assign`](Self::assign) gives `t` in a copy of `base` given, before `t`, every triangle this table (made by
+    /// [`over`](Self::over) of `base`) was given: this table holds only what those triangles added to `base`.
+    fn assign_over(&mut self, base: &PlaneTable, t: &Tri) -> usize {
+        if (t.curtain_part().is_some() && t.face.is_none()) || crate::family::visibility::framing(t.vis) == Some(true) {
+            let same = self.part.iter().rev().find(|(before, _)| {
+                let n = cross(sub(before[1], before[0]), sub(before[2], before[0]));
+                let shared = t.p.iter().filter(|p| before.contains(p)).count() >= 2;
+                let length = dot(n, n).sqrt();
+                let m = cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0]));
+                shared && length > 0.0 && dot(n, m) > 0.0 && t.p.iter().all(|p| (dot(n, sub(*p, before[0])) / length).abs() <= 1e-6)
+            });
+            let number = same.map_or_else(
+                || {
+                    self.next += 1;
+                    self.next - 1
+                },
+                |(_, number)| *number,
+            );
+            if self.part.len() >= 4 {
+                self.part.remove(0);
+            }
+            self.part.push((t.p, number));
+            return number;
+        }
+        if let Some(f) = t.face {
+            let key = (t.owner, f);
+            if let Some(&number) = self.faces.get(&key) {
+                return number;
+            }
+            if let Some(&number) = base.faces.get(&key) {
+                return number;
+            }
+            self.next += 1;
+            let number = self.next - 1;
+            self.faces.insert(key, number);
+            return number;
+        }
+        if let Some(c) = t.curve {
+            if let Some(&number) = self.curves.get(&c) {
+                return number;
+            }
+            if let Some(&number) = base.curves.get(&c) {
+                return number;
+            }
+            self.next += 1;
+            let number = self.next - 1;
+            self.curves.insert(c, number);
+            return number;
+        }
+        let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+        self.next += 1;
+        let made = self.next - 1;
+        // No area, no plane to share: its own.
+        if dot(n, n) < 0.5 {
+            return made;
+        }
+        let d = dot(n, t.p[0]);
+        let (n, d) = if n.iter().find(|x| x.abs() > 1e-9).is_some_and(|x| *x < 0.0) { (mul(n, -1.0), -d) } else { (n, d) };
+        let cell = n.map(|x| x * 1e4);
+        let q = cell.map(|x| x.round() as i64);
+        let near = |k: usize| [q[k], q[k] + if cell[k] < q[k] as f64 { -1 } else { 1 }];
+        let slab = d.floor() as i64;
+        for a in near(0) {
+            for b in near(1) {
+                for c in near(2) {
+                    for s in slab - 1..=slab + 1 {
+                        let key = [a, b, c, s];
+                        let same = base
+                            .found
+                            .get(&key)
+                            .and_then(|v| v.iter().find(|(m, e, _)| dot(*m, n) > 1.0 - 1e-9 && (e - d).abs() < 0.5))
+                            .or_else(|| {
+                                self.found.get(&key).and_then(|v| v.iter().find(|(m, e, _)| dot(*m, n) > 1.0 - 1e-9 && (e - d).abs() < 0.5))
+                            });
+                        if let Some(&(_, _, id)) = same {
+                            self.next -= 1;
+                            return id;
+                        }
+                    }
+                }
+            }
+        }
+        self.found.entry([q[0], q[1], q[2], slab]).or_default().push((n, d, made));
+        made
+    }
+
     /// The number of `t`'s surface: a curtain wall part's own, else its face's, else its curve's, else that of a plane found before within the tolerance,
     /// else a new one.
     fn assign(&mut self, t: &Tri) -> usize {
@@ -3132,6 +3281,10 @@ pub(crate) fn layered_with(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
 }
 
 fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
+    // A wall's sweep stands out from its face, in its own material: none of the wall's layers.
+    if s.vis() & crate::family::visibility::SWEEP != 0 {
+        return vec![(s, None)];
+    }
     let layers = match m.elements.get(s.owner()) {
         // A wall drawn in its imported shape is in that shape's materials already.
         Some(e) if e.imported().is_some() && crate::imported::live(m, s.owner()).is_some() => &[],
@@ -4147,8 +4300,6 @@ struct Projected {
 }
 
 impl Scene {
-    /// The box each of `ids` takes in the scene, from its triangles: another person's selection, outlined in a Co-Work session's
-    /// 3D view. An element the scene doesn't draw has none.
     /// The box round every triangle of the scene: what the 3D view draws its work plane over, without making the model's solids
     /// again ([`Model::model_box`]). None for a scene of nothing.
     pub fn bounds(&self) -> Option<(P3, P3)> {
@@ -4164,20 +4315,16 @@ impl Scene {
         self.spans.iter().map(|s| s.id)
     }
 
+    /// The box each of `ids` takes in the scene, round its triangles: what moves in the Move tool's 3D preview, another person's
+    /// selection outlined in a Co-Work session's 3D view. An element the scene doesn't draw has none. Read from each element's
+    /// span, which holds that box: the preview asks on every frame, and a tower's scene has millions of triangles to walk.
     pub fn boxes(&self, ids: &HashSet<Id>) -> BTreeMap<Id, (P3, P3)> {
-        let mut out: BTreeMap<Id, (P3, P3)> = BTreeMap::new();
-        if ids.is_empty() {
-            return out;
-        }
-        for t in self.tris.iter().filter(|t| ids.contains(&t.owner)) {
-            let (lo, hi) = out.entry(t.owner).or_insert(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]));
-            for p in &t.p {
-                for i in 0..3 {
-                    (lo[i], hi[i]) = (lo[i].min(p[i]), hi[i].max(p[i]));
-                }
-            }
-        }
-        out
+        ids.iter()
+            .filter_map(|id| {
+                let span = self.spans.get(self.spans.binary_search_by_key(id, |s| s.id).ok()?)?;
+                (!span.at.is_empty()).then_some((*id, (span.bounds[0], span.bounds[1])))
+            })
+            .collect()
     }
 
     pub fn new(m: &Model) -> Scene {
@@ -4322,19 +4469,18 @@ impl Scene {
     ///
     /// Every pixel of its picture is what the whole scene's is: what is left out was behind, and the rest are drawn in the
     /// order they are in the whole scene.
-    pub(crate) fn section(m: &Model, work: Work<'_>, cam: &Camera, clip: &Clip, look: &Look) -> Scene {
-        Self::section_cancellable(m, work, cam, clip, look, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
+    pub(crate) fn section(m: &Model, work: Work<'_>, view: SectionView<'_>, look: &Look) -> Scene {
+        Self::section_cancellable(m, work, view, look, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
     pub(crate) fn section_cancellable(
         m: &Model,
         work: Work<'_>,
-        cam: &Camera,
-        clip: &Clip,
+        view: SectionView<'_>,
         look: &Look,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Scene> {
-        let tris = Self::section_tris(m, work, (cam, clip, look), None, cancelled)?;
+        let tris = Self::section_tris(m, work, view, look, None, cancelled)?;
         Self::section_of(m, tris, cancelled)
     }
 
@@ -4346,7 +4492,8 @@ impl Scene {
     pub(crate) fn section_tris(
         m: &Model,
         (solids, ranges, placed, boxes): Work<'_>,
-        (cam, clip, look): (&Camera, &Clip, &Look),
+        (cam, clip, fine): SectionView<'_>,
+        look: &Look,
         again: Option<SectionAgain<'_>>,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Vec<Tri>> {
@@ -4362,7 +4509,7 @@ impl Scene {
                     Some(Element::Component(_)) => 0..0,
                     _ => ranges.get(&id).cloned().unwrap_or(0..0),
                 };
-                (id, *b, at)
+                (id, section_component_bounds(m, id, *b, fine), at)
             })
         };
         let own = |id: Id, at: &std::ops::Range<usize>| solids.painted(at.clone()).filter(move |s| s.owner() == id && s.seen_in(look));
@@ -4382,7 +4529,7 @@ impl Scene {
                 })
                 .collect();
             let screens: Vec<Option<[f64; 6]>> = near.iter().map(|(_, b, _)| b.as_ref().and_then(|b| Tiles::screen(&project, b))).collect();
-            return again.tris(m, (&near, &screens), (w, h), (clip, &project), &make, cancelled);
+            return again.tris((m, fine), (&near, &screens), (w, h), (clip, &project), &make, cancelled);
         }
         // Each element's box, and where its solids are.
         let listed: Vec<_> = placed.iter().zip(boxes).collect();
@@ -4458,7 +4605,7 @@ impl Scene {
             in_order(&screened, |(b, s)| tiles.may_show_on(clip, s.as_ref()).then_some(*b)).into_iter().flatten().collect();
         let groups: Vec<&[&Boxed3]> = kept.chunks(TRIS_AT_ONCE).collect();
         let made = in_order(&groups, |group| {
-            let mut components = crate::component_geometry::Components::new(m);
+            let mut components = crate::component_geometry::Components::for_section(m, fine);
             let mut tris = Vec::new();
             for b in group.iter().copied() {
                 if cancelled() {
@@ -4473,6 +4620,18 @@ impl Scene {
             tris.extend(part?);
         }
         Some(tris)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn section_whole(m: &Model, (solids, ranges, placed, _): Work<'_>, view: SectionView<'_>, look: &Look) -> Scene {
+        let mut components = crate::component_geometry::Components::for_section(m, view.2);
+        let mut tris = Vec::new();
+        for (id, _) in placed {
+            if look.shows(*id) && !matches!(m.elements.get(*id), Some(Element::Mass(_))) {
+                section_object(m, *id, ranges.get(id).cloned().unwrap_or(0..0), solids, look, &mut components, &mut tris);
+            }
+        }
+        Self::section_of(m, tris, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
     /// A section's scene of `tris` ([`Scene::section_tris`]): their faces and planes.
@@ -4748,6 +4907,23 @@ fn in_order<T: Sync, U: Send>(items: &[T], f: impl Fn(&T) -> U + Sync) -> Vec<U>
 /// element's are among them, and each element's farthest points ([`extremes`]).
 pub(crate) type Work<'a> = (&'a PreparedSolids, &'a HashMap<Id, std::ops::Range<usize>>, &'a [(Id, Vec<P3>)], &'a [Option<[P3; 2]>]);
 
+pub(crate) type SectionView<'a> = (&'a Camera, &'a Clip, Option<crate::component_geometry::SectionFine>);
+
+/// Expand a component's section culling box by the possible reach of finer chords.
+pub(crate) fn section_component_bounds(
+    m: &Model,
+    id: Id,
+    bounds: Option<[P3; 2]>,
+    fine: Option<crate::component_geometry::SectionFine>,
+) -> Option<[P3; 2]> {
+    match (fine, m.elements.get(id)) {
+        // A cut may consume the default mesh's extrema or the entire mesh.
+        (Some(_), Some(Element::Component(c))) if !c.void_cuts.is_empty() => None,
+        (Some(_), Some(Element::Component(_))) => bounds.map(crate::family::fineness::finer_reach),
+        _ => bounds,
+    }
+}
+
 /// An element, the box round it (none where it isn't known) and where its solids are in the list (a component's are made
 /// only when it shows).
 type Boxed3 = (Id, Option<[P3; 2]>, std::ops::Range<usize>);
@@ -4773,7 +4949,7 @@ impl SectionAgain<'_> {
     /// the scene makes them; of every other, what the scene before held of it.
     fn tris(
         self,
-        m: &Model,
+        (m, fine): (&Model, Option<crate::component_geometry::SectionFine>),
         (boxes, screens): (&[Boxed3], &[Option<[f64; 6]>]),
         (w, h): (usize, usize),
         (clip, project): (&Clip, &Projector),
@@ -4797,7 +4973,7 @@ impl SectionAgain<'_> {
         let made: Vec<&Boxed3> = boxes.iter().zip(&fresh).filter(|(_, f)| **f).map(|(b, _)| b).collect();
         let groups: Vec<&[&Boxed3]> = made.chunks(TRIS_AT_ONCE).collect();
         let made = in_order(&groups, |group| {
-            let mut components = crate::component_geometry::Components::new(m);
+            let mut components = crate::component_geometry::Components::for_section(m, fine);
             let mut each = Vec::with_capacity(group.len());
             for b in group.iter().copied() {
                 if cancelled() {
@@ -5238,32 +5414,94 @@ impl Scene {
     /// A view of what `look` shows of the model, fitted into the picture: built geometry and its levels,
     /// with scans included only when no built geometry is shown.
     pub fn fit_in(&self, azimuth: f64, elevation: f64, width: u32, height: u32, look: &Look) -> Camera {
-        let cam = Camera { azimuth, elevation, scale: 1.0, target: [0.0; 3], width, height, lens: None };
+        let cam = Camera { azimuth, elevation, scale: 1.0, target: [0.0; 3], width, height, lens: None, oblique: None };
         self.fit_from(cam, look)
     }
 
-    fn fitting_points<'a>(&'a self, look: &'a Look) -> impl Iterator<Item = P3> + 'a {
+    fn fitting_points(&self, look: &Look) -> Vec<P3> {
+        let cut = look.section_box();
+        let mut pts = Vec::new();
+        let clipped_polygon = |mut poly: Vec<P3>, out: &mut Vec<P3>| {
+            if let Some((lo, hi)) = cut {
+                for axis in 0..3 {
+                    clip_polygon(&mut poly, axis, lo[axis], true);
+                    clip_polygon(&mut poly, axis, hi[axis], false);
+                }
+            }
+            out.extend(poly.into_iter().filter(|p| p.iter().all(|v| v.is_finite())));
+        };
+        for t in self.tris.iter().filter(|t| t.seen_in(look)) {
+            clipped_triangle(&t.p, cut, &mut |p| pts.push(p));
+        }
+        for (id, _, corners) in self.levels.iter().filter(|(id, ..)| look.shows(*id)) {
+            let _ = id;
+            clipped_polygon(corners.to_vec(), &mut pts);
+        }
         let built = self.tris.iter().any(|t| look.shows(t.owner));
-        let solids = self.tris.iter().filter(|t| t.seen_in(look)).flat_map(|t| t.p);
-        let levels = self.levels.iter().filter(|(id, ..)| look.shows(*id)).flat_map(|(.., c)| *c);
-        let scans = self.scans.iter().filter(move |s| !built && look.shows(s.owner)).flat_map(|s| s.corners);
-        let strokes = self
+        if !built {
+            for s in self.scans.iter().filter(|s| look.shows(s.owner)) {
+                if let Some((lo, hi)) = cut {
+                    for p in s.corners {
+                        if (0..3).all(|i| p[i] >= lo[i] && p[i] <= hi[i]) {
+                            pts.push(p);
+                        }
+                    }
+                } else {
+                    pts.extend(s.corners);
+                }
+            }
+        }
+        for s in self
             .strokes
             .iter()
             .filter(|s| look.shows(s.owner) && look.forms_show(s.vis, false) && look.line_edge(s.owner, s.sub, EDGE).is_some())
-            .flat_map(|s| s.ends);
-        solids.chain(levels).chain(strokes).chain(scans)
+        {
+            if let Some((lo, hi)) = cut {
+                if let Some([a, b]) = within(s.ends[0], s.ends[1], (lo, hi)) {
+                    pts.extend([a, b]);
+                }
+            } else {
+                pts.extend(s.ends);
+            }
+        }
+        pts
+    }
+
+    /// Fit what `look` shows into `cam`'s picture keeping its target and view direction: a parallel camera's stored target
+    /// stays the centre of the picture while its scale takes in all the visible clipped geometry, [`MARGIN`] clear.
+    pub fn fit_from_target(&self, cam: Camera, look: &Look) -> Camera {
+        if cam.lens.is_some() {
+            return self.fit_from(cam, look);
+        }
+        let (width, height) = (cam.width, cam.height);
+        let (back, right, up) = cam.axes();
+        let _ = back;
+        let (mut max_x, mut max_y, mut any) = (0.0f64, 0.0f64, false);
+        for p in self.fitting_points(look) {
+            let d = sub(p, cam.target);
+            max_x = max_x.max(dot(d, right).abs());
+            max_y = max_y.max(dot(d, up).abs());
+            any = true;
+        }
+        let half = |px: u32| (f64::from(px) / 2.0 - MARGIN).max(1.0);
+        let scale = if any && max_x > 1e-9 && max_y > 1e-9 {
+            (half(width) / max_x).min(half(height) / max_y).clamp(1e-6, 50.0)
+        } else {
+            half(width).min(half(height)) / 10_000.0
+        };
+        Camera { scale, ..cam }
     }
 
     /// What `look` shows of the model, fitted into `cam`'s picture from where it looks and through its lens: in perspective,
     /// with the eye as far back as lets all of it in.
     pub fn fit_from(&self, cam: Camera, look: &Look) -> Camera {
-        let fitted = self.fit_parallel(Camera { lens: None, ..cam }, look);
+        let oblique = cam.oblique.filter(|_| cam.lens.is_none());
+        let fitted = self.fit_parallel(Camera { lens: None, oblique, ..cam }, look);
         let Some(lens) = cam.lens else { return fitted };
-        let cam = Camera { lens: Some(lens), ..fitted };
+        let cam = Camera { lens: Some(lens), oblique: None, ..fitted };
         let Some(f) = cam.focal() else { return cam };
         // All of it within a ball round the target, and the ball within the narrower side of the picture.
-        let reach = self.fitting_points(look).map(|p| dot(sub(p, cam.target), sub(p, cam.target)).sqrt()).fold(0.0, f64::max);
+        let reach = self.fitting_points(look).into_iter().map(|p| dot(sub(p, cam.target), sub(p, cam.target)).sqrt()).fold(0.0, f64::max);
         let half = (f64::from(cam.width.min(cam.height)) / 2.0 - MARGIN).max(1.0);
         let d = reach.max(1000.0) / (half / f).atan().sin().max(1e-9);
         Camera { scale: (f / d).clamp(1e-6, 50.0), ..cam }
@@ -5273,8 +5511,8 @@ impl Scene {
         let (width, height) = (cam.width, cam.height);
         let mut cam = Camera { elevation: cam.elevation.clamp(-STEEPEST, STEEPEST), scale: 1.0, target: [0.0; 3], ..cam };
         let room = |px: u32| (f64::from(px) - 2.0 * MARGIN).max(1.0);
-        // The points gone through as they come, never gathered: a big scene's would be gigabytes.
-        let Some((target, w, h)) = extent_of(&cam, || self.fitting_points(look)) else {
+        let mut pts = self.fitting_points(look);
+        let Some((target, w, h)) = extent(&cam, &pts) else {
             cam.scale = room(width).min(room(height)) / 10_000.0;
             return cam;
         };
@@ -5282,9 +5520,12 @@ impl Scene {
         cam.scale = (room(width) / w.max(1000.0)).min(room(height) / h.max(1000.0)).clamp(1e-6, 50.0);
         // The levels' names take room at the scale that gives: fitted again with their heads.
         let heads: Vec<P3> = self.level_heads(&cam).into_iter().filter(|h| look.shows(h.level)).flat_map(|h| h.corners).collect();
-        if let Some((target, w, h)) = extent_of(&cam, || self.fitting_points(look).chain(heads.iter().copied())) {
-            cam.target = target;
-            cam.scale = (room(width) / w.max(1000.0)).min(room(height) / h.max(1000.0)).clamp(1e-6, 50.0);
+        if !heads.is_empty() {
+            pts.extend(heads);
+            if let Some((target, w, h)) = extent(&cam, &pts) {
+                cam.target = target;
+                cam.scale = (room(width) / w.max(1000.0)).min(room(height) / h.max(1000.0)).clamp(1e-6, 50.0);
+            }
         }
         cam
     }
@@ -6591,6 +6832,32 @@ pub fn card_view(cam: &Camera, clip: &Clip, pivot: P3) -> (Camera, (P3, P3)) {
     (turned, ([depth.0, across.0, high.0], [depth.1, across.1, high.1]))
 }
 
+/// The axes of an oblique projection: (back toward the viewer, screen right, screen up), non-orthonormal for oblique kinds.
+/// `angle` is the receding depth axis's angle from horizontal (Cavalier) or the plan's rotation (Military), degrees;
+/// `scale` is the depth (Cavalier) or height (Military) scale, 1 for true length.
+fn oblique_axes(oblique: ObliqueView) -> (P3, P3, P3) {
+    let (sin, cos) = oblique.angle.to_radians().sin_cos();
+    let scale = oblique.scale;
+    match oblique.kind {
+        // Front x-z true size, depth +y at `angle` from horizontal with length `scale`.
+        Oblique::Cavalier => ([0.0, -1.0, 0.0], [1.0, scale * cos, 0.0], [0.0, scale * sin, 1.0]),
+        // Plan x-y true size rotated by `angle`, height z vertical with length `scale`; back is toward the viewer above.
+        Oblique::Military => ([0.0, 0.0, 1.0], [cos, sin, 0.0], [sin, -cos, scale]),
+    }
+}
+
+/// The dual basis of axes `(back, right, up)`, as the columns of the inverse of the matrix whose rows are right, up and back:
+/// for a point d from the target, `d = x*i_right + y*i_up + z*i_back`, where `x=dot(d,right)`, `y=dot(d,up)` and
+/// `z=dot(d,back)`. For orthonormal axes these are the axes themselves; for oblique views they let unprojection and boxes
+/// recover the model point exactly.
+pub(crate) fn dual_axes(back: P3, right: P3, up: P3) -> (P3, P3, P3) {
+    let det = dot(right, cross(up, back));
+    if !det.is_finite() || det.abs() < 1e-12 {
+        return (right, up, back);
+    }
+    (mul(cross(up, back), 1.0 / det), mul(cross(back, right), 1.0 / det), mul(cross(right, up), 1.0 / det))
+}
+
 /// A 3D view's section box as `cam` sees it: what of a pixel's depth, or of the model, it keeps. In a parallel view, the
 /// model point a pixel shows at a depth is the same sum for every pixel; in perspective, that sum gives the point on the plane
 /// through the target, and the point is along the line from the eye through it.
@@ -6609,10 +6876,11 @@ pub(crate) struct Boxed {
 impl Boxed {
     fn new(cam: &Camera, (lo, hi): (P3, P3)) -> Boxed {
         let (back, right, up) = cam.axes();
+        let (i_right, i_up, i_back) = dual_axes(back, right, up);
         let k = 1.0 / cam.scale.max(1e-12);
         let (w, h) = (f64::from(cam.width) / 2.0, f64::from(cam.height) / 2.0);
-        let o = add(cam.target, sub(mul(up, h * k), mul(right, w * k)));
-        Boxed { lo, hi, o, dx: mul(right, k), dy: mul(up, -k), dz: back, eye: cam.eye().zip(cam.eye_distance()) }
+        let o = add(cam.target, add(mul(i_up, h * k), mul(i_right, -w * k)));
+        Boxed { lo, hi, o, dx: mul(i_right, k), dy: mul(i_up, -k), dz: i_back, eye: cam.eye().zip(cam.eye_distance()) }
     }
 
     /// Whether model point `p` lies in the box.
@@ -6741,14 +7009,114 @@ fn extent_of<I: Iterator<Item = P3>>(cam: &Camera, pts: impl Fn() -> I) -> Optio
         ([lo[0].min(p[0]), lo[1].min(p[1]), lo[2].min(p[2])], [hi[0].max(p[0]), hi[1].max(p[1]), hi[2].max(p[2])])
     });
     let middle = mul(add(lo, hi), 0.5);
-    let (_, right, up) = cam.axes();
+    let (back, right, up) = cam.axes();
+    let (i_right, i_up, _) = dual_axes(back, right, up);
     let (mut x, mut y) = ((f64::MAX, f64::MIN), (f64::MAX, f64::MIN));
     for p in pts() {
         let d = sub(p, middle);
         let (px, py) = (dot(d, right), dot(d, up));
         (x, y) = ((x.0.min(px), x.1.max(px)), (y.0.min(py), y.1.max(py)));
     }
-    Some((add(middle, add(mul(right, (x.0 + x.1) / 2.0), mul(up, (y.0 + y.1) / 2.0))), x.1 - x.0, y.1 - y.0))
+    Some((add(middle, add(mul(i_right, (x.0 + x.1) / 2.0), mul(i_up, (y.0 + y.1) / 2.0))), x.1 - x.0, y.1 - y.0))
+}
+
+/// Clip directional polygon `points` to one side of the plane `axis = bound`.
+fn clip_polygon(points: &mut Vec<P3>, axis: usize, bound: f64, keep_greater: bool) {
+    if points.is_empty() {
+        return;
+    }
+    let inside = |p: P3| if keep_greater { p[axis] >= bound } else { p[axis] <= bound };
+    let mut out = Vec::with_capacity(points.len() + 1);
+    for i in 0..points.len() {
+        let (a, b) = (points[i], points[(i + 1) % points.len()]);
+        let (ai, bi) = (inside(a), inside(b));
+        if ai {
+            out.push(a);
+        }
+        if ai != bi {
+            let (da, db) = (a[axis] - bound, b[axis] - bound);
+            let t = da / (da - db);
+            if t.is_finite() {
+                out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]);
+            }
+        }
+    }
+    *points = out;
+}
+
+/// Emit the vertices of triangle `tri` clipped to `cut` (or all three corners without a section box).
+fn clipped_triangle(tri: &[P3; 3], cut: Option<(P3, P3)>, emit: &mut impl FnMut(P3)) {
+    let Some((lo, hi)) = cut else {
+        for p in tri.iter().copied() {
+            if p.iter().all(|v| v.is_finite()) {
+                emit(p);
+            }
+        }
+        return;
+    };
+    let mut poly = tri.to_vec();
+    for axis in 0..3 {
+        clip_polygon(&mut poly, axis, lo[axis], true);
+        clip_polygon(&mut poly, axis, hi[axis], false);
+        if poly.is_empty() {
+            return;
+        }
+    }
+    for p in poly {
+        if p.iter().all(|v| v.is_finite()) {
+            emit(p);
+        }
+    }
+}
+
+/// Every vertex of the model's solids that `look` shows, clipped to its section box.
+fn each_visible_point(m: &Model, look: &Look, mut emit: impl FnMut(P3)) {
+    let cut = look.section_box();
+    for solid in solids(m).iter().filter(|s| look.shows(s.owner())) {
+        let mut tris = Vec::new();
+        solid.tris(&mut tris);
+        for tri in &tris {
+            clipped_triangle(&tri.p, cut, &mut emit);
+        }
+    }
+}
+
+/// Bounds of what `look` shows of the model, clipped to its section box (and scope box/crop, which `Look` carries), in model
+/// mm: the least and greatest corners of the visible clipped geometry. None where `look` shows nothing.
+pub fn visible_extent(m: &Model, _cam: &Camera, look: &Look) -> Option<(P3, P3)> {
+    let mut bounds: Option<(P3, P3)> = None;
+    each_visible_point(m, look, |p| {
+        bounds = Some(match bounds {
+            None => (p, p),
+            Some((lo, hi)) => (std::array::from_fn(|i| lo[i].min(p[i])), std::array::from_fn(|i| hi[i].max(p[i]))),
+        });
+    });
+    bounds
+}
+
+/// The visible clipped model points, or all of the model's solid corners when `look` shows nothing (fallback so a viewport
+/// never collapses to nothing when everything is hidden or the box is empty).
+fn framing_points(m: &Model, look: &Look) -> Vec<P3> {
+    let mut pts = Vec::new();
+    each_visible_point(m, look, |p| pts.push(p));
+    if pts.is_empty() {
+        pts = solids(m).iter().flat_map(Solid::corners).collect();
+    }
+    pts
+}
+
+/// Fit `cam` over the visible clipped model at its `scale` and `room` px clear, centring on the visible geometry. With
+/// nothing visible anywhere (an empty model), the picture is just `room` around the origin.
+fn frame_camera(m: &Model, mut cam: Camera, scale: f64, room: f64, look: &Look) -> Camera {
+    let pts = framing_points(m, look);
+    if let Some((target, w, h)) = extent(&cam, &pts) {
+        let side = |d: f64| (d * scale + 2.0 * room).ceil().clamp(1.0, f64::from(MAX_SIDE)) as u32;
+        (cam.target, cam.width, cam.height) = (target, side(w), side(h));
+    } else {
+        let side = (2.0 * room).ceil().clamp(1.0, f64::from(MAX_SIDE)) as u32;
+        (cam.target, cam.width, cam.height) = ([0.0; 3], side, side);
+    }
+    cam
 }
 
 /// The whole model from `azimuth` and `elevation` at `scale` px per mm: the picture as large as
@@ -6757,38 +7125,83 @@ pub fn camera(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64) ->
     camera_in(m, azimuth, elevation, scale, room, &Look::default())
 }
 
-/// [`camera`] for what `look` shows of the model.
+/// [`camera`] for what `look` shows of the model, clipped to its section box.
 pub fn camera_in(m: &Model, azimuth: f64, elevation: f64, scale: f64, room: f64, look: &Look) -> Camera {
-    let mut cam =
-        Camera { azimuth, elevation: elevation.clamp(-STEEPEST, STEEPEST), scale, target: [0.0; 3], width: 1, height: 1, lens: None };
-    let pts: Vec<P3> = solids(m).iter().filter(|s| look.shows(s.owner())).flat_map(Solid::corners).collect();
-    if let Some((target, w, h)) = extent(&cam, &pts) {
-        let side = |d: f64| (d * scale + 2.0 * room).ceil().clamp(1.0, f64::from(MAX_SIDE)) as u32;
-        (cam.target, cam.width, cam.height) = (target, side(w), side(h));
-    }
-    cam
+    let cam = Camera {
+        azimuth,
+        elevation: elevation.clamp(-STEEPEST, STEEPEST),
+        scale,
+        target: [0.0; 3],
+        width: 1,
+        height: 1,
+        lens: None,
+        oblique: None,
+    };
+    frame_camera(m, cam, scale, room, look)
 }
 
 /// The camera view `v` is drawn through, as large as [`camera_in`] fits it at `scale` and `room` px clear: from the view's
-/// own eye and target through its lens when it has a camera (Revit's Camera tool), else fitted over the model as the default
-/// 3D view is. A camera view on a sheet keeps the picture the fit gives, so it fills its frame the same way.
+/// own eye and target through its lens when it has a camera (Revit's Camera tool), from its oblique preset, or fitted over
+/// the model as the default 3D view is. A camera view on a sheet keeps the picture the fit gives, so it fills its frame the
+/// same way; a parallel view is centred on its visible clipped content so its viewport follows a section box.
 pub fn camera_of(m: &Model, v: &crate::model::View3D, scale: f64, room: f64, look: &Look) -> Camera {
+    let cam = v.active_camera();
+    if v.lens().is_none() && (v.oblique.is_some() || cam.is_some() || v.parallel_frame.is_some()) {
+        let base = if v.oblique.is_some() {
+            Camera {
+                azimuth: v.azimuth,
+                elevation: v.elevation.clamp(-STEEPEST, STEEPEST),
+                scale,
+                target: [0.0; 3],
+                width: 1,
+                height: 1,
+                lens: None,
+                oblique: ObliqueView::from_view(v),
+            }
+        } else if let Some(cam) = cam {
+            Camera::parallel_at(cam.eye, cam.target, scale, 1, 1)
+        } else {
+            let frame = v.parallel_frame.unwrap_or(crate::model::ParallelFrame { target: [0.0; 3], height: 1.0 });
+            Camera {
+                azimuth: v.azimuth,
+                elevation: v.elevation.clamp(-STEEPEST, STEEPEST),
+                scale,
+                target: frame.target,
+                width: 1,
+                height: 1,
+                lens: None,
+                oblique: None,
+            }
+        };
+        return frame_camera(m, base, scale, room, look);
+    }
     let fitted = camera_in(m, v.azimuth, v.elevation, scale, room, look);
-    placed_camera(v, fitted.width, fitted.height).unwrap_or(fitted)
+    if v.lens().is_some() { placed_camera(v, fitted.width, fitted.height).unwrap_or(fitted) } else { fitted }
 }
 
-/// A stored perspective camera or parallel framing at the requested viewport dimensions.
+/// A stored perspective camera or parallel framing at the requested viewport dimensions. A parallel camera with no
+/// `parallel_frame` has no stored zoom: its scale is 1 here, for the caller to fit to its visible content. A camera kept
+/// through an oblique or axonometric projection is not framing the view then and gives none.
 pub fn placed_camera(v: &crate::model::View3D, width: u32, height: u32) -> Option<Camera> {
-    match (v.camera, v.lens(), v.parallel_frame) {
+    match (v.active_camera(), v.lens(), v.parallel_frame) {
         (Some(cam), Some(lens), _) => Some(Camera::at(cam.eye, cam.target, lens, width, height)),
+        (Some(cam), None, frame) => {
+            let mut cam = Camera::parallel_at(cam.eye, cam.target, 1.0, width, height);
+            cam.oblique = ObliqueView::from_view(v);
+            if let Some(frame) = frame {
+                cam.scale = f64::from(height.max(1)) / frame.height.max(1e-12);
+            }
+            Some(cam)
+        }
         (_, None, Some(frame)) => Some(Camera {
             azimuth: v.azimuth,
             elevation: v.elevation,
-            scale: f64::from(height.max(1)) / frame.height,
+            scale: f64::from(height.max(1)) / frame.height.max(1e-12),
             target: frame.target,
             width,
             height,
             lens: None,
+            oblique: ObliqueView::from_view(v),
         }),
         _ => None,
     }
@@ -6941,6 +7354,33 @@ pub const MAX_LENS: f64 = 600.0;
 /// How far in front of the eye a perspective picture begins, mm: what is nearer is cut away, on the processor and the card.
 pub const NEAR: f64 = 10.0;
 
+/// An oblique parallel projection a camera draws through: its kind and the editable angle and scale, kept in the camera
+/// because the axes and the dual basis depend on them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ObliqueView {
+    pub kind: Oblique,
+    /// Degrees from horizontal: the receding depth axis (Cavalier) or the plan's rotation (Military).
+    pub angle: f64,
+    /// Depth (Cavalier) or height (Military) scale; 1 is true length.
+    pub scale: f64,
+}
+
+impl ObliqueView {
+    /// A kind with the view's saved angle/scale, defaulting to 45° and 1 where unset.
+    pub fn new(kind: Oblique, angle: Option<f64>, scale: Option<f64>) -> ObliqueView {
+        ObliqueView {
+            kind,
+            angle: angle.filter(|a| a.is_finite()).unwrap_or(OBLIQUE_ANGLE),
+            scale: scale.filter(|s| s.is_finite()).unwrap_or(OBLIQUE_SCALE),
+        }
+    }
+
+    /// The oblique projection of 3D view `v`, if it has one.
+    pub fn from_view(v: &crate::model::View3D) -> Option<ObliqueView> {
+        v.oblique.map(|kind| ObliqueView::new(kind, v.oblique_angle, v.oblique_scale))
+    }
+}
+
 /// Where the 3D view looks from, and how much of the model its picture holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
@@ -6958,6 +7398,9 @@ pub struct Camera {
     /// picture's width. None for a parallel (axonometric) view. The eye stands back from the target as far as makes `scale`
     /// true there, so orbiting turns it about the target, panning carries both, and zooming walks it in.
     pub lens: Option<f64>,
+    /// The oblique parallel projection it uses; None for an ordinary orthographic or perspective view. Oblique axes apply
+    /// only while `lens` is none (perspective takes priority, like a stored oblique on a perspective view).
+    pub oblique: Option<ObliqueView>,
 }
 
 /// A camera's projection, its axes worked out once for the many points of a picture.
@@ -7056,8 +7499,14 @@ pub(crate) fn weighed(p: &[P3; 3], w: &[P3; 3]) -> [P3; 3] {
 }
 
 impl Camera {
-    /// Toward the camera, and the picture's right and up, in the model.
-    pub(crate) fn axes(&self) -> (P3, P3, P3) {
+    /// Toward the camera, and the picture's right and up, in the model. Oblique kinds give their non-orthonormal axes;
+    /// in perspective the oblique flag is ignored.
+    pub fn axes(&self) -> (P3, P3, P3) {
+        if self.lens.is_none()
+            && let Some(oblique) = self.oblique
+        {
+            return oblique_axes(oblique);
+        }
         let (a, e) = (self.azimuth.to_radians(), self.elevation.clamp(-STEEPEST, STEEPEST).to_radians());
         let back = [e.cos() * a.cos(), e.cos() * a.sin(), e.sin()];
         let right = [-a.sin(), a.cos(), 0.0];
@@ -7132,7 +7581,17 @@ impl Camera {
         let azimuth = back[1].atan2(back[0]).to_degrees();
         let f = f64::from(width.max(1)) * lens / FILM;
         let scale = (f / d).clamp(1e-6, 50.0);
-        Camera { azimuth, elevation, scale, target, width, height, lens: Some(lens) }
+        Camera { azimuth, elevation, scale, target, width, height, lens: Some(lens), oblique: None }
+    }
+
+    /// Parallel camera from `eye` toward `target`: same direction as [`Camera::at`], no lens, explicit scale and size.
+    pub fn parallel_at(eye: P3, target: P3, scale: f64, width: u32, height: u32) -> Camera {
+        let mut back = sub(eye, target);
+        let d = dot(back, back).sqrt().max(1e-9);
+        back = mul(back, 1.0 / d);
+        let elevation = back[2].clamp(-1.0, 1.0).asin().to_degrees().clamp(-89.0, 89.0);
+        let azimuth = back[1].atan2(back[0]).to_degrees();
+        Camera { azimuth, elevation, scale, target, width, height, lens: None, oblique: None }
     }
 
     /// The pixel `p` shows at, and how near the camera it is (larger is nearer): mm toward the camera from the target in a
@@ -7144,11 +7603,16 @@ impl Camera {
 
     /// The model point that pixel `(x, y)` shows at nearness `z`, as [`project`](Self::project) gives it.
     pub fn point_at(&self, (x, y): (f64, f64), z: f64) -> P3 {
-        let (back, ..) = self.axes();
-        let p = self.unproject((x, y));
+        let (back, right, up) = self.axes();
+        let (i_right, i_up, i_back) = dual_axes(back, right, up);
+        let (sx, sy) =
+            ((x - f64::from(self.width) / 2.0) / self.scale.max(1e-12), (f64::from(self.height) / 2.0 - y) / self.scale.max(1e-12));
         match (self.eye(), self.eye_distance()) {
-            (Some(eye), Some(d)) => add(eye, mul(sub(p, eye), d / (z + d))),
-            _ => add(p, mul(back, z)),
+            (Some(eye), Some(d)) => {
+                let p = add(self.target, add(mul(i_right, sx), mul(i_up, sy)));
+                add(eye, mul(sub(p, eye), d / (z + d)))
+            }
+            _ => add(self.target, add(add(mul(i_right, sx), mul(i_up, sy)), mul(i_back, z))),
         }
     }
 
@@ -7178,11 +7642,11 @@ impl Camera {
     /// The point at pixel `(x, y)` on the horizontal plane at height `z`; none where the view is
     /// level with it, or in perspective where the plane is behind the eye there.
     pub fn on_plane(&self, at: (f64, f64), z: f64) -> Option<P3> {
-        let (back, ..) = self.axes();
+        let (_, _, i_back) = self.ray_axes();
         let p = self.unproject(at);
         let (from, along) = match self.eye() {
             Some(eye) => (eye, unit(sub(p, eye))),
-            None => (p, back),
+            None => (p, i_back),
         };
         let t = (z - from[2]) / along[2];
         (along[2].abs() > 1e-9 && t.is_finite() && (self.lens.is_none() || t > 0.0)).then(|| add(from, mul(along, t)))
@@ -7191,11 +7655,11 @@ impl Camera {
     /// The point at pixel `(x, y)` on `plane`, level or sloped; none where the view runs along it, or in perspective where it
     /// is behind the eye there.
     pub fn on_slope(&self, at: (f64, f64), plane: Plane) -> Option<P3> {
-        let (back, ..) = self.axes();
+        let (_, _, i_back) = self.ray_axes();
         let p = self.unproject(at);
         let (from, along) = match self.eye() {
             Some(eye) => (eye, unit(sub(p, eye))),
-            None => (p, back),
+            None => (p, i_back),
         };
         // Along the ray, the height left over the plane falls by `rate` a mm.
         let rate = along[2] - plane.g.0 * along[0] - plane.g.1 * along[1];
@@ -7205,18 +7669,18 @@ impl Camera {
 
     /// The model point at pixel `at`, `z` toward the camera from the plane through the target (as `project` says it).
     pub fn at_depth(&self, at: (f64, f64), z: f64) -> P3 {
-        let (back, ..) = self.axes();
-        add(self.unproject(at), mul(back, z))
+        let (_, _, i_back) = self.ray_axes();
+        add(self.unproject(at), mul(i_back, z))
     }
 
     /// The point at pixel `(x, y)` on the plane through `origin` square to `normal`; none where the view is edge-on to it, or
     /// in perspective where the plane is behind the eye there.
     pub fn on(&self, at: (f64, f64), origin: P3, normal: P3) -> Option<P3> {
-        let (back, ..) = self.axes();
+        let (_, _, i_back) = self.ray_axes();
         let p = self.unproject(at);
         let (from, along) = match self.eye() {
             Some(eye) => (eye, unit(sub(p, eye))),
-            None => (p, back),
+            None => (p, i_back),
         };
         let facing = dot(along, normal);
         let t = dot(sub(origin, from), normal) / facing;
@@ -7225,16 +7689,28 @@ impl Camera {
 
     /// The model point at pixel `(x, y)` on the plane through the target, square to the view.
     pub fn unproject(&self, (x, y): (f64, f64)) -> P3 {
-        let (_, right, up) = self.axes();
-        let (dx, dy) = ((x - f64::from(self.width) / 2.0) / self.scale, (y - f64::from(self.height) / 2.0) / self.scale);
-        add(self.target, sub(mul(right, dx), mul(up, dy)))
+        let (i_right, i_up, _) = self.ray_axes();
+        let (sx, sy) =
+            ((x - f64::from(self.width) / 2.0) / self.scale.max(1e-12), (f64::from(self.height) / 2.0 - y) / self.scale.max(1e-12));
+        add(self.target, add(mul(i_right, sx), mul(i_up, sy)))
+    }
+
+    /// The dual axes `(i_right, i_up, i_back)` of this camera, whose ray along `i_back` is constant in screen space.
+    fn ray_axes(&self) -> (P3, P3, P3) {
+        let (back, right, up) = self.axes();
+        dual_axes(back, right, up)
     }
 
     /// Turned `around` degrees about the target and raised `up` degrees. The azimuth stays within
     /// (-180, 180].
     pub fn orbit(self, around: f64, up: f64) -> Camera {
         let a = (self.azimuth + around).rem_euclid(360.0);
-        Camera { azimuth: if a > 180.0 { a - 360.0 } else { a }, elevation: (self.elevation + up).clamp(-STEEPEST, STEEPEST), ..self }
+        Camera {
+            azimuth: if a > 180.0 { a - 360.0 } else { a },
+            elevation: (self.elevation + up).clamp(-STEEPEST, STEEPEST),
+            oblique: None,
+            ..self
+        }
     }
 
     /// Moved so the model point under pixel `from` comes under pixel `to`: in perspective, the point on the plane through
@@ -7261,6 +7737,9 @@ impl Camera {
             return self;
         }
         let turned = self.orbit(around, up);
+        if self.oblique.is_some() {
+            return turned;
+        }
         let ((b0, r0, u0), (b1, r1, u1)) = (self.axes(), turned.axes());
         let v = sub(self.target, pivot);
         let target = add(pivot, add(add(mul(b1, dot(v, b0)), mul(r1, dot(v, r0))), mul(u1, dot(v, u0))));
@@ -7325,7 +7804,7 @@ impl Camera {
 #[doc(hidden)]
 pub fn inside(m: &Model, cam: Camera) -> Camera {
     let (lo, hi) = m.model_box().unwrap_or(([0.0; 3], [0.0; 3]));
-    let cam = Camera { elevation: 0.0, lens: Some(20.0), ..cam };
+    let cam = Camera { elevation: 0.0, lens: Some(20.0), oblique: None, ..cam };
     let (back, ..) = cam.axes();
     let middle = [(lo[0] + hi[0]) / 2.0 - back[0] * 1000.0, (lo[1] + hi[1]) / 2.0 - back[1] * 1000.0, 1600.0];
     let f = cam.focal().unwrap_or(1.0);
@@ -8127,7 +8606,7 @@ mod tests {
             let view = crate::render::section_fit(&m, id, 900, 600);
             let (cam, clip) = crate::render::section_camera(&m, id, view).unwrap();
             let look = Look::of(&m, id);
-            let lean = Scene::section(&m, (&solids, &ranges, &placed, &boxes), &cam, &clip, &look);
+            let lean = Scene::section(&m, (&solids, &ranges, &placed, &boxes), (&cam, &clip, None), &look);
             lean.cut_in(&cam, &clip, &[], &look).same_as(&whole.cut_in(&cam, &clip, &[], &look)).unwrap();
             // The furniture behind the facade, and the rooms' services, are left out.
             assert!(lean.tris.len() * 4 < whole.tris.len(), "{name}: {} of {} triangles", lean.tris.len(), whole.tris.len());
@@ -8559,7 +9038,16 @@ mod tests {
         let s = pair();
         let scene = Scene::new(&s.model);
         let look = Look::of_3d(&s.model);
-        let cam = Camera { azimuth: -60.0, elevation: 30.0, scale: 0.1, target: [3000.0, 500.0, 0.0], width: 800, height: 600, lens: None };
+        let cam = Camera {
+            azimuth: -60.0,
+            elevation: 30.0,
+            scale: 0.1,
+            target: [3000.0, 500.0, 0.0],
+            width: 800,
+            height: 600,
+            lens: None,
+            oblique: None,
+        };
         let left = scene.face_at(&cam, at(&cam, [500.0, 500.0, 0.0]), &look).expect("the left square");
         let right = scene.face_at(&cam, at(&cam, [5500.0, 500.0, 0.0]), &look).expect("the right square");
         assert_eq!(left.tris.len(), 2, "only the square clicked: {left:?}");
@@ -8570,8 +9058,16 @@ mod tests {
         let s = post();
         let scene = Scene::new(&s.model);
         let look = Look::of_3d(&s.model);
-        let cam =
-            Camera { azimuth: AZIMUTH, elevation: ELEVATION, scale: 0.1, target: [0.0, 0.0, 500.0], width: 800, height: 600, lens: None };
+        let cam = Camera {
+            azimuth: AZIMUTH,
+            elevation: ELEVATION,
+            scale: 0.1,
+            target: [0.0, 0.0, 500.0],
+            width: 800,
+            height: 600,
+            lens: None,
+            oblique: None,
+        };
         let side = scene.face_at(&cam, at(&cam, [200.0, 0.0, 500.0]), &look).expect("the side");
         assert_eq!(side.tris.len(), 48, "its 24 facets, each cut in two: {side:?}");
         let cap = scene.face_at(&cam, at(&cam, [0.0, 0.0, 1000.0]), &look).expect("the top");

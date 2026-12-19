@@ -1,0 +1,341 @@
+//! Viewport titles on sheets: their defaults, place, offset, margin, visibility, text type, bounds and export.
+#[cfg(test)]
+mod tests {
+    use bimcraft_core::engine::Session;
+    use bimcraft_core::geom::P2;
+    use bimcraft_core::model::{Element, Id, Viewport};
+    use bimcraft_core::render::{self, Drawing, Prim};
+    use bimcraft_core::sheet;
+    use bimcraft_core::text::{self, TEXT_TYPE_FIELDS, TextType};
+    use serde_json::json;
+
+    const WALLS: &str = r#"wall {"points":[[0,0],[6000,0],[6000,4000],[0,4000]],"closed":true}"#;
+
+    fn project() -> (Session, Id) {
+        let mut s = Session::new();
+        s.script(&format!(
+            "{WALLS}\nsheet {{\"number\":\"A101\",\"name\":\"Titles\",\"size\":\"A3\",\"title_block\":\"none\"}}\nplace {{\"sheet\":\"A101\",\"view\":\"Level 1\",\"at\":[150,150],\"scale\":100}}"
+        ))
+        .unwrap();
+        let id = match s.model.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(_))) {
+            Some((id, _)) => *id,
+            None => panic!("a viewport was placed"),
+        };
+        (s, id)
+    }
+
+    fn sheet_id(s: &Session) -> Id {
+        s.model.sheet_numbered("A101").unwrap()
+    }
+
+    fn viewport(s: &Session, id: Id) -> Viewport {
+        match s.model.elements.get(id) {
+            Some(Element::Viewport(v)) => v.clone(),
+            e => panic!("{id} is {e:?}"),
+        }
+    }
+
+    fn drawing(s: &Session) -> Drawing {
+        sheet::draw(&s.model, sheet_id(s)).unwrap()
+    }
+
+    fn close(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-6
+    }
+
+    fn bounds_close(a: [P2; 2], b: [P2; 2]) -> bool {
+        close(a[0].0, b[0].0) && close(a[0].1, b[0].1) && close(a[1].0, b[1].0) && close(a[1].1, b[1].1)
+    }
+
+    fn title_prims(d: &Drawing, id: Id) -> usize {
+        d.owners.iter().filter(|o| **o == Some(id)).count()
+    }
+
+    fn owner_prims(d: &Drawing, id: Id) -> Vec<&Prim> {
+        d.prims.iter().zip(&d.owners).filter_map(|(p, o)| (*o == Some(id)).then_some(p)).collect()
+    }
+
+    /// The legacy title's box: left bound + 12 mm, bottom bound - 12 mm, top bound - 3.5 mm.
+    fn legacy_bounds(s: &Session, vp: &Viewport) -> [P2; 2] {
+        let P2(w, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let (sin, cos) = vp.angle.to_radians().sin_cos();
+        let (sin, cos) = (sin.abs(), cos.abs());
+        let across = w / 2.0 * cos + h / 2.0 * sin;
+        let up = w / 2.0 * sin + h / 2.0 * cos;
+        let left = vp.at.0 - across;
+        let bottom = vp.at.1 - up;
+        [P2(left + 12.0, bottom - 12.0), P2(left + 12.0 + 1.0, bottom - 3.5)]
+    }
+
+    #[test]
+    fn legacy_defaults_match_the_previous_title_and_write_no_new_fields() {
+        let (s, id) = project();
+        let vp = viewport(&s, id);
+        assert!(vp.title_visible);
+        assert_eq!(vp.title_offset, P2(0.0, 0.0));
+        assert_eq!(vp.title_margin, 12.0);
+        assert_eq!(vp.title_type, None);
+        assert_eq!(vp.title_text, "{View Name}");
+        assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1"));
+        let value = serde_json::to_value(&vp).unwrap();
+        for key in ["title_visible", "title_offset", "title_margin", "title_type", "title_text"] {
+            assert!(value.get(key).is_none(), "default `{key}` is left out: {value}");
+        }
+        let b = sheet::title_bounds(&s.model, id).unwrap();
+        let old = legacy_bounds(&s, &vp);
+        assert!(close(b[0].0, old[0].0) && close(b[0].1, old[0].1), "legacy left/bottom: {b:?} vs {old:?}");
+        assert!(close(b[1].1, old[1].1), "legacy top: {b:?} vs {old:?}");
+        let d = drawing(&s);
+        assert!(title_prims(&d, id) > 0, "legacy title primitives are drawn");
+        // The rule is a horizontal line on the old place: bottom - 8 mm.
+        let P2(_, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let bottom = vp.at.1 - h / 2.0;
+        let paper = s.model.sheet(sheet_id(&s)).unwrap().paper().unwrap();
+        let rule_px_y = ((paper.1 - (bottom - 8.0)) * sheet::DENSITY) as f32;
+        assert!(
+            owner_prims(&d, id).iter().any(|p| matches!(p, Prim::Line { pts, .. } if pts.len() == 2 && (pts[0].1 - pts[1].1).abs() < 0.5 && (pts[0].1 - rule_px_y).abs() < 1.0)),
+            "the old rule line stays at bottom - 8 mm"
+        );
+    }
+
+    #[test]
+    fn margin_and_offset_move_only_the_title_and_offset_is_from_the_base_place() {
+        let (mut s, id) = project();
+        let vp = viewport(&s, id);
+        let original = sheet::title_bounds(&s.model, id).unwrap();
+        let at_before = vp.at;
+        let frame_before = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let P2(w, _) = frame_before;
+        let left = at_before.0 - w / 2.0;
+
+        s.execute("modify", &json!({"ids":[id], "title_margin": 0})).unwrap();
+        let zero = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(zero[0].0, left), "margin 0 starts at the turned frame's left bound: {zero:?}");
+        assert_eq!(viewport(&s, id).at, at_before, "the viewport itself stays");
+
+        s.execute("modify", &json!({"ids":[id], "title_offset": [-30, -15]})).unwrap();
+        let moved = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(moved[0].0, zero[0].0 - 30.0) && close(moved[0].1, zero[0].1 - 15.0), "offset [-30,-15]: {moved:?}");
+        assert_eq!(viewport(&s, id).at, at_before, "the viewport stays while its title moves");
+
+        // Changing the base place keeps the manual offset.
+        s.execute("modify", &json!({"ids":[id], "title_margin": 30})).unwrap();
+        let shifted_base = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(shifted_base[0].0, left + 30.0 - 30.0) && close(shifted_base[0].1, zero[0].1 - 15.0));
+
+        s.execute("modify", &json!({"ids":[id], "title_offset": [0, 0]})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_margin": 12})).unwrap();
+        assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), original), "offset [0,0] and margin 12 returns to the base place");
+        assert_eq!(sheet::size(&s.model, viewport(&s, id).view, viewport(&s, id).scale), Some(frame_before));
+
+        assert!(s.execute("modify", &json!({"ids":[id], "title_margin": -1})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_offset": [0]})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_offset": ["a", 0]})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_type": "NoSuchType"})).is_err());
+    }
+
+    #[test]
+    fn hidden_title_is_absent_from_drawing_bounds_and_footprint() {
+        let (mut s, id) = project();
+        let before_d = drawing(&s);
+        let before_prims = title_prims(&before_d, id);
+        let before_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_visible": false})).unwrap();
+        assert!(!viewport(&s, id).title_visible);
+        assert!(sheet::title_bounds(&s.model, id).is_none(), "a hidden title has no box");
+        let after_d = drawing(&s);
+        assert!(title_prims(&after_d, id) < before_prims, "hidden title primitives are not drawn");
+        s.execute("modify", &json!({"ids":[id], "title_visible": true})).unwrap();
+        let back_d = drawing(&s);
+        assert_eq!(title_prims(&back_d, id), before_prims, "showing it again restores the title");
+        assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), before_bounds));
+    }
+
+    #[test]
+    fn a_schedule_has_no_viewport_title_and_rejects_title_fields() {
+        let (mut s, id) = project();
+        assert!(s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","title_visible":false})).is_err());
+        let schedule = s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","at":[10,10]})).unwrap()["id"].as_u64().unwrap();
+        assert!(s.execute("modify", &json!({"ids":[schedule], "title_visible": false})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[schedule], "title_type": "2.5mm"})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[schedule], "title_text": "{View Name}"})).is_err());
+        // A plan accepts every title field.
+        s.execute("modify", &json!({"ids":[id], "title_type": null, "title_margin": 0})).unwrap();
+    }
+
+    #[test]
+    fn title_text_template_fills_view_parameters_and_stays_one_line() {
+        let (mut s, id) = project();
+        // Every built-in parameter of the plan is listed with its value for the tooltip.
+        let params: Vec<(String, String)> = sheet::title_parameters(&s.model, id);
+        let value = |name: &str| params.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
+        assert_eq!(value("View Name").as_deref(), Some("Level 1"));
+        assert_eq!(value("View Scale").as_deref(), Some("1 : 100"));
+        assert_eq!(value("Detail Level").as_deref(), Some("Fine"));
+        assert_eq!(value("Visual Style").as_deref(), Some("Shaded"));
+        assert_eq!(value("Rotation").as_deref(), Some("0°"));
+        assert_eq!(value("Associated Level").as_deref(), Some("Level 1"));
+        assert!(params.iter().all(|(n, _)| !n.is_empty()), "every listed parameter has a name: {params:?}");
+
+        let default_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_text": "{View Name} — {View Scale} — {Detail Level}"})).unwrap();
+        assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1 — 1 : 100 — Fine"));
+        let long_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(long_bounds[1].0 > default_bounds[1].0 + 10.0, "a longer title widens the rule and bounds: {long_bounds:?}");
+        assert_eq!(viewport(&s, id).title_text, "{View Name} — {View Scale} — {Detail Level}");
+
+        // Case and spaces inside the braces do not matter; an unknown field stays as written.
+        s.execute("modify", &json!({"ids":[id], "title_text": "{view name} / { VISUAL STYLE } / {Nope}"})).unwrap();
+        assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1 / Shaded / {Nope}"));
+        s.execute("modify", &json!({"ids":[id], "title_text": "{View Name} ({Number})"})).unwrap();
+        // A plan has no Number, so the field stays as written; a section's number fills it.
+        assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1 ({Number})"));
+
+        // One line, bounded length only.
+        assert!(s.execute("modify", &json!({"ids":[id], "title_text": "two\nlines"})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_text": "x".repeat(2000)})).is_err());
+
+        // A section keeps its old detail-number prefix while using the default template; a template of its own replaces it.
+        let cut = s.execute("section", &json!({"name": "Cut", "number": "А", "start": [-100, 4000], "end": [6100, 4000]})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let placed =
+            s.execute("place", &json!({"sheet": "A101", "view": cut, "at": [200, 200], "scale": 100, "detail_number": 3})).unwrap();
+        let sec_vp = placed["id"].as_u64().unwrap();
+        assert_eq!(placed["title_text"], json!("{View Name}"));
+        assert_eq!(sheet::title_text(&s.model, sec_vp).as_deref(), Some("3 Cut"));
+        s.execute("modify", &json!({"ids":[sec_vp], "title_text": "{Detail Number} - {Number} - {View Name} ({Type})"})).unwrap();
+        let rendered = sheet::title_text(&s.model, sec_vp).unwrap();
+        assert!(rendered.starts_with("3 - А - Cut ("), "{rendered}");
+    }
+
+    #[test]
+    fn text_type_fields_border_metrics_and_descriptor_coverage() {
+        let (mut s, id) = project();
+        s.execute(
+            "text_type",
+            &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5,"bold":true,"italic":true,"underline":true,
+                    "width_factor":1.2,"color":"#123456","border":true,"border_offset":1.0,"border_pen":15}),
+        )
+        .unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_type":"Title Iso"})).unwrap();
+        let vp = viewport(&s, id);
+        let tt = s.model.text_types["Title Iso"].clone();
+        let scale_tt = tt.scaled(2.0 / 3.0);
+        assert!(close(scale_tt.size, 3.5 * 2.0 / 3.0));
+        assert_eq!((scale_tt.font.as_str(), scale_tt.bold, scale_tt.italic, scale_tt.underline), ("IBM Plex Sans", true, true, true));
+        assert_eq!(
+            (scale_tt.width_factor, scale_tt.color, scale_tt.border, scale_tt.border_offset, scale_tt.border_pen),
+            (1.2, [0x12, 0x34, 0x56], true, 1.0, bimcraft_core::pen::Pen(15))
+        );
+        let d = drawing(&s);
+        let text_count = owner_prims(&d, id).iter().filter(|p| matches!(p, Prim::Text { .. })).count();
+        assert!(text_count >= 2, "name and scale are typed text with fallback primitives: {text_count}");
+        assert!(
+            owner_prims(&d, id).iter().any(|p| matches!(p, Prim::Line { pts, closed, .. } if *closed && pts.len() >= 4)),
+            "the border is drawn as a ring"
+        );
+        let bounds = sheet::title_bounds(&s.model, id).unwrap();
+        let P2(w, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let left = vp.at.0 - w / 2.0;
+        let bottom = vp.at.1 - h / 2.0;
+        assert!(bounds[0].0 <= left + 12.0 - 1.0 + 1e-6, "border reaches left of the text: {bounds:?}");
+        assert!(bounds[0].1 < bottom - 12.0 + 1.0, "scale border reaches below the old bottom: {bounds:?}");
+        assert!(render::png(&d).is_ok());
+
+        // Every serialized key of TextType is in the shared descriptor, and scaled() keeps them all.
+        let all = TextType {
+            font: "IBM Plex Sans".into(),
+            size: 3.5,
+            bold: true,
+            italic: true,
+            underline: true,
+            width_factor: 1.2,
+            letter_spacing: 1.5,
+            color: [1, 2, 3],
+            border: true,
+            border_offset: 2.0,
+            border_pen: bimcraft_core::pen::Pen(6),
+        };
+        let value = serde_json::to_value(&all).unwrap();
+        let mut keys: Vec<&str> = value.as_object().unwrap().keys().map(String::as_str).collect();
+        let mut fields: Vec<&str> = TEXT_TYPE_FIELDS.iter().map(|f| f.key()).collect();
+        keys.sort();
+        fields.sort();
+        assert_eq!(keys, fields, "the descriptor covers every formatting field of TextType");
+        let builtin = text::builtin_title();
+        assert_eq!((builtin.font.as_str(), builtin.size), ("BIMCraft Lettering", 3.0));
+    }
+
+    #[test]
+    fn rename_and_delete_consider_viewport_title_references() {
+        let (mut s, id) = project();
+        s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_type":"Title Iso"})).unwrap();
+        s.execute("text_type", &json!({"name":"Title Iso","rename":"Title A3"})).unwrap();
+        assert_eq!(viewport(&s, id).title_type.as_deref(), Some("Title A3"));
+        assert!(s.model.text_types.contains_key("Title A3") && !s.model.text_types.contains_key("Title Iso"));
+        let err = s.execute("text_type", &json!({"name":"Title A3","delete":true})).unwrap_err();
+        assert!(err.contains("viewport"), "{err}");
+        assert!(s.model.text_types.contains_key("Title A3"), "a refused delete leaves the type and its reference");
+        assert_eq!(viewport(&s, id).title_type.as_deref(), Some("Title A3"));
+        s.execute("modify", &json!({"ids":[id], "title_type": null})).unwrap();
+        s.execute("text_type", &json!({"name":"Title A3","delete":true})).unwrap();
+        assert!(!s.model.text_types.contains_key("Title A3"));
+    }
+
+    #[test]
+    fn query_and_persistence_keep_the_title_fields() {
+        let (mut s, id) = project();
+        s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
+        s.execute(
+            "modify",
+            &json!({"ids":[id], "title_visible":false, "title_margin":0, "title_offset":[-10,5], "title_type":"Title Iso",
+                    "title_text":"{View Name} — {View Scale}"}),
+        )
+        .unwrap();
+        let info = bimcraft_core::element_json(&s.model, id);
+        let element = &info;
+        assert_eq!(element["title"], json!("Level 1"), "the old title key remains the view's name");
+        assert_eq!(element["title_visible"], json!(false));
+        assert_eq!(element["title_margin"], json!(0.0));
+        assert_eq!(element["title_offset"], json!([-10.0, 5.0]));
+        assert_eq!(element["title_type"], json!("Title Iso"));
+        assert_eq!(element["title_text"], json!("{View Name} — {View Scale}"));
+        assert_eq!(element["title_rendered"], json!("Level 1 — 1 : 100"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("titles.bimcraft");
+        s.execute("save", &json!({"path": path})).unwrap();
+        let mut opened = Session::new();
+        opened.execute("open", &json!({"path": path})).unwrap();
+        let vp = viewport(&opened, id);
+        assert_eq!(
+            (vp.title_visible, vp.title_margin, vp.title_offset, vp.title_type.as_deref(), vp.title_text.as_str()),
+            (false, 0.0, P2(-10.0, 5.0), Some("Title Iso"), "{View Name} — {View Scale}")
+        );
+        assert_eq!(
+            render::png(&drawing(&opened)).unwrap(),
+            render::png(&drawing(&s)).unwrap(),
+            "native reopening preserves the printed sheet"
+        );
+    }
+
+    #[test]
+    fn automatic_placement_uses_the_title_state() {
+        let (mut s, id) = project();
+        s.execute("text_type", &json!({"name":"Big Title","font":"IBM Plex Sans","size":8.0,"bold":true})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_type":"Big Title"})).unwrap();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        let placed = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","scale":100})).unwrap();
+        let second = placed["id"].as_u64().unwrap();
+        let bounds: Vec<[P2; 2]> = [id, second].iter().map(|i| sheet::title_bounds(&s.model, *i).unwrap()).collect();
+        let f = |b: [P2; 2]| [b[0].0, b[0].1, b[1].0, b[1].1];
+        let (a, b) = (f(bounds[0]), f(bounds[1]));
+        assert!(a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1], "new titles must not overprint: {a:?} vs {b:?}");
+        // Hiding a title lets the next viewport take the room it left; existing viewports stay where they are.
+        let before_at = viewport(&s, id).at;
+        s.execute("modify", &json!({"ids":[id], "title_visible":false})).unwrap();
+        assert_eq!(viewport(&s, id).at, before_at);
+    }
+}

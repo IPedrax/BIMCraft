@@ -308,6 +308,9 @@ pub struct FamilyDimension {
     pub id: Id,
     #[serde(default, skip_serializing_if = "Guid::is_nil")]
     pub guid: Guid,
+    /// Pin keeps this part in place. Copies start unpinned.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     #[serde(default)]
     pub view: DimView,
     pub refs: Vec<DimRef>,
@@ -326,6 +329,11 @@ pub struct FamilyDimension {
 }
 
 impl FamilyDimension {
+    /// Whether forgetting `gone` leaves too few references to keep the dimension.
+    pub fn would_be_dropped_without(&self, gone: &[Guid]) -> bool {
+        self.refs.iter().filter(|r| !gone.iter().any(|g| r.names(*g))).count() < self.kind.least()
+    }
+
     /// How many segments it has: one less than its references (an angular one's, an angle each), one for a radius or a
     /// diameter.
     pub fn segments(&self) -> usize {
@@ -2719,13 +2727,34 @@ impl Family {
                 }
             }
             out.extend(self.edits(&s, values));
+            self.check_pinned_solve(values, &s, &out)?;
             return Ok(out);
         }
         match self.solve_with(values, &pin, &[], &mut meter) {
-            Ok(s) => Ok(self.edits(&s, values)),
+            Ok(s) => {
+                let edits = self.edits(&s, values);
+                self.check_pinned_solve(values, &s, &edits)?;
+                Ok(edits)
+            }
             Err(e) if e.over => Err(Unsat { message: format!("{NOT_SATISFIED}: {}", e.message), ..e }),
             Err(e) => Err(e),
         }
+    }
+
+    /// What a drag or Align solve would move from where this flexed family puts it.
+    fn check_pinned_solve(&self, values: &BTreeMap<String, Val>, s: &Solution, edits: &[Edit]) -> Result<(), Unsat> {
+        let mut read = HashMap::new();
+        let pinned = self.pinned_follower(edits, &Moving::default()).or_else(|| {
+            s.ends.iter().find_map(|&(i, end, to)| {
+                let form = self.forms.get(i).filter(|form| form.pinned)?;
+                let was = number(end_expr(form, end), values, &mut read).ok()?;
+                ((was - to).abs() > 1e-9).then_some(Named::Form(i))
+            })
+        });
+        if let Some(part) = pinned {
+            return Err(format!("{} is pinned. Unpin it before moving or deleting it.", self.said(part)).into());
+        }
+        Ok(())
     }
 
     /// The edits that make the draft what solution `s` of this family (flexed for the type) says: every plane it solved, and
@@ -3540,7 +3569,11 @@ pub fn align(f: &Family, values: &BTreeMap<String, Val>, reference: &DimRef, tar
         }
         DimRef::Sketch(..) | DimRef::Point(..) => {
             match flexed.solve_with(values, &[Pin::Ref(*target, m, at)], &[], &mut Meter::default()) {
-                Ok(s) => Ok(flexed.edits(&s, values)),
+                Ok(s) => {
+                    let edits = flexed.edits(&s, values);
+                    flexed.check_pinned_solve(values, &s, &edits)?;
+                    Ok(edits)
+                }
                 Err(e) if e.over => Err(Unsat { message: format!("{NOT_SATISFIED}: {}", e.message), ..e }),
                 Err(e) => Err(e),
             }

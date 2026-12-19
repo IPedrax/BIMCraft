@@ -1092,7 +1092,7 @@ impl Model {
         }
         for (n, f) in &self.families {
             add(&mut out, "form", "family", n, f.forms.iter().map(|x| (x.id, x.guid)));
-            add(&mut out, "sketch line", "family", n, f.forms.iter().flat_map(|x| x.all_lines().map(|l| (l.id, l.guid))));
+            add(&mut out, "sketch line", "family", n, f.sketch_lines().map(|l| (l.id, l.guid)));
             add(&mut out, "symbol", "family", n, f.symbols.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "model line", "family", n, f.model_lines.iter().map(|x| (x.id, x.guid)));
             add(&mut out, "connector", "family", n, f.connectors.iter().map(|x| (x.id, x.guid)));
@@ -1448,7 +1448,7 @@ impl Model {
         }
         for f in self.families.values_mut() {
             f.forms.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
-            f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| (l.id, l.guid) = (0, Guid::default()));
+            f.sketch_lines_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
             f.symbols.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             f.connectors.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             // Dimensions name model lines by GUID. Forms and lines also name their host planes and reference lines by GUID.
@@ -1469,6 +1469,7 @@ impl Model {
                     c.grids.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
                 }
                 w.framing_edits.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+                w.sweeps.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let crate::model::Element::Railing(rl) = e {
                 rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
@@ -1619,6 +1620,12 @@ impl crate::model::Element {
                 if let Some(c) = &mut w.curtain {
                     c.names_mut(f);
                 }
+                for sw in &mut w.sweeps {
+                    family_and_type(&mut sw.profile, &mut sw.type_name, f);
+                    if !sw.material.is_empty() {
+                        f(&Kind::Material, &mut sw.material);
+                    }
+                }
             }
             Element::Floor(x) => {
                 f(&Kind::Type(category), &mut x.type_name);
@@ -1700,6 +1707,11 @@ impl crate::model::Element {
                 }
             }
             Element::Text(n) => f(&Kind::TextType, &mut n.type_name),
+            Element::Viewport(v) => {
+                if let Some(t) = &mut v.title_type {
+                    f(&Kind::TextType, t);
+                }
+            }
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),
@@ -2122,9 +2134,9 @@ impl crate::family::Family {
 
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
-    let lines_were: Vec<Guid> = f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect();
+    let lines_were: Vec<Guid> = f.sketch_lines().map(|l| l.guid).collect();
     f.forms.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
-    f.forms.iter_mut().flat_map(|x| x.all_lines_mut()).for_each(|l| give(&mut l.id, &mut l.guid));
+    f.sketch_lines_mut().for_each(|l| give(&mut l.id, &mut l.guid));
     f.symbols.iter_mut().for_each(|x| give(&mut x.id, &mut x.guid));
     let model_lines_were: Vec<Guid> = f.model_lines.iter().map(|l| l.guid).collect();
     f.model_lines.iter_mut().for_each(|l| give(&mut l.id, &mut l.guid));
@@ -2143,7 +2155,8 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
     let lines = moved(&was.1, f.lines.iter().map(|x| x.guid).collect());
     f.rehost(&planes, &lines);
     let forms = moved(&forms_were, f.forms.iter().map(|x| x.guid).collect());
-    let sketch_lines = moved(&lines_were, f.forms.iter().flat_map(|x| x.all_lines().map(|l| l.guid)).collect());
+    // A profile family's lines too (`Family::sketch_lines`).
+    let sketch_lines = moved(&lines_were, f.sketch_lines().map(|l| l.guid).collect());
     if !forms.is_empty() || !sketch_lines.is_empty() {
         let mut renamed: BTreeMap<_, _> = forms.iter().copied().collect();
         // These relationships name only forms of this definition.
@@ -2173,11 +2186,11 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 7] =
-    ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "railing part"];
+const ELEMENT_PARTS: [&str; 8] =
+    ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "wall sweep", "railing part"];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
-/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits, then a railing's
+/// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, then a railing's
 /// parts, each with what it is, its place in its list, its id and its GUID.
 fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
@@ -2194,6 +2207,7 @@ fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     }
     if let Element::Wall(w) = e {
         out.extend(w.framing_edits.iter().enumerate().map(|(k, x)| ("framing edit", k, x.id, x.guid)));
+        out.extend(w.sweeps.iter().enumerate().map(|(k, x)| ("wall sweep", k, x.id, x.guid)));
     }
     if let Element::Railing(rl) = e {
         out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
@@ -2216,6 +2230,7 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     }
     if let Element::Wall(w) = e {
         w.framing_edits.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+        w.sweeps.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
     if let Element::Railing(rl) = e {
         rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
