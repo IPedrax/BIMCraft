@@ -8089,7 +8089,7 @@ msgstr "Kanał"
 msgid "Ducts and Piping"
 msgstr "Kanały i przewody rurowe"
 
-#: crates/core/src/curtain.rs:979
+#: crates/core/src/curtain.rs:981
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
 msgstr "Ze względu na określoną długość ściany ostatni segment siatki tworzy nieprawidłowy panel"
 

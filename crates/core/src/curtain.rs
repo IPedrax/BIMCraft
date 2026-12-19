@@ -47,9 +47,9 @@ pub struct CurtainPanelType {
 
 /// A mullion's section: a rectangle, or a profile family's type (Revit's Profile on a mullion type). A profile is drawn as
 /// Revit's Profile - Mullion template has it: the interior above its y = 0 line and the exterior below, its origin on the grid
-/// line (the Center of Mullion) in the grid's plane, as a plan of the wall reads with its exterior toward the bottom of the
-/// page. So its -y is toward the wall's exterior and its x runs against the wall's direction (down the face, for a horizontal
-/// mullion). Its y = 0 line is the Center (Front/Back) plane panels stop at ([`Section::stop`]).
+/// line (the Center of Mullion) in the grid's plane. Revit mirrors it across that line into the wall (a user's test in
+/// Revit 2027), so its -y is toward the wall's exterior and its x runs with the wall's direction (up the face, for a horizontal
+/// mullion, as the same test showed). Its y = 0 line is the Center (Front/Back) plane panels stop at ([`Section::stop`]).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum MullionProfile {
@@ -146,9 +146,11 @@ impl MullionType {
         if points > MAX_PROFILE_POINTS {
             return Err(format!("its profile `{family}` has {points} corners; a mullion's has at most {MAX_PROFILE_POINTS}"));
         }
-        // Half a turn stands the drawing's exterior, below its centre plane, on the wall's exterior (exactly: no sines); then
-        // `rotation` turns it on.
-        let turned = |r: &[P2]| r.iter().map(|p| P2(-p.0, -p.1)).collect::<Vec<P2>>();
+        // Mirrored across its centre plane, as Revit places it (a user's test in Revit 2027: an L drawn with its foot below and
+        // to the right stands, on a wall drawn left to right, with its foot above and to the right): the drawing's exterior,
+        // below the plane, on the wall's exterior, to its left, and its x along the wall. A mirror turns a ring round, so each
+        // is walked back to keep its winding. Then `rotation` turns it on.
+        let turned = |r: &[P2]| r.iter().rev().map(|p| P2(p.0, -p.1)).collect::<Vec<P2>>();
         let regions: Vec<geom::Region> =
             regions.iter().map(|r| geom::Region { outer: turned(&r.outer), holes: r.holes.iter().map(|h| turned(h)).collect() }).collect();
         let regions =

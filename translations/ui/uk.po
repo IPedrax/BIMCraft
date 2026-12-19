@@ -8089,7 +8089,7 @@ msgstr "повітропровід"
 msgid "Ducts and Piping"
 msgstr "Повітроводи та трубопроводи"
 
-#: crates/core/src/curtain.rs:979
+#: crates/core/src/curtain.rs:981
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
 msgstr "Через визначену довжину стіни останній сегмент сітки малює деформовану панель"
 
