@@ -411,7 +411,8 @@ A viewport's title is set in Properties under Viewport Title: Title Text is its 
 where `{View Name}`, `{View Scale}`, `{Detail Level}`, `{Visual Style}`, `{Rotation}`, the view's own parameters (`Number`,
 `Type`, `Parent View`, `Detail Number`…) and the project's parameters for its category are filled with the view's values (a
 `{…}` no parameter names stays as written; hovering the field lists every parameter available to that viewport and its
-current value); Show Title hides it for that viewport; Title Text Type picks
+current value); Show Title hides it for that viewport and Show Scale hides its automatic scale line (1 : n) under the rule
+without hiding the name or the rule (per viewport, useful for perspective 3D views); Title Text Type picks
 are the same ones Text Type Properties opens for a text note (colour, border, font, size, bold, italic, underline, width
 factor and any setting added to a text type), drawn from one shared `TextType` descriptor and `textformat::text_format_controls`.
 Editing a project type changes it for every note and title on it; editing the Built-in title makes a free "View Title"
