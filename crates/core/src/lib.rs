@@ -304,6 +304,8 @@ pub mod plumbing;
 pub mod printset;
 #[cfg(test)]
 mod profile_cad_tests;
+#[cfg(test)]
+mod profile_template_tests;
 pub mod progress;
 pub mod project_info;
 #[cfg(test)]

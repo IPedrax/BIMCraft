@@ -1386,7 +1386,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 22] = [
+pub(crate) const CATEGORIES: [Category; 23] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1405,10 +1405,22 @@ pub(crate) const CATEGORIES: [Category; 22] = [
     Category::Rack,
     Category::Lighting,
     Category::Generic,
+    Category::Profile,
     Category::Door,
     Category::Window,
     Category::Annotation,
     Category::TitleBlock,
+];
+
+/// The templates a new profile starts from, as Revit's New Family offers its profile templates: the core's
+/// [`bimcraft_core::family::PROFILE_TEMPLATES`], their names marked for translation. Profile alone is blank.
+pub(crate) const PROFILE_TEMPLATES: [&str; 6] = [
+    msg!("Profile"),
+    msg!("Profile - Hosted"),
+    msg!("Profile - Mullion"),
+    msg!("Profile - Rail"),
+    msg!("Profile - Reveal"),
+    msg!("Profile - Stair Nosing"),
 ];
 
 /// What a paper family's one view (its plan) goes by in its tab, its title and the Project Browser.
@@ -2012,6 +2024,10 @@ impl BimApp {
 
     /// Open the Family Editor on a new family of `category`: "Family1", "Family2" and so on.
     pub(crate) fn new_family(&mut self, category: Category) {
+        if category == Category::Profile {
+            self.new_profile(PROFILE_TEMPLATES[0]);
+            return;
+        }
         let mut editor = FamilyEditor::blank(category);
         // A title block starts on the open project's standard: its paper, border and title box.
         if category == Category::TitleBlock
@@ -2020,6 +2036,16 @@ impl BimApp {
             editor = FamilyEditor::of(t("New Family"), &f);
             editor.original = None;
         }
+        editor.name = self.next_family_name();
+        self.open_family_document(editor, None);
+    }
+
+    /// Open the Family Editor on a new profile family from `template` (one of [`PROFILE_TEMPLATES`]): its notes on the centre
+    /// planes and no outline, as the core's `template` makes it.
+    pub(crate) fn new_profile(&mut self, template: &str) {
+        let Ok(family) = bimcraft_core::family::profile::template_family(template) else { return };
+        let mut editor = FamilyEditor::of(t("New Family"), &family);
+        editor.original = None;
         editor.name = self.next_family_name();
         self.open_family_document(editor, None);
     }
@@ -2093,6 +2119,24 @@ impl BimApp {
                     if row.double_clicked() {
                         ok = true;
                     }
+                    // Profiles go on to their templates, under the category: Profile alone is blank.
+                    if c == Category::Profile && picked == c {
+                        for template in PROFILE_TEMPLATES {
+                            let row = ui
+                                .horizontal(|ui| {
+                                    ui.add_space(18.0);
+                                    ui.selectable_label(self.new_profile_template == template, t(template))
+                                })
+                                .inner;
+                            if row.clicked() {
+                                self.new_profile_template = template;
+                            }
+                            if row.double_clicked() {
+                                self.new_profile_template = template;
+                                ok = true;
+                            }
+                        }
+                    }
                 }
             });
             crate::popup::footer(ui, |ui| {
@@ -2105,7 +2149,11 @@ impl BimApp {
         if ok {
             self.new_family_dialog = None;
             let home = self.home.shown;
-            self.new_family(picked);
+            if picked == Category::Profile {
+                self.new_profile(self.new_profile_template);
+            } else {
+                self.new_family(picked);
+            }
             if home {
                 self.family_from_start_page();
             }

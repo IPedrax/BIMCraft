@@ -1776,8 +1776,15 @@ impl BimApp {
         };
         // A profile is lines: its outline and its symbolic lines, named so, never forms and symbols.
         let profile = self.active_family().is_some_and(|ed| ed.category == bimcraft_core::family::Category::Profile);
-        let (forms_heading, symbols_heading) =
-            if profile { (t("Profile Lines"), t("Symbolic Profile Lines")) } else { (t("Forms"), t("Symbols")) };
+        // Its notes (a template's) are text, not lines: named so when it has them.
+        let texts = self.active_family().map_or(0, |ed| ed.symbols.iter().filter(|s| s.part == super::Part::Text).count());
+        let symbols_heading = match (profile, texts) {
+            (false, _) => t("Symbols"),
+            (true, 0) => t("Symbolic Profile Lines"),
+            (true, n) if n == symbols.len() => t("Text"),
+            (true, _) => t("Symbolic Profile Lines and Text"),
+        };
+        let forms_heading = if profile { t("Profile Lines") } else { t("Forms") };
         let mut asked = None;
         ScrollArea::vertical().id_salt("family-browser").auto_shrink([false, false]).show(ui, |ui| {
             Frame::new().inner_margin(8.0).show(ui, |ui| {

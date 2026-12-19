@@ -217,7 +217,16 @@ fn profile_room(family: &Family, values: &BTreeMap<String, Val>) -> Option<(P3, 
             crate::family::annotation::PaperMark::Dot { centre, radius } => {
                 pts.extend([P2(centre.0 - radius, centre.1 - radius), P2(centre.0 + radius, centre.1 + radius)]);
             }
-            _ => {}
+            // A note, as far as its lettering may run (a template's notes frame a profile not drawn yet).
+            crate::family::annotation::PaperMark::Label { at, height, text, align, .. } => {
+                let w = height * 0.7 * text.chars().count().min(200) as f64;
+                let (x0, x1) = match align {
+                    crate::family::Align::Left => (at.0, at.0 + w),
+                    crate::family::Align::Right => (at.0 - w, at.0),
+                    _ => (at.0 - w / 2.0, at.0 + w / 2.0),
+                };
+                pts.extend([P2(x0, at.1 - height), P2(x1, at.1 + height)]);
+            }
         }
     }
     if pts.is_empty() {
