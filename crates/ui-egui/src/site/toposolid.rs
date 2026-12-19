@@ -171,6 +171,7 @@ impl BimApp {
             }
         });
         self.surface_panel(ui, ground);
+        self.planting_panel(ui, ground);
         self.landscape_panel(ui);
         self.site_panels(ui);
     }

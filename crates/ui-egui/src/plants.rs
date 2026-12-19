@@ -170,13 +170,22 @@ fn word(key: &str) -> String {
 }
 
 impl BimApp {
+    /// The Plant Database, to give a plant to type `ty` of planting family `family`: Use for Type is set for it.
+    pub(crate) fn open_plant_database_for(&mut self, family: &str, ty: &str) {
+        self.open_plant_database();
+        if let Some(d) = self.plants_dialog.as_mut() {
+            d.family = family.to_string();
+            d.type_name = ty.to_string();
+        }
+    }
+
     /// Manage > Plant Database.
     pub(crate) fn open_plant_database(&mut self) {
         let mut d = PlantsDialog::new();
         d.pictures = self.plant_pictures && self.session.geo.is_some();
-        // The first planting family there is, to give a plant to.
-        d.family =
-            self.session.model.families.iter().find(|(_, f)| f.category == Category::Planting).map(|(n, _)| n.clone()).unwrap_or_default();
+        // The planting family to give a plant to: the first of the user's own, else the first generic one.
+        let planting = || self.session.model.families.iter().filter(|(_, f)| f.category == Category::Planting);
+        d.family = planting().find(|(_, f)| f.kind.is_none()).or_else(|| planting().next()).map(|(n, _)| n.clone()).unwrap_or_default();
         self.plants_dialog = Some(d);
         self.plants_refresh(true);
     }
@@ -415,6 +424,7 @@ impl BimApp {
         let code = m.language.code();
         let (mut close, mut copy, mut use_for, mut apply, mut import, mut export, mut remove, mut picked_now) =
             (false, false, false, false, false, false, false, false);
+        let mut place = false;
         let planting: Vec<String> = m.families.iter().filter(|(_, f)| f.category == Category::Planting).map(|(n, _)| n.clone()).collect();
         let r = Modal::new(UiId::new("plant-database-dialog"), t("Plant Database")).width(1180.0).min_height(560.0).show(ctx, |ui| {
             // The columns stand as tall as the window leaves the dialog, as a browser's do.
@@ -688,6 +698,10 @@ impl BimApp {
                             .on_disabled_hover_text(t("Load a family of the Planting category first"))
                             .on_hover_text(t("The type is made if the family has none of that name, and its parameters are this plant's"))
                             .clicked();
+                        place = ui
+                            .button(t("Place This Plant"))
+                            .on_hover_text(t("Makes this plant's type in the generic plant family that draws how it grows, and starts placing it"))
+                            .clicked();
                         });
                     });
                 });
@@ -723,6 +737,13 @@ impl BimApp {
             self.plants_copy_to_project();
         } else if use_for {
             self.plants_use_for_type();
+        } else if place {
+            // Its type made ready, the dialog out of the way, and the Component tool placing it.
+            let picked = self.plants_dialog.as_ref().and_then(|d| d.picked.clone());
+            if let Some(guid) = picked {
+                self.plants_dialog = None;
+                self.place_plant_of(&guid);
+            }
         } else if apply {
             self.plants_apply_edit();
         } else if import {

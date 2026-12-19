@@ -462,6 +462,39 @@ pub struct PropertyLine {
     pub points: Vec<P2>,
 }
 
+/// One plant of a planting area's mix: a planting family's type, and the share of the area's plants that are of it, %.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlantShare {
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
+    pub share: f64,
+}
+
+/// A planting area: a boundary in a level's plan planted with a mix of plants at a density. Its plants are not kept:
+/// where each stands is worked out from `seed` ([`crate::site::planting::places`]), and they are drawn and counted from
+/// that. Points exclude the repeated closing corner.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlantingArea {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    pub level: Guid,
+    pub boundary: Vec<P2>,
+    /// The toposolid its plants stand on; none, they stand `offset` over its level.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<Guid>,
+    /// How far its plants stand over their ground, or over its level, mm.
+    #[serde(default)]
+    pub offset: f64,
+    pub mix: Vec<PlantShare>,
+    /// Plants a square metre.
+    pub density: f64,
+    #[serde(default)]
+    pub seed: u64,
+}
+
 /// A solid topographic element, Revit's Toposolid: a boundary on a level, a thickness under its top, and a top shaped by
 /// elevation points and split lines as a floor's is. `shape`'s points are above the flat top (`level` plus `offset`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -3713,6 +3746,12 @@ macro_rules! visit_refs {
             }
             Element::RoomSeparator(rs) => f(& $($m)? rs.level),
             Element::PropertyLine(pl) => f(& $($m)? pl.level),
+            Element::PlantingArea(a) => {
+                f(& $($m)? a.level);
+                if let Some(h) = & $($m)? a.host {
+                    f(h);
+                }
+            }
             Element::Toposolid(t) => {
                 f(& $($m)? t.level);
                 if let Some(h) = & $($m)? t.host {
@@ -4087,6 +4126,9 @@ pub enum Element {
     #[serde(rename = "roomseparator")]
     RoomSeparator(RoomSeparator),
     PropertyLine(PropertyLine),
+    /// A planting area: a boundary planted with a mix of plants, each worked out and none kept.
+    #[serde(rename = "plantingarea")]
+    PlantingArea(PlantingArea),
     Dimension(Dimension),
     /// A dimension in a 3D view, between points or edges of the model.
     Dimension3D(Dimension3D),
@@ -4481,6 +4523,7 @@ impl Element {
             Element::Room(_) => "room",
             Element::RoomSeparator(_) => "roomseparator",
             Element::PropertyLine(_) => "propertyline",
+            Element::PlantingArea(_) => "planting",
             Element::Rebar(_) => "rebar",
             Element::Dimension(_) => "dimension",
             Element::Dimension3D(_) => "dimension3d",
@@ -9752,6 +9795,7 @@ impl Model {
             Element::Room(r) => Some(r.level),
             Element::RoomSeparator(rs) => Some(rs.level),
             Element::PropertyLine(pl) => Some(pl.level),
+            Element::PlantingArea(a) => Some(a.level),
             Element::Rebar(rb) => Some(rb.level),
             Element::Dimension(d) => Some(d.level),
             Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.level),
@@ -11170,6 +11214,7 @@ impl Model {
             Element::Room(r) => Some(r.point),
             Element::NorthArrow(n) => Some(n.at),
             Element::PropertyLine(pl) => Some(geom::centroid(&pl.points)),
+            Element::PlantingArea(a) => Some(geom::centroid(&a.boundary)),
             run_arm!(r) => middle(r.start, r.end),
             Element::Stair(s) => Some(s.start),
             Element::Ramp(r) => Some(r.start),
@@ -14016,6 +14061,13 @@ impl Model {
                     return Err(format!("{who}: a property line needs a name"));
                 }
                 crate::site::check(&who, &pl.points)?;
+            }
+            Element::PlantingArea(a) => {
+                level_ok(a.level)?;
+                boundary(&who, &a.boundary)?;
+                text(&who, "name", &a.name)?;
+                crate::site::check(&who, &a.boundary)?;
+                crate::site::planting::check(self, &who, a)?;
             }
             Element::Toposolid(t) => {
                 point(&format!("{who} pattern origin"), t.pattern_origin)?;

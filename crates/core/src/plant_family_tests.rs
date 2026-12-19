@@ -49,7 +49,7 @@ fn grown(e: &crate::plants::Entry) -> (f64, f64, f64) {
     (years, mature, spread)
 }
 
-fn component<'a>(s: &'a Session, id: Id) -> &'a crate::model::Component {
+fn component(s: &Session, id: Id) -> &crate::model::Component {
     match s.model.elements.get(id) {
         Some(Element::Component(c)) => c,
         _ => panic!("{id} is no component"),

@@ -8385,6 +8385,8 @@ impl BimApp {
     /// The Component tool's Options Bar, for a work plane-based family: Place on Work Plane, its Placement Plane (the view's
     /// level or a reference plane of the project) and Rotate after placement.
     fn component_options(&mut self, ui: &mut Ui) {
+        // A plant that grows: how old it is drawn, or how tall it is planted.
+        self.planting_options(ui);
         // Where the project has ground: whether what is placed over it stands on it, or on the level.
         let ground = self.session.model.rare("toposolid").into_iter().next().is_some();
         if ground {
@@ -8480,6 +8482,7 @@ impl BimApp {
 
     /// `component` run with `params`; with Rotate after placement, what it made is selected and Rotate starts about it.
     fn place_made(&mut self, params: Value) {
+        let Some(params) = self.plant_params(params) else { return };
         let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
         let Some(made) = self.run("component", params) else { return };
         if self.rotate_after

@@ -11,6 +11,7 @@ mod hardscape;
 mod in3d;
 mod landscape;
 mod map;
+mod planting;
 mod shell;
 mod stormwater;
 mod surface;
@@ -110,6 +111,8 @@ pub(crate) struct Site {
     pub(crate) floor_offset: String,
     /// Hardscape's Options Bar: its width and its offset.
     pub(crate) hardscape: hardscape::HardscapeOptions,
+    /// What a new plant or planting area takes from the Options Bar.
+    pub(crate) planting: planting::PlantingOptions,
     /// A toposolid type's Contour Display.
     contours: Option<contour_display::ContourDisplay>,
     /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),

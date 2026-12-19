@@ -671,6 +671,56 @@ const OWN: &[(&str, usize, &[Own])] = &[
             COUNT,
         ],
     ),
+    // What is planted (`crate::plants::schedule`): a placed plant, or the plants of one type of a planting area, with
+    // the plant's values of the database beside its own.
+    (
+        "planting",
+        6,
+        &[
+            (msg!("Botanical Name"), Kind::Text, From::Key("plant_botanical")),
+            (msg!("Common Name"), Kind::Text, From::Key("plant_common")),
+            COUNT,
+            (msg!("Shown Height"), Kind::Length, From::Key("shown_height")),
+            (msg!("Shown Spread"), Kind::Length, From::Key("shown_spread")),
+            (msg!("Age"), Kind::Number, From::Key("age")),
+            (msg!("Planted Height"), Kind::Length, From::Key("planted_height")),
+            FAMILY,
+            TYPE,
+            LEVEL,
+            (msg!("Plant Family"), Kind::Text, From::Key("plant_family")),
+            (msg!("Habit"), Kind::Text, From::Key("plant_habit")),
+            (msg!("Leaf Retention"), Kind::Text, From::Key("plant_leaf")),
+            (msg!("Mature Height"), Kind::Length, From::Key("mature_height")),
+            (msg!("Mature Spread"), Kind::Length, From::Key("mature_spread")),
+            (msg!("Years to Maturity"), Kind::Number, From::Key("years_to_mature")),
+            (msg!("Growth Rate"), Kind::Text, From::Key("plant_growth_rate")),
+            (msg!("Water Need"), Kind::Text, From::Key("plant_water_need")),
+            (msg!("Water per Week"), Kind::Number, From::Key("plant_water_mm_week")),
+            // Litres a week: its plant's millimetres a week over its canopy, or over its share of a planting area.
+            (msg!("Water Need Total"), Kind::Number, From::Key("water_l_week")),
+            (msg!("Hardiness Zones"), Kind::Text, From::Key("plant_hardiness_zone")),
+            (msg!("Minimum Temperature"), Kind::Number, From::Key("plant_min_temp_c")),
+            (msg!("Light"), Kind::Text, From::Key("plant_light")),
+            (msg!("Soil"), Kind::Text, From::Key("plant_soil")),
+            (msg!("Soil pH"), Kind::Text, From::Key("plant_ph")),
+            (msg!("Foliage Colour"), Kind::Text, From::Key("plant_foliage_color")),
+            (msg!("Flower Colour"), Kind::Text, From::Key("plant_flower_color")),
+            (msg!("Bloom Months"), Kind::Text, From::Key("plant_bloom")),
+            (msg!("Uses"), Kind::Text, From::Key("plant_uses")),
+            (msg!("Native Regions"), Kind::Text, From::Key("plant_native")),
+            (msg!("Toxic to Pets"), Kind::Text, From::Key("plant_toxic_pets")),
+            (msg!("Invasive In"), Kind::Text, From::Key("plant_invasive")),
+            (msg!("Database Source"), Kind::Text, From::Key("plant_source")),
+            // A planting area's: the ground its plants of this type take, their share of its plants, and how thick they stand.
+            AREA,
+            (msg!("Share"), Kind::Number, From::Key("share")),
+            (msg!("Density"), Kind::Number, From::Key("density")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            ("Host", Kind::Number, From::Ref("host_element")),
+        ],
+    ),
     (
         "component",
         4,
@@ -833,7 +883,7 @@ pub fn all_categories() -> Vec<&'static str> {
 pub fn built() -> Vec<&'static str> {
     categories()
         .into_iter()
-        .filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor" | "framingmember" | "propertyline" | "sheet"))
+        .filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor" | "framingmember" | "propertyline" | "planting" | "sheet"))
         .collect()
 }
 
@@ -1243,7 +1293,8 @@ impl Row<'_> {
                     let path: Vec<crate::geom::P2> = j.get("path").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
                     serde_json::json!(fine(path.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>()))
                 }
-                From::Count => serde_json::json!(1.0),
+                // One, but for a row that stands for more: a planting area's plants of one type.
+                From::Count => serde_json::json!(j.get(crate::plants::schedule::ROW_COUNT).and_then(Value::as_f64).unwrap_or(1.0)),
                 From::Flag(k) => Value::Bool(j.get(k).and_then(Value::as_bool).unwrap_or(false)),
                 From::Operation => j
                     .get("operation")
@@ -1379,6 +1430,9 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     }
     if cat == "framingmember" {
         return framing_members(m);
+    }
+    if cat == "planting" {
+        return crate::plants::schedule::rows(m);
     }
     if cat != "massfloor" {
         let rooms = Rooms::new(m);

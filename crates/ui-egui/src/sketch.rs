@@ -45,6 +45,8 @@ pub enum Of {
     HardscapeCentreline(Id),
     /// A new hardscape on the toposolid as an area (Site > Hardscape > By Area): its outline.
     HardscapeArea(Id),
+    /// A planting area's boundary, on a level: planted with the plant Place Plant has picked.
+    PlantingArea(Id),
     /// A new hardscape drawn free on the level (Site > Hardscape > By Sketch): its outline, as a floor's.
     Hardscape(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
@@ -191,6 +193,7 @@ impl Sketch {
             Of::FloorOnGround(_) => msg!("Create Floor from Toposolid"),
             Of::HardscapeCentreline(_) => msg!("Create Hardscape Centerline"),
             Of::HardscapeArea(_) | Of::Hardscape(_) => msg!("Create Hardscape Boundary"),
+            Of::PlantingArea(_) => msg!("Create Planting Area Boundary"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -1066,6 +1069,10 @@ impl BimApp {
                 Some(p) => ("hardscape", p),
                 None => return,
             },
+            Of::PlantingArea(level) => match self.planting_area_params(level, lines) {
+                Some(p) => ("planting_area", p),
+                None => return,
+            },
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
@@ -1867,6 +1874,7 @@ impl BimApp {
         // Floor from Toposolid: how far over the ground the floor lies. Hardscape: its width and its offset.
         self.surface_options(ui);
         self.hardscape_options(ui);
+        self.planting_options(ui);
         // Walls' Outline's own Options Bar, with its DRAW: nothing else is drawn while it is open.
         if self.outline_pending {
             let floor = match self.sketch.as_ref().map(|sk| sk.of) {

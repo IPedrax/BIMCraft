@@ -1133,6 +1133,25 @@ pub static ALL: &[Command] = &[
          proportion, which wins over an age; 0 is not said",
         crate::plants::commands::plant,
     ),
+    edit(
+        "planting_area",
+        ui_msg!("Planting Area"),
+        &[],
+        "{boundary | sketch, mix | plant, density | spacing, seed?, host?, level?, offset?, name?} or {id, …, bake?} a planting area: \
+         `boundary` [[x, y], …] (or `sketch`, lines as a floor's, of one loop) planted with `mix` [{family, type?, share?}, …], planting families' types (`plant` makes a \
+         plant's) with the share of the plants each has, %, 100 together (shares left out split what the others leave; \
+         `plant`, a family's name or {family, type?}, is a mix of one), at `density` plants a m² (0.01 to 100) or \
+         `spacing` mm between them. Its plants are not elements: where each stands is worked out from `seed` (1), the same \
+         each time, no two nearer than 0.7 of the spacing, as many of each plant as its share gives to within one; plans \
+         draw each one's symbol (the simple one over 400 plants), 3D views each one's shape (one mass as tall as the plants \
+         over 2000), and a planting schedule counts them by plant. On `host`, a toposolid, they stand on its top and the \
+         area is on its level; else on `level`; `offset` mm over either. With `id` it changes that area: any of the above, \
+         `host: null` to take it off its ground. `bake: true` makes its plants components, each to be edited by itself, in \
+         one model group named as the area (or `Planting – <type>`), and removes the area: up to 10000 at a time. An area \
+         of over 50000 plants is refused. `places: true` adds where each stands, [{at, of: its place in the mix, angle}]. \
+         Returns the area: {id, area_m2, count, plants: [{family, type, share, count}], spacing}",
+        crate::site::planting::planting_area,
+    ),
     other(
         "plant_search",
         ui_msg!("Search Plants"),
@@ -6160,6 +6179,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("extents".into(), json!(b));
             }
         }
+        Element::PlantingArea(a) => crate::site::planting::told(m, a, &mut extra),
         Element::PropertyLine(pl) => {
             extra.insert("area_m2".into(), json!(m2(geom::area(&pl.points).abs())));
             extra.insert("perimeter_m".into(), json!((geom::perimeter(&pl.points) / 10.0).round() / 100.0));
@@ -8256,9 +8276,24 @@ fn with_notes(mut reply: Value, notes: &[String]) -> Value {
 fn schedule(s: &mut Session, p: &Value) -> R {
     let c = "schedule";
     // A steel template is this same call, a schedule of bars, with its fields, filters and sort filled in where the call gives none.
-    let template = choice(c, p, "template", &["steel_list", "steel_summary", "materials_summary"], "")?;
+    let template = choice(c, p, "template", &["steel_list", "steel_summary", "materials_summary", "plant_list"], "")?;
     if template == "materials_summary" {
         return quantities::materials_summary(s, p);
+    }
+    // The Plant List: the project's plants by botanical name, each with how many there are, placed or of an area.
+    if template == "plant_list" {
+        if string(c, p, "category")?.is_some_and(|k| category(&k) != "planting") {
+            return Err(bad(c, "`plant_list` is a schedule of planting"));
+        }
+        let list = crate::plants::schedule::PLANT_LIST;
+        let mut q = p.as_object().cloned().unwrap_or_default();
+        q.remove("template");
+        q.entry("name").or_insert_with(|| json!(s.model.language.word(msg!("Plant List"))));
+        q.insert("category".into(), json!("planting"));
+        q.entry("fields").or_insert_with(|| json!(list));
+        q.entry("sort").or_insert_with(|| json!([list[0]]));
+        q.entry("grouped").or_insert_with(|| json!(true));
+        return schedule(s, &Value::Object(q));
     }
     if !template.is_empty() {
         let m = &s.model;
@@ -27401,6 +27436,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         }
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
+        Element::PlantingArea(a) => a.boundary.iter_mut().for_each(|q| *q = f(*q)),
         // Its corners go in plan, at the heights they have; its triangles are read either way round.
         Element::Toposurface(t) => t.points.iter_mut().for_each(|p| {
             let q = f(P2(p[0], p[1]));

@@ -18,6 +18,7 @@ pub mod import;
 pub mod landxml;
 pub mod numbering;
 pub mod path;
+pub mod planting;
 pub mod points;
 pub mod retaining;
 pub mod runoff;

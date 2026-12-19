@@ -2842,6 +2842,42 @@ fn solids_in_with(
                 });
             }
             Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
+            // A planting area's plants, each as the component it would be; a bed of more than a 3D view shows one by one
+            // is one mass, as tall as its plants and in the first one's foliage.
+            Element::PlantingArea(a) => {
+                let plants = crate::site::planting::plants(m, a);
+                if plants.len() > crate::site::planting::MAX_SHAPES {
+                    let first = a.mix.first().and_then(|s| Some((m.families.get(&s.family)?, s)));
+                    let height = first.map_or(300.0, |(f, s)| crate::plants::generic::mature(m, f, &s.type_name).0.0);
+                    let foliage = first
+                        .and_then(|(f, s)| f.types.get(&s.type_name)?.get(crate::plants::generic::FOLIAGE)?.as_str().map(str::to_string));
+                    let color = foliage.and_then(|n| m.materials.get(&n)).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+                    let (lo, hi) = plants.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| (lo.min(c.offset), hi.max(c.offset)));
+                    let base = m.elevation(a.level);
+                    out.push(slab(id, color, &a.boundary, (base + lo.min(hi), base + hi.max(lo) + height)));
+                } else {
+                    for c in &plants {
+                        let x = m.component_placement(c).axes[0];
+                        for piece in components.solids(c) {
+                            let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+                            out.push(Solid::Mesh {
+                                owner: id,
+                                color,
+                                tex: skin(m, &piece.material),
+                                tris: piece.tris,
+                                caps: piece.caps,
+                                round: piece.round,
+                                shared: false,
+                                cut: false,
+                                vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
+                                part: 0,
+                                flat_top: false,
+                                skins: None,
+                            });
+                        }
+                    }
+                }
+            }
             // Each form in its material's colour; a curved one's facets one surface, as a curved wall's are.
             Element::Component(c) => {
                 let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);

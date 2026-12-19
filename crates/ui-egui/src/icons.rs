@@ -282,6 +282,7 @@ icon_names! {
     Stop,
     TerrainAnalysis,
     Scatter,
+    PlantingArea,
     NumberElements,
     StepWalls,
     LabelContours,
@@ -1477,6 +1478,13 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             }
             g.circle((11.5, 7.6), 4.4);
             g.line(&[(14.7, 10.8), (18.6, 14.7)]);
+        }
+        Icon::PlantingArea => {
+            // A bed's edge with its plants in it.
+            g.closed(&[(4.0, 6.0), (13.0, 3.5), (21.0, 7.0), (21.5, 15.0), (14.0, 19.0), (4.5, 17.0)]);
+            for (x, y, r) in [(9.0, 9.0, 2.2), (15.5, 10.5, 2.6), (10.5, 14.5, 2.0)] {
+                g.circle((x, y), r);
+            }
         }
         Icon::Scatter => {
             // The Family Editor's point three times over, in a triangle on a plane: things scattered.

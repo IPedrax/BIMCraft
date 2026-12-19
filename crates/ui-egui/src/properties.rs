@@ -358,6 +358,17 @@ fn rows(category: &str) -> &'static [Row] {
             ("Identity Data", "name", "Name", Text),
             ("Identity Data", "source", msg!("Source"), Shown),
         ],
+        // A planting area: its plants are worked out from these, never kept.
+        "planting" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", msg!("Offset"), Length),
+            ("Identity Data", "name", "Name", Text),
+            ("Dimensions", "boundary", msg!("Boundary"), Outline),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "density", msg!("Density"), Number),
+            ("Dimensions", "count", msg!("Count"), Shown),
+            ("Dimensions", "seed", msg!("Seed"), Number),
+        ],
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
             ("Identity Data", "name", "Name", Text),
@@ -5783,6 +5794,16 @@ impl FamilyDialog {
     }
 }
 
+/// A plant parameter's value as Type Properties shows it: text as it is, a list as its words in a row, none empty.
+fn plant_value(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Array(list) => list.iter().map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string)).collect::<Vec<_>>().join(", "),
+        v => v.to_string(),
+    }
+}
+
 impl BimApp {
     /// Type Properties for a family's type, while it's open.
     pub(crate) fn family_type_properties(&mut self, ctx: &Context) {
@@ -5791,6 +5812,7 @@ impl BimApp {
         let names: Vec<String> = model.families.get(&d.family).map(|f| f.types.keys().cloned().collect()).unwrap_or_default();
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
+        let (mut plant_link, mut plant_unlink, mut plant_place) = (false, false, None::<String>);
         let r = Modal::new(UiId::new("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
@@ -5826,6 +5848,43 @@ impl BimApp {
                     }
                     let fmt = Format::of(&model, d.show_units);
                     type_value_rows(tb, &mut d.project, &fmt);
+                    // A planting type's plant: its values of the database (or those typed for it), and its link.
+                    let family = model.families.get(&d.family);
+                    if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
+                        tb.group(t("Plant"));
+                        for p in params.iter().filter(|p| p.key != "plant") {
+                            tb.shown(t(p.name), &plant_value(&p.value));
+                        }
+                        let linked = params.first().is_some_and(|p| p.linked);
+                        // A generic family draws one way of growing: where the plant grows another, the family that draws it.
+                        let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
+                        let other = family.and_then(|f| f.kind.as_deref()).zip(entry).and_then(|(kind, (e, _))| {
+                            let wanted = bimcraft_core::plants::generic::kind_of(&e.habit);
+                            let named = bimcraft_core::plants::generic::generic(wanted).map(|g| model.language.word(g.name).to_string());
+                            (wanted != kind).then(|| (e.guid.to_string(), named.unwrap_or_else(|| wanted.to_string())))
+                        });
+                        tb.full(|ui| {
+                            ui.horizontal(|ui| {
+                                plant_link = ui
+                                    .button(t("Link Plant…"))
+                                    .on_hover_text(t("Pick a plant in the Plant Database; its values fill these rows"))
+                                    .clicked();
+                                plant_unlink = ui
+                                    .add_enabled(linked, Button::new(t("Unlink")))
+                                    .on_hover_text(t("The rows empty, to be typed"))
+                                    .clicked();
+                            });
+                            if let Some((guid, name)) = &other {
+                                ui.label(
+                                    RichText::new(tf("This plant grows another way than this family draws: {} draws it.", &[name]))
+                                        .color(pal().muted),
+                                );
+                                if ui.button(tf("Place with {}", &[name])).clicked() {
+                                    plant_place = Some(guid.clone());
+                                }
+                            }
+                        });
+                    }
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
@@ -5833,6 +5892,21 @@ impl BimApp {
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
+        // The type's plant: picked in the Plant Database, taken off, or placed with the family that draws it.
+        if plant_link {
+            self.open_plant_database_for(&d.family, &d.name);
+            return;
+        }
+        if let Some(guid) = plant_place {
+            self.place_plant_of(&guid);
+            return;
+        }
+        if plant_unlink
+            && self.run_for_type("type", json!({"category": "planting", "family": d.family, "name": d.name, "plant": null}), &mut d.error)
+        {
+            let name = d.name.clone();
+            d.show(&Arc::clone(&self.session.model), name);
+        }
         match asked {
             Some(Head::Switch(n)) => d.show(&model, n),
             Some(Head::Duplicate(new)) => {
