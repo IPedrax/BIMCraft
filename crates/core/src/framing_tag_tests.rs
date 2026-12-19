@@ -550,3 +550,94 @@ fn a_mark_on_members_of_different_sizes_is_kept_with_a_warning() {
     assert!(warned(&r).iter().any(|w| w.contains("`J1`") && w.contains(&joists[0])), "{r}");
     assert_eq!(crate::framing::edit::of(&s.model, wall, "stud/start").and_then(|e| e.mark.clone()).as_deref(), Some("J1"), "kept");
 }
+
+#[test]
+fn species_and_grade_on_a_framing_type_reach_its_callouts_tags_and_schedule_rows() {
+    // A framing plan writes the lumber after the size: `2x8 DF-L No.2 JOISTS @ 16" O.C.`, text the engineer gives.
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let callout = first(&run(&mut s, "tag", json!({"id": floor, "span": true})));
+    let joist = keys(&mut s, floor, "joist").into_iter().next().unwrap_or_else(|| panic!("no joist"));
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "member": joist})));
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "size": "2x8", "species": "DF-L", "grade": "No.2"}));
+    assert_eq!(text(&mut s, callout), "2x8 DF-L No.2 JOISTS @ 407 O.C.");
+    assert_eq!(text(&mut s, tag), "2x8 DF-L No.2");
+    let r = run(
+        &mut s,
+        "schedule",
+        json!({"name": "Lumber", "category": "framingmember", "fields": ["Key", "Size", "Species", "Grade", "Plies"],
+               "filters": [{"field": "Key", "op": "equals", "value": joist}]}),
+    );
+    assert_eq!(r["rows"][0], json!([joist, "2x8", "DF-L", "No.2", 1.0]), "{r}");
+    // Taken away, the plan reads the size alone again.
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "species": null, "grade": null}));
+    assert_eq!(text(&mut s, callout), "2x8 JOISTS @ 407 O.C.");
+    for bad in [json!(""), json!("x".repeat(crate::model::MAX_TEXT + 1))] {
+        assert!(s.execute("type", &json!({"category": "framing", "name": "Cabin Floor", "species": bad})).is_err(), "{bad}");
+    }
+    // A type without them writes neither.
+    let saved = s.model.to_json().unwrap_or_else(|e| panic!("{e}"));
+    assert!(!saved.contains("\"species\"") && !saved.contains("\"grade\""));
+}
+
+/// A framed wall 6 m long with a window 1000 wide at 1500 and one 1500 wide at 4200.
+fn walled(s: &mut Session) -> (u64, [u64; 2]) {
+    let w = first(&run(s, "wall", json!({"points": [[0, 0], [6000, 0]], "type": "Timber Frame - 134mm", "height": 2700})));
+    run(s, "type", json!({"category": "window", "name": "1000 x 1200", "width": 1000, "height": 1200, "sill": 900}));
+    run(s, "type", json!({"category": "window", "name": "1500 x 1200", "width": 1500, "height": 1200, "sill": 900}));
+    let a = first(&run(s, "window", json!({"wall": w, "offset": 1500, "type": "1000 x 1200"})));
+    let b = first(&run(s, "window", json!({"wall": w, "offset": 4200, "type": "1500 x 1200"})));
+    run(s, "frame", json!({"id": w, "type": crate::framing::DEFAULT_TYPE}));
+    (w, [a, b])
+}
+
+#[test]
+fn a_walls_headers_tag_as_headers_by_their_rules_size_and_a_header_schedule_lists_their_openings() {
+    let mut s = Session::new();
+    let (w, [narrow, wide]) = walled(&mut s);
+    let r = run(&mut s, "tag", json!({"category": "framing", "ids": [w], "roles": ["header"]}));
+    let tags: Vec<u64> = r["ids"].as_array().map(|v| v.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    assert_eq!(tags.len(), 2, "{r}");
+    let read = |s: &mut Session| {
+        let mut t: Vec<String> = tags.iter().map(|id| text(s, *id)).collect();
+        t.sort();
+        t
+    };
+    // As sawn until the rules name their sizes: two plies, the header's word.
+    assert_eq!(read(&mut s), ["(2) 38x184 HDR", "(2) 38x235 HDR"]);
+    run(
+        &mut s,
+        "type",
+        json!({"category": "framing", "name": crate::framing::DEFAULT_TYPE, "headers": [
+            {"up_to": 1250, "depth": 184, "plies": 2, "size": "2x8"}, {"depth": 235, "plies": 2, "size": "2x10"}]}),
+    );
+    assert_eq!(read(&mut s), ["(2) 2x10 HDR", "(2) 2x8 HDR"]);
+    // The header schedule: the Framing Members schedule of headers, with their openings and widths.
+    let r = run(
+        &mut s,
+        "schedule",
+        json!({"name": "Headers", "category": "framingmember", "fields": ["Opening", "Width", "Plies", "Size"],
+               "sort": ["Width"], "filters": [{"field": "Role", "op": "equals", "value": "header"}]}),
+    );
+    let rows = r["rows"].as_array().cloned().unwrap_or_default();
+    assert_eq!(rows.len(), 2, "{r}");
+    assert_eq!((rows[0][0].as_f64(), rows[0][2].as_f64(), rows[0][3].as_str()), (Some(narrow as f64), Some(2.0), Some("2x8")), "{r}");
+    assert_eq!((rows[1][0].as_f64(), rows[1][3].as_str()), (Some(wide as f64), Some("2x10")), "{r}");
+    assert!(rows[0][1].as_f64() < rows[1][1].as_f64() && rows[0][1].as_f64() > Some(1000.0), "widths: {rows:?}");
+    // A header size is checked as a size is.
+    let e = s.execute(
+        "type",
+        &json!({"category": "framing", "name": crate::framing::DEFAULT_TYPE, "headers": [{"depth": 235, "plies": 2, "size": " "}]}),
+    );
+    assert!(e.is_err());
+}
+
+#[test]
+fn a_beams_tag_reads_its_type() {
+    // A beam (Revit's structural framing) is tagged by its type's name, as a beam type names its size.
+    let mut s = Session::new();
+    run(&mut s, "type", json!({"category": "beam", "name": "3-2x10", "width": 114, "depth": 235}));
+    let beam = first(&run(&mut s, "beam", json!({"points": [[0, 0], [4000, 0]], "type": "3-2x10"})));
+    let tag = first(&run(&mut s, "tag", json!({"ids": [beam]})));
+    assert_eq!(text(&mut s, tag), "3-2x10");
+}

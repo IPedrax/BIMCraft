@@ -63,10 +63,45 @@ fn section_text(m: &Model, f: &Framing, mem: &Member) -> String {
     }
 }
 
-/// What a tag on one member reads: its section, with its plies before it where it has more than one (`(2) 2x10`).
+/// What a tag on one member reads: its section, with its plies before it where it has more than one, the framing type's
+/// species and grade after it, and a header's word (`(2) 2x10 DF-L No.2 HDR`).
 pub fn member_text(m: &Model, f: &Framing, mem: &Member) -> String {
-    let section = section_text(m, f, mem);
-    if mem.plies > 1 { format!("({}) {section}", mem.plies) } else { section }
+    let mut text = size_text(m, f, mem);
+    if mem.plies > 1 {
+        text = format!("({}) {text}", mem.plies);
+    }
+    if mem.role == Role::Header {
+        text = format!("{text} {}", m.language.word(msg!("HDR")));
+    }
+    text
+}
+
+/// A member's size as a framing plan writes it, with its framing type's species and grade (`2x10 DF-L No.2`), no plies.
+pub fn size_text(m: &Model, f: &Framing, mem: &Member) -> String {
+    let mut text = size_text_plain(m, f, mem);
+    if let Some(t) = framing_type(m, f) {
+        for x in [&t.species, &t.grade].into_iter().flatten() {
+            text = format!("{text} {}", x.trim());
+        }
+    }
+    text
+}
+
+/// A member's size as named, without species or grade: a header's by its rule, else the framing type's `size` where it is the
+/// field's own size, else as sawn.
+pub fn size_text_plain(m: &Model, f: &Framing, mem: &Member) -> String {
+    header_size(m, f, mem).unwrap_or_else(|| section_text(m, f, mem))
+}
+
+/// A header's size by the framing type's header rule it is (the first whose depth, plies and lie it has), where that rule
+/// names one; a header cut to fit under the plates is no rule's.
+fn header_size(m: &Model, f: &Framing, mem: &Member) -> Option<String> {
+    if mem.role != Role::Header {
+        return None;
+    }
+    let deep = |h: &crate::framing::Header| if h.flat { mem.section[0] } else { mem.section[1] };
+    let rule = framing_type(m, f)?.headers.iter().find(|h| h.plies == mem.plies && (h.depth - deep(h)).abs() < 0.5)?;
+    rule.size.clone()
 }
 
 /// The member of `f` whose key is `key`.
