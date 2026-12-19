@@ -1172,3 +1172,148 @@ fn a_toposolid_takes_holes_and_keeps_them_clear() {
     run(&mut s, "move", json!({"ids": [ground], "by": [1000, 0]}));
     assert_eq!(toposolid_of(&s, ground).openings[0][0], P2(5000.0, 4000.0));
 }
+
+// ---- Excavate (`site::excavate`) ----
+
+/// A flat toposolid three metres thick over the plot: 300 m³, its top at 0 and its bottom at -3000.
+fn thick(s: &mut Session) -> u64 {
+    run(s, "type", json!({"category": "toposolid", "name": "Thick", "thickness": 3000}));
+    id(&run(s, "toposolid", json!({"type": "Thick", "boundary": plot()})))
+}
+
+/// A 200 mm floor over `ring`, its top `offset` mm from the level.
+fn floor(s: &mut Session, ring: Value, offset: f64) -> u64 {
+    id(&run(s, "floor", json!({"boundary": ring, "type": "Generic - 200mm", "offset": offset})))
+}
+
+#[test]
+fn a_floor_below_the_ground_excavates_its_footprint_and_volume() {
+    let mut s = Session::new();
+    let ground = thick(&mut s);
+    // 4 m by 4 m, its top 2 m down: 200 mm of the ground is in its place, 16 m² of it.
+    let slab = floor(&mut s, square(3000.0, 7000.0), -2000.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab]}));
+    assert_eq!(
+        (r["excavation_m3"].clone(), r["volume_m3"].clone(), r["excavated_by"].clone()),
+        (json!(3.2), json!(296.8), json!([slab])),
+        "{r}"
+    );
+    let e = element(&mut s, ground);
+    assert_eq!(
+        (e["excavation_m3"].clone(), e["volume_m3"].clone(), e["excavated_by"].clone()),
+        (json!(3.2), json!(296.8), json!([slab])),
+        "{e}"
+    );
+    // To a cubic millimetre: the box cut out, and the ground over it and under it both still there.
+    let t = toposolid_of(&s, ground);
+    assert!((s.model.toposolid_volume(&t) - (3.0e11 - 16.0e6 * 200.0)).abs() < 1.0);
+    let column: Vec<(f64, f64)> = s
+        .model
+        .toposolid_slabs(&t)
+        .iter()
+        .filter(|slab| crate::geom::contains(&slab.ring, P2(5000.0, 5000.0)))
+        .map(|slab| (slab.bottom.at(P2(5000.0, 5000.0)), slab.top.at(P2(5000.0, 5000.0))))
+        .collect();
+    assert_eq!(column.len(), 2, "{column:?}");
+    assert!(column.contains(&(-3000.0, -2200.0)) && column.contains(&(-2000.0, 0.0)), "{column:?}");
+    // Its top, and so its contours and the ground read on it, are the ground's still.
+    assert_eq!(heights_at(&mut s, &[[5000.0, 5000.0]], None), vec![0.0]);
+    // The whole plot's floor, 2 m down under a flat ground: 100 m² of its 200 mm.
+    let all = floor(&mut s, plot(), -2000.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [all]}));
+    assert_eq!(r["excavation_m3"], json!(20.0), "{r}");
+    // A floor that only reaches part of the way in takes what it shares: the top 50 mm of one standing 150 proud.
+    let proud = floor(&mut s, square(8000.0, 9000.0), 150.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [proud]}));
+    assert_eq!(r["excavation_m3"], json!(20.05), "{r}");
+}
+
+#[test]
+fn removing_an_excavation_restores_the_volume_exactly() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    let before = s.model.toposolid_volume(&toposolid_of(&s, ground));
+    let slab = floor(&mut s, square(3000.0, 7000.0), 100.0);
+    let roof = id(&run(&mut s, "roof", json!({"boundary": square(1000.0, 2500.0), "slope": 0, "offset": -3000})));
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab, roof]}));
+    assert!(num(&r["excavation_m3"]) > 0.0 && s.model.toposolid_volume(&toposolid_of(&s, ground)) < before, "{r}");
+    // One at a time, then the rest at once: the ground is whole again, to the last bit.
+    run(&mut s, "excavate", json!({"id": ground, "remove": [slab]}));
+    let r = run(&mut s, "excavate", json!({"id": ground, "clear": true}));
+    assert_eq!((r["excavation_m3"].clone(), r["excavated_by"].clone()), (json!(0.0), json!([])), "{r}");
+    assert_eq!(s.model.toposolid_volume(&toposolid_of(&s, ground)), before);
+    assert!(element(&mut s, ground)["excavation_m3"].is_null());
+}
+
+#[test]
+fn excavation_works_after_sub_dividing() {
+    let mut s = Session::new();
+    let ground = thick(&mut s);
+    // A sub-division of the default 300 mm over the middle, level with the ground; then a floor through both, its top
+    // 100 down: 200 mm of it, 100 m² of the plot.
+    let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(2000.0, 8000.0), "type": "Generic - 300mm"})));
+    let (ground_before, sub_before) = (volume(&mut s, ground), volume(&mut s, sub));
+    let slab = floor(&mut s, plot(), -100.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab]}));
+    // The sub-division is cut too: 36 m² of it, the whole 200 mm; the ground, the 64 m² round it.
+    assert!((volume(&mut s, sub) - (sub_before - 7.2)).abs() < 1e-9 && num(&element(&mut s, sub)["excavation_m3"]) == 7.2);
+    assert!((volume(&mut s, ground) - (ground_before - 12.8)).abs() < 1e-9 && num(&r["excavation_m3"]) == 12.8, "{r}");
+    // A sub-division is not excavated on its own, nor a toposolid by itself or by its sub-division.
+    let no = |s: &mut Session, p: Value| refused(s, "excavate", p);
+    assert!(no(&mut s, json!({"id": sub, "by": [slab]})).contains("excavate its toposolid"));
+    assert!(no(&mut s, json!({"id": ground, "by": [ground]})).contains("cannot excavate itself"));
+    assert!(no(&mut s, json!({"id": ground, "by": [sub]})).contains("its own sub-division"));
+    let wall = run(&mut s, "wall", json!({"points": [[0, 20000], [4000, 20000]]}))["ids"][0].clone();
+    assert!(no(&mut s, json!({"id": ground, "by": [wall]})).contains("is a wall"));
+    assert!(no(&mut s, json!({"id": ground})).contains("one of them"));
+    assert!(no(&mut s, json!({"id": ground, "by": [slab], "clear": true})).contains("one of them"));
+    assert!(no(&mut s, json!({"id": ground, "remove": [wall]})).contains("does not excavate"));
+    assert!(no(&mut s, json!({"id": wall, "by": [slab]})).contains("not a toposolid"));
+}
+
+#[test]
+fn deleting_the_cutter_drops_it_from_excavated_by() {
+    let mut s = Session::new();
+    let ground = thick(&mut s);
+    let slab = floor(&mut s, square(3000.0, 7000.0), -2000.0);
+    let other = id(&run(&mut s, "toposolid", json!({"boundary": square(8000.0, 12000.0), "offset": -500})));
+    let chair = id(&run(&mut s, "component", json!({"family": "Chair", "at": [1500, 1500], "offset": -400})));
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab, other, chair]}));
+    assert!(num(&r["excavation_m3"]) > 3.2, "the other ground and the chair's box take some too: {r}");
+    run(&mut s, "delete", json!({"ids": [slab]}));
+    assert_eq!(element(&mut s, ground)["excavated_by"], json!([other, chair]));
+    run(&mut s, "delete", json!({"ids": [other, chair]}));
+    let e = element(&mut s, ground);
+    assert!(e["excavated_by"].is_null() && e["volume_m3"] == json!(300.0), "{e}");
+    assert!(toposolid_of(&s, ground).excavated_by.is_empty());
+    // Undo brings the cutters and the cut back.
+    run(&mut s, "undo", json!({}));
+    assert_eq!(element(&mut s, ground)["excavated_by"], json!([other, chair]));
+}
+
+#[test]
+fn the_cut_shows_in_plan_and_3d() {
+    let mut s = Session::new();
+    let ground = thick(&mut s);
+    // A floor whose top is the ground's: it opens the top, a pit 200 deep where the floor is.
+    let slab = floor(&mut s, square(3000.0, 7000.0), 0.0);
+    // The faces of the ground's mesh, as the 3D view draws it, that lie level at the pit's floor, 200 down.
+    let pit = |s: &Session| {
+        let (tris, _) = crate::site::topo::ground_mesh(&s.model.toposolid_slabs(&toposolid_of(s, ground)));
+        tris.iter().filter(|t| t.iter().all(|p| p[2] == -200.0)).count()
+    };
+    assert_eq!(pit(&s), 0);
+    assert!(crate::site::excavate::outlines(&s.model, &toposolid_of(&s, ground)).is_empty());
+    run(&mut s, "excavate", json!({"id": ground, "by": [slab]}));
+    // In plan: the pit's four edges, the floor's own outline, drawn with the ground.
+    let edges = crate::site::excavate::outlines(&s.model, &toposolid_of(&s, ground));
+    let length: f64 = edges.iter().map(|(a, b)| a.dist(*b)).sum();
+    assert!((length - 16000.0).abs() < 1.0, "{edges:?}");
+    assert!(edges.iter().all(|(a, b)| [a, b].iter().all(|q| [3000.0, 7000.0].contains(&q.0) || [3000.0, 7000.0].contains(&q.1))));
+    // In 3D: the ground's mesh has a face at the pit's floor, 200 down, where it had none.
+    assert!(pit(&s) >= 2, "the pit's floor is drawn");
+    // And the plan draws those edges: a line of the ground's along the pit's west edge.
+    let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
+    let d = crate::render::draw(&s.model, 100000, view);
+    assert_eq!(d.pick(view.px(P2(3000.0, 5000.0)), 2.0), Some(ground as crate::model::Id));
+}

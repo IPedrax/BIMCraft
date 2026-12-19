@@ -130,9 +130,58 @@ impl BimApp {
             {
                 self.set_tool(Tool::LabelContours(id, None));
             }
+            // Excavate: the toposolid selected with what is to cut it; Remove Excavation: with what cuts it, or alone.
+            let (dig, cutters, cut_by) = self.excavation_selected();
+            let tip = msg!("Excavate: cut the selected toposolid with the floors, roofs, toposolids and components selected with it");
+            let can = dig.is_some() && cutters.iter().any(|c| !cut_by.contains(c));
+            let r = ui.add_enabled_ui(can, |ui| big_button(ui, Icon::Excavate, "Excavate", false, tip)).inner;
+            if r.on_disabled_hover_text(t("Select one toposolid and the elements that cut it")).clicked()
+                && let Some(id) = dig
+                && self.run("excavate", json!({"id": id, "by": cutters})).is_some()
+            {
+                self.selection = vec![id];
+            }
+            let tip = msg!(
+                "Remove Excavation: make the selected toposolid whole again where the elements selected with it cut it; alone, everywhere"
+            );
+            let remove: Vec<Id> = cutters.iter().copied().filter(|c| cut_by.contains(c)).collect();
+            let can = dig.is_some() && !cut_by.is_empty() && (cutters.is_empty() || !remove.is_empty());
+            let r = ui.add_enabled_ui(can, |ui| big_button(ui, Icon::RemoveExcavation, "Remove Excavation", false, tip)).inner;
+            if r.on_disabled_hover_text(t("Select a toposolid that is excavated")).clicked()
+                && let Some(id) = dig
+            {
+                let p = if remove.is_empty() { json!({"id": id, "clear": true}) } else { json!({"id": id, "remove": remove}) };
+                if self.run("excavate", p).is_some() {
+                    self.selection = vec![id];
+                }
+            }
         });
         self.landscape_panel(ui);
         self.site_panels(ui);
+    }
+
+    /// What Excavate works on: the one toposolid of its own in the selection that the rest could cut, the rest of the
+    /// selection when all of it can cut, and what cuts that toposolid now.
+    fn excavation_selected(&self) -> (Option<Id>, Vec<Id>, Vec<Id>) {
+        let m = &self.session.model;
+        let grounds: Vec<Id> = self
+            .selection
+            .iter()
+            .copied()
+            .filter(|id| matches!(m.elements.get(*id), Some(Element::Toposolid(t)) if t.host.is_none()))
+            .collect();
+        // One toposolid: it is the ground. Several: the first selected is, and the others cut it.
+        let Some(&ground) = grounds.first() else { return (None, Vec::new(), Vec::new()) };
+        let host = m.guid(ground);
+        let others: Vec<Id> = self.selection.iter().copied().filter(|id| *id != ground).collect();
+        if others.iter().any(|id| bimcraft_core::site::excavate::refusal(m, ground, host, *id).is_some()) {
+            return (None, Vec::new(), Vec::new());
+        }
+        let cut_by = match m.elements.get(ground) {
+            Some(Element::Toposolid(t)) => t.excavated_by.iter().filter_map(|g| m.elements.id(*g)).collect(),
+            _ => Vec::new(),
+        };
+        (Some(ground), others, cut_by)
     }
 
     /// The one toposolid selected, and whether it is a sub-division.

@@ -173,10 +173,17 @@ pub fn depth(m: &Model, sub: &Toposolid) -> f64 {
     m.toposolid_thickness(sub) - sub.offset.min(0.0)
 }
 
-/// Toposolid `t`'s slabs. A host's are its top's pieces its thickness deep, and under each sub-division what is left of it
+/// Toposolid `t`'s slabs, less what excavates it ([`crate::site::excavate`]). A host's are its top's pieces its thickness deep, and under each sub-division what is left of it
 /// below the sub-division's bottom; with a variable layer they run down to its level underside instead. A sub-division's
 /// are its top's pieces down to its bottom.
 pub fn slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
+    let whole = whole_slabs(m, t);
+    let cutters = crate::site::excavate::cutters(m, t);
+    if cutters.is_empty() { whole } else { crate::site::excavate::cut(whole, &cutters) }
+}
+
+/// [`slabs`] before anything excavates them: the toposolid as its top, its type and its sub-divisions make it.
+pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
     let thickness = m.toposolid_thickness(t);
     let under = m.toposolid_under(t).map(|(plane, _)| plane);
     // A slab from `top` down: `rise` deep, or to the level underside.

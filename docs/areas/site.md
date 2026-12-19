@@ -34,7 +34,7 @@ counter-clockwise; concave fine), `openings` (holes through it, each a ring insi
 as a floor's are: its sketch's inner loops, `toposolid`'s `openings`, or what a closed loop split off left), `offset` (its flat top's height over the level), `shape` (points and split lines on its top,
 a floor's `Shape`), `interval` (the mm between the contour lines plans draw when its type has no Contour Display; 1000, 0 for
 none), a `name` and `params` (phases, design options, project parameters); `host`, the GUID of the toposolid it sub-divides,
-and `labels`, its Label Contours lines (parts with ids and GUIDs).
+`labels`, its Label Contours lines (parts with ids and GUIDs), and `excavated_by`, the elements that excavate it.
 
 ## Sub-divisions
 
@@ -104,6 +104,28 @@ piece under 1 m².
 On the desktop it is Modify | Toposolids > Split: a sketch mode (Split Toposolid) with the Draw panel's lines; Finish
 joins them end to end (`sketch::open_path`), a loop when they come back to their start, and runs the command, the
 pieces selected.
+
+## Excavate
+
+`excavate {id, by | remove | clear}` names what cuts a toposolid (Revit's Excavate): floors, roofs, other toposolids and
+components, kept as `Toposolid::excavated_by` (GUIDs, in no order). Their solids are cut out of the toposolid's, and out
+of its sub-divisions', so excavating works after sub-dividing. `remove` and `clear` take cutters away and the ground is
+whole there again, to the last bit: nothing of the toposolid changes but its solid, its top (`topo::top`: its contours,
+the heights read on it) and its points stay as they are. A cutter deleted is forgotten by the grounds it cut.
+
+A cutter is read as prisms, a ring in plan between two planes (`site::excavate::cutters`): a floor's and a roof's slabs,
+another toposolid's as it stands uncut, a component's box. Each slab of the ground is cut by each
+(`excavate::less`): where a prism reaches into it, what is left is the slab under the prism and the slab over it, both
+between planes still, so a cut ground is slabs as an uncut one is, and its volume, its 3D mesh and its IFC body follow
+with no solid modeller. What is cut out is the cutter's own solid, as Revit's is: the ground over a floor buried in it
+stays. `excavation_m3` is what the cutters take (a sub-division's adds what its offset digs). A plan draws the pits'
+edges (`excavate::outlines`): where a cutter opens the top.
+
+Refused: a sub-division (excavate its toposolid), a toposolid by itself or by its own sub-division, and anything that is
+not a floor, a roof, a toposolid or a component. `Model::check` holds a file to the same.
+
+On the desktop Site > Modify Site has Excavate, on the toposolid selected together with what is to cut it, and Remove
+Excavation, on an excavated toposolid alone (everything) or with the cutters to take away.
 
 ## Simplify
 

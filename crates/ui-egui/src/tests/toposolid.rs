@@ -274,6 +274,32 @@ fn split_draws_a_line_across_the_toposolid_and_finish_makes_two() {
     assert!((m.toposolid_area(&a) - 5.0e7).abs() < 1.0 && (m.toposolid_area(&b) - 5.0e7).abs() < 1.0);
 }
 
+#[test]
+fn excavate_cuts_the_selected_toposolid_with_what_is_selected_with_it() {
+    let script =
+        format!("{}\nfloor {}", ground(), json!({"boundary": [[3000, 3000], [7000, 3000], [7000, 7000], [3000, 7000]], "offset": 500}));
+    let mut h = app(&script);
+    let (id, floor) = (ids(&h, "toposolid")[0], ids(&h, "floor")[0]);
+    let whole = h.state().session.model.toposolid_volume(&toposolid(&h, id));
+    // Alone, a toposolid has nothing to be cut by, and nothing to take away.
+    h.state_mut().selection = vec![id];
+    h.run();
+    press(&mut h, "Site");
+    assert!(is_disabled(&h, Role::Button, "Excavate") && is_disabled(&h, Role::Button, "Remove Excavation"));
+    // With the floor selected too, Excavate cuts it; the toposolid stays selected.
+    h.state_mut().selection = vec![id, floor];
+    h.run();
+    press(&mut h, "Excavate");
+    assert_eq!(toposolid(&h, id).excavated_by.len(), 1, "{}", h.state().status.text);
+    assert!(h.state().session.model.toposolid_volume(&toposolid(&h, id)) < whole);
+    assert_eq!(h.state().selection, vec![id]);
+    // Remove Excavation, on the toposolid alone, makes it whole again.
+    assert!(is_disabled(&h, Role::Button, "Excavate"));
+    press(&mut h, "Remove Excavation");
+    assert!(toposolid(&h, id).excavated_by.is_empty(), "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.toposolid_volume(&toposolid(&h, id)), whole);
+}
+
 /// The toposolid selected with two label lines across its contours: at y 3 m and at y 7 m.
 fn labelled() -> (Harness<'static, BimApp>, Id) {
     let (mut h, id) = on_ground();

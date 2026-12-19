@@ -409,6 +409,7 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         host: None,
         labels: Vec::new(),
         smooth: false,
+        excavated_by: Vec::new(),
     };
     if n > MAX_TOPO_POINTS {
         let keep = MAX_TOPO_POINTS as f64 / n as f64;
