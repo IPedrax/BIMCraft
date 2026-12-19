@@ -7378,7 +7378,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it); 23 toposolids' sub-divisions, contour labels,
     // Contour Display and each toposolid's Smooth Shading.
-    assert_eq!(FORMAT, 23);
+    assert_eq!(FORMAT, 24);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

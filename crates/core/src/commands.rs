@@ -1038,10 +1038,10 @@ pub static ALL: &[Command] = &[
         ui_msg!("Toposolid"),
         // Revit gives Toposolid no shortcut; the Site tab's button starts it.
         &[],
-        "{type?, boundary?: [[x,y],…], sketch?: […], points?: [[x,y,z],…], outline?: \"hull\"|\"concave\", concavity?: mm, level?, \
+        "{type?, boundary?: [[x,y],…], sketch?: […], openings?: [[[x,y],…],…], points?: [[x,y,z],…], outline?: \"hull\"|\"concave\", concavity?: mm, level?, \
          offset?, interval?, name?} a solid topographic element (Revit's Toposolid): its boundary in plan, as `sketch` (the \
-         Editor's lines, solved into one ring as a floor's are) or `boundary`, its `type` (the layers it is made of, and so \
-         how thick it is), its top `offset` mm over its level (0). `points` are survey points, their z in project \
+         Editor's lines, solved as a floor's are, the loops inside its outline holes through it) or `boundary` (with \
+         `openings`, holes given as rings), its `type` (the layers it is made of, and so how thick it is), its top `offset` mm over its level (0). `points` are survey points, their z in project \
          coordinates, stored above the flat top; the top is shaped by them and by split lines as a floor's, so `add_point`, \
          `edit_shape`, `add_split_line` and `reset_shape` take it. With `points` and neither `boundary` nor `sketch`, the \
          toposolid is made by points: its outline is worked out from them, `outline` being \"hull\" (the convex hull, the \
@@ -1203,6 +1203,21 @@ pub static ALL: &[Command] = &[
          points, area_m2, top and notes; `moved`, what was added to each point, mm; and `acquired`, the location taken",
         crate::site::import::toposolid_import,
         Files::Read,
+    ),
+    edit(
+        "split_toposolid",
+        ui_msg!("Split Toposolid"),
+        &[],
+        "{id, sketch: [[x,y],…], closed?} cuts toposolid `id` along a line (Revit's Split Element): an open one across its \
+         boundary, or with `closed` a loop inside it, which cuts an island out and leaves a hole where it was. Each piece is \
+         a toposolid of the same type, level and offset, with the points and split lines that lie in it; the one with the \
+         toposolid's first corner keeps its id, the others are new. The ground stays as it was: the line gets a corner \
+         wherever it crosses a fold of the top, each a point of both pieces at the top's height there, and a point on the \
+         line is a point of both. A sub-division goes with the piece it lies on, and one the line crosses is cut too. \
+         Refused, and nothing changed, for a line that cuts nothing, one that crosses itself, a sub-division (split its \
+         toposolid) and a piece under 1 m². One Undo step. Returns ids (the pieces, the kept one first), pieces and \
+         subdivisions",
+        crate::site::split::split_toposolid,
     ),
     edit(
         "label_contours",
@@ -5722,7 +5737,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Toposolid(t) => {
             let (lo, hi) = m.toposolid_range(t);
             let thickness = m.toposolid_thickness(t);
-            extra.insert("area_m2".into(), json!(m2(geom::area(&t.boundary).abs())));
+            extra.insert("area_m2".into(), json!(m2(m.toposolid_area(t))));
             extra.insert("volume_m3".into(), json!((m.toposolid_volume(t) / 1e6).round() / 1e3));
             extra.insert("top".into(), json!([hundredth(lo), hundredth(hi)]));
             extra.insert("bottom".into(), json!([hundredth(lo - thickness), hundredth(hi - thickness)]));
@@ -13409,7 +13424,7 @@ fn property_line(s: &mut Session, p: &Value) -> R {
 
 fn toposolid(s: &mut Session, p: &Value) -> R {
     let c = "toposolid";
-    only(c, p, &["type", "boundary", "sketch", "points", "outline", "concavity", "level", "offset", "interval", "name"])?;
+    only(c, p, &["type", "boundary", "sketch", "openings", "points", "outline", "concavity", "level", "offset", "interval", "name"])?;
     let m = &s.model;
     let level = level_param(c, m, p, "level")?;
     let type_name = type_param(c, p, m, "toposolid")?;
@@ -13448,15 +13463,18 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
     };
     // Survey points, their z in project coordinates: kept above the flat top, as a floor's shape points are.
     let survey = if has_points { points3(c, p, "points")? } else { Vec::new() };
+    let mut holes: Vec<Vec<P2>> = Vec::new();
     let (mut boundary, points) = if by_points {
         let boundary = crate::site::points::outline(&survey, outline, concavity).map_err(|e| bad(c, e))?;
         let points = crate::site::points::shape_points(&survey, &boundary, base).map_err(|e| bad(c, e))?;
         (boundary, points)
     } else {
-        // Drawn in the Sketch Editor, the outline is its lines solved; a toposolid is one ring, with no holes.
+        // Drawn in the Sketch Editor, the outline is its lines solved, and the loops inside it are holes through it.
         let boundary = match drawn {
-            Some((r, _)) if r.holes.is_empty() => r.outer,
-            Some(_) => return Err(bad(c, "the sketch has a loop inside its outline; a toposolid is one ring: draw it without")),
+            Some((r, _)) => {
+                holes = r.holes;
+                r.outer
+            }
             None => ring(points(c, p, "boundary")?),
         };
         let points: Vec<crate::model::ShapePoint> =
@@ -13481,11 +13499,21 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
             (1..).map(|k| format!("{word} {k}")).find(|n| !taken.contains(n.as_str())).unwrap_or_default()
         }
     };
-    let area = m2(geom::area(&boundary).abs());
+    // Holes given by hand go with the sketch's: `openings` [[[x, y], …], …].
+    if let Some(Value::Array(rings)) = p.get("openings") {
+        for (i, r) in rings.iter().enumerate() {
+            let pts: Vec<P2> = serde_json::from_value(r.clone()).map_err(|_| bad(c, format!("`openings`: hole {i} is [[x, y], …]")))?;
+            holes.push(ring(pts));
+        }
+    } else if !absent(p.get("openings")) {
+        return Err(bad(c, "`openings` is a list of holes, each [[x, y], …]"));
+    }
+    let area = m2((geom::area(&boundary).abs() - holes.iter().map(|o| geom::area(o).abs()).sum::<f64>()).max(0.0));
     let solid = Toposolid {
         type_name,
         level,
         boundary,
+        openings: holes,
         offset,
         shape: crate::model::Shape { points, lines: Vec::new() },
         interval,
@@ -26623,10 +26651,12 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
         }
         Element::Toposolid(t) => {
-            t.boundary.iter_mut().for_each(|q| *q = f(*q));
-            // A mirror turns the outline clockwise; a toposolid keeps it counter-clockwise.
-            if mo.mirror {
-                t.boundary.reverse();
+            // A mirror turns the outline clockwise; a toposolid keeps it, and its holes, counter-clockwise.
+            for ring in std::iter::once(&mut t.boundary).chain(t.openings.iter_mut()) {
+                ring.iter_mut().for_each(|q| *q = f(*q));
+                if mo.mirror {
+                    ring.reverse();
+                }
             }
             t.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
             t.shape.lines.iter_mut().for_each(|l| (l.a, l.b) = (f(l.a), f(l.b)));

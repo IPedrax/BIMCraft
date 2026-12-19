@@ -11,6 +11,7 @@ pub mod points;
 pub mod retaining;
 pub mod scatter;
 pub mod simplify;
+pub mod split;
 pub mod subdivide;
 pub mod surface;
 pub mod topo;

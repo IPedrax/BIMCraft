@@ -398,6 +398,7 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         type_name,
         level,
         boundary: outline,
+        openings: Vec::new(),
         offset: 0.0,
         shape: Shape { points: shape_points, lines: Vec::new() },
         interval: 1000.0,

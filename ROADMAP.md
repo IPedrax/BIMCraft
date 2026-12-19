@@ -314,7 +314,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 
 **The toposolid, the rest of Revit's**
 
-- **Split Element**: a toposolid cut by a sketched line into two, each keeping its points.
+- ~~**Split Element**: a toposolid cut by a sketched line into two, each keeping its points.~~ (S-1: `split_toposolid`,
+  a line across or a closed loop; a toposolid may have holes.)
 - **Graded Region**: the existing toposolid copied as demolished in its phase, the copy the proposed ground; Cut, Fill and
   Net Cut/Fill worked out exactly, surface against surface, never from the type, and in schedules.
 - **Excavate**: a floor, roof or other toposolid cutting it, removable later, and after it has been sub-divided.

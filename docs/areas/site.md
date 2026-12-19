@@ -30,7 +30,8 @@ A toposolid type's Contour Display opens from Type Properties (Construction > Co
 ## The element
 
 `Toposolid`: `type` (its type's name: what it is made of, see below), `level`, `boundary` (a simple ring in plan,
-counter-clockwise; concave fine), `offset` (its flat top's height over the level), `shape` (points and split lines on its top,
+counter-clockwise; concave fine), `openings` (holes through it, each a ring inside its boundary and clear of the others,
+as a floor's are: its sketch's inner loops, `toposolid`'s `openings`, or what a closed loop split off left), `offset` (its flat top's height over the level), `shape` (points and split lines on its top,
 a floor's `Shape`), `interval` (the mm between the contour lines plans draw when its type has no Contour Display; 1000, 0 for
 none), a `name` and `params` (phases, design options, project parameters); `host`, the GUID of the toposolid it sub-divides,
 and `labels`, its Label Contours lines (parts with ids and GUIDs).
@@ -75,6 +76,34 @@ of the one under the cursor), Tab steps through the label lines there (`site::co
 drawn lit with a dot at each end, its toposolid the selection. Delete then takes that line away and never the toposolid
 (`label_contours`' `remove`); a right click on toposolids with labels offers Remove Contour Labels, which clears them
 all in one Undo step.
+
+## Split
+
+`split_toposolid {id, sketch, closed?}` cuts a toposolid along a line (Revit's Split Element): an open one across its
+boundary, or a closed loop inside it, which cuts an island out and leaves a hole where it was (`openings`). Each piece
+is a toposolid of the same type, level, offset and interval; the one with the toposolid's first corner keeps its id and
+GUID, the others are new, with names of their own. It is one Undo step.
+
+The outline is cut as a planar graph (`site::split::cut`): the area's edges and the line's legs inside it, each cut
+where another meets it; a leg that ends inside, reaching nothing, is taken off; the faces between them are the pieces,
+and a loop inside a piece a hole in it. So a line may cross the boundary any number of times and make as many pieces.
+
+The ground stays as it was. Before it cuts, the line gets a corner wherever it crosses a fold of the old top
+(`split::folded`), and each corner the split makes is a point of both pieces at the old top's height, so the two tops
+meet without a step; a point that lies on the line is a point of both pieces, never a reason to refuse. Each piece
+keeps the points and split lines that lie in it, a split line the line crosses in two parts, and the folds of the old
+top the line crossed become split lines of the pieces, so the triangles either side of the cut stay in the planes they
+were in. A survey of 25 points split off its diagonal holds what it held to a cubic millimetre a square metre
+(`a_line_across_splits_a_toposolid_in_two_and_the_tops_meet_without_a_step`).
+
+A sub-division goes with the piece it lies on, and one the line crosses is cut by it too, each part on its piece. A
+contour label line stays with every piece it reaches. Refused, with nothing changed: a line that cuts nothing, one that
+crosses itself, a sub-division (split its toposolid), a loop inside a sub-division (it would be left with a hole) and a
+piece under 1 m².
+
+On the desktop it is Modify | Toposolids > Split: a sketch mode (Split Toposolid) with the Draw panel's lines; Finish
+joins them end to end (`sketch::open_path`), a loop when they come back to their start, and runs the command, the
+pieces selected.
 
 ## Simplify
 
@@ -303,8 +332,7 @@ The [roadmap](../../ROADMAP.md#site-tab-next-steps) holds the rest of Revit's To
   variable one are not drawn as lines there yet (the plan's WP9).
 - **Its area**: `area_m2` is its boundary's plan area. There is no area of its 3D top, so a schedule has no sloped
   figure beside the plan one to choose between.
-- **Split Element, and paint**: `split` takes walls and detail lines, so a toposolid cannot be sliced; its top has no
-  face, so `paint` refuses it.
+- **Paint**: a toposolid's top has no face, so `paint` refuses it.
 - **A wall attached to it**: `attach_top` and `attach_base` take a floor or a roof, not a toposolid.
 - **Everywhere but its own plan**: only that level's plan draws it; another plan, or a section, does not, and its
   contours are drawn in plan only, not in 3D.
