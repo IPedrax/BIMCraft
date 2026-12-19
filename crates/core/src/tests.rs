@@ -247,6 +247,31 @@ fn a_point_knows_how_far_it_stands_from_the_nearest_wall_centre_line_or_grid_eac
     );
 }
 
+/// A selected wall's temporary dimensions are found on every frame, so the lines they measure to come from the lookup (the
+/// walls banded by height, the grids), not from every element of a tower: on each level, the straight walls its plan cuts,
+/// whatever level they stand on, and the grids.
+#[test]
+fn the_lines_temporary_dimensions_measure_to_are_the_walls_a_plan_cuts_and_the_grids_from_the_lookup() {
+    let mut s = Session::new();
+    // Walls 100002 (south, running east) to 100005 on Level 1, up to Level 2 at 3000.
+    house(&mut s);
+    let wall = |s: &mut Session, params: Value| run(s, "wall", params)["ids"][0].as_u64().unwrap();
+    let upper = wall(&mut s, json!({"points": [[0, 2000], [8000, 2000]], "level": "Level 2"}));
+    let tall = wall(&mut s, json!({"points": [[0, 4000], [8000, 4000]], "height": 5000}));
+    let _ = s.model.lookup();
+    assert!(s.model.derived.made(&s.model.elements).is_some(), "the lookup is made");
+    let reach = |s: &Session, id: u64| s.model.wall_clearances(id).map(|c| c.map(|c| (c.distance, s.model.elements.id(c.to.id).unwrap())));
+    // Level 1's plan cuts the house and the tall wall, not the wall standing on Level 2.
+    assert_eq!(reach(&s, 100002), [Some((4000.0, tall)), None]);
+    // Level 2's plan cuts the tall wall from below, not the house's walls, which stop at its floor.
+    assert_eq!(reach(&s, upper), [Some((2000.0, tall)), None]);
+    // A grid is on every level's plan.
+    let g = run(&mut s, "grid", json!({"start": [-500, 1000], "end": [8500, 1000]}))["id"].as_u64().unwrap();
+    let _ = s.model.lookup();
+    assert_eq!(reach(&s, 100002)[0], Some((1000.0, g)));
+    assert_eq!(reach(&s, upper)[1], Some((1000.0, g)));
+}
+
 #[test]
 fn a_straight_wall_knows_how_far_the_nearest_parallel_wall_or_grid_stands_on_each_side() {
     let mut s = Session::new();
@@ -3199,6 +3224,8 @@ fn hostile_params_never_panic_or_break_the_model() {
     // that name them.
     targeted.extend(crate::work_plane_tests::sweep_payloads(&mut base));
     targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
+    // A profile family and two joined walls, and the payloads that sweep them.
+    targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
@@ -7375,10 +7402,14 @@ fn a_file_from_before_guids_opens_with_guids_and_six_digit_ids() {
 #[test]
 fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_refused_as_newer() {
     // The Family Editor took the format from 17 to 32 a step at a time before it was released, and none of that was. 0.12's
-    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 22 is
+    // format is 20, which every change since 0.11 shares, so a file of those builds stamped 20 opens as one of 0.12's; 23 is
     // this release's, and what is past it, up to 32, is refused as any newer file is.
     use crate::model::{FORMAT, Model};
-    // 22 is title block families' (a sheet's title block a family placed on it).
+    // 22 is title block families' (a sheet's title block a family placed on it). Text types' letter spacing, a viewport
+    // title's own fields and oblique parallel 3D views are 22's too: a file of 21 opens as it is, without them.
+    // Russian as a project language (`ru`) is 22's too.
+    // Ukrainian as a project language (`uk`) is 22's too.
+    // Curtain walls' panel openings and a type's typical panel are 22's too.
     assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
@@ -8699,6 +8730,25 @@ fn a_model_opened_on_another_session_is_taken_as_checked() {
     assert!(window.checked(), "the model read isn't taken as checked");
 }
 
+/// The desktop starts on what its arguments built (`--tower`, a file) with nothing to undo and nothing unsaved. Their commands
+/// checked the model, so the first edit in the window checks what it changes: the tower's first edit checked its million
+/// elements and looked through them all for rooms, scope boxes and elevations to keep, 2.4 s, where the next took 0.25 s.
+#[test]
+fn a_session_started_where_its_commands_left_it_keeps_the_model_checked() {
+    let mut s = Session::new();
+    run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]]}));
+    let model = Arc::clone(&s.model);
+    s.start_here();
+    assert!(Arc::ptr_eq(&s.model, &model), "the same model");
+    assert!(s.checked(), "the commands' check is kept");
+    assert!(!s.dirty(), "nothing unsaved");
+    assert_eq!(s.undo_len(), 0, "nothing to undo");
+    // A session no command checked stays so: its first command checks every element.
+    let mut fresh = Session::new();
+    fresh.start_here();
+    assert!(!fresh.checked());
+}
+
 /// #609: a family renders in a project of another language. The preview stands in a scratch project of its own, whose starter
 /// families name the English materials (`Base Cabinet` is of `Timber`); a Portuguese project's library has `Madeira` instead,
 /// and copied over the scratch's whole, it left those starters naming a material that wasn't there.
@@ -8771,4 +8821,38 @@ fn a_property_line_is_made_from_a_sketch_as_the_desktops_tool_draws_it() {
     assert!(e.contains("one ring"), "{e}");
     let e = s.execute("property_line", &json!({"sketch": lot, "points": [[0, 0], [1000, 0], [0, 1000]]})).unwrap_err();
     assert!(e.contains("not both"), "{e}");
+}
+
+#[test]
+fn a_project_in_ukrainian_names_what_it_makes_in_ukrainian() {
+    let mut s = Session::new();
+    let made = run(&mut s, "new", json!({"language": "uk"}));
+    assert_eq!((&made["name"], &made["language"]), (&json!("Проєкт"), &json!("uk")));
+    let i = run(&mut s, "inspect", json!({}));
+    assert_eq!(
+        [&i["name"], &i["levels"][0]["name"], &i["levels"][1]["name"], &i["language"]],
+        [&json!("Проєкт"), &json!("Рівень 1"), &json!("Рівень 2"), &json!("uk")]
+    );
+    assert_eq!(s.model.standard(), crate::standards::TechnicalStandard::Ua);
+    assert_eq!(crate::titleblock::date(crate::language::Language::Ukrainian, 2026, 11, 7), "07.11.2026");
+    house(&mut s);
+    assert_eq!(run(&mut s, "section", json!({"start": [-1000, 3000], "end": [9000, 3000]}))["name"], "Розріз 1");
+    let ids = run(&mut s, "elevation", json!({}))["ids"].clone();
+    let names: Vec<Value> = ids.as_array().unwrap().iter().map(|id| element(&mut s, id.as_u64().unwrap())["name"].clone()).collect();
+    assert_eq!(names, ["Північ", "Південь", "Схід", "Захід"]);
+    let room = run(&mut s, "room", json!({"point": [4000, 3000]}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, room)["name"], "Приміщення");
+    run(&mut s, "sheet", json!({}));
+    let vp = run(&mut s, "place", json!({"sheet": "A101", "view": "Відомість приміщень"}))["id"].as_u64().unwrap();
+    assert_eq!(element(&mut s, vp)["title"], "Відомість приміщень");
+    run(&mut s, "language", json!({"code": "uk-UA"}));
+    assert_eq!(run(&mut s, "language", json!({}))["language"], "uk");
+    let e = s.execute("language", &json!({"code": "klingon"})).unwrap_err();
+    assert!(e.contains("uk"), "{e}");
+    let path = temp("ukrainian.bimc");
+    run(&mut s, "save", json!({"path": path}));
+    let mut t = Session::new();
+    run(&mut t, "open", json!({"path": path}));
+    assert_eq!(run(&mut t, "inspect", json!({}))["language"], "uk");
+    let _ = std::fs::remove_file(path);
 }

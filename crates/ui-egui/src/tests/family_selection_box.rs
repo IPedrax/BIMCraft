@@ -75,9 +75,16 @@ fn the_inactive_3d_tile_draws_the_box_too() {
     super::family_views::view(&mut h, Some(Which::Plan));
     h.run();
     let cut = tile(&h, &pictures);
-    let ground = whole.pixels()[0];
-    let gone = differ(&whole, &cut);
-    assert!(gone.iter().filter(|&&i| cut.pixels()[i] == ground).count() > 200, "Selection Box took the second form out of the tile");
+    // The tile is fitted to what the box leaves, not merely cut: the second form is out of the picture and the first one
+    // fills it at a larger scale, so most of the picture changes.
+    assert!(differ(&whole, &cut).len() > 1000, "Selection Box changed the tile");
+    // The box away: the tile is drawn as it was, the whole family again.
+    key(&mut h, Key::Escape);
+    command(&mut h, "Selection Box");
+    assert!(boxed(&h).is_none());
+    super::family_views::view(&mut h, Some(Which::Plan));
+    h.run();
+    assert_eq!(differ(&tile(&h, &pictures), &whole), Vec::<usize>::new(), "without the box the tile is drawn as it was");
 }
 
 #[test]

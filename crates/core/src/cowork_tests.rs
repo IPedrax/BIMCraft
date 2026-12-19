@@ -573,6 +573,7 @@ fn a_presence_goes_as_json_and_one_that_cant_be_drawn_is_refused() {
         width: 800,
         height: 600,
         lens: Some(35.0),
+        oblique: None,
     };
     let p = Presence {
         view: Some(On { kind: "plan".into(), of: s.model.elements.guid(wall) }),

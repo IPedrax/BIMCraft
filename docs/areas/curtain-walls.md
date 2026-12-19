@@ -27,6 +27,8 @@ panels and mullions the pattern uses reach (`envelope`), after every command.
 
 ## The layout
 
+**The typical panel** (`CurtainLayout.default_panel`) is the type's panel for every cell without a panel of its own, and the one a new cell takes when the wall is stretched or a grid line added. Edit Pattern's **Typical Panel** sets it and the pattern's `panels` together; **As Pattern** takes the typical away and leaves the matrix. Nothing is stored per panel.
+
 `divide` lays a pattern over a length from where it is justified. A `Span` keeps `index`, its count from the pattern's origin,
 which is its name as the wall changes; a part's `Address` is made of those. `layout` then places:
 
@@ -115,12 +117,27 @@ have the panel back; deleting or copying its host takes it along, and its doors.
 A cell that leaves the wall removes an empty wall, with a `warning` in the reply. If the wall holds anything the command is refused, by
 `check_panel_wall`. A door is 2100 mm high, so a row must leave at least that clear.
 
+**A curtain panel door or window** (ТЗ-082): with Door or Window in hand, a click on a curtain wall's panel in a plan or in
+the 3D view finds the cell under the cursor, takes its panel away (`CurtainEdits.openings`) and places the opening family in the
+cell, stretched to its clear `Width` and `Height` (`Opening.cell`, `Model::opening_dims`); it is selected. A family with `Width` and
+`Height` is required. A cut or merged panel needs a family of its shape and is refused in this version. Deleting the opening, or
+`Empty` in its Opening list, gives the cell its `Glazed` panel back. `door {wall, column, row, family, type}` is the command.
+
+A wall in place of a panel (`curtain_panel_wall`) is chosen as **Wall** in the panel's Type list, which then shows a
+**Wall Type** list of the project's plain walls; Properties has no separate Replace with Wall button. A door or window that fills a panel, and that wall, each has
+**Restore Panel** under the Type Selector: it deletes the opening (or the wall and its doors and windows) and gives the cell a
+`Glazed` panel (`curtain_panel_restore`). Deleting either does the same.
+
+**A gable or any other contour** is the wall's own profile: Edit Profile on a curtain wall (see the desktop) sketches its outline
+and holes on its face, `modify {profile}` sets them, and a top attached to a roof cuts the profile and the grid together. A gable
+needs no wall behind it: the curtain wall is the wall, bounds its rooms and goes to IFC as `IfcCurtainWall`.
+
 On the desktop, Tab on a curtain wall under the cursor, selected or not (`tab_wall`; only with Modify in hand if it isn't yet), steps
 through its corner mullion there, its mullions there each followed by its grid, its cell, and back to the whole wall (`parts_under`,
 `next_part`). A plan looks at its cut plane; the 3D view casts the cursor's ray on the grid plane (`on_plane`), which
 reaches every row, and a section or an elevation casts its camera's ray the same way (`curtain::parts_on_ray`); a wall seen edge-on offers
 none. Tab skips what the view hides (`shown_parts`), though not a grid, which is no part to hide. Properties then shows the part's type,
-As in the Pattern and Replace with Wall, and Delete takes the part, never the wall. A mullion's right-click has Select Along Grid
+As in the Pattern and the Type list's Wall with its Wall Type, and Delete takes the part, never the wall. A mullion's right-click has Select Along Grid
 (`Layout::along_grid`, `BimApp::curtain_more`): the mullions along its line picked together, which take a type or are deleted in one
 step (`curtain_part {parts: […]}`).
 

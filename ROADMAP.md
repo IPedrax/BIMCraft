@@ -115,7 +115,7 @@ The goal is the editing tools a working architect reaches for every hour.
 | ~~Copy to the clipboard, and paste aligned to the same place, to selected levels or to the current view~~: done (`copy_to_clipboard`, `cut_to_clipboard`, `paste`, [copy and paste](docs/areas/copy-paste.md)) | M | |
 | Join and cut geometry (wall to floor, column to wall cleanups in plan and section); Disallow and Allow Join of walls and runs are done | M | In review: #860 (Cut Geometry and Join Geometry in the project: a placed component's voids cut selected elements, or two elements are joined so one takes the overlap out of the other) and #861 (cut and join between forms in the family editor) |
 | Wall openings (rectangular cuts) and ~~wall profile editing (an elevation sketch)~~: Edit Profile done (an outline with holes, still holding its doors and windows, and slanted walls); left: the Wall Opening tool | M | In review: #847 lets a door or window fill a curtain-wall panel (the panel goes, the family takes the cell's width and height, and deleting it returns the panel); the basic wall's Wall Opening tool remains |
-| Wall sweeps and reveals as profiles along a wall | M | In review (draft): #728 adds `wall_band` sweeps and reveals as bands along a straight upright wall (a niche is a deep reveal) |
+| Wall sweeps and reveals as profiles along a wall: sweeps on straight walls from profile families done ([profile families](docs/areas/families.md#profile-families)): mitred corners, stopped at openings, returns at any angle, vertical sweeps, ends cut back, and the desktop's Wall: Sweep and Modify \| Wall Sweeps; left: reveals, curved and slanted walls, IFC | M | Reveals: #728 (draft) adds `wall_band` reveals as bands along a straight upright wall |
 | Guided snapping on every axis in the 3D view, as ArchiCAD's: tracking guides along x, y and z from the points the cursor has rested on, smart axes that line up with the element under the cursor (a wall's run, a slab's edge), and their crossings; today the 3D view's Move, Copy, Rotate and Mirror snap as the level's plan snaps, and on a side's plane to corners, edges, levels and 10 mm | M | In review (draft): #817 adds magnetic guides and length detents to 3D wall end drags as a first slice |
 | ~~Room separation lines~~; ~~room bounding on and off per wall~~ and per column | S | Done: room separation lines (`room_separator`, an `IfcVirtualElement` in IFC); walls' and columns' `room_bounding` turns off |
 | **Curtain walls**: ~~a grid pattern with panel and mullion types, an editor for it, fit and justification, butt and mitre joins, one part's own type, a wall in a panel's place, panels and mullions shown, hidden and painted apart in a view, corner mullions, a wall's own grids, added or moved by hand, Tab through its parts and grids, Fit Evenly, restarting the row pattern at the levels a wall crosses, segments of a grid taken off to merge panels, curved walls (faceted) and slanted ones, Revit import of curtain walls~~. In review: #847 adds panel openings (a door or window fills a panel), a Typical Panel for every panel and new cells, and panel walls, answering issue #831. Left: rotated, diagonal and brick patterns; sizing by clear glass; embedding in a basic wall; curtain systems on faces; custom mullion profiles; Curtain Panel door families; silicone joints between panels; saved patterns; IFC import of curtain walls | XL | |
@@ -228,7 +228,7 @@ The goal is that someone could run a real small project on it.
 | Signed installers on all three operating systems (macOS signing is wired up and waits for a Developer ID) | M | Open request: #576 (digitally signed Windows installer) |
 | A documentation site: user guide, command reference generated from `catalog()`, API guide | M | |
 | ~~Move interface and project translations into separate `.po` catalogs with English fallback~~ | S | |
-| More interface and project languages, through community translation of the `.po` catalogs ([workflow](docs/areas/translations.md)): the desktop speaks English, Brazilian Portuguese, Spanish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Turkish and Chinese so far | S each | In review: #870 (Ukrainian interface and project language, with the UA technical standard and FORMAT 23), #865 (Russian interface and project drawings), #871 (Turkish project catalog), #868 and #814 (Polish project catalog). Polish UI, Dutch and Turkish interface merged |
+| More interface and project languages, through community translation of the `.po` catalogs ([workflow](docs/areas/translations.md)): the desktop speaks English, Brazilian Portuguese, Spanish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Russian, Ukrainian, Turkish and Chinese so far | S each | In review: #871 (Turkish project catalog), #868 and #814 (Polish project catalog). Polish UI, Dutch and Turkish interface merged |
 
 **Exit criteria**: performance budgets met on a 50k-element model; no data-loss bugs open; the release passes a scripted
 end-to-end project (model, document, print, IFC) on all three operating systems.
@@ -406,10 +406,10 @@ and the roadmap rows name each one beside the item it advances.
 - **#789 Drafting views, Replace View and reference callouts** — 0.7's drafting views row.
 - **#872 Graphic Legend in drafting views and Graphic Schedule in the schedule browser** — answers #807 and #819; based on
   #789; also ports the OpenGL-only renderer fix.
-- **#890 Viewport title with editable `{Parameter}` template** — advances 0.7's viewports row and #808; FORMAT 23.
+- **#890 Viewport title with editable `{Parameter}` template** — advances 0.7's viewports row and #808; FORMAT 22.
 - **#883 Parallel and axonometric 3D views on sheets** — parallel cameras on sheets, Military and Cavalier oblique views,
-  axonometric presets; answers #809 item 2; FORMAT 24.
-- **#884 Text types: letter spacing** — answers #809 item 4; FORMAT 23.
+  axonometric presets; answers #809 item 2; FORMAT 22.
+- **#884 Text types: letter spacing** — answers #809 item 4; FORMAT 22.
 - **#877 Hide whole detail and model groups in a view** — answers #809 item 1.
 - **#767 Export: vector projected edges for sections and elevations on PDF sheets** — opt-in `pdf.vector_projected_edges`;
   #731 part 2, builds on merged #766.
@@ -452,7 +452,7 @@ and the roadmap rows name each one beside the item it advances.
   cancels.
 - **#850 Assistant: a LiteLLM provider** — a provider for a self-hosted LiteLLM proxy and its model list.
 - **#870 Ukrainian interface and project language** — complete `uk` catalogs, the UA technical standard by default for new
-  Ukrainian projects, FORMAT 23.
+  Ukrainian projects, FORMAT 22.
 - **#865 Russian interface and project drawings** — complete `ru` catalogs, Cyrillic shortcut hints (carried in #866).
 - **#871 Turkish project catalog translation**.
 - **#868 Polish project catalog translation**, and **#814 Po.pl** (Polish UI catalog regeneration).
