@@ -321,7 +321,9 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   (S-2: `graded_region`, `cut_fill`, and Cut, Fill and Net Cut/Fill in schedules and Properties.)
 - ~~**Excavate**: a floor, roof or other toposolid cutting it, removable later, and after it has been sub-divided.~~
   (S-1: `excavate`; a component cuts by its box.)
-- **Every view**: drawn in every plan, section and elevation, with its type's cut pattern; today only its own level's plan.
+- ~~**Every view**: drawn in every plan, section and elevation, with its type's cut pattern; today only its own level's
+  plan.~~ (S-3: sections cut it layer by layer, other levels' plans cut it at their cut plane, elevations show its
+  silhouette.)
 - **Hosting**: site and parking components, planting and railings on it (and on its sub-divisions); a slab edge as a curb;
   walls attaching their base to it.
 - **Picking and annotation**: snaps to its points, picking by its fill, tags, spot elevations and spot slopes on it, paint,
@@ -332,8 +334,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 
 **Complaints to stay clear of** (from the Autodesk forums and support articles)
 
-- A pattern distorting on a sloped or shape-edited top, and a section's cut pattern: the plan's is laid in one frame now;
-  sections and the fill's own outline are left.
+- ~~A pattern distorting on a sloped or shape-edited top, and a section's cut pattern~~: the plan's is laid in one frame
+  (#908), and a section's in the view's (S-3).
 - A sub-division or a split refused because a point lies on its line.
 - ~~Cut and fill drifting when the boundary or the type changes.~~ (S-2: worked out between the two tops alone.)
 - ~~Contours between whole numbers: contours at exact multiples from a chosen datum (the base point or the survey

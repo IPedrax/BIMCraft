@@ -401,6 +401,21 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
   a named fill pattern or a built-in one — laid over the whole top in one frame, from `pattern_origin` and turned by
   `pattern_angle` (degrees counter-clockwise), so the pattern runs unbroken over a fold. `contours {id}` gives the lines as
   data.
+- **Plans of other levels**: one whose view range sees it under its cut plane draws it as its own does (seen from above,
+  or in the underlay). One whose cut plane passes through it cuts the ground over that plane, as Revit does: that part
+  filled as what a plan cuts is, in its top layer's cut pattern, its edge the line where the top comes through the plane,
+  and no contour drawn over it; the rest is seen from above. Its own level's plan draws it whole, whatever its height,
+  so a site plan keeps its contours.
+- **Sections**: where the line crosses it, each of its slabs gives its piece, between its bottom's line and its top's
+  there (exact: a slab stands between two planes; read a hair beside the line, so a line drawn along a fold of the top
+  is no special case). The cut is filled layer by layer in its type's materials' cut patterns, a thin line between each
+  two (`render::ground_layers`): the layers lie down from the ground's own top, each as thick as its type says, so a
+  piece an excavation or a sub-division cut out of the ground shows the layers it lies in; under a variable layer, or
+  over a flat bottom, the layers under the one that takes up the height lie up from the level underside. The patterns
+  are laid in the view's frame, so a hatch runs on unbroken across the top's folds. A coarse view fills the cut as one.
+- **Elevations**, and what a section sees beyond its line: the ground's mesh in the view's picture, its silhouette its
+  top's. No line stands between two pieces of one top: a side of a slab that another stands against, as high, is not
+  drawn (`topo::ground_mesh`).
 - **3D**: one mesh of its top's pieces, each a slab down to the plane under it (less the shafts through it), shaded smooth
   or by facet as its Smooth Shading says, its contours and Folding Lines drawn on it, and its type's finish material's texture, on the plan's
   axes turned by the same angle from the same origin: a paving meets itself at a fold, and turns as the plan's pattern does.
@@ -423,8 +438,8 @@ The [roadmap](../../ROADMAP.md#site-tab-next-steps) holds the rest of Revit's To
   figure beside the plan one to choose between.
 - **Paint**: a toposolid's top has no face, so `paint` refuses it.
 - **A wall attached to it**: `attach_top` and `attach_base` take a floor or a roof, not a toposolid.
-- **Everywhere but its own plan**: only that level's plan draws it; another plan, or a section, does not, and its
-  contours are drawn in plan only, not in 3D.
+- **A coarse fill of its own**: no type has a coarse-scale fill pattern yet, so a coarse view fills its cut as any cut.
+- **Contours in 3D only**: an elevation and a section's far side show no contour lines.
 - **A V/G surface-pattern override**: a view's override reaches a floor's top, not yet a toposolid's.
 - **Graded Region**: a new toposolid for the proposed state, the old one Existing, and cut/fill.
 - **Excavate**: a floor, roof or toposolid cutting it; hosting site components, parking, railings; slab edge.

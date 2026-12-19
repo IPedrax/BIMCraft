@@ -1660,3 +1660,176 @@ fn the_type_thickness_is_the_minimum_where_the_top_dips() {
     assert!((s.model.toposolid_volume(&t) - exact).abs() < 1.0, "{}", s.model.toposolid_volume(&t));
     assert_eq!(heights(&s, ground), (-300.0, 2000.0));
 }
+
+// ---- Every view: sections, elevations and other levels' plans (`render.rs`) ----
+
+/// A ridge over the plot: its top `2000 - 0.4 |x - 5000|`, two metres up along x = 5 m, level along its edges.
+fn ridge(s: &mut Session, type_name: &str) -> u64 {
+    let points = json!([[0, 0, 0], [0, 10000, 0], [5000, 0, 2000], [5000, 10000, 2000], [10000, 0, 0], [10000, 10000, 0]]);
+    id(&run(s, "toposolid", json!({"boundary": plot(), "points": points, "type": type_name})))
+}
+
+/// A toposolid type of two layers: 100 of `top` over 500 of `under`.
+fn two_layers(s: &mut Session, top: &str, under: &str) {
+    let layers = json!([
+        {"function": "finish", "material": top, "thickness": 100},
+        {"function": "structure", "material": under, "thickness": 500},
+    ]);
+    run(s, "type", json!({"category": "toposolid", "name": "Two", "layers": layers}));
+}
+
+/// The lines a section's drawing has of element `id`, in the part `part`, as pixel pairs.
+fn lines_of(d: &crate::render::Drawing, id: u64, part: crate::render::Part) -> Vec<Vec<(f32, f32)>> {
+    d.prims
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| d.owners.get(*i) == Some(&Some(id as crate::model::Id)) && d.parts.get(*i) == Some(&part))
+        .filter_map(|(_, p)| match p {
+            crate::render::Prim::Line { pts, .. } => Some(pts.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_section_through_a_hump_draws_its_profile_and_layers() {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Topsoil", "color": [120, 90, 60]}));
+    two_layers(&mut s, "Topsoil", "Concrete");
+    let ground = ridge(&mut s, "Two");
+    let sec = id(&run(&mut s, "section", json!({"start": [-1000, 4000], "end": [11000, 4000]})));
+    let view = crate::render::section_fit(&s.model, sec, 1600, 800);
+    let d = crate::render::section(&s.model, sec, view);
+    let top = |x: f64| 2000.0 - 0.4 * (x - 5000.0).abs();
+    // Along the line the cut is the ground under its top and over its bottom, 600 under: at twenty places, a pixel
+    // inside its top is the ground's, a pixel over it no one's.
+    let px = 1.0 / view.scale;
+    let at = |x: f64, z: f64| d.pick(view.px(P2(x + 1000.0, z)), 0.5);
+    for k in 0..20 {
+        let x = 300.0 + 480.0 * f64::from(k);
+        assert_eq!(at(x, top(x) - 2.0 * px), Some(ground), "under the top at {x}");
+        assert_eq!(at(x, top(x) + 3.0 * px), None, "over the top at {x}");
+        assert_eq!(at(x, top(x) - 600.0 + 2.0 * px), Some(ground), "over the bottom at {x}");
+        assert_eq!(at(x, top(x) - 600.0 - 3.0 * px), None, "under the bottom at {x}");
+    }
+    // Between its two layers a thin line, 100 under the top all along, on both slopes.
+    let seams = lines_of(&d, ground, crate::render::Part::Pattern);
+    let on_seam = |x: f64| {
+        let want = view.px(P2(x + 1000.0, top(x) - 100.0));
+        seams.iter().any(|l| {
+            l.windows(2).any(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (lo, hi) = (a.0.min(b.0), a.0.max(b.0));
+                let slope = if (b.0 - a.0).abs() > 1e-3 { (b.1 - a.1) / (b.0 - a.0) } else { 0.0 };
+                (lo - 0.5..=hi + 0.5).contains(&want.0) && (a.1 + slope * (want.0 - a.0) - want.1).abs() <= 1.0
+            })
+        })
+    };
+    assert!(on_seam(1500.0) && on_seam(4000.0) && on_seam(6500.0) && on_seam(9000.0), "{} lines", seams.len());
+    // In a coarse view the cut is filled as one, no layer drawn.
+    run(&mut s, "detail", json!({"view": sec, "detail": "coarse"}));
+    let d = crate::render::section(&s.model, sec, view);
+    assert!(lines_of(&d, ground, crate::render::Part::Pattern).is_empty());
+    assert_eq!(d.pick(view.px(P2(4000.0, 1000.0)), 0.5), Some(ground));
+}
+
+#[test]
+fn the_cut_pattern_is_continuous_across_a_fold() {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Hatched", "color": [120, 90, 60], "cut": "diagonal"}));
+    two_layers(&mut s, "Hatched", "Hatched");
+    let ground = ridge(&mut s, "Two");
+    let sec = id(&run(&mut s, "section", json!({"start": [-1000, 4000], "end": [11000, 4000]})));
+    let view = crate::render::section_fit(&s.model, sec, 1600, 800);
+    let d = crate::render::section(&s.model, sec, view);
+    // The hatch's lines all run one way, and each lies on one of a family of parallels a constant gap apart, whichever
+    // side of the ridge it is on: the pattern is laid in the view's frame, not each piece's.
+    let hatch: Vec<((f32, f32), (f32, f32))> = lines_of(&d, ground, crate::render::Part::Pattern)
+        .into_iter()
+        .filter(|l| l.len() == 2 && (l[1].0 - l[0].0).abs() > 0.5)
+        // The hatch's, not the seam between the layers, which runs with the slope (0.4).
+        .filter(|l| (0.8..1.25).contains(&f64::from(((l[1].1 - l[0].1) / (l[1].0 - l[0].0)).abs())))
+        .map(|l| (l[0], l[1]))
+        .collect();
+    assert!(hatch.len() > 40, "{} hatch lines", hatch.len());
+    let slope = |(a, b): &((f32, f32), (f32, f32))| f64::from((b.1 - a.1) / (b.0 - a.0));
+    let way = slope(&hatch[0]);
+    assert!(hatch.iter().all(|l| (slope(l) - way).abs() < 0.02), "all one way");
+    // Each line's place across the hatch: its intercept. Sorted, the gaps between neighbours are whole numbers of one gap.
+    let mut across: Vec<f64> = hatch.iter().map(|(a, _)| f64::from(a.1) - way * f64::from(a.0)).collect();
+    across.sort_by(f64::total_cmp);
+    across.dedup_by(|a, b| (*a - *b).abs() < 0.2);
+    let gaps: Vec<f64> = across.windows(2).map(|w| w[1] - w[0]).collect();
+    let gap = gaps.iter().copied().fold(f64::INFINITY, f64::min);
+    assert!(gap > 1.0, "{gap}");
+    for g in &gaps {
+        let n = (g / gap).round();
+        assert!((g - n * gap).abs() < 0.35, "a gap of {g} px among gaps of {gap} px: the hatch breaks its step");
+    }
+    // Lines of both slopes of the ridge are among them: left of the ridge and right of it.
+    let ridge_px = f64::from(view.px(P2(6000.0, 0.0)).0);
+    assert!(hatch.iter().any(|(a, _)| f64::from(a.0) < ridge_px - 20.0) && hatch.iter().any(|(a, _)| f64::from(a.0) > ridge_px + 20.0));
+}
+
+#[test]
+fn a_plan_cutting_through_the_ground_draws_the_cut_outline() {
+    let mut s = Session::new();
+    let ground = ridge(&mut s, "Generic - 300mm");
+    // A level 500 up: its plan cuts 1200 over it, at 1700, through the ridge (2 m): the ground over 1700 is cut, a strip
+    // 750 either side of the ridge line.
+    let mid = id(&run(&mut s, "level", json!({"name": "Mid", "elevation": 500})));
+    let cut = s.model.plan_range(mid as crate::model::Id).cut;
+    assert_eq!(cut, 1700.0);
+    let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
+    let d = crate::render::draw(&s.model, mid as crate::model::Id, view);
+    let own = |i: usize| d.owners.get(i) == Some(&Some(ground as crate::model::Id));
+    let cut_fills = d
+        .prims
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| own(*i) && d.parts[*i] == crate::render::Part::Cut && matches!(p, crate::render::Prim::Fill { .. }))
+        .count();
+    assert!(cut_fills >= 1, "the ground over the cut plane is filled as cut");
+    // Its edges: the two lines where the top comes through the plane, at x = 4250 and x = 5750, the whole plot long.
+    let edges = lines_of(&d, ground, crate::render::Part::Cut);
+    let xs: Vec<f64> = edges.iter().map(|l| f64::from(l[0].0)).collect();
+    let (west, east) = (f64::from(view.px(P2(4250.0, 0.0)).0), f64::from(view.px(P2(5750.0, 0.0)).0));
+    assert!(xs.iter().any(|x| (x - west).abs() < 0.6) && xs.iter().any(|x| (x - east).abs() < 0.6), "{xs:?} for {west} and {east}");
+    assert!(edges.iter().all(|l| (l[0].0 - l[1].0).abs() < 0.01), "each runs along the ridge");
+    // In the strip a click picks the ground; a plan of a level over the ridge altogether does not see it cut.
+    assert_eq!(d.pick(view.px(P2(5000.0, 5000.0)), 1.0), Some(ground));
+    let over = id(&run(&mut s, "level", json!({"name": "Over", "elevation": 2500})));
+    let d = crate::render::draw(&s.model, over as crate::model::Id, view);
+    assert!(lines_of(&d, ground, crate::render::Part::Cut).is_empty());
+    // Its own level's plan draws it whole, as before: no cut there.
+    let d = crate::render::draw(&s.model, 100000, view);
+    assert!(lines_of(&d, ground, crate::render::Part::Cut).is_empty());
+}
+
+#[test]
+fn elevations_show_the_top_silhouette() {
+    let mut s = Session::new();
+    let ground = ridge(&mut s, "Generic - 300mm");
+    // A line south of the ground, looking north at it: nothing of it is cut, and its outline is its silhouette.
+    let sec = id(&run(&mut s, "section", json!({"start": [-1000, -3000], "end": [11000, -3000]})));
+    let view = crate::render::section_fit(&s.model, sec, 1600, 800);
+    let d = crate::render::section(&s.model, sec, view);
+    assert!(lines_of(&d, ground, crate::render::Part::Cut).is_empty());
+    assert!(d.prims.iter().zip(&d.owners).all(|(p, o)| *o != Some(ground) || !matches!(p, crate::render::Prim::Fill { .. })), "no cut");
+    // What lies beyond the line is the view's picture: under the ridge's top it is the ground, over it nothing.
+    let (cam, clip) = crate::render::section_camera(&s.model, sec, view).unwrap();
+    let image = crate::view3d::Scene::new(&s.model).cut(&cam, &clip, &[]);
+    let top = |x: f64| 2000.0 - 0.4 * (x - 5000.0).abs();
+    let px = 1.0 / view.scale;
+    let seen = |x: f64, z: f64| {
+        let p = view.px(P2(x + 1000.0, z));
+        image.pick(f64::from(p.0), f64::from(p.1))
+    };
+    for k in 0..20 {
+        let x = 300.0 + 480.0 * f64::from(k);
+        assert_eq!(seen(x, top(x) - 3.0 * px), Some(ground), "under the silhouette at {x}");
+        assert_eq!(seen(x, top(x) + 3.0 * px), None, "over the silhouette at {x}");
+        assert_eq!(seen(x, top(x) - 300.0 + 3.0 * px), Some(ground), "its side, down to its bottom, at {x}");
+        assert_eq!(seen(x, top(x) - 300.0 - 3.0 * px), None, "under its bottom at {x}");
+    }
+}
