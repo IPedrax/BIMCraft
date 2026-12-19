@@ -2115,16 +2115,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     let faces: Vec<Vec<P3>> = m.floor_slabs(f).into_iter().map(|(face, _)| face).collect();
                     w.breps(&faces, m.elevation(f.level), depth)
                 };
-                let ent = w.add(format!(
-                    "IFCSLAB({},$,{},$,{},#{at},#{shape},'{id}',.FLOOR.)",
-                    w.guid(ELEMENT, id),
-                    s(&f.type_name),
-                    s(&f.type_name)
-                ));
+                // Paving is a slab of its own kind: IFC4 has no PAVING among a slab's (IFC4.3 has), so it is user defined.
+                let (kind, object_type) =
+                    if f.hardscape.is_some() { (".USERDEFINED.", "'PAVING'".to_string()) } else { (".FLOOR.", s(&f.type_name)) };
+                let ent =
+                    w.add(format!("IFCSLAB({},$,{},$,{object_type},#{at},#{shape},'{id}',{kind})", w.guid(ELEMENT, id), s(&f.type_name),));
                 contained.entry(f.level).or_default().push(ent);
                 products.insert(id, ent);
                 hosts.insert(id, (ent, at, m.elevation(f.level)));
-                w.typed("IFCSLABTYPE", ".FLOOR.", &f.type_name, ent);
+                w.typed("IFCSLABTYPE", if f.hardscape.is_some() { ".NOTDEFINED." } else { ".FLOOR." }, &f.type_name, ent);
                 if f.structural {
                     w.load_bearing(ent, "Pset_SlabCommon", id);
                 }
@@ -2473,7 +2472,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     "{class}({},$,{},$,{},#{at},#{shape},'{id}',{kind})",
                     w.guid(ELEMENT, id),
                     s(&r.type_name),
-                    s(&r.type_name)
+                    // A curb says what it is, since IFC4 has no class for one.
+                    if matches!(e, Element::Curb(_)) { "'CURB'".to_string() } else { s(&r.type_name) }
                 ));
                 contained.entry(r.level).or_default().push(ent);
                 products.insert(id, ent);
