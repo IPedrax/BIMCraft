@@ -19,7 +19,7 @@ const END_REACH: f64 = 1500.0;
 /// Returns would change; whether the cutter was drawn for the pointer this frame.
 #[derive(Default)]
 pub(crate) struct Hover {
-    under: Option<(Id, P3)>,
+    pub(super) under: Option<(Id, P3)>,
     end: Option<SweepEnd>,
     cutter: bool,
     /// The end grip being dragged, and the offset it would leave; the grip under the pointer.

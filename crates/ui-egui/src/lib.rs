@@ -261,6 +261,12 @@ pub enum Tool {
         wall: Id,
         sweep: usize,
     },
+    /// Add/Remove Segments for roof `roof`'s fascia `fascia`: a click on an eave of the roof adds it to the fascia, or takes it
+    /// off (`orbit/fascias.rs`).
+    FasciaSegments {
+        roof: Id,
+        fascia: usize,
+    },
     Room,
     /// Room separation lines, one a click from the point before: the last point clicked, while the chain goes on.
     RoomSeparator(Option<P2>),
@@ -1513,6 +1519,8 @@ pub struct BimApp {
     sweep_vertical: bool,
     /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
     sweep_sel: Option<(Id, usize)>,
+    /// The fascia picked in the 3D view, as Revit's Modify | Fascias: its roof and its index in the roof's fascias.
+    fascia_sel: Option<(Id, usize)>,
     /// Modify Returns' Return Options, and the Angle as typed.
     sweep_return: orbit::ReturnOptions,
     sweep_angle_text: String,
@@ -2678,6 +2686,7 @@ impl BimApp {
             fascia_current: None,
             sweep_vertical: false,
             sweep_sel: None,
+            fascia_sel: None,
             sweep_return: Default::default(),
             sweep_angle_text: "90.00°".into(),
             sweep_lock: None,
@@ -2933,6 +2942,7 @@ impl BimApp {
             Tool::WallSweep => Some(msg!("Place Wall Sweep")),
             Tool::Fascia => Some(msg!("Place Fascia")),
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => Some(msg!("Wall Sweeps")),
+            Tool::FasciaSegments { .. } => Some(msg!("Fascias")),
             Tool::Room => Some(msg!("Place Room")),
             Tool::RoomSeparator(_) => Some(msg!("Place Room Separation")),
             Tool::Level => Some(msg!("Place Level")),
@@ -2980,6 +2990,9 @@ impl BimApp {
         }
         if self.sweep_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Wall Sweeps")));
+        }
+        if self.fascia_sel.is_some() && self.tool == Tool::Modify {
+            return Some(format!("{} | {}", t("Modify"), t("Fascias")));
         }
         let m = &self.session.model;
         // A component goes by its family's category, as Revit's Modify | Furniture.
@@ -3464,6 +3477,15 @@ impl BimApp {
         }
         // A sweep picked stays while its wall is alone selected and the sweep is still there.
         self.sweep_sel = self.sweep_sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.sweeps.len()));
+        // A fascia picked stays while its roof is alone selected and the fascia is still there.
+        let has_fascia = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.fascias.len());
+        self.fascia_sel = self.fascia_sel.filter(|(id, i)| selected == [*id] && has_fascia(*id, *i));
+        if let Tool::FasciaSegments { roof, fascia } = self.tool
+            && !has_fascia(roof, fascia)
+        {
+            self.fascia_sel = None;
+            self.tool = Tool::Modify;
+        }
         if let Tool::SweepReturns { wall, sweep } | Tool::SweepWalls { wall, sweep } = self.tool
             && !m.wall(wall).is_some_and(|w| sweep < w.sweeps.len())
         {
@@ -4481,8 +4503,14 @@ impl BimApp {
             self.new_level = (self.session.model.field(top + 3000.0), String::new());
         }
         let shaping = matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
-        let placing_grid =
-            matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. } | Tool::SweepReturns { .. } | Tool::SweepWalls { .. });
+        let placing_grid = matches!(
+            tool,
+            Tool::CurtainGrid { .. }
+                | Tool::CurtainSegment { .. }
+                | Tool::SweepReturns { .. }
+                | Tool::SweepWalls { .. }
+                | Tool::FasciaSegments { .. }
+        );
         if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid {
             self.selection.clear();
         }
@@ -4910,6 +4938,14 @@ impl BimApp {
         if self.cancel_roof_edge_edit() {
             return;
         }
+        // Add/Remove Segments ends with its fascia still selected.
+        if let Tool::FasciaSegments { roof, fascia } = self.tool {
+            self.set_tool(Tool::Modify);
+            self.selection = vec![roof];
+            self.fascia_sel = Some((roof, fascia));
+            self.status = Status::default();
+            return;
+        }
         // Modify Returns and Add/Remove Walls end with their sweep still selected.
         if let Tool::SweepReturns { wall, sweep } | Tool::SweepWalls { wall, sweep } = self.tool {
             self.set_tool(Tool::Modify);
@@ -5081,6 +5117,11 @@ impl BimApp {
         // With a wall sweep picked (Modify | Wall Sweeps), that sweep, and never the wall.
         if let Some((wall, sweep)) = self.sweep_sel.take() {
             self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep}));
+            return;
+        }
+        // With a fascia picked (Modify | Fascias), that fascia, and never the roof.
+        if let Some((roof, fascia)) = self.fascia_sel.take() {
+            self.run("fascia_remove", json!({"roof": roof, "fascia": fascia}));
             return;
         }
         // With one framing member picked, it's left out, and never the wall.
@@ -7844,7 +7885,7 @@ impl BimApp {
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
         // A sweep picked is what's selected, as in Revit, not its wall: Modify | Wall Sweeps has no wall's panels.
-        let sweep = self.sweep_sel.is_some();
+        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some();
         if !attachable.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) && !sweep {
             let title = if walls.is_empty() { msg!("Modify Column") } else { msg!("Modify Wall") };
             // With one wall's Mode panel beside it, it makes room first, keeping Flip: a narrow ribbon lists Attach and Detach
@@ -7905,6 +7946,7 @@ impl BimApp {
         let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_));
         if let Some(roof) = self.selected_roof()
             && (matches!(self.tool, Tool::Modify | Tool::GableEdge) || shaping)
+            && self.fascia_sel.is_none()
         {
             panel(ui, msg!("Shape Editing"), |ui| {
                 let tip = msg!("Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it");
@@ -8729,8 +8771,8 @@ impl BimApp {
             // A paste follows the cursor in these views as in a plan; a section's level lines are picked.
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Paste) | (Sheet::Section(_), Tool::PickLevel) => {}
             // Modify | Wall Sweeps' tools work where a sweep shows: their prompts follow.
-            (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {}
-            (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {
+            (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {}
+            (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {
                 return msg!("This tool works in 3D views: open one from the Project Browser.");
             }
             (Sheet::View3D | Sheet::Section(_) | Sheet::Paper(_), _) => {
@@ -8755,6 +8797,9 @@ impl BimApp {
             }
             Tool::SweepWalls { .. } => {
                 msg!("Click a wall to run the sweep along it at the same height, or a wall that has it to take it off. Esc ends.")
+            }
+            Tool::FasciaSegments { .. } => {
+                msg!("Click an eave of the roof to add it to the fascia, or one it runs on to take it off. Esc ends.")
             }
             Tool::Legend => msg!("Click a sheet to place a legend of a category's types."),
             Tool::NoteBlock => msg!("Click a sheet to place a numbered note block."),
