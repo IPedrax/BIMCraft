@@ -22,6 +22,8 @@ pub const MAX_ROWS: usize = 50;
 #[derive(Clone, Debug, PartialEq)]
 pub struct Contour {
     pub z: f64,
+    /// Its height as its type's datum counts it: what a label prints.
+    pub height: f64,
     pub sub: ContourSub,
     pub lines: Vec<(P2, P2)>,
 }
@@ -34,6 +36,8 @@ pub struct LabelAt {
     pub at: P2,
     pub angle: f64,
     pub z: f64,
+    /// The height it reads: `z` as the type's datum counts it.
+    pub height: f64,
     pub label: usize,
     pub sub: ContourSub,
 }
@@ -112,6 +116,23 @@ pub fn levels(rows: &[ContourRange], interval: f64, lo: f64, hi: f64) -> Vec<(f6
     out
 }
 
+/// Where toposolid `t`'s contours count their heights from, mm in the project's z: its type's datum
+/// ([`crate::model::ContourDatum`]), 0 unless the type says otherwise.
+pub fn datum(m: &Model, t: &Toposolid) -> f64 {
+    use crate::coordinates::Origin;
+    use crate::model::ContourOrigin;
+    let d = m.types.toposolid.get(&t.type_name).map(|x| x.contour_datum).unwrap_or_default();
+    // Where that origin's own zero stands: heights are never scaled, so it is the project's z that it reads as 0.
+    let origin = match d.origin {
+        ContourOrigin::Internal => 0.0,
+        ContourOrigin::Level => m.elevation(t.level),
+        ContourOrigin::Base => -m.frames().elevation(0.0, Origin::Base),
+        ContourOrigin::Survey => -m.frames().elevation(0.0, Origin::Survey),
+    };
+    let zero = origin + d.at;
+    if zero.is_finite() { zero } else { 0.0 }
+}
+
 /// Toposolid `t`'s contour lines, lowest first: where its own top ([`crate::site::topo::top`]) crosses each of its
 /// [`levels`].
 pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
@@ -136,9 +157,12 @@ pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
         return Vec::new();
     }
     let rows = m.types.toposolid.get(&t.type_name).map(|x| x.contours.as_slice()).unwrap_or(&[]);
+    // The rows' heights and the interval's multiples are the datum's: counted from it, drawn where they stand.
+    let zero = datum(m, t);
     let mut out: Vec<Contour> = Vec::new();
     let mut drawn = 0usize;
-    for (z, sub) in levels(rows, t.interval, lo, hi) {
+    for (height, sub) in levels(rows, t.interval, lo - zero, hi - zero) {
+        let z = height + zero;
         if drawn >= MAX_CONTOUR_SEGMENTS {
             break;
         }
@@ -174,7 +198,7 @@ pub fn lines(m: &Model, t: &Toposolid) -> Vec<Contour> {
             }
         }
         if !segs.is_empty() {
-            out.push(Contour { z, sub, lines: segs });
+            out.push(Contour { z, height, sub, lines: segs });
         }
     }
     out
@@ -226,7 +250,7 @@ pub fn labels(m: &Model, t: &Toposolid) -> Vec<LabelAt> {
                 if out.iter().any(|l| l.label == i && l.z == contour.z && l.at.dist(at) <= TOL) {
                     continue;
                 }
-                out.push(LabelAt { at, angle, z: contour.z, label: i, sub: contour.sub });
+                out.push(LabelAt { at, angle, z: contour.z, height: contour.height, label: i, sub: contour.sub });
             }
         }
     }
