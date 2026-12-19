@@ -455,7 +455,10 @@ fn ifc2x3_writes_a_sweep_as_a_user_defined_molding_of_b_reps() {
     assert_eq!(t.len(), 1);
     assert_eq!(f.args(t[0])[9], ".USERDEFINED.");
     assert_eq!(f.args(t[0])[8], "'MOLDING'");
-    assert_eq!(f.relating("IFCRELCOVERSBLDGELEMENTS", 5, c[0]).len(), 1);
+    let covers = f.relating("IFCRELCOVERSBLDGELEMENTS", 5, c[0]);
+    assert_eq!(covers.len(), 1);
+    // Every relation there has an owner history, which IFC2x3 requires.
+    assert_eq!(f.class(reference(&f.args(covers[0])[1])), "IFCOWNERHISTORY");
 }
 
 #[test]
