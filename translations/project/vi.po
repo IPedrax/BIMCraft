@@ -54,7 +54,7 @@ msgstr "Gạch"
 msgid "Brick 225 x 75"
 msgstr "Gạch 225 x 75"
 
-#: crates/core/src/commands.rs:8957
+#: crates/core/src/commands.rs:8969
 msgid "Camera"
 msgstr "Camera"
 
@@ -134,11 +134,11 @@ msgstr "Công suất đặt (VA)"
 msgid "Copper"
 msgstr "Đồng"
 
-#: crates/core/src/commands.rs:3008
+#: crates/core/src/commands.rs:3020
 msgid "Copy"
 msgstr "Sao chép"
 
-#: crates/core/src/commands.rs:3017
+#: crates/core/src/commands.rs:3029
 msgid "Copy to Clipboard"
 msgstr "Sao chép vào khay nhớ tạm"
 
@@ -154,7 +154,7 @@ msgstr "Người lập"
 msgid "Crosshatch"
 msgstr "Gạch chéo lưới"
 
-#: crates/core/src/commands.rs:3027
+#: crates/core/src/commands.rs:3039
 msgid "Cut to Clipboard"
 msgstr "Cắt vào khay nhớ tạm"
 
@@ -190,7 +190,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr "Hệ số nhu cầu"
 
-#: crates/core/src/commands.rs:21935
+#: crates/core/src/commands.rs:21947
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -208,7 +208,7 @@ msgid "Desk"
 msgstr "Bàn làm việc"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21728
+#: crates/core/src/commands.rs:21740
 msgid "Detail"
 msgstr "Chi tiết"
 
@@ -285,9 +285,9 @@ msgstr "Điện chiếu sáng"
 msgid "Electrical Power"
 msgstr "Điện động lực"
 
-#: crates/core/src/commands.rs:21567
-#: crates/core/src/commands.rs:21595
-#: crates/core/src/commands.rs:27811
+#: crates/core/src/commands.rs:21579
+#: crates/core/src/commands.rs:21607
+#: crates/core/src/commands.rs:27823
 msgid "Elevation"
 msgstr "Mặt đứng"
 
@@ -518,7 +518,7 @@ msgstr "Chiều rộng chân"
 msgid "Length"
 msgstr "Chiều dài"
 
-#: crates/core/src/commands.rs:12080
+#: crates/core/src/commands.rs:12092
 #: crates/core/src/model.rs:7137
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -573,7 +573,7 @@ msgstr "Ký hiệu"
 msgid "Masking"
 msgstr "Che"
 
-#: crates/core/src/commands.rs:15635
+#: crates/core/src/commands.rs:15647
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Khối"
@@ -603,8 +603,8 @@ msgstr "Nét trung bình"
 msgid "Membrane"
 msgstr "Màng"
 
-#: crates/core/src/commands.rs:5782
-#: crates/core/src/commands.rs:25974
+#: crates/core/src/commands.rs:5794
+#: crates/core/src/commands.rs:25986
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4506
 #: crates/core/src/model.rs:9386
@@ -701,7 +701,7 @@ msgstr "Trang"
 msgid "Panel"
 msgstr "Tủ điện"
 
-#: crates/core/src/commands.rs:3035
+#: crates/core/src/commands.rs:3047
 msgid "Paste"
 msgstr "Dán"
 
@@ -759,8 +759,8 @@ msgstr ""
 msgid "Profile"
 msgstr "Biên dạng"
 
-#: crates/core/src/commands.rs:6236
-#: crates/core/src/commands.rs:6271
+#: crates/core/src/commands.rs:6248
+#: crates/core/src/commands.rs:6283
 #: crates/core/src/engine.rs:1602
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -772,7 +772,7 @@ msgstr "Dự án"
 msgid "Project no."
 msgstr "Mã dự án"
 
-#: crates/core/src/commands.rs:13510
+#: crates/core/src/commands.rs:13522
 msgid "Property Line"
 msgstr "Ranh giới khu đất"
 
@@ -796,7 +796,7 @@ msgstr "Khối lượng cốt thép"
 msgid "Recessed Luminaire"
 msgstr "Đèn âm trần"
 
-#: crates/core/src/commands.rs:2999
+#: crates/core/src/commands.rs:3011
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -827,7 +827,7 @@ msgstr "Cửa cuốn"
 msgid "Roof tiles"
 msgstr "Ngói"
 
-#: crates/core/src/commands.rs:17070
+#: crates/core/src/commands.rs:17082
 msgid "Room"
 msgstr "Phòng"
 
@@ -865,8 +865,8 @@ msgstr "Lớp vữa láng"
 msgid "Seat Height"
 msgstr "Chiều cao mặt ghế"
 
-#: crates/core/src/commands.rs:21455
-#: crates/core/src/commands.rs:27810
+#: crates/core/src/commands.rs:21467
+#: crates/core/src/commands.rs:27822
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1066,7 +1066,7 @@ msgstr "Gỗ"
 msgid "Title"
 msgstr "Tên bản vẽ"
 
-#: crates/core/src/commands.rs:13552
+#: crates/core/src/commands.rs:13564
 msgid "Toposolid"
 msgstr "Khối địa hình"
 
@@ -1106,7 +1106,7 @@ msgstr "Chiều cao không giới hạn"
 msgid "Unclassified"
 msgstr "Chưa phân loại"
 
-#: crates/core/src/commands.rs:22308
+#: crates/core/src/commands.rs:22320
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -1154,6 +1154,10 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2990
 msgid "Wall Sweep Ends"
+msgstr ""
+
+#: crates/core/src/commands.rs:2999
+msgid "Wall Sweep Properties"
 msgstr ""
 
 #: crates/core/src/family.rs:4400
