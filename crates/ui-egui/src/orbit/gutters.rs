@@ -115,12 +115,9 @@ impl BimApp {
             };
             return;
         }
+        // A click on white space finishes placing, as Revit's: the gutter ends and the tool goes back to Modify.
         let Some(aim) = self.orbit.gutter.take() else {
-            self.status = Status {
-                text: t("Click a fascia's edge or a roof's level eave to hang the gutter on it.").into(),
-                error: true,
-                folders: Vec::new(),
-            };
+            self.finish_placing();
             return;
         };
         let _ = (aim.on, aim.corner);

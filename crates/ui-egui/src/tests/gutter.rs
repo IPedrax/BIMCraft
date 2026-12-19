@@ -163,3 +163,32 @@ roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slo
         let _ = shot.save(std::path::Path::new(&folder).join(format!("gutter-corner-{name}.png")));
     }
 }
+
+#[test]
+fn a_click_on_white_space_finishes_place_gutter_and_the_first_esc_ends_the_gutter() {
+    let mut h = app(ROOF);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Gutter);
+    h.run();
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h));
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    click_at(&mut h, at);
+    // The first Esc ends the gutter and keeps the tool: the next eave starts another.
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Gutter);
+    let at = hover(&mut h, [8000.0, 3000.0, z]);
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).gutters.len(), 2, "two gutters");
+    // White space: the tool is finished, with no error and nothing changed.
+    let undo = h.state().session.history().len();
+    let empty = h.state().view_rect.left_center() + egui::vec2(12.0, 0.0);
+    for _ in 0..3 {
+        h.hover_at(empty);
+        h.run();
+    }
+    assert!(h.state().gutter_lit().is_none());
+    click_at(&mut h, empty);
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(h.state().status.text.is_empty(), "{:?}", h.state().status.text);
+    assert_eq!(h.state().session.history().len(), undo);
+}

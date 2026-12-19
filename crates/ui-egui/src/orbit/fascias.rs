@@ -176,9 +176,9 @@ impl BimApp {
             };
             return;
         }
+        // A click on white space finishes placing, as Revit's: the fascia ends and the tool goes back to Modify.
         let Some(aim) = self.orbit.fascia.take() else {
-            self.status =
-                Status { text: t("Click a roof's level eave to run the fascia along it.").into(), error: true, folders: Vec::new() };
+            self.finish_placing();
             return;
         };
         let _ = (aim.edge, aim.at);

@@ -2778,6 +2778,39 @@ impl BimApp {
                 segment_tabbed = true;
             }
         }
+        // Pick Walls: Tab lights the chain of walls joined end to end with the wall under the pointer, as Revit's "Chain of
+        // walls or lines"; Tab again goes back to the wall alone, and the chain goes when the pointer leaves it.
+        let mut pick_tabbed = false;
+        if sketching
+            && self.tool == Tool::SketchPick
+            && !reference_tabbed
+            && !segment_tabbed
+            && let Some(sk) = self.sketch.as_mut()
+        {
+            let wall = c.under_cursor.iter().copied().find(|id| model.wall(*id).is_some());
+            let lit = |sk: &crate::sketch::Sketch| wall.is_some_and(|id| sk.pick_chain.iter().any(|(w, _)| *w == id));
+            if !sk.pick_chain.is_empty() && !lit(sk) {
+                sk.pick_chain.clear();
+                self.status = Status::default();
+            }
+            if tabbed && let Some(id) = wall {
+                if sk.pick_chain.is_empty() {
+                    let chain = crate::sketch::wall_chain(&model, id);
+                    if chain.len() > 1 {
+                        self.status = Status {
+                            text: tf("Chain of walls or lines: {} walls. Click to pick them all.", &[&chain.len().to_string()]),
+                            error: false,
+                            folders: Vec::new(),
+                        };
+                        sk.pick_chain = chain;
+                    }
+                } else {
+                    sk.pick_chain.clear();
+                    self.status = Status::default();
+                }
+                pick_tabbed = true;
+            }
+        }
         // In a sketch, Tab lights the tangent chain of the lines under the pointer, then each line on its own.
         let mut sketch_tabbed = false;
         if sketching
@@ -2849,7 +2882,7 @@ impl BimApp {
             if self.framing_member.is_some() {
                 self.selection = vec![id];
             }
-        } else if tabbed && !reference_tabbed && !segment_tabbed && !c.under.is_empty() {
+        } else if tabbed && !reference_tabbed && !segment_tabbed && !pick_tabbed && !c.under.is_empty() {
             // In Modify, Tab lights a line's tangent chain first, then the line, then the next line's, and so on: the
             // category of each line keeps its chain to itself (a detail line never joins a wall). Elements under a line
             // (a door, a window, a group) stay candidates too, so Tab reaches both the chain and what lies beneath it.
@@ -3034,7 +3067,11 @@ impl BimApp {
             _ => None,
         }
         .filter(|_| self.roof_edge_edit.is_none());
-        let chain_members = c.chain_members();
+        // Pick Walls' chain lights as Tab's chain does.
+        let chain_members = match self.sketch.as_ref().filter(|sk| tool == Tool::SketchPick && !sk.pick_chain.is_empty()) {
+            Some(sk) => sk.pick_chain.iter().map(|(id, _)| *id).collect(),
+            None => c.chain_members(),
+        };
 
         // While a note is written here, the pointer is its editor's.
         let writing = self.writing_in(key);

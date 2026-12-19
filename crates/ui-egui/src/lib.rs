@@ -235,6 +235,9 @@ impl JoinMode {
     }
 }
 
+/// How many tools Recent Commands lists, as Revit's five.
+const RECENT_TOOLS: usize = 5;
+
 /// What clicks on the plan do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Tool {
@@ -1542,6 +1545,9 @@ pub struct BimApp {
     sweep_angle_text: String,
     /// Wall: Sweep's height in the model, held from the last sweep placed until Restart Wall Sweep.
     sweep_lock: Option<f64>,
+    /// The tools started last, newest first, each once (at most five): what the right-click menu's Repeat and Recent
+    /// Commands, and Enter in Modify, start again.
+    pub(crate) recent_tools: Vec<Tool>,
     /// An adaptive component's points clicked so far, in the project, before the last one places it.
     pub(crate) adaptive_clicks: Vec<[f64; 3]>,
     /// An adaptive instance's grip being dragged in a plan: the instance, and its point's number.
@@ -2758,6 +2764,7 @@ impl BimApp {
             sweep_return: Default::default(),
             sweep_angle_text: "90.00°".into(),
             sweep_lock: None,
+            recent_tools: Vec::new(),
             adaptive_clicks: Vec::new(),
             adaptive_grip: None,
             placement_plane: None,
@@ -2962,12 +2969,10 @@ impl BimApp {
         result
     }
 
-    /// The contextual tab's name while a tool is on or something is selected.
-    fn context(&self) -> Option<String> {
-        if let Some(sk) = &self.sketch {
-            return Some(format!("{} | {}", t("Modify"), t(sk.title())));
-        }
-        let place = match self.tool {
+    /// What a placing tool is called on its contextual tab (`Place Wall`), in English; none for the tools that edit or
+    /// pick. Repeat and Recent Commands name tools by it.
+    pub(crate) fn place_title(&self, tool: &Tool) -> Option<&'static str> {
+        match tool {
             Tool::Modify
             | Tool::Move(_)
             | Tool::Copy(_)
@@ -3042,7 +3047,7 @@ impl BimApp {
             Tool::Elevation => Some("Elevation"),
             Tool::Camera(_) => Some("Camera"),
             Tool::Column => Some(msg!("Place Column")),
-            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(&self.tool),
+            Tool::Run(..) | Tool::Stand(_) | Tool::Member(_) => structure::title(tool),
             Tool::Component => Some(msg!("Place Component")),
             Tool::Fixture(key) => mep::fixture(key).map(|f| f.title),
             Tool::Stair(_) => Some(msg!("Create Stair")),
@@ -3055,7 +3060,15 @@ impl BimApp {
             Tool::Ceiling => Some(msg!("Place Ceiling")),
             Tool::Shaft(_) => Some(msg!("Create Shaft Opening")),
             Tool::Mass(_) => Some(msg!("Create Mass")),
-        };
+        }
+    }
+
+    /// The contextual tab's name while a tool is on or something is selected.
+    fn context(&self) -> Option<String> {
+        if let Some(sk) = &self.sketch {
+            return Some(format!("{} | {}", t("Modify"), t(sk.title())));
+        }
+        let place = self.place_title(&self.tool);
         if let Some(what) = place {
             return Some(format!("{} | {}", t("Modify"), t(what)));
         }
@@ -3919,6 +3932,18 @@ impl BimApp {
             self.commit_dimension_refs();
             enter = false;
         }
+        // Enter in Modify with nothing to take or finish starts the last tool again, as Revit's Repeat.
+        if enter
+            && self.tool == Tool::Modify
+            && self.sketch.is_none()
+            && self.selection.is_empty()
+            && self.typed_length.is_empty()
+            && self.drawing.other.is_empty()
+            && !self.recent_tools.is_empty()
+        {
+            self.repeat_tool(0);
+            enter = false;
+        }
         if enter && let Some(level) = self.plan_level() {
             match (&self.tool, self.typed_length.is_empty() && self.drawing.other.is_empty()) {
                 (&Tool::Rotate { centre, .. }, false) if let Some(angle) = self.typed_angle() => {
@@ -4608,6 +4633,7 @@ impl BimApp {
         self.snap_once = None;
         self.door_flip_hand = false;
         self.window_flip_facing = false;
+        self.remember_tool(&tool);
         self.tool = tool;
         // Floor, Ceiling, Roof and Shaft sketch their outline at once, as Revit's do (Walls' Outline puts the walls' in a
         // floor's sketch); Properties does not take the place of the contour.
@@ -5011,6 +5037,27 @@ impl BimApp {
         if self.cancel_roof_edge_edit() {
             return;
         }
+        // Place Fascia, Place Gutter and Place Wall Sweep: the first Esc ends the run being placed and keeps the tool (the
+        // next click starts another, as after Restart), the second goes back to Modify, as Revit's two Esc presses do.
+        let run = match self.tool {
+            Tool::Fascia => self.fascia_current.take().is_some(),
+            Tool::Gutter => self.gutter_current.take().is_some(),
+            Tool::WallSweep => self.sweep_lock.take().is_some(),
+            _ => false,
+        };
+        if run {
+            self.status = Status::default();
+            return;
+        }
+        // Pick Walls' Tab chain goes before the tool does.
+        if self.tool == Tool::SketchPick
+            && let Some(sk) = self.sketch.as_mut()
+            && !sk.pick_chain.is_empty()
+        {
+            sk.pick_chain.clear();
+            self.status = Status::default();
+            return;
+        }
         // Add/Remove Segments ends with its fascia still selected.
         if let Tool::FasciaSegments { roof, fascia } = self.tool {
             self.set_tool(Tool::Modify);
@@ -5171,6 +5218,30 @@ impl BimApp {
             }
             _ => Tool::Modify,
         };
+    }
+
+    /// A click on white space while placing fascias, gutters or wall sweeps: placing is finished, as Revit's, and the tool
+    /// goes back to Modify with nothing changed and nothing said.
+    /// A placing tool started goes first in Recent Commands, once, as it starts afresh.
+    fn remember_tool(&mut self, tool: &Tool) {
+        if self.sketch.is_some() || self.place_title(tool).is_none() || self.tool == *tool {
+            return;
+        }
+        let same = |t: &Tool| std::mem::discriminant(t) == std::mem::discriminant(tool) && self.place_title(t) == self.place_title(tool);
+        let kept: Vec<Tool> = self.recent_tools.iter().filter(|t| !same(t)).cloned().collect();
+        self.recent_tools = std::iter::once(tool.clone()).chain(kept).take(RECENT_TOOLS).collect();
+    }
+
+    /// Repeat: the `i`th of the tools started last, started again.
+    pub(crate) fn repeat_tool(&mut self, i: usize) {
+        if let Some(tool) = self.recent_tools.get(i).cloned() {
+            self.set_tool(tool);
+        }
+    }
+
+    pub(crate) fn finish_placing(&mut self) {
+        self.set_tool(Tool::Modify);
+        self.status = Status::default();
     }
 
     fn delete(&mut self) {
@@ -9614,7 +9685,7 @@ impl BimApp {
         let Some((id, sc)) = self.shown_schedule() else { return };
         // The right-click menu, on the schedule and on each of its cells.
         let groups = self.context_items();
-        let levels = self.level_choices();
+        let levels = self.menu_lists();
         let mut chosen = None;
         Frame::new().fill(pal().surface).inner_margin(16.0).show(ui, |ui| {
             ui.set_min_size(ui.available_size());

@@ -159,6 +159,9 @@ pub struct Sketch {
     pub(crate) chain_candidates: Vec<crate::chain::Candidate<usize>>,
     pub(crate) chain_index: usize,
     pub(crate) chain_active: bool,
+    /// Pick Walls' Tab: the chain of walls lit under the pointer, in order, each with whether the chain runs along it from
+    /// its start to its end. A click takes every wall in it.
+    pub(crate) pick_chain: Vec<(Id, bool)>,
 }
 
 /// How many changes of a sketch Ctrl+Z can take back.
@@ -222,6 +225,7 @@ impl Sketch {
             chain_candidates: Vec::new(),
             chain_index: 0,
             chain_active: false,
+            pick_chain: Vec::new(),
         }
     }
 
@@ -709,6 +713,59 @@ fn soffit_lines(sk: &Sketch, shut: bool) -> Vec<usize> {
 /// The face of wall `id` a Pick Walls click at `at` takes: the side the cursor is on (its left is the exterior one), or,
 /// on the location line, the side of an earlier pick of the same wall, and the interior side when there is none. `core`
 /// takes the core face rather than the finish.
+/// How near two walls' ends lie for Pick Walls' Tab to take them as joined, in mm.
+const CHAIN_JOIN: f64 = 1.0;
+
+/// The most walls one Pick Walls chain holds.
+const CHAIN_CAP: usize = 512;
+
+/// Pick Walls' Tab, as Revit's "Chain of walls or lines": the walls on `seed`'s level joined end to end with it, in order
+/// along the chain, each with whether the chain runs from its start to its end. The walk stops at an end where three or
+/// more walls meet, and goes round once when the walls close a loop. Only `seed` when no wall joins it.
+pub(crate) fn wall_chain(m: &Model, seed: Id) -> Vec<(Id, bool)> {
+    let Some(first) = m.wall(seed) else { return Vec::new() };
+    let walls: Vec<(Id, P2, P2)> = m
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Wall(w) if w.level == first.level && w.start.is_finite() && w.end.is_finite() => Some((*id, w.start, w.end)),
+            _ => None,
+        })
+        .collect();
+    let at_end = |at: P2, except: Id| -> Vec<(Id, P2, P2)> {
+        walls.iter().copied().filter(|(id, a, b)| *id != except && (a.dist(at) <= CHAIN_JOIN || b.dist(at) <= CHAIN_JOIN)).collect()
+    };
+    let mut chain: Vec<(Id, bool)> = vec![(seed, true)];
+    let mut closed = false;
+    // Forward from the seed's end: each next wall is run from the end that touches.
+    let (mut cur, mut at) = (seed, first.end);
+    while chain.len() < CHAIN_CAP {
+        let [(id, a, b)] = at_end(at, cur)[..] else { break };
+        if id == seed {
+            closed = true;
+            break;
+        }
+        if chain.iter().any(|(c, _)| *c == id) {
+            break;
+        }
+        let forward = a.dist(at) <= CHAIN_JOIN;
+        chain.push((id, forward));
+        (cur, at) = (id, if forward { b } else { a });
+    }
+    // Back from the seed's start, unless the walls closed: each wall before it is run towards the end that touches.
+    let (mut cur, mut at) = (seed, first.start);
+    while !closed && chain.len() < CHAIN_CAP {
+        let [(id, a, b)] = at_end(at, cur)[..] else { break };
+        if chain.iter().any(|(c, _)| *c == id) {
+            break;
+        }
+        let forward = b.dist(at) <= CHAIN_JOIN;
+        chain.insert(0, (id, forward));
+        (cur, at) = (id, if forward { a } else { b });
+    }
+    chain
+}
+
 pub(crate) fn picked_face(m: &Model, id: Id, w: &Wall, at: P2, picks: &BTreeMap<usize, Pick>, core: bool, flip: bool) -> Face {
     let side = Axis::of(w).project(at).1;
     let centre = walls::centre(m, w);
@@ -877,6 +934,7 @@ impl BimApp {
             chain_candidates: Vec::new(),
             chain_index: 0,
             chain_active: false,
+            pick_chain: Vec::new(),
         });
         self.forget_picks();
         self.selection.clear();
@@ -1380,8 +1438,8 @@ impl BimApp {
             }
             // A line on the wall's face under the cursor: its core or its finish, out by the Options Bar's offset.
             Tool::SketchPick => {
-                let Some(id) = wall else { return };
-                let Some(w) = m.wall(id) else { return };
+                let Some(clicked) = wall else { return };
+                let Some(cw) = m.wall(clicked) else { return };
                 let offset = match pick_offset.trim() {
                     "" => Some(0.0),
                     text => m.units.parse(text),
@@ -1390,42 +1448,67 @@ impl BimApp {
                     self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true, folders: Vec::new() };
                     return;
                 };
-                let mut face = picked_face(m, id, w, raw, &sk.picks, pick_core, pick_flip);
-                let no_core = face.is_core() && walls::core_faces(m, w).is_none();
-                if no_core {
-                    face = face.with_core(false);
-                }
-                if let Some(curve) = walls::face_line(m, id, face, offset) {
-                    let mut line = SketchLine::from(curve);
-                    // A roof footprint's line picked with Define Slope off is a gable's edge.
-                    if flat {
-                        line.defines_slope = Some(false);
+                // A click on a chain Tab lit takes every wall in it, each on the side of the chain the click was on.
+                let chain = std::mem::take(&mut sk.pick_chain);
+                let targets: Vec<(Id, P2)> = match chain.iter().find(|(id, _)| *id == clicked) {
+                    Some(&(_, clicked_forward)) => {
+                        let side = Axis::of(cw).project(raw).1 - walls::centre(m, cw);
+                        let left = if side < -TOL { -1.0 } else { 1.0 };
+                        let along = if clicked_forward { left } else { -left };
+                        chain
+                            .iter()
+                            .filter_map(|&(id, forward)| {
+                                if id == clicked {
+                                    return Some((id, raw));
+                                }
+                                let w = m.wall(id)?;
+                                let axis = Axis::of(w);
+                                let own = if forward { along } else { -along };
+                                Some((id, axis.at(axis.length() / 2.0, walls::centre(m, w) + own * 10.0)))
+                            })
+                            .collect()
                     }
-                    if let Some(i) = sk.add(line) {
-                        sk.picks.insert(i, Pick { wall: id, face, offset });
-                        // A soffit's picked line is locked as it comes in, unless the Options Bar's Lock is off, to the face
-                        // it was picked on (when it lies on it, with no offset).
-                        if let Some(l) = sk.lines.get(i) {
-                            if offset == 0.0
-                                && let Some(host) = m.elements.guid(id)
-                            {
-                                sk.hosts.insert(l.guid, Lock { line: i, host, edge: None, face: Some(face.named().to_string()) });
-                            }
-                            if self.pick_lock {
-                                sk.locked.insert(l.guid);
-                            }
-                        }
-                        sk.join_picked_corners(m);
+                    None => vec![(clicked, raw)],
+                };
+                for (id, raw) in targets {
+                    let Some(w) = m.wall(id) else { continue };
+                    let mut face = picked_face(m, id, w, raw, &sk.picks, pick_core, pick_flip);
+                    let no_core = face.is_core() && walls::core_faces(m, w).is_none();
+                    if no_core {
+                        face = face.with_core(false);
                     }
-                    self.status = if no_core {
-                        Status {
-                            text: msg!("This wall has no core: its faces are its finish faces.").into(),
-                            error: false,
-                            folders: Vec::new(),
+                    if let Some(curve) = walls::face_line(m, id, face, offset) {
+                        let mut line = SketchLine::from(curve);
+                        // A roof footprint's line picked with Define Slope off is a gable's edge.
+                        if flat {
+                            line.defines_slope = Some(false);
                         }
-                    } else {
-                        Status::default()
-                    };
+                        if let Some(i) = sk.add(line) {
+                            sk.picks.insert(i, Pick { wall: id, face, offset });
+                            // A soffit's picked line is locked as it comes in, unless the Options Bar's Lock is off, to the
+                            // face it was picked on (when it lies on it, with no offset).
+                            if let Some(l) = sk.lines.get(i) {
+                                if offset == 0.0
+                                    && let Some(host) = m.elements.guid(id)
+                                {
+                                    sk.hosts.insert(l.guid, Lock { line: i, host, edge: None, face: Some(face.named().to_string()) });
+                                }
+                                if self.pick_lock {
+                                    sk.locked.insert(l.guid);
+                                }
+                            }
+                            sk.join_picked_corners(m);
+                        }
+                        self.status = if no_core {
+                            Status {
+                                text: msg!("This wall has no core: its faces are its finish faces.").into(),
+                                error: false,
+                                folders: Vec::new(),
+                            }
+                        } else {
+                            Status::default()
+                        };
+                    }
                 }
             }
             _ => {}
