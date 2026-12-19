@@ -2293,6 +2293,13 @@ The follow-ups it left open, done after it: Pick Lines' Lock and Trim/Extend to 
 `host_void_tests`). What they found: in a plan or an elevation, Pick Lines put a line where a plane is drawn rather than where
 the type previewed puts it, as the view shows it; it takes the one shown now.
 
+## Model by Code
+
+A form may be made by code that reads the family's parameters (Rhai, `family/code.rs`): Create > Model by Code in the
+editor, or the `model_by_code` command. Its solids, each of its own material, or one or two open surfaces, flex with the
+family's types as any form does; it stands where its code puts it. The language card, the limits and the code window are in
+[Model by Code](model-by-code.md).
+
 ## Imported 3D models
 
 `import_mesh` (Insert > Import 3D Model) brings in the models other programs make: an OBJ, with the colours of the MTL it
@@ -2426,6 +2433,10 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/select.rs`: what a family document selects (`Picked`), and what its selection's commands find: Filter's kinds,
   Select by ID's parts and the names of one (FE-20).
 - `family/purge.rs`: what Purge Unused offers in a family, and taking it out (FE-19).
+- `family/code.rs`: Model by Code, a form made by a script ([model by code](model-by-code.md)): the parameters it reads, run
+  on a thread of its own under its limits; `family/code/api.rs` the Rhai engine and the functions a script calls;
+  `family/code/shapes.rs` the profiles and solids they make, closed and turned outward. `commands/model_by_code.rs`: the
+  `model_by_code` command.
 
 In `crates/ui-egui`, the Family Editor:
 
@@ -2458,6 +2469,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/modify.rs`: the Modify panel's tools, in a plan, an elevation and a sketch.
 - `editor/measure.rs`: Measure and Create Similar.
 - `editor/clipboard.rs`: the family's Clipboard panel, Ctrl+C, Ctrl+X and Ctrl+V, Paste Aligned.
+- `editor/code_window.rs`: Model by Code's window, its numbered and coloured lines, Save and Close ([model by code](model-by-code.md#the-code-window); tests `tests/family_code.rs`).
 
 ## Pick New Host for an existing opening
 
