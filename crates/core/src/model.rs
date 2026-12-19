@@ -316,9 +316,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// build would leave out and draw the ground uncut; and a toposolid type where its contours count from
 /// (`FloorType::contour_datum`), without which they would be drawn at other heights. 24 also: a toposolid may be graded
 /// from another (`graded_from`) and have a level bottom at a set height (`flat_bottom`).
+/// 26: a sub-division may be a path (`Toposolid::path`: its top tilted across), carry curbs (`curbs`) and have a level
+/// top (`flat_top`, a terrace); a build that reads up to 25 would leave them out, and draw the path flat, no curb, and
+/// the terrace following the ground. A file of 25 needs no step: it holds none.
 /// 25: a project may hold toposurfaces (the `toposurface` category: terrain brought in from other software, kept as it
 /// came); a build that reads up to 24 would leave them out and lose them on save. A file of 24 needs no step: it holds none.
-pub const FORMAT: u32 = 25;
+pub const FORMAT: u32 = 26;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -514,6 +517,18 @@ pub struct Toposolid {
     /// None, the bottom follows the top (or lies level under a variable layer). A sub-division has none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flat_bottom: Option<f64>,
+    /// A sub-division drawn as a path: its centreline, its width and how its top falls across
+    /// ([`crate::site::path`]). Its `boundary` is worked out from them by the commands that set them, and kept. None, an
+    /// area with an outline of its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<crate::site::path::PathSpec>,
+    /// Curbs along edges of a sub-division's outline (a paved area's; a path's own are its `path`'s).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curbs: Vec<crate::site::path::EdgeCurb>,
+    /// A sub-division's top made level at this height, mm in the project's z, in place of following its toposolid's: a
+    /// terrace or a pad. The ground over it is taken away and the ground under it filled up to it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flat_top: Option<f64>,
 }
 
 fn contour_interval() -> f64 {
@@ -13851,6 +13866,33 @@ impl Model {
                 }
                 if t.host.is_some() && !t.excavated_by.is_empty() {
                     return Err(format!("{who}: a sub-division is excavated with its toposolid; excavate that"));
+                }
+                // A path's own, its curbs' and a level top's.
+                if let Some(spec) = &t.path {
+                    crate::site::path::check(self, &who, t, spec)?;
+                }
+                if (!t.curbs.is_empty() || t.flat_top.is_some()) && t.host.is_none() {
+                    return Err(format!("{who}: curbs and a level top are a sub-division's: a toposolid of its own has neither"));
+                }
+                if t.curbs.len() > 64 {
+                    return Err(format!("{who} has {} curbs along its outline, more than 64", t.curbs.len()));
+                }
+                for e in &t.curbs {
+                    if e.from >= t.boundary.len() || e.to >= t.boundary.len() {
+                        return Err(format!(
+                            "{who}: a curb runs from corner {} to corner {} of its outline, which has {}",
+                            e.from,
+                            e.to,
+                            t.boundary.len()
+                        ));
+                    }
+                    crate::site::path::check_curb(self, &format!("{who}: a curb"), &e.curb)?;
+                }
+                if let Some(z) = t.flat_top {
+                    coord(&format!("{who} level top"), z)?;
+                    if t.path.is_some() {
+                        return Err(format!("{who}: a path follows the ground: a level top is a terrace's or a pad's, not a path's"));
+                    }
                 }
                 for g in &t.excavated_by {
                     let cutter = self.elements.id(*g);

@@ -173,7 +173,7 @@ impl BimApp {
                 }
             }
         });
-        self.surface_panel(ui, ground);
+        self.surface_panel(ui, ground, toposolid);
         self.landscape_panel(ui);
         self.site_panels(ui);
     }

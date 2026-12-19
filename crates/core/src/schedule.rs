@@ -383,7 +383,22 @@ const OWN: &[(&str, usize, &[Own])] = &[
     (
         "toposolid",
         5,
-        &[NAME, LEVEL, AREA, VOLUME, THICKNESS, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION, CUT, FILL, NET_CUT_FILL],
+        &[
+            NAME,
+            LEVEL,
+            AREA,
+            VOLUME,
+            THICKNESS,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            CUT,
+            FILL,
+            NET_CUT_FILL,
+            (msg!("Path Length"), Kind::Length, From::Metres("path_m")),
+            (msg!("Curb Length"), Kind::Length, From::Metres("curb_m")),
+        ],
     ),
     (
         "toposurface",

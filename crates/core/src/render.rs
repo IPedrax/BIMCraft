@@ -6120,6 +6120,17 @@ pub(crate) fn plan_raw(
                     }
                     d.sub(None);
                 }
+                // A path's centreline, where the view shows it, and its curbs: each one's top edges.
+                if let Some(spec) = t.path.as_ref().filter(|_| topo_subs("toposolidpath")) {
+                    d.sub(Some("toposolidpath"));
+                    d.line(&spec.centreline, BY_CATEGORY, FAINT, false);
+                    d.sub(None);
+                }
+                for s in crate::site::path::stretches(m, t) {
+                    let (a, b) = (P2(s.a[0], s.a[1]), P2(s.b[0], s.b[1]));
+                    d.line(&[a, b], BY_CATEGORY, INK, false);
+                    d.line(&[s.a_out, s.b_out], BY_CATEGORY, INK, false);
+                }
                 // Its contour labels: each elevation along its contour, its top uphill.
                 if topo_subs("toposolidlabel") {
                     d.sub(Some("toposolidlabel"));

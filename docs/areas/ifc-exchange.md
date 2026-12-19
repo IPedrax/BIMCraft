@@ -47,8 +47,13 @@ Read (`import.rs`, `terrain`): an `IfcGeographicElement` that is `.TERRAIN.` or 
   element; a slab as a floor), and the import's `skipped` says why ("read as a generic element, not as terrain: its
   top folds over itself in plan").
 
+A sub-division's curbs (a path's kerbs) are one product: an `IfcBuildingElementProxy` of object type `Kerb`, a closed
+face set for each straight stretch, with its length in `BaseQuantities`. IFC4.3 has `IfcKerb`; IFC4 and IFC2x3 have
+none, so every schema takes the proxy. They are not read back as curbs.
+
 Checked with IfcOpenShell 0.8.4 (`ci/validate_ifc.py`, EXPRESS rules on): a toposolid and a toposurface in IFC4,
-IFC2x3 and IFC4.3 give 0 problems, and both shapes build to their boxes.
+IFC2x3 and IFC4.3 give 0 problems, and both shapes build to their boxes; a site with two kerbed paths and two terraces
+gives 0 problems in IFC4.
 
 ## Framing members
 

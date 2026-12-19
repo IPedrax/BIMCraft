@@ -39,9 +39,9 @@ pub(crate) struct BandsBox {
 }
 
 impl BimApp {
-    /// The Site tab's Surface panel: Surface Tools and Analysis, each a list under a small button, stacked so the tab
-    /// keeps its other panels in sight.
-    pub(crate) fn surface_panel(&mut self, ui: &mut Ui, ground: Option<Id>) {
+    /// The Site tab's Surface panel: Surface Tools, Analysis and Path, each a list under a small button, stacked so the
+    /// tab keeps its other panels in sight.
+    pub(crate) fn surface_panel(&mut self, ui: &mut Ui, ground: Option<Id>, selected: Option<(Id, bool)>) {
         let view = self.analysis_view();
         let now = self.analysis_kind();
         let floor = self.selected_shapeable().filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Floor(_))));
@@ -117,6 +117,7 @@ impl BimApp {
                         self.set_tool(Tool::AnalysisLegend);
                     }
                 });
+                self.path_button(ui, ground, selected);
             });
         });
     }

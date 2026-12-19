@@ -176,6 +176,8 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "toposolidsecondary", parent: "toposolid", name: ui_msg!("Secondary Contours"), off: false },
     Sub { key: "toposolidlabel", parent: "toposolid", name: ui_msg!("Contour Labels"), off: false },
     Sub { key: "toposolidfolding", parent: "toposolid", name: ui_msg!("Folding Lines"), off: true },
+    // A path's centreline, hidden unless a view shows it.
+    Sub { key: "toposolidpath", parent: "toposolid", name: ui_msg!("Path Centrelines"), off: true },
     // A toposurface's contour lines, every fifth a primary one, and its triangles' edges, hidden unless a view shows them.
     Sub { key: "toposurfaceprimary", parent: "toposurface", name: ui_msg!("Primary Contours"), off: false },
     Sub { key: "toposurfacesecondary", parent: "toposurface", name: ui_msg!("Secondary Contours"), off: false },

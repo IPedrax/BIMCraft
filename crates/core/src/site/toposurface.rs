@@ -755,6 +755,9 @@ pub fn solid_from(
         excavated_by: Vec::new(),
         graded_from: None,
         flat_bottom: None,
+        path: None,
+        curbs: Vec::new(),
+        flat_top: None,
     };
     if keep < 100.0 {
         solid.shape = crate::site::simplify::simplified(m, &solid, keep / 100.0)?;
