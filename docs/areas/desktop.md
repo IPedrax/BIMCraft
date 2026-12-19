@@ -1097,7 +1097,17 @@ projects onto the line's normal); it never slides along itself.
 
 In the app bar beside Settings, the AI button (`BimApp::agents_toggle`) is Settings > Agents' Let agents work on this project, for a
 quick switch, and is lit while it is on. Finish and Cancel Edit Mode wear green and red, in any theme, through the palette's `context`
-and `error` (`inked_button`). The Line Style lists show a sample of each style (`linestyles::style_row`): the Options Bar's, Properties', and the patterns of the
+and `error` (`inked_button`). On the ribbon a sketch's tab reads as Revit's does, left to right: Mode first, Cancel Edit Mode over Finish
+Edit Mode (`BimApp::mode_panel`, `sketch::mode_button`; in the Tools palette they keep their place at the list's end), then Draw, whose
+shapes stand in a gallery five across and three down in a darker well, the rest two scroll arrows away (`ribbon::gallery`,
+`Drawing::gallery_top`; a list shows them all). While Pick Walls is on, its options come to the ribbon as panels
+(`BimApp::pick_walls_panels`, `pick_on_ribbon`) and leave the Options Bar: a soffit's Set Offset (Extend Into Wall, which measures from the
+core's face and not the finish's, and Offset), a roof footprint's Slope (Define Slope: whether the lines picked from now on, and the ones
+selected, slope) and Create Roof (Extend Into Wall, Overhang, from the same face). Pick Roof Edges brings none. A sketched roof's lines are
+its edges: Finish sends `overhang` 0 and the sketch's Options Bar has no Overhang of its own, Pick Walls' Overhang being what sets a line out
+from its wall (the Roof tool that takes its outline from walls keeps its Overhang). In the Tools palette Pick Walls' options stay on the
+Options Bar. A button's tooltip written as "Name: what it does" shows the name in bold over the description (`tooltip` in `lib.rs`); any
+other tip shows as written. The Line Style lists show a sample of each style (`linestyles::style_row`): the Options Bar's, Properties', and the patterns of the
 Line Styles dialog and Visibility/Graphics' dashes (`sample_row`). A padlock open is hollow with its shackle swung clear; shut, it is
 filled; its tooltip says what it does. The Type Selector's list is as
 wide as the selector, a long name cut short and whole in its tooltip; wall types show their layers by share and material
