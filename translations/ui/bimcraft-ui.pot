@@ -3251,7 +3251,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:7814
+#: crates/core/src/model.rs:7820
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -7667,7 +7667,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:22301
+#: crates/core/src/commands.rs:22303
 msgid "Dependent"
 msgstr ""
 
@@ -7773,7 +7773,7 @@ msgstr ""
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:22094
+#: crates/core/src/commands.rs:22096
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:883
 #: crates/ui-egui/src/editor/document.rs:928
@@ -11479,10 +11479,12 @@ msgid "Graphics follow parent view {}"
 msgstr ""
 
 #: crates/core/src/model.rs:6956
+#: crates/core/src/model.rs:7073
 msgid "Grass"
 msgstr ""
 
 #: crates/core/src/model.rs:6958
+#: crates/core/src/model.rs:7074
 msgid "Gravel"
 msgstr ""
 
@@ -20501,7 +20503,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:7782
+#: crates/core/src/model.rs:7788
 msgid "Reading elements"
 msgstr ""
 
@@ -20555,7 +20557,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:7826
+#: crates/core/src/model.rs:7832
 msgid "Reading the project"
 msgstr ""
 
@@ -28634,7 +28636,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:22674
+#: crates/core/src/commands.rs:22676
 msgid "Unnamed"
 msgstr ""
 
