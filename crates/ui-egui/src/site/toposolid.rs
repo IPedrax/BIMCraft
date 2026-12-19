@@ -141,38 +141,42 @@ impl BimApp {
             {
                 self.set_tool(Tool::LabelContours(id, None));
             }
-            // Graded Region: the ground selected kept as existing, and a copy of it made the proposed ground to shape.
-            let tip = msg!(
-                "Graded Region: keep the selected toposolid as the existing ground, demolished in the next phase, and edit a copy of it as the proposed ground; Cut and Fill are worked out between the two"
-            );
-            let on = self.site.graded.is_some();
-            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::GradedRegion, "Graded Region", on, tip)).inner;
-            if r.on_disabled_hover_text(t(why)).clicked()
-                && let Some(id) = ground
-            {
-                self.open_graded_region(id);
-            }
-            // Excavate: the toposolid selected, alone or with what is to dig it; Remove Excavation: with what cuts it, or alone.
-            self.excavate_button(ui);
-            let (dig, cutters, cut_by) = self.excavation_selected();
-            let tip = msg!(
-                "Remove Excavation: make the selected toposolid whole again where the elements selected with it cut it; alone, everywhere"
-            );
-            let remove: Vec<Id> = cutters.iter().copied().filter(|c| cut_by.contains(c)).collect();
-            let can = dig.is_some() && !cut_by.is_empty() && (cutters.is_empty() || !remove.is_empty());
-            let r = ui.add_enabled_ui(can, |ui| big_button(ui, Icon::RemoveExcavation, "Remove Excavation", false, tip)).inner;
-            if r.on_disabled_hover_text(t("Select a toposolid that is excavated")).clicked()
-                && let Some(id) = dig
-            {
-                let p = if remove.is_empty() { json!({"id": id, "clear": true}) } else { json!({"id": id, "remove": remove}) };
-                if self.run("excavate", p).is_some() {
-                    self.selection = vec![id];
+            // Graded Region, Excavate and Remove Excavation stacked three high, so the tab keeps every panel in sight.
+            crate::stacked(ui, |ui| {
+                // Graded Region: the ground selected kept as existing, and a copy of it made the proposed ground to shape.
+                let tip = msg!(
+                    "Graded Region: keep the selected toposolid as the existing ground, demolished in the next phase, and edit a copy of it as the proposed ground; Cut and Fill are worked out between the two"
+                );
+                let on = self.site.graded.is_some();
+                let r =
+                    ui.add_enabled_ui(ground.is_some(), |ui| crate::stacked_button(ui, Icon::GradedRegion, "Graded Region", on, tip)).inner;
+                if r.on_disabled_hover_text(t(why)).clicked()
+                    && let Some(id) = ground
+                {
+                    self.open_graded_region(id);
                 }
-            }
+                // Excavate: the toposolid selected, alone or with what is to dig it; Remove Excavation: with what cuts it, or alone.
+                self.excavate_button(ui, true);
+                let (dig, cutters, cut_by) = self.excavation_selected();
+                let tip = msg!(
+                    "Remove Excavation: make the selected toposolid whole again where the elements selected with it cut it; alone, everywhere"
+                );
+                let remove: Vec<Id> = cutters.iter().copied().filter(|c| cut_by.contains(c)).collect();
+                let can = dig.is_some() && !cut_by.is_empty() && (cutters.is_empty() || !remove.is_empty());
+                let r =
+                    ui.add_enabled_ui(can, |ui| crate::stacked_button(ui, Icon::RemoveExcavation, "Remove Excavation", false, tip)).inner;
+                if r.on_disabled_hover_text(t("Select a toposolid that is excavated")).clicked()
+                    && let Some(id) = dig
+                {
+                    let p = if remove.is_empty() { json!({"id": id, "clear": true}) } else { json!({"id": id, "remove": remove}) };
+                    if self.run("excavate", p).is_some() {
+                        self.selection = vec![id];
+                    }
+                }
+            });
         });
         self.surface_panel(ui, ground);
-        self.planting_panel(ui, ground);
-        self.landscape_panel(ui);
+        self.landscape_panel(ui, ground);
         self.site_panels(ui);
     }
 

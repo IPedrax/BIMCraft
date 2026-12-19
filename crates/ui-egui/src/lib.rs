@@ -5525,9 +5525,7 @@ impl BimApp {
         if template {
             p["as_template"] = json!(true);
         }
-        let mut s = Session::new();
-        s.dwg = self.session.dwg.clone();
-        s.index_dir = self.session.index_dir.clone();
+        let mut s = self.fresh_session();
         match s.execute("open", &p) {
             Ok(reply) => {
                 self.install_new_project(s);
@@ -5600,9 +5598,7 @@ impl BimApp {
     /// The sample house, the model `bimcraft --sample` builds, as a project with no file: Save asks where to put it. Built
     /// all or nothing in a session of its own, with nothing to undo, and opened as a new project tab.
     fn open_sample(&mut self) {
-        let mut s = Session::new();
-        s.dwg = self.session.dwg.clone();
-        s.index_dir = self.session.index_dir.clone();
+        let mut s = self.fresh_session();
         match s.script_atomic(bimcraft_core::sample::SAMPLE) {
             Ok(_) => {
                 let model = (*s.model).clone();
@@ -5801,9 +5797,7 @@ impl BimApp {
             Pending::Recover(backup) => self.recover_backup(backup),
             Pending::New => {
                 // In the interface's language: its levels named in it; opened as a new tab beside any project already open.
-                let mut s = Session::new();
-                s.dwg = self.session.dwg.clone();
-                s.index_dir = self.session.index_dir.clone();
+                let mut s = self.fresh_session();
                 match s.execute("new", &json!({"language": self.lang.project().code()})) {
                     Ok(_) => {
                         self.install_new_project(s);
@@ -7843,8 +7837,8 @@ impl BimApp {
                 let tip = msg!(
                     "Terrain Analysis: colour the ground in this view by height, slope, aspect or cut and fill, show where rain water runs, and read how steep and how high the ground is, with its cut and fill"
                 );
-                self.terrain_analysis_button(ui, tip);
-                self.excavate_button(ui);
+                self.terrain_analysis_button(ui, tip, false);
+                self.excavate_button(ui, false);
             });
             panel(ui, msg!("Split"), |ui| {
                 let tip = msg!(

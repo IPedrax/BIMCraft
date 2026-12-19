@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::lang::{t, tf};
 use crate::sketch::Of;
 use crate::style::pal;
-use crate::{BimApp, Icon, Status, Tool, panel, ribbon};
+use crate::{BimApp, Icon, Status, Tool, ribbon};
 
 /// What a new plant or planting area takes from the Options Bar, as typed.
 #[derive(Default)]
@@ -66,50 +66,41 @@ impl BimApp {
         }
     }
 
-    /// The Site tab's Planting panel.
-    pub(crate) fn planting_panel(&mut self, ui: &mut Ui, ground: Option<Id>) {
-        panel(ui, msg!("Planting"), |ui| {
-            crate::stacked(ui, |ui| {
-                let tip = msg!(
-                    "Place Plant: a tree, a shrub or another plant placed where you click. Pick a plant type of the project, or From Database to take any plant of the plant library. Age or Planted Height on the Options Bar say how big it is drawn; with neither it is full grown"
-                );
-                let on = self.placing_plant();
-                let r = crate::stacked_button(ui, Icon::Tree, "Place Plant", on, tip);
-                let types = self.plant_types();
-                ribbon::choices(ui, &r, false, |ui| {
-                    if ui
-                        .button(t("From Database…"))
-                        .on_hover_text(t("Pick a plant in the Plant Database, then Place Plant there"))
-                        .clicked()
-                    {
-                        self.open_plant_database();
+    /// Place Plant and Planting Area, stacked under Terrain Analysis in the Landscape panel: the Site tab has no width left
+    /// for a panel or a column of their own.
+    pub(crate) fn planting_buttons(&mut self, ui: &mut Ui, ground: Option<Id>) {
+        let tip = msg!(
+            "Place Plant: a tree, a shrub or another plant placed where you click. Pick a plant type of the project, or From Database to take any plant of the plant library. Age or Planted Height on the Options Bar say how big it is drawn; with neither it is full grown"
+        );
+        let on = self.placing_plant();
+        let r = crate::stacked_button(ui, Icon::Tree, "Place Plant", on, tip);
+        let types = self.plant_types();
+        ribbon::choices(ui, &r, false, |ui| {
+            if ui.button(t("From Database…")).on_hover_text(t("Pick a plant in the Plant Database, then Place Plant there")).clicked() {
+                self.open_plant_database();
+            }
+            ui.separator();
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for (family, ty, shown) in &types {
+                    if ui.button(shown).clicked() {
+                        self.place_plant(family, ty);
                     }
-                    ui.separator();
-                    egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                        for (family, ty, shown) in &types {
-                            if ui.button(shown).clicked() {
-                                self.place_plant(family, ty);
-                            }
-                        }
-                    });
-                });
-                let tip = msg!(
-                    "Planting Area: draw a boundary and it is planted with the plant picked for Place Plant, as many a square metre as the Options Bar says. Its plants are worked out, not placed one by one; Bake in Properties makes them single plants"
-                );
-                let sketching = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PlantingArea(_)));
-                let level = self.site_level();
-                let r = ui
-                    .add_enabled_ui(level.is_some(), |ui| crate::stacked_button(ui, Icon::PlantingArea, "Planting Area", sketching, tip))
-                    .inner;
-                if r.on_disabled_hover_text(t("Open a plan or the 3D view first")).clicked()
-                    && let Some(level) = level
-                {
-                    self.site.planting.ground =
-                        ground.filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Toposolid(_))));
-                    self.start_site_sketch(Of::PlantingArea(level));
                 }
             });
         });
+        let tip = msg!(
+            "Planting Area: draw a boundary and it is planted with the plant picked for Place Plant, as many a square metre as the Options Bar says. Its plants are worked out, not placed one by one; Bake in Properties makes them single plants"
+        );
+        let sketching = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PlantingArea(_)));
+        let level = self.site_level();
+        let r =
+            ui.add_enabled_ui(level.is_some(), |ui| crate::stacked_button(ui, Icon::PlantingArea, "Planting Area", sketching, tip)).inner;
+        if r.on_disabled_hover_text(t("Open a plan or the 3D view first")).clicked()
+            && let Some(level) = level
+        {
+            self.site.planting.ground = ground.filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Toposolid(_))));
+            self.start_site_sketch(Of::PlantingArea(level));
+        }
     }
 
     /// The plant a new planting area is planted with: what Place Plant last placed, else the project's first plant type.

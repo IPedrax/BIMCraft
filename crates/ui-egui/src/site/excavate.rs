@@ -28,13 +28,21 @@ pub(crate) struct ExcavateBox {
 impl BimApp {
     /// The Excavate button: on with one toposolid of its own selected. Alone, it asks for what digs; with elements that
     /// can dig selected too, it goes to the box.
-    pub(crate) fn excavate_button(&mut self, ui: &mut Ui) {
+    pub(crate) fn excavate_button(&mut self, ui: &mut Ui, small: bool) {
         let (dig, cutters, _) = self.excavation_selected();
         let on = matches!(self.tool, Tool::Excavate(..)) || self.site.excavate.is_some();
         let tip = msg!(
             "Excavate: dig the selected toposolid out for a floor, a roof, a component or another toposolid. You pick what digs, then choose to dig only or dig and fill, with straight or sloped sides"
         );
-        let r = ui.add_enabled_ui(dig.is_some(), |ui| big_button(ui, Icon::Excavate, "Excavate", on, tip)).inner;
+        let r = ui
+            .add_enabled_ui(dig.is_some(), |ui| {
+                if small {
+                    crate::stacked_button(ui, Icon::Excavate, "Excavate", on, tip)
+                } else {
+                    big_button(ui, Icon::Excavate, "Excavate", on, tip)
+                }
+            })
+            .inner;
         if r.on_disabled_hover_text(t("Select one toposolid first")).clicked()
             && let Some(id) = dig
         {
