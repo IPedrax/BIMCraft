@@ -495,7 +495,7 @@ msgstr "Внутрішній"
 
 #: crates/core/src/framing/tags.rs:77
 msgid "JOISTS"
-msgstr ""
+msgstr "БАЛКИ"
 
 #: crates/core/src/schedule.rs:725
 #: crates/core/src/schedule.rs:744
@@ -563,7 +563,7 @@ msgstr "МДФ"
 
 #: crates/core/src/framing/tags.rs:79
 msgid "MEMBERS"
-msgstr ""
+msgstr "ЕЛЕМЕНТИ"
 
 #: crates/core/src/panel_schedule.rs:368
 msgid "Mains"
@@ -663,7 +663,7 @@ msgstr "Номер"
 
 #: crates/core/src/framing/tags.rs:110
 msgid "O.C."
-msgstr ""
+msgstr "ПО ОСЯХ"
 
 #: crates/core/src/model.rs:6938
 #: crates/core/src/model.rs:7015
@@ -790,7 +790,7 @@ msgstr "Межа ділянки"
 
 #: crates/core/src/framing/tags.rs:76
 msgid "RAFTERS"
-msgstr ""
+msgstr "КРОКВИ"
 
 #: crates/core/src/render.rs:5990
 msgid "REDUNDANT"
@@ -861,7 +861,7 @@ msgstr "Відомість приміщень"
 
 #: crates/core/src/framing/tags.rs:78
 msgid "STUDS"
-msgstr ""
+msgstr "СТІЙКИ"
 
 #: crates/core/src/fills.rs:416
 msgid "Sand"

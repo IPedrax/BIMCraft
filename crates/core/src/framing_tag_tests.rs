@@ -256,10 +256,47 @@ fn timing_a_plan_of_a_tag_on_every_joist_of_a_twenty_metre_floor() {
         run(&mut s, "tag", json!({"id": floor, "member": k}));
     }
     let view = render::View { angle: 0.0, scale: 0.04, cx: 10000.0, cy: 3000.0, width: 1000, height: 400 };
+    // The same plan with no tags, for a baseline.
+    let mut bare = (*s.model).clone();
+    bare.elements.retain(|_, e| !matches!(e, crate::model::Element::Tag(_)));
+    let t = std::time::Instant::now();
+    let d = render::draw(&bare, 100000, view);
+    let bare_drawn = t.elapsed();
+    let t = std::time::Instant::now();
+    let _ = render::png(&d);
+    println!("no tags: drawn in {bare_drawn:?}, lettered in {:?}", t.elapsed());
     let t = std::time::Instant::now();
     let d = render::draw(&s.model, 100000, view);
     let drawn = t.elapsed();
     let t = std::time::Instant::now();
     let _ = render::png(&d);
     println!("{} tags: drawn in {drawn:?}, lettered in {:?}", joists.len(), t.elapsed());
+}
+
+/// Upstream's floors kept `framing_angle` through a rotate or a mirror, so a turned floor's joists still ran the old way.
+/// They turn with it now, as a Revit beam system's direction does.
+#[test]
+fn a_rotated_or_mirrored_floor_turns_its_joists_with_it() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    run(&mut s, "frame", json!({"id": floor, "type": "Cabin Floor", "angle": 30}));
+    let angle = |s: &Session| match s.model.elements.get(floor) {
+        Some(crate::model::Element::Floor(f)) => f.framing_angle.unwrap_or(f64::NAN),
+        _ => f64::NAN,
+    };
+    // Lines, so an angle and its opposite are the same joists.
+    let same = |a: f64, b: f64| ((a - b).rem_euclid(180.0)).min((b - a).rem_euclid(180.0)) < 1e-6;
+    run(&mut s, "rotate", json!({"ids": [floor], "about": [0, 0], "angle": 45}));
+    assert!(same(angle(&s), 75.0), "rotated: {}", angle(&s));
+    // Mirrored about a north-south line, 75 degrees from east becomes 105.
+    run(&mut s, "mirror", json!({"ids": [floor], "axis": [[0, 0], [0, 1000]]}));
+    assert!(same(angle(&s), 105.0), "mirrored: {}", angle(&s));
+    // And the joists the framing lays out run that way.
+    let f = crate::framing::tags::framing(&s.model, floor).unwrap();
+    let joist = f.members.iter().find(|m| m.key.starts_with("joist/")).unwrap();
+    let ring = f.ring(joist);
+    let longest =
+        (0..ring.len()).map(|i| (ring[i], ring[(i + 1) % ring.len()])).max_by(|a, b| a.0.dist(a.1).total_cmp(&b.0.dist(b.1))).unwrap();
+    let run_deg = (longest.1.1 - longest.0.1).atan2(longest.1.0 - longest.0.0).to_degrees();
+    assert!(same(run_deg, 105.0), "joists run at {run_deg}");
 }
