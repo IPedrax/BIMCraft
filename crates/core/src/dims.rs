@@ -536,6 +536,58 @@ pub fn preferred(m: &Model, id: impl Key, p: P2, prefer: Prefer, keep: impl Fn((
         .map(|(r, _)| r)
 }
 
+/// A dimension that measured to a wall's layer the command took away (the wall given another type, or its type's layers
+/// changed) loses that reference, as Revit drops it with a warning rather than refuse the edit; left with fewer than two, it
+/// is deleted. In the command's step. Says what went, for the reply's `warning`. Only a reference that was measured before
+/// the command goes: a command that names a layer a wall hasn't is still refused.
+pub(crate) fn drop_lost_layers(s: &mut crate::engine::Session, before: &Model) -> Vec<String> {
+    let lost = |m: &Model, r: &Reference| {
+        matches!(r.face, Face::Layer(_) | Face::LayerInside(_))
+            && r.link.is_none()
+            && m.wall(r.id).is_some_and(|w| matches!(crate::walls::reference_offset(m, w, r.face), Some(Err(_))))
+    };
+    let lookup = s.model.lookup();
+    let hit: Vec<(crate::model::Id, Vec<Reference>)> = lookup
+        .dimensions()
+        .filter_map(|id| match (s.model.elements.get(id), before.elements.get(id)) {
+            (Some(crate::model::Element::Dimension(d)), Some(crate::model::Element::Dimension(was))) => {
+                let gone: Vec<Reference> =
+                    d.refs.iter().filter(|r| was.refs.contains(r) && lost(&s.model, r) && !lost(before, r)).copied().collect();
+                (!gone.is_empty()).then_some((id, gone))
+            }
+            _ => None,
+        })
+        .collect();
+    let mut said = Vec::new();
+    for (id, gone) in hit {
+        let Some(crate::model::Element::Dimension(d)) = s.model.elements.get(id) else { continue };
+        let mut d = d.clone();
+        d.refs.retain(|r| !gone.contains(r));
+        if d.refs.len() < 2 {
+            if crate::commands::delete(s, &serde_json::json!({"ids": [id]})).is_ok() {
+                said.push(format!("dimension {id} measured to a wall layer its new type doesn't have, and is deleted"));
+            }
+        } else {
+            // Its locks and segment texts follow the pairs of references they were on; those of a pair that lost one go.
+            let Some(crate::model::Element::Dimension(old)) = before.elements.get(id) else { continue };
+            let (old_st, new_st) = (before.stations(old).1, s.model.stations(&d).1);
+            let pair = |i: usize| Some((old_st.get(i)?.2, old_st.get(i + 1)?.2));
+            d.locked.retain_mut(|l| {
+                let found = pair(l.segment).and_then(|(a, b)| crate::commands::segment_of(&new_st, &a, &b));
+                found.map(|at| l.segment = at).is_some()
+            });
+            d.texts.retain_mut(|t| {
+                let found = pair(t.segment).and_then(|(a, b)| crate::commands::segment_of(&new_st, &a, &b));
+                found.map(|at| t.segment = at).is_some()
+            });
+            d.equal = d.equal && new_st.len() > 2;
+            s.model_mut().elements.insert(id, crate::model::Element::Dimension(d));
+            said.push(format!("dimension {id} measured to a wall layer its new type doesn't have: it lost that reference"));
+        }
+    }
+    said
+}
+
 /// Of element `id`'s round lines a dimension of `kind` measures (radial and diameter: a round column's edge, a curved
 /// wall's centre line or faces, a circle or an arc; arc length: a curved wall's or an arc), the one passing nearest `p`.
 pub fn round_at(m: &Model, id: impl Key, p: P2, kind: DimKind) -> Option<Reference> {
