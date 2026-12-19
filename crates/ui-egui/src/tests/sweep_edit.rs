@@ -376,3 +376,27 @@ fn sweep_looks() {
         }
     }
 }
+
+#[test]
+fn a_click_off_every_wall_places_no_sweep_and_finishes_place_wall_sweep() {
+    let mut h = app(SWEPT);
+    press(&mut h, "Default 3D View");
+    let walls = ids(&h, "wall");
+    h.state_mut().set_tool(Tool::WallSweep);
+    h.run();
+    hover(&mut h, [4000.0, -100.0, 1500.0]);
+    assert!(h.state().sweep_ghost().is_some(), "on the wall, the sweep to come");
+    // Off the walls the ghost goes, and a click there adds nothing: it ends the tool, as Revit's does.
+    let empty = h.state().view_rect.left_center() + egui::vec2(12.0, 0.0);
+    for _ in 0..3 {
+        h.hover_at(empty);
+        h.run();
+    }
+    assert!(h.state().sweep_ghost().is_none(), "no sweep shown off the walls");
+    let undo = h.state().session.history().len();
+    click_at(&mut h, empty);
+    assert_eq!(h.state().session.history().len(), undo, "no sweep added");
+    assert!(walls.iter().all(|w| h.state().session.model.wall(*w).is_some_and(|w| w.sweeps.is_empty())));
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(h.state().status.text.is_empty(), "{:?}", h.state().status.text);
+}

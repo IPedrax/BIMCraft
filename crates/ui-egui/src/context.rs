@@ -8,7 +8,7 @@ use bimcraft_i18n::msg;
 
 use egui::{Button, Response};
 
-use crate::lang::t;
+use crate::lang::{t, tf};
 use crate::{BimApp, Sheet, Tool};
 
 /// The two scopes offered wherever a type can select its instances.
@@ -93,6 +93,10 @@ pub(crate) enum Action {
     Cut,
     CopyToClipboard,
     Paste,
+    /// Repeat: the last tool started again (Enter in Modify does the same).
+    Repeat,
+    /// Recent Commands: `None` is the item that opens the list of the tools started last; `Some` the one picked from it.
+    Recent(Option<u8>),
 }
 
 impl Action {
@@ -134,6 +138,8 @@ impl Action {
             Action::CopyToClipboard => msg!("Copy to Clipboard"),
             Action::Paste => msg!("Paste"),
             Action::ChangeLevel(_) => msg!("Change Base Level"),
+            Action::Repeat => msg!("Repeat"),
+            Action::Recent(_) => msg!("Recent Commands"),
         }
     }
 
@@ -157,6 +163,7 @@ impl Action {
             Action::Cut => Some("Ctrl+X"),
             Action::CopyToClipboard => Some("Ctrl+C"),
             Action::Paste => Some("Ctrl+V"),
+            Action::Repeat => Some("Enter"),
             _ => None,
         }
     }
@@ -178,9 +185,18 @@ impl Item {
 /// The levels Change Base Level offers: each level's id, what the list says of it, and whether the selection is on it.
 pub(crate) type Levels = Vec<(bimcraft_core::model::Id, String, bool)>;
 
+/// What the menu's lists say: Change Base Level's levels, and the names of the tools Repeat and Recent Commands start,
+/// newest first, translated.
+#[derive(Default)]
+pub(crate) struct Lists {
+    pub levels: Levels,
+    pub recent: Vec<String>,
+}
+
 /// The menu of `groups` on `response`'s right click; the item clicked goes to `chosen`. Free of the
 /// app, so a view drawing in a closure that holds it can still offer the menu. `levels` are Change Base Level's.
-pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], levels: &Levels, chosen: &mut Option<Action>) {
+pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], lists: &Lists, chosen: &mut Option<Action>) {
+    let levels = &lists.levels;
     response.context_menu(|ui| {
         for (i, group) in groups.iter().filter(|g| !g.is_empty()).enumerate() {
             if i > 0 {
@@ -191,6 +207,25 @@ pub(crate) fn menu(response: &Response, groups: &[Vec<Item>], levels: &Levels, c
                     if let Some(scope) = instances_menu(ui, item.enabled, true) {
                         *chosen = Some(Action::SelectInstances(scope));
                     }
+                    continue;
+                }
+                if item.action == Action::Repeat {
+                    let Some(name) = lists.recent.first() else { continue };
+                    if ui.button(tf("Repeat [{}]", &[name])).clicked() {
+                        *chosen = Some(Action::Repeat);
+                        ui.close();
+                    }
+                    continue;
+                }
+                if item.action == Action::Recent(None) {
+                    ui.menu_button(t(item.action.label()), |ui| {
+                        for (i, name) in lists.recent.iter().enumerate() {
+                            if ui.button(name.as_str()).clicked() {
+                                *chosen = Some(Action::Recent(u8::try_from(i).ok()));
+                                ui.close();
+                            }
+                        }
+                    });
                     continue;
                 }
                 if item.action == Action::ChangeLevel(None) {
@@ -234,6 +269,10 @@ impl BimApp {
         }
         if self.picking_pattern_lines() {
             first.insert(0, Item::new(Action::FinishPick, true));
+        }
+        // Repeat and Recent Commands, once a placing tool has been used, outside a sketch.
+        if !self.recent_tools.is_empty() && self.sketch.is_none() {
+            first.extend([Item::new(Action::Repeat, true), Item::new(Action::Recent(None), true)]);
         }
         let mut groups = vec![first];
         if some {
@@ -399,6 +438,9 @@ impl BimApp {
             Action::Pin => self.set_pinned(true),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
+            Action::Repeat => self.repeat_tool(0),
+            Action::Recent(None) => {}
+            Action::Recent(Some(i)) => self.repeat_tool(usize::from(i)),
             Action::ChangeLevel(None) => {}
             Action::ChangeLevel(Some(level)) => {
                 self.run("change_level", serde_json::json!({"ids": self.selection, "level": level}));
@@ -468,11 +510,17 @@ impl BimApp {
     }
 
     /// The menu on a view's `response`, doing what's chosen from it.
+    /// What the menu's lists say now.
+    pub(crate) fn menu_lists(&self) -> Lists {
+        let recent = self.recent_tools.iter().filter_map(|tool| self.place_title(tool)).map(|name| t(name).to_string()).collect();
+        Lists { levels: self.level_choices(), recent }
+    }
+
     pub(crate) fn context_menu(&mut self, response: &Response) {
         let groups = self.context_items();
-        let levels = self.level_choices();
+        let lists = self.menu_lists();
         let mut chosen = None;
-        menu(response, &groups, &levels, &mut chosen);
+        menu(response, &groups, &lists, &mut chosen);
         if let Some(action) = chosen {
             self.act(action);
         }
