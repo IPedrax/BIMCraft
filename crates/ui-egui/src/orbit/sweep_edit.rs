@@ -494,10 +494,12 @@ impl BimApp {
     /// Level (or, of a vertical one, where it stands along the wall), its face, Flip and material; each change one
     /// `wall_sweep_set`. False while no sweep is selected, so the palette shows what it would.
     pub(crate) fn sweep_properties(&mut self, ui: &mut egui::Ui) -> bool {
-        let Some((wall, n)) = self.sweep_sel.filter(|_| self.tool == Tool::Modify) else { return false };
+        // While Modify Returns or Add/Remove Walls works on it, too.
+        let Some((wall, n)) = self.sweep_in_hand() else { return false };
         let model = Arc::clone(&self.session.model);
         let Some(sw) = model.wall(wall).and_then(|w| w.sweeps.get(n)) else { return false };
         let units = model.units;
+        let show_units = self.show_units;
         let mut change: Option<Value> = None;
         let profiles = sweeps::profiles(&model);
         let options: Vec<String> = profiles.iter().flat_map(|(f, types)| types.iter().map(move |ty| profile_label(f, ty))).collect();
@@ -515,7 +517,9 @@ impl BimApp {
         crate::properties::group_header(ui, t("Constraints"), true);
         let mut length_row = |app: &mut BimApp, ui: &mut egui::Ui, key: &'static str, name: &str, value: f64| {
             let label = ui.label(name);
-            if let Some(typed) = app.field(ui, wall, &format!("sweep-{n}-{key}"), units.length(value), label.id, "") {
+            if let Some(typed) =
+                app.field(ui, wall, &format!("sweep-{n}-{key}"), crate::properties::length_text(&model, value, show_units), label.id, "")
+            {
                 match units.parse(&typed) {
                     Some(v) => change = Some(json!({key: v})),
                     None => app.status = Status { text: tf("`{}` is not a length", &[typed.trim()]), error: true, folders: Vec::new() },

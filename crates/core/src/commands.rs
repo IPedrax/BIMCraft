@@ -28107,7 +28107,7 @@ fn wall_sweep_extent(s: &mut Session, p: &Value) -> R {
 fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
     let c = "wall_sweep_set";
     only(c, p, &["wall", "sweep", "profile", "type", "face", "height", "offset", "flip", "material", "along"])?;
-    if ["profile", "type", "face", "height", "offset", "flip", "material", "along"].iter().all(|k| p.get(*k).is_none()) {
+    if ["profile", "type", "face", "height", "offset", "flip", "material", "along"].iter().all(|k| p.get(*k).is_none_or(Value::is_null)) {
         return Err(bad(c, "give what to change: `profile`, `type`, `face`, `height`, `offset`, `flip`, `material` or `along`"));
     }
     let profile = string(c, p, "profile")?;
