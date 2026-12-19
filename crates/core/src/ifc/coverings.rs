@@ -7,8 +7,8 @@
 //! faceted B-rep), with its mitres, returns and the cuts doors and windows make; its GlobalId is the sweep's own GUID.
 
 use super::{
-    COVERING_COMMON, COVERING_COMMON_DEFINES, COVERING_MATERIALS, COVERING_OWN, COVERING_OWN_DEFINES, COVERING_PARTS, COVERS, ELEMENT,
-    Schema, Step, classes, compress, fold, ifc_status, real, refs, s,
+    COVERING_COMMON, COVERING_COMMON_DEFINES, COVERING_MATERIALS, COVERING_OWN, COVERING_OWN_DEFINES, COVERS, ELEMENT, Schema, Step,
+    classes, compress, fold, ifc_status, real, refs, s,
 };
 use crate::model::{Guid, Id, Model};
 use crate::view3d::P3;
@@ -48,9 +48,9 @@ fn volume(tris: &[[P3; 3]]) -> f64 {
 
 impl Step {
     /// Writes host `host`'s sweeps (`entity` its product, `storey` the placement of the storey it stands in, `base` that
-    /// storey's height), and how they cover it. Returns the products that stand in the storey themselves: all of them but
-    /// IFC4.3's coverings, which are their host's parts.
-    pub(super) fn sweeps(&mut self, m: &Model, host: Id, entity: u64, storey: u64, base: f64, sweeps: Vec<Swept>) -> Vec<u64> {
+    /// storey's height), and how they cover it. Returns the products that stand in the storey themselves, and IFC4.3's
+    /// coverings, which are their host's parts: the caller puts them in the host's one parts relation, with its framing.
+    pub(super) fn sweeps(&mut self, m: &Model, host: Id, entity: u64, storey: u64, base: f64, sweeps: Vec<Swept>) -> (Vec<u64>, Vec<u64>) {
         let mut covering = Vec::new();
         let mut standing = Vec::new();
         for sw in sweeps {
@@ -153,11 +153,12 @@ impl Step {
                 standing.push(ent);
             }
         }
-        if !covering.is_empty() {
-            let relation = if self.schema == Schema::Ifc4x3 { "IFCRELAGGREGATES" } else { "IFCRELCOVERSBLDGELEMENTS" };
-            let role = if self.schema == Schema::Ifc4x3 { COVERING_PARTS } else { COVERS };
-            self.add(format!("{relation}({},$,$,$,#{entity},({}))", self.guid(role, host), refs(&covering)));
+        if self.schema == Schema::Ifc4x3 {
+            return (standing, covering);
         }
-        standing
+        if !covering.is_empty() {
+            self.add(format!("IFCRELCOVERSBLDGELEMENTS({},$,$,$,#{entity},({}))", self.guid(COVERS, host), refs(&covering)));
+        }
+        (standing, Vec::new())
     }
 }

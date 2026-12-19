@@ -478,6 +478,30 @@ fn ifc4x3_writes_a_molding_aggregated_into_its_wall_as_its_covers_relation_is_de
 }
 
 #[test]
+fn ifc4x3_puts_a_framed_walls_sweeps_and_members_in_its_one_parts_relation() {
+    let mut s = Session::new();
+    band(&mut s);
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "2x4", "layers": [{"function": "structure", "material": "Timber", "thickness": 89}]}),
+    );
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin", "spacing": 406}));
+    let id = run(&mut s, "wall", json!({"points": [[0, 0], [4000, 0]], "type": "2x4", "height": 2448}))["ids"][0].as_u64().unwrap() as Id;
+    run(&mut s, "frame", json!({"id": id, "type": "Cabin"}));
+    run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Band", "type": "Small", "height": 500}));
+    let f = export_as(&s, Schema::Ifc4x3);
+    let wall = f.of("IFCWALL")[0];
+    let wholes = f.relating("IFCRELAGGREGATES", 4, wall);
+    assert_eq!(wholes.len(), 1, "one decomposition of the wall");
+    let parts = refs(&f.args(wholes[0])[5]);
+    let covering = f.of("IFCCOVERING");
+    assert_eq!(covering.len(), 1);
+    assert!(parts.contains(&covering[0]));
+    assert!(parts.iter().any(|p| f.class(*p) == "IFCMEMBER"), "its studs are its parts too");
+}
+
+#[test]
 fn a_house_with_sweeps_comes_back_from_its_ifc_with_its_walls_and_no_ceilings_made_of_them() {
     for schema in [Schema::Ifc4, Schema::Ifc4x3, Schema::Ifc2x3] {
         round_trip(schema);
