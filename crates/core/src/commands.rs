@@ -1253,7 +1253,7 @@ pub static ALL: &[Command] = &[
          way (`landxml_import`). Returns id, name, points, triangles, breaklines, area_m2, top [lowest, highest] and source",
         crate::site::toposurface::toposurface,
     ),
-    edit(
+    edit_files(
         "landxml_import",
         ui_msg!("Import LandXML"),
         &[],
@@ -1274,8 +1274,9 @@ pub static ALL: &[Command] = &[
          wkt}, cg_points, left_out (what is not read, by element, counted: alignments, parcels, pipe networks…), moved, \
          acquired and notes",
         crate::site::landxml::landxml_import,
+        Files::Read,
     ),
-    other(
+    other_files(
         "landxml_info",
         ui_msg!("LandXML Information"),
         "{file | text} what a LandXML file holds, the project left as it is: surfaces [{name, made_from (tin, contours or \
@@ -1284,8 +1285,9 @@ pub static ALL: &[Command] = &[
          are assumed), crs {name, epsg, wkt}, cg_points and left_out (what is not read, counted). What `landxml_import`'s \
          box lists before anything comes in",
         crate::site::landxml::landxml_info,
+        Files::Read,
     ),
-    other(
+    other_files(
         "landxml_export",
         ui_msg!("Export LandXML"),
         "{path, ids?: [..], shared?} writes a LandXML 1.2 file, in metres: each toposurface as it is (its points and faces \
@@ -1295,6 +1297,7 @@ pub static ALL: &[Command] = &[
          site's CRS written when it has one), else the project's. Returns path, surfaces [{id, name, points, faces}], \
          shared, units and bytes",
         crate::site::landxml::landxml_export,
+        Files::Write,
     ),
     edit(
         "toposolid_from_toposurface",
