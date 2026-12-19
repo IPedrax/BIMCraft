@@ -60,6 +60,8 @@ mod component_geometry;
 mod component_paint_plan_tests;
 #[cfg(test)]
 mod component_paint_tests;
+#[cfg(test)]
+mod components_area_tests;
 pub mod conduit;
 mod constraints;
 pub mod coordinates;
@@ -352,6 +354,10 @@ mod room_freeze_tests;
 mod room_height_tests;
 #[cfg(test)]
 mod room_of_tests;
+#[cfg(test)]
+mod room_outline_tests;
+#[cfg(test)]
+mod room_plan_tests;
 pub mod rooms;
 #[cfg(test)]
 mod run_join_tests;
@@ -448,8 +454,8 @@ pub mod world;
 pub mod xlsx;
 
 pub use commands::{
-    command_of, element_json, element_json_with, floor_outline, floor_outline_faces, floor_outline_faces_of, floor_outline_only,
-    opening_of, roof_footprint, run_category_of, runs_of, stood_of,
+    command_of, element_json, element_json_with, element_json_with_at, floor_outline, floor_outline_faces, floor_outline_faces_of,
+    floor_outline_only, opening_of, roof_footprint, run_category_of, runs_of, stood_of,
 };
 
 #[cfg(test)]
@@ -458,6 +464,8 @@ mod connector_tests;
 mod detail_tests;
 #[cfg(test)]
 mod dimension_edit_tests;
+#[cfg(test)]
+mod dimension_marker_tests;
 #[cfg(test)]
 mod dimension_tests;
 #[cfg(test)]
@@ -474,6 +482,8 @@ mod panel_tests;
 mod plan_fineness_tests;
 #[cfg(test)]
 mod plan_view_tests;
+#[cfg(test)]
+mod plugin_query_tests;
 #[cfg(test)]
 mod purge_tests;
 pub mod steel;

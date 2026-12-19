@@ -309,6 +309,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
 /// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
 /// See `family::cutting` for validation and cutter order.
+/// 22 also: a dimension may carry a script `marker` (`marker`, up to 64 characters, not drawn); earlier readers of 22 list
+/// it as left out and lose it on save.
 /// 22 also: a viewport's title is on its own (`title_visible`, `title_offset`, `title_margin`, `title_type`, `title_text`): hidden,
 /// moved from its base place, spaced, lettered in one of the project's text types and written as a template of `{Parameter}`
 /// values of its view (`{View Name}` by default); an earlier build of 22 would refuse one with those fields (unknown
@@ -1723,6 +1725,10 @@ pub struct Dimension {
     /// they meet and never on paper.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub alignment: bool,
+    /// A script's own mark on the dimension it made (`bimcraft-scripts:09`): never drawn or reported, kept in
+    /// the file so a script can find and replace only its own dimensions. New in file format 22 (additive).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub marker: Option<String>,
 }
 
 /// A dimension in a 3D view, as Revit's aligned dimension there: the distance between two points of the model, or square

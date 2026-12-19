@@ -1429,8 +1429,12 @@ pub struct BimApp {
     site: site::Site,
     /// A report a plugin's function asked the window to show, while it is open.
     pub(crate) plugin_report: Option<plugins::PluginReport>,
+    /// A dialog a plugin's function asked the window to show, while it is open.
+    pub(crate) plugin_dialog: Option<plugins::PluginDialog>,
     /// The confirmation before installing a plugin's newer version, while it is open.
     pub(crate) plugin_update_prompt: Option<bimcraft_plugin::update::ConsentPrompt>,
+    /// The plugin whose own data the user asked to clear, while the confirmation is open.
+    pub(crate) plugin_data_prompt: Option<String>,
     /// A plugin's function whose path the user is choosing in the system's dialog: its command, and the parameters with
     /// the path left to set. Running a function is one click on the ribbon, and a function that needs a file asks for
     /// it there.
@@ -1442,6 +1446,10 @@ pub struct BimApp {
     pub(crate) plugin_forms: std::collections::BTreeMap<String, plugin_form::PluginForm>,
     /// The command whose form is open in a dialog.
     pub(crate) plugin_form_open: Option<String>,
+    /// A plugin's Settings window, while it is open.
+    pub(crate) plugin_settings_open: Option<plugins::PluginSettingsDialog>,
+    /// The plugin call running on a worker thread, if one is: its panel, its progress and its reply.
+    pub(crate) plugin_job: Option<crate::plugin_panels::PanelJob>,
     /// The folder being read on a thread of its own, so the first frame isn't kept waiting by it.
     plugins_job: Option<std::sync::mpsc::Receiver<bimcraft_plugin::Plugins>>,
     /// Manage > Coordinates, while it is open.
@@ -1741,15 +1749,15 @@ fn inked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, o
     ribbon_button(ui, icon, label, active, &tip, "", own)
 }
 
-/// A ribbon button whose label is a plugin's data: it isn't translated, as its manifest wrote it, and it has no icon
-/// (icons come later, from a limited set of glyphs in the manifest).
-fn plugin_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
+/// A ribbon button whose label is a plugin's data: it isn't translated, as its manifest wrote it. Its icon comes from the
+/// host's set, which the manifest named; none is `Code`.
+fn plugin_button(ui: &mut Ui, icon: Icon, label: &str, tip: &str) -> Response {
     const WIDE: f32 = 78.0;
     if ribbon::left_out(label) {
         return ui.allocate_response(egui::Vec2::ZERO, Sense::hover());
     }
     if ribbon::listing() {
-        return plugin_row(ui, label, tip);
+        return plugin_row(ui, icon, label, tip);
     }
     if let Some(r) = ribbon::handed_over(ui) {
         return r;
@@ -1772,15 +1780,17 @@ fn plugin_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
     };
     let stroke = if r.has_focus() { style::focus_ring() } else { stroke };
     ui.painter().rect(rect, 6.0, fill, stroke, StrokeKind::Inside);
-    let top = rect.center_top() + vec2(0.0, 30.0 - 6.5 * (lines.len().saturating_sub(1)) as f32);
+    let icon_rect = Rect::from_center_size(rect.center_top() + vec2(0.0, 15.0), vec2(20.0, 20.0));
+    crate::icons::paint(ui.painter(), icon, icon_rect, ink);
+    let top = rect.center_top() + vec2(0.0, 40.0 - 6.5 * (lines.len().saturating_sub(1)) as f32);
     for (i, line) in lines.iter().enumerate() {
-        ui.painter().text(top + vec2(0.0, 13.0 * i as f32), Align2::CENTER_CENTER, line, font.clone(), ink);
+        ui.painter().text(top + vec2(0.0, 11.0 * i as f32), Align2::CENTER_CENTER, line, font.clone(), ink);
     }
     r.on_hover_text(tip)
 }
 
-/// A plugin's button in its panel's list: its row is text alone, as its ribbon button has no icon.
-fn plugin_row(ui: &mut Ui, label: &str, tip: &str) -> Response {
+/// A plugin's button in its panel's list: its icon, then its name.
+fn plugin_row(ui: &mut Ui, icon: Icon, label: &str, tip: &str) -> Response {
     let width = if ribbon::in_palette() { ui.available_width() } else { ui.available_width().max(200.0) };
     let (rect, r) = ui.allocate_exact_size(vec2(width, 30.0), Sense::click());
     let enabled = ui.is_enabled();
@@ -1792,7 +1802,9 @@ fn plugin_row(ui: &mut Ui, label: &str, tip: &str) -> Response {
     let stroke = if r.has_focus() { style::focus_ring() } else { Stroke::NONE };
     let p = ui.painter();
     p.rect(rect, 4.0, fill, stroke, StrokeKind::Inside);
-    p.text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(12.5), ink);
+    let icon_rect = Rect::from_center_size(rect.left_center() + vec2(17.0, 0.0), vec2(16.0, 16.0));
+    crate::icons::paint(p, icon, icon_rect, ink);
+    p.text(rect.left_center() + vec2(32.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(12.5), ink);
     r.on_hover_text(t(tip))
 }
 
@@ -2626,11 +2638,15 @@ impl BimApp {
             plugins_dialog: false,
             site: site::Site::default(),
             plugin_report: None,
+            plugin_dialog: None,
             plugin_update_prompt: None,
+            plugin_data_prompt: None,
             plugin_pick: None,
             plugin_panel_states: std::collections::BTreeMap::new(),
             plugin_forms: std::collections::BTreeMap::new(),
             plugin_form_open: None,
+            plugin_settings_open: None,
+            plugin_job: None,
             plugins_job: None,
             coordinates_dialog: None,
             survey_moves: bimcraft_core::coordinates::Move::Point,
@@ -2815,9 +2831,20 @@ impl BimApp {
 
     pub(crate) fn exec(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         self.made_in();
+        // A plugin call reads the window's selection through `host_info`: a snapshot taken when the call starts.
+        if id.starts_with("plugin:") {
+            self.session.selection = self.selection.clone();
+        }
         let params = &self.in_ceiling(id, params);
+        // A plugin script running on its worker session accepts its batches into the project between calls: while
+        // it runs, an interface command only reads (a change says to wait), so nothing is overwritten when the next
+        // batch is accepted.
+        let busy = self.plugin_job.is_some();
         let result = match &mut self.cowork {
-            Some(cowork::Live::Guest(joined)) => joined.exec(&mut self.session, id, params),
+            Some(cowork::Live::Guest(joined)) if !busy => joined.exec(&mut self.session, id, params),
+            _ if busy => self
+                .session
+                .reading("a plugin script is running: wait for it to finish before changing the project", |s| s.execute(id, params)),
             _ => self.session.execute(id, params),
         };
         if let (Err(e), true) = (&result, matches!(id, "undo" | "redo")) {
@@ -3139,6 +3166,7 @@ impl BimApp {
         self.poll_export(&ctx);
         self.poll_plugins(&ctx);
         self.poll_site(&ctx);
+        self.poll_plugin_job(&ctx);
         self.poll_autosave(&ctx);
         self.fly_frame(&ctx);
         // Technical Standards closes on Escape before any field or list can take the key: the panel never saves on it.
@@ -3561,6 +3589,7 @@ impl BimApp {
             || self.new_project_popup
             || self.plugins_dialog
             || self.plugin_form_open.is_some()
+            || self.plugin_settings_open.is_some()
             || self.find.is_some()
             || self.new_schedule.is_some()
             || self.show_shortcuts
@@ -5657,9 +5686,12 @@ impl BimApp {
         fresh.plugins_job = self.plugins_job.take();
         fresh.plugins_dialog = self.plugins_dialog;
         fresh.plugin_update_prompt = self.plugin_update_prompt.take();
+        fresh.plugin_data_prompt = self.plugin_data_prompt.take();
         fresh.plugin_panel_states = std::mem::take(&mut self.plugin_panel_states);
         fresh.plugin_forms = std::mem::take(&mut self.plugin_forms);
         fresh.plugin_form_open = self.plugin_form_open.take();
+        fresh.plugin_settings_open = self.plugin_settings_open.take();
+        fresh.plugin_job = self.plugin_job.take();
         fresh.plugins.register(&mut fresh.session);
         fresh.plugin_tabs = fresh.plugins.tabs();
         // A new window starts with no plugin palettes, but this one keeps them: they are the user's folder, as the tabs are.
@@ -6196,7 +6228,8 @@ impl BimApp {
                 // The plugins' tabs come after BIMCraft's, scrolling with them.
                 let plugin_tabs: Vec<String> = self.plugin_tabs.iter().map(|p| self.plugin_tab_name(p)).collect();
                 for (i, label) in plugin_tabs.iter().enumerate() {
-                    if rail_button(ui, Icon::Code, label, Tab::Plugin(i) == open).clicked() {
+                    let icon = crate::plugins::icon_of_named(self.plugin_tabs.get(i).and_then(|t| t.icon.as_deref()));
+                    if rail_button(ui, icon, label, Tab::Plugin(i) == open).clicked() {
                         self.tab = Tab::Plugin(i);
                     }
                 }
@@ -8940,6 +8973,7 @@ impl BimApp {
                 // family document's own selection. A click on it filters the selection.
                 let selected = self.active_family().map_or(self.selection.len(), |ed| ed.selected_count());
                 ui.label(format!(":{selected}"));
+                self.plugin_script_progress(ui);
                 self.export_progress(ui);
                 let (r, funnel) = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
                 icons::paint(ui.painter(), Icon::Filter, r, pal().icon);
@@ -9612,8 +9646,11 @@ impl BimApp {
         self.new_project_window(ctx);
         self.plugins_window(ctx);
         self.plugin_report_window(ctx);
+        self.plugin_dialog_window(ctx);
         self.plugin_update_window(ctx);
+        self.plugin_data_window(ctx);
         self.plugin_form_window(ctx);
+        self.plugin_settings_window(ctx);
         self.background_grid_window(ctx);
         self.stair_display_window(ctx);
         self.underlay_window(ctx);

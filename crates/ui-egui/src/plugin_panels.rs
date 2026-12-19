@@ -2,16 +2,25 @@
 //! values are the call's `params`; the answer's `panel` fills the widgets, the table and the text. Nothing here is the
 //! plugin's code: it declares, the window draws, and a call still goes through the session's transaction.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
 
+use base64::Engine as _;
+use bimcraft_core::engine::Session;
+use bimcraft_core::model::Model;
+use bimcraft_core::progress::Progress;
 use bimcraft_core::units::Units;
-use bimcraft_plugin::{Align, Column, PanelAnswer, PanelTable, Unit, Widget};
+use bimcraft_plugin::scripts::{Reports, ScriptCatalog, ScriptRunPlan, all_batches_label, collect_report, run_cancelled, run_failure};
+use bimcraft_plugin::{Align, Column, ListAction, ListRow, PanelAnswer, PanelList, PanelTable, Plugins, Unit, Widget};
 use egui::{ComboBox, Grid, Label, Layout, RichText, ScrollArea, TextEdit, Ui};
 use serde_json::{Map, Value, json};
 
 use crate::BimApp;
 use crate::dock;
 use crate::lang::{t, tf};
+use crate::plugin_form::PluginForm;
 use crate::style::pal;
 
 /// A widget's value while the panel is open: what the user typed, or what the answer gave.
@@ -54,17 +63,379 @@ pub struct PluginPanelState {
     values: BTreeMap<String, PanelValue>,
     texts: BTreeMap<String, String>,
     table: Option<PanelTable>,
+    /// The rows the answer filled, and the form of each open row, by the row's id.
+    list: Option<PanelList>,
+    rows: BTreeMap<String, PluginForm>,
+    open_rows: BTreeSet<String>,
+    /// What the search field holds: the host filters the list and the groups with it, never calling the plugin.
+    search: String,
     error: Option<String>,
     /// Its `on_open` has been called.
     opened: bool,
-    /// A call is running: the panel's buttons wait. A call is synchronous, so this is set and cleared within one frame.
+    /// A call is running: its panel's buttons wait. A worker call stays set across its batches; a synchronous call sets
+    /// and clears it within one frame.
     running: bool,
+    /// Whether the panel's own Refresh button is shown: the plugin's `panel_catalog` answer says so with `refresh`,
+    /// and none means yes, as every plugin before that field.
+    refresh: Option<bool>,
+    /// The last progress the run showed: the last counts with a total, and the fraction, which never goes back within a
+    /// run. Reset when a new run starts.
+    progress_done: u64,
+    progress_total: u64,
+    progress_shown: f32,
+    /// Changes with every run, so a new bar starts at 0 instead of animating back from the last run's end.
+    progress_run: u64,
 }
 
-/// A button pressed: the function it calls, and whether the panel's refresh runs after it.
+#[cfg(test)]
+impl PluginPanelState {
+    /// Whether a call is running, for a test that follows a run across its batches.
+    pub(crate) fn running(&self) -> bool {
+        self.running
+    }
+
+    /// The form the window keeps for the row `id`: the test of a row whose `fields` changed.
+    pub(crate) fn row_form(&self, id: &str) -> Option<&PluginForm> {
+        self.rows.get(id)
+    }
+
+    /// The row's form, to type into it as a user does.
+    pub(crate) fn row_form_mut(&mut self, id: &str) -> Option<&mut PluginForm> {
+        self.rows.get_mut(id)
+    }
+
+    /// Opens the row `id`, as a click does, and answers whether it is open: the test of a form that stays open while
+    /// its `fields` change.
+    pub(crate) fn open_row(&mut self, id: &str) -> bool {
+        self.open_rows.insert(id.to_string())
+    }
+
+    /// Whether the row `id` is open.
+    pub(crate) fn row_open(&self, id: &str) -> bool {
+        self.open_rows.contains(id)
+    }
+}
+
+/// A button pressed: the function it calls, whether the panel's refresh runs after it, and, for a row of a list, its id
+/// and the values its form holds.
 struct Action {
     function: String,
     refresh: bool,
+    row: Option<String>,
+    params: Option<Map<String, Value>>,
+}
+
+/// One plugin call running on a worker thread: its panel, the progress the script reports, and the channel its answer
+/// comes back on. The window reads it every frame; the model in it is never shared while the call runs.
+pub(crate) struct PanelJob {
+    pub(crate) name: String,
+    plugin: String,
+    /// The command id (`plugin:<id>:<function>`).
+    id: String,
+    function: String,
+    /// The step the registered command makes, the same for every batch, so `merge_steps` can make one entry of a run.
+    step: String,
+    row: Option<String>,
+    params: Map<String, Value>,
+    refresh: Option<String>,
+    batch: usize,
+    /// What the worker starts from, kept to start the next batch.
+    model: Arc<Model>,
+    path: Option<std::path::PathBuf>,
+    phase: Option<String>,
+    option: Option<String>,
+    demolish: Option<String>,
+    /// The window's selection when this run started: the same snapshot for every batch of the run.
+    selection: Vec<bimcraft_core::model::Id>,
+    plugins: Plugins,
+    /// The read-only reason a worker's session carries: a window that lets agents only read, or an agent that asked
+    /// to only read (`plugin_script_run` through `mcp --connect`). None for a panel's own call.
+    read_only: Option<&'static str>,
+    /// A `plugin_script_run` an MCP agent is waiting on: its bridge reply, its abandoned flag, the checked plan and
+    /// the reports joined across its batches. None for a panel's own call.
+    mcp: Option<McpJob>,
+    /// The reports of the batches so far, opened once when the run ends; `@progress` never gets here.
+    report: String,
+    report_markdown: bool,
+    pub(crate) progress: Arc<Progress>,
+    pub(crate) started: Instant,
+    rx: mpsc::Receiver<JobReply>,
+    /// A test drives the batches: `next` keeps its sender instead of starting a thread.
+    #[cfg(test)]
+    no_spawn: bool,
+    /// The sender a test uses for the next batch, when `no_spawn`.
+    #[cfg(test)]
+    test_sender: Option<mpsc::Sender<JobReply>>,
+}
+
+/// The MCP `plugin_script_run` a worker job is answering: where its one reply goes, whether the agent's connection
+/// went away, the checked row/action and the reports its batches wrote so far.
+pub(crate) struct McpJob {
+    reply: mpsc::Sender<String>,
+    abandoned: Arc<AtomicBool>,
+    plan: ScriptRunPlan,
+    reports: Reports,
+}
+
+impl PanelJob {
+    /// Starts a job on a thread of its own: a session of its own whose model is shared until a command changes it, the
+    /// plugin's commands registered in it, and the progress the panel reads.
+    #[allow(clippy::too_many_arguments)]
+    fn start(
+        name: &str,
+        plugin: &str,
+        id: &str,
+        function: &str,
+        step: &str,
+        model: Arc<Model>,
+        path: Option<std::path::PathBuf>,
+        phase: Option<String>,
+        option: Option<String>,
+        demolish: Option<String>,
+        selection: Vec<bimcraft_core::model::Id>,
+        plugins: Plugins,
+        params: Map<String, Value>,
+        row: Option<String>,
+        refresh: Option<String>,
+        batch: usize,
+        progress: Arc<Progress>,
+        read_only: Option<&'static str>,
+    ) -> PanelJob {
+        let (tx, rx) = mpsc::channel();
+        spawn_job(
+            id.to_string(),
+            Arc::clone(&model),
+            path.clone(),
+            phase.clone(),
+            option.clone(),
+            demolish.clone(),
+            selection.clone(),
+            plugins.clone(),
+            params.clone(),
+            Arc::clone(&progress),
+            read_only,
+            tx,
+        );
+        PanelJob {
+            name: name.to_string(),
+            plugin: plugin.to_string(),
+            id: id.to_string(),
+            function: function.to_string(),
+            step: step.to_string(),
+            row,
+            params,
+            refresh,
+            batch,
+            model,
+            path,
+            phase,
+            option,
+            demolish,
+            selection,
+            plugins,
+            read_only,
+            mcp: None,
+            report: String::new(),
+            report_markdown: false,
+            progress,
+            started: Instant::now(),
+            rx,
+            #[cfg(test)]
+            no_spawn: false,
+            #[cfg(test)]
+            test_sender: None,
+        }
+    }
+
+    /// The next batch of the same run, with `next`'s keys added to the call's parameters and the same progress (the bar
+    /// does not reset at a batch boundary).
+    fn next(&self, mut params: Map<String, Value>, batch: usize) -> PanelJob {
+        let (tx, rx) = mpsc::channel();
+        #[cfg(test)]
+        let test_sender = if self.no_spawn {
+            Some(tx.clone())
+        } else {
+            spawn_job(
+                self.id.clone(),
+                Arc::clone(&self.model),
+                self.path.clone(),
+                self.phase.clone(),
+                self.option.clone(),
+                self.demolish.clone(),
+                self.selection.clone(),
+                self.plugins.clone(),
+                params.clone(),
+                Arc::clone(&self.progress),
+                self.read_only,
+                tx,
+            );
+            None
+        };
+        #[cfg(not(test))]
+        spawn_job(
+            self.id.clone(),
+            Arc::clone(&self.model),
+            self.path.clone(),
+            self.phase.clone(),
+            self.option.clone(),
+            self.demolish.clone(),
+            self.selection.clone(),
+            self.plugins.clone(),
+            params.clone(),
+            Arc::clone(&self.progress),
+            self.read_only,
+            tx,
+        );
+        PanelJob {
+            name: self.name.clone(),
+            plugin: self.plugin.clone(),
+            id: self.id.clone(),
+            function: self.function.clone(),
+            step: self.step.clone(),
+            row: self.row.clone(),
+            params: std::mem::take(&mut params),
+            refresh: self.refresh.clone(),
+            batch,
+            model: Arc::clone(&self.model),
+            path: self.path.clone(),
+            phase: self.phase.clone(),
+            option: self.option.clone(),
+            demolish: self.demolish.clone(),
+            selection: self.selection.clone(),
+            plugins: self.plugins.clone(),
+            read_only: self.read_only,
+            mcp: None,
+            report: self.report.clone(),
+            report_markdown: self.report_markdown,
+            progress: Arc::clone(&self.progress),
+            started: Instant::now(),
+            rx,
+            #[cfg(test)]
+            no_spawn: self.no_spawn,
+            #[cfg(test)]
+            test_sender,
+        }
+    }
+}
+
+/// Runs one call in a session of its own, on this thread: the model is shared until a command changes it; the plugin's
+/// commands are registered here; the call commits one step of its own in the worker's history, which the window takes
+/// as one step of its own ([`bimcraft_core::engine::Session::accept_background`]).
+#[allow(clippy::too_many_arguments)]
+fn spawn_job(
+    id: String,
+    model: Arc<Model>,
+    path: Option<std::path::PathBuf>,
+    phase: Option<String>,
+    option: Option<String>,
+    demolish: Option<String>,
+    selection: Vec<bimcraft_core::model::Id>,
+    plugins: Plugins,
+    params: Map<String, Value>,
+    progress: Arc<Progress>,
+    read_only: Option<&'static str>,
+    tx: mpsc::Sender<JobReply>,
+) {
+    let fail = tx.clone();
+    let spawned = std::thread::Builder::new().name("plugin-call".into()).spawn(move || {
+        let mut session = Session::new();
+        session.reset_shared(model, path);
+        session.read_only = read_only;
+        (session.phase, session.option, session.demolish) = (phase, option, demolish);
+        session.selection = selection;
+        session.progress = Some(Arc::clone(&progress));
+        plugins.register(&mut session);
+        let answer = session.execute(&id, &Value::Object(params));
+        let _ = tx.send(JobReply { answer, session: Some(session) });
+    });
+    if let Err(why) = spawned {
+        let _ = fail.send(JobReply { answer: Err(format!("the plugin call couldn't start a thread: {why}")), session: None });
+    }
+}
+
+/// What a worker sends back: its answer and the session it ran in, which the window accepts as one step.
+struct JobReply {
+    answer: Result<Value, String>,
+    session: Option<Session>,
+}
+
+/// A panel job a test drives: it sends each batch's answer itself, and `next` keeps the channel of the batch it starts.
+#[cfg(test)]
+pub(crate) struct TestJob {
+    tx: mpsc::Sender<JobReply>,
+    pub(crate) progress: Arc<Progress>,
+}
+
+#[cfg(test)]
+impl TestJob {
+    pub(crate) fn send(&self, answer: Value) {
+        let _ = self.tx.send(JobReply { answer: Ok(answer), session: None });
+    }
+}
+
+#[cfg(test)]
+impl BimApp {
+    /// Starts a panel job whose batches the test drives: no worker thread answers for it.
+    pub(crate) fn start_job_for_test(&mut self, name: &str, progress: Arc<Progress>) -> TestJob {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else {
+            panic!("no plugin panel is called {name}");
+        };
+        let (tx, rx) = mpsc::channel();
+        let job = PanelJob {
+            name: name.to_string(),
+            plugin: panel.plugin.to_string(),
+            id: String::new(),
+            function: String::new(),
+            step: "test".to_string(),
+            row: None,
+            params: Map::new(),
+            refresh: None,
+            batch: 1,
+            model: Arc::clone(&self.session.model),
+            path: self.session.path.clone(),
+            phase: self.session.phase.clone(),
+            option: self.session.option.clone(),
+            demolish: self.session.demolish.clone(),
+            selection: self.selection.clone(),
+            plugins: self.plugins.clone(),
+            read_only: None,
+            mcp: None,
+            report: String::new(),
+            report_markdown: false,
+            progress: Arc::clone(&progress),
+            started: Instant::now(),
+            rx,
+            no_spawn: true,
+            test_sender: None,
+        };
+        let state = self.plugin_panel_states.entry(name.to_string()).or_default();
+        state.running = true;
+        state.error = None;
+        state.progress_done = 0;
+        state.progress_total = 0;
+        state.progress_shown = 0.0;
+        state.progress_run = state.progress_run.wrapping_add(1);
+        self.plugin_job = Some(job);
+        TestJob { tx, progress }
+    }
+
+    /// The channel of the batch a test job started after its last answer, when it has one.
+    pub(crate) fn take_next_job_for_test(&mut self) -> Option<TestJob> {
+        let job = self.plugin_job.as_mut()?;
+        let tx = job.test_sender.take()?;
+        Some(TestJob { tx, progress: Arc::clone(&job.progress) })
+    }
+
+    /// Puts the `rows` of a `panel_catalog` answer into the panel, as a call's answer does: the test of a row's form
+    /// being rebuilt when its `fields` change.
+    pub(crate) fn apply_panel_list_for_test(&mut self, name: &str, rows: Value) -> Result<(), String> {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else {
+            return Err(format!("no plugin panel is called {name}"));
+        };
+        let answer = PanelAnswer::from_json(&json!({ "list": { "rows": rows } }))?;
+        self.apply_panel_answer(name, &panel.widgets, answer);
+        Ok(())
+    }
 }
 
 impl BimApp {
@@ -77,6 +448,7 @@ impl BimApp {
             return;
         };
         let name = panel.name;
+        let plugin = panel.plugin;
         let widgets = panel.widgets.clone();
         let (on_open, refresh) = (panel.on_open.map(str::to_string), panel.refresh.map(str::to_string));
         let mut state = self.plugin_panel_states.get(name).cloned().unwrap_or_default();
@@ -88,34 +460,122 @@ impl BimApp {
                 state = self.plugin_panel_states.get(name).cloned().unwrap_or_default();
             }
         }
+        // Escape clears the search, as the cross at its right does: one key, no call to the plugin.
+        if !state.search.is_empty() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            state.search.clear();
+            state.open_rows.clear();
+        }
         let info = PanelInfo::of(self);
         let mut actions = Vec::new();
+        let mut refresh_now = None;
         egui::Frame::new().inner_margin(8.0).show(ui, |ui| {
             ui.set_min_width(ui.available_width());
             if let Some(function) = &refresh
+                && state.refresh != Some(false)
                 && !state.running
                 && ui.button(t("Refresh")).clicked()
             {
-                actions.push(Action { function: function.clone(), refresh: false });
+                refresh_now = Some(function.clone());
             }
-            draw_widgets(ui, &widgets, &mut state, &info, &mut actions);
+            draw_widgets(ui, &widgets, &mut state, &info, &self.session.model, plugin, true, &mut actions);
             if let Some(error) = &state.error {
                 ui.add_space(4.0);
                 ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
             }
-            if state.running {
-                ui.add_space(4.0);
-                ui.label(RichText::new(t("Running…")).color(pal().muted));
-            }
         });
         self.plugin_panel_states.insert(name.to_string(), state);
+        if let Some(function) = refresh_now {
+            self.run_panel_function(name, &function, false);
+        }
         for action in actions {
-            self.run_panel_function(name, &action.function, action.refresh);
+            match action.row {
+                Some(row) => self.run_panel_row(name, &action.function, &row, action.params.unwrap_or_default()),
+                None => self.run_panel_action(name, &action.function, action.refresh),
+            }
         }
     }
 
-    /// Runs a panel's function with the panel's current values, and shows its answer: one call, one step of undo, as
-    /// any plugin's function. `refresh` runs the panel's own refresh after it, as a button does.
+    /// Whether the palette `index` belongs to a call that is running: its progress row is then shown under its content.
+    pub(crate) fn plugin_panel_has_progress(&self, index: usize) -> bool {
+        let Some(panel) = dock::plugin_palette(index) else { return false };
+        self.plugin_job.as_ref().is_some_and(|job| job.name == panel.name)
+    }
+
+    /// The progress row of the palette `index`, pinned under its scrolling content: one bar from the first frame of a run
+    /// (the counts, or `Running…`, in it), the stage, the batch and Cancel. The value never goes back and survives a batch
+    /// boundary; every line is present from the start, so the list above does not move when progress arrives.
+    pub(crate) fn plugin_panel_progress(&mut self, ui: &mut Ui, index: usize) {
+        let Some(panel) = dock::plugin_palette(index) else { return };
+        let Some((progress, batch, started)) =
+            self.plugin_job.as_ref().filter(|job| job.name == panel.name).map(|job| (Arc::clone(&job.progress), job.batch, job.started))
+        else {
+            return;
+        };
+        let mut state = self.plugin_panel_states.get(panel.name).cloned().unwrap_or_default();
+        let (done, total) = progress.counts();
+        let reported_batch = progress.batch();
+        let shown_batch = if reported_batch > 0 { reported_batch } else { batch as u64 };
+        if total > 0 {
+            let fraction = done.min(total) as f32 / total as f32;
+            if state.progress_total == 0 || fraction > state.progress_shown {
+                state.progress_done = done;
+                state.progress_total = total;
+                state.progress_shown = fraction;
+            }
+        }
+        let text = if state.progress_total > 0 {
+            format!("{} / {}", state.progress_done, state.progress_total)
+        } else {
+            format!("{} {:.1}s", t("Running…"), started.elapsed().as_secs_f32())
+        };
+        let animation = ui.scope_id().with(("plugin-progress", index, state.progress_run));
+        let shown = ui.ctx().animate_value_with_time(animation, state.progress_shown, 0.25);
+        ui.add(egui::ProgressBar::new(shown).text(text));
+        let stage = progress.label();
+        ui.add_sized([ui.available_width(), 14.0], egui::Label::new(RichText::new(stage).color(pal().muted).size(12.0)).truncate());
+        ui.horizontal(|ui| {
+            ui.with_layout(Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(t("Cancel")).clicked() {
+                    progress.cancel();
+                }
+                ui.with_layout(Layout::left_to_right(egui::Align::Center), |ui| {
+                    let height = ui.spacing().interact_size.y;
+                    ui.add_sized(
+                        [ui.available_width(), height],
+                        egui::Label::new(
+                            RichText::new(format!("{} {} · {}", t("batch"), shown_batch, t("30 min hang guard")))
+                                .color(pal().muted)
+                                .size(11.0),
+                        )
+                        .truncate(),
+                    );
+                });
+            });
+        });
+        self.plugin_panel_states.insert(panel.name.to_string(), state);
+    }
+
+    /// Runs a panel's button as its own batch on a worker thread: the window keeps drawing, the progress bar follows
+    /// `@progress`, and Cancel asks the call to stop. `refresh` runs the panel's refresh when the run ends.
+    pub(crate) fn run_panel_action(&mut self, name: &str, function: &str, refresh: bool) {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
+        let info = PanelInfo::of(self);
+        let mut state = self.plugin_panel_states.get(name).cloned().unwrap_or_default();
+        let params = match resolve_params(&panel.widgets, &mut state, &info) {
+            Ok(params) => params,
+            Err(why) => {
+                state.error = Some(why);
+                self.plugin_panel_states.insert(name.to_string(), state);
+                return;
+            }
+        };
+        let refresh = refresh.then(|| panel.refresh.map(str::to_string)).flatten();
+        self.start_panel_call(name, function, params, None, refresh);
+    }
+
+    /// Yesterday's synchronous entry, kept for the panel's own `on_open` and Refresh: updating the catalog must be
+    /// done before the next frame shows it, and it is a read. A button's function goes through
+    /// [`BimApp::run_panel_action`] instead, so the window keeps drawing while a script works.
     pub(crate) fn run_panel_function(&mut self, name: &str, function: &str, refresh: bool) {
         let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
         let info = PanelInfo::of(self);
@@ -133,6 +593,382 @@ impl BimApp {
         state.error = None;
         self.plugin_panel_states.insert(name.to_string(), state);
         let answer = self.run(&id, Value::Object(params));
+        self.show_panel_call(name, answer, true);
+        if refresh && let Some(function) = panel.refresh {
+            self.run_panel_function(name, function, false);
+        }
+    }
+
+    /// Starts a batch: the panel's function with `params` on a worker thread, one call per batch. The previous job
+    /// must have finished: one call runs at a time.
+    fn start_panel_call(&mut self, name: &str, function: &str, params: Map<String, Value>, row: Option<String>, refresh: Option<String>) {
+        if self.plugin_job.is_some() {
+            self.status = crate::Status { text: t("A plugin call is already running.").to_string(), error: true, folders: Vec::new() };
+            return;
+        }
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
+        let id = format!("plugin:{}:{function}", panel.plugin);
+        let Some(f) = self.plugin_function(&id) else {
+            self.plugins.note(
+                panel.plugin,
+                bimcraft_plugin::Level::Warning,
+                format!("the panel calls `{function}`, which this plugin hasn't"),
+            );
+            return;
+        };
+        let plugin_name = self
+            .plugins
+            .plugins
+            .iter()
+            .find(|p| p.manifest.id == panel.plugin)
+            .map_or_else(|| panel.plugin.to_string(), |p| p.manifest.name.clone());
+        // The same name as the step the registered command makes: `merge_steps` turns a run into one entry.
+        let step = format!("{plugin_name}: {}", f.label);
+        let progress = Arc::new(Progress::new());
+        let job = PanelJob::start(
+            name,
+            panel.plugin,
+            &id,
+            function,
+            &step,
+            Arc::clone(&self.session.model),
+            self.session.path.clone(),
+            self.session.phase.clone(),
+            self.session.option.clone(),
+            self.session.demolish.clone(),
+            self.selection.clone(),
+            self.plugins.clone(),
+            params,
+            row,
+            refresh,
+            1,
+            progress.clone(),
+            None,
+        );
+        if let Some(state) = self.plugin_panel_states.get_mut(name) {
+            state.running = true;
+            state.error = None;
+            state.progress_done = 0;
+            state.progress_total = 0;
+            state.progress_shown = 0.0;
+            state.progress_run = state.progress_run.wrapping_add(1);
+        }
+        self.plugin_job = Some(job);
+    }
+
+    /// The loaded plugins' list-panel rows for `plugin_script_list`, called on this session in a read-only
+    /// transaction so the catalog never changes the project, its undo history or the open panels. `read_only` is an
+    /// agent's own ask (`mcp --connect --read-only`), which says so in a refusal; a window that lets agents only read
+    /// says that instead.
+    pub(crate) fn plugin_script_catalog(
+        &mut self,
+        plugin: Option<&str>,
+        panel: Option<&str>,
+        read_only: bool,
+    ) -> Result<ScriptCatalog, String> {
+        let how = if !self.agents.edit {
+            bimcraft_core::bridge::LET_EDIT
+        } else if read_only {
+            bimcraft_core::bridge::ASKED
+        } else {
+            bimcraft_plugin::scripts::CATALOG_READ_ONLY
+        };
+        self.session.selection = self.selection.clone();
+        let plugins = &self.plugins;
+        let session = &mut self.session;
+        session.reading(how, |s| {
+            bimcraft_plugin::scripts::list_scripts_with(plugins, plugin, panel, &mut |command, params| s.execute(command, params))
+        })
+    }
+
+    /// Starts an MCP `plugin_script_run`: the checked plan's first batch on a worker thread, its one reply sent when
+    /// the last (or failing) batch ends. A second run while one is going is refused.
+    pub(crate) fn start_mcp_script_job(
+        &mut self,
+        plan: ScriptRunPlan,
+        reply: mpsc::Sender<String>,
+        abandoned: Arc<AtomicBool>,
+        read_only: bool,
+    ) -> Result<(), String> {
+        if self.plugin_job.is_some() {
+            return Err("a plugin script is already running; wait for it to finish".into());
+        }
+        let how = if !self.agents.edit {
+            Some(bimcraft_core::bridge::LET_EDIT)
+        } else if read_only {
+            Some(bimcraft_core::bridge::ASKED)
+        } else {
+            None
+        };
+        let progress = Arc::new(Progress::new());
+        let mut job = PanelJob::start(
+            "mcp",
+            &plan.plugin,
+            &plan.command,
+            &plan.action.function,
+            &plan.step,
+            Arc::clone(&self.session.model),
+            self.session.path.clone(),
+            self.session.phase.clone(),
+            self.session.option.clone(),
+            self.session.demolish.clone(),
+            self.selection.clone(),
+            self.plugins.clone(),
+            plan.initial_params(),
+            Some(plan.row.id.clone()),
+            None,
+            1,
+            progress,
+            how,
+        );
+        job.mcp = Some(McpJob { reply, abandoned, plan, reports: Reports::default() });
+        self.plugin_job = Some(job);
+        Ok(())
+    }
+
+    /// The progress row of an MCP `plugin_script_run` in the status bar: the stage and counts of the batch running,
+    /// its batch number, and Cancel, which stops the batches after the one running. Nothing for a panel's call.
+    pub(crate) fn plugin_script_progress(&mut self, ui: &mut Ui) {
+        let Some(job) = self.plugin_job.as_ref().filter(|job| job.mcp.is_some()) else { return };
+        let (progress, batch, started) = (Arc::clone(&job.progress), job.batch, job.started);
+        let (done, total) = progress.counts();
+        let reported_batch = progress.batch();
+        let shown_batch = if reported_batch > 0 { reported_batch } else { batch as u64 };
+        let text = if total > 0 {
+            format!("{} / {total}", done.min(total))
+        } else {
+            format!("{} {:.1}s", t("Running…"), started.elapsed().as_secs_f32())
+        };
+        let fraction = if total > 0 { (done.min(total) as f32 / total as f32).clamp(0.0, 1.0) } else { 0.0 };
+        ui.add(egui::ProgressBar::new(fraction).desired_width(120.0).fill(pal().accent).text(text));
+        let stage = progress.label();
+        if !stage.is_empty() {
+            ui.label(RichText::new(stage).color(pal().muted).size(12.0));
+        }
+        ui.label(RichText::new(format!("{} {}", t("batch"), shown_batch)).color(pal().muted).size(11.0));
+        if ui.button(t("Cancel")).clicked() {
+            progress.cancel();
+        }
+    }
+
+    /// Takes a worker's answer when it has one, every frame while it runs: the batch is accepted as one step, the panel
+    /// shows its answer, and a `next` starts the next batch by itself. The bar is the script's `@progress`
+    /// and survives batch boundaries; Cancel and the 30-minute hang guard stop the run.
+    pub(crate) fn poll_plugin_job(&mut self, ctx: &egui::Context) {
+        let Some(mut job) = self.plugin_job.take() else { return };
+        if job.mcp.as_ref().is_some_and(|mcp| mcp.abandoned.load(Ordering::SeqCst)) {
+            job.progress.cancel();
+        }
+        match job.rx.try_recv() {
+            Ok(reply) => {
+                if job.mcp.is_some() {
+                    self.poll_mcp_job(job, reply, ctx);
+                    return;
+                }
+                let name = job.name.clone();
+                match reply.answer {
+                    Ok(mut value) => {
+                        if let Some(report) = value.get("report") {
+                            match crate::plugins::report_parts(report) {
+                                Ok((text, format)) => {
+                                    if !job.report.is_empty() {
+                                        job.report.push_str("\n\n");
+                                    }
+                                    job.report.push_str(&text);
+                                    job.report_markdown |= matches!(format, crate::plugins::ReportFormat::Markdown);
+                                }
+                                Err(why) => {
+                                    let plugin = dock::plugin_palettes()
+                                        .into_iter()
+                                        .find(|panel| panel.name == name)
+                                        .map_or("plugins", |panel| panel.plugin);
+                                    self.plugins.note(plugin, bimcraft_plugin::Level::Warning, why);
+                                }
+                            }
+                        }
+                        if let Some(object) = value.as_object_mut() {
+                            object.remove("report");
+                        }
+                        if let Some(session) = reply.session {
+                            self.session.accept_background(session, &job.step);
+                            // Every batch is one step of its own in the worker; the window shows one per run.
+                            self.session.merge_steps(&job.step, &job.step);
+                        }
+                        let next = value.get("next").and_then(Value::as_object).cloned();
+                        let continues = next.is_some() && !job.progress.cancelled();
+                        if !continues {
+                            // The one visible entry of a run says it is the whole run.
+                            let label = format!("{} (all batches)", job.step);
+                            self.session.merge_steps(&job.step, &label);
+                        }
+                        self.show_panel_call(&name, Some(value), false);
+                        if continues && let Some(state) = self.plugin_panel_states.get_mut(&name) {
+                            // The next batch is the same run: its panel stays busy and its bar stays up.
+                            state.running = true;
+                        }
+                        if !continues && !job.report.is_empty() {
+                            let title = dock::plugin_palettes()
+                                .into_iter()
+                                .find(|panel| panel.name == name)
+                                .map_or_else(|| name.clone(), |panel| panel.title.to_string());
+                            let format = if job.report_markdown {
+                                crate::plugins::ReportFormat::Markdown
+                            } else {
+                                crate::plugins::ReportFormat::Text
+                            };
+                            self.open_plugin_report(title, &job.report, format);
+                        }
+                        if continues {
+                            let mut params = job.params.clone();
+                            if let Some(next) = next {
+                                params.extend(next);
+                            }
+                            let batch = job.batch + 1;
+                            // The next host batch starts without the previous batch's `@batch` label: a script
+                            // numbers it again if it wants to.
+                            job.progress.clear_reported_batch();
+                            // The next batch starts from the project the last one was accepted into, not from the
+                            // model the run began with: a batch that only read the old model would overwrite what the
+                            // batches before it made (every elevation but the last).
+                            job.model = Arc::clone(&self.session.model);
+                            self.plugin_job = Some(job.next(params, batch));
+                            ctx.request_repaint_after(Duration::from_millis(100));
+                            return;
+                        }
+                        if let Some(refresh) = job.refresh.clone() {
+                            self.run_panel_function(&name, &refresh, false);
+                        }
+                    }
+                    Err(why) => {
+                        if let Some(state) = self.plugin_panel_states.get_mut(&name) {
+                            state.running = false;
+                            state.error = Some(why.clone());
+                        }
+                        self.status = crate::Status { text: why, error: true, folders: Vec::new() };
+                    }
+                }
+            }
+            Err(mpsc::TryRecvError::Empty) => {
+                // The hang guard counts in the host too; asking here stops a call at the next host function even if
+                // the panel is the one that noticed the time first. A host command that never looks still returns
+                // to the host's own check and fails the batch there.
+                if job.started.elapsed() > bimcraft_plugin::runtime::MAX_BATCH {
+                    job.progress.cancel_with(&format!(
+                        "the batch took more than {} min and was stopped",
+                        bimcraft_plugin::runtime::MAX_BATCH.as_secs() / 60
+                    ));
+                }
+                self.plugin_job = Some(job);
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                let why = "the plugin call's thread ended without an answer".to_string();
+                if let Some(mcp) = job.mcp.take() {
+                    let abandoned = mcp.abandoned.load(Ordering::SeqCst);
+                    let error = run_failure(mcp.plan.context(), job.batch, job.batch - 1, &why);
+                    let _ = mcp.reply.send(bimcraft_core::bridge::reply(Err(error.clone())));
+                    if !abandoned {
+                        self.status = crate::Status { text: error, error: true, folders: Vec::new() };
+                    }
+                } else {
+                    if let Some(state) = self.plugin_panel_states.get_mut(&job.name) {
+                        state.running = false;
+                        state.error = Some(why.clone());
+                    }
+                    self.status = crate::Status { text: why, error: true, folders: Vec::new() };
+                }
+            }
+        }
+    }
+
+    /// One finished batch of an MCP `plugin_script_run`: its report joins the run's, the batch is accepted into the
+    /// project, a `next` starts the following batch on a worker thread, and the last (or a failure, or Cancel between
+    /// batches) sends the single bridge reply. Already accepted batches stay either way.
+    fn poll_mcp_job(&mut self, mut job: PanelJob, reply: JobReply, ctx: &egui::Context) {
+        let Some(mut mcp) = job.mcp.take() else { return };
+        let context = mcp.plan.context();
+        let abandoned = mcp.abandoned.load(Ordering::SeqCst);
+        match reply.answer {
+            Ok(value) => {
+                collect_report(&mut mcp.reports, &value, &job.plugin, &self.plugins);
+                if let Some(session) = reply.session {
+                    self.session.accept_background(session, &job.step);
+                    // Every batch is one step of its own in the worker; the window shows one per run.
+                    self.session.merge_steps(&job.step, &job.step);
+                }
+                let next = value.get("next").and_then(Value::as_object).cloned();
+                let cancelled = job.progress.cancelled();
+                if next.is_some() && !cancelled {
+                    let mut params = job.params.clone();
+                    if let Some(next) = next {
+                        params.extend(next);
+                    }
+                    let batch = job.batch + 1;
+                    // The next host batch starts without the previous batch's `@batch` label: a script numbers it
+                    // again if it wants to.
+                    job.progress.clear_reported_batch();
+                    // The next batch starts from the project the last one was accepted into.
+                    job.model = Arc::clone(&self.session.model);
+                    let mut next_job = job.next(params, batch);
+                    next_job.mcp = Some(mcp);
+                    self.plugin_job = Some(next_job);
+                    ctx.request_repaint_after(Duration::from_millis(100));
+                    return;
+                }
+                self.session.merge_steps(&job.step, &all_batches_label(&job.step));
+                if next.is_some() {
+                    // Cancelled (or the hang guard stopped it) with batches left: the accepted ones stay.
+                    let why = job.progress.why();
+                    let error = run_cancelled(context, job.batch, job.batch, &why);
+                    let _ = mcp.reply.send(bimcraft_core::bridge::reply(Err(error.clone())));
+                    if !abandoned {
+                        self.status = crate::Status { text: error, error: true, folders: Vec::new() };
+                    }
+                    return;
+                }
+                let result = json!({
+                    "plugin": job.plugin,
+                    "panel": mcp.plan.panel,
+                    "row": job.row.clone().unwrap_or_default(),
+                    "action": job.function,
+                    "batches": job.batch,
+                    "report": mcp.reports.json(),
+                });
+                let _ = mcp.reply.send(bimcraft_core::bridge::reply(Ok(result)));
+            }
+            Err(why) => {
+                let error = run_failure(context, job.batch, job.batch - 1, &why);
+                let _ = mcp.reply.send(bimcraft_core::bridge::reply(Err(error.clone())));
+                if !abandoned {
+                    self.status = crate::Status { text: error, error: true, folders: Vec::new() };
+                }
+            }
+        }
+    }
+
+    /// Runs a row's action: the function of the panel's plugin with `{"row": "<id>"}` and the values of the row's form.
+    /// One call, one step of undo; the answer fills the panel as a button's does, and the panel refreshes after it.
+    pub(crate) fn run_panel_row(&mut self, name: &str, function: &str, row: &str, mut params: Map<String, Value>) {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
+        let id = format!("plugin:{}:{function}", panel.plugin);
+        if self.plugin_function(&id).is_none() {
+            self.plugins.note(
+                panel.plugin,
+                bimcraft_plugin::Level::Warning,
+                format!("the row calls `{function}`, which this plugin hasn't"),
+            );
+            return;
+        }
+        params.insert("row".to_string(), Value::String(row.to_string()));
+        let refresh = panel.refresh.map(str::to_string);
+        self.start_panel_call(name, function, params, Some(row.to_string()), refresh);
+    }
+
+    /// Shows what a panel's call answered: the values, text, table, list and error line, or the reason the window says
+    /// the answer is broken. A report opens in its own window, as any function's does.
+    fn show_panel_call(&mut self, name: &str, answer: Option<Value>, open_report: bool) {
+        let Some(panel) = dock::plugin_palettes().into_iter().find(|panel| panel.name == name) else { return };
+        let (plugin, title) = (panel.plugin, panel.title);
         if let Some(state) = self.plugin_panel_states.get_mut(name) {
             state.running = false;
             // A call that failed — a trap, a limit, a refused change — says so in the panel too, and leaves what it showed.
@@ -140,29 +976,30 @@ impl BimApp {
                 state.error = Some(self.status.text.clone());
             }
         }
-        if let Some(value) = answer {
-            if let Some(panel_answer) = value.get("panel") {
-                match PanelAnswer::from_json(panel_answer) {
-                    Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
-                    Err(why) => {
-                        self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why.clone());
-                        self.status = crate::Status {
-                            text: tf("The plugin's panel couldn't be shown: {}", &[&why]),
-                            error: true,
-                            folders: Vec::new(),
-                        };
-                    }
-                }
-            }
-            if let Some(report) = value.get("report") {
-                match crate::plugins::report_parts(report) {
-                    Ok((text, format)) => self.open_plugin_report(panel.title.to_string(), &text, format),
-                    Err(why) => self.plugins.note(panel.plugin, bimcraft_plugin::Level::Warning, why),
+        let Some(value) = answer else { return };
+        if let Some(show) = value.get("refresh").and_then(Value::as_bool)
+            && let Some(state) = self.plugin_panel_states.get_mut(name)
+        {
+            state.refresh = Some(show);
+        }
+        if let Some(panel_answer) = value.get("panel") {
+            match PanelAnswer::from_json(panel_answer) {
+                Ok(answer) => self.apply_panel_answer(name, &panel.widgets, answer),
+                Err(why) => {
+                    self.plugins.note(plugin, bimcraft_plugin::Level::Warning, why.clone());
+                    self.status =
+                        crate::Status { text: tf("The plugin's panel couldn't be shown: {}", &[&why]), error: true, folders: Vec::new() };
                 }
             }
         }
-        if refresh && let Some(function) = panel.refresh {
-            self.run_panel_function(name, function, false);
+        if let Some(dialog) = value.get("dialog").filter(|dialog| !dialog.is_null()) {
+            self.apply_plugin_dialog(plugin, dialog, Some(name));
+        }
+        if open_report && let Some(report) = value.get("report") {
+            match crate::plugins::report_parts(report) {
+                Ok((text, format)) => self.open_plugin_report(title.to_string(), &text, format),
+                Err(why) => self.plugins.note(plugin, bimcraft_plugin::Level::Warning, why),
+            }
         }
     }
 
@@ -194,6 +1031,66 @@ impl BimApp {
         }
         if let Some(table) = answer.table {
             state.table = Some(table);
+        }
+        if let Some(mut list) = answer.list {
+            // A row's data is the plugin's: an icon outside the host's set leaves the row without one, and an action that
+            // names no function of this plugin is dropped, each with one line in the log; neither breaks the panel.
+            let functions: Vec<String> = self
+                .plugins
+                .plugins
+                .iter()
+                .find(|p| p.manifest.id == plugin && p.status.is_loaded())
+                .map(|p| p.manifest.functions.iter().map(|f| f.id.clone()).collect())
+                .unwrap_or_default();
+            for row in &mut list.rows {
+                if let Some(icon) = &row.icon
+                    && !bimcraft_plugin::ICONS.contains(&icon.as_str())
+                {
+                    self.plugins.note(
+                        plugin,
+                        bimcraft_plugin::Level::Warning,
+                        format!("the row `{}` names the icon `{icon}`, which the host hasn't", row.id),
+                    );
+                    row.icon = None;
+                }
+                for action in &mut row.actions {
+                    if !functions.contains(&action.function) {
+                        self.plugins.note(
+                            plugin,
+                            bimcraft_plugin::Level::Warning,
+                            format!("the row `{}` calls `{}`, which this plugin hasn't", row.id, action.function),
+                        );
+                    }
+                    if let Some(icon) = &action.icon
+                        && !bimcraft_plugin::ICONS.contains(&icon.as_str())
+                    {
+                        action.icon = None;
+                    }
+                }
+                row.actions.retain(|action| functions.contains(&action.function));
+            }
+            // A row that hid keeps its form until it is back; a row that is gone loses it, and a new one starts at defaults.
+            // A row keeps its form while its `fields` are the same; when they change the form is rebuilt, and the values of
+            // the fields that remain are carried over by their `id` (a value the new schema can't read is left at default).
+            let ids: Vec<String> = list.rows.iter().map(|row| row.id.clone()).collect();
+            state.open_rows.retain(|id| ids.contains(id));
+            let mut rows = BTreeMap::new();
+            for row in &list.rows {
+                let form = match state.rows.remove(&row.id) {
+                    Some(form) if form.schema() == row.fields.as_slice() => form,
+                    Some(old) => {
+                        let mut rebuilt = PluginForm::from_field_list(&row.fields, &self.session.model);
+                        if let Ok(values) = old.resolve_values(&self.session.model) {
+                            rebuilt.apply_values(&values, &self.session.model);
+                        }
+                        rebuilt
+                    }
+                    None => PluginForm::from_field_list(&row.fields, &self.session.model),
+                };
+                rows.insert(row.id.clone(), form);
+            }
+            state.rows = rows;
+            state.list = Some(list);
         }
         state.error = answer.error;
         self.plugin_panel_states.insert(name.to_string(), state);
@@ -369,13 +1266,41 @@ fn plain_number(text: &str) -> Option<f64> {
     text.parse().ok()
 }
 
-fn draw_widgets(ui: &mut Ui, widgets: &[Widget], state: &mut PluginPanelState, info: &PanelInfo, actions: &mut Vec<Action>) {
+#[allow(clippy::too_many_arguments)]
+fn draw_widgets(
+    ui: &mut Ui,
+    widgets: &[Widget],
+    state: &mut PluginPanelState,
+    info: &PanelInfo,
+    model: &bimcraft_core::model::Model,
+    plugin: &str,
+    filter_groups: bool,
+    actions: &mut Vec<Action>,
+) {
+    let query = state.search.trim().to_lowercase();
     for widget in widgets {
-        draw_widget(ui, widget, state, info, actions);
+        // The host filters a top-level group's title as it filters a list's rows; a group that hides takes its widgets
+        // with it. A group inside a row or another group is a form, not a heading: it is never filtered.
+        if filter_groups
+            && !query.is_empty()
+            && let Widget::Group { title, .. } = widget
+            && !title.to_lowercase().contains(&query)
+        {
+            continue;
+        }
+        draw_widget(ui, widget, state, info, model, plugin, actions);
     }
 }
 
-fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info: &PanelInfo, actions: &mut Vec<Action>) {
+fn draw_widget(
+    ui: &mut Ui,
+    widget: &Widget,
+    state: &mut PluginPanelState,
+    info: &PanelInfo,
+    model: &bimcraft_core::model::Model,
+    plugin: &str,
+    actions: &mut Vec<Action>,
+) {
     let enabled = !state.running;
     match widget {
         Widget::Label { text } => {
@@ -386,7 +1311,7 @@ fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info:
             // whole width and push its neighbours out of the palette.
             ui.columns(widgets.len().max(1), |cols| {
                 for (col, widget) in cols.iter_mut().zip(widgets) {
-                    draw_widget(col, widget, state, info, actions);
+                    draw_widget(col, widget, state, info, model, plugin, actions);
                 }
             });
         }
@@ -394,7 +1319,7 @@ fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info:
             egui::CollapsingHeader::new(RichText::new(title).strong())
                 .id_salt(("plugin-group", title))
                 .default_open(!collapsed)
-                .show(ui, |ui| draw_widgets(ui, widgets, state, info, actions));
+                .show(ui, |ui| draw_widgets(ui, widgets, state, info, model, plugin, false, actions));
         }
         Widget::Text { id, label, readonly, multiline, unit } => {
             let value = state.values.entry(id.clone()).or_insert_with(|| PanelValue::Text(String::new()));
@@ -481,13 +1406,47 @@ fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info:
             caption(ui, label, Unit::None, info);
             ui.label(RichText::new(text).color(pal().muted));
         }
-        Widget::Button { label, function, enabled_when, .. } => {
+        Widget::Button { label, function, icon, enabled_when, .. } => {
             let ready = enabled_when
                 .as_ref()
                 .is_none_or(|when| state.values.get(&when.widget).is_some_and(|value| values_equal(&value.json(), &when.equals)));
-            if ui.add_enabled(enabled && ready, egui::Button::new(label)).on_hover_text(t("Runs the plugin's command")).clicked() {
-                actions.push(Action { function: function.clone(), refresh: true });
+            let icon = crate::plugins::icon_of_named(icon.as_deref());
+            let clicked = ui
+                .horizontal(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                    crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                    ui.add_enabled(enabled && ready, egui::Button::new(label)).on_hover_text(t("Runs the plugin's command")).clicked()
+                })
+                .inner;
+            if clicked {
+                actions.push(Action { function: function.clone(), refresh: true, row: None, params: None });
             }
+        }
+        Widget::Search { id, placeholder } => {
+            // The host's own filter: no call to the plugin, no value in the settings file. The cross clears it, as Escape does.
+            // The field keeps the whole width; the cross floats over its right edge and is painted, not a glyph: the
+            // interface's font has no ✕, and one more widget in the row would change the docked palette's width.
+            let width = ui.available_width();
+            let edit = TextEdit::singleline(&mut state.search)
+                .margin(egui::Margin { left: 6, right: 26, top: 2, bottom: 2 })
+                .hint_text(if placeholder.is_empty() { t("Search") } else { placeholder.as_str() });
+            let response = ui.add_sized([width, 22.0], edit);
+            if !state.search.is_empty() {
+                let rect = egui::Rect::from_center_size(response.rect.right_center() - egui::vec2(13.0, 0.0), egui::vec2(18.0, 18.0));
+                let hit = ui.interact(rect, ui.scope_id().with(("plugin-search-clear", id)), egui::Sense::click());
+                let ink = if hit.hovered() { pal().text } else { pal().muted };
+                let cross = rect.shrink(5.0);
+                let painter = ui.painter();
+                painter.line_segment([cross.left_top(), cross.right_bottom()], egui::Stroke::new(1.5, ink));
+                painter.line_segment([cross.right_top(), cross.left_bottom()], egui::Stroke::new(1.5, ink));
+                if hit.on_hover_text(t("Clear search")).clicked() {
+                    state.search.clear();
+                    state.open_rows.clear();
+                }
+            }
+        }
+        Widget::List { id, height, empty } => {
+            list_ui(ui, id, *height, empty, state, model, plugin, actions);
         }
         Widget::Table { id, columns } => {
             caption(ui, id, Unit::None, info);
@@ -506,6 +1465,251 @@ fn draw_widget(ui: &mut Ui, widget: &Widget, state: &mut PluginPanelState, info:
             ui.separator();
         }
     }
+}
+
+/// The largest preview string a row may carry, bytes: the plugin's answer is held to this too.
+const MAX_LIST_PREVIEW: usize = 128 << 10;
+/// The largest side, in pixels, of a preview picture a list row decodes.
+const MAX_LIST_PREVIEW_SIDE: u32 = 128;
+/// The side, in points, of the thumbnail drawn beside a row's title.
+const LIST_PREVIEW_SIZE: f32 = 24.0;
+
+/// Decoded row previews, kept in the egui context's temporary data so a picture is decoded once and its texture stays
+/// alive while any row shows it. Not `Debug`: a `TextureHandle` isn't.
+#[derive(Clone, Default)]
+struct ListPreviewCache {
+    textures: std::collections::HashMap<u64, Option<egui::TextureHandle>>,
+}
+
+impl ListPreviewCache {
+    fn id() -> egui::Id {
+        egui::Id::unique("bimcraft-plugin-list-preview-cache")
+    }
+}
+
+/// The texture of a row's `preview` when it is a small PNG as `data:image/png;base64,…`: decoded once and cached;
+/// none for another string, a damaged picture or one over the side limit.
+pub(crate) fn list_preview_texture(ctx: &egui::Context, source: &str) -> Option<egui::TextureHandle> {
+    let encoded = source.strip_prefix("data:image/png;base64,")?;
+    if source.len() > MAX_LIST_PREVIEW {
+        return None;
+    }
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        source.hash(&mut hasher);
+        hasher.finish()
+    };
+    let cached: Option<Option<egui::TextureHandle>> =
+        ctx.data_mut(|data| data.get_temp_mut_or_default::<ListPreviewCache>(ListPreviewCache::id()).textures.get(&key).cloned());
+    if let Some(hit) = cached {
+        return hit;
+    }
+    let decoded = decode_list_preview(ctx, encoded);
+    ctx.data_mut(|data| {
+        let cache = data.get_temp_mut_or_default::<ListPreviewCache>(ListPreviewCache::id());
+        if cache.textures.len() >= 512 {
+            cache.textures.clear();
+        }
+        cache.textures.insert(key, decoded.clone());
+    });
+    decoded
+}
+
+fn decode_list_preview(ctx: &egui::Context, encoded: &str) -> Option<egui::TextureHandle> {
+    let bytes = base64::engine::general_purpose::STANDARD.decode(encoded.as_bytes()).ok()?;
+    if bytes.is_empty() || bytes.len() > MAX_LIST_PREVIEW {
+        return None;
+    }
+    let mut decoder = png::Decoder::new(bytes.as_slice());
+    decoder.set_limits(png::Limits { bytes: 2 << 20 });
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let (width, height) = {
+        let info = reader.info();
+        (info.width, info.height)
+    };
+    if width == 0 || height == 0 || width > MAX_LIST_PREVIEW_SIDE || height > MAX_LIST_PREVIEW_SIDE {
+        return None;
+    }
+    let mut buf = vec![0u8; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut buf).ok()?;
+    let data = &buf[..frame.buffer_size()];
+    let pixels = (width as usize) * (height as usize);
+    let rgba: Vec<u8> = match (frame.color_type, frame.bit_depth) {
+        (png::ColorType::Rgba, png::BitDepth::Eight) if data.len() == pixels * 4 => data.to_vec(),
+        (png::ColorType::Rgb, png::BitDepth::Eight) if data.len() == pixels * 3 => {
+            data.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect()
+        }
+        (png::ColorType::GrayscaleAlpha, png::BitDepth::Eight) if data.len() == pixels * 2 => {
+            data.as_chunks::<2>().0.iter().flat_map(|p| [p[0], p[0], p[0], p[1]]).collect()
+        }
+        (png::ColorType::Grayscale, png::BitDepth::Eight) if data.len() == pixels => data.iter().flat_map(|g| [*g, *g, *g, 255]).collect(),
+        _ => return None,
+    };
+    let image = egui::ColorImage::from_rgba_unmultiplied([width as usize, height as usize], &rgba);
+    Some(ctx.load_texture("plugin-list-preview", image, egui::TextureOptions::LINEAR))
+}
+
+/// A row's preview or icon before its title: a decoded PNG preview as an image 24 points square (cached by its
+/// contents), or the row's icon and, when `preview` is a plain name, that name in small muted text. Shared by a panel's
+/// list and a plugin's dialog list.
+pub(crate) fn list_row_leading(ui: &mut Ui, row: &ListRow) {
+    let preview_source = row.preview.as_deref();
+    let preview_texture = preview_source.and_then(|source| list_preview_texture(ui.ctx(), source));
+    let preview_name = preview_source.filter(|source| !source.starts_with("data:"));
+    if let Some(texture) = preview_texture {
+        let size = egui::vec2(LIST_PREVIEW_SIZE, LIST_PREVIEW_SIZE);
+        ui.add(egui::Image::new((texture.id(), size)).corner_radius(2.0));
+    } else {
+        let icon = crate::plugins::icon_of_named(row.icon.as_deref());
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+        crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+        if let Some(name) = preview_name {
+            let shown: String = name.chars().take(40).collect();
+            ui.label(RichText::new(shown).small().color(pal().muted));
+        }
+    }
+}
+
+/// The rows of a panel's `list`: each opens into its form and its actions. The search field filters them here, in the
+/// host: only the title and the subtitle are read, and the plugin isn't called.
+#[allow(clippy::too_many_arguments)]
+fn list_ui(
+    ui: &mut Ui,
+    id: &str,
+    height: Option<f32>,
+    empty: &str,
+    state: &mut PluginPanelState,
+    model: &bimcraft_core::model::Model,
+    plugin: &str,
+    actions: &mut Vec<Action>,
+) {
+    let rows: Vec<ListRow> = state.list.as_ref().map(|list| list.rows.clone()).unwrap_or_default();
+    let query = state.search.trim().to_lowercase();
+    let visible: Vec<ListRow> = rows
+        .into_iter()
+        .filter(|row| query.is_empty() || row.title.to_lowercase().contains(&query) || row.subtitle.to_lowercase().contains(&query))
+        .collect();
+    // A row the filter hides closes: its form is kept, not shown, until the search is cleared.
+    let shown: BTreeSet<&str> = visible.iter().map(|row| row.id.as_str()).collect();
+    state.open_rows.retain(|id| shown.contains(id.as_str()));
+    let empty_text = if !query.is_empty() {
+        t("No script matches").to_string()
+    } else if empty.is_empty() {
+        t("No items").to_string()
+    } else {
+        empty.to_string()
+    };
+    // The list keeps its height whether it holds rows, no matches or the plugin's empty text: a box that grew and
+    // shrank with the answer would move the rest of the panel under the cursor while the search is typed.
+    ScrollArea::vertical().id_salt(("plugin-list", id)).max_height(height.unwrap_or(320.0)).auto_shrink([false, false]).show(ui, |ui| {
+        if visible.is_empty() {
+            ui.label(RichText::new(empty_text).color(pal().muted));
+            return;
+        }
+        for row in visible {
+            let open = state.open_rows.contains(&row.id);
+            // The row's own action — the first the plugin names, Run — sits on its line, so it is never hidden under
+            // the arrow; the actions after it (Check) open with the row, under the fields they take.
+            let (primary, more): (Option<&ListAction>, &[ListAction]) = match row.actions.split_first() {
+                Some((first, rest)) => (Some(first), rest),
+                None => (None, &[]),
+            };
+            let mut pressed = None;
+            let header = ui
+                .horizontal(|ui| {
+                    list_row_leading(ui, &row);
+                    // ASCII arrows: ▸ would be the only new code point the panel adds to the font atlas, and
+                    // growing the atlas for it is what tipped the window's text into a scrambled atlas here.
+                    let arrow = if open { "v" } else { ">" };
+                    let title = ui.selectable_label(open, RichText::new(format!("{arrow} {}", row.title)).strong());
+                    if !row.subtitle.is_empty() {
+                        ui.label(RichText::new(&row.subtitle).small().color(pal().muted));
+                    }
+                    if let Some(badge) = &row.badge {
+                        ui.label(RichText::new(badge).small().color(pal().muted));
+                    }
+                    if let Some(action) = primary {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let clicked = ui
+                                .horizontal(|ui| {
+                                    if action.icon.is_some() {
+                                        let icon = crate::plugins::icon_of_named(action.icon.as_deref());
+                                        let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                        crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                                    }
+                                    ui.add_enabled(!state.running, egui::Button::new(&action.label)).clicked()
+                                })
+                                .inner;
+                            if clicked {
+                                pressed = Some(action.function.clone());
+                            }
+                        });
+                    }
+                    title
+                })
+                .inner;
+            if header.clicked() {
+                if open {
+                    state.open_rows.remove(&row.id);
+                } else {
+                    state.open_rows.insert(row.id.clone());
+                }
+            }
+            if let Some(function) = pressed
+                && let Some(form) = state.rows.get_mut(&row.id)
+            {
+                match form.resolve_values(model) {
+                    Ok(params) => actions.push(Action { function, refresh: false, row: Some(row.id.clone()), params: Some(params) }),
+                    Err(why) => {
+                        // A field the action needs is wrong: open the row, so its form and the message are in sight.
+                        form.error = Some(why);
+                        state.open_rows.insert(row.id.clone());
+                    }
+                }
+            }
+            if state.open_rows.contains(&row.id)
+                && let Some(form) = state.rows.get_mut(&row.id)
+            {
+                egui::Frame::new().inner_margin(egui::Margin { left: 24, right: 8, top: 4, bottom: 6 }).show(ui, |ui| {
+                    form.draw(ui, model);
+                    if let Some(error) = &form.error {
+                        ui.add(Label::new(RichText::new(error).color(pal().error)).selectable(true));
+                    }
+                    if !more.is_empty() {
+                        ui.horizontal(|ui| {
+                            for action in more {
+                                let pressed = ui
+                                    .horizontal(|ui| {
+                                        if action.icon.is_some() {
+                                            let icon = crate::plugins::icon_of_named(action.icon.as_deref());
+                                            let (rect, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                                            crate::icons::paint(ui.painter(), icon, rect, pal().muted);
+                                        }
+                                        ui.add_enabled(!state.running, egui::Button::new(&action.label)).clicked()
+                                    })
+                                    .inner;
+                                if pressed {
+                                    match form.resolve_values(model) {
+                                        Ok(params) => actions.push(Action {
+                                            function: action.function.clone(),
+                                            refresh: false,
+                                            row: Some(row.id.clone()),
+                                            params: Some(params),
+                                        }),
+                                        Err(why) => form.error = Some(why),
+                                    }
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+            ui.separator();
+        }
+    });
+    let _ = plugin;
 }
 
 fn values_equal(a: &Value, b: &Value) -> bool {

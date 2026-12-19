@@ -185,7 +185,8 @@ impl Backend {
         }
     }
 
-    /// The command catalog, with the session's plugin commands: agents see a plugin without a tool of its own.
+    /// The command catalog, with the session's plugin commands: agents reach every plugin function through
+    /// `execute`, and list panels' rows through the script tools.
     fn catalog(&mut self) -> Result<Value, String> {
         match self {
             Backend::Own(s) => Ok(s.catalog()),
@@ -232,6 +233,9 @@ impl crate::pyaddins::Target for Backend {
                         "discard_current": discard_current,
                         "compress": compress,
                     }))
+                }
+                Request::PluginScriptList { .. } | Request::PluginScriptRun { .. } => {
+                    Err("a PyAddin can't list or run plugin scripts".into())
                 }
             }),
             Backend::Replica(_) => {
@@ -400,6 +404,56 @@ fn absolute_in_window(name: &str, file: &str, backend: &Backend) -> Result<(), (
     Ok(())
 }
 
+/// A tool's optional or required name argument: text of 1 to 128 characters.
+fn script_name_arg(name: &str, args: &Value, key: &str, required: bool) -> Result<Option<String>, String> {
+    match args.get(key) {
+        None | Some(Value::Null) if !required => Ok(None),
+        None | Some(Value::Null) => Err(format!("`{name}` needs `{key}`, a string")),
+        Some(Value::String(s)) if s.is_empty() => Err(format!("`{name}`: `{key}` is text, not empty")),
+        Some(Value::String(s)) if s.chars().count() <= 128 => Ok(Some(s.clone())),
+        Some(Value::String(_)) => Err(format!("`{name}`: `{key}` is at most 128 characters")),
+        Some(v) => Err(format!("`{name}`: `{key}` is a string, not {v}")),
+    }
+}
+
+/// `plugin_script_list`'s arguments: optional `plugin` and `panel` only.
+fn script_list_args(args: &Value) -> Result<(Option<String>, Option<String>), String> {
+    if let Some(o) = args.as_object()
+        && let Some(key) = o.keys().find(|key| !matches!(key.as_str(), "plugin" | "panel"))
+    {
+        return Err(format!("`plugin_script_list` has no `{key}`; it takes plugin, panel"));
+    }
+    Ok((script_name_arg("plugin_script_list", args, "plugin", false)?, script_name_arg("plugin_script_list", args, "panel", false)?))
+}
+
+struct ScriptRunArgs {
+    plugin: String,
+    panel: Option<String>,
+    row: String,
+    action: Option<String>,
+    values: Value,
+}
+
+/// `plugin_script_run`'s arguments: `plugin` and `row` required, `panel`/`action` optional names and `values` an
+/// object (empty when omitted or null). Semantic checks against the catalog happen when the run starts.
+fn script_run_args(args: &Value) -> Result<ScriptRunArgs, String> {
+    if let Some(o) = args.as_object()
+        && let Some(key) = o.keys().find(|key| !matches!(key.as_str(), "plugin" | "panel" | "row" | "action" | "values"))
+    {
+        return Err(format!("`plugin_script_run` has no `{key}`; it takes plugin, panel, row, action, values"));
+    }
+    let plugin = script_name_arg("plugin_script_run", args, "plugin", true)?.unwrap_or_default();
+    let row = script_name_arg("plugin_script_run", args, "row", true)?.unwrap_or_default();
+    let panel = script_name_arg("plugin_script_run", args, "panel", false)?;
+    let action = script_name_arg("plugin_script_run", args, "action", false)?;
+    let values = match args.get("values") {
+        None | Some(Value::Null) => json!({}),
+        Some(value @ Value::Object(_)) => value.clone(),
+        Some(value) => return Err(format!("`plugin_script_run`: `values` is an object of the row's fields, not {value}")),
+    };
+    Ok(ScriptRunArgs { plugin, panel, row, action, values })
+}
+
 /// Refuses a tool's keys that it doesn't take, so a misspelled `discard_currrent` doesn't silently replace the project.
 fn only_keys(name: &str, args: &Value, keys: &[&str]) -> Result<(), (i64, String)> {
     if let Some(o) = args.as_object()
@@ -442,6 +496,10 @@ fn core_tools() -> Value {
          "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}, "atomic": {"type": "boolean"}, "dry_run": {"type": "boolean"}}, "required": ["text"]}},
         {"name": "list_commands", "description": "Every command with its id, label, Revit-style shortcut and the menu it sits in (`menu`, null when the interface has no place for it). With `filter` the parameters (`params`) too: a command's id gives that command alone; part of an id, label or shortcut gives each one it matches, and more than 40 come without `params`. `details`: true gives every match with its `params`, very long without a filter.",
          "inputSchema": {"type": "object", "properties": {"filter": {"type": "string"}, "details": {"type": "boolean"}}}},
+        {"name": "plugin_script_list", "description": "The scripts of the loaded plugins' list panels: each with `plugin`, `panel`, `row` (its id), `title`, `subtitle`/`icon` when the plugin gives them, `fields` (the row's form schema, with `type`, `enum`, `default`, `unit`, `minimum`, `maximum`, `required` and the host's `x-bimcraft` kinds) and `actions` (each `label`, `function` and optional `icon`; the first is the row's default action). Optional `plugin` and `panel` filter the list. Read-only: it never changes the model, undo history, quota or open panels; a plugin or panel whose catalog fails is in `errors` and the others are still listed.",
+         "inputSchema": {"type": "object", "properties": {"plugin": {"type": "string"}, "panel": {"type": "string"}}, "additionalProperties": false}, "annotations": {"readOnlyHint": true}},
+        {"name": "plugin_script_run", "description": "Run a script row's action of a loaded plugin (for example plugin `bimcraft-scripts`, row `09`, action `run_script`). `plugin` and `row` are required; `panel` picks the panel when that row id is in more than one; `action` names the action's `function` from plugin_script_list (the first, default action when omitted); `values` is an object of the row's fields by id, in internal units (millimetres, mm², mm³, degrees), checked against each field's type, enum, minimum, maximum and required. The host runs the script's `next` batches itself and returns one result: `{plugin, panel, row, action, batches, report}` where `report` is the text and format (`text` or `markdown`) joined across batches, or null. A successful run (one batch or many) is one undo step named `<step> (all batches)`; a failure or cancel stops before the next batch, keeps the batches already accepted, and names the batch (1-based) and the original error.",
+         "inputSchema": {"type": "object", "properties": {"plugin": {"type": "string"}, "panel": {"type": "string"}, "row": {"type": "string"}, "action": {"type": "string"}, "values": {"type": "object"}}, "required": ["plugin", "row"], "additionalProperties": false}},
         {"name": "inspect_model", "description": "The model at a glance: levels, element counts, warnings (such as rooms no longer enclosed), undo history and settings, and how many types, materials, families and other library entries it has, with their names. `part` gives one part of it whole, by its name in the answer (\"types\", \"materials\", \"families\", \"wire_types\"…), or \"all\" of it, which is long.",
          "inputSchema": {"type": "object", "properties": {"part": {"type": "string"}}}},
         {"name": "query_elements", "description": "Elements with their six-digit `id` and their `guid` (never changes), fields and derived values (wall length and height, room area_m2 and enclosed, door position `at`); what an element points at (level, host, view) is a GUID, and commands take an element by id or GUID. Filter by category and level, and by a field of the category's schedule (`Type`, `Mark`, a project parameter) with the value it holds: text in any case, a number (millimetres, m² for an area), true or false, or \"\" for none; `field` without `value` finds those holding any. `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a face or a reference plane, the bars in a beam, column, footing or floor, a railing along a stair or a ramp. `room` is a room (id or GUID) whose components to list, those its volume holds. Use bounds [[min x,y,z],[max x,y,z]] in internal mm to keep elements with intersecting 3D bounds. Page with limit and offset.",
@@ -590,6 +648,59 @@ impl Server {
         }
     }
 
+    /// What `plugin_script_list` answers: the loaded plugins' list-panel rows and each catalog error.
+    fn plugin_script_list(&mut self, args: &Value) -> Result<Value, String> {
+        let (plugin, panel) = script_list_args(args)?;
+        match &mut self.backend {
+            Backend::Own(s) => {
+                let plugins = self.plugins.as_ref().ok_or("this MCP server has no plugins")?;
+                let catalog = bimcraft_plugin::scripts::list_scripts(plugins, s, plugin.as_deref(), panel.as_deref())?;
+                Ok(catalog.json())
+            }
+            Backend::Window(w) => w.ask(json!({"op": "plugin_script_list", "plugin": plugin, "panel": panel})),
+            Backend::Replica(_) => {
+                Err(format!("plugin scripts aren't available because {}. Use a headless server or connect to a window", central::ACTIVE))
+            }
+        }
+    }
+
+    /// What `plugin_script_run` answers: the run's one result, or an error naming the batch that stopped it.
+    fn plugin_script_run(&mut self, args: &Value) -> Result<Value, String> {
+        let parsed = script_run_args(args)?;
+        match &mut self.backend {
+            Backend::Own(s) => {
+                let plugins = self.plugins.as_ref().ok_or("this MCP server has no plugins")?;
+                bimcraft_plugin::scripts::run_script(
+                    plugins,
+                    s,
+                    &parsed.plugin,
+                    parsed.panel.as_deref(),
+                    &parsed.row,
+                    parsed.action.as_deref(),
+                    Some(&parsed.values),
+                )
+            }
+            Backend::Window(w) => {
+                let mut request = json!({
+                    "op": "plugin_script_run",
+                    "plugin": parsed.plugin,
+                    "row": parsed.row,
+                    "values": parsed.values,
+                });
+                if let Some(panel) = parsed.panel {
+                    request["panel"] = json!(panel);
+                }
+                if let Some(action) = parsed.action {
+                    request["action"] = json!(action);
+                }
+                w.ask(request)
+            }
+            Backend::Replica(_) => {
+                Err(format!("plugin scripts aren't available because {}. Use a headless server or connect to a window", central::ACTIVE))
+            }
+        }
+    }
+
     /// A tool call. `Err` is a protocol error (unknown tool, arguments that aren't an object or lack
     /// a required one); a tool that runs and fails answers with `isError`.
     fn call(&mut self, name: &str, args: &Value) -> Result<Value, (i64, String)> {
@@ -603,10 +714,27 @@ impl Server {
             Value::Object(_) => args.clone(),
             _ => return Err((INVALID_PARAMS, format!("the arguments of `{name}` must be an object"))),
         };
-        for key in tool["inputSchema"]["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-            if args.get(key).is_none_or(Value::is_null) {
-                return Err((INVALID_PARAMS, format!("`{name}` needs `{key}`")));
+        // The plugin script tools check their own required arguments and answer every validation failure as a tool
+        // error (`isError`), so none of them is refused as a protocol error first.
+        let script_tool = matches!(name, "plugin_script_list" | "plugin_script_run");
+        if !script_tool {
+            for key in tool["inputSchema"]["required"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+                if args.get(key).is_none_or(Value::is_null) {
+                    return Err((INVALID_PARAMS, format!("`{name}` needs `{key}`")));
+                }
             }
+        }
+        if script_tool {
+            let result = if name == "plugin_script_list" { self.plugin_script_list(&args) } else { self.plugin_script_run(&args) };
+            if let Some(plugins) = &self.plugins {
+                let mut seen = self.seen;
+                crate::note_plugins(plugins, &mut seen);
+                self.seen = seen;
+            }
+            return Ok(match result {
+                Ok(value) => text(&value),
+                Err(why) => tool_error(&why),
+            });
         }
         let read_only = self.read_only_how();
         let b = &mut self.backend;
@@ -1533,5 +1661,178 @@ def main(count: Annotated[int, bc.Range(1, 20)], length: bc.Length = 4000):
         s.serve(input.as_bytes(), &mut out).unwrap();
         let lines: Vec<Value> = String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect();
         assert_eq!(lines.iter().map(|l| l["id"].as_u64()).collect::<Vec<_>>(), [Some(1), Some(2)]);
+    }
+
+    /// A headless server with `plugins` in place of the user's folder: the session's external commands are those
+    /// functions.
+    fn with_plugins(plugins: Plugins) -> Server {
+        let mut s = Server::new();
+        if let Backend::Own(session) = &mut s.backend {
+            session.clear_external();
+            plugins.register(session);
+        }
+        s.seen = plugins.log().len();
+        s.plugins = Some(plugins);
+        s
+    }
+
+    /// The sample plugin with a list panel of scripts: one batch, several `next` batches, a failure in the second
+    /// batch and a read-only count.
+    fn script_plugins() -> Option<(Plugins, tempfile::TempDir)> {
+        let module = bimcraft_plugin::testing::sample_wasm_or_skip()?;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sample");
+        std::fs::create_dir_all(&path).unwrap();
+        let manifest = json!({
+            "id": "sample",
+            "version": "0.1.0",
+            "name": "Sample",
+            "abi": 3,
+            "module": "sample_plugin.wasm",
+            "panels": [{"id": "scripts", "title": "Scripts", "on_open": "panel_catalog", "refresh": "panel_catalog",
+                        "widgets": [{"type": "list", "id": "scripts"}]}],
+            "functions": [
+                {"id": "summary", "label": "Summary"},
+                {"id": "panel_catalog", "label": "Panel Catalog"},
+                {"id": "run_script", "label": "Run Script"},
+                {"id": "check_script", "label": "Check Script"}
+            ]
+        });
+        std::fs::write(path.join("plugin.json"), serde_json::to_string_pretty(&manifest).unwrap()).unwrap();
+        let plugins = Plugins::load_from_with_module(Some(dir.path()), module);
+        assert!(plugins.plugins[0].status.is_loaded(), "{:?}", plugins.plugins[0].status);
+        Some((plugins, dir))
+    }
+
+    #[test]
+    fn the_mcp_script_tools_are_declared_with_their_schemas() {
+        let mut s = with_plugins(Plugins::empty());
+        let list = call(&mut s, 1, "tools/list", json!({}));
+        let tools = list["result"]["tools"].as_array().unwrap();
+        let list_tool = tools.iter().find(|t| t["name"] == "plugin_script_list").expect("plugin_script_list is a tool");
+        assert_eq!(list_tool["annotations"]["readOnlyHint"], json!(true));
+        assert_eq!(list_tool["inputSchema"]["additionalProperties"], json!(false));
+        assert_eq!(list_tool["inputSchema"]["properties"]["plugin"]["type"], json!("string"));
+        assert_eq!(list_tool["inputSchema"]["properties"]["panel"]["type"], json!("string"));
+        assert_eq!(list_tool["_meta"]["anthropic/maxResultSizeChars"], json!(500_000));
+        let run_tool = tools.iter().find(|t| t["name"] == "plugin_script_run").expect("plugin_script_run is a tool");
+        assert_eq!(run_tool["inputSchema"]["additionalProperties"], json!(false));
+        assert_eq!(run_tool["inputSchema"]["required"], json!(["plugin", "row"]));
+        assert_eq!(run_tool["inputSchema"]["properties"]["values"]["type"], json!("object"));
+        assert!(run_tool["inputSchema"]["properties"]["action"].is_object() && run_tool["inputSchema"]["properties"]["panel"].is_object());
+        assert_eq!(run_tool["_meta"]["anthropic/maxResultSizeChars"], json!(500_000));
+    }
+
+    #[test]
+    fn plugin_script_tools_without_plugins_are_explicit() {
+        let mut s = with_plugins(Plugins::empty());
+        assert_eq!(tool(&mut s, "plugin_script_list", json!({})), json!({"scripts": [], "errors": []}));
+        let e = tool_err(&mut s, "plugin_script_list", json!({"plugin": "nope"}));
+        assert!(e.contains("no plugin `nope`"), "{e}");
+        let e = tool_err(&mut s, "plugin_script_run", json!({"plugin": "nope", "row": "09"}));
+        assert!(e.contains("no plugin `nope`"), "{e}");
+        // Argument and validation failures are tool errors (`isError`), not protocol errors.
+        for (args, needle) in [
+            (json!({}), "needs `plugin`"),
+            (json!({"plugin": "nope"}), "needs `row`"),
+            (json!({"plugin": "nope", "row": "09", "extra": 1}), "has no `extra`"),
+            (json!({"plugin": "nope", "row": "09", "values": [1, 2]}), "`values` is an object"),
+            (json!({"plugin": "nope", "row": "09", "action": 5}), "`action` is a string"),
+        ] {
+            let e = tool_err(&mut s, "plugin_script_run", args);
+            assert!(e.contains(needle), "{e}");
+        }
+        let e = tool_err(&mut s, "plugin_script_list", json!({"extra": 1}));
+        assert!(e.contains("has no `extra`") && e.contains("plugin, panel"), "{e}");
+        assert_eq!(s.read_only_how(), None, "none of those changed the server's mode");
+    }
+
+    #[test]
+    fn plugin_script_tools_list_and_run_scripts_with_batches_and_one_undo_step() {
+        let Some((plugins, _dir)) = script_plugins() else { return };
+        let mut s = with_plugins(plugins);
+        let listed = tool(&mut s, "plugin_script_list", json!({"panel": "scripts"}));
+        assert_eq!(listed["errors"], json!([]));
+        let scripts = listed["scripts"].as_array().unwrap();
+        assert_eq!(scripts.len(), 4);
+        let one = scripts.iter().find(|r| r["row"] == "one").unwrap();
+        assert_eq!(one["plugin"], json!("sample"));
+        assert_eq!(one["panel"], json!("scripts"));
+        assert_eq!(one["title"], json!("One level"));
+        assert_eq!(one["subtitle"], json!("makes a level"));
+        assert_eq!(one["icon"], json!("script"));
+        assert_eq!(one["fields"].as_array().unwrap().len(), 3);
+        assert_eq!(one["fields"][0]["required"], json!(true));
+        assert_eq!(one["actions"][0]["function"], json!("run_script"));
+        assert_eq!(one["actions"][1]["function"], json!("check_script"));
+        let levels = |s: &mut Server| tool(s, "inspect_model", json!({}))["counts"]["level"].as_u64().unwrap();
+        let history = |s: &mut Server| tool(s, "inspect_model", json!({}))["history"].clone();
+        let before = levels(&mut s);
+        let history_before = history(&mut s);
+        let ran = tool(
+            &mut s,
+            "plugin_script_run",
+            json!({"plugin": "sample", "panel": "scripts", "row": "one", "values": {"elevation": 4200, "name": "Added", "style": "bold"}}),
+        );
+        assert_eq!(ran["plugin"], json!("sample"));
+        assert_eq!(ran["panel"], json!("scripts"));
+        assert_eq!(ran["row"], json!("one"));
+        assert_eq!(ran["action"], json!("run_script"));
+        assert_eq!(ran["batches"], json!(1));
+        assert_eq!(ran["report"]["format"], json!("markdown"));
+        assert!(ran["report"]["text"].as_str().unwrap().contains("**made Added**"), "{ran}");
+        assert_eq!(levels(&mut s), before + 1);
+        assert_eq!(history(&mut s).as_array().unwrap().len(), history_before.as_array().unwrap().len() + 1, "{history_before}");
+        tool(&mut s, "execute", json!({"command": "undo"}));
+        assert_eq!(levels(&mut s), before, "one undo takes the run back");
+        // Several `next` batches: one joined report and one undo step.
+        let ran =
+            tool(&mut s, "plugin_script_run", json!({"plugin": "sample", "panel": "scripts", "row": "multi", "values": {"batches": 2}}));
+        assert_eq!(ran["batches"], json!(2));
+        assert_eq!(ran["report"], json!({"text": "part 1\n\nall 2 parts", "format": "markdown"}));
+        assert_eq!(levels(&mut s), before + 2);
+        assert_eq!(
+            history(&mut s).as_array().unwrap().len(),
+            history_before.as_array().unwrap().len() + 1,
+            "all batches are one undo step"
+        );
+        tool(&mut s, "execute", json!({"command": "undo"}));
+        assert_eq!(levels(&mut s), before);
+        // A failing second batch keeps the first, names the batch and leaves that level.
+        let e = tool_err(&mut s, "plugin_script_run", json!({"plugin": "sample", "panel": "scripts", "row": "broken"}));
+        assert!(
+            e.contains("plugin `sample`")
+                && e.contains("panel `scripts`")
+                && e.contains("row `broken`")
+                && e.contains("action `run_script`"),
+            "{e}"
+        );
+        assert!(e.contains("batch 2 failed") && e.contains("the second batch failed after a change"), "{e}");
+        assert!(e.contains("1 earlier batch stays accepted"), "{e}");
+        assert_eq!(levels(&mut s), before + 1);
+        let e = tool_err(
+            &mut s,
+            "plugin_script_run",
+            json!({"plugin": "sample", "panel": "scripts", "row": "one", "values": {"elevation": -1}}),
+        );
+        assert!(e.contains("row `one`") && e.contains("action `run_script`") && e.contains("`elevation` must be at least 0"), "{e}");
+        assert_eq!(levels(&mut s), before + 1, "validation never called the plugin");
+        // Read-only: listing and reading scripts answer; a changing script is refused and rolled back.
+        let Some((plugins, _dir2)) = script_plugins() else { return };
+        let mut s = with_plugins(plugins);
+        s.read_only();
+        let listed = tool(&mut s, "plugin_script_list", json!({"panel": "scripts"}));
+        assert_eq!(listed["scripts"].as_array().unwrap().len(), 4);
+        let before = levels(&mut s);
+        let read = tool(&mut s, "plugin_script_run", json!({"plugin": "sample", "panel": "scripts", "row": "read"}));
+        assert_eq!(read["action"], json!("check_script"));
+        assert_eq!(read["report"], json!({"text": format!("{before} level(s)"), "format": "text"}));
+        let e = tool_err(
+            &mut s,
+            "plugin_script_run",
+            json!({"plugin": "sample", "panel": "scripts", "row": "one", "values": {"elevation": 1000}}),
+        );
+        assert!(e.contains("batch 1 failed") && e.contains("no earlier batch was accepted") && e.contains("read-only"), "{e}");
+        assert_eq!(levels(&mut s), before);
     }
 }

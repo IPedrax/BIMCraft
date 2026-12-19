@@ -16,7 +16,7 @@ use std::io::{self, BufRead, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -282,6 +282,7 @@ fn serve(
                 }
                 let (reply, answer) = channel();
                 let abandoned = Arc::new(AtomicBool::new(false));
+                let long = matches!(&request, Request::PluginScriptRun { .. });
                 if tx.send(Asked { request, reply, abandoned: Arc::clone(&abandoned) }).is_err() {
                     // The window has gone.
                     return Ok(());
@@ -289,15 +290,49 @@ fn serve(
                 if let Some(ctx) = wake.get() {
                     ctx.request_repaint();
                 }
-                answer.recv_timeout(ANSWER).unwrap_or_else(|_| {
-                    abandoned.store(true, Ordering::SeqCst);
-                    bridge::reply(Err("the window did not answer".into()))
-                })
+                if long {
+                    // A plugin script may run many batches: no total limit here, only the window's per-batch hang
+                    // guard, and the agent's own disconnect stops the batches still to come.
+                    loop {
+                        match answer.recv_timeout(Duration::from_millis(200)) {
+                            Ok(reply) => break reply,
+                            Err(RecvTimeoutError::Timeout) => {
+                                if peer_closed(&writer) {
+                                    abandoned.store(true, Ordering::SeqCst);
+                                    return Ok(());
+                                }
+                            }
+                            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+                        }
+                    }
+                } else {
+                    answer.recv_timeout(ANSWER).unwrap_or_else(|_| {
+                        abandoned.store(true, Ordering::SeqCst);
+                        bridge::reply(Err("the window did not answer".into()))
+                    })
+                }
             }
         };
         writeln!(writer, "{reply}")?;
         writer.flush()?;
     }
+}
+
+/// Whether the agent has closed its end while the window is still working: no data is readable and the socket
+/// answers end-of-file. Data ready (a pipelined request) is left unread and counts as open.
+fn peer_closed(stream: &TcpStream) -> bool {
+    if stream.set_nonblocking(true).is_err() {
+        return false;
+    }
+    let mut byte = [0u8; 1];
+    let closed = match stream.peek(&mut byte) {
+        Ok(0) => true,
+        Ok(_) => false,
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => false,
+        Err(_) => true,
+    };
+    let _ = stream.set_nonblocking(false);
+    closed
 }
 
 impl BimApp {
@@ -490,6 +525,54 @@ impl BimApp {
         }
     }
 
+    /// A `plugin_script_run` from the bridge: checks the fresh catalog and starts the worker job, or answers the
+    /// agent's one reply at once with why not.
+    #[allow(clippy::too_many_arguments)]
+    fn handle_plugin_script_run(
+        &mut self,
+        plugin: String,
+        panel: Option<String>,
+        row: String,
+        action: Option<String>,
+        values: serde_json::Map<String, Value>,
+        read_only: bool,
+        reply: Sender<String>,
+        abandoned: Arc<AtomicBool>,
+    ) {
+        let fail = |reply: Sender<String>, why: String| {
+            let _ = reply.send(bridge::reply(Err(why)));
+        };
+        if self.plugin_job.is_some() {
+            fail(reply, "a plugin script is already running; wait for it to finish".into());
+            return;
+        }
+        let catalog = match self.plugin_script_catalog(Some(&plugin), None, read_only) {
+            Ok(catalog) => catalog,
+            Err(why) => {
+                return fail(
+                    reply,
+                    format!("{}: {why}", bimcraft_plugin::scripts::run_place(&plugin, panel.as_deref(), &row, action.as_deref())),
+                );
+            }
+        };
+        let values = Value::Object(values);
+        let plan = match bimcraft_plugin::scripts::prepare_run(
+            &self.plugins,
+            &catalog,
+            &plugin,
+            panel.as_deref(),
+            &row,
+            action.as_deref(),
+            Some(&values),
+        ) {
+            Ok(plan) => plan,
+            Err(why) => return fail(reply, why),
+        };
+        if let Err(why) = self.start_mcp_script_job(plan, reply.clone(), abandoned, read_only) {
+            fail(reply, why);
+        }
+    }
+
     /// Once a frame: what agents asked of the project since the last one is done, each as a command from a button is, and
     /// answered. While a file is being read or an update installed the project is about to be replaced: they wait.
     pub(crate) fn answer_agents(&mut self, ctx: &Context) {
@@ -504,15 +587,40 @@ impl BimApp {
             if abandoned.load(Ordering::SeqCst) {
                 continue;
             }
+            let request = match request {
+                Request::PluginScriptRun { plugin, panel, row, action, values, read_only } => {
+                    self.handle_plugin_script_run(plugin, panel, row, action, values, read_only, reply, abandoned);
+                    ctx.request_repaint();
+                    continue;
+                }
+                Request::PluginScriptList { plugin, panel, read_only } => {
+                    let result = self.plugin_script_catalog(plugin.as_deref(), panel.as_deref(), read_only).map(|catalog| catalog.json());
+                    let _ = reply.send(bridge::reply(result));
+                    ctx.request_repaint();
+                    continue;
+                }
+                request => request,
+            };
+            let busy = self.plugin_job.is_some();
             let result = if matches!(request, Request::Context) {
                 self.desktop_context()
+            } else if busy && matches!(request, Request::Lifecycle { .. }) {
+                Err("a plugin script is running; wait for it to finish before saving, creating or opening a project".into())
             } else if matches!(&request, Request::Lifecycle { action: Lifecycle::Open, file: Some(file), .. } if crate::revit::is_revit(file))
             {
                 self.open_lifecycle_revit(&request)
             } else {
                 self.made_in();
                 let access = if self.agents.edit { Access::Edit } else { Access::Read };
-                let result = bridge::run(&mut self.session, &request, access);
+                // While a plugin script runs on its worker session, what an agent may do to the main project is
+                // read: a change waits for the script to finish rather than racing its next accepted batch.
+                let result = if busy && matches!(&request, Request::Execute { .. } | Request::Script { .. }) {
+                    self.session.reading("a plugin script is running: wait for it to finish before changing the project", |s| {
+                        bridge::run(s, &request, access)
+                    })
+                } else {
+                    bridge::run(&mut self.session, &request, access)
+                };
                 // The core renames and drops the option with its set.
                 if let Ok(value) = &result {
                     self.agent_lifecycle_done(&request, value);

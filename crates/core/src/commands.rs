@@ -46,10 +46,12 @@ use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 mod bars;
 mod carrier;
 mod catalogue;
+mod components;
 mod cut_geometry;
 mod join_geometry;
 mod quantities;
 mod rebar_detail;
+mod room_plan;
 mod work_plane;
 mod writer;
 
@@ -988,7 +990,8 @@ pub static ALL: &[Command] = &[
          `base_offset` mm over its level (0) up to `limit_offset` mm over its upper limit `top_level` (null: Not Bounded, \
          over its own level). Unless given, 300 mm under the level above (`top_level` that level, `limit_offset` -300), or \
          with none above, not bounded and 2500 mm tall. `elements` gives its `unbounded_height` and `volume_m3`, its area \
-         times that height. \
+         times that height, and for an enclosed room its boundary `outline`, `holes` and `segments` (measured as the \
+         project's or that call's `room_area` says). \
          `frozen` (a yes or no; also `modify {id, frozen}`) keeps the boundary the room has now: it keeps its size whatever \
          the walls do, and the walls are never searched for it again, which saves time in a project of many rooms. Unfrozen, \
          it follows the walls again. Only an enclosed room can be frozen",
@@ -1673,7 +1676,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Aligned Dimension"),
         &["DI"],
         "{refs: [ref, …], at: [x, y], level?, view?, ceiling?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
-         horizontal|vertical} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
+         horizontal|vertical, marker?} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
          plan's reflected ceiling plan rather than its floor plan. With a section/elevation `view`, `at` is [along, height] \
          and aligned/linear dimensions take explicit references: levels, grids perpendicular to the view line, detail lines \
          of that view, and what the view sees edge on of walls, floors, ceilings, columns, doors and windows: `face: top` or \
@@ -1681,6 +1684,9 @@ pub static ALL: &[Command] = &[
          and base; not of a sloped or shaped floor, a wall or a column attached to what is over or under it, or a profiled \
          wall), and their upright faces, ends, jambs and centre lines that stand square to the view line; constraints and \
          driving values are not yet supported. \
+         `marker` is a script's own mark on this dimension: text trimmed to at most 64 characters (blank means none), not \
+         drawn or measured, kept in the file and returned as `marker` by this command (on making and editing; null when \
+         none) and by `elements`; a copy carries it. \
          aligned (the default): the distances between parallel references, along a line through `at` \
          (between points, along the first two; points and lines, square to the lines); linear: the same with its line \
          horizontal or vertical as `orient` says, or without one as `at` lies: east or west of the points, vertical, else \
@@ -1690,7 +1696,8 @@ pub static ALL: &[Command] = &[
          (all of it, or with two point refs after it, between them), its line an arc through `at`. With `id`, it edits that \
          dimension instead: `refs` replaces them (two at least, no duplicates; its locks and segment texts follow the pairs \
          of references they were on, and those of a pair gone are dropped), `at`, `kind`, `orient`, `type`, its text and \
-         `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
+         `equality` change when given; `marker` sets it with a text, clears it with `null` or `\"\"` and keeps it when left \
+         out; a dimension Align locked can't be edited until its lock is taken off. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
          start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
@@ -2835,6 +2842,63 @@ pub static ALL: &[Command] = &[
         work_plane::component,
     )
     .menu("Architecture > Component"),
+    other(
+        "component_boundary",
+        ui_msg!("Component Boundary"),
+        "{selection?: [id | GUID, …], view?: name | id | GUID, include_partial?: false} the planar boundary of an area in mm: \
+         `selection`'s rooms, floors, ceilings, shafts, roofs, masses, toposolids, walls, columns, property lines, filled \
+         regions and detail lines (closed lines and sketches become faces; open ones a polyline), or, without `selection`, \
+         `view`'s plan crop (the model's plan extents when uncropped), detail region, section or elevation crop and extents, \
+         or 3D view's section box (the model's plan extents when none). With `view` a plan or detail and a crop, `selection` \
+         is clipped to it: a region wholly inside is kept, a partly inside one only with `include_partial: true`; others \
+         are left out. Returns `boundary` [x, y] mm, `holes` (rings), `area_mm2`, `units`, and `regions` (each its \
+         boundary, holes and area, largest first); an open polyline has `closed: false` and zero area. Polygonal contours now; \
+         curves are flattened as their commands draw them",
+        components::component_boundary,
+    ),
+    other(
+        "component_grid",
+        ui_msg!("Component Grid"),
+        "{boundary: [[x, y], …], holes?: [[[x, y], …], …], component_width, component_height, spacing_x, spacing_y, \
+         rotation_deg?: 0, alignment?: center | start | end, offset?: [x, y]} lays a grid of rectangles `component_width` by \
+         `component_height` mm over the area `boundary` less `holes`, centres `spacing_x` and `spacing_y` apart. The grid is \
+         turned `rotation_deg` about the boundary's axis-aligned box centre; `alignment` places the first row and column at \
+         the box centre, at its low (`start`) or its high (`end`) side along each axis; `offset` shifts the grid in its own \
+         axes. Each rectangle wholly inside the area is full; one that overlaps only part of it is `partial: true`; one \
+         outside is left out. Returns `positions` [{center, rotation, partial, bounds: [[x0, y0], [x1, y1]]}], `full_count`, \
+         `partial_count`; at most 100000 positions",
+        components::component_grid,
+    ),
+    edit_files(
+        "component_place",
+        ui_msg!("Place Components"),
+        &[],
+        "{family, type?, positions: [{center: [x, y], rotation?: degrees, …}, …], view?, level?, offset?, params?: {parameter: value}, \
+         mirrored?: false} places a component of `family`'s `type` at each position, in one undo step (one call is one \
+         transaction). `family` is a family loaded in the project or a `.bimf` file (a path-like name: one ending in \
+         `.bimf` or with a path separator), which is loaded into it by the call; reading a file needs the `files` \
+         permission, while placing a loaded family's name doesn't. A door's or a window's (hosted) family is refused, as it \
+         is placed with `door` or `window`. Positions are `center` [x, y] mm and `rotation` (or `angle`) degrees \
+         counter-clockwise; extra grid fields (`partial`, `bounds`) are ignored. `level` (name, id or GUID) or the plan \
+         level `view` shows sets the level; without either the lowest level. `offset` is the height over it (default: the \
+         family's Default Elevation, or 0 for a work plane-based or adaptive family); `params` sets each component's \
+         instance parameters. Returns `ids`, `count`, `family`, `type`; at most 5000 positions",
+        components::component_place,
+        Files::Conditional,
+    )
+    .menu("Architecture > Component"),
+    other_files(
+        "component_library_list",
+        ui_msg!("Component Library"),
+        "{folder, include_preview?: false} scans `folder` for `.bimf` families and lists each component: `id` (the file's \
+         name without `.bimf`), `name`, `category` (lowercase, as a family's category is written), `width_mm` and \
+         `height_mm` of its first type (Standard when it has one) in plan, its `file`, and, with `include_preview: true`, \
+         `preview`: a PNG of at most 128 by 128 pixels as `data:image/png;base64,…` (null when the family can't be drawn \
+         or after the first 200 previews). A file that isn't a family is listed in `skipped` with its error, not failing \
+         the scan. Returns `components`, `skipped`, `count`; at most 1000 `.bimf` files",
+        components::component_library_list,
+        Files::Read,
+    ),
     edit(
         "flip",
         ui_msg!("Flip"),
@@ -4675,20 +4739,52 @@ pub static ALL: &[Command] = &[
     other(
         "elements",
         ui_msg!("Elements"),
-        "{category?, level?, field?, value?, host?, room?, bounds?: [[min x,y,z],[max x,y,z]], limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
+        "{category?, categories?: [category, …], count_only?, only?: [key, …], level?, field?, value?, host?, room?, room_area?: centre|finish|wall, bounds?: [[min x,y,z],[max x,y,z]], limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
          never changed), fields and derived values (length, height, area_m2…; a component's `room`, the GUID of the room \
          its family's room calculation point, else its insertion point, is in); what an element points at (its level, host, \
          view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
          schedule has (`Type`, `Mark`, a project parameter), and `value` what it holds: text in any case, a number (mm, m² for \
          an area), yes or no, or `\"\"` for text holding none; without `value`, those holding one (a yes or no reads no when unset). \
+         `categories` is a list of 1 to 32 category names instead of `category` (not both): the elements of all of them, in model \
+         order. `count_only: true` replies only `{count}` (and `without_3d_bounds` with `bounds`) without building the page: \
+         `limit` and `offset` are ignored, and it can't be combined with `only`. `only` is 1 to 32 top-level field names: each \
+         element keeps those it has, plus `id`. \
          `host` is an element (id or GUID) whose hosted elements to list: the doors and windows in a wall, a component on a \
          wall's, floor's, ceiling's or roof's face or on a reference plane, the reinforcing bars in a beam, column, footing or \
          floor, a railing along a stair or a ramp; `room` is a room (id or GUID) whose components to list: those its volume \
-         holds, as an element's `room` field shows. `structuralframing` lists the framing members a plugin materialized \
+         holds, as an element's `room` field shows. `room_area` measures the rooms in this reply only: `centre` (wall centre \
+         lines), `finish` (the walls' finish faces) or `wall` (each wall's own setting, else the project's last centre/finish \
+         choice); left out, the project's Room Area setting. An enclosed room also gives its boundary for that measure: \
+         `outline` (its outer ring, `[x, y]` mm in order, the last edge closing back to the first), `holes` (its islands, \
+         each a closed ring) and `segments` (one `{from, to, length}` per edge of `outline`, length in mm); an unclosed room \
+         has none of the three. `structuralframing` lists the framing members a plugin materialized \
          (`framing_members`), with `role`, `section`, `length`, `volume_m3`, `mass_kg`, `key`, `host` and `system`; \
          `framingsystem` lists their systems (kind, host or path, rule and members). `bounds` keeps elements whose 3D bounds \
          intersect the box in internal mm and reports those without bounds before paging",
         elements,
+    ),
+    other(
+        "box_hits",
+        ui_msg!("Box Hits"),
+        "{boxes: [[[min x, y, z], [max x, y, z]], …], ids?: true|false, limit?: 1…16} which of 1 to 256 3D boxes in internal \
+         millimetres hold elements with 3D bounds, in one pass: `hits` gives each box's `index`, `count` (all elements it \
+         intersects, edges included), `hit` and, with `ids: true`, up to `limit` of their ids in model order; \
+         `without_3d_bounds` counts the elements that have none. Each box is [[min], [max]] with min <= max on every axis. \
+         It changes nothing and needs no permission",
+        box_hits,
+    ),
+    other(
+        "room_dimension_plan",
+        ui_msg!("Room Dimension Plan"),
+        "{room: room id or GUID, room_area?: centre|finish|wall} plan the two internal (finish-face, by default) dimensions \
+         of one room the way script 09 places them, without changing the model: `placements` always has two entries (`axis`: \
+         `length` along the room's longest edge, `width` across it) with `ok`, `reason` (empty when ok), `heuristic` \
+         (`\"\"`, `overlap` or `inside`), `refs` (references `dimension` accepts), `at` (`[x, y]` mm or null) and `values` \
+         (mm, from the planned dimension). It checks the room's boundary, candidate lines, annotations on the level and 3D \
+         solids in the room's height (level +100 to +2300 mm). Reasons: `not enclosed`, `degenerate outline`, \
+         `no parallel opposite edges`, `room too narrow`, `no free place inside room`, `no reference could be attached`. \
+         It changes nothing, starts no undo step and needs no permission",
+        room_plan::room_dimension_plan,
     ),
     other(
         "carrier_fill",
@@ -4766,6 +4862,23 @@ pub static ALL: &[Command] = &[
 /// The longest an error message is, in characters: a message that repeats what it was given (a list of a hundred thousand ids)
 /// is cut, and says by how much.
 const MAX_MESSAGE: usize = 2000;
+/// A dimension's script marker (`marker`): at most 64 characters after trimming.
+const MAX_MARKER: usize = 64;
+
+/// `marker` of a dimension being made: trimmed, blank as none, at most [`MAX_MARKER`] characters.
+fn marker_param(c: &str, p: &Value) -> Result<Option<String>, String> {
+    match p.get("marker") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let marker = s.trim();
+            if marker.chars().count() > MAX_MARKER {
+                return Err(bad(c, format!("`marker` is at most {MAX_MARKER} characters")));
+            }
+            Ok((!marker.is_empty()).then(|| marker.to_string()))
+        }
+        Some(v) => Err(bad(c, format!("`marker` must be text of at most {MAX_MARKER} characters, got {v}"))),
+    }
+}
 
 pub(crate) fn bad(cmd: &str, msg: impl std::fmt::Display) -> String {
     let text = format!("{cmd}: {msg}");
@@ -5489,6 +5602,11 @@ pub fn element_json(m: &Model, id: Id) -> Value {
 
 /// [`element_json`], a room's boundary found among `rooms`: what one look at many elements shares.
 pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Value {
+    element_json_with_at(m, id, rooms, m.room_area)
+}
+
+/// [`element_json_with`] with rooms measured `room_at` for this call only; the model's setting is unchanged.
+pub fn element_json_with_at(m: &Model, id: Id, rooms: &crate::rooms::Rooms, room_at: RoomArea) -> Value {
     let Some(e) = m.elements.get(id) else { return Value::Null };
     let mut extra = Map::new();
     extra.insert("id".into(), json!(id));
@@ -5725,6 +5843,9 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Dimension(d) => {
             extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
             extra.insert("labels".into(), json!(m.dimension_labels(d)));
+            if let Some(marker) = &d.marker {
+                extra.insert("marker".into(), json!(marker));
+            }
         }
         // A shared nested instance (T6b): what it is part of, and its family's values for its type.
         Element::Nested(n) => {
@@ -5977,7 +6098,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("levels".into(), json!(m.mass_slices(ms).iter().map(|(l, _, _)| *l).collect::<Vec<Id>>()));
         }
         Element::Room(r) => {
-            let bound = rooms.bound(r, m.room_area);
+            let bound = rooms.bound(r, room_at);
             if let Err(Unbound::Shared(other)) = bound {
                 extra.insert("shares_space_with".into(), json!(other));
             }
@@ -5988,6 +6109,14 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             let height = m.room_height(r);
             extra.insert("unbounded_height".into(), json!(height));
             extra.insert("volume_m3".into(), json!(region.as_ref().map_or(0.0, |g| (g.area() * height / 1e7).round() / 100.0)));
+            // The boundary of an enclosed room: its outer ring, its islands, and its edges with lengths in mm.
+            if let Some(g) = &region {
+                extra.insert("outline".into(), json!(g.outer));
+                extra.insert("holes".into(), json!(g.holes));
+                let segments: Vec<Value> =
+                    geom::ring_edges(&g.outer).map(|(a, b)| json!({"from": a, "to": b, "length": hundredth(a.dist(b))})).collect();
+                extra.insert("segments".into(), json!(segments));
+            }
         }
         Element::Text(n) => {
             extra.insert("level".into(), json!(m.level_of(e)));
@@ -17391,6 +17520,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         None => m.dimension_type_for_new(kind),
     };
     let text = |key: &str| string(c, p, key).map(Option::unwrap_or_default);
+    let marker = marker_param(c, p)?;
     let d = Dimension {
         level,
         view,
@@ -17410,10 +17540,11 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         equal: false,
         locked: Vec::new(),
         alignment: false,
+        marker: marker.clone(),
     };
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
     let id = s.model_mut().insert(Element::Dimension(d));
-    Ok(json!({"id": id, "values": values}))
+    Ok(json!({"id": id, "values": values, "marker": marker}))
 }
 
 /// `refs` of a dimension being made or edited: references, `{endpoint}`, or points near what the plan shows.
@@ -17520,6 +17651,18 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     }
     let old = old.clone();
     let mut d = old.clone();
+    match p.get("marker") {
+        None => {}
+        Some(Value::Null) => d.marker = None,
+        Some(Value::String(s)) => {
+            let marker = s.trim();
+            if marker.chars().count() > MAX_MARKER {
+                return Err(bad(c, format!("`marker` is at most {MAX_MARKER} characters")));
+            }
+            d.marker = (!marker.is_empty()).then(|| marker.to_string());
+        }
+        Some(v) => return Err(bad(c, format!("`marker` must be text of at most {MAX_MARKER} characters, got {v}"))),
+    }
     if let Some(k) = string(c, p, "kind")? {
         d.kind = serde_json::from_value(json!(k))
             .map_err(|_| bad(c, format!("`kind` is aligned, linear, angular, radial, diameter or arc_length, not `{k}`")))?;
@@ -17600,8 +17743,9 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     }
     let values: Vec<f64> = s.model.dimension_values(&d).into_iter().map(hundredth).collect();
     let refs = d.refs.clone();
+    let marker = d.marker.clone();
     s.model_mut().elements.insert(id, Element::Dimension(d));
-    Ok(json!({"id": id, "values": values, "refs": refs}))
+    Ok(json!({"id": id, "values": values, "refs": refs, "marker": marker}))
 }
 
 fn tag(s: &mut Session, p: &Value) -> R {
@@ -32648,6 +32792,15 @@ fn elements(s: &mut Session, p: &Value) -> R {
     let c = "elements";
     let m = &s.model;
     let cat = string(c, p, "category")?.map(|k| category(&k));
+    let categories = categories_param(c, p)?;
+    if cat.is_some() && categories.is_some() {
+        return Err(bad(c, "give `category` or `categories`, not both"));
+    }
+    let count_only = optional_flag(c, p, "count_only")?.unwrap_or(false);
+    let only = only_param(c, p)?;
+    if count_only && only.is_some() {
+        return Err(bad(c, "`count_only` can't be combined with `only`: it replies no elements"));
+    }
     let level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
     // The element whose hosted elements are wanted: what a door, a window, a component, a bar or a railing says is its host.
     let host = match p.get("host") {
@@ -32667,6 +32820,11 @@ fn elements(s: &mut Session, p: &Value) -> R {
         let what = m.elements.get(r).map_or("not an element", |e| e.category());
         return Err(bad(c, format!("`room` must name a room, and {r} is a {what}")));
     }
+    // How rooms are measured in this reply only: the project's setting unless given.
+    let room_at = match string(c, p, "room_area")? {
+        Some(name) => RoomArea::parse(&name).ok_or_else(|| bad(c, format!("`room_area` is centre, finish or wall, not `{name}`")))?,
+        None => m.room_area,
+    };
     let (limit, offset) = (count_opt(c, p, "limit", 500)?, count_opt(c, p, "offset", 0)?);
     // A field of a schedule of the category, and the value it holds.
     let field = string(c, p, "field")?.map(|f| f.trim().to_string()).filter(|f| !f.is_empty());
@@ -32690,13 +32848,18 @@ fn elements(s: &mut Session, p: &Value) -> R {
                     None => return Err(bad(c, format!("a {k} has no field `{name}`"))),
                 }
             } else {
-                for k in schedule::all_categories() {
-                    if let Some((_, kind)) = schedule::fields(m, k).into_iter().find(|(n, _)| n == name) {
-                        kinds.insert(k.to_string(), kind);
+                let names: Vec<String> = match &categories {
+                    Some(list) => list.clone(),
+                    None => schedule::all_categories().into_iter().map(String::from).collect(),
+                };
+                for k in names {
+                    if let Some((_, kind)) = schedule::fields(m, &k).into_iter().find(|(n, _)| n == name) {
+                        kinds.insert(k, kind);
                     }
                 }
                 if kinds.is_empty() {
-                    return Err(bad(c, format!("no category has a field `{name}`")));
+                    let what = if categories.is_some() { "no category in `categories` has" } else { "no category has" };
+                    return Err(bad(c, format!("{what} a field `{name}`")));
                 }
             }
             Some((name.clone(), kinds))
@@ -32725,7 +32888,11 @@ fn elements(s: &mut Session, p: &Value) -> R {
     let mut hits: Vec<Id> = m
         .elements
         .iter()
-        .filter(|(_, e)| cat.as_deref().is_none_or(|k| e.category() == k))
+        .filter(|(_, e)| match (&categories, &cat) {
+            (Some(list), _) => list.iter().any(|k| k.as_str() == e.category()),
+            (None, Some(k)) => e.category() == k,
+            (None, None) => true,
+        })
         .filter(|(_, e)| level.is_none_or(|l| m.level_of(e) == Some(l)))
         .filter(|(id, _)| host.is_none_or(|h| m.host_of(*id) == Some(h)))
         .filter(|(_, e)| room.is_none_or(|r| matches!(e, Element::Component(c) if rooms.component(c) == Some(r))))
@@ -32756,12 +32923,164 @@ fn elements(s: &mut Session, p: &Value) -> R {
             (0..3).all(|k| lo[k] <= max[k] && min[k] <= hi[k])
         });
     }
-    let page: Vec<Value> = hits.iter().skip(offset).take(limit).map(|id| element_json_with(m, *id, &rooms)).collect();
+    if count_only {
+        let mut result = json!({"count": hits.len()});
+        if search_bounds.is_some() {
+            result["without_3d_bounds"] = json!(without_3d_bounds);
+        }
+        return Ok(result);
+    }
+    let page: Vec<Value> = hits
+        .iter()
+        .skip(offset)
+        .take(limit)
+        .map(|id| {
+            let v = element_json_with_at(m, *id, &rooms, room_at);
+            match &only {
+                Some(keys) => project_element(v, keys),
+                None => v,
+            }
+        })
+        .collect();
     let mut result = json!({"count": hits.len(), "returned": page.len(), "elements": page});
     if search_bounds.is_some() {
         result["without_3d_bounds"] = json!(without_3d_bounds);
     }
     Ok(result)
+}
+
+/// `categories` of `elements`: 1 to 32 category names, each once after [`category`], as their model keys.
+fn categories_param(c: &str, p: &Value) -> Result<Option<Vec<String>>, String> {
+    const MAX_CATEGORIES: usize = 32;
+    const MAX_NAME: usize = 64;
+    match p.get("categories") {
+        v if absent(v) => Ok(None),
+        Some(Value::Array(a)) => {
+            if a.is_empty() || a.len() > MAX_CATEGORIES {
+                return Err(bad(c, format!("`categories` is 1 to {MAX_CATEGORIES} category names, got {}", a.len())));
+            }
+            let mut seen = BTreeSet::new();
+            let mut out = Vec::with_capacity(a.len());
+            for v in a {
+                let Some(name) = v.as_str() else {
+                    return Err(bad(c, format!("`categories` takes category names as text, not {v}")));
+                };
+                if name.trim().is_empty() || name.chars().count() > MAX_NAME {
+                    return Err(bad(c, format!("`categories` has an empty name or one over {MAX_NAME} characters: {v}")));
+                }
+                let key = category(name);
+                if !seen.insert(key.clone()) {
+                    return Err(bad(c, format!("`categories` names `{key}` twice")));
+                }
+                out.push(key);
+            }
+            Ok(Some(out))
+        }
+        Some(v) => Err(bad(c, format!("`categories` must be an array of category names, got {v}"))),
+        None => Ok(None),
+    }
+}
+
+/// `only` of `elements`: 1 to 32 top-level field names, each once, of at most 64 characters.
+fn only_param(c: &str, p: &Value) -> Result<Option<Vec<String>>, String> {
+    const MAX_ONLY: usize = 32;
+    const MAX_KEY: usize = 64;
+    match p.get("only") {
+        v if absent(v) => Ok(None),
+        Some(Value::Array(a)) => {
+            if a.is_empty() || a.len() > MAX_ONLY {
+                return Err(bad(c, format!("`only` is 1 to {MAX_ONLY} field names, got {}", a.len())));
+            }
+            let mut seen = BTreeSet::new();
+            let mut out = Vec::with_capacity(a.len());
+            for v in a {
+                let Some(key) = v.as_str() else {
+                    return Err(bad(c, format!("`only` takes field names as text, not {v}")));
+                };
+                if key.trim().is_empty() || key.chars().count() > MAX_KEY {
+                    return Err(bad(c, format!("`only` has an empty name or one over {MAX_KEY} characters: {v}")));
+                }
+                if !seen.insert(key.to_string()) {
+                    return Err(bad(c, format!("`only` names `{key}` twice")));
+                }
+                out.push(key.to_string());
+            }
+            Ok(Some(out))
+        }
+        Some(v) => Err(bad(c, format!("`only` must be an array of field names, got {v}"))),
+        None => Ok(None),
+    }
+}
+
+/// An element's JSON cut to the top-level keys `only` names, with `id` always kept so it stays identifiable.
+fn project_element(mut v: Value, only: &[String]) -> Value {
+    if let Some(o) = v.as_object_mut() {
+        o.retain(|key, _| key == "id" || only.iter().any(|k| k == key));
+    }
+    v
+}
+
+/// `box_hits`: the elements with 3D bounds that each box holds, checked in one pass over the model.
+fn box_hits(s: &mut Session, p: &Value) -> R {
+    let c = "box_hits";
+    const MAX_BOXES: usize = 256;
+    const MAX_IDS: u64 = 16;
+    let Some(given) = p.get("boxes").and_then(Value::as_array) else {
+        return Err(bad(c, "`boxes` is an array of 1 to 256 boxes [[min x, y, z], [max x, y, z]] in mm"));
+    };
+    if given.is_empty() || given.len() > MAX_BOXES {
+        return Err(bad(c, format!("`boxes` is 1 to {MAX_BOXES} boxes, got {}", given.len())));
+    }
+    let mut boxes: Vec<([f64; 3], [f64; 3])> = Vec::with_capacity(given.len());
+    for (index, v) in given.iter().enumerate() {
+        let Some(pair) = v.as_array() else {
+            return Err(bad(c, format!("`boxes[{index}]` is [[min x, y, z], [max x, y, z]]")));
+        };
+        let [low, high] = pair.as_slice() else {
+            return Err(bad(c, format!("`boxes[{index}]` is [[min x, y, z], [max x, y, z]]")));
+        };
+        let (Some(lo), Some(hi)) = (point3(low), point3(high)) else {
+            return Err(bad(c, format!("`boxes[{index}]` needs finite corners [x, y, z] in mm within the model's limits")));
+        };
+        for (axis, (a, b)) in lo.iter().zip(hi.iter()).enumerate() {
+            if a > b {
+                return Err(bad(c, format!("`boxes[{index}]` has min above max on axis {axis}")));
+            }
+        }
+        boxes.push((lo, hi));
+    }
+    let want_ids = optional_flag(c, p, "ids")?.unwrap_or(false);
+    let limit = match p.get("limit") {
+        v if absent(v) => 1usize,
+        Some(v) => match v.as_u64() {
+            Some(n) if (1..=MAX_IDS).contains(&n) => n as usize,
+            _ => return Err(bad(c, format!("`limit` must be a whole number from 1 to {MAX_IDS}, got {v}"))),
+        },
+        None => 1,
+    };
+    let m = &s.model;
+    let all: BTreeSet<Id> = m.elements.keys().copied().collect();
+    let bounds = view3d::bounds_among(m, &all);
+    let without_3d_bounds = all.len().saturating_sub(bounds.len());
+    let mut hits = Vec::with_capacity(boxes.len());
+    for (index, (min, max)) in boxes.iter().enumerate() {
+        let mut count = 0usize;
+        let mut ids: Vec<Id> = Vec::new();
+        for (&id, [lo, hi]) in &bounds {
+            if (0..3).all(|k| lo[k] <= max[k] && min[k] <= hi[k]) {
+                count += 1;
+                if want_ids && ids.len() < limit {
+                    ids.push(id);
+                }
+            }
+        }
+        let mut entry = json!({"index": index, "count": count, "hit": count > 0});
+        if want_ids {
+            entry["ids"] = json!(ids);
+        }
+        hits.push(entry);
+    }
+    Ok(json!({"hits": hits, "without_3d_bounds": without_3d_bounds}))
 }
 
 fn adaptive_evaluate(s: &mut Session, p: &Value) -> R {

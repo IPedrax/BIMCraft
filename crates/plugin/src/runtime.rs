@@ -17,13 +17,17 @@ use serde_json::{Value, json};
 use wasmi::{Caller, Config, Engine, Error, Extern, Linker, Module, Store, StoreLimits, StoreLimitsBuilder};
 
 use bimcraft_core::engine::{self, Session};
+use bimcraft_core::progress::Progress;
+use bimcraft_update::HttpRequest;
 
 use crate::Log;
-use crate::manifest::ABI;
+use crate::manifest::{ABI, NET_METHODS};
+use crate::storage::{self, Store as DataStore};
 use crate::update::{NOT_ALLOWED, UpdateCall};
 
-/// Fuel of one call: wasmi counts an instruction as about one, so this is a second or so of interpreted work.
-pub const FUEL: u64 = 20_000_000;
+/// Fuel of one call: wasmi counts an instruction as about one. It is the only mechanism that stops a guest's code; a host
+/// command runs as long as it needs and spends no fuel.
+pub const DEFAULT_FUEL: u64 = 500_000_000;
 /// The most memory a guest may have, bytes.
 pub const MEMORY: usize = 64 << 20;
 /// The most elements a guest's tables may hold, in all: a host keeps room for a call's own tables, and no plugin
@@ -34,13 +38,31 @@ pub const TABLES: usize = 4;
 pub const INSTANCES: usize = 8;
 pub const MEMORIES: usize = 1;
 /// The most commands one plugin call may run.
-pub const MAX_COMMANDS: usize = 1000;
+pub const DEFAULT_COMMANDS: usize = 5_000;
 /// The most a plugin's reply may be, bytes (the bridge's line limit).
 pub const MAX_REPLY: usize = 16 << 20;
 /// The most one log line may be, characters.
 pub const MAX_LOG: usize = 4096;
-/// The most real time one call may take, checked at each host command and after the call.
-pub const WALL: Duration = Duration::from_secs(5);
+/// How long one batch may really take before it is stopped: a hang guard, not a work limit. Thirty minutes is far
+/// above a normal call; a host command that runs longer is reported after it returns.
+pub const MAX_BATCH: Duration = Duration::from_secs(30 * 60);
+
+/// The budget of one plugin call: how much interpreted work and how many model commands it may use. There is one budget
+/// for every plugin and every call; the wall clock is not a limit — a host command may take as long as it needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    pub fuel: u64,
+    pub commands: usize,
+    /// The budget's name in an error: `default`.
+    pub profile: &'static str,
+}
+
+impl Limits {
+    /// What every call gets: 500 M fuel and 5000 commands.
+    pub const DEFAULT: Limits = Limits { fuel: DEFAULT_FUEL, commands: DEFAULT_COMMANDS, profile: "default" };
+    /// The budget of `describe`: a plugin only describes itself, so it runs no model commands.
+    pub const DESCRIBE: Limits = Limits { fuel: 50_000_000, commands: 0, profile: "describe" };
+}
 /// The most steps of a call the trace keeps: the last ones are the ones an error is about.
 const MAX_TRACE: usize = 8;
 /// The most of a step's text the trace keeps, characters: a command's parameters can be long.
@@ -48,9 +70,84 @@ const MAX_STEP: usize = 160;
 
 /// The exports a plugin module must have.
 const EXPORTS: [&str; 3] = ["memory", "bimcraft_alloc", "bimcraft_run"];
-/// The host functions the ABIs provide: `execute`, `log` and `info`, and the `update_check`/`update_apply` pair a
-/// plugin that declares the `update` permission may call. ABI 2 adds panels in the answer, not an import.
-const HOST: [&str; 5] = ["execute", "log", "info", "update_check", "update_apply"];
+/// The host functions the ABIs provide: `execute`, `log` and `info`, the `update_check`/`update_apply` pair a plugin
+/// that declares the `update` permission may call, and the ABI 3 settings and scripts reads. ABI 5 adds the network, the
+/// plugin's storage and the installation's id. ABI 2 adds panels in the answer, not an import.
+const HOST: [&str; 13] = [
+    "execute",
+    "log",
+    "info",
+    "update_check",
+    "update_apply",
+    "settings",
+    "scripts_list",
+    "scripts_read",
+    "http",
+    "storage_get",
+    "storage_set",
+    "storage_remove",
+    "instance_id",
+];
+/// The most names an ABI 3 or 4 module may import: the eight it had.
+const HOST_BEFORE_5: usize = 8;
+/// The most names an ABI 1 or 2 module may import.
+const HOST_BEFORE_3: usize = 5;
+
+/// The most HTTP calls one plugin call may make.
+pub const MAX_HTTP_CALLS: usize = 3;
+/// The most one plugin may make in an hour, across its calls.
+pub const MAX_HTTP_PER_HOUR: usize = 60;
+/// The most a request's body may be, bytes.
+pub const MAX_HTTP_BODY: usize = 64 << 10;
+/// The most a request may carry in all, bytes read from the guest: method, URL, headers and body.
+const MAX_HTTP_REQUEST: usize = 128 << 10;
+/// The most an answer's body may be, bytes.
+pub const MAX_HTTP_REPLY: usize = 256 << 10;
+/// The headers a plugin may set. The host sets the rest: `host`, `cookie`, `user-agent`, `content-length`, `connection`.
+pub const HTTP_HEADERS: [&str; 3] = ["content-type", "accept", "authorization"];
+
+/// The hour's budget of a plugin's requests, shared by its calls: at most [`MAX_HTTP_PER_HOUR`] in any hour.
+#[derive(Debug)]
+pub struct HourlyBudget {
+    window: std::sync::Mutex<(Instant, usize)>,
+}
+
+impl Default for HourlyBudget {
+    fn default() -> Self {
+        HourlyBudget { window: std::sync::Mutex::new((Instant::now(), 0)) }
+    }
+}
+
+impl HourlyBudget {
+    /// Takes one of the hour's requests, answering whether one was left.
+    pub fn take(&self) -> bool {
+        let mut window = self.window.lock().unwrap_or_else(|p| p.into_inner());
+        if window.0.elapsed() >= Duration::from_secs(60 * 60) {
+            *window = (Instant::now(), 0);
+        }
+        if window.1 >= MAX_HTTP_PER_HOUR {
+            return false;
+        }
+        window.1 += 1;
+        true
+    }
+}
+
+/// The network a plugin of ABI 5 may reach, when the user allowed it: the hosts and methods its manifest declares, the
+/// network itself and the hour's budget. A call makes its own count of [`MAX_HTTP_CALLS`].
+pub struct NetGrant {
+    pub net: Arc<dyn bimcraft_update::Net>,
+    pub hosts: Vec<String>,
+    pub methods: Vec<String>,
+    pub hour: Arc<HourlyBudget>,
+}
+
+impl NetGrant {
+    /// Whether the manifest declared `method`: no methods at all means GET alone.
+    pub fn allows(&self, method: &str) -> bool {
+        if self.methods.is_empty() { method == "GET" } else { self.methods.iter().any(|m| m == method) }
+    }
+}
 
 /// The commands that touch the disk are marked on the [`bimcraft_core::engine::Command`] itself, next to their
 /// parameters, and [`engine::touches_files`] reads the mark and, for a command that only sometimes takes a path,
@@ -65,13 +162,44 @@ pub struct Runtime {
     module: Module,
 }
 
-/// What one plugin call brings: its permissions, its parameters, the log and, when the user allowed it, its
-/// update channel.
+/// What one plugin call brings: its permissions, its parameters, the log, the user's limit profile and, when the user
+/// allowed it, its update channel and the read-only script folder.
 pub struct Call<'a> {
     pub files: bool,
     pub update: Option<Arc<UpdateCall>>,
     pub params: &'a Value,
     pub log: &'a std::sync::Arc<Log>,
+    /// The budget of this call: [`Limits::DEFAULT`].
+    pub limits: Limits,
+    /// The values the user saved in the plugin's Settings window: `{}` when it has none.
+    pub settings: Value,
+    /// The folder the user chose for the plugin's debug scripts, when it may read them.
+    pub scripts: Option<Arc<ScriptsAccess>>,
+    /// How far a script says it has got, and its Cancel: shared with the panel that started the call.
+    pub progress: Option<Arc<Progress>>,
+    /// The network the plugin may reach, when the user granted `net` and the manifest declares its hosts.
+    pub net: Option<Arc<NetGrant>>,
+    /// The plugin's data folder: its storage and its installation's id.
+    pub data: Option<Arc<DataStore>>,
+    /// The id one session falls back to when the data folder can't be written.
+    pub instance: Arc<std::sync::Mutex<Option<String>>>,
+    /// The front end's selection when this call started: element ids, read only through `host_info`.
+    pub selection: Vec<bimcraft_core::model::Id>,
+}
+
+/// The read-only script folder the user chose for a plugin: what it may list and read, and how much.
+#[derive(Clone, Debug)]
+pub struct ScriptsAccess {
+    /// The folder the Settings window saved.
+    pub folder: std::path::PathBuf,
+    /// The extensions it may read, without the dot (`py`).
+    pub extensions: Vec<String>,
+    /// The catalog's file name, `scripts.json`.
+    pub catalog: String,
+    /// The most files `scripts_list` names.
+    pub max_files: usize,
+    /// The most bytes one file may be.
+    pub max_bytes: u64,
 }
 
 /// What a host function sees of the call: the session the plugin works on, its permissions, how many commands
@@ -80,14 +208,33 @@ struct HostState {
     /// The session the call works on: in the store while the interpreter runs, and back in the caller's slot after
     /// it, whatever way the call ends ([`Runtime::invoke`]).
     session: Option<Session>,
+    /// The front end's selection snapshot for this call, read by `host_info`: never changed by the plugin.
+    selection: Vec<bimcraft_core::model::Id>,
     plugin: String,
     files: bool,
     /// The plugin's update channel, when the user let it update itself: the host does the network and the disk.
     update: Option<Arc<UpdateCall>>,
     calls: usize,
+    /// When this batch began: its hang guard counts from here.
     started: Instant,
     log: std::sync::Arc<Log>,
     limits: StoreLimits,
+    /// The budget of this call: fuel and commands.
+    budget: Limits,
+    /// The user's settings for the plugin, as `bimcraft.settings` answers them.
+    settings: Value,
+    /// The script folder the plugin may read, when the user granted `files` and chose one.
+    scripts: Option<Arc<ScriptsAccess>>,
+    /// Where a script reports its progress, and its Cancel.
+    progress: Option<Arc<Progress>>,
+    /// The network the plugin may reach, when the user granted `net`: its manifest's hosts and methods, and the budget.
+    net: Option<Arc<NetGrant>>,
+    /// The plugin's own data folder, for its storage and its installation's id.
+    data: Option<Arc<DataStore>>,
+    /// The id one session falls back to when the data folder can't be written: the same for every call of the session.
+    instance: Arc<std::sync::Mutex<Option<String>>>,
+    /// The HTTP calls this call has made: at most [`MAX_HTTP_CALLS`].
+    http: usize,
     /// The last things the plugin did, for the error and the log of a call the sandbox stops: a plugin that
     /// runs out of fuel or traps never gets to say where it was.
     trace: Vec<Step>,
@@ -116,7 +263,7 @@ impl Failed {
         Failed { why: why.into(), stopped: false }
     }
 
-    /// The sandbox's: a trap, the fuel, the memory or the wall clock. The plugin never got to say where it was.
+    /// The sandbox's: a trap, the fuel or the memory. The plugin never got to say where it was.
     fn halted(why: impl Into<String>) -> Failed {
         Failed { why: why.into(), stopped: true }
     }
@@ -140,11 +287,11 @@ fn remember(state: &mut HostState, text: String, fuel: u64) {
 
 /// The steps of a failed call as one log line: how much of the call's fuel went, and what each of the last
 /// steps left.
-fn trail(trace: &[Step], calls: usize, left: u64) -> String {
+fn trail(trace: &[Step], calls: usize, left: u64, budget: Limits) -> String {
     let mut text = format!(
         "the call ran {calls} command(s) and used {:.1} of {:.1} M fuel; the last steps, and the fuel left when each ran:",
-        FUEL.saturating_sub(left) as f64 / 1e6,
-        FUEL as f64 / 1e6
+        budget.fuel.saturating_sub(left) as f64 / 1e6,
+        budget.fuel as f64 / 1e6
     );
     for step in trace {
         text.push_str(&format!(" `{}` {:.1} M,", step.text, step.fuel as f64 / 1e6));
@@ -154,9 +301,23 @@ fn trail(trace: &[Step], calls: usize, left: u64) -> String {
 }
 
 impl Runtime {
-    /// Compiles `bytes`. The module must export the ABI's memory, allocation and run functions, and may import
-    /// only the host's three functions: anything else is refused before it can run.
+    /// Compiles `bytes` for the newest host ABI. The module must export the ABI's memory, allocation and run functions, and
+    /// may import only the host's functions: anything else is refused before it can run.
     pub fn new(bytes: &[u8]) -> Result<Runtime, String> {
+        Runtime::new_for(ABI, bytes)
+    }
+
+    /// Compiles `bytes` for a plugin of host ABI `abi`: a module of ABI 1 or 2 may import only the five functions those
+    /// versions had, so an old manifest can't reach ABI 3's settings or script folder through an import.
+    pub fn new_for(abi: u32, bytes: &[u8]) -> Result<Runtime, String> {
+        // An older ABI keeps exactly the imports it had: a manifest of ABI 4 can't reach the network or the storage.
+        let allowed: &[&str] = if abi >= 5 {
+            &HOST
+        } else if abi >= 3 {
+            &HOST[..HOST_BEFORE_5]
+        } else {
+            &HOST[..HOST_BEFORE_3]
+        };
         let mut config = Config::default();
         config.consume_fuel(true);
         let engine = Engine::new(&config);
@@ -170,12 +331,12 @@ impl Runtime {
             return Err("the module's `memory` export is not a linear memory".to_string());
         }
         for import in module.imports() {
-            if import.module() != "bimcraft" || !HOST.contains(&import.name()) {
+            if import.module() != "bimcraft" || !allowed.contains(&import.name()) {
                 return Err(format!(
-                    "the module imports `{}` `{}`; host ABI {ABI} has only {}",
+                    "the module imports `{}` `{}`; host ABI {abi} has only {}",
                     import.module(),
                     import.name(),
-                    HOST.iter().map(|h| format!("`bimcraft.{h}`")).collect::<Vec<_>>().join(", ")
+                    allowed.iter().map(|h| format!("`bimcraft.{h}`")).collect::<Vec<_>>().join(", ")
                 ));
             }
             if !matches!(import.ty(), wasmi::ExternType::Func(_)) {
@@ -196,13 +357,31 @@ impl Runtime {
         params: &Value,
         log: &std::sync::Arc<Log>,
     ) -> Result<Value, String> {
-        self.invoke_call(session, plugin, function, Call { files, update: None, params, log })
+        self.invoke_call(
+            session,
+            plugin,
+            function,
+            Call {
+                files,
+                update: None,
+                params,
+                log,
+                limits: Limits::DEFAULT,
+                settings: json!({}),
+                scripts: None,
+                progress: None,
+                net: None,
+                data: None,
+                instance: Arc::new(std::sync::Mutex::new(None)),
+                selection: Vec::new(),
+            },
+        )
     }
 
-    /// A call with everything it carries: a plugin whose user allowed updating gets its channel, one that didn't
-    /// gets none and its update functions answer not allowed. A module that never imports them is unchanged.
-    pub fn invoke_call(&self, session: &mut Session, plugin: &str, function: &str, call: Call<'_>) -> Result<Value, String> {
-        let Call { files, update, params, log } = call;
+    /// Asks an ABI 4 module what it is before any call: `bimcraft_run("describe", {})` with no session and no model
+    /// commands. `info` and `log` work; `execute`, files, update and scripts do not.
+    pub fn describe(&self, plugin: &str, log: &std::sync::Arc<Log>) -> Result<Value, String> {
+        let budget = Limits::DESCRIBE;
         let limits = StoreLimitsBuilder::new()
             .memory_size(MEMORY)
             .table_elements(TABLE_ELEMENTS)
@@ -213,6 +392,71 @@ impl Runtime {
             .build();
         let state = HostState {
             session: None,
+            selection: Vec::new(),
+            plugin: plugin.to_string(),
+            files: false,
+            update: None,
+            calls: 0,
+            started: Instant::now(),
+            log: std::sync::Arc::clone(log),
+            limits,
+            budget,
+            settings: json!({}),
+            scripts: None,
+            progress: None,
+            net: None,
+            data: None,
+            instance: Arc::new(std::sync::Mutex::new(None)),
+            http: 0,
+            trace: Vec::new(),
+        };
+        let mut store = Store::new(&self.engine, state);
+        store.limiter(|s: &mut HostState| &mut s.limits);
+        if let Err(e) = store.set_fuel(budget.fuel) {
+            return Err(format!("plugin `{plugin}`, describe: couldn't set the fuel: {e}"));
+        }
+        let mut linker: Linker<HostState> = Linker::new(&self.engine);
+        if let Err(e) = install(&mut linker) {
+            return Err(format!("plugin `{plugin}`, describe: {e}"));
+        }
+        let outcome = self.run(&mut store, &linker, "describe", &json!({}));
+        let left = store.get_fuel().unwrap_or(0);
+        let (trace, calls) = {
+            let HostState { trace, calls, .. } = store.data();
+            (trace.clone(), *calls)
+        };
+        outcome.map_err(|failed| {
+            if failed.stopped && !trace.is_empty() {
+                log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget));
+            }
+            let mut why = format!("plugin `{plugin}`, describe: {}", failed.why);
+            if failed.why.contains("all fuel consumed") {
+                why.push_str(&format!(" ({} profile: {} M fuel)", budget.profile, budget.fuel / 1_000_000));
+            }
+            if failed.stopped
+                && let Some(last) = trace.last()
+            {
+                why.push_str(&format!("; it stopped at `{}`", last.text));
+            }
+            why
+        })
+    }
+
+    /// A call with everything it carries: a plugin whose user allowed updating gets its channel, one that didn't
+    /// gets none and its update functions answer not allowed. A module that never imports them is unchanged.
+    pub fn invoke_call(&self, session: &mut Session, plugin: &str, function: &str, call: Call<'_>) -> Result<Value, String> {
+        let Call { files, update, params, log, limits: budget, settings, scripts, progress, net, data, instance, selection } = call;
+        let limits = StoreLimitsBuilder::new()
+            .memory_size(MEMORY)
+            .table_elements(TABLE_ELEMENTS)
+            .tables(TABLES)
+            .instances(INSTANCES)
+            .memories(MEMORIES)
+            .trap_on_grow_failure(true)
+            .build();
+        let state = HostState {
+            session: None,
+            selection,
             plugin: plugin.to_string(),
             files,
             update,
@@ -220,11 +464,19 @@ impl Runtime {
             started: Instant::now(),
             log: std::sync::Arc::clone(log),
             limits,
+            budget,
+            settings,
+            scripts,
+            progress,
+            net,
+            data,
+            instance,
+            http: 0,
             trace: Vec::new(),
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s: &mut HostState| &mut s.limits);
-        if let Err(e) = store.set_fuel(FUEL) {
+        if let Err(e) = store.set_fuel(budget.fuel) {
             return Err(format!("plugin `{plugin}`: couldn't set the fuel: {e}"));
         }
         let mut linker: Linker<HostState> = Linker::new(&self.engine);
@@ -236,10 +488,15 @@ impl Runtime {
         // session back, with its path and the registry of the plugins' commands, whatever ended the call.
         let mut guard = SessionGuard { slot: session, store: &mut store };
         guard.take_in();
-        let mut outcome = self.run(guard.store, &linker, function, params);
-        if outcome.is_ok() && guard.store.data().started.elapsed() > WALL {
-            outcome = Err(Failed::halted(format!("the call took more than {} s", WALL.as_secs())));
-        }
+        let outcome = self.run(guard.store, &linker, function, params);
+        // A batch that stayed past the hang guard is stopped even if the guest came back: a host command may block for
+        // minutes without spending fuel, and the buffer here is when it returns.
+        let outcome = match outcome {
+            Ok(_) if guard.store.data().started.elapsed() > MAX_BATCH => {
+                Err(Failed::halted(format!("the batch took more than {} min and was stopped", MAX_BATCH.as_secs() / 60)))
+            }
+            other => other,
+        };
         let left = guard.store.get_fuel().unwrap_or(0);
         let (trace, calls, call_log) = {
             let HostState { trace, calls, log, .. } = guard.store.data();
@@ -250,9 +507,13 @@ impl Runtime {
             // The log keeps what the sandbox's error can't: the steps the plugin took and what each cost, which
             // is where a call that runs out of fuel or traps actually went. A plugin's own error said its why.
             if failed.stopped && !trace.is_empty() {
-                call_log.note(plugin, crate::Level::Error, trail(&trace, calls, left));
+                call_log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget));
             }
             let mut why = format!("plugin `{plugin}`, function `{function}`: {}", failed.why);
+            // wasmi's own message names no profile; the person who chose one needs to see which budget ran out.
+            if failed.why.contains("all fuel consumed") {
+                why.push_str(&format!(" ({} profile: {} M fuel)", budget.profile, budget.fuel / 1_000_000));
+            }
             if failed.stopped
                 && let Some(last) = trace.last()
             {
@@ -341,6 +602,14 @@ fn install(linker: &mut Linker<HostState>) -> Result<(), String> {
     linker.func_wrap("bimcraft", "info", host_info).map_err(|e| format!("bimcraft.info: {e}"))?;
     linker.func_wrap("bimcraft", "update_check", host_update_check).map_err(|e| format!("bimcraft.update_check: {e}"))?;
     linker.func_wrap("bimcraft", "update_apply", host_update_apply).map_err(|e| format!("bimcraft.update_apply: {e}"))?;
+    linker.func_wrap("bimcraft", "settings", host_settings).map_err(|e| format!("bimcraft.settings: {e}"))?;
+    linker.func_wrap("bimcraft", "scripts_list", host_scripts_list).map_err(|e| format!("bimcraft.scripts_list: {e}"))?;
+    linker.func_wrap("bimcraft", "scripts_read", host_scripts_read).map_err(|e| format!("bimcraft.scripts_read: {e}"))?;
+    linker.func_wrap("bimcraft", "http", host_http).map_err(|e| format!("bimcraft.http: {e}"))?;
+    linker.func_wrap("bimcraft", "storage_get", host_storage_get).map_err(|e| format!("bimcraft.storage_get: {e}"))?;
+    linker.func_wrap("bimcraft", "storage_set", host_storage_set).map_err(|e| format!("bimcraft.storage_set: {e}"))?;
+    linker.func_wrap("bimcraft", "storage_remove", host_storage_remove).map_err(|e| format!("bimcraft.storage_remove: {e}"))?;
+    linker.func_wrap("bimcraft", "instance_id", host_instance_id).map_err(|e| format!("bimcraft.instance_id: {e}"))?;
     Ok(())
 }
 
@@ -385,20 +654,63 @@ fn update_reply(caller: &mut Caller<'_, HostState>, apply: bool) -> Result<i64, 
         }
         None => json!({"ok": false, "error": NOT_ALLOWED}),
     };
-    // A feed's network wait is not the plugin's real-time budget: the call's five seconds start again here.
-    caller.data_mut().started = Instant::now();
+    // A feed's network wait is not the plugin's budget: no fuel is spent on it.
     let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
     allocate_reply(caller, &text)
 }
 
 fn host_execute(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
     let text = read_guest_caller(&mut caller, ptr, len, MAX_REPLY)?;
+    if let Some(why) = stopped(&caller, "before a command") {
+        caller.data().log.note(&caller.data().plugin, crate::Level::Error, why.clone());
+        return Err(Error::new(why));
+    }
     let reply = match request(&mut caller, &text) {
         Ok(value) => json!({"ok": true, "result": value}),
         Err(e) => json!({"ok": false, "error": e}),
     };
+    // A command that ran past the guard: the call ends here, and its transaction rolls the command back.
+    if let Some(why) = stopped(&caller, "after a command") {
+        caller.data().log.note(&caller.data().plugin, crate::Level::Error, why.clone());
+        return Err(Error::new(why));
+    }
     let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
     allocate_reply(&mut caller, &text)
+}
+
+/// Why a host call must not go on: the user's Cancel, or a batch past [`MAX_BATCH`]. `at` says where it was stopped.
+fn stopped(caller: &Caller<'_, HostState>, at: &str) -> Option<String> {
+    let state = caller.data();
+    if let Some(progress) = &state.progress
+        && progress.cancelled()
+    {
+        return Some(progress.why());
+    }
+    (state.started.elapsed() > MAX_BATCH).then(|| format!("the batch took more than {} min and was stopped {at}", MAX_BATCH.as_secs() / 60))
+}
+
+/// `@progress <done>/<total>[ <stage>]`: a valid line of a script's log, with a stage of at most 80 characters and no
+/// control characters. An invalid one is an ordinary log line.
+fn progress_line(text: &str) -> Option<(u64, u64, &str)> {
+    let rest = text.strip_prefix("@progress ")?;
+    let (counts, stage) = rest.split_once(' ').unwrap_or((rest, ""));
+    let (done, total) = counts.split_once('/')?;
+    let (done, total) = (done.parse::<u64>().ok()?, total.parse::<u64>().ok()?);
+    if total == 0 || done > total || stage.chars().count() > 80 || stage.chars().any(char::is_control) {
+        return None;
+    }
+    Some((done, total, stage))
+}
+
+/// A script's `@batch <n>`: the batch number shown under the progress bar, positive and alone on the line. None for
+/// anything else, which is an ordinary log line.
+fn batch_line(text: &str) -> Option<u64> {
+    let rest = text.trim().strip_prefix("@batch ")?.trim();
+    if rest.is_empty() || !rest.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n = rest.parse::<u64>().ok()?;
+    (n > 0).then_some(n)
 }
 
 /// The request a plugin makes of `bimcraft.execute`: `{"command": "...", "params": {...}}`.
@@ -413,13 +725,13 @@ fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, Stri
     let fuel = caller.get_fuel().unwrap_or(0);
     let state = caller.data_mut();
     remember(state, format!("{command} {params}"), fuel);
-    if state.started.elapsed() > WALL {
-        state.log.note(&state.plugin, crate::Level::Error, format!("`{command}` refused: the call is over {} s", WALL.as_secs()));
-        return Err(format!("the call may take {} s of real time", WALL.as_secs()));
-    }
-    if state.calls >= MAX_COMMANDS {
-        state.log.note(&state.plugin, crate::Level::Error, format!("`{command}` refused: the call's {MAX_COMMANDS} commands are used"));
-        return Err(format!("the call may run {MAX_COMMANDS} commands, and it has"));
+    if state.calls >= state.budget.commands {
+        state.log.note(
+            &state.plugin,
+            crate::Level::Error,
+            format!("`{command}` refused: the call's {} commands are used ({} profile)", state.budget.commands, state.budget.profile),
+        );
+        return Err(format!("the call may run {} commands, and it has ({} profile)", state.budget.commands, state.budget.profile));
     }
     let Some(cmd) = engine::find(&command) else {
         let why = match state.session.as_ref().and_then(|s| s.external_command(&command)) {
@@ -453,6 +765,21 @@ fn request(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, Stri
 
 fn host_log(mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32) -> Result<(), Error> {
     let text = read_guest_caller(&mut caller, ptr, len, MAX_LOG)?;
+    if let Some(why) = stopped(&caller, "at a log line") {
+        return Err(Error::new(why));
+    }
+    if let Some((done, total, stage)) = progress_line(&text) {
+        if let Some(progress) = &caller.data().progress {
+            progress.reported(done, total, stage);
+        }
+        return Ok(());
+    }
+    if let Some(batch) = batch_line(&text) {
+        if let Some(progress) = &caller.data().progress {
+            progress.reported_batch(batch);
+        }
+        return Ok(());
+    }
     let text = text.chars().take(MAX_LOG).collect::<String>();
     let fuel = caller.get_fuel().unwrap_or(0);
     let state = caller.data_mut();
@@ -467,21 +794,467 @@ fn host_log(mut caller: Caller<'_, HostState>, level: i32, ptr: i32, len: i32) -
 }
 
 fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    if let Some(why) = stopped(&caller, "at info") {
+        return Err(Error::new(why));
+    }
     let fuel = caller.get_fuel().unwrap_or(0);
     remember(caller.data_mut(), "info".to_string(), fuel);
     let info = {
         let state = caller.data();
+        let (selection, selection_guids) = match &state.session {
+            Some(session) => {
+                let mut seen = std::collections::BTreeSet::new();
+                let mut ids = Vec::new();
+                let mut guids = Vec::new();
+                for &id in &state.selection {
+                    if !seen.insert(id) || session.model.elements.get(id).is_none() {
+                        continue;
+                    }
+                    if let Some(guid) = session.model.elements.guid(id) {
+                        ids.push(id);
+                        guids.push(guid.to_string());
+                    }
+                }
+                (ids, guids)
+            }
+            None => (Vec::new(), Vec::new()),
+        };
         json!({
             "app": "bimcraft",
             "version": env!("CARGO_PKG_VERSION"),
             "abi": ABI,
             "units": "mm",
             "project": state.session.as_ref().map(|s| s.model.name.clone()).unwrap_or_default(),
+            // What the front end had selected when this call started: a snapshot, filtered to existing elements.
+            "selection": selection,
+            "selection_guids": selection_guids,
             // What this host can do with a report: a plugin may answer `{"text": …, "format": "markdown"}`.
             "markdown_reports": true,
+            // What this host can draw of a function's `dialog` answer: a modal list whose rows call this plugin's functions.
+            "plugin_dialogs": true,
+            // What this host can show of a script's `@batch <n>`: the batch label under the progress bar.
+            "progress_batches": true,
+            // Optional `elements` parameters this host accepts, and the native query commands it runs.
+            "elements_options": {
+                "count_only": true,
+                "only": true,
+                "categories": true,
+            },
+            "box_hits": true,
+            "room_dimension_plan": true,
+            // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
+            "limits": {
+                "profile": state.budget.profile,
+                "fuel": state.budget.fuel,
+                "commands": state.budget.commands,
+                "batch_seconds": MAX_BATCH.as_secs(),
+            },
+            // The clock, as an extension of ABI 4: a guest has none, and a report that says when its run
+            // started and ended takes both times here. `text` is local time as the tables write it.
+            "now": now_json(),
         })
     };
     let text = serde_json::to_string(&info).map_err(|e| Error::new(format!("the host info isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// The host's clock for a plugin: local time as a report writes it, and the same moment in seconds since 1970, so a
+/// guest can subtract two of them. A guest has no clock of its own, and `bimcraft.info` is where it asks.
+fn now_json() -> Value {
+    let now = jiff::ZonedDateTime::now();
+    json!({
+        "unix": now.timestamp().as_second(),
+        "text": now.strftime("%Y-%m-%d %H:%M:%S").to_string(),
+    })
+}
+
+/// `bimcraft.settings`: the values the user saved in the plugin's Settings window, or `{}`.
+fn host_settings(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    if let Some(why) = stopped(&caller, "at settings") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "settings".to_string(), fuel);
+    let settings = caller.data().settings.clone();
+    let text = serde_json::to_string(&settings).map_err(|e| Error::new(format!("the settings aren't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.scripts_list`: the files of the folder the user chose, one level, the allowed extensions and the catalog.
+fn host_scripts_list(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    if let Some(why) = stopped(&caller, "at scripts_list") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "scripts_list".to_string(), fuel);
+    let reply = match scripts_list(&caller) {
+        Ok(value) => json!({"ok": true, "result": value}),
+        Err(why) => {
+            let state = caller.data();
+            state.log.note(&state.plugin, crate::Level::Warning, format!("scripts_list: {why}"));
+            json!({"ok": false, "error": why})
+        }
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// The files of the selected folder: a regular file whose extension is allowed, or the catalog; never a symlink, never a
+/// subfolder, never more than the manifest's count. The names alone reach the guest.
+fn scripts_list(caller: &Caller<'_, HostState>) -> Result<Value, String> {
+    let access = caller.data().scripts.as_ref().ok_or_else(|| {
+        "PermissionError: the plugin isn't allowed to read a scripts folder (grant `files` and choose one in Settings)".to_string()
+    })?;
+    let list = std::fs::read_dir(&access.folder).map_err(|e| format!("PermissionError: {}: {e}", access.folder.display()))?;
+    let mut files = Vec::new();
+    for entry in list {
+        let Ok(entry) = entry else { continue };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(kind) = entry.file_type() else { continue };
+        if !kind.is_file() || kind.is_symlink() {
+            continue;
+        }
+        if !allowed_name(&name, access) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else { continue };
+        if meta.len() > access.max_bytes {
+            continue;
+        }
+        files.push(json!({"name": name, "size": meta.len()}));
+        if files.len() >= access.max_files {
+            break;
+        }
+    }
+    files.sort_by(|a, b| a["name"].as_str().unwrap_or_default().cmp(b["name"].as_str().unwrap_or_default()));
+    Ok(json!({"files": files}))
+}
+
+/// `bimcraft.scripts_read`: the text of one allowed file of the selected folder.
+fn host_scripts_read(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let name = read_guest_caller(&mut caller, ptr, len, MAX_SCRIPT_NAME)?;
+    if let Some(why) = stopped(&caller, "at scripts_read") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), format!("scripts_read {name}"), fuel);
+    let reply = match scripts_read(&caller, &name) {
+        Ok(text) => json!({"ok": true, "result": text}),
+        Err(why) => {
+            let state = caller.data();
+            state.log.note(&state.plugin, crate::Level::Warning, format!("scripts_read: {why}"));
+            json!({"ok": false, "error": why})
+        }
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+fn scripts_read(caller: &Caller<'_, HostState>, name: &str) -> Result<String, String> {
+    let access = caller.data().scripts.as_ref().ok_or_else(|| {
+        "PermissionError: the plugin isn't allowed to read a scripts folder (grant `files` and choose one in Settings)".to_string()
+    })?;
+    let path = script_path(&access.folder, name, access)?;
+    let meta = std::fs::symlink_metadata(&path).map_err(|e| format!("PermissionError: {name}: {e}"))?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return Err(format!("PermissionError: `{name}` isn't a regular file"));
+    }
+    if meta.len() > access.max_bytes {
+        return Err(format!("PermissionError: `{name}` is over {} bytes", access.max_bytes));
+    }
+    std::fs::read_to_string(&path).map_err(|e| format!("PermissionError: {name}: {e}"))
+}
+
+/// The most a script's name may be, characters.
+const MAX_SCRIPT_NAME: usize = 255;
+
+/// Whether a name in the folder is one the plugin may read: the catalog's, or an allowed extension.
+fn allowed_name(name: &str, access: &ScriptsAccess) -> bool {
+    if name == access.catalog {
+        return true;
+    }
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| access.extensions.iter().any(|allowed| allowed.eq_ignore_ascii_case(e)))
+}
+
+/// The path of a file the guest named: one plain file name of the selected folder. `..`, an absolute path, a separator
+/// and a name that isn't the catalog or an allowed extension are refused before the disk is read.
+fn script_path(folder: &std::path::Path, name: &str, access: &ScriptsAccess) -> Result<std::path::PathBuf, String> {
+    if name.is_empty() || name.chars().count() > MAX_SCRIPT_NAME {
+        return Err("PermissionError: a script's name is 1 to 255 characters".to_string());
+    }
+    let path = std::path::Path::new(name);
+    if path.is_absolute() || path.components().count() != 1 || name == "." || name == ".." || name.contains(['/', '\\']) {
+        return Err(format!("PermissionError: `{name}` isn't a file name of the scripts folder"));
+    }
+    if !allowed_name(name, access) {
+        return Err(format!(
+            "PermissionError: `{name}` isn't the catalog or a file of the extension {}",
+            access.extensions.iter().map(|e| format!("`.{e}`")).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    Ok(folder.join(name))
+}
+
+/// An error reply: the code and a short English line, as an ABI 5 host function answers a refusal it checked for.
+fn error_reply(code: &str, message: &str) -> Value {
+    json!({"error": {"code": code, "message": message}})
+}
+
+/// `bimcraft.http`: one HTTPS request to a host the manifest declares, when the user allowed the network. A refusal is
+/// the answer's `error`, not a trap; a request that isn't JSON is the call's error, as every bad reply is.
+fn host_http(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let text = read_guest_caller(&mut caller, ptr, len, MAX_HTTP_REQUEST)?;
+    if let Some(why) = stopped(&caller, "at http") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "http".to_string(), fuel);
+    let reply = http(&mut caller, &text).map_err(Error::new)?;
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+fn http(caller: &mut Caller<'_, HostState>, text: &str) -> Result<Value, String> {
+    let Some(grant) = caller.data().net.clone() else {
+        return Ok(error_reply("net_denied", "the plugin isn't allowed to reach the network"));
+    };
+    let value: Value = serde_json::from_str(text).map_err(|e| format!("`http` takes a JSON request: {e}"))?;
+    let Some(object) = value.as_object() else {
+        return Err("`http` takes a JSON object".to_string());
+    };
+    let method = object.get("method").and_then(Value::as_str).unwrap_or("GET").to_ascii_uppercase();
+    if !NET_METHODS.contains(&method.as_str()) {
+        return Ok(error_reply("net_method", "a request is GET or POST"));
+    }
+    if !grant.allows(&method) {
+        return Ok(error_reply("net_method", &format!("the plugin didn't declare `{method}`")));
+    }
+    let url = object.get("url").and_then(Value::as_str).ok_or("a request needs `url`")?;
+    let (host, path) = match check_http_url(url, &grant.hosts) {
+        Ok(found) => found,
+        Err((code, message)) => return Ok(error_reply(code, &message)),
+    };
+    let body = object.get("body").and_then(Value::as_str).unwrap_or("");
+    if method == "GET" && !body.is_empty() {
+        return Ok(error_reply("net_body", "a GET carries no body"));
+    }
+    if body.len() > MAX_HTTP_BODY {
+        return Ok(error_reply("net_body", &format!("a request's body is up to {MAX_HTTP_BODY} bytes")));
+    }
+    let mut headers = Vec::new();
+    if let Some(map) = object.get("headers").and_then(Value::as_object) {
+        for (name, value) in map {
+            let lower = name.to_ascii_lowercase();
+            if !HTTP_HEADERS.contains(&lower.as_str()) {
+                return Ok(error_reply("net_header", &format!("the header `{name}` isn't one a plugin may set")));
+            }
+            let Some(value) = value.as_str() else {
+                return Err(format!("the header `{name}` isn't a string"));
+            };
+            if value.contains(['\r', '\n']) {
+                return Ok(error_reply("net_header", &format!("the header `{name}` has a line break")));
+            }
+            headers.push((lower, value.to_string()));
+        }
+    }
+    if caller.data().http >= MAX_HTTP_CALLS {
+        return Ok(error_reply("net_budget", &format!("a plugin call makes up to {MAX_HTTP_CALLS} requests")));
+    }
+    if !grant.hour.take() {
+        return Ok(error_reply("net_budget", &format!("a plugin makes up to {MAX_HTTP_PER_HOUR} requests an hour")));
+    }
+    caller.data_mut().http += 1;
+    let started = Instant::now();
+    let mut out = Vec::new();
+    let request = HttpRequest { method: method.clone(), url: url.to_string(), headers, body: body.as_bytes().to_vec() };
+    let result = grant.net.request(&request, MAX_HTTP_REPLY as u64, &mut out);
+    let millis = started.elapsed().as_millis();
+    let state = caller.data();
+    match result {
+        Ok(response) => {
+            state.log.note(
+                &state.plugin,
+                crate::Level::Info,
+                format!("http {method} {host}{path} → {}, {} B, {millis} ms", response.status, out.len()),
+            );
+            let headers: serde_json::Map<String, Value> =
+                response.headers.into_iter().map(|(name, value)| (name, Value::String(value))).collect();
+            Ok(json!({
+                "status": response.status,
+                "headers": Value::Object(headers),
+                "body": String::from_utf8_lossy(&out),
+            }))
+        }
+        Err(error) => {
+            let code = net_code(&error);
+            state.log.note(&state.plugin, crate::Level::Warning, format!("http {method} {host}{path} → {code}"));
+            Ok(error_reply(code, &error))
+        }
+    }
+}
+
+/// The host and the path (without its query) of a URL the grant allows: HTTPS, no login, no fragment, the default port
+/// at most, and a host exactly one of the manifest's. Anything else is `net_host`.
+fn check_http_url(url: &str, hosts: &[String]) -> Result<(String, String), (&'static str, String)> {
+    let refuse = |why: &str| ("net_host", why.to_string());
+    let Some(rest) = url.strip_prefix("https://") else {
+        return Err(refuse("a request is HTTPS, and only that"));
+    };
+    if rest.contains([' ', '\t', '\r', '\n']) {
+        return Err(refuse("a URL has no whitespace"));
+    }
+    if rest.contains('#') {
+        return Err(refuse("a URL carries no fragment"));
+    }
+    let (authority, path) = match rest.find('/') {
+        Some(at) => (&rest[..at], &rest[at..]),
+        None => (rest, "/"),
+    };
+    if authority.is_empty() {
+        return Err(refuse("a URL names a host"));
+    }
+    if authority.contains('@') {
+        return Err(refuse("a URL carries no login"));
+    }
+    let authority = match authority.rsplit_once(':') {
+        Some((host, "443")) => host,
+        Some(_) => return Err(refuse("a URL uses the default port")),
+        None => authority,
+    };
+    let host = authority.to_ascii_lowercase();
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return Err(refuse("a URL names a host, not an address"));
+    }
+    if !hosts.iter().any(|declared| declared.eq_ignore_ascii_case(&host)) {
+        return Err(refuse("the host isn't one the plugin declared"));
+    }
+    let path = path.split('?').next().unwrap_or("/");
+    Ok((host, if path.is_empty() { "/".to_string() } else { path.to_string() }))
+}
+
+/// What a network's failure is, in the codes ABI 5 promises: a timeout, a certificate, a body past the cap, or a network
+/// this mode doesn't have.
+fn net_code(error: &str) -> &'static str {
+    let lower = error.to_ascii_lowercase();
+    if lower.contains("can't send requests") {
+        "net_unavailable"
+    } else if lower.contains("timed out") || lower.contains("timeout") {
+        "net_timeout"
+    } else if lower.contains("certificate") || lower.contains("tls") || lower.contains("handshake") {
+        "net_tls"
+    } else if lower.contains("over ") && lower.contains("bytes") {
+        "net_size"
+    } else {
+        "net_unavailable"
+    }
+}
+
+/// The most a key read from the guest may be, bytes: a longer one is refused by the key's own check.
+const MAX_STORAGE_KEY: usize = 256;
+/// The most a value read from the guest may be, bytes: a longer one is `storage_value`, and a far longer one the call's error.
+const MAX_STORAGE_VALUE_READ: usize = storage::MAX_VALUE * 2;
+
+/// The plugin's data folder, or the refusal every storage call answers without one.
+fn data_of(caller: &Caller<'_, HostState>) -> Result<Arc<DataStore>, Value> {
+    caller.data().data.clone().ok_or_else(|| error_reply("storage_unavailable", "the plugin's data folder isn't available"))
+}
+
+/// `bimcraft.storage_get`: the value under a key, `null` when there is none.
+fn host_storage_get(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let key = read_guest_caller(&mut caller, ptr, len, MAX_STORAGE_KEY)?;
+    if let Some(why) = stopped(&caller, "at storage_get") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), format!("storage_get {key}"), fuel);
+    let reply = match data_of(&caller) {
+        Err(refusal) => refusal,
+        Ok(store) => match store.get(&key) {
+            Ok(Some(value)) => json!({"value": value}),
+            Ok(None) => json!({"value": null}),
+            Err(failure) => {
+                let state = caller.data();
+                state.log.note(&state.plugin, crate::Level::Warning, format!("storage_get: {}", failure.code));
+                error_reply(failure.code, &failure.message)
+            }
+        },
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.storage_set`: puts a value under a key, within the storage's quota.
+fn host_storage_set(mut caller: Caller<'_, HostState>, key_ptr: i32, key_len: i32, value_ptr: i32, value_len: i32) -> Result<i64, Error> {
+    let key = read_guest_caller(&mut caller, key_ptr, key_len, MAX_STORAGE_KEY)?;
+    let value = read_guest_caller(&mut caller, value_ptr, value_len, MAX_STORAGE_VALUE_READ)?;
+    if let Some(why) = stopped(&caller, "at storage_set") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), format!("storage_set {key}"), fuel);
+    let reply = match data_of(&caller) {
+        Err(refusal) => refusal,
+        Ok(store) => match store.set(&key, &value) {
+            Ok(()) => json!({"ok": true}),
+            Err(failure) => {
+                let state = caller.data();
+                state.log.note(&state.plugin, crate::Level::Warning, format!("storage_set: {}", failure.code));
+                error_reply(failure.code, &failure.message)
+            }
+        },
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.storage_remove`: takes a key out; a key that wasn't there is not an error.
+fn host_storage_remove(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result<i64, Error> {
+    let key = read_guest_caller(&mut caller, ptr, len, MAX_STORAGE_KEY)?;
+    if let Some(why) = stopped(&caller, "at storage_remove") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), format!("storage_remove {key}"), fuel);
+    let reply = match data_of(&caller) {
+        Err(refusal) => refusal,
+        Ok(store) => match store.remove(&key) {
+            Ok(()) => json!({"ok": true}),
+            Err(failure) => {
+                let state = caller.data();
+                state.log.note(&state.plugin, crate::Level::Warning, format!("storage_remove: {}", failure.code));
+                error_reply(failure.code, &failure.message)
+            }
+        },
+    };
+    let text = serde_json::to_string(&reply).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
+    allocate_reply(&mut caller, &text)
+}
+
+/// `bimcraft.instance_id`: the installation's id, the same on every call and after a restart, made on the first ask.
+fn host_instance_id(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
+    if let Some(why) = stopped(&caller, "at instance_id") {
+        return Err(Error::new(why));
+    }
+    let fuel = caller.get_fuel().unwrap_or(0);
+    remember(caller.data_mut(), "instance_id".to_string(), fuel);
+    let data = caller.data().data.clone();
+    let instance = Arc::clone(&caller.data().instance);
+    let id = match data {
+        Some(store) => store.instance_id(&instance),
+        None => {
+            let state = caller.data();
+            state.log.note(
+                &state.plugin,
+                crate::Level::Warning,
+                "the installation's id can't be kept: this session's id is not kept after a restart",
+            );
+            storage::fallback_instance(&instance)
+        }
+    };
+    let text = serde_json::to_string(&json!({"id": id})).map_err(|e| Error::new(format!("the reply isn't JSON: {e}")))?;
     allocate_reply(&mut caller, &text)
 }
 
@@ -622,6 +1395,35 @@ mod tests {
         assert!(!reaches("level", json!({"elevation": 0})));
     }
 
+    /// A script's name is a plain file of the folder with an allowed extension, or the catalog: never a path.
+    #[test]
+    fn a_script_name_never_leaves_its_folder() {
+        let access = ScriptsAccess {
+            folder: std::path::PathBuf::from("/scripts"),
+            extensions: vec!["py".to_string()],
+            catalog: "scripts.json".to_string(),
+            max_files: 200,
+            max_bytes: 262_144,
+        };
+        assert!(script_path(&access.folder, "01.py", &access).is_ok());
+        assert!(script_path(&access.folder, "scripts.json", &access).is_ok());
+        for bad in ["../01.py", "sub/01.py", "/etc/passwd", "..", ".", "01.txt", "01.py/../x.py", "a\\b.py"] {
+            assert!(script_path(&access.folder, bad, &access).is_err(), "`{bad}` was taken");
+        }
+    }
+
+    /// A script's `@progress` line: absolute counts and an optional stage, refused when out of range.
+    #[test]
+    fn a_progress_line_is_read_and_held_to_its_numbers() {
+        assert_eq!(progress_line("@progress 3/10 laying walls"), Some((3, 10, "laying walls")));
+        assert_eq!(progress_line("@progress 10/10"), Some((10, 10, "")));
+        for bad in ["progress 1/2", "@progress 0", "@progress 1/0", "@progress 2/1", "@progress a/b", "@progress 1/2\t"] {
+            assert_eq!(progress_line(bad), None, "`{bad}` was taken");
+        }
+        let long = format!("@progress 1/2 {}", "x".repeat(81));
+        assert_eq!(progress_line(&long), None, "the stage is held to 80 characters");
+    }
+
     /// The commands the hand-kept list used to miss: a new command is now covered by its mark in the core.
     #[test]
     fn the_commands_the_old_list_missed_are_covered_by_their_mark() {
@@ -633,5 +1435,48 @@ mod tests {
         }
         assert!(reaches("material", json!({"texture": {"kind": "image", "path": "oak.png"}})), "a texture reads a picture");
         assert!(!reaches("material", json!({"name": "Oak"})), "a material without a picture touches no file");
+    }
+
+    /// A request reaches only a host the manifest declares, over HTTPS, on the default port and with no login or fragment.
+    #[test]
+    fn a_request_goes_only_to_a_declared_host_over_https() {
+        let hosts = vec!["api.billing.example.org".to_string()];
+        assert_eq!(
+            check_http_url("https://api.billing.example.org/v1/x?y=1", &hosts).unwrap(),
+            ("api.billing.example.org".to_string(), "/v1/x".to_string()),
+            "the query is not the log's"
+        );
+        assert_eq!(check_http_url("https://API.Billing.Example.ORG", &hosts).unwrap().1, "/");
+        assert!(check_http_url("https://api.billing.example.org:443/x", &hosts).is_ok(), "the default port is no other");
+        for bad in [
+            "http://api.billing.example.org/x",
+            "https://api.billing.example.org:8443/x",
+            "https://user@api.billing.example.org/x",
+            "https://other.example.org/x",
+            "https://127.0.0.1/x",
+            "https://api.billing.example.org/x#f",
+            "https://api.billing.example.org/a b",
+        ] {
+            let Err((code, why)) = check_http_url(bad, &hosts) else { panic!("`{bad}` was taken") };
+            assert_eq!(code, "net_host", "`{bad}`: {why}");
+        }
+    }
+
+    #[test]
+    fn a_network_failure_is_one_of_the_codes_abi_five_promises() {
+        assert_eq!(net_code("the answer is over 262144 bytes"), "net_size");
+        assert_eq!(net_code("api.example.org: timed out"), "net_timeout");
+        assert_eq!(net_code("api.example.org: invalid peer certificate"), "net_tls");
+        assert_eq!(net_code("this network can't send requests"), "net_unavailable");
+        assert_eq!(net_code("api.example.org: connection refused"), "net_unavailable");
+    }
+
+    #[test]
+    fn a_batch_line_is_a_positive_number_alone() {
+        assert_eq!(batch_line("@batch 1"), Some(1));
+        assert_eq!(batch_line("  @batch   12  "), Some(12));
+        for bad in ["@batch", "@batch ", "@batch 0", "@batch -1", "@batch x", "@batch 2 extra", "@batch 2.5"] {
+            assert_eq!(batch_line(bad), None, "{bad:?}");
+        }
     }
 }

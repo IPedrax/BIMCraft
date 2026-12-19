@@ -602,6 +602,7 @@ dependencies = [
  "base64 0.22.1",
  "bimcraft-core",
  "bimcraft-update",
+ "jiff",
  "ring",
  "serde",
  "serde_json",
@@ -643,6 +644,7 @@ dependencies = [
 name = "bimcraft-ui-egui"
 version = "1.0.0-pre.1"
 dependencies = [
+ "base64 0.22.1",
  "bimcraft-assistant",
  "bimcraft-core",
  "bimcraft-cowork",
@@ -658,6 +660,7 @@ dependencies = [
  "hidapi",
  "image",
  "log",
+ "png 0.17.16",
  "pollster",
  "quick-xml",
  "rayon",
@@ -669,6 +672,7 @@ dependencies = [
  "sys-locale",
  "tempfile",
  "unicode-general-category",
+ "wat",
 ]
 
 [[package]]

@@ -100,7 +100,7 @@ pub struct Installed {
     pub installed: String,
     /// The previous version, kept in `<id>.backup-*`.
     pub previous: String,
-    /// The app loads modules at start: a new version takes effect then.
+    /// Whether the user must restart BIMCraft: false now, since the running app loads the new version itself.
     pub restart: bool,
 }
 
@@ -284,7 +284,7 @@ impl Updater {
             return Err(NO_CHANNEL.to_string());
         }
         if lock(&self.restart).contains(&target.id) {
-            return Err("the installed version waits for a restart".to_string());
+            return Err("the installed version is still being loaded; try again".to_string());
         }
         if !force
             && let Some(cached) = lock(&self.cache).get(&target.id)
@@ -371,7 +371,7 @@ impl Updater {
             return Err(NO_CHANNEL.to_string());
         }
         if lock(&self.restart).contains(&target.id) {
-            return Err("the installed version waits for a restart".to_string());
+            return Err("the installed version is still being loaded; try again".to_string());
         }
         let folder = self.folder.as_ref().ok_or_else(|| "there is no plugin folder".to_string())?;
         let current_manifest = Manifest::read(&target.manifest_path).map_err(|e| format!("the installed manifest: {e}"))?;
@@ -442,6 +442,9 @@ impl Updater {
         }
 
         let added: Vec<String> = manifest.permissions.iter().filter(|p| !current_manifest.permissions.contains(p)).cloned().collect();
+        // A host the installed version didn't reach is a new permission the user granted to the old one: the install waits
+        // for their answer, as a new `files` does. The set of hosts and methods is compared whole.
+        let net_changed = manifest.net != current_manifest.net;
         let mut reasons = Vec::new();
         if Version::parse(&feed.version).ok().zip(Version::parse(&checked.check.current).ok()).is_some_and(|(next, current)| next < current)
         {
@@ -462,6 +465,9 @@ impl Updater {
         }
         if !added.is_empty() {
             reasons.push(format!("the new version asks for {}", added.join(", ")));
+        }
+        if net_changed {
+            reasons.push("the new version reaches different hosts".to_string());
         }
         if lock(&self.state).settings.ask_before_every {
             reasons.push("you asked to confirm every update".to_string());
@@ -534,12 +540,9 @@ impl Updater {
         self.log.note(
             &target.id,
             Level::Info,
-            format!(
-                "update: {} installed over {} from {} (sha256 {hex}); takes effect at the next start",
-                feed.version, checked.check.current, checked.check.host
-            ),
+            format!("update: {} installed over {} from {} (sha256 {hex})", feed.version, checked.check.current, checked.check.host),
         );
-        Ok(Installed { installed: feed.version.clone(), previous: checked.check.current.clone(), restart: true })
+        Ok(Installed { installed: feed.version.clone(), previous: checked.check.current.clone(), restart: false })
     }
 
     /// Swaps the plugin's folder with its newest backup (or with `backup`). The backup was installed once, so its
@@ -608,7 +611,7 @@ impl Updater {
         lock(&self.cache).remove(&target.id);
         lock(&self.manual_ready).remove(&target.id);
         self.log.note(&target.id, Level::Info, format!("update: rolled back from {old_version} to {backup_version}"));
-        Ok(Installed { installed: backup_version, previous: old_version, restart: true })
+        Ok(Installed { installed: backup_version, previous: old_version, restart: false })
     }
 
     /// The plugin's `<id>.backup-*` folders, newest first.
