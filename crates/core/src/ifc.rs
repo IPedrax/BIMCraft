@@ -123,7 +123,6 @@ const RAILING_PARTS: u64 = 105;
 const RAILING_PART_MATERIALS: u64 = 106;
 const JOINS: u64 = 107;
 const COVERS: u64 = 108;
-const COVERING_PARTS: u64 = 109;
 const COVERING_MATERIALS: u64 = 110;
 const COVERING_COMMON: u64 = 111;
 const COVERING_COMMON_DEFINES: u64 = 112;
@@ -2120,8 +2119,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // Its sweeps, each a product of its own covering it.
                 let swept = wall_sweeps(m, id, wl);
                 if !swept.is_empty() {
-                    let standing = w.sweeps(m, id, ent, storey, m.elevation(wl.level), swept);
+                    let (standing, parts) = w.sweeps(m, id, ent, storey, m.elevation(wl.level), swept);
                     contained.entry(wl.level).or_default().extend(standing);
+                    if !parts.is_empty() {
+                        framed.push((id, parts));
+                    }
                 }
                 w.typed("IFCWALLTYPE", ".STANDARD.", &wl.type_name, ent);
                 let values = wall_quantities(m, id, wl);
@@ -3013,7 +3015,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     }
     // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level. A framed
     // wall's, floor's or roof's members are its parts with them.
-    let mut reinforced: BTreeMap<Id, Vec<u64>> = framed.into_iter().collect();
+    let mut reinforced: BTreeMap<Id, Vec<u64>> = BTreeMap::new();
+    for (host, parts) in framed {
+        reinforced.entry(host).or_default().extend(parts);
+    }
     for (host, parts) in nested_parts {
         reinforced.entry(host).or_default().extend(parts);
     }
