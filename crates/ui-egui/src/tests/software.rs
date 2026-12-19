@@ -252,6 +252,9 @@ fn profile_constraint_shots() {
             h.run();
         }
         // A profile opens framed on its lines and planes (`views::profile_room`): no zoom needed.
+        // The pointer kept off the board, so it hides none of it.
+        h.hover_at(egui::pos2(1150.0, 680.0));
+        h.run();
         if let Ok(shot) = h.render() {
             let _ = shot.save(std::path::Path::new(&folder).join(format!("profile-constraints-{name}.png")));
         }
