@@ -6314,6 +6314,13 @@ impl BimApp {
             if ui.button(t("Print Set…")).clicked() {
                 self.open_print_sets(None);
             }
+            if ui
+                .button(t("LandXML…"))
+                .on_hover_text(t("The project's toposurfaces and toposolids, or those selected, as LandXML surfaces"))
+                .clicked()
+            {
+                self.export_landxml(ctx);
+            }
         });
         self.report_menu(ui);
         self.update_menu(ui);
@@ -7789,6 +7796,17 @@ impl BimApp {
                 );
                 if big_button(ui, Icon::Split, msg!("Split Toposolid"), false, tip).clicked() {
                     self.start_sketch(sketch::Of::SplitToposolid(ground), Vec::new());
+                }
+            });
+        }
+        // A toposurface selected: it is not edited, and ground to edit is made from it.
+        if let Some(surface) = self.selected_toposurface().filter(|_| self.tool == Tool::Modify) {
+            panel(ui, msg!("Toposurface"), |ui| {
+                let tip = msg!(
+                    "Create Toposolid: ground to edit, of the current toposolid type, with the toposurface's outline and points; the toposurface stays as it came"
+                );
+                if big_button(ui, Icon::Toposolid, msg!("Create Toposolid"), false, tip).clicked() {
+                    self.create_toposolid_from(surface);
                 }
             });
         }

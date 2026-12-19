@@ -2155,6 +2155,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             {
                 extent.extend(boundary)
             }
+            Element::Toposurface(t) if r.zone(t.range().0, t.range().1).is_some_and(|z| z != Zone::Above) => extent.extend(t.extent()),
             Element::Room(r) if r.level == level => extent.push(r.point),
             Element::Mass(ms) if m.mass_cut_by(ms, r.cut) => extent.extend(m.mass_outline(ms, r.cut)),
             Element::Component(c) if c.level == level => {
@@ -3693,6 +3694,37 @@ fn section_base_cancellable(
             }
         }
     }
+    // A toposurface has no thickness: where the line crosses it, its profile is a line, inked as what is cut is.
+    let mut profiles: Vec<(Id, Vec<Vec<P2>>)> = Vec::new();
+    for (at, (id, _)) in work.placed.iter().enumerate() {
+        let Some(Element::Toposurface(t)) = m.elements.get(*id) else { continue };
+        if !cut_at_line || !crossed(at) || !look.shows(*id) {
+            continue;
+        }
+        if cancelled() {
+            return None;
+        }
+        let beside = v.start + u.perp() * 0.013;
+        let mut spans: Vec<[P2; 2]> = Vec::new();
+        for (ring, plane) in &m.toposurface_kept(t).pieces {
+            for (s0, s1) in view3d::crossings(ring, beside, u) {
+                let (a, b) = (s0.max(first), s1.min(last));
+                if b - a > 1e-6 {
+                    spans.push([P2(a, plane.at(beside + u * a)), P2(b, plane.at(beside + u * b))]);
+                }
+            }
+        }
+        // End to end along the line, each run of them one line.
+        spans.sort_by(|p, q| p[0].0.total_cmp(&q[0].0));
+        let mut runs: Vec<Vec<P2>> = Vec::new();
+        for [a, b] in spans {
+            match runs.last_mut() {
+                Some(run) if run.last().is_some_and(|e| e.dist(a) < 0.5) => run.push(b),
+                _ => runs.push(vec![a, b]),
+            }
+        }
+        profiles.push((*id, runs));
+    }
     // Poché, then the edge of what is cut over it: joined walls show their union, as in plan, filled
     // as one first so no seam shows where pieces meet.
     d.owner = None;
@@ -3742,6 +3774,12 @@ fn section_base_cancellable(
         d.owner = Some(owner);
         d.fill(std::slice::from_ref(&ring), INK);
         ink_cut(&mut d, &ring);
+    }
+    for (owner, runs) in profiles {
+        d.owner = Some(owner);
+        for run in runs {
+            d.line(&run, BY_CATEGORY, INK, false);
+        }
     }
     // A compound wall's layers where the line cuts it: each its material's cut pattern, between where
     // the line crosses its boundaries; a thin line up each boundary between two, as high as the wall
@@ -6077,6 +6115,37 @@ pub(crate) fn plan_raw(
                         let (p0, p1) = (d.view.px(l.at), d.view.px(l.at + P2(l.angle.cos(), l.angle.sin()) * 1000.0));
                         let turned = (p1.1 - p0.1).atan2(p1.0 - p0.0);
                         d.text_turned(&m.units.length(l.height), p0, px, turned, INK);
+                    }
+                    d.sub(None);
+                }
+            }
+            // A toposurface: its edges and its contour lines, in every plan whose range reaches it, as the ground seen
+            // from above.
+            Element::Toposurface(t) => {
+                let kept = m.toposurface_kept(t);
+                let Some(zone) = range.zone(kept.range.0, kept.range.1).filter(|z| *z != Zone::Above) else { continue };
+                d.owner = Some(id);
+                if zone == Zone::Underlay {
+                    underlay.insert(id);
+                }
+                for ring in &kept.edges {
+                    d.line(ring, BY_CATEGORY, FAINT, true);
+                }
+                let cut = (zone == Zone::Cut).then_some(range.cut);
+                for c in kept.contours(t.interval) {
+                    if !topo_subs(c.sub.surface_key()) || cut.is_some_and(|z| c.z >= z) {
+                        continue;
+                    }
+                    d.sub(Some(c.sub.surface_key()));
+                    for (a, b) in c.lines {
+                        d.line(&[a, b], BY_CATEGORY, FAINT, false);
+                    }
+                    d.sub(None);
+                }
+                if topo_subs("toposurfacefolding") {
+                    d.sub(Some("toposurfacefolding"));
+                    for (ring, _) in &kept.pieces {
+                        d.line(ring, BY_CATEGORY, FAINT, true);
                     }
                     d.sub(None);
                 }

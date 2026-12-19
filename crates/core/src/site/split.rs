@@ -338,6 +338,9 @@ pub fn split_toposolid(s: &mut Session, p: &Value) -> Result<Value, String> {
     only(c, p, &["id", "sketch", "closed"])?;
     let m = &s.model;
     let id = element_id(c, m, p.get("id").ok_or_else(|| bad(c, "`id`, the toposolid to split, is required"))?)?;
+    if matches!(m.elements.get(id), Some(Element::Toposurface(_))) {
+        return Err(bad(c, format!("{id}: {}", crate::site::toposurface::KEPT)));
+    }
     let Some(Element::Toposolid(t)) = m.elements.get(id).cloned() else {
         return Err(bad(c, format!("{id} is not a toposolid")));
     };

@@ -28,13 +28,14 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 50] = [
+pub const MODEL: [&str; 51] = [
     "wall",
     "floor",
     "ceiling",
     "shaft",
     "mass",
     "toposolid",
+    "toposurface",
     "door",
     "window",
     "room",
@@ -175,6 +176,10 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "toposolidsecondary", parent: "toposolid", name: ui_msg!("Secondary Contours"), off: false },
     Sub { key: "toposolidlabel", parent: "toposolid", name: ui_msg!("Contour Labels"), off: false },
     Sub { key: "toposolidfolding", parent: "toposolid", name: ui_msg!("Folding Lines"), off: true },
+    // A toposurface's contour lines, every fifth a primary one, and its triangles' edges, hidden unless a view shows them.
+    Sub { key: "toposurfaceprimary", parent: "toposurface", name: ui_msg!("Primary Contours"), off: false },
+    Sub { key: "toposurfacesecondary", parent: "toposurface", name: ui_msg!("Secondary Contours"), off: false },
+    Sub { key: "toposurfacefolding", parent: "toposurface", name: ui_msg!("Triangle Edges"), off: true },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },

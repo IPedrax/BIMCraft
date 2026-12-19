@@ -14,7 +14,8 @@ The desktop's Site tab (`ui-egui/src/site/`), as Revit's Massing & Site:
 
 - **Model Site**: Toposolid (its boundary sketched on the plan's level, or clicked **By Points**, the type Properties
   shows), Create from Import (a points file or a drawing the project holds, from any view: its box picks the level that
-  hosts it and, for a points file, its Positioning: Center to Center, or By Shared Coordinates with Acquire).
+  hosts it and, for a points file, its Positioning: Center to Center, or By Shared Coordinates with Acquire), and
+  Import Toposurface > From LandXML… ([toposurfaces](#toposurfaces), [LandXML](landxml.md)).
 - **Modify Site**: Property Line, Sub-Divide (its Sub-Divide Offset on the Properties palette while it sketches), Simplify
   Surface and Label Contours (the last three on the one toposolid selected; a label line is picked with Tab and deleted
   with Delete). Edit Boundary is the Mode panel's, as a
@@ -219,6 +220,44 @@ Toposolid, on as it comes; off, on the level), unless something stands higher th
   of its type's (`params.Paint.top`).
 - **Visibility/Graphics**: a view's surface pattern override for the Toposolid category (`graphics {view, categories:
   {toposolid: {projection: {foreground, background}}}}`) is drawn over its top in that view, at any detail level.
+
+## Toposurfaces
+
+A toposurface (`site/toposurface.rs`, `Element::Toposurface`, category `toposurface`) is terrain brought in from other
+software and **kept for compatibility**: its points in the project's coordinates and its triangles exactly as the other
+program made them, so what comes in goes out again unchanged. It has no thickness, no type and no level. It is not a
+modelling tool: `add_point`, `edit_boundary`, `split_toposolid` and the other shape commands refuse it ("A toposurface
+is kept as imported: Create Toposolid from it to edit the ground"), and `modify` changes its name, contour interval,
+Smooth Shading and material, never its points.
+
+- **Made by** `toposurface {points, triangles?, breaklines?, name?, source?, interval?}`, which every importer goes
+  through (`toposurface::make`): [`landxml_import`](landxml.md) and IFC terrain today. Without `triangles` the points
+  are triangulated, `breaklines` along triangles' edges (20,000 points at most that way). Up to 500,000 points.
+- **Checked** (`toposurface::check`): triangles name points it has, each has area in plan, and none lies over another
+  in plan ("Toposurface X has triangles N and M overlapping in plan"; found through a grid, two that share an edge or a
+  corner do not overlap).
+- **Create Toposolid** (`toposolid_from_toposurface {id, type?, level?, simplify?, boundary?, name?}`), Revit's Create
+  Toposolid from Topography: its outline (the widest loop of its edges, the holes in it holes through the toposolid) or
+  a `boundary` given, and its points inside as shape points. A toposolid holds 19,000 points: more are thinned evenly
+  to fit, then `simplify` (the share to keep) lets go those that shape the top least; an outline of more than 2,000
+  corners is straightened. The reply's `notes` say what was done. The toposurface stays.
+- **Shown**: plans whose view range reaches it draw its edges and its contours every `interval` mm, every fifth a
+  Primary Contour and the others Secondary (subcategories `toposurfaceprimary`, `toposurfacesecondary`), and its
+  triangles' edges where a view shows them (`toposurfacefolding`, hidden unless shown); 3D views one mesh, shaded as a
+  toposolid's top is, with its contours on it; a section its profile, a line, where the cut crosses it. A spot
+  elevation reads it where nothing of the plan's level stands. A schedule of `toposurface` lists Name, Area, Points
+  and Source.
+- **Kept between draws** (`Model::toposurface_kept`, by a stamp of its points and triangles): its pieces, a grid to find
+  the one over a point, its edges, and whether any triangles overlap.
+- **In a file**: past 10,000 points its numbers are packed (little-endian, deflated, base64), as a point cloud's are;
+  `FORMAT` 25.
+- **Out**: [LandXML](landxml.md) and IFC (`IfcGeographicElement` `.TERRAIN.`, an open face set; see below).
+- **In the window**: Site > Import Toposurface; Properties show its Area, Points, Triangles, Contour Interval, Smooth
+  Shading, Material, Name and Source; Modify | Toposurfaces has Create Toposolid, and no shape editing, Edit Boundary
+  or Split.
+
+Guesses, to revisit: a toposurface has no contour labels and no Contour Display rows (it has no type), so its
+subcategories are three, not a toposolid's four; its material is typed by name in Properties.
 
 ## Fast edits
 
@@ -468,7 +507,12 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
   or by facet as its Smooth Shading says, its contours and Folding Lines drawn on it, and its type's finish material's texture, on the plan's
   axes turned by the same angle from the same origin: a paving meets itself at a fold, and turns as the plan's pattern does.
 - **Schedules**: category `toposolid`: Name, Level, Area, Volume, Thickness.
-- **IFC**: an `IfcSlab` with `.BASESLAB.`, a closed faceted Brep, in the level's storey, with `Qto_SlabBaseQuantities`.
+- **IFC**: an `IfcGeographicElement` with `.TERRAIN.` and the object type `TERRAIN`, a closed faceted Brep, in the
+  level's storey, with its quantities (`BaseQuantities`: IFC names no set for a geographic element, and no
+  `Pset_GeographicElementCommon` exists, so none is written). IFC2x3 has no geographic element: there it is an
+  `IfcBuildingElementProxy` of object type `TERRAIN`. Read back, either is a toposolid again, of its thickness, and so
+  is another tool's `IfcSlab` `.BASESLAB.` whose body is a closed solid with a top that lies side by side in plan; an
+  open surface is a toposurface ([IFC exchange](ifc-exchange.md#terrain)).
 - **File**: `FORMAT` 21 brought it; 23 its sub-divisions, labels, Contour Display and Smooth Shading. 21 is the next release's (0.12 writes and reads 20, and would answer a toposolid with a serde error rather than "saved by a newer BIMCraft").
 - **Visibility/Graphics and Object Styles**: the `toposolid` category.
 
@@ -476,7 +520,6 @@ The triangulation is the floor shape editor's (`triangulation::constrained`), no
 
 The [roadmap](../../ROADMAP.md#site-tab-next-steps) holds the rest of Revit's Toposolid and the Site tab's next tools.
 
-- **Create from Import**: LandXML.
 - **The rest of the type**: the coarse-scale fill pattern and colour, a structural material, and the function.
 - **Its layers in 3D**: a toposolid is not split by its compound structure as a floor is, so its sides take its top
   layer's material and its lower layers show no colour there.
@@ -484,11 +527,6 @@ The [roadmap](../../ROADMAP.md#site-tab-next-steps) holds the rest of Revit's To
   variable one are not drawn as lines there yet (the plan's WP9).
 - **Its area**: `area_m2` is its boundary's plan area. There is no area of its 3D top, so a schedule has no sloped
   figure beside the plan one to choose between.
-- **Paint**: a toposolid's top has no face, so `paint` refuses it.
 - **A coarse fill of its own**: no type has a coarse-scale fill pattern yet, so a coarse view fills its cut as any cut.
 - **Contours in 3D only**: an elevation and a section's far side show no contour lines.
-- **Graded Region**: a new toposolid for the proposed state, the old one Existing, and cut/fill.
-- **Excavate**: a floor, roof or toposolid cutting it; hosting site components, parking, railings; slab edge.
-- **Snaps, picking and tags**: snaps and alignment guides don't know its points, only its lines pick it in plan (no fill),
-  and a tag can't be hosted on it.
-- **IFC import**: a `.BASESLAB.` comes in as a floor, not yet as a toposolid.
+- **Parking and a slab edge** on the ground.

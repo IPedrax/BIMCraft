@@ -239,6 +239,8 @@ mod join_cleanup_tests;
 mod join_geometry_tests;
 #[cfg(test)]
 mod landscape_tests;
+#[cfg(test)]
+mod landxml_tests;
 pub mod language;
 pub mod lenient;
 pub mod library;
@@ -404,6 +406,8 @@ mod title_block_family_tests;
 mod title_block_sheet_tests;
 pub mod title_starters;
 pub mod titleblock;
+#[cfg(test)]
+mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
 pub mod underlay;

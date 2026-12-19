@@ -330,6 +330,17 @@ fn rows(category: &str) -> &'static [Row] {
             ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
             ("Identity Data", "name", "Name", Text),
         ],
+        // Terrain kept as it came: what shows it is its own, its points never.
+        "toposurface" => &[
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "points", msg!("Points"), Shown),
+            ("Dimensions", "triangles", msg!("Triangles"), Shown),
+            ("Graphics", "interval", msg!("Contour Interval"), Length),
+            ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
+            ("Materials and Finishes", "material", msg!("Material"), Text),
+            ("Identity Data", "name", "Name", Text),
+            ("Identity Data", "source", msg!("Source"), Shown),
+        ],
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
             ("Identity Data", "name", "Name", Text),

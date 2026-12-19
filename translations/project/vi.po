@@ -46,7 +46,7 @@ msgstr "Dầm"
 msgid "Bed"
 msgstr "Giường"
 
-#: crates/core/src/model.rs:6872
+#: crates/core/src/model.rs:6887
 msgid "Brick"
 msgstr "Gạch"
 
@@ -54,7 +54,7 @@ msgstr "Gạch"
 msgid "Brick 225 x 75"
 msgstr "Gạch 225 x 75"
 
-#: crates/core/src/commands.rs:8930
+#: crates/core/src/commands.rs:9017
 msgid "Camera"
 msgstr "Camera"
 
@@ -71,7 +71,7 @@ msgstr "Danh mục"
 msgid "Ceiling Luminaire"
 msgstr "Đèn trần"
 
-#: crates/core/src/render.rs:6310
+#: crates/core/src/render.rs:6379
 msgid "Ceiling Plan"
 msgstr "Mặt bằng trần"
 
@@ -83,7 +83,7 @@ msgstr "Tâm"
 msgid "Centre Lines"
 msgstr "Đường tâm"
 
-#: crates/core/src/model.rs:6880
+#: crates/core/src/model.rs:6895
 msgid "Ceramic tile"
 msgstr "Gạch men"
 
@@ -121,7 +121,7 @@ msgstr "So sánh hiện trạng"
 msgid "Concrete"
 msgstr "Bê tông"
 
-#: crates/core/src/model.rs:6874
+#: crates/core/src/model.rs:6889
 msgid "Concrete block"
 msgstr "Gạch block bê tông"
 
@@ -130,15 +130,15 @@ msgstr "Gạch block bê tông"
 msgid "Connected Load (VA)"
 msgstr "Công suất đặt (VA)"
 
-#: crates/core/src/model.rs:6888
+#: crates/core/src/model.rs:6903
 msgid "Copper"
 msgstr "Đồng"
 
-#: crates/core/src/commands.rs:3141
+#: crates/core/src/commands.rs:3215
 msgid "Copy"
 msgstr "Sao chép"
 
-#: crates/core/src/commands.rs:3150
+#: crates/core/src/commands.rs:3224
 msgid "Copy to Clipboard"
 msgstr "Sao chép vào khay nhớ tạm"
 
@@ -158,12 +158,12 @@ msgstr "Gạch chéo lưới"
 msgid "Cut"
 msgstr ""
 
-#: crates/core/src/commands.rs:3160
+#: crates/core/src/commands.rs:3234
 msgid "Cut to Clipboard"
 msgstr "Cắt vào khay nhớ tạm"
 
-#: crates/core/src/render.rs:8150
-#: crates/core/src/render.rs:8666
+#: crates/core/src/render.rs:8219
+#: crates/core/src/render.rs:8735
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -194,7 +194,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr "Hệ số nhu cầu"
 
-#: crates/core/src/commands.rs:21855
+#: crates/core/src/commands.rs:21945
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -212,7 +212,7 @@ msgid "Desk"
 msgstr "Bàn làm việc"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21648
+#: crates/core/src/commands.rs:21738
 msgid "Detail"
 msgstr "Chi tiết"
 
@@ -252,11 +252,11 @@ msgstr "Chấm"
 msgid "Double Door"
 msgstr "Cửa đi hai cánh"
 
-#: crates/core/src/model.rs:5559
+#: crates/core/src/model.rs:5574
 msgid "Double Sliding"
 msgstr "Trượt hai cánh"
 
-#: crates/core/src/model.rs:5557
+#: crates/core/src/model.rs:5572
 msgid "Double Swing"
 msgstr "Mở quay hai chiều"
 
@@ -269,7 +269,7 @@ msgstr "Người vẽ"
 msgid "Earthing Electrode"
 msgstr "Cọc nối đất"
 
-#: crates/core/src/model.rs:3272
+#: crates/core/src/model.rs:3282
 msgid "East"
 msgstr "Đông"
 
@@ -277,21 +277,21 @@ msgstr "Đông"
 msgid "Elbow 90"
 msgstr "Cút 90"
 
-#: crates/core/src/graphics.rs:1174
+#: crates/core/src/graphics.rs:1179
 msgid "Electrical Ceiling"
 msgstr "Điện trần"
 
-#: crates/core/src/graphics.rs:1173
+#: crates/core/src/graphics.rs:1178
 msgid "Electrical Lighting"
 msgstr "Điện chiếu sáng"
 
-#: crates/core/src/graphics.rs:1172
+#: crates/core/src/graphics.rs:1177
 msgid "Electrical Power"
 msgstr "Điện động lực"
 
-#: crates/core/src/commands.rs:21487
-#: crates/core/src/commands.rs:21515
-#: crates/core/src/commands.rs:27613
+#: crates/core/src/commands.rs:21577
+#: crates/core/src/commands.rs:21605
+#: crates/core/src/commands.rs:27714
 msgid "Elevation"
 msgstr "Mặt đứng"
 
@@ -320,7 +320,7 @@ msgstr "Họ"
 msgid "Fill"
 msgstr ""
 
-#: crates/core/src/model.rs:5561
+#: crates/core/src/model.rs:5576
 msgid "Fixed"
 msgstr "Cố định"
 
@@ -340,7 +340,7 @@ msgstr "Phễu thu sàn"
 msgid "Floor Schedule"
 msgstr "Bảng thống kê sàn"
 
-#: crates/core/src/model.rs:5560
+#: crates/core/src/model.rs:5575
 msgid "Folding"
 msgstr "Gấp"
 
@@ -364,7 +364,7 @@ msgstr "Vật liệu khung"
 msgid "Frame Width"
 msgstr "Chiều rộng khung"
 
-#: crates/core/src/schedule.rs:727
+#: crates/core/src/schedule.rs:732
 msgid "Framing Type"
 msgstr "Loại khung"
 
@@ -377,16 +377,16 @@ msgid "Gate Valve"
 msgstr "Van cổng"
 
 #: crates/core/src/family.rs:4464
-#: crates/core/src/model.rs:5228
-#: crates/core/src/view3d.rs:3040
+#: crates/core/src/model.rs:5243
+#: crates/core/src/view3d.rs:3061
 msgid "Glass"
 msgstr "Kính"
 
-#: crates/core/src/model.rs:6911
+#: crates/core/src/model.rs:6926
 msgid "Grass"
 msgstr "Cỏ"
 
-#: crates/core/src/model.rs:6913
+#: crates/core/src/model.rs:6928
 msgid "Gravel"
 msgstr "Sỏi"
 
@@ -439,14 +439,14 @@ msgstr "Lưới - ISO 128"
 msgid "Grid - ISO Dash Dot"
 msgstr "Lưới - Gạch chấm ISO"
 
-#: crates/core/src/schedule.rs:706
+#: crates/core/src/schedule.rs:711
 msgid "Gross Floor Area"
 msgstr "Tổng diện tích sàn"
 
-#: crates/core/src/model.rs:6879
-#: crates/core/src/model.rs:6998
-#: crates/core/src/model.rs:7000
-#: crates/core/src/model.rs:7011
+#: crates/core/src/model.rs:6894
+#: crates/core/src/model.rs:7013
+#: crates/core/src/model.rs:7015
+#: crates/core/src/model.rs:7026
 msgid "Gypsum board"
 msgstr "Tấm thạch cao"
 
@@ -474,18 +474,18 @@ msgstr "Nét khuất"
 msgid "Horizontal"
 msgstr "Ngang"
 
-#: crates/core/src/schedule.rs:517
-#: crates/core/src/schedule.rs:725
-#: crates/core/src/schedule.rs:744
+#: crates/core/src/schedule.rs:522
+#: crates/core/src/schedule.rs:730
+#: crates/core/src/schedule.rs:749
 msgid "Host"
 msgstr "Cấu kiện chủ"
 
-#: crates/core/src/schedule.rs:520
+#: crates/core/src/schedule.rs:525
 msgid "Host Mark"
 msgstr "Ký hiệu cấu kiện chủ"
 
-#: crates/core/src/schedule.rs:726
-#: crates/core/src/schedule.rs:745
+#: crates/core/src/schedule.rs:731
+#: crates/core/src/schedule.rs:750
 msgid "Host Type"
 msgstr "Loại cấu kiện chủ"
 
@@ -493,7 +493,7 @@ msgstr "Loại cấu kiện chủ"
 msgid "Inspection Box"
 msgstr "Hộp kiểm tra"
 
-#: crates/core/src/import.rs:2152
+#: crates/core/src/import.rs:2231
 msgid "Insulation"
 msgstr "Lớp cách nhiệt"
 
@@ -501,8 +501,8 @@ msgstr "Lớp cách nhiệt"
 msgid "Internal"
 msgstr "Nội bộ"
 
-#: crates/core/src/schedule.rs:733
-#: crates/core/src/schedule.rs:752
+#: crates/core/src/schedule.rs:738
+#: crates/core/src/schedule.rs:757
 msgid "Key"
 msgstr "Mã khóa"
 
@@ -526,8 +526,8 @@ msgstr "Chiều rộng chân"
 msgid "Length"
 msgstr "Chiều dài"
 
-#: crates/core/src/commands.rs:12046
-#: crates/core/src/model.rs:7145
+#: crates/core/src/commands.rs:12133
+#: crates/core/src/model.rs:7160
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
 msgstr "Tầng"
@@ -556,7 +556,7 @@ msgstr "Vị trí"
 msgid "Long Dash"
 msgstr "Gạch dài"
 
-#: crates/core/src/model.rs:6933
+#: crates/core/src/model.rs:6948
 msgid "MDF"
 msgstr "Ván MDF"
 
@@ -564,11 +564,11 @@ msgstr "Ván MDF"
 msgid "Mains"
 msgstr "Nguồn chính"
 
-#: crates/core/src/model.rs:6944
+#: crates/core/src/model.rs:6959
 msgid "Marble"
 msgstr "Đá cẩm thạch"
 
-#: crates/core/src/model.rs:2480
+#: crates/core/src/model.rs:2490
 msgid "Mark"
 msgstr "Ký hiệu"
 
@@ -576,8 +576,8 @@ msgstr "Ký hiệu"
 msgid "Masking"
 msgstr "Che"
 
-#: crates/core/src/commands.rs:15581
-#: crates/core/src/schedule.rs:751
+#: crates/core/src/commands.rs:15668
+#: crates/core/src/schedule.rs:756
 msgid "Mass"
 msgstr "Khối"
 
@@ -602,15 +602,15 @@ msgstr "Tổng hợp vật liệu"
 msgid "Medium Lines"
 msgstr "Nét trung bình"
 
-#: crates/core/src/import.rs:2155
+#: crates/core/src/import.rs:2234
 msgid "Membrane"
 msgstr "Màng"
 
-#: crates/core/src/commands.rs:5944
-#: crates/core/src/commands.rs:25816
+#: crates/core/src/commands.rs:6018
+#: crates/core/src/commands.rs:25906
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4464
-#: crates/core/src/model.rs:9304
+#: crates/core/src/model.rs:9319
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Kim loại"
@@ -619,11 +619,11 @@ msgstr "Kim loại"
 msgid "Mounting Height"
 msgstr "Chiều cao lắp đặt"
 
-#: crates/core/src/render.rs:5871
+#: crates/core/src/render.rs:5909
 msgid "NOT ENCLOSED"
 msgstr "KHÔNG KHÉP KÍN"
 
-#: crates/core/src/model.rs:2481
+#: crates/core/src/model.rs:2491
 msgid "Name"
 msgstr "Tên"
 
@@ -635,11 +635,11 @@ msgstr ""
 msgid "New Construction"
 msgstr "Xây mới"
 
-#: crates/core/src/schedule.rs:1647
+#: crates/core/src/schedule.rs:1652
 msgid "No"
 msgstr "Không"
 
-#: crates/core/src/model.rs:3270
+#: crates/core/src/model.rs:3280
 msgid "North"
 msgstr "Bắc"
 
@@ -647,12 +647,12 @@ msgstr "Bắc"
 msgid "Note"
 msgstr "Ghi chú"
 
-#: crates/core/src/schedule.rs:309
+#: crates/core/src/schedule.rs:314
 msgid "Number"
 msgstr "Số"
 
-#: crates/core/src/model.rs:6932
-#: crates/core/src/model.rs:7009
+#: crates/core/src/model.rs:6947
+#: crates/core/src/model.rs:7024
 msgid "OSB"
 msgstr "Ván OSB"
 
@@ -699,7 +699,7 @@ msgstr "Trang"
 msgid "Panel"
 msgstr "Tủ điện"
 
-#: crates/core/src/commands.rs:3168
+#: crates/core/src/commands.rs:3242
 msgid "Paste"
 msgstr "Dán"
 
@@ -707,12 +707,12 @@ msgstr "Dán"
 msgid "Patch Panel"
 msgstr "Patch panel"
 
-#: crates/core/src/model.rs:6922
+#: crates/core/src/model.rs:6937
 msgid "Paving"
 msgstr "Lát nền"
 
 #: crates/core/src/schedule.rs:304
-#: crates/core/src/schedule.rs:313
+#: crates/core/src/schedule.rs:318
 msgid "Perimeter"
 msgstr "Chu vi"
 
@@ -725,10 +725,10 @@ msgid "Phases"
 msgstr "Các pha"
 
 #: crates/core/src/framing.rs:1488
-#: crates/core/src/model.rs:6931
-#: crates/core/src/model.rs:6992
-#: crates/core/src/model.rs:6999
-#: crates/core/src/model.rs:7010
+#: crates/core/src/model.rs:6946
+#: crates/core/src/model.rs:7007
+#: crates/core/src/model.rs:7014
+#: crates/core/src/model.rs:7025
 msgid "Pine"
 msgstr "Gỗ thông"
 
@@ -739,6 +739,10 @@ msgstr "Diện tích mặt bằng"
 #: crates/core/src/fixtures.rs:288
 msgid "Plaster"
 msgstr "Thạch cao"
+
+#: crates/core/src/schedule.rs:308
+msgid "Points"
+msgstr ""
 
 #: crates/core/src/panel_schedule.rs:269
 #: crates/core/src/panel_schedule.rs:276
@@ -757,8 +761,8 @@ msgstr ""
 msgid "Profile"
 msgstr "Biên dạng"
 
-#: crates/core/src/commands.rs:6392
-#: crates/core/src/commands.rs:6427
+#: crates/core/src/commands.rs:6479
+#: crates/core/src/commands.rs:6514
 #: crates/core/src/engine.rs:1590
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -770,11 +774,11 @@ msgstr "Dự án"
 msgid "Project no."
 msgstr "Mã dự án"
 
-#: crates/core/src/commands.rs:13476
+#: crates/core/src/commands.rs:13563
 msgid "Property Line"
 msgstr "Ranh giới khu đất"
 
-#: crates/core/src/render.rs:5871
+#: crates/core/src/render.rs:5909
 msgid "REDUNDANT"
 msgstr "THỪA"
 
@@ -800,28 +804,28 @@ msgstr "Đèn âm trần"
 msgid "Rev."
 msgstr "Phiên bản"
 
-#: crates/core/src/schedule.rs:667
+#: crates/core/src/schedule.rs:672
 msgid "Riser Height"
 msgstr "Chiều cao bậc đứng"
 
-#: crates/core/src/schedule.rs:666
+#: crates/core/src/schedule.rs:671
 msgid "Risers"
 msgstr "Bậc đứng"
 
-#: crates/core/src/schedule.rs:728
-#: crates/core/src/schedule.rs:747
+#: crates/core/src/schedule.rs:733
+#: crates/core/src/schedule.rs:752
 msgid "Role"
 msgstr "Vai trò"
 
-#: crates/core/src/model.rs:5563
+#: crates/core/src/model.rs:5578
 msgid "Roller"
 msgstr "Cửa cuốn"
 
-#: crates/core/src/model.rs:6881
+#: crates/core/src/model.rs:6896
 msgid "Roof tiles"
 msgstr "Ngói"
 
-#: crates/core/src/commands.rs:16993
+#: crates/core/src/commands.rs:17080
 msgid "Room"
 msgstr "Phòng"
 
@@ -851,7 +855,7 @@ msgstr "Tỷ lệ"
 msgid "Scope Box"
 msgstr "Hộp phạm vi"
 
-#: crates/core/src/model.rs:6877
+#: crates/core/src/model.rs:6892
 msgid "Screed"
 msgstr "Lớp vữa láng"
 
@@ -859,10 +863,10 @@ msgstr "Lớp vữa láng"
 msgid "Seat Height"
 msgstr "Chiều cao mặt ghế"
 
-#: crates/core/src/commands.rs:21375
-#: crates/core/src/commands.rs:27612
-#: crates/core/src/schedule.rs:729
-#: crates/core/src/schedule.rs:748
+#: crates/core/src/commands.rs:21465
+#: crates/core/src/commands.rs:27713
+#: crates/core/src/schedule.rs:734
+#: crates/core/src/schedule.rs:753
 msgid "Section"
 msgstr "Mặt cắt"
 
@@ -870,11 +874,11 @@ msgstr "Mặt cắt"
 msgid "Section Area"
 msgstr "Diện tích tiết diện"
 
-#: crates/core/src/model.rs:5562
+#: crates/core/src/model.rs:5577
 msgid "Sectional"
 msgstr "Cửa trượt trần"
 
-#: crates/core/src/schedule.rs:521
+#: crates/core/src/schedule.rs:526
 msgid "Shape"
 msgstr "Hình dạng"
 
@@ -947,13 +951,13 @@ msgstr "Hiển thị phần trước + mới"
 msgid "Shower"
 msgstr "Vòi sen"
 
-#: crates/core/src/model.rs:6936
-#: crates/core/src/model.rs:6997
-#: crates/core/src/model.rs:7007
+#: crates/core/src/model.rs:6951
+#: crates/core/src/model.rs:7012
+#: crates/core/src/model.rs:7022
 msgid "Siding"
 msgstr "Ốp vách ngoài"
 
-#: crates/core/src/schedule.rs:335
+#: crates/core/src/schedule.rs:340
 msgid "Sill"
 msgstr "Bậu cửa"
 
@@ -961,7 +965,7 @@ msgstr "Bậu cửa"
 msgid "Single Door"
 msgstr "Cửa đi một cánh"
 
-#: crates/core/src/model.rs:5558
+#: crates/core/src/model.rs:5573
 msgid "Sliding"
 msgstr "Trượt"
 
@@ -973,7 +977,7 @@ msgstr "Cửa đi trượt"
 msgid "Sliding Window"
 msgstr "Cửa sổ trượt"
 
-#: crates/core/src/schedule.rs:395
+#: crates/core/src/schedule.rs:400
 msgid "Slope"
 msgstr "Độ dốc"
 
@@ -994,7 +998,11 @@ msgstr "Đen đặc"
 msgid "Solid fill"
 msgstr "Tô đặc"
 
-#: crates/core/src/model.rs:3271
+#: crates/core/src/schedule.rs:308
+msgid "Source"
+msgstr ""
+
+#: crates/core/src/model.rs:3281
 msgid "South"
 msgstr "Nam"
 
@@ -1014,7 +1022,7 @@ msgstr "Bảng thống kê thép"
 msgid "Steel Summary"
 msgstr "Tổng hợp cốt thép"
 
-#: crates/core/src/schedule.rs:731
+#: crates/core/src/schedule.rs:736
 msgid "Stock Length"
 msgstr "Chiều dài cây thép"
 
@@ -1022,7 +1030,7 @@ msgstr "Chiều dài cây thép"
 msgid "Sub-division"
 msgstr ""
 
-#: crates/core/src/model.rs:5556
+#: crates/core/src/model.rs:5571
 msgid "Swing"
 msgstr "Mở quay"
 
@@ -1064,12 +1072,17 @@ msgstr "Gỗ"
 msgid "Title"
 msgstr "Tên bản vẽ"
 
-#: crates/core/src/commands.rs:13558
+#: crates/core/src/commands.rs:13645
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
+#: crates/core/src/site/toposurface.rs:778
 msgid "Toposolid"
 msgstr "Khối địa hình"
+
+#: crates/core/src/site/toposurface.rs:562
+msgid "Toposurface"
+msgstr ""
 
 #: crates/core/src/sheet.rs:507
 #: crates/core/src/takeoff.rs:326
@@ -1080,7 +1093,7 @@ msgstr "Tổng"
 msgid "Total Length"
 msgstr "Tổng chiều dài"
 
-#: crates/core/src/schedule.rs:668
+#: crates/core/src/schedule.rs:673
 msgid "Tread"
 msgstr "Mặt bậc"
 
@@ -1089,17 +1102,17 @@ msgstr "Mặt bậc"
 msgid "Trip"
 msgstr "Dòng cắt (AT)"
 
-#: crates/core/src/model.rs:2482
+#: crates/core/src/model.rs:2492
 #: crates/core/src/takeoff.rs:318
 msgid "Type"
 msgstr "Kiểu"
 
-#: crates/core/src/render.rs:8150
-#: crates/core/src/render.rs:8666
+#: crates/core/src/render.rs:8219
+#: crates/core/src/render.rs:8735
 msgid "UP"
 msgstr "LÊN"
 
-#: crates/core/src/schedule.rs:315
+#: crates/core/src/schedule.rs:320
 msgid "Unbounded Height"
 msgstr "Chiều cao không giới hạn"
 
@@ -1107,7 +1120,7 @@ msgstr "Chiều cao không giới hạn"
 msgid "Unclassified"
 msgstr "Chưa phân loại"
 
-#: crates/core/src/commands.rs:22228
+#: crates/core/src/commands.rs:22318
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
@@ -1129,7 +1142,7 @@ msgid "Voltage"
 msgstr "Điện áp"
 
 #: crates/core/src/schedule.rs:253
-#: crates/core/src/schedule.rs:750
+#: crates/core/src/schedule.rs:755
 msgid "Volume"
 msgstr "Thể tích"
 
@@ -1161,12 +1174,12 @@ msgstr "Chậu rửa mặt"
 msgid "Waste (%)"
 msgstr "Hao hụt (%)"
 
-#: crates/core/src/model.rs:6929
+#: crates/core/src/model.rs:6944
 msgid "Water"
 msgstr "Nước"
 
 #: crates/core/src/schedule.rs:248
-#: crates/core/src/schedule.rs:516
+#: crates/core/src/schedule.rs:521
 msgid "Weight"
 msgstr "Khối lượng"
 
@@ -1174,7 +1187,7 @@ msgstr "Khối lượng"
 msgid "Weight per Metre"
 msgstr "Khối lượng trên mét"
 
-#: crates/core/src/model.rs:3273
+#: crates/core/src/model.rs:3283
 msgid "West"
 msgstr "Tây"
 
@@ -1190,7 +1203,7 @@ msgstr "Chiều rộng"
 msgid "Window Schedule"
 msgstr "Bảng thống kê cửa sổ"
 
-#: crates/core/src/model.rs:6920
+#: crates/core/src/model.rs:6935
 msgid "Wood"
 msgstr "Gỗ"
 
@@ -1198,7 +1211,7 @@ msgstr "Gỗ"
 msgid "Worktop"
 msgstr "Mặt bàn bếp"
 
-#: crates/core/src/schedule.rs:1647
+#: crates/core/src/schedule.rs:1652
 msgid "Yes"
 msgstr "Có"
 
