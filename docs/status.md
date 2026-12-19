@@ -69,7 +69,7 @@ geometry turned into triangle meshes by IfcOpenShell, and a building IfcOpenShel
 (slabs per slope, round a courtyard too, or a profile extruded) and its floors and ceilings round a courtyard (a profile with
 a void, or a mesh) among it, and its walls' and slabs' layers on the faces their layer sets are stacked from, and its furniture (a stool type placed
 twice, one turned, a proxy, a meshed basin) as components where it stood, and what BIMCraft has no element for (a cladding,
-a duct fitting, a curtain wall's panel and mullions, terrain, a lift, a louvre, a kerb, a chimney) goes back out as the class it came
+a duct fitting, a curtain wall's panel and mullions, a lift, a louvre, a kerb, a chimney) goes back out as the class it came
 in as, each product's box the same to the millimetre. Project parameters go out as property sets IfcOpenShell
 reads back typed as they were (text, a real, a length, a boolean), and come in from a property set its API writes, in metres. A phased sample has no schema or EXPRESS rule errors either, and
 IfcOpenShell reads each element's `BIMCraft_Phasing` set and the project's list of phases; they come back from IFC as they went

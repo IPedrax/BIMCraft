@@ -303,11 +303,6 @@ const SHARED: (&str, usize, &[Own]) = (
 const OWN: &[(&str, usize, &[Own])] = &[
     ("propertyline", 4, &[NAME, LEVEL, AREA, (msg!("Perimeter"), Kind::Length, From::Metres("perimeter_m")), COUNT]),
     (
-        "toposurface",
-        4,
-        &[NAME, AREA, (msg!("Points"), Kind::Number, From::Key("points")), (msg!("Source"), Kind::Text, From::Key("source")), COUNT],
-    ),
-    (
         "room",
         5,
         &[
@@ -389,6 +384,11 @@ const OWN: &[(&str, usize, &[Own])] = &[
         "toposolid",
         5,
         &[NAME, LEVEL, AREA, VOLUME, THICKNESS, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION, CUT, FILL, NET_CUT_FILL],
+    ),
+    (
+        "toposurface",
+        4,
+        &[NAME, AREA, (msg!("Points"), Kind::Number, From::Key("points")), (msg!("Source"), Kind::Text, From::Key("source")), COUNT],
     ),
     (
         "roof",
