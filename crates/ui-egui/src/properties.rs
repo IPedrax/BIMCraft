@@ -1122,6 +1122,11 @@ fn parse_slope(s: &str, f: &Format) -> Result<Value, String> {
     Ok(json!(if degrees { value } else { (value / 100.0).atan().to_degrees() }))
 }
 
+/// A length as the palette's fields show it, in the project's units and with the unit where Settings shows units.
+pub(crate) fn length_text(m: &Model, mm: f64, show_units: bool) -> String {
+    shown(Length, &json!(mm), &Format::of(m, show_units))
+}
+
 fn shown(kind: Kind, v: &Value, f: &Format) -> String {
     let each = |g: &dyn Fn(f64) -> String| match v {
         Value::Array(a) => a.iter().filter_map(Value::as_f64).map(g).collect::<Vec<_>>().join(", "),
