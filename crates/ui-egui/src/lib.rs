@@ -1890,6 +1890,26 @@ fn list_row(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str) -> Re
     list_row_in(ui, icon, label, active, tip, "", None)
 }
 
+/// A row of a ribbon button's drop-down (Wall's, Roof's), as Revit's split buttons list their kinds: the tool's large icon,
+/// as the ribbon draws it, beside its name.
+fn menu_row(ui: &mut Ui, icon: Icon, label: &str, tip: &str) -> Response {
+    let (label, tip) = (t(label).to_string(), t(tip));
+    let width = ui.available_width().max(200.0);
+    let (rect, r) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
+    let enabled = ui.is_enabled();
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, false, &label));
+    let p = ui.painter();
+    if r.hovered() && enabled {
+        p.rect_filled(rect, 6.0, pal().hover_fill);
+    }
+    if r.has_focus() {
+        p.rect_stroke(rect, 6.0, style::focus_ring(), StrokeKind::Inside);
+    }
+    icons::paint(p, icon, Rect::from_center_size(rect.left_center() + vec2(22.0, 0.0), vec2(30.0, 30.0)), pal().icon);
+    p.text(rect.left_center() + vec2(46.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(13.0), pal().text);
+    r.on_hover_text(tip)
+}
+
 /// [`list_row`], its icon and name in `own` where it has an ink of its own ([`inked_button`]).
 fn list_row_in(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, context: &str, own: Option<Color32>) -> Response {
     if ribbon::left_out(label) {
@@ -2273,6 +2293,8 @@ const CURTAIN_TOOL: &str = msg!("Curtain Wall");
 /// Wall: Sweep, which Revit keeps under the Wall button: in the Build panel's list and the palette, where the ribbon has no
 /// width to spare for it.
 const SWEEP_TOOL: &str = msg!("Wall: Sweep");
+const BY_FACE_TOOL: &str = msg!("Roof by Face");
+const BY_FACE_TIP: &str = msg!("Roof by Face (RB): a roof on the selected masses' top faces");
 const FASCIA_TOOL: &str = msg!("Roof: Fascia");
 const FASCIA_TIP: &str =
     msg!("Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre");
@@ -6451,7 +6473,7 @@ impl BimApp {
         egui::Popup::menu(r).open_memory(None).show(|ui| {
             ui.set_min_width(170.0);
             // As narrow as its rows: a menu otherwise stretches to the window's width.
-            ui.set_max_width(200.0);
+            ui.set_max_width(220.0);
             for (icon, label, tip) in [
                 (Icon::Wall, "Wall", msg!("Wall (WA): each click builds a wall; Enter or Esc ends the chain")),
                 (Icon::CurtainWall, CURTAIN_TOOL, msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions")),
@@ -6461,7 +6483,7 @@ impl BimApp {
                     msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
                 ),
             ] {
-                if list_row(ui, icon, label, false, tip).clicked() {
+                if menu_row(ui, icon, label, tip).clicked() {
                     picked = Some(label);
                 }
             }
@@ -6486,8 +6508,9 @@ impl BimApp {
         on_name
     }
 
-    /// Roof's drop-down on the ribbon, as Wall's: a caret by its name, which a click on the name opens. Its rows are Roof by
-    /// Footprint, Roof by Extrusion and Roof: Fascia, each the tool. True when the click was the drop-down's, not the tool's.
+    /// Roof's drop-down on the ribbon, as Wall's and as Revit's: a caret by its name, which a click on the name opens. Its rows
+    /// are Roof by Footprint, Roof by Extrusion and Roof by Face, a rule, then Roof: Fascia (Roof: Soffit before it and Roof:
+    /// Gutter after it, where they're built), each the tool. True when the click was the drop-down's, not the tool's.
     fn roof_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
         let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
         let ink = if r.hovered() { pal().accent } else { pal().muted };
@@ -6503,7 +6526,7 @@ impl BimApp {
         let mut picked: Option<&'static str> = None;
         egui::Popup::menu(r).open_memory(None).show(|ui| {
             ui.set_min_width(170.0);
-            ui.set_max_width(200.0);
+            ui.set_max_width(220.0);
             for (icon, label, tip) in [
                 (Icon::Roof, FOOTPRINT_TOOL, msg!("Roof by Footprint: click inside the walls to roof them, on the level above")),
                 (
@@ -6513,9 +6536,16 @@ impl BimApp {
                         "Roof by Extrusion: click a line's start and end, then how far across it's swept; its profile rises from the line"
                     ),
                 ),
-                (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP),
+                (Icon::RoofByFace, BY_FACE_TOOL, BY_FACE_TIP),
             ] {
-                if list_row(ui, icon, label, false, tip).clicked() {
+                if menu_row(ui, icon, label, tip).clicked() {
+                    picked = Some(label);
+                }
+            }
+            // As Revit's: the roofs' kinds, a rule, then what hangs on a roof's eaves (Soffit, Fascia, Gutter).
+            ui.separator();
+            for (icon, label, tip) in [(Icon::Fascia, FASCIA_TOOL, FASCIA_TIP)] {
+                if menu_row(ui, icon, label, tip).clicked() {
                     picked = Some(label);
                 }
             }
@@ -6523,6 +6553,7 @@ impl BimApp {
         match picked {
             Some(FOOTPRINT_TOOL) => self.set_tool(Tool::Roof),
             Some(EXTRUSION_TOOL) => self.set_tool(Tool::ExtrusionRoof(Vec::new())),
+            Some(BY_FACE_TOOL) => self.by_mass("roof_by_face"),
             Some(FASCIA_TOOL) => self.set_tool(Tool::Fascia),
             _ => {}
         }
@@ -6553,7 +6584,7 @@ impl BimApp {
                         "wall_by_face",
                     ),
                     (Icon::Floor, "Floor by Face", msg!("Floor by Face (FB): a floor on the selected masses' top faces"), "floor_by_face"),
-                    (Icon::Roof, "Roof by Face", msg!("Roof by Face (RB): a roof on the selected masses' top faces"), "roof_by_face"),
+                    (Icon::RoofByFace, BY_FACE_TOOL, BY_FACE_TIP, "roof_by_face"),
                     (
                         Icon::Align,
                         "Update to Face",
