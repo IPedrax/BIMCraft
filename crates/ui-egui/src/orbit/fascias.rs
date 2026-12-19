@@ -5,6 +5,11 @@
 //! roof, until Restart Fascia (the Placement panel) starts another; fascias mitre with any other of the same profile whose
 //! origin meets theirs (`fascia.rs`, in the core). The Type Selector picks the fascia type, which holds the profile and the
 //! material, as Revit's; the Options Bar has nothing of its own.
+//!
+//! A placed fascia is selected with a click on it in Modify, as Revit's Modify | Fascias (the fascia, not its roof): its
+//! Properties are its type and instance values, Delete takes it alone, Flip About Horizontal Axis and Flip About Vertical
+//! Axis turn its profile, and Add/Remove Segments lights each eave of its roof, a click adding it to the fascia or taking
+//! it off.
 
 use super::*;
 use bimcraft_core::fascia::{self, Fascia, FasciaAt};
@@ -12,6 +17,30 @@ use serde_json::Value;
 
 /// How near the eave's line, in pixels, the cursor must be to pick it.
 const REACH: f64 = 10.0;
+/// How near a pick must be to a fascia, mm, to be on it.
+const ON_FASCIA: f64 = 5.0;
+
+/// What a click of Add/Remove Segments on eave `edge` of roof `roof` would run for its fascia `n`: the eave taken off it
+/// where it runs on it (the fascia gone with its last), else added. The line lit is the fascia's own, its top or bottom.
+fn segment_aim(base: &Model, roof: Id, n: usize, edge: usize) -> Option<FasciaAim> {
+    let Some(Element::Roof(r)) = base.elements.get(roof) else { return None };
+    let f = r.fascias.get(n)?;
+    let line = fascia::eave_line(base, roof, edge, f.at)?;
+    let removing = f.edges.contains(&edge);
+    let (command, params) = match (removing, f.edges.len()) {
+        (true, 1) => ("fascia_remove", json!({"roof": roof, "fascia": n})),
+        (true, _) => {
+            let edges: Vec<usize> = f.edges.iter().copied().filter(|k| *k != edge).collect();
+            ("fascia_modify", json!({"roof": roof, "fascia": n, "edges": edges}))
+        }
+        (false, _) => {
+            let mut edges = f.edges.clone();
+            edges.push(edge);
+            ("fascia_modify", json!({"roof": roof, "fascia": n, "edges": edges}))
+        }
+    };
+    Some(FasciaAim { roof, edge, at: f.at, line, command, params, removing })
+}
 
 /// The eave a click would give or take a fascia: the roof, its edge, the line on it, the command and what it is given.
 pub(crate) struct FasciaAim {
@@ -34,6 +63,14 @@ impl BimApp {
 
     /// Roof: Fascia's aim at pixel `at` of the 3D view showing `base`; none while another tool is on or off every eave.
     pub(super) fn fascia_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
+        if let Tool::FasciaSegments { roof, fascia: n } = self.tool {
+            let cam = self.orbit.camera;
+            self.orbit.fascia = at.zip(cam).and_then(|(at, cam)| {
+                let (r, edge, _) = fascia::eave_at(base, &cam, at, REACH, &|id| id == roof)?;
+                segment_aim(base, r, n, edge)
+            });
+            return;
+        }
         if self.tool != Tool::Fascia {
             self.orbit.fascia = None;
             self.fascia_current = None;
@@ -124,8 +161,82 @@ impl BimApp {
         }
     }
 
-    /// Modify | Place Fascia's Placement panel while Roof: Fascia is on: Restart Fascia.
+    /// A Modify click picked `picked`: the fascia under the cursor is selected with its roof, as Revit selects the fascia
+    /// and not the roof; else none is. A wall sweep picked first keeps it.
+    pub(super) fn fascia_pick_up(&mut self, base: &Model, picked: &[Id]) {
+        self.fascia_sel = match (picked, self.orbit.sweep_edit.under) {
+            ([id], Some((under, q))) if *id == under && self.selection == [*id] && self.sweep_sel.is_none() => {
+                fascia::which(base, *id, q, ON_FASCIA).map(|i| (*id, i))
+            }
+            _ => None,
+        };
+    }
+
+    /// The fascia Modify | Fascias works on: the one Add/Remove Segments has in hand, else the one selected.
+    pub(crate) fn fascia_in_hand(&self) -> Option<(Id, usize)> {
+        match self.tool {
+            Tool::FasciaSegments { roof, fascia } => Some((roof, fascia)),
+            _ => self.fascia_sel,
+        }
+    }
+
+    /// A click of Add/Remove Segments: the eave lit added to the fascia in hand, or taken off it; its last taken off, the
+    /// fascia goes and the tool ends.
+    pub(crate) fn fascia_segments_click(&mut self) {
+        let Tool::FasciaSegments { roof, .. } = self.tool else { return };
+        let Some(aim) = self.orbit.fascia.take() else {
+            self.status = Status {
+                text: t("Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
+            return;
+        };
+        let gone = aim.command == "fascia_remove";
+        self.run(aim.command, aim.params);
+        if gone {
+            self.fascia_sel = None;
+            self.set_tool(Tool::Modify);
+            self.selection = vec![roof];
+        }
+    }
+
+    /// Fascia `n` of roof `roof` with `key` set to `value`, one `fascia_modify`.
+    fn fascia_set(&mut self, roof: Id, n: usize, key: &str, value: Value) {
+        let mut p = json!({"roof": roof, "fascia": n});
+        p[key] = value;
+        self.run("fascia_modify", p);
+    }
+
+    /// Modify | Place Fascia's Placement panel while Roof: Fascia is on (Restart Fascia), and Modify | Fascias' Profile
+    /// panel while a fascia is selected (Add/Remove Segments and the two flips).
     pub(crate) fn fascia_panels(&mut self, ui: &mut Ui) {
+        if let Some((roof, n)) = self.fascia_in_hand() {
+            let Some(f) = self.session.model.elements.get(roof).and_then(|e| match e {
+                Element::Roof(r) => r.fascias.get(n).cloned(),
+                _ => None,
+            }) else {
+                return;
+            };
+            crate::ribbon::panel(ui, msg!("Profile"), |ui| {
+                let tip =
+                    msg!("Add/Remove Segments: click an eave of the roof to run this fascia along it, or one it runs on to take it off");
+                let on = matches!(self.tool, Tool::FasciaSegments { .. });
+                if crate::big_button(ui, Icon::SweepAddRemove, msg!("Add/Remove Segments"), on, tip).clicked() {
+                    self.set_tool(Tool::FasciaSegments { roof, fascia: n });
+                    self.fascia_sel = Some((roof, n));
+                }
+                let tip = msg!("Flip About Horizontal Axis: the profile turned upside down about the fascia's run");
+                if crate::big_button(ui, Icon::Flip, msg!("Flip About Horizontal Axis"), f.upside_down, tip).clicked() {
+                    self.fascia_set(roof, n, "upside_down", json!(!f.upside_down));
+                }
+                let tip = msg!("Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out");
+                if crate::big_button(ui, Icon::Flip, msg!("Flip About Vertical Axis"), f.flip, tip).clicked() {
+                    self.fascia_set(roof, n, "flip", json!(!f.flip));
+                }
+            });
+            return;
+        }
         if self.tool != Tool::Fascia {
             return;
         }
@@ -135,6 +246,79 @@ impl BimApp {
                 self.fascia_current = None;
             }
         });
+    }
+
+    /// A selected fascia's Properties, as Revit's: its type, picked here, and its instance values (Vertical and Horizontal
+    /// Profile Offset, Angle, Mark), with its Length read only; each edit one `fascia_modify`.
+    pub(crate) fn fascia_properties(&mut self, ui: &mut Ui, roof: Id, n: usize) {
+        let m = Arc::clone(&self.session.model);
+        let Some(Element::Roof(r)) = m.elements.get(roof) else { return };
+        let Some(f) = r.fascias.get(n) else { return };
+        let mut picked = None;
+        ui.horizontal(|ui| {
+            let l = ui.label(t("Type"));
+            let r = egui::ComboBox::from_id_salt(("fascia-type", roof, n)).selected_text(&f.type_name).width(ui.available_width()).show_ui(
+                ui,
+                |ui| {
+                    for name in m.types.fascia.keys() {
+                        if ui.selectable_label(*name == f.type_name, name).clicked() && *name != f.type_name {
+                            picked = Some(name.clone());
+                        }
+                    }
+                },
+            );
+            r.response.labelled_by(l.id);
+        });
+        if let Some(name) = picked {
+            self.fascia_set(roof, n, "type", json!(name));
+        }
+        ui.horizontal(|ui| {
+            ui.label(format!("{} (1)", crate::lang::category("fascia", true)));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(t("Edit Type")).clicked() {
+                    self.edit_type();
+                }
+            });
+        });
+        ui.separator();
+        let units = m.units;
+        // The key each row edits, its label, the text it shows, and how what is typed reads.
+        let length = |s: &str| units.parse(s).map(|v| json!(v));
+        let angle = |s: &str| s.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| json!(v));
+        let mark = |s: &str| Some(json!(s.trim()));
+        type Read<'a> = &'a dyn Fn(&str) -> Option<Value>;
+        let rows: [(&str, &str, String, Read); 4] = [
+            ("vertical", msg!("Vertical Profile Offset"), units.length(f.vertical), &length),
+            ("horizontal", msg!("Horizontal Profile Offset"), units.length(f.horizontal), &length),
+            ("angle", msg!("Angle"), format!("{}°", f.angle), &angle),
+            ("mark", msg!("Mark"), f.mark.clone(), &mark),
+        ];
+        let mut change = None;
+        egui::Grid::new(("fascia-properties", roof, n)).num_columns(2).show(ui, |ui| {
+            for (key, label, current, read) in rows {
+                let l = ui.label(t(label));
+                if let Some(typed) = self.field(ui, roof, &format!("fascia-{n}-{key}"), current, l.id, "") {
+                    change = Some((key, read(&typed), typed));
+                }
+                ui.end_row();
+            }
+            ui.label(t("Length"));
+            ui.label(units.length(fascia::length(&m, roof, n)));
+            ui.end_row();
+        });
+        match change {
+            Some((key, Some(v), _)) => self.fascia_set(roof, n, key, v),
+            Some((_, None, typed)) => {
+                self.status = Status { text: tf("`{}` is not a value here", &[typed.trim()]).into(), error: true, folders: Vec::new() };
+            }
+            None => {}
+        }
+    }
+
+    /// The fascia picked, as Modify | Fascias has it: its roof and its index.
+    #[cfg(test)]
+    pub(crate) fn fascia_selected(&self) -> Option<(Id, usize)> {
+        self.fascia_sel
     }
 
     /// The line a click would hang a fascia from (or take one off), lit, and whether it would take one off.

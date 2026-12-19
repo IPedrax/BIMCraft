@@ -275,6 +275,53 @@ pub(crate) fn built(m: &Model, id: Id) -> Vec<Built> {
     out
 }
 
+/// Which of roof `id`'s fascias point `p` lies on, within `reach` mm (at most 1 m) of one of its triangles: the nearest, as
+/// a click in a 3D view selects a fascia rather than its roof. None off them all, or of a point not finite.
+pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
+    if !reach.is_finite() || p.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    let reach = reach.clamp(0.0, 1000.0);
+    let mut best: Option<(f64, usize)> = None;
+    for (i, f) in r.fascias.iter().enumerate() {
+        let Ok(pieces) = mesh(m, r, f) else { continue };
+        for t in pieces.iter().flat_map(|b| b.tris.iter()) {
+            let miss = tri_distance(p, t);
+            if miss <= reach && best.is_none_or(|(d, _)| miss < d) {
+                best = Some((miss, i));
+            }
+        }
+    }
+    best.map(|(_, i)| i)
+}
+
+/// How far point `p` is from triangle `t`: to its plane where it stands over the triangle, else to its nearest side.
+fn tri_distance(p: P3, t: &[P3; 3]) -> f64 {
+    let sub = |a: P3, b: P3| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let dot = |a: P3, b: P3| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let cross = |a: P3, b: P3| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let seg = |a: P3, b: P3| {
+        let ab = sub(b, a);
+        let l = dot(ab, ab);
+        let k = if l > 0.0 { (dot(sub(p, a), ab) / l).clamp(0.0, 1.0) } else { 0.0 };
+        let q = [a[0] + ab[0] * k, a[1] + ab[1] * k, a[2] + ab[2] * k];
+        let d = sub(p, q);
+        dot(d, d).sqrt()
+    };
+    let [a, b, c] = *t;
+    let n = cross(sub(b, a), sub(c, a));
+    let nn = dot(n, n);
+    if nn > 0.0 {
+        // Inside all three sides: the distance to the plane.
+        let inside = [(a, b), (b, c), (c, a)].iter().all(|&(u, v)| dot(cross(sub(v, u), sub(p, u)), n) >= 0.0);
+        if inside {
+            return dot(sub(p, a), n).abs() / nn.sqrt();
+        }
+    }
+    seg(a, b).min(seg(b, c)).min(seg(c, a))
+}
+
 /// How many triangles roof `id`'s fascias would make together, uncapped: what a command checks against
 /// [`MAX_FASCIA_TRIANGLES`] before it adds one.
 pub(crate) fn triangles(m: &Model, id: Id) -> usize {
