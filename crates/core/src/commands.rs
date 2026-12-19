@@ -2995,6 +2995,19 @@ pub static ALL: &[Command] = &[
         wall_sweep_extent,
     ),
     edit(
+        "wall_sweep_set",
+        msg!("Wall Sweep Properties"),
+        &[],
+        "{wall: id, sweep, profile?, type?, face?: exterior|interior, height?, offset?, flip?, material?, along?, comments?, \
+         mark?} changes a \
+         placed sweep (`sweep` its index in the wall's `sweeps`, its id or its GUID), as Revit's Wall Sweeps in Properties: \
+         `profile` and `type` its profile family's type, `offset` (Offset From Wall) mm out from the face, `height` (Offset \
+         From Level) mm over the wall's base, `along` where a vertical sweep stands instead, `flip`, and `material` (\"\" for \
+         the wall's look), and its Identity Data `comments` and `mark`. A key left out is kept; the sweep keeps its id and GUID. A profile that would miss the wall's height \
+         is refused. Returns {wall, sweep, profile, type, face, height, offset, flip, material, along, comments, mark}",
+        wall_sweep_set,
+    ),
+    edit(
         "wall_sweep_remove",
         msg!("Remove Wall Sweep"),
         &[],
@@ -28409,6 +28422,8 @@ fn wall_sweep(s: &mut Session, p: &Value) -> R {
         } else {
             0.0
         },
+        comments: String::new(),
+        mark: String::new(),
     };
     let mut at = Vec::with_capacity(ids.len());
     for id in &ids {
@@ -28418,6 +28433,7 @@ fn wall_sweep(s: &mut Session, p: &Value) -> R {
     }
     for (id, n) in ids.iter().zip(&at) {
         sweep_has_room(c, &s.model, *id, *n)?;
+        sweep_on_wall(c, &s.model, *id, *n)?;
         let tris = crate::walls::sweeps::triangles(&s.model, *id);
         if tris > crate::walls::sweeps::MAX_SWEEP_TRIANGLES {
             return Err(bad(
@@ -28452,6 +28468,28 @@ fn sweep_has_room(c: &str, m: &Model, id: Id, n: usize) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Refuses sweep `n` of wall `id` where its profile misses the wall's height, wholly over its top or under its base, as it's
+/// given; a wall lowered under it after is no error, the sweep isn't built until it's on the wall again.
+fn sweep_on_wall(c: &str, m: &Model, id: Id, n: usize) -> Result<(), String> {
+    let Some(w) = m.wall(id) else { return Ok(()) };
+    let Some(sw) = w.sweeps.get(n) else { return Ok(()) };
+    if crate::walls::sweeps::on_wall(m, w, sw) {
+        return Ok(());
+    }
+    let Some(((lo, hi), (base, top))) = crate::walls::sweeps::heights(m, w, sw) else { return Ok(()) };
+    let mm = |x: f64| (x * 100.0).round() / 100.0;
+    Err(bad(
+        c,
+        format!(
+            "the sweep from {} to {} mm over wall {id}'s base misses the wall, {} mm high, and would float; give a `height` \
+             that puts its profile on the wall's face",
+            mm(lo - base),
+            mm(hi - base),
+            mm(top - base)
+        ),
+    ))
 }
 
 /// A sweep's `returns`: `true` (every free end returns), `false` (none), or {start?, end?, openings?, start_angle?, end_angle?,
@@ -28566,6 +28604,96 @@ fn wall_sweep_extent(s: &mut Session, p: &Value) -> R {
     let (start, end) = (sw.start_offset, sw.end_offset);
     sweep_has_room(c, &s.model, id, n)?;
     Ok(json!({"wall": id, "sweep": n, "start_offset": start, "end_offset": end}))
+}
+
+/// A placed sweep's properties changed, as Revit's Wall Sweeps in Properties: its profile and type, Offset From Wall, Offset
+/// From Level (or where a vertical one stands), its face, flip and material; a key left out kept.
+fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep_set";
+    only(c, p, &["wall", "sweep", "profile", "type", "face", "height", "offset", "flip", "material", "along", "comments", "mark"])?;
+    if ["profile", "type", "face", "height", "offset", "flip", "material", "along", "comments", "mark"]
+        .iter()
+        .all(|k| p.get(*k).is_none_or(Value::is_null))
+    {
+        return Err(bad(
+            c,
+            "give what to change: `profile`, `type`, `face`, `height`, `offset`, `flip`, `material`, `along`, `comments` or `mark`",
+        ));
+    }
+    let profile = string(c, p, "profile")?;
+    let type_name = string(c, p, "type")?;
+    let face = match string(c, p, "face")?.as_deref() {
+        None => None,
+        Some("exterior") => Some(crate::walls::sweeps::SweepFace::Exterior),
+        Some("interior") => Some(crate::walls::sweeps::SweepFace::Interior),
+        Some(other) => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
+    };
+    let height = num(c, p, "height")?;
+    let offset = num(c, p, "offset")?;
+    let along = num(c, p, "along")?;
+    let flip = match p.get("flip") {
+        None | Some(Value::Null) => None,
+        Some(_) => Some(flag(c, p, "flip")?),
+    };
+    let material = string(c, p, "material")?;
+    let comments = string(c, p, "comments")?;
+    let mark = string(c, p, "mark")?;
+    let (id, n, sw) = sweep_of(c, s, p)?;
+    if sw.vertical && height.is_some() {
+        return Err(bad(c, "a vertical sweep runs base to top: move it with `along`, not `height`"));
+    }
+    if !sw.vertical && along.is_some() {
+        return Err(bad(c, "`along` is where a vertical sweep stands; this one runs along the wall: give `height`"));
+    }
+    // A new profile with no type named keeps the type's name.
+    if let Some(v) = profile {
+        sw.profile = v;
+    }
+    if let Some(v) = type_name {
+        sw.type_name = v;
+    }
+    if let Some(v) = face {
+        sw.face = v;
+    }
+    if let Some(v) = height {
+        sw.height = v;
+    }
+    if let Some(v) = offset {
+        sw.offset = v;
+    }
+    if let Some(v) = along {
+        sw.along = v;
+    }
+    if let Some(v) = flip {
+        sw.flip = v;
+    }
+    if let Some(v) = material {
+        sw.material = v;
+    }
+    if let Some(v) = comments {
+        sw.comments = v;
+    }
+    if let Some(v) = mark {
+        sw.mark = v;
+    }
+    let out = json!({"wall": id, "sweep": n, "profile": sw.profile, "type": sw.type_name, "face": match sw.face {
+        crate::walls::sweeps::SweepFace::Exterior => "exterior",
+        crate::walls::sweeps::SweepFace::Interior => "interior",
+    }, "height": sw.height, "offset": sw.offset, "flip": sw.flip, "material": sw.material, "along": sw.along,
+        "comments": sw.comments, "mark": sw.mark});
+    sweep_has_room(c, &s.model, id, n)?;
+    sweep_on_wall(c, &s.model, id, n)?;
+    let tris = crate::walls::sweeps::triangles(&s.model, id);
+    if tris > crate::walls::sweeps::MAX_SWEEP_TRIANGLES {
+        return Err(bad(
+            c,
+            format!(
+                "wall {id}'s sweeps would make {tris} triangles, past the {} a wall's sweeps may; use a simpler profile",
+                crate::walls::sweeps::MAX_SWEEP_TRIANGLES
+            ),
+        ));
+    }
+    Ok(out)
 }
 
 /// Remove Wall Sweep: take one of a wall's sweeps off.

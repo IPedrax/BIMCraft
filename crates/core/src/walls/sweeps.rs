@@ -69,6 +69,11 @@ pub struct WallSweep {
     pub start_offset: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub end_offset: f64,
+    /// Revit's Identity Data for the sweep: Comments and Mark, free text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comments: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mark: String,
 }
 
 /// The ends of a sweep that return into the wall, mitred on themselves, instead of stopping square: at the wall's start, at
@@ -240,6 +245,11 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
             }
             Err(e) => return Err(format!("{what}: profile `{}` type `{}` doesn't make an outline: {e}", s.profile, s.type_name)),
         }
+        for (k, v) in [("comments", &s.comments), ("mark", &s.mark)] {
+            if v.len() > crate::model::MAX_TEXT {
+                return Err(format!("{what}: `{k}` is at most {} bytes, not {}", crate::model::MAX_TEXT, v.len()));
+            }
+        }
         if !s.material.is_empty() && !m.materials.contains_key(&s.material) {
             return Err(format!("{what}: material `{}` isn't in the library; add it with `material`", s.material));
         }
@@ -315,7 +325,8 @@ pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_her
         if ow.arc != 0.0 || ow.slant != 0.0 {
             continue;
         }
-        for os in ow.sweeps.iter().filter(|os| os.same(s) && (m.base_z(ow) + os.height - z).abs() <= TOL) {
+        // Only a sweep that's built: one its wall, lowered, no longer reaches leaves this end free.
+        for os in ow.sweeps.iter().filter(|os| os.same(s) && (m.base_z(ow) + os.height - z).abs() <= TOL && on_wall(m, ow, os)) {
             let Some((a, b)) = run(m, o, ow, os, index) else { continue };
             let end = if ends_here { b } else { a };
             if end.dist(at) > TOL {
@@ -349,6 +360,24 @@ fn extents(m: &Model, s: &WallSweep) -> Option<(f64, f64, f64, f64)> {
         .flat_map(|r| r.outer.iter())
         .fold((f64::MAX, f64::MIN, f64::MAX, f64::MIN), |(lo, hi, b, t), q| (lo.min(q.0), hi.max(q.0), b.min(q.1), t.max(q.1)));
     (e.0 <= e.1 && e.2 <= e.3).then_some(e)
+}
+
+/// Where horizontal sweep `s`'s profile reaches up the wall, from its bottom to its top in the model, and the wall's base and top:
+/// what [`on_wall`] compares. None for a vertical sweep, or a profile that doesn't build.
+pub(crate) fn heights(m: &Model, w: &Wall, s: &WallSweep) -> Option<((f64, f64), (f64, f64))> {
+    if s.vertical {
+        return None;
+    }
+    let (_, _, bottom, top) = extents(m, s)?;
+    let z = m.base_z(w) + s.height;
+    Some(((z + bottom, z + top), (m.base_z(w), m.top_z(w))))
+}
+
+/// Whether horizontal sweep `s`'s profile touches wall `w` between its base and its top: a cornice on the top or a band
+/// hanging under the base does, one wholly over or under it would float, and isn't built (as a wall too short for its
+/// sweep). A vertical sweep, or one whose profile doesn't build, says yes: it has its own checks.
+pub(crate) fn on_wall(m: &Model, w: &Wall, s: &WallSweep) -> bool {
+    heights(m, w, s).is_none_or(|((lo, hi), (base, top))| lo <= top + TOL && hi >= base - TOL)
 }
 
 /// A wall sweep worked out: its triangles in the model, the material it names, what it covers seen from above (a ring,
@@ -466,6 +495,9 @@ fn mesh(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Index>) -> Re
     let (a, b) = run(m, id, w, s, index).ok_or("no face line")?;
     if s.vertical {
         return vertical(m, id, w, s, &regions, (a, b), index);
+    }
+    if !on_wall(m, w, s) {
+        return Err("it misses the wall's height".into());
     }
     let d = (b - a).unit();
     let length = a.dist(b);
