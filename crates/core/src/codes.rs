@@ -34,7 +34,7 @@ pub mod checks;
 pub(crate) mod command;
 mod data;
 pub mod stairs;
-mod xml;
+pub(crate) mod xml;
 
 pub use stairs::*;
 

@@ -416,7 +416,7 @@ fn parallel_bcf_camera_roundtrip() {
     let path = dir.path().join("parallel.bcfzip");
     let out = run(&mut s, "export", json!({"format": "bcf3", "path": path, "view": id}));
     assert!(out["failed"].as_array().unwrap().is_empty(), "{out}");
-    let parts = crate::xlsx::unzip(&std::fs::read(&path).unwrap());
+    let parts = crate::xlsx_test::unzip(&std::fs::read(&path).unwrap());
     let vp = parts.iter().find(|(n, _)| n.ends_with("viewpoint.bcfv")).map(|(_, v)| v.clone()).expect("a viewpoint");
     assert!(vp.contains("<OrthogonalCamera>") && vp.contains("<CameraDirection>"), "{vp}");
     let archive = run(&mut s, "bcf_read", json!({"path": path}));
@@ -434,7 +434,7 @@ fn parallel_bcf_camera_roundtrip() {
     let again = dir.path().join("again.bcfzip");
     let out = run(&mut s, "export", json!({"format": "bcf3", "path": again, "view": new_id}));
     assert!(out["failed"].as_array().unwrap().is_empty(), "{out}");
-    let parts = crate::xlsx::unzip(&std::fs::read(&again).unwrap());
+    let parts = crate::xlsx_test::unzip(&std::fs::read(&again).unwrap());
     let vp = parts.iter().find(|(n, _)| n.ends_with("viewpoint.bcfv")).map(|(_, v)| v.clone()).unwrap();
     assert!(vp.contains("<OrthogonalCamera>") && !vp.contains("<PerspectiveCamera>"), "{vp}");
 
@@ -443,7 +443,7 @@ fn parallel_bcf_camera_roundtrip() {
     let oblique_path = dir.path().join("oblique.bcfzip");
     let out = run(&mut s, "export", json!({"format": "bcf3", "path": oblique_path, "view": id}));
     assert!(out["failed"].as_array().unwrap().is_empty(), "{out}");
-    let parts = crate::xlsx::unzip(&std::fs::read(&oblique_path).unwrap());
+    let parts = crate::xlsx_test::unzip(&std::fs::read(&oblique_path).unwrap());
     let vp = parts.iter().find(|(n, _)| n.ends_with("viewpoint.bcfv")).map(|(_, v)| v.clone()).unwrap();
     assert!(vp.contains("<OrthogonalCamera>"), "{vp}");
 }

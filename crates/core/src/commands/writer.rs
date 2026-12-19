@@ -1,5 +1,8 @@
+#![cfg_attr(not(feature = "xlsx"), allow(unused_imports))]
+
 use super::{BTreeMap, Path, R, Session, Value, bad, json, only, string};
 
+#[cfg(feature = "xlsx")]
 pub(super) fn odt_template(_s: &mut Session, p: &Value) -> R {
     let c = "odt_template";
     if !p.is_object() {
@@ -20,6 +23,7 @@ pub(super) fn odt_template(_s: &mut Session, p: &Value) -> R {
     Ok(json!({"template":template,"path":path,"fields":fields.len()}))
 }
 
+#[cfg(feature = "xlsx")]
 fn odt_fields(c: &str, p: &Value) -> Result<BTreeMap<String, String>, String> {
     let values = p.get("fields").and_then(Value::as_object).ok_or_else(|| bad(c, "fields must be an object of text values"))?;
     let mut fields = BTreeMap::new();
@@ -30,6 +34,7 @@ fn odt_fields(c: &str, p: &Value) -> Result<BTreeMap<String, String>, String> {
     Ok(fields)
 }
 
+#[cfg(feature = "xlsx")]
 pub(super) fn odt_set(_: &mut Session, p: &Value) -> R {
     const C: &str = "odt_set";
     only(C, p, &["templates", "path", "fields"])?;
@@ -69,4 +74,14 @@ pub(super) fn odt_set(_: &mut Session, p: &Value) -> R {
     refuse_existing()?;
     crate::odt::publish_set(staging.path(), &dir).map_err(|e| bad(C, e.to_string()))?;
     Ok(json!({"path":dir,"files":written,"fields":fields.len()}))
+}
+
+#[cfg(not(feature = "xlsx"))]
+pub(super) fn odt_template(_: &mut Session, _: &Value) -> R {
+    Err("filling an ODT template needs BIMCraft built with the `xlsx` feature".into())
+}
+
+#[cfg(not(feature = "xlsx"))]
+pub(super) fn odt_set(_: &mut Session, _: &Value) -> R {
+    Err("copying an ODT document set needs BIMCraft built with the `xlsx` feature".into())
 }

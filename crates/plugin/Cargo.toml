@@ -7,7 +7,7 @@ rust-version.workspace = true
 description = "The WASM sandbox BIMCraft runs its plugins in: manifests, the host ABI, limits and the command bridge"
 
 [dependencies]
-bimcraft-core.workspace = true
+bimcraft-core = { workspace = true, default-features = false, features = ["engine"] }
 bimcraft-update.workspace = true
 base64.workspace = true
 # Ed25519 signatures of an update feed: the same ring the app's updater already brings.

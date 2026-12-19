@@ -153,7 +153,7 @@ impl Cad {
         self.packed.get_or_init(|| CadFile {
             source: self.source.clone(),
             path: self.path.clone(),
-            dxf: crate::commands::base64(&crate::cloud::deflate(&self.bytes)),
+            dxf: crate::codec::base64(&crate::cloud::deflate(&self.bytes)),
         })
     }
 
@@ -262,7 +262,7 @@ pub fn nearest<'c>(cad: &'c Cad, ci: &crate::model::CadImport, at: P2, reach: f6
 /// by layer: what tells an agent a drawing is a contour map. With none, only `{"count": 0}`.
 pub fn elevations(cad: &Cad, scale: f64) -> serde_json::Value {
     use std::collections::BTreeMap;
-    let mm = |z: f64| crate::commands::hundredth(z * scale);
+    let mm = |z: f64| crate::units::hundredth(z * scale);
     let mut all: Option<(usize, f64, f64)> = None;
     let mut layers: BTreeMap<&str, (usize, f64, f64)> = BTreeMap::new();
     let add = |(n, a, b): (usize, f64, f64), (lo, hi): (f64, f64)| (n + 1, a.min(lo), b.max(hi));

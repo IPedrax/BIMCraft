@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(u16::from_le_bytes([b[8], b[9]]), 0, "stored");
         assert_eq!(&b[30..38], b"mimetype");
         assert_eq!(&b[38..38 + MIMETYPE.len()], MIMETYPE.as_bytes());
-        let parts = crate::xlsx::unzip(&b);
+        let parts = crate::xlsx_test::unzip(&b);
         assert_eq!(parts.keys().collect::<Vec<_>>(), ["META-INF/manifest.xml", "content.xml", "mimetype"]);
         let c = &parts["content.xml"];
         assert!(c.contains("table:name=\"Rooms all\""), "a sheet name holds none of []:*?/ {c}");

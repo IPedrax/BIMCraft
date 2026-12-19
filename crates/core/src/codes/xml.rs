@@ -45,7 +45,7 @@ fn kind_attr(k: Option<&Kind>) -> String {
 }
 
 /// `codes` as one file: a `<building-code>`, or a `<building-codes>` of several.
-pub(super) fn write(codes: &[BuildingCode]) -> String {
+pub(crate) fn write(codes: &[BuildingCode]) -> String {
     let mut out = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     let several = codes.len() != 1;
     if several {

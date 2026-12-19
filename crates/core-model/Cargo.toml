@@ -1,0 +1,25 @@
+[package]
+name = "bimcraft-core-model"
+description = "BIMCraft's model foundations: geometry, ids and GUIDs, shared definitions, units and the world map"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# WGS84 and EPSG projections (`proj4rs`). Off, codes and names still parse; conversions say why not.
+proj = ["dep:proj4rs"]
+
+[dependencies]
+bimcraft-i18n = { workspace = true }
+getrandom = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+crs-definitions = { workspace = true }
+proj4rs = { workspace = true, optional = true }
+
+
