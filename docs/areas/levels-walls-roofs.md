@@ -436,7 +436,7 @@ a spike over a ridge or a hip and left a notch in a valley (issue 918). `Model::
 rise unlike: the same slopes over the footprint with each edge moved out by its rise over its slope, which is where each top
 reaches the eave line, so a straight skeleton of its own; `Model::roof_prisms` cuts each piece under the top where it is, so
 the slopes are mitred, each piece from its own underside up to the top over it. A roof of one slope, a shaped or
-an extruded one, or one whose moved footprint has no skeleton is cut plumb as before. A floor sketch of nested loops makes a floor for each region `sketch::solve` finds: the
+an extruded one, or one whose moved footprint folds over itself (a thick roof past a short edge beside a reflex corner) or has no skeleton is cut plumb as before. A floor sketch of nested loops makes a floor for each region `sketch::solve` finds: the
 outer one with its holes, and a region inside a hole (an island) as another floor. A floor's top is at its level plus `offset`,
 or with a slope arrow, there at the arrow's tail and rising `slope` degrees toward its head (`Model::floor_top`); it's its
 type's thickness across the slope, so plumb it's thicker. Its `openings` are holes inside it, apart, and `Model::floor_slabs`

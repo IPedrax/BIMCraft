@@ -2227,8 +2227,15 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
         }
         // Under a variable layer, a shaped roof's underside is level, and faces of different slopes are mitred, under the
         // roof's top where they are (`Model::roof_tops`): each piece a prism from its underside up to its top.
-        Element::Roof(r) if m.roof_under(r).is_some() || m.roof_tops(r).is_some() => {
-            for (ring, bottom, top) in m.roof_prisms(r) {
+        Element::Roof(r) => {
+            let tops = m.roof_tops(r);
+            if tops.is_none() && m.roof_under(r).is_none() {
+                for (face, rise) in m.roof_slabs(r) {
+                    slabs(&mut out, m, id, ROOF, face, rise, slab_tex(m, "roof", &r.type_name));
+                }
+                return out;
+            }
+            for (ring, bottom, top) in m.roof_prisms_under(r, tops) {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
                 for piece in m.less_shafts(&bottom.lift(&ring), rise).0 {
                     out.push(Solid::Prism {
@@ -2243,11 +2250,6 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
                         vis: 0,
                     });
                 }
-            }
-        }
-        Element::Roof(r) => {
-            for (face, rise) in m.roof_slabs(r) {
-                slabs(&mut out, m, id, ROOF, face, rise, slab_tex(m, "roof", &r.type_name));
             }
         }
         _ => {}
