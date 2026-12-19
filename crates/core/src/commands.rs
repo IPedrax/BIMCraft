@@ -2252,7 +2252,10 @@ pub static ALL: &[Command] = &[
          boundary found for each level a command changes. See `room_finish`. A room type's `colour` ([red, green, blue], or null \
          for none) fills its rooms on plans and styles their spaces in IFC. A curtain panel's type is a `thickness`, a \
          `material` and an `offset` from the grid's plane toward the exterior. A mullion's is a `width` along the wall's face, a `depth` \
-         across it, a `material`, and `offset_x` along the face and `offset_y` toward the exterior, both from its centre. A corner mullion's \
+         across it, a `material`, and `offset_x` along the face and `offset_y` toward the exterior, both from its centre; or a \
+         `profile` {family, type} in place of the width and depth; `rotation`, Revit's Angle, turns its section about its grid line \
+         (-90 to 90 degrees), and `position` is Revit's Position: `perpendicular_to_face` (the usual) or `parallel_to_ground`, \
+         which stands a horizontal mullion on a sloped face as on an upright one. A corner mullion's \
          is the same with `rotation`, degrees from the wall that holds it toward the other, `auto_rotation` to add half the corner's turn to it, \
          which keeps a rotation of 0 square to the corner's diagonal at any angle, and its offsets from the two walls' grid planes. A column's, a structural column's or \
          a footing's type is a `width` by `depth`, or `round` (`width` across); a run's (a beam's, a pipe's, a cable tray's…) too, \
@@ -25924,6 +25927,12 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     old.as_ref().is_some_and(|t| t.auto_rotation)
                 } else {
                     flag(c, p, "auto_rotation")?
+                },
+                position: match p.get("position") {
+                    None | Some(Value::Null) => old.as_ref().map(|t| t.position).unwrap_or_default(),
+                    Some(v) => serde_json::from_value(v.clone()).map_err(|_| {
+                        bad(c, format!("`position` is \"perpendicular_to_face\" (the usual) or \"parallel_to_ground\", not {v}"))
+                    })?,
                 },
             };
             let family = if corner { &mut m.types.corner_mullion } else { &mut m.types.mullion };
