@@ -588,6 +588,7 @@ dependencies = [
  "ring",
  "serde_json",
  "ureq",
+ "zune-jpeg",
 ]
 
 [[package]]

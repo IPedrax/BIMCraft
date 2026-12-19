@@ -134,6 +134,128 @@ fn use_for_type_links_the_selected_plant() {
     assert!(!dialog(&h).error.is_empty());
 }
 
+/// A fetcher that has a picture for every plant but the ones it is told it has none for, and remembers what it was asked.
+#[derive(Default)]
+struct Painter {
+    asked: std::sync::Mutex<Vec<String>>,
+    none: bool,
+}
+
+impl bimcraft_core::geo::GeoSource for Painter {
+    fn overpass(&self, _: &bimcraft_core::geo::Bbox, _: &str) -> Result<bimcraft_core::geo::Reply, String> {
+        Err("no buildings here".into())
+    }
+
+    fn attribution(&self, _: &str) -> String {
+        String::new()
+    }
+
+    fn plant_picture(&self, botanical: &str) -> Result<Option<bimcraft_core::geo::Picture>, String> {
+        self.asked.lock().unwrap().push(botanical.to_string());
+        if self.none {
+            return Ok(None);
+        }
+        let from = format!("https://en.wikipedia.org/wiki/{}", botanical.replace(' ', "_"));
+        Ok(Some(bimcraft_core::geo::Picture { rgba: [30, 140, 60, 255].repeat(64 * 48), width: 64, height: 48, from, cached: false }))
+    }
+}
+
+/// Frames until the picture asked for has come, or not.
+fn picture_settled(h: &mut Harness<BimApp>) {
+    for _ in 0..300 {
+        h.run();
+        if !dialog(h).picture_waiting() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the picture never came");
+}
+
+#[test]
+fn a_picture_is_fetched_only_once_ticked_and_shown_with_its_caution() {
+    let mut h = app("");
+    let painter = std::sync::Arc::new(Painter::default());
+    h.state_mut().session.geo = Some(painter.clone());
+    h.state_mut().open_plant_database();
+    h.run();
+    type_into(&mut h, "Search:", "acer saccharum");
+    h.run();
+    pick_plant(&mut h, "Acer saccharum");
+    // Off unless ticked: nothing is asked of the network.
+    assert!(!dialog(&h).pictures && dialog(&h).picture_of().is_none());
+    assert!(painter.asked.lock().unwrap().is_empty());
+    press(&mut h, "Show a picture from the internet");
+    picture_settled(&mut h);
+    assert_eq!(*painter.asked.lock().unwrap(), ["Acer saccharum"]);
+    assert_eq!(dialog(&h).picture_of(), Some(("Acer saccharum", Some("https://en.wikipedia.org/wiki/Acer_saccharum"))));
+    assert!(h.query_by_label_contains("It may show another plant").is_some(), "the caution");
+    assert!(h.query_by_label_contains("https://en.wikipedia.org/wiki/Acer_saccharum").is_some(), "where it is from");
+    // The same plant is not asked for again; another is.
+    h.run();
+    assert_eq!(painter.asked.lock().unwrap().len(), 1);
+    type_into(&mut h, "Search:", "tsuga canadensis");
+    h.run();
+    pick_plant(&mut h, "Tsuga canadensis");
+    picture_settled(&mut h);
+    assert_eq!(painter.asked.lock().unwrap().last().map(String::as_str), Some("Tsuga canadensis"));
+    // The tick is kept while the app runs, for the next time the dialog opens; unticked, nothing more is asked.
+    press(&mut h, "Show a picture from the internet");
+    assert!(!dialog(&h).pictures && dialog(&h).picture_of().is_none());
+    assert!(!h.state().plant_pictures);
+    let asked = painter.asked.lock().unwrap().len();
+    type_into(&mut h, "Search:", "acer saccharum");
+    h.run();
+    pick_plant(&mut h, "Acer saccharum");
+    assert_eq!(painter.asked.lock().unwrap().len(), asked);
+}
+
+#[test]
+fn a_plant_without_a_picture_says_so_and_no_network_greys_the_tick() {
+    let mut h = app("");
+    h.state_mut().session.geo = Some(std::sync::Arc::new(Painter { none: true, ..Painter::default() }));
+    h.state_mut().open_plant_database();
+    h.run();
+    type_into(&mut h, "Search:", "acer saccharum");
+    h.run();
+    pick_plant(&mut h, "Acer saccharum");
+    press(&mut h, "Show a picture from the internet");
+    picture_settled(&mut h);
+    assert_eq!(dialog(&h).picture_of(), Some(("Acer saccharum", None)));
+    assert!(h.query_by_label_contains("No picture was found").is_some());
+    // A BIMCraft with no fetcher cannot be ticked.
+    let mut h = app("");
+    h.state_mut().open_plant_database();
+    h.run();
+    type_into(&mut h, "Search:", "acer saccharum");
+    h.run();
+    pick_plant(&mut h, "Acer saccharum");
+    press(&mut h, "Show a picture from the internet");
+    assert!(!dialog(&h).pictures);
+}
+
+#[test]
+fn the_table_fills_the_dialog_the_filters_are_one_row_and_a_row_is_picked_anywhere_along_it() {
+    let mut h = app("");
+    h.set_size(vec2(1400.0, 900.0));
+    h.state_mut().open_plant_database();
+    h.run();
+    h.run();
+    assert!(dialog(&h).table_height > 0.6 * 900.0, "the table is {} tall in a window of 900", dialog(&h).table_height);
+    // The search and the five filters stand in one row.
+    let search = h.get_by_label("Search:").rect().center().y;
+    for filter in ["Habit", "Light", "Leaf", "Water", "Native to"] {
+        let y = h.get_all_by_value(filter).map(|n| n.rect().center().y).min_by(f32::total_cmp).unwrap();
+        assert!((y - search).abs() < 6.0, "{filter} is at {y}, the search at {search}");
+    }
+    // A row is as wide as the table, and a click at its far end picks it.
+    let first = dialog(&h).rows[0].clone();
+    let row = h.get_by_label(&first.botanical).rect();
+    assert!(row.width() > 500.0, "a row is {} wide", row.width());
+    click_at(&mut h, egui::pos2(row.right() - 12.0, row.center().y));
+    assert_eq!(dialog(&h).picked.as_deref(), Some(first.guid.as_str()));
+}
+
 /// The Plant Database in the three looks, written to `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise).
 #[test]
 fn plant_database_screenshots() {
@@ -156,6 +278,10 @@ fn plant_database_screenshots() {
         h.run();
         pick_plant(&mut h, "Acer saccharum");
         save(&mut h, "picked");
+        h.state_mut().session.geo = Some(std::sync::Arc::new(Painter::default()));
+        press(&mut h, "Show a picture from the internet");
+        picture_settled(&mut h);
+        save(&mut h, "picture");
         press(&mut h, "Copy to Project to Edit");
         save(&mut h, "copied");
         press(&mut h, "Sources and licences…");
