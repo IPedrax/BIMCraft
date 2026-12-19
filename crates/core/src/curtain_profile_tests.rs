@@ -290,7 +290,7 @@ fn hostile_profiles_never_panic() {
     ] {
         let _ = s.execute("type", &p);
     }
-    assert!(s.model.types.mullion.get("X").is_none());
+    assert!(!s.model.types.mullion.contains_key("X"));
 }
 
 // ---------- drawn where a view cuts it ----------
@@ -374,7 +374,7 @@ fn mullion_shots() {
     grid(
         &mut s,
         "Tees",
-        json!({"columns": {"segments": [600]}, "rows": {"segments": [600]}, "vertical": [[edge]], "horizontal": [[edge]],
+        json!({"columns": {"segments": [600]}, "rows": {"segments": [700]}, "vertical": [[edge]], "horizontal": [[edge]],
                "borders": {"left": edge, "right": edge, "bottom": edge, "top": edge}}),
     );
     wall(&mut s, "Tees", 1800.0, 1800.0);
@@ -389,8 +389,13 @@ fn mullion_shots() {
         "render",
         json!({"view": "{3D}", "width": 1600, "height": 1200, "azimuth": 60, "elevation": 20, "path": path("mullions-3d-interior.png")}),
     );
+    // At 1:5, for the pens to be a detail's, not a 1:100 plan's.
+    run(&mut s, "scale", json!({"view": "Level 1", "scale": 5}));
     let level = s.model.levels()[0].0;
-    let view = crate::render::View { scale: 6.0, cx: 600.0, cy: 0.0, width: 1600, height: 1000, angle: 0.0 };
+    let view = crate::render::View { scale: 4.0, cx: 600.0, cy: 0.0, width: 1600, height: 1000, angle: 0.0 };
     let png = crate::render::png(&crate::render::draw(&s.model, level, view)).unwrap();
     std::fs::write(path("mullions-plan.png"), png).unwrap();
+    let section = run(&mut s, "section", json!({"start": [900, 600], "end": [900, -600], "name": "Across"}))["id"].clone();
+    run(&mut s, "scale", json!({"view": section, "scale": 5}));
+    run(&mut s, "render", json!({"view": section, "width": 1600, "height": 1600, "path": path("mullions-section.png")}));
 }
