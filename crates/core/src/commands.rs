@@ -2369,7 +2369,9 @@ pub static ALL: &[Command] = &[
         ui_msg!("Paint"),
         &["PT"],
         "{id | ids, face?, material} paints a face of the elements with a material of the library, as Revit's Paint does: its \
-         colour and texture show in the 3D view over what their types are made of. `face`: a wall's `exterior` or `interior`, a \
+         colour and texture show in the 3D view over what their types are made of. `face`: a wall's `exterior`, `interior`, \
+         `start`, `end`, `top` or `bottom`, a standard column's `top`, `bottom` and either `side` (round) or `left`, `right`, \
+         `front`, `back` (rectangular), a \
          floor's, roof's or ceiling's `top` or `bottom`, and `all` for a column, a component, a door, a window, a stair, a ramp or \
          a railing; without it, every face the elements have. `material` null takes the paint off. \
          {id | ids, form, nested?, face, material} paints one face of a component: `form`, the form's GUID (or the \
@@ -23020,9 +23022,10 @@ fn paint(s: &mut Session, p: &Value) -> R {
     }
     let m = s.model_mut();
     for &id in &ids {
-        let e = m.elements.get_mut(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        let (category, faces) = (e.category(), paint::faces(e.category()));
-        let Some(params) = e.params_mut().filter(|_| !faces.is_empty()) else {
+        let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+        let faces = paint::available(m, e);
+        let category = e.category();
+        let Some(params) = m.elements.get_mut(id).and_then(Element::params_mut).filter(|_| !faces.is_empty()) else {
             return Err(bad(c, format!("{category} {id} has no face to paint")));
         };
         let touched: Vec<&str> = match face.as_deref() {
@@ -23031,6 +23034,13 @@ fn paint(s: &mut Session, p: &Value) -> R {
             None => faces.to_vec(),
         };
         let mut now = params.get(paint::KEY).and_then(Value::as_object).cloned().unwrap_or_default();
+        // Whole-column paint resets any overrides, including those from an earlier section.
+        let touched = if matches!(category, "column" | "structuralcolumn") && face.as_deref().is_none_or(|f| f == "all") {
+            now.clear();
+            vec!["all"]
+        } else {
+            touched
+        };
         for f in touched {
             match &material {
                 Some(n) => now.insert(f.to_string(), json!(n)),

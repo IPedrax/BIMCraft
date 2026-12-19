@@ -6347,20 +6347,21 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     house(&mut s);
     let floor = run(&mut s, "floor", json!({}))["id"].as_u64().unwrap();
     let paint = |s: &Session, id: u64| crate::element_json(&s.model, id)["params"]["Paint"].clone();
-    // A wall's faces are its exterior and its interior; paint a face, or all of them.
+    // Paint one wall face, or all six.
     run(&mut s, "paint", json!({"id": 100002, "face": "exterior", "material": "Brick"}));
     assert_eq!(paint(&s, 100002), json!({"exterior": "Brick"}));
     run(&mut s, "PT", json!({"ids": [100002, 100003], "material": "Plaster"}));
-    assert_eq!(
-        (paint(&s, 100002), paint(&s, 100003)),
-        (json!({"exterior": "Plaster", "interior": "Plaster"}), json!({"exterior": "Plaster", "interior": "Plaster"}))
-    );
+    let mut all = json!({"exterior": "Plaster", "interior": "Plaster", "top": "Plaster", "bottom": "Plaster",
+        "start": "Plaster", "end": "Plaster"});
+    assert_eq!(paint(&s, 100002), all);
+    assert_eq!(paint(&s, 100003), all);
     // A floor's: its top and its bottom.
     run(&mut s, "paint", json!({"id": floor, "face": "top", "material": "Ceramic tile"}));
     assert_eq!(paint(&s, floor), json!({"top": "Ceramic tile"}));
     // Taken off one face; off the last, the paint's gone.
     run(&mut s, "paint", json!({"id": 100002, "face": "interior", "material": null}));
-    assert_eq!(paint(&s, 100002), json!({"exterior": "Plaster"}));
+    all.as_object_mut().unwrap().remove("interior");
+    assert_eq!(paint(&s, 100002), all);
     run(&mut s, "paint", json!({"id": 100002, "material": null}));
     assert!(paint(&s, 100002).is_null() && crate::element_json(&s.model, 100002)["params"].is_null());
     // A material in use by paint can't go, and a rename follows it.
@@ -6370,7 +6371,7 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     assert_eq!(paint(&s, floor), json!({"top": "Glazed"}));
     // What can't be painted, or painted so, is refused; so is a hand-written value that isn't a paint.
     for (p, says) in [
-        (json!({"id": 100002, "face": "top", "material": "Brick"}), "no face `top`"),
+        (json!({"id": 100002, "face": "side", "material": "Brick"}), "no face `side`"),
         (json!({"id": 100002, "material": "Nope"}), "no `Nope`"),
         (json!({"id": 100002}), "`material` is required"),
         (json!({"id": 100002, "material": 5}), "a material's name"),

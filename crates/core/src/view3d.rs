@@ -3565,7 +3565,9 @@ fn painted(m: &Model, tris: &mut [Tri], faces: &[&'static str]) {
         return;
     }
     for (t, face) in tris.iter_mut().zip(faces) {
-        let Some(name) = paints.get(&t.owner).and_then(|p| p.get(*face)).and_then(|v| v.as_str()) else { continue };
+        let Some(name) = paints.get(&t.owner).and_then(|p| p.get(*face).or_else(|| p.get("all"))).and_then(|v| v.as_str()) else {
+            continue;
+        };
         if let Some(x) = m.materials.get(name) {
             (t.color, t.tex) = (Rgb(x.color[0], x.color[1], x.color[2]), skin(m, name) | (t.tex & PART));
         }
@@ -3623,9 +3625,10 @@ pub fn estimate(m: &Model) -> u64 {
 }
 
 /// The names a triangle's face has, as paint names them; a scene holds each triangle's as its place here.
-const FACE_NAMES: [&str; 6] = ["", "exterior", "interior", "top", "bottom", "all"];
+const FACE_NAMES: [&str; 13] =
+    ["", "exterior", "interior", "top", "bottom", "all", "start", "end", "left", "right", "front", "back", "side"];
 
-/// Each triangle's face, as paint names them (`exterior`, `interior`, `top`, `bottom`, `all`, or none), a byte each.
+/// Each triangle's face, as paint names them, a byte each.
 #[derive(Clone, Debug, Default, PartialEq)]
 struct Faces(Vec<u8>);
 
@@ -4201,7 +4204,11 @@ pub(crate) fn every(total: usize) -> usize {
 /// How an element's triangles name their faces.
 enum Rule {
     /// A wall's: its exterior is to the left of its start to its end.
-    Wall(Axis),
+    Wall(Axis, Option<(walls::Bound, walls::Bound)>),
+    Column {
+        right: P2,
+        round: bool,
+    },
     /// A floor's, a roof's or a ceiling's: facing up or down.
     Slab,
     /// Any other: all of it is one face.
@@ -4209,13 +4216,46 @@ enum Rule {
 }
 
 impl Rule {
-    /// The face a triangle is on, or none where it's on no face that can be painted (a wall's top or end).
+    /// The face a triangle is on, or none where it's on no face that can be painted.
     fn face(&self, p: &[P3; 3]) -> &'static str {
         let n = unit(cross(sub(p[1], p[0]), sub(p[2], p[0])));
         match self {
-            Rule::Wall(axis) => {
+            Rule::Wall(axis, bounds) => {
                 let c = P2((p[0][0] + p[1][0] + p[2][0]) / 3.0, (p[0][1] + p[1][1] + p[2][1]) / 3.0);
-                crate::hosting::wall_side(n, axis.tangent(axis.project(c).0).perp()).map_or("", |f| f.name())
+                let s = axis.project(c).0;
+                let u = axis.tangent(s);
+                if let Some(side) = crate::hosting::wall_side(n, u.perp()) {
+                    return side.name();
+                }
+                let Some((base, top)) = bounds else { return "" };
+                // Only outer caps, never the sill, head or jambs of an opening.
+                let z = (p[0][2] + p[1][2] + p[2][2]) / 3.0;
+                let along = n[0] * u.0 + n[1] * u.1;
+                const EPS: f64 = 0.01; // mm
+                match () {
+                    _ if n[2] > 0.5 && (z - top.at(c)).abs() < EPS => "top",
+                    _ if n[2] < -0.5 && (z - base.at(c)).abs() < EPS => "bottom",
+                    _ if along < -0.5 && s < EPS => "start",
+                    _ if along > 0.5 && axis.length() - s < EPS => "end",
+                    _ => "",
+                }
+            }
+            Rule::Column { right, round } => {
+                if let Some(cap) = crate::hosting::slab_side(n) {
+                    return cap.name();
+                }
+                if *round {
+                    return "side";
+                }
+                let x = n[0] * right.0 + n[1] * right.1;
+                let y = n[1] * right.0 - n[0] * right.1;
+                if x.abs() > y.abs() {
+                    if x > 0.0 { "right" } else { "left" }
+                } else if y > 0.0 {
+                    "back"
+                } else {
+                    "front"
+                }
             }
             Rule::Slab => crate::hosting::slab_side(n).map_or("", |f| f.name()),
             Rule::Whole => "all",
@@ -5144,7 +5184,15 @@ fn rules_of(m: &Model, owners: impl Iterator<Item = Id>) -> HashMap<Id, Rule> {
             continue;
         }
         let rule = match m.elements.get(id) {
-            Some(Element::Wall(w)) => Some(Rule::Wall(Axis::of(w))),
+            Some(Element::Wall(w)) => {
+                // Curtain panels and mullions share repeated shapes. Their caps are not wall ends.
+                let bounds = crate::curtain::pattern(m, w).is_none().then(|| walls::bounds(m, w));
+                Some(Rule::Wall(Axis::of(w), bounds))
+            }
+            Some(e @ (Element::Column(c) | Element::StructuralColumn(c))) => Some(match m.column_type(e) {
+                Some(t) if t.profile.is_none() => Rule::Column { right: crate::model::heading(c.angle), round: t.round },
+                _ => Rule::Whole,
+            }),
             Some(e) if matches!(e.category(), "floor" | "roof" | "ceiling") => Some(Rule::Slab),
             Some(e) if paint::faces(e.category()).contains(&"all") => Some(Rule::Whole),
             _ => None,
@@ -8199,8 +8247,7 @@ impl Image {
         self.owners.get(t as usize).copied().filter(|id| !crate::link::is_linked(*id))
     }
 
-    /// The face of the element the pixel at `(x, y)` shows, as paint names it: `exterior` or `interior` for a wall's, `top` or
-    /// `bottom` for a floor's, a roof's or a ceiling's, `all` for another's; none where it's on no face that can be painted.
+    /// The paint face visible at this pixel, or none where there is no paintable surface.
     pub fn face(&self, x: f64, y: f64) -> Option<&'static str> {
         let t = *self.hit.get(self.index(x, y)?)?;
         self.faces.get(t as usize).filter(|f| !f.is_empty())
@@ -9428,6 +9475,66 @@ mod tests {
         assert_eq!(seen.face(1.0, 1.0), None, "the sky");
         let top = at(&far, [4000.0, 4500.0, 0.0]);
         assert_eq!((seen.pick(top.0, top.1), seen.face(top.0, top.1)), (Some(100008), Some("top")), "the floor's");
+    }
+
+    #[test]
+    fn paint_wall_caps_and_column_faces_independently() {
+        use serde_json::json;
+        let mut s = Session::new();
+        s.execute("wall", &json!({"points": [[0,0],[4000,0]]})).unwrap();
+        s.execute("window", &json!({"at": [2000,0]})).unwrap();
+        s.execute("column", &json!({"at": [0,3000], "angle": 90})).unwrap();
+        s.execute("column", &json!({"at": [3000,3000], "type": "Round 300"})).unwrap();
+        s.execute("wall", &json!({"points": [[6000,0],[10000,0]], "arc": 90})).unwrap();
+        let scene = Scene::new(&s.model);
+        let faces = |id| {
+            scene.tris.iter().enumerate().filter(|(_, t)| t.owner == id).map(|(i, _)| scene.faces.get(i).unwrap()).collect::<BTreeSet<_>>()
+        };
+        assert_eq!(faces(100002), BTreeSet::from(["", "exterior", "interior", "top", "bottom", "start", "end"]));
+        assert_eq!(faces(100004), BTreeSet::from(["top", "bottom", "left", "right", "front", "back"]));
+        assert_eq!(faces(100005), BTreeSet::from(["top", "bottom", "side"]));
+        // The arc is built from strips. Only the two outer ends can take end paint.
+        let axis = Axis::of(s.model.wall(100006).unwrap());
+        for (i, t) in scene.tris.iter().enumerate().filter(|(_, t)| t.owner == 100006) {
+            let at = |s: f64| t.p.iter().all(|p| (axis.project(P2(p[0], p[1])).0 - s).abs() < 0.01);
+            assert_eq!(scene.faces.get(i) == Some("start"), at(0.0));
+            assert_eq!(scene.faces.get(i) == Some("end"), at(axis.length()));
+        }
+        let mut arc = faces(100006);
+        arc.remove("");
+        assert_eq!(arc, BTreeSet::from(["exterior", "interior", "top", "bottom", "start", "end"]));
+        assert!(s.execute("paint", &json!({"id":100005,"face":"left","material":"Brick"})).is_err());
+        s.execute("paint", &json!({"id":100004,"face":"all","material":"Brick"})).unwrap();
+        for (id, face) in [(100002, "start"), (100002, "top"), (100005, "side"), (100004, "right")] {
+            s.execute("paint", &json!({"id":id,"face":face,"material":"Timber"})).unwrap();
+        }
+        let saved = s.model.to_json().unwrap();
+        s.execute("paint", &json!({"id":100004,"face":"right","material":null})).unwrap();
+        let removed = Scene::new(&s.model);
+        s.execute("undo", &json!({})).unwrap();
+        assert_eq!(crate::element_json(&s.model, 100004)["params"]["Paint"]["right"], "Timber");
+        s.execute("redo", &json!({})).unwrap();
+        assert!(crate::element_json(&s.model, 100004)["params"]["Paint"]["right"].is_null());
+        let reopened = Model::read(&saved).unwrap().0;
+        let after = Scene::new(&reopened);
+        let color = |name: &str| {
+            let [r, g, b] = reopened.materials[name].color;
+            Rgb(r, g, b)
+        };
+        for (i, t) in after.tris.iter().enumerate() {
+            let face = after.faces.get(i).unwrap();
+            if t.owner == 100004 {
+                // Local right points along world +Y after a quarter turn.
+                let right = t.p.iter().all(|p| p[1] > 3000.01);
+                assert_eq!(face == "right", right);
+                assert_eq!(t.color, color(if right { "Timber" } else { "Brick" }));
+                assert_eq!(removed.tris.get(i).unwrap().color, color("Brick"));
+            } else if matches!((t.owner, face), (100002, "start" | "top") | (100005, "side")) {
+                assert_eq!(t.color, color("Timber"));
+            } else {
+                assert_eq!(t.color, scene.tris.get(i).unwrap().color);
+            }
+        }
     }
 
     #[test]

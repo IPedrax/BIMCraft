@@ -17,15 +17,28 @@ pub fn reserved(name: &str) -> bool {
     name == KEY
 }
 
-/// The faces an element of `category` has to paint, by name: a wall's two sides; a floor's, a roof's or a ceiling's top and
-/// bottom; and of the other things a model is made of that hold values, all of it.
+/// Face names accepted in saved paint. Columns retain the whole-element fallback across type changes.
 pub fn faces(category: &str) -> &'static [&'static str] {
     match category {
-        "wall" => &["exterior", "interior"],
+        "wall" => &["exterior", "interior", "top", "bottom", "start", "end"],
         "floor" | "roof" | "ceiling" => &["top", "bottom"],
-        "column" | "structuralcolumn" | "footing" | "beam" | "stripfooting" | "pipe" | "duct" | "conduit" | "cabletray" | "wire"
-        | "downconductor" | "groundconductor" | "cable" | "component" | "door" | "window" | "stair" | "ramp" | "railing" => &["all"],
+        "column" | "structuralcolumn" => &["all", "top", "bottom", "left", "right", "front", "back", "side"],
+        "footing" | "beam" | "stripfooting" | "pipe" | "duct" | "conduit" | "cabletray" | "wire" | "downconductor" | "groundconductor"
+        | "cable" | "component" | "door" | "window" | "stair" | "ramp" | "railing" => &["all"],
         _ => &[],
+    }
+}
+
+/// Faces available on the current section. Custom profiles still paint as a whole.
+pub(crate) fn available(m: &Model, e: &Element) -> &'static [&'static str] {
+    match e {
+        Element::Wall(w) if crate::curtain::pattern(m, w).is_some() => &["exterior", "interior"],
+        Element::Column(_) | Element::StructuralColumn(_) => match m.column_type(e) {
+            Some(t) if t.profile.is_none() && t.round => &["all", "top", "bottom", "side"],
+            Some(t) if t.profile.is_none() => &["all", "top", "bottom", "left", "right", "front", "back"],
+            _ => &["all"],
+        },
+        _ => faces(e.category()),
     }
 }
 
