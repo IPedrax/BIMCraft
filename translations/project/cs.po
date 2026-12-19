@@ -71,7 +71,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Stropní svítidlo"
 
-#: crates/core/src/render.rs:6232
+#: crates/core/src/render.rs:6301
 msgid "Ceiling Plan"
 msgstr "Půdorys podhledu"
 
@@ -162,8 +162,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:7993
-#: crates/core/src/render.rs:8509
+#: crates/core/src/render.rs:8141
+#: crates/core/src/render.rs:8657
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -619,7 +619,7 @@ msgstr "Kov"
 msgid "Mounting Height"
 msgstr "Montážní výška"
 
-#: crates/core/src/render.rs:5831
+#: crates/core/src/render.rs:5871
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -774,7 +774,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:5831
+#: crates/core/src/render.rs:5871
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -1094,8 +1094,8 @@ msgstr ""
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:7993
-#: crates/core/src/render.rs:8509
+#: crates/core/src/render.rs:8141
+#: crates/core/src/render.rs:8657
 msgid "UP"
 msgstr "NAHORU"
 
