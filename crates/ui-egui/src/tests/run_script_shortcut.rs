@@ -76,7 +76,8 @@ fn the_macros_button_tooltip_shows_rs() {
         h.step();
     }
     let text = painted_text(&h);
-    assert!(text.iter().any(|t| t.contains("Run Script: commands") && t.contains("(RS)")), "{text:?}");
+    // The tip's name is its first line; what it does, with the shortcut, is the line under it.
+    assert!(text.iter().any(|t| t.starts_with("Commands") && t.contains("(RS)")), "{text:?}");
 }
 
 #[test]
