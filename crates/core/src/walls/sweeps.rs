@@ -69,6 +69,11 @@ pub struct WallSweep {
     pub start_offset: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub end_offset: f64,
+    /// Revit's Identity Data for the sweep: Comments and Mark, free text.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub comments: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mark: String,
 }
 
 /// The ends of a sweep that return into the wall, mitred on themselves, instead of stopping square: at the wall's start, at
@@ -239,6 +244,11 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
                 return Err(format!("{what}: profile `{}` type `{}` has no outline yet; draw its profile first", s.profile, s.type_name));
             }
             Err(e) => return Err(format!("{what}: profile `{}` type `{}` doesn't make an outline: {e}", s.profile, s.type_name)),
+        }
+        for (k, v) in [("comments", &s.comments), ("mark", &s.mark)] {
+            if v.len() > crate::model::MAX_TEXT {
+                return Err(format!("{what}: `{k}` is at most {} bytes, not {}", crate::model::MAX_TEXT, v.len()));
+            }
         }
         if !s.material.is_empty() && !m.materials.contains_key(&s.material) {
             return Err(format!("{what}: material `{}` isn't in the library; add it with `material`", s.material));

@@ -237,6 +237,8 @@ fn a_free_end_returns_into_the_wall_mitred_on_itself_and_stays_within_its_end() 
         start_offset: 0.0,
         end_offset: 0.0,
         along: 0.0,
+        comments: String::new(),
+        mark: String::new(),
     };
     let shown = volume(&crate::walls::sweeps::preview(&s.model, w, &ghost));
     run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 1000, "returns": true}));
@@ -776,6 +778,12 @@ fn a_placed_sweep_changes_its_type_offsets_face_flip_and_material() {
     assert_eq!((sw.type_name.as_str(), sw.offset, sw.height, sw.flip, sw.material.as_str()), ("Large", 25.0, 1500.0, true, "Concrete"));
     assert_eq!(sw.guid, guid, "the same sweep, changed");
     assert!(corners(&s.model, w).iter().all(|q| q[2] >= 1500.0 - 1e-6 && q[2] <= 1800.0 + 1e-6), "300 high from 1500");
+    // Revit's Identity Data: Comments and Mark, saved and read again.
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "comments": "Bullnose", "mark": "WS-1"}));
+    let sw = &s.model.wall(w).unwrap().sweeps[0];
+    assert_eq!((sw.comments.as_str(), sw.mark.as_str()), ("Bullnose", "WS-1"));
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "mark": "x".repeat(300)}));
+    assert!(e.contains("mark"), "{e}");
     // A key left out is kept; an empty material is the wall's again; the other face.
     run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": guid.to_string(), "material": "", "face": "interior"}));
     let sw = &s.model.wall(w).unwrap().sweeps[0];
@@ -844,4 +852,48 @@ fn a_sweep_its_lowered_wall_no_longer_builds_leaves_its_neighbours_end_free() {
         "{:?}",
         crate::walls::sweep_ends::ends(&s.model, ids[0])
     );
+}
+
+/// How long a 3D scene takes with and without sweeps, whole and brought up to date after one wall moves: a measure, not a
+/// check. `cargo test -p bimcraft-core --lib sweep_scene_timing -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn sweep_scene_timing() {
+    use std::time::Instant;
+    for swept in [false, true] {
+        let mut s = Session::new();
+        band(&mut s);
+        // 12 rooms of 4 walls, 3 bands each round every room.
+        let mut all = Vec::new();
+        for k in 0..12 {
+            let x = (k % 4) as f64 * 6000.0;
+            let y = (k / 4) as f64 * 6000.0;
+            let r = run(
+                &mut s,
+                "wall",
+                json!({"points": [[x, y], [x, y + 4000.0], [x + 4000.0, y + 4000.0], [x + 4000.0, y], [x, y]], "height": 3000}),
+            );
+            let ids: Vec<Id> = r["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+            if swept {
+                for h in [0.0, 1000.0, 2800.0] {
+                    run(&mut s, "wall_sweep", json!({"walls": ids, "profile": "Band", "type": "Small", "height": h, "returns": true}));
+                }
+            }
+            all.extend(ids);
+        }
+        let t = Instant::now();
+        let scene = crate::view3d::Scene::new(&s.model);
+        let whole = t.elapsed();
+        let before = std::sync::Arc::clone(&s.model);
+        run(&mut s, "move", json!({"ids": [all[0]], "by": [-200, 0]}));
+        let t = Instant::now();
+        let _ = scene.update(&before, &s.model);
+        let update = t.elapsed();
+        let t = Instant::now();
+        for id in &all {
+            let _ = crate::walls::sweeps::built(&s.model, *id, None);
+        }
+        let sweeps_alone = t.elapsed();
+        println!("swept {swept}: whole scene {whole:?}, update after one move {update:?}, every wall's sweeps alone {sweeps_alone:?}");
+    }
 }

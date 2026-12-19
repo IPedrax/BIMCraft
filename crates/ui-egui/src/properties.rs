@@ -1122,6 +1122,43 @@ fn parse_slope(s: &str, f: &Format) -> Result<Value, String> {
     Ok(json!(if degrees { value } else { (value / 100.0).atan().to_degrees() }))
 }
 
+/// A type selector card as the palette's top shows one: `icon` in its swatch, `top` (the category) over `current`, and a list of
+/// `options` dropped down on a click; the one picked, if it changed.
+pub(crate) fn selector_card(ui: &mut Ui, icon: Icon, top: &str, current: &str, options: &[String]) -> Option<String> {
+    let enabled = !options.is_empty();
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), if enabled { Sense::click() } else { Sense::hover() });
+    r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, enabled, t("Type Selector")));
+    let p = ui.painter();
+    p.rect(rect, 3.0, pal().surface, Stroke::new(1.0, if r.hovered() && enabled { pal().hover } else { pal().border }), StrokeKind::Inside);
+    let swatch = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(40.0, 40.0));
+    p.rect_filled(swatch, 2.0, pal().bar);
+    icons::paint(p, icon, swatch.shrink(8.0), pal().icon);
+    let x = swatch.right() + 10.0;
+    p.text(egui::pos2(x, rect.top() + 16.0), Align2::LEFT_CENTER, top, FontId::proportional(13.0), pal().text);
+    p.text(egui::pos2(x, rect.top() + 34.0), Align2::LEFT_CENTER, current, FontId::proportional(12.5), pal().muted);
+    if enabled {
+        let c = egui::pos2(rect.right() - 14.0, rect.center().y);
+        p.add(Shape::convex_polygon(vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)], pal().icon, Stroke::NONE));
+    }
+    if r.has_focus() {
+        p.rect_stroke(rect, 3.0, crate::style::focus_ring(), StrokeKind::Inside);
+    }
+    let mut picked = None;
+    let inside = rect.width() - ui.style().spacing.menu_margin.sum().x;
+    Popup::menu(&r).width(inside).show(|ui| {
+        ui.set_max_width(inside);
+        egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+            for o in options {
+                let row = egui::Button::selectable(o == current, (o.as_str(), egui::Atom::grow())).truncate();
+                if ui.add_sized(vec2(ui.available_width(), 22.0), row).clicked() && o != current {
+                    picked = Some(o.clone());
+                }
+            }
+        });
+    });
+    picked
+}
+
 /// A length as the palette's fields show it, in the project's units and with the unit where Settings shows units.
 pub(crate) fn length_text(m: &Model, mm: f64, show_units: bool) -> String {
     shown(Length, &json!(mm), &Format::of(m, show_units))
