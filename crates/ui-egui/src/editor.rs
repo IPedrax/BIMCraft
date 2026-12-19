@@ -1120,10 +1120,6 @@ impl FamilyEditor {
             // A paper canvas: a width and a height to draw against, no forms, and one type to begin with.
             json!({"category": category, "parameters": [length("Width", 100.0), length("Height", 50.0)],
                    "types": {"Standard": {}}})
-        } else if category.is_detail_item() {
-            // A canvas in the model's millimetres: a foot square to draw against, as big as the thing it shows.
-            json!({"category": category, "parameters": [length("Width", 304.8), length("Height", 304.8)],
-                   "types": {"Standard": {}}})
         } else if category.hosted() {
             json!({"category": category, "parameters": [length("Width", 900.0), length("Height", if category == Category::Door { 2100.0 } else { 1200.0 }), length("Sill Height", if category == Category::Door { 0.0 } else { 900.0 })],
                    "types": {"900": {}},
@@ -1148,14 +1144,21 @@ impl FamilyEditor {
         editor
     }
 
-    /// A new line-based detail item's document: an instance `Length`, the distance its two points are apart, and a depth
-    /// to draw a run against, in the model's millimetres.
-    pub(crate) fn blank_line_based() -> FamilyEditor {
-        let family = json!({"category": Category::DetailItem, "line_based": true,
-            "parameters": [{"name": bimcraft_core::family::options::LENGTH, "instance": true,
-                            "value": bimcraft_core::family::options::DEFAULT_LENGTH},
-                           {"name": "Depth", "value": 38.1}],
-            "types": {"Standard": {}}});
+    /// A new detail item's document: a Generic Annotation with Scale with View off, so its millimetres are the model's. A
+    /// point-based one has a foot square to draw against, as big as the thing it shows; a line-based one (`line_based`) an
+    /// instance `Length`, the distance its two points are apart, and a depth to draw a run against.
+    pub(crate) fn blank_detail(line_based: bool) -> FamilyEditor {
+        let length = |name: &str, value: f64| json!({"name": name, "value": value});
+        let family = if line_based {
+            json!({"category": Category::Annotation, "scale_with_view": false, "line_based": true,
+                "parameters": [{"name": bimcraft_core::family::options::LENGTH, "instance": true,
+                                "value": bimcraft_core::family::options::DEFAULT_LENGTH},
+                               length("Depth", 38.1)],
+                "types": {"Standard": {}}})
+        } else {
+            json!({"category": Category::Annotation, "scale_with_view": false,
+                "parameters": [length("Width", 304.8), length("Height", 304.8)], "types": {"Standard": {}}})
+        };
         let family: Family = serde_json::from_value(family).unwrap_or_default();
         let mut editor = FamilyEditor::of(t("New Family"), &family);
         editor.original = None;
@@ -1398,7 +1401,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 23] = [
+pub(crate) const CATEGORIES: [Category; 22] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1420,15 +1423,21 @@ pub(crate) const CATEGORIES: [Category; 23] = [
     Category::Door,
     Category::Window,
     Category::Annotation,
-    Category::DetailItem,
     Category::TitleBlock,
 ];
+
+/// What File > New > Family starts from, as Revit's family templates: a category's, or a detail item's (a Generic
+/// Annotation drawn at the model's size), placed by a point or, line-based, by two.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Template {
+    Of(Category),
+    DetailItem { line_based: bool },
+}
 
 /// What a paper family's one view (its plan) goes by in its tab, its title and the Project Browser.
 pub(crate) fn paper_view_name(c: Category) -> &'static str {
     match c {
         Category::TitleBlock => msg!("Title Block"),
-        Category::DetailItem => msg!("Detail Item"),
         _ => msg!("Generic Annotation"),
     }
 }
@@ -1456,7 +1465,6 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Door => "Door",
         Category::Window => "Window",
         Category::Annotation => msg!("Generic Annotation"),
-        Category::DetailItem => msg!("Detail Items"),
         Category::TitleBlock => msg!("Title Blocks"),
         Category::Profile => msg!("Profiles"),
     })
@@ -2015,13 +2023,16 @@ impl BimApp {
 
     /// Open the Family Editor on a new family of `category`: "Family1", "Family2" and so on.
     pub(crate) fn new_family(&mut self, category: Category) {
-        self.new_family_from(category, false);
+        self.new_family_from(Template::Of(category));
     }
 
-    /// Open the Family Editor on a new family of `category`, with `line_based` a line-based detail item's (Revit's Detail Item
-    /// line based template): placed by two points, its instance `Length` the distance between them.
-    pub(crate) fn new_family_from(&mut self, category: Category, line_based: bool) {
-        let mut editor = if line_based { FamilyEditor::blank_line_based() } else { FamilyEditor::blank(category) };
+    /// Open the Family Editor on a new family from `template`: a category's, or a detail item's (Revit's Detail Item and
+    /// Detail Item line based templates, the second placed by two points, its instance `Length` the distance between them).
+    pub(crate) fn new_family_from(&mut self, template: Template) {
+        let (mut editor, category) = match template {
+            Template::Of(category) => (FamilyEditor::blank(category), category),
+            Template::DetailItem { line_based } => (FamilyEditor::blank_detail(line_based), Category::Annotation),
+        };
         // A title block starts on the open project's standard: its paper, border and title box.
         if category == Category::TitleBlock
             && let Ok(f) = bimcraft_core::family::title_block::starter(&self.session.model)
@@ -2094,16 +2105,19 @@ impl BimApp {
                 ui.add_space(6.0);
                 ui.label(t("Category:"));
                 // The body scrolls past the window's height: the list needs no scrolling of its own.
-                // A detail item has a second template, as Revit's Detail Item line based: placed by two points.
+                // A Generic Annotation drawn at the model's size is a detail item, which has two templates of its own, as
+                // Revit's Detail Item and Detail Item line based: placed by a point or by two.
                 let rows = CATEGORIES.into_iter().flat_map(|c| {
-                    let line = c.is_detail_item().then_some((c, true));
-                    std::iter::once((c, false)).chain(line)
+                    let details = c.is_annotation().then_some([
+                        (Template::DetailItem { line_based: false }, t("Detail Items").to_string()),
+                        (Template::DetailItem { line_based: true }, t("Detail Item line based").to_string()),
+                    ]);
+                    std::iter::once((Template::Of(c), category_label(c))).chain(details.into_iter().flatten())
                 });
-                for (c, line) in rows {
-                    let label = if line { t("Detail Item line based").to_string() } else { category_label(c) };
-                    let row = ui.selectable_label(picked == (c, line), label);
+                for (template, label) in rows {
+                    let row = ui.selectable_label(picked == template, label);
                     if row.clicked() {
-                        picked = (c, line);
+                        picked = template;
                     }
                     if row.double_clicked() {
                         ok = true;
@@ -2120,7 +2134,7 @@ impl BimApp {
         if ok {
             self.new_family_dialog = None;
             let home = self.home.shown;
-            self.new_family_from(picked.0, picked.1);
+            self.new_family_from(picked);
             if home {
                 self.family_from_start_page();
             }

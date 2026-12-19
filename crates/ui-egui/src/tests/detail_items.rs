@@ -4,7 +4,7 @@
 use super::*;
 
 /// A 2x6 block in section: 38.1 by 139.7 mm.
-const BLOCKING: &str = r#"family {"name": "Blocking", "category": "detail_item", "parameters": [{"name": "Width", "kind": "length", "value": 38.1}, {"name": "Depth", "kind": "length", "value": 139.7}], "types": {"2x6": {}}, "symbols": [{"line": [[0, 0], ["Width", 0], ["Width", "Depth"], [0, "Depth"], [0, 0]]}]}"#;
+const BLOCKING: &str = r#"family {"name": "Blocking", "category": "annotation", "options": {"scale_with_view": false}, "parameters": [{"name": "Width", "kind": "length", "value": 38.1}, {"name": "Depth", "kind": "length", "value": 139.7}], "types": {"2x6": {}}, "symbols": [{"line": [[0, 0], ["Width", 0], ["Width", "Depth"], [0, "Depth"], [0, 0]]}]}"#;
 
 #[test]
 fn detail_component_places_the_detail_item_where_the_plan_is_clicked() {
@@ -37,9 +37,13 @@ fn detail_component_with_no_detail_item_loaded_says_how_to_make_one() {
 
 #[test]
 fn a_new_detail_item_family_is_two_dimensional_in_the_models_millimetres() {
-    let _ = crate::editor::FamilyEditor::blank(bimcraft_core::family::Category::DetailItem);
-    assert!(crate::editor::CATEGORIES.contains(&bimcraft_core::family::Category::DetailItem), "New Family offers it");
-    assert_eq!(crate::editor::category_label(bimcraft_core::family::Category::DetailItem), "Detail Items");
+    // One category: a Generic Annotation with Scale with View off, which New Family offers as Detail Items.
+    let f = crate::editor::FamilyEditor::blank_detail(false).family().unwrap_or_else(|e| panic!("{e}"));
+    assert!(f.is_detail_item() && f.category == bimcraft_core::family::Category::Annotation, "{f:?}");
+    let mut h = app(BOX);
+    h.state_mut().new_family_dialog = Some(crate::editor::Template::Of(bimcraft_core::family::Category::Generic));
+    h.run();
+    assert!(h.query_by_label("Detail Items").is_some(), "the dialog lists it");
 }
 
 /// Modify | Detail Items' Arrange panel: the masking region selected and brought to front draws over the block, as
@@ -71,7 +75,7 @@ fn arrange_brings_a_selected_region_to_the_front_of_the_views_draw_order() {
 }
 
 /// A run of 2x blocking: line-based, as long as the distance between its two points.
-const RUN: &str = r#"family {"name": "Blocking Run", "category": "detail_item", "options": {"line_based": true}, "types": {"2x": {}}, "symbols": [{"line": [[0, 0], ["Length", 0], ["Length", 38], [0, 38], [0, 0]]}]}"#;
+const RUN: &str = r#"family {"name": "Blocking Run", "category": "annotation", "options": {"scale_with_view": false, "line_based": true}, "types": {"2x": {}}, "symbols": [{"line": [[0, 0], ["Length", 0], ["Length", 38], [0, 38], [0, 0]]}]}"#;
 
 /// A line-based detail item takes two clicks, its start and its end, as a detail line does; selected, a grip at each end
 /// stretches it, the other end staying.
@@ -103,7 +107,7 @@ fn a_line_based_detail_item_is_placed_by_two_clicks_and_stretched_by_its_end_gri
 #[test]
 fn new_family_offers_a_line_based_detail_item_template() {
     let mut h = app(BOX);
-    h.state_mut().new_family_dialog = Some((bimcraft_core::family::Category::DetailItem, true));
+    h.state_mut().new_family_dialog = Some(crate::editor::Template::DetailItem { line_based: true });
     h.run();
     assert!(h.query_by_label("Detail Item line based").is_some(), "the dialog lists it");
     press(&mut h, "OK");
@@ -149,7 +153,7 @@ fn loading_a_line_based_family_over_placed_point_based_ones_is_refused_with_what
     let dir = std::env::temp_dir().join(format!("bimcraft-line-based-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("{e}"));
     let file = dir.join("Blocking.bimf");
-    let family = r#"{"name": "Blocking", "category": "detail_item", "line_based": true, "parameters": [{"name": "Length", "instance": true, "value": 304.8}], "types": {"2x6": {}}, "symbols": [{"line": [[0, 0], ["Length", 0]]}]}"#;
+    let family = r#"{"name": "Blocking", "category": "annotation", "scale_with_view": false, "line_based": true, "parameters": [{"name": "Length", "instance": true, "value": 304.8}], "types": {"2x6": {}}, "symbols": [{"line": [[0, 0], ["Length", 0]]}]}"#;
     std::fs::write(&file, family).unwrap_or_else(|e| panic!("{e}"));
     h.state_mut().open_family_file(&file);
     h.run();

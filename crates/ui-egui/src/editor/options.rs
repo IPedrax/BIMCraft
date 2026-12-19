@@ -136,12 +136,16 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         }
         return;
     }
-    // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model.
-    // A detail item's millimetres are the model's, always: it has no Scale with View, only how its text turns.
+    // An annotation family's own: a paper millimetre at 1:100 is 100 millimetres in the model. Off, it is a detail item,
+    // drawn at the model's size; a line-based one stays so.
     if category.is_symbol() {
         if category.is_annotation() {
-            tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, true)
-                .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."));
+            let enabled = !o.line_based;
+            tick(ui, SCALE_WITH_VIEW, &mut o.scale_with_view, enabled)
+                .on_hover_text(t("On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model, a detail item."))
+                .on_disabled_hover_text(t(
+                    "A line-based detail item is drawn at the model's size, its Length the distance between its points.",
+                ));
         }
         ui.label(t("Text Rotation"));
         let upright = t("Upright").to_string();
@@ -164,7 +168,7 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         ui.end_row();
     }
     // A detail item's template decides it (File > New > Family > Detail Item line based), shown and never changed here.
-    if category.is_detail_item() {
+    if category.is_annotation() && !o.scale_with_view {
         let mut line = o.line_based;
         tick(ui, LINE_BASED, &mut line, false).on_disabled_hover_text(t(
             "Placed by two points, its Length the distance between them: the template it was made from decides.",

@@ -7417,14 +7417,11 @@ fn family_preview(s: &mut Session, p: &Value) -> R {
     {
         let m = scratch.model_mut();
         m.preview_library(&s.model);
-        // The preview stands the family at its own size: an annotation's paper scaling is a view's, not a preview's.
+        // The preview stands the family at its own size on a sheet, where a unit of a symbol is a paper millimetre either way
+        // (a detail item's too, which a sheet of the project's never holds); a line-based one at its default `Length`.
         let mut shown = family.clone();
         if shown.is_paper() {
-            shown.scale_with_view = false;
-        }
-        // A detail item is previewed as a symbol of the same size on the preview's paper, at 1 : 1.
-        if shown.is_detail_item() {
-            shown.category = crate::family::Category::Annotation;
+            (shown.scale_with_view, shown.line_based) = (true, false);
         }
         // A title block is shown on its paper as an annotation symbol is, until sheets take it (stage 2 of the title block
         // families plan).
@@ -17780,22 +17777,23 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
     if f.is_title_block() {
         return Err(bad(c, format!("family `{family}` is a title block's: put it on a sheet with `title_block {{sheet, type}}`")));
     }
-    if f.is_detail_item() && !detail {
-        return Err(bad(c, format!("family `{family}` is a detail item's: place it in a view with `detail_component`")));
+    if f.line_based && !detail {
+        return Err(bad(c, format!("family `{family}` is a line-based detail item: place it by its two points with `detail_component`")));
     }
-    if f.is_annotation() && detail {
+    if f.is_annotation() && !f.is_detail_item() && detail {
         return Err(bad(
             c,
             format!(
-                "family `{family}` is a Generic Annotation, not a detail item: place it with `annotation`, or make its category `detail_item`"
+                "family `{family}` is a Generic Annotation that scales with the view, not a detail item: place it with \
+                 `annotation`, or turn its `scale_with_view` off to draw it at the model's size"
             ),
         ));
     }
     if !f.is_symbol() {
-        let (what, cat) = if detail { ("a detail item", "detail_item") } else { ("an annotation family", "annotation") };
+        let what = if detail { "a detail item" } else { "an annotation family" };
         return Err(bad(
             c,
-            format!("family `{family}` is a component's, not {what}: place it with `component`, or make its category `{cat}`"),
+            format!("family `{family}` is a component's, not {what}: place it with `component`, or make its category `annotation`"),
         ));
     }
     let type_name = match string(c, p, "type")? {
@@ -24028,39 +24026,24 @@ fn same_but_ids(a: &crate::family::Family, b: &crate::family::Family) -> bool {
 }
 
 fn family(s: &mut Session, p: &Value) -> R {
-    // A detail item is drawn at the building's size and a Generic Annotation at the paper's: a family switched between the
-    // two would resize what is placed of it unasked, so the switch waits until none is placed.
-    let before: Vec<(String, bool, bool)> =
-        s.model.families.iter().filter(|(_, f)| f.is_symbol()).map(|(n, f)| (n.clone(), f.is_detail_item(), f.line_based)).collect();
+    // A line-based detail item stands on two points and another on one: a family switched between the two waits until none
+    // of it is placed.
+    let before: Vec<(String, bool)> =
+        s.model.families.iter().filter(|(_, f)| f.is_symbol()).map(|(n, f)| (n.clone(), f.line_based)).collect();
     let out = family_body(s, p)?;
-    for (name, detail, line_based) in before {
+    for (name, line_based) in before {
         let Some(f) = s.model.families.get(&name) else { continue };
-        let placed = || s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Annotation(a) if a.family == name)).count();
-        // Placed by one point or by two: what stands can't be turned from one to the other.
-        if f.is_detail_item() && detail && f.line_based != line_based {
-            let placed = placed();
-            if placed > 0 {
-                let (was, now) = if line_based { ("by two points", "by one") } else { ("by one point", "by two") };
-                return Err(bad(
-                    "family",
-                    format!(
-                        "`{name}` has {placed} placed, each {was}: `line_based` can't change while they stand, since each would \
-                         need placing {now}. Delete them, or make a new family with the other template (File > New > Family)"
-                    ),
-                ));
-            }
-        }
-        if !f.is_symbol() || f.is_detail_item() == detail {
+        if f.line_based == line_based {
             continue;
         }
-        let placed = placed();
+        let placed = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Annotation(a) if a.family == name)).count();
         if placed > 0 {
-            let (was, now) = if detail { ("a detail item", "a Generic Annotation") } else { ("a Generic Annotation", "a detail item") };
+            let (was, now) = if line_based { ("by two points", "by one") } else { ("by one point", "by two") };
             return Err(bad(
                 "family",
                 format!(
-                    "`{name}` has {placed} placed, drawn as {was}: it can't become {now} while they stand (they would change size). \
-                     Delete them, or make a new family of the other category"
+                    "`{name}` has {placed} placed, each {was}: `line_based` can't change while they stand, since each would \
+                     need placing {now}. Delete them, or make a new family with the other template (File > New > Family)"
                 ),
             ));
         }

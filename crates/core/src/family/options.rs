@@ -108,7 +108,7 @@ impl Family {
             options["text_upright"] = json!(self.text_upright);
             options["text_rotates"] = json!(self.text_rotates);
         }
-        // A detail item's alone: placed by two points.
+        // A Generic Annotation's of the model's size alone (a detail item's): placed by two points.
         if self.is_detail_item() {
             options["line_based"] = json!(self.line_based);
         }
@@ -134,9 +134,6 @@ impl Family {
         for (k, v) in o {
             match k.as_str() {
                 "scale_with_view" => {
-                    if self.category.is_detail_item() && v != &Value::Null {
-                        return Err(SCALE_DETAIL.into());
-                    }
                     if !self.category.is_annotation() && v != &Value::Null {
                         return Err("`scale_with_view` is an annotation family's option; a component's millimetres are the model's".into());
                     }
@@ -155,7 +152,7 @@ impl Family {
                     self.text_rotates = flag(k, v, false)?;
                 }
                 "line_based" => {
-                    if !self.category.is_detail_item() && v != &Value::Null {
+                    if !self.category.is_annotation() && v != &Value::Null {
                         return Err(LINE_BASED.into());
                     }
                     self.line_based = flag(k, v, false)?;
@@ -236,9 +233,6 @@ impl Family {
         if self.work_plane_based && self.category.hosted() {
             return Err("a door's or a window's family stands in a wall: it can't be work plane-based (`work_plane_based`)".into());
         }
-        if self.category.is_detail_item() && !self.scale_with_view {
-            return Err(SCALE_DETAIL.into());
-        }
         if !self.category.is_annotation() && !self.scale_with_view {
             return Err("`scale_with_view` is an annotation family's option; a component's millimetres are the model's".into());
         }
@@ -248,7 +242,7 @@ impl Family {
         if !self.category.is_symbol() && self.text_rotates {
             return Err("`text_rotates` is an annotation family's option; a component's text turns with it".into());
         }
-        if self.line_based && !self.category.is_detail_item() {
+        if self.line_based && !self.is_detail_item() {
             return Err(LINE_BASED.into());
         }
         if self.line_based {
@@ -317,7 +311,7 @@ pub const LENGTH: &str = "Length";
 pub const DEFAULT_LENGTH: f64 = 304.8;
 
 /// Why only a detail item is line-based.
-const LINE_BASED: &str = "`line_based` is a detail item's option: a Generic Annotation or a component is placed by one point";
+const LINE_BASED: &str = "`line_based` is a detail item's option, a Generic Annotation drawn at the model's size: turn `scale_with_view` off with it; one that scales with the view, and a component, are placed by one point";
 
 impl Family {
     /// Gives a family just turned line-based (it wasn't, `was`) its instance `Length` where it has none.
@@ -338,7 +332,3 @@ impl Family {
         });
     }
 }
-
-/// Why a detail item takes no `scale_with_view`.
-const SCALE_DETAIL: &str =
-    "`scale_with_view` is a Generic Annotation's option: a detail item is drawn at the model's size, whatever the view's scale";
