@@ -602,3 +602,28 @@ fn a_roof_of_one_slope_keeps_one_piece_for_each_face() {
     assert_eq!(prisms.len(), s.model.roof_faces(r).unwrap().len());
     assert!(prisms.iter().all(|(_, bottom, top)| bottom.g == top.g));
 }
+
+/// A thick roof's edges move out far (`Model::roof_tops`): past a short edge between two reflex corners, a narrow notch's
+/// sides cross and fold its moved footprint over itself, which no skeleton can take. Such a roof is cut plumb, as before:
+/// it builds, covers its footprint and no more, and holds what a plumb cut holds.
+#[test]
+fn a_thick_roof_over_a_narrow_notch_falls_back_to_the_plumb_cut() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "roof", "name": "Thick", "layers": [{"function": "structure", "material": "Timber", "thickness": 600}]}),
+    );
+    // A 10 by 6 m rectangle with a notch 200 mm wide and 2 m deep in from its north side; the notch's sides at 45°, the rest at
+    // 30°. Each edge moves out 600 mm over the sine of its slope, 850 mm or more: the notch's sides cross.
+    let boundary = json!([[0, 0], [10000, 0], [10000, 6000], [5100, 6000], [5100, 4000], [4900, 4000], [4900, 6000], [0, 6000]]);
+    let id = run(&mut s, "roof", json!({"boundary":boundary, "type":"Thick", "slope":30, "slopes":[30,30,30,45,45,45,30,30]}))["id"]
+        .as_u64()
+        .unwrap();
+    let r = roof_of(&s, id);
+    assert!(s.model.roof_tops(r).is_none(), "a moved footprint that folds over itself has no top of its own");
+    let q = s.model.quantities(id).unwrap();
+    assert!(near(q.plan.unwrap(), 10000.0 * 6000.0 - 200.0 * 2000.0), "{:?}", q.plan);
+    let plain: f64 = s.model.roof_faces(r).unwrap().iter().map(|(l, p)| crate::geom::area(&l[0]).abs() * s.model.roof_rise(r, p)).sum();
+    assert!((q.volume - plain).abs() < plain * 1e-9, "{} against {plain}", q.volume);
+}
