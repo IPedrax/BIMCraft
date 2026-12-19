@@ -5,6 +5,7 @@ use super::*;
 use bimcraft_core::fascia::FasciaAt;
 
 const ROOF: &str = r#"family {"name": "Cornice", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [100, -200]}, {"start": [100, -200], "end": [100, 0]}, {"start": [100, 0], "end": [0, 0]}]}
+type {"category": "fascia", "name": "Cornice", "profile": "Cornice", "profile_type": "Small"}
 roof {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30}"#;
 
 fn the_roof(h: &Harness<BimApp>) -> (Id, bimcraft_core::model::Roof) {
@@ -30,7 +31,7 @@ fn fascia_lights_the_eave_under_the_cursor_and_clicks_add_and_take_off_its_eaves
     press(&mut h, "Default 3D View");
     h.state_mut().set_tool(Tool::Fascia);
     h.run();
-    assert_eq!(h.state().fascia_profile(), Some(("Cornice".to_string(), "Small".to_string())));
+    assert_eq!(h.state().fascia_type(), Some("Cornice".to_string()));
     let (id, r) = the_roof(&h);
     let z = h.state().session.model.roof_eave_height(&r);
     // The south eave: its underside lights along the whole eave, from corner to corner.
@@ -113,6 +114,38 @@ fn fascia_lights_the_roofs_top_or_bottom_edge_nearest_the_cursor_and_hangs_from_
 }
 
 #[test]
+fn fascia_places_the_type_the_type_selector_picks_and_edit_type_sets_its_profile_and_material() {
+    // As Revit: the fascia type holds the profile and the material; the Type Selector picks it, and the Options Bar has no
+    // profile of its own.
+    let script = format!(
+        "{ROOF}\n{}",
+        r#"family {"name": "Board", "category": "profile", "types": {"1x8": {}}, "profile": [{"start": [0, 0], "end": [0, -184]}, {"start": [0, -184], "end": [19, -184]}, {"start": [19, -184], "end": [19, 0]}, {"start": [19, 0], "end": [0, 0]}]}
+type {"category": "fascia", "name": "Board 1x8", "profile": "Board", "profile_type": "1x8"}"#
+    );
+    let mut h = app(&script);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    assert!(h.query_by_label("Profile:").is_none(), "no Profile on the Options Bar");
+    press(&mut h, "Type Selector");
+    press(&mut h, "Board 1x8");
+    assert_eq!(h.state().fascia_type(), Some("Board 1x8".to_string()));
+    let (_, r) = the_roof(&h);
+    let z = h.state().session.model.roof_eave_height(&r);
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).1.fascias[0].type_name, "Board 1x8");
+    // Edit Type: its Profile and Material, as Revit's Fascia Type Properties.
+    press(&mut h, "Edit Type");
+    assert!(h.query_by_label("Profile").is_some() && h.query_by_label("Material").is_some(), "the type's Profile and Material");
+    let d = h.state_mut().type_dialog.as_mut().expect("Type Properties");
+    d.fascia_profile = Some("Cornice : Small".into());
+    press(&mut h, "OK");
+    let t = &h.state().session.model.types.fascia["Board 1x8"];
+    assert_eq!((t.profile.as_str(), t.profile_type.as_str()), ("Cornice", "Small"), "{}", h.state().status.text);
+}
+
+#[test]
 fn fascia_is_listed_under_roof_and_says_where_it_works_in_plan() {
     let mut h = bimcraft(ROOF);
     press(&mut h, "Roof: Fascia");
@@ -131,6 +164,7 @@ fn fascia_shots() {
     let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
     let script = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000],[0,0]], "height": 3000}
 family {"name": "Cornice", "category": "profile", "types": {"Classical": {}}, "profile": [{"start": [40, 0], "end": [40, -50]}, {"start": [40, -50], "end": [25, -80]}, {"start": [25, -80], "end": [25, -220]}, {"start": [25, -220], "end": [-250, -220]}, {"start": [-250, -220], "end": [-250, -200]}, {"start": [-250, -200], "end": [-20, -200]}, {"start": [-20, -200], "end": [-20, 0]}, {"start": [-20, 0], "end": [40, 0]}]}
+type {"category": "fascia", "name": "Cornice", "profile": "Cornice", "profile_type": "Classical"}
 roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slope": 35}"#;
     let looks = [
         ("rev-light", Profile::Rev, false, false),
@@ -159,7 +193,7 @@ roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slo
         // Close up at the south-east corner, a little from below: the two eaves' fascias mitred under the deck.
         if let Some(cam) = h.state().orbit.camera {
             h.state_mut().orbit.camera =
-                Some(bimcraft_core::view3d::Camera { target: [8600.0, -600.0, z - 150.0], scale: cam.scale * 9.0, elevation: -8.0, ..cam });
+                Some(bimcraft_core::view3d::Camera { target: [8600.0, -600.0, z - 150.0], scale: cam.scale * 5.0, elevation: 12.0, ..cam });
         }
         hover(&mut h, [8600.0, 3000.0, z]);
         let shot = h.render().unwrap();

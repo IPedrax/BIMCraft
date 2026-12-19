@@ -761,6 +761,7 @@ impl Model {
                 "curtainpanel" => self.types.curtain_panel.remove(name).is_some(),
                 "mullion" => self.types.mullion.remove(name).is_some(),
                 "cornermullion" => self.types.corner_mullion.remove(name).is_some(),
+                "fascia" => self.types.fascia.remove(name).is_some(),
                 "framing" => self.types.framing.remove(name).is_some(),
                 "framingsystem" => self.types.framing_system.remove(name).is_some(),
                 "structuralcolumn" => self.types.structural_column.remove(name).is_some(),
@@ -815,6 +816,7 @@ impl Model {
                 "curtainpanel" => mv(&mut self.types.curtain_panel, from, to),
                 "mullion" => mv(&mut self.types.mullion, from, to),
                 "cornermullion" => mv(&mut self.types.corner_mullion, from, to),
+                "fascia" => mv(&mut self.types.fascia, from, to),
                 "framing" => mv(&mut self.types.framing, from, to),
                 "framingsystem" => mv(&mut self.types.framing_system, from, to),
                 "structuralcolumn" => mv(&mut self.types.structural_column, from, to),
@@ -917,6 +919,7 @@ impl Model {
         add(Kind::Type("curtainpanel".into()), &mut t.curtain_panel.keys());
         add(Kind::Type("mullion".into()), &mut t.mullion.keys());
         add(Kind::Type("cornermullion".into()), &mut t.corner_mullion.keys());
+        add(Kind::Type("fascia".into()), &mut t.fascia.keys());
         add(Kind::Type("framing".into()), &mut t.framing.keys());
         add(Kind::Type("framingsystem".into()), &mut t.framing_system.keys());
         add(Kind::Type("structuralcolumn".into()), &mut t.structural_column.keys());
@@ -1643,10 +1646,7 @@ impl crate::model::Element {
                     f(&Kind::Type("framing".into()), framing);
                 }
                 for fa in &mut x.fascias {
-                    family_and_type(&mut fa.profile, &mut fa.type_name, f);
-                    if !fa.material.is_empty() {
-                        f(&Kind::Material, &mut fa.material);
-                    }
+                    f(&Kind::Type("fascia".into()), &mut fa.type_name);
                 }
             }
             Element::Toposolid(x) => f(&Kind::Type(category), &mut x.type_name),
@@ -1854,6 +1854,13 @@ impl Model {
         for framing in t.floor.values_mut().filter_map(|x| x.framing.as_mut()).chain(t.roof.values_mut().filter_map(|x| x.framing.as_mut()))
         {
             f(&Kind::Type("framing".into()), framing);
+        }
+        // A fascia type's profile family and type, and its material.
+        for x in t.fascia.values_mut() {
+            family_and_type(&mut x.profile, &mut x.profile_type, f);
+            if !x.material.is_empty() {
+                f(&Kind::Material, &mut x.material);
+            }
         }
         let mullions = t.mullion.values_mut().chain(t.corner_mullion.values_mut()).map(|x| &mut x.material);
         for material in t.curtain_panel.values_mut().map(|x| &mut x.material).chain(mullions) {
