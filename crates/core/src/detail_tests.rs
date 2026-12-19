@@ -604,7 +604,7 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         // Line-based detail items: no end, one end on the other, a far end, an angle and a Length with an end.
         (
             "family",
-            json!({"name": "Run", "category": "detail_item", "options": {"line_based": true}, "types": {"A": {}},
+            json!({"name": "Run", "category": "annotation", "options": {"scale_with_view": false, "line_based": true}, "types": {"A": {}},
                    "symbols": [{"line": [[0, 0], ["Length", 0]]}]}),
         ),
         ("family", json!({"name": "Run", "options": {"line_based": 5}, "parameters": []})),
@@ -629,7 +629,7 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("arrange", json!({"ids": [b], "to": "forward"})),
         (
             "family",
-            json!({"name": "Run", "category": "detail_item", "options": {"line_based": true}, "types": {"A": {}},
+            json!({"name": "Run", "category": "annotation", "options": {"scale_with_view": false, "line_based": true}, "types": {"A": {}},
                    "symbols": [{"line": [[0, 0], ["Length", 0]]}]}),
         ),
         ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [1000, 0]})),

@@ -26,7 +26,7 @@ fn square(x: f64, y: f64, side: f64) -> Value {
 
 /// A 2x6 block in section, 38 by 140 mm, its origin at its bottom left corner.
 fn blocking() -> Value {
-    json!({"name": "Blocking", "category": "detail_item",
+    json!({"name": "Blocking", "category": "annotation", "options": {"scale_with_view": false},
         "parameters": [{"name": "Width", "kind": "length", "value": 38.1},
                        {"name": "Depth", "kind": "length", "value": 139.7}],
         "types": {"2x6": {}},
@@ -120,10 +120,10 @@ fn arrange_takes_one_views_detail_elements_only() {
     assert!(e.contains("another view"), "{e}");
     let e = refused(&mut s, "arrange", json!({"ids": [item], "to": "top"}));
     assert!(e.contains("front, back, forward or backward"), "{e}");
-    // A Generic Annotation draws over the stack and has no order.
+    // A Generic Annotation that scales with the view draws over the stack and has no order.
     let mut f = blocking();
     f["name"] = json!("Mark");
-    f["category"] = json!("annotation");
+    f.as_object_mut().map(|o| o.remove("options"));
     run(&mut s, "family", f);
     let mark = id(&run(&mut s, "annotation", json!({"family": "Mark", "view": "Level 1", "at": [0, 0]})));
     let e = refused(&mut s, "arrange", json!({"ids": [mark], "to": "back"}));

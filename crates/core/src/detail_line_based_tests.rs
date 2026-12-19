@@ -25,7 +25,7 @@ fn id(v: &Value) -> u64 {
 
 /// A 2x run of blocking in section: a rectangle 38 mm deep, as long as its `Length`, its origin at its start.
 fn run_family() -> Value {
-    json!({"name": "Blocking Run", "category": "detail_item", "options": {"line_based": true},
+    json!({"name": "Blocking Run", "category": "annotation", "options": {"scale_with_view": false, "line_based": true},
         "types": {"2x": {}},
         "symbols": [{"line": [[0, 0], ["Length", 0], ["Length", 38], [0, 38], [0, 0]]}]})
 }
@@ -84,10 +84,10 @@ fn a_line_based_family_has_an_instance_length_and_only_a_detail_item_is_one() {
     assert!(e.contains("`Length`"), "{e}");
     let e = refused(&mut s, "family", json!({"name": "Blocking Run", "parameters": [{"name": "Length", "kind": "length", "value": 300}]}));
     assert!(e.contains("instance"), "{e}");
-    // A Generic Annotation or a component is never line-based.
+    // A Generic Annotation that scales with the view, or a component, is never line-based.
     let mut mark = run_family();
     mark["name"] = json!("Mark");
-    mark["category"] = json!("annotation");
+    mark["options"] = json!({"line_based": true});
     let e = refused(&mut s, "family", mark);
     assert!(e.contains("line_based") && e.contains("detail item"), "{e}");
 }
@@ -154,7 +154,7 @@ fn its_two_points_are_checked_as_a_detail_lines_are() {
     run(
         &mut s,
         "family",
-        json!({"name": "Block", "category": "detail_item", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [10, 0]]}]}),
+        json!({"name": "Block", "category": "annotation", "options": {"scale_with_view": false}, "types": {"A": {}}, "symbols": [{"line": [[0, 0], [10, 0]]}]}),
     );
     let e = refused(&mut s, "detail_component", json!({"family": "Block", "view": "Level 1", "at": [0, 0], "end": [100, 0]}));
     assert!(e.contains("line-based"), "{e}");
@@ -191,7 +191,7 @@ fn a_detail_group_holds_detail_items_and_carries_them_through_move_rotate_mirror
     run(
         &mut s,
         "family",
-        json!({"name": "Block", "category": "detail_item", "types": {"A": {}}, "symbols": [{"line": [[0, 0], [10, 0]]}]}),
+        json!({"name": "Block", "category": "annotation", "options": {"scale_with_view": false}, "types": {"A": {}}, "symbols": [{"line": [[0, 0], [10, 0]]}]}),
     );
     let block = id(&run(&mut s, "detail_component", json!({"family": "Block", "view": "Level 1", "at": [0, 500]})));
     let group = id(&run(&mut s, "create_group", json!({"ids": [item, block], "name": "Blocking"})));

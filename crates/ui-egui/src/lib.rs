@@ -1351,7 +1351,7 @@ pub struct BimApp {
     after_documents: Option<Pending>,
     /// File > New > Family…'s dialog, while it is open: the category picked.
     /// File > New > Family's dialog, open: the category picked, and whether as a line-based detail item.
-    pub(crate) new_family_dialog: Option<(bimcraft_core::family::Category, bool)>,
+    pub(crate) new_family_dialog: Option<editor::Template>,
     /// The family document was opened from the start page with no project behind it: closed, the start page comes back.
     pub(crate) family_from_home: bool,
     /// A family being loaded into the project, waiting on "Family Already Exists" (`editor::exists`).
@@ -2985,7 +2985,7 @@ impl BimApp {
                     Element::Component(c) => m.families.get(&c.family).map(|f| editor::category_label(f.category)),
                     // A detail item, as Revit's Modify | Detail Items.
                     Element::Annotation(a) => {
-                        m.families.get(&a.family).filter(|f| f.is_detail_item()).map(|f| editor::category_label(f.category))
+                        m.families.get(&a.family).filter(|f| f.is_detail_item()).map(|_| crate::lang::t("Detail Items").to_string())
                     }
                     _ => None,
                 }
@@ -6283,7 +6283,7 @@ impl BimApp {
                 self.new_project();
             }
             if item(ui, msg!("Family…"), None) {
-                self.new_family_dialog = Some((bimcraft_core::family::Category::Generic, false));
+                self.new_family_dialog = Some(editor::Template::Of(bimcraft_core::family::Category::Generic));
             }
         });
         SubMenuButton::new(t("Open")).ui(ui, |ui| {

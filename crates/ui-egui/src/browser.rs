@@ -1881,7 +1881,7 @@ impl BimApp {
             Node::group(name, false, types).with_menu(delete(serde_json::json!({"family": name}))).renamed(Ren::Family(name.to_string()))
         };
         let mut annotations: Vec<Node> =
-            m.families.iter().filter(|(_, f)| f.is_annotation()).map(|(name, f)| family_node(name, f)).collect();
+            m.families.iter().filter(|(_, f)| f.is_annotation() && !f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();
         let mut details: Vec<Node> = m.families.iter().filter(|(_, f)| f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();
         let mut components: Vec<Node> =
             m.families.iter().filter(|(_, f)| !f.is_annotation() && !f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();

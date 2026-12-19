@@ -1706,7 +1706,7 @@ family is on a plane is refused by the project on Load into Project, said in the
   `always_vertical` (on, Revit's default, and allowed off without `work_plane_based`: a wall-hosted family has it too) keeps
   one on a sloped plane upright; off, it tilts with the plane (*Work planes*, below). A door's or a window's family is never
   work plane-based, and the option can't be turned off while a component of the family is on a plane.
-- `line_based` (off), a detail item's alone: its instances are placed by two points and its instance `Length` is the
+- `line_based` (off), a detail item's alone (a Generic Annotation with `scale_with_view` off): its instances are placed by two points and its instance `Length` is the
   distance between them ([detail items](detail-items.md#line-based)).
 - `default_elevation` (0, mm): the height over its level a component of a family that isn't work plane-based is placed at
   when `component` is given no `offset` (Revit's Default Elevation); finite and within `MAX_COORD`. A component placed keeps

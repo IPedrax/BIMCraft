@@ -3,8 +3,8 @@
 A family of category `annotation` is two-dimensional: lines, arcs, dots, fills, text and labels in its
 own millimetres. In a project it is placed as an `Annotation` element on a sheet or on a flat view: a
 level plan, a ceiling plan, a section or an elevation. It is absent from {3D}, IFC and GLB, and
-schedules do not see it. A family drawn at the model's size, placed in views alone, is a
-[detail item](detail-items.md).
+schedules do not see it. One with `scale_with_view` off, drawn at the model's size, is a
+[detail item](detail-items.md), which the Detail Component tool places.
 
 ## `scale_with_view`
 
