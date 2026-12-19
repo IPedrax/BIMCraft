@@ -3028,6 +3028,7 @@ impl BimApp {
             "Building Codes" => {
                 self.codes_dialog = Some(crate::codes::CodesDialog::new(&self.session.model));
             }
+            "Plant Database" => self.open_plant_database(),
             // The stair selected: its code check, or it made a sketch or a stair for each storey.
             "Code Check" => {
                 if let [id] = self.selected_stairs().as_slice() {

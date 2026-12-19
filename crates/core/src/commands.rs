@@ -1091,6 +1091,74 @@ pub static ALL: &[Command] = &[
          where no ground lies under the point, which is no error",
         crate::site::ground::ground_at,
     ),
+    edit(
+        "plant_database",
+        ui_msg!("Plant Database"),
+        &["PD"],
+        "{name?, create?: true | rename?: new name | remove?: true | add?: plant | set?: {guid, …} | delete?: guid | [guids] | \
+         copy_from_library?: guid | botanical name | [of them]} the project's plant databases: plants brought in from a file, \
+         made here, or copied from BIMCraft's plant library to be changed; and `Used from library`, the library's plants its \
+         types link, kept as they were then so the project reads the same on any build. With nothing, lists them and the \
+         library (its version, its plants by habit, its sources' licences); with `name` alone, that database's plants. A \
+         plant is {botanical, habit (tree_round|tree_oval|tree_conical|tree_columnar|tree_weeping|tree_spreading|palm|shrub|\
+         shrub_dwarf|climber|perennial|grass|fern|groundcover|succulent|bulb|annual|aquatic|vegetable|herb), mature_height: \
+         [from, to] (mm), synonyms?, family?, common?: {language: name}, leaf?: evergreen|semi_evergreen|deciduous, \
+         mature_spread?, years_to_mature?, growth_rate?: slow|moderate|fast, water_need?: very_low|low|moderate|high|aquatic, \
+         water_mm_week?, min_temp_c?, hardiness_zone?, light?: [full_sun|part_shade|shade], soil?, ph?: [from, to], \
+         foliage_color?, flower_color? (#rrggbb), bloom?: [months 1 to 12], uses?, native?: [regions], native_regions?, \
+         invasive?, toxic_pets?: yes|no|unknown, sources?: {field: where it is from}}. A plant is known by its GUID, made \
+         of its botanical name: one named as a plant of the library is takes the library's, so links to either are the same \
+         plant (`matched_library`). A plant is in one database of a project. `set` changes a plant of the database (the \
+         library's is copied first), and every type linked to it follows; `delete` and `remove` are refused for a plant \
+         types link (\"Plant X is linked by types A, B: relink them first\") unless the library holds it too. `rename` and a \
+         changed botanical name keep ids and GUIDs",
+        crate::plants::commands::plant_database,
+    ),
+    other(
+        "plant_search",
+        ui_msg!("Search Plants"),
+        "{query?, habit?, leaf?, water_need?, light?, uses?, region?, min_temp_c?, height?: [from, to], source?, language?, \
+         limit?, offset?} the plants of the project's databases and of BIMCraft's plant library that match: `query`'s words \
+         each found in some name of the plant (botanical, a synonym, or a common name in any language), whatever the case \
+         and the accents (`chene` finds Chêne); `habit` one of a plant's, or `tree` for any tree; `region` a region it is \
+         native to (Europe, Africa, Temperate Asia, Tropical Asia, Australasia, Pacific, Northern America, Southern \
+         America); `min_temp_c` the cold it must bear; `height` the mature heights wanted, mm; `source` one database, or \
+         `library`. Returns `total` and `rows` (`limit` of them, 50 by default and 1000 at most, from `offset`): {guid, id \
+         (a project plant's), botanical, common (in `language`, the project's by default, else English), family, habit, \
+         height, water_need, light, source: library | the database}; names that start with the query first, then by name. A \
+         plant the project holds its own word on is listed once, as the project's. It changes nothing",
+        crate::plants::commands::plant_search,
+    ),
+    edit_files(
+        "plant_database_import",
+        ui_msg!("Import Plant Database"),
+        &[],
+        "{path, name?, format?: xml|csv|json} reads a file of plants into a database of the project, named `name`, else as \
+         the file names itself, else after the file; plants the database has already are the file's now. XML: \
+         <plant-database name=\"…\"><plant botanical=\"…\" habit=\"…\" height_min=\"…\" height_max=\"…\" …><common \
+         lang=\"en\">…</common><synonym>…</synonym><source field=\"…\">…</source></plant></plant-database>. CSV: a header \
+         row, then a plant a row, with the same columns (guid, botanical, synonyms, family, habit, leaf, height_min, \
+         height_max, spread_min, spread_max, years_to_mature, growth_rate, water_need, water_mm_week, min_temp_c, \
+         hardiness_zone, light, soil, ph_min, ph_max, foliage_color, flower_color, bloom, uses, native, native_regions, \
+         invasive, toxic_pets, popularity) and `common_<language>`; a list is its items joined by `;`, lengths are mm. JSON: \
+         {name?, entries: [plant, …]} or a bare list, each as `plant_database` takes one. The format is the file's \
+         extension's unless `format` says. A plant named as one of the library is takes its GUID (`matched_library`). \
+         Returns `read`, `plants` (the database's now), `refused` [{line, why}] (a row that is no plant, one in another \
+         database of the project, one twice in the file) and `left_out` (columns, attributes and keys this version doesn't \
+         know). A file with no plant that could be read is an error",
+        crate::plants::commands::plant_database_import,
+        Files::Read,
+    ),
+    other_files(
+        "plant_database_export",
+        ui_msg!("Export Plant Database"),
+        "{path, name? | guids?, format?: xml|csv|json} writes plants to a file `plant_database_import` reads: a database of \
+         the project's by `name` (`library`: the whole of BIMCraft's plant library, with its sources and their licences at \
+         the head of the file), or the plants named in `guids` (GUIDs or botanical names). The format is the path's \
+         extension's unless `format` says. It changes nothing in the project",
+        crate::plants::commands::plant_database_export,
+        Files::Write,
+    ),
     other(
         "flow",
         ui_msg!("Stormwater Flow"),
@@ -5923,6 +5991,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         extra.insert("room".into(), json!(m.guid(id)));
         extra.insert("room_number".into(), json!(r.number));
         extra.insert("room_name".into(), json!(r.name));
+    }
+    // A plant's parameters, as its type has them: its plant's of the database, or those typed for it.
+    if let Element::Component(c) = e
+        && let Some(told) = m.families.get(&c.family).and_then(|f| crate::plants::params::told(m, f, &c.type_name))
+    {
+        extra.insert("plant".into(), told);
     }
     // What a board's circuits load: worked out from them, never saved.
     if let Some(t) = crate::electrical::board_totals(m, id) {
@@ -25611,6 +25685,10 @@ pub(crate) fn colour(v: &Value) -> Option<[u8; 3]> {
 
 fn edit_type(s: &mut Session, p: &Value) -> R {
     let c = "type";
+    // A planting type is a family's, and its plant a database's.
+    if p.get("category").and_then(Value::as_str).is_some_and(|c| category(c) == "planting") {
+        return crate::plants::commands::plant_type(s, p);
+    }
     let cat = category(&string(c, p, "category")?.ok_or_else(|| bad(c, "`category` is required: wall, floor, ceiling, door or window"))?);
     let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty()).ok_or_else(|| bad(c, "`name` is required"))?;
     if p.get("clear_section").is_some() && !matches!(cat.as_str(), "conduit" | "cabletray") {

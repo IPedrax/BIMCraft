@@ -427,32 +427,10 @@ Not yet: the arrows in a 3D view; a wall or a kerb's body turning the water (onl
 triangle split where the flow from it parts to two outfalls (it goes whole to one, by its middle); gravel and water
 among the kinds of surface (HEC-22's table has neither).
 
-## The plant library
+## Planting
 
-`crates/core/data/plants/library.json.gz` is a library of the plants people grow, each with what a designer asks of
-one: botanical name and synonyms, family, common names by language, habit, leaf, mature height, growth rate, water need,
-the coldest it bears and its hardiness zone, the light and soil it takes, soil pH, foliage and flower colour, the months
-it blooms, uses, and where it is native (`plants.rs`: `Library`, `Entry`).
-
-- It is **data, made by a tool**: `tools/plants/collect.py` builds it from open sources only (USDA PLANTS, Kew's World
-  Checklist of Vascular Plants, GBIF's Backbone Taxonomy, Wikidata), and `data/plants/SOURCES.md` says what each one's
-  licence says and what was taken. The app never reaches those sources; the collector's
-  [README](../../tools/plants/README.md) says how to run it again.
-- **Every value names its source** in the entry's `sources`, by the field's name. A value no source gives is none:
-  nothing is guessed. `plants::check` holds a library to that, to ranges in order and in bounds, and to the library's
-  own words (`HABITS`, `LEAVES`, `RATES`, `WATER`, `LIGHT`, `REGIONS`).
-- It is **read when first asked for** (`plants::library`, a `OnceLock`), never when a project opens: the
-  `plants_on_demand` test makes, saves and opens a project and finds it still packed.
-- A **hardiness zone** is worked out from the coldest a plant bears by the zones' definition, which is in the data
-  (`hardiness_zones`), not in Rust.
-
-What it holds today is in `tools/plants/REPORT.md`: 1,945 plants, the ones USDA gives a mature height for, since no
-other open source read gives heights. So Northern America has most (1,531 native there), and the other regions the
-plants of theirs that are also grown or naturalised in the United States (Temperate Asia 439, Southern America 307,
-Europe 287, Tropical Asia 211, Africa 190, Australasia 61, Pacific 56). Spread, years to maturity, water in mm a
-week and toxicity to pets come from no source read and are none for every plant.
-
-Nothing places a plant yet: the planting category, the Plant Database dialog and plant families are the next step.
+The plant library, the project's plant databases and the planting category have a write-up of their own:
+[planting](planting.md).
 
 ## Fast edits
 

@@ -7565,6 +7565,7 @@ mod parameters;
 mod paths;
 mod patterns;
 mod perspective;
+mod plants;
 mod planviews;
 mod plugins;
 mod popup;
