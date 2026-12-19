@@ -243,6 +243,9 @@ impl Modal {
                     .iter()
                     .filter(|l| matches!(l.order, Order::Middle | Order::Foreground))
                     .filter_map(|l| Some((m.area_rect(l.id)?, areas.visible_last_frame(l))))
+                    // A layer with nothing in it (the backdrop of a dialog opened from this one, the Color dialog's) or over
+                    // the whole window is no popup: at the window's corner, an empty one was taken for a popup pushed there.
+                    .filter(|(r, _)| r.width() > 0.5 && r.height() > 0.5 && !r.contains_rect(all))
                     .collect()
             });
             (close || escape || asked, window_size(all, dialog, &popups, all.size()))

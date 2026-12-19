@@ -81,8 +81,7 @@ mod tests {
         use bimcraft_core::sheet;
         for scale in [100, 200] {
             let (mut s, room, level) = centered_room();
-            let sh =
-                run(&mut s, "sheet", json!({"number":"S-01","name":"Synthetic label coexistence","size":"A3"}))["id"].as_u64().unwrap();
+            let sh = run(&mut s, "sheet", json!({"number":"S-01","name":"Synthetic label coexistence"}))["id"].as_u64().unwrap();
             let vp = run(&mut s, "place", json!({"sheet":"S-01","view":"Level 1","scale":scale,"at":[210,165]}))["id"].as_u64().unwrap();
             let (frame, offset) = sheet::frame(&s.model, vp).unwrap();
             let room_anchor_x = offset.0 + frame.px(bimcraft_core::geom::P2(9000.0, 5000.0)).0;

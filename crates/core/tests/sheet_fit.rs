@@ -9,7 +9,9 @@ mod tests {
     fn building(width: f64, depth: f64) -> Session {
         let mut s = Session::new();
         s.execute("wall", &json!({"points": [[0, 0], [width, 0], [width, depth], [0, depth]], "closed": true})).unwrap();
-        s.execute("sheet", &json!({"number": "A101", "size": "A3", "name": "Synthetic 3D"})).unwrap();
+        let f: Value = serde_json::from_str(include_str!("fixtures/title_block.json")).unwrap();
+        s.execute("family", &f).unwrap();
+        s.execute("sheet", &json!({"number": "A101", "name": "Synthetic 3D", "title_block": "Test Title Block: A3"})).unwrap();
         s
     }
 
@@ -27,15 +29,15 @@ mod tests {
 
         let id = placed["id"].as_u64().unwrap();
         let (frame, (x, y)) = sheet::frame(&s.model, id).unwrap();
-        // ISO A3: left 20, other borders 10, title box 40 mm high. Keep the frame and
-        // its title above the title box and inside all borders, in paper pixels.
-        assert!(x >= 25.0 * 5.0 && x + frame.width as f32 <= 405.0 * 5.0);
-        assert!(y >= 15.0 * 5.0 && y + frame.height as f32 + 15.0 * 5.0 <= 242.0 * 5.0);
+        // The title block's drawing area: 10 mm in from each edge of the A3, above its 50 mm title box. Keep the frame and
+        // its title inside it, in paper pixels (y down).
+        assert!(x >= 10.0 * 5.0 && x + frame.width as f32 <= 410.0 * 5.0);
+        assert!(y >= 10.0 * 5.0 && y + frame.height as f32 <= 237.0 * 5.0);
         let page = s.model.sheet_numbered("A101").unwrap();
         let drawing = sheet::draw(&s.model, page).unwrap();
         let png = render::png(&drawing).unwrap();
         let pixels = tiny_skia::Pixmap::decode_png(&png).unwrap();
-        let border = pixels.pixel(100, 750).unwrap();
+        let border = pixels.pixel(50, 750).unwrap();
         assert!(border.red() < 120 && border.green() < 120 && border.blue() < 120, "the view must not hide the left sheet border");
         let picture = drawing
             .prims
@@ -63,15 +65,24 @@ mod tests {
 
     #[test]
     fn fitting_uses_the_current_standard_sheet_margins() {
-        // Seen horizontally, this model needs 379 mm at 1 : 200: ISO/JIS leave
-        // 380 mm after clearance; NBR leaves 378 and ANSI leaves 378.25 mm.
-        for (standard, expected) in [("iso", 200.0), ("eu", 200.0), ("jis", 200.0), ("nbr", 250.0), ("ansi", 250.0)] {
+        // A sheet with no title block is on the standard's paper, inside its border. Seen horizontally, this model needs 379 mm
+        // at 1 : 200: ISO/JIS's A3 leaves 380 mm after clearance.
+        for standard in ["iso", "eu", "jis", "nbr", "ansi"] {
             let mut s = building(60000.0, 40000.0);
             s.execute("standard", &json!({"set": standard})).unwrap();
             // ANSI adapts project units too; isolate its paper margins here.
             s.execute("units", &json!({"length": "mm"})).unwrap();
-            s.execute("place", &json!({"sheet": "A101", "view": "{3D}", "elevation": 0, "azimuth": -45})).unwrap();
-            assert_eq!(viewport(&mut s)["scale"], expected, "{standard}");
+            let size = s.model.standard().default_sheet_size().to_string();
+            s.execute("sheet", &json!({"number": "B101", "title_block": "none"})).unwrap();
+            s.execute("place", &json!({"sheet": "B101", "view": "{3D}", "elevation": 0, "azimuth": -45})).unwrap();
+            let expected = match (standard, size.as_str()) {
+                ("iso" | "eu" | "jis", "A3") => 200.0,
+                ("nbr" | "ansi", "A3") => 250.0,
+                // NBR's A1 and ANSI's ARCH D have room for it at 1 : 100.
+                ("nbr", "A1") | ("ansi", "ARCH D") => 100.0,
+                _ => panic!("{standard}: a default paper this test doesn't know, {size}"),
+            };
+            assert_eq!(viewport(&mut s)["scale"], expected, "{standard} on {size}");
         }
     }
 
@@ -79,7 +90,7 @@ mod tests {
     fn fitting_uses_the_room_the_sheets_title_block_leaves() {
         // No title block: the 1 : 200 picture, 379 x 215 mm and its title under it, has the whole border, 380 x 267 mm in.
         let mut s = building(60000.0, 40000.0);
-        s.execute("sheet", &json!({"number": "A102", "size": "A3", "title_block": "none"})).unwrap();
+        s.execute("sheet", &json!({"number": "A102", "title_block": "none"})).unwrap();
         let placed = s.execute("place", &json!({"sheet": "A102", "view": "{3D}"})).unwrap();
         assert_eq!(placed["scale"], 200.0, "{placed}");
         assert!(placed.get("warning").is_none(), "{placed}");
@@ -141,6 +152,7 @@ mod tests {
     fn assigned_view_and_template_scales_are_preserved() {
         for template in [false, true] {
             let mut s = building(60000.0, 40000.0);
+            s.execute("sheet", &json!({"number": "B101", "title_block": "none"})).unwrap();
             s.execute("visual_style", &json!({"style": "wireframe"})).unwrap();
             let view = s.model.view_named("{3D}").unwrap();
             if template {
@@ -149,7 +161,7 @@ mod tests {
             } else {
                 s.execute("modify", &json!({"id": view, "graphics": {"scale": 200}})).unwrap();
             }
-            s.execute("place", &json!({"sheet": "A101", "view": view})).unwrap();
+            s.execute("place", &json!({"sheet": "B101", "view": view})).unwrap();
             assert_eq!(viewport(&mut s)["scale"], 200.0, "template={template}");
         }
     }
@@ -157,7 +169,9 @@ mod tests {
     #[test]
     fn fitting_falls_back_to_the_coarsest_offered_scale_when_no_scale_fits() {
         let mut s = building(900000.0, 600000.0);
-        s.execute("place", &json!({"sheet": "A101", "view": "{3D}"})).unwrap();
+        // A sheet with no title block, whose room is the standard's border: a view too big for it goes off the paper.
+        s.execute("sheet", &json!({"number": "B101", "title_block": "none"})).unwrap();
+        s.execute("place", &json!({"sheet": "B101", "view": "{3D}"})).unwrap();
         let vp = viewport(&mut s);
         assert_eq!(vp["scale"], 1000.0);
         assert!(vp["size"][0].as_f64().unwrap() > 420.0, "offered scales cannot fit every model");
@@ -166,8 +180,10 @@ mod tests {
     #[test]
     fn plans_keep_their_assigned_scale_instead_of_fitting_to_paper() {
         let mut s = building(60000.0, 40000.0);
+        // A sheet with no title block, whose room is the standard's border: a view too big for it goes off the paper.
+        s.execute("sheet", &json!({"number": "B101", "title_block": "none"})).unwrap();
         s.execute("scale", &json!({"view": "Level 1", "scale": 50})).unwrap();
-        s.execute("place", &json!({"sheet": "A101", "view": "Level 1"})).unwrap();
+        s.execute("place", &json!({"sheet": "B101", "view": "Level 1"})).unwrap();
         assert_eq!(viewport(&mut s)["scale"], 50.0);
     }
 

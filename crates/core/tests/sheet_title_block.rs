@@ -40,6 +40,7 @@ fn paints(stream: &str) -> bool {
 /// A sheet S101 given `title_block` (left out when none), and with `decorated` a view, a note and a detail line on it.
 fn fixture(title_block: Option<Value>, decorated: bool) -> Result<(Session, u64), String> {
     let mut session = Session::new();
+    load_title_block(&mut session)?;
     let mut params = json!({"number": "S101", "name": "Example sheet"});
     if let Some(choice) = title_block {
         params["title_block"] = choice;
@@ -54,6 +55,12 @@ fn fixture(title_block: Option<Value>, decorated: bool) -> Result<(Session, u64)
     Ok((session, id))
 }
 
+/// The tests' title block family, `Test Title Block`, loaded.
+fn load_title_block(session: &mut Session) -> Result<(), String> {
+    let f: Value = serde_json::from_str(include_str!("fixtures/title_block.json")).map_err(|e| e.to_string())?;
+    session.execute("family", &f).map(|_| ())
+}
+
 /// What the one sheet's `title_block` is, as `elements` lists it.
 fn listed(session: &mut Session) -> Result<Value, String> {
     Ok(session.execute("elements", &json!({"category": "sheet"}))?["elements"][0]["title_block"].clone())
@@ -65,7 +72,7 @@ fn put(session: &mut Session, id: u64, which: &str) -> Result<Value, String> {
 }
 
 #[test]
-fn no_title_block_means_no_pdf_painting_and_the_default_title_block_is_what_a_sheet_gets() {
+fn no_title_block_means_no_pdf_painting_and_a_loaded_title_block_is_what_a_sheet_gets() {
     let (mut off, _) = fixture(Some(json!("none")), false).unwrap();
     let (none_pdf, empty) = printed(&mut off).unwrap();
     // The page's own setup (its clip), and no paths painted, fills, text or images at all.
@@ -74,28 +81,29 @@ fn no_title_block_means_no_pdf_painting_and_the_default_title_block_is_what_a_sh
     for same in [json!(false), json!("None"), json!(" NONE ")] {
         assert_eq!(printed(&mut fixture(Some(same.clone()), false).unwrap().0).unwrap().0, none_pdf, "{same}");
     }
-    // Under NBR, a sheet with none has no folding marks either; with the Default Title Block it prints.
+    // Under NBR, a sheet with none has no folding marks either; with a title block it prints.
     let mut nbr = Session::new();
     nbr.execute("standard", &json!({"set": "nbr", "adapt_all": true})).unwrap();
+    load_title_block(&mut nbr).unwrap();
     nbr.execute("sheet", &json!({"number": "S101", "title_block": "none"})).unwrap();
     assert!(!paints(&printed(&mut nbr).unwrap().1), "no folding marks either");
     let id = nbr.model.sheets()[0];
-    nbr.execute("title_block", &json!({"sheet": id, "type": ""})).unwrap();
+    nbr.execute("title_block", &json!({"sheet": id, "type": "Test Title Block"})).unwrap();
     assert!(paints(&printed(&mut nbr).unwrap().1));
     for decorated in [false, true] {
-        let (mut default, _) = fixture(None, decorated).unwrap();
+        let (mut default, _) = fixture(Some(json!("Test Title Block")), decorated).unwrap();
         let (default_pdf, default_stream) = printed(&mut default).unwrap();
-        // The project's first title block family, by `""` or `true`, is what a sheet has unless it says.
-        for on in [json!(""), json!(true)] {
+        // The family by name, or its standard's paper's type, is what a sheet has unless it says.
+        for on in [json!("Test Title Block"), json!("Test Title Block: A3")] {
             assert_eq!(printed(&mut fixture(Some(on), decorated).unwrap().0).unwrap().0, default_pdf, "leaving it out keeps its look");
         }
-        assert!(ops(&default_stream).contains(" S "), "the Default Title Block prints its lines");
+        assert!(ops(&default_stream).contains(" S "), "the title block prints its lines");
     }
 }
 
 #[test]
 fn no_title_block_keeps_viewports_and_sheet_annotations_and_round_trips() {
-    let (mut session, id) = fixture(None, true).unwrap();
+    let (mut session, id) = fixture(Some(json!("Test Title Block: A3")), true).unwrap();
     let (on_pdf, on) = printed(&mut session).unwrap();
     let on_type = listed(&mut session).unwrap();
     let on_type = on_type.as_str().unwrap().to_string();
@@ -110,7 +118,7 @@ fn no_title_block_keeps_viewports_and_sheet_annotations_and_round_trips() {
     assert!(on.len() > retained.len(), "the title block prints over what stays");
     assert_ne!(off_pdf, on_pdf);
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("sheet.bimcraft");
+    let file = dir.path().join("sheet.bimc");
     session.execute("save", &json!({"path": file})).unwrap();
     let mut reopened = Session::new();
     let opened = reopened.execute("open", &json!({"path": file})).unwrap();
@@ -132,7 +140,7 @@ fn no_title_block_keeps_viewports_and_sheet_annotations_and_round_trips() {
 #[test]
 fn bad_title_block_options_roll_back() {
     let (mut session, sheet) = fixture(None, true).unwrap();
-    for bad in [json!("Nothing"), json!(0), json!([]), json!({})] {
+    for bad in [json!("Nothing"), json!(0), json!([]), json!({}), json!(""), json!(true), json!("Test Title Block: B9")] {
         let model = session.model.to_json().unwrap();
         assert!(session.execute("sheet", &json!({"title_block": bad})).is_err(), "{bad}");
         assert!(session.execute("title_block", &json!({"sheet": sheet, "type": bad})).is_err(), "{bad}");
@@ -140,19 +148,14 @@ fn bad_title_block_options_roll_back() {
     }
     // A sheet's title block isn't a field of it to `modify`.
     let e = session.execute("modify", &json!({"id": sheet, "title_block": "none"})).unwrap_err();
-    assert!(e.contains("title_block {sheet, type}"), "{e}");
+    assert!(e.contains("sheet type"), "{e}");
 }
 
 #[test]
 fn a_sheets_title_block_is_reported() {
-    for (option, none) in [
-        (None, false),
-        (Some(json!(true)), false),
-        (Some(json!("")), false),
-        (Some(json!(false)), true),
-        (Some(json!("none")), true),
-        (Some(json!("NONE")), true),
-    ] {
+    for (option, none) in
+        [(Some(json!("Test Title Block")), false), (Some(json!(false)), true), (Some(json!("none")), true), (Some(json!("NONE")), true)]
+    {
         let (mut session, _) = fixture(option.clone(), false).unwrap();
         let said = listed(&mut session).unwrap();
         if none {
@@ -172,7 +175,7 @@ fn a_sheets_title_block_creation_and_edits_undo_and_redo_in_the_printed_output()
     session.execute("redo", &json!({})).unwrap();
     assert!(session.model.title_block_on(id).is_none());
     assert_eq!(printed(&mut session).unwrap().0, off);
-    session.execute("title_block", &json!({"sheet": id, "type": ""})).unwrap();
+    session.execute("title_block", &json!({"sheet": id, "type": "Test Title Block"})).unwrap();
     let on = printed(&mut session).unwrap().0;
     assert_ne!(on, off);
     session.execute("undo", &json!({})).unwrap();
@@ -184,13 +187,18 @@ fn a_sheets_title_block_creation_and_edits_undo_and_redo_in_the_printed_output()
 }
 
 #[test]
-fn a_title_block_family_on_a_sheet_isnt_purged_and_one_on_none_is() {
+fn a_title_block_family_a_sheet_type_names_isnt_purged_and_one_none_names_is() {
     let mut session = Session::new();
-    let a = session.execute("sheet", &json!({"number": "A1"})).unwrap()["id"].as_u64().unwrap();
-    let family = listed(&mut session).unwrap().as_str().unwrap().split(':').next().unwrap().trim().to_string();
+    load_title_block(&mut session).unwrap();
+    let a = session.execute("sheet", &json!({"number": "A1", "title_block": "Test Title Block"})).unwrap()["id"].as_u64().unwrap();
     let dry = session.execute("purge", &json!({"kinds": ["family"], "dry_run": true})).unwrap();
-    assert!(!dry.to_string().contains(&family), "{dry}");
+    assert!(!dry.to_string().contains("Test Title Block"), "{dry}");
+    // Its sheet on none, the sheet type still names it.
     put(&mut session, a, "none").unwrap();
+    let dry = session.execute("purge", &json!({"kinds": ["family"], "dry_run": true})).unwrap();
+    assert!(!dry.to_string().contains("Test Title Block"), "{dry}");
+    // Once no sheet type names it, it goes.
+    session.execute("type", &json!({"category": "sheet", "name": "A3", "title_block": "none"})).unwrap();
     session.execute("purge", &json!({"kinds": ["family"]})).unwrap();
-    assert!(!session.model.families.contains_key(&family));
+    assert!(!session.model.families.contains_key("Test Title Block"));
 }

@@ -1883,17 +1883,26 @@ impl BimApp {
         let mut annotations: Vec<Node> =
             m.families.iter().filter(|(_, f)| f.is_annotation() && !f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();
         let mut details: Vec<Node> = m.families.iter().filter(|(_, f)| f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();
+        // Title blocks are paper as annotations are, and listed apart as Revit's Title Blocks are.
+        let mut title_blocks: Vec<Node> =
+            m.families.iter().filter(|(_, f)| f.is_title_block()).map(|(name, f)| family_node(name, f)).collect();
         let mut components: Vec<Node> =
-            m.families.iter().filter(|(_, f)| !f.is_annotation() && !f.is_detail_item()).map(|(name, f)| family_node(name, f)).collect();
+            m.families.iter().filter(|(_, f)| !f.is_annotation() && !f.is_title_block()).map(|(name, f)| family_node(name, f)).collect();
         // Alphabetical by the name shown, case aside (the families' map order would put capitals first).
         let mut categories: Vec<Node> = system.chain(curtain).collect();
         categories.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
         annotations.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
         details.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
+        title_blocks.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
         components.sort_by_cached_key(|n| crate::lang::sort_key(&n.label));
         let annotations = (!annotations.is_empty()).then(|| Node::group(t("Generic Annotation"), true, annotations));
         let details = (!details.is_empty()).then(|| Node::group(t("Detail Items"), true, details));
-        Node::group(t("Families"), open, categories.into_iter().chain(annotations).chain(details).chain(components).collect())
+        let title_blocks = (!title_blocks.is_empty()).then(|| Node::group(t("Title Blocks"), true, title_blocks));
+        Node::group(
+            t("Families"),
+            open,
+            categories.into_iter().chain(annotations).chain(details).chain(title_blocks).chain(components).collect(),
+        )
     }
 }
 

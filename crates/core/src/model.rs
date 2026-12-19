@@ -304,8 +304,6 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Walls, floors, ceilings and roofs may name the elements that cut them in Join Geometry (`joined_by`).
 /// Readers through 21 refuse a file of 22 as newer. Earlier readers of 22 list both fields as left out,
 /// show the affected elements without the explicit cuts and joins, and lose the relationships on save.
-/// 22 also: a family may be a detail item (`category: detail_item`), placed in a view as an `annotation`; a build that reads up
-/// to 21 refuses the file, and one of 22 without detail items refuses the category. A file of 21 needs no step: it holds none.
 /// 22 also: solid family forms may name cutting forms by GUID in `cut_by`, `uncut_by` and `joined_by`.
 /// Older families retain the order rule in which a void that cuts forms cuts the preceding solids.
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
@@ -328,10 +326,21 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
-/// 22 also: a view's detail elements (detail items, detail lines, filled regions, repeating details) may hold an `order`
-/// (`arrange`, `draw_order.rs`), left out of a file at 0. An earlier reader of 22 lists it as left out and draws them as
+/// 23: sheets have types (`types.sheet`), and a sheet's title block is its type's: a sheet names its `type`, which says the
+/// title block family type (`title_block`) placed on its sheets. A sheet has no `size` or `orientation`: its paper is its title
+/// block's, and a sheet with none is as big as what is on it. A sheet holds its built-in parameters (`created_by`,
+/// `approved_by`, `revision`, `date`, `scale_override`). A file of 22 gets a sheet type for each title block its sheets have
+/// (`sheet::types_of_22`); the old title blocks of 21 and older are left out, and their sheets have none. A build that reads up
+/// to 22 would refuse a sheet with no `size`.
+/// 24: a family's Filled or Masking Region is a sketch, as a drafting filled region's is: a symbol's `fill` holds `sketch`, its
+/// lines (arcs and circles kept, each a part with an id and a GUID), not `rings` of points; a dimension to a region's edge names
+/// the region's sketch `line` by its GUID, not a `ring` and an `edge`. Reading a file of 23 or before turns each ring into the
+/// straight lines round it (`family::Fill`'s `FillIn`), as a `.bimf` of any age is read; a build that reads up to 23 would
+/// refuse a fill with no `rings`.
+/// 24 also: a view's detail elements (detail items, detail lines, filled regions, repeating details) may hold an `order`
+/// (`arrange`, `draw_order.rs`), left out of a file at 0. An earlier reader of 24 lists it as left out and draws them as
 /// it always has; a file without it needs no step.
-pub const FORMAT: u32 = 22;
+pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -3363,61 +3372,100 @@ impl Facing {
     }
 }
 
-/// How a sheet lies on its paper: landscape (as `paper` gives a named size) or portrait (its sides swapped).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SheetOrientation {
-    /// Wider than tall: a named size as `paper` gives it, or a custom size as typed.
-    #[default]
-    Landscape,
-    /// Taller than wide: the size's width and height swapped.
-    Portrait,
-}
-
-fn is_landscape(o: &SheetOrientation) -> bool {
-    *o == SheetOrientation::Landscape
-}
-
-/// A sheet: named landscape paper or custom width by height in mm, with an optional title block and views on it.
+/// A sheet: views on paper. Its paper is its title block's, which its type ([`SheetType`]) says; a sheet whose type has none
+/// is as big as what is on it ([`Model::sheet_paper`]).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sheet {
     pub number: String,
     pub name: String,
-    pub size: String,
-    /// Whether it lies landscape (the default) or portrait on that paper.
-    #[serde(default, skip_serializing_if = "is_landscape")]
-    pub orientation: SheetOrientation,
+    /// Its sheet type (`types.sheet`), held by its GUID in a file: the title block it is drawn with and the values of the
+    /// type parameters for sheets.
+    #[serde(rename = "type", default, skip_serializing_if = "String::is_empty")]
+    pub type_name: String,
+    /// The built-in parameters every sheet has ([`SHEET_FIELDS`]), each text a title block's label can letter.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub created_by: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub approved_by: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub revision: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub date: String,
+    /// What its Scale says in place of its views' scale, when it says anything ([`crate::sheet::scale_text`]).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub scale_override: String,
     /// Its values of project parameters for sheets, by name, as an element's are: what its title block's labels of them
     /// letter.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
-    /// Read from a file of FORMAT 21 or older only, and never written: the project's title block it was drawn with, by
-    /// name; empty, the built-in title box; `none` ([`crate::titleblock::NONE`]), none at all. `Model::migrate` places the
-    /// title block family it becomes on the sheet.
+    /// What a file of FORMAT 22 or older says of its paper, its title block and its old title block's values: read so the file
+    /// opens without them being called unknown, and never written. Its paper is now its title block's (`Model::migrate`).
     #[serde(default, skip_serializing)]
-    pub title_block: String,
-    /// Read from a file of FORMAT 21 or older only, and never written: its values of its title block's sheet fields, by
-    /// uppercase key, which `Model::migrate` gives the title block placed on it.
+    pub size: Option<serde_json::Value>,
     #[serde(default, skip_serializing)]
-    pub fields: BTreeMap<String, String>,
+    pub orientation: Option<serde_json::Value>,
+    #[serde(default, skip_serializing)]
+    pub title_block: Option<serde_json::Value>,
+    #[serde(default, skip_serializing)]
+    pub fields: Option<serde_json::Value>,
 }
 
-impl Sheet {
-    /// Whether it's drawn with no title block at all ([`crate::titleblock::NONE`]): no border, title box or folding marks.
-    pub fn has_no_title_block(&self) -> bool {
-        self.title_block == crate::titleblock::NONE
-    }
+/// The built-in parameters of a sheet, as its Properties, a sheet list schedule and a title block's labels name them, and
+/// the key each is under in a sheet's JSON: Revit's sheet parameters, with BIMCraft's Scale Override.
+pub const SHEET_FIELDS: &[(&str, &str)] = &[
+    (msg!("Sheet Number"), "number"),
+    (msg!("Sheet Name"), "name"),
+    (msg!("Scale"), "scale"),
+    (msg!("Created By"), "created_by"),
+    (msg!("Approved By"), "approved_by"),
+    (msg!("Revision"), "revision"),
+    (msg!("Date"), "date"),
+    (msg!("Scale Override"), "scale_override"),
+];
 
-    /// The paper it's on, width and height in mm: its size as `paper` gives it, its sides swapped when it's portrait.
-    pub fn paper(&self) -> Option<P2> {
-        let P2(width, height) = paper(&self.size)?;
-        Some(match self.orientation {
-            SheetOrientation::Landscape => P2(width, height),
-            SheetOrientation::Portrait => P2(height, width),
+impl Sheet {
+    /// Its built-in parameter of key `key` ([`SHEET_FIELDS`]) as typed: none for Scale, which is worked out, and an unknown key.
+    pub fn field(&self, key: &str) -> Option<&str> {
+        Some(match key {
+            "number" => &self.number,
+            "name" => &self.name,
+            "created_by" => &self.created_by,
+            "approved_by" => &self.approved_by,
+            "revision" => &self.revision,
+            "date" => &self.date,
+            "scale_override" => &self.scale_override,
+            _ => return None,
         })
     }
 }
+
+/// A sheet type: the title block its sheets are drawn with, a type of a title block family, or none. Project parameters for
+/// sheets of type scope hold their values by it, as any type's.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SheetType {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_block: Option<TitleBlockType>,
+}
+
+/// A type of a title block family: the family and the type, held by their GUIDs in a file.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitleBlockType {
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
+}
+
+impl std::fmt::Display for TitleBlockType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.family, self.type_name)
+    }
+}
+
+/// The sheet type a new project has, and a project that has none gets: no title block.
+pub const SHEET_TYPE: &str = msg!("No Title Block");
 
 /// Minimum custom paper side in mm. `Model::check` also asks a sheet's paper to hold its standard's title block inside its
 /// margins (`SheetMargins::least_paper`): 210 mm wide, 211.75 under ANSI, unless it has none.
@@ -3709,6 +3757,12 @@ macro_rules! visit_refs {
                 }
             }
             Element::RepeatingDetail(r) => f(& $($m)? r.view),
+            Element::Array(a) => {
+                if let Some(h) = & $($m)? a.host { f(h) }
+                for g in & $($m)? a.members {
+                    if !g.is_nil() { f(g) }
+                }
+            }
             Element::Spot(s) => {
                 f(& $($m)? s.view);
                 if let Some(g) = & $($m)? s.host { f(g) }
@@ -4137,6 +4191,8 @@ pub enum Element {
     /// A model group placed on a level: its members model elements, held to its type; of Revit's Model Groups.
     #[serde(rename = "modelgroup")]
     ModelGroup(ModelGroup),
+    /// An array of groups ([`crate::array`]), as Revit's Group and Associate keeps one: its items are groups of one type.
+    Array(crate::array::Array),
     /// A detail group repeated along a line in one view; of Revit's Repeating Detail.
     #[serde(rename = "repeatingdetail")]
     RepeatingDetail(RepeatingDetail),
@@ -4443,6 +4499,7 @@ impl Element {
             Element::FilledRegion(_) => "region",
             Element::DetailGroup(_) => "detailgroup",
             Element::ModelGroup(_) => "modelgroup",
+            Element::Array(_) => "array",
             Element::RepeatingDetail(_) => "repeatingdetail",
             Element::Spot(sp) if sp.coordinate => "spotcoordinate",
             Element::Spot(_) => "spot",
@@ -5721,6 +5778,9 @@ pub struct Types {
     /// Framing System types: the kind, the rule and the section of each role's members.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing_system: BTreeMap<String, FramingSystemType>,
+    /// Sheet types: the title block each draws its sheets with.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sheet: BTreeMap<String, SheetType>,
 }
 
 /// What a project parameter holds: text, a number, a length (mm), or yes or no.
@@ -6246,10 +6306,10 @@ pub struct Model {
     /// Its model group types, by name: the members each one placed holds.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub model_groups: BTreeMap<String, crate::groups::GroupType>,
-    /// Read from a file of FORMAT 21 or older only, and never written: its own title blocks, by name, which
-    /// `Model::migrate` turns into title block families.
+    /// Read from a file of FORMAT 21 or older only, and never written: its own title blocks of the kind before title block
+    /// families, by name, which a project no longer draws (`Model::migrate` leaves them out, FORMAT 23).
     #[serde(default, skip_serializing)]
-    pub title_blocks: BTreeMap<String, crate::titleblock::TitleBlock>,
+    pub title_blocks: BTreeMap<String, serde_json::Value>,
     /// Read from a file of FORMAT 21 or older only, and never written: its values of its title blocks' project fields, by
     /// uppercase key, which `Model::migrate` makes the values of the families' parameters they become.
     #[serde(default, skip_serializing)]
@@ -7179,6 +7239,7 @@ impl Model {
         m.types.railing.insert("Railing - 1000mm".into(), RailingType { height: 1000.0, spacing: 120.0, ..RailingType::default() });
         starter_railings(&mut m, language);
         m.types.room.insert(ROOM_TYPE.into(), RoomType::default());
+        m.types.sheet.insert(SHEET_TYPE.into(), SheetType::default());
         m.types.stair = stair_types();
         m.types.ramp = ramp_types();
         crate::curtain::starter_types(&mut m);
@@ -7949,6 +8010,11 @@ impl Model {
         if was <= 20 {
             m.place_old_groups(budget)?;
         }
+        // A sheet of 22 and older is given the sheet type of the title block on it (FORMAT 23).
+        if was <= 22 {
+            crate::sheet::types_of_22(&mut m);
+            m.sync_library();
+        }
         // A family's dimension measuring to something it hasn't is left out, as what this version can't read is: a file is
         // read kindly, and a command that would leave one is refused.
         let materials: std::collections::BTreeSet<String> = m.materials.keys().cloned().collect();
@@ -8216,16 +8282,15 @@ impl Model {
                 }
             }
             let mut defaults = Vec::new();
-            for tb in self.title_blocks.values_mut() {
-                tb.fields.retain(|f| match crate::project_info::field_of_key(&f.key) {
-                    Some(field) => {
-                        if f.scope == crate::titleblock::Scope::Project && !f.default.trim().is_empty() {
-                            defaults.push((field, f.default.clone()));
-                        }
-                        false
-                    }
-                    None => true,
-                });
+            let fields = self.title_blocks.values().filter_map(|tb| tb.get("fields")?.as_array()).flatten();
+            for f in fields {
+                let text = |k: &str| f.get(k).and_then(serde_json::Value::as_str).unwrap_or("");
+                if let Some(field) = crate::project_info::field_of_key(text("key"))
+                    && text("scope") == "project"
+                    && !text("default").trim().is_empty()
+                {
+                    defaults.push((field, text("default").to_string()));
+                }
             }
             for (field, v) in defaults {
                 if self.project_info().and_then(|(_, i)| i.get(field)).unwrap_or("").is_empty() {
@@ -8233,10 +8298,21 @@ impl Model {
                 }
             }
         }
-        // 21 to 22: title blocks are families placed on sheets (`title_block::migrate`).
+        // A label an older build wrote put a space between two parts on a line, which its parts' suffixes now say
+        // (`Label::settle`). Its `value` tells, as a `.bimf`'s does, which carries no format, so this needs none.
+        let older = |l: &crate::family::Label| !l.parts.is_empty() && l.value != crate::family::Label::parts_value(&l.parts);
+        if self.families.values().any(|f| f.symbols.iter().filter_map(|y| y.text.as_ref()).any(older)) {
+            self.families.values_mut().for_each(crate::family::Family::settle_labels);
+        }
+        // 23 to 24: a family's region is a sketch of lines; reading a file of 23 turns its `rings` into them (`family::Fill`),
+        // whatever its format, so this needs no step. A dimension to a ring's edge was only made by builds that wrote 23 from
+        // before any release, and is left out as a reference this version doesn't know.
+        // 22 to 23: a sheet's title block is its sheet type's, and its paper the title block's. The old title blocks of 21 and
+        // older are left out, a change that breaks them: their sheets have none (`title_blocks` and `title_values` go). A
+        // sheet's paper and title block of 22 are made its type in `after_read`, once names are names (`sheet_types_of_22`).
         if self.format < 22 {
-            // A title block that won't be a family (rare: one a file holds broken) leaves its sheets with none.
-            let _ = crate::family::title_block::migrate(self);
+            self.title_blocks.clear();
+            self.title_values.clear();
         }
         // 20 to 21: a detail group's members are elements of its own. Its type names what its members are made of by name,
         // so they are made once the names are names again, after this (`Model::place_old_groups`, in `after_read`). Model
@@ -9083,6 +9159,7 @@ impl Model {
             "railing" => names(&self.types.railing),
             "toposolid" => names(&self.types.toposolid),
             "room" => names(&self.types.room),
+            "sheet" => names(&self.types.sheet),
             "stair" => names(&self.types.stair),
             "ramp" => names(&self.types.ramp),
             "curtainpanel" => names(&self.types.curtain_panel),
@@ -9118,6 +9195,7 @@ impl Model {
             "ceiling" => "Generic - 20mm",
             "railing" => "Railing - 1000mm",
             "room" => ROOM_TYPE,
+            "sheet" => SHEET_TYPE,
             "stair" => "Monolithic 150mm",
             "ramp" => RAMP_TYPE,
             "curtainpanel" => crate::curtain::GLAZED,
@@ -9726,6 +9804,7 @@ impl Model {
             | Element::Dimension3D(_)
             | Element::DetailView(_)
             | Element::ScopeBox(_)
+            | Element::Array(_)
             | Element::View3D(_) => None,
         }
     }
@@ -10840,13 +10919,24 @@ impl Model {
     }
 
     /// The paper sheet `sheet` is on, width and height in mm: its title block type's Sheet Width and Sheet Height, as
-    /// Revit's; a sheet with none, its own size and orientation ([`Sheet::paper`]).
+    /// Revit's; a sheet with none, the standard's default paper, landscape ([`Model::untitled_paper`]).
     pub fn sheet_paper(&self, sheet: impl Key) -> Option<P2> {
-        let sh = self.sheet(self.guid(sheet))?;
+        self.sheet(self.guid(sheet))?;
         match self.title_block_on(self.guid(sheet)) {
-            Some((_, a)) => self.families.get(&a.family).and_then(|f| f.paper(&a.type_name)).or_else(|| sh.paper()),
-            None => sh.paper(),
+            Some((_, a)) => self.families.get(&a.family).and_then(|f| f.paper(&a.type_name)).or_else(|| Some(self.untitled_paper())),
+            None => Some(self.untitled_paper()),
         }
+    }
+
+    /// The paper of a sheet with no title block: the technical standard's default size, landscape.
+    pub fn untitled_paper(&self) -> P2 {
+        let P2(w, h) = paper(self.standard().default_sheet_size()).unwrap_or(P2(420.0, 297.0));
+        P2(w.max(h), w.min(h))
+    }
+
+    /// The sheet type of sheet `sheet`, its name and it.
+    pub fn sheet_type(&self, sheet: impl Key) -> Option<(&String, &SheetType)> {
+        self.types.sheet.get_key_value(&self.sheet(self.guid(sheet))?.type_name)
     }
 
     /// The category of project parameters element `e` takes: its own, but `titleblock` for a title block placed on a sheet.
@@ -13541,6 +13631,7 @@ impl Model {
                     | Element::Link(_)
                     | Element::DetailGroup(_)
                     | Element::ModelGroup(_)
+                    | Element::Array(_)
                     | Element::RepeatingDetail(_)
                     | Element::Mass(_)
                     | Element::PointCloud(_)
@@ -13698,6 +13789,7 @@ impl Model {
             shapes,
             project_info,
             grouped,
+            arrayed,
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
@@ -14474,9 +14566,29 @@ impl Model {
                     && !title_blocks.insert(a.view)
                 {
                     return Err(format!(
-                        "{who}: sheet {} has a title block already; change its type with `title_block`",
+                        "{who}: sheet {} has a title block already; its title block is its sheet type's",
                         self.sheet(a.view).map_or("", |s| s.number.as_str())
                     ));
+                }
+                // A title block is its sheet's type's: of that family and type, at the paper's origin, unturned.
+                if let Element::Annotation(a) = e
+                    && self.families.get(&a.family).is_some_and(|f| f.is_title_block())
+                {
+                    let Some(sheet) = self.sheet(a.view) else {
+                        return Err(format!("{who}: a title block is placed on a sheet, as its sheet type says"));
+                    };
+                    let want = self.types.sheet.get(&sheet.type_name).and_then(|t| t.title_block.as_ref());
+                    if want.is_none_or(|t| t.family != a.family || t.type_name != a.type_name) {
+                        return Err(format!(
+                            "{who}: a title block is its sheet's type's (sheet {}'s type `{}` has {}); give the sheet another type",
+                            sheet.number,
+                            sheet.type_name,
+                            want.map_or_else(|| "none".to_string(), |t| format!("`{t}`"))
+                        ));
+                    }
+                    if a.at != P2(0.0, 0.0) || a.angle != 0.0 || a.mirrored {
+                        return Err(format!("{who}: a title block stands at its paper's origin, unturned; it can't be moved"));
+                    }
                 }
             }
             Element::DetailGroup(g) => {
@@ -14495,6 +14607,7 @@ impl Model {
                 }
                 crate::groups::check_instance(self, id, &who, e, grouped)?;
             }
+            Element::Array(a) => crate::array::check(self, id, a, arrayed)?,
             Element::RepeatingDetail(r) => {
                 view_ok(r.view, true)?;
                 point(&who, r.start)?;
@@ -15387,12 +15500,20 @@ impl Model {
                 if !sheet_numbers.insert(sh.number.as_str()) {
                     return Err(format!("{who}: another sheet is already numbered `{}`", sh.number));
                 }
-                let Some(P2(_, _)) = sh.paper() else {
-                    return Err(format!(
-                        "{who}: size `{}` isn't a paper size: ISO A0–A4 or B1–B4, ARCH A–E or E1–E3, ANSI A–E, SUPER B, or width x height in mm, {MIN_PAPER} to {MAX_PAPER} a side",
-                        sh.size
-                    ));
-                };
+                for (name, key) in SHEET_FIELDS {
+                    if let Some(v) = sh.field(key) {
+                        text(&who, name, v)?;
+                    }
+                }
+                known(&who, &sh.type_name, &self.types.sheet)?;
+                // Its title block is its type's, placed on it at the paper's origin (`sheet::keep_title_blocks`); a title block of
+                // another type is the title block's to say.
+                let want = self.types.sheet.get(&sh.type_name).and_then(|t| t.title_block.as_ref());
+                if let Some(t) = want
+                    && self.title_block_on(id).is_none()
+                {
+                    return Err(format!("{who}: its sheet type `{}` has the title block `{t}`, which it hasn't", sh.type_name));
+                }
             }
             Element::Viewport(v) => {
                 let Some(sheet) = self.sheet(v.sheet) else {
@@ -15909,6 +16030,8 @@ struct Tally<'a> {
     project_info: Option<Id>,
     /// Each group member: its group.
     grouped: BTreeMap<Guid, Id>,
+    /// Each array's item: its array.
+    arrayed: BTreeMap<Guid, Id>,
     /// The curtain wall cells a wall stands in so far.
     panel_cells: BTreeSet<(Guid, i64, i64)>,
 }
@@ -15972,6 +16095,9 @@ impl<'a> Tally<'a> {
         }
         for (member, group) in other.grouped {
             self.grouped.insert(member, group).is_none().then_some(())?;
+        }
+        for (item, array) in other.arrayed {
+            self.arrayed.insert(item, array).is_none().then_some(())?;
         }
         // Each wall's openings in the order they start along it, those that start together in the order of their ids: as each,
         // inserted after those that start where it does or before, leaves them.
@@ -16132,26 +16258,11 @@ fn ccw(ring: &[P2]) -> Vec<P2> {
     if geom::area(ring) < 0.0 { ring.iter().rev().copied().collect() } else { ring.to_vec() }
 }
 
-/// What lies inside `loops` (an outline, then holes in it) and outside `holes`: the outline as it
-/// is, or convex pieces once a hole cuts it: the triangles round the holes (`triangulation::constrained`); or, where that
-/// refuses them or its triangles miss some of the area (a hole over or along the outline's edge), the outline cut by each
-/// hole in turn, which leaves thousands of slivers round finely curved ones.
+/// What lies inside `loops` (an outline, then holes in it) and outside `holes`: [`crate::triangulation::pieces`].
 fn solid(loops: &[Vec<P2>], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
     let Some((outline, inner)) = loops.split_first() else { return Vec::new() };
     let cuts: Vec<Vec<P2>> = inner.iter().chain(holes).cloned().collect();
-    if cuts.is_empty() {
-        return vec![outline.clone()];
-    }
-    if let Ok(t) = crate::triangulation::constrained(outline, &cuts, &[], &[]) {
-        let corner = |i: usize| t.points.get(i).copied().unwrap_or_default();
-        let tris: Vec<Vec<P2>> = t.triangles.iter().map(|k| k.map(corner).to_vec()).collect();
-        let area = |rings: &[Vec<P2>]| rings.iter().map(|r| geom::area(r).abs()).sum::<f64>();
-        let whole = geom::area(outline).abs() - area(&cuts);
-        if (area(&tris) - whole).abs() <= 1.0 + whole.abs() * 1e-9 {
-            return tris;
-        }
-    }
-    cuts.iter().fold(vec![outline.clone()], |parts, hole| walls::minus(&parts, hole))
+    crate::triangulation::pieces(outline, &cuts)
 }
 
 /// A floor's shape: no more points and lines than it may have, each point finite and in range, inside the outline and in

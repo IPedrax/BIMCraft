@@ -14,8 +14,10 @@ pub(crate) mod edit_label;
 pub(crate) mod exists;
 mod extrusion;
 mod find_replace;
+pub(crate) mod groups;
 pub(crate) mod handle_params;
 pub(crate) mod handles3d;
+pub(crate) mod line_tool;
 pub(crate) mod lit3d;
 mod measure;
 pub(crate) mod modify;
@@ -24,15 +26,19 @@ pub(crate) mod options;
 pub(crate) mod origin_mark;
 pub(crate) mod paint;
 mod pin;
+pub(crate) mod own_styles;
 mod pivot;
 mod purge;
+pub(crate) mod rest_marks;
 pub(crate) mod select_box;
 pub(crate) mod selection;
 pub(crate) mod shape_handles;
 pub(crate) mod sketch;
 mod sketch_dims;
+pub(crate) mod symbol_edit;
 pub(crate) mod tabs;
 mod temp_hide;
+mod text_box;
 pub(crate) mod text_types;
 mod types_dialog;
 pub(crate) mod view_graphics;
@@ -111,28 +117,6 @@ fn split_top(s: &str) -> Vec<&str> {
 /// A profile's corners, one `x, y` to a line.
 fn profile_text(p: &[[Expr; 2]]) -> String {
     p.iter().map(|[a, b]| format!("{}, {}", expr_text(a), expr_text(b))).collect::<Vec<_>>().join("\n")
-}
-
-/// A fill's rings as typed: each its points, one a line, a blank line between rings.
-fn loops_text(loops: &[Vec<[Expr; 2]>]) -> String {
-    loops.iter().map(|l| profile_text(l)).collect::<Vec<_>>().join("\n\n")
-}
-
-fn text_loops(s: &str) -> Result<Vec<Vec<[Expr; 2]>>, String> {
-    let mut loops: Vec<Vec<[Expr; 2]>> = Vec::new();
-    let mut now = String::new();
-    for l in s.lines().chain([""]) {
-        if l.trim().is_empty() {
-            if !now.trim().is_empty() {
-                loops.push(text_profile(&now)?);
-            }
-            now.clear();
-        } else {
-            now.push_str(l);
-            now.push('\n');
-        }
-    }
-    Ok(loops)
 }
 
 fn text_profile(s: &str) -> Result<Vec<[Expr; 2]>, String> {
@@ -446,16 +430,19 @@ struct SymbolText {
     align: LabelAlign,
     /// The project's line style its line or arc is drawn in; blank, Thin Lines.
     style: String,
-    /// A fill's rings: each its points, one a line, numbers or formulas, a blank line between rings.
-    fill: String,
+    /// A Filled or Masking Region's sketch: its lines, as a drafting filled region's are drawn (Edit Boundary), numbers or
+    /// formulas.
+    fill: Vec<bimcraft_core::family::sketch::FormLine>,
     /// An annotation fill's project type: `Masking`, `Solid Black`, a hatch; blank, solid black.
     fill_type: String,
     /// The project's text type its label is drawn in; blank, the family's stroke lettering.
     text_type: String,
     /// Where its point sits in its label.
     valign: bimcraft_core::family::VAlign,
-    /// A width past which its label wraps; blank, never.
+    /// Its box's width, past which its text wraps; blank, never, its box as wide as its lettering. Its grips resize it.
     wrap: String,
+    /// Its box's height; blank, as tall as its lettering. Its grips resize it.
+    box_height: String,
     /// Its Rotation, degrees, a number or a formula; blank, level.
     angle: String,
     /// A label's parts (Edit Label); none, a text, which `value` says.
@@ -477,7 +464,7 @@ impl SymbolText {
     fn blank(part: Part) -> SymbolText {
         let s = |x: &str| x.to_string();
         let base = SymbolText {
-            ident: Default::default(),
+            ident: (0, bimcraft_core::ids::Guid::new()),
             part,
             line: String::new(),
             centre: Default::default(),
@@ -487,11 +474,12 @@ impl SymbolText {
             value: String::new(),
             align: LabelAlign::Left,
             style: String::new(),
-            fill: String::new(),
+            fill: Vec::new(),
             fill_type: String::new(),
             text_type: String::new(),
             valign: bimcraft_core::family::VAlign::Middle,
             wrap: String::new(),
+            box_height: String::new(),
             angle: String::new(),
             parts: Vec::new(),
             visible: String::new(),
@@ -506,8 +494,34 @@ impl SymbolText {
             Part::Arc => SymbolText { centre: [s("0"), s("0")], radius: s("900"), from: s("0"), to: s("90"), ..base },
             Part::Text => SymbolText { centre: [s("0"), s("0")], radius: s("100"), value: s("A"), ..base },
             Part::Dot => SymbolText { centre: [s("0"), s("0")], radius: s("20"), ..base },
-            Part::Fill => SymbolText { fill: s("0, 0\n300, 0\n300, 300\n0, 300"), ..base },
+            Part::Fill => {
+                let n = |x: f64| Expr::Number(x);
+                let corners = [[n(0.0), n(0.0)], [n(300.0), n(0.0)], [n(300.0), n(300.0)], [n(0.0), n(300.0)]];
+                SymbolText { fill: bimcraft_core::family::sketch::profile_lines(&corners), ..base }
+            }
         }
+    }
+
+    /// A text whose Align and Vertical Align were `was` keeps its box where it stood: its point moved to where they stand it
+    /// on the box now. Only a box given as numbers, its width for Align and its height for Vertical Align; a box as big as
+    /// its lettering goes with it, as before.
+    fn keep_box(&mut self, was: (LabelAlign, bimcraft_core::family::VAlign)) {
+        use bimcraft_core::family::annotation::{text_box, text_box_point};
+        let num = |s: &str| s.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+        let (Some(x), Some(y)) = (num(&self.centre[0]), num(&self.centre[1])) else { return };
+        let angle = if self.angle.trim().is_empty() { Some(0.0) } else { num(&self.angle) };
+        let Some(angle) = angle else { return };
+        let (w, h) = (num(&self.wrap), num(&self.box_height));
+        // Where the point goes in the box unturned, each way kept where no size says how far.
+        let (align, valign) = (if w.is_some() { self.align } else { was.0 }, if h.is_some() { self.valign } else { was.1 });
+        let (w, h) = (w.unwrap_or(0.0), h.unwrap_or(0.0));
+        let at = bimcraft_core::geom::P2(x, y);
+        let corners = text_box(at, was.0, was.1, w, h, 0.0);
+        let to = text_box_point(align, valign, [corners[0].0, corners[0].1], [corners[2].0, corners[2].1]);
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let d = bimcraft_core::geom::P2(to.0 - x, to.1 - y);
+        let moved = bimcraft_core::geom::P2(x + d.0 * cos - d.1 * sin, y + d.0 * sin + d.1 * cos);
+        self.centre = [mm_text(moved.0), mm_text(moved.1)];
     }
 
     fn of(y: &Symbol) -> SymbolText {
@@ -530,6 +544,7 @@ impl SymbolText {
             t.text_type = l.text_type.clone().unwrap_or_default();
             t.valign = l.valign;
             t.wrap = l.wrap.as_ref().map(expr_text).unwrap_or_default();
+            t.box_height = l.box_height.as_ref().map(expr_text).unwrap_or_default();
             t.angle = l.angle.as_ref().map(expr_text).unwrap_or_default();
             // A label's parts; an older family's `{Parameter}` text opens as the parts that say it the same, which Edit Label
             // edits, and a text with a brace parts can't say stays as it is.
@@ -538,7 +553,7 @@ impl SymbolText {
             (t.part, t.centre, t.radius) = (Part::Dot, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius));
         } else if let Some(f) = &y.fill {
             t.part = Part::Fill;
-            t.fill = loops_text(&f.rings);
+            t.fill = f.sketch.clone();
             t.fill_type = f.type_name.clone().unwrap_or_default();
             t.pattern = f.pattern.clone().unwrap_or_default();
         }
@@ -578,6 +593,7 @@ impl SymbolText {
                     text_type: (!self.text_type.trim().is_empty()).then(|| self.text_type.clone()),
                     valign: self.valign,
                     wrap: (!self.wrap.trim().is_empty()).then(|| text_expr(&self.wrap)),
+                    box_height: (!self.box_height.trim().is_empty()).then(|| text_expr(&self.box_height)),
                     angle: (!self.angle.trim().is_empty()).then(|| text_expr(&self.angle)),
                 }),
                 ..base
@@ -586,7 +602,7 @@ impl SymbolText {
             Part::Fill => {
                 let type_name = (!self.fill_type.trim().is_empty()).then(|| self.fill_type.clone());
                 let pattern = (!self.pattern.trim().is_empty()).then(|| self.pattern.trim().to_string());
-                Symbol { fill: Some(bimcraft_core::family::Fill { rings: text_loops(&self.fill)?, type_name, pattern }), ..base }
+                Symbol { fill: Some(bimcraft_core::family::Fill { sketch: self.fill.clone(), type_name, pattern }), ..base }
             }
             Part::Line => Symbol { line: text_profile(&self.line)?, ..base },
         })
@@ -739,6 +755,14 @@ pub(crate) struct FamilyEditor {
     pub(crate) writing: Option<writing::Writing>,
     /// Edit Label, open on one of its labels (`edit_label.rs`).
     pub(crate) label_dialog: Option<edit_label::EditLabel>,
+    /// Its groups of symbols (Create Group) and the arrays that repeat them (`family/groups.rs`, `editor/groups.rs`).
+    pub(crate) groups: Vec<bimcraft_core::family::groups::Group>,
+    pub(crate) arrays: Vec<bimcraft_core::family::groups::GroupArray>,
+    /// Edit Group, on: the group edited, and the draft as it was when the edit began.
+    pub(crate) group_edit: Option<groups::GroupEdit>,
+    /// Array's dialog and what it holds, kept from one Array to the next as the project's; `array_asking` while it is open.
+    pub(crate) arraying: crate::array::Options,
+    pub(crate) array_asking: bool,
 }
 
 /// The tabs of a family document's ribbon, as Revit's family editor has them.
@@ -839,6 +863,10 @@ pub(crate) enum Manage {
     ObjectStyles,
     Materials,
     Purge,
+    /// Additional Settings: the family's own line styles, line patterns and fill patterns (`own_styles.rs`).
+    LineStyles,
+    LinePatterns,
+    FillPatterns,
 }
 
 impl FamilyEditor {
@@ -873,7 +901,17 @@ impl FamilyEditor {
             replay: None,
             preview_params: BTreeMap::new(),
             associating: None,
-            symbols: f.symbols.iter().map(SymbolText::of).collect(),
+            symbols: f
+                .symbols
+                .iter()
+                .map(|y| {
+                    let mut symbol = SymbolText::of(y);
+                    if symbol.ident.1.is_nil() {
+                        symbol.ident.1 = bimcraft_core::ids::Guid::new();
+                    }
+                    symbol
+                })
+                .collect(),
             connectors: f.connectors.iter().map(connectors::ConnectorText::of).collect(),
             planes: f.planes.clone(),
             lines: f.lines.clone(),
@@ -924,10 +962,19 @@ impl FamilyEditor {
             text_type_open: false,
             writing: None,
             label_dialog: None,
+            groups: f.groups.clone(),
+            arrays: f.arrays.clone(),
+            group_edit: None,
+            arraying: Default::default(),
+            array_asking: false,
         };
         if f.category.is_paper() {
             // Its one view is the plan, drawn in its own millimetres.
             ed.views.show(Some(bimcraft_core::family::views::Which::Plan));
+        }
+        // A 2D family is drawn at the size it prints: Offset's 300 mm would put a copy off the paper.
+        if ed.category.is_paper() {
+            ed.views.modify_options.offset = "2".into();
         }
         ed
     }
@@ -1213,8 +1260,12 @@ impl FamilyEditor {
             line_patterns: self.styles.line_patterns.clone(),
             fill_patterns: self.styles.fill_patterns.clone(),
             region_types: self.styles.region_types.clone(),
+            groups: self.groups.clone(),
+            arrays: self.arrays.clone(),
             ..Family::default()
         };
+        // A symbol deleted is gone from its group; a group left empty goes, with its array.
+        family.prune_groups();
         self.options.apply(&mut family);
         Ok(family)
     }
@@ -1241,6 +1292,8 @@ impl FamilyEditor {
             map.insert("line_patterns".into(), json!(family.line_patterns));
             map.insert("fill_patterns".into(), json!(family.fill_patterns));
             map.insert("region_types".into(), json!(family.region_types));
+            map.insert("groups".into(), json!(family.groups));
+            map.insert("arrays".into(), json!(family.arrays));
             for (k, key) in [("planes", "ref_planes"), ("lines", "ref_lines")] {
                 let v = map.remove(k).unwrap_or_else(|| json!([]));
                 map.insert(key.into(), v);
@@ -1601,7 +1654,6 @@ fn held_forms(ed: &FamilyEditor, values: &BTreeMap<String, bimcraft_core::family
 /// once, in order. One of the project's picked is kept in the family when it is saved or loaded (`family/styles.rs`).
 pub(crate) struct StyleChoices {
     pub(crate) line_styles: Vec<String>,
-    pub(crate) region_types: Vec<String>,
     pub(crate) fill_patterns: Vec<String>,
 }
 
@@ -1612,7 +1664,6 @@ impl StyleChoices {
         };
         StyleChoices {
             line_styles: names(own.line_styles.keys().collect(), project.line_styles.keys().collect()),
-            region_types: names(own.region_types.keys().collect(), project.region_types.keys().collect()),
             fill_patterns: names(
                 own.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(n, _)| n).collect(),
                 project.fill_patterns.iter().filter(|(_, p)| !p.is_solid()).map(|(n, _)| n).collect(),
@@ -1651,38 +1702,42 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
     document::group(ui, msg!("Constraints"), |ui| {
         // Every row's field as wide as the others, the "=" in a column of its own at the right.
         let w = crate::adaptive_editor::field_width(ui);
-        // A line's points, or a fill's rings one after another, a blank line between them.
-        if matches!(y.part, Part::Line | Part::Fill) {
-            // The label at the box's top, and the box no taller than its rows: a long fill scrolls inside it, so what is under
-            // it and Colour stay in sight.
-            ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
-            let (typed, rows) = if y.part == Part::Fill { (&mut y.fill, 6) } else { (&mut y.line, 3) };
-            let tall = rows as f32 * ui.text_style_height(&egui::TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
-            let r = ScrollArea::vertical()
-                .id_salt(("fe-symbol-line-scroll", i))
-                .max_height(tall)
-                .show(ui, |ui| ui.add(TextEdit::multiline(typed).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i))))
-                .inner;
-            r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, format!("{} {n}", t("Symbol Points"))));
+        // A region's boundary is its sketch (Edit Boundary), as a drafting filled region's is: its line style, none for
+        // Invisible lines.
+        if y.part == Part::Fill {
+            ui.label(t("Line Style"));
+            let none = t(msg!("<Invisible lines>")).to_string();
+            let shown = if y.style.trim().is_empty() { none.clone() } else { y.style.clone() };
+            let c = ComboBox::from_id_salt(("fe-symbol-style", i)).selected_text(shown).width(w).truncate().show_ui(ui, |ui| {
+                ui.selectable_value(&mut y.style, String::new(), &none);
+                for name in &choices.line_styles {
+                    ui.selectable_value(&mut y.style, name.clone(), name);
+                }
+            });
+            c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, format!("{} {n}", t("Symbol Line Style"))));
             ui.end_row();
+        }
+        // A line's points.
+        if matches!(y.part, Part::Line | Part::Fill) {
             if y.part == Part::Line {
+                // The label at the box's top, and the box no taller than its rows.
+                ui.with_layout(Layout::top_down(Align::Min), |ui| ui.label(t("Points")));
+                let rows = 3;
+                let tall = rows as f32 * ui.text_style_height(&egui::TextStyle::Body) + 2.0 * ui.spacing().button_padding.y;
+                let r = ScrollArea::vertical()
+                    .id_salt(("fe-symbol-line-scroll", i))
+                    .max_height(tall)
+                    .show(ui, |ui| {
+                        ui.add(TextEdit::multiline(&mut y.line).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i)))
+                    })
+                    .inner;
+                r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
+                ui.end_row();
                 ui.label(t("Line Style"));
                 pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);
                 ui.end_row();
-            } else if annotation {
-                // An annotation's fill is one of the filled region types: the family's own, or the project's it then keeps.
-                ui.label(t("Fill Type"));
-                pick_name(
-                    ui,
-                    ("fe-symbol-fill-type", i),
-                    format!("{} {n}", t("Symbol Fill Type")),
-                    &mut y.fill_type,
-                    &choices.region_types,
-                    w,
-                );
-                ui.end_row();
-            } else {
-                // A component's is solid, or one of the project's fill patterns by name.
+            } else if !annotation && y.fill_type.is_empty() {
+                // Older component symbols may still use the original single-pattern fill.
                 ui.label(t("Pattern"));
                 let solid = t(bimcraft_core::fills::SOLID_FILL).to_string();
                 let shown = if y.pattern.is_empty() { solid.clone() } else { y.pattern.clone() };
@@ -1784,6 +1839,11 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 ui.label(RichText::new(said).color(pal().error));
                 ui.end_row();
             }
+        }
+        if y.part == Part::Text {
+            // A text's and a label's place in its box; the box's size is its grips' (a width given is where it wraps), and
+            // it stays where it is: its point goes where the box now stands it.
+            let was = (y.align, y.valign);
             ui.label(t("Align"));
             choice(
                 ui,
@@ -1806,9 +1866,9 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                 w,
             );
             ui.end_row();
-            ui.label(t("Wrap Width"));
-            field(ui, format!("{} {n}", t("Symbol Wrap Width")), &mut y.wrap, w);
-            ui.end_row();
+            if (y.align, y.valign) != was {
+                y.keep_box(was);
+            }
         }
     });
     document::group(ui, msg!("Graphics"), |ui| {
@@ -1932,6 +1992,29 @@ impl FamilyEditor {
         format!("{}. {what}", i + 1)
     }
 
+    /// The symbols as the browser lists them: one entry for each line style (a line's or an arc's; blank, Thin Lines), each
+    /// region's type (Masking Region on its own), and texts, labels and dots, each with the symbols in it by place. A family
+    /// made from a CAD drawing has thousands of lines: listed one by one, they buried the rest.
+    pub(crate) fn symbol_groups(&self) -> Vec<(String, Vec<usize>)> {
+        let mut out: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, y) in self.symbols.iter().enumerate() {
+            let named = |s: &str, none: &str| if s.trim().is_empty() { t(none).to_string() } else { s.to_string() };
+            let key = match y.part {
+                Part::Line | Part::Arc => named(&y.style, "Thin Lines"),
+                Part::Fill if y.fill_type == bimcraft_core::fills::MASKING => t("Masking Region").to_string(),
+                Part::Fill => {
+                    let kind = if y.fill_type.trim().is_empty() { &y.pattern } else { &y.fill_type };
+                    format!("{}: {}", t("Filled Region"), named(kind, "Solid fill"))
+                }
+                Part::Text if !y.parts.is_empty() => t("Label").to_string(),
+                Part::Text => t("Text").to_string(),
+                Part::Dot => t("Dot").to_string(),
+            };
+            out.entry(key).or_default().push(i);
+        }
+        out.into_iter().collect()
+    }
+
     /// Form `i` taken one place up (`by` -1) or down (1) the list, which says what a void cuts (the forms listed above it),
     /// staying selected if it was.
     pub(crate) fn move_form(&mut self, i: usize, by: isize) {
@@ -1981,10 +2064,17 @@ impl FamilyEditor {
     /// Symbol `i` taken away.
     pub(crate) fn remove_symbol(&mut self, i: usize) {
         if i < self.symbols.len() {
-            self.symbols.remove(i);
+            let gone = self.symbols.remove(i).ident.1;
+            self.forget_reference(gone);
             self.selection.taken_out(select_box::Picked::Symbol(i));
         }
     }
+}
+
+/// A number of millimetres as a symbol's field holds it: to a millionth, so a box worked out by turning stays readable.
+pub(crate) fn mm_text(x: f64) -> String {
+    let r = (x * 1e6).round() / 1e6;
+    format!("{}", if r == 0.0 { 0.0 } else { r })
 }
 
 /// The family in the file at `path`: its name (its own, else the file's), and what it holds.
@@ -1992,9 +2082,13 @@ fn read_family_file(path: &std::path::Path) -> Result<(String, Family), String> 
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut v: Value = serde_json::from_str(&text).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
     let name = v.as_object_mut().and_then(|o| o.remove("name")).and_then(|n| n.as_str().map(String::from));
-    let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
-    Ok((name.unwrap_or(stem), family))
+    let stem = path.file_stem().map(|s| s.to_string_lossy().trim().to_string()).unwrap_or_default();
+    let mut family: Family = serde_json::from_value(v).map_err(|e| format!("{} isn't a family: {e}", path.display()))?;
+    // Its labels as they letter now (an older build's space between two parts kept in their suffixes), as loading it does.
+    family.settle_labels();
+    // A `.bimf` is named by its file, as Revit's `.rfa` is and as loading it names it; another file keeps the name it holds.
+    let by_file = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(bimcraft_core::files::FAMILY)) && !stem.is_empty();
+    Ok((if by_file { stem } else { name.unwrap_or(stem) }, family))
 }
 
 impl BimApp {
@@ -2208,9 +2302,10 @@ impl BimApp {
     /// Manage's `m` from family document `ed` (FE-19): the project's Object Styles at the family's category, the project's
     /// Materials, each saying it changes the project now; or Purge Unused on the draft, leaving out what a placed component of
     /// the project's holds a value of.
-    fn family_manage(&mut self, ed: &mut FamilyEditor, m: Manage) {
+    fn family_manage(&mut self, ed: &mut FamilyEditor, m: Manage, doc: tabs::DocId) {
         let model = Arc::clone(&self.session.model);
         match m {
+            Manage::LineStyles | Manage::LinePatterns | Manage::FillPatterns => self.family_styles_dialog(ed, doc, m),
             Manage::ObjectStyles => {
                 self.object_styles_dialog =
                     Some(crate::objectstyles::ObjectStylesDialog::for_family(&model, ed.category.graphics_category()));
@@ -2254,7 +2349,7 @@ impl BimApp {
             return;
         };
         if let Some(m) = ask.manage {
-            self.family_manage(&mut ed, m);
+            self.family_manage(&mut ed, m, doc);
         }
         let base = Arc::clone(&self.session.model);
         let Asked {
@@ -2694,6 +2789,7 @@ mod tests {
                 text_type: None,
                 valign: bimcraft_core::family::VAlign::Middle,
                 wrap: None,
+                box_height: None,
                 angle: None,
                 parts: vec![bimcraft_core::family::LabelPart { parameter: "Circuit".into(), prefix: "C".into(), ..Default::default() }],
             }),
@@ -2716,10 +2812,13 @@ mod tests {
         let n = Expr::Number;
         let region = Symbol {
             fill: Some(bimcraft_core::family::Fill {
-                rings: vec![
+                sketch: [
                     vec![[n(0.0), n(0.0)], [Expr::Formula("Width".into()), n(0.0)], [n(0.0), n(400.0)]],
                     vec![[n(10.0), n(10.0)], [n(50.0), n(10.0)], [n(10.0), n(50.0)]],
-                ],
+                ]
+                .iter()
+                .flat_map(|r| bimcraft_core::family::sketch::profile_lines(r))
+                .collect(),
                 type_name: None,
                 pattern: Some("Diagonal Up".into()),
             }),
@@ -2728,7 +2827,8 @@ mod tests {
         };
         assert_eq!(SymbolText::of(&region).symbol().unwrap(), region);
         let ring = vec![[n(0.0), n(0.0)], [n(5.0), n(0.0)], [n(0.0), n(5.0)]];
-        let fill = bimcraft_core::family::Fill { rings: vec![ring], type_name: Some("Masking".into()), pattern: None };
+        let sketch = bimcraft_core::family::sketch::profile_lines(&ring);
+        let fill = bimcraft_core::family::Fill { sketch, type_name: Some("Masking".into()), pattern: None };
         let masking = Symbol { fill: Some(fill), ..Symbol::default() };
         assert_eq!(SymbolText::of(&masking).symbol().unwrap(), masking);
         let red = Symbol { color: Some([200, 0, 0]), ..line.clone() };
