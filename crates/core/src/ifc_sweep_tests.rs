@@ -378,7 +378,9 @@ fn a_sweep_is_of_its_material_else_its_walls_look() {
     let built = crate::walls::sweeps::built(&s.model, id, None);
     let looks: Vec<String> = built.iter().map(|b| b.material.clone()).collect();
     assert_eq!(looks[0], "Painted Wood");
-    for c in f.of("IFCCOVERING") {
+    let coverings = f.of("IFCCOVERING");
+    assert_eq!(coverings.len(), 2);
+    for c in coverings {
         let rels = f.relating("IFCRELASSOCIATESMATERIAL", 4, c);
         let names: Vec<String> = rels.iter().map(|r| f.args(reference(&f.args(*r)[5]))[0].clone()).collect();
         let h: f64 =
