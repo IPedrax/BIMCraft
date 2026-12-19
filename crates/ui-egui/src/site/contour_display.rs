@@ -74,7 +74,7 @@ impl BimApp {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new(t("Each row draws a line every interval from its start to its stop, or one at its start; the first row to draw a height wins. With none, each toposolid draws its own Contour Interval."))
+                    RichText::new(t("Each row draws a line every interval from its start to its stop, or one at its start; the first row to draw a height wins. With no rows, a toposolid draws no contour lines, unless it is given a Contour Interval of its own in Properties."))
                         .color(pal().muted),
                 );
                 ui.add_space(6.0);

@@ -1050,7 +1050,8 @@ pub static ALL: &[Command] = &[
          nearest-neighbour spacing when omitted; `concavity` alone asks for it), and each outline corner without a point gets \
          one at the surface's height there; points closer than 1 mm in plan are one, at their mean height; it needs at least \
          three points not in one line. `outline` and `concavity` are refused with `boundary` or `sketch`. `interval` is the \
-         mm between the contour lines plans draw (1000; 0 for none). Its type's top material's surface pattern lies over the \
+         mm between the contour lines it draws where its type's Contour Display has no rows (0, the default, for none: a \
+         new project's type draws a line every metre). Its type's top material's surface pattern lies over the \
          whole top from `pattern_origin` and \
          turned by `pattern_angle`, as a floor's (`modify` sets both). Returns id, name, area_m2, volume_m3, thickness, top \
          and bottom",
@@ -1321,7 +1322,7 @@ pub static ALL: &[Command] = &[
          sub-divisions' only, when given), read when the command runs: the wall keeps its shape when the ground changes \
          later. A line that leaves the ground, and a wall that would have no height somewhere, are refused. `railing: \
          true`, or a railing type's name, puts a railing along each level run; `footing`, a strip footing type's name, \
-         puts a wall footing of that type under each wall with a straight bottom, its top on the wall's base. Each is an ordinary wall with an edited \
+         puts a wall footing of that type under each wall with a straight bottom, or under each level run of a stepped one, its top on the base there. Each is an ordinary wall with an edited \
          profile (`modify {id, profile: []}` takes it back); up to 500 runs; one Undo step. Returns walls, railings, footings (ids, \
          in order along the line) and runs: [{wall, from, to, base, top}] (mm, in the project's z; one for each wall \
          when its top isn't stepped)",
@@ -13879,7 +13880,8 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
     let level = level_param(c, m, p, "level")?;
     let type_name = type_param(c, p, m, "toposolid")?;
     let offset = num(c, p, "offset")?.unwrap_or(0.0);
-    let interval = num(c, p, "interval")?.unwrap_or(1000.0);
+    // Its type's Contour Display says which lines it draws; an interval of its own is for a type that sets none.
+    let interval = num(c, p, "interval")?.unwrap_or(0.0);
     let base = m.elevation(level) + offset;
     let outline_name = string(c, p, "outline")?;
     let concavity = num(c, p, "concavity")?;

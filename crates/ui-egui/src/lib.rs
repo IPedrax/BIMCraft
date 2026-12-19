@@ -7823,6 +7823,14 @@ impl BimApp {
             && (self.tool == Tool::Modify || shaping)
         {
             panel(ui, "Shape Editing", |ui| self.shape_tools(ui, ground));
+            // What reads and grades its top, and what colours and measures it: the Site tab's, at hand while it is selected.
+            panel(ui, msg!("Surface"), |ui| {
+                self.surface_tools_button(ui, Some(ground), true);
+                let tip = msg!(
+                    "Terrain Analysis: colour the ground in this view by height, slope, aspect or cut and fill, show where rain water runs, and read how steep and how high the ground is, with its cut and fill"
+                );
+                self.terrain_analysis_button(ui, tip);
+            });
             panel(ui, msg!("Split"), |ui| {
                 let tip = msg!(
                     "Split: cut the toposolid along a line drawn across its boundary, or cut an island out with a closed loop inside it"

@@ -320,11 +320,12 @@ pub fn retaining_wall(s: &mut Session, p: &Value) -> Result<Value, String> {
     if railing.is_some() && step.is_none() {
         return Err(bad(c, "a railing runs along each level run of a stepped top: give `step` too"));
     }
-    // A wall footing under each wall, of a type the project has: only a straight bottom carries one.
+    // A wall footing of a type the project has: one under each wall with a straight bottom, one under each level run of a
+    // stepped one. A bottom that follows the ground has none: a footing is level.
     let footing = string(c, p, "footing")?;
     if let Some(name) = &footing {
-        if bottom != Bottom::Straight {
-            return Err(bad(c, "a footing runs under a straight bottom: give `bottom` straight too"));
+        if bottom == Bottom::Ground {
+            return Err(bad(c, "a footing runs under a straight or a stepped bottom: give `bottom` straight or stepped too"));
         }
         if !m.types.runs.get("stripfooting").is_some_and(|t| t.contains_key(name)) {
             return Err(bad(c, format!("no strip footing type `{name}`; `type` makes one (category stripfooting)")));
@@ -363,12 +364,21 @@ pub fn retaining_wall(s: &mut Session, p: &Value) -> Result<Value, String> {
         };
         run_modify(s, &json!({"id": id, "base_offset": base - level, "profile": [ring]}))?;
         walls.push(id);
-        if let Some(name) = &footing {
-            let under = json!({"points": [leg.a, leg.b], "type": name, "level": leg.level, "offset": base - level});
-            footings.extend(first(&run_strip_footing(s, &under)?));
-        }
         let len = (leg.b.0 - leg.a.0).hypot(leg.b.1 - leg.a.1);
         let along = |d: f64| P2(leg.a.0 + (leg.b.0 - leg.a.0) * d / len, leg.a.1 + (leg.b.1 - leg.a.1) * d / len);
+        if let Some(name) = &footing {
+            // Under a stepped bottom each level run has its own, at that run's base; else one under the whole wall.
+            let stepped = asked.bottom == Bottom::Stepped && !made.runs.is_empty();
+            let under: Vec<(P2, P2, f64)> = if stepped {
+                made.runs.iter().map(|(s0, s1, low, _)| (along(*s0), along(*s1), *low)).collect()
+            } else {
+                vec![(leg.a, leg.b, *base)]
+            };
+            for (a, b, z) in under {
+                let strip = json!({"points": [a, b], "type": name, "level": leg.level, "offset": z - level});
+                footings.extend(first(&run_strip_footing(s, &strip)?));
+            }
+        }
         let xy = |q: P2| json!([hundredth(q.0), hundredth(q.1)]);
         for (s0, s1, low, top) in &made.runs {
             told.push(json!({"wall": id, "from": xy(along(*s0)), "to": xy(along(*s1)), "base": hundredth(*low), "top": hundredth(*top)}));

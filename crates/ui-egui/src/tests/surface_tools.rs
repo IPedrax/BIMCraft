@@ -136,12 +136,12 @@ fn analysis_colours_are_set_for_the_view_their_bands_edited_and_a_legend_placed(
     press(&mut h, "Site");
     assert_eq!(h.state().analysis_kind(), None);
     // Nothing coloured yet: no bands to edit, no legend to place.
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     assert!(is_disabled(&h, Role::Button, "Edit Bands…") && is_disabled(&h, Role::Button, "Analysis Legend"));
-    press(&mut h, "Elevation");
+    pick(&mut h, Role::RadioButton, "Elevation");
     assert_eq!(h.state().analysis_kind().as_deref(), Some("elevation"));
     // Edit Bands opens on the six made for the ground (0 to 2 m in steps of 500 mm).
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Edit Bands…");
     let rows = h.state().bands_listed().expect("the box");
     assert_eq!(h.state().bands_error(), None);
@@ -155,7 +155,7 @@ fn analysis_colours_are_set_for_the_view_their_bands_edited_and_a_legend_placed(
     assert_eq!(kept.bands.len(), 6);
     assert_eq!((kept.bands[0].from, kept.bands[0].to), (0.0, 500.0));
     // A legend placed with a click lists them.
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Analysis Legend");
     assert_eq!(h.state().tool, Tool::AnalysisLegend);
     click(&mut h, P2(11000.0, 9000.0));
@@ -171,18 +171,23 @@ fn analysis_colours_are_set_for_the_view_their_bands_edited_and_a_legend_placed(
         }
         other => panic!("{other:?}"),
     }
-    // Slope in place of elevation; the legend follows. The kind chosen again turns the colours off.
+    // Slope in place of elevation; the legend follows. None turns the colours off.
     press(&mut h, "Site");
-    press(&mut h, "Analysis");
-    press(&mut h, "Slope");
+    terrain(&mut h);
+    pick(&mut h, Role::RadioButton, "Slope");
     assert_eq!(h.state().analysis_kind().as_deref(), Some("slope"));
     match h.state().session.model.elements.get(legends[0]) {
         Some(Element::Table(t)) => assert_eq!(t.columns[0].heading, "Slope"),
         other => panic!("{other:?}"),
     }
-    press(&mut h, "Analysis");
-    press(&mut h, "Slope");
+    pick(&mut h, Role::RadioButton, "None");
     assert_eq!(h.state().analysis_kind(), None);
+    // The box stays open while the view's switches are flipped, and shows the ground's numbers beside them.
+    assert!(h.state().terrain_analysis_open());
+    assert!(h.query_by_label("Numbers of the Ground").is_some());
+    assert_eq!(h.query_all_by_label("Cut and Fill").count(), 2, "the colours' choice, and the numbers' heading");
+    press(&mut h, "Close");
+    assert!(!h.state().terrain_analysis_open());
 }
 
 /// The Site tab's surface tools in the three looks, written to `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise):
@@ -216,7 +221,7 @@ fn surface_tools_screenshots() {
         key(&mut h, Key::Escape);
         h.state_mut().selection = vec![id];
         press(&mut h, "Site");
-        press(&mut h, "Analysis");
+        terrain(&mut h);
         save(&mut h, "analysis-list");
         press(&mut h, "Edit Bands…");
         save(&mut h, "bands");
@@ -241,7 +246,6 @@ fn the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width() {
         "Excavate",
         "Remove Excavation",
         "Surface Tools",
-        "Analysis",
         "Path",
         "Terrain Analysis",
         "Scatter",

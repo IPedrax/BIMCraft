@@ -5257,33 +5257,36 @@ fn draw_plan_among(
 pub(crate) mod stage {
     /// Its scans, pictures and CAD drawings, under all the rest: none of them an element a pass draws for.
     pub(crate) const BEHIND: u16 = 1;
+    /// The ground's surface: a toposolid's material, and a view's analysis colours of it or of a toposurface, under whatever
+    /// stands on the ground.
+    pub(crate) const GROUND: u16 = 2;
     /// A floor's solid fills, under the rooms' colours ([`super::Drawing::solid_fills_under`]).
-    pub(crate) const FLOOR_SOLID: u16 = 2;
-    pub(crate) const ROOM_FILL: u16 = 3;
-    pub(crate) const FLOOR: u16 = 4;
-    pub(crate) const COMPONENT: u16 = 5;
-    pub(crate) const SEEN: u16 = 6;
-    pub(crate) const SLANT: u16 = 7;
-    pub(crate) const RUN_LINE: u16 = 8;
-    pub(crate) const OVERHEAD: u16 = 9;
-    pub(crate) const CURTAIN_SEEN: u16 = 10;
+    pub(crate) const FLOOR_SOLID: u16 = 3;
+    pub(crate) const ROOM_FILL: u16 = 4;
+    pub(crate) const FLOOR: u16 = 5;
+    pub(crate) const COMPONENT: u16 = 6;
+    pub(crate) const SEEN: u16 = 7;
+    pub(crate) const SLANT: u16 = 8;
+    pub(crate) const RUN_LINE: u16 = 9;
+    pub(crate) const OVERHEAD: u16 = 10;
+    pub(crate) const CURTAIN_SEEN: u16 = 11;
     /// The walls' and columns' poché as one: of them all.
-    pub(crate) const UNION: u16 = 11;
-    pub(crate) const CUT_FILL: u16 = 12;
-    pub(crate) const CUT_EDGE: u16 = 13;
-    pub(crate) const HOLE: u16 = 14;
-    pub(crate) const CURTAIN_CUT: u16 = 15;
-    pub(crate) const LAYER: u16 = 16;
-    pub(crate) const OPENING: u16 = 17;
-    pub(crate) const PROJECTION: u16 = 18;
-    pub(crate) const PROPERTY: u16 = 19;
+    pub(crate) const UNION: u16 = 12;
+    pub(crate) const CUT_FILL: u16 = 13;
+    pub(crate) const CUT_EDGE: u16 = 14;
+    pub(crate) const HOLE: u16 = 15;
+    pub(crate) const CURTAIN_CUT: u16 = 16;
+    pub(crate) const LAYER: u16 = 17;
+    pub(crate) const OPENING: u16 = 18;
+    pub(crate) const PROJECTION: u16 = 19;
+    pub(crate) const PROPERTY: u16 = 20;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 20;
+    pub(crate) const FRONT: u16 = 21;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 21;
+    pub(crate) const REGION: u16 = 22;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 22;
-    pub(crate) const ANNOTATION: u16 = 23;
+    pub(crate) const ORIGIN: u16 = 23;
+    pub(crate) const ANNOTATION: u16 = 24;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -5383,6 +5386,67 @@ pub(crate) fn plan_raw(
     // Revit's colour fill is: under whatever stands in the room and under a floor's lines, and over a floor's solid fill.
     let mut bounded: std::collections::BTreeMap<Id, (Option<geom::Region>, bool)> = std::collections::BTreeMap::new();
     let mut coloured_rooms = std::collections::BTreeSet::new();
+    let resolved = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
+    // The view's analysis colours and the bands in force, worked out once.
+    let analysis = resolved.surface_analysis.clone().map(|a| {
+        let bands = a.bands(m);
+        (a, bands)
+    });
+    // The ground's surface, under all that stands on it: a wall or a floor drawn before the ground was made is not covered
+    // by its grass. Its lines (outline, contours, labels) are drawn with what is seen, further on.
+    d.stage(stage::GROUND);
+    for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        match e {
+            Element::Toposolid(t) if t.level == level || toposolid_seen(m, t, &range).is_some() => {
+                d.drawing(Some(id));
+                d.owner = Some(id);
+                // What its top is made of: the material painted on it, else its type's top layer's.
+                let painted = t.params.get(crate::paint::KEY).and_then(|p| p.get("top")).and_then(serde_json::Value::as_str);
+                let material = painted
+                    .or_else(|| m.type_layers("toposolid", &t.type_name).first().map(|l| l.material.as_str()))
+                    .and_then(|name| m.materials.get(name));
+                // Analysis colours, where the view has them of it: its top in its bands, each part cut at the band's edge,
+                // in place of its material's surface.
+                let analysed = analysis.as_ref().filter(|(a, _)| a.colours(m, id));
+                if let Some((a, bands)) = analysed {
+                    for ([r, g, b], rings) in crate::site::colours::fills_in_plan(m, a, bands, id) {
+                        d.fill(&rings, Rgb(r, g, b));
+                    }
+                }
+                // Its own top only: a sub-division's place shows the sub-division's surface, never both. The view's surface
+                // pattern override for it, where it has one, in place of its material's: at any detail, patterned or not.
+                if !look.no_fill(id, false) && analysed.is_none() {
+                    let rise = m.toposolid_thickness(t);
+                    for (ring, plane) in m.toposolid_faces(t) {
+                        for piece in m.less_shafts(&plane.lift(&ring), rise).0 {
+                            let replaced =
+                                override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (t.pattern_origin, t.pattern_angle));
+                            if !replaced
+                                && d.detail == Detail::Fine
+                                && let Some(x) = material
+                            {
+                                material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle));
+                            }
+                        }
+                    }
+                }
+            }
+            Element::Toposurface(t) => {
+                let Some((a, bands)) = analysis.as_ref().filter(|(a, _)| a.colours(m, id)) else { continue };
+                let kept = m.toposurface_kept(t);
+                if range.zone(kept.range.0, kept.range.1).is_none_or(|z| z == Zone::Above) {
+                    continue;
+                }
+                d.drawing(Some(id));
+                d.owner = Some(id);
+                for ([r, g, b], rings) in crate::site::colours::fills_in_plan(m, a, bands, id) {
+                    d.fill(&rings, Rgb(r, g, b));
+                }
+            }
+            _ => {}
+        }
+    }
+    d.owner = None;
     d.stage(stage::ROOM_FILL);
     let under = d.prims.len();
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
@@ -5414,15 +5478,9 @@ pub(crate) fn plan_raw(
     // Floors whose tops it sees, from the cut plane down to the view depth: their outlines and their
     // openings', the holes shafts cut in them, and a sloped one's slope arrow; a framed one's members under its top, in hidden
     // line, where the plan shows Floors > Framing Lines (a framed roof's, below, where it shows Roofs > Framing Lines).
-    let resolved = crate::graphics::graphics_of(m, key).map_or_else(Default::default, |g| g.resolved(m).into_owned());
     let (joist_lines, rafter_lines) = (!resolved.hides("floorframingline"), !resolved.hides("roofframingline"));
     // A toposolid's contours by their subcategory, its labels, and its folding lines (hidden unless a view shows them).
     let topo_subs = |key: &'static str| !resolved.hides(key);
-    // The view's analysis colours and the bands in force, worked out once.
-    let analysis = resolved.surface_analysis.clone().map(|a| {
-        let bands = a.bands(m);
-        (a, bands)
-    });
     d.stage(stage::FLOOR);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Floor(f) = e else { continue };
@@ -6035,36 +6093,7 @@ pub(crate) fn plan_raw(
                 if t.level != level && toposolid_seen(m, t, &range) == Some(true) {
                     underlay.insert(id);
                 }
-                // What its top is made of: the material painted on it, else its type's top layer's.
-                let painted = t.params.get(crate::paint::KEY).and_then(|p| p.get("top")).and_then(serde_json::Value::as_str);
-                let material = painted
-                    .or_else(|| m.type_layers("toposolid", &t.type_name).first().map(|l| l.material.as_str()))
-                    .and_then(|name| m.materials.get(name));
-                // Analysis colours, where the view has them of it: its top in its bands, each part cut at the band's edge,
-                // in place of its material's surface.
-                let analysed = analysis.as_ref().filter(|(a, _)| a.colours(m, id));
-                if let Some((a, bands)) = analysed {
-                    for ([r, g, b], rings) in crate::site::colours::fills_in_plan(m, a, bands, id) {
-                        d.fill(&rings, Rgb(r, g, b));
-                    }
-                }
-                // Its own top only: a sub-division's place shows the sub-division's surface, never both. The view's surface
-                // pattern override for it, where it has one, in place of its material's: at any detail, patterned or not.
-                if !look.no_fill(id, false) && analysed.is_none() {
-                    let rise = m.toposolid_thickness(t);
-                    for (ring, plane) in m.toposolid_faces(t) {
-                        for piece in m.less_shafts(&plane.lift(&ring), rise).0 {
-                            let replaced =
-                                override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (t.pattern_origin, t.pattern_angle));
-                            if !replaced
-                                && d.detail == Detail::Fine
-                                && let Some(x) = material
-                            {
-                                material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle));
-                            }
-                        }
-                    }
-                }
+                // Its surface (its material's, or the view's analysis colours) is drawn under all the rest: the ground's pass.
                 // A plan of another level whose cut plane passes through it cuts the ground over that plane: filled as what
                 // a plan cuts is, in its top layer's cut pattern, its edge where the top comes through the plane.
                 let cut_at = (t.level != level && toposolid_zone(m, t, &range) == Some(Zone::Cut)).then_some(range.cut);
@@ -6151,11 +6180,6 @@ pub(crate) fn plan_raw(
                 d.owner = Some(id);
                 if zone == Zone::Underlay {
                     underlay.insert(id);
-                }
-                if let Some((a, bands)) = analysis.as_ref().filter(|(a, _)| a.colours(m, id)) {
-                    for ([r, g, b], rings) in crate::site::colours::fills_in_plan(m, a, bands, id) {
-                        d.fill(&rings, Rgb(r, g, b));
-                    }
                 }
                 for ring in &kept.edges {
                     d.line(ring, BY_CATEGORY, FAINT, true);

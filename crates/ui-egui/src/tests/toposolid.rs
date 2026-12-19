@@ -13,7 +13,11 @@ fn ground() -> String {
             points.push(json!([x, y, 0.2 * x]));
         }
     }
-    format!("toposolid {}", json!({"boundary": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]], "points": points, "interval": 500}))
+    // The ground type one plain solid with no Contour Display, as these tests were written for: a new project's own is
+    // grass on variable gravel with contours every metre.
+    let plain = json!({"category": "toposolid", "name": "Generic - 300mm", "thickness": 300, "layers": [], "contours": []});
+    let ground = json!({"boundary": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]], "points": points, "interval": 500});
+    format!("type {plain}\ntoposolid {ground}")
 }
 
 fn rectangle(h: &mut Harness<BimApp>, a: P2, b: P2) {

@@ -22,19 +22,19 @@ fn the_analysis_list_shows_the_flow_in_the_plan_and_sets_its_spacing() {
     press(&mut h, "Site");
     assert!(!flow_of(&h).any());
     // Each of the three is a toggle of the view's own.
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Flow Arrows");
     assert_eq!((flow_of(&h).arrows, flow_of(&h).valleys, flow_of(&h).sinks), (true, false, false), "{}", h.state().status.text);
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Sinks");
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Valleys");
     assert_eq!((flow_of(&h).arrows, flow_of(&h).valleys, flow_of(&h).sinks), (true, true, true));
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Flow Arrows");
     assert_eq!((flow_of(&h).arrows, flow_of(&h).valleys, flow_of(&h).sinks), (false, true, true));
     // Flow Spacing: a length, which brings the arrows with it; what is no length stays in the box.
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Flow Spacing…");
     type_into(&mut h, "Arrows every:", "far");
     press(&mut h, "OK");
@@ -52,7 +52,7 @@ fn the_analysis_list_shows_the_flow_in_the_plan_and_sets_its_spacing() {
 fn catchments_lists_each_outfall_and_drainage_check_shows_its_warnings_in_the_plan() {
     let (mut h, ground) = in_a_bowl();
     press(&mut h, "Site");
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Catchments…");
     // The bowl drains to its bottom: one low point, the whole 100 m².
     {
@@ -74,7 +74,7 @@ fn catchments_lists_each_outfall_and_drainage_check_shows_its_warnings_in_the_pl
     press(&mut h, "Close");
     assert!(h.state().site.catchments.is_none());
     // Drainage Check: the bowl ponds, and Show selects the ground it ponds on.
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Drainage Check…");
     {
         let b = h.state().site.drainage.as_ref().expect("the box");
@@ -87,7 +87,7 @@ fn catchments_lists_each_outfall_and_drainage_check_shows_its_warnings_in_the_pl
     assert_eq!(h.state().selection, vec![ground]);
     // More standing water let be than there is: nothing to report.
     press(&mut h, "Site");
-    press(&mut h, "Analysis");
+    terrain(&mut h);
     press(&mut h, "Drainage Check…");
     type_into(&mut h, "Let be standing water up to:", "500");
     press(&mut h, "Check Again");
@@ -148,14 +148,14 @@ fn stormwater_screenshots() {
             h.render().unwrap().save(std::path::Path::new(&folder).join(format!("stormwater-{tag}-{name}.png"))).unwrap();
         };
         save(&mut h, "flow");
-        press(&mut h, "Analysis");
+        terrain(&mut h);
         save(&mut h, "list");
         press(&mut h, "Catchments…");
         type_into(&mut h, "Rainfall:", "120");
         press(&mut h, "Work Out");
         save(&mut h, "catchments");
         press(&mut h, "Close");
-        press(&mut h, "Analysis");
+        terrain(&mut h);
         press(&mut h, "Drainage Check…");
         save(&mut h, "check");
     }

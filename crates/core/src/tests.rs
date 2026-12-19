@@ -8473,9 +8473,20 @@ fn plot() -> Value {
     json!([[0, 0], [10000, 0], [10000, 10000], [0, 10000]])
 }
 
+/// A new project whose ground type is one plain solid with no Contour Display, as the toposolid tests here were written
+/// for; a new project's own is grass on variable gravel, with contours every metre (`site_tests`).
+fn plain_ground() -> Session {
+    let mut s = Session::new();
+    if let Some(t) = s.model_mut().types.toposolid.get_mut("Generic - 300mm") {
+        t.layers.clear();
+        t.contours.clear();
+    }
+    s
+}
+
 #[test]
 fn a_toposolid_is_made_from_a_sketch_and_its_points_shape_its_top() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     // A 10 x 10 m plot, 300 mm thick, one corner 2 m up: its bottom follows its top, so 100 m2 x 0.3 m.
     let r = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]]}));
     assert_eq!(r["area_m2"], 100.0);
@@ -8609,7 +8620,7 @@ fn a_toposolid_refuses_a_boundary_that_crosses_and_a_point_outside_it() {
 
 #[test]
 fn a_toposolid_point_is_in_project_coordinates_over_its_level() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     // Level 2 is 3 m up: a survey point at 5 m is 2 m over the flat top.
     let r = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 5000]], "level": "Level 2"}));
     assert_eq!(r["top"], json!([3000.0, 5000.0]));
@@ -8629,7 +8640,7 @@ fn contours_cut_a_toposolid_at_each_interval() {
 
 #[test]
 fn a_toposolid_draws_its_boundary_and_contours_in_plan_and_its_solid_in_3d() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     let id = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}))["id"].as_u64().unwrap();
     let view = crate::render::View { scale: 0.05, cx: 5000.0, cy: 5000.0, width: 1000, height: 1000, angle: 0.0 };
     let d = crate::render::draw(&s.model, 100000, view);

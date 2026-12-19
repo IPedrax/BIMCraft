@@ -18,8 +18,12 @@ use crate::style::pal;
 use crate::{BimApp, Icon, Status, Tool, panel, ribbon};
 
 /// The kinds of analysis colours, as `graphics` names them and as the ribbon shows them.
-const KINDS: [(&str, &str); 4] =
-    [("elevation", msg!("Elevation")), ("slope", msg!("Slope")), ("aspect", msg!("Aspect")), ("cutfill", msg!("Cut and Fill"))];
+pub(super) const KINDS: [(&str, &str, &str); 4] = [
+    ("elevation", msg!("Elevation"), msg!("How high the ground is")),
+    ("slope", msg!("Slope"), msg!("How steep the ground is")),
+    ("aspect", msg!("Aspect"), msg!("Which way the ground faces: north, east, south or west")),
+    ("cutfill", msg!("Cut and Fill"), msg!("Where a graded region is lower (cut) or higher (fill) than the ground it was made from")),
+];
 
 /// A band as the Edit Bands box holds it: its ends as typed, and its colour.
 struct Row {
@@ -39,85 +43,59 @@ pub(crate) struct BandsBox {
 }
 
 impl BimApp {
-    /// The Site tab's Surface panel: Surface Tools, Analysis and Path, each a list under a small button, stacked so the
-    /// tab keeps its other panels in sight.
-    pub(crate) fn surface_panel(&mut self, ui: &mut Ui, ground: Option<Id>, selected: Option<(Id, bool)>) {
-        let view = self.analysis_view();
-        let now = self.analysis_kind();
+    /// The Surface Tools button and its list: small in the Site tab's stack, big on Modify for a toposolid selected. The
+    /// tools that change a ground want `ground`, the one toposolid selected.
+    pub(crate) fn surface_tools_button(&mut self, ui: &mut Ui, ground: Option<Id>, big: bool) {
         let floor = self.selected_shapeable().filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Floor(_))));
+        let on = matches!(self.tool, Tool::GroundHeight | Tool::InterpolatePoint(..) | Tool::Grade(..))
+            || matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::FloorOnGround(_)));
+        let tip = msg!(
+            "Surface Tools: read the ground's height, slope and aspect under the cursor, interpolate a point, grade between two points, or lay a floor on the ground"
+        );
+        let r = if big {
+            crate::big_button(ui, Icon::SlopeArrow, "Surface Tools", on, tip)
+        } else {
+            crate::stacked_button(ui, Icon::SlopeArrow, "Surface Tools", on, tip)
+        };
+        ribbon::choices(ui, &r, false, |ui| {
+            if ui.button(t("Ground Height")).on_hover_text(t("The ground's height, slope and aspect under the cursor")).clicked() {
+                self.set_tool(Tool::GroundHeight);
+            }
+            let why = t("Select one toposolid first");
+            let pick = ui.add_enabled(ground.is_some(), Button::new(t("Interpolate Point"))).on_disabled_hover_text(why);
+            if pick.on_hover_text(t("Click two points of known height, then where a point goes on the line through them")).clicked()
+                && let Some(id) = ground
+            {
+                self.set_tool(Tool::InterpolatePoint(id, Vec::new()));
+            }
+            let pick = ui.add_enabled(ground.is_some(), Button::new(t("Grade Between Points"))).on_disabled_hover_text(why);
+            if pick.on_hover_text(t("Click two points: the ground between them is made one straight grade")).clicked()
+                && let Some(id) = ground
+            {
+                self.set_tool(Tool::Grade(id, None));
+            }
+            let pick = ui.add_enabled(ground.is_some(), Button::new(t("Floor from Toposolid"))).on_disabled_hover_text(why);
+            if pick.on_hover_text(t("Sketch a floor that lies on the selected toposolid's top")).clicked()
+                && let Some(id) = ground
+            {
+                self.start_sketch(Of::FloorOnGround(id), Vec::new());
+            }
+            let pick =
+                ui.add_enabled(floor.is_some(), Button::new(t("Shape by Topography"))).on_disabled_hover_text(t("Select one floor first"));
+            if pick.on_hover_text(t("Lay the selected floor on the toposolid under it, its points and split lines the ground's")).clicked()
+                && let Some(id) = floor
+            {
+                self.shape_by_topography(id);
+            }
+        });
+    }
+
+    /// The Site tab's Surface panel: Surface Tools and Path, each a list under a small button, stacked so the tab keeps its
+    /// other panels in sight. What colours the ground is Terrain Analysis's, in the Landscape panel.
+    pub(crate) fn surface_panel(&mut self, ui: &mut Ui, ground: Option<Id>, selected: Option<(Id, bool)>) {
         panel(ui, msg!("Surface"), |ui| {
             crate::stacked(ui, |ui| {
-                let on = matches!(self.tool, Tool::GroundHeight | Tool::InterpolatePoint(..) | Tool::Grade(..))
-                    || matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::FloorOnGround(_)));
-                let tip = msg!(
-                    "Surface Tools: read the ground's height, slope and aspect under the cursor, interpolate a point, grade between two points, or lay a floor on the ground"
-                );
-                let r = crate::stacked_button(ui, Icon::SlopeArrow, "Surface Tools", on, tip);
-                ribbon::choices(ui, &r, false, |ui| {
-                    if ui.button(t("Ground Height")).on_hover_text(t("The ground's height, slope and aspect under the cursor")).clicked() {
-                        self.set_tool(Tool::GroundHeight);
-                    }
-                    let why = t("Select one toposolid first");
-                    let pick = ui.add_enabled(ground.is_some(), Button::new(t("Interpolate Point"))).on_disabled_hover_text(why);
-                    if pick.on_hover_text(t("Click two points of known height, then where a point goes on the line through them")).clicked()
-                        && let Some(id) = ground
-                    {
-                        self.set_tool(Tool::InterpolatePoint(id, Vec::new()));
-                    }
-                    let pick = ui.add_enabled(ground.is_some(), Button::new(t("Grade Between Points"))).on_disabled_hover_text(why);
-                    if pick.on_hover_text(t("Click two points: the ground between them is made one straight grade")).clicked()
-                        && let Some(id) = ground
-                    {
-                        self.set_tool(Tool::Grade(id, None));
-                    }
-                    let pick = ui.add_enabled(ground.is_some(), Button::new(t("Floor from Toposolid"))).on_disabled_hover_text(why);
-                    if pick.on_hover_text(t("Sketch a floor that lies on the selected toposolid's top")).clicked()
-                        && let Some(id) = ground
-                    {
-                        self.start_sketch(Of::FloorOnGround(id), Vec::new());
-                    }
-                    let pick = ui
-                        .add_enabled(floor.is_some(), Button::new(t("Shape by Topography")))
-                        .on_disabled_hover_text(t("Select one floor first"));
-                    if pick
-                        .on_hover_text(t("Lay the selected floor on the toposolid under it, its points and split lines the ground's"))
-                        .clicked()
-                        && let Some(id) = floor
-                    {
-                        self.shape_by_topography(id);
-                    }
-                });
-                let on = now.is_some() || self.site.bands.is_some() || self.tool == Tool::AnalysisLegend || self.flow_shown().any();
-                let tip = msg!(
-                    "Analysis: colour the ground in this view by elevation, slope, aspect, or what grading cuts and fills; edit the bands; place a legend; show where stormwater runs, what drains where, and what is wrong with it"
-                );
-                let r = ui.add_enabled_ui(view.is_some(), |ui| crate::stacked_button(ui, Icon::Theme, "Analysis", on, tip)).inner;
-                let r = r.on_disabled_hover_text(t("Open a plan to colour the ground in"));
-                ribbon::choices(ui, &r, false, |ui| {
-                    for (key, name) in KINDS {
-                        if ui.selectable_label(now.as_deref() == Some(key), t(name)).clicked()
-                            && let Some(view) = view
-                        {
-                            // The kind chosen again turns it off; another keeps no bands of the last.
-                            let analysis = if now.as_deref() == Some(key) { Value::Null } else { json!({"kind": key}) };
-                            self.run("graphics", json!({"view": view, "surface_analysis": analysis}));
-                        }
-                    }
-                    if ui.selectable_label(now.is_none(), t("None")).clicked()
-                        && let Some(view) = view
-                    {
-                        self.run("graphics", json!({"view": view, "surface_analysis": null}));
-                    }
-                    ui.separator();
-                    let why = t("Colour the ground first");
-                    if ui.add_enabled(now.is_some(), Button::new(t("Edit Bands…"))).on_disabled_hover_text(why).clicked() {
-                        self.open_bands();
-                    }
-                    if ui.add_enabled(now.is_some(), Button::new(t("Analysis Legend"))).on_disabled_hover_text(why).clicked() {
-                        self.set_tool(Tool::AnalysisLegend);
-                    }
-                    self.stormwater_items(ui, view);
-                });
+                self.surface_tools_button(ui, ground, false);
                 self.path_button(ui, ground, selected);
             });
         });
@@ -245,7 +223,7 @@ impl BimApp {
     }
 
     /// The view analysis colours are set in: the plan on screen.
-    fn analysis_view(&self) -> Option<Id> {
+    pub(crate) fn analysis_view(&self) -> Option<Id> {
         self.plan_key()
     }
 
@@ -297,7 +275,7 @@ impl BimApp {
         let Some(b) = self.site.bands.as_mut() else { return };
         let (mut ok, mut close, mut auto, mut add) = (false, false, false, false);
         let mut remove = None;
-        let title = KINDS.iter().find(|(k, _)| *k == b.kind).map_or("", |(_, n)| *n);
+        let title = KINDS.iter().find(|(k, ..)| *k == b.kind).map_or("", |(_, n, _)| *n);
         let unit = match b.kind.as_str() {
             "slope" => "%".to_string(),
             "aspect" => "°".to_string(),
