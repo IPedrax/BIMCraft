@@ -7562,6 +7562,7 @@ mod origin;
 mod own_windows;
 mod panel_lists;
 mod parameters;
+mod paths;
 mod patterns;
 mod perspective;
 mod planviews;

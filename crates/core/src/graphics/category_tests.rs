@@ -156,6 +156,7 @@ fn object_styles_has_a_row_for_each_family_category_and_component_sets_them_all(
             "toposolidsecondary",
             "toposolidlabel",
             "toposolidfolding",
+            "toposolidpath",
             "toposurfaceprimary",
             "toposurfacesecondary",
             "toposurfacefolding",

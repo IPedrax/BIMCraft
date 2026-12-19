@@ -323,6 +323,54 @@ and Analysis Legend (a click places it).
 Not yet: the colours in 3D views. The 3D scene's solids are shared by every view and a view's look recolours whole
 elements, so tinting part of one element by band needs geometry of the view's own in both renderers.
 
+## Paths and curbs
+
+A **path** is a sub-division drawn as a line with a width (`site/path.rs`, `Toposolid::path`): `path {host,
+centreline, width, offset?, cross_slope?, crown?, type?, curbs?}`.
+
+- Its **outline** is its centreline offset half its width each side, the corners mitred (`path::outline`). It is worked
+  out by the commands that set the path (`path`, `modify {id, path: {...}}`), never by `Model::check`, and kept as the
+  sub-division's `boundary`, so everything that reads a sub-division reads a path.
+- Its **top** is the ground's raised by `offset` and tilted across by `cross_slope` percent: falling to the right of
+  the way the centreline runs when over 0, to the left when under; with `crown`, both ways from the centreline. The
+  tilt is worked out stretch by stretch of the centreline, each side of it a quadrilateral out to the edge
+  (`path::pieces`), and along its length the path follows the ground. Its bottom keeps the ground's own slope, so it
+  lies flush in the ground it cuts; a cross fall deeper than the path is thick is refused.
+- Refused, saying where: a centreline that turns back too sharply to mitre, an outline that crosses itself, and a path
+  that leaves its toposolid ("Path X runs outside its toposolid at (x, y)"). A width is over 0 up to 100 m, a cross
+  slope within 20 %.
+- An **area path** is a sub-division as it is: `path {host, boundary | sketch}` makes one.
+- A plan draws the centreline in the subcategory Toposolids > Path Centrelines, hidden unless a view shows it.
+
+A **curb** is a kerb standing against an edge, on the ground beside the path: `width` wide, `height` deep, its top
+`reveal` over the path's top at the edge, its section `square`, `splayed` or `half_battered`, in a `material`.
+
+- A path's are its `curbs: {left?, right?}`; a paved area's go on its outline with `curb {id, from?, to?, …}` (from one
+  corner round to another, or all the way round; `remove` takes them off) and are kept in `Toposolid::curbs`.
+- It follows the edge's line in space, cut into straight stretches (`path::stretches`); it **stops where its body lies
+  in another path or paved area** of the same toposolid, so where a lane meets a road the road's curb opens for it and
+  the lane's curbs end at the road.
+- **Dropped kerbs**: `ramps: [{at, width}]`, where along the edge the curb lies flush with the path. Either side it
+  rises to its reveal at the slope the project's building code allows a ramp (`ramps.slope_max` of the architectural
+  code, read through `Model::rules`): a 150 mm kerb comes down over 1.8 m at 8.33 %, over 3 m at 5 %.
+- Plans draw each curb's two top edges; the 3D view and sections its solid (`path::solid`, a closed mesh a section
+  cuts); a schedule of toposolids has Path Length and Curb Length; IFC writes a sub-division's curbs as one
+  `IfcBuildingElementProxy` of object type `Kerb` (IFC4.3 has `IfcKerb`; IFC4 and IFC2x3 have none).
+
+A **terrace** is a sub-division whose top is level at a height of its own (`Toposolid::flat_top`): the ground over it
+is taken away and the ground under it filled up to it (`topo::left_under`). `terrace {host, lines, heights}` makes one
+between each two of the lines drawn across a slope, and a retaining wall along each line (`retaining_wall`), its top
+at the higher ground beside it and its foot under the lower. `subdivide {…, flat_top}` makes a pad the same way, and
+`modify {id, flat_top}` moves one.
+
+In the window: the Surface panel's **Path** list: By Centreline (lines joined end to end; the Options Bar has Width,
+Offset, Cross Slope %, Crown, Curb Left, Curb Right and Curb…), By Area (an outline), Add Curb All Round and Remove
+Curbs on the path or paved area selected, and Curb… (profile, height, width, reveal). Properties show a sub-division's
+Level Top, Path Length and Curb Length.
+
+Not yet: a curb's edges picked one by one in the window (the `curb` command takes them), dropped kerbs placed in the
+window, arcs and splines in a centreline other than as the sketch facets them, and a Terrace tool in the window.
+
 ## Fast edits
 
 What one point's edit costs on a big survey is measured by `timing_of_one_point_edits_on_big_surveys` (an ignored test,

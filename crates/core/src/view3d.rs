@@ -99,6 +99,8 @@ pub const EDGE: Rgb = Rgb(48, 48, 48);
 const DATUM: Rgb = Rgb(60, 100, 150);
 const WALL: Rgb = Rgb(236, 236, 232);
 const SLAB: Rgb = Rgb(214, 214, 210);
+/// A curb with no material of its own: concrete's grey.
+const CURB: Rgb = Rgb(186, 186, 182);
 /// A stair's headroom, the room clear over it, seen through.
 const HEADROOM: Rgb = Rgb(110, 165, 230);
 const DOOR: Rgb = Rgb(198, 168, 128);
@@ -2312,6 +2314,28 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
                     part: 0,
                     skins: None,
                     flat_top: !t.smooth,
+                });
+            }
+            // Its curbs: each stretch a closed solid of its own, which a section cuts.
+            for stretch in &crate::site::path::stretches(m, t) {
+                let tris = crate::site::path::solid(stretch);
+                if tris.is_empty() {
+                    continue;
+                }
+                let material = crate::site::path::runs(t).first().map(|r| r.curb.material.clone()).unwrap_or_default();
+                out.push(Solid::Mesh {
+                    owner: id,
+                    color: m.materials.get(&material).map_or(CURB, |x| Rgb(x.color[0], x.color[1], x.color[2])),
+                    tex: 0,
+                    tris,
+                    caps: 0,
+                    round: false,
+                    shared: false,
+                    cut: true,
+                    vis: 0,
+                    part: 0,
+                    skins: None,
+                    flat_top: false,
                 });
             }
         }

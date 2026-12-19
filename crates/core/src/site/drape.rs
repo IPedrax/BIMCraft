@@ -178,6 +178,9 @@ fn thinned(m: &Model, boundary: &[P2], openings: &[Vec<P2>], shape: Shape, most:
         excavated_by: Vec::new(),
         graded_from: None,
         flat_bottom: None,
+        path: None,
+        curbs: Vec::new(),
+        flat_top: None,
     };
     match crate::site::simplify::simplified(m, &stand_in, most as f64 / n as f64) {
         Ok(mut kept) => {

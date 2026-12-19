@@ -1209,6 +1209,50 @@ pub static ALL: &[Command] = &[
         crate::site::retaining::retaining_wall,
     ),
     edit(
+        "path",
+        ui_msg!("Path"),
+        &[],
+        "{host, centreline: [[x,y],…], width, offset?, cross_slope?, crown?, type?, curbs?, name?} a path on toposolid \
+         `host`: a sub-division `width` mm wide along `centreline`, its corners mitred, of `type` (the toposolid's unless \
+         given), its top the ground's raised by `offset` and tilted across by `cross_slope` percent: falling to the right \
+         of the way the centreline runs when over 0, to the left when under; with `crown`, both ways from the centreline. \
+         Along its length it follows the ground. Its outline is worked out from the centreline and kept. `curbs`: {left?, \
+         right?}, each true or {height? (300), width? (150), reveal? (150: how far its top stands over the path's edge), \
+         profile?: square|splayed|half_battered, material?, ramps?: [{at, width}] (dropped kerbs: where along the edge, mm \
+         from its start, the curb lies flush with the path, rising either side at the slope the project's building code \
+         allows a ramp)}: a kerb standing against that edge on the ground beside the path, stopping where it meets \
+         another path. Or {host, boundary | sketch, type?, offset?, name?}: an area path, a sub-division as `subdivide` \
+         makes it (`curb` puts curbs on its edges). Refused: a width of 0 or over 100 m, a cross slope past 20 %, a \
+         centreline that turns back too sharply to mitre or whose outline crosses itself (saying where), one that leaves \
+         the toposolid (\"Path X runs outside its toposolid at (x, y)\"), and a cross fall deeper than the path is \
+         thick. `modify {id, path: {centreline?, width?, cross_slope?, crown?, curbs?}}` changes it and works its outline \
+         out again. Returns id, name, area_m2, length (the centreline's), curb_m, top and boundary",
+        crate::site::path::path,
+    ),
+    edit(
+        "curb",
+        ui_msg!("Curb"),
+        &[],
+        "{id, from?, to?, height?, width?, reveal?, profile?, material?, ramps?} | {id, remove: true} a curb along the \
+         outline of sub-division `id` (a paved area, a path): from corner `from` round to corner `to` (counted from 0, \
+         counter-clockwise; neither, all the way round), standing outside the edge, as a path's curbs do (`path`). \
+         `remove` takes off every curb put on its outline this way. Returns id, curbs and curb_m, their length",
+        crate::site::path::curb,
+    ),
+    edit(
+        "terrace",
+        ui_msg!("Terrace"),
+        &[],
+        "{host, lines: [[[x,y],…],…], heights: [z,…], type?, walls?, wall_type?, top_offset?, embed?, name?} terraces on \
+         toposolid `host`: between each two of `lines` (2 to 64, drawn across the slope, in order up or down it) a \
+         sub-division whose top is level at the height given for it (`heights`, mm in the project: one fewer than the \
+         lines), the ground over it taken away and the ground under it filled up to it; and, unless `walls` is false, a \
+         retaining wall along each line (`retaining_wall`, of `wall_type`), its top `top_offset` over the higher ground \
+         beside it and its foot `embed` under the lower. A terrace is a sub-division with a `flat_top` (`subdivide` \
+         takes one too, for a pad; `modify {id, flat_top}` moves it). Returns terraces, walls and heights",
+        crate::site::path::terrace,
+    ),
+    edit(
         "subdivide",
         ui_msg!("Sub-Divide"),
         &[],
@@ -5946,6 +5990,14 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             // Whether its bottom is level at a height of its own (`flat_bottom`), as a switch reads it.
             if t.host.is_none() {
                 extra.insert("flat".into(), json!(t.flat_bottom.is_some()));
+            }
+            // A path's centreline's length, and its curbs' and its outline's curbs' length.
+            if let Some(spec) = &t.path {
+                let run: f64 = spec.centreline.windows(2).map(|w| w[0].dist(w[1])).sum();
+                extra.insert("path_m".into(), json!((run / 10.0).round() / 100.0));
+            }
+            if t.path.as_ref().is_some_and(|s| !s.curbs.is_none()) || !t.curbs.is_empty() {
+                extra.insert("curb_m".into(), json!((crate::site::path::length(m, t) / 10.0).round() / 100.0));
             }
             // A graded region: the ground it was graded from, and what the grading cuts and fills.
             if let Some(r) = crate::site::cutfill::of(m, t) {
@@ -13784,6 +13836,9 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         excavated_by: Vec::new(),
         graded_from: None,
         flat_bottom: None,
+        path: None,
+        curbs: Vec::new(),
+        flat_top: None,
     };
     let id = s.model_mut().insert(Element::Toposolid(solid));
     let Some(Element::Toposolid(t)) = s.model.elements.get(id) else {
@@ -26351,6 +26406,24 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
 
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
+    // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
+    // what is asked goes on as any change does.
+    // (A railing's `path` is its own line, and a stair's: only a toposolid's is this.)
+    let grounds =
+        |m: &Model| ids_param(c, m, p).ok().filter(|ids| ids.iter().all(|id| matches!(m.elements.get(*id), Some(Element::Toposolid(_)))));
+    if let (Some(patch), Some(ids)) = (p.get("path").filter(|v| !v.is_null()), grounds(&s.model)) {
+        for &id in &ids {
+            crate::site::path::modify(s, c, id, patch)?;
+        }
+        let mut rest = p.clone();
+        if let Some(o) = rest.as_object_mut() {
+            o.remove("path");
+        }
+        if rest.as_object().is_some_and(|o| o.keys().all(|k| k == "id" || k == "ids")) {
+            return Ok(json!({"modified": ids}));
+        }
+        return modify(s, &rest);
+    }
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
     let roof_mode = string(c, p, "roof_slope_mode")?;
     if roof_mode.as_deref().is_some_and(|mode| !matches!(mode, "inherited" | "all")) {

@@ -14,6 +14,7 @@ pub mod ground;
 pub mod import;
 pub mod landxml;
 pub mod numbering;
+pub mod path;
 pub mod points;
 pub mod retaining;
 pub mod scatter;

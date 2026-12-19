@@ -14,7 +14,7 @@ use crate::site::topo;
 /// `subdivide`: a sub-division of a toposolid, sketched or given as a boundary.
 pub fn subdivide(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "subdivide";
-    only(c, p, &["id", "sketch", "boundary", "type", "offset", "name"])?;
+    only(c, p, &["id", "sketch", "boundary", "type", "offset", "name", "flat_top"])?;
     let key = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, the toposolid to sub-divide, is required"))?;
     let id = s.model.elements.id(key).ok_or_else(|| bad(c, format!("no element {key}")))?;
     let Some(Element::Toposolid(host)) = s.model.elements.get(id) else {
@@ -77,6 +77,10 @@ pub fn subdivide(s: &mut Session, p: &Value) -> Result<Value, String> {
         excavated_by: Vec::new(),
         graded_from: None,
         flat_bottom: None,
+        path: None,
+        curbs: Vec::new(),
+        // A terrace or a pad: its top level at a height of its own.
+        flat_top: num(c, p, "flat_top")?,
     };
     let new_id = s.model_mut().insert(Element::Toposolid(solid));
     let Some(Element::Toposolid(t)) = s.model.elements.get(new_id) else {

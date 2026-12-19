@@ -372,10 +372,12 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   elevation data (Copernicus, SRTM) through geofetch, with aerial imagery as its texture.
 - **Stormwater**: flow arrows and catchments, runoff coefficients by surface material, feeding `storm_size`.
 - **Property line checks**: setbacks, buildable area, site coverage and floor area ratio, from `data/codes/`.
-- **Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.
+- ~~**Paths and roads**: an alignment draped on the ground with a cross-slope, curbs and curb ramps.~~ (S-8: `path`,
+  `curb`; a path is a sub-division with a centreline, and a curb stops where another path meets it.)
 - **Terracing and retaining walls**: ~~walls whose tops follow the ground or step with it, their bottoms following it,
-  stepped or straight, with a railing along each level run~~ (#916: `retaining_wall`); left: walls that follow the ground
-  when it changes, terraces, and an unfolded elevation of a wall chain for its drawings.
+  stepped or straight, with a railing along each level run~~ (#916: `retaining_wall`); ~~terraces~~ (S-8: `terrace`, and a sub-division's
+  level top); left: walls that follow the ground when it changes, and an unfolded elevation of a wall chain for its
+  drawings.
 - **Scatter**: ~~components scattered over an area by a density or on a grid, a mix by weight, on the ground, in a model
   group; rows along a line~~ (#916: `scatter`, `hedge`); left: the planting families to scatter (see Plants), a
   component's scale, and Hedge in the desktop.

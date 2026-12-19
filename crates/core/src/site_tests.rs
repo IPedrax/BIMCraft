@@ -2607,3 +2607,370 @@ fn grading_one_place_changes_the_ground_nowhere_else() {
         assert!((was[k] - now[k]).abs() < 0.011, "at {:?}: {} is now {}", at[k], was[k], now[k]);
     }
 }
+
+// ---- Paths, curbs and terraces (`site::path`) ----
+
+/// Ground over a 20 m square rising 10 % to the east: its top is `0.1 x`.
+fn long_slope(s: &mut Session) -> u64 {
+    let points = json!([[0, 0, 0], [0, 20000, 0], [20000, 0, 2000], [20000, 20000, 2000]]);
+    id(&run(s, "toposolid", json!({"boundary": square(0.0, 20000.0), "points": points, "interval": 0})))
+}
+
+#[test]
+fn a_path_follows_the_ground_lengthwise_and_tilts_across() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    // A path 3 m wide running east up the slope along y = 10 m, falling 2 % to its right (south).
+    let r = run(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000, "cross_slope": 2}));
+    let path = id(&r);
+    assert_eq!(r["name"], "Path 1");
+    assert_eq!(r["area_m2"], 48.0);
+    assert_eq!(r["length"], 16000.0);
+    assert_eq!(r["boundary"], json!([[2000.0, 8500.0], [18000.0, 8500.0], [18000.0, 11500.0], [2000.0, 11500.0]]));
+    let t = toposolid_of(&s, path);
+    assert_eq!(t.host, Some(s.model.guid(ground as crate::model::Id)));
+    // Along its centreline it is the ground: 0.1 x. Across, 2 %: 30 mm down at its right edge, 30 up at its left.
+    // (Read a hair inside its edges: on an edge the higher of the two grounds that meet there is read.)
+    let at = [[5000.0, 10000.0], [15000.0, 10000.0], [5000.0, 8510.0], [5000.0, 11490.0], [15000.0, 9000.0]];
+    let got = heights_at(&mut s, &at, None);
+    let want = [500.0, 1500.0, 470.2, 529.8, 1480.0];
+    for k in 0..at.len() {
+        assert!((got[k] - want[k]).abs() < 0.02, "at {:?}: {}, not {}", at[k], got[k], want[k]);
+    }
+    // The ground beside it is as it was, and each spot has one top.
+    assert_eq!(heights_at(&mut s, &[[5000.0, 5000.0], [5000.0, 14000.0]], None), vec![500.0, 500.0]);
+    // Raised 100 mm, and falling the other way.
+    run(&mut s, "modify", json!({"id": path, "offset": 100, "path": {"cross_slope": -2}}));
+    let got = heights_at(&mut s, &[[5000.0, 10000.0], [5000.0, 8510.0], [5000.0, 11490.0]], None);
+    for (z, want) in got.iter().zip([600.0, 629.8, 570.2]) {
+        assert!((z - want).abs() < 0.02, "{got:?}");
+    }
+    // Its solid lies in the ground it cuts: the two together hold what the ground alone held, and the path's raise.
+    let whole = all_volume(&s);
+    assert!((whole - (400.0e6 * 300.0 + 48.0e6 * 100.0)).abs() < 1.0e6, "{whole}");
+    // A path of two legs is mitred at its corner.
+    let r = run(
+        &mut s,
+        "path",
+        json!({"host": ground, "centreline": [[2000, 2000], [8000, 2000], [8000, 6000]], "width": 2000, "name": "Lane"}),
+    );
+    assert_eq!(
+        r["boundary"],
+        json!([[2000.0, 1000.0], [9000.0, 1000.0], [9000.0, 6000.0], [7000.0, 6000.0], [7000.0, 3000.0], [2000.0, 3000.0]])
+    );
+    assert_eq!(r["area_m2"], 20.0);
+}
+
+#[test]
+fn a_crowned_path_falls_both_ways() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    let path = id(&run(
+        &mut s,
+        "path",
+        json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 6000, "cross_slope": 2.5, "crown": true}),
+    ));
+    // 3 m either side of the crown: 75 mm down at each edge, 25 mm a metre off the centreline.
+    let at = [[10000.0, 10000.0], [10000.0, 7010.0], [10000.0, 12990.0], [10000.0, 9000.0], [10000.0, 11000.0]];
+    let got = heights_at(&mut s, &at, Some(ground));
+    for (z, want) in got.iter().zip([1000.0, 925.25, 925.25, 975.0, 975.0]) {
+        assert!((z - want).abs() < 0.02, "{got:?}");
+    }
+    assert!(toposolid_of(&s, path).path.is_some_and(|p| p.crown));
+}
+
+#[test]
+fn a_path_leaving_the_ground_is_refused() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    let e = refused(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [22000, 10000]], "width": 3000, "name": "Drive"}));
+    assert!(e.contains("Path Drive runs outside its toposolid at (22000, 8500)"), "{e}");
+    // Its edge, not its centreline, past the ground's.
+    let e = refused(&mut s, "path", json!({"host": ground, "centreline": [[2000, 1000], [18000, 1000]], "width": 3000, "name": "Drive"}));
+    assert!(e.contains("Path Drive runs outside its toposolid at"), "{e}");
+    // A width of none, a slope past 20 %, a fall deeper than the path, a turn too sharp, an outline that crosses itself.
+    let e = refused(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 0}));
+    assert!(e.contains("over 0 and up to 100000 mm wide"), "{e}");
+    let e =
+        refused(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000, "cross_slope": 25}));
+    assert!(e.contains("-20 to 20 %"), "{e}");
+    let e =
+        refused(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 16000, "cross_slope": 10}));
+    assert!(e.contains("takes its edge 800 mm down, and it is 300 mm thick"), "{e}");
+    let e = refused(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000], [2000, 10100]], "width": 3000}));
+    assert!(e.contains("turns back on itself too sharply"), "{e}");
+    let hook = json!([[4000, 4000], [10000, 4000], [10000, 6000], [6000, 6000], [6000, 2000]]);
+    let e = refused(&mut s, "path", json!({"host": ground, "centreline": hook, "width": 1000}));
+    assert!(e.contains("crosses itself at"), "{e}");
+    let e = refused(&mut s, "path", json!({"host": ground, "width": 3000}));
+    assert!(e.contains("give `centreline`"), "{e}");
+    // An area path is a sub-division as it is.
+    let r =
+        run(&mut s, "path", json!({"host": ground, "boundary": [[4000, 4000], [8000, 4000], [8000, 8000], [4000, 8000]], "name": "Court"}));
+    assert_eq!(r["area_m2"], 16.0);
+    assert!(toposolid_of(&s, id(&r)).path.is_none());
+}
+
+#[test]
+fn editing_the_centreline_re_derives_the_boundary() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    let path = id(&run(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000})));
+    // A new line and a new width: the outline is worked out again, the rest of its own kept.
+    run(&mut s, "modify", json!({"id": path, "path": {"centreline": [[4000, 6000], [16000, 6000]], "width": 2000}}));
+    let t = toposolid_of(&s, path);
+    assert_eq!(t.boundary, vec![P2(4000.0, 5000.0), P2(16000.0, 5000.0), P2(16000.0, 7000.0), P2(4000.0, 7000.0)]);
+    assert_eq!(t.path.as_ref().map(|p| p.width), Some(2000.0));
+    // One that would leave the ground is refused, and the path is as it was.
+    let e = refused(&mut s, "modify", json!({"id": path, "path": {"centreline": [[4000, 6000], [26000, 6000]]}}));
+    assert!(e.contains("runs outside its toposolid"), "{e}");
+    // An area has no centreline to edit.
+    let court = id(&run(&mut s, "path", json!({"host": ground, "boundary": [[4000, 12000], [8000, 12000], [8000, 16000], [4000, 16000]]})));
+    let e = refused(&mut s, "modify", json!({"id": court, "path": {"width": 2000}}));
+    assert!(e.contains("is not a path by its centreline"), "{e}");
+    // Saved and read again, the path is a path.
+    let text = serde_json::to_string(&*s.model).unwrap();
+    let (m, left_out) = crate::model::Model::read(&text).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    assert!(
+        matches!(m.elements.get(path as crate::model::Id), Some(Element::Toposolid(t)) if t.path.as_ref().is_some_and(|p| p.width == 2000.0))
+    );
+}
+
+#[test]
+fn a_curb_runs_along_the_path_edge_at_its_reveal() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    let curbs = json!({"left": true, "right": {"height": 250, "width": 120, "reveal": 100, "profile": "splayed"}});
+    let r = run(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000, "curbs": curbs}));
+    let path = id(&r);
+    assert_eq!(r["curb_m"], 32.0);
+    let t = toposolid_of(&s, path);
+    let stretches = crate::site::path::stretches(&s.model, &t);
+    assert_eq!(stretches.len(), 2);
+    // The left one against the path's left edge (y = 11.5 m), 150 wide outward, its top 150 over the path there.
+    let left = stretches.iter().find(|x| x.a[1] == 11500.0).expect("the left curb");
+    assert_eq!((left.a_out, left.b_out), (P2(2000.0, 11650.0), P2(18000.0, 11650.0)));
+    assert_eq!(left.reveal, [150.0, 150.0]);
+    assert!((left.a[2] - 200.0).abs() < 0.02 && (left.b[2] - 1800.0).abs() < 0.02, "the path's top along its edge: {left:?}");
+    let right = stretches.iter().find(|x| x.a[1] == 8500.0).expect("the right curb");
+    assert_eq!(right.a_out, P2(2000.0, 8380.0));
+    assert_eq!((right.reveal, right.height), ([100.0, 100.0], 250.0));
+    // In 3D each is a closed solid from its foot to its top.
+    let solids = crate::view3d::solids(&s.model);
+    let mine: Vec<&crate::view3d::Solid> = solids.iter().filter(|x| x.owner() == path as crate::model::Id).collect();
+    assert_eq!(mine.len(), 3, "the path's ground and two curbs");
+    let boxes: Vec<(f64, f64)> = mine
+        .iter()
+        .filter(|x| matches!(x, crate::view3d::Solid::Mesh { cut: true, .. }))
+        .map(|x| x.triangles().iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2]))))
+        .collect();
+    assert_eq!(boxes.len(), 2);
+    // The left: from 300 under its top at the low end (200 + 150 - 300) to its top at the high end (1800 + 150).
+    assert!(boxes.iter().any(|(lo, hi)| (lo - 50.0).abs() < 0.02 && (hi - 1950.0).abs() < 0.02), "{boxes:?}");
+    // A plan draws each curb's two top edges.
+    let level = s.model.levels()[0].0;
+    let view = crate::render::View { angle: 0.0, scale: 0.03, cx: 10000.0, cy: 10000.0, width: 800, height: 800 };
+    let d = crate::render::draw(&s.model, level, view);
+    let lines = lines_of(&d, path, crate::render::Part::Projection);
+    let has = |a: P2, b: P2| {
+        let (pa, pb) = (view.px(a), view.px(b));
+        lines.iter().any(|l| l.len() == 2 && ((l[0] == pa && l[1] == pb) || (l[0] == pb && l[1] == pa)))
+    };
+    assert!(has(P2(2000.0, 11650.0), P2(18000.0, 11650.0)) && has(P2(2000.0, 8380.0), P2(18000.0, 8380.0)), "{} lines", lines.len());
+    // A section across the path cuts both curbs.
+    let sec = id(&run(&mut s, "section", json!({"start": [10000, 6000], "end": [10000, 14000]})));
+    let view = crate::render::section_fit(&s.model, sec, 1600, 800);
+    let d = crate::render::section(&s.model, sec, view);
+    // Inside the left curb, over the path's top: along the section 11.5 m + 75 from the line's start at y = 6 m, read from
+    // its other end; the path's top there is 1030 (1000, and 2 %... none here: level across), the curb's 1150.
+    let cut = |s_along: f64, z: f64| d.pick(view.px(P2(s_along, z)), 0.5);
+    assert_eq!(cut(14000.0 - 11575.0, 1100.0), Some(path as crate::model::Id), "the left curb's section");
+    assert_eq!(cut(14000.0 - 8440.0, 1050.0), Some(path as crate::model::Id), "the right curb's section");
+    assert_eq!(cut(14000.0 - 10000.0, 1100.0), None, "over the path, between them, nothing");
+    // Taken off, and a curb with a material the project has not.
+    run(&mut s, "modify", json!({"id": path, "path": {"curbs": {"left": null}}}));
+    assert_eq!(crate::site::path::stretches(&s.model, &toposolid_of(&s, path)).len(), 1);
+    let e = refused(&mut s, "modify", json!({"id": path, "path": {"curbs": {"left": {"material": "Granite"}}}}));
+    assert!(e.contains("no material `Granite`"), "{e}");
+    let e = refused(&mut s, "modify", json!({"id": path, "path": {"curbs": {"left": {"reveal": 500}}}}));
+    assert!(e.contains("`reveal` of 500 mm: 0 up to its height"), "{e}");
+}
+
+#[test]
+fn curbs_meet_where_paths_cross() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    let both = json!({"left": true, "right": true});
+    // A road east-west and a lane across it north-south, each 3 m wide with curbs: where one passes through the other
+    // its curbs stop, so the crossing is clear.
+    let road =
+        id(&run(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000, "curbs": both})));
+    let lane =
+        id(&run(&mut s, "path", json!({"host": ground, "centreline": [[10000, 13000], [10000, 18000]], "width": 3000, "curbs": both})));
+    let lane_curbs = crate::site::path::stretches(&s.model, &toposolid_of(&s, lane));
+    assert_eq!(lane_curbs.len(), 2);
+    // The road's north curb is cut where the lane's mouth could be; here the lane starts 1.5 m north of the road's edge,
+    // so the road's curbs run whole: 16 m each.
+    let road_len = crate::site::path::length(&s.model, &toposolid_of(&s, road));
+    assert!((road_len - 32000.0).abs() < 0.1, "{road_len}");
+    // The lane brought down to the road's edge: its curbs end at the road, and the road's north curb opens for it.
+    run(&mut s, "modify", json!({"id": lane, "path": {"centreline": [[10000, 11500], [10000, 18000]]}}));
+    let road_curbs = crate::site::path::stretches(&s.model, &toposolid_of(&s, road));
+    let north: Vec<&crate::site::path::Stretch> = road_curbs.iter().filter(|x| x.a[1] == 11500.0).collect();
+    assert_eq!(north.len(), 2, "cut in two by the lane's mouth: {north:?}");
+    let open: f64 = 16000.0 - north.iter().map(|x| (x.b[0] - x.a[0]).abs()).sum::<f64>();
+    assert!((open - 3000.0).abs() < 0.1, "{open} mm left open for the lane");
+    assert!(north.iter().all(|x| x.a[0].max(x.b[0]) <= 8500.01 || x.a[0].min(x.b[0]) >= 11499.99));
+    // The road's south curb is whole.
+    assert_eq!(road_curbs.iter().filter(|x| x.a[1] == 8500.0).count(), 1);
+}
+
+#[test]
+fn a_curb_ramp_drops_to_zero_at_the_codes_slope() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    // The project's building code allows a ramp its `slope_max`: a 150 mm kerb comes down over 150 / that.
+    let slope = s.model.rules::<crate::codes::checks::RampRules>().slope_max;
+    assert!(slope > 0.0);
+    let rise = 150.0 / (slope / 100.0);
+    // A dropped kerb 1.2 m wide, 8 m along the right curb.
+    let curbs = json!({"right": {"ramps": [{"at": 8000, "width": 1200}]}});
+    let path =
+        id(&run(&mut s, "path", json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000, "curbs": curbs})));
+    let stretches = crate::site::path::stretches(&s.model, &toposolid_of(&s, path));
+    // Five stretches: full, coming down, flush, going up, full.
+    assert_eq!(stretches.len(), 5, "{stretches:?}");
+    let by_x = |x: f64| stretches.iter().find(|st| st.a[0].min(st.b[0]) <= x && x <= st.a[0].max(st.b[0])).expect("a stretch there");
+    assert_eq!(by_x(3000.0).reveal, [150.0, 150.0]);
+    assert_eq!(by_x(10000.0).reveal, [0.0, 0.0], "flush with the path over the ramp's width");
+    let down = by_x(2000.0 + 8000.0 - 600.0 - rise / 2.0);
+    assert!((down.reveal[0] - 150.0).abs() < 0.01 && down.reveal[1].abs() < 0.01, "{down:?}");
+    assert!(((down.b[0] - down.a[0]).abs() - rise).abs() < 0.01, "it comes down over {rise} mm, not {}", (down.b[0] - down.a[0]).abs());
+    assert_eq!(by_x(17000.0).reveal, [150.0, 150.0]);
+    // Its solid is whole all along: every stretch a closed solid.
+    for st in &stretches {
+        let tris = crate::site::path::solid(st);
+        assert!(tris.len() >= 8, "{st:?}");
+        let mut edges: std::collections::BTreeMap<([i64; 3], [i64; 3]), i32> = std::collections::BTreeMap::new();
+        let key = |p: [f64; 3]| p.map(|v| (v * 100.0).round() as i64);
+        for t in &tris {
+            for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                let (a, b) = (key(a), key(b));
+                *edges.entry(if a <= b { (a, b) } else { (b, a) }).or_default() += 1;
+            }
+        }
+        assert!(edges.values().all(|n| *n == 2), "a stretch's solid is closed: {st:?}");
+    }
+    // A code that allows a gentler ramp makes it come down over more.
+    run(&mut s, "building_code", json!({"rules": {"ramps": {"slope_max": 5}}}));
+    let stretches = crate::site::path::stretches(&s.model, &toposolid_of(&s, path));
+    let down = stretches.iter().find(|st| st.reveal[0] > st.reveal[1]).expect("the way down");
+    assert!(((down.b[0] - down.a[0]).abs() - 3000.0).abs() < 0.01, "150 mm at 5 % is 3 m: {down:?}");
+}
+
+#[test]
+fn curb_length_schedules() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    run(
+        &mut s,
+        "path",
+        json!({"host": ground, "centreline": [[2000, 10000], [18000, 10000]], "width": 3000, "curbs": {"left": true}, "name": "Road"}),
+    );
+    // A paved court with a curb along three of its sides.
+    let court = id(&run(
+        &mut s,
+        "path",
+        json!({"host": ground, "boundary": [[4000, 14000], [10000, 14000], [10000, 18000], [4000, 18000]], "name": "Court"}),
+    ));
+    let r = run(&mut s, "curb", json!({"id": court, "from": 1, "to": 0}));
+    assert_eq!(r["curbs"], 1);
+    assert_eq!(r["curb_m"], 14.0);
+    let r = run(&mut s, "schedule", json!({"name": "Paving", "category": "toposolid", "fields": ["Name", "Path Length", "Curb Length"]}));
+    let rows: Vec<Value> = r["rows"].as_array().cloned().unwrap_or_default();
+    let row = |name: &str| rows.iter().find(|row| row[0] == json!(name)).unwrap_or_else(|| panic!("no row of {name}: {r}")).clone();
+    // Lengths, in the project's units: millimetres.
+    assert_eq!((row("Road")[1].clone(), row("Road")[2].clone()), (json!(16000.0), json!(16000.0)), "{r}");
+    assert_eq!(row("Court")[2], json!(14000.0), "{r}");
+    // All the way round, then none.
+    run(&mut s, "curb", json!({"id": court, "remove": true}));
+    assert_eq!(run(&mut s, "curb", json!({"id": court}))["curb_m"], 20.0);
+    assert_eq!(run(&mut s, "curb", json!({"id": court, "remove": true}))["curbs"], 0);
+    // Refused: on the toposolid itself, a corner it has not.
+    let e = refused(&mut s, "curb", json!({"id": ground}));
+    assert!(e.contains("a toposolid of its own"), "{e}");
+    let e = refused(&mut s, "curb", json!({"id": court, "from": 0, "to": 9}));
+    assert!(e.contains("`to` is a corner of its outline, 0 to 3"), "{e}");
+    // IFC: the road's curb is a kerb, a proxy that says so, with its length.
+    let ifc = crate::ifc::export(&s.model);
+    let kerbs: Vec<&str> = ifc.lines().filter(|l| l.contains("=IFCBUILDINGELEMENTPROXY(") && l.contains(",'Kerb',")).collect();
+    assert_eq!(kerbs.len(), 1, "{kerbs:?}");
+    assert!(kerbs[0].contains("'Road kerb'"));
+}
+
+#[test]
+fn terraces_make_flat_steps_between_walls() {
+    let mut s = Session::new();
+    let ground = long_slope(&mut s);
+    // Three lines across the slope, at x = 4, 10 and 16 m: two terraces between them, level at 700 and 1300.
+    let lines = json!([[[4000, 2000], [4000, 18000]], [[10000, 2000], [10000, 18000]], [[16000, 2000], [16000, 18000]]]);
+    let r = run(&mut s, "terrace", json!({"host": ground, "lines": lines, "heights": [700, 1300]}));
+    let terraces: Vec<u64> = r["terraces"].as_array().unwrap().iter().filter_map(Value::as_u64).collect();
+    assert_eq!(terraces.len(), 2);
+    assert_eq!(r["walls"].as_array().unwrap().len(), 3);
+    assert_eq!(toposolid_of(&s, terraces[0]).flat_top, Some(700.0));
+    assert_eq!(toposolid_of(&s, terraces[0]).name, "Terrace 1");
+    // Each terrace is level, whatever the ground was under it: cut where it stood higher, filled where lower.
+    let at = [[5000.0, 10000.0], [9000.0, 10000.0], [11000.0, 5000.0], [15000.0, 15000.0], [2000.0, 10000.0], [18000.0, 10000.0]];
+    assert_eq!(heights_at(&mut s, &at, None), vec![700.0, 700.0, 1300.0, 1300.0, 200.0, 1800.0]);
+    // The ground's solid under them: the first terrace's fill stands on the ground at its low side (the ground 400 there,
+    // the terrace's own 300 down from 700), and its high side is cut into the ground.
+    let t = toposolid_of(&s, terraces[0]);
+    let slabs = crate::site::topo::slabs(&s.model, &t);
+    let (lo, hi) = slabs.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), sl| {
+        sl.ring.iter().fold((lo, hi), |(lo, hi), q| (lo.min(sl.bottom.at(*q)), hi.max(sl.top.at(*q))))
+    });
+    assert!((lo - 400.0).abs() < 0.02 && (hi - 700.0).abs() < 0.02, "from {lo} to {hi}");
+    // Nothing overlaps: the ground and the terraces together fill each spot once, from the ground's bottom to the top.
+    let ground_t = toposolid_of(&s, ground);
+    let host_slabs = crate::site::topo::slabs(&s.model, &ground_t);
+    let under =
+        |q: P2| host_slabs.iter().filter(|sl| geom::contains(&sl.ring, q)).map(|sl| (sl.bottom.at(q), sl.top.at(q))).collect::<Vec<_>>();
+    // Where the terrace is cut in (x = 9 m: the ground was 900, the terrace's bottom 400): the ground is left from its
+    // bottom (600) down... its type is 300 thick, so nothing of it is left over 600; it stands from 600 to 400? No: its
+    // bottom is 300 under its own top, 600, over the terrace's bottom, so none of it is left there.
+    assert!(under(P2(9000.0, 10000.0)).is_empty(), "{:?}", under(P2(9000.0, 10000.0)));
+    // Where it is filled (x = 5 m: the ground 500, the terrace's bottom 400): the ground is cut down to 400, from its
+    // bottom at 200.
+    let left = under(P2(5000.0, 10000.0));
+    assert_eq!(left.len(), 1, "{left:?}");
+    assert!((left[0].0 - 200.0).abs() < 0.02 && (left[0].1 - 400.0).abs() < 0.02, "{left:?}");
+    // The middle wall stands between the two terraces: its top at the higher, 1300, its foot under the lower, 700.
+    let wall = r["walls"][1].as_u64().unwrap();
+    let (base, top) = heights(&s, wall);
+    assert!((top - 1300.0).abs() < 1.0 && (base - 700.0).abs() < 1.0, "from {base} to {top}");
+    // Moved, a terrace is level at its new height; a pad is one made by Sub-Divide.
+    run(&mut s, "modify", json!({"id": terraces[1], "flat_top": 1500}));
+    assert_eq!(heights_at(&mut s, &[[13000.0, 9000.0]], None), vec![1500.0]);
+    run(&mut s, "undo", json!({}));
+    run(&mut s, "undo", json!({}));
+    assert!(ids_of(&mut s, "toposolid").len() == 1, "one undo step takes the terraces and their walls back");
+    let pad = run(
+        &mut s,
+        "subdivide",
+        json!({"id": ground, "boundary": [[6000, 6000], [9000, 6000], [9000, 9000], [6000, 9000]], "flat_top": 1000}),
+    );
+    assert_eq!(heights_at(&mut s, &[[7000.0, 7000.0]], None), vec![1000.0]);
+    assert_eq!(pad["top"], json!([1000.0, 1000.0]));
+    // Refused: heights that do not match the lines, lines that cross, a line off the ground.
+    let e = refused(&mut s, "terrace", json!({"host": ground, "lines": lines, "heights": [700]}));
+    assert!(e.contains("`heights` is the level of each terrace"), "{e}");
+    let crossed = json!([[[4000, 2000], [14000, 18000]], [[14000, 2000], [4000, 18000]]]);
+    let e = refused(&mut s, "terrace", json!({"host": ground, "lines": crossed, "heights": [700]}));
+    assert!(!e.is_empty());
+}
+
+fn ids_of(s: &mut Session, category: &str) -> Vec<u64> {
+    run(s, "elements", json!({"category": category}))["elements"].as_array().map(|a| a.iter().map(id).collect()).unwrap_or_default()
+}

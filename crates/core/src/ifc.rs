@@ -69,6 +69,8 @@ const DEVICE: u64 = 53;
 const DEVICE_DEFINES: u64 = 54;
 const CONNECTOR: u64 = 55;
 const CONNECTOR_DEFINES: u64 = 56;
+/// A sub-division's curbs, a product of their own.
+const KERB: u64 = 108;
 const TYPE_MATERIALS: u64 = 57;
 const USAGE_MATERIALS: u64 = 58;
 const CLASSIFIES: u64 = 59;
@@ -2188,6 +2190,32 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 ];
                 // IFC has no quantity set of a geographic element's: these go by the name any element's may.
                 w.quantities(ent, TERRAIN_QUANTITIES, &values, id);
+                // Its curbs: one product, a kerb. IFC4.3 has `IfcKerb`; IFC4 and IFC2x3 have none, so every schema takes
+                // a proxy whose object type says what it is.
+                let stretches = crate::site::path::stretches(m, t);
+                let sets: Vec<u64> = stretches
+                    .iter()
+                    .map(|st| {
+                        crate::site::path::solid(st)
+                            .into_iter()
+                            .map(|tri| tri.map(|p| [p[0], p[1], p[2] - m.elevation(t.level)]))
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|tris| !tris.is_empty())
+                    .map(|tris| w.faceset(&tris))
+                    .collect();
+                if !sets.is_empty() {
+                    let kerb_at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                    let kerb_shape = w.tessellated(&sets);
+                    let kerb = w.add(format!(
+                        "IFCBUILDINGELEMENTPROXY({},$,{},$,'Kerb',#{kerb_at},#{kerb_shape},'{id}',.USERDEFINED.)",
+                        w.guid(KERB, id),
+                        s(&format!("{} kerb", t.name))
+                    ));
+                    contained.entry(t.level).or_default().push(kerb);
+                    let run: f64 = stretches.iter().map(|st| P2(st.a[0], st.a[1]).dist(P2(st.b[0], st.b[1]))).sum();
+                    w.quantities(kerb, TERRAIN_QUANTITIES, &[("Length", "LENGTH", run)], id + (1 << 40));
+                }
             }
             // A toposurface: terrain with no thickness, its triangles as they are, an open surface. It stands on no level:
             // it goes in the lowest storey, placed from it.

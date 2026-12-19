@@ -242,6 +242,7 @@ fn the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width() {
         "Remove Excavation",
         "Surface Tools",
         "Analysis",
+        "Path",
         "Terrain Analysis",
         "Scatter",
         "Number",

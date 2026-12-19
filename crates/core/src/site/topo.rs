@@ -126,6 +126,16 @@ pub fn overlap(a: &[P2], b: &[P2]) -> f64 {
 pub fn top(m: &Model, t: &Toposolid) -> Vec<Piece> {
     let whole = whole_top(m, t);
     match t.host {
+        // A path: its top tilted across, stretch by stretch of its centreline.
+        Some(_) if t.path.is_some() => t
+            .path
+            .as_ref()
+            .map_or_else(Vec::new, |spec| crate::site::path::pieces(t, spec, &whole).into_iter().map(|(r, top, _)| (r, top)).collect()),
+        // A terrace: level at its own height.
+        Some(_) if t.flat_top.is_some() => {
+            let level = Plane::flat(t.flat_top.unwrap_or(0.0));
+            whole.iter().flat_map(|(ring, _)| inside(ring, &t.boundary).into_iter().map(move |r| (r, level))).collect()
+        }
         Some(_) => whole
             .iter()
             .flat_map(|(ring, plane)| inside(ring, &t.boundary).into_iter().map(move |r| (r, Plane { z: plane.z + t.offset, ..*plane })))
@@ -167,6 +177,34 @@ pub fn subdivisions_of<'m>(m: &'m Model, t: &Toposolid) -> Vec<&'m Toposolid> {
     grounds.into_iter().filter(|(_, x)| x.host == Some(guid)).map(|(_, x)| x).collect()
 }
 
+/// What is left of a host's ground under sub-division `sub`, over one piece of the host's whole top: each part of the
+/// piece inside the sub-division, with the plane the ground is cut down to there (the sub-division's bottom). Under a
+/// terrace filled over the ground, that is the ground itself.
+pub fn left_under(m: &Model, sub: &Toposolid, ring: &[P2], plane: Plane) -> Vec<(Vec<P2>, Plane)> {
+    let pieces = inside(ring, &sub.boundary);
+    match sub.flat_top {
+        Some(level) => {
+            let bottom = Plane::flat(level - m.toposolid_thickness(sub));
+            let mut out = Vec::new();
+            for piece in pieces {
+                let cut = geom::clip(&piece, |q| plane.at(q) - bottom.at(q));
+                if cut.len() >= 3 && geom::area(&cut).abs() > 1e-6 {
+                    out.push((cut, bottom));
+                }
+                let fill = geom::clip(&piece, |q| bottom.at(q) - plane.at(q));
+                if fill.len() >= 3 && geom::area(&fill).abs() > 1e-6 {
+                    out.push((fill, plane));
+                }
+            }
+            out
+        }
+        None => {
+            let d = depth(m, sub);
+            pieces.into_iter().map(|piece| (piece, Plane { z: plane.z - d, ..plane })).collect()
+        }
+    }
+}
+
 /// How deep a sub-division's bottom lies under its host's top, mm: its type's thickness, and its offset's depth when it is
 /// lowered.
 pub fn depth(m: &Model, sub: &Toposolid) -> f64 {
@@ -189,6 +227,38 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
     // A slab from `top` down: `rise` deep, or to the level underside.
     let slab = |ring: Vec<P2>, top: Plane, rise: f64| Slab { ring, bottom: under.unwrap_or(Plane { z: top.z - rise, ..top }), top };
     match t.host {
+        // A path: its top tilted, its bottom the ground's own slope under it, so it lies flush in the ground it cuts.
+        Some(_) if t.path.is_some() => {
+            let rise = thickness + t.offset.max(0.0);
+            let whole = whole_top(m, t);
+            t.path.as_ref().map_or_else(Vec::new, |spec| {
+                crate::site::path::pieces(t, spec, &whole)
+                    .into_iter()
+                    .map(|(ring, top, base)| Slab { ring, bottom: Plane { z: base.z - rise, ..base }, top })
+                    .filter(|s| s.rise() > 0.01)
+                    .collect()
+            })
+        }
+        // A terrace: from its level top down its thickness where the ground stands that high, and down to the ground
+        // where it is filled over it.
+        Some(_) if t.flat_top.is_some() => {
+            let level = t.flat_top.unwrap_or(0.0);
+            let (top, bottom) = (Plane::flat(level), Plane::flat(level - thickness));
+            let mut out = Vec::new();
+            for (ring, ground) in whole_top(m, t) {
+                for piece in inside(&ring, &t.boundary) {
+                    let cut = geom::clip(&piece, |q| ground.at(q) - bottom.at(q));
+                    if cut.len() >= 3 && geom::area(&cut).abs() > 1e-6 {
+                        out.push(Slab { ring: cut, bottom, top });
+                    }
+                    let fill = geom::clip(&piece, |q| bottom.at(q) - ground.at(q));
+                    if fill.len() >= 3 && geom::area(&fill).abs() > 1e-6 {
+                        out.push(Slab { ring: fill, bottom: ground, top });
+                    }
+                }
+            }
+            out
+        }
         Some(_) => {
             let rise = thickness + t.offset.max(0.0);
             top(m, t).into_iter().map(|(ring, plane)| slab(ring, plane, rise)).collect()
@@ -216,9 +286,10 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
             let subs = subdivisions_of(m, t);
             for (ring, plane) in if subs.is_empty() { Vec::new() } else { whole_top(m, t) } {
                 for sub in &subs {
-                    let d = depth(m, sub);
-                    for piece in inside(&ring, &sub.boundary) {
-                        lay(piece, Plane { z: plane.z - d, ..plane }, (thickness - d).max(0.0));
+                    for (piece, left) in left_under(m, sub, &ring, plane) {
+                        // As thick as the type under what is left, less what the sub-division took of it.
+                        let taken = plane.at(geom::centroid(&piece)) - left.at(geom::centroid(&piece));
+                        lay(piece, left, (thickness - taken).max(0.0));
                     }
                 }
             }
@@ -232,21 +303,28 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
             }
             for (ring, plane) in whole_top(m, t) {
                 for sub in &subs {
-                    let d = depth(m, sub);
                     // What is left of the ground under the sub-division: from its bottom down.
-                    let left = Plane { z: plane.z - d, ..plane };
-                    match under {
-                        None if thickness - d <= 0.01 => {}
-                        None => out.extend(inside(&ring, &sub.boundary).into_iter().map(|piece| slab(piece, left, thickness - d))),
-                        // Down to the level underside, where the sub-division's bottom is still over it.
-                        Some(u) => out.extend(
-                            inside(&ring, &sub.boundary)
-                                .into_iter()
-                                .map(|piece| geom::clip(&piece, |q| left.at(q) - u.at(q)))
-                                .filter(|piece| piece.len() >= 3 && geom::area(piece).abs() > 1e-6)
-                                .map(|piece| slab(piece, left, 0.0))
-                                .filter(|s| s.rise() > 0.01),
-                        ),
+                    for (piece, left) in left_under(m, sub, &ring, plane) {
+                        match under {
+                            // Down to the ground's own underside, its type's thickness under its top.
+                            None => {
+                                let bottom = Plane { z: plane.z - thickness, ..plane };
+                                let kept = geom::clip(&piece, |q| left.at(q) - bottom.at(q) - 0.01);
+                                if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
+                                    out.push(Slab { ring: kept, bottom, top: left });
+                                }
+                            }
+                            // Down to the level underside, where the sub-division's bottom is still over it.
+                            Some(u) => {
+                                let kept = geom::clip(&piece, |q| left.at(q) - u.at(q));
+                                if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
+                                    let made = slab(kept, left, 0.0);
+                                    if made.rise() > 0.01 {
+                                        out.push(made);
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
