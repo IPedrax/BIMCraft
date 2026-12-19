@@ -203,6 +203,28 @@ fn panels_stop_where_the_profile_crosses_its_centre_plane_on_each_side() {
 }
 
 #[test]
+fn the_3d_view_pulls_glass_back_from_a_profiled_mullion_and_the_model_keeps_its_size() {
+    use crate::view3d::{GLASS_PULL, Solid};
+    let mut s = session();
+    one_vertical(&mut s);
+    let id = wall(&mut s, "Tees", 2000.0, 3000.0);
+    // Along the wall, each panel's box in the 3D view: its end faces would lie on the stem's and fight it through the glass.
+    let mut shown: Vec<f64> = crate::view3d::solids(&s.model)
+        .iter()
+        .filter_map(|x| match x {
+            Solid::Box { owner, a, z, .. } if *owner == id && z.1 - z.0 > 2000.0 => Some(a.1 - a.0),
+            _ => None,
+        })
+        .collect();
+    shown.sort_by(f64::total_cmp);
+    let close = |x: f64, y: f64| (x - y).abs() < 1e-9;
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    assert!(close(shown[0], 970.0 - 2.0 * GLASS_PULL) && close(shown[1], 990.0 - 2.0 * GLASS_PULL), "{shown:?}");
+    // The model, its schedules and IFC keep the panels' own size.
+    assert_eq!(panels_along(&layout_of(&s, id)), [(0.0, 990.0), (1030.0, 2000.0)]);
+}
+
+#[test]
 fn a_rectangular_mullion_still_stops_panels_at_its_box() {
     let mut s = session();
     grid(
