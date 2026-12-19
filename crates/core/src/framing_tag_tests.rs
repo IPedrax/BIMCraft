@@ -329,3 +329,26 @@ fn a_callouts_line_ends_where_its_span_does_at_any_zoom_and_only_its_arrows_and_
         }
     }
 }
+
+#[test]
+fn on_a_hipped_slope_the_callout_stops_at_the_last_rafter_that_reaches_it_not_the_jacks_by_the_corners() {
+    let mut s = Session::new();
+    let _ = crate::framing_roof_tests::cabin(&mut s, json!({}));
+    let hip = first(&run(
+        &mut s,
+        "roof",
+        json!({"boundary": [[40000, 0], [48000, 0], [48000, 5000], [40000, 5000]], "level": "Level 1", "offset": 2400, "slope": 30,
+               "type": "2x10 Roof"}),
+    ));
+    run(&mut s, "frame", json!({"id": hip, "type": "Cabin Roof"}));
+    // The long slopes have the most rafters: a trapezoid whose hips close in from the corners at 45 degrees in plan.
+    let tag = first(&run(&mut s, "tag", json!({"id": hip, "span": true})));
+    let e = element(&mut s, tag);
+    let (a, b) = (p2(&e["span"][0]), p2(&e["span"][1]));
+    assert!((a.1 - b.1).abs() < 1e-6, "level: {a:?} {b:?}");
+    let y = if a.1 < 2500.0 { a.1 } else { 5000.0 - a.1 };
+    // Within the hips at that height, give or take a rafter's spacing: not out over the corners.
+    let (lo, hi) = (a.0.min(b.0), a.0.max(b.0));
+    assert!(lo > 40000.0 + y - 410.0 && hi < 48000.0 - y + 410.0, "{a:?} {b:?} at {y}");
+    assert_ne!(text(&mut s, tag), "?");
+}

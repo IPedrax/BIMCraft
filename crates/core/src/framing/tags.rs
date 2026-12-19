@@ -111,8 +111,8 @@ pub fn callout_text(m: &Model, f: &Framing, [a, b]: [P2; 2]) -> String {
     format!("{} {words} @ {spacing} {oc}", member_text(m, f, mem))
 }
 
-/// The line a callout takes when none is given: square to the field's members, from the first to the last, across the middle
-/// of them; a roof's on slope `slope` (by default the one with the most rafters). None where the field has no members.
+/// The line a callout takes when none is given: square to the field's members, across the middle of them, from the first to
+/// the last that reach that far; a roof's on slope `slope` (by default the one with the most rafters). None where the field has no members.
 pub fn default_span(f: &Framing, slope: Option<usize>) -> Option<[P2; 2]> {
     let role = main_role(f);
     let mut field: Vec<&Member> = f.members.iter().filter(|x| x.role == role).collect();
@@ -128,15 +128,21 @@ pub fn default_span(f: &Framing, slope: Option<usize>) -> Option<[P2; 2]> {
         })?;
         field.retain(|x| on_slope(&x.key, n));
     }
-    let first = field.first()?;
-    // The members of a field lie in one frame (a floor's, a roof's slope's): along it and across it.
-    let [origin, x] = f.frame_of(first);
+    // The members of a field lie in one frame (a floor's, a roof's slope's): along it and across it. A hip rafter on the
+    // slope has its own, along the hip, so the frame most of them share is the field's, and only they are measured in it.
+    let same = |p: [P2; 2], q: [P2; 2]| p[0].dist(q[0]) < 1.0 && p[1].dist(q[1]) < 1e-6;
+    let [origin, x] =
+        field.iter().map(|mem| f.frame_of(mem)).max_by_key(|fr| field.iter().filter(|mem| same(f.frame_of(mem), *fr)).count())?;
+    field.retain(|mem| same(f.frame_of(mem), [origin, x]));
     let across = x.perp();
     let mids: Vec<(f64, f64)> = field.iter().map(|mem| ((mem.s[0] + mem.s[1]) / 2.0, (mem.across[0] + mem.across[1]) / 2.0)).collect();
     let mut along: Vec<f64> = mids.iter().map(|(s, _)| *s).collect();
     along.sort_by(f64::total_cmp);
     let s = *along.get(along.len() / 2)?;
-    let (lo, hi) = mids.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, a)| (lo.min(*a), hi.max(*a)));
+    // From the first to the last member it crosses there: on a hip's slope the short jacks by the corners stop short of the
+    // middle, and a line out to them would run off the roof.
+    let crossed = field.iter().zip(&mids).filter(|(mem, _)| mem.s[0].min(mem.s[1]) - 1.0 <= s && s <= mem.s[0].max(mem.s[1]) + 1.0);
+    let (lo, hi) = crossed.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, (_, a))| (lo.min(*a), hi.max(*a)));
     if !(lo.is_finite() && hi.is_finite()) || hi - lo < 1.0 {
         return None;
     }
