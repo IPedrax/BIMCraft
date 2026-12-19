@@ -1,6 +1,7 @@
 //! Draw order among a view's detail elements, as Revit's Arrange panel (Bring to Front, Send to Back, Bring Forward, Send
-//! Backward): detail items, detail lines (insulation and revision clouds among them), filled and masking regions, and
-//! repeating details, each with an `order` in its view. They all draw over the model; text, tags, dimensions and Generic
+//! Backward): detail items, detail lines (insulation and revision clouds among them), filled and masking regions,
+//! repeating details and detail groups, each with an `order` in its view. A detail group's members draw at the group's
+//! place, in their own order; a member has no place of its own, and is arranged with its group. They all draw over the model; text, tags, dimensions and Generic
 //! Annotation stay over them, outside the stack ([detail items]).
 //!
 //! A view whose detail elements all have order 0 draws as it always has: its regions first, then the rest by id. `arrange`
@@ -25,6 +26,7 @@ pub fn stacked(m: &Model, e: &Element) -> Option<(Guid, bool, i32, u8)> {
         Element::FilledRegion(r) => Some((r.view, r.ceiling, r.order, 0)),
         Element::DetailLine(l) => Some((l.view, l.ceiling, l.order, 1)),
         Element::RepeatingDetail(r) => Some((r.view, false, r.order, 1)),
+        Element::DetailGroup(g) => Some((g.view, false, g.order, 1)),
         Element::Annotation(a) if m.families.get(&a.family).is_some_and(|f| f.is_detail_item()) => Some((a.view, false, a.order, 1)),
         _ => None,
     }
@@ -36,9 +38,15 @@ pub fn order(e: &Element) -> i32 {
         Element::FilledRegion(r) => r.order,
         Element::DetailLine(l) => l.order,
         Element::RepeatingDetail(r) => r.order,
+        Element::DetailGroup(g) => g.order,
         Element::Annotation(a) => a.order,
         _ => 0,
     }
+}
+
+/// An element as placed anew: at 0, on top of its view's draw order (a copy, a paste).
+pub fn placed(e: &mut Element) {
+    set_order(e, 0);
 }
 
 fn set_order(e: &mut Element, to: i32) {
@@ -46,6 +54,7 @@ fn set_order(e: &mut Element, to: i32) {
         Element::FilledRegion(r) => r.order = to,
         Element::DetailLine(l) => l.order = to,
         Element::RepeatingDetail(r) => r.order = to,
+        Element::DetailGroup(g) => g.order = to,
         Element::Annotation(a) => a.order = to,
         _ => {}
     }
@@ -54,7 +63,29 @@ fn set_order(e: &mut Element, to: i32) {
 /// Whether any of `items` stands in a stack with an order other than 0: then a view draws its detail elements in their
 /// order ([`sort`]) rather than as it always has.
 pub fn arranged<'a>(m: &Model, items: impl IntoIterator<Item = (Id, &'a Element)>) -> bool {
-    items.into_iter().any(|(_, e)| stacked(m, e).is_some_and(|(_, _, o, _)| o != 0))
+    items.into_iter().any(|(id, e)| stacked(m, e).is_some_and(|(_, _, o, _)| o != 0) && !member(m, id))
+}
+
+/// Whether element `id` is a member of a detail group, which draws at its group's place in the stack.
+pub fn member(m: &Model, id: Id) -> bool {
+    crate::groups::group_of(m, id).is_some()
+}
+
+/// What a view draws at an element's place in its stack: the element, or a detail group's members of a kind in the stack,
+/// regions first, as a view draws them without an order.
+pub fn drawn<'a>(m: &'a Model, id: Id, e: &'a Element) -> Vec<(Id, &'a Element)> {
+    match e {
+        Element::DetailGroup(_) => {
+            let mut members: Vec<(u8, Id, &Element)> = crate::groups::members(m, id)
+                .into_iter()
+                .filter_map(|k| Some((k, m.elements.get(k)?)))
+                .filter_map(|(k, e)| stacked(m, e).map(|(_, _, _, rank)| (rank, k, e)))
+                .collect();
+            members.sort_by_key(|(rank, k, _)| (*rank, *k));
+            members.into_iter().map(|(_, k, e)| (k, e)).collect()
+        }
+        e => vec![(id, e)],
+    }
 }
 
 /// Where an element sorts in its view's stack: its order, its rank, its id.
@@ -62,8 +93,11 @@ type Place = (i32, u8, Id);
 
 /// The detail elements of `items`, bottom first: by order, then regions under the rest, then by id.
 pub fn sort<'a>(m: &Model, items: impl IntoIterator<Item = (Id, &'a Element)>) -> Vec<(Id, &'a Element)> {
-    let mut out: Vec<(Place, (Id, &'a Element))> =
-        items.into_iter().filter_map(|(id, e)| stacked(m, e).map(|(_, _, o, r)| ((o, r, id), (id, e)))).collect();
+    let mut out: Vec<(Place, (Id, &'a Element))> = items
+        .into_iter()
+        .filter(|(id, _)| !member(m, *id))
+        .filter_map(|(id, e)| stacked(m, e).map(|(_, _, o, r)| ((o, r, id), (id, e))))
+        .collect();
     out.sort_by_key(|(k, _)| *k);
     out.into_iter().map(|(_, item)| item).collect()
 }
@@ -96,10 +130,16 @@ pub(crate) fn arrange(s: &mut crate::engine::Session, p: &Value) -> Result<Value
         let Some(e) = m.elements.get(*id) else { return Err(bad(format!("no element {id}"))) };
         let Some((view, ceiling, _, _)) = stacked(m, e) else {
             return Err(bad(format!(
-                "{id} is a {}: draw order is for detail items, detail lines, filled regions and repeating details",
+                "{id} is a {}: draw order is for detail items, detail lines, filled regions, repeating details and detail groups",
                 e.category()
             )));
         };
+        if let Some(g) = crate::groups::group_of(m, *id) {
+            return Err(bad(format!(
+                "{id} is a member of group {g}, which draws its members at its own place in the view's draw order: \
+                 arrange the group itself"
+            )));
+        }
         match place {
             None => place = Some((view, ceiling)),
             Some(p) if p == (view, ceiling) => {}

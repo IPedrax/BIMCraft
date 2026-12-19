@@ -322,6 +322,9 @@ pub struct DetailGroup {
     pub mirrored: bool,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub members: Vec<Slot>,
+    /// Its place in its view's draw order among detail elements (`arrange`), where its members draw; 0, as placed.
+    #[serde(default, skip_serializing_if = "crate::model::is_zero_order")]
+    pub order: i32,
 }
 
 /// A model group placed on `level`: as a [`DetailGroup`], and the levels its type's level tokens stand for here (`levels`,

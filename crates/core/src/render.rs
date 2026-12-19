@@ -4431,7 +4431,15 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     // Filled regions over the model, under the annotation; or, in a view whose detail elements were arranged
     // (`draw_order.rs`), all of those, bottom first.
     let arranged = crate::draw_order::arranged(m, own.iter().copied());
-    let stack = if arranged { crate::draw_order::sort(m, own.iter().copied()) } else { Vec::new() };
+    let stack: Vec<(Id, &Element)> = if arranged {
+        crate::draw_order::sort(m, own.iter().copied())
+            .into_iter()
+            .flat_map(|(id, e)| crate::draw_order::drawn(m, id, e))
+            .filter(|(id, _)| look.shows(*id))
+            .collect()
+    } else {
+        Vec::new()
+    };
     for &(nid, e) in if arranged { &stack } else { &own } {
         if cancelled() {
             return None;
@@ -6080,7 +6088,8 @@ pub(crate) fn plan_raw(
     if arranged {
         // What an edit reaches through the order isn't a box near it: the plan is drawn again whole.
         whole = true;
-        for (id, e) in crate::draw_order::sort(m, mine_here()) {
+        let stack = crate::draw_order::sort(m, mine_here());
+        for (id, e) in stack.iter().flat_map(|(id, e)| crate::draw_order::drawn(m, *id, e)).filter(|(id, _)| shown(*id)) {
             d.drawing(Some(id));
             d.owner = Some(id);
             match e {
