@@ -330,6 +330,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `MemberEdit`s), and a framing tag may say where on its member it points and whether it turns with it (`Tag::attach`,
 /// `Tag::rotate`). A build that reads up to 21 refuses a file of 22 as newer; an earlier reader of 22 lists these fields as
 /// left out and loses them on save. A file of 21 holds none of them, and `Model::migrate` has no step for them.
+/// 22 also: a framing type may name its members' `species` and `grade`, and a header rule its `size`. A build that reads up
+/// to 21 refuses a file of 22 as newer; an earlier reader of 22 refuses a framing type with them (its fields are strict) where
+/// it reads the type, or lists them as left out. A file of 21 holds none of them, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

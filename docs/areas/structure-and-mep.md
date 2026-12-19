@@ -394,7 +394,10 @@ Framing Type, Role, Section (`38 x 89`, a header of two plies `2 x 38 x 184`, to
 to fit groups with its like), Length (cut, to the mm), Stock Length (the shortest stock it is cut from, chosen by its length
 unrounded, as the reply and the cut list choose it, so a 2440.3 stud comes from 3050; 0 where it is longer than every stock
 length, which is warned of), Level, Key and Count; grouped by
-Role, Section and Length it is the cut list. IFC writes each member as an `IfcMember`, `STUD` for studs, kings, jacks and
+Role, Section and Length it is the cut list. It also offers what a framing plan's schedules call a member: Size (the name
+the framing type or a header rule gives it, `2x10`, else as sawn), Species and Grade (the framing type's), Plies, Mark, and
+for a wall's header its Opening (the door or window, from the header's key `<guid>/header`) and Width (the header's length);
+filtered to Role `header` it is the header schedule. IFC writes each member as an `IfcMember`, `STUD` for studs, kings, jacks and
 cripples, `PLATE` for plates and sills, `MEMBER` for headers and blocking, its role its Name and ObjectType and its key its Tag,
 its GlobalId made from the wall's GUID and its key (so it lasts while the member does), in the framing's material, and aggregated
 to its wall (`IfcRelAggregates`, with any bars that reinforce it), in no storey of its own; the wall keeps its own body. IFC2x3
@@ -789,7 +792,12 @@ on a member). A member's tag takes `attach` (start, middle or end of the member,
 end its `s` starts from) and `rotate` (its lettering along the member, read upright, Revit's Rotate with Component), and
 `tag {category: framing, roles?, ids?}` tags every member of the plan's framed floors and roofs (or of the hosts named) not
 tagged in it yet, as Revit's Beam Annotations, at most 4096 at once. The members' plan lines go by kind, each under Framing
-Lines ([views and graphics](views-and-graphics.md)). Not yet: trusses.
+Lines ([views and graphics](views-and-graphics.md)). A framing type may carry `species` and `grade`, text the engineer
+gives (no table of species or design values is in the code): every tag and callout writes them after the size
+(`2x10 DF-L No.2 JOISTS @ 16" O.C.`). A header reads `(2) 2x10 HDR`: its plies, the `size` of the header rule it is (the
+first of the type's `headers` with its depth, plies and lie; a header cut to fit under the plates is no rule's and reads as
+sawn) and the word HDR; `tag {category: framing, ids: [wall], roles: [header]}` tags a wall's headers. A beam's tag reads its
+type's name, as a Revit beam type names its size. Not yet: trusses.
 
 ### Timber wall framing
 

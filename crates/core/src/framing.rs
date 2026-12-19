@@ -91,6 +91,9 @@ pub struct Header {
     pub plies: u32,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flat: bool,
+    /// What a framing plan calls a header of this rule (`2x10`); none, its section as sawn. Read by its tag (`(2) 2x10 HDR`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 fn one() -> u32 {
@@ -163,6 +166,12 @@ pub struct FramingType {
     /// tag read; none, the section as sawn in the project's units. Read by tags and callouts ([`label`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
+    /// The members' species (`DF-L`, `SPF`, `C24`'s wood) and grade (`No.2`), as a framing plan writes them after the size
+    /// (`2x10 DF-L No.2`): text the engineer gives, never a table of design values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub species: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grade: Option<String>,
 }
 
 impl Default for FramingType {
@@ -180,8 +189,8 @@ impl Default for FramingType {
             window_rough: [25.0, 13.0],
             door_rough: [50.0, 41.0],
             headers: vec![
-                Header { up_to: Some(1250.0), depth: 184.0, plies: 2, flat: false },
-                Header { up_to: None, depth: 235.0, plies: 2, flat: false },
+                Header { up_to: Some(1250.0), depth: 184.0, plies: 2, flat: false, size: None },
+                Header { up_to: None, depth: 235.0, plies: 2, flat: false, size: None },
             ],
             sill_plates: 1,
             corner: Corner::ThreeStud,
@@ -197,6 +206,8 @@ impl Default for FramingType {
             direction: None,
             sections: BTreeMap::new(),
             size: None,
+            species: None,
+            grade: None,
         }
     }
 }
@@ -472,8 +483,8 @@ impl FramingType {
             material,
             top_plates: 1,
             headers: vec![
-                Header { up_to: Some(1250.0), depth: 200.0, plies: 2, flat: false },
-                Header { up_to: None, depth: 240.0, plies: 2, flat: false },
+                Header { up_to: Some(1250.0), depth: 200.0, plies: 2, flat: false, size: None },
+                Header { up_to: None, depth: 240.0, plies: 2, flat: false, size: None },
             ],
             stock: vec![5000.0, 13000.0],
             ..FramingType::default()
@@ -590,10 +601,15 @@ pub(crate) fn check_type(m: &Model, name: &str, t: &FramingType) -> Result<(), S
     };
     within("thickness (mm)", t.thickness, 10.0, 300.0)?;
     within("depth (mm)", t.depth, 10.0, 1000.0)?;
-    if let Some(size) = &t.size
-        && (size.trim().is_empty() || size.chars().count() > crate::model::MAX_TEXT)
+    for (what, text, like) in [("size", &t.size, "`2x10`"), ("species", &t.species, "`DF-L`"), ("grade", &t.grade, "`No.2`")]
+        .into_iter()
+        .chain(t.headers.iter().map(|h| ("header size", &h.size, "`2x10`")))
     {
-        return Err(format!("{who}: its size is a name of 1 to {} characters, as `2x10`", crate::model::MAX_TEXT));
+        if let Some(x) = text
+            && (x.trim().is_empty() || x.chars().count() > crate::model::MAX_TEXT)
+        {
+            return Err(format!("{who}: its {what} is text of 1 to {} characters, as {like}", crate::model::MAX_TEXT));
+        }
     }
     within("spacing (mm)", t.spacing, 0.0, 3000.0)?;
     if t.spacing <= t.thickness {
