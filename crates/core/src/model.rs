@@ -7073,9 +7073,12 @@ impl Model {
             layer(Function::Finish, msg!("Grass"), 10.0),
             Layer { variable: true, ..layer(Function::Structure, msg!("Gravel"), 290.0) },
         ];
+        // Its Contour Display: a line every metre, every fifth in Primary Contours, from 1 km under the origin to 9 km over it.
+        let lines = |interval: f64, sub| ContourRange { start: -1_000_000.0, stop: 9_000_000.0, interval, single: false, sub, on: true };
+        let contours = vec![lines(5000.0, ContourSub::Primary), lines(1000.0, ContourSub::Secondary)];
         m.types.toposolid.insert(
             "Generic - 300mm".into(),
-            FloorType { thickness: 300.0, layers: ground, framing: None, contours: Vec::new(), contour_datum: Default::default() },
+            FloorType { thickness: 300.0, layers: ground, framing: None, contours, contour_datum: Default::default() },
         );
         for (n, w) in [("Single 900 x 2100", 900.0), ("Single 800 x 2100", 800.0)] {
             m.types.door.insert(n.into(), OpeningType { width: w, height: 2100.0, sill: 0.0, operation: None });

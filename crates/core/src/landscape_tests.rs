@@ -486,6 +486,30 @@ fn a_retaining_wall_top_follows_the_ground_and_steps() {
 }
 
 #[test]
+fn a_retaining_wall_with_a_stepped_bottom_takes_a_footing_under_each_run() {
+    let mut s = Session::new();
+    slope_east(&mut s);
+    let kind = "Strip 600 x 300";
+    // One wall of two level runs of 3 m: a footing under each run, its top on that run's base.
+    let p =
+        json!({"line": [[2000, 5000], [8000, 5000]], "step": 3000, "top_offset": 200, "bottom": "stepped", "embed": 500, "footing": kind});
+    let r = run(&mut s, "retaining_wall", p);
+    let runs = r["runs"].as_array().cloned().unwrap_or_default();
+    assert_eq!((r["walls"].as_array().map(Vec::len), runs.len(), r["footings"].as_array().map(Vec::len)), (Some(1), 2, Some(2)), "{r}");
+    for (told, footing) in runs.iter().zip(r["footings"].as_array().into_iter().flatten()) {
+        let f = element(&mut s, "stripfooting", footing);
+        assert_eq!(
+            (f["start"].clone(), f["end"].clone(), num(&f["offset"])),
+            (told["from"].clone(), told["to"].clone(), num(&told["base"])),
+            "{f}"
+        );
+    }
+    assert!(num(&runs[0]["base"]) < num(&runs[1]["base"]), "the bases step up the slope: {runs:?}");
+    run(&mut s, "undo", json!({}));
+    assert!(all(&mut s, "wall").is_empty() && all(&mut s, "stripfooting").is_empty());
+}
+
+#[test]
 fn a_retaining_wall_with_a_straight_bottom_takes_a_footing_under_it() {
     let mut s = Session::new();
     slope_east(&mut s);
@@ -509,7 +533,7 @@ fn a_retaining_wall_with_a_straight_bottom_takes_a_footing_under_it() {
     assert!(all(&mut s, "wall").is_empty() && all(&mut s, "stripfooting").is_empty());
     let no = |s: &mut Session, p: Value| refused(s, "retaining_wall", p);
     let line = json!([[2000, 5000], [8000, 5000]]);
-    assert!(no(&mut s, json!({"line": line, "top_offset": 200, "footing": kind})).contains("straight bottom"));
+    assert!(no(&mut s, json!({"line": line, "top_offset": 200, "footing": kind})).contains("straight or a stepped bottom"));
     assert!(
         no(&mut s, json!({"line": line, "top_offset": 200, "bottom": "straight", "footing": "Raft"}))
             .contains("no strip footing type `Raft`")

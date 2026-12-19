@@ -25,10 +25,15 @@ fn told(h: &mut Harness<BimApp>, category: &str, id: Id) -> Value {
 fn the_landscape_tools_wait_for_what_they_work_on() {
     let mut h = wide(GROUND);
     press(&mut h, "Site");
-    for tool in ["Terrain Analysis", "Scatter", "Number", "Step Walls"] {
+    for tool in ["Scatter", "Number", "Step Walls"] {
         press(&mut h, tool);
         assert!(h.query_by_label("Cancel").is_none() && h.query_by_label("Close").is_none(), "{tool} opened with nothing selected");
     }
+    // Terrain Analysis needs no selection: it reads every ground of the project, and what it shows is the view's.
+    press(&mut h, "Terrain Analysis");
+    assert!(h.state().terrain_analysis_open());
+    assert!(h.query_by_label("20 % (11.31°)").is_some(), "the one ground of the project is read");
+    press(&mut h, "Close");
 }
 
 #[test]
@@ -171,8 +176,8 @@ fn step_walls_keeps_the_bottom_straight_and_puts_a_footing_under_it() {
     press(&mut h, "Step Walls");
     type_into(&mut h, "Top over the ground", "1000");
     type_into(&mut h, "Longest run", "2500");
-    // The footing waits for a straight bottom.
-    assert!(is_disabled(&h, Role::ComboBox, "Wall footing"));
+    // The footing can be chosen whatever the bottom: a stepped one takes a footing under each run.
+    assert!(!is_disabled(&h, Role::ComboBox, "Wall footing"));
     pick(&mut h, Role::RadioButton, "Straight, under the lowest ground");
     type_into(&mut h, "Base under the ground", "600");
     pick(&mut h, Role::ComboBox, "Wall footing");
@@ -189,6 +194,25 @@ fn step_walls_keeps_the_bottom_straight_and_puts_a_footing_under_it() {
     assert_eq!(footings.len(), 1, "{}", h.state().status.text);
     let footing = told(&mut h, "stripfooting", footings[0]);
     assert_eq!((footing["type"].clone(), footing["offset"].as_f64()), (json!("Strip 600 x 300"), Some(-600.0)), "{footing}");
+}
+
+#[test]
+fn step_walls_puts_a_footing_under_each_run_of_a_stepped_bottom() {
+    let script = format!("{GROUND}\nwall {}", json!({"points": [[0, 5000], [10000, 5000]]}));
+    let mut h = on(&script, "wall");
+    press(&mut h, "Step Walls");
+    type_into(&mut h, "Top over the ground", "1000");
+    type_into(&mut h, "Longest run", "2500");
+    // Stepped with the top, as the box opens: the project's own wall footing type is there to choose.
+    pick(&mut h, Role::ComboBox, "Wall footing");
+    press(&mut h, "Strip 600 x 300");
+    press(&mut h, "OK");
+    assert!(h.query_by_label("Cancel").is_none(), "{}", h.state().status.text);
+    // Four level runs of 2.5 m, a footing under each, each higher than the last up the slope.
+    let footings = ids(&h, "stripfooting");
+    assert_eq!(footings.len(), 4, "{}", h.state().status.text);
+    let offsets: Vec<f64> = footings.iter().map(|id| told(&mut h, "stripfooting", *id)["offset"].as_f64().unwrap()).collect();
+    assert!(offsets.windows(2).all(|w| w[0] < w[1]), "{offsets:?}");
 }
 
 /// The Landscape panel and its four boxes, written to `BIMCRAFT_SITE_DUMP` when it is set (nothing otherwise).

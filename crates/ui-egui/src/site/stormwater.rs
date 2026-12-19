@@ -7,7 +7,7 @@ use bimcraft_core::geom::P2;
 use bimcraft_core::model::Id;
 use bimcraft_core::site::flow::Shown;
 use bimcraft_i18n::msg;
-use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, TextEdit, Ui};
+use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, TextEdit};
 use serde_json::{Value, json};
 
 use crate::lang::{t, tf};
@@ -20,7 +20,6 @@ use crate::{BimApp, Sheet};
 const PICKS: [(&str, &str); 3] = [("high", msg!("High (peak flow)")), ("mid", msg!("Middle")), ("low", msg!("Low"))];
 
 /// One of the Analysis list's flow items: its name, its tip, whether it is on, and what a click changes.
-type Toggle = (&'static str, &'static str, bool, fn(&mut Shown));
 
 /// The Flow Spacing box: the view, and the spacing as typed (blank: by the view's scale).
 pub(crate) struct SpacingBox {
@@ -78,47 +77,14 @@ impl BimApp {
         self.plan_key().and_then(|v| bimcraft_core::graphics::graphics_of(&self.session.model, v)).and_then(|g| g.flow).unwrap_or_default()
     }
 
-    fn set_flow(&mut self, view: Id, shown: Shown) {
+    pub(crate) fn set_flow(&mut self, view: Id, shown: Shown) {
         self.run("graphics", json!({"view": view, "flow": shown}));
     }
 
-    /// The Analysis list's stormwater items: what the view draws of the flow, and the two reports.
-    pub(crate) fn stormwater_items(&mut self, ui: &mut Ui, view: Option<Id>) {
-        let now = self.flow_shown();
-        ui.separator();
-        let toggles: [Toggle; 3] = [
-            (msg!("Flow Arrows"), msg!("An arrow down the slope across the ground: where rain runs"), now.arrows, |s| s.arrows = !s.arrows),
-            (msg!("Valleys"), msg!("The edges water gathers along, a heavier line"), now.valleys, |s| s.valleys = !s.valleys),
-            (msg!("Sinks"), msg!("The low points water stays at, with the area that stands under water"), now.sinks, |s| {
-                s.sinks = !s.sinks
-            }),
-        ];
-        for (name, tip, on, flip) in toggles {
-            if ui.selectable_label(on, t(name)).on_hover_text(t(tip)).clicked()
-                && let Some(view) = view
-            {
-                let mut shown = now;
-                flip(&mut shown);
-                self.set_flow(view, shown);
-            }
-        }
-        if ui.button(t("Flow Spacing…")).on_hover_text(t("How far apart the flow arrows are")).clicked()
-            && let Some(view) = view
-        {
-            let text = now.spacing.map_or_else(String::new, |s| self.session.model.units.length(s));
-            self.site.flow_spacing = Some(SpacingBox { view, text, error: None });
-        }
-        ui.separator();
-        if ui
-            .button(t("Catchments…"))
-            .on_hover_text(t("The ground that drains to each drain, low point and edge, and the water a storm sends there"))
-            .clicked()
-        {
-            self.open_catchments();
-        }
-        if ui.button(t("Drainage Check…")).on_hover_text(t("Ponding, water running at a wall, and paving too flat to drain")).clicked() {
-            self.open_drainage_check();
-        }
+    /// The Flow Spacing box opened on what `view` has.
+    pub(crate) fn open_flow_spacing(&mut self, view: Id) {
+        let text = self.flow_shown().spacing.map_or_else(String::new, |s| self.session.model.units.length(s));
+        self.site.flow_spacing = Some(SpacingBox { view, text, error: None });
     }
 
     /// The Catchments box opened and worked out.

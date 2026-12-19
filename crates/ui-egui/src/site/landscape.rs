@@ -4,7 +4,7 @@
 use bimcraft_core::model::{Element, Id, ParameterKind};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
-use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit, Ui};
+use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit, Ui};
 use serde_json::{Value, json};
 
 use crate::lang::{t, tf};
@@ -21,6 +21,19 @@ pub(crate) struct AnalysisBox {
     elevations: String,
     result: Option<Value>,
     error: Option<String>,
+    /// Cut and fill of each graded region among them: its name, and what `cut_fill` told of it.
+    cut_fill: Vec<(String, Value)>,
+}
+
+/// What a click in the Terrain Analysis box asks for, done once the box is drawn.
+enum Asked {
+    Colour(Value),
+    Flow(bimcraft_core::site::flow::Shown),
+    Bands,
+    Legend,
+    Spacing,
+    Catchments,
+    Drainage,
 }
 
 /// The Scatter box: over which toposolid or sub-division, and what `scatter` takes.
@@ -134,15 +147,9 @@ impl BimApp {
         let walls = self.selected_walls();
         panel(ui, msg!("Landscape"), |ui| {
             let tip = msg!(
-                "Terrain Analysis: how steep and how high the selected toposolids are, and the area in each band of slopes and heights"
+                "Terrain Analysis: colour the ground in this view by height, slope, aspect or cut and fill, show where rain water runs, and read how steep and how high the ground is, with its cut and fill"
             );
-            let on = self.site.landscape.analysis.is_some();
-            let r = ui.add_enabled_ui(!grounds.is_empty(), |ui| big_button(ui, Icon::TerrainAnalysis, "Terrain Analysis", on, tip)).inner;
-            if r.on_disabled_hover_text(t("Select toposolids first")).clicked() {
-                self.site.landscape.analysis =
-                    Some(AnalysisBox { ids: grounds.clone(), slopes: String::new(), elevations: String::new(), result: None, error: None });
-                self.analyse();
-            }
+            self.terrain_analysis_button(ui, tip);
             // The rest stacked three high, so the tab keeps every panel in sight.
             crate::stacked(ui, |ui| {
                 let tip = msg!(
@@ -217,6 +224,36 @@ impl BimApp {
         });
     }
 
+    /// The Terrain Analysis button, on the Site tab and on Modify for a toposolid selected: lit while its box is open, or
+    /// while the view on screen shows any of what the box turns on.
+    pub(crate) fn terrain_analysis_button(&mut self, ui: &mut Ui, tip: &str) {
+        let on = self.site.landscape.analysis.is_some()
+            || self.analysis_kind().is_some()
+            || self.site.bands.is_some()
+            || self.tool == crate::Tool::AnalysisLegend
+            || self.flow_shown().any();
+        if big_button(ui, Icon::TerrainAnalysis, "Terrain Analysis", on, tip).clicked() {
+            self.open_terrain_analysis();
+        }
+    }
+
+    /// Whether the Terrain Analysis box is open.
+    pub(crate) fn terrain_analysis_open(&self) -> bool {
+        self.site.landscape.analysis.is_some()
+    }
+
+    /// The Terrain Analysis box opened on the toposolids selected, or on every ground of the project where none is.
+    pub(crate) fn open_terrain_analysis(&mut self) {
+        let mut ids = self.selected_grounds();
+        if ids.is_empty() {
+            let m = &self.session.model;
+            ids = m.elements.iter().filter(|(_, e)| matches!(e, Element::Toposolid(t) if t.host.is_none())).map(|(id, _)| *id).collect();
+        }
+        self.site.landscape.analysis =
+            Some(AnalysisBox { ids, slopes: String::new(), elevations: String::new(), result: None, error: None, cut_fill: Vec::new() });
+        self.analyse();
+    }
+
     /// The project parameters a number can go in: text, integer and number ones.
     fn numbering_parameters(&self) -> Vec<String> {
         let takes = |k: ParameterKind| matches!(k, ParameterKind::Text | ParameterKind::Integer | ParameterKind::Number);
@@ -237,6 +274,10 @@ impl BimApp {
                 return;
             }
         };
+        if b.ids.is_empty() {
+            return;
+        }
+        let ids = b.ids.clone();
         let mut p = json!({"ids": b.ids});
         if let Some(o) = p.as_object_mut() {
             if let Some(s) = slopes {
@@ -248,86 +289,249 @@ impl BimApp {
         }
         let result = self.run("terrain_analysis", p);
         let said = std::mem::take(&mut self.status).text;
+        // What grading cuts and fills, for each graded region among them.
+        let graded: Vec<(Id, String)> = ids
+            .iter()
+            .filter_map(|id| match self.session.model.elements.get(*id) {
+                Some(Element::Toposolid(t)) if t.graded_from.is_some() => Some((*id, t.name.clone())),
+                _ => None,
+            })
+            .collect();
+        let cut_fill: Vec<(String, Value)> =
+            graded.into_iter().filter_map(|(id, name)| Some((name, self.exec("cut_fill", &json!({"id": id})).ok()?))).collect();
         if let Some(b) = self.site.landscape.analysis.as_mut() {
             b.error = result.is_none().then_some(said);
             if result.is_some() {
                 b.result = result;
             }
+            b.cut_fill = cut_fill;
         }
     }
 
+    /// The Terrain Analysis box: on the left what the plan on screen shows on the ground (its colours, the rain water), on
+    /// the right the ground's numbers (how high, how steep, the area in each band, and what grading cuts and fills).
     fn analysis_window(&mut self, ctx: &Context) {
         let units = self.session.model.units;
-        let Some(b) = self.site.landscape.analysis.as_mut() else { return };
+        let Some(mut b) = self.site.landscape.analysis.take() else { return };
+        let (view, kind, flow) = (self.analysis_view(), self.analysis_kind(), self.flow_shown());
+        let mut asked: Option<Asked> = None;
         let (mut again, mut close) = (false, false);
-        let r = Modal::new(UiId::new("site-terrain-analysis"), t("Terrain Analysis")).width(460.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("site-terrain-analysis"), t("Terrain Analysis")).width(920.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
-                Grid::new("site-analysis-breaks").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
-                    let l = ui.label(t("Slope breaks (%)"));
-                    ui.add_sized([220.0, 20.0], TextEdit::singleline(&mut b.slopes).hint_text("5, 10, 25")).labelled_by(l.id);
-                    ui.end_row();
-                    let l = ui.label(tf("Height breaks ({})", &[units.name()]));
-                    ui.add_sized([220.0, 20.0], TextEdit::singleline(&mut b.elevations)).labelled_by(l.id);
-                    ui.end_row();
-                });
-                ui.label(RichText::new(t("Left blank, a handful of round bands that fit the ground.")).color(pal().muted));
-                if let Some(e) = &b.error {
-                    ui.add_space(6.0);
-                    ui.label(RichText::new(e).color(pal().error));
-                }
-                if let Some(v) = &b.result {
-                    let area = |m2: f64| {
-                        let (a, unit) = units.area(m2 * 1e6);
-                        format!("{a:.2} {unit}")
-                    };
-                    let high = |mm: f64| format!("{} {}", units.length(mm), units.name());
-                    let pct = |x: f64| format!("{x} %");
-                    let f = |v: &Value| v.as_f64().unwrap_or(0.0);
-                    ui.add_space(8.0);
-                    Grid::new("site-analysis-totals").num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
-                        for (label, value) in [
-                            (msg!("Area in plan"), area(f(&v["area_m2"]))),
-                            (msg!("Area on the slope"), area(f(&v["surface_m2"]))),
-                            (msg!("Lowest"), high(f(&v["elevation"]["min"]))),
-                            (msg!("Highest"), high(f(&v["elevation"]["max"]))),
-                            (msg!("Mean height"), high(f(&v["elevation"]["mean"]))),
-                            (msg!("Mean slope"), format!("{} ({}°)", pct(f(&v["slope"]["mean"])), f(&v["slope"]["mean_degrees"]))),
-                            (msg!("Steepest slope"), pct(f(&v["slope"]["max"]))),
-                        ] {
-                            ui.label(t(label));
-                            ui.label(value);
-                            ui.end_row();
-                        }
-                    });
-                    for (title, key, show) in [
-                        (msg!("By slope"), "slope_bands", &pct as &dyn Fn(f64) -> String),
-                        (msg!("By height"), "elevation_bands", &|mm: f64| units.length(mm)),
-                    ] {
-                        ui.add_space(8.0);
-                        ui.label(RichText::new(t(title)).strong());
-                        Grid::new(("site-analysis-bands", key)).num_columns(3).spacing([16.0, 4.0]).striped(true).show(ui, |ui| {
-                            for row in v[key].as_array().into_iter().flatten() {
-                                ui.label(band(row, &show));
-                                ui.label(area(f(&row["area_m2"])));
-                                ui.label(pct(f(&row["share"])));
-                                ui.end_row();
+                // The view's side takes a third, the numbers the rest: both as wide as the box leaves them.
+                let gap = 2.0 * ui.spacing().item_spacing.x + 6.0;
+                let left = (ui.available_width() * 0.34).clamp(240.0, 320.0);
+                let right = (ui.available_width() - left - gap).max(280.0);
+                let muted = |text: &str| egui::Label::new(RichText::new(text).color(pal().muted)).wrap();
+                // The line between the two is drawn once both are laid out: a separator would stand as tall as the window.
+                let mut divide = 0.0;
+                let row = ui.horizontal_top(|ui| {
+                    let first = ui.vertical(|ui| {
+                        ui.set_width(left);
+                        ui.label(RichText::new(t("Show in This View")).strong());
+                        ui.add(muted(t(if view.is_some() {
+                            msg!("These change how the ground looks in the plan that is open. They do not change the ground itself.")
+                        } else {
+                            msg!("Open a plan view to colour the ground or to show rain water.")
+                        })));
+                        ui.add_space(6.0);
+                        ui.add_enabled_ui(view.is_some(), |ui| {
+                            ui.label(t("Colour the ground by:"));
+                            if ui.radio(kind.is_none(), t("None")).clicked() {
+                                asked = Some(Asked::Colour(Value::Null));
+                            }
+                            for (key, name, tip) in super::surface::KINDS {
+                                if ui.radio(kind.as_deref() == Some(key), t(name)).on_hover_text(t(tip)).clicked() {
+                                    asked = Some(Asked::Colour(json!({"kind": key})));
+                                }
+                            }
+                            ui.add_space(2.0);
+                            ui.horizontal(|ui| {
+                                let half = (left - ui.spacing().item_spacing.x) / 2.0;
+                                let why = t("Colour the ground first");
+                                let bands = ui.add_enabled(kind.is_some(), Button::new(t("Edit Bands…")).min_size(egui::vec2(half, 0.0)));
+                                if bands.on_disabled_hover_text(why).on_hover_text(t("Change where each colour starts and ends")).clicked() {
+                                    asked = Some(Asked::Bands);
+                                }
+                                let legend = ui.add_enabled(kind.is_some(), Button::new(t("Analysis Legend")).min_size(egui::vec2(half, 0.0)));
+                                if legend.on_disabled_hover_text(why).on_hover_text(t("Click in the plan to place a legend of the colours")).clicked() {
+                                    asked = Some(Asked::Legend);
+                                }
+                            });
+                            ui.add_space(10.0);
+                            ui.label(RichText::new(t("Rain Water")).strong());
+                            let toggles = [
+                                (msg!("Flow Arrows"), msg!("An arrow down the slope across the ground: where rain runs"), flow.arrows, 0),
+                                (msg!("Valleys"), msg!("The edges water gathers along, a heavier line"), flow.valleys, 1),
+                                (msg!("Sinks"), msg!("The low points water stays at, with the area that stands under water"), flow.sinks, 2),
+                            ];
+                            for (name, tip, mut on, which) in toggles {
+                                if ui.checkbox(&mut on, t(name)).on_hover_text(t(tip)).changed() {
+                                    let mut shown = flow;
+                                    match which {
+                                        0 => shown.arrows = on,
+                                        1 => shown.valleys = on,
+                                        _ => shown.sinks = on,
+                                    }
+                                    asked = Some(Asked::Flow(shown));
+                                }
+                            }
+                            ui.add_space(2.0);
+                            let wide = |ui: &mut Ui, label: &str, tip: &str| {
+                                ui.add(Button::new(t(label)).min_size(egui::vec2(left, 0.0))).on_hover_text(t(tip)).clicked()
+                            };
+                            if wide(ui, msg!("Flow Spacing…"), msg!("How far apart the flow arrows are")) {
+                                asked = Some(Asked::Spacing);
+                            }
+                            let tip = msg!("The ground that drains to each drain, low point and edge, and the water a storm sends there");
+                            if wide(ui, msg!("Catchments…"), tip) {
+                                asked = Some(Asked::Catchments);
+                            }
+                            if wide(ui, msg!("Drainage Check…"), msg!("Ponding, water running at a wall, and paving too flat to drain")) {
+                                asked = Some(Asked::Drainage);
                             }
                         });
-                    }
-                }
+                    });
+                    divide = first.response.rect.right() + gap / 2.0;
+                    ui.add_space(gap - ui.spacing().item_spacing.x);
+                    ui.vertical(|ui| {
+                        ui.set_width(right);
+                        ui.label(RichText::new(t("Numbers of the Ground")).strong());
+                        if b.ids.is_empty() {
+                            ui.add(muted(t("There is no toposolid yet. Make one with Site > Toposolid.")));
+                            return;
+                        }
+                        ui.add(muted(&tf("Read from {} toposolid(s): the ones selected, or all of them when none is selected.", &[&b.ids.len().to_string()])));
+                        ui.add_space(4.0);
+                        let label_width = 150.0;
+                        let field = [(right - label_width - 16.0).max(120.0), 20.0];
+                        Grid::new("site-analysis-breaks").num_columns(2).min_col_width(label_width).spacing([12.0, 6.0]).show(ui, |ui| {
+                            let l = ui.label(t("Slope breaks (%)"));
+                            ui.add_sized(field, TextEdit::singleline(&mut b.slopes).hint_text("5, 10, 25")).labelled_by(l.id);
+                            ui.end_row();
+                            let l = ui.label(tf("Height breaks ({})", &[units.name()]));
+                            ui.add_sized(field, TextEdit::singleline(&mut b.elevations)).labelled_by(l.id);
+                            ui.end_row();
+                        });
+                        ui.add(muted(t("Type the limits between bands, or leave blank for round bands that fit the ground. Then press Analyse.")));
+                        if let Some(e) = &b.error {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(e).color(pal().error));
+                        }
+                        let area = |m2: f64| {
+                            let (a, unit) = units.area(m2 * 1e6);
+                            format!("{a:.2} {unit}")
+                        };
+                        let volume = |m3: f64| {
+                            let (v, unit) = units.volume(m3 * 1e9);
+                            format!("{v:.2} {unit}")
+                        };
+                        let pct = |x: f64| format!("{x} %");
+                        let f = |v: &Value| v.as_f64().unwrap_or(0.0);
+                        if let Some(v) = &b.result {
+                            let high = |mm: f64| format!("{} {}", units.length(mm), units.name());
+                            ui.add_space(8.0);
+                            // Two pairs to a row, so the totals fill the column.
+                            let totals = [
+                                (msg!("Area in plan"), area(f(&v["area_m2"]))),
+                                (msg!("Area on the slope"), area(f(&v["surface_m2"]))),
+                                (msg!("Lowest"), high(f(&v["elevation"]["min"]))),
+                                (msg!("Highest"), high(f(&v["elevation"]["max"]))),
+                                (msg!("Mean height"), high(f(&v["elevation"]["mean"]))),
+                                (msg!("Mean slope"), format!("{} ({}°)", pct(f(&v["slope"]["mean"])), f(&v["slope"]["mean_degrees"]))),
+                                (msg!("Steepest slope"), pct(f(&v["slope"]["max"]))),
+                            ];
+                            let quarter = (right - 3.0 * 12.0) / 4.0;
+                            Grid::new("site-analysis-totals").num_columns(4).min_col_width(quarter).spacing([12.0, 4.0]).show(ui, |ui| {
+                                for pair in totals.chunks(2) {
+                                    for (label, value) in pair {
+                                        ui.label(RichText::new(t(label)).color(pal().muted));
+                                        ui.label(value);
+                                    }
+                                    ui.end_row();
+                                }
+                            });
+                            ui.add_space(8.0);
+                            // The two tables of bands side by side, each half the column.
+                            ui.columns(2, |cols| {
+                                let tables: [(&str, &str, &dyn Fn(f64) -> String); 2] = [
+                                    (msg!("By slope"), "slope_bands", &pct),
+                                    (msg!("By height"), "elevation_bands", &|mm: f64| units.length(mm)),
+                                ];
+                                for (ui, (title, key, show)) in cols.iter_mut().zip(tables) {
+                                    ui.label(RichText::new(t(title)).strong());
+                                    let third = (ui.available_width() - 2.0 * 12.0) / 3.0;
+                                    Grid::new(("site-analysis-bands", key)).num_columns(3).min_col_width(third).spacing([12.0, 4.0]).striped(true).show(
+                                        ui,
+                                        |ui| {
+                                            for row in v[key].as_array().into_iter().flatten() {
+                                                ui.label(band(row, &show));
+                                                ui.label(area(f(&row["area_m2"])));
+                                                ui.label(pct(f(&row["share"])));
+                                                ui.end_row();
+                                            }
+                                        },
+                                    );
+                                }
+                            });
+                        }
+                        // What grading takes away and brings, for each graded region read.
+                        ui.add_space(10.0);
+                        ui.label(RichText::new(t("Cut and Fill")).strong());
+                        if b.cut_fill.is_empty() {
+                            ui.add(muted(t(
+                                "None of these is a graded region. Graded Region makes a copy of the ground for you to reshape; the earth to dig out (cut) and to bring in (fill) is then shown here.",
+                            )));
+                        } else {
+                            let fifth = (right - 4.0 * 12.0) / 5.0;
+                            Grid::new("site-analysis-cutfill").num_columns(5).min_col_width(fifth).spacing([12.0, 4.0]).striped(true).show(ui, |ui| {
+                                for head in [msg!("Graded region"), msg!("Cut"), msg!("Fill"), msg!("Net"), msg!("Area graded")] {
+                                    ui.label(RichText::new(t(head)).color(pal().muted));
+                                }
+                                ui.end_row();
+                                for (name, v) in &b.cut_fill {
+                                    ui.label(name);
+                                    ui.label(volume(f(&v["cut_m3"])));
+                                    ui.label(volume(f(&v["fill_m3"])));
+                                    ui.label(volume(f(&v["net_m3"])));
+                                    ui.label(area(f(&v["area_m2"])));
+                                    ui.end_row();
+                                }
+                            });
+                            ui.add(muted(t("Cut is earth dug out, fill is earth brought in; net is fill less cut, so a minus means earth to take away.")));
+                        }
+                    });
+                });
+                ui.painter().vline(divide, row.response.rect.y_range(), ui.visuals().widgets.noninteractive.bg_stroke);
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     close = ui.button(t("Close")).clicked();
-                    again = ui.button(t("Analyse")).clicked();
+                    again = ui.add_enabled(!b.ids.is_empty(), Button::new(t("Analyse"))).clicked();
                 });
             });
         });
-        if again {
+        let closing = close || r.should_close();
+        // The box stays while the view's switches are flipped; a tool or another box takes its place.
+        let stays = matches!(asked, None | Some(Asked::Colour(_) | Asked::Flow(_))) && !closing;
+        if stays {
+            self.site.landscape.analysis = Some(b);
+        }
+        match (asked, view) {
+            (Some(Asked::Colour(analysis)), Some(view)) => {
+                self.run("graphics", json!({"view": view, "surface_analysis": analysis}));
+            }
+            (Some(Asked::Flow(shown)), Some(view)) => self.set_flow(view, shown),
+            (Some(Asked::Bands), _) => self.open_bands(),
+            (Some(Asked::Legend), _) => self.set_tool(crate::Tool::AnalysisLegend),
+            (Some(Asked::Spacing), Some(view)) => self.open_flow_spacing(view),
+            (Some(Asked::Catchments), _) => self.open_catchments(),
+            (Some(Asked::Drainage), _) => self.open_drainage_check(),
+            _ => {}
+        }
+        if again && stays {
             self.analyse();
-        } else if close || r.should_close() {
-            self.site.landscape.analysis = None;
         }
     }
 
@@ -553,22 +757,20 @@ impl BimApp {
                     });
                     ui.end_row();
                     field(ui, msg!("Base under the ground"), &mut b.embed);
-                    // A wall footing under a straight bottom, of a type the project has.
+                    // A wall footing of a type the project has: under a straight bottom one, under a stepped one each run's.
                     let l = ui.label(t("Wall footing"));
                     let shown = if b.footing.is_empty() { t("None").to_string() } else { b.footing.clone() };
-                    ui.add_enabled_ui(b.straight, |ui| {
-                        let c = ComboBox::from_id_salt("site-step-footing").selected_text(shown).width(200.0).show_ui(ui, |ui| {
-                            ui.selectable_value(&mut b.footing, String::new(), t("None"));
-                            for n in &footings {
-                                ui.selectable_value(&mut b.footing, n.clone(), n);
-                            }
-                        });
-                        c.response.labelled_by(l.id);
+                    let c = ComboBox::from_id_salt("site-step-footing").selected_text(shown).width(200.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut b.footing, String::new(), t("None"));
+                        for n in &footings {
+                            ui.selectable_value(&mut b.footing, n.clone(), n);
+                        }
                     });
+                    c.response.labelled_by(l.id);
                     ui.end_row();
                 });
                 let note = tf(
-                    "Lengths in {}. Each wall's top steps in level runs, each over the highest ground beside it; its bottom steps with them, or runs straight under its lowest ground, where a wall footing can go under it.",
+                    "Lengths in {}. Each wall's top steps in level runs, each over the highest ground beside it; its bottom steps with them, or runs straight under its lowest ground. A wall footing goes under a straight bottom, or under each level run of a stepped one.",
                     &[units.name()],
                 );
                 ui.label(RichText::new(note).color(pal().muted));
@@ -596,7 +798,7 @@ impl BimApp {
                     "round": length(units, &b.round, msg!("Round tops up to"), Some(0.0))?,
                     "railing": b.railing,
                 });
-                if let (true, false, Some(o)) = (b.straight, b.footing.is_empty(), p.as_object_mut()) {
+                if let (false, Some(o)) = (b.footing.is_empty(), p.as_object_mut()) {
                     o.insert("footing".into(), json!(b.footing));
                 }
                 Ok(p)

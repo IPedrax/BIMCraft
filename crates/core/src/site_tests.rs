@@ -14,12 +14,13 @@ fn run(s: &mut Session, id: &str, p: Value) -> Value {
 }
 
 /// A new project whose ground type is one plain solid, as these tests were written for: a new project's own is 10 mm of
-/// grass on variable gravel (`a_new_projects_toposolid_type_is_grass_over_variable_gravel`), which has a level underside
-/// and a picture on its top.
+/// grass on variable gravel with a Contour Display (`a_new_projects_toposolid_type_is_grass_over_variable_gravel`), which
+/// has a level underside, a picture on its top and contours of its own.
 fn plain() -> Session {
     let mut s = Session::new();
     if let Some(t) = s.model_mut().types.toposolid.get_mut("Generic - 300mm") {
         t.layers.clear();
+        t.contours.clear();
     }
     s
 }
@@ -920,9 +921,12 @@ fn heights(s: &Session, id: u64) -> (f64, f64) {
     b.get(&(id as crate::model::Id)).map_or((f64::NAN, f64::NAN), |[lo, hi]| (lo[2], hi[2]))
 }
 
+/// A solid's plumb sides by colour: from how far under its top each colour reaches, and to how far.
+type Sides = std::collections::BTreeMap<[u8; 3], (f64, f64)>;
+
 /// What a toposolid of 10 mm of grass over 290 mm of gravel shows: its plumb sides by colour, each as how far under the
 /// top (`0.2 x`) it reaches from and to, and the colours of the faces that look up from the top itself.
-fn bands(s: &Session, id: u64) -> (std::collections::BTreeMap<[u8; 3], (f64, f64)>, std::collections::BTreeSet<[u8; 3]>) {
+fn bands(s: &Session, id: u64) -> (Sides, std::collections::BTreeSet<[u8; 3]>) {
     let (mut sides, mut tops) = (std::collections::BTreeMap::new(), std::collections::BTreeSet::new());
     for (p, colour) in crate::view3d::coloured(&s.model, id as crate::model::Id) {
         let (u, v) = ([p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]]);
@@ -974,6 +978,32 @@ fn a_toposolids_sides_show_its_layers_and_only_its_top_is_its_finish() {
     assert_eq!(ground(&s.model, lawn).len(), 1);
     run(&mut s, "modify", json!({"id": lawn, "type": "Lawn"}));
     assert_eq!(ground(&s.model, lawn).len(), 2, "a mesh for each layer");
+}
+
+#[test]
+fn a_ground_draws_the_contours_its_type_sets_and_none_where_the_type_sets_none() {
+    let mut s = Session::new();
+    // A new project's ground type draws a line every metre, every fifth in Primary Contours; a new ground has no
+    // interval of its own.
+    let points = json!([[0, 0, 0], [0, 10000, 0], [10000, 0, 6500], [10000, 10000, 6500]]);
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot(), "points": points})));
+    assert_eq!(num(&element(&mut s, ground)["interval"]), 0.0);
+    let levels = |s: &mut Session| -> Vec<(f64, String)> {
+        let c = run(s, "contours", json!({"id": ground}));
+        c["levels"]
+            .as_array()
+            .map(|a| a.iter().map(|l| (num(&l["z"]), l["sub"].as_str().unwrap_or_default().to_string())).collect())
+            .unwrap_or_default()
+    };
+    let drawn = levels(&mut s);
+    assert_eq!(drawn.iter().map(|(z, _)| *z).collect::<Vec<_>>(), [1000.0, 2000.0, 3000.0, 4000.0, 5000.0, 6000.0]);
+    assert_eq!(drawn.iter().filter(|(_, sub)| sub == "primary").map(|(z, _)| *z).collect::<Vec<_>>(), [5000.0]);
+    // The type's Contour Display emptied: no line is drawn.
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "contours": []}));
+    assert!(levels(&mut s).is_empty());
+    // A ground told an interval of its own draws by it while its type sets none.
+    run(&mut s, "modify", json!({"id": ground, "interval": 2000}));
+    assert_eq!(levels(&mut s).iter().map(|(z, _)| *z).collect::<Vec<_>>(), [2000.0, 4000.0, 6000.0]);
 }
 
 #[test]
@@ -2116,6 +2146,36 @@ fn paint_changes_the_top_pattern() {
     run(&mut s, "paint", json!({"id": ground, "face": "top", "material": null}));
     assert_eq!(pattern_lines(&s, ground), 0);
     assert!(refused(&mut s, "paint", json!({"id": ground, "face": "bottom", "material": "Paving"})).contains("top"));
+}
+
+#[test]
+fn a_grounds_surface_lies_under_what_stands_on_it_in_a_plan() {
+    let mut s = Session::new();
+    // A wall, and then the ground under it: a new project's, whose top is grass, a picture.
+    let wall = run(&mut s, "wall", json!({"points": [[2000, 5000], [8000, 5000]]}))["ids"][0].as_u64().expect("a wall");
+    let points = json!([[0, 0, -2000], [0, 10000, -2000], [10000, 0, -200], [10000, 10000, -200]]);
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot(), "points": points})));
+    assert!(ground > wall);
+    let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
+    let d = crate::render::draw(&s.model, 100000, view);
+    let of = |id: u64, pattern: bool| -> Vec<usize> {
+        (0..d.prims.len())
+            .filter(|i| d.owners.get(*i) == Some(&Some(id)) && (d.parts.get(*i) == Some(&crate::render::Part::Pattern)) == pattern)
+            .collect()
+    };
+    let (surface, cut) = (of(ground, true), of(wall, false));
+    assert!(!surface.is_empty() && !cut.is_empty(), "{surface:?} {cut:?}");
+    assert!(surface.iter().max() < cut.iter().min(), "the grass is drawn before the wall: {surface:?} {cut:?}");
+    // Its outline and contours are lines still, drawn with the rest of what is seen.
+    assert!(!of(ground, false).is_empty());
+    // Analysis colours are a surface too: under the wall.
+    run(&mut s, "graphics", json!({"view": "Level 1", "surface_analysis": {"kind": "elevation"}}));
+    let d = crate::render::draw(&s.model, 100000, view);
+    let fills: Vec<usize> = (0..d.prims.len())
+        .filter(|i| d.owners.get(*i) == Some(&Some(ground)) && matches!(d.prims.get(*i), Some(crate::render::Prim::Fill { .. })))
+        .collect();
+    let wall_first = (0..d.prims.len()).find(|i| d.owners.get(*i) == Some(&Some(wall)));
+    assert!(!fills.is_empty() && fills.iter().max().copied() < wall_first, "{fills:?} {wall_first:?}");
 }
 
 #[test]

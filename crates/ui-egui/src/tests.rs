@@ -91,6 +91,14 @@ fn press(h: &mut Harness<BimApp>, label: &str) {
     h.run();
 }
 
+/// The Terrain Analysis box, opened from the tab on screen unless it is open already: what colours the ground and shows
+/// the rain water in the view is in it, and stays open while its switches are flipped.
+fn terrain(h: &mut Harness<BimApp>) {
+    if !h.state().terrain_analysis_open() {
+        press(h, "Terrain Analysis");
+    }
+}
+
 /// File > `menu` > `item`, as Revit's New and Open each have a project and a family; `item` as it reads out, its shortcut too.
 fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
     press(h, "File");
