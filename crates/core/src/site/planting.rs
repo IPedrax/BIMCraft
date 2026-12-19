@@ -113,7 +113,7 @@ fn derive(a: &PlantingArea) -> Vec<Place> {
         return Vec::new();
     }
     let mut rng = Rng::new(a.seed ^ 0x504C_414E_5453);
-    let mut anywhere = |rng: &mut Rng| -> P2 {
+    let anywhere = |rng: &mut Rng| -> P2 {
         let mut pick = rng.unit() * whole;
         let mut chosen = tris.len() - 1;
         for (i, s) in sizes.iter().enumerate() {

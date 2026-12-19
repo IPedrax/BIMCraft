@@ -6,7 +6,7 @@ use bimcraft_core::family::Category;
 use bimcraft_core::model::{Element, Id};
 use bimcraft_core::plants::generic;
 use bimcraft_i18n::msg;
-use egui::{Button, RichText, TextEdit, Ui};
+use egui::{RichText, TextEdit, Ui};
 use serde_json::{Value, json};
 
 use crate::lang::{t, tf};
