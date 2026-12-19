@@ -154,7 +154,7 @@ library hasn't, numbers past the model and more than `MAX_SWEEPS`. A wall's swee
 sweeps after it in a file that holds more. A profile family is never placed as a component (`Model::check`; the desktop's
 Component tool and its type selector leave profiles out). A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
 so a rename follows. Left out: returns chosen jamb by jamb, a toggle to run a sweep on across openings, reveals, sweeps on curved and
-slanted walls, IFC (they go out with nothing of their own yet) and schedules. In the desktop, Wall: Sweep (in the Build panel's list, its name clicked, as Revit keeps it under Wall) places
+slanted walls and schedules. In IFC each sweep is a product of its own covering its wall ([IFC exchange](ifc-exchange.md#wall-sweeps)). In the desktop, Wall: Sweep (in the Build panel's list, its name clicked, as Revit keeps it under Wall) places
 one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
 height on the face it is on (`sweeps::preview`, the same mesh the wall will draw), with the profile and type picked in the
 Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
