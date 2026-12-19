@@ -293,7 +293,8 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::PatchPanel => "patchpanel",
         C::Rack => "rack",
         C::Annotation | C::TitleBlock => "annotation",
-        C::Door | C::Window => return None,
+        // A profile is never placed or drawn by itself.
+        C::Door | C::Window | C::Profile => return None,
     })
 }
 
@@ -2569,7 +2570,8 @@ mod tests {
                 .count()
         };
         assert!(shaded(&s) > 100);
-        run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["walls"]}));
+        // Levels still show in a 3D view; hide them too so nothing is drawn, while the fit falls back to the whole model.
+        run(&mut s, "graphics", json!({"view": "{3D}", "hide": ["walls", "levels"]}));
         assert_eq!(shaded(&s), 0);
     }
 
