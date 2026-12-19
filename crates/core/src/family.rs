@@ -31,7 +31,7 @@ pub(crate) mod kernel;
 #[cfg(test)]
 mod kernel_tests;
 pub mod nested;
-mod options;
+pub mod options;
 mod origin;
 mod paint;
 mod planes;
@@ -1451,6 +1451,10 @@ pub struct Family {
     /// An annotation family's Text Rotates: its labels turn with the instance, but a half-turn is flipped back to read.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub text_rotates: bool,
+    /// A detail item's Line Based: placed by two points, as a detail line is, and its instance `Length` is the distance
+    /// between them (`detail_component` `end`). Off, placed by one point and turned by an angle.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub line_based: bool,
     /// Which fixture or fitting of its category it is (`wc`, `bend`…), one of [`Category::kinds`]: IFC writes its
     /// components' predefined type from it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1564,6 +1568,7 @@ impl Default for Family {
             scale_with_view: true,
             text_upright: false,
             text_rotates: false,
+            line_based: false,
             kind: None,
             ifc: None,
             parameters: Vec::new(),

@@ -9083,7 +9083,7 @@ pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, shee
         return;
     }
     // A title block's labels read its sheet and the project ([`crate::family::title_block::values_on`]).
-    let values = if f.is_title_block() { crate::family::title_block::values_on(m, a, f) } else { f.values(&a.type_name, &a.params) };
+    let values = if f.is_title_block() { crate::family::title_block::values_on(m, a, f) } else { f.values(&a.type_name, &a.given()) };
     let values = match values {
         Ok(v) => v,
         Err(e) => {
@@ -9092,7 +9092,7 @@ pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, shee
         }
     };
     let k = if sheet || !f.paper_scale() { 1.0 } else { scale_of(m, a.view) };
-    annotation_marks(d, m, &a.family, f, &values, a.at, a.angle, a.mirrored, k);
+    annotation_marks(d, m, &a.family, f, &values, a.at, a.turn(), a.mirrored, k);
 }
 
 /// The paper marks of `family` at `at`, turned by `angle` degrees, in `k` model millimetres a family
@@ -9436,10 +9436,10 @@ fn spot_values(m: &Model, sp: &crate::model::Spot, scale: f64) -> BTreeMap<&'sta
 /// The corners of an annotation instance's box, in the view's own terms: what its plan's extent and its picking need.
 fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
     let Some(f) = m.families.get(&a.family).filter(|f| f.is_paper()) else { return Vec::new() };
-    let Ok(values) = f.values(&a.type_name, &a.params) else { return Vec::new() };
+    let Ok(values) = f.values(&a.type_name, &a.given()) else { return Vec::new() };
     let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values) else { return Vec::new() };
     let k = if f.paper_scale() { scale_of(m, a.view) } else { 1.0 };
-    let place = AnnotationPlace { at: a.at, angle: a.angle, mirrored: a.mirrored, k };
+    let place = AnnotationPlace { at: a.at, angle: a.turn(), mirrored: a.mirrored, k };
     [P2(lo.0, lo.1), P2(hi.0, lo.1), P2(hi.0, hi.1), P2(lo.0, hi.1)].into_iter().map(|p| place.point(p)).collect()
 }
 

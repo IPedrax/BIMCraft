@@ -15,8 +15,9 @@ use crate::model::MAX_TEXT;
 pub const MAX_OMNICLASS: usize = 64;
 
 /// The keys of a family's options, as a file and the `family` command's `options` name them.
-pub const OPTION_KEYS: [&str; 13] = [
+pub const OPTION_KEYS: [&str; 14] = [
     "scale_with_view",
+    "line_based",
     "text_upright",
     "text_rotates",
     "work_plane_based",
@@ -107,6 +108,10 @@ impl Family {
             options["text_upright"] = json!(self.text_upright);
             options["text_rotates"] = json!(self.text_rotates);
         }
+        // A detail item's alone: placed by two points.
+        if self.is_detail_item() {
+            options["line_based"] = json!(self.line_based);
+        }
         // A title block's alone: where its sheet's views go, and whether it prints the standard's folding marks.
         if self.is_title_block() {
             options["drawing_area"] = json!(self.drawing_area);
@@ -148,6 +153,12 @@ impl Family {
                         return Err("`text_rotates` is an annotation family's option; a component's text turns with it".into());
                     }
                     self.text_rotates = flag(k, v, false)?;
+                }
+                "line_based" => {
+                    if !self.category.is_detail_item() && v != &Value::Null {
+                        return Err(LINE_BASED.into());
+                    }
+                    self.line_based = flag(k, v, false)?;
                 }
                 "work_plane_based" => self.work_plane_based = flag(k, v, false)?,
                 "always_vertical" => self.always_vertical = flag(k, v, true)?,
@@ -237,6 +248,24 @@ impl Family {
         if !self.category.is_symbol() && self.text_rotates {
             return Err("`text_rotates` is an annotation family's option; a component's text turns with it".into());
         }
+        if self.line_based && !self.category.is_detail_item() {
+            return Err(LINE_BASED.into());
+        }
+        if self.line_based {
+            match self.parameters.iter().find(|p| p.name == LENGTH) {
+                None => {
+                    return Err(format!(
+                        "a line-based detail item has an instance length parameter `{LENGTH}`, the distance between its two points: give it back, or turn `line_based` off"
+                    ));
+                }
+                Some(p) if p.kind != Kind::Length || !p.instance || p.formula.is_some() || p.reporting => {
+                    return Err(format!(
+                        "a line-based detail item's `{LENGTH}` is an instance length parameter with no formula: its value is the distance between the instance's two points"
+                    ));
+                }
+                Some(_) => {}
+            }
+        }
         if let Some(o) = &self.omniclass {
             o.check()?;
         }
@@ -278,6 +307,35 @@ impl Family {
         let Some([x, y, z]) = &self.room_calculation_point else { return Ok(None) };
         let mut read = HashMap::new();
         Ok(Some([number(x, values, &mut read)?, number(y, values, &mut read)?, number(z, values, &mut read)?]))
+    }
+}
+
+/// The instance parameter a line-based detail item's distance between its points is.
+pub const LENGTH: &str = "Length";
+
+/// Revit's default length of a line-based detail item's `Length` (a foot), what a family turned line-based gets.
+pub const DEFAULT_LENGTH: f64 = 304.8;
+
+/// Why only a detail item is line-based.
+const LINE_BASED: &str = "`line_based` is a detail item's option: a Generic Annotation or a component is placed by one point";
+
+impl Family {
+    /// Gives a family just turned line-based (it wasn't, `was`) its instance `Length` where it has none.
+    pub fn give_length(&mut self, was: Option<&Family>) {
+        if !self.line_based || was.is_some_and(|w| w.line_based) || self.parameters.iter().any(|p| p.name == LENGTH) {
+            return;
+        }
+        self.parameters.push(super::Parameter {
+            name: LENGTH.into(),
+            kind: Kind::Length,
+            instance: true,
+            value: json!(DEFAULT_LENGTH),
+            formula: None,
+            group: None,
+            shared: None,
+            reporting: false,
+            of: None,
+        });
     }
 }
 

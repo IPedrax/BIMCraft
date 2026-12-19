@@ -84,6 +84,8 @@ pub mod derived;
 #[cfg(test)]
 mod detail_item_tests;
 #[cfg(test)]
+mod detail_line_based_tests;
+#[cfg(test)]
 mod detail_order_tests;
 pub mod dims;
 pub mod dims3d;

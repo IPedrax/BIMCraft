@@ -40,6 +40,25 @@ and view filters know it as **Detail Items** (`graphics::DETAIL_ITEM`, `detailit
 Annotations (`graphics::category_of`), so a view can hide or halftone its detail items alone. It is left out of the
 3D view, IFC and glTF, as annotation is.
 
+## Line-based
+
+A detail item family with the `line_based` option (`family {options: {line_based: true}}`, a detail item's alone) is
+placed as Revit's line-based detail components are, by two points: `detail_component {…, at, end}`. It has an instance
+length parameter `Length`, which the option adds where the family has none (304.8 mm) and `Family::check` keeps an
+instance length with no formula; its value is the distance from `at` to `end`, worked out wherever the family reads
+its instance's values (`Annotation::given`) and never stored. Its origin is the start and its +x runs to the end, so
+its linework stretches by formulas over `Length` (`["Length", 0]`); constraints on its lines are a later slice. Its
+direction is its line's (`Annotation::turn`), so it takes no `angle`.
+
+`Model::check` holds an `end` exactly on a line-based one's instances, at least 1 mm from `at`
+(`model::MIN_DETAIL_LENGTH`), with no `angle` and no `Length` in `params`. `modify {id, at?, end?}` moves either end;
+`move`, `rotate`, `mirror`, copy, paste and detail groups carry both (`commands::transform`). `elements` gives its
+`end`, its `length` and `line_based: true`, and every instance's `values`. Scale (RE) doesn't take detail items yet,
+point-based or line-based.
+
+Detail groups hold detail items of either kind, as Revit's do; a Generic Annotation stays out of them
+(`groups::kind_of`).
+
 ## Draw order
 
 As Revit's Arrange panel, `arrange {ids, to: front|back|forward|backward}` sets the order a view's detail elements draw in:
@@ -70,6 +89,12 @@ Left for later: the draw order inside a family, which is the order of its `symbo
 - **Annotate > Detail > Detail Component** is the Component tool on a detail item's type: the one picked before, else
   the project's first; with none loaded the status bar says how to make one. A click in a plan, a section or an
   elevation places it (`placing_detail_item`); the 3D view says where it goes instead.
+- **File > New > Family > Detail Item line based** opens a line-based one: an instance `Length` (304.8 mm) and a
+  `Depth` (38.1 mm) to draw against. Family Category and Parameters shows Line Based, greyed: the template decides it,
+  as Revit's does.
+- Placing a line-based type takes two clicks, its start and its end, with the item stretched between the start and the
+  cursor and its length beside it (`detail_start`). Selected, it has a grip at each end; a drag moves that end
+  (`modify {at}` or `{end}`) and the other stays. Properties shows its `Length`, greyed.
 - The Project Browser lists the families under **Families > Detail Items**.
 
 ## Not yet
@@ -77,7 +102,9 @@ Left for later: the draw order inside a family, which is the order of its `symbo
 These are the later slices of the plan, each its own pull request:
 
 - Constraints on a detail item's lines (labelled dimensions, EQ, Align and padlocks), shared with profile families'.
-- Line-based detail items, placed by two points and stretched along their length.
+- A line-based detail item's Chain on the Options Bar, as the Detail Line tool has (to check in Revit), and its
+  linework locked to its end planes rather than drawn by formulas over `Length`.
+- Scale (RE) of detail items.
 - A repeating detail that repeats a detail item.
 - Detail Items schedules and Detail Item Tags.
 - Detail items nested in model families (seen in parallel views) and in profile families (seen where a sweep is cut).

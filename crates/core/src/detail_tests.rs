@@ -601,6 +601,19 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("arrange", json!({"ids": [region, repeat], "to": 5})),
         ("arrange", json!({"ids": [], "to": "backward"})),
         ("modify", json!({"id": region, "order": 1e300})),
+        // Line-based detail items: no end, one end on the other, a far end, an angle and a Length with an end.
+        (
+            "family",
+            json!({"name": "Run", "category": "detail_item", "options": {"line_based": true}, "types": {"A": {}},
+                   "symbols": [{"line": [[0, 0], ["Length", 0]]}]}),
+        ),
+        ("family", json!({"name": "Run", "options": {"line_based": 5}, "parameters": []})),
+        ("family", json!({"name": "Mark", "category": "annotation", "options": {"line_based": true}})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0]})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [0, 0]})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [1e300, -1e300], "angle": 1e300})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [10, 0], "params": {"Length": -5}})),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": "x"})),
     ];
     let targeted = vec![
         // Each command once as it is meant to be used, so that the base has what it needs to do something.
@@ -614,6 +627,12 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("join_polyline", json!({"ids": [a, tail]})),
         ("arrange", json!({"ids": [region, b], "to": "back"})),
         ("arrange", json!({"ids": [b], "to": "forward"})),
+        (
+            "family",
+            json!({"name": "Run", "category": "detail_item", "options": {"line_based": true}, "types": {"A": {}},
+                   "symbols": [{"line": [[0, 0], ["Length", 0]]}]}),
+        ),
+        ("detail_component", json!({"family": "Run", "view": 100000, "at": [0, 0], "end": [1000, 0]})),
         (
             "line_pattern",
             json!({"name": "Graphic", "segments": [
