@@ -939,3 +939,26 @@ fn a_corner_mullion_type_has_no_profile_row() {
     h.run();
     assert!(h.query_by_role_and_label(Role::ComboBox, "Profile").is_none());
 }
+
+/// Type Properties of a mullion type with its Profile set, for a person to look at: `BIMCRAFT_MULLION_SHOTS=<folder>` writes it in
+/// both layouts, light and dark.
+#[test]
+fn mullion_profile_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_MULLION_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (prof, own) in [("bimcraft", true), ("rev", false)] {
+        for (dark, look) in [(false, "light"), (true, "dark")] {
+            let mut h = if own { bimcraft(MULL) } else { app(MULL) };
+            h.set_size(egui::vec2(1400.0, 900.0));
+            if dark {
+                h.ctx.set_theme(egui::Theme::Dark);
+            }
+            h.state_mut()
+                .run("type", serde_json::json!({"category": "mullion", "name": "50 x 150", "profile": {"family": "Mull", "type": "Std"}}));
+            let d = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+            h.state_mut().type_dialog = Some(d);
+            h.run_steps(8);
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("type-properties-{prof}-{look}.png"))).unwrap();
+        }
+    }
+}

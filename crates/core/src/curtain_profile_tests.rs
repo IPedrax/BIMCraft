@@ -362,3 +362,35 @@ fn ifc_writes_a_profiled_mullion_as_its_outline_swept() {
     let f2 = crate::ifc::export_as(&s.model, crate::ifc::Origin::default(), crate::ifc::Schema::Ifc2x3);
     assert!(f2.contains("IFCEXTRUDEDAREASOLID"), "IFC2x3 too");
 }
+
+/// Pictures of a curtain wall framed in "Tee" mullions, for a person to look at: `BIMCRAFT_MULLION_SHOTS=<folder>` writes its
+/// 3D view from the south-east and from the north-east, and its plan.
+#[test]
+fn mullion_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_MULLION_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let mut s = session();
+    let edge = json!({"type": "Tee"});
+    grid(
+        &mut s,
+        "Tees",
+        json!({"columns": {"segments": [600]}, "rows": {"segments": [600]}, "vertical": [[edge]], "horizontal": [[edge]],
+               "borders": {"left": edge, "right": edge, "bottom": edge, "top": edge}}),
+    );
+    wall(&mut s, "Tees", 1800.0, 1800.0);
+    let path = |name: &str| std::path::Path::new(&folder).join(name).to_string_lossy().to_string();
+    run(
+        &mut s,
+        "render",
+        json!({"view": "{3D}", "width": 1600, "height": 1200, "azimuth": 300, "elevation": 20, "path": path("mullions-3d-exterior.png")}),
+    );
+    run(
+        &mut s,
+        "render",
+        json!({"view": "{3D}", "width": 1600, "height": 1200, "azimuth": 60, "elevation": 20, "path": path("mullions-3d-interior.png")}),
+    );
+    let level = s.model.levels()[0].0;
+    let view = crate::render::View { scale: 6.0, cx: 600.0, cy: 0.0, width: 1600, height: 1000, angle: 0.0 };
+    let png = crate::render::png(&crate::render::draw(&s.model, level, view)).unwrap();
+    std::fs::write(path("mullions-plan.png"), png).unwrap();
+}
