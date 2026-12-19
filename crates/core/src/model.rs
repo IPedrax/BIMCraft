@@ -309,10 +309,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
 /// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
 /// See `family::cutting` for validation and cutter order.
-/// 22 also: a viewport's title is on its own (`title_visible`, `title_offset`, `title_margin`, `title_type`, `title_text`): hidden,
-/// moved from its base place, spaced, lettered in one of the project's text types and written as a template of `{Parameter}`
-/// values of its view (`{View Name}` by default); an earlier build of 22 would refuse one with those fields (unknown
-/// fields of `Viewport`) and draw older viewports as before. No file of 21 needs a step.
+/// 22 also: a viewport's title is on its own (`title_visible`, `title_scale_visible`, `title_offset`, `title_margin`, `title_type`, `title_text`): hidden,
+/// its automatic scale line hidden on its own (`title_scale_visible`), moved from its base place, spaced, lettered in one of
+/// the project's text types and written as a template of `{Parameter}` values of its view (`{View Name}` by default); an
+/// earlier build of 22 would refuse one with those fields (unknown fields of `Viewport`) and draw older viewports as before.
+/// No file of 21 needs a step.
 /// 22 also: a text type may have letter spacing (`letter_spacing`, mm on paper); a file of 21 needs no step: without it a
 /// text type draws as it always did, and `Model::migrate` has no step for it. An earlier build of 22 would refuse the
 /// field ("unknown field `letter_spacing`") rather than say "saved by a newer BIMCraft".
@@ -3459,6 +3460,10 @@ pub struct Viewport {
     /// Whether the view's title is drawn on its sheet. Written only when off, one of FORMAT 22's.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub title_visible: bool,
+    /// Whether the automatic scale line (`1 : n`) under the title is drawn on its sheet. Written only when off, one of
+    /// FORMAT 22's.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub title_scale_visible: bool,
     /// Paper mm added to the title's base place: +x right, +y up. Written only when not zero, one of FORMAT 22's.
     #[serde(default, skip_serializing_if = "is_origin")]
     pub title_offset: P2,
@@ -15350,6 +15355,7 @@ impl Model {
                 if untitled
                     && (v.title_type.is_some()
                         || !v.title_visible
+                        || !v.title_scale_visible
                         || v.title_offset != P2(0.0, 0.0)
                         || v.title_margin != TITLE_MARGIN
                         || v.title_text != DEFAULT_TITLE_TEXT)

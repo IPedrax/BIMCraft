@@ -72,13 +72,14 @@ mod tests {
         let (s, id) = project();
         let vp = viewport(&s, id);
         assert!(vp.title_visible);
+        assert!(vp.title_scale_visible);
         assert_eq!(vp.title_offset, P2(0.0, 0.0));
         assert_eq!(vp.title_margin, 12.0);
         assert_eq!(vp.title_type, None);
         assert_eq!(vp.title_text, "{View Name}");
         assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1"));
         let value = serde_json::to_value(&vp).unwrap();
-        for key in ["title_visible", "title_offset", "title_margin", "title_type", "title_text"] {
+        for key in ["title_visible", "title_scale_visible", "title_offset", "title_margin", "title_type", "title_text"] {
             assert!(value.get(key).is_none(), "default `{key}` is left out: {value}");
         }
         let b = sheet::title_bounds(&s.model, id).unwrap();
@@ -155,12 +156,15 @@ mod tests {
     fn a_schedule_has_no_viewport_title_and_rejects_title_fields() {
         let (mut s, id) = project();
         assert!(s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","title_visible":false})).is_err());
+        assert!(s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","title_scale_visible":false})).is_err());
         let schedule = s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","at":[10,10]})).unwrap()["id"].as_u64().unwrap();
         assert!(s.execute("modify", &json!({"ids":[schedule], "title_visible": false})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[schedule], "title_scale_visible": false})).is_err());
         assert!(s.execute("modify", &json!({"ids":[schedule], "title_type": "2.5mm"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[schedule], "title_text": "{View Name}"})).is_err());
         // A plan accepts every title field.
-        s.execute("modify", &json!({"ids":[id], "title_type": null, "title_margin": 0})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_type": null, "title_margin": 0, "title_scale_visible": false})).unwrap();
+        assert!(!viewport(&s, id).title_scale_visible);
     }
 
     #[test]
@@ -290,14 +294,15 @@ mod tests {
         s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
         s.execute(
             "modify",
-            &json!({"ids":[id], "title_visible":false, "title_margin":0, "title_offset":[-10,5], "title_type":"Title Iso",
-                    "title_text":"{View Name} — {View Scale}"}),
+            &json!({"ids":[id], "title_visible":false, "title_scale_visible":false, "title_margin":0, "title_offset":[-10,5],
+                    "title_type":"Title Iso", "title_text":"{View Name} — {View Scale}"}),
         )
         .unwrap();
         let info = bimcraft_core::element_json(&s.model, id);
         let element = &info;
         assert_eq!(element["title"], json!("Level 1"), "the old title key remains the view's name");
         assert_eq!(element["title_visible"], json!(false));
+        assert_eq!(element["title_scale_visible"], json!(false));
         assert_eq!(element["title_margin"], json!(0.0));
         assert_eq!(element["title_offset"], json!([-10.0, 5.0]));
         assert_eq!(element["title_type"], json!("Title Iso"));
@@ -311,8 +316,8 @@ mod tests {
         opened.execute("open", &json!({"path": path})).unwrap();
         let vp = viewport(&opened, id);
         assert_eq!(
-            (vp.title_visible, vp.title_margin, vp.title_offset, vp.title_type.as_deref(), vp.title_text.as_str()),
-            (false, 0.0, P2(-10.0, 5.0), Some("Title Iso"), "{View Name} — {View Scale}")
+            (vp.title_visible, vp.title_scale_visible, vp.title_margin, vp.title_offset, vp.title_type.as_deref(), vp.title_text.as_str()),
+            (false, false, 0.0, P2(-10.0, 5.0), Some("Title Iso"), "{View Name} — {View Scale}")
         );
         assert_eq!(
             render::png(&drawing(&opened)).unwrap(),
@@ -337,5 +342,126 @@ mod tests {
         let before_at = viewport(&s, id).at;
         s.execute("modify", &json!({"ids":[id], "title_visible":false})).unwrap();
         assert_eq!(viewport(&s, id).at, before_at);
+    }
+
+    #[test]
+    fn hidden_scale_line_is_absent_from_drawing_bounds_and_footprint() {
+        let (mut s, id) = project();
+        let vp = viewport(&s, id);
+        let P2(_, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let bottom = vp.at.1 - h / 2.0;
+        let shown_d = drawing(&s);
+        let shown_prims = title_prims(&shown_d, id);
+        let shown_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(shown_bounds[0].1, bottom - 12.0), "the shown scale reaches bottom - 12 mm: {shown_bounds:?}");
+
+        s.execute("modify", &json!({"ids":[id], "title_scale_visible": false})).unwrap();
+        let vp_after = viewport(&s, id);
+        assert!(!vp_after.title_scale_visible);
+        assert_eq!((vp_after.at, vp_after.scale, vp_after.angle), (vp.at, vp.scale, vp.angle), "the viewport itself stays");
+        let hidden_d = drawing(&s);
+        assert!(title_prims(&hidden_d, id) < shown_prims, "the automatic scale line strokes are left out");
+        let hidden_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(hidden_bounds[0].0, shown_bounds[0].0), "left edge unchanged: {hidden_bounds:?} vs {shown_bounds:?}");
+        assert!(hidden_bounds[1].0 <= shown_bounds[1].0 + 1e-6, "the hidden scale cannot widen the box");
+        assert!(close(hidden_bounds[0].1, bottom - 8.0), "the box ends at the rule: {hidden_bounds:?}");
+        assert!(close(hidden_bounds[1].1, shown_bounds[1].1), "top unchanged: {hidden_bounds:?}");
+
+        // The name and rule stay at their old places.
+        let paper = s.model.sheet(sheet_id(&s)).unwrap().paper().unwrap();
+        let rule_px_y = ((paper.1 - (bottom - 8.0)) * sheet::DENSITY) as f32;
+        assert!(
+            owner_prims(&hidden_d, id).iter().any(|p| matches!(p, Prim::Line { pts, .. } if pts.len() == 2 && (pts[0].1 - pts[1].1).abs() < 0.5 && (pts[0].1 - rule_px_y).abs() < 1.0)),
+            "the rule stays at bottom - 8 mm"
+        );
+        assert_ne!(render::png(&hidden_d).unwrap(), render::png(&shown_d).unwrap(), "the sheet drawing changes");
+
+        let value = serde_json::to_value(&vp_after).unwrap();
+        assert_eq!(value["title_scale_visible"], json!(false), "the off value is written");
+
+        s.execute("modify", &json!({"ids":[id], "title_scale_visible": true})).unwrap();
+        assert!(viewport(&s, id).title_scale_visible);
+        assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), shown_bounds), "showing it again restores the box");
+        let back_d = drawing(&s);
+        assert_eq!(render::png(&back_d).unwrap(), render::png(&shown_d).unwrap(), "showing it again restores the sheet");
+        let value = serde_json::to_value(viewport(&s, id)).unwrap();
+        assert!(value.get("title_scale_visible").is_none(), "the default is left out of the JSON: {value}");
+    }
+
+    #[test]
+    fn typed_scale_line_and_border_leave_the_bounds_when_hidden() {
+        let (mut s, id) = project();
+        s.execute(
+            "text_type",
+            &json!({"name":"Title Boxed","font":"IBM Plex Sans","size":3.5,"bold":true,"border":true,"border_offset":1.0,"border_pen":15}),
+        )
+        .unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_type":"Title Boxed"})).unwrap();
+        let shown_d = drawing(&s);
+        let shown_texts = owner_prims(&shown_d, id).iter().filter(|p| matches!(p, Prim::Text { .. })).count();
+        assert!(shown_texts >= 2, "the name and the scale are typed text: {shown_texts}");
+        let shown_bounds = sheet::title_bounds(&s.model, id).unwrap();
+
+        s.execute("modify", &json!({"ids":[id], "title_scale_visible": false})).unwrap();
+        let hidden_d = drawing(&s);
+        let hidden_texts = owner_prims(&hidden_d, id).iter().filter(|p| matches!(p, Prim::Text { .. })).count();
+        assert_eq!(hidden_texts + 1, shown_texts, "only the scale text is left out");
+        let hidden_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(
+            hidden_bounds[0].1 > shown_bounds[0].1 + 0.5,
+            "the scale text and its border no longer reach below the name: {hidden_bounds:?} vs {shown_bounds:?}"
+        );
+        assert_eq!(viewport(&s, id).title_type.as_deref(), Some("Title Boxed"), "the text type stays");
+
+        s.execute("modify", &json!({"ids":[id], "title_scale_visible": true})).unwrap();
+        assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), shown_bounds), "showing it again restores the typed scale");
+        let back_texts = owner_prims(&drawing(&s), id).iter().filter(|p| matches!(p, Prim::Text { .. })).count();
+        assert_eq!(back_texts, shown_texts);
+    }
+
+    #[test]
+    fn scale_option_keeps_name_rule_template_scale_and_survives_hidden_title() {
+        let (mut s, id) = project();
+        let vp = viewport(&s, id);
+        let P2(_, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let bottom = vp.at.1 - h / 2.0;
+        let shown_bounds = sheet::title_bounds(&s.model, id).unwrap();
+
+        // place accepts the field and reports it; the automatic line stays out of its box.
+        let bad = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","at":[10,10],"title_scale_visible": 1})).unwrap_err();
+        assert!(bad.contains("title_scale_visible"), "a non-boolean is refused for the field: {bad}");
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        let placed =
+            s.execute("place", &json!({"sheet":"A101","view":"Plan 2","at":[320,150],"scale":100,"title_scale_visible":false})).unwrap();
+        assert_eq!(placed["title_scale_visible"], json!(false));
+        let second = placed["id"].as_u64().unwrap();
+        assert!(!viewport(&s, second).title_scale_visible);
+        assert!(sheet::title_bounds(&s.model, second).unwrap()[0].1 > sheet::title_bounds(&s.model, id).unwrap()[0].1);
+
+        // The template's {View Scale} still fills the name line while the automatic line is hidden.
+        s.execute("modify", &json!({"ids":[id], "title_text":"{View Name} — {View Scale}", "title_scale_visible": false})).unwrap();
+        assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1 — 1 : 100"));
+        let templated = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(templated[1].0 > shown_bounds[1].0 + 1.0, "the wider name still widens the box: {templated:?}");
+        assert!(close(templated[0].1, bottom - 8.0), "the box ends at the rule: {templated:?}");
+        let d = drawing(&s);
+        let prims_before = title_prims(&d, id);
+        assert!(prims_before > 0, "the name and rule are drawn");
+
+        // Hiding the whole title keeps the scale setting for when it shows again.
+        s.execute("modify", &json!({"ids":[id], "title_visible": false})).unwrap();
+        assert!(sheet::title_bounds(&s.model, id).is_none());
+        let hidden_d = drawing(&s);
+        assert!(title_prims(&hidden_d, id) < prims_before, "the whole title is left out");
+        s.execute("modify", &json!({"ids":[id], "title_visible": true})).unwrap();
+        assert!(!viewport(&s, id).title_scale_visible, "Show Scale stays off when the title comes back");
+        let back = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(back[0].1, bottom - 8.0), "the scale line stays hidden after showing the title: {back:?}");
+        assert!(close(back[0].0, shown_bounds[0].0), "the left edge stays where the margin puts it");
+
+        // Bad values are errors and leave the model as it was.
+        assert!(s.execute("modify", &json!({"ids":[id], "title_scale_visible": "no"})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_scale_visible": 1})).is_err());
+        assert!(!viewport(&s, id).title_scale_visible);
     }
 }

@@ -2081,20 +2081,21 @@ pub static ALL: &[Command] = &[
         ui_msg!("Place View"),
         &[],
         "{sheet: number or id, view: a level's, section's, elevation's, schedule's or 3D view's name or id, at?: [x, y], \
-         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, title_visible?: true|false, title_offset?: \
-         [dx, dy], title_margin?: mm, title_type?: text type name or null, title_text?: template} puts the view on the sheet at 1 : `scale` (by \
-         default the view's own, see `scale`; an \
+         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, title_visible?: true|false, title_scale_visible?: \
+         true|false, title_offset?: [dx, dy], title_margin?: mm, title_type?: text type name or null, title_text?: template} puts the \
+         view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
          the paper test use its turned bounds; a view goes on one sheet. `detail_number` is only for a section and is unique \
          on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
-         false, sits at its base place plus `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
+         false, its automatic scale line under the rule unless `title_scale_visible` is false, sits at its base place plus \
+         `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
          more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
          says `title_text` (one line; `{Parameter}` fields are filled from the view's parameters, such as `{View Name}`, \
          `{View Scale}`, `{Detail Level}` or a project parameter's name; `{View Name}` by default), as a schedule has no \
-         viewport title. Returns {id, at, scale, angle, title_visible, title_offset, title_margin, title_type, title_text}, \
+         viewport title. Returns {id, at, scale, angle, title_visible, title_scale_visible, title_offset, title_margin, title_type, title_text}, \
          and a `warning` when the view or its visible title reaches past the paper. Told a scale of its own, the \
          viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
          scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
@@ -5888,6 +5889,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
             extra.insert("title_visible".into(), json!(v.title_visible));
+            extra.insert("title_scale_visible".into(), json!(v.title_scale_visible));
             extra.insert("title_offset".into(), json!(v.title_offset));
             extra.insert("title_margin".into(), json!(v.title_margin));
             extra.insert("title_type".into(), json!(v.title_type));
@@ -22583,6 +22585,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         .map(|v| v.as_u64().filter(|n| *n > 0).ok_or_else(|| bad(c, "`detail_number` must be a positive integer")))
         .transpose()?;
     let title_visible = optional_flag(c, p, "title_visible")?.unwrap_or(true);
+    let title_scale_visible = optional_flag(c, p, "title_scale_visible")?.unwrap_or(true);
     let title_offset = match p.get("title_offset") {
         None => P2(0.0, 0.0),
         Some(v) if v.is_null() => P2(0.0, 0.0),
@@ -22638,12 +22641,15 @@ fn place(s: &mut Session, p: &Value) -> R {
         None => return Err(bad(c, "`view`, a level's, section's, elevation's, schedule's or 3D view's name or id, is required")),
     };
     if !sheet::has_view_title(&s.model, view)
-        && ["title_visible", "title_offset", "title_margin", "title_type", "title_text"].iter().any(|k| p.get(*k).is_some())
+        && ["title_visible", "title_scale_visible", "title_offset", "title_margin", "title_type", "title_text"]
+            .iter()
+            .any(|k| p.get(*k).is_some())
     {
         return Err(bad(c, "a schedule's title is its first row; it has no viewport title"));
     }
     let style = sheet::TitleStyle {
         visible: title_visible,
+        scale_visible: title_scale_visible,
         offset: title_offset,
         margin: title_margin,
         type_name: title_type.clone(),
@@ -22677,6 +22683,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         follow_scale: own,
         detail_number,
         title_visible,
+        title_scale_visible,
         title_offset,
         title_margin,
         title_type,
@@ -22684,7 +22691,8 @@ fn place(s: &mut Session, p: &Value) -> R {
     }));
     let mut out = json!({
         "id": id, "at": at, "scale": scale, "angle": angle,
-        "title_visible": title_visible, "title_offset": title_offset, "title_margin": title_margin,
+        "title_visible": title_visible, "title_scale_visible": title_scale_visible,
+        "title_offset": title_offset, "title_margin": title_margin,
         "title_type": title_type_out, "title_text": title_text,
     });
     if let Some(w) = warning {
@@ -26316,7 +26324,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("{} {id}: its `{k}` follow its type; change them in Edit Group (`edit_group`)", e.category())));
         }
-        let title_fields = ["title_visible", "title_offset", "title_margin", "title_type", "title_text"];
+        let title_fields = ["title_visible", "title_scale_visible", "title_offset", "title_margin", "title_type", "title_text"];
         if fields.keys().any(|k| title_fields.contains(&k.as_str())) {
             let Element::Viewport(vp) = e else {
                 return Err(bad(c, format!("{} {id}: `title_*` fields are a viewport's", e.category())));
@@ -26332,10 +26340,10 @@ fn modify(s: &mut Session, p: &Value) -> R {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
                 k if title_fields.contains(&k) => {
                     let checked = match k {
-                        "title_visible" => val
+                        "title_visible" | "title_scale_visible" => val
                             .as_bool()
                             .map(|b| json!(b))
-                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_visible` must be true or false, got {val}")))?,
+                            .ok_or_else(|| bad(c, format!("viewport {id}: `{k}` must be true or false, got {val}")))?,
                         "title_offset" => {
                             let p = point(val)
                                 .ok_or_else(|| bad(c, format!("viewport {id}: `title_offset` must be a point [x, y] in mm, got {val}")))?;
