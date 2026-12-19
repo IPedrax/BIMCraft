@@ -75,19 +75,28 @@ pub(crate) fn family_reload(mut incoming: Family, old: &Family, keep_values: boo
     }
     for (name, values) in &old.types {
         let only_in_project = !incoming.types.contains_key(name);
-        let target = incoming.types.entry(name.clone()).or_default();
+        let mut kept = Vec::new();
         if keep_values || only_in_project {
             for p in incoming.parameters.iter().filter(|p| !p.instance) {
                 if let Some(q) = old.reload_source(p) {
-                    target.insert(p.name.clone(), values.get(&q.name).unwrap_or(&q.value).clone());
+                    let v = values.get(&q.name).unwrap_or(&q.value);
+                    if incoming.choice_ok(p, v).is_ok() {
+                        kept.push((p.name.clone(), v.clone()));
+                    }
                 }
             }
         }
+        incoming.types.entry(name.clone()).or_default().extend(kept);
     }
     if keep_values {
-        for p in &mut incoming.parameters {
-            if let Some(q) = old.reload_source(p) {
-                p.value.clone_from(&q.value);
+        let kept: Vec<Option<Value>> = incoming
+            .parameters
+            .iter()
+            .map(|p| old.reload_source(p).map(|q| q.value.clone()).filter(|v| incoming.choice_ok(p, v).is_ok()))
+            .collect();
+        for (p, v) in incoming.parameters.iter_mut().zip(kept) {
+            if let Some(v) = v {
+                p.value = v;
             }
         }
     }
@@ -98,6 +107,7 @@ pub(crate) fn family_reload(mut incoming: Family, old: &Family, keep_values: boo
     crate::library::keep_parts(&mut old.connectors, &mut incoming.connectors);
     crate::library::keep_parts(&mut old.planes, &mut incoming.planes);
     crate::library::keep_parts(&mut old.lines, &mut incoming.lines);
+    crate::library::keep_parts(&mut old.model_lines, &mut incoming.model_lines);
     crate::library::keep_parts(&mut old.dimensions, &mut incoming.dimensions);
     crate::library::keep_parts(&mut old.nested, &mut incoming.nested);
     crate::library::keep_parts(&mut old.nested_instances, &mut incoming.nested_instances);
