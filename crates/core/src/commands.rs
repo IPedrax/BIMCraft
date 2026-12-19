@@ -28061,16 +28061,8 @@ fn same_reference(a: &Reference, b: &Reference) -> bool {
 /// How `hold` names a reference the segment doesn't end at, for an error.
 fn reference_way(r: &Reference) -> String {
     let face = match r.face {
-        Face::Centre => "centre line",
-        Face::Across => "across line",
-        Face::Left => "left face",
-        Face::Right => "right face",
-        Face::Start => "start",
-        Face::End => "end",
         Face::Edge(_) => "stair edge",
-        Face::Plane(_) => "reference plane",
-        Face::Top => "top",
-        Face::Bottom => "bottom",
+        f => f.name(),
     };
     match r.point {
         Some(End::Start) => format!("{face}'s start"),

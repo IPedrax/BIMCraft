@@ -352,6 +352,57 @@ pub fn face_offset(m: &Model, w: &Wall, face: Face) -> Option<f64> {
     }
 }
 
+/// How far to the left of wall `w`'s location line the line along it that a dimension's `face` names lies: its centre line,
+/// finish faces, core faces and core centre line (a wall with no core falls back to its finish faces and centre line), and
+/// its layers' boundaries, by the layer's GUID in its type. None for a face that isn't a line along a wall (its ends, a
+/// column's), and why for a layer its type doesn't have.
+pub fn reference_offset(m: &Model, w: &Wall, face: crate::model::Face) -> Option<Result<f64, String>> {
+    use crate::model::Face as F;
+    let (ext, int) = faces(m, w);
+    let core = core_faces(m, w);
+    let layer = |g: Guid, inside: bool| {
+        let layers = m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()).unwrap_or_default();
+        let at = layers.iter().position(|l| l.guid == g).map(|i| if inside { i + 1 } else { i });
+        at.and_then(|i| boundaries(m, w).get(i).copied())
+            .ok_or_else(|| format!("its type {} has no layer {g} any more: measure to another of its lines", w.type_name))
+    };
+    Some(match face {
+        F::Centre => Ok((ext + int) / 2.0),
+        F::Left => Ok(ext),
+        F::Right => Ok(int),
+        F::CoreLeft => Ok(core.map_or(ext, |c| c.0)),
+        F::CoreRight => Ok(core.map_or(int, |c| c.1)),
+        F::CoreCentre => Ok(core.map_or((ext + int) / 2.0, |c| (c.0 + c.1) / 2.0)),
+        F::Layer(g) => layer(g, false),
+        F::LayerInside(g) => layer(g, true),
+        F::Start | F::End | F::Across | F::Edge(_) | F::Plane(_) | F::Top | F::Bottom => return None,
+    })
+}
+
+/// The lines across wall `w`'s thickness a dimension may take beyond its centre line and finish faces, each named once where
+/// it lies apart from those: its core's faces and centre line, then its layers' boundaries, each as the exterior face of the
+/// layer inside it. What Tab steps through, after the faces.
+pub fn layer_references(m: &Model, w: &Wall) -> Vec<crate::model::Face> {
+    use crate::model::Face as F;
+    let mut taken: Vec<f64> =
+        [F::Centre, F::Left, F::Right].into_iter().filter_map(|f| reference_offset(m, w, f).and_then(Result::ok)).collect();
+    let layers = m.types.wall.get(&w.type_name).map(|t| t.layers.as_slice()).unwrap_or_default();
+    let mut out = Vec::new();
+    let candidates = [F::CoreLeft, F::CoreRight, F::CoreCentre].into_iter().chain(layers.iter().map(|l| F::Layer(l.guid)));
+    for face in candidates {
+        if matches!(face, F::Layer(g) if g.is_nil()) {
+            continue;
+        }
+        let Some(Ok(at)) = reference_offset(m, w, face) else { continue };
+        if taken.iter().any(|t| (t - at).abs() <= 1e-6) {
+            continue;
+        }
+        taken.push(at);
+        out.push(face);
+    }
+    out
+}
+
 /// The line of a wall's face, out `offset` mm from it, cut at both ends where the wall's cap meets it: the line a
 /// boundary picked on a wall lies on. A core face of a wall with no core falls back to its finish face. None for a
 /// wall that isn't there or a line with no length.

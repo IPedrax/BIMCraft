@@ -482,6 +482,60 @@ impl Placing {
     }
 }
 
+/// Which of a wall's lines a dimension takes when it is picked anywhere over the wall, as Revit's Dimension tools' Prefer
+/// says: its centre line, the nearer of its finish faces, its core's centre line, or the nearer of its core's faces. A line
+/// right under the pointer is taken whatever this says, and Tab reaches the others.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Prefer {
+    #[default]
+    WallCentrelines,
+    WallFaces,
+    CoreCentre,
+    CoreFaces,
+}
+
+impl Prefer {
+    /// Every choice, in the Options Bar's order.
+    pub const ALL: [Prefer; 4] = [Prefer::WallCentrelines, Prefer::WallFaces, Prefer::CoreCentre, Prefer::CoreFaces];
+
+    /// Its name in the Options Bar.
+    pub fn label(self) -> &'static str {
+        match self {
+            Prefer::WallCentrelines => bimcraft_i18n::ui_msg!("Wall centerlines"),
+            Prefer::WallFaces => bimcraft_i18n::ui_msg!("Wall faces"),
+            Prefer::CoreCentre => bimcraft_i18n::ui_msg!("Center of core"),
+            Prefer::CoreFaces => bimcraft_i18n::ui_msg!("Faces of core"),
+        }
+    }
+
+    /// The lines of a wall it chooses among.
+    pub fn faces(self) -> &'static [Face] {
+        match self {
+            Prefer::WallCentrelines => &[Face::Centre],
+            Prefer::WallFaces => &[Face::Left, Face::Right],
+            Prefer::CoreCentre => &[Face::CoreCentre],
+            Prefer::CoreFaces => &[Face::CoreLeft, Face::CoreRight],
+        }
+    }
+}
+
+/// Of wall `id`'s lines that `prefer` chooses among and `keep` takes, the one nearest `p`: what a click over the wall
+/// measures to. None for what isn't a wall, or a wall none of whose lines `keep` takes.
+pub fn preferred(m: &Model, id: impl Key, p: P2, prefer: Prefer, keep: impl Fn((P2, P2)) -> bool) -> Option<Reference> {
+    let id = m.guid(id);
+    m.wall(id)?;
+    prefer
+        .faces()
+        .iter()
+        .map(|&face| Reference::line(id, face))
+        .filter_map(|r| {
+            let l = m.reference_line(&r).ok().filter(|l| keep(*l))?;
+            Some((r, crate::geom::dist_to_segment(p, l.0, l.1)))
+        })
+        .min_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(r, _)| r)
+}
+
 /// Of element `id`'s round lines a dimension of `kind` measures (radial and diameter: a round column's edge, a curved
 /// wall's centre line or faces, a circle or an arc; arc length: a curved wall's or an arc), the one passing nearest `p`.
 pub fn round_at(m: &Model, id: impl Key, p: P2, kind: DimKind) -> Option<Reference> {
@@ -507,6 +561,41 @@ pub fn arc_point(m: &Model, arc: &Reference, id: impl Key, p: P2, near: f64) -> 
     let (r, d) = m.endpoint_at(id, p)?;
     let q = m.reference_point(&r).ok()?;
     (d <= near && (q.dist(c) - radius).abs() <= crate::model::TOL).then_some(r)
+}
+
+#[cfg(test)]
+mod prefer_tests {
+    use super::*;
+    use crate::engine::Session;
+    use serde_json::json;
+
+    #[test]
+    fn a_click_over_a_wall_takes_the_line_prefer_names_nearest_it() {
+        let mut s = Session::new();
+        let layers = json!([
+            {"function": "finish", "thickness": 100},
+            {"function": "substrate", "thickness": 20},
+            {"function": "structure", "thickness": 140},
+            {"function": "finish", "thickness": 20}
+        ]);
+        s.execute("type", &json!({"category": "wall", "name": "Studs", "layers": layers})).unwrap();
+        // Running east, so its exterior (left) is north: the exterior face at y 140, the studs from y 20 down to y -120.
+        let r = s.execute("wall", &json!({"points": [[0, 0], [5000, 0]], "type": "Studs"})).unwrap();
+        let wall = r["ids"][0].as_u64().unwrap();
+        let any = |_: (P2, P2)| true;
+        let pick = |prefer, y| preferred(&s.model, wall, P2(2500.0, y), prefer, any).map(|r| r.face);
+        assert_eq!(pick(Prefer::WallCentrelines, 130.0), Some(Face::Centre));
+        assert_eq!(pick(Prefer::WallFaces, 30.0), Some(Face::Left), "the nearer finish face");
+        assert_eq!(pick(Prefer::WallFaces, -30.0), Some(Face::Right));
+        assert_eq!(pick(Prefer::CoreCentre, 130.0), Some(Face::CoreCentre));
+        assert_eq!(pick(Prefer::CoreFaces, 100.0), Some(Face::CoreLeft), "the studs' exterior face");
+        assert_eq!(pick(Prefer::CoreFaces, -100.0), Some(Face::CoreRight));
+        // Not a wall: nothing.
+        let grid = s.execute("grid", &json!({"start": [0, 1000], "end": [5000, 1000]})).unwrap()["id"].as_u64().unwrap();
+        assert_eq!(preferred(&s.model, grid, P2(0.0, 1000.0), Prefer::WallFaces, any), None);
+        // `keep` takes none: nothing.
+        assert_eq!(preferred(&s.model, wall, P2(0.0, 0.0), Prefer::WallFaces, |_| false), None);
+    }
 }
 
 #[cfg(test)]
