@@ -32,6 +32,7 @@ fn with_group(members: usize) -> Session {
         id: 0,
         guid: Guid::default(),
         element: Element::DetailLine(DetailLine {
+            order: 0,
             view: Guid::default(),
             ceiling: false,
             curve: Curve::line(P2(i as f64, 0.0), P2(i as f64, 5.0)),
@@ -89,7 +90,15 @@ fn what_a_view_places_is_counted_over_all_its_groups_and_repeats_and_not_over_ot
     // A file that holds more is refused whole, as the model's check says.
     let mut s = with_group(100);
     let view = s.model.guid(100000);
-    let at = RepeatingDetail { view, type_name: "G".into(), start: P2(0.0, 0.0), end: P2(10_000.0, 0.0), spacing: 10.0, mirrored: false };
+    let at = RepeatingDetail {
+        order: 0,
+        view,
+        type_name: "G".into(),
+        start: P2(0.0, 0.0),
+        end: P2(10_000.0, 0.0),
+        spacing: 10.0,
+        mirrored: false,
+    };
     s.model_mut().insert(Element::RepeatingDetail(at));
     assert!(s.model.check().is_err_and(|e| e.contains("members")));
 }
@@ -585,6 +594,13 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("modify", json!({"id": note, "text": "Fixed ő Ж 漢", "size": 3})),
         ("text", json!({"text": "x".repeat(5000), "at": [0, 0], "type": 5})),
         ("text", json!({"text": "\u{0}\t\n", "at": [0, 0], "runs": [{"from": 0, "to": 1, "italic": "yes"}]})),
+        // Draw order: what isn't a detail element, two views, a member of a group, words for numbers.
+        ("arrange", json!({"ids": [region, note], "to": "front"})),
+        ("arrange", json!({"ids": [region, floor], "to": "back"})),
+        ("arrange", json!({"ids": [member], "to": "forward"})),
+        ("arrange", json!({"ids": [region, repeat], "to": 5})),
+        ("arrange", json!({"ids": [], "to": "backward"})),
+        ("modify", json!({"id": region, "order": 1e300})),
     ];
     let targeted = vec![
         // Each command once as it is meant to be used, so that the base has what it needs to do something.
@@ -596,6 +612,8 @@ pub(crate) fn sweep_payloads(s: &mut Session) -> (Payloads, Payloads) {
         ("offset", json!({"id": a, "distance": 100, "toward": [0, 1]})),
         ("split", json!({"id": a, "at": [1000, 0]})),
         ("join_polyline", json!({"ids": [a, tail]})),
+        ("arrange", json!({"ids": [region, b], "to": "back"})),
+        ("arrange", json!({"ids": [b], "to": "forward"})),
         (
             "line_pattern",
             json!({"name": "Graphic", "segments": [

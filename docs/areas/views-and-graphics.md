@@ -837,8 +837,8 @@ region. The same display list feeds the desktop, PNG, SVG and sheet viewports.
 
 Limits, kept as Revit has them or not yet built: a non-masking region with a solid background hides a room's tag text while its outlines
 stay (Revit keeps room tags above filled regions: not verified); grids, levels and room fills are drawn before the regions, so a masking
-region hides them; there is no Bring to Front or Send to Back, a region is over the model and under the annotation, in the order of its
-id; Move and Rotate carry a region's or a floor's model pattern with it (`pattern_origin`), where Revit may leave a model pattern fixed in
+region hides them; a region is over the model and under the annotation, in the order of its id, until `arrange` (Bring to Front,
+Send to Back, Bring Forward, Send Backward: [detail items](detail-items.md#draw-order)) puts a view's detail elements in an order; Move and Rotate carry a region's or a floor's model pattern with it (`pattern_origin`), where Revit may leave a model pattern fixed in
 the building, and Align moves it; a filled region drawn on a sheet itself is plain annotation over the viewports, so a solid one hides
 what lies under it (Revit has no regions on sheets).
 

@@ -41,3 +41,31 @@ fn a_new_detail_item_family_is_two_dimensional_in_the_models_millimetres() {
     assert!(crate::editor::CATEGORIES.contains(&bimcraft_core::family::Category::DetailItem), "New Family offers it");
     assert_eq!(crate::editor::category_label(bimcraft_core::family::Category::DetailItem), "Detail Items");
 }
+
+/// Modify | Detail Items' Arrange panel: the masking region selected and brought to front draws over the block, as
+/// `arrange` puts it; Send to Back puts it under again. The right-click menu offers the four.
+#[test]
+fn arrange_brings_a_selected_region_to_the_front_of_the_views_draw_order() {
+    let mut h = wide(&format!(
+        "{BOX}\n{BLOCKING}\ndetail_component {{\"family\": \"Blocking\", \"view\": \"Level 1\", \"at\": [2000, 2000]}}\nfilled_region {{\"sketch\": [[[1900,1900],[2200,1900]],[[2200,1900],[2200,2200]],[[2200,2200],[1900,2200]],[[1900,2200],[1900,1900]]], \"type\": \"Masking\"}}"
+    ));
+    let region = ids(&h, "region")[0];
+    let order = |h: &Harness<BimApp>| match h.state().session.model.elements.get(region) {
+        Some(Element::FilledRegion(r)) => r.order,
+        e => panic!("{e:?}"),
+    };
+    h.state_mut().selection = vec![region];
+    h.state_mut().tab = crate::Tab::Modify;
+    h.run();
+    assert!(h.state().context_items().iter().flatten().any(|i| i.action == crate::context::Action::BringToFront));
+    press(&mut h, "Bring to Front");
+    let front = order(&h);
+    let item = ids(&h, "annotation")[0];
+    let item_order = match h.state().session.model.elements.get(item) {
+        Some(Element::Annotation(a)) => a.order,
+        e => panic!("{e:?}"),
+    };
+    assert!(front > item_order, "{front} over {item_order}");
+    press(&mut h, "Send to Back");
+    assert!(order(&h) < front);
+}

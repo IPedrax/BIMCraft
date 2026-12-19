@@ -83,6 +83,8 @@ pub mod demand;
 pub mod derived;
 #[cfg(test)]
 mod detail_item_tests;
+#[cfg(test)]
+mod detail_order_tests;
 pub mod dims;
 pub mod dims3d;
 mod doors;
@@ -90,6 +92,7 @@ pub mod dps;
 pub mod dr;
 pub mod drainage;
 pub mod draw;
+pub mod draw_order;
 pub mod drawing_plane;
 #[cfg(test)]
 mod dry_run_tests;

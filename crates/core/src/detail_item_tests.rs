@@ -169,3 +169,24 @@ fn a_detail_item_is_left_out_of_3d_and_ifc() {
     let ifc = crate::ifc::export(&s.model);
     assert!(!ifc.contains("Blocking"), "no detail item in IFC");
 }
+
+/// Placed detail items would turn from the building's size to the paper's (and a symbol the other way) without anyone
+/// asking: the family's category doesn't change between the two while it has instances.
+#[test]
+fn a_placed_family_keeps_its_category_between_detail_item_and_annotation() {
+    let mut s = Session::new();
+    run(&mut s, "family", blocking());
+    run(&mut s, "family", symbol());
+    run(&mut s, "detail_component", json!({"family": "Blocking", "type": "2x6", "view": "Level 1", "at": [0, 0]}));
+    run(&mut s, "detail_component", json!({"family": "Blocking", "type": "2x6", "view": "Level 1", "at": [500, 0]}));
+    run(&mut s, "annotation", json!({"family": "Symbol", "type": "2x6", "view": "Level 1", "at": [0, 0]}));
+    let e = refused(&mut s, "family", json!({"name": "Blocking", "category": "annotation"}));
+    assert!(e.contains("2 placed") && e.contains("detail item"), "{e}");
+    assert_eq!(s.model.families["Blocking"].category, Category::DetailItem, "rolled back");
+    let e = refused(&mut s, "family", json!({"name": "Symbol", "category": "detail_item"}));
+    assert!(e.contains("1 placed"), "{e}");
+    // With none placed, the category is the family's to change.
+    run(&mut s, "family", json!({"name": "Unplaced", "category": "detail_item", "types": {"A": {}}}));
+    run(&mut s, "family", json!({"name": "Unplaced", "category": "annotation"}));
+    assert_eq!(s.model.families["Unplaced"].category, Category::Annotation);
+}

@@ -308,6 +308,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
 /// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
 /// See `family::cutting` for validation and cutter order.
+/// 22 also: a view's detail elements (detail items, detail lines, filled regions, repeating details) may hold an `order`
+/// (`arrange`, `draw_order.rs`), left out of a file at 0. An earlier reader of 22 lists it as left out and draws them as
+/// it always has; a file without it needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1861,6 +1864,14 @@ pub struct Annotation {
     pub mirrored: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+    /// Its place in its view's draw order among detail elements (`arrange`): higher draws over lower; 0, as placed.
+    #[serde(default, skip_serializing_if = "crate::model::is_zero_order")]
+    pub order: i32,
+}
+
+/// Whether a draw order is the one an element is placed with, and left out of a file.
+pub fn is_zero_order(order: &i32) -> bool {
+    *order == 0
 }
 
 /// How a note's leader reaches the point it names: straight from the note's side, in two segments (a shoulder level
@@ -12199,6 +12210,11 @@ impl Model {
                         "{who}: family `{}` is a detail item's, drawn at the model's size in a view: a sheet can't hold one",
                         a.family
                     ));
+                } else if a.order != 0 && !f.is_detail_item() {
+                    return Err(format!(
+                        "{who}: family `{}` is a Generic Annotation's, which draws over the detail elements: only a detail item has a draw order",
+                        a.family
+                    ));
                 }
                 // A title block may hold a value of a project parameter for title blocks it hasn't of its own.
                 let project_own =
@@ -13364,6 +13380,11 @@ impl Model {
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
+        // Its place in its view's draw order (`draw_order.rs`), within the bounds `arrange` keeps it to.
+        let order = crate::draw_order::order(e);
+        if order.unsigned_abs() > crate::draw_order::MAX_ORDER.unsigned_abs() {
+            return Err(format!("{who}: order {order} is past ±{}", crate::draw_order::MAX_ORDER));
+        }
         // What Join Geometry cuts it with (T23): walls, floors, roofs and ceilings, never itself, none twice, none it cuts back;
         // no more than `MAX_JOINS`. A pair an edit parted is no error: it cuts nothing, and `warnings` says so.
         if let Some(cuts) = e.void_cuts().filter(|cuts| !cuts.is_empty()) {

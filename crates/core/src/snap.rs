@@ -2818,6 +2818,7 @@ mod tests {
             id: 0,
             guid: crate::ids::Guid::default(),
             element: Element::DetailLine(crate::lines::DetailLine {
+                order: 0,
                 view: crate::ids::Guid::default(),
                 ceiling: false,
                 curve: Curve::line(P2(0.0, 0.0), P2(0.0, 5.0)),

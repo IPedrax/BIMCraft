@@ -1286,6 +1286,7 @@ impl FamilyEditor {
                 angle: 0.0,
                 mirrored: false,
                 params: self.preview_params.clone(),
+                order: 0,
             }));
         } else {
             let mut p = json!({"family": name, "type": type_name, "at": [0, 0], "params": self.preview_params});
