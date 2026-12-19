@@ -1092,8 +1092,13 @@ corners at joined ends no longer leave it short. Tab over a dimension chain step
 A dimension selected also offers Edit Dimension References on the Modify tab, as its right-click menu does: a click on a picked reference
 takes it out, a click on another face, axis or corner of the same element adds it (faces are independent), a click in the open confirms
 and leaves the edit (Enter too), and Esc cancels. Tab over an element steps through its faces, axes and corners, highlighting the reference a click would
-bind, while creating a chain or editing one (`dimension_references`). Dragging a dimension moves it only square to its line (`dragged`
-projects onto the line's normal); it never slides along itself.
+bind, while creating a chain or editing one (`dimension_references`). In a floor or reflected ceiling plan, select an aligned or linear
+dimension with free segments to see grips at its witness points and ticks. Drag a grip to an element endpoint, midpoint or
+compatible edge. The highlighted reference and the preview show the new measurement before release. Dropping in empty space or
+pressing Esc leaves the reference as it was. A midpoint follows its element as the element moves or changes size. A drag from
+the dimension line between its witness grips still moves the line along its normal. In a 3D view, selected aligned dimensions
+also show witness grips for retargeting to model vertices, edges or edge midpoints. They use snap coordinates in world space,
+as newly placed 3D dimensions do.
 
 In the app bar beside Settings, the AI button (`BimApp::agents_toggle`) is Settings > Agents' Let agents work on this project, for a
 quick switch, and is lit while it is on. Finish and Cancel Edit Mode wear green and red, in any theme, through the palette's `context`

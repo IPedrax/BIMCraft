@@ -742,6 +742,7 @@ pub struct Orbit {
     glide_fit: bool,
     /// What the Aligned Dimension tool has picked in the 3D view so far: its references, before a click places its line.
     pub(crate) dim3: Vec<Ref3>,
+    pub(crate) dim_witness: Option<(Id, usize, Ref3)>,
     placement_drag: Option<PlacementDrag>,
     /// The door or window the Door or Window tool would place where the cursor is (`openings.rs`).
     opening: Option<openings::OpeningAim>,
@@ -853,6 +854,7 @@ impl Default for Orbit {
             glide: None,
             glide_fit: false,
             dim3: Vec::new(),
+            dim_witness: None,
             placement_drag: None,
             opening: None,
             sweep: None,
@@ -1378,6 +1380,7 @@ impl Orbit {
 
     pub(crate) fn suspend(&mut self) {
         self.pending_tab = None;
+        self.dim_witness = None;
         self.cancel_placement_drag();
         self.worker = None;
         self.requested = None;
@@ -2842,8 +2845,64 @@ impl BimApp {
         let still = o.lift.is_some();
         // The hand's drag turns or pans the view (Shift and the middle button, the middle button), unless a grip or the sketch
         // holds it; the primary button boxes, in Modify (the sketch's lines while sketching). A click on the triad's end turns it too.
-        let grabbed =
-            o.grip.is_some() || o.boxing.is_some() || o.handle.is_some() || held || o.lift.is_some() || o.sweep_edit.grip.is_some();
+        let witness_look = o.look(&model).with_section_box(reboxed.or(boxed));
+        let witness = single.and_then(|id| match model.elements.get(id) {
+            Some(Element::Dimension3D(d))
+                if active.is_some_and(|v| model.same(v, d.view)) && witness_look.shows(id) && !model.is_pinned(id) =>
+            {
+                Some((id, d))
+            }
+            _ => None,
+        });
+        if !ui.input(|i| i.focused && (i.pointer.primary_down() || i.pointer.primary_released()))
+            || o.dim_witness.is_some_and(|(id, i, r)| !witness.is_some_and(|(own, d)| own == id && d.refs[i] == r))
+        {
+            o.dim_witness = None;
+        }
+        let grips = witness.map(|(_, d)| {
+            let (a, b) = dims3d::measured(d);
+            let (x, y) = dims3d::line(d);
+            [[a, x], [b, y]].map(|pair| pair.map(|q| on_screen(&cam, rect, ppp, q)))
+        });
+        if let (Some((id, d)), Some(grips)) = (witness, grips)
+            && response.drag_started_by(PointerButton::Primary)
+            && let Some(origin) = ui.input(|i| i.pointer.press_origin())
+            && let Some(i) = grips.iter().position(|pair| pair.iter().any(|p| p.distance(origin) <= 6.0))
+        {
+            o.dim_witness = Some((id, i, d.refs[i]));
+        }
+        let witness_preview = o.dim_witness.and_then(|(_, i, old)| {
+            let (id, d) = witness?;
+            let at = latest.filter(|at| rect.contains(*at))?;
+            // The same model edges as Measure. An edge midpoint measures as a point.
+            let mut r = measure_point(scene, &cam, px(at), None, ppp, &witness_look)?;
+            if let Some([a, b]) = r.edge
+                && r.at == [0, 1, 2].map(|k| f64::midpoint(a[k], b[k]))
+            {
+                r.edge = None;
+            }
+            if old == r {
+                return None;
+            }
+            let mut next = d.clone();
+            next.refs[i] = r;
+            (dims3d::length(&next) > TOL).then_some((id, next, r))
+        });
+        let witness_held = o.dim_witness.is_some();
+        if response.drag_stopped()
+            && o.dim_witness.take().is_some()
+            && let Some((id, next, _)) = &witness_preview
+            && !self.canvas.quick()
+        {
+            handled = Some(("dimension_3d", json!({"id": id, "refs": next.refs})));
+        }
+        let grabbed = o.grip.is_some()
+            || o.boxing.is_some()
+            || o.handle.is_some()
+            || held
+            || o.lift.is_some()
+            || o.sweep_edit.grip.is_some()
+            || witness_held;
         if response.drag_started_by(PointerButton::Primary)
             && !grabbed
             && !placement_captured
@@ -3193,6 +3252,23 @@ impl BimApp {
                 color(c)
             }
         });
+        for at in grips.into_iter().flatten().flatten().filter(|at| at.is_finite()) {
+            p.circle_filled(at, 3.5, pal().accent);
+        }
+        if let Some((id, next, r)) = witness_preview {
+            draw_marks(&dims3d::marks_of(&model, id, &next, &cam, dims3d::SCREEN * f64::from(ppp)), &|_, _| pal().accent);
+            if let Some(edge) = r.edge {
+                let edge = edge.map(|q| on_screen(&cam, rect, ppp, q));
+                if edge.iter().all(|at| at.is_finite()) {
+                    p.line_segment(edge, Stroke::new(2.0, pal().accent));
+                }
+            } else {
+                let at = on_screen(&cam, rect, ppp, r.at);
+                if at.is_finite() {
+                    p.circle_stroke(at, 5.0, Stroke::new(2.0, pal().accent));
+                }
+            }
+        }
         // The Aligned Dimension tool: what a click would pick, and once two are picked, the dimension its line would make.
         let dimming = matches!(self.tool, Tool::Dimension(..)) && sketch_z.is_none() && !picking;
         if !dimming {

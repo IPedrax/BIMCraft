@@ -302,7 +302,7 @@ fn axonometric_and_camera_commands() {
     assert_eq!(view_of(&s, id).oblique, Some(Oblique::Cavalier));
 
     // FORMAT 22; a file of 21 opens and is brought up to 22; a newer file is refused saying it reads up to 22.
-    assert_eq!(FORMAT, 22);
+    assert_eq!(FORMAT, 23);
     let mut old = serde_json::to_value(&*s.model).unwrap();
     old["format"] = json!(21);
     let (opened, _) = Model::read(&old.to_string()).unwrap();

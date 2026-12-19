@@ -4895,6 +4895,9 @@ impl BimApp {
     /// Escape: dismiss the error, drop the chain being drawn, else leave the tool, else clear the
     /// selection.
     fn escape(&mut self) {
+        if self.canvas.cancel_dimension_drag() || self.orbit.dim_witness.take().is_some() {
+            return;
+        }
         if self.cancel_roof_edge_edit() {
             return;
         }
