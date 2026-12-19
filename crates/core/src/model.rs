@@ -10394,10 +10394,35 @@ impl Model {
     /// A shaped floor's top triangulated (`triangulation::constrained`: its outline and `openings`, its points as corners
     /// and its split lines as edges), each corner lifted to `floor_top` plus the height of the point there (within `TOL`; a
     /// corner with none, 0), and each triangle's plane.
+    /// A shaped top's triangulation in plan (`triangulation::constrained`: `f`'s outline and `openings`, its points as
+    /// corners and its split lines as edges), kept by what it is made of there ([`crate::derived::Derived::top_plan`]): the
+    /// heights are no part of it, so a point raised or lowered triangulates nothing anew.
+    pub(crate) fn triangulated(&self, f: &Floor, openings: &[Vec<P2>]) -> crate::derived::KeptPlan {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let at = |h: &mut std::collections::hash_map::DefaultHasher, q: &P2| (q.0.to_bits(), q.1.to_bits()).hash(h);
+        f.boundary.iter().for_each(|q| at(&mut h, q));
+        for ring in openings {
+            0xB0u8.hash(&mut h);
+            ring.iter().for_each(|q| at(&mut h, q));
+        }
+        0xB1u8.hash(&mut h);
+        f.shape.points.iter().for_each(|p| at(&mut h, &p.at));
+        0xB2u8.hash(&mut h);
+        for l in &f.shape.lines {
+            at(&mut h, &l.a);
+            at(&mut h, &l.b);
+        }
+        (f.boundary.len(), openings.len(), f.shape.points.len(), f.shape.lines.len()).hash(&mut h);
+        self.derived.top_plan(h.finish(), || {
+            let points: Vec<P2> = f.shape.points.iter().map(|p| p.at).collect();
+            let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
+            crate::triangulation::constrained(&f.boundary, openings, &points, &lines)
+        })
+    }
+
     fn shape_mesh(&self, f: &Floor, openings: &[Vec<P2>]) -> Result<ShapeMesh, String> {
-        let points: Vec<P2> = f.shape.points.iter().map(|p| p.at).collect();
-        let lines: Vec<(P2, P2)> = f.shape.lines.iter().map(|l| (l.a, l.b)).collect();
-        let t = crate::triangulation::constrained(&f.boundary, openings, &points, &lines)?;
+        let t = self.triangulated(f, openings).as_ref().clone()?;
         let top = self.floor_top(f);
         let height = |q: P2| {
             f.shape.points.iter().filter(|p| p.at.dist(q) <= TOL).min_by(|a, b| a.at.dist(q).total_cmp(&b.at.dist(q))).map_or(0.0, |p| p.z)
@@ -13777,7 +13802,7 @@ impl Model {
                         t.interval
                     ));
                 }
-                shape_ok(&who, &self.toposolid_as_floor(t), None, MAX_TOPO_POINTS)?;
+                shape_ok(self, &who, &self.toposolid_as_floor(t), None, MAX_TOPO_POINTS)?;
                 if t.labels.len() > crate::site::contours::MAX_LABELS {
                     return Err(format!("{who}: more than {} contour labels", crate::site::contours::MAX_LABELS));
                 }
@@ -13970,7 +13995,7 @@ impl Model {
                     }
                     None => {}
                 }
-                shape_ok(&who, f, Variable::of(self.type_layers("floor", &f.type_name)), MAX_SHAPE_POINTS)?;
+                shape_ok(self, &who, f, Variable::of(self.type_layers("floor", &f.type_name)), MAX_SHAPE_POINTS)?;
                 crate::framing::floor::check(self, f).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::Ceiling(c) => {
@@ -15192,7 +15217,7 @@ impl Model {
                     if let Some(why) = r.unshapeable() {
                         return Err(format!("{who}: {why}"));
                     }
-                    shape_ok(&who, &self.roof_as_floor(r), Variable::of(self.type_layers("roof", &r.type_name)), MAX_SHAPE_POINTS)?;
+                    shape_ok(self, &who, &self.roof_as_floor(r), Variable::of(self.type_layers("roof", &r.type_name)), MAX_SHAPE_POINTS)?;
                 }
                 self.roof_pieces(r).map_err(|e| format!("{who}: {e}"))?;
                 crate::framing::roof::check(self, r).map_err(|e| format!("{who}: {e}"))?;
@@ -15944,7 +15969,7 @@ fn solid(loops: &[Vec<P2>], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
 /// A floor's shape: no more points and lines than it may have, each point finite and in range, inside the outline and in
 /// no opening, none within a millimetre of another, each line's ends points or corners, no slope arrow, and the whole
 /// triangulating (no line crossing another, an opening or the outline).
-fn shape_ok(who: &str, f: &Floor, variable: Option<Variable>, max_points: usize) -> Result<(), String> {
+fn shape_ok(m: &Model, who: &str, f: &Floor, variable: Option<Variable>, max_points: usize) -> Result<(), String> {
     let sh = &f.shape;
     if sh.is_empty() {
         return Ok(());
@@ -16009,9 +16034,8 @@ fn shape_ok(who: &str, f: &Floor, variable: Option<Variable>, max_points: usize)
             ));
         }
     }
-    let points: Vec<P2> = sh.points.iter().map(|x| x.at).collect();
-    let lines: Vec<(P2, P2)> = sh.lines.iter().map(|l| (l.a, l.b)).collect();
-    crate::triangulation::constrained(&f.boundary, &f.openings, &points, &lines).map(|_| ()).map_err(|why| {
+    // The one the drawing after this command uses too, kept between them.
+    m.triangulated(f, &f.openings).as_ref().as_ref().map(|_| ()).map_err(|why| {
         let why = why.replace("the line", "the split line").replace("of a hole", "of an opening").replace("a hole", "an opening");
         format!("{who}: {why}")
     })

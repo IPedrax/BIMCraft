@@ -406,6 +406,27 @@ fn a_click_inside_selects_the_toposolid() {
     assert_eq!(h.state().selection, vec![id], "its boundary still picks it");
 }
 
+#[test]
+fn contours_show_in_shape_edit_mode() {
+    let (mut h, id) = on_ground();
+    let contours = |h: &Harness<BimApp>| {
+        let view = bimcraft_core::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
+        let d = bimcraft_core::render::draw(&h.state().session.model, 100000, view);
+        d.owners.iter().filter(|o| **o == Some(id)).count()
+    };
+    let before = contours(&h);
+    assert!(before > 3, "its outline and a line at each contour height");
+    // Modify Sub Elements on, and a point of it raised: the plan draws its contours still, the ones the raised top has.
+    press(&mut h, "Modify | Toposolids");
+    press(&mut h, "Modify Sub Elements");
+    assert_eq!(h.state().tool, Tool::ModifySubElements);
+    assert_eq!(contours(&h), before);
+    h.state_mut().run("add_point", json!({"id": id, "at": [5000, 5000], "offset": 900})).unwrap();
+    h.run();
+    assert_eq!(h.state().tool, Tool::ModifySubElements, "still editing");
+    assert!(contours(&h) > before, "{} lines, of {before}", contours(&h));
+}
+
 /// The toposolid selected with two label lines across its contours: at y 3 m and at y 7 m.
 fn labelled() -> (Harness<'static, BimApp>, Id) {
     let (mut h, id) = on_ground();

@@ -2076,3 +2076,70 @@ fn a_shape_point_is_an_endpoint_snap() {
     let found = at(&s, P2(2560.0, 5400.0));
     assert_eq!((found.at, found.kind, found.source), (P2(2500.0, 5430.0), Kind::Endpoint, Some(ground)), "{found:?}");
 }
+
+// ---- Fast edits: what one point's edit costs on a big survey ----
+
+/// A survey of about `n` points over a square, a jittered grid on rolling ground, the same each time.
+fn big_survey(s: &mut Session, n: usize) -> (u64, Vec<[f64; 3]>) {
+    let side = (n as f64).sqrt().ceil() as usize;
+    let step = 2000.0;
+    let mut rng = crate::site::scatter::Rng::new(7);
+    let mut points = Vec::with_capacity(side * side);
+    for i in 0..side {
+        for j in 0..side {
+            let (x, y) = (i as f64 * step + rng.unit() * 600.0 + 300.0, j as f64 * step + rng.unit() * 600.0 + 300.0);
+            let z = 1500.0 * (x / 23000.0).sin() + 900.0 * (y / 17000.0).cos() + rng.unit() * 120.0;
+            points.push([x.round(), y.round(), z.round()]);
+        }
+    }
+    let far = side as f64 * step;
+    let boundary = json!([[0, 0], [far, 0], [far, far], [0, far]]);
+    (id(&run(s, "toposolid", json!({"boundary": boundary, "points": points, "interval": 500}))), points)
+}
+
+/// The timings S-5 is measured by, printed: run by hand,
+/// `cargo test --release -p bimcraft-core --lib -- --ignored timing_of_one_point_edits --nocapture`.
+#[test]
+#[ignore = "a timing, run by hand in a release build"]
+fn timing_of_one_point_edits_on_big_surveys() {
+    use std::time::Instant;
+    // The last is the most points one `toposolid` command takes.
+    for n in [1_000, 5_000, 9_800] {
+        let mut s = Session::new();
+        let made = Instant::now();
+        let (ground, points) = big_survey(&mut s, n);
+        let made = made.elapsed();
+        // What a plan's redraw needs after an edit: the top's pieces, and the contour lines on them.
+        let redraw = |s: &Session| {
+            let t = toposolid_of(s, ground);
+            let at = Instant::now();
+            let pieces = crate::site::topo::whole_top(&s.model, &t).len();
+            let top = at.elapsed();
+            let at = Instant::now();
+            let lines: usize = crate::site::contours::lines(&s.model, &t).iter().map(|c| c.lines.len()).sum();
+            (top, at.elapsed(), pieces, lines)
+        };
+        let first = redraw(&s);
+        let mid = points[points.len() / 2];
+        let mut edits = Vec::new();
+        for (what, p) in [
+            ("move", json!({"id": ground, "at": [mid[0], mid[1]], "z": mid[2] + 250.0, "absolute": true})),
+            ("add", json!({"id": ground, "at": [mid[0] + 700.0, mid[1] + 700.0], "offset": 150})),
+        ] {
+            let at = Instant::now();
+            run(&mut s, "add_point", p);
+            let command = at.elapsed();
+            let (top, contours, ..) = redraw(&s);
+            edits.push(format!("{what}: command {command:.1?}, top {top:.1?}, contours {contours:.1?}"));
+        }
+        eprintln!(
+            "{} points: made in {made:.1?}; first top {:.1?} ({} pieces), contours {:.1?} ({} segments); {}",
+            points.len(),
+            first.0,
+            first.2,
+            first.1,
+            first.3,
+            edits.join("; ")
+        );
+    }
+}
