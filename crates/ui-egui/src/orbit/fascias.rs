@@ -3,12 +3,11 @@
 //! whichever is nearest; a click hangs a fascia from it, and a click on an eave that has it already takes it off
 //! (Revit's Add/Remove Segments), lit in the error colour. The first click starts a fascia and the clicks after it go on with it on that
 //! roof, until Restart Fascia (the Placement panel) starts another; fascias mitre with any other of the same profile whose
-//! origin meets theirs (`fascia.rs`, in the core). The Options Bar picks the profile family and type.
+//! origin meets theirs (`fascia.rs`, in the core). The Type Selector picks the fascia type, which holds the profile and the
+//! material, as Revit's; the Options Bar has nothing of its own.
 
 use super::*;
 use bimcraft_core::fascia::{self, Fascia, FasciaAt};
-use bimcraft_core::walls::sweeps;
-use egui::ComboBox;
 use serde_json::Value;
 
 /// How near the eave's line, in pixels, the cursor must be to pick it.
@@ -26,12 +25,11 @@ pub(crate) struct FasciaAim {
 }
 
 impl BimApp {
-    /// The profile family and type Roof: Fascia places: the one picked in the Options Bar while the project still has it,
-    /// else its first profile's first type.
-    pub(crate) fn fascia_profile(&self) -> Option<(String, String)> {
-        let all = sweeps::profiles(&self.session.model);
-        let picked = self.fascia_pick.as_ref().filter(|(f, t)| all.iter().any(|(name, types)| name == f && types.contains(t)));
-        picked.cloned().or_else(|| all.into_iter().find_map(|(f, types)| types.into_iter().next().map(|t| (f, t))))
+    /// The fascia type Roof: Fascia places, as Revit's: the one the Type Selector picked while the project still has it, else
+    /// its first.
+    pub(crate) fn fascia_type(&self) -> Option<String> {
+        let all = &self.session.model.types.fascia;
+        self.types.get("fascia").filter(|t| all.contains_key(*t)).cloned().or_else(|| all.keys().next().cloned())
     }
 
     /// Roof: Fascia's aim at pixel `at` of the 3D view showing `base`; none while another tool is on or off every eave.
@@ -53,9 +51,9 @@ impl BimApp {
     /// profile there.
     fn fascia_aim(&self, base: &Model, roof: Id, edge: usize, at: FasciaAt) -> Option<FasciaAim> {
         let Some(Element::Roof(r)) = base.elements.get(roof) else { return None };
-        let (profile, type_name) = self.fascia_profile()?;
+        let type_name = self.fascia_type()?;
         let line = fascia::eave_line(base, roof, edge, at)?;
-        let this_profile = |f: &Fascia| f.profile == profile && f.type_name == type_name && f.at == at;
+        let this_profile = |f: &Fascia| f.type_name == type_name && f.at == at;
         // A fascia of this profile with the eave already: a click takes it off. Else the one the clicks go on with, on this
         // roof: a click adds the eave to it.
         let has = r.fascias.iter().position(|f| this_profile(f) && f.edges.contains(&edge));
@@ -78,7 +76,7 @@ impl BimApp {
             }
             (None, None) => {
                 let at = serde_json::to_value(at).unwrap_or(Value::Null);
-                ("fascia", json!({"roof": roof, "edges": [edge], "profile": profile, "type": type_name, "at": at}), false)
+                ("fascia", json!({"roof": roof, "edges": [edge], "type": type_name, "at": at}), false)
             }
         };
         Some(FasciaAim { roof, edge, at, line, command, params, removing })
@@ -100,9 +98,9 @@ impl BimApp {
     /// A click of Roof: Fascia in the 3D view: the eave under the cursor given its fascia, or one it has taken off. Says why
     /// where it can't be.
     pub(crate) fn place_fascia_3d(&mut self) {
-        if self.fascia_profile().is_none() {
+        if self.fascia_type().is_none() {
             self.status = Status {
-                text: t("Load or make a profile family first (Family Editor, category Profile).").into(),
+                text: t("Make a fascia type first: load a profile family (category Profile), then a fascia type of it.").into(),
                 error: true,
                 folders: Vec::new(),
             };
@@ -143,24 +141,5 @@ impl BimApp {
     #[cfg(test)]
     pub(crate) fn fascia_lit(&self) -> Option<([P3; 2], FasciaAt, bool)> {
         self.orbit.fascia.as_ref().map(|a| (a.line, a.at, a.removing))
-    }
-
-    /// Roof: Fascia's Options Bar: the profile and its type. Where on the eave's edge its origin sits is picked by pointing.
-    pub(crate) fn fascia_options(&mut self, ui: &mut Ui) {
-        let all = sweeps::profiles(&self.session.model);
-        let now = self.fascia_profile();
-        let l = ui.label(t("Profile:"));
-        let shown = now.as_ref().map_or_else(|| t("none in the project").to_string(), |(f, ty)| format!("{f} : {ty}"));
-        let c = ComboBox::from_id_salt("fascia-profile").selected_text(shown).width(160.0).show_ui(ui, |ui| {
-            for (f, types) in &all {
-                for ty in types {
-                    let on = now.as_ref().is_some_and(|(a, b)| a == f && b == ty);
-                    if ui.selectable_label(on, format!("{f} : {ty}")).clicked() {
-                        self.fascia_pick = Some((f.clone(), ty.clone()));
-                    }
-                }
-            }
-        });
-        c.response.labelled_by(l.id);
     }
 }
