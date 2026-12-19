@@ -2236,8 +2236,12 @@ pub(crate) fn top_solids(m: &Model, id: Id, (lo, hi): (P2, P2)) -> Vec<Solid> {
 
 fn host_slab_solids(m: &Model, id: Id, e: &Element, index: Option<&walls::Index>) -> Vec<Solid> {
     let solids = slab_solids(m, id, e);
-    let mut voids: Vec<Vec<[P3; 3]>> =
-        m.hosted_voids(id).into_iter().filter(|(by, _)| !index.is_some_and(|index| index.omits(*by))).flat_map(|(_, v)| v).collect();
+    let mut voids: Vec<Vec<[P3; 3]>> = m
+        .hosted_voids(id)
+        .into_iter()
+        .filter(|(by, _)| !index.is_some_and(|index| index.omits(*by)))
+        .flat_map(|(_, v)| v)
+        .collect();
     voids.extend(join_voids(m, id, index));
     if voids.is_empty() {
         return solids;
