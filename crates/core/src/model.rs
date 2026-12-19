@@ -717,7 +717,7 @@ fn is_centre(l: &Location) -> bool {
 
 /// The line of a wall its ends lie on, as Revit's location line: its centre, its core's centre, or
 /// a face, of its finish or of its core, on its exterior or its interior side.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Location {
     #[default]

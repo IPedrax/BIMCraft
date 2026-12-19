@@ -5200,6 +5200,29 @@ fn a_wall_attached_to_a_roof_works_the_roof_out_once_until_the_model_changes() {
     let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
     let steeper = s.model.top_z(&w.clone());
     assert!(steeper > first + 500.0, "{first} then {steeper}");
+    // Undone, the wall is as it was under the roof as it was.
+    run(&mut s, "undo", json!({}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    assert_eq!(s.model.top_z(&w.clone()), first);
+}
+
+#[test]
+fn walls_attached_to_a_roof_told_apart_only_by_their_location_line_have_their_own_heights() {
+    let mut s = Session::new();
+    let ids = house(&mut s);
+    let roof = run(&mut s, "roof", json!({"gable": true}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"ids": ids, "attach_top": roof}));
+    // The south wall, under the slope: its face nearer the ridge reaches higher.
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[0] as crate::model::Id) else { panic!("no wall") };
+    let mut outer = w.clone();
+    outer.location = crate::model::Location::ExteriorFinish;
+    let mut inner = w.clone();
+    inner.location = crate::model::Location::InteriorFinish;
+    // Asked in one state of the model, as a tool asks of a wall it hasn't placed yet: each as a model of its own measures it.
+    let (a, b) = (s.model.top_z(&outer), s.model.top_z(&inner));
+    let fresh = |w: &crate::model::Wall| (*s.model).clone().top_z(w);
+    assert_eq!((a, b), (fresh(&outer), fresh(&inner)));
+    assert!((a - b).abs() > 1.0, "{a} and {b}: a location line moves the wall under the slope");
 }
 
 #[test]

@@ -803,8 +803,10 @@ type KeptFraming = (u64, u64, crate::shared::Identity<crate::model::Types>, Hash
 /// A roof's plan pieces, each with the plane over it, from below or above (`walls::Bound`).
 pub(crate) type RoofBound = Arc<Vec<(Vec<crate::geom::P2>, crate::walls::Plane)>>;
 /// What an attached wall's heights are worked out from, besides what it's attached to: its type and location line, its axis,
-/// its levels and offsets and height (as bits), and what its base and top are attached to.
-type HeightKey = (String, String, [u64; 8], [Option<crate::ids::Guid>; 4]);
+/// its levels and offsets and height (as bits), and what its base and top are attached to. It must name everything
+/// `walls::measured_heights` reads of the wall: within one state of the elements it is all that tells two walls apart, one a
+/// tool hasn't placed yet among them.
+type HeightKey = (String, crate::model::Location, [u64; 8], [Option<crate::ids::Guid>; 4]);
 type KeptHeights = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<HeightKey, (f64, f64)>);
 type KeptRoofBounds = (u64, u64, crate::shared::Identity<crate::model::Types>, HashMap<(crate::model::Id, bool), RoofBound>);
 
@@ -1095,8 +1097,7 @@ impl Derived {
     pub(crate) fn wall_heights(&self, m: &crate::model::Model, w: &crate::model::Wall, make: impl FnOnce() -> (f64, f64)) -> (f64, f64) {
         let (token, version) = m.elements.state();
         let bits = [w.start.0, w.start.1, w.end.0, w.end.1, w.arc, w.base_offset, w.top_offset, w.height].map(f64::to_bits);
-        let key: HeightKey =
-            (w.type_name.clone(), format!("{:?}", w.location), bits, [Some(w.level), w.top_level, w.attach_base, w.attach_top]);
+        let key: HeightKey = (w.type_name.clone(), w.location, bits, [Some(w.level), w.top_level, w.attach_base, w.attach_top]);
         if let Ok(now) = self.wall_heights.lock()
             && let Some((t, v, types, kept)) = now.as_ref()
             && (*t, *v) == (token, version)
