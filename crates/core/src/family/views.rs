@@ -223,8 +223,19 @@ fn profile_room(family: &Family, values: &BTreeMap<String, Val>) -> Option<(P3, 
     if pts.is_empty() {
         return None;
     }
-    pts.extend(family.planes.iter().filter(|p| !p.level && !p.datum()).flat_map(|p| [P2(p.start[0], p.start[1]), P2(p.end[0], p.end[1])]));
     pts.push(P2(0.0, 0.0));
+    // Each plane of its own where it passes nearest the drawing's middle: a plane's trace runs across the room whatever its
+    // ends, so one drawn a metre long doesn't stretch the room.
+    let (sx, sy) = pts.iter().fold((0.0, 0.0), |(x, y), p| (x + p.0, y + p.1));
+    let middle = P2(sx / pts.len() as f64, sy / pts.len() as f64);
+    for p in family.planes.iter().filter(|p| !p.level && !p.datum()) {
+        let (a, b) = (P2(p.start[0], p.start[1]), P2(p.end[0], p.end[1]));
+        let (d, l2) = (b - a, (b - a).0 * (b - a).0 + (b - a).1 * (b - a).1);
+        if l2 > 0.0 {
+            let k = ((middle.0 - a.0) * d.0 + (middle.1 - a.1) * d.1) / l2;
+            pts.push(P2(a.0 + d.0 * k, a.1 + d.1 * k));
+        }
+    }
     let pts: Vec<P2> = pts.into_iter().filter(|p| p.0.is_finite() && p.1.is_finite()).collect();
     let (x0, x1) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
     let (y0, y1) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));

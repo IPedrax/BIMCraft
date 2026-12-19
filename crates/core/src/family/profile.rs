@@ -257,7 +257,7 @@ impl Family {
     /// solved, has moved it: a point drawn as numbers on a corner of the outline stays on that corner, and one on a
     /// reference plane of its own that moved goes with the plane. A point drawn by a formula is the formula's; an arc, a
     /// text, a dot or a fill stays where it is drawn.
-    pub(super) fn symbols_following(&self, flexed: &Family, values: &BTreeMap<String, Val>) -> Vec<Symbol> {
+    pub(crate) fn symbols_following(&self, flexed: &Family, values: &BTreeMap<String, Val>) -> Vec<Symbol> {
         // Within a thousandth of a millimetre: a drawing's points rounded as a file keeps them.
         const ON: f64 = 1e-3;
         let ends = |lines: &[sketch::FormLine]| -> Vec<(Guid, P2, P2)> {
@@ -296,7 +296,9 @@ impl Family {
                 let l = d.length();
                 if l > 0.0 { (d.0 * e.1 - d.1 * e.0).abs() / l } else { a.dist(q) }
             };
-            planes.iter().find(|(a, b, _)| off(*a, *b) <= ON).map(|(.., by)| P2(q.0 + by.0, q.1 + by.1))
+            // Every moved plane it lies on carries it: a point where two cross goes with both.
+            let on: Vec<P2> = planes.iter().filter(|(a, b, _)| off(*a, *b) <= ON).map(|(.., by)| *by).collect();
+            (!on.is_empty()).then(|| on.iter().fold(q, |p, by| P2(p.0 + by.0, p.1 + by.1)))
         };
         let mut symbols = self.symbols.clone();
         for y in &mut symbols {
