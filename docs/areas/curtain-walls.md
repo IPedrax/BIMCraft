@@ -147,10 +147,12 @@ As Revit's Profile on a mullion type, a plain mullion type may be shaped by a pr
 `type {category: mullion, name, profile: {family, type}}` in place of `width` and `depth` (both at once is refused, and
 `profile: null` with a width and depth turns it back into a rectangle). The profile is drawn as for a wall sweep
 ([families](families.md)), and as Revit's Profile - Mullion template has it: the interior above the profile's y = 0 line (the
-Center (Front/Back) plane) and the exterior below it, its origin on the grid line (the Center of Mullion) in the grid's plane,
-as a plan reads with the wall's exterior toward the bottom of the page. So `MullionType::section` turns the drawing half a
-turn to stand it in the wall; a horizontal mullion carries the same section along the wall, the profile's x down its face
-(to verify against Revit). `offset_x` and `offset_y` move it, and
+Center (Front/Back) plane) and the exterior below it, its origin on the grid line (the Center of Mullion) in the grid's plane.
+Revit mirrors the drawing across that plane into the wall: in a user's test in Revit 2027, an L drawn with its foot below and
+to the right stood, on a wall drawn left to right (exterior up the page), with its foot above and to the right. So
+`MullionType::section` mirrors it: the profile's exterior on the wall's, its x along the wall's direction. A horizontal
+mullion carries the same section along the wall, the profile's x up its face, as the same test's section through the
+horizontals showed (the L's foot, at its exterior end, pointing up). `offset_x` and `offset_y` move it, and
 `rotation` (Revit's Angle, -180 to 180) turns it about its origin, which a rectangle still may not. A corner mullion takes no
 profile, as in Revit. The family to draw one in starts from the Profile - Mullion template (`family {name, template:
 "Profile - Mullion"}`, New Family > Profiles), which names those planes and sides in notes; it comes with symbolic profile

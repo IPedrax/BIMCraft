@@ -8089,7 +8089,7 @@ msgstr "Ống gió"
 msgid "Ducts and Piping"
 msgstr ""
 
-#: crates/core/src/curtain.rs:979
+#: crates/core/src/curtain.rs:981
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
 msgstr ""
 

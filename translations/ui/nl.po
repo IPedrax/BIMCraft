@@ -8089,7 +8089,7 @@ msgstr "Luchtkanaal"
 msgid "Ducts and Piping"
 msgstr "Kanalen en leidingen"
 
-#: crates/core/src/curtain.rs:979
+#: crates/core/src/curtain.rs:981
 msgid "Due to the defined wall length the last grid segment draws a malformed panel"
 msgstr "Door de opgegeven wandlengte tekent het laatste rastersegment een misvormd paneel"
 

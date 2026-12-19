@@ -20,16 +20,17 @@ fn fails(s: &mut Session, id: &str, p: Value) -> String {
 }
 
 /// The outline of the profile family "Mull" as it stands in a wall, x along the wall's face and y across it toward the
-/// exterior (the family is drawn half a turn from this, as Revit's Profile - Mullion template is: exterior down), around the grid
+/// exterior (the family is drawn mirrored across y = 0 from this, as Revit's Profile - Mullion template is: exterior down), around the grid
 /// line: a body 40 wide (from x -10 to 30) and a cap 80 wide on the exterior side, so its box is 80 by 100 (x -40 to 40,
 /// y -60 to 40) and the centre plane, y 0, crosses it from x -10 to 30.
 const MULL: [[f64; 2]; 8] =
     [[-10.0, -60.0], [30.0, -60.0], [30.0, 20.0], [40.0, 20.0], [40.0, 40.0], [-40.0, 40.0], [-40.0, 20.0], [-10.0, 20.0]];
 const MULL_AREA: f64 = 40.0 * 80.0 + 80.0 * 20.0;
 
-/// A corner of [`MULL`] as the family draws it: half a turn about its origin.
+/// A corner of [`MULL`] as the family draws it: mirrored across the centre plane, exterior below, as Revit's Profile-Mullion
+/// template has it and as Revit 2027 stands it in a wall (the user's test with an L: x along the wall, y flipped).
 fn drawn(c: [f64; 2]) -> [f64; 2] {
-    [-c[0], -c[1]]
+    [c[0], -c[1]]
 }
 
 /// A session with the profile family "Mull" (types `Std`, `Spare`) and the mullion type "Tee" of it.
