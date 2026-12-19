@@ -316,6 +316,20 @@ impl Index {
         }
     }
 
+    /// The places of the pieces whose boxes reach the cells the box from `lo` to `hi` covers, each once.
+    pub fn near(&self, lo: P2, hi: P2) -> Vec<u32> {
+        let ((x0, y0), (x1, y1)) = (self.cell(lo), self.cell(hi));
+        let mut found: Vec<u32> = Vec::new();
+        for x in x0..=x1.min(x0 + 256) {
+            for y in y0..=y1.min(y0 + 256) {
+                found.extend(self.cells.get(&(x, y)).into_iter().flatten());
+            }
+        }
+        found.sort_unstable();
+        found.dedup();
+        found
+    }
+
     /// The one of `pieces` (those it was made of) over `q`, where one is.
     pub fn piece<'a>(&self, pieces: &'a [Piece], q: P2) -> Option<&'a Piece> {
         self.cells

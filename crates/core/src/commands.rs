@@ -1082,13 +1082,63 @@ pub static ALL: &[Command] = &[
     other(
         "ground_at",
         ui_msg!("Ground Height"),
-        "{at: [x, y] | points: [[x, y],…], id?} the ground at a point, or at each of several: the top of the toposolid or \
-         sub-division under it, the highest where they overlap (of toposolid `id` and its sub-divisions only, when \
-         given). Returns `points`, each {at, id (whose top), z (mm, in the project's z), slope (percent, rise over run), \
+        "{at: [x, y] | points: [[x, y],…], id?} the ground at a point, or at each of several: the top of the toposolid, \
+         sub-division or toposurface under it, the highest where they overlap (of `id` only, when given: a toposolid \
+         with its sub-divisions, or a toposurface). Returns `points`, each {at, id (whose top), z (mm, in the project's z), slope (percent, rise over run), \
          slope_degrees, aspect (the compass bearing of the way down, degrees clockwise from project north; null on the \
          level) and aspect_true (the same from true north, as the active site turns the project)}; all but `at` are null \
-         where no toposolid lies under the point, which is no error",
+         where no ground lies under the point, which is no error",
         crate::site::ground::ground_at,
+    ),
+    edit(
+        "floor_from_toposolid",
+        ui_msg!("Floor from Toposolid"),
+        &[],
+        "{toposolid, boundary: [[x,y],…] | sketch, offset?, type?, level?, openings?} Revit's Floor from Toposolid: a floor \
+         of `boundary` (or `sketch`, as `floor` takes them) whose top lies on the ground `offset` mm over it (0 unless \
+         given): a shape point at every vertex of the toposolid's top (its sub-divisions' too) inside the boundary, at \
+         each corner of the boundary, and where the boundary crosses the top's folds, and a split line along each fold \
+         inside it, so the floor's top is the ground's exactly. A floor holds 2,000 shape points and 2,000 split lines: \
+         where the ground has more inside the boundary, the points that shape it least are let go and the lines left \
+         out, and `simplified` says from how many to how many. A corner off the ground keeps the floor's own height. \
+         `level` is the toposolid's unless given; `type` a floor type. Returns id, points, lines, simplified ({from, to} \
+         or null), off_ground (corners with no ground under them) and top [lowest, highest]",
+        crate::site::drape::floor_from_toposolid,
+    ),
+    edit(
+        "shape_by_topography",
+        ui_msg!("Shape by Topography"),
+        &[],
+        "{id, toposolid, offset?} the same for a floor (or a flat roof) there already: its shape made to lie on toposolid \
+         `toposolid`'s top, `offset` mm over it, as `floor_from_toposolid` does. Where the floor reaches past the ground \
+         its own shape points are left as they are. Returns id, points, lines, simplified, off_ground and top",
+        crate::site::drape::shape_by_topography,
+    ),
+    edit(
+        "interpolate_point",
+        ui_msg!("Interpolate Point"),
+        &[],
+        "{id, at: [x, y], from: [[x, y, z], [x, y, z]] | from3: [[x, y, z] × 3]} Revit's Interpolate between Points: adds a \
+         point to the shape of toposolid (or floor, or flat roof) `id` at `at`, its height on the line through the two \
+         points of `from` (read where `at` lies along it in plan, past its ends too) or on the plane through the three of \
+         `from3`. Each z is a height in the project (mm, as `ground_at` gives them); leave it out ([x, y]) to take the \
+         ground's own height there. A point already at `at` takes the height. Refused where the two points are one in \
+         plan, or the three in one line. Returns id, at, z (the height given, in the project), offset (the same over the \
+         element's flat top), faces and top",
+        crate::site::grade::interpolate_point,
+    ),
+    edit(
+        "grade",
+        ui_msg!("Grade Between Points"),
+        &[],
+        "{id, from: [x, y, z], to: [x, y, z] | to_xy: [x, y], slope?} grades the top of toposolid (or floor, or flat roof) \
+         `id` linearly from one point to another: a shape point at each end at its height, a split line between them, and \
+         every shape point and split line the segment passes over set to the height the grade has there, so the ground \
+         along it is one straight line. Heights are the project's (mm); an end given as [x, y] keeps the ground's height \
+         there. With `to_xy` and `slope` (percent, rising from `from` when positive) the far end's height comes from the \
+         slope; `to` with a z takes no `slope`. Returns id, from, to (each [x, y, z]), length (in plan), rise, grade \
+         (percent), grade_degrees, points (how many shape points it set or added), faces and top",
+        crate::site::grade::grade,
     ),
     edit(
         "scatter",
@@ -2041,7 +2091,10 @@ pub static ALL: &[Command] = &[
         &[],
         "{id?, sheet?, view?, at: [x, y], category, types?: [name], columns?: [heading | {heading, width?, align?}], \
          title?, width?, style?} a legend of a category's types: a sample beside each name, then the columns asked for \
-         (Type, Thickness, Width, Height, Size, Material). None of `types`, every type of the category",
+         (Type, Thickness, Width, Height, Size, Material). None of `types`, every type of the category. Or {view, at, \
+         kind: surface_analysis, sheet?, title?, style?}: a legend of the view's analysis colours (`graphics`' \
+         `surface_analysis`), a row for each band with its colour beside it, headed Elevation, Slope, Aspect or Cut and \
+         Fill; placed in the view, or on `sheet`; it lists the bands again when the view's analysis changes",
         legend_note,
     ),
     edit(
@@ -4239,7 +4292,12 @@ pub static ALL: &[Command] = &[
          background_grid?: {visible?, main?: {enabled?, color?: [r,g,b], pen?: 0..16}, sub?: {enabled?, color?, pen?}, \
          spacing?: [X,Y] (mm), divisions?: [X,Y] (1..1000), rotation?: degrees (-360..360)} | null, \
          orientation?: project_north|true_north (a plan's: which north is up; true north turns it on screen by the active \
-         location's angle to true north, never the model), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
+         location's angle to true north, never the model), surface_analysis?: {kind: elevation|slope|aspect|cutfill, \
+         bands?: [{from, to, color: [r,g,b]}], ids?: [toposolid or toposurface]} | null (the ground coloured in bands in \
+         this view alone: by height in mm, slope in percent, the compass bearing of the way down, or a graded region's \
+         height over the ground it was graded from, under 0 cut and over 0 fill; no `bands`, six made for the ground, \
+         eight sectors for an aspect; no `ids`, every toposolid and toposurface; the reply's `surface_analysis.shown` are \
+         the bands in force, and `legend {view, at, kind: surface_analysis}` lists them), reset?: true} what a view hides and how it draws the rest, as Revit's Visibility/Graphics does; with \
          none of those, the view's settings as they are. A category hidden (walls, floors, rooms, grids, dimensions, levels…, \
          in any case, singular or plural) leaves all its elements out of that view, and `hide_elements` the elements given. \
          `hide_groups` and `show_groups` take group instance ids and expand each group into its participants, setting or \
@@ -4971,6 +5029,10 @@ pub(crate) fn run_component(s: &mut Session, p: &Value) -> R {
 
 pub(crate) fn run_wall(s: &mut Session, p: &Value) -> R {
     wall(s, p)
+}
+
+pub(crate) fn run_floor(s: &mut Session, p: &Value) -> R {
+    floor(s, p)
 }
 
 pub(crate) fn run_railing(s: &mut Session, p: &Value) -> R {
@@ -8292,7 +8354,8 @@ fn merged_override(c: &str, what: &str, from: Option<&Override>, patch: &Value) 
 /// categories' and its filters' alone.
 fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: bool, view: Option<Id>) -> Result<(), String> {
     let given = |k: &str| !absent(p.get(k));
-    let views_own = ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation"];
+    let views_own =
+        ["hide_elements", "show_elements", "hide_groups", "show_groups", "elements", "layers", "orientation", "surface_analysis"];
     if of_template && let Some(k) = views_own.iter().find(|k| given(k)).or(p.get("template").map(|_| &"template")) {
         return Err(bad(c, format!("`{k}` is a view's own; a template holds categories, filters, a phase and design options")));
     }
@@ -8326,6 +8389,35 @@ fn edit_graphics(c: &str, m: &Model, p: &Value, g: &mut Graphics, of_template: b
     }
     if flag(c, p, "reset")? {
         *g = Graphics::default();
+    }
+    // Analysis colours: given whole, or null for none. Its elements are named by id and kept by GUID.
+    match p.get("surface_analysis") {
+        None => {}
+        Some(Value::Null) => g.surface_analysis = None,
+        Some(Value::Object(o)) => {
+            if let Some(k) = o.keys().find(|k| !["kind", "bands", "ids"].contains(&k.as_str())) {
+                return Err(bad(c, format!("`surface_analysis`: unknown `{k}`; it holds kind, bands and ids")));
+            }
+            let kind = serde_json::from_value(o.get("kind").cloned().unwrap_or(Value::Null))
+                .map_err(|_| bad(c, "`surface_analysis`: `kind` is elevation, slope, aspect or cutfill"))?;
+            let bands = match o.get("bands") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(v) => serde_json::from_value(v.clone()).map_err(|_| {
+                    bad(c, "`surface_analysis`: `bands` is [{from, to, color: [r, g, b]}, …], or none for six made for the ground")
+                })?,
+            };
+            let ids = match o.get("ids") {
+                None | Some(Value::Null) => Vec::new(),
+                Some(Value::Array(a)) if a.len() <= crate::site::colours::MAX_IDS => {
+                    a.iter().map(|v| element_id(c, m, v).map(|id| m.guid(id))).collect::<Result<Vec<Guid>, String>>()?
+                }
+                Some(_) => return Err(bad(c, "`surface_analysis`: `ids` is a list of toposolids and toposurfaces")),
+            };
+            let a = crate::site::colours::SurfaceAnalysis { kind, bands, ids };
+            a.check(m).map_err(|e| bad(c, e))?;
+            g.surface_analysis = Some(a);
+        }
+        Some(v) => return Err(bad(c, format!("`surface_analysis` is {{kind, bands?, ids?}}, or null for none, not {v}"))),
     }
     match p.get("orientation") {
         v if absent(v) => {}
@@ -8576,6 +8668,13 @@ fn view_graphics(s: &mut Session, p: &Value) -> R {
     reply["elements"] = json!(g.elements.iter().filter_map(|(g, o)| Some((m.elements.id(g)?.to_string(), o))).collect::<BTreeMap<_, _>>());
     reply["template"] = json!(g.template);
     reply["controlled"] = json!(controlled);
+    reply["surface_analysis"] = g.surface_analysis.as_ref().map_or(Value::Null, |a| crate::site::colours::told(m, a));
+    // A legend of its bands in the view lists them as they are now.
+    if g.surface_analysis != was.surface_analysis
+        && let Some(v) = view
+    {
+        crate::table::refresh_analysis_legends(s.model_mut(), v);
+    }
     Ok(reply)
 }
 
@@ -17973,10 +18072,66 @@ fn table_note(s: &mut Session, p: &Value) -> R {
 
 fn legend_note(s: &mut Session, p: &Value) -> R {
     let c = "legend";
-    only(c, p, &["id", "sheet", "view", "at", "category", "types", "columns", "title", "width", "style", "merges"])?;
+    only(c, p, &["id", "sheet", "view", "at", "category", "kind", "types", "columns", "title", "width", "style", "merges"])?;
     let m = &s.model;
     let edit_id = p.get("id").filter(|v| !absent(Some(v))).map(|v| element_id(c, m, v)).transpose()?;
     let edited = table_edit(c, m, p)?;
+    // A legend of a view's analysis colours: its bands, each beside its colour.
+    let analysis = crate::site::colours::LEGEND;
+    match string(c, p, "kind")?.as_deref() {
+        None => {}
+        Some(k) if k == analysis => {}
+        Some(k) => {
+            return Err(bad(
+                c,
+                format!(
+                    "`kind` is {analysis}, for a legend of a view's analysis colours; a legend of types takes `category`, not `kind` {k}"
+                ),
+            ));
+        }
+    }
+    if string(c, p, "kind")?.as_deref() == Some(analysis)
+        || string(c, p, "category")?.as_deref() == Some(analysis)
+        || (edited.as_ref().is_some_and(|t| t.category == analysis) && absent(p.get("category")))
+    {
+        let mut t = match edited.clone() {
+            Some(t) => t,
+            None => TableAnnotation {
+                view: table_view(c, m, p)?,
+                at: point_req(c, p, "at")?,
+                kind: TableKind::Legend,
+                ..TableAnnotation::default()
+            },
+        };
+        for k in ["types", "columns", "merges"] {
+            if !absent(p.get(k)) {
+                return Err(bad(c, format!("`{k}` is a legend of types': one of analysis colours lists the view's bands")));
+            }
+        }
+        table_apply(c, p, &mut t)?;
+        // The view whose bands it lists: the one it is placed in, or the one named when it goes on a sheet.
+        let of = match p.get("view").filter(|v| !absent(Some(v))) {
+            Some(_) => m.guid(view_param(c, m, p, true)?),
+            None => t.view,
+        };
+        if edited.is_none() && !absent(p.get("sheet")) {
+            t.view = table_view(c, m, p)?;
+        }
+        if !crate::table::analysis_legend(m, &mut t, of) {
+            return Err(bad(c, "the view has no analysis colours to list: set them first (`graphics {view, surface_analysis: {kind}}`)"));
+        }
+        crate::table::check(m, &t).map_err(|e| bad(c, e))?;
+        let (w, h) = crate::table::size(m, &t);
+        let rows = t.rows.len();
+        let id = match edit_id {
+            Some(id) => {
+                s.model_mut().elements.insert(id, Element::Table(t));
+                id
+            }
+            None => s.model_mut().insert(Element::Table(t)),
+        };
+        return Ok(json!({"id": id, "kind": "legend", "of": analysis, "bands": rows, "size": [w, h]}));
+    }
     let mut t = match edited.clone() {
         Some(t) => t,
         None => TableAnnotation {

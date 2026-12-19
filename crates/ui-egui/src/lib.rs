@@ -372,6 +372,15 @@ pub enum Tool {
     /// Site > Label Contours: a line across the toposolid's contours, its start once clicked; each crossing gets its
     /// elevation.
     LabelContours(Id, Option<P2>),
+    /// Site > Surface Tools > Ground Height: the ground's height, slope and aspect read under the cursor.
+    GroundHeight,
+    /// Site > Surface Tools > Interpolate Point: on the toposolid, the two points of known height clicked so far; the
+    /// third click places a point on the line through them.
+    InterpolatePoint(Id, Vec<P2>),
+    /// Site > Surface Tools > Grade Between Points: on the toposolid, the grade's start once clicked.
+    Grade(Id, Option<P2>),
+    /// Site > Analysis Legend: the click that places a legend of the view's analysis colours.
+    AnalysisLegend,
     /// Tag the door or window clicked.
     Tag,
     /// A section: its start, once clicked.
@@ -2923,6 +2932,10 @@ impl BimApp {
             Tool::NorthArrow => Some(msg!("North Arrow")),
             Tool::Measure(_) => Some("Measure"),
             Tool::LabelContours(..) => Some(msg!("Label Contours")),
+            Tool::GroundHeight => Some(msg!("Ground Height")),
+            Tool::InterpolatePoint(..) => Some(msg!("Interpolate Point")),
+            Tool::Grade(..) => Some(msg!("Grade Between Points")),
+            Tool::AnalysisLegend => Some(msg!("Analysis Legend")),
             Tool::Tag => Some("Tag"),
             Tool::Section(_) => Some("Section"),
             Tool::DetailView(_) => Some(msg!("Callout")),
@@ -4997,6 +5010,8 @@ impl BimApp {
             Tool::ScopeBox(Some(_)) => Tool::ScopeBox(None),
             Tool::Measure(Some(_)) => Tool::Measure(None),
             Tool::LabelContours(id, Some(_)) => Tool::LabelContours(id, None),
+            Tool::Grade(id, Some(_)) => Tool::Grade(id, None),
+            Tool::InterpolatePoint(id, picked) if !picked.is_empty() => Tool::InterpolatePoint(id, picked[..picked.len() - 1].to_vec()),
             // The ruler begun or laid goes first, then the tool, in a plan and in the 3D view alike.
             Tool::Measure(None) if !std::mem::take(&mut self.orbit.chain).is_empty() => {
                 self.orbit.chain_done = None;
@@ -5265,6 +5280,8 @@ impl BimApp {
             Tool::Section(start) | Tool::Shaft(start) | Tool::Measure(start) | Tool::Camera(start) | Tool::LabelContours(_, start) => {
                 *start = None
             }
+            Tool::Grade(_, start) => *start = None,
+            Tool::InterpolatePoint(_, picked) => picked.clear(),
             Tool::Stair(pts)
             | Tool::Ramp(pts)
             | Tool::Railing(pts)
@@ -7800,6 +7817,18 @@ impl BimApp {
             });
         }
         // A toposurface selected: it is not edited, and ground to edit is made from it.
+        // A floor selected: laid on the ground under it.
+        if let Some(floor) = self
+            .selected_shapeable()
+            .filter(|id| self.tool == Tool::Modify && matches!(self.session.model.elements.get(*id), Some(Element::Floor(_))))
+        {
+            panel(ui, msg!("Topography"), |ui| {
+                let tip = msg!("Shape by Topography: lay this floor on the toposolid under it, its points and split lines the ground's");
+                if big_button(ui, Icon::Toposolid, msg!("Shape by Topography"), false, tip).clicked() {
+                    self.shape_by_topography(floor);
+                }
+            });
+        }
         if let Some(surface) = self.selected_toposurface().filter(|_| self.tool == Tool::Modify) {
             panel(ui, msg!("Toposurface"), |ui| {
                 let tip = msg!(
@@ -8072,6 +8101,8 @@ impl BimApp {
                     ui.radio_value(&mut self.site.points_concave, true, t("Concave"))
                         .on_hover_text(t("The outline follows hollows in the points, its edges no longer than 3 times their usual spacing"));
                 }
+                // Grade Between Points: the slope it grades at, when one is typed.
+                Tool::Grade(..) => self.surface_options(ui),
                 // Shape Editing's Add or Remove Point: the elevation a click adds a point at.
                 Tool::AddRemovePoint => {
                     let l = ui.label(t("Elevation:"));
@@ -8802,6 +8833,16 @@ impl BimApp {
             Tool::Measure(Some(_)) => msg!("Click its end: its length and angle read beside it. Esc cancels."),
             Tool::LabelContours(_, None) => msg!("Click where the label line starts, on one side of the contours to label."),
             Tool::LabelContours(_, Some(_)) => msg!("Click its end: each contour it crosses reads its elevation. Esc cancels."),
+            Tool::GroundHeight => {
+                msg!("Move over the ground: its height, slope and the way it falls read beside the cursor. Click to keep a reading.")
+            }
+            Tool::InterpolatePoint(_, picked) if picked.len() < 2 => msg!("Click two points of known height on the ground."),
+            Tool::InterpolatePoint(..) => {
+                msg!("Click where the point goes: it takes its height from the line through the two. Esc takes back.")
+            }
+            Tool::Grade(_, None) => msg!("Click where the grade starts."),
+            Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
+            Tool::AnalysisLegend => msg!("Click where the legend's top left goes."),
             Tool::Tag => msg!("Click an element to tag it with its type, a door's or window's with its mark, or with the field in Label."),
             Tool::Angular(refs) if refs.len() < 2 => msg!("Pick a wall, a grid or another line; then one that meets it."),
             Tool::Angular(_) => msg!("Click where the arc goes: the angle on that side. Esc cancels."),

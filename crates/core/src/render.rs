@@ -5418,6 +5418,11 @@ pub(crate) fn plan_raw(
     let (joist_lines, rafter_lines) = (!resolved.hides("floorframingline"), !resolved.hides("roofframingline"));
     // A toposolid's contours by their subcategory, its labels, and its folding lines (hidden unless a view shows them).
     let topo_subs = |key: &'static str| !resolved.hides(key);
+    // The view's analysis colours and the bands in force, worked out once.
+    let analysis = resolved.surface_analysis.clone().map(|a| {
+        let bands = a.bands(m);
+        (a, bands)
+    });
     d.stage(stage::FLOOR);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Floor(f) = e else { continue };
@@ -6035,9 +6040,17 @@ pub(crate) fn plan_raw(
                 let material = painted
                     .or_else(|| m.type_layers("toposolid", &t.type_name).first().map(|l| l.material.as_str()))
                     .and_then(|name| m.materials.get(name));
+                // Analysis colours, where the view has them of it: its top in its bands, each part cut at the band's edge,
+                // in place of its material's surface.
+                let analysed = analysis.as_ref().filter(|(a, _)| a.colours(m, id));
+                if let Some((a, bands)) = analysed {
+                    for ([r, g, b], rings) in crate::site::colours::fills_in_plan(m, a, bands, id) {
+                        d.fill(&rings, Rgb(r, g, b));
+                    }
+                }
                 // Its own top only: a sub-division's place shows the sub-division's surface, never both. The view's surface
                 // pattern override for it, where it has one, in place of its material's: at any detail, patterned or not.
-                if !look.no_fill(id, false) {
+                if !look.no_fill(id, false) && analysed.is_none() {
                     let rise = m.toposolid_thickness(t);
                     for (ring, plane) in m.toposolid_faces(t) {
                         for piece in m.less_shafts(&plane.lift(&ring), rise).0 {
@@ -6127,6 +6140,11 @@ pub(crate) fn plan_raw(
                 d.owner = Some(id);
                 if zone == Zone::Underlay {
                     underlay.insert(id);
+                }
+                if let Some((a, bands)) = analysis.as_ref().filter(|(a, _)| a.colours(m, id)) {
+                    for ([r, g, b], rings) in crate::site::colours::fills_in_plan(m, a, bands, id) {
+                        d.fill(&rings, Rgb(r, g, b));
+                    }
                 }
                 for ring in &kept.edges {
                     d.line(ring, BY_CATEGORY, FAINT, true);

@@ -259,6 +259,66 @@ Smooth Shading and material, never its points.
 Guesses, to revisit: a toposurface has no contour labels and no Contour Display rows (it has no type), so its
 subcategories are three, not a toposolid's four; its material is typed by name in Properties.
 
+## Surface tools
+
+Heights set between known ones, floors laid on the ground, and the ground coloured by what it is
+(`site/grade.rs`, `site/drape.rs`, `site/colours.rs`; the window's are `ui-egui/src/site/surface.rs`).
+
+- **`interpolate_point {id, at, from | from3}`**, Revit's Interpolate between Points: a shape point at `at` whose
+  height lies on the line through the two points of `from` (read at `at`'s foot on it in plan, past its ends too) or on
+  the plane through the three of `from3`. Each is `[x, y, z]`, a height in the project, or `[x, y]`, the ground's own
+  there.
+- **`grade {id, from, to | to_xy, slope?}`**: the ground from one point to another made one straight grade. A shape
+  point at each end, a split line between them, and every shape point the segment passes over and every split line it
+  crosses given the height the grade has there (a crossing becomes a point both lines run through, since no two lines
+  may cross). With `to_xy` and `slope` (percent, rising when positive) the far end's height comes from the slope. A
+  line that leaves the outline or runs through a hole is refused. The reply gives the grade.
+- Both shape a floor or a flat roof as they do a toposolid.
+- **`floor_from_toposolid {toposolid, boundary | sketch, offset?, type?, level?}`**, Revit's Floor from Toposolid, and
+  **`shape_by_topography {id, toposolid, offset?}`** for a floor there already (`drape::draped`): a shape point at
+  every vertex of the ground's top inside the floor (its sub-divisions' too), at each of the floor's corners and where
+  its outline crosses the top's edges, and a split line along each of those edges inside it, so the floor's top is the
+  ground's, exactly, `offset` over it. A floor holds 2,000 points and 2,000 split lines: past that the lines are left
+  out and the points that shape the top least let go (`simplify.rs`), and the reply's `simplified` says from how many
+  to how many. A corner with no ground under it keeps the floor's own height, and so do the floor's own points out
+  there. A pad joined to the ground is this and `excavate {id: toposolid, by: [floor]}`.
+
+In the window: Site > Modify Site > **Surface Tools** (Ground Height: the height, slope and aspect read beside the
+cursor, a click keeping the reading in the status bar; Interpolate Point: two clicks on points of known height, a third
+where the point goes; Grade Between Points: two clicks, at the Options Bar's Slope % when one is typed) and **Floor from
+Toposolid** (a sketch, with Offset from Ground on the Options Bar); Modify | Floors > **Shape by Topography** lays the
+floor selected on the toposolid under it.
+
+### Analysis colours
+
+A view's ground coloured in bands, the view's own (`Graphics::surface_analysis`, set by `graphics {view,
+surface_analysis: {kind, bands?, ids?} | null}`; a view template holds none):
+
+- `kind`: `elevation` (mm in the project), `slope` (percent), `aspect` (the compass bearing of the way down, degrees
+  from project north; a band whose `from` is over its `to` runs through north; level ground has none) or `cutfill` (a
+  graded region's height over the ground it was graded from, mm: under 0 cut, over 0 fill).
+- `bands`: `[{from, to, color}]`. With none, six are made over what the ground ranges through, in steps a person would
+  choose (1, 2 or 5 times a power of ten); eight sectors for an aspect; three of cut and three of fill. They are worked
+  out, never stored: the reply's `surface_analysis.shown` are the bands in force.
+- `ids`: the toposolids and toposurfaces coloured; none, every one.
+
+The colours are exact: a top is flat pieces, so each is cut where its plane crosses a band's edge (`geom::clip`), never
+coloured by an average. By slope and by aspect a piece falls whole into one band. Cut and fill cuts each piece of the
+proposed top where it lies over each piece of the existing one and bands the difference; ground that stands within a
+millimetre of where it stood is unchanged and not coloured. A plan fills each colour as one shape, so no seam shows
+between two pieces; what lies in no band keeps its own look.
+
+`legend {view, at, kind: surface_analysis}` places a legend of the bands (a table of kind Legend, category
+`surface_analysis`): a row a band, its colour beside it, headed Elevation, Slope, Aspect or Cut and Fill. It lists the
+bands again whenever the view's analysis changes.
+
+In the window: the Site tab's **Analysis** panel has Analysis Colours (Elevation, Slope, Aspect, Cut and Fill, None,
+for the plan on screen; the kind chosen again turns it off), Edit Bands (a table of from, to and colour, with Add,
+Remove and Auto) and Analysis Legend (a click places it).
+
+Not yet: the colours in 3D views. The 3D scene's solids are shared by every view and a view's look recolours whole
+elements, so tinting part of one element by band needs geometry of the view's own in both renderers.
+
 ## Fast edits
 
 What one point's edit costs on a big survey is measured by `timing_of_one_point_edits_on_big_surveys` (an ignored test,
@@ -341,8 +401,9 @@ bands of its own (`own_breaks`: steps of 1, 2 or 5 times a power of ten), so no 
 
 ### Ground height
 
-`ground_at {at | points, id?}` tells the ground at a point: how high the top of the toposolid or sub-division under it
-stands (the highest where they overlap), its slope in percent and in degrees, and its aspect, the compass bearing of the
+`ground_at {at | points, id?}` tells the ground at a point: how high the top of the toposolid, sub-division or
+toposurface under it stands (the highest where they overlap; `id` reads one toposolid with its sub-divisions, or one
+toposurface, alone: `Ground::read`), its slope in percent and in degrees, and its aspect, the compass bearing of the
 way down, from project north (`aspect`) and from true north as the active site turns the project (`aspect_true`). Past
 the ground's edge every one of them is null, which is no error: a script asks about many points and reads which are on
 the ground. `site::ground::Ground` holds the tops once and answers for many points; Scatter, Hedge and the retaining

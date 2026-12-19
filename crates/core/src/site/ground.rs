@@ -14,6 +14,8 @@ use crate::walls::Plane;
 /// The tops of some toposolids, each with its box in plan, ready to be asked about many points.
 pub struct Ground {
     tops: Vec<(Id, [P2; 2], Vec<Piece>)>,
+    /// Toposurfaces, each with what is kept of it: read where a reading is asked ([`Ground::read`]), never stood on.
+    surfaces: Vec<(Id, std::sync::Arc<crate::site::toposurface::Kept>)>,
 }
 
 /// Whether `q` is in convex `ring`, on its edge too: on the same side of every edge, whichever way round it runs.
@@ -56,12 +58,25 @@ impl Ground {
                 tops.push((id, [lo, hi], pieces));
             }
         }
-        Ground { tops }
+        Ground { tops, surfaces: Vec::new() }
+    }
+
+    /// The ground of `m` as a reading takes it: [`Ground::of`], and the toposurfaces too (or with `only` a toposurface,
+    /// that one alone). Nothing is hosted on a toposurface, so what stands on the ground asks [`Ground::of`].
+    pub fn read(m: &Model, only: Option<Id>) -> Ground {
+        if let Some((id, t)) = only.and_then(|id| m.toposurfaces().find(|(i, _)| *i == id)) {
+            return Ground { tops: Vec::new(), surfaces: vec![(id, m.toposurface_kept(t))] };
+        }
+        let mut ground = Ground::of(m, only);
+        if only.is_none() {
+            ground.surfaces = m.toposurfaces().map(|(id, t)| (id, m.toposurface_kept(t))).collect();
+        }
+        ground
     }
 
     /// Whether there is no ground at all.
     pub fn is_empty(&self) -> bool {
-        self.tops.is_empty()
+        self.tops.is_empty() && self.surfaces.is_empty()
     }
 
     /// The ground at `q`: the toposolid (or sub-division) whose top is highest there, how high, mm in the project's z,
@@ -78,6 +93,14 @@ impl Ground {
                     if z.is_finite() && best.is_none_or(|(_, top, _)| z > top) {
                         best = Some((*id, z, *plane));
                     }
+                }
+            }
+        }
+        for (id, kept) in &self.surfaces {
+            if let Some((_, plane)) = kept.index.piece(&kept.pieces, q) {
+                let z = plane.at(q);
+                if z.is_finite() && best.is_none_or(|(_, top, _)| z > top) {
+                    best = Some((*id, z, *plane));
                 }
             }
         }
@@ -157,7 +180,12 @@ pub fn ground_at(s: &mut Session, p: &Value) -> Result<Value, String> {
     if asked.len() > MAX_POINTS {
         return Err(bad(c, format!("`points` has more than {MAX_POINTS} points")));
     }
-    let ground = Ground::of(m, toposolid_opt(c, m, p, "id")?);
+    // `id` may be a toposurface: read alone, as a toposolid is with its sub-divisions.
+    let only = match id_opt(c, p, "id")?.and_then(|g| m.elements.id(g)) {
+        Some(id) if matches!(m.elements.get(id), Some(Element::Toposurface(_))) => Some(id),
+        _ => toposolid_opt(c, m, p, "id")?,
+    };
+    let ground = Ground::read(m, only);
     // True north from project north: a direction in plan as the active site's map turns it.
     let site = m.site();
     let origin = site.to_shared([0.0; 3]);

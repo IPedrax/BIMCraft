@@ -761,6 +761,9 @@ pub struct Graphics {
     /// Which north is up in a plan: project north, or true north (turned by the active location's angle to it).
     #[serde(skip_serializing_if = "Orientation::is_project")]
     pub orientation: Orientation,
+    /// The ground coloured by its elevation, slope or aspect, or by what grading cuts and fills: the view's own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub surface_analysis: Option<crate::site::colours::SurfaceAnalysis>,
 }
 
 /// Which north a plan has up, as Revit's view Orientation: Project North (the model's y), or True North (the active
@@ -896,6 +899,9 @@ impl Graphics {
     /// there are.
     pub fn check(&self, m: &Model) -> Result<(), String> {
         self.background_grid.check()?;
+        if let Some(a) = &self.surface_analysis {
+            a.check(m)?;
+        }
         if self.categories.len() > MAX_ENTRIES || self.elements.len() > MAX_ENTRIES {
             return Err(format!("it has more than {MAX_ENTRIES} overrides"));
         }

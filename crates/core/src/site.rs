@@ -3,9 +3,12 @@
 use crate::geom::P2;
 
 pub mod analysis;
+pub mod colours;
 pub mod contours;
 pub mod cutfill;
+pub mod drape;
 pub mod excavate;
+pub mod grade;
 pub mod graded;
 pub mod ground;
 pub mod import;
