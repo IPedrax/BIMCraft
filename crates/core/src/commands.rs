@@ -1186,7 +1186,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Create from Import"),
         &[],
         "{file? | text?, order?: xyz|yxz|pnezd|penzd, units?: mm|cm|m|in|ft, position?: center|origin|shared, at?: [x, y], acquire?, \
-         import?, layers?: [name,…], boundary?: [[x,y],…], simplify?, ignore_loops_under?, type?, level?, name?} Revit's Toposolid > \
+         import?, layers?: [name,…], boundary?: [[x,y],…], simplify?, ignore_loops_under?, outliers?: {k?, sigma?}, type?, level?, \
+         name?} Revit's Toposolid > \
          Create from Import: a toposolid from a survey. \
          From a points file (`file`, a path, or its `text`): a point a line, its numbers apart by commas, semicolons, tabs or \
          spaces, in `order` (x, y, z: `xyz`; a surveyor's point number, northing, easting, elevation and description: `pnezd`), \
@@ -1199,8 +1200,12 @@ pub static ALL: &[Command] = &[
          on the origin and its foot on 0, to the metre). `boundary` is in the project's coordinates. The surface keeps contours and breaklines as \
          edges, `simplify`s contours to within that many mm (50), leaves out closed loops under `ignore_loops_under` m², and \
          says in `notes` what it did with noise (crossing contours, repeated points); it is clipped to `boundary`, else to the \
-         points' hull. A survey with more corners than a toposolid holds (19,000) is simplified to fit. Returns id, name, \
-         points, area_m2, top and notes; `moved`, what was added to each point, mm; and `acquired`, the location taken",
+         points' hull. A survey with more corners than a toposolid holds (19,000) is simplified to fit. `outliers` ({k?, \
+         sigma?}, or true) leaves out spikes and holes: a point more than `sigma` (3.0) times its `k` (8) nearest \
+         neighbours' median absolute deviation off their median height, unless one of them stands at its own height (a \
+         ridge, a kerb); left out or null, every point is kept. Returns id, name, points, area_m2, top and notes; `moved`, \
+         what was added to each point, mm; `acquired`, the location taken; and with `outliers`, {count, dropped: [{at, z, \
+         median}]}",
         crate::site::import::toposolid_import,
         Files::Read,
     ),
@@ -13571,13 +13576,20 @@ fn contours(s: &mut Session, p: &Value) -> R {
     };
     let levels: Vec<Value> = crate::site::contours::lines(&s.model, t)
         .into_iter()
-        .map(|c| json!({"z": hundredth(c.z), "sub": c.sub, "lines": c.lines.iter().map(|(a, b)| json!([a, b])).collect::<Vec<_>>()}))
+        .map(|c| {
+            let lines: Vec<Value> = c.lines.iter().map(|(a, b)| json!([a, b])).collect();
+            json!({"z": hundredth(c.z), "height": hundredth(c.height), "sub": c.sub, "lines": lines})
+        })
         .collect();
     let labels: Vec<Value> = crate::site::contours::labels(&s.model, t)
         .into_iter()
-        .map(|l| json!({"at": l.at, "angle": hundredth(l.angle.to_degrees()), "z": hundredth(l.z), "label": l.label}))
+        .map(|l| {
+            let angle = hundredth(l.angle.to_degrees());
+            json!({"at": l.at, "angle": angle, "z": hundredth(l.z), "height": hundredth(l.height), "label": l.label})
+        })
         .collect();
-    Ok(json!({"id": id, "interval": t.interval, "levels": levels, "labels": labels}))
+    let datum = hundredth(crate::site::contours::datum(&s.model, t));
+    Ok(json!({"id": id, "interval": t.interval, "datum": datum, "levels": levels, "labels": labels}))
 }
 
 fn room_separator(s: &mut Session, p: &Value) -> R {
@@ -25292,7 +25304,13 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 }
                 Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
             };
-            let t = FloorType { thickness, layers: with_structure(thickness, layers), framing, contours: Vec::new() };
+            let t = FloorType {
+                thickness,
+                layers: with_structure(thickness, layers),
+                framing,
+                contours: Vec::new(),
+                contour_datum: Default::default(),
+            };
             m.types.floor.insert(name.clone(), t.clone());
             json!(t)
         }
@@ -25312,7 +25330,15 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 })?,
                 None => Vec::new(),
             };
-            let t = FloorType { thickness, layers, framing: None, contours };
+            // Where its contours count from: given whole, else as it is.
+            let contour_datum = match p.get("contour_datum") {
+                v if absent(v) => m.types.toposolid.get(&name).map(|t| t.contour_datum).unwrap_or_default(),
+                Some(v) => serde_json::from_value(v.clone()).map_err(|e| {
+                    bad(c, format!("`contour_datum` is {{origin: \"internal\"|\"level\"|\"base\"|\"survey\", at?: mm}}: {e}"))
+                })?,
+                None => Default::default(),
+            };
+            let t = FloorType { thickness, layers, framing: None, contours, contour_datum };
             m.types.toposolid.insert(name.clone(), t.clone());
             json!(t)
         }

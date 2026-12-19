@@ -1103,7 +1103,7 @@ fn a_sub_division_follows_its_piece_and_one_crossed_is_split() {
     let volume = all_volume(&s);
     let r = run(&mut s, "split_toposolid", json!({"id": ground, "sketch": [[5000, -100], [5000, 10100]]}));
     let other = r["ids"][1].as_u64().unwrap();
-    let host = |s: &Session, sub: u64| s.model.elements.id(toposolid_of(s, sub).host.unwrap()).map(u64::from);
+    let host = |s: &Session, sub: u64| s.model.elements.id(toposolid_of(s, sub).host.unwrap());
     // Each goes with the piece it lies on; the one the line crosses is two, one on each.
     assert_eq!((host(&s, west), host(&s, east)), (Some(ground), Some(other)));
     assert_eq!(r["subdivisions"].as_array().map(Vec::len), Some(4), "{r}");
@@ -1316,4 +1316,132 @@ fn the_cut_shows_in_plan_and_3d() {
     let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
     let d = crate::render::draw(&s.model, 100000, view);
     assert_eq!(d.pick(view.px(P2(3000.0, 5000.0)), 2.0), Some(ground as crate::model::Id));
+}
+
+// ---- Contours from a datum (`FloorType::contour_datum`) ----
+
+/// The heights `contours` tells of toposolid `id`: each line's place in the project's z and its height as its datum counts.
+fn contour_heights(s: &mut Session, id: u64) -> Vec<(f64, f64)> {
+    let r = run(s, "contours", json!({"id": id}));
+    r["levels"].as_array().map(|a| a.iter().map(|l| (num(&l["z"]), num(&l["height"]))).collect()).unwrap_or_default()
+}
+
+#[test]
+fn contours_from_the_survey_point_fall_on_whole_metres_of_shared_elevation() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    // As it comes: every 500 of the file's own heights, each read as it stands.
+    assert_eq!(contour_heights(&mut s, ground), vec![(500.0, 500.0), (1000.0, 1000.0), (1500.0, 1500.0)]);
+    // The site stands 100.25 m up: counted from the Survey Point, the lines fall on whole half metres of that.
+    run(&mut s, "georeference", json!({"height": 100250}));
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "contour_datum": {"origin": "survey"}}));
+    assert_eq!(contour_heights(&mut s, ground), vec![(250.0, 100500.0), (750.0, 101000.0), (1250.0, 101500.0), (1750.0, 102000.0)]);
+    // From 100 mm over the level, with the toposolid on a level 3 m up: its own heights again, less the 100.
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "contour_datum": {"origin": "level", "at": 100}}));
+    assert_eq!(contour_heights(&mut s, ground), vec![(100.0, 0.0), (600.0, 500.0), (1100.0, 1000.0), (1600.0, 1500.0)]);
+    // A Contour Display's rows name heights of the datum too.
+    let rows = json!([{"start": 0, "stop": 1000, "interval": 1000}]);
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "contours": rows}));
+    assert_eq!(contour_heights(&mut s, ground), vec![(100.0, 0.0), (1100.0, 1000.0)]);
+    // The type keeps its datum when something else of it is set, and says it; an origin it does not know is refused.
+    let t = run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "thickness": 300}));
+    assert_eq!(t["type"]["contour_datum"], json!({"origin": "level", "at": 100.0}), "{t}");
+    let odd = json!({"category": "toposolid", "name": "Generic - 300mm", "contour_datum": {"origin": "moon"}});
+    assert!(refused(&mut s, "type", odd).contains("`contour_datum`"));
+    // From the Project Base Point, moved 2 m up.
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "contours": [], "contour_datum": {"origin": "base"}}));
+    s.model_mut().coordinates.base[2] = 2200.0;
+    assert_eq!(contour_heights(&mut s, ground), vec![(200.0, -2000.0), (700.0, -1500.0), (1200.0, -1000.0), (1700.0, -500.0)]);
+}
+
+#[test]
+fn labels_print_the_datums_height() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    run(&mut s, "georeference", json!({"height": 100250}));
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "contour_datum": {"origin": "survey"}}));
+    run(&mut s, "label_contours", json!({"id": ground, "from": [500, 5000], "to": [9500, 5000]}));
+    let r = run(&mut s, "contours", json!({"id": ground}));
+    let read: Vec<(f64, f64)> = r["labels"].as_array().unwrap().iter().map(|l| (num(&l["z"]), num(&l["height"]))).collect();
+    assert_eq!(read, vec![(250.0, 100500.0), (750.0, 101000.0), (1250.0, 101500.0), (1750.0, 102000.0)], "{r}");
+    assert_eq!(r["datum"], json!(-100250.0), "{r}");
+    // The plan letters the shared elevation, not the file's own height: the drawing's text strokes differ from the ones
+    // the same labels make counted from the file's zero.
+    let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
+    let lettered = |s: &Session| crate::render::draw(&s.model, 100000, view).prims.len();
+    let shared = lettered(&s);
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "contour_datum": {"origin": "internal"}}));
+    assert_ne!(lettered(&s), shared, "six figures of shared elevation are more strokes than three or four of the file's own");
+}
+
+// ---- Create from Import's outlier filter (`site::import::outliers`) ----
+
+/// A survey of a gentle slope every metre over 12 m by 12 m, as a points file's text in metres, with `extra` lines after.
+fn sloping_text(extra: &str) -> String {
+    let mut text = String::new();
+    for i in 0..=12 {
+        for j in 0..=12 {
+            text.push_str(&format!("{i} {j} {:.3}\n", 0.02 * f64::from(i) + 0.01 * f64::from(j)));
+        }
+    }
+    text.push_str(extra);
+    text
+}
+
+#[test]
+fn a_spike_in_a_flat_survey_is_dropped_and_reported() {
+    let mut s = Session::new();
+    // One point 4 m up in the middle of a square, and one 3 m down: a spike and a hole.
+    let text = sloping_text("5.5 5.5 4.2\n8.5 2.5 -3.0\n");
+    let p = json!({"text": text, "position": "origin", "outliers": {}});
+    let r = run(&mut s, "toposolid_import", p);
+    assert_eq!(r["outliers"]["count"], 2, "{r}");
+    let dropped: Vec<(Value, f64, f64)> =
+        r["outliers"]["dropped"].as_array().unwrap().iter().map(|d| (d["at"].clone(), num(&d["z"]), num(&d["median"]))).collect();
+    assert!(dropped.contains(&(json!([5500.0, 5500.0]), 4200.0, 155.0)), "{dropped:?}");
+    assert!(dropped.iter().any(|(at, z, _)| at == &json!([8500.0, 2500.0]) && *z == -3000.0), "{dropped:?}");
+    // The ground is the slope alone: nowhere over its highest corner, nowhere under its lowest.
+    assert_eq!(r["top"], json!([0.0, 360.0]), "{r}");
+    assert_eq!(r["points"], 169, "{r}");
+}
+
+#[test]
+fn a_real_ridge_is_kept() {
+    // A ridge a metre high along x = 6.5 m, surveyed along its crest as closely as the ground beside it: each crest
+    // point has a neighbour at its own height, the two at its ends too, so none of them stands alone.
+    let mut ridge = String::new();
+    for j in 0..=12 {
+        ridge.push_str(&format!("6.5 {j} 1.2\n"));
+    }
+    let mut s = Session::new();
+    let r = run(&mut s, "toposolid_import", json!({"text": sloping_text(&ridge), "position": "origin", "outliers": true}));
+    assert_eq!((r["outliers"]["count"].clone(), r["points"].clone()), (json!(0), json!(182)), "{r}");
+    assert_eq!(r["top"][1], 1200.0, "{r}");
+    // A tighter sigma still keeps it, and a spike beside it still goes.
+    let mut s = Session::new();
+    let text = sloping_text(&format!("{ridge}2.5 2.5 3.0\n"));
+    let r = run(&mut s, "toposolid_import", json!({"text": text, "position": "origin", "outliers": {"k": 6, "sigma": 2}}));
+    assert_eq!(r["outliers"]["count"], 1, "{r}");
+    assert_eq!(r["outliers"]["dropped"][0]["at"], json!([2500.0, 2500.0]), "{r}");
+}
+
+#[test]
+fn outliers_null_keeps_everything() {
+    let text = sloping_text("5.5 5.5 4.2\n");
+    for keep in [json!(null), json!(false)] {
+        let mut s = Session::new();
+        let r = run(&mut s, "toposolid_import", json!({"text": text, "position": "origin", "outliers": keep}));
+        assert!(r["outliers"].is_null() && r["points"] == 170 && r["top"][1] == 4200.0, "{r}");
+    }
+    // Left out, the same: a script written before the filter imports what it did.
+    let mut s = Session::new();
+    let r = run(&mut s, "toposolid_import", json!({"text": text, "position": "origin"}));
+    assert!(r["outliers"].is_null() && r["points"] == 170, "{r}");
+    let no = |s: &mut Session, o: Value| refused(s, "toposolid_import", json!({"text": text, "position": "origin", "outliers": o}));
+    assert!(no(&mut s, json!({"k": 2})).contains("`k`"));
+    assert!(no(&mut s, json!({"sigma": 0})).contains("`sigma`"));
+    assert!(no(&mut s, json!({"spread": 3})).contains("`outliers` is"));
+    assert!(no(&mut s, json!(7)).contains("`outliers` is"));
+    // Too few points to hold one against its neighbours: none is dropped.
+    assert!(crate::site::import::outliers(&[[0.0, 0.0, 0.0], [1000.0, 0.0, 9000.0], [0.0, 1000.0, 0.0]], 8, 3.0).is_empty());
 }

@@ -338,7 +338,13 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         &mut cx.model.types.floor,
                         &base,
                         |k| (k.thickness - typ.thickness).abs() < 0.05 && k.layers == typ.layers,
-                        FloorType { thickness: typ.thickness, layers: typ.layers.clone(), framing: None, contours: Vec::new() },
+                        FloorType {
+                            thickness: typ.thickness,
+                            layers: typ.layers.clone(),
+                            framing: None,
+                            contours: Vec::new(),
+                            contour_datum: Default::default(),
+                        },
                     )
                 })
                 .clone()

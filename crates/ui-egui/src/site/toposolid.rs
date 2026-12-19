@@ -9,7 +9,7 @@ use bimcraft_i18n::msg;
 use egui::{
     Align, Align2, Button, Checkbox, ComboBox, Context, Grid, Id as UiId, Layout, Rect, RichText, Shape, Stroke, TextEdit, Ui, vec2,
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::lang::{t, tf};
 use crate::popup::Modal;
@@ -46,6 +46,8 @@ pub(crate) struct ImportBox {
     layers: String,
     simplify: String,
     loops: String,
+    /// Drop outliers: spikes and holes left out of the survey, and said afterwards.
+    outliers: bool,
     error: Option<String>,
 }
 
@@ -326,6 +328,7 @@ impl BimApp {
             layers: String::new(),
             simplify: m.units.length(50.0),
             loops: "0".into(),
+            outliers: true,
             error: None,
         });
     }
@@ -425,6 +428,10 @@ impl BimApp {
                     ui.add_enabled(b.position == "shared", Checkbox::new(&mut b.acquire, t("Acquire coordinates from it")))
                         .on_hover_text(t("The active location is set from the file's instead, so it lands on the project's origin"));
                 }
+                ui.add_space(4.0);
+                ui.checkbox(&mut b.outliers, t("Drop outliers")).on_hover_text(t(
+                    "Leave out spikes and holes: points far off their neighbours' heights with none of them at their own. What was left out is said afterwards.",
+                ));
                 if let Some(e) = &b.error {
                     ui.add_space(6.0);
                     ui.label(RichText::new(e).color(pal().error));
@@ -463,6 +470,7 @@ impl BimApp {
         let Some(level) = b.level else {
             return fail(self, t("Choose the level it goes on.").to_string());
         };
+        let outliers = b.outliers;
         let mut p = json!({"level": level});
         match b.source {
             Source::File if b.path.trim().is_empty() => return fail(self, t("Choose the points file.").to_string()),
@@ -495,10 +503,28 @@ impl BimApp {
         if let Some(ty) = self.types.get("toposolid") {
             p["type"] = json!(ty);
         }
+        if outliers {
+            p["outliers"] = json!(true);
+        }
         match self.run("toposolid_import", p) {
             Some(v) => {
                 self.site.import = None;
                 self.selection = v["id"].as_u64().into_iter().collect();
+                // What Drop outliers left out: how many, and the first of them, each where it stood and how high.
+                let dropped = v["outliers"]["dropped"].as_array().cloned().unwrap_or_default();
+                if !dropped.is_empty() {
+                    let units = self.session.model.units;
+                    let one = |d: &Value| {
+                        let mm = |v: &Value| units.length(v.as_f64().unwrap_or(0.0));
+                        format!("({}, {}) {}", mm(&d["at"][0]), mm(&d["at"][1]), mm(&d["z"]))
+                    };
+                    let mut list: Vec<String> = dropped.iter().take(5).map(one).collect();
+                    if dropped.len() > 5 {
+                        list.push("…".into());
+                    }
+                    let text = tf("Left out {} outliers: {}", &[&dropped.len().to_string(), &list.join("; ")]);
+                    self.status = Status { text, error: false, folders: Vec::new() };
+                }
             }
             None => {
                 let e = std::mem::take(&mut self.status).text;

@@ -71,6 +71,14 @@ them in every view, and a subcategory off unless shown stays hidden in a 3D view
 `label_contours {id, from, to, right_reading?}` adds a label line: each contour it crosses writes its elevation along the
 contour, its top uphill (Revit's labels read downhill), or right-reading when asked; `remove` and `clear` take them away.
 
+**The datum.** A toposolid type says where its contours count their heights from (`FloorType::contour_datum`: an
+`origin` and `at` mm over it): the file's own zero (`internal`, as it comes), the toposolid's `level`, the Project
+`base` Point or the `survey` point, the active site's shared elevation. The interval's multiples and the Contour
+Display's rows are heights of that datum (`contours::datum` is where its zero stands), so with `survey` the lines fall
+on whole metres of shared elevation however the site is placed, never between whole numbers, and a label prints the
+datum's height. `type {category: toposolid, name, contour_datum: {origin, at?}}` sets it; `contours` tells each line's
+`z` and its `height`. On the desktop Contour Display has Measured From and Offset over its rows.
+
 On the desktop a label line is picked with Tab: over a line of the toposolid selected alone (or, with nothing selected,
 of the one under the cursor), Tab steps through the label lines there (`site::contours::labels_near`), the one picked
 drawn lit with a dot at each end, its toposolid the selection. Delete then takes that line away and never the toposolid
@@ -148,6 +156,15 @@ hosts the toposolid (the level's elevation comes off each point). `acquire: true
 the survey, its middle and foot rounded to the metre (`Georeference::acquire`), so it lands on the origin and the next
 survey of the site follows. A drawing's points are where the drawing is placed, so `position` is refused with `import`.
 `boundary` is in the project's coordinates.
+
+**Outliers.** `outliers: {k?, sigma?}` (or `true`) leaves spikes and holes out before the surface is made
+(`import::outliers`): a point whose height is more than `sigma` (3.0) times its `k` (8) nearest neighbours' median
+absolute deviation off their median, and that stands alone there, none of those neighbours being as near its own height.
+So a blunder goes and a ridge, a kerb or a wall's top, each of whose points has a neighbour at its height, stays. The two
+numbers are statistics' settings, not a standard's values. The reply lists what was left out (`outliers: {count,
+dropped: [{at, z, median}]}`). Left out, or null, every point is kept, so a script written before the filter imports
+what it did. On the desktop Create from Import has Drop outliers, ticked as it comes, and says afterwards how many it
+left out and where the first of them stood.
 
 ## Edit Boundary and Smooth Shading
 

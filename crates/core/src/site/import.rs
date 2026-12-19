@@ -6,7 +6,7 @@ use std::io::Read;
 
 use serde_json::{Value, json};
 
-use crate::commands::{bad, flag, hundredth, id_opt, level_param, m2, num, only, point_opt, points, ring, string, type_param};
+use crate::commands::{absent, bad, flag, hundredth, id_opt, level_param, m2, num, only, point_opt, points, ring, string, type_param};
 use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::model::{Element, Id, MAX_COORD, MAX_TOPO_POINTS, Model, Shape, ShapePoint, Toposolid};
@@ -258,6 +258,7 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
             "boundary",
             "simplify",
             "ignore_loops_under",
+            "outliers",
             "type",
             "level",
             "name",
@@ -347,6 +348,41 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         };
         place(data_points, how).map_err(|e| bad(c, e))?
     };
+    // Spikes and holes taken out, when asked: each said in the reply.
+    let (data_points, dropped) = match p.get("outliers") {
+        None | Some(Value::Null) | Some(Value::Bool(false)) => (data_points, Vec::new()),
+        Some(v) => {
+            let (k, sigma) = match v {
+                Value::Bool(true) => (OUTLIER_K, OUTLIER_SIGMA),
+                Value::Object(o) if o.keys().all(|key| key == "k" || key == "sigma") => {
+                    let k = match o.get("k") {
+                        None | Some(Value::Null) => OUTLIER_K,
+                        Some(k) => k.as_u64().and_then(|k| usize::try_from(k).ok()).filter(|k| (3..=64).contains(k)).ok_or_else(|| {
+                            bad(c, format!("`outliers`: `k`, the neighbours a point is held against, is 3 to 64, not {k}"))
+                        })?,
+                    };
+                    let sigma = match o.get("sigma") {
+                        None | Some(Value::Null) => OUTLIER_SIGMA,
+                        Some(x) => x
+                            .as_f64()
+                            .filter(|x| x.is_finite() && *x > 0.0 && *x <= 100.0)
+                            .ok_or_else(|| bad(c, format!("`outliers`: `sigma` is over 0, up to 100, not {x}")))?,
+                    };
+                    (k, sigma)
+                }
+                _ => return Err(bad(c, "`outliers` is {k?, sigma?}, true for 8 and 3.0, or null to keep every point")),
+            };
+            let out = outliers(&data_points, k, sigma);
+            let gone: BTreeSet<usize> = out.iter().map(|(i, _)| *i).collect();
+            let dropped: Vec<Value> = out
+                .iter()
+                .filter_map(|(i, median)| data_points.get(*i).map(|q| (q, median)))
+                .map(|(q, median)| json!({"at": [hundredth(q[0]), hundredth(q[1])], "z": hundredth(q[2]), "median": hundredth(*median)}))
+                .collect();
+            let kept = data_points.into_iter().enumerate().filter(|(i, _)| !gone.contains(i)).map(|(_, q)| q).collect();
+            (kept, dropped)
+        }
+    };
     let boundary = match p.get("boundary") {
         None | Some(Value::Null) => None,
         _ => Some(ring(points(c, p, "boundary")?)),
@@ -435,6 +471,9 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         "top": [hundredth(lo), hundredth(hi)],
         "notes": notes,
     });
+    if !absent(p.get("outliers")) && p.get("outliers") != Some(&Value::Bool(false)) {
+        reply["outliers"] = json!({"count": dropped.len(), "dropped": dropped});
+    }
     if let Some(d) = placed.moved {
         reply["moved"] = json!(d.map(hundredth));
     }
@@ -442,6 +481,95 @@ pub fn toposolid_import(s: &mut Session, p: &Value) -> Result<Value, String> {
         reply["acquired"] = json!(l);
     }
     Ok(reply)
+}
+
+/// The neighbours a point is held against, and how many of their median deviations off their median it may stand:
+/// statistics' usual settings, not a standard's values.
+pub const OUTLIER_K: usize = 8;
+pub const OUTLIER_SIGMA: f64 = 3.0;
+/// The least a deviation is taken as, mm: neighbours that agree to the hair still allow a point this much times sigma.
+const OUTLIER_FLOOR: f64 = 1.0;
+
+/// The outliers among survey `points`: each one's index and the median height of its `k` nearest neighbours in plan. A
+/// point is one when its height is more than `sigma` times its neighbours' median absolute deviation off their median,
+/// and it stands alone there: none of those neighbours is as near its own height. So a spike or a hole goes, and a
+/// ridge, a kerb or a wall's top, each of whose points has a neighbour at its height (the last of a row too), stays.
+/// Fewer points than `k` + 1 have none.
+pub fn outliers(points: &[[f64; 3]], k: usize, sigma: f64) -> Vec<(usize, f64)> {
+    let n = points.len();
+    if k == 0 || n <= k {
+        return Vec::new();
+    }
+    // A grid of cells about as wide as two points stand apart, to find a point's neighbours without looking at all.
+    let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+    for q in points {
+        for i in 0..2 {
+            if let (Some(l), Some(h), Some(v)) = (lo.get_mut(i), hi.get_mut(i), q.get(i)) {
+                *l = l.min(*v);
+                *h = h.max(*v);
+            }
+        }
+    }
+    let (w, h) = (hi[0] - lo[0], hi[1] - lo[1]);
+    if !(w.is_finite() && h.is_finite()) {
+        return Vec::new();
+    }
+    let cell = ((w * h).max(1.0) / n as f64).sqrt().max(1.0) * 2.0;
+    let key = |q: &[f64; 3]| (((q[0] - lo[0]) / cell).floor() as i64, ((q[1] - lo[1]) / cell).floor() as i64);
+    let mut grid: BTreeMap<(i64, i64), Vec<usize>> = BTreeMap::new();
+    for (i, q) in points.iter().enumerate() {
+        grid.entry(key(q)).or_default().push(i);
+    }
+    let reach = ((w.max(h) / cell).ceil() as i64).max(1) + 1;
+    let median = |v: &mut Vec<f64>| -> f64 {
+        v.sort_by(f64::total_cmp);
+        let mid = v.len() / 2;
+        match (v.get(mid), v.len().is_multiple_of(2) && mid > 0) {
+            (Some(x), true) => (x + v.get(mid - 1).copied().unwrap_or(*x)) / 2.0,
+            (Some(x), false) => *x,
+            (None, _) => 0.0,
+        }
+    };
+    let mut out = Vec::new();
+    for (i, q) in points.iter().enumerate() {
+        let (cx, cy) = key(q);
+        // Rings of cells outwards until there are enough, then one ring more: a nearer one may lie just past a corner.
+        let mut near: Vec<(f64, f64)> = Vec::new();
+        let mut enough_at: Option<i64> = None;
+        for r in 0..=reach {
+            for dx in -r..=r {
+                for dy in -r..=r {
+                    if dx.abs().max(dy.abs()) != r {
+                        continue;
+                    }
+                    for &j in grid.get(&(cx + dx, cy + dy)).into_iter().flatten() {
+                        if let (true, Some(o)) = (j != i, points.get(j)) {
+                            near.push(((o[0] - q[0]).hypot(o[1] - q[1]), o[2]));
+                        }
+                    }
+                }
+            }
+            match enough_at {
+                None if near.len() >= k => enough_at = Some(r),
+                Some(at) if r > at => break,
+                _ => {}
+            }
+        }
+        if near.len() < k {
+            continue;
+        }
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        near.truncate(k);
+        let mut heights: Vec<f64> = near.iter().map(|(_, z)| *z).collect();
+        let mid = median(&mut heights);
+        let mut off: Vec<f64> = heights.iter().map(|z| (z - mid).abs()).collect();
+        let allowed = sigma * median(&mut off).max(OUTLIER_FLOOR);
+        let alone = !heights.iter().any(|z| (*z - q[2]).abs() <= allowed);
+        if (q[2] - mid).abs() > allowed && alone {
+            out.push((i, mid));
+        }
+    }
+    out
 }
 
 /// How a points file's survey is placed: `position` center (the default: its middle on `at`, the origin unless given, its

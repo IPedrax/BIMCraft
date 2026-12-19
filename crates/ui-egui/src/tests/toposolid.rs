@@ -406,6 +406,43 @@ fn create_from_import_reads_a_points_file_onto_the_plans_level() {
 }
 
 #[test]
+fn create_from_import_drops_outliers_and_says_which() {
+    let dir = std::env::temp_dir().join(format!("bimcraft-site-outliers-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("spiked.xyz");
+    // A gentle slope every metre, and one point 5 m up in the middle of a square.
+    let mut text = String::new();
+    for i in 0..=10 {
+        for j in 0..=10 {
+            text.push_str(&format!("{i} {j} {}\n", 0.01 * f64::from(i)));
+        }
+    }
+    text.push_str("4.5 4.5 5.0\n");
+    std::fs::write(&file, text).unwrap();
+    let import = |keep_all: bool| {
+        let mut h = app(BOX);
+        press(&mut h, "Site");
+        press(&mut h, "Create from Import");
+        type_into(&mut h, "Points file", &file.display().to_string());
+        if keep_all {
+            pick(&mut h, Role::CheckBox, "Drop outliers");
+        }
+        press(&mut h, "OK");
+        let made = ids(&h, "toposolid");
+        assert_eq!(made.len(), 1, "{}", h.state().status.text);
+        (toposolid(&h, made[0]).shape.points.len(), h.state().status.text.clone())
+    };
+    // Ticked as it comes: the spike is left out, and the status says where it stood.
+    let (points, said) = import(false);
+    assert_eq!(points, 121);
+    assert!(said.starts_with("Left out 1 outliers: (") && said.contains("5000"), "{said}");
+    // Unticked, every point comes in and nothing is said.
+    let (points, said) = import(true);
+    assert_eq!((points, said.as_str()), (122, ""));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn create_from_import_works_from_the_3d_view_on_the_level_picked_centred_by_default() {
     let dir = std::env::temp_dir().join(format!("bimcraft-site-3d-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -495,6 +532,28 @@ fn sub_divide_takes_the_offset_typed_while_sketching() {
     press(&mut h, "Finish Edit Mode");
     let sub = ids(&h, "toposolid").into_iter().find(|id| *id != ground);
     assert_eq!(sub.map(|id| toposolid(&h, id).offset), Some(-300.0), "{}", h.state().status.text);
+}
+
+#[test]
+fn contour_display_says_where_the_heights_are_measured_from() {
+    let (mut h, id) = on_ground();
+    let name = toposolid(&h, id).type_name;
+    h.state_mut().open_contour_display(&name);
+    h.run();
+    pick(&mut h, Role::ComboBox, "Measured From");
+    press(&mut h, "Survey Point");
+    type_into(&mut h, "Offset", "nonsense");
+    press(&mut h, "OK");
+    assert!(h.query_by_label("Offset: `nonsense` is not a length").is_some());
+    type_into(&mut h, "Offset", "250");
+    press(&mut h, "OK");
+    let datum = h.state().session.model.types.toposolid[&name].contour_datum;
+    assert_eq!((datum.origin, datum.at), (bimcraft_core::model::ContourOrigin::Survey, 250.0), "{}", h.state().status.text);
+    // Opened again and taken as it is, the type keeps its datum.
+    h.state_mut().open_contour_display(&name);
+    h.run();
+    press(&mut h, "OK");
+    assert_eq!(h.state().session.model.types.toposolid[&name].contour_datum, datum);
 }
 
 #[test]

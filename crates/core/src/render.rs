@@ -5998,7 +5998,7 @@ pub(crate) fn plan_raw(
                     for l in crate::site::contours::labels(m, t) {
                         let (p0, p1) = (d.view.px(l.at), d.view.px(l.at + P2(l.angle.cos(), l.angle.sin()) * 1000.0));
                         let turned = (p1.1 - p0.1).atan2(p1.0 - p0.0);
-                        d.text_turned(&m.units.length(l.z), p0, px, turned, INK);
+                        d.text_turned(&m.units.length(l.height), p0, px, turned, INK);
                     }
                     d.sub(None);
                 }

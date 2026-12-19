@@ -313,7 +313,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 24: a toposolid may have holes through it (`Toposolid::openings`, what a closed loop split off leaves); a build that
 /// reads up to 23 would leave them out and draw the ground whole, over the piece split out of it. A file of 23 needs no
 /// step: it holds none. 24 also: a toposolid may name what excavates it (`Toposolid::excavated_by`), which an earlier
-/// build would leave out and draw the ground uncut.
+/// build would leave out and draw the ground uncut; and a toposolid type where its contours count from
+/// (`FloorType::contour_datum`), without which they would be drawn at other heights.
 pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -4446,6 +4447,42 @@ pub struct FloorType {
     /// `interval`, in Primary Contours. A floor type has none (`Model::check`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub contours: Vec<ContourRange>,
+    /// Where a toposolid type's contours count their heights from: what its rows' heights and its interval's multiples
+    /// are measured from, and what its labels print. The Internal Origin unless told.
+    #[serde(default, skip_serializing_if = "ContourDatum::is_default")]
+    pub contour_datum: ContourDatum,
+}
+
+/// Where a toposolid type's contours count their heights from: an origin, and `at` mm over it where the multiples start.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContourDatum {
+    #[serde(default)]
+    pub origin: ContourOrigin,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub at: f64,
+}
+
+impl ContourDatum {
+    pub fn is_default(&self) -> bool {
+        *self == ContourDatum::default()
+    }
+}
+
+/// What contour heights are measured from: the file's own zero (the default), the toposolid's level, the Project Base
+/// Point, or the Survey Point (the active site's shared elevation).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ContourOrigin {
+    #[default]
+    Internal,
+    Level,
+    Base,
+    Survey,
+}
+
+impl ContourOrigin {
+    pub const ALL: [ContourOrigin; 4] = [ContourOrigin::Internal, ContourOrigin::Level, ContourOrigin::Base, ContourOrigin::Survey];
 }
 
 /// A room type: the floor and the ceiling its rooms have of their own, each a type of the project's and its distance from
@@ -6968,12 +7005,14 @@ impl Model {
         m.types.framing.insert(crate::framing::DEFAULT_TYPE.into(), crate::framing::FramingType::american(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EXTERIOR_TYPE.into(), crate::framing::FramingType::exterior(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EUROPEAN_TYPE.into(), crate::framing::FramingType::european(Some(pine)));
-        m.types
-            .floor
-            .insert("Generic - 200mm".into(), FloorType { thickness: 200.0, layers: Vec::new(), framing: None, contours: Vec::new() });
-        m.types
-            .toposolid
-            .insert("Generic - 300mm".into(), FloorType { thickness: 300.0, layers: Vec::new(), framing: None, contours: Vec::new() });
+        m.types.floor.insert(
+            "Generic - 200mm".into(),
+            FloorType { thickness: 200.0, layers: Vec::new(), framing: None, contours: Vec::new(), contour_datum: Default::default() },
+        );
+        m.types.toposolid.insert(
+            "Generic - 300mm".into(),
+            FloorType { thickness: 300.0, layers: Vec::new(), framing: None, contours: Vec::new(), contour_datum: Default::default() },
+        );
         for (n, w) in [("Single 900 x 2100", 900.0), ("Single 800 x 2100", 800.0)] {
             m.types.door.insert(n.into(), OpeningType { width: w, height: 2100.0, sill: 0.0, operation: None });
         }
@@ -8077,6 +8116,7 @@ impl Model {
                 layers: Vec::new(),
                 framing: None,
                 contours: Vec::new(),
+                contour_datum: Default::default(),
             });
         }
         // 20 to 21 (a viewport's `angle`) has no step: a file of 20 holds no turned viewport, so each is at 0°.

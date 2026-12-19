@@ -2,7 +2,8 @@
 //! a range with its interval, or one line, in Primary or Secondary Contours, on or off. Opened from Type Properties; OK
 //! runs `type` with the rows ([the site](../../../../docs/areas/site.md#contours)).
 
-use bimcraft_core::model::{ContourRange, ContourSub};
+use bimcraft_core::model::{ContourOrigin, ContourRange, ContourSub};
+use bimcraft_i18n::msg;
 use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, TextEdit};
 use serde_json::json;
 
@@ -26,7 +27,20 @@ struct Row {
 pub(crate) struct ContourDisplay {
     name: String,
     rows: Vec<Row>,
+    /// Where the heights count from, and how far over it the multiples start, as typed.
+    origin: ContourOrigin,
+    at: String,
     error: Option<String>,
+}
+
+/// What a datum's origin is called.
+fn origin_name(o: ContourOrigin) -> &'static str {
+    match o {
+        ContourOrigin::Internal => msg!("Internal Origin"),
+        ContourOrigin::Level => msg!("Level"),
+        ContourOrigin::Base => msg!("Project Base Point"),
+        ContourOrigin::Survey => msg!("Survey Point"),
+    }
 }
 
 impl BimApp {
@@ -45,7 +59,9 @@ impl BimApp {
                 on: r.on,
             })
             .collect();
-        self.site.contours = Some(ContourDisplay { name: name.to_string(), rows, error: None });
+        let datum = m.types.toposolid.get(name).map(|t| t.contour_datum).unwrap_or_default();
+        self.site.contours =
+            Some(ContourDisplay { name: name.to_string(), rows, origin: datum.origin, at: m.units.length(datum.at), error: None });
     }
 
     pub(crate) fn contour_display_window(&mut self, ctx: &Context) {
@@ -61,6 +77,21 @@ impl BimApp {
                     RichText::new(t("Each row draws a line every interval from its start to its stop, or one at its start; the first row to draw a height wins. With none, each toposolid draws its own Contour Interval."))
                         .color(pal().muted),
                 );
+                ui.add_space(6.0);
+                // The datum: what the heights below, and each toposolid's own interval, count from, and what labels read.
+                Grid::new("site-contour-datum").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                    let l = ui.label(t("Measured From"));
+                    let c = ComboBox::from_id_salt("site-contour-origin").selected_text(t(origin_name(b.origin))).width(180.0).show_ui(ui, |ui| {
+                        for o in ContourOrigin::ALL {
+                            ui.selectable_value(&mut b.origin, o, t(origin_name(o)));
+                        }
+                    });
+                    c.response.labelled_by(l.id);
+                    ui.end_row();
+                    let l = ui.label(t("Offset"));
+                    ui.add_sized([90.0, 20.0], TextEdit::singleline(&mut b.at).hint_text(units.name())).labelled_by(l.id);
+                    ui.end_row();
+                });
                 ui.add_space(6.0);
                 Grid::new("site-contour-rows").num_columns(7).spacing([8.0, 4.0]).show(ui, |ui| {
                     for h in ["Start", "Stop", "Increment", "Range Type", "Subcategory", "Visible", ""] {
@@ -159,7 +190,16 @@ impl BimApp {
                 }
             }
         }
-        let p = json!({"category": "toposolid", "name": b.name, "contours": rows});
+        let at = if b.at.trim().is_empty() { Some(0.0) } else { units.parse(&b.at) };
+        let Some(at) = at else {
+            let e = tf("{}: `{}` is not a length", &[t("Offset"), b.at.trim()]);
+            if let Some(b) = self.site.contours.as_mut() {
+                b.error = Some(e);
+            }
+            return;
+        };
+        let datum = json!({"origin": b.origin, "at": at});
+        let p = json!({"category": "toposolid", "name": b.name, "contours": rows, "contour_datum": datum});
         match self.run("type", p) {
             Some(_) => self.site.contours = None,
             None => {
