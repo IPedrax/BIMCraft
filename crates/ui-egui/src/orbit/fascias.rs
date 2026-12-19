@@ -119,6 +119,39 @@ impl BimApp {
         Some(FasciaAim { roof, edge, at, line, command, params, removing })
     }
 
+    /// The fascia picked, or the one Add/Remove Segments works on: lit alone, over its roof.
+    pub(crate) fn fascia_lit_alone(&self) -> Option<(Id, usize)> {
+        match self.tool {
+            Tool::FasciaSegments { roof, fascia } => Some((roof, fascia)),
+            _ => self.fascia_sel,
+        }
+    }
+
+    /// What the 3D view tints as selected: the selection with its groups' members, less the wall of a sweep picked and the
+    /// roof of a fascia picked, which are lit alone (`sweep_edit.rs`, [`Self::paint_fascia_selected`]).
+    pub(crate) fn lit_in_3d(&self) -> Vec<Id> {
+        let alone = [self.sweep_in_hand().map(|(wall, _)| wall), self.fascia_lit_alone().map(|(roof, _)| roof)];
+        let mut lit = self.lit_selection();
+        lit.retain(|id| !alone.contains(&Some(*id)));
+        lit
+    }
+
+    /// The fascia picked tinted as the selection is, over its roof, which isn't.
+    pub(crate) fn paint_fascia_selected(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
+        let Some((roof, n)) = self.fascia_lit_alone() else { return };
+        let m = &self.session.model;
+        let Some(Element::Roof(r)) = m.elements.get(roof) else { return };
+        let Some(f) = r.fascias.get(n) else { return };
+        let accent = pal().accent;
+        let tint = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 150);
+        for t in bimcraft_core::fascia::preview(m, roof, f) {
+            let q = t.map(screen);
+            if q.iter().all(|v| v.is_finite()) {
+                p.add(egui::Shape::convex_polygon(q.to_vec(), tint, Stroke::NONE));
+            }
+        }
+    }
+
     /// The eave's line under the cursor lit along the whole eave, as Revit lights what a click would pick: in the
     /// pre-selection colour, or the error colour where the click takes a fascia off.
     pub(crate) fn paint_fascia(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {

@@ -6457,7 +6457,12 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
                 // Selector offers the same types.
-                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL || *label == FASCIA_TOOL || *label == GUTTER_TOOL) && !ribbon::listing()
+                if (*label == CURTAIN_TOOL
+                    || *label == SWEEP_TOOL
+                    || *label == FASCIA_TOOL
+                    || *label == GUTTER_TOOL
+                    || *label == EXTRUSION_TOOL)
+                    && !ribbon::listing()
                 {
                     continue;
                 }
@@ -6489,6 +6494,13 @@ impl BimApp {
                         }
                     }
                     self.set_tool(tool.clone());
+                }
+                // Roof by Face has no drop-down to stand in where the tools are rows: it follows Roof by Extrusion there.
+                if *label == EXTRUSION_TOOL
+                    && ribbon::listing()
+                    && small_button(ui, Icon::RoofByFace, BY_FACE_TOOL, false, BY_FACE_TIP).clicked()
+                {
+                    self.by_mass("roof_by_face");
                 }
             }
         });

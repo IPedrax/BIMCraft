@@ -614,11 +614,11 @@ msgstr "Металл"
 
 #: crates/core/src/commands.rs:3032
 msgid "Modify Fascia"
-msgstr ""
+msgstr "Изменить лобовую доску"
 
 #: crates/core/src/commands.rs:3074
 msgid "Modify Gutter"
-msgstr ""
+msgstr "Изменить водосточный желоб"
 
 #: crates/core/src/commands.rs:2979
 msgid "Modify Returns"
@@ -806,11 +806,11 @@ msgstr "Встраиваемый светильник"
 
 #: crates/core/src/commands.rs:3042
 msgid "Remove Fascia"
-msgstr ""
+msgstr "Удалить лобовую доску"
 
 #: crates/core/src/commands.rs:3085
 msgid "Remove Gutter"
-msgstr ""
+msgstr "Удалить водосточный желоб"
 
 #: crates/core/src/commands.rs:3001
 msgid "Remove Wall Sweep"
@@ -845,11 +845,11 @@ msgstr "Черепица"
 
 #: crates/core/src/commands.rs:3010
 msgid "Roof: Fascia"
-msgstr ""
+msgstr "Крыша: лобовая доска"
 
 #: crates/core/src/commands.rs:3050
 msgid "Roof: Gutter"
-msgstr ""
+msgstr "Крыша: водосточный желоб"
 
 #: crates/core/src/commands.rs:17173
 msgid "Room"
