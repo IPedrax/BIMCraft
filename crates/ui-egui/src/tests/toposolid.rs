@@ -342,6 +342,70 @@ fn flat_bottom_is_a_checkbox_and_an_elevation_in_properties() {
     assert_eq!(toposolid(&h, id).flat_bottom, None);
 }
 
+#[test]
+fn a_component_placed_over_the_ground_stands_on_it() {
+    let (mut h, id) = on_ground();
+    let ground = h.state().session.model.guid(id);
+    // As it comes, Place on Toposolid is on: a chair placed over the ground is hosted on its top, on the slope.
+    h.state_mut().selection.clear();
+    h.state_mut().place_component(json!({"family": "Chair", "at": [5000, 5000], "level": 100000}), 0.0);
+    h.run();
+    let chairs = ids(&h, "component");
+    assert_eq!(chairs.len(), 1, "{}", h.state().status.text);
+    let hosted = |h: &Harness<BimApp>, c: Id| match h.state().session.model.elements.get(c) {
+        Some(Element::Component(c)) => (c.host.map(|x| x.host.guid()), (c.offset * 100.0).round() / 100.0),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(hosted(&h, chairs[0]), (Some(ground), 1000.0));
+    // Off, it stands on the level; and past the ground's edge, on the level too.
+    h.state_mut().place_on_ground = false;
+    h.state_mut().place_component(json!({"family": "Chair", "at": [2000, 2000], "level": 100000}), 0.0);
+    h.state_mut().place_on_ground = true;
+    h.state_mut().place_component(json!({"family": "Chair", "at": [20000, 2000], "level": 100000}), 0.0);
+    h.run();
+    let chairs = ids(&h, "component");
+    assert_eq!((hosted(&h, chairs[1]), hosted(&h, chairs[2])), ((None, 0.0), (None, 0.0)), "{}", h.state().status.text);
+}
+
+#[test]
+fn attach_base_takes_the_ground_as_its_target() {
+    let script = format!("{}\nwall {}", ground(), json!({"points": [[1000, 5000], [9000, 5000]]}));
+    let mut h = app(&script);
+    let (id, wall) = (ids(&h, "toposolid")[0], ids(&h, "wall")[0]);
+    h.state_mut().selection = vec![wall];
+    h.run();
+    // A top is not attached to the ground: it says so, and nothing changes.
+    h.state_mut().attach_base = false;
+    h.state_mut().attach_to(id);
+    assert!(h.state().status.error && h.state().status.text.contains("walls' bases"), "{}", h.state().status.text);
+    // Its base is: the wall's base then follows the slope.
+    h.state_mut().attach_base = true;
+    h.state_mut().attach_to(id);
+    h.run();
+    let m = &h.state().session.model;
+    let w = m.wall(wall).cloned().unwrap();
+    assert_eq!(w.attach_base, Some(m.guid(id)), "{}", h.state().status.text);
+    assert!((bimcraft_core::walls::heights(m, &w).0 - 200.0).abs() < 30.0);
+}
+
+#[test]
+fn a_click_inside_selects_the_toposolid() {
+    let (mut h, id) = on_ground();
+    h.state_mut().selection.clear();
+    h.run();
+    // Away from its edge and its contours (one every 500 mm of height: every 2.5 m here), on its open top.
+    click(&mut h, P2(1300.0, 6200.0));
+    assert_eq!(h.state().selection, vec![id]);
+    // Outside its outline, nothing; with Select Elements by Face off, only its lines pick it.
+    click(&mut h, P2(-800.0, 6200.0));
+    assert!(h.state().selection.is_empty());
+    h.state_mut().select_by_face = false;
+    click(&mut h, P2(1300.0, 6200.0));
+    assert!(h.state().selection.is_empty());
+    click(&mut h, P2(0.0, 6200.0));
+    assert_eq!(h.state().selection, vec![id], "its boundary still picks it");
+}
+
 /// The toposolid selected with two label lines across its contours: at y 3 m and at y 7 m.
 fn labelled() -> (Harness<'static, BimApp>, Id) {
     let (mut h, id) = on_ground();

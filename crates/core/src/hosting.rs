@@ -119,11 +119,12 @@ impl FaceRole {
     }
 
     /// Whether an element of `category` has it to host on: a wall its two sides; a floor, a ceiling or a roof its top and
-    /// bottom.
+    /// bottom; a toposolid its top, the ground.
     pub fn of(self, category: &str) -> bool {
         match category {
             "wall" => matches!(self, FaceRole::Exterior | FaceRole::Interior),
             "floor" | "ceiling" | "roof" => matches!(self, FaceRole::Top | FaceRole::Bottom),
+            "toposolid" => self == FaceRole::Top,
             _ => false,
         }
     }
@@ -346,7 +347,8 @@ impl Model {
         }
         let Some(h) = c.host else { return (upright, true) };
         let Some(at) = self.host_at(&h) else { return (upright, true) };
-        let always_vertical = self.families.get(&c.family).is_none_or(|f| f.always_vertical);
+        // A family that isn't work plane-based stands on the ground plumb, as on a level.
+        let always_vertical = self.families.get(&c.family).is_none_or(|f| f.always_vertical || !f.work_plane_based);
         let z = vertical_z(at.normal, always_vertical).unwrap_or(at.normal);
         let up = z[0].abs() < 1e-12 && z[1].abs() < 1e-12 && z[2] > 0.0;
         match at.across {
@@ -484,6 +486,15 @@ impl Model {
                 let t = self.types.ceiling.get(&c.type_name).map_or(0.0, |t| t.thickness);
                 vec![(c.boundary.clone(), under, walls::Plane::flat(under.z + t))]
             }
+            // The ground as it lies: a toposolid's own top and its sub-divisions', each raised by its offset, so what
+            // stands on a toposolid rises with a sub-division made under it.
+            Element::Toposolid(t) => {
+                let thickness = self.toposolid_thickness(t);
+                crate::site::cutfill::ground(self, t)
+                    .into_iter()
+                    .map(|(ring, top)| (ring, walls::Plane { z: top.z - thickness, ..top }, top))
+                    .collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -500,6 +511,8 @@ impl Model {
                 Element::Ceiling(c) => ceiling_plan && c.level == level,
                 Element::Floor(f) => !ceiling_plan && f.level == level,
                 Element::Roof(r) => !ceiling_plan && r.level == level,
+                // The ground of the level: a toposolid of its own, read with its sub-divisions.
+                Element::Toposolid(t) => !ceiling_plan && t.level == level && t.host.is_none(),
                 _ => false,
             };
             let Some(at) = ok.then(|| self.face_at(self.guid(*id), face, [q.0, q.1])).flatten().filter(|a| a.on) else { continue };
@@ -520,6 +533,7 @@ impl Model {
                 wall_side(view3d_unit(normal), axis.tangent(axis.project(P2(at[0], at[1])).0).perp())
             }
             e if matches!(e.category(), "floor" | "ceiling" | "roof") => slab_side(view3d_unit(normal)),
+            Element::Toposolid(_) => slab_side(view3d_unit(normal)).filter(|f| *f == FaceRole::Top),
             _ => None,
         }
     }
@@ -547,6 +561,7 @@ impl Model {
                     Some(Element::Floor(f)) => ("Floor", f.type_name.as_str()),
                     Some(Element::Ceiling(c)) => ("Ceiling", c.type_name.as_str()),
                     Some(Element::Roof(r)) => ("Roof", r.type_name.as_str()),
+                    Some(Element::Toposolid(t)) => ("Toposolid", t.type_name.as_str()),
                     _ => ("Face", ""),
                 };
                 let role = face.name();
@@ -707,6 +722,14 @@ impl Model {
                 let mut out = std::collections::BTreeSet::new();
                 for id in ids {
                     out.insert(id);
+                    // A sub-division made, changed or taken away moves what stands on its toposolid there.
+                    let ground = |m: &Model| match m.elements.get(id) {
+                        Some(Element::Toposolid(t)) => t.host,
+                        _ => None,
+                    };
+                    for h in [ground(self), before.and_then(ground)].into_iter().flatten() {
+                        out.extend(lookup.referrers(&h));
+                    }
                     let Some(g) = self.elements.guid(id) else { continue };
                     for r in lookup.referrers(&g) {
                         out.insert(r);

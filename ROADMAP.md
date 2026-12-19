@@ -324,10 +324,12 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - ~~**Every view**: drawn in every plan, section and elevation, with its type's cut pattern; today only its own level's
   plan.~~ (S-3: sections cut it layer by layer, other levels' plans cut it at their cut plane, elevations show its
   silhouette.)
-- **Hosting**: site and parking components, planting and railings on it (and on its sub-divisions); a slab edge as a curb;
-  walls attaching their base to it.
-- **Picking and annotation**: snaps to its points, picking by its fill, tags, spot elevations and spot slopes on it, paint,
-  and a Visibility/Graphics surface-pattern override.
+- ~~**Hosting**: site and parking components, planting and railings on it (and on its sub-divisions); a slab edge as a curb;
+  walls attaching their base to it.~~
+  (S-4: components, walls' bases and railings stand on it and follow it; a slab edge as a curb is S-8.)
+- ~~**Picking and annotation**: snaps to its points, picking by its fill, tags, spot elevations and spot slopes on it, paint,
+  and a Visibility/Graphics surface-pattern override.~~
+  (S-4.)
 - **Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
   points edits as quickly as a small one.
 - **IFC import**: a `.BASESLAB.` slab comes in as a toposolid, not a floor.

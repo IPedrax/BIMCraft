@@ -10936,6 +10936,7 @@ impl Model {
             Element::Floor(Floor { boundary, .. }) | Element::Ceiling(Ceiling { boundary, .. }) | Element::Roof(Roof { boundary, .. }) => {
                 (!boundary.is_empty()).then(|| boundary.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / boundary.len() as f64))
             }
+            Element::Toposolid(t) => (!t.boundary.is_empty()).then(|| geom::centroid(&t.boundary)),
             _ => None,
         }
     }
@@ -11940,6 +11941,12 @@ impl Model {
         match self.elements.get(id)? {
             Element::Floor(f) => self.floor_faces(f).into_iter().find(|(r, _)| near(r)).map(|(_, p)| p),
             Element::Roof(r) => self.roof_prisms(r).into_iter().find(|(ring, ..)| near(ring)).map(|(_, _, top)| top),
+            // The ground there: the toposolid's own facet, or its sub-division's, the highest where two meet.
+            Element::Toposolid(t) => crate::site::cutfill::ground(self, t)
+                .into_iter()
+                .filter(|(r, _)| near(r))
+                .map(|(_, p)| p)
+                .max_by(|a, b| a.at(q).total_cmp(&b.at(q))),
             _ => None,
         }
     }
@@ -13864,10 +13871,15 @@ impl Model {
                     return Err(format!("{who}: arc {}° isn't between -360° and 360°, reaching no farther than 1000 km", w.arc));
                 }
                 for (what, at) in [("attach_top", w.attach_top), ("attach_base", w.attach_base)] {
+                    // A base may stand on the ground too: a toposolid of its own, read with its sub-divisions.
+                    let ground = what == "attach_base"
+                        && matches!(at.and_then(|a| self.elements.get(a)), Some(Element::Toposolid(t)) if t.host.is_none());
                     if let Some(a) = at
+                        && !ground
                         && !matches!(self.elements.get(a), Some(Element::Roof(_) | Element::Floor(_)))
                     {
-                        return Err(format!("{who}: {what} {} isn't a roof or a floor", self.shown(a)));
+                        let or = if what == "attach_base" { " or, for a base, a toposolid of its own" } else { "" };
+                        return Err(format!("{who}: {what} {} isn't a roof or a floor{or}", self.shown(a)));
                     }
                 }
                 match w.top_level {
@@ -14805,8 +14817,14 @@ impl Model {
                             return Err(format!("{who}: its host, reference plane {}, doesn't exist", self.shown(h.host.guid())));
                         }
                         (HostRef::Face { face, .. }, Some(e)) if face.of(e.category()) => {}
-                        (HostRef::Face { face, .. }, Some(e)) if matches!(e.category(), "wall" | "floor" | "ceiling" | "roof") => {
-                            let has = if e.category() == "wall" { "exterior and interior" } else { "top and bottom" };
+                        (HostRef::Face { face, .. }, Some(e))
+                            if matches!(e.category(), "wall" | "floor" | "ceiling" | "roof" | "toposolid") =>
+                        {
+                            let has = match e.category() {
+                                "wall" => "exterior and interior",
+                                "toposolid" => "top alone",
+                                _ => "top and bottom",
+                            };
                             return Err(format!(
                                 "{who}: its host, {} {}, has no face `{}` to host on; its faces are {has}",
                                 e.category(),
@@ -14817,7 +14835,7 @@ impl Model {
                         (HostRef::Face { .. }, Some(e)) => {
                             return Err(format!(
                                 "{who}: its host, {} {}, has no faces to host on: a component goes on a face of a wall, a floor, \
-                                 a ceiling or a roof",
+                                 a ceiling, a roof or a toposolid",
                                 e.category(),
                                 self.shown(h.host.guid())
                             ));
@@ -14826,7 +14844,10 @@ impl Model {
                             return Err(format!("{who}: its host, element {}, doesn't exist", self.shown(h.host.guid())));
                         }
                     }
-                    if !f.work_plane_based {
+                    // Anything stands on the ground: a plant, a bench, a car. It stays plumb unless its family is work
+                    // plane-based and not Always Vertical.
+                    let on_ground = matches!(h.host, HostRef::Face { element, .. } if matches!(self.elements.get(element), Some(Element::Toposolid(_))));
+                    if !f.work_plane_based && !on_ground {
                         return Err(format!(
                             "{who}: it is hosted on {}, and family `{}` isn't work plane-based: turn its `work_plane_based` \
                              option on, or put the component on a level (`edit_work_plane` with `host` `level`)",

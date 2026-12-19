@@ -58,7 +58,7 @@ pub(super) fn host_param(c: &str, m: &Model, p: &Value) -> Result<Option<Given>,
             c,
             format!(
                 "`host` is {{\"level\": name | id}}, {{\"plane\": name | id | GUID}} (a reference plane) or {{\"face\": {{\"element\": \
-                 id | GUID, \"face\": exterior | interior | top | bottom}}}} (a face of a wall, a floor, a ceiling or a roof), not {v}"
+                 id | GUID, \"face\": exterior | interior | top | bottom}}}} (a face of a wall, a floor, a ceiling, a roof or a toposolid), not {v}"
             ),
         )
     };
@@ -74,17 +74,25 @@ pub(super) fn host_param(c: &str, m: &Model, p: &Value) -> Result<Option<Given>,
         let face: FaceRole = serde_json::from_value(f["face"].clone())
             .map_err(|_| bad(c, format!("`host` `face` is exterior, interior, top or bottom, not {}", f["face"])))?;
         let e = m.elements.get(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
-        if !matches!(e.category(), "wall" | "floor" | "ceiling" | "roof") {
+        if !matches!(e.category(), "wall" | "floor" | "ceiling" | "roof" | "toposolid") {
             return Err(bad(
                 c,
                 format!(
-                    "`host`: {} {id} has no faces to host on: a component goes on a face of a wall, a floor, a ceiling or a roof",
+                    "`host`: {} {id} has no faces to host on: a component goes on a face of a wall, a floor, a ceiling, a roof or a toposolid",
                     e.category()
                 ),
             ));
         }
+        // What stands on the ground stands on the toposolid itself, read with its sub-divisions.
+        if matches!(e, Element::Toposolid(t) if t.host.is_some()) {
+            return Err(bad(c, format!("`host`: {id} is a sub-division: host on its toposolid, whose top is the sub-division's there")));
+        }
         if !face.of(e.category()) {
-            let has = if e.category() == "wall" { "exterior and interior" } else { "top and bottom" };
+            let has = match e.category() {
+                "wall" => "exterior and interior",
+                "toposolid" => "top alone",
+                _ => "top and bottom",
+            };
             return Err(bad(c, format!("`host`: {} {id} has no face `{}`; its faces are {has}", e.category(), face.name())));
         }
         return Ok(Some(Given::Face(m.guid(id), face)));

@@ -1506,6 +1506,8 @@ pub struct BimApp {
     /// The Component tool's Place on Face for a work plane-based family: a click places it on the face under it (in plan a
     /// floor's or a roof's top, in a ceiling plan a ceiling's underside, in the 3D view any face that hosts).
     pub(crate) place_on_face: bool,
+    /// Place on Toposolid: a component placed in a plan over the level's ground stands on it, hosted; off, on the level.
+    pub(crate) place_on_ground: bool,
     /// The Component tool's Rotate after placement: each component placed is selected and Rotate starts about its point.
     rotate_after: bool,
     /// The Properties palette's folded groups.
@@ -2654,6 +2656,7 @@ impl BimApp {
             adaptive_grip: None,
             placement_plane: None,
             place_on_face: false,
+            place_on_ground: true,
             rotate_after: false,
             collapsed: BTreeSet::new(),
             sheet_custom: None,
@@ -4532,10 +4535,19 @@ impl BimApp {
     }
 
     /// Attach Top/Base's pick, in a plan or the 3D view: the selected walls and columns onto roof or floor `id`, then Modify, them
-    /// still selected.
+    /// still selected. A toposolid takes walls' bases alone: the ground they stand on.
     pub(crate) fn attach_to(&mut self, id: Id) {
         let field = if self.attach_base { "attach_base" } else { "attach_top" };
-        let mut p = json!({"ids": self.selected_attachable()});
+        let m = &self.session.model;
+        let ground = matches!(m.elements.get(id), Some(Element::Toposolid(_)));
+        let takes = |x: &Id| !ground || matches!(m.elements.get(*x), Some(Element::Wall(_)));
+        let ids: Vec<Id> = self.selected_attachable().into_iter().filter(takes).collect();
+        if ground && (!self.attach_base || ids.is_empty()) {
+            let text = t("A toposolid takes walls' bases: choose Base, with walls selected.").to_string();
+            self.status = Status { text, error: true, folders: Vec::new() };
+            return;
+        }
+        let mut p = json!({"ids": ids});
         p[field] = json!(id);
         if self.run("modify", p).is_some() {
             self.tool = Tool::Modify;
@@ -8295,6 +8307,12 @@ impl BimApp {
     /// The Component tool's Options Bar, for a work plane-based family: Place on Work Plane, its Placement Plane (the view's
     /// level or a reference plane of the project) and Rotate after placement.
     fn component_options(&mut self, ui: &mut Ui) {
+        // Where the project has ground: whether what is placed over it stands on it, or on the level.
+        let ground = self.session.model.rare("toposolid").into_iter().next().is_some();
+        if ground {
+            ui.checkbox(&mut self.place_on_ground, t("Place on Toposolid"))
+                .on_hover_text(t("Over the level's toposolid, a component stands on its top and follows it; off, it stands on the level"));
+        }
         if !self.placing_on_work_plane() {
             ui.checkbox(&mut self.rotate_after, t("Rotate after placement"));
             return;
@@ -8324,6 +8342,21 @@ impl BimApp {
     /// A component placed with `params` (and its Placement Plane, for a work plane-based family placed in plan at height
     /// `z`): with Rotate after placement, it is selected and Rotate starts about its point.
     pub(crate) fn place_component(&mut self, mut params: Value, z: f64) {
+        // On the ground: where the highest thing under the point is the level's toposolid, hosted on its top.
+        if self.place_on_ground && matches!(self.sheet, Sheet::Plan(_)) && !(self.placing_on_work_plane() && self.place_on_face) {
+            let m = &self.session.model;
+            let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));
+            let found = self.plan_level().zip(at).and_then(|(l, q)| m.face_in_plan(l, q, false));
+            if let Some((id, face)) = found.filter(|(id, _)| matches!(m.elements.get(*id), Some(Element::Toposolid(_)))) {
+                params["host"] = json!({"face": {"element": id, "face": face.name()}});
+                if let Some(o) = params.as_object_mut() {
+                    o.remove("offset");
+                    o.remove("level");
+                }
+                self.place_made(params);
+                return;
+            }
+        }
         if self.placing_on_work_plane() && self.place_on_face {
             // On the face under the point: a ceiling plan's ceiling, a plan's floor or roof.
             let at = params["at"].as_array().and_then(|a| Some(P2(a.first()?.as_f64()?, a.get(1)?.as_f64()?)));

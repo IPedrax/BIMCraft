@@ -5992,16 +5992,25 @@ pub(crate) fn plan_raw(
                 if t.level != level && toposolid_seen(m, t, &range) == Some(true) {
                     underlay.insert(id);
                 }
-                let material = m.type_layers("toposolid", &t.type_name).first().and_then(|l| m.materials.get(&l.material));
-                // Its own top only: a sub-division's place shows the sub-division's surface, never both.
-                if d.detail == Detail::Fine
-                    && !look.no_fill(id, false)
-                    && let Some(x) = material
-                {
+                // What its top is made of: the material painted on it, else its type's top layer's.
+                let painted = t.params.get(crate::paint::KEY).and_then(|p| p.get("top")).and_then(serde_json::Value::as_str);
+                let material = painted
+                    .or_else(|| m.type_layers("toposolid", &t.type_name).first().map(|l| l.material.as_str()))
+                    .and_then(|name| m.materials.get(name));
+                // Its own top only: a sub-division's place shows the sub-division's surface, never both. The view's surface
+                // pattern override for it, where it has one, in place of its material's: at any detail, patterned or not.
+                if !look.no_fill(id, false) {
                     let rise = m.toposolid_thickness(t);
                     for (ring, plane) in m.toposolid_faces(t) {
                         for piece in m.less_shafts(&plane.lift(&ring), rise).0 {
-                            material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle));
+                            let replaced =
+                                override_patterns(&mut d, m, std::slice::from_ref(&piece), false, (t.pattern_origin, t.pattern_angle));
+                            if !replaced
+                                && d.detail == Detail::Fine
+                                && let Some(x) = material
+                            {
+                                material_surface(&mut d, m, x, &piece, FAINT, (t.pattern_origin, t.pattern_angle));
+                            }
                         }
                     }
                 }

@@ -670,6 +670,14 @@ impl<'a> Scene<'a> {
                     s.points.extend(ring(&c.boundary));
                     c.openings.iter().for_each(|o| s.points.extend(ring(o)));
                 }
+                // The ground: its outline's and its holes' corners, its shape's points (a survey's), and its split lines
+                // to run along, as a floor's.
+                Element::Toposolid(t) if t.level == level => {
+                    s.points.extend(ring(&t.boundary));
+                    t.openings.iter().for_each(|o| s.points.extend(ring(o)));
+                    s.points.extend(t.shape.points.iter().filter(|x| near(&[x.at])).map(|x| (x.at, Kind::Endpoint, of)));
+                    s.lines.extend(t.shape.lines.iter().map(|l| (l.a, l.b, of)));
+                }
                 Element::Roof(r) if r.level == level || Some(r.level) == above => {
                     s.points.extend(ring(&r.boundary));
                     r.courtyards.iter().chain(&r.openings).for_each(|o| s.points.extend(ring(o)));

@@ -419,5 +419,36 @@ pub fn split_toposolid(s: &mut Session, p: &Value) -> Result<Value, String> {
             None => subdivisions.push(m.insert(Element::Toposolid(new))),
         }
     }
-    Ok(json!({"ids": ids, "pieces": ids.len(), "subdivisions": subdivisions}))
+    // What stands on the toposolid goes with the piece it stands on: a component by its point, a railing and a wall
+    // whose base is attached by where its line begins.
+    let pieces: Vec<(Id, crate::ids::Guid)> = ids.iter().map(|i| (*i, m.guid(*i))).collect();
+    let piece_at = |q: P2| faces.iter().position(|f| f.holds(q)).and_then(|k| pieces.get(k)).map(|(_, g)| *g);
+    let standing: Vec<Id> = m.lookup().referrers(&host).collect();
+    let mut moved: Vec<Id> = Vec::new();
+    for other in standing {
+        let to = match m.elements.get(other) {
+            Some(Element::Component(c)) => match c.host {
+                Some(crate::hosting::Hosted { host: crate::hosting::HostRef::Face { element, .. }, .. }) if element == host => {
+                    piece_at(c.at)
+                }
+                _ => None,
+            },
+            Some(Element::Wall(w)) if w.attach_base == Some(host) => piece_at(w.start),
+            Some(Element::Railing(r)) if r.hosts.contains(&host) => r.path.first().and_then(|q| piece_at(*q)),
+            _ => None,
+        };
+        let Some(to) = to.filter(|g| *g != host) else { continue };
+        match m.elements.get_mut(other) {
+            Some(Element::Component(c)) => {
+                if let Some(crate::hosting::Hosted { host: crate::hosting::HostRef::Face { element, .. }, .. }) = c.host.as_mut() {
+                    *element = to;
+                }
+            }
+            Some(Element::Wall(w)) => w.attach_base = Some(to),
+            Some(Element::Railing(r)) => r.hosts.iter_mut().filter(|g| **g == host).for_each(|g| *g = to),
+            _ => {}
+        }
+        moved.push(other);
+    }
+    Ok(json!({"ids": ids, "pieces": ids.len(), "subdivisions": subdivisions, "moved": moved}))
 }
