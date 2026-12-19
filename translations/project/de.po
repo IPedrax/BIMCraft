@@ -53,7 +53,7 @@ msgstr "Ziegel"
 msgid "Brick 225 x 75"
 msgstr "Ziegel 225 x 75"
 
-#: crates/core/src/commands.rs:8746
+#: crates/core/src/commands.rs:8751
 msgid "Camera"
 msgstr "Kamera"
 
@@ -133,11 +133,11 @@ msgstr ""
 msgid "Copper"
 msgstr "Kupfer"
 
-#: crates/core/src/commands.rs:3008
+#: crates/core/src/commands.rs:3013
 msgid "Copy"
 msgstr "Kopie"
 
-#: crates/core/src/commands.rs:3017
+#: crates/core/src/commands.rs:3022
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -153,7 +153,7 @@ msgstr ""
 msgid "Crosshatch"
 msgstr "Schraffur"
 
-#: crates/core/src/commands.rs:3027
+#: crates/core/src/commands.rs:3032
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -189,7 +189,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:21604
+#: crates/core/src/commands.rs:21609
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -207,7 +207,7 @@ msgid "Desk"
 msgstr "Schreibtisch"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21397
+#: crates/core/src/commands.rs:21402
 msgid "Detail"
 msgstr ""
 
@@ -284,9 +284,9 @@ msgstr "Elektro Beleuchtung"
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 
-#: crates/core/src/commands.rs:21236
-#: crates/core/src/commands.rs:21264
-#: crates/core/src/commands.rs:27352
+#: crates/core/src/commands.rs:21241
+#: crates/core/src/commands.rs:21269
+#: crates/core/src/commands.rs:27357
 msgid "Elevation"
 msgstr "Ansicht"
 
@@ -517,7 +517,7 @@ msgstr "Beinbreite"
 msgid "Length"
 msgstr "Länge"
 
-#: crates/core/src/commands.rs:11862
+#: crates/core/src/commands.rs:11867
 #: crates/core/src/model.rs:6999
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -567,7 +567,7 @@ msgstr "Marke"
 msgid "Masking"
 msgstr "Maskierung"
 
-#: crates/core/src/commands.rs:15336
+#: crates/core/src/commands.rs:15341
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Volumenkörper"
@@ -597,8 +597,8 @@ msgstr "Mittlere Linien"
 msgid "Membrane"
 msgstr "Membran"
 
-#: crates/core/src/commands.rs:5760
-#: crates/core/src/commands.rs:25561
+#: crates/core/src/commands.rs:5765
+#: crates/core/src/commands.rs:25566
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4483
 #: crates/core/src/model.rs:9156
@@ -606,7 +606,7 @@ msgstr "Membran"
 msgid "Metal"
 msgstr "Metall"
 
-#: crates/core/src/commands.rs:2990
+#: crates/core/src/commands.rs:2994
 msgid "Modify Fascia"
 msgstr ""
 
@@ -694,7 +694,7 @@ msgstr ""
 msgid "Panel"
 msgstr ""
 
-#: crates/core/src/commands.rs:3035
+#: crates/core/src/commands.rs:3040
 msgid "Paste"
 msgstr ""
 
@@ -752,8 +752,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:6208
-#: crates/core/src/commands.rs:6243
+#: crates/core/src/commands.rs:6213
+#: crates/core/src/commands.rs:6248
 #: crates/core/src/engine.rs:1590
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -765,7 +765,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:13292
+#: crates/core/src/commands.rs:13297
 msgid "Property Line"
 msgstr ""
 
@@ -789,7 +789,7 @@ msgstr ""
 msgid "Recessed Luminaire"
 msgstr "Einbauleuchte"
 
-#: crates/core/src/commands.rs:3000
+#: crates/core/src/commands.rs:3005
 msgid "Remove Fascia"
 msgstr ""
 
@@ -828,7 +828,7 @@ msgstr "Dachziegel"
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:16749
+#: crates/core/src/commands.rs:16754
 msgid "Room"
 msgstr "Raum"
 
@@ -866,8 +866,8 @@ msgstr "Estrich"
 msgid "Seat Height"
 msgstr "Sitzhöhe"
 
-#: crates/core/src/commands.rs:21124
-#: crates/core/src/commands.rs:27351
+#: crates/core/src/commands.rs:21129
+#: crates/core/src/commands.rs:27356
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1067,7 +1067,7 @@ msgstr "Holz"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:13334
+#: crates/core/src/commands.rs:13339
 msgid "Toposolid"
 msgstr ""
 
@@ -1107,7 +1107,7 @@ msgstr "Unbegrenzte Höhe"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:21977
+#: crates/core/src/commands.rs:21982
 msgid "Unnamed"
 msgstr "Unbenannt"
 
