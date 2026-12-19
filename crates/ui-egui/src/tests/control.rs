@@ -783,7 +783,10 @@ fn a_running_plugin_script_refuses_another_and_lets_agents_only_read_the_project
     assert!(h.state().plugin_job.is_none());
     let lines = vec![request(&h, json!({"op": "execute", "command": "wall", "params": {"points": [[0, 7100], [5000, 7100]]}}))];
     let replies = ask(&mut h, lines);
-    assert!(replies[0]["ok"]["id"].is_u64(), "{replies:?}");
+    assert!(
+        replies[0]["ok"]["ids"].as_array().is_some_and(|ids| ids.len() == 1 && ids[0].is_u64()),
+        "the agent's wall was made: {replies:?}"
+    );
     assert_eq!(walls(&h).len(), wall_count + 1);
     h.state_mut().control = None;
     let _ = std::fs::remove_dir_all(file.parent().unwrap());
