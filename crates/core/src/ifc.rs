@@ -1604,6 +1604,7 @@ fn roof_fascias<'m>(m: &'m Model, id: Id, r: &'m crate::model::Roof) -> Vec<cove
                     ("Angle", coverings::Value::Angle(f.angle)),
                 ],
                 tag: if f.mark.is_empty() { f.id.to_string() } else { f.mark.clone() },
+                length: Some(crate::fascia::length(m, id, i)),
             })
         })
         .collect()
@@ -1643,6 +1644,7 @@ fn wall_sweeps<'m>(m: &'m Model, id: Id, wl: &'m crate::model::Wall) -> Vec<cove
                 set: "BIMCraft_WallSweep",
                 values,
                 tag: sw.id.to_string(),
+                length: None,
             })
         })
         .collect()
