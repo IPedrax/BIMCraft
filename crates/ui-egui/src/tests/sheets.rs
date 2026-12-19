@@ -361,6 +361,16 @@ fn a_viewports_title_shows_edits_visibility_type_place_and_formatting_in_propert
     assert_eq!(field(&h, vp, "title_visible"), json!(false));
     pick(&mut h, Role::CheckBox, "Show Title");
     assert_eq!(field(&h, vp, "title_visible"), json!(true));
+    h.get_by_label("Show Scale").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Scale");
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
+    h.state_mut().run("undo", json!({}));
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(true));
+    pick(&mut h, Role::CheckBox, "Show Scale");
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
+    pick(&mut h, Role::CheckBox, "Show Scale");
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(true));
     h.get_by_role_and_label(Role::ComboBox, "Title Text Type").scroll_to_me();
     h.run();
     choose(&mut h, "Title Text Type", "3.5mm");
@@ -384,6 +394,24 @@ fn a_viewports_title_shows_edits_visibility_type_place_and_formatting_in_propert
     assert!(h.state().session.model.text_types["3.5mm"].bold);
     h.state_mut().run("undo", json!({}));
     assert!(!h.state().session.model.text_types["3.5mm"].bold);
+}
+
+#[test]
+fn the_show_scale_checkbox_keeps_its_value_while_the_title_is_hidden() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    h.get_by_label("Show Title").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Title");
+    assert_eq!(field(&h, vp, "title_visible"), json!(false));
+    h.get_by_label("Show Scale").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Scale");
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
+    assert_eq!(field(&h, vp, "title_visible"), json!(false), "Show Scale does not show the hidden title");
+    pick(&mut h, Role::CheckBox, "Show Title");
+    assert_eq!(field(&h, vp, "title_visible"), json!(true));
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false), "Show Scale stays off when the title comes back");
 }
 
 #[test]
@@ -452,4 +480,23 @@ fn dragging_a_viewports_title_moves_only_its_offset_from_the_base_place_in_one_u
     let before = field(&h, vp, "title_offset");
     drag_screen(&mut h, from, to, PointerButton::Primary);
     assert_eq!(field(&h, vp, "title_offset"), before);
+
+    // With the title shown and its automatic scale line hidden, the name and rule still drag the title;
+    // where the scale line used to be there is no title to drag.
+    h.state_mut().run("modify", json!({"ids": [vp], "title_visible": true, "title_scale_visible": false}));
+    let shown = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box");
+    let scale_spot = P2(shown[0].0 + 3.0, shown[0].1 + 1.0);
+    let before = field(&h, vp, "title_offset");
+    let s_from = h.state().screen(scale_spot);
+    let s_to = h.state().screen(P2(scale_spot.0 + 10.0, scale_spot.1));
+    drag_screen(&mut h, s_from, s_to, PointerButton::Primary);
+    assert_eq!(field(&h, vp, "title_offset"), before, "the hidden scale line is no title handle");
+    let bounds = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box without its scale");
+    let centre = P2((bounds[0].0 + bounds[1].0) / 2.0, (bounds[0].1 + bounds[1].1) / 2.0);
+    let from = h.state().screen(centre);
+    let to = h.state().screen(P2(centre.0 + 8.0, centre.1 - 4.0));
+    drag_screen(&mut h, from, to, PointerButton::Primary);
+    let moved = field(&h, vp, "title_offset");
+    let (dx, dy) = (moved[0].as_f64().unwrap() - before[0].as_f64().unwrap(), moved[1].as_f64().unwrap() - before[1].as_f64().unwrap());
+    assert!((dx - 8.0).abs() <= 2.0 && (dy + 4.0).abs() <= 2.0, "the hidden-scale title moved by the paper delta: {moved}");
 }

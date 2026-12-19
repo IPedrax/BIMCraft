@@ -5094,6 +5094,15 @@ impl BimApp {
                 change = Some(("title_visible", json!(on)));
             }
             ui.end_row();
+            let label = t("Show Scale").to_string();
+            let l = ui.label(&label);
+            let mut on = first.title_scale_visible;
+            let r = ui.checkbox(&mut on, "");
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
+            if r.labelled_by(l.id).changed() {
+                change = Some(("title_scale_visible", json!(on)));
+            }
+            ui.end_row();
 
             let built_in = t("Built-in").to_string();
             let current = match common_type.as_ref() {
