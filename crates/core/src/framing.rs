@@ -30,6 +30,7 @@ use crate::walls::{self, Axis, Plane, Prism};
 pub mod edit;
 pub mod floor;
 pub mod roof;
+pub mod tags;
 
 /// The framing type `frame` makes when the project has none: 2x4 studs 16 inches apart.
 pub const DEFAULT_TYPE: &str = "2x4 @ 406";
@@ -158,6 +159,10 @@ pub struct FramingType {
     /// The section each role's members take in a Framing System (stud, joist, rafter…): the rule's own, by role.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub sections: BTreeMap<String, crate::model::MemberSection>,
+    /// What a framing plan calls its members (`2x10`), as a Revit beam type's name is what its tags and a beam system's span
+    /// tag read; none, the section as sawn in the project's units. Read by tags and callouts ([`label`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<String>,
 }
 
 impl Default for FramingType {
@@ -191,6 +196,7 @@ impl Default for FramingType {
             ridge: true,
             direction: None,
             sections: BTreeMap::new(),
+            size: None,
         }
     }
 }
@@ -584,6 +590,11 @@ pub(crate) fn check_type(m: &Model, name: &str, t: &FramingType) -> Result<(), S
     };
     within("thickness (mm)", t.thickness, 10.0, 300.0)?;
     within("depth (mm)", t.depth, 10.0, 1000.0)?;
+    if let Some(size) = &t.size
+        && (size.trim().is_empty() || size.chars().count() > crate::model::MAX_TEXT)
+    {
+        return Err(format!("{who}: its size is a name of 1 to {} characters, as `2x10`", crate::model::MAX_TEXT));
+    }
     within("spacing (mm)", t.spacing, 0.0, 3000.0)?;
     if t.spacing <= t.thickness {
         return Err(format!("{who}: its studs {} mm apart must be farther apart than they are thick ({} mm)", t.spacing, t.thickness));

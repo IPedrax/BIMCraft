@@ -1,0 +1,164 @@
+//! Framing tags and callouts (`tag` with `member` or `span`) driven through commands: a framing plan's callout across a field
+//! of joists or rafters, as Revit's beam system span tag reads its beam type and spacing, and a tag on one member, as Revit's
+//! structural framing tag. Each through its output: `elements`' text and the plan's pixels.
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::framing_floor_tests::{FE, FN, FW, YL, cabin};
+use crate::geom::P2;
+use crate::render;
+
+fn run(s: &mut Session, c: &str, p: Value) -> Value {
+    s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
+}
+
+fn first(v: &Value) -> u64 {
+    v["ids"][0].as_u64().or(v["id"].as_u64()).unwrap_or_else(|| panic!("no id in {v}"))
+}
+
+/// Element `id` as `elements` and `select` give it.
+fn element(s: &mut Session, id: u64) -> Value {
+    crate::element_json(&s.model, id)
+}
+
+fn text(s: &mut Session, id: u64) -> String {
+    element(s, id)["text"].as_str().unwrap_or_default().to_string()
+}
+
+/// The keys of host `id`'s members of `role`, in the order `framing` gives them.
+fn keys(s: &mut Session, id: u64, role: &str) -> Vec<String> {
+    let r = run(s, "framing", json!({"id": id}));
+    r["members"]
+        .as_array()
+        .map(|ms| ms.iter().filter(|m| m["role"] == role).filter_map(|m| m["key"].as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+fn p2(v: &Value) -> P2 {
+    P2(v[0].as_f64().unwrap_or(f64::NAN), v[1].as_f64().unwrap_or(f64::NAN))
+}
+
+#[test]
+fn a_callout_across_a_framed_floor_reads_its_framing_type_and_follows_it() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "span": true})));
+    // Metric: the section as sawn and the spacing, in the project's units.
+    assert_eq!(text(&mut s, tag), "38x184 JOISTS @ 407 O.C.");
+    // The type's size, as a Revit beam type's name, and its spacing changed: the callout follows, never stored.
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "size": "2x8", "spacing": 304.8}));
+    assert_eq!(text(&mut s, tag), "2x8 JOISTS @ 305 O.C.");
+    // Imperial: the spacing in inches, as framing plans write it.
+    run(&mut s, "units", json!({"length": "ft-in"}));
+    assert_eq!(text(&mut s, tag), "2x8 JOISTS @ 12\" O.C.");
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "size": null, "spacing": 406.4}));
+    assert_eq!(text(&mut s, tag), "1 1/2\" x 7 1/4\" JOISTS @ 16\" O.C.");
+}
+
+#[test]
+fn a_callout_lies_square_to_the_joists_across_the_field_and_turns_with_them() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "span": true})));
+    let e = element(&mut s, tag);
+    let (a, b) = (p2(&e["span"][0]), p2(&e["span"][1]));
+    // The joists run north, so the callout runs east and west, from the first joist to the last.
+    assert!((a.1 - b.1).abs() < 1e-6, "level: {a:?} {b:?}");
+    // In the middle of a bay, between the middle beam and the north one, rather than over a beam.
+    assert!(a.1 > YL + 1000.0 && a.1 < FN - 1000.0, "across the middle of a bay: {a:?}");
+    assert!(a.0.min(b.0) > FW && a.0.min(b.0) < FW + 100.0, "from the first joist: {a:?} {b:?}");
+    assert!(a.0.max(b.0) < FE && a.0.max(b.0) > FE - 100.0, "to the last: {a:?} {b:?}");
+    // The joists turned east: a callout placed now runs north and south.
+    run(&mut s, "frame", json!({"id": floor, "type": "Cabin Floor", "angle": 0}));
+    let turned = first(&run(&mut s, "tag", json!({"id": floor, "span": true})));
+    let e = element(&mut s, turned);
+    let (a, b) = (p2(&e["span"][0]), p2(&e["span"][1]));
+    assert!((a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() > 5000.0, "upright: {a:?} {b:?}");
+}
+
+#[test]
+fn a_callout_placed_on_a_line_counts_what_it_crosses_and_is_drawn_with_its_text() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let y = 1500.0;
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "span": [[1000, y], [4000, y]]})));
+    assert_eq!(element(&mut s, tag)["span"], json!([[1000.0, y], [4000.0, y]]));
+    let view = render::View { angle: 0.0, scale: 0.08, cx: 3600.0, cy: 3000.0, width: 700, height: 600 };
+    let ink = |s: &Session| {
+        let d = render::draw(&s.model, 100000, view);
+        let pm = tiny_skia::Pixmap::decode_png(&render::png(&d).unwrap()).unwrap();
+        // The span line's row, between joists, where nothing else is drawn.
+        let (u0, v) = view.px(P2(1100.0, y));
+        let (u1, _) = view.px(P2(3900.0, y));
+        (u0.round() as u32..u1.round() as u32)
+            .filter(|u| (-2..=2).any(|dv| pm.pixel(*u, (v.round() as i32 + dv) as u32).is_some_and(|c| c.red() < 120)))
+            .count()
+    };
+    let with = ink(&s);
+    run(&mut s, "delete", json!({"ids": [tag]}));
+    let without = ink(&s);
+    assert!(with > without + 100, "a line along the callout: {with} against {without}");
+}
+
+#[test]
+fn a_tag_on_one_joist_reads_its_section_stays_through_an_edit_that_keeps_its_key_and_goes_with_its_member() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    // A joist that a wider spacing (1200) leaves out, the easternmost of them: found on a second cabin framed so.
+    let mut wide = Session::new();
+    let wide_floor = cabin(&mut wide);
+    run(&mut wide, "type", json!({"category": "framing", "name": "Cabin Floor", "spacing": 1200}));
+    let kept = keys(&mut wide, wide_floor, "joist");
+    let f = crate::framing::tags::framing(&s.model, floor).unwrap();
+    let east = |m: &crate::framing::Member| crate::geom::centroid(&f.ring(m)).0;
+    let joists = f.members.iter().filter(|m| m.role == crate::framing::Role::Joist && !kept.contains(&m.key));
+    let lost = joists.max_by(|a, b| east(a).total_cmp(&east(b))).unwrap();
+    let (last, middle) = (lost.key.clone(), crate::geom::centroid(&f.ring(lost)));
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "member": last})));
+    assert_eq!(text(&mut s, tag), "38x184");
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "size": "2x8"}));
+    assert_eq!(text(&mut s, tag), "2x8", "the type's size");
+    // Its head follows the member: its middle, up and to the right.
+    let at = p2(&element(&mut s, tag)["at"]);
+    assert!((at.0 - middle.0 - 400.0).abs() < 1e-6 && (at.1 - middle.1 - 400.0).abs() < 1e-6, "{at:?} by {middle:?}");
+    // Moved by hand, it keeps where it was put from its member.
+    run(&mut s, "move", json!({"ids": [tag], "by": [-200, 0]}));
+    assert!((p2(&element(&mut s, tag)["at"]).0 - (at.0 - 200.0)).abs() < 1e-6);
+    // Spacing wider, fewer joists: the member it named is gone. The edit isn't refused, and the tag is drawn nowhere and
+    // points at nothing until its member is back.
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "spacing": 1200}));
+    assert!(!keys(&mut s, floor, "joist").contains(&last), "the last station's joist is gone");
+    let e = element(&mut s, tag);
+    assert_eq!(e["at"], Value::Null, "{e}");
+    assert_eq!(e["text"], "?", "{e}");
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Floor", "spacing": 1220.0 / 3.0}));
+    assert_eq!(text(&mut s, tag), "2x8", "back with its member");
+}
+
+#[test]
+fn a_tag_names_a_member_the_host_has_and_a_callout_a_framed_host() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    assert!(s.execute("tag", &json!({"id": floor, "member": "joist/nowhere"})).is_err());
+    assert!(s.execute("tag", &json!({"id": floor, "member": "x", "span": true})).is_err(), "a member or a callout, not both");
+    assert!(s.execute("tag", &json!({"id": floor, "span": [[0, 0], [0, 0]]})).is_err(), "a line of no length");
+    assert!(s.execute("tag", &json!({"id": floor, "span": [[0, 0], [1e12, 0]]})).is_err(), "out of range");
+    assert!(s.execute("tag", &json!({"id": floor, "span": "east"})).is_err());
+    let r = run(&mut s, "unframe", json!({"id": floor}));
+    assert!(r.is_object());
+    assert!(s.execute("tag", &json!({"id": floor, "span": true})).is_err(), "an unframed floor has no field to call out");
+}
+
+#[test]
+fn a_framed_roofs_callout_reads_its_rafters_on_the_slope_given() {
+    let mut s = Session::new();
+    let (roof, _) = crate::framing_roof_tests::cabin(&mut s, json!({}));
+    let tag = first(&run(&mut s, "tag", json!({"id": roof, "span": true})));
+    assert_eq!(text(&mut s, tag), "38x235 RAFTERS @ 407 O.C.");
+    let e = element(&mut s, tag);
+    let (a, b) = (p2(&e["span"][0]), p2(&e["span"][1]));
+    // The shed's rafters run north and south: the callout runs east and west.
+    assert!((a.1 - b.1).abs() < 1e-6 && (a.0 - b.0).abs() > 5000.0, "{a:?} {b:?}");
+    assert!(s.execute("tag", &json!({"id": roof, "span": true, "slope": 7})).is_err(), "the shed has one slope");
+}

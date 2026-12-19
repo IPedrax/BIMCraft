@@ -2496,6 +2496,14 @@ pub struct Tag {
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// A framing tag (Revit's structural framing tag): the member of its host's framing it names, by its lasting key
+    /// (`framing`'s `key`), its section read from it ([`crate::framing::tags`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    /// A framing callout (Revit's beam system span tag): the line it is drawn on across its host's field of joists or rafters,
+    /// from and to, in plan; it reads the members it crosses and the framing type's spacing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub span: Option<[P2; 2]>,
 }
 
 impl Tag {
@@ -11078,8 +11086,28 @@ impl Model {
         self.tag_text_with(t, &crate::rooms::Rooms::new(self))
     }
 
+    /// Where tag `t` points: at its member for a framing tag (none while the host's framing hasn't it), the middle of its line
+    /// for a framing callout, else at its host ([`Model::anchor`]).
+    pub fn tag_anchor(&self, t: &Tag) -> Option<P2> {
+        if let Some([a, b]) = t.span {
+            return Some((a + b) * 0.5);
+        }
+        let Some(key) = &t.member else { return self.anchor(t.host) };
+        let f = crate::framing::tags::framing(self, self.elements.id(t.host)?)?;
+        crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_point(&f, mem))
+    }
+
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
     pub fn tag_text_with(&self, t: &Tag, rooms: &crate::rooms::Rooms) -> String {
+        if t.member.is_some() || t.span.is_some() {
+            let framing = self.elements.id(t.host).and_then(|id| crate::framing::tags::framing(self, id));
+            let text = framing.and_then(|f| match (&t.member, t.span) {
+                (_, Some(span)) => Some(crate::framing::tags::callout_text(self, &f, span)),
+                (Some(key), None) => crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_text(self, &f, mem)),
+                (None, None) => None,
+            });
+            return text.unwrap_or_else(|| "?".into());
+        }
         let field = t.label.clone().or_else(|| self.elements.get(t.host).map(|e| Tag::usual(e.category()).to_string()));
         field
             .and_then(|f| crate::schedule::field_text_with(self, t.host, &f, rooms))
@@ -15554,8 +15582,36 @@ impl Model {
                         return Err(format!("{who}: view {} isn't a plan view of its host's level, or a detail of one", self.shown(v)));
                     }
                 }
-                // A door or window whose wall is gone is the wall's to complain of; anything else needs a place in a plan.
-                if !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {
+                if t.member.is_some() || t.span.is_some() {
+                    if !matches!(host, Element::Wall(_) | Element::Floor(_) | Element::Roof(_)) {
+                        return Err(format!(
+                            "{who}: a framing tag or callout names a framed wall, floor or roof, not {} {}",
+                            host.category(),
+                            t.host
+                        ));
+                    }
+                    if t.member.is_some() && t.span.is_some() {
+                        return Err(format!("{who}: a tag names one member or calls out a field on a line, not both"));
+                    }
+                    if t.label.is_some() {
+                        return Err(format!("{who}: a framing tag or callout reads its member's section; it takes no `label`"));
+                    }
+                    if let Some(key) = &t.member
+                        && (key.trim().is_empty() || key.chars().count() > MAX_TEXT)
+                    {
+                        return Err(format!("{who}: its member's key has 1 to {MAX_TEXT} characters"));
+                    }
+                    if let Some([a, b]) = t.span {
+                        let fine = |p: P2| p.0.is_finite() && p.1.is_finite() && p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD;
+                        if !(fine(a) && fine(b)) {
+                            return Err(format!("{who}: its line's ends are finite and within {MAX_COORD} mm"));
+                        }
+                        if a.dist(b) < 1.0 {
+                            return Err(format!("{who}: its line has no length; give two points apart"));
+                        }
+                    }
+                } else if !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {
+                    // A door or window whose wall is gone is the wall's to complain of; anything else needs a place in a plan.
                     return Err(format!(
                         "{who}: tags name what has a place in a plan (doors, windows, walls, columns, floors, rooms and the like), not {} {}",
                         host.category(),

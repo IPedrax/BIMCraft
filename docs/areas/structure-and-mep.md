@@ -755,9 +755,27 @@ the rafters (the ridge board bears nothing); roofs by extrusion and shaped roofs
 splice placed by hand; span checks against a species or a table; connectors (hurricane ties, hangers); and keys that last
 through an edit that renumbers the slopes.
 
-Not yet, for walls: framing elevations;
-picking or tagging a single member; sheathing; span checks; connectors; a plate's splices placed by hand; and at non-square corners and joins of three walls the framed length falls back to the
+Not yet, for walls: framing elevations; sheathing; span checks; connectors; a plate's splices placed by hand; and at non-square corners and joins of three walls the framed length falls back to the
 layer's shorter edge, which may leave a gap or an overlap between two framed walls' members.
+
+**Framing tags and callouts** (`framing/tags.rs`, `framing_tag_tests.rs`) are what a framing plan an architect issues
+needs: the size, spacing and direction of each field, written on the plan for the engineer who stamps it and the truss maker
+who supplies the trusses. They follow Revit's two tags. A **framing callout** (Revit's beam system span tag) is a `tag` with
+`span`: a line square to the members of a framed floor, roof or wall, with a half arrowhead at each end, lettered with the
+first main member it crosses and the framing type's spacing, as `2x10 JOISTS @ 16" O.C.` (imperial projects give the spacing
+in inches; metric ones in the project's units). `span: true` lays it across the field, at the middle of the members, from the
+first to the last; a roof takes `slope` to pick a slope, else the one with the most rafters. A **framing tag** (Revit's
+structural framing tag) is a `tag` with `member`, a member's lasting key as `framing` lists it; it reads the member's section
+(`(2) ` before it for plies) and stands at the member's middle plus its offset, so it follows the member through an edit that
+keeps its key. Both read the framing, which is derived, so they follow every change of the host or its type and are never
+stored. The section reads the framing type's `size` (the name a plan calls a member by, as `2x10`, like a Revit beam type's
+name) where the member is the field's own size, else its sawn size (`1 1/2" x 9 1/4"`, `38x235`). A tag whose member is gone
+(fewer joists after a wider spacing) is kept: it reads `?` and is drawn nowhere until the member is back, so no command has to
+scan the model's tags after each edit. `Model::check` holds that the host is a wall, floor or roof, a tag has a member or a
+span and not both and no `label`, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
+**Framing Callout** (two clicks across a framed host, or the same spot twice for the whole field) and **Framing Tag** (a click
+on a member). Not yet: a member's Mark (floors and roofs keep no edits of their members), line subcategories by the members'
+kind, a tag's attachment point and rotation, tagging many members at once, and trusses.
 
 ### Timber wall framing
 

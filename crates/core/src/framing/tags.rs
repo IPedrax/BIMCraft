@@ -1,0 +1,169 @@
+//! What a framing tag and a framing callout read and where they stand, worked out from the host's framing whenever they are
+//! drawn or listed, never stored: Revit's structural framing tag on one member and its beam system span tag across a field of
+//! them (a line square to the members with the type and spacing along it, "2x10 JOISTS @ 16" O.C.").
+//!
+//! A tag ([`crate::model::Tag`]) names its host (a framed wall, floor or roof) and, for one member, the member's lasting `key`;
+//! a callout, the line it is drawn on (`span`). A member whose key the host's framing no longer has (fewer joists after the
+//! spacing widened) leaves its tag pointing at nothing: drawn nowhere and reading `?`, until the member is back.
+
+use super::{Framing, FramingType, Member, Role};
+use crate::geom::P2;
+use crate::model::{Id, Model};
+use crate::units::Units;
+
+/// A roof's members on slope `n` have keys that start `face/<n>/`.
+fn on_slope(key: &str, n: usize) -> bool {
+    key.strip_prefix("face/").and_then(|k| k.split('/').next()).and_then(|k| k.parse::<usize>().ok()) == Some(n)
+}
+
+/// The slope a roof's member is on, from its key; none for a wall's or a floor's.
+fn slope_of(key: &str) -> Option<usize> {
+    key.strip_prefix("face/").and_then(|k| k.split('/').next()).and_then(|k| k.parse().ok())
+}
+
+/// The members a field is made of: a roof's rafters, else a floor's joists, else a wall's studs.
+pub fn main_role(f: &Framing) -> Role {
+    [Role::Rafter, Role::Joist, Role::Stud].into_iter().find(|r| f.members.iter().any(|m| m.role == *r)).unwrap_or(Role::Stud)
+}
+
+/// Host `host`'s framing type, by the framing's name.
+fn framing_type<'a>(m: &'a Model, f: &Framing) -> Option<&'a FramingType> {
+    m.types.framing.get(&f.type_name)
+}
+
+/// One ply's section in words: the type's `size` where the member is as the field's members are, else as sawn, in mm in a
+/// metric project (`38x184`) and in inches in an imperial one (`1 1/2" x 7 1/4"`).
+fn section_text(m: &Model, f: &Framing, mem: &Member) -> String {
+    let same = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
+    let role = main_role(f);
+    let field = f.members.iter().find(|x| x.role == role).map(|x| x.section);
+    if let (Some(size), Some(field)) = (framing_type(m, f).and_then(|t| t.size.as_ref()), field)
+        && same(mem.section, field)
+    {
+        return size.clone();
+    }
+    let [t, d] = mem.section;
+    if m.units.imperial() {
+        format!("{} x {}", Units::Inches.length(t), Units::Inches.length(d))
+    } else {
+        format!("{}x{}", t.round(), d.round())
+    }
+}
+
+/// What a tag on one member reads: its section, with its plies before it where it has more than one (`(2) 2x10`).
+pub fn member_text(m: &Model, f: &Framing, mem: &Member) -> String {
+    let section = section_text(m, f, mem);
+    if mem.plies > 1 { format!("({}) {section}", mem.plies) } else { section }
+}
+
+/// The member of `f` whose key is `key`.
+pub fn member<'a>(f: &'a Framing, key: &str) -> Option<&'a Member> {
+    f.members.iter().find(|m| m.key == key)
+}
+
+/// The middle of a member in plan, where its tag points.
+pub fn member_point(f: &Framing, mem: &Member) -> P2 {
+    let ring = f.ring(mem);
+    ring.iter().fold(P2(0.0, 0.0), |sum, p| sum + *p) * (1.0 / ring.len().max(1) as f64)
+}
+
+/// The plural a callout names its members by, as framing plans letter it.
+fn plural(role: Role) -> &'static str {
+    match role {
+        Role::Rafter => "RAFTERS",
+        Role::Joist => "JOISTS",
+        Role::Stud => "STUDS",
+        _ => "MEMBERS",
+    }
+}
+
+/// Whether segment `a`–`b` crosses member `mem`'s plan rectangle.
+fn crosses(f: &Framing, mem: &Member, a: P2, b: P2) -> bool {
+    let ring = f.ring(mem);
+    if crate::geom::contains(&ring, a) || crate::geom::contains(&ring, b) {
+        return true;
+    }
+    (0..ring.len()).any(|i| cross(a, b, ring[i], ring[(i + 1) % ring.len()]))
+}
+
+/// Whether segments `a`–`b` and `c`–`d` cross (touching counts).
+fn cross(a: P2, b: P2, c: P2, d: P2) -> bool {
+    let side = |p: P2, q: P2, r: P2| (q - p).cross(r - p);
+    let (d1, d2, d3, d4) = (side(c, d, a), side(c, d, b), side(a, b, c), side(a, b, d));
+    d1 * d2 <= 0.0 && d3 * d4 <= 0.0
+}
+
+/// What a callout drawn from `a` to `b` reads: the section of the members of the field it crosses, the word for them and the
+/// framing type's spacing, as a beam system's span tag reads its beam type and spacing (`2x10 RAFTERS @ 16" O.C.`). The
+/// spacing is in inches in an imperial project, as framing plans write it, else in the project's units.
+pub fn callout_text(m: &Model, f: &Framing, [a, b]: [P2; 2]) -> String {
+    let role = main_role(f);
+    let field: Vec<&Member> = f.members.iter().filter(|x| x.role == role).collect();
+    let Some(mem) = field.iter().find(|x| crosses(f, x, a, b)).or_else(|| field.first()) else { return "?".into() };
+    let Some(t) = framing_type(m, f) else { return "?".into() };
+    let spacing = if m.units.imperial() { Units::Inches.length(t.spacing) } else { m.units.length(t.spacing) };
+    let words = m.language.word(plural(role));
+    let oc = m.language.word("O.C.");
+    format!("{} {words} @ {spacing} {oc}", member_text(m, f, mem))
+}
+
+/// The line a callout takes when none is given: square to the field's members, from the first to the last, across the middle
+/// of them; a roof's on slope `slope` (by default the one with the most rafters). None where the field has no members.
+pub fn default_span(f: &Framing, slope: Option<usize>) -> Option<[P2; 2]> {
+    let role = main_role(f);
+    let mut field: Vec<&Member> = f.members.iter().filter(|x| x.role == role).collect();
+    if role == Role::Rafter {
+        let n = slope.or_else(|| {
+            let mut counts = std::collections::BTreeMap::<usize, usize>::new();
+            for x in &field {
+                if let Some(n) = slope_of(&x.key) {
+                    *counts.entry(n).or_default() += 1;
+                }
+            }
+            counts.into_iter().max_by_key(|(n, c)| (*c, std::cmp::Reverse(*n))).map(|(n, _)| n)
+        })?;
+        field.retain(|x| on_slope(&x.key, n));
+    }
+    let first = field.first()?;
+    // The members of a field lie in one frame (a floor's, a roof's slope's): along it and across it.
+    let [origin, x] = f.frame_of(first);
+    let across = x.perp();
+    let mids: Vec<(f64, f64)> = field.iter().map(|mem| ((mem.s[0] + mem.s[1]) / 2.0, (mem.across[0] + mem.across[1]) / 2.0)).collect();
+    let mut along: Vec<f64> = mids.iter().map(|(s, _)| *s).collect();
+    along.sort_by(f64::total_cmp);
+    let s = *along.get(along.len() / 2)?;
+    let (lo, hi) = mids.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (_, a)| (lo.min(*a), hi.max(*a)));
+    if !(lo.is_finite() && hi.is_finite()) || hi - lo < 1.0 {
+        return None;
+    }
+    let at = |a: f64| origin + x * s + across * a;
+    Some([at(lo), at(hi)])
+}
+
+/// Whether slope `n` is one of the roof's framed slopes.
+pub fn has_slope(f: &Framing, n: usize) -> bool {
+    f.members.iter().any(|x| on_slope(&x.key, n))
+}
+
+/// Host `id`'s framing, when it is framed.
+pub fn framing(m: &Model, id: Id) -> Option<Framing> {
+    super::of(m, id).ok().flatten()
+}
+
+/// The member of floor's or roof's framing `f` under plan point `q`, or the nearest within `reach` mm of it: what a click
+/// tags. Of several under it (a rim over a joist's end), the smallest.
+pub fn member_at(f: &Framing, q: P2, reach: f64) -> Option<String> {
+    let near = |mem: &Member| {
+        let ring = f.ring(mem);
+        if crate::geom::contains(&ring, q) {
+            return 0.0;
+        }
+        (0..ring.len()).map(|i| crate::geom::dist_to_segment(q, ring[i], ring[(i + 1) % ring.len()])).fold(f64::INFINITY, f64::min)
+    };
+    f.members
+        .iter()
+        .map(|mem| (near(mem), crate::geom::area(&f.ring(mem)).abs(), mem))
+        .filter(|(d, _, _)| *d <= reach)
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
+        .map(|(_, _, mem)| mem.key.clone())
+}
