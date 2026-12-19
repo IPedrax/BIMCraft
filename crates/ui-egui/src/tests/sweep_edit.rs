@@ -389,6 +389,13 @@ fn a_selected_sweeps_properties_are_its_own_and_change_it() {
     let _ = h.get_by_label("Wall Sweeps (1)");
     assert!(h.query_by_label("Base Constraint").is_none(), "not the wall's rows");
     let _ = text_field(&h, "Offset From Wall");
+    // Laid out as Revit's: Wall Sweep over its type, its wall's Level, its Length, Identity Data and its wall's phases.
+    let _ = h.get_by_role_and_label(Role::ComboBox, "Type Selector");
+    for row in ["Level", "Length", "Comments", "Mark", "Phase Created", "Phase Demolished", "Edit Type"] {
+        assert!(h.query_by_label(row).is_some(), "{row}");
+    }
+    type_role(&mut h, Role::TextInput, "Mark", "WS-1");
+    assert_eq!(h.state().session.model.wall(front).map(|w| w.sweeps[0].mark.clone()).as_deref(), Some("WS-1"));
     let undo = h.state().session.history().len();
     type_role(&mut h, Role::TextInput, "Offset From Level", "1500");
     let w = h.state().session.model.wall(front).cloned().expect("the wall");
@@ -396,10 +403,15 @@ fn a_selected_sweeps_properties_are_its_own_and_change_it() {
     assert_eq!(h.state().session.history().len(), undo + 1, "one wall_sweep_set");
     assert_eq!(h.state().sweep_selected(), Some((front, 0)), "still selected");
     // Flip and the other face, each a click.
+    // Further down the palette, which scrolls.
+    h.get_by_role_and_label(Role::CheckBox, "Flip").scroll_to_me();
+    h.run();
     h.get_by_role_and_label(Role::CheckBox, "Flip").click();
     h.run();
     assert!(h.state().session.model.wall(front).is_some_and(|w| w.sweeps[0].flip));
     // One the wall can't hold is refused, said in the corner, and the sweep stays.
+    h.get_by_role_and_label(Role::TextInput, "Offset From Level").scroll_to_me();
+    h.run();
     type_role(&mut h, Role::TextInput, "Offset From Level", "9000");
     assert!(h.state().status.error, "{}", h.state().status.text);
     assert_eq!(h.state().session.model.wall(front).map(|w| w.sweeps[0].height), Some(1500.0));
@@ -436,4 +448,27 @@ fn return_options_stand_in_the_options_bar_whole_in_a_short_window_and_the_house
         let bar = h.state().options_rect;
         assert!(house.is_none_or(|r| !r.intersects(bar)), "{profile}: {house:?} clear of {bar:?}");
     }
+}
+
+#[test]
+fn hovering_a_sweep_lights_the_sweep_alone_and_tab_goes_on_to_its_wall() {
+    let (mut h, front, _) = swept();
+    let q = on_band(&h, front, 4000.0);
+    hover(&mut h, q);
+    assert_eq!(h.state().sweep_hot(), Some((front, 0)), "the band under the pointer");
+    let hover_tint = crate::orbit::rgb(crate::style::canvas_pal().hover);
+    assert!(!h.state().orbit.tints_shown().contains(&(front, hover_tint)), "not the whole wall");
+    // Tab: the wall, whole, as Revit's; a click then takes the wall, not the band.
+    key(&mut h, egui::Key::Tab);
+    hover(&mut h, q);
+    assert_eq!(h.state().sweep_hot(), None);
+    assert!(h.state().orbit.tints_shown().contains(&(front, hover_tint)), "the wall lit");
+    let at = h.state().screen3(q);
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, vec![front]);
+    assert_eq!(h.state().sweep_selected(), None, "the wall, not its band");
+    // Off the band, on the wall, the wall lights as before.
+    let wall = [2000.0, on_band(&h, front, 0.0)[1], 2500.0];
+    hover(&mut h, wall);
+    assert_eq!(h.state().sweep_hot(), None);
 }

@@ -2998,12 +2998,13 @@ pub static ALL: &[Command] = &[
         "wall_sweep_set",
         msg!("Wall Sweep Properties"),
         &[],
-        "{wall: id, sweep, profile?, type?, face?: exterior|interior, height?, offset?, flip?, material?, along?} changes a \
+        "{wall: id, sweep, profile?, type?, face?: exterior|interior, height?, offset?, flip?, material?, along?, comments?, \
+         mark?} changes a \
          placed sweep (`sweep` its index in the wall's `sweeps`, its id or its GUID), as Revit's Wall Sweeps in Properties: \
          `profile` and `type` its profile family's type, `offset` (Offset From Wall) mm out from the face, `height` (Offset \
          From Level) mm over the wall's base, `along` where a vertical sweep stands instead, `flip`, and `material` (\"\" for \
-         the wall's look). A key left out is kept; the sweep keeps its id and GUID. A profile that would miss the wall's height \
-         is refused. Returns {wall, sweep, profile, type, face, height, offset, flip, material, along}",
+         the wall's look), and its Identity Data `comments` and `mark`. A key left out is kept; the sweep keeps its id and GUID. A profile that would miss the wall's height \
+         is refused. Returns {wall, sweep, profile, type, face, height, offset, flip, material, along, comments, mark}",
         wall_sweep_set,
     ),
     edit(
@@ -28421,6 +28422,8 @@ fn wall_sweep(s: &mut Session, p: &Value) -> R {
         } else {
             0.0
         },
+        comments: String::new(),
+        mark: String::new(),
     };
     let mut at = Vec::with_capacity(ids.len());
     for id in &ids {
@@ -28607,9 +28610,15 @@ fn wall_sweep_extent(s: &mut Session, p: &Value) -> R {
 /// From Level (or where a vertical one stands), its face, flip and material; a key left out kept.
 fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
     let c = "wall_sweep_set";
-    only(c, p, &["wall", "sweep", "profile", "type", "face", "height", "offset", "flip", "material", "along"])?;
-    if ["profile", "type", "face", "height", "offset", "flip", "material", "along"].iter().all(|k| p.get(*k).is_none_or(Value::is_null)) {
-        return Err(bad(c, "give what to change: `profile`, `type`, `face`, `height`, `offset`, `flip`, `material` or `along`"));
+    only(c, p, &["wall", "sweep", "profile", "type", "face", "height", "offset", "flip", "material", "along", "comments", "mark"])?;
+    if ["profile", "type", "face", "height", "offset", "flip", "material", "along", "comments", "mark"]
+        .iter()
+        .all(|k| p.get(*k).is_none_or(Value::is_null))
+    {
+        return Err(bad(
+            c,
+            "give what to change: `profile`, `type`, `face`, `height`, `offset`, `flip`, `material`, `along`, `comments` or `mark`",
+        ));
     }
     let profile = string(c, p, "profile")?;
     let type_name = string(c, p, "type")?;
@@ -28627,6 +28636,8 @@ fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
         Some(_) => Some(flag(c, p, "flip")?),
     };
     let material = string(c, p, "material")?;
+    let comments = string(c, p, "comments")?;
+    let mark = string(c, p, "mark")?;
     let (id, n, sw) = sweep_of(c, s, p)?;
     if sw.vertical && height.is_some() {
         return Err(bad(c, "a vertical sweep runs base to top: move it with `along`, not `height`"));
@@ -28659,10 +28670,17 @@ fn wall_sweep_set(s: &mut Session, p: &Value) -> R {
     if let Some(v) = material {
         sw.material = v;
     }
+    if let Some(v) = comments {
+        sw.comments = v;
+    }
+    if let Some(v) = mark {
+        sw.mark = v;
+    }
     let out = json!({"wall": id, "sweep": n, "profile": sw.profile, "type": sw.type_name, "face": match sw.face {
         crate::walls::sweeps::SweepFace::Exterior => "exterior",
         crate::walls::sweeps::SweepFace::Interior => "interior",
-    }, "height": sw.height, "offset": sw.offset, "flip": sw.flip, "material": sw.material, "along": sw.along});
+    }, "height": sw.height, "offset": sw.offset, "flip": sw.flip, "material": sw.material, "along": sw.along,
+        "comments": sw.comments, "mark": sw.mark});
     sweep_has_room(c, &s.model, id, n)?;
     sweep_on_wall(c, &s.model, id, n)?;
     let tris = crate::walls::sweeps::triangles(&s.model, id);
