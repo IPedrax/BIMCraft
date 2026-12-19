@@ -350,5 +350,7 @@ fn on_a_hipped_slope_the_callout_stops_at_the_last_rafter_that_reaches_it_not_th
     // Within the hips at that height, give or take a rafter's spacing: not out over the corners.
     let (lo, hi) = (a.0.min(b.0), a.0.max(b.0));
     assert!(lo > 40000.0 + y - 410.0 && hi < 48000.0 - y + 410.0, "{a:?} {b:?} at {y}");
-    assert_ne!(text(&mut s, tag), "?");
+    // It reads the slope's rafters by the type's size, whatever a hip rafter's depth.
+    run(&mut s, "type", json!({"category": "framing", "name": "Cabin Roof", "size": "2x10"}));
+    assert_eq!(text(&mut s, tag), "2x10 RAFTERS @ 407 O.C.");
 }

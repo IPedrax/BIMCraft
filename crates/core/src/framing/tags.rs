@@ -34,12 +34,22 @@ fn framing_type<'a>(m: &'a Model, f: &Framing) -> Option<&'a FramingType> {
     m.types.framing.get(&f.type_name)
 }
 
+/// The section most of a field's main members have: a hip rafter or a doubled trimmer among them is another.
+fn field_section(f: &Framing) -> Option<[f64; 2]> {
+    let role = main_role(f);
+    let mut counts = std::collections::BTreeMap::<(i64, i64), ([f64; 2], usize)>::new();
+    for x in f.members.iter().filter(|x| x.role == role) {
+        let key = ((x.section[0] * 10.0).round() as i64, (x.section[1] * 10.0).round() as i64);
+        counts.entry(key).or_insert((x.section, 0)).1 += 1;
+    }
+    counts.into_values().max_by_key(|(_, n)| *n).map(|(section, _)| section)
+}
+
 /// One ply's section in words: the type's `size` where the member is as the field's members are, else as sawn, in mm in a
 /// metric project (`38x184`) and in inches in an imperial one (`1 1/2" x 7 1/4"`).
 fn section_text(m: &Model, f: &Framing, mem: &Member) -> String {
     let same = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 0.5 && (a[1] - b[1]).abs() < 0.5;
-    let role = main_role(f);
-    let field = f.members.iter().find(|x| x.role == role).map(|x| x.section);
+    let field = field_section(f);
     if let (Some(size), Some(field)) = (framing_type(m, f).and_then(|t| t.size.as_ref()), field)
         && same(mem.section, field)
     {
@@ -103,7 +113,11 @@ pub fn callout_text(m: &Model, f: &Framing, [a, b]: [P2; 2]) -> String {
     let role = main_role(f);
     let field: Vec<&Member> = f.members.iter().filter(|x| x.role == role).collect();
     // A line that crosses none of them (its host's outline moved away from it) reads `?`, not some member it doesn't cross.
-    let Some(mem) = field.iter().find(|x| crosses(f, x, a, b)) else { return "?".into() };
+    // Of those it crosses, one of the field's own size if any (not a hip rafter it meets near its end).
+    let crossed: Vec<&Member> = field.iter().copied().filter(|x| crosses(f, x, a, b)).collect();
+    let usual = field_section(f);
+    let own = |x: &Member| usual.is_some_and(|u| (x.section[0] - u[0]).abs() < 0.5 && (x.section[1] - u[1]).abs() < 0.5);
+    let Some(mem) = crossed.iter().copied().find(|x| own(x)).or(crossed.first().copied()) else { return "?".into() };
     let Some(t) = framing_type(m, f) else { return "?".into() };
     let spacing = if m.units.imperial() { Units::Inches.length(t.spacing) } else { m.units.length(t.spacing) };
     let words = m.language.word(plural(role));
