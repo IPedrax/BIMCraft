@@ -283,11 +283,15 @@ Heights set between known ones, floors laid on the ground, and the ground colour
   to how many. A corner with no ground under it keeps the floor's own height, and so do the floor's own points out
   there. A pad joined to the ground is this and `excavate {id: toposolid, by: [floor]}`.
 
-In the window: Site > Modify Site > **Surface Tools** (Ground Height: the height, slope and aspect read beside the
-cursor, a click keeping the reading in the status bar; Interpolate Point: two clicks on points of known height, a third
-where the point goes; Grade Between Points: two clicks, at the Options Bar's Slope % when one is typed) and **Floor from
-Toposolid** (a sketch, with Offset from Ground on the Options Bar); Modify | Floors > **Shape by Topography** lays the
-floor selected on the toposolid under it.
+In the window: the Site tab's **Surface** panel > **Surface Tools**, a list: Ground Height (the height, slope and
+aspect read beside the cursor, a click keeping the reading in the status bar), Interpolate Point (two clicks on points
+of known height, a third where the point goes), Grade Between Points (two clicks, at the Options Bar's Slope % when one
+is typed), Floor from Toposolid (a sketch, with Offset from Ground on the Options Bar) and Shape by Topography (the
+floor selected laid on the toposolid under it).
+
+The Site tab is as wide as its tools: one too many and its last panels fold into lists, their buttons out of sight. So
+the Surface panel's two tools are small buttons stacked, each a list, and the Landscape panel stacks Scatter, Number and
+Step Walls; `the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width` holds the tab to 1280 px.
 
 ### Analysis colours
 
@@ -312,9 +316,9 @@ between two pieces; what lies in no band keeps its own look.
 `surface_analysis`): a row a band, its colour beside it, headed Elevation, Slope, Aspect or Cut and Fill. It lists the
 bands again whenever the view's analysis changes.
 
-In the window: the Site tab's **Analysis** panel has Analysis Colours (Elevation, Slope, Aspect, Cut and Fill, None,
-for the plan on screen; the kind chosen again turns it off), Edit Bands (a table of from, to and colour, with Add,
-Remove and Auto) and Analysis Legend (a click places it).
+In the window: the Surface panel's **Analysis** list has Elevation, Slope, Aspect, Cut and Fill and None for the plan
+on screen (the kind chosen again turns it off), Edit Bands… (a table of from, to and colour, with Add, Remove and Auto)
+and Analysis Legend (a click places it).
 
 Not yet: the colours in 3D views. The 3D scene's solids are shared by every view and a view's look recolours whole
 elements, so tinting part of one element by band needs geometry of the view's own in both renderers.

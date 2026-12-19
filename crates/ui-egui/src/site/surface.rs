@@ -15,7 +15,7 @@ use crate::popup::Modal;
 use crate::properties::number;
 use crate::sketch::Of;
 use crate::style::pal;
-use crate::{BimApp, Icon, Status, Tool, big_button, panel, ribbon};
+use crate::{BimApp, Icon, Status, Tool, panel, ribbon};
 
 /// The kinds of analysis colours, as `graphics` names them and as the ribbon shows them.
 const KINDS: [(&str, &str); 4] =
@@ -39,39 +39,86 @@ pub(crate) struct BandsBox {
 }
 
 impl BimApp {
-    /// Site > Modify Site: Surface Tools, a list under one button, and Floor from Toposolid.
-    pub(crate) fn surface_tools(&mut self, ui: &mut Ui, ground: Option<Id>) {
-        let on = matches!(self.tool, Tool::GroundHeight | Tool::InterpolatePoint(..) | Tool::Grade(..));
-        let tip = msg!(
-            "Surface Tools: read the ground's height, slope and aspect under the cursor, interpolate a point, or grade between two points"
-        );
-        let r = big_button(ui, Icon::SlopeArrow, "Surface Tools", on, tip);
-        ribbon::choices(ui, &r, false, |ui| {
-            if ui.button(t("Ground Height")).on_hover_text(t("The ground's height, slope and aspect under the cursor")).clicked() {
-                self.set_tool(Tool::GroundHeight);
-            }
-            let why = t("Select one toposolid first");
-            let pick = ui.add_enabled(ground.is_some(), Button::new(t("Interpolate Point"))).on_disabled_hover_text(why);
-            if pick.on_hover_text(t("Click two points of known height, then where a point goes on the line through them")).clicked()
-                && let Some(id) = ground
-            {
-                self.set_tool(Tool::InterpolatePoint(id, Vec::new()));
-            }
-            let pick = ui.add_enabled(ground.is_some(), Button::new(t("Grade Between Points"))).on_disabled_hover_text(why);
-            if pick.on_hover_text(t("Click two points: the ground between them is made one straight grade")).clicked()
-                && let Some(id) = ground
-            {
-                self.set_tool(Tool::Grade(id, None));
-            }
+    /// The Site tab's Surface panel: Surface Tools and Analysis, each a list under a small button, stacked so the tab
+    /// keeps its other panels in sight.
+    pub(crate) fn surface_panel(&mut self, ui: &mut Ui, ground: Option<Id>) {
+        let view = self.analysis_view();
+        let now = self.analysis_kind();
+        let floor = self.selected_shapeable().filter(|id| matches!(self.session.model.elements.get(*id), Some(Element::Floor(_))));
+        panel(ui, msg!("Surface"), |ui| {
+            crate::stacked(ui, |ui| {
+                let on = matches!(self.tool, Tool::GroundHeight | Tool::InterpolatePoint(..) | Tool::Grade(..))
+                    || matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::FloorOnGround(_)));
+                let tip = msg!(
+                    "Surface Tools: read the ground's height, slope and aspect under the cursor, interpolate a point, grade between two points, or lay a floor on the ground"
+                );
+                let r = crate::stacked_button(ui, Icon::SlopeArrow, "Surface Tools", on, tip);
+                ribbon::choices(ui, &r, false, |ui| {
+                    if ui.button(t("Ground Height")).on_hover_text(t("The ground's height, slope and aspect under the cursor")).clicked() {
+                        self.set_tool(Tool::GroundHeight);
+                    }
+                    let why = t("Select one toposolid first");
+                    let pick = ui.add_enabled(ground.is_some(), Button::new(t("Interpolate Point"))).on_disabled_hover_text(why);
+                    if pick.on_hover_text(t("Click two points of known height, then where a point goes on the line through them")).clicked()
+                        && let Some(id) = ground
+                    {
+                        self.set_tool(Tool::InterpolatePoint(id, Vec::new()));
+                    }
+                    let pick = ui.add_enabled(ground.is_some(), Button::new(t("Grade Between Points"))).on_disabled_hover_text(why);
+                    if pick.on_hover_text(t("Click two points: the ground between them is made one straight grade")).clicked()
+                        && let Some(id) = ground
+                    {
+                        self.set_tool(Tool::Grade(id, None));
+                    }
+                    let pick = ui.add_enabled(ground.is_some(), Button::new(t("Floor from Toposolid"))).on_disabled_hover_text(why);
+                    if pick.on_hover_text(t("Sketch a floor that lies on the selected toposolid's top")).clicked()
+                        && let Some(id) = ground
+                    {
+                        self.start_sketch(Of::FloorOnGround(id), Vec::new());
+                    }
+                    let pick = ui
+                        .add_enabled(floor.is_some(), Button::new(t("Shape by Topography")))
+                        .on_disabled_hover_text(t("Select one floor first"));
+                    if pick
+                        .on_hover_text(t("Lay the selected floor on the toposolid under it, its points and split lines the ground's"))
+                        .clicked()
+                        && let Some(id) = floor
+                    {
+                        self.shape_by_topography(id);
+                    }
+                });
+                let on = now.is_some() || self.site.bands.is_some() || self.tool == Tool::AnalysisLegend;
+                let tip = msg!(
+                    "Analysis: colour the ground in this view by elevation, slope, aspect, or what grading cuts and fills; edit the bands; place a legend"
+                );
+                let r = ui.add_enabled_ui(view.is_some(), |ui| crate::stacked_button(ui, Icon::Theme, "Analysis", on, tip)).inner;
+                let r = r.on_disabled_hover_text(t("Open a plan to colour the ground in"));
+                ribbon::choices(ui, &r, false, |ui| {
+                    for (key, name) in KINDS {
+                        if ui.selectable_label(now.as_deref() == Some(key), t(name)).clicked()
+                            && let Some(view) = view
+                        {
+                            // The kind chosen again turns it off; another keeps no bands of the last.
+                            let analysis = if now.as_deref() == Some(key) { Value::Null } else { json!({"kind": key}) };
+                            self.run("graphics", json!({"view": view, "surface_analysis": analysis}));
+                        }
+                    }
+                    if ui.selectable_label(now.is_none(), t("None")).clicked()
+                        && let Some(view) = view
+                    {
+                        self.run("graphics", json!({"view": view, "surface_analysis": null}));
+                    }
+                    ui.separator();
+                    let why = t("Colour the ground first");
+                    if ui.add_enabled(now.is_some(), Button::new(t("Edit Bands…"))).on_disabled_hover_text(why).clicked() {
+                        self.open_bands();
+                    }
+                    if ui.add_enabled(now.is_some(), Button::new(t("Analysis Legend"))).on_disabled_hover_text(why).clicked() {
+                        self.set_tool(Tool::AnalysisLegend);
+                    }
+                });
+            });
         });
-        let on = matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::FloorOnGround(_)));
-        let tip = msg!("Floor from Toposolid: sketch a floor that lies on the selected toposolid's top, a path or a paved area");
-        let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::Floor, "Floor from Toposolid", on, tip)).inner;
-        if r.on_disabled_hover_text(t("Select one toposolid first")).clicked()
-            && let Some(id) = ground
-        {
-            self.start_sketch(Of::FloorOnGround(id), Vec::new());
-        }
     }
 
     /// What the ground reads at `q`: its height, its slope and the way it falls, for a label beside the cursor.
@@ -205,45 +252,6 @@ impl BimApp {
         let view = self.analysis_view()?;
         let g = bimcraft_core::graphics::graphics_of(&self.session.model, view)?;
         g.surface_analysis.as_ref().map(|a| a.kind.named().to_string())
-    }
-
-    /// The Site tab's Analysis panel.
-    pub(crate) fn analysis_panel(&mut self, ui: &mut Ui) {
-        let view = self.analysis_view();
-        let now = self.analysis_kind();
-        panel(ui, msg!("Analysis"), |ui| {
-            let tip = msg!("Analysis Colours: colour the ground in this view by elevation, slope, aspect, or what grading cuts and fills");
-            let r = ui.add_enabled_ui(view.is_some(), |ui| big_button(ui, Icon::Theme, "Analysis Colours", now.is_some(), tip)).inner;
-            let r = r.on_disabled_hover_text(t("Open a plan to colour the ground in"));
-            ribbon::choices(ui, &r, false, |ui| {
-                for (key, name) in KINDS {
-                    if ui.selectable_label(now.as_deref() == Some(key), t(name)).clicked()
-                        && let Some(view) = view
-                    {
-                        // The kind chosen again turns it off; another keeps no bands of the last.
-                        let analysis = if now.as_deref() == Some(key) { Value::Null } else { json!({"kind": key}) };
-                        self.run("graphics", json!({"view": view, "surface_analysis": analysis}));
-                    }
-                }
-                if ui.selectable_label(now.is_none(), t("None")).clicked()
-                    && let Some(view) = view
-                {
-                    self.run("graphics", json!({"view": view, "surface_analysis": null}));
-                }
-            });
-            let why = t("Colour the ground first: Analysis Colours");
-            let tip = msg!("Edit Bands: the values each colour runs between, and the colours");
-            let r = ui.add_enabled_ui(now.is_some(), |ui| big_button(ui, Icon::Edit, "Edit Bands", self.site.bands.is_some(), tip)).inner;
-            if r.on_disabled_hover_text(why).clicked() {
-                self.open_bands();
-            }
-            let on = self.tool == Tool::AnalysisLegend;
-            let tip = msg!("Analysis Legend: click in the view to place a legend of its bands and their colours");
-            let r = ui.add_enabled_ui(now.is_some(), |ui| big_button(ui, Icon::Legend, "Analysis Legend", on, tip)).inner;
-            if r.on_disabled_hover_text(why).clicked() {
-                self.set_tool(Tool::AnalysisLegend);
-            }
-        });
     }
 
     /// Analysis Legend's click: the legend, its top left there.

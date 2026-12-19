@@ -93,6 +93,7 @@ fn interpolate_point_takes_two_known_points_then_places_one_between() {
 fn floor_from_toposolid_sketches_a_floor_that_lies_on_the_ground() {
     let (mut h, id) = on_slope();
     press(&mut h, "Site");
+    press(&mut h, "Surface Tools");
     press(&mut h, "Floor from Toposolid");
     assert!(h.query_by_label("Modify | Create Floor from Toposolid").is_some());
     type_into(&mut h, "Offset from Ground:", "100");
@@ -115,7 +116,8 @@ fn floor_from_toposolid_sketches_a_floor_that_lies_on_the_ground() {
     h.state_mut().run("reset_shape", json!({"id": floors[0]})).unwrap();
     h.state_mut().selection = floors.clone();
     h.run();
-    press(&mut h, "Modify | Floors");
+    press(&mut h, "Site");
+    press(&mut h, "Surface Tools");
     press(&mut h, "Shape by Topography");
     let m = &h.state().session.model;
     let f = m.shapeable(floors[0]).unwrap();
@@ -133,12 +135,14 @@ fn analysis_colours_are_set_for_the_view_their_bands_edited_and_a_legend_placed(
     let (mut h, _) = on_slope();
     press(&mut h, "Site");
     assert_eq!(h.state().analysis_kind(), None);
-    assert!(is_disabled(&h, Role::Button, "Edit Bands") && is_disabled(&h, Role::Button, "Analysis Legend"));
-    press(&mut h, "Analysis Colours");
+    // Nothing coloured yet: no bands to edit, no legend to place.
+    press(&mut h, "Analysis");
+    assert!(is_disabled(&h, Role::Button, "Edit Bands…") && is_disabled(&h, Role::Button, "Analysis Legend"));
     press(&mut h, "Elevation");
     assert_eq!(h.state().analysis_kind().as_deref(), Some("elevation"));
     // Edit Bands opens on the six made for the ground (0 to 2 m in steps of 500 mm).
-    press(&mut h, "Edit Bands");
+    press(&mut h, "Analysis");
+    press(&mut h, "Edit Bands…");
     let rows = h.state().bands_listed().expect("the box");
     assert_eq!(h.state().bands_error(), None);
     assert_eq!(rows.len(), 6);
@@ -151,6 +155,7 @@ fn analysis_colours_are_set_for_the_view_their_bands_edited_and_a_legend_placed(
     assert_eq!(kept.bands.len(), 6);
     assert_eq!((kept.bands[0].from, kept.bands[0].to), (0.0, 500.0));
     // A legend placed with a click lists them.
+    press(&mut h, "Analysis");
     press(&mut h, "Analysis Legend");
     assert_eq!(h.state().tool, Tool::AnalysisLegend);
     click(&mut h, P2(11000.0, 9000.0));
@@ -168,14 +173,14 @@ fn analysis_colours_are_set_for_the_view_their_bands_edited_and_a_legend_placed(
     }
     // Slope in place of elevation; the legend follows. The kind chosen again turns the colours off.
     press(&mut h, "Site");
-    press(&mut h, "Analysis Colours");
+    press(&mut h, "Analysis");
     press(&mut h, "Slope");
     assert_eq!(h.state().analysis_kind().as_deref(), Some("slope"));
     match h.state().session.model.elements.get(legends[0]) {
         Some(Element::Table(t)) => assert_eq!(t.columns[0].heading, "Slope"),
         other => panic!("{other:?}"),
     }
-    press(&mut h, "Analysis Colours");
+    press(&mut h, "Analysis");
     press(&mut h, "Slope");
     assert_eq!(h.state().analysis_kind(), None);
 }
@@ -211,8 +216,39 @@ fn surface_tools_screenshots() {
         key(&mut h, Key::Escape);
         h.state_mut().selection = vec![id];
         press(&mut h, "Site");
-        press(&mut h, "Edit Bands");
+        press(&mut h, "Analysis");
+        save(&mut h, "analysis-list");
+        press(&mut h, "Edit Bands…");
         save(&mut h, "bands");
         press(&mut h, "Cancel");
+    }
+}
+
+#[test]
+fn the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width() {
+    // The tab is as wide as its tools: one too many and the last panels fold into lists, their buttons out of sight.
+    let (mut h, _) = on_slope();
+    press(&mut h, "Site");
+    for tool in [
+        "Toposolid",
+        "Create from Import",
+        "Import Toposurface",
+        "Property Line",
+        "Sub-Divide",
+        "Simplify Surface",
+        "Label Contours",
+        "Graded Region",
+        "Excavate",
+        "Remove Excavation",
+        "Surface Tools",
+        "Analysis",
+        "Terrain Analysis",
+        "Scatter",
+        "Number",
+        "Step Walls",
+        "Import from OpenStreetMap",
+        "Build Shell",
+    ] {
+        assert!(h.query_by_label(tool).is_some(), "{tool} is not on the Site tab at this width");
     }
 }

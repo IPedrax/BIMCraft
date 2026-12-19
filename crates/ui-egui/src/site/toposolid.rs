@@ -133,7 +133,6 @@ impl BimApp {
             {
                 self.set_tool(Tool::LabelContours(id, None));
             }
-            self.surface_tools(ui, ground);
             // Graded Region: the ground selected kept as existing, and a copy of it made the proposed ground to shape.
             let tip = msg!(
                 "Graded Region: keep the selected toposolid as the existing ground, demolished in the next phase, and edit a copy of it as the proposed ground; Cut and Fill are worked out between the two"
@@ -174,7 +173,7 @@ impl BimApp {
                 }
             }
         });
-        self.analysis_panel(ui);
+        self.surface_panel(ui, ground);
         self.landscape_panel(ui);
         self.site_panels(ui);
     }
