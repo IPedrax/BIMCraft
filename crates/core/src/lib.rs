@@ -294,6 +294,8 @@ pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
 pub mod places;
+#[cfg(test)]
+mod planting_tests;
 pub mod plants;
 pub mod plumbing;
 pub mod printset;

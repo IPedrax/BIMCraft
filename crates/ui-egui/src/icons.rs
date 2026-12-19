@@ -289,6 +289,7 @@ icon_names! {
     RemoveExcavation,
     GradedRegion,
     Toposurface,
+    Tree,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -1535,6 +1536,17 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(2.5, 12.5), (12.0, 7.0), (21.5, 11.0), (12.0, 17.5)]);
             g.line(&[(2.5, 12.5), (11.5, 10.6), (21.5, 11.0)]);
             g.line(&[(12.0, 7.0), (11.5, 10.6), (12.0, 17.5)]);
+        }
+        Icon::Tree => {
+            // A round canopy on a trunk, standing on the ground.
+            g.circle((12.0, 8.9), 6.2);
+            g.line(&[(12.0, 15.1), (12.0, 20.6)]);
+            g.line(&[(7.6, 20.6), (16.4, 20.6)]);
+            if !compact {
+                g.line(&[(12.0, 12.4), (12.0, 10.2)]);
+                g.line(&[(10.1, 9.2), (12.0, 10.9)]);
+                g.line(&[(13.7, 8.7), (12.0, 10.2)]);
+            }
         }
         Icon::LabelContours => {
             // A contour line broken by its height: -100-.

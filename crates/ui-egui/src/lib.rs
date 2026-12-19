@@ -54,6 +54,7 @@ mod framing_members;
 mod framing_ui;
 mod gpu;
 mod halftone;
+mod plants;
 mod plugin_form;
 mod plugin_panels;
 mod printsets;
@@ -587,7 +588,7 @@ type Buttons<'a> = &'a [(Icon, &'a str, &'a str, Option<Tool>, bool)];
 
 /// The desktop's own two-letter shortcuts, which [`BimApp::shortcut`] takes before the commands'
 /// aliases, and what Keyboard Shortcuts (KS) calls them.
-const SHORTCUTS: [(&str, &str); 69] = [
+const SHORTCUTS: [(&str, &str); 70] = [
     ("3D", "3D View"),
     ("MD", "Modify"),
     ("SB", "Floor: Structural"),
@@ -650,6 +651,8 @@ const SHORTCUTS: [(&str, &str); 69] = [
     ("FY", msg!("Fly Mode")),
     // Revit has no building codes, and none of these for its stairs; letters it doesn't use.
     ("BC", "Building Codes"),
+    // Revit has no plant database; PD is free in both.
+    ("PD", msg!("Plant Database")),
     ("CK", "Code Check"),
     ("TS", "Convert to Sketch"),
     ("SY", "Separate Storeys"),
@@ -1422,6 +1425,8 @@ pub struct BimApp {
     standards_dialog: Option<standards::StandardsDialog>,
     /// Manage > Building Codes, while open.
     codes_dialog: Option<codes::CodesDialog>,
+    /// Manage > Plant Database.
+    pub(crate) plants_dialog: Option<plants::PlantsDialog>,
     /// The stair whose findings against the building code are shown in a window.
     code_findings: Option<Id>,
     /// The plugins of the user's folder, the tabs they put on the ribbon, and the Plugins window while it is open.
@@ -2617,6 +2622,7 @@ impl BimApp {
             mode_width: 0.0,
             standards_dialog: None,
             codes_dialog: None,
+            plants_dialog: None,
             code_findings: None,
             plugins: bimcraft_plugin::Plugins::empty(),
             plugin_tabs: Vec::new(),
@@ -2798,6 +2804,7 @@ impl BimApp {
             (self.purge_dialog.is_some(), "Purge Unused"),
             (self.standards_dialog.is_some(), "Technical Standards"),
             (self.codes_dialog.is_some(), "Building Codes"),
+            (self.plants_dialog.is_some(), "Plant Database"),
         ]
         .into_iter()
         .find_map(|(open, name)| open.then_some(name))
@@ -7174,6 +7181,12 @@ impl BimApp {
                 self.codes_dialog = Some(codes::CodesDialog::new(&self.session.model));
             }
             let tip = msg!(
+                "Plant Database: BIMCraft's plant library and the project's own plants; search by any name, give a plant to a planting type, import and export"
+            );
+            if big_button(ui, Icon::Tree, "Plant Database", self.plants_dialog.is_some(), tip).clicked() {
+                self.open_plant_database();
+            }
+            let tip = msg!(
                 "Electrical Settings: the voltages, distribution systems and wire types circuits and panels refer to; sections in mm²"
             );
             // The settings are the first sections of the Building Codes' Electrical tab.
@@ -9579,6 +9592,7 @@ impl BimApp {
         self.dimension_text_window(ctx);
         self.standards_window(ctx);
         self.codes_window(ctx);
+        self.plants_window(ctx);
         self.findings_window(ctx);
         self.coordinates_window(ctx);
         self.options_window(ctx);

@@ -324,7 +324,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 27: a floor may be open to the sky (`Floor::exterior`), and a view may show where stormwater runs
 /// (`Graphics::flow`); a build that reads up to 26 would leave both out, and follow rain over the ground under a terrace.
 /// A file of 26 needs no step: it holds neither.
-pub const FORMAT: u32 = 27;
+/// 28: families may be of the planting and site categories, a planting family's type may link a plant
+/// (`Family::plants`), and a project may hold plant databases (`Model::plant_databases`); a build that reads up to 27
+/// would leave those families and databases out and lose them on save. A file of 27 needs no step: it holds none.
+pub const FORMAT: u32 = 28;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -6260,6 +6263,10 @@ pub struct Model {
     /// Its publishing sets, by name: print sets in folders, each written as a format, published together.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub publish_sets: BTreeMap<String, crate::publish::PublishSet>,
+    /// Its plant databases: plants a user brought in or copied from the shipped library to change, and those of the
+    /// library its types link, kept as they were ([`crate::plants`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plant_databases: Vec<crate::plants::PlantDatabase>,
     /// Its electrical voltages, by name, each with the band a device may read within.
     #[serde(default = "crate::electrical::voltages")]
     pub voltages: BTreeMap<String, crate::electrical::Voltage>,
@@ -6891,6 +6898,7 @@ impl Model {
             reinforcement: BTreeMap::new(),
             print_sets: BTreeMap::new(),
             publish_sets: BTreeMap::new(),
+            plant_databases: Vec::new(),
             voltages: crate::electrical::voltages(),
             distribution_systems: crate::electrical::distribution_systems(),
             wire_types: crate::electrical::wire_types(),
@@ -12839,6 +12847,7 @@ impl Model {
         for (n, p) in &self.publish_sets {
             p.check(n)?;
         }
+        crate::plants::database::check(self)?;
         for (n, t) in &self.dimension_types {
             t.check(n)?;
         }
@@ -15665,6 +15674,7 @@ impl Model {
             reinforcement,
             print_sets,
             publish_sets,
+            plant_databases,
             voltages,
             distribution_systems,
             wire_types,
@@ -15734,6 +15744,7 @@ impl Model {
             && *reinforcement == o.reinforcement
             && *print_sets == o.print_sets
             && *publish_sets == o.publish_sets
+            && *plant_databases == o.plant_databases
             && *voltages == o.voltages
             && *distribution_systems == o.distribution_systems
             && *wire_types == o.wire_types

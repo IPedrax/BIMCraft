@@ -1,0 +1,154 @@
+# Planting
+
+Plants on the site: a library of plants shipped with BIMCraft, the project's own plant databases, and the Planting
+category, whose types take their parameters from a plant. Placing plants by a generic family that grows with age,
+planting areas and the plant schedule are the next step ([roadmap](../../ROADMAP.md#site-tab-next-steps)).
+
+## The plant library
+
+`crates/core/data/plants/library.json.gz` is a library of the plants people grow, each with what a designer asks of
+one: botanical name and synonyms, family, common names by language, habit, leaf, mature height, growth rate, water need,
+the coldest it bears and its hardiness zone, the light and soil it takes, soil pH, foliage and flower colour, the months
+it blooms, uses, and where it is native (`plants.rs`: `Library`, `Entry`).
+
+- It is **data, made by a tool**: `tools/plants/collect.py` builds it from open sources only (USDA PLANTS, Kew's World
+  Checklist of Vascular Plants, GBIF's Backbone Taxonomy, Wikidata), and `data/plants/SOURCES.md` says what each one's
+  licence says and what was taken. The app never reaches those sources; the collector's
+  [README](../../tools/plants/README.md) says how to run it again.
+- **Every value names its source** in the entry's `sources`, by the field's name. A value no source gives is none:
+  nothing is guessed. `plants::check` holds a library to that, and `plants::check_entry` any plant to ranges in order
+  and in bounds and to the library's own words (`HABITS`, `LEAVES`, `RATES`, `WATER`, `LIGHT`, `REGIONS`).
+- It is **read when first asked for** (`plants::library`, a `OnceLock`), never when a project opens: the
+  `plants_on_demand` test makes, saves and opens a project and finds it still packed.
+- A **hardiness zone** is worked out from the coldest a plant bears by the zones' definition, which is in the data
+  (`hardiness_zones`), not in Rust.
+
+What it holds today is in `tools/plants/REPORT.md`: 1,945 plants, the ones USDA gives a mature height for, since no
+other open source read gives heights. So Northern America has most (1,531 native there), and the other regions the
+plants of theirs that are also grown or naturalised in the United States (Temperate Asia 439, Southern America 307,
+Europe 287, Tropical Asia 211, Africa 190, Australasia 61, Pacific 56). Spread, years to maturity, water in mm a
+week and toxicity to pets come from no source read and are none for every plant.
+
+## A plant's GUID
+
+A plant is known by a GUID **made of its accepted botanical name** (`plants::guid_of`: the name in lower case, hashed
+into `Guid::seeded`), so the same plant has the same GUID in every release of the library and in every project. A test
+pins one. When a release renames a species its GUID stays the old name's and the old name goes to `synonyms`.
+
+## Two layers
+
+As building codes have the shipped codes and the project's own, plants have:
+
+- **the shipped library**, read-only;
+- **the project's databases** (`Model::plant_databases`, `plants/database.rs`): plants a user brought in from a file,
+  made, or copied from the library to change. Each plant holds its GUID, and has an id of the library's kind
+  (`Kind::Plant`, named `database: botanical name`, counting down from 999999; a database is a `Kind::PlantDatabase`).
+  A plant is in one database of a project, and a database's name is unique.
+
+**A plant is found by its GUID in the project's databases first, then in the shipped library** (`Model::plant`), so the
+project's word on a plant wins. When a type is linked to a plant of the library, that plant is copied into a database
+named `Used from library` as it is then, so a file opened by another build, or with a later library, reads the same
+values; the project holds only the plants it uses. Deleting that copy is allowed: the link falls back to the library's.
+
+`plant_database {}` lists them; `plant_database {name, create | rename | remove | add | set | delete |
+copy_from_library}` changes one. A plant that types link is not deleted (`Plant X is linked by types A, B: relink them
+first`) unless the library holds it too. `set` changes a project plant, and every type linked to it follows.
+
+`plant_search {query?, habit?, leaf?, water_need?, light?, uses?, region?, min_temp_c?, height?, source?, language?,
+limit?, offset?}` searches both layers. The text's words are each looked for in every name of a plant (botanical,
+synonyms, common names in every language) with case and Latin accents folded (`plants::fold`: `erable a sucre` finds
+Érable à sucre). Names that start with the text come first.
+
+## Files
+
+`plant_database_import {path, name?, format?}` and `plant_database_export {path, name? | guids?, format?}` read and
+write three formats (`plants/exchange.rs`). XML's attributes are CSV's columns: a plant is a flat record either way.
+A list is its items joined by `;`, and lengths are millimetres.
+
+XML, as building codes have it:
+
+```xml
+<plant-database name="Garden">
+  <plant botanical="Rosa hortensis" habit="shrub" height_min="1000" height_max="1800" leaf="deciduous"
+         light="full_sun;part_shade" bloom="6;7">
+    <common lang="en">garden rose</common>
+    <synonym>Rosa domestica</synonym>
+    <source field="mature_height">our nursery</source>
+  </plant>
+</plant-database>
+```
+
+CSV, for spreadsheets: a header row, then a plant a row; `common_<language>` columns hold the names.
+
+```csv
+botanical,habit,height_min,height_max,light,common_en,common_de
+Salvia prima,perennial,400,600,full_sun,"sage, first",Salbei
+```
+
+JSON, the library's own form: `{"name": "Herbs", "entries": [{"botanical": "Thymus noster", "habit": "groundcover",
+"mature_height": [50, 100]}]}`, or a bare list of entries.
+
+The columns are `guid`, `botanical`, `synonyms`, `family`, `habit`, `leaf`, `height_min`, `height_max`, `spread_min`,
+`spread_max`, `years_to_mature`, `growth_rate`, `water_need`, `water_mm_week`, `min_temp_c`, `hardiness_zone`, `light`,
+`soil`, `ph_min`, `ph_max`, `foliage_color`, `flower_color`, `bloom`, `uses`, `native`, `native_regions`, `invasive`,
+`toxic_pets`, `popularity`.
+
+- A plant named as one of the library is (by its accepted name or a synonym) **takes that plant's GUID**, so links to
+  either are the same plant; the reply lists them (`matched_library`).
+- The reply says what was read, each **refused row with its line** (no plant, in another database of the project,
+  twice in the file), and what the file held that this version doesn't know (`left_out`: a column, an attribute, a key).
+- Exporting `library` writes the whole shipped library, with its version and its sources' licences at the head of the
+  file.
+
+## The Planting category
+
+`Category::Planting` is a family category (`planting` in Visibility/Graphics and Object Styles, with the subcategories
+Canopy, Trunk and Plant Labels), and `Category::Site` is what stands on a site and is no building (a bench, a bollard):
+it is drawn in Revit's Site category, with the base points.
+
+**Every type of every planting family has the plant parameters** (`plants/params.rs`, `PARAMS`), whatever the family:
+
+| Group | Parameters |
+|---|---|
+| Plant | Plant (the link), Botanical Name, Common Name (in the project's language, else English), Family, Habit, Leaf Retention |
+| Dimensions | Mature Height, Mature Spread, Years to Maturity |
+| Growth | Growth Rate, Water Need, Water per Week, Hardiness Zones, Minimum Temperature, Light, Soil, Soil pH |
+| Appearance | Foliage Colour, Flower Colour, Bloom Months |
+| Use | Uses, Native Regions, Toxic to Pets, Invasive In |
+| Identity Data | Database Source |
+
+- `type {category: "planting", family, name, plant}` **links** a type to a plant, by GUID or by botanical name (an
+  accepted name, else a synonym, in the project's databases and then the library; a name two plants go by is refused).
+  The type is made if the family has none of that name. `Family::plants` holds the link.
+- **Linked**, the parameters are the plant's, read from it each time (`params::parameters`) and stored nowhere else, so
+  they follow it when it changes; typing over them is refused.
+- **Not linked**, they are empty and typed (`type {…, values: {botanical, habit, mature_height, …}}`), so a plant in no
+  database still has its parameters. Linking replaces what was typed, and the reply lists it (`replaced`).
+- A component of a planting family tells them as `plant` in its JSON, and IFC writes them in the property set
+  `BIMCraft_Planting`.
+
+**IFC.** A planting component is an `IfcGeographicElement` of predefined type `USERDEFINED` and object type `Planting`
+(IFC4 has no planting among a geographic element's types; IFC 4.3 adds `VEGETATION`, which is not used yet so one file
+reads in both). A Site component is an `IfcFurniture` of no predefined type.
+
+**Checked** (`database::check`, from `Model::check`): databases' names unique; each plant sound, with a GUID, in one
+database; a planting type's link one a database or the library holds (`Type X links plant G, which no database holds:
+relink it or import its database`); only planting families' types have plants.
+
+## The window
+
+Manage > Plant Database (PD; `plants.rs` of the desktop) lists both layers in one table that lays out only the rows in
+sight: the sources on the left (all, the library, each database), the search and the filters over it (habit, light,
+leaf, water, native region), and the plant picked on the right, each value with its source on hover. A library plant
+is read-only, with Copy to Project to Edit; a project's has its common name and mature height to change. Use for Type
+gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
+licences shows `SOURCES.md`.
+
+## Not yet
+
+- The generic plant families by habit, their plan symbols and 3D shapes, growth with age, Place Plant; planting areas,
+  hedges and the plant schedule (the plan's WP25 and WP26).
+- The Plant row of a planting type's Type Properties, and the button on the Site tab: the dialog is on Manage.
+- The left of the dialog grouped by habit and then family; New Plant and Duplicate there (`plant_database {add}` makes
+  one); every field of a project's plant changed in the dialog (`plant_database {set}` changes any).
+- IFC 4.3's `VEGETATION`, and plants read back from IFC as planting.

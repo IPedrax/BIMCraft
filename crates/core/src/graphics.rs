@@ -28,7 +28,7 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 51] = [
+pub const MODEL: [&str; 52] = [
     "wall",
     "floor",
     "ceiling",
@@ -75,6 +75,7 @@ pub const MODEL: [&str; 51] = [
     "voiceoutlet",
     "patchpanel",
     "rack",
+    "planting",
     "stair",
     "ramp",
     "railing",
@@ -87,7 +88,7 @@ pub const MODEL: [&str; 51] = [
 pub const COMPONENT: &str = "component";
 /// The categories of family components, the names a family's category goes by in a file: one row each in Visibility/Graphics
 /// and Object Styles, in [`MODEL`]. A door's or a window's family is placed in a wall as a door or a window, so it has none.
-pub const COMPONENTS: [&str; 18] = [
+pub const COMPONENTS: [&str; 20] = [
     "furniture",
     "casework",
     "plumbing",
@@ -106,6 +107,9 @@ pub const COMPONENTS: [&str; 18] = [
     "voiceoutlet",
     "patchpanel",
     "rack",
+    "planting",
+    // Revit's Site: what stands on a site (a bench, a bollard), and the project's base points drawn there.
+    "site",
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
 /// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
@@ -187,6 +191,10 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "toposurfaceprimary", parent: "toposurface", name: ui_msg!("Primary Contours"), off: false },
     Sub { key: "toposurfacesecondary", parent: "toposurface", name: ui_msg!("Secondary Contours"), off: false },
     Sub { key: "toposurfacefolding", parent: "toposurface", name: ui_msg!("Triangle Edges"), off: true },
+    // A plant's parts: its canopy's outline in plan, its trunk, and its name beside it.
+    Sub { key: "plantingcanopy", parent: "planting", name: ui_msg!("Canopy"), off: false },
+    Sub { key: "plantingtrunk", parent: "planting", name: ui_msg!("Trunk"), off: false },
+    Sub { key: "plantinglabel", parent: "planting", name: ui_msg!("Plant Labels"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -310,6 +318,9 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::VoiceOutlet => "voiceoutlet",
         C::PatchPanel => "patchpanel",
         C::Rack => "rack",
+        C::Planting => "planting",
+        // What stands on a site is of Revit's Site category, with the project's base points.
+        C::Site => "site",
         C::Annotation | C::TitleBlock => "annotation",
         C::Door | C::Window => return None,
     })

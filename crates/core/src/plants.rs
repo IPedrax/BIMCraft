@@ -1,6 +1,6 @@
 //! The plant library: the plants people grow, each with what a designer asks of one (how tall, how fast, how thirsty,
 //! what light and soil, where it is native), collected from open sources by `tools/plants/collect.py`
-//! ([the site](../../../docs/areas/site.md#the-plant-library)). It is data: `data/plants/library.json.gz`, every value with the source it
+//! ([planting](../../../docs/areas/planting.md)). It is data: `data/plants/library.json.gz`, every value with the source it
 //! came from, none made up. It is large, so it is read when first asked for, never when a project opens.
 
 use std::collections::BTreeMap;
@@ -9,8 +9,21 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ids::Guid;
+
+pub mod commands;
+pub mod database;
+pub mod exchange;
+pub mod params;
+
+pub use database::PlantDatabase;
+pub use params::TypePlant;
+
 /// The shipped library, compressed.
 static PACKED: &[u8] = include_bytes!("../data/plants/library.json.gz");
+/// The library's sources, what each one's licence says and what was taken from it: `data/plants/SOURCES.md`, as the
+/// collector wrote it, for the window to show.
+pub const SOURCES: &str = include_str!("../data/plants/SOURCES.md");
 /// The most it may unpack to: a library is a few megabytes, and what unpacks to more is not one.
 const MAX_BYTES: u64 = 96 << 20;
 /// The most entries a library holds.
@@ -53,6 +66,10 @@ pub const REGIONS: [&str; 9] =
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
+    /// What links name it by: made of its accepted botanical name ([`guid_of`]), so a plant is the same plant in every
+    /// release of the library and in every project. A file of the shipped library holds none; a project's entries do.
+    #[serde(default, skip_serializing_if = "Guid::is_nil")]
+    pub guid: Guid,
     /// Its accepted botanical name.
     pub botanical: String,
     #[serde(default)]
@@ -128,9 +145,54 @@ pub struct Library {
 
 static LIBRARY: OnceLock<Option<Library>> = OnceLock::new();
 
-/// The shipped library, unpacked the first time it is asked for. None if the file it was built with is not one.
+/// The shipped library, unpacked the first time it is asked for, each plant given the GUID of its name. None if the
+/// file it was built with is not one.
 pub fn library() -> Option<&'static Library> {
-    LIBRARY.get_or_init(|| unpack(PACKED).ok()).as_ref()
+    LIBRARY
+        .get_or_init(|| {
+            let mut library = unpack(PACKED).ok()?;
+            for e in &mut library.entries {
+                e.guid = guid_of(&e.botanical);
+            }
+            Some(library)
+        })
+        .as_ref()
+}
+
+/// The GUID of the plant whose accepted botanical name is `botanical`, whatever its case: the same every time.
+pub fn guid_of(botanical: &str) -> Guid {
+    // FNV-1a over the name, in a space of its own.
+    let hash = botanical
+        .trim()
+        .to_lowercase()
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3));
+    Guid::seeded(0x706c_616e_7473_2e31, hash)
+}
+
+/// `text` as a search reads it: lower case, the accents of Latin letters taken off, so `chene` finds `Chêne`.
+pub fn fold(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'à'..='å' | 'ā' | 'ă' | 'ą' => 'a',
+            'ç' | 'ć' | 'č' | 'ĉ' | 'ċ' => 'c',
+            'ď' | 'đ' => 'd',
+            'è'..='ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => 'e',
+            'ĝ' | 'ğ' | 'ġ' | 'ģ' => 'g',
+            'ì'..='ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => 'i',
+            'ł' | 'ĺ' | 'ļ' | 'ľ' => 'l',
+            'ñ' | 'ń' | 'ņ' | 'ň' => 'n',
+            'ò'..='ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => 'o',
+            'ŕ' | 'ŗ' | 'ř' => 'r',
+            'ś' | 'ŝ' | 'ş' | 'š' => 's',
+            'ţ' | 'ť' | 'ŧ' => 't',
+            'ù'..='ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => 'u',
+            'ý' | 'ÿ' => 'y',
+            'ź' | 'ż' | 'ž' => 'z',
+            other => other,
+        })
+        .collect()
 }
 
 /// Whether the shipped library has been unpacked yet: opening a project never does it.
@@ -171,8 +233,8 @@ pub fn zone(zones: &Zones, min_temp_c: f64) -> Option<u8> {
     (zones.step_f > 0.0 && z.is_finite()).then(|| z.clamp(1.0, 13.0) as u8)
 }
 
-/// An error saying what is wrong with it, unless `l` is a library: every entry named once, its ranges in order and in
-/// bounds, its words the library's own, and every value with its source.
+/// An error saying what is wrong with it, unless `l` is a library: every entry named once and sound ([`check_entry`]),
+/// every value with its source, and each source one the library names a licence for.
 pub fn check(l: &Library) -> Result<(), String> {
     if l.entries.len() > MAX_ENTRIES {
         return Err(format!("the plant library holds {} entries, more than {MAX_ENTRIES}", l.entries.len()));
@@ -182,83 +244,13 @@ pub fn check(l: &Library) -> Result<(), String> {
     }
     let mut names = std::collections::BTreeSet::new();
     for e in &l.entries {
+        check_entry(e, Some(&l.hardiness_zones))?;
         let who = format!("plant `{}`", e.botanical);
-        if e.botanical.trim().is_empty() || e.botanical.chars().count() > 200 {
-            return Err("a plant has no botanical name, or one past 200 characters".into());
-        }
         if !names.insert(e.botanical.to_lowercase()) {
             return Err(format!("{who} is in the library twice"));
         }
-        let one_of = |what: &str, value: &Option<String>, among: &[&str]| match value {
-            Some(v) if !among.contains(&v.as_str()) => Err(format!("{who}: its {what} is `{v}`, not one of {}", among.join(", "))),
-            _ => Ok(()),
-        };
-        one_of("habit", &Some(e.habit.clone()), &HABITS)?;
-        one_of("leaf", &e.leaf, &LEAVES)?;
-        one_of("growth rate", &e.growth_rate, &RATES)?;
-        one_of("water need", &e.water_need, &WATER)?;
-        one_of("toxicity to pets", &Some(e.toxic_pets.clone()), &["yes", "no", "unknown"])?;
-        let range = |what: &str, r: &Option<[f64; 2]>, lo: f64, hi: f64| match r {
-            Some([a, b]) if !(a.is_finite() && b.is_finite() && *a >= lo && a <= b && *b <= hi) => {
-                Err(format!("{who}: its {what} runs from {a} to {b}: in order, {lo} to {hi}"))
-            }
-            _ => Ok(()),
-        };
-        range("mature height (mm)", &Some(e.mature_height), 10.0, 150_000.0)?;
-        range("mature spread (mm)", &e.mature_spread, 10.0, 150_000.0)?;
-        range("soil pH", &e.ph, 3.0, 10.0)?;
-        // No colder than the coldest air measured on Earth: a tamarack bears -62 °C.
-        if e.min_temp_c.is_some_and(|t| !(-90.0..=30.0).contains(&t)) {
-            return Err(format!("{who}: it bears {:?} °C at the least: -90 to 30", e.min_temp_c));
-        }
-        // The temperature is kept to a tenth of a degree, so at a zone's edge either side of it is its zone.
-        let zones = e.min_temp_c.map(|t| [zone(&l.hardiness_zones, t - 0.06), zone(&l.hardiness_zones, t + 0.06)]);
-        if !zones.map_or(e.hardiness_zone.is_none(), |z| e.hardiness_zone.is_some() && z.contains(&e.hardiness_zone)) {
-            return Err(format!("{who}: its hardiness zone {:?} is not its minimum temperature's", e.hardiness_zone));
-        }
-        if e.bloom.as_ref().is_some_and(|b| b.is_empty() || b.iter().any(|m| !(1..=12).contains(m))) {
-            return Err(format!("{who}: it blooms in months 1 to 12, not {:?}", e.bloom));
-        }
-        if e.light.as_ref().is_some_and(|x| x.is_empty() || x.iter().any(|v| !LIGHT.contains(&v.as_str()))) {
-            return Err(format!("{who}: its light is of {}, not {:?}", LIGHT.join(", "), e.light));
-        }
-        if e.native.as_ref().is_some_and(|x| x.is_empty() || x.iter().any(|v| !REGIONS.contains(&v.as_str()))) {
-            return Err(format!("{who}: it is native to regions of {}, not {:?}", REGIONS.join(", "), e.native));
-        }
-        let color = |what: &str, c: &Option<String>| match c {
-            Some(c) if !(c.len() == 7 && c.starts_with('#') && c.chars().skip(1).all(|x| x.is_ascii_hexdigit())) => {
-                Err(format!("{who}: its {what} is `{c}`, not #rrggbb"))
-            }
-            _ => Ok(()),
-        };
-        color("foliage colour", &e.foliage_color)?;
-        color("flower colour", &e.flower_color)?;
         // Every value has its source, and the source is one the library names.
-        let given: [(&str, bool); 22] = [
-            ("botanical", true),
-            ("family", e.family.is_some()),
-            ("habit", true),
-            ("leaf", e.leaf.is_some()),
-            ("mature_height", true),
-            ("mature_spread", e.mature_spread.is_some()),
-            ("years_to_mature", e.years_to_mature.is_some()),
-            ("growth_rate", e.growth_rate.is_some()),
-            ("water_need", e.water_need.is_some()),
-            ("water_mm_week", e.water_mm_week.is_some()),
-            ("min_temp_c", e.min_temp_c.is_some()),
-            ("hardiness_zone", e.hardiness_zone.is_some()),
-            ("light", e.light.is_some()),
-            ("soil", e.soil.is_some()),
-            ("ph", e.ph.is_some()),
-            ("foliage_color", e.foliage_color.is_some()),
-            ("flower_color", e.flower_color.is_some()),
-            ("bloom", e.bloom.is_some()),
-            ("uses", e.uses.is_some()),
-            ("native", e.native.is_some()),
-            ("native_regions", e.native_regions.is_some()),
-            ("invasive", e.invasive.is_some()),
-        ];
-        for (field, has) in given {
+        for (field, has) in e.given() {
             if has && !e.sources.contains_key(field) {
                 return Err(format!("{who}: its `{field}` has no source"));
             }
@@ -271,6 +263,122 @@ pub fn check(l: &Library) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The most a text of an entry holds, and the most names, synonyms or list items.
+const MAX_NAME: usize = 200;
+const MAX_LIST: usize = 600;
+
+impl Entry {
+    /// Each field a source is named for, and whether this entry has a value of it.
+    pub fn given(&self) -> [(&'static str, bool); 22] {
+        [
+            ("botanical", true),
+            ("family", self.family.is_some()),
+            ("habit", true),
+            ("leaf", self.leaf.is_some()),
+            ("mature_height", true),
+            ("mature_spread", self.mature_spread.is_some()),
+            ("years_to_mature", self.years_to_mature.is_some()),
+            ("growth_rate", self.growth_rate.is_some()),
+            ("water_need", self.water_need.is_some()),
+            ("water_mm_week", self.water_mm_week.is_some()),
+            ("min_temp_c", self.min_temp_c.is_some()),
+            ("hardiness_zone", self.hardiness_zone.is_some()),
+            ("light", self.light.is_some()),
+            ("soil", self.soil.is_some()),
+            ("ph", self.ph.is_some()),
+            ("foliage_color", self.foliage_color.is_some()),
+            ("flower_color", self.flower_color.is_some()),
+            ("bloom", self.bloom.is_some()),
+            ("uses", self.uses.is_some()),
+            ("native", self.native.is_some()),
+            ("native_regions", self.native_regions.is_some()),
+            ("invasive", self.invasive.is_some()),
+        ]
+    }
+
+    /// Its common name in language `code`, else in English, else none.
+    pub fn common_in(&self, code: &str) -> Option<&str> {
+        self.common.get(code).or_else(|| self.common.get("en")).map(String::as_str)
+    }
+}
+
+/// An error saying what to fix, unless `e` is a plant: its ranges in order and in bounds, its words the library's own,
+/// its texts and lists no longer than a library holds. With `zones`, its hardiness zone is its minimum temperature's.
+pub fn check_entry(e: &Entry, zones: Option<&Zones>) -> Result<(), String> {
+    let who = format!("plant `{}`", e.botanical);
+    let named = |t: &str| !t.trim().is_empty() && t.chars().count() <= MAX_NAME && !t.chars().any(char::is_control);
+    if !named(&e.botanical) {
+        return Err(format!("a plant has no botanical name, or one past {MAX_NAME} characters"));
+    }
+    if e.synonyms.len() > MAX_LIST || e.common.len() > MAX_LIST || e.sources.len() > 4 * MAX_LIST || e.ids.len() > MAX_LIST {
+        return Err(format!("{who}: more than {MAX_LIST} synonyms, common names or ids"));
+    }
+    let texts = e.synonyms.iter().chain(e.common.values()).chain(e.common.keys()).chain(e.family.iter()).chain(e.sources.values());
+    if let Some(t) = texts.chain(e.sources.keys()).chain(e.ids.keys()).find(|t| !named(t)) {
+        return Err(format!("{who}: `{}` is no name: 1 to {MAX_NAME} characters", t.chars().take(40).collect::<String>()));
+    }
+    let lists = [&e.soil, &e.uses, &e.native_regions, &e.invasive];
+    if lists.iter().any(|l| l.as_ref().is_some_and(|l| l.len() > MAX_LIST || l.iter().any(|t| !named(t)))) {
+        return Err(format!("{who}: its soil, uses, native regions and invasive ranges are lists of names, {MAX_LIST} at most"));
+    }
+    let one_of = |what: &str, value: &Option<String>, among: &[&str]| match value {
+        Some(v) if !among.contains(&v.as_str()) => Err(format!("{who}: its {what} is `{v}`, not one of {}", among.join(", "))),
+        _ => Ok(()),
+    };
+    one_of("habit", &Some(e.habit.clone()), &HABITS)?;
+    one_of("leaf", &e.leaf, &LEAVES)?;
+    one_of("growth rate", &e.growth_rate, &RATES)?;
+    one_of("water need", &e.water_need, &WATER)?;
+    one_of("toxicity to pets", &Some(e.toxic_pets.clone()), &["yes", "no", "unknown"])?;
+    let range = |what: &str, r: &Option<[f64; 2]>, lo: f64, hi: f64| match r {
+        Some([a, b]) if !(a.is_finite() && b.is_finite() && *a >= lo && a <= b && *b <= hi) => {
+            Err(format!("{who}: its {what} runs from {a} to {b}: in order, {lo} to {hi}"))
+        }
+        _ => Ok(()),
+    };
+    range("mature height (mm)", &Some(e.mature_height), 10.0, 150_000.0)?;
+    range("mature spread (mm)", &e.mature_spread, 10.0, 150_000.0)?;
+    range("soil pH", &e.ph, 3.0, 10.0)?;
+    if e.years_to_mature.is_some_and(|y| !(y.is_finite() && y > 0.0 && y <= 5000.0))
+        || e.water_mm_week.is_some_and(|w| !(w.is_finite() && (0.0..=1000.0).contains(&w)))
+    {
+        return Err(format!("{who}: years to maturity are over 0 and up to 5000, water a week 0 to 1000 mm"));
+    }
+    if !e.popularity.is_finite() || e.popularity < 0.0 {
+        return Err(format!("{who}: its popularity is a number, 0 or more"));
+    }
+    // No colder than the coldest air measured on Earth: a tamarack bears -62 °C.
+    if e.min_temp_c.is_some_and(|t| !(-90.0..=30.0).contains(&t)) {
+        return Err(format!("{who}: it bears {:?} °C at the least: -90 to 30", e.min_temp_c));
+    }
+    if let Some(zones) = zones {
+        // The temperature is kept to a tenth of a degree, so at a zone's edge either side of it is its zone.
+        let of = e.min_temp_c.map(|t| [zone(zones, t - 0.06), zone(zones, t + 0.06)]);
+        if !of.map_or(e.hardiness_zone.is_none(), |z| e.hardiness_zone.is_some() && z.contains(&e.hardiness_zone)) {
+            return Err(format!("{who}: its hardiness zone {:?} is not its minimum temperature's", e.hardiness_zone));
+        }
+    } else if e.hardiness_zone.is_some_and(|z| !(1..=13).contains(&z)) {
+        return Err(format!("{who}: a hardiness zone is 1 to 13, not {:?}", e.hardiness_zone));
+    }
+    if e.bloom.as_ref().is_some_and(|b| b.is_empty() || b.len() > 12 || b.iter().any(|m| !(1..=12).contains(m))) {
+        return Err(format!("{who}: it blooms in months 1 to 12, not {:?}", e.bloom));
+    }
+    if e.light.as_ref().is_some_and(|x| x.is_empty() || x.len() > 3 || x.iter().any(|v| !LIGHT.contains(&v.as_str()))) {
+        return Err(format!("{who}: its light is of {}, not {:?}", LIGHT.join(", "), e.light));
+    }
+    if e.native.as_ref().is_some_and(|x| x.is_empty() || x.len() > 9 || x.iter().any(|v| !REGIONS.contains(&v.as_str()))) {
+        return Err(format!("{who}: it is native to regions of {}, not {:?}", REGIONS.join(", "), e.native));
+    }
+    let color = |what: &str, c: &Option<String>| match c {
+        Some(c) if !(c.len() == 7 && c.starts_with('#') && c.chars().skip(1).all(|x| x.is_ascii_hexdigit())) => {
+            Err(format!("{who}: its {what} is `{c}`, not #rrggbb"))
+        }
+        _ => Ok(()),
+    };
+    color("foliage colour", &e.foliage_color)?;
+    color("flower colour", &e.flower_color)
 }
 
 #[cfg(test)]

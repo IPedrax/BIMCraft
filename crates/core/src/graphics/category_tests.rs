@@ -57,7 +57,7 @@ fn model_categories_hold_each_family_category_and_no_component_row() {
     // A door's or a window's family is placed in a wall, as a door or a window: it is no component.
     assert!(super::component_category(crate::family::Category::Door).is_none());
     assert!(super::component_category(crate::family::Category::Window).is_none());
-    assert_eq!(COMPONENTS.len(), 18);
+    assert_eq!(COMPONENTS.len(), 20);
 }
 
 #[test]
@@ -163,6 +163,9 @@ fn object_styles_has_a_row_for_each_family_category_and_component_sets_them_all(
             "toposurfaceprimary",
             "toposurfacesecondary",
             "toposurfacefolding",
+            "plantingcanopy",
+            "plantingtrunk",
+            "plantinglabel",
             "railingrail",
             "railingpost",
             "railingbaluster",

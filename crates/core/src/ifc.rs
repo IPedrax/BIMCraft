@@ -95,6 +95,8 @@ const PLOT_NAMES: u64 = 77;
 const PLOT_NAMES_DEFINES: u64 = 78;
 const PANEL_PROPERTIES: u64 = 79;
 const PANEL_DEFINES: u64 = 80;
+const PLANT_PROPERTIES: u64 = 109;
+const PLANT_DEFINES: u64 = 110;
 const DISTRIBUTION_SERVES: u64 = 81;
 const CIRCUIT_MEMBERS: u64 = 82;
 const CLASSIFIED: u64 = 83;
@@ -188,6 +190,9 @@ pub const STAIR: &str = "BIMCraft_Stair";
 /// (the GlobalId of the board that supplies it). The system is also an IfcDistributionSystem the board is assigned to, which is
 /// what another tool reads it from.
 pub const PANEL: &str = "BIMCraft_Panel";
+/// The property set a planting component's plant parameters go in: its botanical and common name, its habit, its sizes
+/// and what it asks for, as the plant database has them ([`crate::plants::params`]).
+pub const PLANTING: &str = "BIMCraft_Planting";
 
 /// The property set a circuit's own data goes in, on its `IfcDistributionCircuit`: `Number`, `Rating` (the breaker, amperes), `Poles`,
 /// `Voltage` (the name, when it names one), `Classification`, `DemandFactor`, `Panel` (the GlobalId of its board, which is the
@@ -2646,6 +2651,27 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     }
                     if !props.is_empty() {
                         w.define(ent, PANEL, &props, (PANEL_PROPERTIES, PANEL_DEFINES), id);
+                    }
+                }
+                // A plant's parameters, each that has a value: a text as it reads, a list its items joined, a range its two ends.
+                if let Some(params) = crate::plants::params::parameters(m, f, &cp.type_name) {
+                    let mut props = Vec::new();
+                    for p in params.iter().filter(|p| !p.value.is_null()) {
+                        let name = p.name.replace(' ', "");
+                        let prop = match &p.value {
+                            Value::Number(n) => w.typed_property(&name, "IFCREAL", &real(n.as_f64().unwrap_or(0.0))),
+                            Value::String(t) => w.text_property(&name, None, t),
+                            Value::Array(a) => {
+                                let items: Vec<String> =
+                                    a.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)).collect();
+                                w.text_property(&name, None, &items.join(if a.iter().all(Value::is_number) { " " } else { ", " }))
+                            }
+                            other => w.text_property(&name, None, &other.to_string()),
+                        };
+                        props.push(prop);
+                    }
+                    if !props.is_empty() {
+                        w.define(ent, PLANTING, &props, (PLANT_PROPERTIES, PLANT_DEFINES), id);
                     }
                 }
             }

@@ -89,6 +89,9 @@ pub enum Kind {
     PrintSet,
     /// A publishing set: print sets in folders, each written as a format.
     PublishSet,
+    /// A project's plant database, and a plant of one, named `database: botanical name`.
+    PlantDatabase,
+    Plant,
     /// A classification table loaded into the project.
     Classification,
 }
@@ -137,6 +140,8 @@ impl Kind {
             Kind::CoordinatePoint => "coordinate point".into(),
             Kind::PrintSet => ui_msg!("print set").into(),
             Kind::PublishSet => ui_msg!("publishing set").into(),
+            Kind::PlantDatabase => "plant database".into(),
+            Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
         }
     }
@@ -183,6 +188,8 @@ impl Kind {
             "coordinate-point" => Kind::CoordinatePoint,
             "print-set" => Kind::PrintSet,
             "publish-set" => Kind::PublishSet,
+            "plant-database" => Kind::PlantDatabase,
+            "plant" => Kind::Plant,
             _ => Kind::Type(s.strip_prefix("type:")?.to_string()),
         })
     }
@@ -231,6 +238,8 @@ impl fmt::Display for Kind {
             Kind::CoordinatePoint => f.write_str("coordinate-point"),
             Kind::PrintSet => f.write_str("print-set"),
             Kind::PublishSet => f.write_str("publish-set"),
+            Kind::PlantDatabase => f.write_str("plant-database"),
+            Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
         }
     }
@@ -976,6 +985,10 @@ impl Model {
         add(Kind::CoordinatePoint, &mut points.iter());
         add(Kind::PrintSet, &mut self.print_sets.keys());
         add(Kind::PublishSet, &mut self.publish_sets.keys());
+        add(Kind::PlantDatabase, &mut self.plant_databases.iter().map(|d| &d.name));
+        let plants: Vec<String> =
+            self.plant_databases.iter().flat_map(|d| d.entries.iter().map(move |e| format!("{}: {}", d.name, e.botanical))).collect();
+        add(Kind::Plant, &mut plants.iter());
         out
     }
 
@@ -1425,7 +1438,9 @@ impl Model {
         for (kind, name) in now {
             if self.library.id(&kind, &name).is_none() {
                 let id = self.fresh_library_id();
-                let mut g = guid(self, Some(&kind), &name);
+                // A plant is known by the GUID it holds itself, which its name gave it and its links point at.
+                let own = if kind == Kind::Plant { crate::plants::database::guid_named(self, &name) } else { None };
+                let mut g = own.unwrap_or_else(|| guid(self, Some(&kind), &name));
                 while self.library.by_guid(g).is_some() || self.elements.contains_key(g) || g.pending().is_some() {
                     g = self.elements.fresh();
                 }
