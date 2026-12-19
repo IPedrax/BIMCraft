@@ -68,7 +68,7 @@ fn a_fascia_is_a_user_defined_fascia_covering_of_its_roof_one_item_for_each_run(
     let t = f.of("IFCCOVERINGTYPE");
     assert_eq!(t.len(), 1);
     assert_eq!([f.args(t[0])[2].as_str(), f.args(t[0])[9].as_str()], ["'Small'", ".NOTDEFINED."]);
-    // Its own values and quantities: the length along the section's middle, round the four mitres.
+    // Its own values and quantities: its length the fascia's own (Revit's Length, along its origin round the four mitres).
     let own = f.set(c[0], "BIMCraft_Fascia");
     assert_eq!(own["Profile"], "IFCLABEL('Cornice')");
     assert_eq!(own["Type"], "IFCLABEL('Small')", "the profile's type the fascia type carries");
@@ -78,7 +78,29 @@ fn a_fascia_is_a_user_defined_fascia_covering_of_its_roof_one_item_for_each_run(
     assert_eq!(own["Host"], format!("IFCIDENTIFIER({})", f.args(roof)[0]));
     let q = f.set(c[0], "BIMCraft_CoveringQuantities");
     let length: f64 = q["Length"].parse().unwrap();
-    assert!((length - 4.0 * 4100.0).abs() < 0.5, "{length}");
+    assert!((length - crate::fascia::length(&s.model, id, 0)).abs() < 1e-6, "{length}");
+    assert!((length - 16000.0).abs() < 0.5, "{length}");
+}
+
+#[test]
+fn a_fascias_angle_is_written_in_the_files_plane_angle_unit_and_its_length_is_the_one_it_reports() {
+    let (mut s, id) = hip();
+    let placed = run(&mut s, "fascia", json!({"roof": id, "type": "Small", "angle": 15, "horizontal": 50}));
+    let f = File::read(&ifc::export(&s.model));
+    // The file's plane angle unit is the radian, so 15° goes out as 0.2618.
+    let units = f.of("IFCSIUNIT");
+    assert!(units.iter().any(|u| f.args(*u)[1] == ".PLANEANGLEUNIT." && f.args(*u)[3] == ".RADIAN."));
+    let c = f.of("IFCCOVERING")[0];
+    let own = f.set(c, "BIMCraft_Fascia");
+    // Written to six places, as the writer's other angles are.
+    let angle = own["Angle"].trim_start_matches("IFCPLANEANGLEMEASURE(").trim_end_matches(')');
+    let angle: f64 = angle.parse().unwrap();
+    assert!((angle - 15f64.to_radians()).abs() < 1e-6, "{angle}");
+    // Its Length is what the fascia command and Properties report, not its volume over its section.
+    let q = f.set(c, "BIMCraft_CoveringQuantities");
+    let length: f64 = q["Length"].parse().unwrap();
+    let reported = placed["length"].as_f64().unwrap();
+    assert!((length - reported).abs() < 1e-6, "{length} against {reported}");
 }
 
 #[test]
