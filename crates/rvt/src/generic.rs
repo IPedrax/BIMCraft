@@ -119,12 +119,16 @@ pub(crate) const KINDS: [(i64, &str, Category, &str, Shape); 40] = [
 /// The categories whose elements are no body: Revit's id, what one and many are called in the notes, and why. A space (`OST_MEPSpaces`)
 /// is the air of the room it is in, which Revit draws in no 3D view; its graphics draw that air as a solid, from floor to floor,
 /// that would hide the pipes, ducts and fittings in it.
-pub(crate) const NO_BODY: [(i64, &str, &str, &str); 1] = [(
-    -2_003_600,
-    "space",
-    "spaces",
-    "it is a space, the air of the room it is in, which Revit draws in no 3D view: as a body it would hide what runs through it",
-)];
+pub(crate) const NO_BODY: [(i64, &str, &str, &str); 2] = [
+    (
+        -2_003_600,
+        "space",
+        "spaces",
+        "it is a space, the air of the room it is in, which Revit draws in no 3D view: as a body it would hide what runs through it",
+    ),
+    // A reveal (`OST_Reveals`) is a cut, not a body: Revit draws it as the wall less its profile. Reveals aren't read yet.
+    (crate::sweeps::OST_REVEALS, "reveal", "reveals", "reveals aren't read yet: a reveal is cut from its wall, and has no body of its own"),
+];
 
 /// A category the table has no name for: its elements come in as boxes named by its id. Every category with a reader is named.
 fn by_id(category: i64) -> bool {
@@ -698,7 +702,13 @@ fn boxes(
         Scope::Unnamed(k) => Some(k),
         _ => None,
     };
-    let records = || f.of_category(category).filter(move |r| if let Scope::Only(o) = scope { o.contains(&r.id) } else { true });
+    let swept = cx.swept.clone();
+    let swept = &swept;
+    let records = || {
+        f.of_category(category)
+            .filter(move |r| !swept.contains(&r.id))
+            .filter(move |r| if let Scope::Only(o) = scope { o.contains(&r.id) } else { true })
+    };
     let (box_so, turned_so, flat) = if known.is_some() {
         (
             "comes in as a box of its record's box: its category has no name here, and its shape and its connectors are not read",
