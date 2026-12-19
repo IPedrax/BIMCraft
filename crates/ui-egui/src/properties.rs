@@ -271,6 +271,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "openings_area_m2", msg!("Openings Area"), AreaShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Structural", "structural", "Structural", Flag),
+            ("Other", "exterior", msg!("Exterior"), Flag),
             ("Structural", "framing", "Framing", Framing),
             ("Structural", "framing_angle", msg!("Joist Direction"), NumberOr(msg!("Automatic"))),
             ("Graphics", "pattern_angle", "Pattern Angle", Angle),

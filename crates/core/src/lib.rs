@@ -168,6 +168,8 @@ pub mod fills;
 mod fixtures;
 #[cfg(test)]
 mod flip_tests;
+#[cfg(test)]
+mod flow_tests;
 mod font;
 #[cfg(test)]
 mod formula_visibility_tests;

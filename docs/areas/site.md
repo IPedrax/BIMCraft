@@ -371,6 +371,62 @@ Level Top, Path Length and Curb Length.
 Not yet: a curb's edges picked one by one in the window (the `curb` command takes them), dropped kerbs placed in the
 window, arcs and splines in a centreline other than as the sketch facets them, and a Terrace tool in the window.
 
+## Stormwater
+
+Where rain runs on the ground is worked out, never stored (`site/flow.rs`; the commands in `site/stormwater.rs`).
+
+- **The surface** is the tops of the toposolids (their sub-divisions, paths and terraces with them) and of the floors
+  marked **exterior** (`Floor::exterior`, the Exterior row of a floor's Properties: a terrace, a paved yard), which
+  cover the ground under them, as flat convex pieces with their planes (`flow::Net`). Toposurfaces join it where the
+  project has no toposolid, or when `ids` names them. It is kept with the model until an element changes
+  (`Derived::flow`), and so are the catchments worked out on it.
+- The pieces need not share corners: a sub-division's edge cuts its host's triangles where it likes. So each edge
+  knows, stretch by stretch, the piece across it (`Net::across`), and the rim of the ground is where there is none.
+- **Following water** (`Net::trace`): on a piece it runs straight down the slope (a piece falling less than 1e-6 is
+  level and holds it) to the edge; across the edge if the piece there carries it on; **along** the edge if that piece
+  falls back to it (a valley) or stands more than 1 mm above (a step, a kerb's foot: water turns along it); over a
+  step down onto the piece below. At a corner it takes the steepest way down among the pieces that meet there, into
+  one or along an edge. It ends at a **drain** (a component of the drain category standing on the surface, within
+  500 mm of its height, which takes what passes within its own size, or within `drain_radius`), at a **sink** (a
+  low point with no way down, or a level piece), or over the **edge** of the ground.
+- **Valleys** are the stretches two pieces both fall to, and the foot of a step a piece falls to; **ridges** those
+  both fall from.
+- **Catchments** (`Net::catchments`): each piece goes whole to the outfall the water from its middle comes to, and
+  water that runs onto a piece is taken where that piece's goes, so the ground is followed once however big; a ring
+  of pieces each running onto the next is settled by following the water itself. The rim's outfalls are its runs of
+  stretches water crosses that touch each other, each at its lowest point.
+- A sink's **ponding** is the water that stands before it spills: up to the lowest point of the edge of its
+  catchment (over a step, the step's top), its area the part of the catchment's pieces under that height.
+
+`flow {ids?, spacing?, view?, drain_radius?}` tells the sinks, valleys, ridges, the paths from a grid of seeds and the
+outfalls. `catchments {ids?, rainfall?, coefficient?}` tells each outfall's area, its runoff coefficient weighed by
+area and its flow by the Rational Method, `Q = C · i · A`, with a `storm_size_hint` that `storm_size` takes.
+`drainage_check {ids?, tolerance_m2?, spacing?, reach?}` warns of **ponding** (a sink with more standing water than
+the tolerance), **water running at a wall** (a path from open ground that meets a wall standing in the ground it runs
+on; paths that start under a floor not marked exterior are under the building and left out) and **flat paving** (a
+paved piece falling less than the code's least slope).
+
+The numbers are a building code's, in the Plumbing tab's **Stormwater Runoff** section (`site/runoff.rs`,
+`data/codes/plumbing/hec-22.json`): the runoff coefficients by kind of surface and the least slope of paving, from
+FHWA's HEC-22 (4th edition, Tables 4.1 and 5.2), a public-domain design manual, so every number is marked practice.
+A coefficient is a range there; `coefficient` takes its high end (the default, for a peak flow), its middle or its
+low end. Which material is which kind of surface is read from the material's name by the section's words (Grass,
+Asphalt, Concrete, Paving, …, in English or the project's language), a lawn's row by the piece's own slope; a
+material no word matches is the section's `ground`, or `paving` for a floor. These words are BIMCraft's reading, marked
+assumption, and the project's to change. The rainfall is given, the project's Site and Climate's, or the storm code's
+default up to the area that code allows it for.
+
+A plan draws it where its view asks: `graphics {view, flow: {arrows?, valleys?, sinks?, spacing?}}`. The arrows stand
+on a grid `spacing` mm apart (10 mm on the view's paper without one: 2 m at 1:200), the valleys are a heavier line,
+and a sink is a circle with a cross and the area of the water that stands there. They are the subcategories Flow
+Arrows, Valleys and Sinks of toposolids, each drawn for the element whose top it lies on, so a view hides or restyles
+them as any other. In the window they are in Site > Surface > Analysis, with Flow Spacing, Catchments and Drainage
+Check, whose Show opens the plan at the place (`site/stormwater.rs` of the desktop).
+
+Not yet: the arrows in a 3D view; a wall or a kerb's body turning the water (only a step in the ground does); a
+triangle split where the flow from it parts to two outfalls (it goes whole to one, by its middle); gravel and water
+among the kinds of surface (HEC-22's table has neither).
+
 ## Fast edits
 
 What one point's edit costs on a big survey is measured by `timing_of_one_point_edits_on_big_surveys` (an ignored test,

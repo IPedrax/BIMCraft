@@ -689,6 +689,8 @@ pub struct Derived {
     parent: Option<(u64, u64, Arc<Lookup>)>,
     /// What a slab asks of each shaft, with the token and version of the elements it is of.
     shafts: Mutex<Option<KeptShafts>>,
+    /// The surfaces stormwater is followed over ([`crate::site::flow::Net`]), by what they are made of.
+    flows: Mutex<Option<KeptFlows>>,
     /// The walls' and runs' tile index ([`crate::walls::Index`]), with the token and version of the elements and the types it
     /// was made of: what a run's joins ask of its neighbours, kept so a plan of thousands of runs never scans every element.
     index: Mutex<Option<KeptIndex>>,
@@ -776,6 +778,7 @@ type KeptBox = (
 );
 
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
+type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
 type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
@@ -835,6 +838,33 @@ impl Derived {
             *now = Some((token, version, Arc::clone(&made)));
         }
         made
+    }
+
+    /// The surface stormwater is followed over for `stamp` (what it is made of), kept until the elements change.
+    pub(crate) fn flow(
+        &self,
+        elements: &Elements,
+        stamp: u64,
+        make: impl FnOnce() -> Result<Arc<crate::site::flow::Net>, String>,
+    ) -> Result<Arc<crate::site::flow::Net>, String> {
+        let state = elements.state();
+        if let Ok(now) = self.flows.lock()
+            && let Some((t, v, kept)) = now.as_ref()
+            && (*t, *v) == state
+            && let Some(net) = kept.get(&stamp)
+        {
+            return Ok(Arc::clone(net));
+        }
+        let made = make()?;
+        if let Ok(mut now) = self.flows.lock() {
+            match now.as_mut() {
+                Some((t, v, kept)) if (*t, *v) == state && kept.len() < 8 => {
+                    kept.insert(stamp, Arc::clone(&made));
+                }
+                _ => *now = Some((state.0, state.1, HashMap::from([(stamp, Arc::clone(&made))]))),
+            }
+        }
+        Ok(made)
     }
 
     /// The tile index of the walls and runs of `elements` with `types`, kept until either changes: the index of the model
@@ -1261,6 +1291,7 @@ impl Clone for Derived {
             now: Mutex::new(None),
             parent: self.current(),
             shafts: Mutex::new(None),
+            flows: Mutex::new(None),
             index: Mutex::new(None),
             parent_index: Mutex::new(self.index.lock().ok().and_then(|i| i.clone())),
             model_box: Mutex::new(None),
