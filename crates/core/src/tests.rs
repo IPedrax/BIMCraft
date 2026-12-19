@@ -5175,6 +5175,34 @@ fn walls_attached_to_a_roof_follow_its_underside() {
 }
 
 #[test]
+fn a_wall_attached_to_a_roof_works_the_roof_out_once_until_the_model_changes() {
+    let mut s = Session::new();
+    let ids = house(&mut s);
+    let roof = run(&mut s, "roof", json!({"gable": true}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"ids": ids, "attach_top": roof}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    let w = w.clone();
+    let first = s.model.top_z(&w);
+    let before = crate::model::roof_prisms_made();
+    for _ in 0..50 {
+        assert_eq!(s.model.top_z(&w), first);
+    }
+    // Asking a wall's height again and again (joins, bounds, every piece of its solid) reads the roof's shape kept.
+    assert_eq!(crate::model::roof_prisms_made(), before, "the roof was worked out again for each height asked");
+    // Nor is the wall's height measured against the roof again: once for the model as it is.
+    let measured = crate::walls::heights_measured();
+    for _ in 0..50 {
+        assert_eq!(s.model.top_z(&w), first);
+    }
+    assert_eq!(crate::walls::heights_measured(), measured, "the wall's height was measured again for each time it was asked");
+    // The roof changed, the wall follows it.
+    run(&mut s, "modify", json!({"id": roof, "slope": 45}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    let steeper = s.model.top_z(&w.clone());
+    assert!(steeper > first + 500.0, "{first} then {steeper}");
+}
+
+#[test]
 fn sloped_floors_rise_along_their_slope_arrow() {
     let mut s = Session::new();
     house(&mut s);
