@@ -220,6 +220,19 @@ Toposolid, on as it comes; off, on the level), unless something stands higher th
 - **Visibility/Graphics**: a view's surface pattern override for the Toposolid category (`graphics {view, categories:
   {toposolid: {projection: {foreground, background}}}}`) is drawn over its top in that view, at any detail level.
 
+## Fast edits
+
+What one point's edit costs on a big survey is measured by `timing_of_one_point_edits_on_big_surveys` (an ignored test,
+run by hand in a release build: `cargo test --release -p bimcraft-core --lib -- --ignored timing_of_one_point_edits
+--nocapture`). A shaped top's triangulation in plan is kept by what it is made of there (`Model::triangulated`,
+`Derived::top_plan`: its outline, holes, points' places and split lines, never a height), so the check after a command and
+the drawing after it triangulate once between them, and a point raised or lowered triangulates nothing anew. Contours are
+cut from the top's pieces in about a millisecond for ten thousand points, and are drawn while Modify Sub Elements is on,
+as at any time: the plan is the core's drawing, which no tool hides.
+
+Not done yet: re-triangulating only round the point that changed, and a drag's preview without a command a frame. At
+9,800 points a point's move is 0.27 s as a command and 0.13 s to rebuild the top's pieces, where the aim is under 50 ms.
+
 ## Simplify
 
 `simplify_toposolid {id, keep}` keeps `keep` % of the points, those whose height differs most from the plane through their

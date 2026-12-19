@@ -725,7 +725,14 @@ pub struct Derived {
     /// Toposolids' whole tops ([`crate::site::topo::whole_top`]) by what they are made of: shared by the model's copies, so a
     /// survey of thousands of points is triangulated once, not at each draw.
     tops: Arc<Mutex<HashMap<u64, Arc<Vec<crate::site::topo::Piece>>>>>,
+    /// Shaped tops' triangulations in plan ([`Model::triangulated`]) by what they are made of there: an outline, its
+    /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
+    /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
+    top_plans: Arc<Mutex<HashMap<u64, KeptPlan>>>,
 }
+
+/// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
+pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
 
 /// The most toposolid tops kept; past that they are let go, all at once.
 const TOPS_KEPT: usize = 64;
@@ -1123,6 +1130,23 @@ impl Derived {
         made
     }
 
+    /// A shaped top's triangulation in plan, kept by `key` (what it is made of there), or made by `make` and kept.
+    pub(crate) fn top_plan(&self, key: u64, make: impl FnOnce() -> Result<crate::triangulation::Triangulation, String>) -> KeptPlan {
+        if let Ok(kept) = self.top_plans.lock()
+            && let Some(plan) = kept.get(&key)
+        {
+            return Arc::clone(plan);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.top_plans.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
     /// The model lines of shape `key` in its own axes, of families `families`: kept with the shapes' pieces, or made by `make`
     /// (a solve of its family's constraints) and kept.
     pub(crate) fn model_lines(
@@ -1230,6 +1254,7 @@ impl Clone for Derived {
             shapes: Arc::clone(&self.shapes),
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),
+            top_plans: Arc::clone(&self.top_plans),
         }
     }
 }
