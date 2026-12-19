@@ -300,3 +300,32 @@ fn a_rotated_or_mirrored_floor_turns_its_joists_with_it() {
     let run_deg = (longest.1.1 - longest.0.1).atan2(longest.1.0 - longest.0.0).to_degrees();
     assert!(same(run_deg, 105.0), "joists run at {run_deg}");
 }
+
+#[test]
+fn a_callouts_line_ends_where_its_span_does_at_any_zoom_and_only_its_arrows_and_words_grow() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let (a, b) = (P2(1000.0, 1500.0), P2(4000.0, 1500.0));
+    run(&mut s, "tag", json!({"id": floor, "span": [[a.0, a.1], [b.0, b.1]]}));
+    // Zoomed in close (the annotation factor well above 1) and out to a whole 1:100 plan (well below).
+    for scale in [0.5, 0.02] {
+        let view = render::View { angle: 0.0, scale, cx: 2500.0, cy: 1500.0, width: 1600, height: 1000 };
+        let d = render::draw(&s.model, 100000, view);
+        assert!((d.k - 1.0).abs() > 0.2, "the annotation factor is not 1 at {scale}: {}", d.k);
+        let (pa, pb) = (view.px(a), view.px(b));
+        let near = |p: (f32, f32), q: (f32, f32)| (p.0 - q.0).hypot(p.1 - q.1) < 0.5;
+        let line = d.prims.iter().any(|p| match p {
+            render::Prim::Line { pts, .. } => pts.len() == 2 && near(pts[0], pa) && near(pts[1], pb),
+            _ => false,
+        });
+        assert!(line, "at {scale} the callout's line runs from {pa:?} to {pb:?}");
+        // Each arrowhead's tip stays at its end of the line.
+        for tip in [pa, pb] {
+            let headed = d.prims.iter().any(|p| match p {
+                render::Prim::Fill { rings, .. } => rings.iter().any(|r| r.len() == 3 && near(r[0], tip)),
+                _ => false,
+            });
+            assert!(headed, "at {scale} an arrowhead at {tip:?}");
+        }
+    }
+}

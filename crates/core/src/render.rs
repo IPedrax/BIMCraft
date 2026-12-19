@@ -9871,14 +9871,17 @@ fn framing_callout(d: &mut Drawing, m: &Model, t: &Tag, [a, b]: [P2; 2]) {
     if len < 1.0 {
         return;
     }
-    let from = d.prims.len();
+    // The line is the model's, its ends where the span's are; only its arrowheads and lettering are the paper's, grown by the
+    // view's annotation factor each about its own place.
     d.stroke(vec![pa, pb], Pen::PROJECTION, INK, None, false);
     let (ux, uy) = ((pb.0 - pa.0) / len, (pb.1 - pa.1) / len);
     // A half arrowhead at each end, on the same side, as a span's arrows are drawn: 10 px back along the line, 4 px off it.
     let (nx, ny) = (-uy, ux);
     let head = |d: &mut Drawing, tip: (f32, f32), back: f32| {
+        let from = d.prims.len();
         let base = (tip.0 - ux * back * 10.0, tip.1 - uy * back * 10.0);
         d.push(Prim::Fill { rings: vec![vec![tip, base, (base.0 + nx * 4.0, base.1 + ny * 4.0)]], color: INK });
+        d.grow(from, tip);
     };
     head(d, pb, 1.0);
     head(d, pa, -1.0);
@@ -9894,6 +9897,7 @@ fn framing_callout(d: &mut Drawing, m: &Model, t: &Tag, [a, b]: [P2; 2]) {
     // Its lettering 8 px over the line, on the side up the page as it reads.
     let (sin, cos) = angle.sin_cos();
     let at = (mid.0 + sin * 8.0, mid.1 - cos * 8.0);
+    let from = d.prims.len();
     d.text_turned(&text, at, 10.0, angle, INK);
     d.grow(from, mid);
 }
