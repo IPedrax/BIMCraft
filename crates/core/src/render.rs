@@ -2170,7 +2170,7 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
             Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
-            Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.anchor(t.host).map(|a| a + t.offset)),
+            Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.tag_anchor(t).map(|a| a + t.offset)),
             // A multistorey stair is on the plan of every level it passes.
             Element::Stair(st) if st.multistorey && m.storeys(st).iter().any(|s| s.0 == level) => {
                 if let Some(l) = stairs::layout(m, e) {
@@ -4754,10 +4754,13 @@ fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
         Element::Ceiling(c) => of_ring(&c.boundary),
         Element::Roof(r) => of_ring(&r.boundary),
         // A tag stands at its host's anchor and its own offset from it; its lettering past that is the slack's.
-        Element::Tag(t) => m.anchor(t.host).map(|at| {
-            let to = at + t.offset;
-            [at.0.min(to.0), at.1.min(to.1), at.0.max(to.0), at.1.max(to.1)]
-        }),
+        Element::Tag(t) => match t.span {
+            Some([a, b]) => Some([a.0.min(b.0), a.1.min(b.1), a.0.max(b.0), a.1.max(b.1)]),
+            None => m.tag_anchor(t).map(|at| {
+                let to = at + t.offset;
+                [at.0.min(to.0), at.1.min(to.1), at.0.max(to.0), at.1.max(to.1)]
+            }),
+        },
         _ if e.column().is_some() || e.run().is_some() || matches!(e, Element::Component(_)) => match crate::bounds::primitive(m, id) {
             crate::bounds::Bounds::Box([lo, hi]) => Some([lo[0], lo[1], hi[0], hi[1]]),
             _ => None,
@@ -6246,7 +6249,7 @@ pub(crate) fn plan_raw(
             Element::Tag(t)
                 if m.annotation_in(e, key, up)
                     && m.elements.id(t.host).is_some_and(shown)
-                    && m.anchor(t.host).is_some_and(|a| inside(a + t.offset)) =>
+                    && m.tag_anchor(t).is_some_and(|a| inside(a + t.offset)) =>
             {
                 tag(&mut d, m, t, &rooms)
             }
@@ -9834,7 +9837,10 @@ fn level_marker(d: &mut Drawing, (x, y): (f32, f32), t: &crate::elevation_types:
 /// A tag: a door's mark in a box, a window's in a hexagon, over a paper fill; any other element's label as plain
 /// text over a paper fill; with a leader, a line to the point it names.
 fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
-    let Some(anchor) = m.anchor(t.host) else { return };
+    if let Some(span) = t.span {
+        return framing_callout(d, m, t, span);
+    }
+    let Some(anchor) = m.tag_anchor(t) else { return };
     let head = anchor + t.offset;
     if t.leader {
         d.line(&[anchor, head], Pen::PROJECTION, INK, false);
@@ -9855,6 +9861,41 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     }
     d.text(&text, (x, y), 10.0, INK);
     d.grow(from, (x, y));
+}
+
+/// A framing callout, as framing plans draw a field of joists or rafters (Revit's beam system span tag): a line across the field
+/// with a half arrowhead at each end, and what it reads lettered along it, over the line's middle, upright.
+fn framing_callout(d: &mut Drawing, m: &Model, t: &Tag, [a, b]: [P2; 2]) {
+    let (pa, pb) = (d.view.px(a), d.view.px(b));
+    let len = (pb.0 - pa.0).hypot(pb.1 - pa.1);
+    if len < 1.0 {
+        return;
+    }
+    let from = d.prims.len();
+    d.stroke(vec![pa, pb], Pen::PROJECTION, INK, None, false);
+    let (ux, uy) = ((pb.0 - pa.0) / len, (pb.1 - pa.1) / len);
+    // A half arrowhead at each end, on the same side, as a span's arrows are drawn: 10 px back along the line, 4 px off it.
+    let (nx, ny) = (-uy, ux);
+    let head = |d: &mut Drawing, tip: (f32, f32), back: f32| {
+        let base = (tip.0 - ux * back * 10.0, tip.1 - uy * back * 10.0);
+        d.push(Prim::Fill { rings: vec![vec![tip, base, (base.0 + nx * 4.0, base.1 + ny * 4.0)]], color: INK });
+    };
+    head(d, pb, 1.0);
+    head(d, pa, -1.0);
+    let text = m.tag_text_with(t, &crate::rooms::Rooms::new(m));
+    // Upright: read from the left or from below, whichever way the line was drawn (radians, clockwise on screen).
+    let mut angle = uy.atan2(ux);
+    if angle > std::f32::consts::FRAC_PI_2 {
+        angle -= std::f32::consts::PI;
+    } else if angle <= -std::f32::consts::FRAC_PI_2 {
+        angle += std::f32::consts::PI;
+    }
+    let mid = ((pa.0 + pb.0) / 2.0, (pa.1 + pb.1) / 2.0);
+    // Its lettering 8 px over the line, on the side up the page as it reads.
+    let (sin, cos) = angle.sin_cos();
+    let at = (mid.0 + sin * 8.0, mid.1 - cos * 8.0);
+    d.text_turned(&text, at, 10.0, angle, INK);
+    d.grow(from, mid);
 }
 
 /// A circuit in the plan of its board's level: its home run, a dashed line from its first device toward the board (up to 800 mm,

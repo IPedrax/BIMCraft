@@ -3004,6 +3004,11 @@ impl BimApp {
                     .spot_host(level, view.mm(q))
                     .filter(|id| matches!(model.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_)))),
                 Tool::Tag => d.pick(q, PICK).filter(|id| model.anchor(*id).is_some()),
+                // A framed host, the one the callout started on once it has.
+                Tool::FramingCallout(Some((host, _))) => Some(*host),
+                Tool::FramingCallout(None) | Tool::FramingTag => {
+                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::framing::tags::framing(&model, *id).is_some())
+                }
                 // A linked model's element (its link gives the coordinates) or a CAD drawing.
                 Tool::Acquire => d
                     .pick_all(q, PICK)
@@ -4587,6 +4592,32 @@ impl BimApp {
             Tool::Acquire => {
                 if let Some(id) = hovered {
                     self.acquire_from(id);
+                }
+            }
+            &Tool::FramingCallout(start) => {
+                let p = round(v.mm(at));
+                match start {
+                    None => {
+                        if let Some(id) = hovered {
+                            self.tool = Tool::FramingCallout(Some((id, p)));
+                        }
+                    }
+                    Some((host, a)) => {
+                        // The same spot again (within a few pixels): across the field, as the command lays it.
+                        let span = if a.dist(p) * v.scale < 6.0 { json!(true) } else { json!([point(a), point(p)]) };
+                        self.run("tag", json!({"ids": [host], "level": key, "span": span}));
+                        self.tool = Tool::FramingCallout(None);
+                    }
+                }
+            }
+            Tool::FramingTag => {
+                let q = v.mm(at);
+                let picked = hovered.and_then(|id| {
+                    let f = bimcraft_core::framing::tags::framing(m, id)?;
+                    Some((id, bimcraft_core::framing::tags::member_at(&f, q, 8.0 / v.scale)?))
+                });
+                if let Some((id, key_of)) = picked {
+                    self.run("tag", json!({"ids": [id], "level": key, "member": key_of, "leader": self.tag_leader}));
                 }
             }
             Tool::Tag => {
@@ -7392,6 +7423,8 @@ impl BimApp {
                         offset: m.tag_offset(id),
                         leader: self.tag_leader,
                         label,
+                        member: None,
+                        span: None,
                     }));
                 }
                 return;
