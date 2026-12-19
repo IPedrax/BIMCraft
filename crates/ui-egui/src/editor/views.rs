@@ -743,6 +743,9 @@ impl FamilyEditor {
         if self.planes.iter().any(|p| p.guid == g && p.datum()) {
             return Err(t("a datum stays: it can't be deleted").to_string());
         }
+        if let Some(e) = self.deletion_refusal(&[Picked::Plane(g)]) {
+            return Err(e);
+        }
         let on = f.hosted_on(g);
         if !on.is_empty() {
             return Err(tf("the plane can't go while {} is drawn on it", &[&on.join(", ")]));
@@ -1728,6 +1731,7 @@ impl FamilyEditor {
                 let lock = |r: DimRef| FamilyDimension {
                     id: 0,
                     guid: Guid::new(),
+                    pinned: false,
                     view: bimcraft_core::family::DimView::of(which),
                     refs: vec![r],
                     at: cache.staged.from_view(which, at_view(p)),
@@ -1871,6 +1875,9 @@ impl FamilyEditor {
         // The family as the type previewed flexes it: where its dimensions put its planes and what is drawn on them.
         let family: Option<Family> =
             drawn.as_ref().map(|f| f.flexed(&values).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| f.clone()));
+        let pins = self.selecting.pins;
+        let is_pinned = |p: Picked| family.as_ref().is_some_and(|f| bimcraft_core::family::select::pinned(f, p));
+        let pickable = |p| pins || !is_pinned(p);
         let on_screen = dims::screen_of(view, pane.min);
         let pick_plane = |p: egui::Pos2| -> Option<Guid> { plane_at(&c.drawing, &c.staged, p) };
         let kind = self.views.dim_kind;
@@ -1902,7 +1909,7 @@ impl FamilyEditor {
             _ => Vec::new(),
         };
         let grips = match family.as_ref() {
-            Some(f) if editable => self.grips(&pivots, f, &c.staged, which, &on_screen),
+            Some(f) if editable && self.only_selected().is_none_or(pickable) => self.grips(&pivots, f, &c.staged, which, &on_screen),
             _ => Vec::new(),
         };
         let selected_dim = self.selected_dimension();
@@ -2362,9 +2369,10 @@ impl FamilyEditor {
         }
         // A selected extrusion's Start and End, where the view sees its plane edge-on: shape handles to drag (F5); one tied to
         // a parameter, a formula or a dimension, greyed. Its profile's edges' handles too, drawn alike.
-        let handles = if editable { self.end_handles(&c.staged, which) } else { Vec::new() };
+        let form_handles = editable && self.selected_form().is_none_or(|i| pickable(Picked::Form(i)));
+        let handles = if form_handles { self.end_handles(&c.staged, which) } else { Vec::new() };
         let shapes = match (drawn.as_ref(), family.as_ref()) {
-            (Some(d), Some(f)) if editable => self.shape_handles(d, f, &c.staged, which),
+            (Some(d), Some(f)) if form_handles => self.shape_handles(d, f, &c.staged, which),
             _ => Vec::new(),
         };
         // The handle under the pointer that a drag takes, lit; a greyed one never is.
@@ -2517,7 +2525,8 @@ impl FamilyEditor {
             && self.views.pasting.is_none())
         .then(|| response.interact_pointer_pos())
         .flatten()
-        .and_then(|p| scene.as_ref().and_then(|s| s.form_hit(at_view(p))));
+        .and_then(|p| scene.as_ref().and_then(|s| s.form_hit(at_view(p))))
+        .filter(|&i| pickable(Picked::Form(i)));
         // A double click on a text in one of the family's text types writes it where it is, as a note is (`writing.rs`).
         let write = (editable
             && annotation
@@ -2529,7 +2538,7 @@ impl FamilyEditor {
         .flatten()
         .and_then(|p| self.symbol_at(&c.staged.model, at_view(p), 6.0 / view.scale.max(1e-9)))
         .map(|(i, _)| i)
-        .filter(|i| self.writable(*i) || self.is_label(*i));
+        .filter(|&i| pickable(Picked::Symbol(i)) && (self.writable(i) || self.is_label(i)));
         // A box let go where it began (a slow or a shaky click, which egui calls a drag) is the click there (FE-20).
         let box_click = self.selection.box_click(ui, &response);
         // An adaptive family's views only show it: its tools are in {3D}.
@@ -2702,6 +2711,7 @@ impl FamilyEditor {
         let symbol_grips: Vec<egui::Pos2> = if annotation {
             self.symbol_marks()
                 .into_iter()
+                .filter(|(i, _)| pickable(Picked::Symbol(*i)))
                 .flat_map(|(i, mark)| {
                     let part = self.symbols.get(i).map(|y| y.part);
                     let pts: Vec<P2> = match mark {
@@ -2727,14 +2737,19 @@ impl FamilyEditor {
                 return None;
             }
             match dims::clicked(&marks, &self.dimensions, selected_dim, align_lock, &locks, p, &on_screen) {
-                Some(Clicked::Select(g)) => return Some(Picked::Dimension(g)),
+                Some(Clicked::Select(g)) => return pickable(Picked::Dimension(g)).then_some(Picked::Dimension(g)),
                 Some(_) => return None,
                 None => {}
             }
             let s = scene.as_ref()?;
             let hit = s.hit(p, pick_plane(p), &chosen)?;
+            // Select Pinned Elements off (FE-17): what is pinned is passed over, a box beginning on it instead.
+            if !pins && is_pinned(hit) {
+                return None;
+            }
             (matches!(hit, Picked::Symbol(_)) || s.under(p, &chosen)).then_some(hit)
         };
+        let on_pinned = |s: &super::select_box::Scene, p: egui::Pos2| !pins && s.hit(p, pick_plane(p), &chosen).is_some_and(is_pinned);
         self.views.over_selected =
             !self.selection.is_empty() && response.hover_pos().and_then(press_hit).is_some_and(|h| self.selection.contains(h));
         // Ctrl held: a drag of the selection copies it, and the status bar says so.
@@ -2775,15 +2790,19 @@ impl FamilyEditor {
             && self.views.pasting.is_none();
         let start =
             response.drag_started_by(PointerButton::Primary).then(|| ui.input(|i| i.pointer.press_origin())).flatten().filter(|p| {
-                free && scene.as_ref().is_some_and(|s| !s.under(*p, &chosen))
+                free && scene.as_ref().is_some_and(|s| !s.under(*p, &chosen) || on_pinned(s, *p))
                     && !on_handle(*p)
                     && grips.iter().all(|(_, at)| at.distance(*p) > super::pivot::REACH)
-                    && (!annotation || self.symbol_at(&c.staged.model, at_view(*p), reach).is_none_or(|(_, n)| n.is_none()))
-                    && dims::clicked(&marks, &self.dimensions, selected_dim, align_lock, &locks, *p, &on_screen).is_none()
+                    && (!annotation
+                        || self
+                            .symbol_at(&c.staged.model, at_view(*p), reach)
+                            .is_none_or(|(i, n)| n.is_none() || !pickable(Picked::Symbol(i))))
+                    && dims::clicked(&marks, &self.dimensions, selected_dim, align_lock, &locks, *p, &on_screen)
+                        .is_none_or(|hit| matches!(hit, Clicked::Select(g) if !pickable(Picked::Dimension(g))))
             });
         let boxed = super::select_box::track(&mut self.selection, ui, &response, &painter, pane, start);
         if let (Some((from, to)), Some(scene)) = (boxed, scene.as_ref()) {
-            let taken = scene.in_box(from, to);
+            let taken: Vec<Picked> = scene.in_box(from, to).into_iter().filter(|p| pins || !is_pinned(*p)).collect();
             self.selection.apply(&taken, super::select_box::How::of(crate::canvas::click_modifiers(ui)));
         }
         // The view's ways in the family's axes, for the move below (the view's drawing isn't read past here).
@@ -2828,8 +2847,14 @@ impl FamilyEditor {
         {
             let q = at_view(p);
             if let Some((i, Some(node))) = self.symbol_at(&c.staged.model, q, 6.0 / view.scale.max(1e-9)) {
-                self.selection.apply(&[Picked::Symbol(i)], super::select_box::How::Replace);
-                self.views.symbol_drag = Some((i, Some(node), q));
+                if is_pinned(Picked::Symbol(i)) {
+                    if pins {
+                        problem = self.pinned_refusal(&[Picked::Symbol(i)]);
+                    }
+                } else {
+                    self.selection.apply(&[Picked::Symbol(i)], super::select_box::How::Replace);
+                    self.views.symbol_drag = Some((i, Some(node), q));
+                }
             }
         }
         if let Some((i, node, last)) = self.views.symbol_drag
@@ -2885,7 +2910,9 @@ impl FamilyEditor {
                 && let Some(p) = ui.input(|i| i.pointer.press_origin())
             {
                 // A plane its pivot holds turns by its grip, never slides.
-                let own = self.selected_plane().filter(|g| self.planes.iter().any(|q| q.guid == *g && !q.datum() && q.pivot.is_none()));
+                let own = self
+                    .selected_plane()
+                    .filter(|g| pickable(Picked::Plane(*g)) && self.planes.iter().any(|q| q.guid == *g && !q.datum() && q.pivot.is_none()));
                 match own.filter(|g| pick_plane(p) == Some(*g)) {
                     Some(_) => {
                         let base = self.snap_in_view(&c.staged, which, &view, at_view(p), &[], false, &[]);
@@ -3024,15 +3051,19 @@ impl FamilyEditor {
         if let Some((hit, lengths)) = on_dims {
             let done = match hit {
                 Clicked::Select(g) => {
-                    self.click_select(Some(Picked::Dimension(g)), crate::canvas::click_modifiers(ui));
+                    let p = Picked::Dimension(g);
+                    self.click_select(pickable(p).then_some(p), crate::canvas::click_modifiers(ui));
                     Ok(())
                 }
                 Clicked::Lock(g, i) => self.toggle_lock(g, i, lengths.get(i).copied().unwrap_or(0.0)),
                 Clicked::Equal(g) => self.toggle_equal(g),
-                Clicked::Unlock(g) => {
-                    self.delete_dimension(g);
-                    Ok(())
-                }
+                Clicked::Unlock(g) => match self.deletion_refusal(&[Picked::Dimension(g)]) {
+                    Some(e) => Err(e),
+                    None => {
+                        self.delete_dimension(g);
+                        Ok(())
+                    }
+                },
                 Clicked::AlignLock => {
                     self.lock_alignment();
                     Ok(())
@@ -3055,9 +3086,12 @@ impl FamilyEditor {
         {
             problem = Some(e);
         }
+        // Select Pinned Elements off (FE-17): a click on what is pinned is one on nothing.
+        let select = select.map(|hit| hit.filter(|p| pins || !is_pinned(*p)));
         if let Some(hit) = select {
             let mods = crate::canvas::click_modifiers(ui);
-            let chain = self.views.chain_members();
+            let mut chain = self.views.chain_members();
+            chain.retain(|p| pins || !is_pinned(*p));
             if !chain.is_empty() && hit.is_some_and(|h| chain.contains(&h)) {
                 self.selection.apply(&chain, super::select_box::How::of(mods));
                 self.views.chain_clear();
@@ -3109,6 +3143,14 @@ impl FamilyEditor {
         if let Some(m) = self.views.modify.as_mut() {
             m.selection = now;
         }
+        // A plane pinned keeps its place (FE-17): the drag is refused, saying so.
+        let pinned_plane = moved.and_then(|(g, d)| self.pinned_plane_drag(family.as_ref()?, g, d));
+        let moved = if pinned_plane.is_some() {
+            problem = pinned_plane;
+            None
+        } else {
+            moved
+        };
         // A plane its dimensions hold is dragged through them: a label it changes takes the new length, what is locked to it
         // follows, and what can't hold says so.
         // Refused where it leaves the family failing its checks it passed: put back, saying why.
@@ -3146,6 +3188,7 @@ impl FamilyEditor {
             self.planes.push(RefPlane {
                 id: 0,
                 guid,
+                pinned: false,
                 name: String::new(),
                 start,
                 end,

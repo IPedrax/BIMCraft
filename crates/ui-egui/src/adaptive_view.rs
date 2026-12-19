@@ -217,6 +217,7 @@ fn fit(r: &Evaluation, w: f32, h: f32) -> Camera {
         scale: 0.6 * f64::from(w.min(h)) / size,
         width: w.max(1.) as u32,
         height: h.max(1.) as u32,
+        oblique: None,
     }
 }
 

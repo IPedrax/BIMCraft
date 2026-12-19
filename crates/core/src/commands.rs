@@ -23,13 +23,14 @@ use crate::lines::{DetailLine, LineStyle};
 use crate::massing;
 use crate::memory;
 use crate::model::{
-    Annotation, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView, DimKind,
-    Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule, FramingSystem,
-    Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS, MAX_POINTS, MAX_SLOPE,
-    MAX_TEXT, Mass, MemberSection, Model, Note, Opening, OpeningType, Orient, PARAMETER_CATEGORIES, ParameterKind, Pattern, PatternLayer,
-    Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing, RailingType, Ramp, Rebar, Ref3, Reference, Roof,
-    RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section, SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot,
-    Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall, WallArea, WallType, heading,
+    Annotation, Axonometric, CEILING_HEIGHT, CadImport, Ceiling, CeilingType, Column, ColumnType, Component, DEFAULT_HEIGHT, DetailView,
+    DimKind, Dimension, Dimension3D, Element, End, Extrusion, Face, Facing, Flips, Floor, FloorType, FramingMember, FramingRule,
+    FramingSystem, Grid, Guid, HostRef, Hosted, Id, Key, Landing, Layer, LeaderKind, Level, Line, Location, MAX_COORD, MAX_JOINS,
+    MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES,
+    ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
+    RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
+    SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall,
+    WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -118,9 +119,9 @@ pub static ALL: &[Command] = &[
     other_files(
         "new",
         ui_msg!("New"),
-        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi, file?, path?, overwrite?, discard_current?} an empty project with Level 1 \
+        "{name?, language?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi|ru|uk, file?, path?, overwrite?, discard_current?} an empty project with Level 1 \
          (0) and Level 2 (3000), named in its language (Nível 1, Nível 2 in Portuguese; Nivel 1, Nivel 2 in Spanish; Nivå 1, Nivå 2 in \
-         Swedish; Niveau 1, Niveau 2 in Dutch; Tầng 1, Tầng 2 in Vietnamese). With `file` the project is written there at once and \
+         Swedish; Niveau 1, Niveau 2 in Dutch; Tầng 1, Tầng 2 in Vietnamese; Уровень 1, Уровень 2 in Russian; Рівень 1, Рівень 2 in Ukrainian). With `file` the project is written there at once and \
          becomes the session's own: an existing file is refused unless `overwrite: true`, and the current project is saved to its \
          own file first when it has unsaved changes (one that has never been saved is refused unless `discard_current: true`)",
         new,
@@ -641,7 +642,9 @@ pub static ALL: &[Command] = &[
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
          which sizes the opening and draws the door; an explicit `level` different from the wall's places it at that \
          level's elevation, otherwise at the wall's base; it may rise past a low wall's top, as Revit lets it. In a slanted \
-         wall it stands upright (Revit's Vertical) unless `slanted`, when it leans with the wall; the wall is cut the same",
+         wall it stands upright (Revit's Vertical) unless `slanted`, when it leans with the wall; the wall is cut the same. In a \
+         curtain wall, `wall` with `column` and `row` (or `at`) puts the door into that panel: its panel goes, and the door family \
+         takes the cell's clear size (ТЗ-082); give `family` and `type`",
         door,
     )
     .menu("Architecture > Door"),
@@ -651,7 +654,8 @@ pub static ALL: &[Command] = &[
         &["WN"],
         "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, slanted?} like door; `sill` defaults to the \
          type's (a family's `Sill Height`) and must be under the wall's top, while its head may rise past the top, as Revit \
-         lets it (the wall is notched up to its top)",
+         lets it (the wall is notched up to its top). In a curtain wall, `wall` with `column` and `row` fills that panel with \
+         the window family, as a door does (ТЗ-082)",
         window,
     )
     .menu("Architecture > Window"),
@@ -879,6 +883,14 @@ pub static ALL: &[Command] = &[
          fitted to its cell (a merged panel's whole, named by any of its cells), joins nothing and bounds no room; delete it to have the panel back. If its cell goes from the \
          wall it goes too, with a `warning`, and the command is refused if it holds anything. Returns its `id`",
         curtain_panel_wall,
+    ),
+    edit(
+        "curtain_panel_restore",
+        ui_msg!("Restore Panel"),
+        &[],
+        "{id} a wall in a curtain wall's panel, or a door or window that fills a panel: delete it (and the openings in a panel \
+         wall) and have the panel back Glazed (ТЗ-082)",
+        curtain_panel_restore,
     ),
     edit(
         "floor_by_face",
@@ -1257,6 +1269,20 @@ pub static ALL: &[Command] = &[
          exported together, in the order given. `views` gives the whole list (a new set needs it, empty or not), `add` and \
          `remove` change it. A view deleted leaves every set. Without `name`, lists the sets, each its views' ids and titles",
         print_set,
+    ),
+    edit(
+        "starting_view",
+        ui_msg!("Starting View"),
+        &[],
+        "{kind?: plan|ceiling|section|sheet|table|schedule|3d, view?: id or GUID, category?, at?: {x, y, scale}, camera?: {azimuth, \
+         elevation, scale, target: [x, y, z]}, clear?: true} the view the project opens on, as Revit's Starting View, framed as \
+         it was shown. `view` names it: a level or plan view (plan, ceiling), a section, elevation, callout or drafting view \
+         (section), a sheet (sheet), a schedule, panel schedule or member detail (table), a 3D view (3d; none for the default \
+         {3D}); a schedule every project has is `category` (room, door, window, wall, floor, …) instead. `at` is a drawn view's \
+         middle (model mm; paper mm on a sheet) and zoom (pixels per mm); `camera` a 3D view's (degrees, pixels per mm at the \
+         target, mm); none fits the view as it opens. `clear` forgets it, and the project opens on its lowest plan. Without \
+         params, says what it is (null for none). A view deleted leaves it pointing at nothing, and the project opens as with none",
+        crate::starting_view::run,
     ),
     edit(
         "publish_set",
@@ -1803,18 +1829,19 @@ pub static ALL: &[Command] = &[
         "text_type",
         ui_msg!("Text Types"),
         &[],
-        "{name?, font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, border_offset?, border_pen?, \
-         like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one BIMCraft carries \
-         (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, letters on any system \
-         (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM Plex Sans), and a font a \
-         file names that this system hasn't is stood in for likewise. Its capitals' height on paper (`size`, mm, 2.5 for a new \
-         one), bold, italic and underlined or not (a family's own bold and italic faces where it has them), `width_factor` (1: \
-         as the font draws it), its colour (\"#rrggbb\" or [r, g, b], black unless told), and whether a border is drawn round \
-         its notes, `border_offset` mm on paper out from their text (where a leader starts too; 1), in pen `border_pen` (0 to \
-         16; 1). A new one starts as `like` says, or as 2.5mm Arial. A project starts with 2.5mm, 3.5mm and 5mm. `rename` \
-         renames it, its notes following; `delete` takes it away while no note is of it. Without `name`, it lists every type, \
-         the fonts this system has, and the font that letters each type here (`drawn_with`). Under a built-in technical standard its \
-         text types are read-only: `custom_standard` makes a copy",
+        "{name?, font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, border_offset?, \
+         border_pen?, like?, rename?, delete?: true} a text type of the project's: its `font`, any the system has, or one \
+         BIMCraft carries (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: single-stroke capitals); Arial, the default, \
+         letters on any system (where it isn't installed, Liberation Sans, Arimo, Helvetica or the like stands in, else IBM \
+         Plex Sans), and a font a file names that this system hasn't is stood in for likewise. Its capitals' height on paper \
+         (`size`, mm, 2.5 for a new one), bold, italic and underlined or not (a family's own bold and italic faces where it has \
+         them), `width_factor` (1: as the font draws it), `letter_spacing` (mm on paper added after every character of a \
+         line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
+         told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
+         leader starts too; 1), in pen `border_pen` (0 to 16; 1). A new one starts as `like` says, or as 2.5mm Arial. A \
+         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes following; `delete` takes it away while no \
+         note is of it. Without `name`, it lists every type, the fonts this system has, and the font that letters each type \
+         here (`drawn_with`). Under a built-in technical standard its text types are read-only: `custom_standard` makes a copy",
         text_type,
     ),
     edit(
@@ -2087,18 +2114,24 @@ pub static ALL: &[Command] = &[
         ui_msg!("Place View"),
         &[],
         "{sheet: number or id, view: a level's, section's, elevation's, schedule's or 3D view's name or id, at?: [x, y], \
-         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer} puts the view on the sheet at 1 : `scale` (by \
+         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, title_visible?: true|false, title_offset?: \
+         [dx, dy], title_margin?: mm, title_type?: text type name or null, title_text?: template} puts the view on the sheet at 1 : `scale` (by \
          default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
          the paper test use its turned bounds; a view goes on one sheet. `detail_number` is only for a section and is unique \
-         on the sheet; `modify` can renumber it or clear it with null. Returns {id, at, scale, angle}, and a `warning` when \
-         the view or its title reaches past the paper. Told a scale of its own, the viewport keeps it whatever the view's later \
-         changes, until `modify {follow_scale: true}`, which gives it the view's scale again, whatever `scale` comes with it. A \
-         schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from `azimuth` and `elevation` degrees) comes to be \
-         as it's first placed",
+         on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
+         false, sits at its base place plus `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
+         more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
+         says `title_text` (one line; `{Parameter}` fields are filled from the view's parameters, such as `{View Name}`, \
+         `{View Scale}`, `{Detail Level}` or a project parameter's name; `{View Name}` by default), as a schedule has no \
+         viewport title. Returns {id, at, scale, angle, title_visible, title_offset, title_margin, title_type, title_text}, \
+         and a `warning` when the view or its visible title reaches past the paper. Told a scale of its own, the \
+         viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
+         scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
+         `azimuth` and `elevation` degrees) comes to be as it's first placed",
         place,
     ),
     edit(
@@ -2596,7 +2629,7 @@ pub static ALL: &[Command] = &[
         "family",
         ui_msg!("Load Family"),
         &[],
-        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window, parameters?: [{name, kind?: length|number|\
+        "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window|profile, parameters?: [{name, kind?: length|number|\
          integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
@@ -2604,12 +2637,16 @@ pub static ALL: &[Command] = &[
          horizontal|vertical|start|end}, plane?: xy|xz|yz, sketch?: [{start: [a, b], end: [a, b], turn?, axis?} | {centre: [a, b], radius}, …], \
          profile?: [[a, b], …], circle?: {centre: [a, b], radius}, axis?: [[a, b], [a, b]], from?, to, material?, visible?, visibility?, \
          void?, top?: [sketch lines] (a Blend: `sketch` its base at `from`, `top` its top at `to`, each one closed loop in the \
-         host plane's axes), sweep?: {profile: [sketch lines], end?: [sketch lines]} (a Sweep: `sketch` is its path, a chain of \
+         host plane's axes), sweep?: {profile?: [sketch lines], end?: [sketch lines], family?: {family, type, params?: {parameter: value | \
+         formula}, offset?: [x, y], angle?, flip?}} (a Sweep: `sketch` is its path, a chain of \
          lines and arcs, open or closed, or one circle, and `profile` its profile drawn square to the path, x to the right \
-         looking along it and y the host's normal; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
+         looking along it and y the host's normal; or `family`, a profile family it nests (`nest`) in place of `profile`: \
+         its type and parameters, its origin moved by `offset` on the profile plane, turned `angle` degrees, `flip` mirrored \
+         across its y axis first; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
-         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, color?, border?, \
+         on: Edit Vertices' Twist)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
+         its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
+         form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
          names one, else the project's of that name; its size is the text's height), symbol?: {id | guid, …a symbol's fields}, delete_form?: [id | guid, …], delete_symbol?: [id | guid, …], \
          paint?: {form: id | guid, face: key | null, material: name | null} (the face of the form whose key is `face` \
@@ -2657,8 +2694,9 @@ pub static ALL: &[Command] = &[
          and symbols replaced, patched and deleted by id, the `rename`) instead of doing it; a change that's refused comes back \
          as an error, as it would without it. `form` merges its fields over the one form of that `id` or `guid` (a `null` takes \
          a field away; its place, its id and its GUID stay), `delete_form` takes those forms away; `symbol` and `delete_symbol` \
-         do the same for symbols — where `forms` and `symbols` still replace whole lists. `visibility` is Revit's Visibility \
-         Settings, drawing only (IFC, schedules and `visible` are untouched; it ANDs with `visible`): {plan?, front_back?, \
+         do the same for symbols — where `forms` and `symbols` still replace whole lists. A form, reference plane, reference line, \
+         dimension, symbol, connector or nested instance with `pinned` set to true stays in place in the family editor. \
+         `visibility` controls the Visibility Settings, drawing only (IFC, schedules and `visible` are untouched; it ANDs with `visible`): {plan?, front_back?, \
          left_right?, coarse?, medium?, fine?, only_when_cut?}, each true by default but `only_when_cut`; `plan` is plans and \
          ceiling plans, cut or not; `front_back` sections and elevations looking along the family's y axis, `left_right` along \
          its x (the nearer axis); a 3D view reads only the detail levels; `only_when_cut` draws it only where a plan's cut plane \
@@ -2947,6 +2985,56 @@ pub static ALL: &[Command] = &[
          move evenly, one joined moves its free end alone; a curved wall keeps its turn, its end moving along its chord. \
          Returns {moved, by, length}",
         wall_length,
+    ),
+    edit(
+        "wall_sweep",
+        msg!("Wall Sweep"),
+        &[],
+        "{walls: [id, …], profile, type, face?: exterior|interior, height, offset?, flip?, material?} runs a profile family's \
+         type (`family {category: profile}`) along each straight, upright wall's face, as Revit's Wall Sweep: its origin on the \
+         face `height` mm over the wall's base, `offset` mm out from it, the profile's +x away from the wall and +y up, \
+         `flip` mirrored across its y axis, in `material` (else the wall's look). It follows the wall. Where two walls' sweeps \
+         are the same (profile, type, face, offset, flip) and their origins meet at a corner (the same height in the model), \
+         they mitre; else each end is cut square. `returns`: true makes every free end (the wall's start and end where no \
+         sweep mitres, and the jambs of the doors and windows that stop it) return into the wall, mitred on itself, as Revit's \
+         Modify Returns; or {start?, end?, openings?}, each true or false. `vertical: true` with `along` (mm from each wall's \
+         start, along its location line) in place of `height` runs it up the face from the wall's base to its top instead, \
+         as Revit's Vertical placement: the profile's +y the wall's way, both ends square, no returns. `start_offset` and \
+         `end_offset`: mm short of the wall's start and end it stops. Not on a curtain wall. Each sweep gets its own id and \
+         GUID, as a part (`elements` shows them in `sweeps`). Returns {walls, sweeps: the index of the sweep added on each \
+         wall, in the order of `walls`}",
+        wall_sweep,
+    ),
+    edit(
+        "wall_sweep_returns",
+        msg!("Modify Returns"),
+        &[],
+        "{wall: id, sweep, start?, end?, openings?} sets which free ends of the wall's sweep `sweep` (its index in the wall's \
+         `sweeps`, 0 first, or its own id or GUID) return into the \
+         wall, mitred on themselves, instead of stopping square, as Revit's Modify Returns: `start` and `end` the wall's ends \
+         (an end that mitres with another sweep doesn't return), `openings` the jambs of the doors and windows that stop it; \
+         each true or false, a key left out kept. `angle` (degrees, above 0 and below 180, 90 if never given) is what the ends \
+         this call names return at. A return needs room on its run for the profile's depth over the angle's sine. Returns \
+         {wall, sweep, start, end, openings, start_angle, end_angle, openings_angle}",
+        wall_sweep_returns,
+    ),
+    edit(
+        "wall_sweep_extent",
+        msg!("Wall Sweep Ends"),
+        &[],
+        "{wall: id, sweep, start_offset?, end_offset?} sets how far short of the wall's start and of its end (mm along \
+         the wall, 0 or more, leaving it some length) the wall's sweep `sweep` (an index, an id or a GUID) stops, as dragging a sweep's end in Revit; its returns go with its ends. \
+         Returns {wall, sweep, start_offset, end_offset}",
+        wall_sweep_extent,
+    ),
+    edit(
+        "wall_sweep_remove",
+        msg!("Remove Wall Sweep"),
+        &[],
+        "{wall: id, sweep} takes the wall's sweep `sweep` off: its index in `sweeps` as `elements` shows them (0 first), or \
+         its own id or GUID. \
+         Returns {wall, removed}",
+        wall_sweep_remove,
     ),
     edit(
         "copy",
@@ -3571,9 +3659,9 @@ pub static ALL: &[Command] = &[
         "language",
         ui_msg!("Project Language"),
         &[],
-        "{code?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi} the language the project's drawings speak (a stair's UP, a title block's SCALE, a \
+        "{code?: en|pt|es|sv|cs|fr|de|nl|it|pl|vi|ru|uk} the language the project's drawings speak (a stair's UP, a title block's SCALE, a \
          schedule's headings) and new names come in (levels, sections, elevations, sheets, rooms, schedules): English, Brazilian \
-         Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish or Vietnamese. What's already named stays named",
+         Portuguese, Spanish, Swedish, Czech, French, German, Dutch, Italian, Polish, Vietnamese, Russian or Ukrainian. What's already named stays named",
         language,
     )
     .menu("Manage > Project Language"),
@@ -4054,8 +4142,28 @@ pub static ALL: &[Command] = &[
          in perspective, as through a camera, or with `on: false` parallel (axonometric) again, as the ViewCube's Toggle to \
          Perspective and Toggle to Parallel do. `lens` is the focal length it is seen through, 10 to 600 mm on a 35 mm camera \
          (whose 36 mm of film is the picture's width): 35 unless given or set before; turned off, it keeps it. The eye stands \
-         back from the middle of the picture as far as the lens and the zoom say; `render` takes how high it stands",
+         back from the middle of the picture as far as the lens and the zoom say; `render` takes how high it stands. A \
+         parallel view with a camera keeps its direction when turned to parallel again; turning perspective on clears any \
+         oblique projection (`axonometric`) and returns the view to an ordinary perspective",
         perspective,
+    ),
+    edit(
+        "axonometric",
+        ui_msg!("Axonometric"),
+        &[],
+        "{view?: a 3D view's name or id ({3D} unless given), kind?: isometric | free | military | cavalier, azimuth?: \
+         degrees, elevation?: degrees, angle?: degrees, scale?: factor} an axonometric parallel projection of a 3D view: \
+         `isometric` from the cube corner (azimuth -45°, elevation 35.2643897°), `free` from the given azimuth/elevation \
+         (the view's current angles unless given), `military` oblique with the plan rotated by `angle` (45° unless given) \
+         and height vertical scaled by `scale` (1 unless given), or `cavalier` oblique with the front true size and depth \
+         at `angle` from horizontal (45° unless given) scaled by `scale` (1 unless given; 0.5 is cabinet-like). `angle` \
+         may be -360° to 360°, `scale` 0 to 10. The view is set parallel (keeping its lens for turning back to \
+         perspective) and its parallel framing cleared; a stored camera is kept, not used while the preset turns the \
+         view, so its mark stays on the plan and perspective finds it in place. Switching between military and cavalier \
+         keeps its angle and scale unless given. Without `kind` and angles it reads the view's projection back: `view`, `kind` (`free` \
+         where no oblique is stored), `azimuth`, `elevation`, `angle`, `scale`, `oblique`, `perspective` and `parallel`; \
+         reading changes nothing",
+        axonometric,
     ),
     edit(
         "graphic_display_options",
@@ -4094,13 +4202,15 @@ pub static ALL: &[Command] = &[
         "camera",
         ui_msg!("Camera"),
         &[],
-        "{eye?: [x, y, z], target?: [x, y, z], lens?: mm, view?: a 3D view's name or id, name?} a 3D camera as Revit's \
-         Camera tool makes one: with `eye` (where the camera stands, mm) and `target` (what it looks at, mm) it makes a new \
-         named perspective 3D view looking from `eye` at `target` through `lens` (35 mm unless given, 10 to 600), named \
-         `name` or by number (\"Camera 1\", \"Camera 2\"…). With `view` too, it gives that 3D view the camera instead (its \
-         id stays; `{3D}` may be given one): a point left out stays as that camera has it, so `lens` alone or one point \
-         alone changes just that, and a view without a camera yet needs both. With `view` and none of `eye`, `target` or \
-         `lens` it reads the camera back: `eye`, `target`, `lens` and whether the view is in perspective (null eye/target \
+        "{eye?: [x, y, z], target?: [x, y, z], lens?: mm, view?: a 3D view's name or id, name?, parallel?: true | false} a \
+         3D camera as Revit's Camera tool makes one: with `eye` (where the camera stands, mm) and `target` (what it looks \
+         at, mm) it makes a new named perspective 3D view looking from `eye` at `target` through `lens` (35 mm unless given, \
+         10 to 600), named `name` or by number (\"Camera 1\", \"Camera 2\"…). With `view` too, it gives that 3D view the \
+         camera instead (its id stays; `{3D}` may be given one): a point left out stays as that camera has it, so `lens` \
+         alone or one point alone changes just that, and a view without a camera yet needs both. With `parallel: true` the \
+         camera is parallel (`perspective.on = false`) and looks along `eye` → `target`, keeping the lens for a return to \
+         perspective; any oblique projection is cleared. With `view` and none of `eye`, `target`, `lens` or `parallel` it \
+         reads the camera back: `eye`, `target`, `lens`, whether the view is in perspective and `parallel` (null eye/target \
          for a view with no camera yet). The eye is never on the target, so the view always has a direction to look in",
         camera,
     ),
@@ -5822,6 +5932,12 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("title".into(), json!(m.view_name(v.view)));
             extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
+            extra.insert("title_visible".into(), json!(v.title_visible));
+            extra.insert("title_offset".into(), json!(v.title_offset));
+            extra.insert("title_margin".into(), json!(v.title_margin));
+            extra.insert("title_type".into(), json!(v.title_type));
+            extra.insert("title_text".into(), json!(v.title_text));
+            extra.insert("title_rendered".into(), json!(sheet::title_text(m, id)));
         }
         Element::Section(v) => {
             let l = v.looking();
@@ -7446,23 +7562,62 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         _ => None,
     };
     if let Some(three) = three_d {
-        let (azimuth, elevation) = (num(c, p, "azimuth")?.unwrap_or(view3d::AZIMUTH), num(c, p, "elevation")?.unwrap_or(view3d::ELEVATION));
-        let scene = view3d::Scene::new(m);
-        // As the view asked for says: what it hides, its filters and template, its section box.
-        let look = Look::of_3d_view(m, three);
-        // Through the view's lens, if it's in perspective, and from as high as the eye is put.
         let held = three.and_then(|v| match m.elements.get(v) {
             Some(Element::View3D(v3)) => Some(v3.clone()),
             _ => None,
         });
+        let azimuth = num(c, p, "azimuth")?.unwrap_or_else(|| held.as_ref().map_or(view3d::AZIMUTH, |v| v.azimuth));
+        let elevation = num(c, p, "elevation")?.unwrap_or_else(|| held.as_ref().map_or(view3d::ELEVATION, |v| v.elevation));
+        let scene = view3d::Scene::new(m);
+        // As the view asked for says: what it hides, its filters and template, its section box.
+        let look = Look::of_3d_view(m, three);
+        // Through the view's lens, if it's in perspective, and from as high as the eye is put.
         let lens = held.as_ref().and_then(View3D::lens);
         let name = held.as_ref().map_or_else(|| "{3D}".to_string(), |v| v.name.clone());
-        let camera = held.as_ref().and_then(|v| v.camera);
-        // A camera view is seen from its eye at its target through its lens; the default is fitted over the model.
-        let fitted = held
-            .as_ref()
-            .and_then(|v| view3d::placed_camera(v, w3, h3))
-            .unwrap_or_else(|| scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look));
+        let camera = held.as_ref().and_then(|v| v.active_camera());
+        // A camera view is seen from its eye at its target through its lens; an oblique or a parallel camera without a
+        // stored framing is fitted along its direction over what the view shows; the default is fitted over the model.
+        let fitted = match held.as_ref() {
+            Some(v) if v.lens().is_none() && v.parallel_frame.is_none() && (v.oblique.is_some() || v.active_camera().is_some()) => {
+                let base = if let Some(oblique) = view3d::ObliqueView::from_view(v) {
+                    view3d::Camera {
+                        azimuth: v.azimuth,
+                        elevation: v.elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST),
+                        scale: 1.0,
+                        target: [0.0; 3],
+                        width: w3,
+                        height: h3,
+                        lens: None,
+                        oblique: Some(oblique),
+                    }
+                } else {
+                    let c = v.active_camera().unwrap_or(crate::model::ViewCamera { eye: [0.0, -1000.0, 0.0], target: [0.0; 3] });
+                    view3d::Camera::parallel_at(c.eye, c.target, 1.0, w3, h3)
+                };
+                scene.fit_from(base, &look)
+            }
+            Some(v) if v.lens().is_none() && (v.active_camera().is_some() || v.parallel_frame.is_some()) => {
+                view3d::placed_camera(v, w3, h3).unwrap_or_else(|| {
+                    scene.fit_from(
+                        view3d::Camera {
+                            azimuth,
+                            elevation: elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST),
+                            scale: 1.0,
+                            target: [0.0; 3],
+                            width: w3,
+                            height: h3,
+                            lens: None,
+                            oblique: view3d::ObliqueView::from_view(v),
+                        },
+                        &look,
+                    )
+                })
+            }
+            _ => held
+                .as_ref()
+                .and_then(|v| view3d::placed_camera(v, w3, h3))
+                .unwrap_or_else(|| scene.fit_from(view3d::Camera { lens, ..scene.fit_in(azimuth, elevation, w3, h3, &look) }, &look)),
+        };
         let cam = match (num(c, p, "eye_elevation")?, lens) {
             (Some(z), Some(_)) if z.is_finite() && z.abs() <= MAX_COORD => fitted.with_eye_elevation(z),
             (Some(z), Some(_)) => return Err(bad(c, format!("`eye_elevation`: {z} mm is not a usable height"))),
@@ -7488,7 +7643,8 @@ fn render_view(s: &mut Session, p: &Value) -> R {
             p,
             png,
             json!({"width": w3, "height": h3, "view": name, "kind": "3D view", "azimuth": cam.azimuth, "elevation": cam.elevation,
-                "lens": lens, "eye_elevation": cam.eye_elevation(), "eye": camera.map(|c| c.eye), "target": camera.map(|c| c.target)}),
+                "lens": lens, "oblique": held.as_ref().and_then(|v| v.oblique).map(Oblique::as_str),
+                "eye_elevation": cam.eye_elevation(), "eye": camera.map(|c| c.eye), "target": camera.map(|c| c.target)}),
         );
     }
     // A section or elevation, by name or id.
@@ -8366,17 +8522,152 @@ fn orient_to_view(s: &mut Session, p: &Value) -> R {
     };
     let boxed = o.section_box.filter(|_| cut);
     let mut out = json!({"view": view, "to": to, "azimuth": o.azimuth, "elevation": o.elevation, "section_box": null});
-    if let Some((min, max)) = boxed {
+    if view.is_some() || boxed.is_some() {
         let v = match view {
             Some(v) => v,
             None => s.model_mut().insert(Element::View3D(View3D::default_view())),
         };
         if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
-            v3.section_box = Some(SectionBox { min, max, on: true });
+            v3.azimuth = o.azimuth;
+            v3.elevation = o.elevation.clamp(-view3d::STEEPEST, view3d::STEEPEST);
+            v3.oblique = None;
+            v3.oblique_angle = None;
+            v3.oblique_scale = None;
+            // A parallel view with a stored camera still turns by its angles: the camera stays for perspective or a
+            // plain parallel view, and the free axonometric projection frames this orientation now.
+            v3.axonometric = if v3.lens().is_none() { Some(Axonometric::Free) } else { None };
+            if let Some((min, max)) = boxed {
+                v3.section_box = Some(SectionBox { min, max, on: true });
+            }
         }
-        (out["view"], out["section_box"]) = (json!(v), json!({"min": min, "max": max}));
+        if let Some((min, max)) = boxed {
+            (out["view"], out["section_box"]) = (json!(v), json!({"min": min, "max": max}));
+        }
     }
     Ok(out)
+}
+
+fn axonometric(s: &mut Session, p: &Value) -> R {
+    let c = "axonometric";
+    only(c, p, &["view", "kind", "azimuth", "elevation", "angle", "scale"])?;
+    let m = &s.model;
+    let default = absent(p.get("view"))
+        || matches!(p.get("view"), Some(Value::String(n)) if n.eq_ignore_ascii_case("{3D}") || n.eq_ignore_ascii_case("3D"));
+    let az = angle_param(c, p, "azimuth")?;
+    let el = angle_param(c, p, "elevation")?;
+    let angle = angle_param(c, p, "angle")?;
+    let scale = num(c, p, "scale")?;
+    if let Some(a) = angle
+        && !(view3d::MIN_OBLIQUE_ANGLE..=view3d::MAX_OBLIQUE_ANGLE).contains(&a)
+    {
+        return Err(bad(c, format!("`angle`: {a}° isn't between {}° and {}°", view3d::MIN_OBLIQUE_ANGLE, view3d::MAX_OBLIQUE_ANGLE)));
+    }
+    if let Some(s) = scale
+        && !(s.is_finite() && (view3d::MIN_OBLIQUE_SCALE..=view3d::MAX_OBLIQUE_SCALE).contains(&s))
+    {
+        return Err(bad(c, format!("`scale`: {s} isn't between {} and {}", view3d::MIN_OBLIQUE_SCALE, view3d::MAX_OBLIQUE_SCALE)));
+    }
+    let kind_given = string(c, p, "kind")?;
+    let reading = kind_given.is_none() && az.is_none() && el.is_none() && angle.is_none() && scale.is_none();
+    let is_name = matches!(p.get("view"), Some(Value::String(n)) if Guid::parse(n).is_none());
+    let view = if default {
+        m.default_3d()
+    } else if is_name
+        && let Some(name) = p.get("view").and_then(Value::as_str)
+        && m.view_named(name).is_none()
+    {
+        if reading {
+            return Err(bad(c, format!("no view named `{name}`")));
+        }
+        None
+    } else {
+        let v = view_param(c, m, p, false)?;
+        if !matches!(m.elements.get(v), Some(Element::View3D(_))) {
+            return Err(bad(c, format!("{} isn't a 3D view; axonometric applies to a 3D view", view_title(m, v))));
+        }
+        Some(v)
+    };
+    let held = view.and_then(|id| match m.elements.get(id) {
+        Some(Element::View3D(v)) => Some(v.clone()),
+        _ => None,
+    });
+    if reading {
+        let (azimuth, elevation) = held.as_ref().map_or((view3d::AZIMUTH, view3d::ELEVATION), |v| (v.azimuth, v.elevation));
+        let oblique = held.as_ref().and_then(|v| v.oblique);
+        let kind = oblique.map_or("free", Oblique::as_str);
+        let perspective = held.as_ref().is_some_and(|v| v.lens().is_some());
+        let (angle, scale) =
+            held.as_ref().map_or((view3d::OBLIQUE_ANGLE, view3d::OBLIQUE_SCALE), |v| (v.oblique_angle(), v.oblique_scale()));
+        return Ok(json!({
+            "view": view, "kind": kind, "azimuth": azimuth, "elevation": elevation,
+            "angle": angle, "scale": scale,
+            "oblique": oblique.map(Oblique::as_str), "perspective": perspective, "parallel": !perspective
+        }));
+    }
+    let kind = kind_given.unwrap_or_else(|| "free".to_string()).trim().to_ascii_lowercase();
+    if (angle.is_some() || scale.is_some()) && !matches!(kind.as_str(), "military" | "cavalier") {
+        return Err(bad(c, "`angle` and `scale` apply to `military` and `cavalier` oblique projections"));
+    }
+    let (current_az, current_el) = held.as_ref().map_or((view3d::AZIMUTH, view3d::ELEVATION), |v| (v.azimuth, v.elevation));
+    let kept_angle = held.as_ref().filter(|v| v.oblique.is_some()).and_then(|v| v.oblique_angle);
+    let kept_scale = held.as_ref().filter(|v| v.oblique.is_some()).and_then(|v| v.oblique_scale);
+    let oblique_angle = angle.or(kept_angle);
+    let oblique_scale = scale.or(kept_scale);
+    let (azimuth, elevation, oblique, preset) = match kind.as_str() {
+        "isometric" => {
+            let isometric_elevation = 0.5f64.sqrt().atan().to_degrees();
+            (-45.0, isometric_elevation, None, Some(Axonometric::Isometric))
+        }
+        "military" => (current_az, current_el, Some(Oblique::Military), None),
+        "cavalier" => (current_az, current_el, Some(Oblique::Cavalier), None),
+        "free" => {
+            let azimuth = az.unwrap_or(current_az);
+            let elevation = el.unwrap_or(current_el);
+            if !(-view3d::STEEPEST..=view3d::STEEPEST).contains(&elevation) {
+                return Err(bad(c, format!("`elevation`: {elevation}° isn't between -90° and 90°")));
+            }
+            (azimuth, elevation, None, Some(Axonometric::Free))
+        }
+        _ => return Err(bad(c, format!("`kind` must be isometric, free, military or cavalier, got `{kind}`"))),
+    };
+    let lens = held.as_ref().and_then(|v| v.perspective.map(|p| p.lens)).unwrap_or(view3d::LENS);
+    let id = match view {
+        Some(v) => v,
+        None => {
+            let name = if default { "{3D}".to_string() } else { p.get("view").and_then(Value::as_str).unwrap_or("{3D}").to_string() };
+            if name.trim().is_empty() {
+                return Err(bad(c, "a view needs a name"));
+            }
+            s.model_mut().insert(Element::View3D(View3D { name, ..View3D::default_view() }))
+        }
+    };
+    let (oblique_angle, oblique_scale) = if oblique.is_some() {
+        (
+            oblique_angle.or(Some(view3d::OBLIQUE_ANGLE)).filter(|a| *a != view3d::OBLIQUE_ANGLE),
+            oblique_scale.or(Some(view3d::OBLIQUE_SCALE)).filter(|s| *s != view3d::OBLIQUE_SCALE),
+        )
+    } else {
+        (None, None)
+    };
+    if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(id) {
+        v3.azimuth = azimuth;
+        v3.elevation = elevation;
+        v3.oblique = oblique;
+        v3.oblique_angle = oblique_angle;
+        v3.oblique_scale = oblique_scale;
+        v3.axonometric = preset;
+        v3.parallel_frame = None;
+        v3.perspective = Some(Perspective { lens, on: false });
+    }
+    let (angle_shown, scale_shown) = match oblique {
+        Some(_) => (oblique_angle.unwrap_or(view3d::OBLIQUE_ANGLE), oblique_scale.unwrap_or(view3d::OBLIQUE_SCALE)),
+        None => (view3d::OBLIQUE_ANGLE, view3d::OBLIQUE_SCALE),
+    };
+    Ok(json!({
+        "view": id, "kind": kind, "azimuth": azimuth, "elevation": elevation,
+        "angle": angle_shown, "scale": scale_shown,
+        "oblique": oblique.map(Oblique::as_str), "perspective": false, "parallel": true
+    }))
 }
 
 fn perspective(s: &mut Session, p: &Value) -> R {
@@ -8412,6 +8703,12 @@ fn perspective(s: &mut Session, p: &Value) -> R {
     let set = Perspective { lens, on };
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(v) {
         v3.perspective = Some(set);
+        if on {
+            v3.oblique = None;
+            v3.oblique_angle = None;
+            v3.oblique_scale = None;
+            v3.axonometric = None;
+        }
     }
     Ok(json!({"view": v, "on": on, "lens": lens}))
 }
@@ -8656,13 +8953,14 @@ fn camera(s: &mut Session, p: &Value) -> R {
         Some(_) if named_view && default_3d => m.default_3d(),
         _ => None,
     };
-    let reading = named_view && !eye_given && !target_given && absent(p.get("lens"));
+    let parallel = optional_flag(c, p, "parallel")?.unwrap_or(false);
+    let reading = named_view && !eye_given && !target_given && absent(p.get("lens")) && absent(p.get("parallel"));
     // A point given must be a point, by its name; one left out stays as the view has it (below).
     let eye = if eye_given { Some(point3_req(c, p, "eye")?) } else { None };
     let target = if target_given { Some(point3_req(c, p, "target")?) } else { None };
     let lens = num(c, p, "lens")?;
     let was = v.and_then(|id| match m.elements.get(id) {
-        Some(Element::View3D(v3)) => v3.perspective.filter(|p| p.on).map(|p| p.lens),
+        Some(Element::View3D(v3)) => v3.perspective.map(|p| p.lens),
         _ => None,
     });
     // Read: the camera as the view has it, with what its perspective says. Reading makes nothing: the default `{3D}`
@@ -8673,9 +8971,10 @@ fn camera(s: &mut Session, p: &Value) -> R {
             _ => (None, None, "{3D}".to_string()),
         };
         let (on, lens) = pers.unwrap_or((false, lens.unwrap_or(view3d::LENS)));
-        return Ok(
-            json!({"view": v, "name": name, "eye": cam.map(|c| c.eye), "target": cam.map(|c| c.target), "lens": lens, "perspective": on}),
-        );
+        return Ok(json!({
+            "view": v, "name": name, "eye": cam.map(|c| c.eye), "target": cam.map(|c| c.target), "lens": lens,
+            "perspective": on, "parallel": !on
+        }));
     }
     // Set: the points kept from the camera the view has when they are not given, so a lens alone (or one point) changes
     // just that; a view without a camera yet needs both. The eye is never on the target.
@@ -8711,9 +9010,16 @@ fn camera(s: &mut Session, p: &Value) -> R {
     };
     if let Some(Element::View3D(v3)) = s.model_mut().elements.get_mut(id) {
         v3.camera = Some(set);
-        v3.perspective = Some(Perspective { lens, on: true });
+        v3.perspective = Some(Perspective { lens, on: !parallel });
+        v3.oblique = None;
+        v3.oblique_angle = None;
+        v3.oblique_scale = None;
+        v3.axonometric = None;
     }
-    Ok(json!({"view": id, "id": id, "name": s.model.view_name(id), "eye": eye, "target": target, "lens": lens, "perspective": true}))
+    Ok(json!({
+        "view": id, "id": id, "name": s.model.view_name(id), "eye": eye, "target": target, "lens": lens,
+        "perspective": !parallel, "parallel": parallel
+    }))
 }
 
 fn work_plane(s: &mut Session, p: &Value) -> R {
@@ -14814,6 +15120,7 @@ fn wall(s: &mut Session, p: &Value) -> R {
                 profile: Vec::new(),
                 framing_edits: Vec::new(),
                 imported: None,
+                sweeps: Vec::new(),
             }))),
             _ => None,
         })
@@ -14999,6 +15306,9 @@ fn flip(s: &mut Session, p: &Value) -> R {
         if let Some(Element::Wall(w)) = m.elements.get_mut(id) {
             std::mem::swap(&mut w.start, &mut w.end);
             w.arc = -w.arc + 0.0;
+            // Its sweeps stay where they were: on the same face, as far from the same end.
+            let length = w.start.dist(w.end);
+            w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, true)).collect();
         }
     }
     for (id, offset, h, f) in turned {
@@ -15032,7 +15342,10 @@ fn window(s: &mut Session, p: &Value) -> R {
 
 fn opening(s: &mut Session, p: &Value, is_door: bool) -> R {
     let o = build_opening(&s.model, p, is_door)?;
-    let (host, offset, mark) = (s.model.elements.id(o.host), o.offset, o.mark.clone());
+    let (host, offset, mark, cell) = (s.model.elements.id(o.host), o.offset, o.mark.clone(), o.cell);
+    if let Some(cell) = cell {
+        s.model_mut().set_panel_opening(o.host, cell, true);
+    }
     let id = s.model_mut().insert(if is_door { Element::Door(o) } else { Element::Window(o) });
     Ok(json!({"id": id, "host": host, "offset": offset, "mark": mark}))
 }
@@ -15041,6 +15354,60 @@ fn opening(s: &mut Session, p: &Value, is_door: bool) -> R {
 /// the desktop sketches under the cursor.
 pub fn opening_of(m: &Model, p: &Value, is_door: bool) -> Result<Element, String> {
     build_opening(m, p, is_door).map(|o| if is_door { Element::Door(o) } else { Element::Window(o) })
+}
+
+/// The curtain wall cell under `along` and `up` on wall `w`, its clear box, for a door or window that fills it (ТЗ-082), or
+/// why it can't take one. The layout is that of the wall as it stands: a panel there, whole and rectangular.
+fn curtain_cell(
+    m: &Model,
+    w: &crate::model::Wall,
+    along: f64,
+    up: f64,
+    given: Option<(i64, i64)>,
+) -> Result<((i64, i64), [f64; 4]), String> {
+    use crate::curtain::Address;
+    let l = crate::curtain::layout(m, w);
+    let (column, row) = match given {
+        Some(cell) => cell,
+        None => {
+            let column = l
+                .columns
+                .iter()
+                .find(|s| along >= s.from - TOL && along <= s.to + TOL)
+                .map(|s| s.index)
+                .ok_or_else(|| format!("no curtain wall column is at {along:.0} mm"))?;
+            let row = l
+                .rows
+                .iter()
+                .find(|s| up >= s.from - TOL && up <= s.to + TOL)
+                .map(|s| s.index)
+                .ok_or_else(|| format!("no curtain wall row is at {up:.0} mm"))?;
+            (column, row)
+        }
+    };
+    let key = (column, row);
+    let at = Address::Cell { column, row };
+    if l.merged.keys().any(|k| *k == key) || l.merged.values().any(|v| *v == key) {
+        return Err("this is a merged panel: split it before putting a door or a window in it".into());
+    }
+    if l.openings.contains_key(&key) {
+        return Err("this panel already holds a door or a window".into());
+    }
+    if l.walls.iter().any(|h| (h.column, h.row) == key) {
+        return Err("a wall stands in this panel: delete it to have the panel back first".into());
+    }
+    let Some(part) = l.parts.iter().find(|p| p.address == at) else {
+        return Err("this cell has no panel to fill".into());
+    };
+    let Some(shape) = l.shapes.get(part.shape as usize) else { return Err("this cell has no panel to fill".into()) };
+    if shape.face.is_some() {
+        return Err(
+            "this panel is cut by the contour: a panel door or window here needs a shaped family, which this version doesn't have".into()
+        );
+    }
+    let [a, v, _] = shape.size.map(|x| x / 2.0);
+    let clear = [part.centre[0] - a, part.centre[0] + a, part.centre[1] - v, part.centre[1] + v];
+    Ok((key, clear))
 }
 
 fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String> {
@@ -15094,7 +15461,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
     let sill = if is_door { 0.0 } else { num(c, p, "sill")?.unwrap_or(default_sill) };
     // Files and all geometry keep the sill relative to the host's own base. Only an explicitly requested different
     // level changes the placement datum; same-level raised walls keep their host-relative placement.
-    let sill = if let Some(level) = requested_level
+    let mut sill = if let Some(level) = requested_level
         && let Some(w) = m.wall(host)
         && level != w.level
     {
@@ -15102,6 +15469,29 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
     } else {
         sill
     };
+    let mut offset = offset;
+    let given = match (p.get("column").and_then(Value::as_i64), p.get("row").and_then(Value::as_i64)) {
+        (Some(column), Some(row)) => Some((column, row)),
+        (None, None) => None,
+        _ => return Err(bad(c, "give both `column` and `row`, or neither")),
+    };
+    let mut cell = None;
+    if let Some(w) = m.wall(host).filter(|w| crate::curtain::pattern(m, w).is_some()) {
+        if family.is_none() {
+            return Err(bad(
+                c,
+                "a door or window in a curtain wall's panel needs a family with `Width` and `Height`; give `family` and `type`",
+            ));
+        }
+        let along = at.map_or(offset, |a| along(w, a));
+        let up = if is_door { 0.0 } else { sill };
+        let ((column, row), clear) = curtain_cell(m, w, along, up, given).map_err(|e| bad(c, e))?;
+        offset = (clear[0] + clear[1]) / 2.0;
+        sill = clear[2];
+        cell = Some(crate::curtain::PanelCell { column, row });
+    } else if given.is_some() {
+        return Err(bad(c, "`column` and `row` place a door or a window in a curtain wall's panel; its host isn't a curtain wall"));
+    }
     let mark = match string(c, p, "mark")? {
         Some(mk) => mk,
         None => next_number(m.elements.values().filter_map(|e| match e {
@@ -15121,6 +15511,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
         flip_facing: flag(c, p, "flip_facing")?,
         flip_hand: flag(c, p, "flip_hand")?,
         slanted: flag(c, p, "slanted")?,
+        cell,
     };
     Ok(o)
 }
@@ -15720,6 +16111,29 @@ fn curtain_parts(s: &mut Session, p: &Value) -> R {
     grids.extend(grid("horizontal", &laid.rows));
     let removed = w.curtain.as_ref().map_or(&[][..], |e| &e.removed[..]);
     Ok(json!({"wall": id, "parts": parts, "grids": grids, "edits": edits, "walls": walls, "removed": removed}))
+}
+
+fn curtain_panel_restore(s: &mut Session, p: &Value) -> R {
+    let c = "curtain_panel_restore";
+    let m = &s.model;
+    let id = element_id(c, m, p.get("id").ok_or_else(|| bad(c, "`id`, of a panel wall or a panel's opening, is required"))?)?;
+    // A wall in place of a panel, or a door/window that fills one: both give the cell a Glazed panel back.
+    let (host, cell) = match m.elements.get(id) {
+        Some(Element::Wall(w)) => {
+            let Some(panel) = w.panel_of else { return Err(bad(c, format!("{id} isn't a wall in a curtain wall's panel"))) };
+            (panel.host, crate::curtain::PanelCell { column: panel.column, row: panel.row })
+        }
+        Some(Element::Door(o) | Element::Window(o)) => {
+            let Some(cell) = o.cell else { return Err(bad(c, format!("{id} isn't a door or window in a curtain wall's panel"))) };
+            (o.host, cell)
+        }
+        Some(other) => return Err(bad(c, format!("{id} is a {}, not a panel wall or a panel's opening", other.category()))),
+        None => return Err(bad(c, format!("no element {id}"))),
+    };
+    // Delete it, and the doors and windows in a panel wall: the cell's panel comes back Glazed.
+    crate::commands::delete_ids(s, &[id])?;
+    s.model_mut().restore_glazed_panel(host, cell);
+    Ok(json!({"id": id, "panel": {"column": cell.column, "row": cell.row}}))
 }
 
 fn curtain_panel_wall(s: &mut Session, p: &Value) -> R {
@@ -17763,7 +18177,8 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
 
 fn text_type(s: &mut Session, p: &Value) -> R {
     let c = "text_type";
-    let keys = ["font", "size", "bold", "italic", "underline", "width_factor", "color", "border", "border_offset", "border_pen"];
+    let keys =
+        ["font", "size", "bold", "italic", "underline", "width_factor", "letter_spacing", "color", "border", "border_offset", "border_pen"];
     only(c, p, &[&["name", "like", "rename", "delete"][..], &keys[..]].concat())?;
     let Some(name) = name_param(c, p, "name")? else {
         // What letters each type here: its font, or what stands in for it.
@@ -17782,13 +18197,19 @@ fn text_type(s: &mut Session, p: &Value) -> R {
     }
     let m = s.model_mut();
     if flag(c, p, "delete")? {
-        if m.text_types.remove(&name).is_none() {
+        if !m.text_types.contains_key(&name) {
             return Err(bad(c, format!("there's no text type `{name}`")));
         }
-        m.standard_text_type_changed(&name, None);
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Text(n) if n.type_name == name)) {
             return Err(bad(c, format!("note {id} is of `{name}`; give it another type first")));
         }
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(v) if v.title_type.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("viewport {id} is of text type `{name}`; give it another type first")));
+        }
+        m.text_types.remove(&name);
+        m.standard_text_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
     }
     let mut t = match (m.text_types.get(&name), name_param(c, p, "like")?) {
@@ -17817,7 +18238,12 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             })?;
         }
     }
-    for (key, slot) in [("size", &mut t.size), ("width_factor", &mut t.width_factor), ("border_offset", &mut t.border_offset)] {
+    for (key, slot) in [
+        ("size", &mut t.size),
+        ("width_factor", &mut t.width_factor),
+        ("letter_spacing", &mut t.letter_spacing),
+        ("border_offset", &mut t.border_offset),
+    ] {
         if let Some(x) = num(c, p, key)? {
             *slot = x;
         }
@@ -20483,6 +20909,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
             profile: Vec::new(),
             framing_edits: Vec::new(),
             imported: None,
+            sweeps: Vec::new(),
         })
     };
     let (l, r) = (micron(at + n * (w / 2.0)), micron(at - n * (w / 2.0)));
@@ -22268,6 +22695,22 @@ fn place(s: &mut Session, p: &Value) -> R {
         .get("detail_number")
         .map(|v| v.as_u64().filter(|n| *n > 0).ok_or_else(|| bad(c, "`detail_number` must be a positive integer")))
         .transpose()?;
+    let title_visible = optional_flag(c, p, "title_visible")?.unwrap_or(true);
+    let title_offset = match p.get("title_offset") {
+        None => P2(0.0, 0.0),
+        Some(v) if v.is_null() => P2(0.0, 0.0),
+        Some(v) => point(v).ok_or_else(|| bad(c, format!("`title_offset` must be a point [x, y] in mm, got {v}")))?,
+    };
+    let title_margin = match p.get("title_margin") {
+        None => crate::model::TITLE_MARGIN,
+        Some(v) if v.is_null() => crate::model::TITLE_MARGIN,
+        Some(v) => v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x >= 0.0)
+            .ok_or_else(|| bad(c, format!("`title_margin` must be a number 0 mm or more, got {v}")))?,
+    };
+    let title_type = title_type_param(c, &s.model, p.get("title_type"))?;
+    let title_text = title_text_param(c, p.get("title_text"))?;
     let m = &s.model;
     let sheet = match p.get("sheet") {
         Some(Value::String(n)) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
@@ -22307,12 +22750,24 @@ fn place(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("`view`: {v} is not a plan, a section, an elevation, a schedule or a 3D view")))?,
         None => return Err(bad(c, "`view`, a level's, section's, elevation's, schedule's or 3D view's name or id, is required")),
     };
+    if !sheet::has_view_title(&s.model, view)
+        && ["title_visible", "title_offset", "title_margin", "title_type", "title_text"].iter().any(|k| p.get(*k).is_some())
+    {
+        return Err(bad(c, "a schedule's title is its first row; it has no viewport title"));
+    }
+    let style = sheet::TitleStyle {
+        visible: title_visible,
+        offset: title_offset,
+        margin: title_margin,
+        type_name: title_type.clone(),
+        text: title_text.clone(),
+    };
     // The view's own scale, unless told another; an unscaled 3D view's, one that fits the paper.
     let own = scale.is_none();
-    let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view, angle));
+    let scale = scale.unwrap_or_else(|| sheet::default_scale(&s.model, sheet, view, angle, &style));
     let at = match at {
         Some(at) => at,
-        None => sheet::automatic_center(&s.model, sheet, view, scale, angle, detail_number).map_err(|why| bad(c, why))?,
+        None => sheet::automatic_center(&s.model, sheet, view, scale, angle, detail_number, &style).map_err(|why| bad(c, why))?,
     };
     // Off the paper, by hand or for want of room on it, it goes there all the same, and the reply says so. A detail placed
     // at another scale than its own is drawn so, but its callout says the detail's scale: say that too.
@@ -22322,15 +22777,74 @@ fn place(s: &mut Session, p: &Value) -> R {
         }
         _ => None,
     };
-    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number));
+    let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number, &style));
     let (sheet, view) = (s.model.guid(sheet), s.model.guid(view));
     // Told another, it keeps that one: only a viewport at its view's scale follows the view.
-    let id = s.model_mut().insert(Element::Viewport(Viewport { sheet, view, at, scale, angle, follow_scale: own, detail_number }));
-    let mut out = json!({"id": id, "at": at, "scale": scale, "angle": angle});
+    let title_type_out = title_type.clone();
+    let id = s.model_mut().insert(Element::Viewport(Viewport {
+        sheet,
+        view,
+        at,
+        scale,
+        angle,
+        follow_scale: own,
+        detail_number,
+        title_visible,
+        title_offset,
+        title_margin,
+        title_type,
+        title_text: title_text.clone(),
+    }));
+    let mut out = json!({
+        "id": id, "at": at, "scale": scale, "angle": angle,
+        "title_visible": title_visible, "title_offset": title_offset, "title_margin": title_margin,
+        "title_type": title_type_out, "title_text": title_text,
+    });
     if let Some(w) = warning {
         out["warning"] = json!(w);
     }
     Ok(out)
+}
+
+/// A viewport title's text type as a command gives it: absent or null, the built-in lettering; a string, a text type
+/// the project has.
+pub(crate) fn title_type_param(c: &str, m: &Model, v: Option<&Value>) -> Result<Option<String>, String> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(s)) => {
+            let name = s.trim();
+            if name.is_empty() {
+                return Err(bad(c, "`title_type` is a text type's name or null, not empty"));
+            }
+            if !m.text_types.contains_key(name) {
+                let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
+                return Err(bad(
+                    c,
+                    format!(
+                        "`title_type`: there's no text type `{name}`; there are {}",
+                        if there.is_empty() { "none".to_string() } else { there.join(", ") }
+                    ),
+                ));
+            }
+            Ok(Some(name.to_string()))
+        }
+        Some(v) => Err(bad(c, format!("`title_type` is a text type's name or null, got {v}"))),
+    }
+}
+
+/// A viewport title's template as a command gives it: absent or null, `{View Name}`; else one line of up to `MAX_TEXT`
+/// characters with no control characters. `{Parameter}` fields may name any of `sheet::title_parameters`.
+pub(crate) fn title_text_param(c: &str, v: Option<&Value>) -> Result<String, String> {
+    match v {
+        None | Some(Value::Null) => Ok(crate::model::DEFAULT_TITLE_TEXT.into()),
+        Some(Value::String(s)) => {
+            if s.chars().count() > MAX_TEXT || s.chars().any(char::is_control) {
+                return Err(bad(c, format!("`title_text` is one line of up to {MAX_TEXT} characters, filled with `{{Parameter}}` fields")));
+            }
+            Ok(s.clone())
+        }
+        Some(v) => Err(bad(c, format!("`title_text` is a line of text, got {v}"))),
+    }
 }
 
 /// A pattern a material shows, as `v` names it: one drawn in code, or one of the project's fill patterns.
@@ -23621,6 +24135,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
             "parameters",
             "types",
             "forms",
+            "profile",
             "symbols",
             "operation",
             "connectors",
@@ -23753,6 +24268,7 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         "ifc",
         "parameters",
         "forms",
+        "profile",
         "symbols",
         "operation",
         "connectors",
@@ -23960,6 +24476,16 @@ fn family_body(s: &mut Session, p: &Value) -> R {
         f.forms.iter().zip(forms.iter_mut()).for_each(|(o, n)| n.keep_lines(o));
         patches.forms_replaced = forms.len();
         f.forms = forms;
+    }
+    // A profile family's cross-section, the whole list replaced, each line keeping its id and GUID by place.
+    if let Some(v) = p.get("profile").filter(|v| !v.is_null()) {
+        let mut lines: Vec<crate::family::sketch::FormLine> = serde_json::from_value(v.clone()).map_err(|e| field("profile", e))?;
+        for (n, o) in lines.iter_mut().zip(&f.profile) {
+            if n.guid.is_nil() {
+                (n.id, n.guid) = (o.id, o.guid);
+            }
+        }
+        f.profile = lines;
     }
     // Its own text types, the whole map replaced: what its texts and labels are lettered in.
     if let Some(v) = p.get("text_types").filter(|v| !v.is_null()) {
@@ -24268,6 +24794,12 @@ fn family_body(s: &mut Session, p: &Value) -> R {
                 && *f == name
             {
                 f.clone_from(&to);
+            }
+            // A wall's sweeps name their profile family.
+            if let Element::Wall(w) = e {
+                for sw in w.sweeps.iter_mut().filter(|sw| sw.profile == name) {
+                    sw.profile.clone_from(&to);
+                }
             }
         }
     }
@@ -25940,11 +26472,43 @@ fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("{} {id}: its `{k}` follow its type; change them in Edit Group (`edit_group`)", e.category())));
         }
+        let title_fields = ["title_visible", "title_offset", "title_margin", "title_type", "title_text"];
+        if fields.keys().any(|k| title_fields.contains(&k.as_str())) {
+            let Element::Viewport(vp) = e else {
+                return Err(bad(c, format!("{} {id}: `title_*` fields are a viewport's", e.category())));
+            };
+            if !sheet::has_view_title(m, vp.view) {
+                return Err(bad(c, format!("viewport {id}: a schedule's title is its first row; it has no viewport title")));
+            }
+        }
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         for (k, val) in fields {
             let val = match k.as_str() {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
+                k if title_fields.contains(&k) => {
+                    let checked = match k {
+                        "title_visible" => val
+                            .as_bool()
+                            .map(|b| json!(b))
+                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_visible` must be true or false, got {val}")))?,
+                        "title_offset" => {
+                            let p = point(val)
+                                .ok_or_else(|| bad(c, format!("viewport {id}: `title_offset` must be a point [x, y] in mm, got {val}")))?;
+                            json!([p.0, p.1])
+                        }
+                        "title_margin" => val
+                            .as_f64()
+                            .filter(|x| x.is_finite() && *x >= 0.0)
+                            .map(|x| json!(x))
+                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_margin` must be a number 0 mm or more, got {val}")))?,
+                        "title_type" => json!(title_type_param(c, m, Some(val)).map_err(|e| format!("{e} (viewport {id})"))?),
+                        "title_text" => json!(title_text_param(c, Some(val)).map_err(|e| format!("{e} (viewport {id})"))?),
+                        _ => return Err(bad(c, format!("viewport {id}: `{k}` isn't a viewport title field"))),
+                    };
+                    obj.insert(k.to_string(), checked);
+                    continue;
+                }
                 // A wall put on another of its lines: what stays where it is ([`modify`]'s notes).
                 "keep" if matches!(e, Element::Wall(_)) => match val.as_str() {
                     Some("line" | "body") => continue,
@@ -26061,6 +26625,18 @@ fn modify(s: &mut Session, p: &Value) -> R {
         if let Element::Section(section) | Element::Elevation(section) = &mut e2 {
             section.near = section.near.filter(|n| *n != 0.0);
         }
+        // Editing a parallel 3D view's azimuth or elevation changes its axonometric preset: isometric while the angles are
+        // still the isometric ones, free otherwise. A reset that gives `axonometric` itself keeps what it asks for.
+        if let Element::View3D(view) = &mut e2
+            && view.lens().is_none()
+            && view.oblique.is_none()
+            && !fields.contains_key("axonometric")
+            && (fields.contains_key("azimuth") || fields.contains_key("elevation"))
+        {
+            let isometric_elevation = 0.5f64.sqrt().atan().to_degrees();
+            let isometric = (view.azimuth + 45.0).abs() <= 1e-2 && (view.elevation - isometric_elevation).abs() <= 1e-2;
+            view.axonometric = Some(if isometric { Axonometric::Isometric } else { Axonometric::Free });
+        }
         // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
@@ -26138,7 +26714,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
     }
     // A turned viewport may reach past the paper, as `place` says; report the first that does.
     let warning = edited.iter().find_map(|(_, e)| match e {
-        Element::Viewport(v) => sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number),
+        Element::Viewport(v) => {
+            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(v))
+        }
         _ => None,
     });
     let m = s.model_mut();
@@ -26478,7 +27056,14 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             }
         }
         // A mirror image runs back the other way, so its exterior side is the mirror image of the old one.
-        Element::Wall(w) => (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) },
+        Element::Wall(w) => {
+            (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) };
+            // Its sweeps, the mirror image of where they were: from the other end, on the face that is the image of theirs.
+            if mo.mirror {
+                let length = w.start.dist(w.end);
+                w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
+            }
+        }
         Element::Grid(g) => (g.start, g.end) = (f(g.start), f(g.end)),
         // Its line goes as a grid's, each end keeping its height; its `up` turns with it (a mirror image's too).
         Element::RefPlane(rp) => {
@@ -27913,6 +28498,249 @@ fn resize_wall(s: &mut Session, c: &str, id: Id, growth: &WallGrowth) -> Result<
 
 /// A wall given its length, as a temporary dimension beside it types one: both ends free or both joined move apart
 /// evenly, one joined moves its free end alone; a curved wall keeps its turn, its end moving along its chord.
+/// Wall Sweep: a profile family's type run along walls' faces, one sweep on each wall, so their corners mitre.
+fn wall_sweep(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep";
+    only(
+        c,
+        p,
+        &[
+            "walls",
+            "profile",
+            "type",
+            "face",
+            "height",
+            "offset",
+            "flip",
+            "material",
+            "returns",
+            "vertical",
+            "along",
+            "start_offset",
+            "end_offset",
+        ],
+    )?;
+    let Some(Value::Array(list)) = p.get("walls") else { return Err(bad(c, "`walls` is a list of the walls' ids")) };
+    if list.is_empty() || list.len() > crate::model::MAX_POINTS {
+        return Err(bad(c, format!("`walls` names 1 to {} walls", crate::model::MAX_POINTS)));
+    }
+    let mut ids = Vec::with_capacity(list.len());
+    for v in list {
+        let id = element_id(c, &s.model, v)?;
+        if s.model.wall(id).is_none() {
+            return Err(bad(c, format!("{} {id} isn't a wall", s.model.elements.get(id).map_or("nothing", Element::category))));
+        }
+        if ids.contains(&id) {
+            return Err(bad(c, format!("wall {id} is named twice")));
+        }
+        ids.push(id);
+    }
+    let face = match string(c, p, "face")?.as_deref() {
+        None | Some("exterior") => crate::walls::sweeps::SweepFace::Exterior,
+        Some("interior") => crate::walls::sweeps::SweepFace::Interior,
+        Some(other) => return Err(bad(c, format!("`face` is \"exterior\" or \"interior\", not {other:?}"))),
+    };
+    let vertical = flag(c, p, "vertical")?;
+    if vertical && p.get("height").is_some_and(|v| !v.is_null()) {
+        return Err(bad(c, "a vertical sweep runs base to top: give `along`, not `height`"));
+    }
+    if !vertical && p.get("along").is_some_and(|v| !v.is_null()) {
+        return Err(bad(c, "`along` places a vertical sweep: add `vertical: true`, or give `height` alone"));
+    }
+    let sweep = crate::walls::sweeps::WallSweep {
+        id: 0,
+        guid: Guid::default(),
+        profile: string(c, p, "profile")?.ok_or_else(|| bad(c, "`profile`, a profile family's name, is required"))?,
+        type_name: string(c, p, "type")?.ok_or_else(|| bad(c, "`type`, the profile family's type, is required"))?,
+        face,
+        height: if vertical {
+            0.0
+        } else {
+            num(c, p, "height")?.ok_or_else(|| bad(c, "`height`, mm over the wall's base, is required"))?
+        },
+        offset: num(c, p, "offset")?.unwrap_or(0.0),
+        flip: flag(c, p, "flip")?,
+        material: string(c, p, "material")?.unwrap_or_default(),
+        returns: sweep_returns(c, p.get("returns"), crate::walls::sweeps::SweepReturns::default())?,
+        start_offset: num(c, p, "start_offset")?.unwrap_or(0.0),
+        end_offset: num(c, p, "end_offset")?.unwrap_or(0.0),
+        vertical,
+        along: if vertical {
+            num(c, p, "along")?.ok_or_else(|| bad(c, "`along`, mm from the wall's start, is required for a vertical sweep"))?
+        } else {
+            0.0
+        },
+    };
+    let mut at = Vec::with_capacity(ids.len());
+    for id in &ids {
+        let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(*id) else { return Err(bad(c, format!("wall {id} is gone"))) };
+        w.sweeps.push(sweep.clone());
+        at.push(w.sweeps.len() - 1);
+    }
+    for (id, n) in ids.iter().zip(&at) {
+        sweep_has_room(c, &s.model, *id, *n)?;
+        let tris = crate::walls::sweeps::triangles(&s.model, *id);
+        if tris > crate::walls::sweeps::MAX_SWEEP_TRIANGLES {
+            return Err(bad(
+                c,
+                format!(
+                    "wall {id}'s sweeps would make {tris} triangles, past the {} a wall's sweeps may; use a simpler profile or fewer sweeps",
+                    crate::walls::sweeps::MAX_SWEEP_TRIANGLES
+                ),
+            ));
+        }
+    }
+    Ok(json!({"walls": ids, "sweeps": at}))
+}
+
+/// Refuses offsets that leave sweep `n` of wall `id` nothing to run on, as they're given: measured along the face it runs
+/// on. A wall shortened under them after is no error; the sweep isn't built until it fits again.
+fn sweep_has_room(c: &str, m: &Model, id: Id, n: usize) -> Result<(), String> {
+    let Some(sw) = m.wall(id).and_then(|w| w.sweeps.get(n)) else { return Ok(()) };
+    if sw.vertical {
+        return Ok(());
+    }
+    let Some(length) = crate::walls::sweeps::run_length(m, id, n) else { return Ok(()) };
+    if sw.start_offset + sw.end_offset >= length - crate::model::TOL {
+        return Err(bad(
+            c,
+            format!(
+                "`start_offset` {} and `end_offset` {} leave nothing of the sweep on wall {id}'s face, {} mm long; make them less",
+                sw.start_offset,
+                sw.end_offset,
+                (length * 100.0).round() / 100.0
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// A sweep's `returns`: `true` (every free end returns), `false` (none), or {start?, end?, openings?, start_angle?, end_angle?,
+/// openings_angle?} over `was`.
+fn sweep_returns(
+    c: &str,
+    v: Option<&Value>,
+    was: crate::walls::sweeps::SweepReturns,
+) -> Result<crate::walls::sweeps::SweepReturns, String> {
+    use crate::walls::sweeps::SweepReturns;
+    match v {
+        None | Some(Value::Null) => Ok(was),
+        Some(Value::Bool(b)) => Ok(SweepReturns { start: *b, end: *b, openings: *b, ..was }),
+        Some(o @ Value::Object(_)) => {
+            only(c, o, &["start", "end", "openings", "start_angle", "end_angle", "openings_angle"])?;
+            let pick = |k: &str, old: bool| match o.get(k) {
+                None => Ok(old),
+                Some(Value::Bool(b)) => Ok(*b),
+                Some(other) => Err(bad(c, format!("`{k}` is true or false, not {other}"))),
+            };
+            let angle = |k: &str, old: Option<f64>| match o.get(k) {
+                None => Ok(old),
+                Some(Value::Null) => Ok(None),
+                Some(v) => match v.as_f64() {
+                    Some(a) if a > 0.0 && a < 180.0 => Ok(if a == 90.0 { None } else { Some(a) }),
+                    _ => Err(bad(c, format!("`{k}` is an angle in degrees between 0 and 180, not {v}"))),
+                },
+            };
+            Ok(SweepReturns {
+                start: pick("start", was.start)?,
+                end: pick("end", was.end)?,
+                openings: pick("openings", was.openings)?,
+                start_angle: angle("start_angle", was.start_angle)?,
+                end_angle: angle("end_angle", was.end_angle)?,
+                openings_angle: angle("openings_angle", was.openings_angle)?,
+            })
+        }
+        Some(other) => Err(bad(c, format!("`returns` is true, false or {{start?, end?, openings?, …_angle?}}, not {other}"))),
+    }
+}
+
+/// The wall's `sweep`th sweep named by `p`'s `wall` and `sweep`, for changing.
+/// Which of wall `id`'s sweeps `v` names: its index in the wall's `sweeps` (0 first), or its own id or GUID.
+fn sweep_named(c: &str, id: Id, w: &Wall, v: Option<&Value>) -> Result<usize, String> {
+    let count = w.sweeps.len();
+    let missing = || bad(c, "`sweep`, its index in the wall's `sweeps` or its own id or GUID, is required");
+    let found = match v.filter(|v| !v.is_null()).ok_or_else(missing)? {
+        Value::String(t) => {
+            let g = crate::ids::Guid::parse(t).ok_or_else(|| bad(c, format!("`sweep` {t:?} isn't a GUID")))?;
+            w.sweeps.iter().position(|x| x.guid == g)
+        }
+        Value::Number(n) => match n.as_u64() {
+            Some(k) if (k as usize) < count && k < crate::ids::FIRST_ID => Some(k as usize),
+            Some(k) if k >= crate::ids::FIRST_ID => w.sweeps.iter().position(|x| x.id == k),
+            _ => None,
+        },
+        other => return Err(bad(c, format!("`sweep` is an index, an id or a GUID, not {other}"))),
+    };
+    found.ok_or_else(|| bad(c, format!("wall {id} has {count} sweeps; none is {}", v.map_or(String::new(), Value::to_string))))
+}
+
+fn sweep_of<'a>(c: &str, s: &'a mut Session, p: &Value) -> Result<(Id, usize, &'a mut crate::walls::sweeps::WallSweep), String> {
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    let what = s.model.elements.get(id).map_or("nothing", Element::category);
+    let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, format!("{what} {id} isn't a wall"))) };
+    let n = sweep_named(c, id, w, p.get("sweep"))?;
+    let sw = w.sweeps.get_mut(n).ok_or_else(|| bad(c, format!("wall {id} has no sweep {n}")))?;
+    Ok((id, n, sw))
+}
+
+/// Modify Returns: which of a sweep's free ends return into the wall, mitred on themselves, at what angle, and which stop square.
+fn wall_sweep_returns(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep_returns";
+    only(c, p, &["wall", "sweep", "start", "end", "openings", "angle"])?;
+    let mut ends = serde_json::Map::new();
+    for k in ["start", "end", "openings"] {
+        if let Some(v) = p.get(k) {
+            ends.insert(k.to_string(), v.clone());
+            // The angle goes to each end this call names.
+            if let Some(a) = p.get("angle") {
+                ends.insert(format!("{k}_angle"), a.clone());
+            }
+        }
+    }
+    if p.get("angle").is_some() && ends.is_empty() {
+        return Err(bad(c, "`angle` goes to the ends named: add `start`, `end` or `openings`"));
+    }
+    let (id, n, sw) = sweep_of(c, s, p)?;
+    sw.returns = sweep_returns(c, Some(&Value::Object(ends)), sw.returns)?;
+    let r = sw.returns;
+    let [start_angle, end_angle, openings_angle] = r.angles();
+    Ok(json!({"wall": id, "sweep": n, "start": r.start, "end": r.end, "openings": r.openings,
+              "start_angle": start_angle, "end_angle": end_angle, "openings_angle": openings_angle}))
+}
+
+/// A sweep's ends dragged: how far short of the wall's start and end it stops.
+fn wall_sweep_extent(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep_extent";
+    only(c, p, &["wall", "sweep", "start_offset", "end_offset"])?;
+    let start = num(c, p, "start_offset")?;
+    let end = num(c, p, "end_offset")?;
+    if start.is_none() && end.is_none() {
+        return Err(bad(c, "give `start_offset`, `end_offset` or both, mm short of the wall's ends"));
+    }
+    let (id, n, sw) = sweep_of(c, s, p)?;
+    if let Some(v) = start {
+        sw.start_offset = v;
+    }
+    if let Some(v) = end {
+        sw.end_offset = v;
+    }
+    let (start, end) = (sw.start_offset, sw.end_offset);
+    sweep_has_room(c, &s.model, id, n)?;
+    Ok(json!({"wall": id, "sweep": n, "start_offset": start, "end_offset": end}))
+}
+
+/// Remove Wall Sweep: take one of a wall's sweeps off.
+fn wall_sweep_remove(s: &mut Session, p: &Value) -> R {
+    let c = "wall_sweep_remove";
+    only(c, p, &["wall", "sweep"])?;
+    let id = element_id(c, &s.model, p.get("wall").unwrap_or(&Value::Null))?;
+    let what = s.model.elements.get(id).map_or("nothing", Element::category);
+    let Some(Element::Wall(w)) = s.model_mut().elements.get_mut(id) else { return Err(bad(c, format!("{what} {id} isn't a wall"))) };
+    let n = sweep_named(c, id, w, p.get("sweep"))?;
+    w.sweeps.remove(n);
+    Ok(json!({"wall": id, "removed": n}))
+}
+
 fn wall_length(s: &mut Session, p: &Value) -> R {
     let c = "wall_length";
     only(c, p, &["id", "value"])?;
@@ -28446,7 +29274,9 @@ fn rotate(s: &mut Session, p: &Value) -> R {
     }
     relocate(c, s, &crate::groups::with_members(&s.model, &ids), &mo, None)?;
     let warning = ids.iter().find_map(|id| match s.model.elements.get(*id) {
-        Some(Element::Viewport(v)) => sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number),
+        Some(Element::Viewport(v)) => {
+            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(v))
+        }
         _ => None,
     });
     let mut out = json!({"rotated": ids});
@@ -28556,7 +29386,11 @@ fn scale_elements(s: &mut Session, p: &Value) -> R {
         }
         match (&before, now) {
             (Element::Wall(old), Element::Wall(w)) => {
-                w.profile = old.profile.iter().map(|l| l.iter().map(|q| along(*q)).collect()).collect()
+                w.profile = old.profile.iter().map(|l| l.iter().map(|q| along(*q)).collect()).collect();
+                // Its sweeps as far along it, their profiles and heights as they were.
+                for (sw, was) in w.sweeps.iter_mut().zip(&old.sweeps) {
+                    (sw.along, sw.start_offset, sw.end_offset) = (was.along * k, was.start_offset * k, was.end_offset * k);
+                }
             }
             (Element::Roof(Roof { extrusion: Some(old), .. }), Element::Roof(Roof { extrusion: Some(x), .. })) => {
                 x.profile = old.profile.iter().map(|q| along(*q)).collect();
@@ -28671,6 +29505,18 @@ fn split(s: &mut Session, p: &Value) -> R {
     }
     let (mut first, mut second) = (w.clone(), w);
     (first.end, second.start) = (cut, cut);
+    // Each part keeps the sweeps on it, measured from its own start.
+    // Its offsets are along the face it runs on, which a corner's join takes past the location line or cuts back.
+    let shared: Vec<_> = first
+        .sweeps
+        .iter()
+        .map(|sw| match crate::walls::sweeps::along_face(m, id, sw, cut).filter(|_| !sw.vertical) {
+            Some((at, length)) => sw.split(at, length),
+            None => sw.split(along, len),
+        })
+        .collect();
+    first.sweeps = shared.iter().filter_map(|(a, _)| a.clone()).collect();
+    second.sweeps = shared.into_iter().filter_map(|(_, b)| b).collect();
     // Neither piece is the mass's face now.
     massing::detach(&mut first.params);
     massing::detach(&mut second.params);
@@ -29665,10 +30511,20 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         .collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
+    let panel_cells: Vec<(Guid, crate::curtain::PanelCell)> = deleted
+        .iter()
+        .filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Door(o) | Element::Window(o)) => o.cell.map(|cell| (o.host, cell)),
+            _ => None,
+        })
+        .collect();
     let m = s.model_mut();
     m.pinned.retain(|g| !gone.contains(g));
     for id in &gone {
         m.elements.remove(id);
+    }
+    for (host, cell) in panel_cells {
+        m.restore_glazed_panel(host, cell);
     }
     massing::forget(m, &gone);
     for id in views {
@@ -29854,6 +30710,13 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         deleted.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::FramingMember(_)))).collect();
     // A plan whose view range is measured from a level that goes is measured from its own level, at the height it was.
     let rebased = crate::view_range::rebased(&s.model, &gone);
+    let panel_cells: Vec<(Guid, crate::curtain::PanelCell)> = deleted
+        .iter()
+        .filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Door(o) | Element::Window(o)) => o.cell.map(|cell| (o.host, cell)),
+            _ => None,
+        })
+        .collect();
     let m = s.model_mut();
     m.pinned.retain(|g| !gone.contains(g));
     // A 3D view whose work plane's level goes sketches on the lowest level again.
@@ -29866,6 +30729,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     }
     for id in &gone {
         m.elements.remove(id);
+    }
+    for (host, cell) in panel_cells {
+        m.restore_glazed_panel(host, cell);
     }
     for (id, c) in unfed {
         m.elements.insert(id, Element::Component(c));

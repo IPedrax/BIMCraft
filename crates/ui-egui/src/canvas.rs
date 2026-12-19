@@ -4002,6 +4002,8 @@ impl BimApp {
     }
 
     pub(crate) fn pick_up(&mut self, found: Vec<Id>, mods: Modifiers) {
+        // A wall sweep is picked only in the 3D view, after this (`orbit/sweep_edit.rs`).
+        self.sweep_sel = None;
         // Edit Hosts' Add or Remove: the stair, ramp or floor picked joins the railing's hosts or leaves them.
         if self.railing_host_pick_up(&found) {
             return;
@@ -4118,6 +4120,17 @@ impl BimApp {
         // Walls' Outline's panel is open: its clicks pick walls before this (`canvas.rs`), so nothing reaches the tool.
         match &self.tool {
             Tool::Table | Tool::Legend | Tool::NoteBlock => {}
+            Tool::WallSweep => {
+                self.status = Status {
+                    text: t("Wall: Sweep places in a 3D view, a section or an elevation: open one and click a wall.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
+            Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => {
+                self.status =
+                    Status { text: t("Modify Returns and Add/Remove Walls work in a 3D view.").into(), error: true, folders: Vec::new() };
+            }
             &Tool::Vertex { delete } if self.sketch.is_some() => self.vertex_click(None, v.mm(at), f64::from(PICK) / v.scale, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset if self.sketch.is_some() => {
                 let p = self.snap(m, level, v, at, &[], false).at;
@@ -4168,6 +4181,20 @@ impl BimApp {
                 self.canvas.chain_clear();
             }
             Tool::PickNewHost => self.rehost_click(hovered, v.mm(at), SNAP / v.scale),
+            Tool::Door | Tool::Window
+                if hovered.is_some_and(|id| m.wall(id).is_some_and(|w| bimcraft_core::curtain::pattern(m, w).is_some())) =>
+            {
+                let door = matches!(self.tool, Tool::Door);
+                let host = hovered.unwrap_or_default();
+                let up = if door { 1.0 } else { 900.0 };
+                if !self.place_opening_in_panel(host, v.mm(at), up, door) {
+                    self.status = Status {
+                        text: t("Click a panel of the curtain wall to put the opening in.").into(),
+                        error: true,
+                        folders: Vec::new(),
+                    };
+                }
+            }
             Tool::Door | Tool::Window => {
                 let door = matches!(self.tool, Tool::Door);
                 let cat = if door { "door" } else { "window" };

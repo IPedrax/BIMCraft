@@ -33,6 +33,13 @@ macro_rules! icon_names {
 icon_names! {
     Modify,
     Wall,
+    CurtainWall,
+    WallSweep,
+    SweepHorizontal,
+    SweepVertical,
+    SweepRestart,
+    SweepAddRemove,
+    SweepReturns,
     Door,
     Window,
     Room,
@@ -278,6 +285,8 @@ icon_names! {
     Player,
     Reload,
     Stop,
+    Pin,
+    Unpin,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -328,6 +337,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(10.0, 17.0), (14.0, 7.0)]);
                 g.line(&[(15.0, 17.0), (19.0, 7.0)]);
             }
+        }
+        Icon::CurtainWall => {
+            g.closed(&[(3.0, 5.0), (21.0, 5.0), (21.0, 19.0), (3.0, 19.0)]);
+            g.line(&[(9.0, 5.0), (9.0, 19.0)]);
+            g.line(&[(15.0, 5.0), (15.0, 19.0)]);
+            g.line(&[(3.0, 12.0), (21.0, 12.0)]);
         }
         Icon::Door => {
             // A plan-view opening between two short wall sections. The leaf
@@ -709,6 +724,15 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(14.0, 20.0), (16.0, 22.0), (18.0, 20.0)]);
             g.line(&[(12.0, 14.0), (10.0, 16.0), (12.0, 18.0)]);
             g.line(&[(20.0, 14.0), (22.0, 16.0), (20.0, 18.0)]);
+        }
+        Icon::Pin | Icon::Unpin => {
+            // A pushpin: its head, its collar and its point; Unpin's struck through.
+            g.circle((12.0, 6.5), 3.5);
+            g.closed(&[(8.0, 10.0), (16.0, 10.0), (17.5, 14.0), (6.5, 14.0)]);
+            g.line(&[(12.0, 14.0), (12.0, 22.0)]);
+            if icon == Icon::Unpin {
+                g.line(&[(4.0, 21.0), (20.0, 3.0)]);
+            }
         }
         Icon::RepeatingDetail => {
             // A brick course: the same block again and again along a line.
@@ -2209,6 +2233,43 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(8.0, 12.0), (10.5, 12.0)]);
                 g.line(&[(13.5, 12.0), (16.0, 12.0)]);
             }
+        }
+        Icon::WallSweep => {
+            // A wall's face with a moulding run across it, its profile standing out at the end.
+            g.closed(&[(5.0, 4.0), (20.0, 4.0), (20.0, 20.0), (5.0, 20.0)]);
+            g.closed(&[(5.0, 10.0), (20.0, 10.0), (20.0, 14.0), (5.0, 14.0)]);
+            g.closed(&[(5.0, 10.0), (3.0, 10.0), (2.0, 11.0), (3.0, 12.0), (2.5, 13.0), (3.0, 14.0), (5.0, 14.0)]);
+        }
+        Icon::SweepHorizontal => {
+            // A wall's face, a sweep run across it.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(3.0, 10.5), (21.0, 10.5), (21.0, 13.5), (3.0, 13.5)]);
+        }
+        Icon::SweepVertical => {
+            // A wall's face, a sweep run up it.
+            g.closed(&[(3.0, 4.0), (21.0, 4.0), (21.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(10.5, 4.0), (13.5, 4.0), (13.5, 20.0), (10.5, 20.0)]);
+        }
+        Icon::SweepRestart => {
+            // A wall with its sweep, and an arrow coming round to start again.
+            g.closed(&[(3.0, 3.0), (16.0, 3.0), (16.0, 15.0), (3.0, 15.0)]);
+            g.closed(&[(3.0, 7.5), (16.0, 7.5), (16.0, 10.5), (3.0, 10.5)]);
+            g.arc((18.0, 18.0), 3.8, -60.0, 240.0);
+            g.line(&[(14.6, 14.9), (15.1, 18.4), (18.4, 17.4)]);
+        }
+        Icon::SweepAddRemove => {
+            // A wall with its sweep, a minus and a plus: walls taken off it or added.
+            g.closed(&[(3.0, 4.0), (15.0, 4.0), (15.0, 16.0), (3.0, 16.0)]);
+            g.closed(&[(3.0, 8.5), (15.0, 8.5), (15.0, 11.5), (3.0, 11.5)]);
+            g.line(&[(17.0, 5.0), (21.5, 5.0)]);
+            g.line(&[(16.5, 18.5), (21.5, 18.5)]);
+            g.line(&[(19.0, 16.0), (19.0, 21.0)]);
+        }
+        Icon::SweepReturns => {
+            // In plan, a sweep along a wall turning round the wall's end, mitred at the corner.
+            g.closed(&[(3.0, 14.0), (17.0, 14.0), (17.0, 20.0), (3.0, 20.0)]);
+            g.closed(&[(3.0, 9.0), (21.0, 9.0), (21.0, 20.0), (17.0, 20.0), (17.0, 14.0), (3.0, 14.0)]);
+            g.line(&[(17.0, 14.0), (21.0, 9.0)]);
         }
         Icon::CurtainGridHorizontal => {
             // A panel of a curtain wall, a new line across it.

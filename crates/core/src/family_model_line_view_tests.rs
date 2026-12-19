@@ -53,7 +53,16 @@ fn drawn_near(img: &Image, (x, y, _): (f64, f64, f64), id: Id, color: Option<Rgb
 /// A 3D view from the south-west, a little above, round (-300, -300, 500), which the line turned a quarter about the origin
 /// is as near: 0.5 px a mm.
 fn camera() -> Camera {
-    Camera { azimuth: -120.0, elevation: 20.0, scale: 0.5, target: [-300.0, -300.0, 500.0], width: 800, height: 800, lens: None }
+    Camera {
+        azimuth: -120.0,
+        elevation: 20.0,
+        scale: 0.5,
+        target: [-300.0, -300.0, 500.0],
+        width: 800,
+        height: 800,
+        lens: None,
+        oblique: None,
+    }
 }
 
 fn in_3d(s: &Session, tints: &[(Id, Rgb)]) -> Image {
@@ -367,4 +376,26 @@ fn a_plan_drawn_again_after_an_edit_draws_a_components_model_line_where_it_stand
         kept = k;
     }
     assert!(again >= 3, "only {again} of the edits drawn again rather than whole");
+}
+
+#[test]
+fn a_zoomed_plan_keeps_a_model_line_far_outside_its_refined_forms() {
+    use crate::{
+        geom::P2,
+        render::{self, View},
+    };
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Remote stroke", "category": "generic", "types": {"A": {}},
+               "forms": [{"circle": {"centre": [0, 0], "radius": 600}, "to": 400}],
+               "model_lines": [{"start": [40000, 0, 300], "end": [41000, 0, 300],
+                                "host": {"plane": CENTER_FRONT_BACK.to_string()}}]}),
+    );
+    let owner = id_of(run(&mut s, "component", json!({"family": "Remote stroke", "at": [0, 0]})));
+    let view = View { angle: 0., cx: 40500., cy: 0., width: 500, height: 500, scale: 4. };
+    let at = view.px(P2(40500., 0.));
+    assert_eq!(render::draw_near(&s.model, 100000, view).pick(at, 2.), Some(owner));
+    assert!(render::plan_shows(&s.model, 100000).contains(&P2(41000., 0.)));
 }
