@@ -3294,6 +3294,15 @@ pub const MAX_ROOF_POINTS: usize = 256;
 /// holes in it, clockwise), and the plane its underside lies in.
 pub type Slope = (Vec<Vec<P2>>, walls::Plane);
 
+/// A pitched footprint as its straight skeleton takes it (`Model::roof_footprint_skeleton`): its rings, the roof to the left
+/// of every edge, and for each edge in turn its number in `Roof::edges`, tan of its slope and how fast it moves in.
+struct Footprint {
+    rings: Vec<Vec<P2>>,
+    numbers: Vec<usize>,
+    tans: Vec<f64>,
+    speeds: Vec<f64>,
+}
+
 /// The way `angle` degrees (counter-clockwise from east) points.
 pub fn heading(angle: f64) -> P2 {
     let a = angle.to_radians();
@@ -10000,44 +10009,7 @@ impl Model {
                 vec![(None, (std::iter::once(ccw(&r.boundary)).chain(courtyards).collect(), walls::Plane::flat(base)))]
             }
             None => {
-                // Its outline counter-clockwise and its courtyards clockwise, the roof to the left of
-                // every edge; its edges left upright, counted the other way round on a ring turned round.
-                let up = self.roof_uprights(r)?;
-                let own = r.edge_slopes();
-                // Each edge's number as the footprint gives it, and how steeply it rises: tan of its slope.
-                let (mut rings, mut numbers) = (Vec::new(), Vec::new());
-                for (k, given) in std::iter::once(&r.boundary).chain(&r.courtyards).enumerate() {
-                    let (n, first) = (given.len(), numbers.len());
-                    let turn = (geom::area(given) < 0.0) == (k == 0);
-                    rings.push(if turn { given.iter().rev().copied().collect() } else { given.clone() });
-                    numbers.extend((0..n).map(|i| first + if turn { (2 * n - 2 - i) % n } else { i }));
-                }
-                if !(3..=MAX_ROOF_POINTS).contains(&numbers.len()) {
-                    let n = numbers.len();
-                    return Err(format!("a pitched roof's footprint has 3 to {MAX_ROOF_POINTS} points, courtyards and all, not {n}"));
-                }
-                let tans: Vec<f64> = numbers.iter().map(|k| own.get(*k).copied().unwrap_or(r.slope).to_radians().tan()).collect();
-                // An edge moves in as fast as its slope is shallow, run over rise, scaled so the shallowest is 1: each moves as far
-                // as it takes to rise as high as the others, and the eaves are level. Edges all at the roof's slope move at 1.
-                let runs: Vec<f64> = tans.iter().map(|t| 1.0 / t).collect();
-                let peak = runs.iter().copied().fold(0.0, f64::max);
-                let alike = r.slopes.iter().all(|s| *s <= 0.0);
-                if !alike && !(peak.is_finite() && peak > 0.0) {
-                    return Err("a slope of an edge is too shallow to work out where the slopes meet".into());
-                }
-                let speeds: Vec<f64> = numbers
-                    .iter()
-                    .zip(&runs)
-                    .map(|(k, run)| {
-                        if up.get(*k) == Some(&true) {
-                            0.0
-                        } else if alike {
-                            1.0
-                        } else {
-                            run / peak
-                        }
-                    })
-                    .collect();
+                let Footprint { rings, numbers, tans, speeds } = self.roof_footprint_skeleton(r)?;
                 let eave = self.roof_eave_height(r);
                 let skeleton = crate::skeleton::faces(&rings, &speeds)?;
                 rings
@@ -10096,6 +10068,114 @@ impl Model {
     /// change the planes' gradients, not this datum; changing the default can move them vertically.
     pub fn roof_eave_height(&self, r: &Roof) -> f64 {
         self.elevation(r.level) + r.offset - r.overhang * r.slope.to_radians().tan()
+    }
+
+    /// A pitched footprint's rings as its skeleton takes them, and each edge's number, slope and speed. Its outline
+    /// counter-clockwise and its courtyards clockwise, the roof to the left of every edge; its edges left upright, counted
+    /// the other way round on a ring turned round.
+    fn roof_footprint_skeleton(&self, r: &Roof) -> Result<Footprint, String> {
+        let up = self.roof_uprights(r)?;
+        let own = r.edge_slopes();
+        // Each edge's number as the footprint gives it, and how steeply it rises: tan of its slope.
+        let (mut rings, mut numbers) = (Vec::new(), Vec::new());
+        for (k, given) in std::iter::once(&r.boundary).chain(&r.courtyards).enumerate() {
+            let (n, first) = (given.len(), numbers.len());
+            let turn = (geom::area(given) < 0.0) == (k == 0);
+            rings.push(if turn { given.iter().rev().copied().collect() } else { given.clone() });
+            numbers.extend((0..n).map(|i| first + if turn { (2 * n - 2 - i) % n } else { i }));
+        }
+        if !(3..=MAX_ROOF_POINTS).contains(&numbers.len()) {
+            let n = numbers.len();
+            return Err(format!("a pitched roof's footprint has 3 to {MAX_ROOF_POINTS} points, courtyards and all, not {n}"));
+        }
+        let tans: Vec<f64> = numbers.iter().map(|k| own.get(*k).copied().unwrap_or(r.slope).to_radians().tan()).collect();
+        // An edge moves in as fast as its slope is shallow, run over rise, scaled so the shallowest is 1: each moves as far
+        // as it takes to rise as high as the others, and the eaves are level. Edges all at the roof's slope move at 1.
+        let runs: Vec<f64> = tans.iter().map(|t| 1.0 / t).collect();
+        let peak = runs.iter().copied().fold(0.0, f64::max);
+        let alike = r.slopes.iter().all(|s| *s <= 0.0);
+        if !alike && !(peak.is_finite() && peak > 0.0) {
+            return Err("a slope of an edge is too shallow to work out where the slopes meet".into());
+        }
+        let speeds: Vec<f64> = numbers
+            .iter()
+            .zip(&runs)
+            .map(|(k, run)| {
+                if up.get(*k) == Some(&true) {
+                    0.0
+                } else if alike {
+                    1.0
+                } else {
+                    run / peak
+                }
+            })
+            .collect();
+        Ok(Footprint { rings, numbers, tans, speeds })
+    }
+
+    /// A pitched footprint roof's top where its faces aren't all one plumb thickness, in convex pieces each on its plane: as
+    /// its undersides meet where its skeleton's lines are, its tops meet where they cross, a skeleton of their own (issue 918).
+    /// Each face's top is its underside raised by its rise (`roof_rise`), which is its underside's plane over the eave line
+    /// moved out by rise over slope: the tops are a roof of the same slopes over the footprint with each edge moved out so.
+    /// None where they all rise alike (their tops meet over their undersides' lines), for any other roof, and where the
+    /// moved footprint has no skeleton: its faces are then cut plumb, as before.
+    pub fn roof_tops(&self, r: &Roof) -> Option<Vec<(Vec<P2>, walls::Plane)>> {
+        if r.extrusion.is_some() || r.slope == 0.0 || !r.shape.is_empty() {
+            return None;
+        }
+        let Footprint { rings, tans, speeds, .. } = self.roof_footprint_skeleton(r).ok()?;
+        let thickness = self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
+        // How far out each edge moves: its rise over its slope; an upright one, none.
+        let rises: Vec<f64> = tans.iter().map(|t| thickness * t.hypot(1.0)).collect();
+        let sloped = || rises.iter().zip(&speeds).filter(|(_, v)| **v > 0.0).map(|(d, _)| *d);
+        let (lo, hi) = sloped().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), d| (lo.min(d), hi.max(d)));
+        let spread = hi - lo;
+        if spread.is_nan() || spread <= 1e-9 || tans.iter().zip(&speeds).any(|(t, v)| *v > 0.0 && (!t.is_finite() || *t <= 1e-9)) {
+            return None;
+        }
+        let outs: Vec<f64> = rises.iter().zip(&tans).zip(&speeds).map(|((d, t), v)| if *v > 0.0 { d / t } else { 0.0 }).collect();
+        let (mut moved, mut first) = (Vec::with_capacity(rings.len()), 0);
+        for ring in &rings {
+            let n = ring.len();
+            let line = |i: usize| {
+                let (a, b) = (ring[i % n], ring[(i + 1) % n]);
+                let out = outs.get(first + i % n).copied().unwrap_or(0.0);
+                (a - (b - a).unit().perp() * out, (b - a).unit(), out)
+            };
+            let mut points = Vec::with_capacity(n);
+            for i in 0..n {
+                // Corner `i` where the lines of the edges either side of it, each moved out, cross.
+                let ((a, u, s), (b, w, t)) = (line(i + n - 1), line(i));
+                let across = u.cross(w);
+                if across.abs() < 1e-9 {
+                    // Edges in line: only alike can they go on in one line.
+                    if (s - t).abs() > 1e-9 {
+                        return None;
+                    }
+                    points.push(b);
+                } else {
+                    points.push(a + u * ((b - a).cross(w) / across));
+                }
+            }
+            moved.push(points);
+            first += n;
+        }
+        let faces = crate::skeleton::faces(&moved, &speeds).ok()?;
+        let eave = self.roof_eave_height(r);
+        let edges = rings.iter().flat_map(|ring| geom::ring_edges(ring));
+        Some(
+            edges
+                .zip(faces)
+                .zip(tans.iter().zip(&rises))
+                .flat_map(|(((a, b), face), (tan, rise))| {
+                    let inward = (b - a).unit().perp();
+                    let top = walls::Plane { z: eave - tan * a.dot(inward) + rise, g: inward * *tan };
+                    let loops: Vec<Vec<P2>> = face.into_iter().map(|l| l.into_iter().map(|(p, _)| p).collect()).collect();
+                    let pieces = if loops.first().is_some_and(|l| l.len() >= 3) { solid(&loops, &[]) } else { Vec::new() };
+                    pieces.into_iter().flat_map(|p| walls::convex_pieces(&p)).map(move |p| (p, top))
+                })
+                .collect(),
+        )
     }
 
     pub fn roof_pitch_summary(&self, r: &Roof) -> Result<RoofPitchSummary, String> {
@@ -10269,14 +10349,32 @@ impl Model {
     /// a variable layer (`roof_under`). Its eaves end plumb whatever its Rafter Cut: [`Model::roof_prisms`] is it as built.
     pub fn roof_layer_prisms(&self, r: &Roof) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
         let under = self.roof_under(r).map(|(p, _)| p);
-        self.roof_pieces(r)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(ring, p)| {
-                let top = walls::Plane { z: p.z + self.roof_rise(r, &p), ..p };
-                (ring, under.unwrap_or(p), top)
-            })
-            .collect()
+        let tops: Vec<_> = self.roof_tops(r).unwrap_or_default().into_iter().map(|(p, top)| (geom::ring_box(&p, 1e-6), p, top)).collect();
+        let mut out = Vec::new();
+        for (ring, p) in self.roof_pieces(r).unwrap_or_default() {
+            let own = walls::Plane { z: p.z + self.roof_rise(r, &p), ..p };
+            // Faces of different slopes mitred: each piece under the roof's top where it is (`roof_tops`), piece by piece.
+            let mut rest = vec![ring];
+            for ([x0, y0, x1, y1], piece, top) in &tops {
+                if rest.is_empty() {
+                    break;
+                }
+                let mut outside = Vec::new();
+                for part in rest {
+                    let [a0, b0, a1, b1] = geom::ring_box(&part, 0.0);
+                    if a0 > *x1 || b0 > *y1 || a1 < *x0 || b1 < *y0 {
+                        outside.push(part);
+                        continue;
+                    }
+                    let (inside, others) = walls::split(part, piece);
+                    out.extend(inside.map(|cell| (cell, under.unwrap_or(p), *top)));
+                    outside.extend(others);
+                }
+                rest = outside;
+            }
+            out.extend(rest.into_iter().map(|ring| (ring, under.unwrap_or(p), own)));
+        }
+        out
     }
 
     /// What a wall, a floor, a ceiling or a roof measures, worked out from its geometry, mm² and
@@ -10361,13 +10459,18 @@ impl Model {
     /// its openings filled for what they take from it. None where its faces can't be found.
     fn roof_quantities(&self, r: &Roof) -> Option<Quantities> {
         self.roof_pieces(r).ok()?;
+        // A slope's area by its underside's pitch, a mitred piece's top on its neighbour's (`roof_tops`); a shaped roof's by its
+        // top's, its underside level.
+        let shaped = self.roof_under(r).is_some();
+        let pitch = |bottom: &walls::Plane, top: &walls::Plane| if shaped { top.g } else { bottom.g };
         let (mut net, mut plan, mut volume) = (0.0, 0.0, 0.0);
         for (ring, bottom, top) in self.roof_prisms(r) {
             let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
             let pieces = self.less_shafts(&bottom.lift(&ring), rise).0;
             let area: f64 = pieces.iter().map(|p| geom::area(p).abs()).sum();
             plan += area;
-            net += area * (1.0 + top.g.dot(top.g)).sqrt();
+            let g = pitch(&bottom, &top);
+            net += area * (1.0 + g.dot(g)).sqrt();
             volume += pieces
                 .iter()
                 .map(|p| {
@@ -10378,8 +10481,14 @@ impl Model {
         }
         let mut whole = r.clone();
         whole.openings.clear();
-        let gross: f64 =
-            self.roof_prisms(&whole).into_iter().map(|(ring, _, top)| geom::area(&ring).abs() * (1.0 + top.g.dot(top.g)).sqrt()).sum();
+        let gross: f64 = self
+            .roof_prisms(&whole)
+            .into_iter()
+            .map(|(ring, bottom, top)| {
+                let g = pitch(&bottom, &top);
+                geom::area(&ring).abs() * (1.0 + g.dot(g)).sqrt()
+            })
+            .sum();
         Some(Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: Some(plan), volume })
     }
 
