@@ -23,6 +23,7 @@ mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
 pub(crate) mod paint;
+mod pin;
 mod pivot;
 mod purge;
 pub(crate) mod select_box;
@@ -462,6 +463,8 @@ struct SymbolText {
     visible: String,
     /// The subcategory it is drawn in, by its English name (`Opening`); blank, its category.
     subcategory: String,
+    /// Pinned where it is (FE-17), as the family has it.
+    pinned: bool,
     /// Its Visibility Settings (F8): the detail levels it is drawn at; none, Medium and Fine.
     visibility: Option<bimcraft_core::family::Visibility>,
     /// A component fill's pattern, the project's by name; blank, solid.
@@ -493,6 +496,7 @@ impl SymbolText {
             parts: Vec::new(),
             visible: String::new(),
             subcategory: String::new(),
+            pinned: false,
             visibility: None,
             pattern: String::new(),
             color: None,
@@ -516,6 +520,7 @@ impl SymbolText {
         t.subcategory = y.subcategory.clone().unwrap_or_default();
         t.visibility = y.visibility;
         t.color = y.color;
+        t.pinned = y.pinned;
         if let Some(c) = &y.arc {
             (t.part, t.centre, t.radius, t.from, t.to) =
                 (Part::Arc, [ex(&c.centre[0]), ex(&c.centre[1])], ex(&c.radius), ex(&c.from), ex(&c.to));
@@ -546,7 +551,17 @@ impl SymbolText {
         let centre = [text_expr(&self.centre[0]), text_expr(&self.centre[1])];
         let subcategory = (!self.subcategory.trim().is_empty()).then(|| self.subcategory.clone());
         let style = (!self.style.trim().is_empty()).then(|| self.style.clone());
-        let base = Symbol { visible, id, guid, subcategory, visibility: self.visibility, style, color: self.color, ..Symbol::default() };
+        let base = Symbol {
+            visible,
+            id,
+            guid,
+            pinned: self.pinned,
+            subcategory,
+            visibility: self.visibility,
+            style,
+            color: self.color,
+            ..Symbol::default()
+        };
         Ok(match self.part {
             Part::Arc => Symbol {
                 arc: Some(Curve { centre, radius: text_expr(&self.radius), from: text_expr(&self.from), to: text_expr(&self.to) }),
@@ -711,6 +726,8 @@ pub(crate) struct FamilyEditor {
     pub(crate) open_nested: Option<String>,
     /// Its own text types (`Family::text_types`), which its texts and labels name, edited in Text Type Properties.
     pub(crate) text_types: BTreeMap<String, bimcraft_core::text::TextType>,
+    /// A profile family's cross-section (`Family::profile`), kept as it was opened so saving and loading carry it.
+    pub(crate) profile: Vec<bimcraft_core::family::sketch::FormLine>,
     /// Its own line styles, line patterns, fill patterns and filled region types (`family/styles.rs`): what it carries into
     /// a project, kept with the project's it uses when it is saved or loaded.
     pub(crate) styles: OwnStyles,
@@ -901,6 +918,7 @@ impl FamilyEditor {
             into_host: false,
             open_nested: None,
             text_types: f.text_types.clone(),
+            profile: f.profile.clone(),
             styles: OwnStyles::of(f),
             text_type: f.text_types.keys().next().cloned().unwrap_or_default(),
             text_type_open: false,
@@ -1187,6 +1205,7 @@ impl FamilyEditor {
             nested: self.nested.clone(),
             nested_instances: self.nested_instances.clone(),
             text_types: self.text_types.clone(),
+            profile: self.profile.clone(),
             line_styles: self.styles.line_styles.clone(),
             line_patterns: self.styles.line_patterns.clone(),
             fill_patterns: self.styles.fill_patterns.clone(),
@@ -1439,6 +1458,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Annotation => msg!("Generic Annotation"),
         Category::DetailItem => msg!("Detail Items"),
         Category::TitleBlock => msg!("Title Blocks"),
+        Category::Profile => msg!("Profiles"),
     })
     .to_string()
 }
@@ -2360,6 +2380,7 @@ fn sill_plane(family: &mut Family) {
     family.planes.push(RefPlane {
         id: 0,
         guid,
+        pinned: false,
         name: t("Sill").to_string(),
         start: [-1500.0, 0.0, 0.0],
         end: [1500.0, 0.0, 0.0],
@@ -2374,6 +2395,7 @@ fn sill_plane(family: &mut Family) {
     family.dimensions.push(FamilyDimension {
         id: 0,
         guid: bimcraft_core::ids::Guid::new(),
+        pinned: false,
         view: DimView::Front,
         refs: vec![DimRef::Plane(REF_LEVEL), DimRef::Plane(guid)],
         at: [1300.0, 0.0, 0.0],
@@ -2403,6 +2425,41 @@ mod tests {
         ed.adaptive.as_mut().unwrap().preview.frames.insert(2, bimcraft_core::adaptive::Frame::at([2000., 0., 100.]));
         assert_eq!(family.adaptive.as_ref().unwrap().preview.frames.len(), 0);
         assert_eq!(ed.family().unwrap().adaptive.unwrap().nodes, family.adaptive.unwrap().nodes);
+    }
+
+    #[test]
+    fn a_profile_familys_outline_goes_through_the_editor_and_its_undo_unchanged() {
+        let family: Family = serde_json::from_value(json!({"category": "profile", "types": {"A": {}},
+            "profile": [{"start": [0, 0], "end": [50, 0]}, {"start": [50, 0], "end": [50, 80]}, {"start": [50, 80], "end": [0, 0]}]}))
+        .unwrap();
+        assert_eq!(family.profile.len(), 3);
+        let mut ed = FamilyEditor::of("Band", &family);
+        assert_eq!(ed.family().unwrap().profile, family.profile);
+        let draft = document::Draft::of(&ed);
+        ed.profile.clear();
+        draft.restore(&mut ed);
+        assert_eq!(ed.family().unwrap().profile, family.profile, "an undo brings it back");
+    }
+
+    #[test]
+    fn a_sweep_of_a_profile_family_finishes_after_edit_sweep_with_no_profile_drawn() {
+        let mut s = bimcraft_core::engine::Session::new();
+        let line = |a: [f64; 2], b: [f64; 2]| json!({"start": a, "end": b});
+        let board = json!({"category": "profile", "types": {"A": {}},
+            "profile": [line([0., 0.], [50., 0.]), line([50., 0.], [50., 80.]), line([50., 80.], [0., 80.]), line([0., 80.], [0., 0.])]});
+        s.execute(
+            "family",
+            &json!({"name": "S", "category": "generic", "types": {"A": {}}, "nest": {"name": "Board", "definition": board}}),
+        )
+        .unwrap();
+        s.execute("family", &json!({"name": "S", "forms": [{"sketch": [line([0., 0.], [2000., 0.])], "sweep": {"family": {"family": "Board", "type": "A"}}}]}))
+            .unwrap();
+        let mut ed = FamilyEditor::of("S", &s.model.families["S"]);
+        ed.edit_form_sketch(0).unwrap();
+        ed.finish_form_sketch(bimcraft_core::units::Units::default()).unwrap();
+        assert!(ed.sketch.is_none(), "finished");
+        let f = ed.family().unwrap();
+        assert!(f.forms[0].sweep.as_ref().is_some_and(|w| w.family.is_some() && w.profile.is_empty()), "still the family's");
     }
 
     #[test]

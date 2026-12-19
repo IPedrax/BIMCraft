@@ -1501,7 +1501,22 @@ fn sa_selects_every_element_of_the_selected_ones_type_the_view_shows() {
 fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
     let mut h = app(BOX);
     shortcut(&mut h, "KS");
-    for label in ["Create Similar", "CS", "Select All Instances", "SA", "CR", "WA", "KS", "ZF", "ZE", "ZA", "Demolish", "DW"] {
+    for label in [
+        "Create Similar",
+        "CS",
+        "Select All Instances",
+        "SA",
+        "CR",
+        "WA",
+        "KS",
+        "ZF",
+        "ZE",
+        "ZA",
+        "Demolish",
+        "DW",
+        "Select Pinned Elements",
+        "PE",
+    ] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
     shortcut(&mut h, "WA");
@@ -1526,7 +1541,8 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         for b in 'A'..='Z' {
             let mut app = BimApp::new(Session::new());
             app.typed = format!("{a}{b}");
-            assert_eq!(app.shortcut(), listed.contains(&format!("{a}{b}").as_str()), "{a}{b}");
+            let project_shortcut = app.typed != "PE" && listed.contains(&app.typed.as_str());
+            assert_eq!(app.shortcut(), project_shortcut, "{a}{b}");
         }
     }
     use crate::lang::Lang;
@@ -1535,6 +1551,7 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Graphic Display Options",
         "Pin",
         "Unpin",
+        "Select Pinned Elements",
         "Duct",
         "Down Conductor",
         "Earthing Conductor",
@@ -4016,7 +4033,7 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
     h.run();
     // The probe finds what it looks for: in English, the same labels are all English.
     assert!(english(&h, Lang::Spanish).contains(&"Architecture".to_string()));
-    for l in [Lang::Portuguese, Lang::Spanish, Lang::French, Lang::Dutch, Lang::Chinese, Lang::TraditionalChinese] {
+    for l in [Lang::Portuguese, Lang::Spanish, Lang::French, Lang::Dutch, Lang::Chinese, Lang::TraditionalChinese, Lang::Ukrainian] {
         // A machine has the fonts it has: a window is told it has one for Chinese.
         crate::lang::assume_cjk_font(&h.ctx);
         h.state_mut().lang = l;
@@ -5095,7 +5112,7 @@ fn the_new_schedule_dialog_lists_categories_alphabetically() {
 #[test]
 fn the_new_schedule_dialog_sorts_categories_as_the_interface_names_them() {
     use crate::lang::Lang;
-    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese] {
+    for language in [Lang::Portuguese, Lang::Spanish, Lang::Polish, Lang::Vietnamese, Lang::Ukrainian] {
         let mut h = app(BOX);
         h.state_mut().lang = language;
         h.run();
@@ -6839,6 +6856,18 @@ fn project_language_lists_every_project_language_and_picks_vietnamese() {
     assert_eq!(h.state().session.model.language, Language::Vietnamese);
 }
 
+/// Manage > Project Language lists Ukrainian too, and picking it puts the project in it.
+#[test]
+fn project_language_lists_every_project_language_and_picks_ukrainian() {
+    use bimcraft_core::language::Language;
+    let mut h = app(BOX);
+    h.state_mut().tab = Tab::Manage;
+    h.run();
+    from_list(&mut h, "Settings", "Project Language");
+    press(&mut h, "Українська");
+    assert_eq!(h.state().session.model.language, Language::Ukrainian);
+}
+
 /// UN (Project Units) at the least a window can be: the tool is in its panel's list by then, which the shortcut opens, and the
 /// first frame of the tab, which draws every tool, doesn't take the request for a button that is gone the next.
 #[test]
@@ -7655,6 +7684,7 @@ mod light_canvas;
 mod lines;
 mod lineweights;
 mod links;
+mod live_edit3d;
 mod look;
 mod manage_links;
 mod materials;
@@ -7669,6 +7699,7 @@ mod panel_lists;
 mod parameters;
 mod patterns;
 mod perspective;
+mod plan_fineness;
 mod planviews;
 mod plugins;
 mod popup;
@@ -7707,6 +7738,7 @@ mod spacemouse;
 mod spots;
 mod standards;
 mod start;
+mod starting_view;
 mod status_links;
 mod steel;
 mod templates;
@@ -7814,6 +7846,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
 }
 
 mod structure;
+mod sweep_edit;
 
 mod updates {
     use std::path::PathBuf;
@@ -8852,6 +8885,7 @@ mod family_open;
 mod family_origin;
 mod family_ortho;
 mod family_paint;
+mod family_pin;
 mod family_pivots;
 mod family_properties;
 mod family_reference_line;

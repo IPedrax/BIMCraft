@@ -164,6 +164,8 @@ fn a_painted_cap_of_a_part_revolve_shows_its_pattern_in_an_elevation_close_up() 
     run(&mut s, "paint", json!({"id": id, "form": gstr(800), "face": face, "material": "Tile"}));
     assert!(darkest_at(&s, section, 4.0, 400.0, 300.0) < 600, "its course at 300, close up");
     assert!(darkest_at(&s, section, 4.0, 400.0, 250.0) > 700, "between courses");
+    let work = crate::render::SectionWork::new(&s.model);
+    assert!(crate::render::section_card_cancellable(&s.model, &work, section, &|| false).is_none());
 }
 
 /// A painted side with a round void through it: the side's triangles round the hole show its pattern, close up.

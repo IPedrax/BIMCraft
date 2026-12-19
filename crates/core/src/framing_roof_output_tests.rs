@@ -56,6 +56,7 @@ fn seen_from_below_a_rafter_picks_the_roof_and_the_mesh_and_gltf_draw_what_the_v
         width: 900,
         height: 700,
         lens: None,
+        oblique: None,
     };
     let scene = crate::view3d::Scene::new(&s.model);
     let image = scene.render_in(&cam, &[], &Look::of_3d(&s.model));

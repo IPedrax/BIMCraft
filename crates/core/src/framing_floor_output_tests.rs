@@ -84,6 +84,7 @@ fn seen_from_below_the_joists_pick_the_floor_and_the_mesh_and_gltf_draw_what_the
         width: 900,
         height: 700,
         lens: None,
+        oblique: None,
     };
     let scene = crate::view3d::Scene::new(&s.model);
     let look = Look::of_3d(&s.model);

@@ -9,7 +9,7 @@ use egui::TexturesDelta;
 use egui_kittest::TestRenderer;
 
 /// kittest's renderer, drawing with the processor's raster.
-struct Processor(Raster);
+pub(super) struct Processor(pub(super) Raster);
 
 impl TestRenderer for Processor {
     fn handle_delta(&mut self, delta: &mut TexturesDelta) {
@@ -125,4 +125,89 @@ fn on_the_processor_a_view_moved_shows_the_last_drawing_until_a_worker_makes_the
     assert!(Arc::ptr_eq(&first, &app.canvas.drawing.shown_drawing().unwrap()), "the frame that moved doesn't wait for a drawing");
     settled(&mut app, &mut step);
     assert!(!Arc::ptr_eq(&first, &app.canvas.drawing.shown_drawing().unwrap()), "the worker's drawing replaced it");
+}
+
+/// Screenshots of Wall: Sweep for a look (not a check): `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui sweep_shots -- --ignored`.
+#[test]
+#[ignore]
+fn sweep_shots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script = r#"wall {"points": [[0,0],[8000,0],[8000,5000]], "height": 3000}
+family {"name": "Crown", "category": "profile", "types": {"6 in": {}}, "profile": [{"start": [0, 0], "end": [40, 0]}, {"start": [40, 0], "end": [60, 30]}, {"start": [60, 30], "end": [110, 60]}, {"start": [110, 60], "end": [150, 120]}, {"start": [150, 120], "end": [150, 150]}, {"start": [150, 150], "end": [0, 150]}, {"start": [0, 150], "end": [0, 0]}]}"#;
+    for (name, vertical, place) in [("horizontal", false, false), ("vertical", true, false), ("placed", false, true)] {
+        let shot = window(script, Some(Processor(Raster::new(2))), &|h| {
+            press(h, "Default 3D View");
+            for _ in 0..4 {
+                h.run();
+            }
+            h.state_mut().set_tool(Tool::WallSweep);
+            h.state_mut().sweep_vertical = vertical;
+            let at = h.state().screen3([4000.0, -100.0, if vertical { 1500.0 } else { 2300.0 }]);
+            for _ in 0..4 {
+                h.hover_at(at);
+                h.run();
+            }
+            if place {
+                click_at(h, at);
+                let at = h.state().screen3([8100.0, 2500.0, 2300.0]);
+                for _ in 0..4 {
+                    h.hover_at(at);
+                    h.run();
+                }
+            }
+        });
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("wall-sweep-{name}.png")));
+    }
+    // In a section looking at the south wall: one placed, the next following the cursor.
+    let script = format!("{script}\nsection {{\"start\": [-1000, -3000], \"end\": [9000, -3000], \"name\": \"South\"}}");
+    let shot = window(&script, Some(Processor(Raster::new(2))), &|h| {
+        let view = {
+            let m = &h.state().session.model;
+            m.elements.iter().find_map(|(k, e)| matches!(e, Element::Section(_)).then_some(*k)).unwrap()
+        };
+        h.state_mut().open_sheet(Sheet::Section(view));
+        h.state_mut().set_tool(Tool::WallSweep);
+        h.run();
+        let point = |h: &Harness<BimApp>, q: [f64; 3]| {
+            let m = &h.state().session.model;
+            let shown = h.state().canvas.view(view).unwrap();
+            let (cam, _) = bimcraft_core::render::section_camera(m, view, shown).unwrap();
+            let (x, y, _) = cam.project(q);
+            h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
+        };
+        let at = point(h, [3000.0, -100.0, 2700.0]);
+        for _ in 0..3 {
+            h.hover_at(at);
+            h.run();
+        }
+        click_at(h, at);
+        let at = point(h, [5000.0, -100.0, 900.0]);
+        for _ in 0..4 {
+            h.hover_at(at);
+            h.run();
+        }
+    });
+    let _ = shot.save(std::path::Path::new(&folder).join("wall-sweep-section.png"));
+}
+
+/// The app on `script` in `profile`, dark or light, its canvas light in a dark interface or not, drawn on the processor: for
+/// looking at the window in each look where no graphics adapter is.
+pub(super) fn drawn(script: &str, profile: crate::style::Profile, dark: bool, light_canvas: bool) -> Harness<'static, BimApp> {
+    let mut s = Session::new();
+    s.script(script).unwrap();
+    s.mark_saved();
+    let mut app = BimApp::new(s);
+    if profile == crate::style::Profile::Rev {
+        (app.profile, app.docking) = (profile, crate::dock::Docking::revit());
+    }
+    app.light_canvas = light_canvas;
+    let mut h = Harness::builder()
+        .with_size([1280.0, 800.0])
+        .with_max_steps(32)
+        .with_step_dt(0.25)
+        .renderer(Processor(Raster::new(2)))
+        .build_ui_state(|ui, app: &mut BimApp| app.show(ui), app);
+    h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+    h.run();
+    h
 }

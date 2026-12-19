@@ -55,6 +55,7 @@ fn equal_string() -> Value {
 fn between(a: &str, b: &str, at: [f64; 3]) -> FamilyDimension {
     FamilyDimension {
         id: 0,
+        pinned: false,
         guid: Guid::new(),
         view: DimView::Plan,
         refs: vec![DimRef::Plane(g(a)), DimRef::Plane(g(b))],
