@@ -724,7 +724,24 @@ pub struct Derived {
     /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
     /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
     framing: Mutex<Option<KeptFraming>>,
+    /// Profile families' outlines ([`crate::family::Family::profile_regions`]) by family and type, of one state of the families:
+    /// shared by the model's copies, as the shapes are, so a sweep's every piece, end and extent, and every redraw, reads its
+    /// profile once.
+    profiles: Arc<Mutex<KeptProfiles>>,
 }
+
+/// A profile family type's outline as [`crate::family::Family::profile_regions`] answers it.
+pub(crate) type Outline = Result<Arc<Vec<crate::geom::Region>>, String>;
+
+/// Profile outlines kept ([`Derived::profile`]), of one state of the families, at most [`PROFILES`] of them.
+#[derive(Default)]
+struct KeptProfiles {
+    families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
+    outlines: HashMap<(String, String), Outline>,
+}
+
+/// The most profile outlines kept with a model's copies; past that they are let go, all at once.
+const PROFILES: usize = 4096;
 
 /// Component shapes' pieces kept ([`Derived::shape`]), of one state of the families, within [`SHAPES_BYTES`].
 #[derive(Default)]
@@ -1045,6 +1062,34 @@ impl Derived {
         made
     }
 
+    /// The outline of profile family `family`'s type `type_name` in `families`: kept, or worked out and kept. None when there
+    /// is no family of that name.
+    pub(crate) fn profile(
+        &self,
+        families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
+        family: &str,
+        type_name: &str,
+    ) -> Option<Outline> {
+        let f = families.get(family)?;
+        if let Ok(kept) = self.profiles.lock()
+            && kept.families.as_ref().is_some_and(|k| k.is_of(families))
+            && let Some(outline) = kept.outlines.get(&(family.to_string(), type_name.to_string()))
+        {
+            return Some(outline.clone());
+        }
+        let made: Outline = f.profile_regions(type_name, &BTreeMap::new()).map(Arc::new);
+        if let Ok(mut kept) = self.profiles.lock() {
+            if !kept.families.as_ref().is_some_and(|k| k.is_of(families)) {
+                *kept = KeptProfiles { families: Some(families.identity()), ..KeptProfiles::default() };
+            }
+            if kept.outlines.len() >= PROFILES {
+                kept.outlines.clear();
+            }
+            kept.outlines.insert((family.to_string(), type_name.to_string()), made.clone());
+        }
+        Some(made)
+    }
+
     /// Let go of the kept plans, tables, anchors, tags and framing: what a model on its way into the undo history need not carry.
     pub(crate) fn forget(&self) {
         if let Ok(mut plans) = self.plans.lock() {
@@ -1209,6 +1254,7 @@ impl Clone for Derived {
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
             framing: Mutex::new(None),
+            profiles: Arc::clone(&self.profiles),
         }
     }
 }

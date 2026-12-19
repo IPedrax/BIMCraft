@@ -81,6 +81,28 @@ fn the_same_sweep_round_a_room_mitres_at_every_corner() {
 }
 
 #[test]
+fn a_sweeps_profile_is_worked_out_once_until_the_families_change() {
+    let (mut s, ids) = room();
+    run(&mut s, "wall_sweep", json!({"walls": ids, "profile": "Band", "type": "Small", "height": 1000}));
+    // Every piece, end and extent of four walls' sweeps, drawn twice, reads the profile's one type at most once.
+    let before = crate::family::profile::evals();
+    let first: Vec<_> = ids.iter().map(|id| sweeps(&s.model, *id)).collect();
+    let again: Vec<_> = ids.iter().map(|id| sweeps(&s.model, *id)).collect();
+    assert_eq!(first, again);
+    let evals = crate::family::profile::evals() - before;
+    assert!(evals <= 1, "the profile was worked out {evals} times");
+    // The profile drawn deeper, every sweep stands out further: a change of the families is a profile worked out again.
+    let deep = |m: &Model| sweeps(m, ids[0])[0].iter().flatten().map(|p| -p[0]).fold(f64::MIN, f64::max);
+    let was = deep(&s.model);
+    run(&mut s, "family", json!({"name": "Band", "types": {"Small": {"Depth": 400}}}));
+    let now = deep(&s.model);
+    assert!(now > was + 250.0, "{was} then {now}");
+    // Undone, the profile is as it was, and so is every sweep.
+    run(&mut s, "undo", json!({}));
+    assert_eq!(deep(&s.model), was);
+}
+
+#[test]
 fn sweeps_whose_origins_dont_meet_are_cut_square() {
     let (mut s, ids) = room();
     run(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Small", "height": 1000}));

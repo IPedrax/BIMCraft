@@ -233,7 +233,7 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
             let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
             return Err(format!("{what}: profile `{}` has no type `{}` (there are: {})", s.profile, s.type_name, names.join(", ")));
         }
-        match f.profile_regions(&s.type_name, &Default::default()) {
+        match m.profile_outline(&s.profile, &s.type_name).unwrap_or_else(|| Err("no profile".into())) {
             Ok(r) if !r.is_empty() => {}
             Ok(_) => {
                 return Err(format!("{what}: profile `{}` type `{}` has no outline yet; draw its profile first", s.profile, s.type_name));
@@ -342,8 +342,8 @@ pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_her
 
 /// How far sweep `s`'s profile reaches out from its face (`lo`, `hi`) and below and above its origin (`bottom`, `top`).
 fn extents(m: &Model, s: &WallSweep) -> Option<(f64, f64, f64, f64)> {
-    let regions = m.families.get(&s.profile)?.profile_regions(&s.type_name, &Default::default()).ok()?;
-    let regions = crate::family::profile::placed(regions, P2(s.offset, 0.0), 0.0, s.flip);
+    let regions = m.profile_outline(&s.profile, &s.type_name)?.ok()?;
+    let regions = crate::family::profile::placed(regions.to_vec(), P2(s.offset, 0.0), 0.0, s.flip);
     let e = regions
         .iter()
         .flat_map(|r| r.outer.iter())
@@ -460,9 +460,8 @@ pub fn profiles(m: &Model) -> Vec<(String, Vec<String>)> {
 /// Sweep `s` of wall `id`, worked out: a piece between each two doors or windows whose holes reach its height (Revit's Cut
 /// by Inserts), each stopping square at a jamb; its ends where it runs into nothing mitred or square as [`meeting`] says.
 fn mesh(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Index>) -> Result<Vec<Built>, String> {
-    let f = m.families.get(&s.profile).ok_or("no profile")?;
-    let regions: Vec<Region> = f.profile_regions(&s.type_name, &Default::default())?;
-    let regions = crate::family::profile::placed(regions, P2(s.offset, 0.0), 0.0, s.flip);
+    let regions = m.profile_outline(&s.profile, &s.type_name).ok_or("no profile")??;
+    let regions = crate::family::profile::placed(regions.to_vec(), P2(s.offset, 0.0), 0.0, s.flip);
     let (a, b) = run(m, id, w, s, index).ok_or("no face line")?;
     if s.vertical {
         return vertical(m, id, w, s, &regions, (a, b), index);
