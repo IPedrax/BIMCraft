@@ -2026,7 +2026,7 @@ pub(crate) fn box_shapes(rect: Rect, from: (f32, f32), q: (f32, f32)) -> Vec<Sha
 }
 
 /// The reference of element `id` a click at `p` adds to a dimension after `refs`: an end or a corner within `near` mm; else a
-/// line right under the pointer (within a quarter of that, half the pick reach); else, over a wall, its line `prefer` names
+/// line right under the pointer (within an eighth of that, a pixel and a half); else, over a wall, its line `prefer` names
 /// (Revit's Prefer, whose other lines Tab reaches); else the nearest line within `near`.
 fn dimension_pick(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64, prefer: Prefer) -> Option<Reference> {
     if let Some((r, _)) = m.endpoint_at(id, p).filter(|(_, d)| *d <= near) {
@@ -2034,7 +2034,7 @@ fn dimension_pick(m: &Model, refs: &[Reference], id: Id, p: P2, near: f64, prefe
     }
     let first = refs.iter().find(|r| r.point.is_none());
     let line = first.and_then(|r| m.reference_line(r).ok());
-    reference_for(m, DimKind::Aligned, first, id, p, near / 4.0)
+    reference_for(m, DimKind::Aligned, first, id, p, near / 8.0)
         .or_else(|| bimcraft_core::dims::preferred(m, id, p, prefer, |l| line.is_none_or(|(a, b)| geom::parallel(a, b, l.0, l.1))))
         .or_else(|| reference_for(m, DimKind::Aligned, first, id, p, near))
 }
@@ -3309,7 +3309,9 @@ impl BimApp {
             draw::Picked::Sketch(_) => None,
         }));
         let sketch_trim = self.sketch.is_some() && matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. });
-        let painted_hover = if matches!(self.tool, Tool::Align(_)) || sketch_trim {
+        // Picking a dimension's references, the line a click takes is lit, not the element round it.
+        let dimensioning = matches!(self.tool, Tool::Dimension(..)) || self.dimension_refs_edit.is_some();
+        let painted_hover = if matches!(self.tool, Tool::Align(_)) || sketch_trim || dimensioning {
             None
         } else {
             crate::curtain::tinted_hover(&model, &self.selection, hovered)
