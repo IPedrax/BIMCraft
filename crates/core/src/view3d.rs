@@ -2290,31 +2290,50 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
         // With Smooth Shading its top shades as one smooth surface, else facet by facet; either way no edge runs between its
         // facets, its folds being its Folding Lines (`strokes_of_element`).
         Element::Toposolid(t) => {
-            let mut pieces = Vec::new();
-            for slab in m.toposolid_slabs(t) {
-                let (rings, shafts) = m.less_shafts(&slab.floor(), slab.rise());
-                if shafts.is_empty() {
-                    pieces.push(slab);
-                } else {
-                    pieces.extend(rings.into_iter().map(|ring| crate::site::topo::Slab { ring, ..slab.clone() }));
+            // Its type's layers each a mesh of its own, in its material: the finish is the top and a band round the sides,
+            // and what lies under it shows on the sides below, as a floor's layers do. A type of no layers is one mesh.
+            let layers = m.type_layers("toposolid", &t.type_name);
+            let slabs = m.toposolid_slabs(t);
+            let meshes: Vec<(Vec<crate::site::topo::Slab>, Rgb, u32)> = if layers.len() < 2 {
+                vec![(slabs, SLAB, slab_tex(m, "toposolid", &t.type_name))]
+            } else {
+                let variable = m.toposolid_under(t).map(|(_, v)| v);
+                crate::site::topo::layer_slabs(&slabs, layers, variable)
+                    .into_iter()
+                    .zip(layers)
+                    .map(|(slabs, l)| {
+                        let colour = m.materials.get(&l.material).map_or(SLAB, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+                        (slabs, colour, skin(m, &l.material) & TEXTURE)
+                    })
+                    .collect()
+            };
+            for (slabs, color, tex) in meshes {
+                let mut pieces = Vec::new();
+                for slab in slabs {
+                    let (rings, shafts) = m.less_shafts(&slab.floor(), slab.rise());
+                    if shafts.is_empty() {
+                        pieces.push(slab);
+                    } else {
+                        pieces.extend(rings.into_iter().map(|ring| crate::site::topo::Slab { ring, ..slab.clone() }));
+                    }
                 }
-            }
-            let (tris, caps) = crate::site::topo::ground_mesh(&pieces);
-            if !tris.is_empty() {
-                out.push(Solid::Mesh {
-                    owner: id,
-                    color: SLAB,
-                    tex: slab_tex(m, "toposolid", &t.type_name),
-                    tris,
-                    caps,
-                    round: t.smooth,
-                    shared: false,
-                    cut: false,
-                    vis: 0,
-                    part: 0,
-                    skins: None,
-                    flat_top: !t.smooth,
-                });
+                let (tris, caps) = crate::site::topo::ground_mesh(&pieces);
+                if !tris.is_empty() {
+                    out.push(Solid::Mesh {
+                        owner: id,
+                        color,
+                        tex,
+                        tris,
+                        caps,
+                        round: t.smooth,
+                        shared: false,
+                        cut: false,
+                        vis: 0,
+                        part: 0,
+                        skins: None,
+                        flat_top: !t.smooth,
+                    });
+                }
             }
             // Its curbs: each stretch a closed solid of its own, which a section cuts.
             for stretch in &crate::site::path::stretches(m, t) {
@@ -3324,6 +3343,16 @@ fn skin(m: &Model, name: &str) -> u32 {
 /// A layer's skin, or its element's where the layer has none.
 fn over(layer: u32, outer: u32) -> u32 {
     if layer == 0 { outer } else { layer }
+}
+
+/// The triangles of element `id` as a 3D view shades them, each with its colour.
+#[cfg(test)]
+pub(crate) fn coloured(m: &Model, id: Id) -> Vec<([P3; 3], Rgb)> {
+    let mut tris = Vec::new();
+    for solid in shaded(m).into_iter().filter(|s| s.owner() == id) {
+        solid.tris(&mut tris);
+    }
+    tris.into_iter().map(|t| (t.p, t.color)).collect()
 }
 
 /// The model's solids split into their material layers, used by the layer oracle tests.

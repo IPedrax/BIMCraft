@@ -24,6 +24,9 @@ pub struct Slab {
     pub ring: Vec<P2>,
     pub bottom: Plane,
     pub top: Plane,
+    /// The ground's own top over it, where its top is lower: under a sub-division, and where something excavates it. Its
+    /// type's layers are measured down from there, so what is cut away takes the layers it went through with it.
+    pub crust: Option<Plane>,
 }
 
 impl Slab {
@@ -225,7 +228,8 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
     let thickness = m.toposolid_thickness(t);
     let under = m.toposolid_under(t).map(|(plane, _)| plane);
     // A slab from `top` down: `rise` deep, or to the level underside.
-    let slab = |ring: Vec<P2>, top: Plane, rise: f64| Slab { ring, bottom: under.unwrap_or(Plane { z: top.z - rise, ..top }), top };
+    let slab =
+        |ring: Vec<P2>, top: Plane, rise: f64| Slab { ring, bottom: under.unwrap_or(Plane { z: top.z - rise, ..top }), top, crust: None };
     match t.host {
         // A path: its top tilted, its bottom the ground's own slope under it, so it lies flush in the ground it cuts.
         Some(_) if t.path.is_some() => {
@@ -234,7 +238,7 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
             t.path.as_ref().map_or_else(Vec::new, |spec| {
                 crate::site::path::pieces(t, spec, &whole)
                     .into_iter()
-                    .map(|(ring, top, base)| Slab { ring, bottom: Plane { z: base.z - rise, ..base }, top })
+                    .map(|(ring, top, base)| Slab { ring, bottom: Plane { z: base.z - rise, ..base }, top, crust: None })
                     .filter(|s| s.rise() > 0.01)
                     .collect()
             })
@@ -249,11 +253,11 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
                 for piece in inside(&ring, &t.boundary) {
                     let cut = geom::clip(&piece, |q| ground.at(q) - bottom.at(q));
                     if cut.len() >= 3 && geom::area(&cut).abs() > 1e-6 {
-                        out.push(Slab { ring: cut, bottom, top });
+                        out.push(Slab { ring: cut, bottom, top, crust: None });
                     }
                     let fill = geom::clip(&piece, |q| bottom.at(q) - ground.at(q));
                     if fill.len() >= 3 && geom::area(&fill).abs() > 1e-6 {
-                        out.push(Slab { ring: fill, bottom: ground, top });
+                        out.push(Slab { ring: fill, bottom: ground, top, crust: None });
                     }
                 }
             }
@@ -268,19 +272,19 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
         None if t.flat_bottom.is_some() => {
             let level = Plane::flat(t.flat_bottom.unwrap_or(0.0));
             let mut out = Vec::new();
-            let mut lay = |ring: Vec<P2>, top: Plane, least: f64| {
+            let mut lay = |ring: Vec<P2>, top: Plane, least: f64, crust: Option<Plane>| {
                 let over = |q: P2| top.at(q) - least - level.at(q);
                 let deep = geom::clip(&ring, over);
                 if deep.len() >= 3 && geom::area(&deep).abs() > 1e-6 {
-                    out.push(Slab { ring: deep, bottom: level, top });
+                    out.push(Slab { ring: deep, bottom: level, top, crust });
                 }
                 let thin = geom::clip(&ring, |q| -over(q));
                 if least > 0.01 && thin.len() >= 3 && geom::area(&thin).abs() > 1e-6 {
-                    out.push(Slab { ring: thin, bottom: Plane { z: top.z - least, ..top }, top });
+                    out.push(Slab { ring: thin, bottom: Plane { z: top.z - least, ..top }, top, crust });
                 }
             };
             for (ring, plane) in top(m, t) {
-                lay(ring, plane, thickness);
+                lay(ring, plane, thickness, None);
             }
             // Under a sub-division, what is left of the ground below the sub-division's bottom.
             let subs = subdivisions_of(m, t);
@@ -289,7 +293,7 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
                     for (piece, left) in left_under(m, sub, &ring, plane) {
                         // As thick as the type under what is left, less what the sub-division took of it.
                         let taken = plane.at(geom::centroid(&piece)) - left.at(geom::centroid(&piece));
-                        lay(piece, left, (thickness - taken).max(0.0));
+                        lay(piece, left, (thickness - taken).max(0.0), Some(plane));
                     }
                 }
             }
@@ -311,14 +315,14 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
                                 let bottom = Plane { z: plane.z - thickness, ..plane };
                                 let kept = geom::clip(&piece, |q| left.at(q) - bottom.at(q) - 0.01);
                                 if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
-                                    out.push(Slab { ring: kept, bottom, top: left });
+                                    out.push(Slab { ring: kept, bottom, top: left, crust: Some(plane) });
                                 }
                             }
                             // Down to the level underside, where the sub-division's bottom is still over it.
                             Some(u) => {
                                 let kept = geom::clip(&piece, |q| left.at(q) - u.at(q));
                                 if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
-                                    let made = slab(kept, left, 0.0);
+                                    let made = Slab { crust: Some(plane), ..slab(kept, left, 0.0) };
                                     if made.rise() > 0.01 {
                                         out.push(made);
                                     }
@@ -372,6 +376,59 @@ pub fn folds(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
             _ => None,
         })
         .collect()
+}
+
+/// `ring` (convex) in two: where `f` is 0 or more, and where it is less. Either is empty where nothing of the ring is there.
+fn split(ring: &[P2], f: impl Fn(P2) -> f64) -> (Vec<P2>, Vec<P2>) {
+    // Most planes of a ground's layers never cross inside a slab: all of it is on one side.
+    if ring.iter().all(|q| f(*q) >= -1e-9) {
+        return (ring.to_vec(), Vec::new());
+    }
+    if ring.iter().all(|q| f(*q) <= 1e-9) {
+        return (Vec::new(), ring.to_vec());
+    }
+    let whole = |r: Vec<P2>| if r.len() >= 3 && geom::area(&r).abs() > 1e-6 { r } else { Vec::new() };
+    (whole(geom::clip(ring, &f)), whole(geom::clip(ring, |q| -f(q))))
+}
+
+/// A toposolid's slabs layer by layer, as its type's `layers` lie in the ground: from its top down each as thick as it says,
+/// the variable one (if `variable`) taking what is left over the layers under it, which lie level on the bottom; without
+/// one, the last runs down to the bottom. Each layer's slabs, in the layers' order; a layer nothing is left of has none.
+/// A slab cut from above (its `crust` over its top) has only the layers the cut left. A slab's ring is taken as convex.
+pub fn layer_slabs(slabs: &[Slab], layers: &[crate::model::Layer], variable: Option<crate::model::Variable>) -> Vec<Vec<Slab>> {
+    let total: f64 = layers.iter().map(|l| l.thickness).sum();
+    let mut out = vec![Vec::new(); layers.len()];
+    for slab in slabs {
+        let crust = slab.crust.unwrap_or(slab.top);
+        // Where layer `k` starts: under the crust by what lies over it; under a variable layer, over the bottom by what
+        // lies from there down. Past the last layer, the bottom.
+        let starts = |k: usize| {
+            let above: f64 = layers.iter().take(k).map(|l| l.thickness).sum();
+            match variable {
+                _ if k >= layers.len() => slab.bottom,
+                Some(v) if k > v.index => Plane { z: slab.bottom.z + (total - above), ..slab.bottom },
+                _ => Plane { z: crust.z - above, ..crust },
+            }
+        };
+        for (k, into) in out.iter_mut().enumerate() {
+            let (upper, lower) = (starts(k), starts(k + 1));
+            // The layer between its two planes, no higher than the slab's top and no lower than its bottom.
+            let (under_top, over_top) = split(&slab.ring, |q| slab.top.at(q) - upper.at(q));
+            for (ring, top) in [(under_top, upper), (over_top, slab.top)] {
+                if ring.is_empty() {
+                    continue;
+                }
+                let (over_bottom, under_bottom) = split(&ring, |q| lower.at(q) - slab.bottom.at(q));
+                for (ring, bottom) in [(over_bottom, lower), (under_bottom, slab.bottom)] {
+                    let (thick, _) = if ring.is_empty() { (ring, Vec::new()) } else { split(&ring, |q| top.at(q) - bottom.at(q) - 0.001) };
+                    if !thick.is_empty() {
+                        into.push(Slab { ring: thick, bottom, top, crust: None });
+                    }
+                }
+            }
+        }
+    }
+    out
 }
 
 /// A toposolid's slabs as one mesh: their bottoms and sides first, then their tops, which the 3D view shades as one smooth
@@ -478,7 +535,7 @@ mod tests {
 
     #[test]
     fn a_ground_mesh_puts_its_tops_last_and_cuts_a_ring_that_is_not_convex() {
-        let slab = |ring: Vec<P2>, rise: f64| Slab { ring, bottom: Plane::flat(0.0), top: Plane::flat(rise) };
+        let slab = |ring: Vec<P2>, rise: f64| Slab { ring, bottom: Plane::flat(0.0), top: Plane::flat(rise), crust: None };
         let face = vec![P2(0.0, 0.0), P2(10.0, 0.0), P2(10.0, 10.0), P2(0.0, 10.0)];
         let (tris, caps) = ground_mesh(&[slab(face, 5.0)]);
         assert_eq!(tris.len(), 2 + 8 + 2);

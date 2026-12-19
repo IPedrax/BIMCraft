@@ -72,7 +72,9 @@ fn less(slab: Slab, cutter: &Prism) -> Vec<Slab> {
     if over.is_empty() {
         return vec![slab];
     }
-    let part = |ring: Vec<P2>, bottom: Plane, top: Plane| Slab { ring, bottom, top };
+    // What is cut keeps the ground's own top to measure its layers from.
+    let crust = Some(slab.crust.unwrap_or(slab.top));
+    let part = |ring: Vec<P2>, bottom: Plane, top: Plane| Slab { ring, bottom, top, crust };
     let mut out: Vec<Slab> = topo::outside(&slab.ring, &[ring.as_slice()]).into_iter().map(|r| part(r, slab.bottom, slab.top)).collect();
     for piece in over {
         // Where the prism stands over the slab's top (or just touches it), or under its bottom, the slab is whole. Each
