@@ -7425,6 +7425,8 @@ impl BimApp {
                         label,
                         member: None,
                         span: None,
+                        attach: Default::default(),
+                        rotate: false,
                     }));
                 }
                 return;

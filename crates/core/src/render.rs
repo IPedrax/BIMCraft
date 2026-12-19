@@ -5527,8 +5527,12 @@ pub(crate) fn plan_raw(
             && m.floor_framing(f).is_some()
             && let Ok(Some(framing)) = crate::framing::floor::floor(m, id)
         {
-            d.sub(Some("floorframingline"));
             for member in &framing.members {
+                let sub = crate::graphics::framing_line_of(false, member.role);
+                if resolved.hides(sub) {
+                    continue;
+                }
+                d.sub(Some(sub));
                 d.line(&framing.ring(member), BY_CATEGORY, INK, true);
             }
             d.sub(None);
@@ -6141,8 +6145,12 @@ pub(crate) fn plan_raw(
                     && m.roof_framing(r).is_some()
                     && let Ok(Some(framing)) = crate::framing::roof::roof(m, id)
                 {
-                    d.sub(Some("roofframingline"));
                     for member in &framing.members {
+                        let sub = crate::graphics::framing_line_of(true, member.role);
+                        if resolved.hides(sub) {
+                            continue;
+                        }
+                        d.sub(Some(sub));
                         d.line(&framing.ring(member), BY_CATEGORY, INK, true);
                     }
                     d.sub(None);
@@ -9848,6 +9856,12 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     let text = m.tag_text_with(t, rooms);
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
+    // Rotate with Component: a framing tag's lettering along its member, upright.
+    if let Some(angle) = t.rotate.then(|| framing_tag_angle(d, m, t)).flatten() {
+        d.text_turned(&text, (x, y), 10.0, angle, INK);
+        d.grow(from, (x, y));
+        return;
+    }
     let (w, h) = ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
     let ring = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
         vec![(x - w - 4.0, y), (x - w, y - h), (x + w, y - h), (x + w + 4.0, y), (x + w, y + h), (x - w, y + h)]
@@ -9861,6 +9875,24 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     }
     d.text(&text, (x, y), 10.0, INK);
     d.grow(from, (x, y));
+}
+
+/// The angle a framing tag's lettering lies at along its member on screen (radians, clockwise), turned to read upright.
+fn framing_tag_angle(d: &Drawing, m: &Model, t: &Tag) -> Option<f32> {
+    let f = crate::framing::tags::framing(m, m.elements.id(t.host)?)?;
+    let [a, b] = crate::framing::tags::member_axis(&f, crate::framing::tags::member(&f, t.member.as_deref()?)?);
+    let (pa, pb) = (d.view.px(a), d.view.px(b));
+    Some(upright_px((pb.1 - pa.1).atan2(pb.0 - pa.0)))
+}
+
+/// Angle `a` (radians) turned a half turn where it would read upside down: from the left, or from below.
+fn upright_px(mut a: f32) -> f32 {
+    if a > std::f32::consts::FRAC_PI_2 {
+        a -= std::f32::consts::PI;
+    } else if a <= -std::f32::consts::FRAC_PI_2 {
+        a += std::f32::consts::PI;
+    }
+    a
 }
 
 /// A framing callout, as framing plans draw a field of joists or rafters (Revit's beam system span tag): a line across the field
@@ -9887,12 +9919,7 @@ fn framing_callout(d: &mut Drawing, m: &Model, t: &Tag, [a, b]: [P2; 2]) {
     head(d, pa, -1.0);
     let text = m.tag_text_with(t, &crate::rooms::Rooms::new(m));
     // Upright: read from the left or from below, whichever way the line was drawn (radians, clockwise on screen).
-    let mut angle = uy.atan2(ux);
-    if angle > std::f32::consts::FRAC_PI_2 {
-        angle -= std::f32::consts::PI;
-    } else if angle <= -std::f32::consts::FRAC_PI_2 {
-        angle += std::f32::consts::PI;
-    }
+    let angle = upright_px(uy.atan2(ux));
     let mid = ((pa.0 + pb.0) / 2.0, (pa.1 + pb.1) / 2.0);
     // Its lettering 8 px over the line, on the side up the page as it reads.
     let (sin, cos) = angle.sin_cos();

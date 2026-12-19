@@ -1029,6 +1029,9 @@ pub struct Floor {
     /// The way its joists run, degrees from +x; none, square to its outline's longest edge (spanning the short way).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framing_angle: Option<f64>,
+    /// Its framing members edited by hand ([`crate::framing::edit`]): each by its key, given a mark.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub framing_edits: Vec<crate::framing::edit::MemberEdit>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -2504,6 +2507,28 @@ pub struct Tag {
     /// from and to, in plan; it reads the members it crosses and the framing type's spacing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub span: Option<[P2; 2]>,
+    /// Where along its member a framing tag points (Revit's Tag Location: Start, Middle, End).
+    #[serde(default, skip_serializing_if = "Attach::is_middle")]
+    pub attach: Attach,
+    /// A framing tag's lettering lies along its member, read upright (Revit's Rotate with Component); else level.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub rotate: bool,
+}
+
+/// Where along its member a framing tag points: its start (the end its key's field starts from), its middle or its end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Attach {
+    Start,
+    #[default]
+    Middle,
+    End,
+}
+
+impl Attach {
+    pub fn is_middle(&self) -> bool {
+        *self == Attach::Middle
+    }
 }
 
 impl Tag {
@@ -3110,6 +3135,9 @@ pub struct Roof {
     /// ([`crate::framing::roof`]); none, it isn't framed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framing: Option<String>,
+    /// Its framing members edited by hand ([`crate::framing::edit`]): each by its key, given a mark.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub framing_edits: Vec<crate::framing::edit::MemberEdit>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -9840,6 +9868,7 @@ impl Model {
             shape: r.shape.clone(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             params: BTreeMap::new(),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
@@ -9866,6 +9895,7 @@ impl Model {
             shape: t.shape.clone(),
             framing: None,
             framing_angle: None,
+            framing_edits: Vec::new(),
             params: BTreeMap::new(),
             joined_by: Vec::new(),
             void_cuts: Vec::new(),
@@ -11086,6 +11116,16 @@ impl Model {
         self.tag_text_with(t, &crate::rooms::Rooms::new(self))
     }
 
+    /// What a floor's or a roof's framing edits must be: as a wall's, and a mark only, since their members aren't yet resized
+    /// or left out one by one.
+    fn check_marks_only(edits: &[crate::framing::edit::MemberEdit]) -> Result<(), String> {
+        crate::framing::edit::check(edits)?;
+        if edits.iter().any(|x| x.section.is_some() || x.plies.is_some() || x.excluded) {
+            return Err("its framing members take a mark only, not yet another size or being left out".into());
+        }
+        Ok(())
+    }
+
     /// Where tag `t` points: at its member for a framing tag (none while the host's framing hasn't it), the middle of its line
     /// for a framing callout, else at its host ([`Model::anchor`]).
     pub fn tag_anchor(&self, t: &Tag) -> Option<P2> {
@@ -11094,7 +11134,7 @@ impl Model {
         }
         let Some(key) = &t.member else { return self.anchor(t.host) };
         let f = crate::framing::tags::framing(self, self.elements.id(t.host)?)?;
-        crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_point(&f, mem))
+        crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_point_at(&f, mem, t.attach))
     }
 
     /// [`Model::tag_text`], a room's boundary found among `rooms`.
@@ -11103,6 +11143,9 @@ impl Model {
             let framing = self.elements.id(t.host).and_then(|id| crate::framing::tags::framing(self, id));
             let text = framing.and_then(|f| match (&t.member, t.span) {
                 (_, Some(span)) => Some(crate::framing::tags::callout_text(self, &f, span)),
+                // Its mark, with `label: Mark`, while its member is there and has one.
+                (Some(key), None) if t.label.as_deref() == Some("Mark") => crate::framing::tags::member(&f, key)
+                    .and_then(|_| crate::framing::edit::of(self, self.elements.id(t.host)?, key)?.mark.clone()),
                 (Some(key), None) => crate::framing::tags::member(&f, key).map(|mem| crate::framing::tags::member_text(self, &f, mem)),
                 (None, None) => None,
             });
@@ -14009,6 +14052,7 @@ impl Model {
                 crate::framing::edit::check(&w.framing_edits).map_err(|e| format!("{who}: {e}"))?;
             }
             Element::Floor(f) => {
+                Self::check_marks_only(&f.framing_edits).map_err(|e| format!("{who}: {e}"))?;
                 point(&format!("{who} pattern origin"), f.pattern_origin)?;
                 coord(&format!("{who} pattern angle"), f.pattern_angle)?;
                 known(&who, &f.type_name, &self.types.floor)?;
@@ -15244,6 +15288,7 @@ impl Model {
                 crate::railings::check_edits(self, &who, rl)?;
             }
             Element::Roof(r) => {
+                Self::check_marks_only(&r.framing_edits).map_err(|e| format!("{who}: {e}"))?;
                 known(&who, &r.type_name, &self.types.roof)?;
                 level_ok(r.level)?;
                 coord(&format!("{who} overhang"), r.overhang)?;
@@ -15593,8 +15638,14 @@ impl Model {
                     if t.member.is_some() && t.span.is_some() {
                         return Err(format!("{who}: a tag names one member or calls out a field on a line, not both"));
                     }
-                    if t.label.is_some() {
-                        return Err(format!("{who}: a framing tag or callout reads its member's section; it takes no `label`"));
+                    // A member's tag reads its section, or its mark with `label: Mark`; a callout reads its field.
+                    if t.label.as_deref().is_some_and(|l| t.span.is_some() || l != "Mark") {
+                        return Err(format!(
+                            "{who}: a framing tag reads its member's section, or with `label: Mark` its mark; a callout takes no `label`"
+                        ));
+                    }
+                    if t.member.is_none() && (t.rotate || !t.attach.is_middle()) {
+                        return Err(format!("{who}: `attach` and `rotate` place a framing tag on its member; a callout lies on its line"));
                     }
                     if let Some(key) = &t.member
                         && (key.trim().is_empty() || key.chars().count() > MAX_TEXT)
@@ -15610,6 +15661,8 @@ impl Model {
                             return Err(format!("{who}: its line has no length; give two points apart"));
                         }
                     }
+                } else if t.rotate || !t.attach.is_middle() {
+                    return Err(format!("{who}: `attach` and `rotate` place a framing tag on its member (`member`)"));
                 } else if !matches!(host, Element::Door(_) | Element::Window(_)) && self.anchor(t.host).is_none() {
                     // A door or window whose wall is gone is the wall's to complain of; anything else needs a place in a plan.
                     return Err(format!(
@@ -15618,7 +15671,7 @@ impl Model {
                         t.host
                     ));
                 }
-                if let Some(label) = &t.label {
+                if let Some(label) = t.label.as_ref().filter(|_| t.member.is_none()) {
                     let cat = host.category();
                     let fields = crate::schedule::fields(self, cat);
                     if !fields.iter().any(|(name, _)| name == label) {

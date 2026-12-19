@@ -164,11 +164,19 @@ pub const SUBCATEGORIES: &[Sub] = &[
     // `floorframingline` (singular, as every key: a trailing s is read as a plural), shown unless a view hides them.
     Sub { key: "floorframing", parent: "floor", name: ui_msg!("Framing"), off: false },
     Sub { key: "floorframingline", parent: "floor", name: ui_msg!("Framing Lines"), off: false },
+    // Those lines by kind, as a framing plan's general note tells them apart ("dashed: joists, u.n.o."), each under Framing
+    // Lines ([`framing_line_group`]): hidden with it and drawn as it says unless its own row says otherwise.
+    Sub { key: "floorjoistline", parent: "floor", name: ui_msg!("Framing Lines: Joists"), off: false },
+    Sub { key: "floorbeamline", parent: "floor", name: ui_msg!("Framing Lines: Beams and Headers"), off: false },
+    Sub { key: "floorblockingline", parent: "floor", name: ui_msg!("Framing Lines: Blocking"), off: false },
     // A framed roof's rafters, ridge boards, rims, trimmers, headers and blocking (`crate::framing::roof`) in 3D and sections:
     // hidden, its structure layer is drawn as an unframed roof's. In a plan of its level, their outlines, dashed, are
     // `roofframingline`, shown unless a view hides them.
     Sub { key: "roofframing", parent: "roof", name: ui_msg!("Framing"), off: false },
     Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: false },
+    Sub { key: "roofrafterline", parent: "roof", name: ui_msg!("Framing Lines: Rafters"), off: false },
+    Sub { key: "roofbeamline", parent: "roof", name: ui_msg!("Framing Lines: Beams and Headers"), off: false },
+    Sub { key: "roofblockingline", parent: "roof", name: ui_msg!("Framing Lines: Blocking"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -253,6 +261,30 @@ impl StairPart {
 /// The subcategory `key` is, if it is one.
 pub fn sub(key: &str) -> Option<&'static Sub> {
     SUBCATEGORIES.iter().find(|s| s.key == key)
+}
+
+/// The Framing Lines a framing line subcategory by kind is under: hidden with it, and drawn as its row says where the
+/// kind's own row says nothing.
+pub fn framing_line_group(key: &str) -> Option<&'static str> {
+    match key {
+        "floorjoistline" | "floorbeamline" | "floorblockingline" => Some("floorframingline"),
+        "roofrafterline" | "roofbeamline" | "roofblockingline" => Some("roofframingline"),
+        _ => None,
+    }
+}
+
+/// The subcategory a floor's (`roof` false) or a roof's framing member of `role` draws its plan outline in: its main members
+/// (joists, rafters and hip rafters), its beams and headers (headers, trimmers, rims and ridge boards) or its blocking.
+pub fn framing_line_of(roof: bool, role: crate::framing::Role) -> &'static str {
+    use crate::framing::Role;
+    match (roof, role) {
+        (false, Role::Joist) => "floorjoistline",
+        (true, Role::Rafter) => "roofrafterline",
+        (false, Role::Blocking) => "floorblockingline",
+        (true, Role::Blocking) => "roofblockingline",
+        (false, _) => "floorbeamline",
+        (true, _) => "roofbeamline",
+    }
 }
 
 /// The subcategories of category `parent`, in order.
@@ -855,7 +887,9 @@ impl Graphics {
             Some(o) => o.hidden || (off_unless_shown(c) && !o.shown),
             None => off_unless_shown(c),
         };
-        own || sub(c).is_some_and(|s| self.hides(s.parent)) || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
+        own || sub(c).is_some_and(|s| self.hides(s.parent))
+            || framing_line_group(c).is_some_and(|g| self.hides(g))
+            || (COMPONENTS.contains(&c) && self.hides(COMPONENT))
     }
 
     /// These with `component` split into the family categories it names: each takes its own override laid over it, and
@@ -1913,11 +1947,16 @@ impl<'a> Each<'a> {
         let category = g.categories.get(cat).map_or(all.clone(), |c| c.over(&all));
         // A subcategory's row, over its category's: what its lines are drawn with where it says something.
         for s in subcategories(cat) {
-            if let Some(row) = g.categories.get(s.key) {
-                let o = layered(row.over(&category));
-                if !o.is_empty() {
-                    look.sub_paint.insert((id, s.key), o);
-                }
+            // A framing line by kind goes over its Framing Lines' row, as that goes over the category's.
+            let group = framing_line_group(s.key).and_then(|k| g.categories.get(k));
+            let row = g.categories.get(s.key);
+            if row.is_none() && group.is_none() {
+                continue;
+            }
+            let under = group.map_or_else(|| category.clone(), |r| r.over(&category));
+            let o = layered(row.map_or_else(|| under.clone(), |r| r.over(&under)));
+            if !o.is_empty() {
+                look.sub_paint.insert((id, s.key), o);
             }
         }
         let over = layered(category);
