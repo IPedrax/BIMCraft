@@ -155,6 +155,33 @@ fn fascia_is_listed_under_roof_and_says_where_it_works_in_plan() {
     assert!(the_roof(&h).1.fascias.is_empty());
 }
 
+/// Roof on the Architecture tab, its name clicked: its drop-down open.
+fn open_roof_drop_down(h: &mut Harness<BimApp>) {
+    press(h, "Architecture");
+    let roof = h.get_all_by_label("Roof").map(|n| n.rect()).min_by(|a, b| a.top().total_cmp(&b.top())).unwrap();
+    click_at(h, egui::pos2(roof.center().x, roof.bottom() - 4.0));
+}
+
+#[test]
+fn roofs_drop_down_lists_the_roofs_kinds_then_what_hangs_on_their_eaves_as_revits() {
+    // As Revit's Roof drop-down: Roof by Footprint, Roof by Extrusion, Roof by Face; a rule; then Roof: Fascia (Soffit
+    // before it and Gutter after it where those tools are built). Wide, so Roof stands on the ribbon.
+    let mut h = wide(ROOF);
+    open_roof_drop_down(&mut h);
+    let rows = ["Roof by Footprint", "Roof by Extrusion", "Roof by Face", "Roof: Fascia"];
+    let tops: Vec<f32> = rows
+        .iter()
+        .map(|l| h.get_all_by_label(l).map(|n| n.rect().top()).max_by(f32::total_cmp).unwrap_or_else(|| panic!("{l}")))
+        .collect();
+    assert!(tops.windows(2).all(|w| w[0] < w[1]), "in Revit's order: {tops:?}");
+    press(&mut h, "Roof: Fascia");
+    assert_eq!(h.state().tool, Tool::Fascia);
+    // Roof by Face makes a roof on the selected masses, as the Massing tab's.
+    open_roof_drop_down(&mut h);
+    press(&mut h, "Roof by Face");
+    assert!(h.state().status.text.contains("mass"), "{}", h.state().status.text);
+}
+
 /// Screenshots of Roof: Fascia for a look (not a check), in Rev and BIMCraft, light and dark and Dark UI with a Light Canvas:
 /// `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui fascia_shots -- --ignored`.
 #[test]
@@ -212,6 +239,17 @@ roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slo
         hover(&mut h, [4000.0, 3000.0, z + 3000.0]);
         let shot = h.render().unwrap();
         let _ = shot.save(std::path::Path::new(&folder).join(format!("fascia-selected-{name}.png")));
+        // Where the tool is found: Roof's drop-down on the ribbon (Rev), or the Build list (BIMCraft's palette).
+        let mut h = super::software::drawn(script, profile, dark, light_canvas);
+        h.set_size(vec2(1600.0, 900.0));
+        h.run();
+        if profile == Profile::Rev {
+            open_roof_drop_down(&mut h);
+        } else {
+            press(&mut h, "Architecture");
+        }
+        let shot = h.render().unwrap();
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("fascia-finding-it-{name}.png")));
     }
 }
 
