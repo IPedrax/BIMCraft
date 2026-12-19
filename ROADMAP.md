@@ -361,7 +361,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - **Irrigation**, from plumbing's pipes and `network.rs`: spray, rotor and drip heads with radius, arc and flow; zones on
   valves with head-to-head coverage shown; each zone's flow, pipes sized by velocity from rules in `data/codes/`;
   precipitation rate and a schedule. No Revit plugin does it natively.
-- **Plants**: a planting category with a database (botanical and common name, mature height and spread, growth rate, water
+- **Plants** (S-9a: the library itself, `plants.rs`, 1,945 plants from open sources, read on demand; the rest is left):
+  a planting category with a database (botanical and common name, mature height and spread, growth rate, water
   need, hardiness zone, native, evergreen, sun, bloom season); a generic stylised 2D symbol and 3D shape by habit (round,
   cone, column, shrub, groundcover) sized by age; a plant schedule, planting areas with a mix and a density scatter, and a
   line scatter for hedges.
