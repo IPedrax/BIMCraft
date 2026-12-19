@@ -8484,13 +8484,18 @@ fn a_toposolid_is_made_from_a_sketch_and_its_points_shape_its_top() {
     let plot = json!([{"points": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]], "closed": true}]);
     let r = run(&mut s, "toposolid", json!({"sketch": plot}));
     assert_eq!((r["area_m2"].clone(), r["thickness"].clone()), (json!(20.0), json!(300.0)));
-    // A loop inside the outline would be a hole, which a toposolid has none of.
+    // A loop inside the outline is a hole through it: half a square metre less.
     let mut holed = plot.clone();
     if let Some(a) = holed.as_array_mut() {
         a.push(json!({"points": [[1000, 1000], [2000, 1000], [2000, 2000]], "closed": true}));
     }
-    let e = s.execute("toposolid", &json!({"sketch": holed})).unwrap_err();
-    assert!(e.contains("one ring"), "{e}");
+    let r = run(&mut s, "toposolid", json!({"sketch": holed}));
+    assert_eq!(r["area_m2"], json!(19.5), "{r}");
+    let holes = match s.model.elements.get(r["id"].as_u64().unwrap()) {
+        Some(crate::model::Element::Toposolid(t)) => t.openings.len(),
+        _ => 0,
+    };
+    assert_eq!(holes, 1);
 }
 
 #[test]
