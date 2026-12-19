@@ -1732,7 +1732,7 @@ fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
                 shared: false,
                 cut: true,
                 tris: b.tris,
-                vis: crate::family::visibility::SWEEP,
+                vis: crate::family::visibility::FASCIA,
                 part: 0,
                 skins: None,
             }

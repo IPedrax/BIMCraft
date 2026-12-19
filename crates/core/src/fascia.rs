@@ -36,11 +36,22 @@ pub enum FasciaAt {
 /// The lines on a roof's eave a fascia's origin may sit on, as Revit picks a roof's edges: its underside and its top.
 pub const ORIGINS: [FasciaAt; 2] = [FasciaAt::Bottom, FasciaAt::Top];
 
-/// A fascia along a roof's eaves: profile family `profile`'s type `type_name`, along the footprint's `edges` (numbered as
-/// `gables` numbers them), its origin on the roof's edge at its underside (or top, `at`), moved `horizontal` mm out from the
-/// edge and `vertical` mm up, mirrored across its y axis when `flip` (Revit's Flip About Vertical Axis) and across its x axis
-/// when `upside_down` (Flip About Horizontal Axis), turned `angle` degrees about its origin (Revit's Angle: counter-clockwise
-/// with +x out and +y up), in `material` (none, the roof's look), and marked `mark` (Revit's Mark).
+/// A fascia type, as Revit's Fascia type: the profile family's type its fascias carry (`profile`, `profile_type`) and their
+/// `material` (none, the roof's look). Its fascias place it; the Type Selector picks it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FasciaType {
+    pub profile: String,
+    pub profile_type: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
+}
+
+/// A fascia along a roof's eaves: of fascia type `type_name` ([`FasciaType`]: its profile and material), along the
+/// footprint's `edges` (numbered as `gables` numbers them), its origin on the roof's edge at its underside (or top, `at`),
+/// moved `horizontal` mm out from the edge and `vertical` mm up, mirrored across its y axis when `flip` (Revit's Flip About
+/// Vertical Axis) and across its x axis when `upside_down` (Flip About Horizontal Axis), turned `angle` degrees about its
+/// origin (Revit's Angle: counter-clockwise with +x out and +y up), and marked `mark` (Revit's Mark).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fascia {
@@ -49,7 +60,6 @@ pub struct Fascia {
     pub id: Id,
     #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
     pub guid: crate::ids::Guid,
-    pub profile: String,
     #[serde(rename = "type")]
     pub type_name: String,
     pub edges: Vec<usize>,
@@ -66,10 +76,11 @@ pub struct Fascia {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub angle: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub material: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub mark: String,
 }
+
+/// How far a fascia's origin may stand off its edge, either way and up or down, in mm.
+pub const MAX_FASCIA_OFFSET: f64 = 3000.0;
 
 /// The most degrees a fascia's `angle` turns either way.
 pub const MAX_FASCIA_ANGLE: f64 = 360.0;
@@ -91,8 +102,7 @@ impl crate::library::HasPart for Fascia {
 impl Fascia {
     /// Whether it and `o` are the same fascia, so their runs mitre where their origins meet.
     fn same(&self, o: &Fascia) -> bool {
-        self.profile == o.profile
-            && self.type_name == o.type_name
+        self.type_name == o.type_name
             && self.flip == o.flip
             && self.upside_down == o.upside_down
             && (self.angle - o.angle).abs() <= 1e-9
@@ -203,8 +213,9 @@ fn meeting(m: &Model, f: &Fascia, at: P2, z: f64, ends_here: bool) -> Option<P2>
 
 /// Fascia `f` of roof `r`, worked out: one piece for each run, its ends mitred where the same fascia meets them, else square.
 fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
-    let fam = m.families.get(&f.profile).ok_or("no profile")?;
-    let regions: Vec<Region> = fam.profile_regions(&f.type_name, &Default::default())?;
+    let t = m.types.fascia.get(&f.type_name).ok_or("no fascia type")?;
+    let fam = m.families.get(&t.profile).ok_or("no profile")?;
+    let regions: Vec<Region> = fam.profile_regions(&t.profile_type, &Default::default())?;
     // Upside down is mirrored across x: the same as mirrored across y and turned half round.
     let angle = f.angle + if f.upside_down { 180.0 } else { 0.0 };
     let regions = crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), angle, f.flip != f.upside_down);
@@ -228,7 +239,7 @@ fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
         if crate::geom::area(&footprint) < 0.0 {
             footprint.reverse();
         }
-        out.push(Built { tris, material: f.material.clone(), footprint, bottom: run.z + bottom, top: run.z + top });
+        out.push(Built { tris, material: t.material.clone(), footprint, bottom: run.z + bottom, top: run.z + top });
     }
     Ok(out)
 }
@@ -306,7 +317,6 @@ pub fn eave_line(m: &Model, id: Id, k: usize, at: FasciaAt) -> Option<[P3; 2]> {
     let probe = Fascia {
         id: 0,
         guid: Default::default(),
-        profile: String::new(),
         type_name: String::new(),
         edges: vec![k],
         horizontal: 0.0,
@@ -315,7 +325,6 @@ pub fn eave_line(m: &Model, id: Id, k: usize, at: FasciaAt) -> Option<[P3; 2]> {
         flip: false,
         upside_down: false,
         angle: 0.0,
-        material: String::new(),
         mark: String::new(),
     };
     let z = origin_z(m, r, k, &probe);
@@ -355,6 +364,111 @@ pub fn eave_at(
     best.map(|(.., id, k, line)| (id, k, line))
 }
 
+/// Edges `edges` of roof `old`, numbered again for `new`, the same roof after a command changed its footprint: where the
+/// footprint has as many edges as it had (moved, turned, mirrored, a point dragged), the same numbers; else each where the
+/// new footprint has an edge along it (both halves of one cut in two, one edge for two made one), and one that is gone left out. Gutters and anything
+/// else that names a roof's edges by number keeps them with it.
+pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize]) -> Vec<usize> {
+    let was: Vec<(P2, P2)> = old.edges().collect();
+    let now: Vec<(P2, P2)> = new.edges().collect();
+    if was.len() == now.len() {
+        return edges.to_vec();
+    }
+    // Whether `(c, d)` lies along `(a, b)`: on its line, and overlapping it.
+    let along = |(a, b): (P2, P2), (c, d): (P2, P2)| {
+        let len = a.dist(b);
+        if len <= TOL {
+            return false;
+        }
+        let u = (b - a) * (1.0 / len);
+        let off = |p: P2| ((p - a).0 * u.1 - (p - a).1 * u.0).abs();
+        let at = |p: P2| (p - a).0 * u.0 + (p - a).1 * u.1;
+        let (s, t) = (at(c).min(at(d)), at(c).max(at(d)));
+        off(c) <= TOL && off(d) <= TOL && t > TOL && s < len - TOL && t - s > TOL
+    };
+    let mut out: Vec<usize> = Vec::new();
+    for &k in edges {
+        let Some(&e) = was.get(k) else { continue };
+        // Either lies along the other: a half of the edge, or the edge it is now a part of.
+        let found = now.iter().enumerate().filter(|(_, n)| along(e, **n) || along(**n, e)).map(|(i, _)| i);
+        for i in found {
+            if !out.contains(&i) {
+                out.push(i);
+            }
+        }
+    }
+    out
+}
+
+/// After a command: the fascias of each roof it changed the footprint of numbered again for its edges now
+/// ([`remap_edges`]); a fascia left on none goes.
+pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
+    let changed: Vec<(Id, Roof)> = s
+        .model
+        .rare("roof")
+        .into_iter()
+        .filter_map(|id| {
+            let Some(Element::Roof(now)) = s.model.elements.get(id) else { return None };
+            let Some(Element::Roof(old)) = before.elements.get(id) else { return None };
+            let moved = old.boundary != now.boundary || old.courtyards != now.courtyards;
+            (moved && !now.fascias.is_empty()).then(|| (id, old.clone()))
+        })
+        .collect();
+    let mut dropped = false;
+    for (id, old) in changed {
+        let Some(Element::Roof(now)) = s.model.elements.get(id) else { continue };
+        let edges: Vec<Vec<usize>> = now.fascias.iter().map(|f| remap_edges(&old, now, &f.edges)).collect();
+        if now.fascias.iter().zip(&edges).all(|(f, e)| f.edges == *e) {
+            continue;
+        }
+        if let Some(Element::Roof(r)) = s.model_mut().elements.get_mut(id) {
+            for (f, e) in r.fascias.iter_mut().zip(edges) {
+                f.edges = e;
+            }
+            let n = r.fascias.len();
+            r.fascias.retain(|f| !f.edges.is_empty());
+            dropped |= r.fascias.len() < n;
+        }
+    }
+    // A fascia gone takes its id and GUID out of the library.
+    if dropped && !s.model.library_in_step() {
+        s.model_mut().sync_library();
+    }
+}
+
+/// Why the project's fascia types can't be, if they can't: a profile that isn't a profile family of the project's, a type it
+/// hasn't or one with no outline, a material the library hasn't.
+pub(crate) fn check_types(m: &Model) -> Result<(), String> {
+    for (name, t) in &m.types.fascia {
+        let what = format!("fascia type `{name}`");
+        let fam = m
+            .families
+            .get(&t.profile)
+            .ok_or_else(|| format!("{what}: there's no family `{}`; load a profile family (`category: profile`) first", t.profile))?;
+        if !fam.is_profile() {
+            return Err(format!("{what}: `{}` isn't a profile family (`category: profile`)", t.profile));
+        }
+        if !fam.types.contains_key(&t.profile_type) {
+            let names: Vec<&str> = fam.types.keys().map(String::as_str).collect();
+            return Err(format!("{what}: profile `{}` has no type `{}` (there are: {})", t.profile, t.profile_type, names.join(", ")));
+        }
+        match fam.profile_regions(&t.profile_type, &Default::default()) {
+            Ok(g) if !g.is_empty() => {}
+            Ok(_) => {
+                return Err(format!(
+                    "{what}: profile `{}` type `{}` has no outline yet; draw its profile first",
+                    t.profile, t.profile_type
+                ));
+            }
+            Err(e) => return Err(format!("{what}: profile `{}` type `{}` doesn't make an outline: {e}", t.profile, t.profile_type)),
+        }
+        if !t.material.is_empty() && !m.materials.contains_key(&t.material) {
+            return Err(format!("{what}: material `{}` isn't in the library; add it with `material`", t.material));
+        }
+    }
+    Ok(())
+}
+
 /// Why roof `r`'s fascias can't be, if they can't: too many, a number out of the model's limits, an edge named twice or
 /// none, a profile that isn't a profile family of the project's or a type it hasn't, a material the library hasn't. An edge
 /// that isn't a level eave now (the roof edited under it) is no error: that run isn't built until it is one again.
@@ -368,9 +482,20 @@ pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
     for (i, f) in r.fascias.iter().enumerate() {
         let what = format!("{who} fascia {i}");
         for (k, v) in [("horizontal", f.horizontal), ("vertical", f.vertical)] {
-            if !v.is_finite() || v.abs() > crate::model::MAX_COORD {
-                return Err(format!("{what}: `{k}` is an offset in mm within the model's limits, not {v}"));
+            if !v.is_finite() || v.abs() > MAX_FASCIA_OFFSET {
+                return Err(format!(
+                    "{what}: `{k}` is an offset in mm from the roof's edge, -{MAX_FASCIA_OFFSET} to {MAX_FASCIA_OFFSET}, not {v}"
+                ));
             }
+        }
+        // As in Revit, an eave takes the same fascia once: another type, or the same at another offset, is another fascia.
+        if let Some((j, k)) = r.fascias[..i]
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.same(f))
+            .find_map(|(j, o)| f.edges.iter().find(|k| o.edges.contains(k)).map(|k| (j, *k)))
+        {
+            return Err(format!("{what}: edge {k} has this fascia already (fascia {j}); add the edge to that one instead"));
         }
         if !f.angle.is_finite() || f.angle.abs() > MAX_FASCIA_ANGLE {
             return Err(format!("{what}: `angle` is in degrees, from -{MAX_FASCIA_ANGLE} to {MAX_FASCIA_ANGLE}, not {}", f.angle));
@@ -386,26 +511,13 @@ pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
                 return Err(format!("{what}: edge {k} is named twice"));
             }
         }
-        let fam = m
-            .families
-            .get(&f.profile)
-            .ok_or_else(|| format!("{what}: there's no family `{}`; load a profile family (`category: profile`) first", f.profile))?;
-        if !fam.is_profile() {
-            return Err(format!("{what}: `{}` isn't a profile family (`category: profile`)", f.profile));
-        }
-        if !fam.types.contains_key(&f.type_name) {
-            let names: Vec<&str> = fam.types.keys().map(String::as_str).collect();
-            return Err(format!("{what}: profile `{}` has no type `{}` (there are: {})", f.profile, f.type_name, names.join(", ")));
-        }
-        match fam.profile_regions(&f.type_name, &Default::default()) {
-            Ok(g) if !g.is_empty() => {}
-            Ok(_) => {
-                return Err(format!("{what}: profile `{}` type `{}` has no outline yet; draw its profile first", f.profile, f.type_name));
-            }
-            Err(e) => return Err(format!("{what}: profile `{}` type `{}` doesn't make an outline: {e}", f.profile, f.type_name)),
-        }
-        if !f.material.is_empty() && !m.materials.contains_key(&f.material) {
-            return Err(format!("{what}: material `{}` isn't in the library; add it with `material`", f.material));
+        if !m.types.fascia.contains_key(&f.type_name) {
+            let names: Vec<&str> = m.types.fascia.keys().map(String::as_str).collect();
+            return Err(format!(
+                "{what}: there's no fascia type `{}` (there are: {}); make one with `type {{category: fascia, name, profile, profile_type}}`",
+                f.type_name,
+                names.join(", ")
+            ));
         }
     }
     Ok(())
