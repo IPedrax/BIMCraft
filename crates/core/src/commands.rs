@@ -1750,12 +1750,13 @@ pub static ALL: &[Command] = &[
         &[],
         "{ids: [id, …], to: front|back|forward|backward} Revit's Arrange panel (Bring to Front, Send to Back, Bring Forward, \
          Send Backward): changes the draw order among one view's detail elements: detail items, detail lines (insulation \
-         and revision clouds too), filled and masking regions, and repeating details. All of them draw over the model, and \
+         and revision clouds too), filled and masking regions, repeating details and detail groups (a group's members draw \
+         at its place, and are arranged with it). All of them draw over the model, and \
          text, tags, dimensions and Generic Annotation over them. `front` and `back` move the ids to the top or the bottom \
          of the view's stack, keeping their own order; `forward` and `backward` move them one step, past the next \
          element up or down. The ids must be detail elements of one view, not a sheet's. Without it a view draws its \
          regions under its other detail elements, each kind by id; after it, every detail element of the view has an \
-         `order` below 0, so one placed later, at 0, comes in on top. Returns {ids, order: [the ids' new orders]}",
+         `order` below 0, so one placed, copied or pasted later, at 0, comes in on top. Returns {ids, order: [the ids' new orders]}",
         crate::draw_order::arrange,
     ),
     edit(
@@ -27263,7 +27264,10 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     // Dimensions and tags, copied last: they may refer to copies.
     let mut notes = Vec::new();
     for &id in ids {
-        match transformed(c, m, id, mo, &copying)? {
+        // A copy comes in on top of its view's draw order, as a new detail element does.
+        let mut made = transformed(c, m, id, mo, &copying)?;
+        crate::draw_order::placed(&mut made);
+        match made {
             // A copied wall brings its doors and windows, a stair or a ramp its railings; see below.
             Element::Door(o) | Element::Window(o) if copying_guids.contains(&o.host) => {}
             Element::Railing(Railing { host: Some(h), .. }) if copying_guids.contains(&h) => {}
@@ -28320,6 +28324,15 @@ fn paste(s: &mut Session, p: &Value) -> R {
         }
     };
     let made = crate::clipboard::paste(s.model_mut(), &clip, &mode, view).map_err(|e| bad(c, e))?;
+    // What is pasted comes in on top of its view's draw order, as a new detail element does.
+    let model = s.model_mut();
+    for id in &made.ids {
+        if let Some(e) = model.elements.get_mut(*id)
+            && crate::draw_order::order(e) != 0
+        {
+            crate::draw_order::placed(e);
+        }
+    }
     Ok(json!({"ids": made.ids, "left_out": made.left_out}))
 }
 

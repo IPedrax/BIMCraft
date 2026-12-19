@@ -43,8 +43,9 @@ Annotations (`graphics::category_of`), so a view can hide or halftone its detail
 ## Draw order
 
 As Revit's Arrange panel, `arrange {ids, to: front|back|forward|backward}` sets the order a view's detail elements draw in:
-detail items, detail lines (insulation and revision clouds too), filled and masking regions, and repeating details
-(`draw_order.rs`). They all draw over the model, and text, tags, dimensions and Generic Annotation draw over them, outside
+detail items, detail lines (insulation and revision clouds too), filled and masking regions, repeating details and
+detail groups (`draw_order.rs`). A detail group has one place, where its members draw (regions first, then the rest by
+id); a member has none of its own, and `arrange` on one says to arrange its group. They all draw over the model, and text, tags, dimensions and Generic Annotation draw over them, outside
 the order. A masking region in front hides the detail elements under it, as it hides the model; sent back, it hides
 them no more. `front` and `back` move the selection to the top or the bottom, keeping its own order; `forward` and
 `backward` move it one step, past the next element up or down, whether or not the two overlap (Revit's rule for a step is
@@ -52,8 +53,9 @@ still to be checked).
 
 Each of them keeps an `order`, left out of a file at 0. A view none of whose detail elements has an order draws as it
 always has: its regions first, then the rest by id. `arrange` numbers the view's whole stack below 0, the lowest at minus
-the count, so what is placed afterwards, at 0, comes in on top, as a new detail element does in Revit. Copy and paste keep
-an element's order; a Generic Annotation has none (`Model::check`), nor does anything on a sheet yet. A plan that has an
+the count, so what is placed afterwards, at 0, comes in on top, as a new detail element does in Revit; a copy and a paste
+come in at 0 too, on top (Revit's rule for a copy is still to be checked). `modify {order}` sets an order by hand, within
+±1,000,000. A Generic Annotation has none (`Model::check`), nor does anything on a sheet yet. A plan that has an
 order is drawn again whole after an edit, since what an edit reaches through the order isn't near it in the plan.
 
 On the desktop, a selection of one view's detail elements shows an **Arrange** panel on its Modify tab: Bring to Front

@@ -446,7 +446,13 @@ impl BimApp {
     /// Whether the selection is detail elements of one view, which Arrange moves up and down their draw order.
     pub(crate) fn arrangeable(&self) -> bool {
         let m = &self.session.model;
-        let mut views = self.selection.iter().map(|id| m.elements.get(*id).and_then(|e| bimcraft_core::draw_order::stacked(m, e)));
+        // A detail group's member draws at its group's place: the group is arranged, never the member alone.
+        let mut views = self.selection.iter().map(|id| {
+            m.elements
+                .get(*id)
+                .filter(|_| !bimcraft_core::draw_order::member(m, *id))
+                .and_then(|e| bimcraft_core::draw_order::stacked(m, e))
+        });
         match views.next() {
             Some(Some((view, ceiling, _, _))) => {
                 views.all(|v| v.is_some_and(|(v, c, _, _)| (v, c) == (view, ceiling))) && m.sheet(view).is_none()

@@ -142,3 +142,34 @@ fn an_order_is_saved_read_and_copied_with_its_element() {
     assert!(!plain.model.to_json().unwrap_or_default().contains("\"order\""), "left out at 0");
     let _ = item;
 }
+
+#[test]
+fn a_detail_group_has_one_place_in_the_order_and_its_members_none_of_their_own() {
+    let (mut s, item, mask) = masked();
+    let group = id(&run(&mut s, "create_group", json!({"ids": [mask], "name": "Mask"})));
+    let edge = (1000.0, 1070.0);
+    assert!(dark(at(&pixels(&s), edge.0, edge.1)), "never arranged, the grouped region draws under the block");
+    // The member is arranged with its group, never alone.
+    let member = crate::groups::members(&s.model, group as crate::model::Id)[0];
+    let e = refused(&mut s, "arrange", json!({"ids": [member], "to": "front"}));
+    assert!(e.contains("member of group") && e.contains("arrange the group"), "{e}");
+    run(&mut s, "arrange", json!({"ids": [group], "to": "front"}));
+    assert!(white(at(&pixels(&s), edge.0, edge.1)), "the group, in front, draws its mask over the block");
+    run(&mut s, "arrange", json!({"ids": [item], "to": "front"}));
+    assert!(dark(at(&pixels(&s), edge.0, edge.1)), "and the block brought over the group shows again");
+}
+
+#[test]
+fn a_copy_or_a_paste_comes_in_on_top() {
+    let (mut s, _, mask) = masked();
+    run(&mut s, "arrange", json!({"ids": [mask], "to": "back"}));
+    let copied = run(&mut s, "copy", json!({"ids": [mask], "by": [2000, 0]}));
+    let copy = copied["ids"][0].as_u64().unwrap_or_else(|| panic!("{copied}"));
+    let order = |s: &Session, i: u64| crate::draw_order::order(s.model.elements.get(i as crate::model::Id).unwrap());
+    assert!(order(&s, mask) < 0);
+    assert_eq!(order(&s, copy), 0, "the copy is on top, as a new one");
+    let clip = run(&mut s, "copy_to_clipboard", json!({"ids": [mask]}));
+    let pasted = run(&mut s, "paste", json!({"clipboard": clip["clipboard"].clone(), "by": [0, 2000], "view": 100000}));
+    let paste = pasted["ids"][0].as_u64().unwrap_or_else(|| panic!("{pasted}"));
+    assert_eq!(order(&s, paste), 0, "and the paste");
+}

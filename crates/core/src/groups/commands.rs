@@ -150,9 +150,15 @@ pub(crate) fn create_group(s: &mut Session, p: &Value) -> R {
             members: slots,
             flexible: false,
         }),
-        Kind::Detail => {
-            Element::DetailGroup(DetailGroup { view: on, type_name: name.clone(), at: origin, angle: 0.0, mirrored: false, members: slots })
-        }
+        Kind::Detail => Element::DetailGroup(DetailGroup {
+            view: on,
+            type_name: name.clone(),
+            at: origin,
+            angle: 0.0,
+            mirrored: false,
+            members: slots,
+            order: 0,
+        }),
     };
     let m = s.model_mut();
     types_mut(m, kind).insert(name.clone(), t);
@@ -212,7 +218,7 @@ pub(crate) fn detail_group(s: &mut Session, p: &Value) -> R {
     }
     let pl = placement(c, p)?;
     let view = m.guid(view_param(c, m, p, true)?);
-    let g = DetailGroup { view, type_name, at: pl.at, angle: pl.angle, mirrored: pl.mirrored, members: Vec::new() };
+    let g = DetailGroup { view, type_name, at: pl.at, angle: pl.angle, mirrored: pl.mirrored, members: Vec::new(), order: 0 };
     let id = s.model_mut().insert(Element::DetailGroup(g));
     let members = fill(c, s, id)?;
     Ok(json!({"id": id, "members": members}))
