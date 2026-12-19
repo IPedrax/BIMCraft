@@ -315,7 +315,8 @@ pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_her
         if ow.arc != 0.0 || ow.slant != 0.0 {
             continue;
         }
-        for os in ow.sweeps.iter().filter(|os| os.same(s) && (m.base_z(ow) + os.height - z).abs() <= TOL) {
+        // Only a sweep that's built: one its wall, lowered, no longer reaches leaves this end free.
+        for os in ow.sweeps.iter().filter(|os| os.same(s) && (m.base_z(ow) + os.height - z).abs() <= TOL && on_wall(m, ow, os)) {
             let Some((a, b)) = run(m, o, ow, os, index) else { continue };
             let end = if ends_here { b } else { a };
             if end.dist(at) > TOL {

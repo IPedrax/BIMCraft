@@ -695,6 +695,12 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("wall_sweep_extent", json!({"wall": a, "sweep": 0, "start_offset": 1e300, "end_offset": 3999})),
         ("wall_sweep_extent", json!({"wall": b, "sweep": 0, "start_offset": -1})),
         ("wall_sweep_extent", json!({"wall": a, "sweep": 0, "end_offset": "far"})),
+        ("wall_sweep_set", json!({"wall": a, "sweep": 0, "type": "B", "profile": "Nothing", "material": "Nothing"})),
+        ("wall_sweep_set", json!({"wall": a, "sweep": 0, "height": 1e300, "offset": f64::NAN, "flip": "yes"})),
+        ("wall_sweep_set", json!({"wall": b, "sweep": 0, "height": -1e9, "face": "up"})),
+        ("wall_sweep_set", json!({"wall": a, "sweep": 99, "along": 5, "offset": null})),
+        ("wall_sweep_set", json!({"wall": a, "sweep": 0, "offset": null})),
+        ("wall_sweep_set", json!({"wall": "x", "sweep": [], "material": 5})),
         ("wall_sweep_remove", json!({"wall": a, "sweep": 0})),
         ("wall_sweep_remove", json!({"wall": a, "sweep": 1e300})),
         ("wall_sweep_remove", json!({"wall": b, "sweep": -1})),
@@ -818,4 +824,24 @@ fn a_sweep_off_its_walls_height_is_refused_and_one_a_lowered_wall_leaves_isnt_bu
     assert!(corners(&s.model, w).iter().all(|q| q[2] <= 50.0 + 1e-6));
     run(&mut s, "modify", json!({"id": w, "height": 3000}));
     assert_eq!(sweeps(&s.model, w).len(), 2);
+}
+
+#[test]
+fn a_sweep_its_lowered_wall_no_longer_builds_leaves_its_neighbours_end_free() {
+    let (mut s, ids) = room();
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0], ids[1]], "profile": "Band", "type": "Small", "height": 2600}));
+    let t = face(&s.model, ids[0]);
+    // Mitred at the north-west corner, the west wall's sweep reaches past the room's corner.
+    assert!(has(&sweeps(&s.model, ids[0])[0], [-t - 100.0, 4000.0 + t + 100.0, 2600.0]));
+    run(&mut s, "modify", json!({"id": ids[1], "height": 2000}));
+    assert!(sweeps(&s.model, ids[1]).is_empty(), "the north wall's isn't built");
+    // The west wall's end is cut square at the corner now, mitred toward nothing no longer.
+    let west = &sweeps(&s.model, ids[0])[0];
+    assert!(!has(west, [-t - 100.0, 4000.0 + t + 100.0, 2600.0]), "no mitre");
+    assert!(crate::walls::sweep_ends::ends(&s.model, ids[1]).is_empty(), "an unbuilt sweep has no ends to pick");
+    assert!(
+        crate::walls::sweep_ends::ends(&s.model, ids[0]).iter().all(|e| e.free),
+        "{:?}",
+        crate::walls::sweep_ends::ends(&s.model, ids[0])
+    );
 }
