@@ -6,6 +6,7 @@
 //! [`Prefetched`], so one validation, one undo step and one report, and the window never waits on the network.
 
 mod contour_display;
+mod excavate;
 mod landscape;
 mod map;
 mod paths;
@@ -91,6 +92,9 @@ pub(crate) struct Site {
     simplify: Option<toposolid::SimplifyBox>,
     /// The Graded Region box.
     pub(crate) graded: Option<toposolid::GradedBox>,
+    /// The Excavate box, and the steepness last typed in it, kept while the app runs.
+    pub(crate) excavate: Option<excavate::ExcavateBox>,
+    excavate_slope: String,
     /// The Import LandXML box.
     landxml: Option<toposurface::LandXmlBox>,
     /// The Edit Bands box of the view's analysis colours.

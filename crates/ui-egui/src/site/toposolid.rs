@@ -152,17 +152,9 @@ impl BimApp {
             {
                 self.open_graded_region(id);
             }
-            // Excavate: the toposolid selected with what is to cut it; Remove Excavation: with what cuts it, or alone.
+            // Excavate: the toposolid selected, alone or with what is to dig it; Remove Excavation: with what cuts it, or alone.
+            self.excavate_button(ui);
             let (dig, cutters, cut_by) = self.excavation_selected();
-            let tip = msg!("Excavate: cut the selected toposolid with the floors, roofs, toposolids and components selected with it");
-            let can = dig.is_some() && cutters.iter().any(|c| !cut_by.contains(c));
-            let r = ui.add_enabled_ui(can, |ui| big_button(ui, Icon::Excavate, "Excavate", false, tip)).inner;
-            if r.on_disabled_hover_text(t("Select one toposolid and the elements that cut it")).clicked()
-                && let Some(id) = dig
-                && self.run("excavate", json!({"id": id, "by": cutters})).is_some()
-            {
-                self.selection = vec![id];
-            }
             let tip = msg!(
                 "Remove Excavation: make the selected toposolid whole again where the elements selected with it cut it; alone, everywhere"
             );
@@ -185,7 +177,7 @@ impl BimApp {
 
     /// What Excavate works on: the one toposolid of its own in the selection that the rest could cut, the rest of the
     /// selection when all of it can cut, and what cuts that toposolid now.
-    fn excavation_selected(&self) -> (Option<Id>, Vec<Id>, Vec<Id>) {
+    pub(crate) fn excavation_selected(&self) -> (Option<Id>, Vec<Id>, Vec<Id>) {
         let m = &self.session.model;
         let grounds: Vec<Id> = self
             .selection
@@ -751,7 +743,7 @@ impl BimApp {
     /// Whether neither Create from Import's nor Simplify Surface's box is open.
     #[cfg(test)]
     pub(crate) fn site_box_closed(&self) -> bool {
-        self.site.import.is_none() && self.site.simplify.is_none() && self.site.graded.is_none()
+        self.site.import.is_none() && self.site.simplify.is_none() && self.site.graded.is_none() && self.site.excavate.is_none()
     }
 
     /// The ground tools' boxes.
@@ -759,5 +751,6 @@ impl BimApp {
         self.import_window(ctx);
         self.simplify_window(ctx);
         self.graded_window(ctx);
+        self.excavate_window(ctx);
     }
 }

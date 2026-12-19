@@ -20,7 +20,7 @@ fn shaped(c: &str, s: &Session, p: &Value) -> Result<(Id, Floor), String> {
 }
 
 /// How high `f`'s top stands at `q` now, in the project's z.
-fn height(m: &Model, f: &Floor, q: P2) -> f64 {
+pub(super) fn height(m: &Model, f: &Floor, q: P2) -> f64 {
     m.floor_top(f).at(q) + m.shape_height(f, q)
 }
 
@@ -37,7 +37,7 @@ fn point(c: &str, m: &Model, f: &Floor, v: &Value, what: &str) -> Result<[f64; 3
 }
 
 /// `f`'s shape given a point at `at`, `z` high in the project: one already there takes the height.
-fn set(m: &Model, f: &mut Floor, at: P2, z: f64) {
+pub(super) fn set(m: &Model, f: &mut Floor, at: P2, z: f64) {
     let over = z - m.floor_top(f).at(at);
     match f.shape.points.iter_mut().find(|x| x.at.dist(at) <= TOL) {
         Some(x) => x.z = over,
@@ -46,7 +46,7 @@ fn set(m: &Model, f: &mut Floor, at: P2, z: f64) {
 }
 
 /// The shape put back on element `id`, and what a shape command tells of it.
-fn put(s: &mut Session, id: Id, f: Floor) -> (Value, Value) {
+pub(super) fn put(s: &mut Session, id: Id, f: Floor) -> (Value, Value) {
     if let Some(shape) = s.model_mut().elements.get_mut(id).and_then(Element::shape_mut) {
         *shape = f.shape;
     }
@@ -113,7 +113,7 @@ pub fn interpolate_point(s: &mut Session, p: &Value) -> Result<Value, String> {
 }
 
 /// Where segment a–b crosses segment c–d strictly inside both, as how far along a–b (0 to 1).
-fn crossing(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
+pub(super) fn crossing(a: P2, b: P2, c: P2, d: P2) -> Option<f64> {
     let (r, q) = (b - a, d - c);
     let den = r.0 * q.1 - r.1 * q.0;
     if den.abs() < 1e-12 {

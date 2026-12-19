@@ -176,6 +176,8 @@ fn thinned(m: &Model, boundary: &[P2], openings: &[Vec<P2>], shape: Shape, most:
         labels: Vec::new(),
         smooth: false,
         excavated_by: Vec::new(),
+        dug_open: Vec::new(),
+        filled_under: Vec::new(),
         graded_from: None,
         flat_bottom: None,
         path: None,

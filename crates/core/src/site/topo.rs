@@ -105,7 +105,17 @@ pub fn whole_top(m: &Model, t: &Toposolid) -> Vec<Piece> {
         bits(m.elevation(f.level) + f.offset).hash(&mut h);
         h.finish()
     };
-    m.derived.top(key, || m.floor_faces(&f)).as_ref().clone()
+    // A plane no hole cuts comes as its outline, convex or not: in convex pieces here, as everything that reads a top
+    // takes them.
+    m.derived
+        .top(key, || {
+            m.floor_faces(&f)
+                .into_iter()
+                .flat_map(|(ring, plane)| walls::convex_pieces(&ring).into_iter().map(move |r| (r, plane)))
+                .collect()
+        })
+        .as_ref()
+        .clone()
 }
 
 /// The parts of `ring` (convex, counter-clockwise) inside `region` (simple, either way round): convex pieces,
@@ -219,8 +229,7 @@ pub fn depth(m: &Model, sub: &Toposolid) -> f64 {
 /// are its top's pieces down to its bottom.
 pub fn slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
     let whole = whole_slabs(m, t);
-    let cutters = crate::site::excavate::cutters(m, t);
-    if cutters.is_empty() { whole } else { crate::site::excavate::cut(whole, &cutters) }
+    crate::site::excavate::dug(m, t, whole)
 }
 
 /// [`slabs`] before anything excavates them: the toposolid as its top, its type and its sub-divisions make it.

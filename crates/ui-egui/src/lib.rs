@@ -380,6 +380,8 @@ pub enum Tool {
     InterpolatePoint(Id, Vec<P2>),
     /// Site > Surface Tools > Grade Between Points: on the toposolid, the grade's start once clicked.
     Grade(Id, Option<P2>),
+    /// Site > Excavate: on the toposolid, the elements picked so far to dig it; Finish Picking opens the Excavate box.
+    Excavate(Id, Vec<Id>),
     /// Site > Analysis Legend: the click that places a legend of the view's analysis colours.
     AnalysisLegend,
     /// Tag the door or window clicked.
@@ -2945,6 +2947,7 @@ impl BimApp {
             Tool::GroundHeight => Some(msg!("Ground Height")),
             Tool::InterpolatePoint(..) => Some(msg!("Interpolate Point")),
             Tool::Grade(..) => Some(msg!("Grade Between Points")),
+            Tool::Excavate(..) => Some(msg!("Excavate")),
             Tool::AnalysisLegend => Some(msg!("Analysis Legend")),
             Tool::Tag => Some("Tag"),
             Tool::Section(_) => Some("Section"),
@@ -3769,6 +3772,11 @@ impl BimApp {
         }
         // Enter confirms Edit Dimension References; else it places a typed length, else builds the wall chain.
         let mut enter = pressed(Modifiers::NONE, Key::Enter);
+        // Excavate's picking ends with Enter, as with Finish Picking.
+        if enter && matches!(self.tool, Tool::Excavate(..)) {
+            self.excavate_picked();
+            enter = false;
+        }
         // Scale's length is typed in its own popup, which takes its Enter.
         if matches!(self.tool, Tool::Scale(_)) {
             enter = false;
@@ -4474,7 +4482,8 @@ impl BimApp {
         let shaping =
             matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         let placing_grid = matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. });
-        if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid {
+        let digging = matches!(tool, Tool::Excavate(..));
+        if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid && !digging {
             self.selection.clear();
         }
         if tool != Tool::Modify && !picks {
@@ -7830,6 +7839,7 @@ impl BimApp {
                     "Terrain Analysis: colour the ground in this view by height, slope, aspect or cut and fill, show where rain water runs, and read how steep and how high the ground is, with its cut and fill"
                 );
                 self.terrain_analysis_button(ui, tip);
+                self.excavate_button(ui);
             });
             panel(ui, msg!("Split"), |ui| {
                 let tip = msg!(
@@ -8115,6 +8125,7 @@ impl BimApp {
                 }
                 // Grade Between Points: the slope it grades at, when one is typed.
                 Tool::Grade(..) | Tool::InterpolatePoint(..) => self.surface_options(ui),
+                Tool::Excavate(..) => self.excavate_options(ui),
                 // Shape Editing's Add or Remove Point: the elevation a click adds a point at.
                 Tool::AddRemovePoint => {
                     let l = ui.label(t("Elevation:"));
@@ -8856,6 +8867,12 @@ impl BimApp {
             }
             Tool::InterpolatePoint(..) => msg!(
                 "Interpolate Point, step 3 of 3: click where the new point goes; its height is read beside the cursor, from the straight line between your two points. Click again for more points. Esc picks two new points."
+            ),
+            Tool::Excavate(_, picked) if picked.is_empty() => msg!(
+                "Excavate, step 1 of 2: click each element that digs into the ground: a floor, a roof, a component or another toposolid."
+            ),
+            Tool::Excavate(..) => msg!(
+                "Excavate, step 1 of 2: click more elements, or one again to take it out. Press Enter or Finish Picking to choose how to dig. Esc cancels."
             ),
             Tool::Grade(_, None) => msg!("Click where the grade starts."),
             Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
