@@ -4,12 +4,15 @@
 //!
 //! A tag ([`crate::model::Tag`]) names its host (a framed wall, floor or roof) and, for one member, the member's lasting `key`;
 //! a callout, the line it is drawn on (`span`). A member whose key the host's framing no longer has (fewer joists after the
-//! spacing widened) leaves its tag pointing at nothing: drawn nowhere and reading `?`, until the member is back.
+//! spacing widened) leaves its tag pointing at nothing: drawn nowhere and reading `?`, until the member is back. A field's
+//! members are keyed by their station from the start of the field (`joist/<n>`), so after a new spacing a tag stays on the
+//! nth joist, wherever that now stands.
 
 use super::{Framing, FramingType, Member, Role};
 use crate::geom::P2;
 use crate::model::{Id, Model};
 use crate::units::Units;
+use bimcraft_i18n::msg;
 
 /// A roof's members on slope `n` have keys that start `face/<n>/`.
 fn on_slope(key: &str, n: usize) -> bool {
@@ -70,10 +73,10 @@ pub fn member_point(f: &Framing, mem: &Member) -> P2 {
 /// The plural a callout names its members by, as framing plans letter it.
 fn plural(role: Role) -> &'static str {
     match role {
-        Role::Rafter => "RAFTERS",
-        Role::Joist => "JOISTS",
-        Role::Stud => "STUDS",
-        _ => "MEMBERS",
+        Role::Rafter => msg!("RAFTERS"),
+        Role::Joist => msg!("JOISTS"),
+        Role::Stud => msg!("STUDS"),
+        _ => msg!("MEMBERS"),
     }
 }
 
@@ -99,7 +102,8 @@ fn cross(a: P2, b: P2, c: P2, d: P2) -> bool {
 pub fn callout_text(m: &Model, f: &Framing, [a, b]: [P2; 2]) -> String {
     let role = main_role(f);
     let field: Vec<&Member> = f.members.iter().filter(|x| x.role == role).collect();
-    let Some(mem) = field.iter().find(|x| crosses(f, x, a, b)).or_else(|| field.first()) else { return "?".into() };
+    // A line that crosses none of them (its host's outline moved away from it) reads `?`, not some member it doesn't cross.
+    let Some(mem) = field.iter().find(|x| crosses(f, x, a, b)) else { return "?".into() };
     let Some(t) = framing_type(m, f) else { return "?".into() };
     let spacing = if m.units.imperial() { Units::Inches.length(t.spacing) } else { m.units.length(t.spacing) };
     let words = m.language.word(plural(role));
@@ -145,9 +149,10 @@ pub fn has_slope(f: &Framing, n: usize) -> bool {
     f.members.iter().any(|x| on_slope(&x.key, n))
 }
 
-/// Host `id`'s framing, when it is framed.
-pub fn framing(m: &Model, id: Id) -> Option<Framing> {
-    super::of(m, id).ok().flatten()
+/// Host `id`'s framing, when it is framed: worked out once while the elements and the types stay as they are (the model's
+/// derived cache, as walls' framing is), so a plan of many tags on one floor frames it once, not once a tag and a pass.
+pub fn framing(m: &Model, id: Id) -> Option<std::sync::Arc<Framing>> {
+    m.derived.framing(m, id, || super::of(m, id)).ok().flatten()
 }
 
 /// The member of floor's or roof's framing `f` under plan point `q`, or the nearest within `reach` mm of it: what a click

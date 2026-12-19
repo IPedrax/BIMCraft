@@ -27017,6 +27017,8 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 fl.boundary.reverse();
             }
             fl.arrow = fl.arrow.map(|a| a.map(f));
+            // Its joists turn with it, as a Revit beam system's direction does; unset, they follow the outline anyway.
+            fl.framing_angle = fl.framing_angle.map(|a| turned(f, fl.pattern_origin, a).1);
             (fl.pattern_origin, fl.pattern_angle) = turned(f, fl.pattern_origin, fl.pattern_angle);
             // Its shape's points and lines go with it, each at its height.
             fl.shape.points.iter_mut().for_each(|x| x.at = f(x.at));
@@ -27083,8 +27085,13 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 }
             }
         }
-        // A tag's place hangs on its door or window's: see `relocate` and `duplicate`.
-        Element::Tag(_) => {}
+        // A tag's place hangs on its door or window's: see `relocate` and `duplicate`. A framing callout's line is its own,
+        // in plan, and goes as its points do.
+        Element::Tag(t) => {
+            if let Some(span) = &mut t.span {
+                *span = span.map(|q| micron(f(q)));
+            }
+        }
         // A circuit has no place: it follows its board and its devices.
         Element::Circuit(_) => {}
         Element::Section(v) | Element::Elevation(v) => {
@@ -27791,6 +27798,24 @@ fn relocate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion, end: Option<bool>
                 for (index, mirrored) in changes {
                     d.refs[index] = mirrored;
                 }
+            }
+        }
+    }
+    // A framing callout goes with its floor, roof or wall taken whole, as a tag does: its line stands across their members.
+    if end.is_none() {
+        let callouts: Vec<Id> = m
+            .elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::Tag(t) if t.span.is_some() && moving_guids.contains(&t.host) && !moving.contains(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        for id in callouts {
+            if let Some(Element::Tag(t)) = m.elements.get_mut(id)
+                && let Some(span) = &mut t.span
+            {
+                *span = span.map(|q| micron(f(q)));
             }
         }
     }
