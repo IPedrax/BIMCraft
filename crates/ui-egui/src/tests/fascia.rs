@@ -1,7 +1,8 @@
-//! Roof: Fascia in the 3D view: the eave under the cursor lights with the fascia a click adds, halftone; clicks add eaves to
+//! Roof: Fascia in the 3D view: the eave's line under the cursor lights along the whole eave, no halftone; clicks add eaves to
 //! the roof's fascia of that profile, which mitres at the corner, and a click on an eave that has it takes it off. In plan it
 //! says where it works; it is offered under Roof in the Build panel.
 use super::*;
+use bimcraft_core::fascia::FasciaAt;
 
 const ROOF: &str = r#"family {"name": "Cornice", "category": "profile", "types": {"Small": {}}, "profile": [{"start": [0, 0], "end": [0, -200]}, {"start": [0, -200], "end": [100, -200]}, {"start": [100, -200], "end": [100, 0]}, {"start": [100, 0], "end": [0, 0]}]}
 roof {"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30}"#;
@@ -32,11 +33,13 @@ fn fascia_lights_the_eave_under_the_cursor_and_clicks_add_and_take_off_its_eaves
     assert_eq!(h.state().fascia_profile(), Some(("Cornice".to_string(), "Small".to_string())));
     let (id, r) = the_roof(&h);
     let z = h.state().session.model.roof_eave_height(&r);
-    // The south eave: the fascia shows halftone under it, out from its edge.
+    // The south eave: its underside lights along the whole eave, from corner to corner.
     let at = hover(&mut h, [4000.0, 0.0, z]);
-    let (ghost, removing) = h.state().fascia_ghost().map(|(t, r)| (t.to_vec(), r)).expect("the fascia to come, halftone");
-    assert!(!removing && !ghost.is_empty());
-    assert!(ghost.iter().flatten().all(|q| q[1] <= 1e-6 && q[2] <= z + 1e-6), "under the deck, out from the edge");
+    let (line, on, removing) = h.state().fascia_lit().expect("the eave lit");
+    assert!(!removing && on == FasciaAt::Bottom);
+    let mut xs = [line[0][0], line[1][0]];
+    xs.sort_by(f64::total_cmp);
+    assert_eq!((xs, line[0][1], line[0][2]), ([0.0, 8000.0], 0.0, z), "the whole eave, at the deck's underside");
     let undo = h.state().session.history().len();
     click_at(&mut h, at);
     assert_eq!(h.state().session.history().len(), undo + 1, "one command");
@@ -49,10 +52,64 @@ fn fascia_lights_the_eave_under_the_cursor_and_clicks_add_and_take_off_its_eaves
     assert_eq!((f.len(), f[0].edges.clone()), (1, vec![0, 1]));
     // Back on the south eave, which has it: a click takes it off.
     let at = hover(&mut h, [4000.0, 0.0, z]);
-    assert_eq!(h.state().fascia_ghost().map(|g| g.1), Some(true), "it says it would take it off");
+    assert_eq!(h.state().fascia_lit().map(|g| g.2), Some(true), "it says it would take it off");
     click_at(&mut h, at);
     assert_eq!(the_roof(&h).1.fascias[0].edges, vec![1]);
     let _ = id;
+}
+
+#[test]
+fn restart_fascia_starts_a_new_fascia_and_later_clicks_go_on_with_it() {
+    let mut h = app(ROOF);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    let (_, r) = the_roof(&h);
+    let z = h.state().session.model.roof_eave_height(&r);
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    click_at(&mut h, at);
+    // As Revit's Restart Fascia, on the Placement panel: the click after it starts a fascia of its own.
+    press(&mut h, "Restart Fascia");
+    let at = hover(&mut h, [8000.0, 3000.0, z]);
+    assert_eq!(h.state().fascia_lit().map(|g| g.2), Some(false), "it adds");
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.iter().map(|f| f.edges.clone()).collect::<Vec<_>>(), vec![vec![0], vec![1]], "two fascias");
+    // The click after that goes on with the new one, not the roof's first.
+    let at = hover(&mut h, [4000.0, 6000.0, z]);
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.iter().map(|f| f.edges.clone()).collect::<Vec<_>>(), vec![vec![0], vec![1, 2]]);
+    // An eave of the first, clicked, is taken off the fascia that has it.
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    assert_eq!(h.state().fascia_lit().map(|g| g.2), Some(true));
+    click_at(&mut h, at);
+    let f = the_roof(&h).1.fascias;
+    assert_eq!(f.iter().map(|f| f.edges.clone()).collect::<Vec<_>>(), vec![vec![1, 2]]);
+}
+
+#[test]
+fn fascia_lights_the_roofs_top_or_bottom_edge_nearest_the_cursor_and_hangs_from_it() {
+    // As Revit: a roof's eave has two edges to pick, its underside and its top; the one nearest the cursor lights.
+    let mut h = app(ROOF);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Fascia);
+    h.run();
+    let (_, r) = the_roof(&h);
+    let m = h.state().session.model.clone();
+    let z = m.roof_eave_height(&r);
+    let up = m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness) / 30f64.to_radians().cos();
+    for (k, on) in [(0.0, FasciaAt::Bottom), (1.0, FasciaAt::Top)] {
+        let at = hover(&mut h, [4000.0, 0.0, z + k * up]);
+        let (line, lit, _) = h.state().fascia_lit().expect("an edge lit");
+        assert_eq!(lit, on, "{k}");
+        assert!((line[0][2] - z - k * up).abs() < 1e-6, "{k}: {line:?}");
+        if on == FasciaAt::Top {
+            click_at(&mut h, at);
+            let f = the_roof(&h).1.fascias;
+            assert_eq!(f.iter().map(|f| f.at).collect::<Vec<_>>(), vec![FasciaAt::Top], "hung from the top edge");
+        }
+    }
 }
 
 #[test]

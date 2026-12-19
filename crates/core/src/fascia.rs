@@ -23,7 +23,8 @@ pub const MAX_FASCIAS: usize = 64;
 /// The most triangles a roof's fascias make together, as many as a family may have: past it, the fascias after are left out.
 pub const MAX_FASCIA_TRIANGLES: usize = crate::family::MAX_TRIANGLES;
 
-/// Where on a roof's edge a fascia's origin sits: at the underside of its build-up (the deck's), or at its top.
+/// Where on a roof's edge a fascia's origin sits, as Revit's two edges of a roof's eave: at the underside of its build-up
+/// (the deck's), or at its top.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FasciaAt {
@@ -32,9 +33,14 @@ pub enum FasciaAt {
     Top,
 }
 
+/// The lines on a roof's eave a fascia's origin may sit on, as Revit picks a roof's edges: its underside and its top.
+pub const ORIGINS: [FasciaAt; 2] = [FasciaAt::Bottom, FasciaAt::Top];
+
 /// A fascia along a roof's eaves: profile family `profile`'s type `type_name`, along the footprint's `edges` (numbered as
 /// `gables` numbers them), its origin on the roof's edge at its underside (or top, `at`), moved `horizontal` mm out from the
-/// edge and `vertical` mm up, mirrored across its y axis when `flip`, in `material` (none, the roof's look).
+/// edge and `vertical` mm up, mirrored across its y axis when `flip` (Revit's Flip About Vertical Axis) and across its x axis
+/// when `upside_down` (Flip About Horizontal Axis), turned `angle` degrees about its origin (Revit's Angle: counter-clockwise
+/// with +x out and +y up), in `material` (none, the roof's look), and marked `mark` (Revit's Mark).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fascia {
@@ -55,9 +61,18 @@ pub struct Fascia {
     pub at: FasciaAt,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub flip: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub upside_down: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub angle: f64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub material: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mark: String,
 }
+
+/// The most degrees a fascia's `angle` turns either way.
+pub const MAX_FASCIA_ANGLE: f64 = 360.0;
 
 fn is_zero(x: &f64) -> bool {
     *x == 0.0
@@ -79,6 +94,8 @@ impl Fascia {
         self.profile == o.profile
             && self.type_name == o.type_name
             && self.flip == o.flip
+            && self.upside_down == o.upside_down
+            && (self.angle - o.angle).abs() <= 1e-9
             && self.at == o.at
             && (self.horizontal - o.horizontal).abs() <= TOL
             && (self.vertical - o.vertical).abs() <= TOL
@@ -138,14 +155,12 @@ fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
 /// eaves, or its top there, plumb over it.
 fn origin_z(m: &Model, r: &Roof, k: usize, f: &Fascia) -> f64 {
     let z = m.roof_eave_height(r);
-    match f.at {
-        FasciaAt::Bottom => z,
-        FasciaAt::Top => {
-            let thickness = m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
-            let slope = if r.slope == 0.0 { 0.0 } else { r.edge_slopes().get(k).copied().unwrap_or(r.slope) };
-            z + thickness / slope.to_radians().cos().max(1e-6)
-        }
-    }
+    let under = match f.at {
+        FasciaAt::Bottom => return z,
+        FasciaAt::Top => m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness),
+    };
+    let slope = if r.slope == 0.0 { 0.0 } else { r.edge_slopes().get(k).copied().unwrap_or(r.slope) };
+    z + under / slope.to_radians().cos().max(1e-6)
 }
 
 /// One straight run of a fascia: where its origin starts and ends, at height `z`, and the way it runs.
@@ -190,7 +205,9 @@ fn meeting(m: &Model, f: &Fascia, at: P2, z: f64, ends_here: bool) -> Option<P2>
 fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
     let fam = m.families.get(&f.profile).ok_or("no profile")?;
     let regions: Vec<Region> = fam.profile_regions(&f.type_name, &Default::default())?;
-    let regions = crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), 0.0, f.flip);
+    // Upside down is mirrored across x: the same as mirrored across y and turned half round.
+    let angle = f.angle + if f.upside_down { 180.0 } else { 0.0 };
+    let regions = crate::family::profile::placed(regions, P2(f.horizontal, f.vertical), angle, f.flip != f.upside_down);
     let (lo, hi, bottom, top) = regions
         .iter()
         .flat_map(|g| g.outer.iter())
@@ -214,6 +231,21 @@ fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
         out.push(Built { tris, material: f.material.clone(), footprint, bottom: run.z + bottom, top: run.z + top });
     }
     Ok(out)
+}
+
+/// How long fascia `n` of roof `id` is (Revit's Length): its origin's path, along each run it builds, out to its mitres.
+pub fn length(m: &Model, id: Id, n: usize) -> f64 {
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return 0.0 };
+    let Some(f) = r.fascias.get(n) else { return 0.0 };
+    runs(m, r, f)
+        .into_iter()
+        .map(|run| {
+            let d = (run.b - run.a).unit();
+            let xa = across(meeting(m, f, run.a, run.z, true).unwrap_or(d), d);
+            let xb = across(d, meeting(m, f, run.b, run.z, false).unwrap_or(d));
+            (run.a + xa * f.horizontal).dist(run.b + xb * f.horizontal)
+        })
+        .sum()
 }
 
 /// Roof `id`'s fascias worked out ([`Built`], a piece for each run): those that can't be built left out, and those past
@@ -281,23 +313,33 @@ pub fn eave_line(m: &Model, id: Id, k: usize, at: FasciaAt) -> Option<[P3; 2]> {
         vertical: 0.0,
         at,
         flip: false,
+        upside_down: false,
+        angle: 0.0,
         material: String::new(),
+        mark: String::new(),
     };
     let z = origin_z(m, r, k, &probe);
     Some([[a.0, a.1, z], [b.0, b.1, z]])
 }
 
-/// The level eave nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the roofs `shown`: the roof's id
-/// and the edge's number, what the Fascia tool picks there. Of two as near, the nearer the camera.
-pub fn eave_at(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f64, shown: &dyn Fn(Id) -> bool) -> Option<(Id, usize)> {
-    let mut best: Option<(f64, f64, Id, usize)> = None;
+/// The line of a level eave nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the roofs `shown`: the
+/// roof's id, the edge's number and the line on its edge ([`ORIGINS`]: its underside or its top, as Revit's two edges),
+/// what the Fascia tool picks there. Of two as near, the nearer the camera.
+pub fn eave_at(
+    m: &Model,
+    cam: &crate::view3d::Camera,
+    at: (f64, f64),
+    within: f64,
+    shown: &dyn Fn(Id) -> bool,
+) -> Option<(Id, usize, FasciaAt)> {
+    let mut best: Option<(f64, f64, Id, usize, FasciaAt)> = None;
     for rid in m.rare("roof") {
         let Some(Element::Roof(r)) = m.elements.get(rid) else { continue };
         if !shown(rid) {
             continue;
         }
-        for k in eaves(m, r) {
-            let Some([p, q]) = eave_line(m, rid, k, FasciaAt::Bottom) else { continue };
+        for (k, line) in eaves(m, r).into_iter().flat_map(|k| ORIGINS.map(|l| (k, l))) {
+            let Some([p, q]) = eave_line(m, rid, k, line) else { continue };
             let (p, q) = (cam.project(p), cam.project(q));
             if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
                 continue;
@@ -306,11 +348,11 @@ pub fn eave_at(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f
             let gap = crate::geom::dist_to_segment(c, a, b);
             let near = p.2.max(q.2);
             if gap <= within && best.is_none_or(|(bg, bn, ..)| gap < bg - 0.5 || (gap <= bg + 0.5 && near > bn)) {
-                best = Some((gap, near, rid, k));
+                best = Some((gap, near, rid, k, line));
             }
         }
     }
-    best.map(|(.., id, k)| (id, k))
+    best.map(|(.., id, k, line)| (id, k, line))
 }
 
 /// Why roof `r`'s fascias can't be, if they can't: too many, a number out of the model's limits, an edge named twice or
@@ -329,6 +371,12 @@ pub(crate) fn check(m: &Model, r: &Roof, who: &str) -> Result<(), String> {
             if !v.is_finite() || v.abs() > crate::model::MAX_COORD {
                 return Err(format!("{what}: `{k}` is an offset in mm within the model's limits, not {v}"));
             }
+        }
+        if !f.angle.is_finite() || f.angle.abs() > MAX_FASCIA_ANGLE {
+            return Err(format!("{what}: `angle` is in degrees, from -{MAX_FASCIA_ANGLE} to {MAX_FASCIA_ANGLE}, not {}", f.angle));
+        }
+        if f.mark.chars().count() > crate::model::MAX_TEXT {
+            return Err(format!("{what}: `mark` is at most {} characters", crate::model::MAX_TEXT));
         }
         if f.edges.is_empty() || f.edges.len() > crate::model::MAX_ROOF_POINTS {
             return Err(format!("{what}: it runs along 1 to {} of the roof's edges", crate::model::MAX_ROOF_POINTS));
