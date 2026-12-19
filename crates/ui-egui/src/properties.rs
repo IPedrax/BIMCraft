@@ -2635,7 +2635,7 @@ impl BimApp {
         let (filter, ids, rows) = match subject {
             Subject::Element(id) => match model.elements.get(id) {
                 Some(e) => (
-                    format!("{} (1)", lang::category(model.parameter_category(e), true)),
+                    format!("{} (1)", lang::category(shown_category(&model, e), true)),
                     vec![id],
                     if camera_view { &[][..] } else { rows(e.category()) },
                 ),
@@ -6429,4 +6429,13 @@ fn nested_instance(ui: &mut Ui, model: &bimcraft_core::model::Model, n: &bimcraf
     });
     ui.add_space(4.0);
     ui.label(egui::RichText::new(t("It goes with its host: move the host, or change the instance in its family.")).weak());
+}
+
+/// The category a selected element is counted under: a detail item's is Detail Items, as Revit's, though it is an annotation
+/// symbol to the model; another's, its parameters' category.
+fn shown_category<'m>(model: &'m Model, e: &'m Element) -> &'m str {
+    match e {
+        Element::Annotation(a) if model.families.get(&a.family).is_some_and(|f| f.is_detail_item()) => "detailitem",
+        _ => model.parameter_category(e),
+    }
 }

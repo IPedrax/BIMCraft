@@ -88,13 +88,17 @@ Left for later: the draw order inside a family, which is the order of its `symbo
   model's millimetres. Family Category and Parameters shows Text Rotation and no Scale with View.
 - **Annotate > Detail > Detail Component** is the Component tool on a detail item's type: the one picked before, else
   the project's first; with none loaded the status bar says how to make one. A click in a plan, a section or an
-  elevation places it (`placing_detail_item`); the 3D view says where it goes instead.
+  elevation places it (`placing_detail_item`; in a section or an elevation, `vertical_tools` in `section/tools.rs`); the
+  3D view says where it goes instead.
 - **File > New > Family > Detail Item line based** opens a line-based one: an instance `Length` (304.8 mm) and a
   `Depth` (38.1 mm) to draw against. Family Category and Parameters shows Line Based, greyed: the template decides it,
   as Revit's does.
 - Placing a line-based type takes two clicks, its start and its end, with the item stretched between the start and the
   cursor and its length beside it (`detail_start`). Selected, it has a grip at each end; a drag moves that end
-  (`modify {at}` or `{end}`) and the other stays. Properties shows its `Length`, greyed.
+  (`modify {at}` or `{end}`) and the other stays, in a plan and in a section or an elevation alike
+  (`detail_item_grips`). Properties shows its `Length`, greyed, and the Inspector counts it as Detail Items.
+- A family whose items are placed can't switch between point-based and line-based: loading it, or `family` with
+  `line_based`, is refused with what to do (delete the placed items, or make a new family from the other template).
 - The Project Browser lists the families under **Families > Detail Items**.
 
 ## Not yet

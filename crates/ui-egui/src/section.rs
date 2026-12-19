@@ -704,6 +704,8 @@ impl BimApp {
         }
         p.extend(crop);
         p.extend(callout);
+        let item = self.detail_item_grips(ui, &p, &response, rect, view, id);
+        p.extend(item);
         // A drag draws a selection box: it takes what the drawing over the picture has in it, and
         // what the picture shows.
         let held = self.cut.image.take();

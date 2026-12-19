@@ -230,3 +230,14 @@ fn a_detail_group_holds_detail_items_and_carries_them_through_move_rotate_mirror
     let e = refused(&mut s, "create_group", json!({"ids": [m]}));
     assert!(e.contains("can't be grouped"), "{e}");
 }
+
+#[test]
+fn line_based_doesnt_change_while_the_familys_items_stand() {
+    let (mut s, _) = placed([0.0, 0.0], [1000.0, 0.0]);
+    let e = refused(
+        &mut s,
+        "family",
+        json!({"name": "Blocking Run", "options": {"line_based": false}, "symbols": [{"line": [[0, 0], [100, 0]]}]}),
+    );
+    assert!(e.contains("1 placed") && e.contains("Delete them"), "{e}");
+}
