@@ -131,7 +131,14 @@ fn separate_fascias_mitre_where_their_profiles_and_origins_meet_and_are_cut_squa
     let f = fascias(&s.model, id);
     assert!(has(&f[0], [4100.0, -100.0, z]) && has(&f[1], [4100.0, -100.0, z]), "mitred at the corner");
     // Off by a vertical offset, or another type: the origins don't meet, and each is cut square at the roof's corner.
-    for other in [json!({"vertical": -50}), json!({"type": "Large"}), json!({"horizontal": 20}), json!({"flip": true})] {
+    for other in [
+        json!({"vertical": -50}),
+        json!({"type": "Large"}),
+        json!({"horizontal": 20}),
+        json!({"flip": true}),
+        json!({"angle": 5}),
+        json!({"upside_down": true}),
+    ] {
         let (mut s, id) = hip();
         run(&mut s, "fascia", json!({"roof": id, "edges": [0], "profile": "Cornice", "type": "Small"}));
         let mut p = json!({"roof": id, "edges": [1], "profile": "Cornice", "type": "Small"});
@@ -143,7 +150,11 @@ fn separate_fascias_mitre_where_their_profiles_and_origins_meet_and_are_cut_squa
         assert!(has(&f[0], [4000.0, -100.0, z]), "{p}: square at the corner");
         assert!(!f[0].iter().flatten().any(|q| q[0] > 4000.0 + 1e-6), "{p}: nothing past it");
         // Brought back into line, the mitre returns.
-        run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 1, "type": "Small", "vertical": 0, "horizontal": 0, "flip": false}));
+        run(
+            &mut s,
+            "fascia_modify",
+            json!({"roof": id, "fascia": 1, "type": "Small", "vertical": 0, "horizontal": 0, "flip": false, "angle": 0, "upside_down": false}),
+        );
         assert!(has(&fascias(&s.model, id)[0], [4100.0, -100.0, z]), "{p}: mitred once in line");
     }
 }
@@ -191,6 +202,55 @@ fn a_fascia_follows_its_roof_and_its_profiles_offsets() {
     let top = s.model.roof_rise(roof(&s.model, id), &crate::walls::Plane { z: 0.0, g: P2(0.0, 30f64.to_radians().tan()) });
     let hi = all(&s.model, id).iter().flatten().map(|q| q[2]).fold(f64::MIN, f64::max);
     assert!((hi - (eave(&s.model, id) + top)).abs() < 1e-6, "{hi}");
+}
+
+#[test]
+fn a_fascias_angle_and_its_flips_turn_its_profile_as_revits_do() {
+    // Each of Revit's: Angle turns the profile about its origin (+x out, +y up, counter-clockwise seen from the run's start);
+    // Flip About Vertical Axis (`flip`) stands it back under the roof; Flip About Horizontal Axis (`upside_down`) stands it up.
+    // The south eave runs along y = 0 with the outside toward -y, so a point (x, y) of the profile lands at (-x, z + y).
+    let cases: [(Value, [f64; 4]); 4] = [
+        (json!({}), [-100.0, 0.0, -200.0, 0.0]),
+        (json!({"angle": 90}), [-200.0, 0.0, 0.0, 100.0]),
+        (json!({"upside_down": true}), [-100.0, 0.0, 0.0, 200.0]),
+        (json!({"upside_down": true, "flip": true, "angle": 180}), [-100.0, 0.0, -200.0, 0.0]),
+    ];
+    for (extra, [y0, y1, z0, z1]) in cases {
+        let (mut s, id) = hip();
+        let mut p = json!({"roof": id, "edges": [0], "profile": "Cornice", "type": "Small"});
+        for (k, v) in extra.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        run(&mut s, "fascia", p.clone());
+        let z = eave(&s.model, id);
+        let f = all(&s.model, id);
+        let span = |k: usize| f.iter().flatten().map(|q| q[k]).fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
+        let (ya, yb) = span(1);
+        let (za, zb) = span(2);
+        assert!((ya - y0).abs() < 1e-6 && (yb - y1).abs() < 1e-6, "{p}: y from {ya} to {yb}");
+        assert!((za - z - z0).abs() < 1e-6 && (zb - z - z1).abs() < 1e-6, "{p}: z from {} to {}", za - z, zb - z);
+    }
+    let (mut s, id) = hip();
+    for bad in [json!(400), json!(1e300), json!("90")] {
+        err(&mut s, "fascia", json!({"roof": id, "profile": "Cornice", "type": "Small", "angle": bad}));
+    }
+}
+
+#[test]
+fn a_fascia_reports_its_length_and_keeps_its_mark() {
+    // Revit's Length: along the fascia's origin, round its mitres. A hip roof's four 4000 eaves, the origin 25 out.
+    let (mut s, id) = hip();
+    let r = run(&mut s, "fascia", json!({"roof": id, "profile": "Cornice", "type": "Small", "horizontal": 25, "mark": "F1"}));
+    assert!((r["length"].as_f64().unwrap() - 4.0 * 4050.0).abs() < 1e-6, "{r}");
+    assert_eq!(roof(&s.model, id).fascias[0].mark, "F1");
+    assert!((crate::fascia::length(&s.model, id, 0) - 16200.0).abs() < 1e-6);
+    let r = run(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "edges": [0], "mark": ""}));
+    // One eave alone has free ends, cut square: its length is the eave's.
+    assert!((r["length"].as_f64().unwrap() - 4000.0).abs() < 1e-6, "{r}");
+    assert_eq!(roof(&s.model, id).fascias[0].mark, "");
+    let long = "x".repeat(crate::model::MAX_TEXT + 1);
+    let e = err(&mut s, "fascia_modify", json!({"roof": id, "fascia": 0, "mark": long}));
+    assert!(e.contains("mark"), "{e}");
 }
 
 #[test]
@@ -324,6 +384,12 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("fascia_modify", json!({"roof": roof, "fascia": 1e300, "flip": true})),
         ("fascia_modify", json!({"roof": roof, "fascia": "not a guid", "vertical": 5})),
         ("fascia_modify", json!({"roof": roof, "fascia": {"id": 1}})),
+        ("fascia", json!({"roof": roof, "profile": "Fascia Board", "type": "A", "angle": 1e300, "upside_down": "yes"})),
+        ("fascia", json!({"roof": roof, "profile": "Fascia Board", "type": "A", "angle": -720, "mark": 5})),
+        ("fascia_modify", json!({"roof": roof, "fascia": 0, "angle": f64::INFINITY, "mark": "M"})),
+        ("fascia_modify", json!({"roof": roof, "fascia": 0, "upside_down": true, "angle": 359.9})),
+        ("fascia", json!({"roof": roof, "profile": "Fascia Board", "type": "A", "at": {"layer": 1}})),
+        ("fascia_modify", json!({"roof": roof, "fascia": 0, "at": "middle"})),
         ("fascia_remove", json!({"roof": roof, "fascia": 0})),
         ("fascia_remove", json!({"roof": roof, "fascia": -1})),
         ("fascia_remove", json!({"roof": roof, "fascia": "00000000-0000-0000-0000-000000000000"})),
