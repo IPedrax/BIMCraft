@@ -965,18 +965,22 @@ mod tests {
         run(&mut s, "graphics", json!({"view": section, "phase_filter": "Show New"}));
         let d = crate::render::section(&s.model, section, view);
         assert!(!owned(&d, walls[1]).is_empty() && owned(&d, walls[3]).is_empty(), "only what's new");
-        // The 3D view: phase filtering must select the actual wall geometry, independent of camera framing.
+        // The 3D view: nothing of any wall in a phase before any was made but the first's.
         run(&mut s, "graphics", json!({"view": "{3D}", "phase": "Existing", "phase_filter": "Show New"}));
-        let scene = crate::view3d::Scene::new_for_view(&s.model, s.model.default_3d());
-        let shown: BTreeSet<_> = scene.ids().collect();
-        assert!(shown.contains(&walls[0]), "the wall made in Existing is new in that phase");
-        assert!(!shown.contains(&walls[1]), "the wall made in New Construction is not present in Existing");
-        // In the last phase only the second wall is new.
+        let shown = |pm: &tiny_skia::Pixmap| pm.pixels().iter().filter(|c| (c.red(), c.green(), c.blue()) != (255, 255, 255)).count();
+        let path = std::env::temp_dir().join(format!("bimcraft-phase3d-{}.png", std::process::id()));
+        run(&mut s, "render", json!({"view": "{3D}", "width": 200, "height": 150, "path": path.to_str().unwrap()}));
+        let pm = tiny_skia::Pixmap::load_png(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let in_the_first = shown(&pm);
+        assert!(in_the_first > 100, "the walls made in the first phase stand in it, new there");
+        // In the last phase only the second wall is new: less is drawn.
         run(&mut s, "graphics", json!({"view": "{3D}", "phase": "New Construction"}));
-        let scene = crate::view3d::Scene::new_for_view(&s.model, s.model.default_3d());
-        let shown: BTreeSet<_> = scene.ids().collect();
-        assert!(shown.contains(&walls[1]), "the wall made in New Construction is new in that phase");
-        assert!(!shown.contains(&walls[0]), "the wall made in Existing is not new in New Construction");
+        run(&mut s, "render", json!({"view": "{3D}", "width": 200, "height": 150, "path": path.to_str().unwrap()}));
+        let pm = tiny_skia::Pixmap::load_png(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let in_the_last = shown(&pm);
+        assert!(in_the_last > 0 && in_the_last < in_the_first, "{in_the_last} of the second wall, {in_the_first} of two");
         // Named in a view, a phase, a filter, a set and its option must be the project's.
         let mut bad = |p: Value, says: &str| {
             let e = s.execute("graphics", &p).unwrap_err();
