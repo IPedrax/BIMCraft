@@ -382,7 +382,8 @@ of its own for Visibility/Graphics, Object Styles, schedules and classification.
 - Refused, saying where: an outline or a path's edge outside the toposolid, a centreline that leaves the ground between
   its ends or turns back too sharply for its width, a sub-division as host, a floor type.
 - It is an exterior floor (rain falls on it: [stormwater](#stormwater)). A plan draws paving that lies on a ground
-  whatever the view range, as it draws the ground.
+  whatever the view range, as it draws the ground. IFC writes it as an `IfcSlab`, user defined, of object type
+  `PAVING` (IFC4.3 has `PAVING` among a slab's kinds; IFC4 and IFC2x3 have not), and reads one back as a floor.
 
 In the window: Site > Surface > **Hardscape**, a list: **By Centerline (on Toposolid)** (lines joined end to end; the
 Options Bar has Width, 1.5 m when blank, and Offset from Ground), **By Area (on Toposolid)** (an outline) and **By

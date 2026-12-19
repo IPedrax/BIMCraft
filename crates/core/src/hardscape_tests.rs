@@ -312,3 +312,21 @@ fn a_hardscape_moved_or_copied_lies_on_its_ground_there_and_cuts_it() {
     let rows = |s: &mut Session, category: &str| run(s, "schedule", json!({"category": category}))["rows"].as_array().map_or(0, Vec::len);
     assert_eq!((rows(&mut s, "hardscape"), rows(&mut s, "floor")), (2, 0));
 }
+
+#[test]
+fn ifc_writes_paving_as_a_slab_of_its_own_kind_and_a_curb_as_a_member_with_its_section() {
+    let mut s = Session::new();
+    let ground = slope(&mut s);
+    let patio = id(&run(&mut s, "hardscape", json!({"host": ground, "boundary": square(4000.0, 8000.0)})));
+    run(&mut s, "curb", json!({"host": patio, "edges": [0], "type": "Splayed 150 x 300"}));
+    run(&mut s, "floor", json!({"boundary": square(12000.0, 15000.0)}));
+    let file = crate::ifc::export(&s.model);
+    let slabs: Vec<&str> = file.lines().filter(|l| l.contains("=IFCSLAB(")).collect();
+    assert_eq!(slabs.len(), 2, "{slabs:?}");
+    assert!(slabs.iter().any(|l| l.contains("'PAVING'") && l.ends_with(".USERDEFINED.);")), "{slabs:?}");
+    assert!(slabs.iter().any(|l| l.ends_with(".FLOOR.);")), "{slabs:?}");
+    // The curb: a member, user defined, its profile the splayed outline (five corners, closed).
+    let member = file.lines().find(|l| l.contains("=IFCMEMBER(")).expect("a member");
+    assert!(member.contains(".USERDEFINED.") && member.to_uppercase().contains("'CURB'"), "{member}");
+    assert!(file.contains("IFCARBITRARYCLOSEDPROFILEDEF"), "its section's outline");
+}
