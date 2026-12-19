@@ -166,9 +166,9 @@ fn a_rotated_room_plans_with_valid_references() {
     let p = plan(&mut s, door, Some(false));
     assert_eq!((p["internal"].clone(), p["ok"].clone()), (json!(false), json!(true)), "{p}");
     assert!(p["values"][0].as_f64().unwrap() > 0.0, "{p}");
+    assert_eq!(plan(&mut s, door, Some(false)), p, "deterministic");
     let made = run(&mut s, "dimension", json!({"refs": p["refs"], "at": p["at"]}));
     assert_eq!(made["values"], p["values"], "{made}");
-    assert_eq!(plan(&mut s, door, Some(false)), p, "deterministic");
 }
 
 #[test]

@@ -47,24 +47,24 @@ fn type_sets_preserves_and_resets_wall_function() {
     let mut s = Session::new();
     // A new type without `function` is generic, and its JSON leaves the default out.
     let made = run(&mut s, "type", json!({"category": "wall", "name": "Plain", "thickness": 150}));
-    assert!(made.get("function").is_none(), "{made}");
+    assert!(made["type"].get("function").is_none(), "{made}");
     assert_eq!(s.model.types.wall["Plain"].function, WallFunction::Generic);
     // Set explicitly.
     let made = run(&mut s, "type", json!({"category": "wall", "name": "Plain", "function": "interior"}));
-    assert_eq!(made["function"], json!("interior"));
+    assert_eq!(made["type"]["function"], json!("interior"));
     assert_eq!(s.model.types.wall["Plain"].function, WallFunction::Interior);
     // Left out or null, an existing type keeps it.
     let made = run(&mut s, "type", json!({"category": "wall", "name": "Plain", "thickness": 125}));
-    assert_eq!(made["function"], json!("interior"));
+    assert_eq!(made["type"]["function"], json!("interior"));
     let made = run(&mut s, "type", json!({"category": "wall", "name": "Plain", "function": null}));
-    assert_eq!(made["function"], json!("interior"));
+    assert_eq!(made["type"]["function"], json!("interior"));
     // `generic` resets it, and the serialized type omits the default again.
     let made = run(&mut s, "type", json!({"category": "wall", "name": "Plain", "function": "generic"}));
-    assert!(made.get("function").is_none(), "{made}");
+    assert!(made["type"].get("function").is_none(), "{made}");
     assert_eq!(s.model.types.wall["Plain"].function, WallFunction::Generic);
     // A new type with an explicit function gets it.
     let made = run(&mut s, "type", json!({"category": "wall", "name": "Shaft", "thickness": 200, "function": "core_shaft"}));
-    assert_eq!(made["function"], json!("core_shaft"));
+    assert_eq!(made["type"]["function"], json!("core_shaft"));
     // Bad values and other categories are refused.
     let e = err(&mut s, "type", json!({"category": "wall", "name": "Plain", "function": "nope"}));
     assert!(e.contains("`function`") && e.contains("core_shaft") && e.contains("nope"), "{e}");

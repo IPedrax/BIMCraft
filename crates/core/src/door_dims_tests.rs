@@ -86,7 +86,7 @@ fn auto_is_stored_listed_edited_and_cleared() {
     let after = element(&mut s, id);
     assert!(after.get("auto").is_none(), "{after}");
     assert_eq!((after["refs"].clone(), after["at"].clone()), (before["refs"].clone(), before["at"].clone()), "refs and at stay");
-    assert_eq!(after["marker"], json!("m2"));
+    assert_eq!(after["marker"], json!("other"), "marker stays");
     let set = run(&mut s, "dimension", json!({"id": id, "auto": {"kind": "door_position", "door": door}}));
     assert_eq!(set["auto"], auto);
     assert_eq!(element(&mut s, id)["auto"], auto);
