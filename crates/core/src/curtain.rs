@@ -103,7 +103,30 @@ pub struct MullionType {
     /// turning 60° (120° between the walls) adds 30°.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_rotation: bool,
+    /// Revit's Position: which way its section stands. Not a corner mullion's.
+    #[serde(default, skip_serializing_if = "MullionPosition::is_usual")]
+    pub position: MullionPosition,
 }
+
+/// Revit's Position of a mullion type: its section square to the curtain wall's face (the usual), or, on a sloped face (sloped
+/// glazing), a horizontal mullion's turned back by the slope so it stands as on an upright wall. `rotation` (Revit's Angle)
+/// turns it on from there.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MullionPosition {
+    #[default]
+    PerpendicularToFace,
+    ParallelToGround,
+}
+
+impl MullionPosition {
+    fn is_usual(&self) -> bool {
+        *self == MullionPosition::PerpendicularToFace
+    }
+}
+
+/// How far Revit's Angle turns a mullion's section either way, degrees.
+pub const MAX_ANGLE: f64 = 90.0;
 
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
@@ -134,25 +157,34 @@ impl MullionType {
     /// Its section in model `m`: a rectangle's box, or its profile's outline turned by `rotation` (Revit's Angle) about its
     /// origin and the box round it. Refused, saying why, where the profile can't be.
     pub fn section(&self, m: &Model) -> Result<Section, String> {
-        let (family, type_name) = match &self.profile {
-            MullionProfile::Rectangular { width, depth } => {
+        self.section_turned(m, 0.0)
+    }
+
+    /// [`MullionType::section`], turned `extra` degrees more about its origin (counter-clockwise, x toward y): a horizontal
+    /// mullion's Parallel to Ground on a sloped face ([`MullionPosition`]). A rectangle turned at all is its outline, as a
+    /// profile's is.
+    pub fn section_turned(&self, m: &Model, extra: f64) -> Result<Section, String> {
+        let regions = match &self.profile {
+            MullionProfile::Rectangular { width, depth } if self.rotation == 0.0 && extra == 0.0 => {
                 return Ok(Section { width: *width, depth: *depth, middle: [0.0, 0.0], stop: None, rings: None });
             }
-            MullionProfile::Family { family, type_name } => (family, type_name),
+            MullionProfile::Rectangular { width, depth } => {
+                let (w, d) = (width / 2.0, depth / 2.0);
+                vec![geom::Region { outer: vec![P2(-w, -d), P2(w, -d), P2(w, d), P2(-w, d)], holes: Vec::new() }]
+            }
+            MullionProfile::Family { family, type_name } => self.drawn(m, family, type_name)?,
         };
-        let f = m.families.get(family).ok_or_else(|| format!("its profile `{family}` isn't a family of the project: load it first"))?;
-        let regions = f.profile_regions(type_name, &BTreeMap::new()).map_err(|e| format!("its profile `{family}: {type_name}`: {e}"))?;
-        let points: usize = regions.iter().map(|r| r.outer.len() + r.holes.iter().map(Vec::len).sum::<usize>()).sum();
-        if points > MAX_PROFILE_POINTS {
-            return Err(format!("its profile `{family}` has {points} corners; a mullion's has at most {MAX_PROFILE_POINTS}"));
-        }
-        // Mirrored across its centre plane, as Revit places it (a user's test in Revit 2027: an L drawn with its foot below and
-        // to the right stands, on a wall drawn left to right, with its foot above and to the right): the drawing's exterior,
-        // below the plane, on the wall's exterior, to its left, and its x along the wall. A mirror turns a ring round, so each
-        // is walked back to keep its winding. Then `rotation` turns it on.
-        let turned = |r: &[P2]| r.iter().rev().map(|p| P2(p.0, -p.1)).collect::<Vec<P2>>();
-        let regions: Vec<geom::Region> =
-            regions.iter().map(|r| geom::Region { outer: turned(&r.outer), holes: r.holes.iter().map(|h| turned(h)).collect() }).collect();
+        let regions = if extra == 0.0 {
+            regions
+        } else {
+            let (sin, cos) = extra.to_radians().sin_cos();
+            let turn = |r: &[P2]| r.iter().map(|p| P2(p.0 * cos - p.1 * sin, p.0 * sin + p.1 * cos)).collect::<Vec<P2>>();
+            regions.iter().map(|r| geom::Region { outer: turn(&r.outer), holes: r.holes.iter().map(|h| turn(h)).collect() }).collect()
+        };
+        let (family, type_name) = match &self.profile {
+            MullionProfile::Family { family, type_name } => (family.as_str(), type_name.as_str()),
+            MullionProfile::Rectangular { .. } => ("", "rectangle"),
+        };
         let regions =
             if self.rotation == 0.0 { regions } else { crate::family::profile::placed(regions, P2(0.0, 0.0), self.rotation, false) };
         let all = || regions.iter().flat_map(|r| r.outer.iter().chain(r.holes.iter().flatten()));
@@ -191,6 +223,45 @@ impl MullionType {
             .collect();
         Ok(Section { width: hi.0 - lo.0, depth: hi.1 - lo.1, middle, stop, rings: Some(std::sync::Arc::new(rings)) })
     }
+
+    /// Profile family `family`'s type `type_name` as it stands in the wall: mirrored across its centre plane, as Revit places
+    /// it (a user's test in Revit 2027: an L drawn with its foot below and to the right stands, on a wall drawn left to right,
+    /// with its foot above and to the right): the drawing's exterior, below the plane, on the wall's exterior, to its left, and
+    /// its x along the wall. A mirror turns a ring round, so each is walked back to keep its winding.
+    fn drawn(&self, m: &Model, family: &str, type_name: &str) -> Result<Vec<geom::Region>, String> {
+        let f = m.families.get(family).ok_or_else(|| format!("its profile `{family}` isn't a family of the project: load it first"))?;
+        let regions = f.profile_regions(type_name, &BTreeMap::new()).map_err(|e| format!("its profile `{family}: {type_name}`: {e}"))?;
+        let points: usize = regions.iter().map(|r| r.outer.len() + r.holes.iter().map(Vec::len).sum::<usize>()).sum();
+        if points > MAX_PROFILE_POINTS {
+            return Err(format!("its profile `{family}` has {points} corners; a mullion's has at most {MAX_PROFILE_POINTS}"));
+        }
+        let mirrored = |r: &[P2]| r.iter().rev().map(|p| P2(p.0, -p.1)).collect::<Vec<P2>>();
+        Ok(regions
+            .iter()
+            .map(|r| geom::Region { outer: mirrored(&r.outer), holes: r.holes.iter().map(|h| mirrored(h)).collect() })
+            .collect())
+    }
+}
+
+/// Horizontal mullions' sections on a face leaning `lean` degrees toward its exterior: `sections`, but a type Parallel to
+/// Ground turned back by the lean, so its profile's y lies level and its x stands plumb. Up the face is x, toward the
+/// exterior y; the face's normal is turned `lean` from level, so turning the section by -`lean` levels it.
+fn horizontal_sections<'a>(m: &'a Model, sections: &HashMap<&'a str, Section>, lean: f64) -> HashMap<&'a str, Section> {
+    let mut out = sections.clone();
+    if lean == 0.0 {
+        return out;
+    }
+    for (n, t) in m.types.mullion.iter().filter(|(_, t)| t.position == MullionPosition::ParallelToGround) {
+        match t.section_turned(m, -lean) {
+            Ok(s) => {
+                out.insert(n.as_str(), s);
+            }
+            Err(_) => {
+                out.remove(n.as_str());
+            }
+        }
+    }
+    out
 }
 
 /// Every mullion type's section that can be worked out, by name: what one build of a wall reads.
@@ -214,7 +285,15 @@ pub(crate) fn starter_types(m: &mut Model) {
         let profile = MullionProfile::Rectangular { width: 50.0, depth: 150.0 };
         m.types.mullion.insert(
             RECTANGULAR_MULLION.into(),
-            MullionType { profile, offset_x: 0.0, offset_y: STARTER_OFFSET, material: metal, rotation: 0.0, auto_rotation: false },
+            MullionType {
+                profile,
+                offset_x: 0.0,
+                offset_y: STARTER_OFFSET,
+                material: metal,
+                rotation: 0.0,
+                auto_rotation: false,
+                position: MullionPosition::PerpendicularToFace,
+            },
         );
     }
     corner_types(m);
@@ -246,6 +325,7 @@ pub(crate) fn corner_types(m: &mut Model) {
         material: metal.clone(),
         rotation,
         auto_rotation: false,
+        position: MullionPosition::PerpendicularToFace,
     };
     m.types.corner_mullion.insert(RECTANGULAR_CORNER.into(), post(50.0, 150.0, 45.0));
     m.types.corner_mullion.insert(SQUARE_CORNER.into(), post(150.0, 150.0, 0.0));
@@ -279,8 +359,8 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
     }
     for (n, t) in &m.types.mullion {
         let who = format!("mullion type `{n}`");
-        if t.is_profiled() && !(t.rotation.is_finite() && t.rotation.abs() <= 180.0) {
-            return Err(format!("{who}: rotation {} degrees; it is from -180 to 180", t.rotation));
+        if !(t.rotation.is_finite() && t.rotation.abs() <= MAX_ANGLE) {
+            return Err(format!("{who}: rotation (Revit's Angle) {} degrees; it is from -90 to 90", t.rotation));
         }
         let section = t.section(m).map_err(|e| format!("{who}: {e}"))?;
         size(&who, "width", section.width)?;
@@ -288,11 +368,6 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
         offset(&who, "offset_x", t.offset_x)?;
         offset(&who, "offset_y", t.offset_y)?;
         material(&who, &t.material)?;
-        if t.rotation != 0.0 && !t.is_profiled() {
-            return Err(format!(
-                "{who}: a rectangle turns only as a corner mullion (`category: cornermullion`); a profile's rotation is its Angle"
-            ));
-        }
         if t.auto_rotation {
             return Err(format!("{who}: auto_rotation is a corner mullion's; make it with `category: cornermullion`"));
         }
@@ -301,6 +376,9 @@ pub(crate) fn check(m: &Model) -> Result<(), String> {
         let who = format!("corner mullion type `{n}`");
         if t.is_profiled() {
             return Err(format!("{who}: a corner mullion takes no profile, as in Revit; give it a width and depth"));
+        }
+        if !t.position.is_usual() {
+            return Err(format!("{who}: a corner mullion has no Position, as in Revit; it stands square to its corner"));
         }
         size(&who, "width", t.width())?;
         size(&who, "depth", t.depth())?;
@@ -1570,13 +1648,15 @@ struct Edits<'a> {
     mitres: [Option<Mitre>; 2],
     /// Whether its grid fills a region of its own ([`shaped`]), whose border mullions stand in place of its borders.
     shaped: bool,
+    /// How far its face leans toward its exterior, degrees: what a horizontal mullion Parallel to Ground turns back.
+    lean: f64,
 }
 
 impl<'a> Edits<'a> {
     fn of(e: Option<&'a CurtainEdits>, walled: &[(i64, i64)]) -> Self {
         let parts = e.map_or_else(HashMap::new, |e| e.parts.iter().map(|p| (p.at, p.type_name.as_deref())).collect());
         let removed = e.map_or_else(Vec::new, |e| e.removed.clone());
-        Edits { parts, walled: walled.to_vec(), removed, posts: [None, None], mitres: [None, None], shaped: false }
+        Edits { parts, walled: walled.to_vec(), removed, posts: [None, None], mitres: [None, None], shaped: false, lean: 0.0 }
     }
 }
 
@@ -1604,15 +1684,19 @@ fn build<'a>(
     let index = |spans: &[Span], i: usize| spans.get(i).map_or_else(|| past_line(spans), |s| s.index);
     let merged = merges(&columns, &rows, &edits.removed, &edits.walled);
     let sections = sections(m);
+    // A horizontal mullion's: on a sloped face, Parallel to Ground turns its section back by the slope.
+    let level = horizontal_sections(m, &sections, edits.lean);
     let bar = |at: Address, p: Option<&'a MullionPick>, place: At| {
         if merged.gone.contains(&at) {
             return None;
         }
         let name = edits.parts.get(&at).copied().unwrap_or(p.map(|x| x.type_name.as_str()));
-        Bar::of(m, &sections, name, p.map_or(Join::Butt, |x| x.join), place)
+        let sections = if matches!(at, Address::Horizontal { .. }) { &level } else { &sections };
+        Bar::of(m, sections, name, p.map_or(Join::Butt, |x| x.join), place)
     };
     // A bar's shape square to the wall: a box, or its profile carried up (`upright`) or along it.
     let square = |out: &mut Shapes, b: &Bar, size: [f64; 3], upright: bool| -> u32 {
+        let sections = if upright { &sections } else { &level };
         match sections.get(b.pick).and_then(|x| x.rings.clone()).filter(|_| b.profiled) {
             Some(rings) => out.put_profiled(b.pick, size, Profiled { rings, upright }),
             None => out.of(PartKind::Mullion, b.pick, size, None),
@@ -1982,6 +2066,7 @@ fn layout_with(m: &Model, w: &Wall, walled: &[(i64, i64)]) -> Layout {
     let height = straight.height(m.own_top(w) - m.own_base(w));
     let region = region_of(m, w, length, height);
     let mut edits = Edits::of(w.curtain.as_ref(), walled);
+    edits.lean = if w.slant.is_finite() { w.slant.clamp(-crate::walls::MAX_SLANT, crate::walls::MAX_SLANT) } else { 0.0 };
     if l.is_free() {
         return remove_openings(free_layout(m, l, &edits, region, straight, length, height), w.curtain.as_ref());
     }

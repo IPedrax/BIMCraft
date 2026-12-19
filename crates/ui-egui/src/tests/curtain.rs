@@ -938,6 +938,28 @@ fn a_corner_mullion_type_has_no_profile_row() {
     h.state_mut().type_dialog = Some(corner);
     h.run();
     assert!(h.query_by_role_and_label(Role::ComboBox, "Profile").is_none());
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Position").is_none(), "not a corner mullion's, as in Revit");
+}
+
+#[test]
+fn a_mullion_types_angle_and_position_are_set_in_type_properties_as_in_revit() {
+    let mut h = app(MULL);
+    let mullion = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(mullion);
+    h.run();
+    assert_eq!(combo_value(&h, "Position"), "Perpendicular to Face");
+    choose(&mut h, "Position", "Parallel to Ground");
+    type_into(&mut h, "Angle", "15");
+    press(&mut h, "OK");
+    let t = &h.state().session.model.types.mullion["50 x 150"];
+    assert_eq!(t.position, bimcraft_core::curtain::MullionPosition::ParallelToGround, "{}", h.state().status.text);
+    assert_eq!(t.rotation, 15.0);
+    // Opened again, both as set.
+    let again = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(again);
+    h.run();
+    assert_eq!(combo_value(&h, "Position"), "Parallel to Ground");
+    assert!(field_text(&h, "Angle").starts_with("15"), "{}", field_text(&h, "Angle"));
 }
 
 /// Type Properties of a mullion type with its Profile set, for a person to look at: `BIMCRAFT_MULLION_SHOTS=<folder>` writes it in

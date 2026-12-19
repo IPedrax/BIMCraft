@@ -54,7 +54,7 @@ msgstr "Cegła"
 msgid "Brick 225 x 75"
 msgstr "Cegła 225 × 75"
 
-#: crates/core/src/commands.rs:8957
+#: crates/core/src/commands.rs:8960
 msgid "Camera"
 msgstr "Kamera"
 
@@ -134,11 +134,11 @@ msgstr ""
 msgid "Copper"
 msgstr "Miedź"
 
-#: crates/core/src/commands.rs:3008
+#: crates/core/src/commands.rs:3011
 msgid "Copy"
 msgstr "Kopiuj"
 
-#: crates/core/src/commands.rs:3017
+#: crates/core/src/commands.rs:3020
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -154,7 +154,7 @@ msgstr ""
 msgid "Crosshatch"
 msgstr "Kreskowanie krzyżowe"
 
-#: crates/core/src/commands.rs:3027
+#: crates/core/src/commands.rs:3030
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -190,7 +190,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:21935
+#: crates/core/src/commands.rs:21938
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -208,7 +208,7 @@ msgid "Desk"
 msgstr "Biurko"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:21728
+#: crates/core/src/commands.rs:21731
 msgid "Detail"
 msgstr ""
 
@@ -285,9 +285,9 @@ msgstr "Instalacja oświetleniowa"
 msgid "Electrical Power"
 msgstr "Instalacja elektryczna – zasilanie"
 
-#: crates/core/src/commands.rs:21567
-#: crates/core/src/commands.rs:21595
-#: crates/core/src/commands.rs:27851
+#: crates/core/src/commands.rs:21570
+#: crates/core/src/commands.rs:21598
+#: crates/core/src/commands.rs:27860
 msgid "Elevation"
 msgstr "Widok elewacji"
 
@@ -518,7 +518,7 @@ msgstr "Szerokość nogi"
 msgid "Length"
 msgstr "Długość"
 
-#: crates/core/src/commands.rs:12080
+#: crates/core/src/commands.rs:12083
 #: crates/core/src/model.rs:7140
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -573,7 +573,7 @@ msgstr "Oznaczenie"
 msgid "Masking"
 msgstr "Maskowanie"
 
-#: crates/core/src/commands.rs:15635
+#: crates/core/src/commands.rs:15638
 #: crates/core/src/schedule.rs:743
 msgid "Mass"
 msgstr "Bryła"
@@ -603,16 +603,16 @@ msgstr "Linie średnie"
 msgid "Membrane"
 msgstr "Membrana"
 
-#: crates/core/src/commands.rs:5782
-#: crates/core/src/commands.rs:26014
-#: crates/core/src/curtain.rs:240
+#: crates/core/src/commands.rs:5785
+#: crates/core/src/commands.rs:26023
+#: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4506
 #: crates/core/src/model.rs:9389
 #: crates/core/src/quantities.rs:112
 msgid "Metal"
 msgstr "Metal"
 
-#: crates/core/src/commands.rs:2977
+#: crates/core/src/commands.rs:2980
 msgid "Modify Returns"
 msgstr ""
 
@@ -701,7 +701,7 @@ msgstr ""
 msgid "Panel"
 msgstr ""
 
-#: crates/core/src/commands.rs:3035
+#: crates/core/src/commands.rs:3038
 msgid "Paste"
 msgstr ""
 
@@ -759,8 +759,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:6236
-#: crates/core/src/commands.rs:6271
+#: crates/core/src/commands.rs:6239
+#: crates/core/src/commands.rs:6274
 #: crates/core/src/engine.rs:1602
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -772,7 +772,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:13510
+#: crates/core/src/commands.rs:13513
 msgid "Property Line"
 msgstr ""
 
@@ -796,7 +796,7 @@ msgstr ""
 msgid "Recessed Luminaire"
 msgstr "Oprawa wpuszczana"
 
-#: crates/core/src/commands.rs:2999
+#: crates/core/src/commands.rs:3002
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -827,7 +827,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Dachówki"
 
-#: crates/core/src/commands.rs:17070
+#: crates/core/src/commands.rs:17073
 msgid "Room"
 msgstr "Pomieszczenie"
 
@@ -865,8 +865,8 @@ msgstr "Jastrych"
 msgid "Seat Height"
 msgstr "Wysokość siedziska"
 
-#: crates/core/src/commands.rs:21455
-#: crates/core/src/commands.rs:27850
+#: crates/core/src/commands.rs:21458
+#: crates/core/src/commands.rs:27859
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
@@ -1066,7 +1066,7 @@ msgstr "Drewno"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:13552
+#: crates/core/src/commands.rs:13555
 msgid "Toposolid"
 msgstr ""
 
@@ -1106,7 +1106,7 @@ msgstr "Wysokość nieograniczona"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:22308
+#: crates/core/src/commands.rs:22311
 msgid "Unnamed"
 msgstr "Bez nazwy"
 
@@ -1148,11 +1148,11 @@ msgstr "Ściana"
 msgid "Wall Schedule"
 msgstr "Zestawienie ścian"
 
-#: crates/core/src/commands.rs:2958
+#: crates/core/src/commands.rs:2961
 msgid "Wall Sweep"
 msgstr ""
 
-#: crates/core/src/commands.rs:2990
+#: crates/core/src/commands.rs:2993
 msgid "Wall Sweep Ends"
 msgstr ""
 

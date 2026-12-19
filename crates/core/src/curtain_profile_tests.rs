@@ -265,9 +265,91 @@ fn angle_turns_the_profile_about_its_origin() {
     run(&mut s, "type", json!({"category": "mullion", "name": "Tee", "rotation": 90}));
     let sec = s.model.types.mullion["Tee"].section(&s.model).unwrap();
     assert!((sec.width - 100.0).abs() < 1e-9 && (sec.depth - 80.0).abs() < 1e-9, "{} {}", sec.width, sec.depth);
-    assert!(fails(&mut s, "type", json!({"category": "mullion", "name": "Tee", "rotation": 400})).contains("rotation"));
-    // A rectangle still takes none.
-    assert!(fails(&mut s, "type", json!({"category": "mullion", "name": "50 x 150", "rotation": 10})).contains("rotation"));
+    // Revit's Angle is from -90 to 90.
+    let e = fails(&mut s, "type", json!({"category": "mullion", "name": "Tee", "rotation": 120}));
+    assert!(e.contains("-90 to 90"), "{e}");
+}
+
+#[test]
+fn angle_turns_a_rectangle_too_as_revit_does() {
+    let mut s = session();
+    run(&mut s, "type", json!({"category": "mullion", "name": "50 x 150", "rotation": 90}));
+    let sec = s.model.types.mullion["50 x 150"].section(&s.model).unwrap();
+    assert!((sec.width - 150.0).abs() < 1e-9 && (sec.depth - 50.0).abs() < 1e-9, "{} {}", sec.width, sec.depth);
+    // Turned, it is its outline swept, and stops panels where it crosses the grid's plane, as a profile does.
+    let (from, to) = sec.stop.unwrap();
+    assert!((from + 75.0).abs() < 1e-9 && (to - 75.0).abs() < 1e-9, "{from} {to}");
+    grid(
+        &mut s,
+        "Plain",
+        json!({"columns": {"segments": [1000]}, "rows": {"segments": [10000]}, "vertical": [[{"type": "50 x 150"}]], "horizontal": [[null]], "borders": "none"}),
+    );
+    let id = wall(&mut s, "Plain", 2000.0, 3000.0);
+    let l = layout_of(&s, id);
+    assert!(mullions(&l).iter().all(|(_, s)| s.profile.is_some()), "drawn from its outline");
+    let along = panels_along(&l);
+    let want = [(0.0, 925.0), (1075.0, 2000.0)];
+    assert!(along.len() == 2 && along.iter().zip(want).all(|(a, b)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6), "{along:?}");
+    // A corner mullion's rotation is its own, and is not Revit's Angle.
+    run(&mut s, "type", json!({"category": "cornermullion", "name": "Post", "width": 50, "depth": 50, "rotation": 135}));
+}
+
+#[test]
+fn position_is_perpendicular_to_face_unless_parallel_to_ground() {
+    let mut s = session();
+    assert_eq!(run(&mut s, "type", json!({"category": "mullion", "name": "Tee"}))["type"]["position"], json!(null), "the usual, left out");
+    let r = run(&mut s, "type", json!({"category": "mullion", "name": "Tee", "position": "parallel_to_ground"}));
+    assert_eq!(r["type"]["position"], "parallel_to_ground");
+    // Kept when another value changes, and set back.
+    run(&mut s, "type", json!({"category": "mullion", "name": "Tee", "offset_x": 1}));
+    assert_eq!(s.model.types.mullion["Tee"].position, curtain::MullionPosition::ParallelToGround);
+    run(&mut s, "type", json!({"category": "mullion", "name": "Tee", "position": "perpendicular_to_face"}));
+    assert_eq!(s.model.types.mullion["Tee"].position, curtain::MullionPosition::PerpendicularToFace);
+    let e = fails(&mut s, "type", json!({"category": "mullion", "name": "Tee", "position": "sideways"}));
+    assert!(e.contains("perpendicular_to_face") && e.contains("parallel_to_ground"), "{e}");
+    let e = fails(
+        &mut s,
+        "type",
+        json!({"category": "cornermullion", "name": "Post", "width": 50, "depth": 50, "position": "parallel_to_ground"}),
+    );
+    assert!(e.contains("corner"), "{e}");
+}
+
+/// A horizontal Tee's corners on a wall leaning `slant` degrees, as (across the wall in plan, up) in the model, from the
+/// least of each.
+fn horizontal_on_a_slant(position: &str, slant: f64) -> Vec<(i64, i64)> {
+    let mut s = session();
+    run(&mut s, "type", json!({"category": "mullion", "name": "Tee", "position": position}));
+    grid(
+        &mut s,
+        "Rails",
+        json!({"columns": {"segments": [10000]}, "rows": {"segments": [1500]}, "vertical": [[null]], "horizontal": [[{"type": "Tee"}]], "borders": "none"}),
+    );
+    let id = run(&mut s, "wall", json!({"points": [[0, 0], [2000, 0]], "type": "Rails", "height": 3000, "slant": slant}))["ids"][0]
+        .as_u64()
+        .unwrap();
+    let l = layout_of(&s, id);
+    let (p, shape) = mullions(&l)[0];
+    let ax = l.surface.axes(p.centre[0], p.turn);
+    let world = |c: [f64; 3]| -> [f64; 3] { std::array::from_fn(|k| ax[0][k] * c[0] + ax[1][k] * c[1] + ax[2][k] * c[2]) };
+    let pts: Vec<[f64; 3]> = shape.tris().iter().flatten().filter(|c| c[0] < 0.0).map(|&c| world(c)).collect();
+    let lo = pts.iter().fold([f64::MAX; 3], |lo, q| std::array::from_fn(|k| lo[k].min(q[k])));
+    let mut out: Vec<(i64, i64)> =
+        pts.iter().map(|q| (((q[1] - lo[1]) * 100.0).round() as i64, ((q[2] - lo[2]) * 100.0).round() as i64)).collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+#[test]
+fn parallel_to_ground_stands_a_horizontals_profile_level_on_a_sloped_face() {
+    // The Tee as it stands on an upright wall: across in plan, and up.
+    let upright = horizontal_on_a_slant("perpendicular_to_face", 0.0);
+    assert_eq!(upright.len(), 8, "{upright:?}");
+    // On a face leaning 30°, perpendicular to it the profile leans too; parallel to the ground it stands as on an upright wall.
+    assert_ne!(horizontal_on_a_slant("perpendicular_to_face", 30.0), upright);
+    assert_eq!(horizontal_on_a_slant("parallel_to_ground", 30.0), upright);
+    assert_eq!(horizontal_on_a_slant("parallel_to_ground", -20.0), upright);
 }
 
 #[test]

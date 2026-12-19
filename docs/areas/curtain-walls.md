@@ -153,7 +153,12 @@ to the right stood, on a wall drawn left to right (exterior up the page), with i
 `MullionType::section` mirrors it: the profile's exterior on the wall's, its x along the wall's direction. A horizontal
 mullion carries the same section along the wall, the profile's x up its face, as the same test's section through the
 horizontals showed (the L's foot, at its exterior end, pointing up). `offset_x` and `offset_y` move it, and
-`rotation` (Revit's Angle, -180 to 180) turns it about its origin, which a rectangle still may not. A corner mullion takes no
+`rotation` (Revit's Angle, -90 to 90, as its help says) turns it about its origin, a rectangle too: a turned rectangle is its
+outline, swept and stopping panels as a profile does. `position` is Revit's Position: `perpendicular_to_face`, the usual, or
+`parallel_to_ground`, which on a sloped face (a slanted curtain wall, Revit's sloped glazing) turns a horizontal mullion's
+section back by the slope (`horizontal_sections`), so it stands as on an upright wall; Angle turns it on from there
+([Autodesk help](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-ArchDesign/files/GUID-DC48E9A8-C040-453B-A2F0-0BBE719F9614.htm)).
+Type Properties has Angle under Constraints and Position under Construction, below Profile. A corner mullion takes no
 profile, as in Revit. The family to draw one in starts from the Profile - Mullion template (`family {name, template:
 "Profile - Mullion"}`, New Family > Profiles), which names those planes and sides in notes; it comes with symbolic profile
 lines, on their own branch until they merge.
@@ -176,8 +181,7 @@ and poche (`curtain_plan`). IFC writes it as an `IfcMember` of `IfcExtrudedAreaS
 renaming either follows into the type, Purge keeps a profile a type uses, and deleting a type it names is refused.
 
 Left out for now: profiled mullions don't mitre (a join asking for one butts, `Bar::mitres_with`), nor round a corner with the
-other wall's; on a shaped wall (a region of its own) a profiled mullion is cut as its box; Revit's Position (Parallel to Ground)
-and Profile Usage; symbolic lines and detail items nested in the profile, shown where a view cuts it; seen below a plan's cut, a
+other wall's; on a shaped wall (a region of its own) a profiled mullion is cut as its box; Revit's Profile Usage; symbolic lines and detail items nested in the profile, shown where a view cuts it; seen below a plan's cut, a
 horizontal draws as its box, without the lines Revit adds where the profile steps.
 
 ## Corner mullions
