@@ -3119,6 +3119,9 @@ pub struct Roof {
     /// Its fascias (Revit's Roof: Fascia): profile families carried along its level eaves ([`crate::fascia`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fascias: Vec<crate::fascia::Fascia>,
+    /// Its gutters (Revit's Roof: Gutter): profile families hung off its fascias along its level eaves ([`crate::gutter`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gutters: Vec<crate::gutter::Gutter>,
 }
 
 impl Element {
@@ -5673,6 +5676,9 @@ pub struct Types {
     /// Fascia types (Revit's Fascia system family): the profile each carries along a roof's eaves, and its material.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub fascia: BTreeMap<String, crate::fascia::FasciaType>,
+    /// Gutter types (Revit's Gutter system family): the profile each carries along a roof's eaves, and its material.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub gutter: BTreeMap<String, crate::gutter::GutterType>,
     /// Framing types: how a framed wall's studs, plates and headers go. A new project has none; `frame` makes one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing: BTreeMap<String, crate::framing::FramingType>,
@@ -9047,6 +9053,7 @@ impl Model {
             "mullion" => names(&self.types.mullion),
             "cornermullion" => names(&self.types.corner_mullion),
             "fascia" => names(&self.types.fascia),
+            "gutter" => names(&self.types.gutter),
             "framing" => names(&self.types.framing),
             "framingsystem" => names(&self.types.framing_system),
             run if RUN_CATEGORIES.contains(&run) => self.types.runs.get(run).map(names).unwrap_or_default(),
@@ -12715,6 +12722,7 @@ impl Model {
     /// not degenerate, doors and windows fit their walls and don't overlap.
     pub fn check(&self) -> Result<(), String> {
         crate::fascia::check_types(self)?;
+        crate::gutter::check_types(self)?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -13442,6 +13450,7 @@ impl Model {
         let Changed::Ids(changed) = self.changed_since(before) else { return self.check_all() };
         // Fascia types are few, and read profile families: held to them on every change.
         crate::fascia::check_types(self)?;
+        crate::gutter::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.
         crate::electrical::check_circuits(self)?;
@@ -15229,6 +15238,7 @@ impl Model {
                 known(&who, &r.type_name, &self.types.roof)?;
                 level_ok(r.level)?;
                 crate::fascia::check(self, r, &who)?;
+                crate::gutter::check(self, r, &who)?;
                 coord(&format!("{who} overhang"), r.overhang)?;
                 coord(&format!("{who} offset"), r.offset)?;
                 match &r.extrusion {

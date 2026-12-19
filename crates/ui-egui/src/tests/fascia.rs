@@ -168,7 +168,7 @@ fn roofs_drop_down_lists_the_roofs_kinds_then_what_hangs_on_their_eaves_as_revit
     // before it and Gutter after it where those tools are built). Wide, so Roof stands on the ribbon.
     let mut h = wide(ROOF);
     open_roof_drop_down(&mut h);
-    let rows = ["Roof by Footprint", "Roof by Extrusion", "Roof by Face", "Roof: Fascia"];
+    let rows = ["Roof by Footprint", "Roof by Extrusion", "Roof by Face", "Roof: Fascia", "Roof: Gutter"];
     let tops: Vec<f32> = rows
         .iter()
         .map(|l| h.get_all_by_label(l).map(|n| n.rect().top()).max_by(f32::total_cmp).unwrap_or_else(|| panic!("{l}")))
