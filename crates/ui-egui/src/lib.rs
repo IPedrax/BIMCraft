@@ -1427,6 +1427,8 @@ pub struct BimApp {
     codes_dialog: Option<codes::CodesDialog>,
     /// Manage > Plant Database.
     pub(crate) plants_dialog: Option<plants::PlantsDialog>,
+    /// The Plant Database shows a picture of the plant picked, fetched from the internet: off until ticked, kept while the app runs.
+    pub(crate) plant_pictures: bool,
     /// The stair whose findings against the building code are shown in a window.
     code_findings: Option<Id>,
     /// The plugins of the user's folder, the tabs they put on the ribbon, and the Plugins window while it is open.
@@ -2623,6 +2625,7 @@ impl BimApp {
             standards_dialog: None,
             codes_dialog: None,
             plants_dialog: None,
+            plant_pictures: false,
             code_findings: None,
             plugins: bimcraft_plugin::Plugins::empty(),
             plugin_tabs: Vec::new(),
