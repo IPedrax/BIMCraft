@@ -738,6 +738,7 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             if icon == Icon::Unpin {
                 g.line(&[(4.0, 21.0), (20.0, 3.0)]);
             }
+        }
         Icon::Array => {
             // The same block three times in a row, an arrow along them.
             for x in [3.0, 10.0, 17.0] {

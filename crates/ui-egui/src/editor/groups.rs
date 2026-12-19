@@ -379,7 +379,7 @@ impl FamilyEditor {
             ui.end_row();
         });
         if arrayed {
-            let id = egui::Id::new(("family-array-number", g));
+            let id = egui::Id::unique(("family-array-number", g));
             let mut text: String = ui.data(|d| d.get_temp(id)).or_else(|| self.array_number()).unwrap_or_default();
             super::document::group(ui, msg!("Array"), |ui| {
                 let l = ui.label(t(msg!("Number")));
@@ -414,7 +414,7 @@ impl FamilyEditor {
                         ui.selectable_value(&mut picked, f, name(f));
                     }
                 });
-                c.response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, true, t("Move To")));
+                c.response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, t("Move To")));
                 if picked != fit {
                     self.set_array_fit(picked);
                 }
@@ -609,7 +609,7 @@ impl BimApp {
         }
         let (mut ok, mut cancel) = (false, false);
         let o = &mut ed.arraying;
-        let r = crate::popup::Modal::new(egui::Id::new("family-array-how"), t("Array")).width(470.0).show(ctx, |ui| {
+        let r = crate::popup::Modal::new(egui::Id::unique("family-array-how"), t("Array")).width(470.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| crate::array::form(ui, o, &MODES));
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
@@ -641,7 +641,7 @@ impl BimApp {
                 if crate::finish_button(ui, msg!("Finish Edit Group"), tip).clicked()
                     && let Some(e) = ed.finish_group_edit()
                 {
-                    self.status = crate::Status { text: e, error: true };
+                    self.status = crate::Status { text: e, error: true, folders: Vec::new() };
                 }
                 let tip = msg!("Cancel: the group and everything else as it was when the edit began");
                 if crate::cancel_button(ui, msg!("Cancel Edit Group"), tip).clicked() {
@@ -655,7 +655,7 @@ impl BimApp {
             if big_button(ui, Icon::CreateGroup, "Create Group", false, tip).clicked()
                 && let Err(e) = ed.create_group()
             {
-                self.status = crate::Status { text: e, error: true };
+                self.status = crate::Status { text: e, error: true, folders: Vec::new() };
             }
         });
         if ed.picked_group().is_none() {

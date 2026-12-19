@@ -70,7 +70,7 @@ impl Kind {
 }
 
 /// The kind of group `e` can be in, or why it can be in none.
-pub fn kind_of(m: &Model, e: &Element) -> Result<Kind, String> {
+pub fn kind_of(_m: &Model, e: &Element) -> Result<Kind, String> {
     use Element as E;
     match e {
         E::Wall(_)

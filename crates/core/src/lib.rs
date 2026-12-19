@@ -138,6 +138,7 @@ mod family_cutting_tests;
 mod family_face_tests;
 #[cfg(test)]
 mod family_fineness_tests;
+#[cfg(test)]
 mod family_group_tests;
 #[cfg(test)]
 mod family_label_tests;

@@ -2406,7 +2406,6 @@ impl FamilyEditor {
         };
         let found_at = |p: egui::Pos2| found_at_q(at_view(p));
         let snapped_at = |q: P2| found_at_q(q).0.at;
-        };
         let snapped = |p: egui::Pos2| snapped_at(at_view(p));
         let shift = ui.input(|i| i.modifiers.shift);
         let draw_point = |first: Option<P2>, p| {
@@ -3101,8 +3100,7 @@ impl FamilyEditor {
             });
         let boxed = super::select_box::track(&mut self.selection, ui, &response, &painter, pane, start);
         if let (Some((from, to)), Some(scene)) = (boxed, scene.as_ref()) {
-            let taken: Vec<Picked> =
-                self.whole_groups(&scene.in_box(from, to)).into_iter().filter(|p| pins || !is_pinned(*p)).collect();
+            let taken: Vec<Picked> = self.whole_groups(&scene.in_box(from, to)).into_iter().filter(|p| pins || !is_pinned(*p)).collect();
             self.selection.apply(&taken, super::select_box::How::of(crate::canvas::click_modifiers(ui)));
         }
         // The view's ways in the family's axes, for the move below (the view's drawing isn't read past here).

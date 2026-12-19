@@ -5,7 +5,6 @@
 //! beyond, and the 3D view's, go in as images. A schedule is a ruled table under its title, the
 //! size its lettering makes it. Text notes go on the paper itself.
 
-use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use bimcraft_i18n::msg;
@@ -1089,6 +1088,7 @@ pub(crate) fn keep_title_block(m: &mut Model, id: Id) -> bool {
                 _ => BTreeMap::new(),
             };
             let a = crate::model::Annotation {
+                order: 0,
                 view: guid,
                 family: t.family,
                 type_name: t.type_name,
@@ -1096,6 +1096,7 @@ pub(crate) fn keep_title_block(m: &mut Model, id: Id) -> bool {
                 angle: 0.0,
                 mirrored: false,
                 params,
+                end: None,
             };
             match had {
                 Some((tb, _)) => {

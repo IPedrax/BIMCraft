@@ -4436,7 +4436,7 @@ impl BimApp {
         // Array asks how first, as Archicad's Multiply does.
         if let Tool::Array(_) = tool {
             if let Some(why) = self.array_refused() {
-                self.status = Status { text: why, error: true };
+                self.status = Status { text: why, error: true, folders: Vec::new() };
                 return;
             }
             tool = Tool::Array(array::Step::Choose);
