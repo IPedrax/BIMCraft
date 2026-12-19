@@ -54,6 +54,7 @@ mod framing_members;
 mod framing_ui;
 mod gpu;
 mod halftone;
+mod plant_pick;
 mod plants;
 mod plugin_form;
 mod plugin_panels;
@@ -1532,7 +1533,7 @@ pub struct BimApp {
     /// The Component tool's Rotate after placement: each component placed is selected and Rotate starts about its point.
     rotate_after: bool,
     /// The Properties palette's folded groups.
-    collapsed: BTreeSet<&'static str>,
+    pub(crate) collapsed: BTreeSet<&'static str>,
     /// A sheet whose Size is Custom… in Properties, even while its size is still a named one.
     sheet_custom: Option<Id>,
     /// The names of Properties' groups a project's parameters make, kept for `collapsed`.

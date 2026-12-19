@@ -1121,13 +1121,15 @@ pub static ALL: &[Command] = &[
         &[],
         "{plant | habit, family?} a plant's type, ready to place with `component`. `plant` is a plant's GUID or botanical \
          name, of the project's databases or BIMCraft's plant library (`plant_search` finds them); its type is made in the \
-         generic plant family that draws how it grows (Generic Tree - Round, - Oval, - Conical, - Columnar, - Weeping, \
-         - Spreading, Generic Palm, Shrub, Climber, Perennial, Grass, Groundcover, Succulent, Vegetable), which is loaded \
-         into a project that has none, or in `family`, a planting family of the project. The type is named as the plant \
-         is, linked to it (so its plant parameters are the entry's), and its foliage is a material of its own in the \
-         entry's colour; a family that already has a type of the plant gives that one. `habit` alone (one of a plant's: \
-         tree_round, shrub, grass…) gives the generic family of that way of growing and its own type, of no plant. \
-         Returns {family, type, made, loaded, kind, plant}. Place it with `component {family, type, at, age? | \
+         plant family (`Plant`, loaded into a project that has none) or in `family`, a planting family of the project, \
+         named as the plant is and linked to it (so its plant parameters are the entry's), with the 3D model and plan symbol \
+         of how it grows (`Model`, its 3D model: Round Tree, Oval Tree, Conical Tree, Columnar Tree, Weeping Tree, Spreading Tree, \
+         Palm, Shrub, Climber, Perennial, Grass, Groundcover, Succulent, Vegetable; `Plan Symbol`: Circle, Cloud, Branches, \
+         Conifer, Palm, Jagged, Rings, Spokes, Stipple, Leaves, Shrub Mass, Tuft, Rosette, Hatched, Starburst; both, and \
+         `Plan Line Style`, a type's values `family {name, types}` changes), and a foliage material of its own in the \
+         entry's colour; a family that already has a type of the plant gives that one. `habit` alone (tree_round, shrub, \
+         grass…) gives the type of no plant whose 3D model draws it (Generic Tree, Generic Shrub), made where there is \
+         none. Returns {family, type, made, loaded, model, plant}. Place it with `component {family, type, at, age? | \
          planted_height?}`: a plant is drawn at its mature size (the middle of its entry's range), at `age` years by its \
          growth curve (its entry's years to maturity and growth rate), or at `planted_height` mm with its spread in \
          proportion, which wins over an age; 0 is not said",

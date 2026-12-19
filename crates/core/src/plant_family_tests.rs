@@ -1,6 +1,6 @@
-//! The generic plant families driven through commands: a plant's type made ready to place, its size by its age or the
-//! height it is planted at, its plan symbol by detail level and its own outline, and the shapes plants share
-//! ([planting](../../../docs/areas/planting.md#the-generic-plant-families)).
+//! The plant family driven through commands: its two types, a type's 3D model and plan symbol, a plant's type made
+//! ready to place, its size by its age or the height it is planted at, its symbol's line style and its own outline,
+//! and the shapes plants share ([planting](../../../docs/areas/planting.md#the-plant-family)).
 
 use std::collections::BTreeSet;
 
@@ -8,9 +8,8 @@ use serde_json::{Value, json};
 
 use crate::engine::Session;
 use crate::family::Category;
-use crate::graphics::Detail;
 use crate::model::{Element, Id};
-use crate::plants::generic::{self, GENERIC};
+use crate::plants::generic::{self, MODELS};
 use crate::plants::library;
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
@@ -57,57 +56,85 @@ fn component(s: &Session, id: Id) -> &crate::model::Component {
 }
 
 #[test]
-fn a_new_project_has_a_generic_plant_family_for_each_way_of_growing() {
+fn a_new_project_has_one_plant_family_with_a_tree_and_a_shrub() {
     let mut s = Session::new();
     let m = &s.model;
-    for g in &GENERIC {
-        let f = m.families.get(g.name).unwrap_or_else(|| panic!("no {}", g.name));
-        assert_eq!((f.category, f.kind.as_deref()), (Category::Planting, Some(g.kind)));
-        assert!(generic::grows(f));
-        assert_eq!(generic::matching(m, g.kind), Some(g.name));
-    }
+    let planting: Vec<&String> = m.families.iter().filter(|(_, f)| f.category == Category::Planting).map(|(n, _)| n).collect();
+    assert_eq!(planting, ["Plant"]);
+    let f = &m.families["Plant"];
+    assert_eq!(f.types.keys().map(String::as_str).collect::<Vec<_>>(), ["Generic Shrub", "Generic Tree"]);
+    assert!(generic::draws(f) && generic::grows(f));
+    assert_eq!(generic::plant_family(m), Some("Plant"));
+    assert_eq!(generic::model_said(f, "Generic Tree").map(|(_, g)| g.name), Some("Round Tree"));
+    assert_eq!(generic::model_said(f, "Generic Shrub").map(|(_, g)| g.name), Some("Shrub"));
+    assert_eq!((generic::plan_symbol(f, "Generic Tree"), generic::plan_symbol(f, "Generic Shrub")), ("Branches", "Shrub Mass"));
     assert!(m.materials.contains_key("Foliage") && m.materials.contains_key("Bark"));
-    // Every habit a plant may have has a family to be placed with.
+    // Every habit a plant may have has a 3D model to be drawn with.
     for habit in crate::plants::HABITS {
-        assert!(generic::generic(generic::kind_of(habit)).is_some(), "{habit}");
+        assert!(MODELS.iter().any(|g| std::ptr::eq(g, generic::model_of(habit))), "{habit}");
     }
-    // Each builds at its own size: a canopy as tall and as wide as it says, on a trunk where it has one.
-    for (i, g) in GENERIC.iter().enumerate() {
-        let id = id_of(&run(&mut s, "component", json!({"family": g.name, "at": [i as f64 * 20_000.0, 0]})));
+    // The tree on its trunk, ten metres high; the shrub a mass of its own, 1.8 m.
+    let tree = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Generic Tree", "at": [0, 0]})));
+    let shrub = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Generic Shrub", "at": [20000, 0]})));
+    for (id, pieces, height) in [(tree, 2, 10_000.0), (shrub, 1, 1_800.0)] {
+        let built = s.model.component_pieces(component(&s, id));
+        assert_eq!(built.len(), pieces);
+        assert!((built.iter().map(|p| p.top).fold(f64::MIN, f64::max) - height).abs() < 1.0);
+    }
+}
+
+#[test]
+fn each_3d_model_builds_its_own_shape_at_the_types_size() {
+    let mut s = Session::new();
+    let mut outlines = Vec::new();
+    for (i, g) in MODELS.iter().enumerate() {
+        let ty = format!("Model {i}");
+        run(&mut s, "family", json!({"name": "Plant", "types": {&ty: {"Model": g.name, "Height": 4000, "Spread": 3000}}}));
+        let id = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": ty, "at": [i as f64 * 10_000.0, 0]})));
         let pieces = s.model.component_pieces(component(&s, id));
         assert_eq!(pieces.len(), 1 + usize::from(g.trunk.is_some()), "{}", g.name);
         let top = pieces.iter().map(|p| p.top).fold(f64::MIN, f64::max);
         let (lo, hi) =
             pieces.iter().flat_map(|p| p.tris.iter().flatten()).fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q[0]), hi.max(q[0])));
-        assert!((top - g.size.0).abs() < 1.0, "{}: {top} high", g.name);
-        assert!((hi - lo - g.size.1).abs() < 1.0, "{}: {} wide", g.name, hi - lo);
-        let told = info(&mut s, id);
-        assert_eq!((told["shown_height"].as_f64(), told["sized_by"].as_str()), (Some(g.size.0), Some("mature")), "{told}");
+        assert!((top - 4000.0).abs() < 1.0, "{}: {top} high", g.name);
+        assert!((hi - lo - 3000.0).abs() < 1.0, "{}: {} wide", g.name, hi - lo);
+        let canopy: Vec<i64> = pieces[0].tris.iter().flatten().map(|q| (q[2] * 10.0) as i64).collect();
+        assert!(!outlines.contains(&canopy), "{} builds as another model does", g.name);
+        outlines.push(canopy);
     }
+    // A model or a symbol that is none of the list is refused, and says the list.
+    let e = refused(&mut s, "family", json!({"name": "Plant", "types": {"Generic Tree": {"Model": "Baobab"}}}));
+    assert!(e.contains("`Model` is one of Round Tree, Oval Tree"), "{e}");
+    let e = refused(&mut s, "family", json!({"name": "Plant", "types": {"Generic Tree": {"Plan Symbol": "Fancy"}}}));
+    assert!(e.contains("`Plan Symbol` is one of Circle, Cloud, Branches"), "{e}");
 }
 
 #[test]
-fn a_plant_is_made_ready_to_place_in_the_family_of_its_way_of_growing() {
+fn a_plant_is_made_ready_to_place_with_the_model_of_its_way_of_growing() {
     let mut s = Session::new();
     let e = a_tree();
     let made = run(&mut s, "plant", json!({"plant": e.botanical}));
-    assert_eq!((made["family"].as_str(), made["type"].as_str()), (Some("Generic Tree - Round"), Some(e.botanical.as_str())), "{made}");
-    assert_eq!((made["made"].as_bool(), made["loaded"].as_bool()), (Some(true), Some(false)));
+    assert_eq!((made["family"].as_str(), made["type"].as_str()), (Some("Plant"), Some(e.botanical.as_str())), "{made}");
+    assert_eq!((made["made"].as_bool(), made["loaded"].as_bool(), made["model"].as_str()), (Some(true), Some(false), Some("Round Tree")));
     assert_eq!(made["plant"]["botanical"].as_str(), Some(e.botanical.as_str()));
+    let f = &s.model.families["Plant"];
+    assert_eq!(generic::model_said(f, &e.botanical).map(|(_, g)| g.name), Some("Round Tree"));
+    assert_eq!(generic::plan_symbol(f, &e.botanical), "Branches");
     // Its foliage is a material of its own.
     let foliage = format!("Foliage - {}", e.botanical);
     assert!(s.model.materials.contains_key(&foliage));
-    assert_eq!(s.model.families["Generic Tree - Round"].types[&e.botanical]["Foliage"], json!(foliage));
+    assert_eq!(f.types[&e.botanical]["Foliage"], json!(foliage));
     // Asked for again, the same type; nothing is made twice.
     let again = run(&mut s, "plant", json!({"plant": e.guid.to_string()}));
     assert_eq!((again["type"].as_str(), again["made"].as_bool()), (Some(e.botanical.as_str()), Some(false)));
-    // A habit alone: the family and its own type, of no plant.
+    // A habit alone: the type of its model, Generic Tree for a round tree, a new one for a palm, then that one.
+    let round = run(&mut s, "plant", json!({"habit": "tree_round"}));
+    assert_eq!((round["type"].as_str(), round["made"].as_bool()), (Some("Generic Tree"), Some(false)));
     let palm = run(&mut s, "plant", json!({"habit": "palm"}));
-    assert_eq!(
-        (palm["family"].as_str(), palm["type"].as_str(), palm["made"].as_bool()),
-        (Some("Generic Palm"), Some("Default"), Some(false))
-    );
-    assert_eq!(run(&mut s, "plant", json!({"habit": "bulb"}))["family"].as_str(), Some("Generic Perennial"));
+    assert_eq!((palm["family"].as_str(), palm["type"].as_str(), palm["made"].as_bool()), (Some("Plant"), Some("Palm"), Some(true)));
+    assert_eq!(generic::plan_symbol(&s.model.families["Plant"], "Palm"), "Palm");
+    assert_eq!(run(&mut s, "plant", json!({"habit": "palm"}))["made"].as_bool(), Some(false));
+    assert_eq!(run(&mut s, "plant", json!({"habit": "bulb"}))["model"].as_str(), Some("Perennial"));
     assert!(refused(&mut s, "plant", json!({"habit": "bush"})).contains("`habit` is one of"));
     assert!(refused(&mut s, "plant", json!({})).contains("give `plant`"));
     assert!(refused(&mut s, "plant", json!({"plant": "Acer nullum"})).contains("no plant named"));
@@ -115,7 +142,7 @@ fn a_plant_is_made_ready_to_place_in_the_family_of_its_way_of_growing() {
 }
 
 #[test]
-fn a_project_begun_without_the_families_gets_the_one_a_plant_needs() {
+fn a_project_begun_without_the_plant_family_gets_it_for_a_plant() {
     let mut s = Session::new();
     {
         let m = s.model_mut();
@@ -129,16 +156,16 @@ fn a_project_begun_without_the_families_gets_the_one_a_plant_needs() {
     }
     let e = a_tree();
     let made = run(&mut s, "plant", json!({"plant": e.botanical}));
-    assert_eq!((made["family"].as_str(), made["loaded"].as_bool()), (Some("Generic Tree - Round"), Some(true)), "{made}");
+    assert_eq!((made["family"].as_str(), made["loaded"].as_bool()), (Some("Plant"), Some(true)), "{made}");
     assert!(s.model.materials.contains_key("Foliage") && s.model.materials.contains_key("Bark"));
     let planting = s.model.families.iter().filter(|(_, f)| f.category == Category::Planting).count();
-    assert_eq!(planting, 1, "only the family the plant needs is loaded");
-    let id = id_of(&run(&mut s, "component", json!({"family": "Generic Tree - Round", "type": e.botanical, "at": [0, 0]})));
+    assert_eq!(planting, 1, "the plant family is loaded");
+    let id = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": e.botanical, "at": [0, 0]})));
     assert!(!s.model.component_pieces(component(&s, id)).is_empty());
     // One undo takes the family, the type and the materials back.
     run(&mut s, "undo", json!({}));
     run(&mut s, "undo", json!({}));
-    assert!(!s.model.families.contains_key("Generic Tree - Round") && !s.model.materials.contains_key("Foliage"));
+    assert!(!s.model.families.contains_key("Plant") && !s.model.materials.contains_key("Foliage"));
 }
 
 #[test]
@@ -204,7 +231,7 @@ fn size_grows_with_age_and_reaches_mature_size() {
 fn a_type_of_no_database_grows_by_the_values_typed_for_it() {
     let mut s = Session::new();
     // The family's own type: its own height and spread, and the years a moderate grower of its height is taken to need.
-    let own = id_of(&run(&mut s, "component", json!({"family": "Generic Shrub", "at": [0, 0], "age": 2})));
+    let own = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Generic Shrub", "at": [0, 0], "age": 2})));
     let told = info(&mut s, own);
     assert_eq!((told["mature_height"].as_f64(), told["sized_by"].as_str()), (Some(1800.0), Some("age")), "{told}");
     assert_eq!((told["years_to_mature"].as_f64(), told["years_estimated"].as_bool()), (Some(4.0), Some(true)), "{told}");
@@ -213,26 +240,26 @@ fn a_type_of_no_database_grows_by_the_values_typed_for_it() {
     run(
         &mut s,
         "type",
-        json!({"category": "planting", "family": "Generic Shrub", "name": "Box", "values": {"mature_height": [900, 1100], "years_to_mature": 10, "growth_rate": "slow"}}),
+        json!({"category": "planting", "family": "Plant", "name": "Box", "values": {"mature_height": [900, 1100], "years_to_mature": 10, "growth_rate": "slow"}}),
     );
-    let young = id_of(&run(&mut s, "component", json!({"family": "Generic Shrub", "type": "Box", "at": [5000, 0], "age": 5})));
+    let young = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Box", "at": [5000, 0], "age": 5})));
     let told = info(&mut s, young);
     let h = told["shown_height"].as_f64().unwrap();
     assert!((h - 1000.0 * crate::plants::growth::share(5.0, 10.0, Some("slow"))).abs() < 0.01, "{told}");
     assert_eq!((told["years_to_mature"].as_f64(), told["years_estimated"].as_bool()), (Some(10.0), Some(false)), "{told}");
-    // No spread typed: the proportion the family's own type has.
-    assert!((told["mature_spread"].as_f64().unwrap() - 1000.0).abs() < 0.01, "{told}");
+    // No spread typed: the proportion the family's own (a round tree's, 10 by 8 m) has.
+    assert!((told["mature_spread"].as_f64().unwrap() - 800.0).abs() < 0.01, "{told}");
 }
 
 #[test]
 fn each_tree_has_its_own_stable_outline() {
     let mut s = Session::new();
-    let a = id_of(&run(&mut s, "component", json!({"family": "Generic Tree - Round", "at": [0, 0]})));
-    let b = id_of(&run(&mut s, "component", json!({"family": "Generic Tree - Round", "at": [20_000, 0]})));
-    // Its outline about its own point, to the hundredth.
-    let outline = |s: &Session, id: Id, detail: Detail| -> Vec<Vec<(i64, i64)>> {
+    let a = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Generic Tree", "at": [0, 0]})));
+    let b = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Generic Tree", "at": [20_000, 0]})));
+    // Its symbol about its own point, to the hundredth.
+    let outline = |s: &Session, id: Id| -> Vec<Vec<(i64, i64)>> {
         let c = component(s, id);
-        let marks = s.model.plant_marks(c, Some(detail), s.model.guid(id)).expect("a generic plant");
+        let marks = s.model.plant_marks(c, s.model.guid(id)).expect("a plant");
         marks
             .iter()
             .map(|(m, _, _)| {
@@ -240,62 +267,69 @@ fn each_tree_has_its_own_stable_outline() {
             })
             .collect()
     };
-    for detail in [Detail::Medium, Detail::Fine] {
-        assert_eq!(outline(&s, a, detail), outline(&s, a, detail));
-        assert_ne!(outline(&s, a, detail), outline(&s, b, detail), "two trees, one outline at {detail:?}");
-    }
-    // A simple symbol is every tree's.
-    assert_eq!(outline(&s, a, Detail::Coarse), outline(&s, b, Detail::Coarse));
+    assert_eq!(outline(&s, a), outline(&s, a));
+    assert_ne!(outline(&s, a), outline(&s, b), "two trees, one outline");
     // Moved, saved and opened again, it keeps its outline: it is its GUID's, not its place's.
-    let before = outline(&s, a, Detail::Medium);
+    let before = outline(&s, a);
     run(&mut s, "move", json!({"ids": [a], "by": [3210, -400]}));
-    assert_eq!(outline(&s, a, Detail::Medium), before);
+    assert_eq!(outline(&s, a), before);
     let text = serde_json::to_string(&*s.model).unwrap();
     let mut again = Session::new();
     *again.model_mut() = crate::model::Model::read(&text).unwrap().0;
-    assert_eq!(outline(&again, a, Detail::Medium), before);
+    assert_eq!(outline(&again, a), before);
     // A copy is another tree, with another outline.
     let copy = run(&mut s, "copy", json!({"ids": [a], "by": [0, 15_000]}));
     let copy = copy["ids"][0].as_u64().or_else(|| copy["created"][0].as_u64()).expect("the copy's id") as Id;
-    assert_ne!(outline(&s, copy, Detail::Medium), before);
+    assert_ne!(outline(&s, copy), before);
 }
 
 #[test]
-fn a_plan_draws_a_plants_symbol_by_detail_level_and_hides_its_canopy_or_trunk() {
+fn a_plan_draws_the_types_symbol_in_its_line_style_and_hides_its_canopy_or_trunk() {
     let mut s = Session::new();
-    let id = id_of(&run(&mut s, "component", json!({"family": "Generic Tree - Round", "at": [0, 0]})));
+    let id = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Generic Tree", "at": [0, 0]})));
     let view = crate::render::View { scale: 0.02, cx: 0.0, cy: 0.0, width: 800, height: 600, angle: 0.0 };
-    let lines = |s: &Session| -> usize {
+    let lines = |s: &Session| -> Vec<crate::render::Prim> {
         let d = crate::render::draw(&s.model, 100000, view);
         d.prims
             .iter()
             .enumerate()
             .filter(|(i, p)| d.owners.get(*i) == Some(&Some(id)) && matches!(p, crate::render::Prim::Line { .. }))
-            .count()
+            .map(|(_, p)| p.clone())
+            .collect()
     };
-    // Coarse: the circle and its cross, and nothing of its forms (a plan leaves a generic plant's solids out).
+    // Branches: its edge and its branches, and nothing of its forms (a plan leaves the plant family's solids out); the same
+    // at every detail level.
+    let branches = lines(&s).len();
+    assert!(branches > 10, "{branches} lines");
     run(&mut s, "detail", json!({"view": 100000, "detail": "coarse"}));
-    assert_eq!(lines(&s), 3);
-    // Medium: its outline; fine: its branches too.
-    run(&mut s, "detail", json!({"view": 100000, "detail": "medium"}));
-    assert_eq!(lines(&s), 1);
-    run(&mut s, "detail", json!({"view": 100000, "detail": "fine"}));
-    let detailed = lines(&s);
-    assert!(detailed > 10, "{detailed} lines");
-    // A type that says how it is drawn is drawn so at any detail level.
-    run(&mut s, "family", json!({"name": "Generic Tree - Round", "types": {"Default": {"Plan Symbol": "Simple"}}}));
-    assert_eq!(lines(&s), 3);
+    assert_eq!(lines(&s).len(), branches);
+    // Each symbol of the list draws as itself: a circle and its cross is three lines.
+    run(&mut s, "family", json!({"name": "Plant", "types": {"Generic Tree": {"Plan Symbol": "Circle"}}}));
+    assert_eq!(lines(&s).len(), 3);
+    for symbol in crate::plants::symbol::SYMBOLS {
+        run(&mut s, "family", json!({"name": "Plant", "types": {"Generic Tree": {"Plan Symbol": symbol}}}));
+        assert!(!lines(&s).is_empty() || symbol == "Stipple", "{symbol} draws nothing");
+    }
+    // In the type's line style: its colour.
+    run(&mut s, "family", json!({"name": "Plant", "types": {"Generic Tree": {"Plan Symbol": "Branches"}}}));
+    run(&mut s, "line_style", json!({"name": "Planting Red", "pen": 3, "color": [200, 0, 0]}));
+    run(&mut s, "family", json!({"name": "Plant", "types": {"Generic Tree": {"Plan Line Style": "Planting Red"}}}));
+    let drawn = lines(&s);
     assert!(
-        refused(&mut s, "family", json!({"name": "Generic Tree - Round", "types": {"Default": {"Plan Symbol": "Fancy"}}}))
-            .contains("`Plan Symbol` is one of By Detail Level, Simple, Outline, Detailed")
+        drawn.iter().all(|p| matches!(p, crate::render::Prim::Line { color, .. } if *color == crate::render::Rgb(200, 0, 0))),
+        "{} lines, not all red",
+        drawn.len()
     );
-    run(&mut s, "family", json!({"name": "Generic Tree - Round", "types": {"Default": {"Plan Symbol": "By Detail Level"}}}));
-    assert_eq!(lines(&s), detailed);
+    // A style the project no longer has draws as Planting's lines, and the drawing says so.
+    run(&mut s, "family", json!({"name": "Plant", "types": {"Generic Tree": {"Plan Line Style": "Gone"}}}));
+    assert!(lines(&s).iter().all(|p| !matches!(p, crate::render::Prim::Line { color, .. } if *color == crate::render::Rgb(200, 0, 0))));
+    assert!(crate::render::draw(&s.model, 100000, view).notes.iter().any(|n| n.contains("`Gone`")));
+    run(&mut s, "family", json!({"name": "Plant", "types": {"Generic Tree": {"Plan Line Style": ""}}}));
     // Its canopy and its trunk are subcategories a view hides apart.
     run(&mut s, "graphics", json!({"view": "Level 1", "categories": {"plantingtrunk": {"hidden": true}}}));
-    assert_eq!(lines(&s), 1, "only its canopy's edge is left");
+    assert_eq!(lines(&s).len(), 1, "only its canopy's edge is left");
     run(&mut s, "graphics", json!({"view": "Level 1", "categories": {"plantingcanopy": {"hidden": true}}}));
-    assert_eq!(lines(&s), 0);
+    assert_eq!(lines(&s).len(), 0);
 }
 
 #[test]
@@ -331,23 +365,18 @@ fn a_thousand_trees_share_their_3d_shapes() {
 }
 
 #[test]
-fn linking_a_generic_type_to_a_plant_of_another_habit_offers_the_matching_family() {
+fn linking_a_type_to_a_plant_of_another_habit_suggests_its_model() {
     let mut s = Session::new();
     let l = library().unwrap();
     let conifer = l.entries.iter().find(|e| e.habit == "tree_conical").expect("a conical tree");
-    let before = serde_json::to_value(&s.model.families["Generic Tree - Conical"]).unwrap();
-    let t =
-        run(&mut s, "type", json!({"category": "planting", "family": "Generic Tree - Round", "name": "Fir", "plant": conifer.botanical}));
-    // Offered, never done: the type is where it was asked for, and the other family untouched.
-    assert_eq!(t["matching_family"]["family"].as_str(), Some("Generic Tree - Conical"), "{t}");
-    assert_eq!(t["matching_family"]["kind"].as_str(), Some("tree_conical"));
-    assert!(t["matching_family"]["note"].as_str().unwrap().contains("Generic Tree - Conical"));
-    assert!(s.model.families["Generic Tree - Round"].types.contains_key("Fir"));
-    assert_eq!(serde_json::to_value(&s.model.families["Generic Tree - Conical"]).unwrap(), before);
-    // A plant of the family's own way of growing: nothing to offer.
-    let t =
-        run(&mut s, "type", json!({"category": "planting", "family": "Generic Tree - Round", "name": "Oak", "plant": a_tree().botanical}));
-    assert!(t["matching_family"].is_null(), "{t}");
+    let t = run(&mut s, "type", json!({"category": "planting", "family": "Plant", "name": "Fir", "plant": conifer.botanical}));
+    // Suggested, never done: the type keeps the family's own model until told.
+    assert_eq!(t["suggested_model"]["model"].as_str(), Some("Conical Tree"), "{t}");
+    assert_eq!(t["suggested_model"]["symbol"].as_str(), Some("Conifer"));
+    assert_eq!(generic::model_said(&s.model.families["Plant"], "Fir").map(|(_, g)| g.name), Some("Round Tree"));
+    // A plant of the type's own model: nothing to suggest.
+    let t = run(&mut s, "type", json!({"category": "planting", "family": "Plant", "name": "Generic Tree", "plant": a_tree().botanical}));
+    assert!(t["suggested_model"].is_null(), "{t}");
 }
 
 #[test]
@@ -363,7 +392,7 @@ fn a_users_own_planting_family_can_link_an_entry() {
     );
     let t = run(&mut s, "type", json!({"category": "planting", "family": "My Tree", "name": "T", "plant": e.botanical}));
     assert_eq!(t["plant"]["botanical"].as_str(), Some(e.botanical.as_str()));
-    assert!(t["matching_family"].is_null(), "a family of the user's own is offered nothing: {t}");
+    assert!(t["suggested_model"].is_null(), "a family of the user's own is offered nothing: {t}");
     let id = id_of(&run(&mut s, "component", json!({"family": "My Tree", "type": "T", "at": [0, 0]})));
     assert!(info(&mut s, id)["shown_height"].is_null());
     assert_eq!(s.model.component_pieces(component(&s, id)).iter().map(|p| p.top).fold(f64::MIN, f64::max), 3000.0);

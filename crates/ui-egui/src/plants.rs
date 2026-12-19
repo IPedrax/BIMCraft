@@ -183,9 +183,10 @@ impl BimApp {
     pub(crate) fn open_plant_database(&mut self) {
         let mut d = PlantsDialog::new();
         d.pictures = self.plant_pictures && self.session.geo.is_some();
-        // The planting family to give a plant to: the first of the user's own, else the first generic one.
+        // The planting family to give a plant to: the first of the user's own, else the plant family.
         let planting = || self.session.model.families.iter().filter(|(_, f)| f.category == Category::Planting);
-        d.family = planting().find(|(_, f)| f.kind.is_none()).or_else(|| planting().next()).map(|(n, _)| n.clone()).unwrap_or_default();
+        let own = planting().find(|(_, f)| !bimcraft_core::plants::generic::draws(f));
+        d.family = own.or_else(|| planting().next()).map(|(n, _)| n.clone()).unwrap_or_default();
         self.plants_dialog = Some(d);
         self.plants_refresh(true);
     }

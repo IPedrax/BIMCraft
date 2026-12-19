@@ -241,33 +241,12 @@ impl Category {
                 ("transition", ".TRANSITION."),
                 ("coupling", ".CONNECTOR."),
             ],
-            // A generic plant family says which way of growing it draws (`crate::plants::generic`); IFC4 has no type for any.
-            Category::Planting => &[
-                ("tree_round", ".USERDEFINED."),
-                ("tree_oval", ".USERDEFINED."),
-                ("tree_conical", ".USERDEFINED."),
-                ("tree_columnar", ".USERDEFINED."),
-                ("tree_weeping", ".USERDEFINED."),
-                ("tree_spreading", ".USERDEFINED."),
-                ("palm", ".USERDEFINED."),
-                ("shrub", ".USERDEFINED."),
-                ("climber", ".USERDEFINED."),
-                ("perennial", ".USERDEFINED."),
-                ("grass", ".USERDEFINED."),
-                ("groundcover", ".USERDEFINED."),
-                ("succulent", ".USERDEFINED."),
-                ("vegetable", ".USERDEFINED."),
-            ],
             _ => &[],
         }
     }
 
     /// The kind of it an IFC product of predefined type `predefined` (as the file spells it, without the dots) is, if one is.
     pub fn kind_of(self, predefined: Option<&str>) -> Option<&'static str> {
-        // A planting family's kinds share one predefined type, which says nothing of which a file's plant is.
-        if self == Category::Planting {
-            return None;
-        }
         let p = predefined?;
         self.kinds().iter().find(|(_, t)| t.trim_matches('.') == p).map(|(k, _)| *k)
     }

@@ -505,26 +505,24 @@ pub fn plant_type(s: &mut Session, p: &Value) -> R {
     };
     let m = &s.model;
     let told = m.families.get(&family).and_then(|f| crate::plants::params::told(m, f, &ty));
-    // A generic family draws one way of growing: linked to a plant that grows another way, the family of that way is
-    // offered, and nothing is changed.
+    // A plant type draws one 3D model: linked to a plant that grows as another, that model is suggested, and nothing is
+    // changed.
     let offer = m.families.get(&family).and_then(|f| {
-        let kind = f.kind.as_deref()?;
+        let (_, now) = generic::model_said(f, &ty)?;
         let habit = f.plants.get(&ty).and_then(|t| t.plant).and_then(|g| m.plant(g)).map(|(e, _)| e.habit.as_str())?;
-        let wanted = generic::kind_of(habit);
-        (wanted != kind).then(|| {
-            let name = generic::matching(m, wanted).map(str::to_string);
-            let english = generic::generic(wanted).map_or(wanted, |g| g.name);
+        let wanted = generic::model_of(habit);
+        (wanted.name != now.name).then(|| {
             json!({
-                "kind": wanted,
-                "family": name,
+                "model": wanted.name,
+                "symbol": wanted.symbol,
                 "note": format!(
-                    "this plant grows as `{habit}`, which `{}` draws: `plant {{plant}}` makes its type there; this type was left in `{family}`",
-                    name.as_deref().unwrap_or(english)
+                    "this plant grows as `{habit}`, which the 3D model `{}` draws; this type's is `{}`: `family {{name, types: {{type: {{\"Model\": \"{}\"}}}}}}` changes it",
+                    wanted.name, now.name, wanted.name
                 ),
             })
         })
     });
-    Ok(json!({"family": family, "type": ty, "made": made, "plant": told, "replaced": replaced, "matching_family": offer}))
+    Ok(json!({"family": family, "type": ty, "made": made, "plant": told, "replaced": replaced, "suggested_model": offer}))
 }
 
 /// The colour a plant's foliage material is given: its entry's, else a green by how it keeps its leaves.
@@ -541,7 +539,8 @@ fn foliage_color(e: &Entry) -> [u8; 3] {
     })
 }
 
-/// `plant {plant | habit, family?}`: a plant's type, ready to place, in the generic family that draws how it grows.
+/// `plant {plant | habit, family?}`: a plant's type, ready to place, in the plant family, its 3D model and plan symbol
+/// those of how it grows.
 pub fn plant(s: &mut Session, p: &Value) -> R {
     let c = "plant";
     only(c, p, &["plant", "habit", "family"])?;
@@ -553,24 +552,23 @@ pub fn plant(s: &mut Session, p: &Value) -> R {
         (Some(text), None) => Some(database::named(m, text).map_err(|e| bad(c, e))?),
         (None, Some(h)) if HABITS.contains(&h.as_str()) => None,
         (None, Some(h)) => return Err(bad(c, format!("`habit` is one of {}, not `{h}`", HABITS.join(", ")))),
-        _ => return Err(bad(c, "give `plant`, a plant's GUID or botanical name, or `habit` for the generic family of one way of growing")),
+        _ => return Err(bad(c, "give `plant`, a plant's GUID or botanical name, or `habit` for a type of one way of growing")),
     };
     let entry = found.and_then(|g| m.plant(g)).map(|(e, _)| e.clone());
-    let kind = generic::kind_of(entry.as_ref().map_or(habit.as_deref().unwrap_or_default(), |e| e.habit.as_str()));
-    // The family: the one asked for, a planting family, or the generic one of the plant's way of growing, loaded if the
-    // project has none.
+    let model = generic::model_of(entry.as_ref().map_or(habit.as_deref().unwrap_or_default(), |e| e.habit.as_str()));
+    // The family: the one asked for, a planting family, or the project's plant family, loaded if it has none.
     let (family, loaded) = match string(c, p, "family")? {
         Some(name) => match m.families.get(&name) {
             Some(f) if f.category == Category::Planting => (name, None),
             Some(_) => return Err(bad(c, format!("family `{name}` is no planting family"))),
             None => return Err(bad(c, format!("no family `{name}`"))),
         },
-        None => match generic::matching(m, kind) {
+        None => match generic::plant_family(m) {
             Some(name) => (name.to_string(), None),
             None => {
-                let (name, f) = generic::family(kind, language).ok_or_else(|| bad(c, format!("no generic family of kind `{kind}`")))?;
+                let (name, f) = generic::family(language).ok_or_else(|| bad(c, "the plant family could not be made"))?;
                 if m.families.contains_key(&name) {
-                    return Err(bad(c, format!("family `{name}` is not the generic one of its name any more: name a `family` to use")));
+                    return Err(bad(c, format!("family `{name}` is not the plant family any more: name a `family` to use")));
                 }
                 (name, Some(f))
             }
@@ -580,14 +578,42 @@ pub fn plant(s: &mut Session, p: &Value) -> R {
     if let Some(f) = loaded.clone() {
         m.families.insert(family.clone(), f);
     }
-    // What the generic families are made of, in a project begun before it had them.
+    // What the plant family is made of, in a project begun before it had it.
     for (name, color) in [(generic::FOLIAGE, generic::FOLIAGE_COLOR), (generic::BARK, generic::BARK_COLOR)] {
         let name = language.word(name).to_string();
         m.materials.entry(name).or_insert_with(|| crate::model::Material { color, ..Default::default() });
     }
+    let draws = m.families.get(&family).is_some_and(generic::draws);
+    let taken = |m: &crate::model::Model, n: &str| m.families.get(&family).is_some_and(|f| f.types.contains_key(n));
+    let free = |m: &crate::model::Model, base: &str| {
+        let mut ty = base.to_string();
+        let mut n = 2;
+        while taken(m, &ty) && n < 1000 {
+            ty = format!("{base} ({n})");
+            n += 1;
+        }
+        ty
+    };
     let Some(entry) = entry else {
-        let ty = m.families.get(&family).and_then(|f| f.types.keys().next().cloned()).unwrap_or_default();
-        return Ok(json!({"family": family, "type": ty, "made": false, "loaded": loaded.is_some(), "kind": kind}));
+        // A way of growing alone: the type of the family that draws it, made if it has none.
+        let has = m.families.get(&family).and_then(|f| {
+            f.types
+                .keys()
+                .find(|ty| generic::model_said(f, ty).is_some_and(|(_, g)| g.name == model.name) && !f.plants.contains_key(*ty))
+                .cloned()
+        });
+        let (ty, made) = match (has, draws) {
+            (Some(ty), _) => (ty, false),
+            (None, true) => {
+                let ty = free(m, language.word(model.name));
+                if let Some(f) = m.families.get_mut(&family) {
+                    f.types.insert(ty.clone(), generic::type_values(model).into_iter().collect());
+                }
+                (ty, true)
+            }
+            (None, false) => (m.families.get(&family).and_then(|f| f.types.keys().next().cloned()).unwrap_or_default(), false),
+        };
+        return Ok(json!({"family": family, "type": ty, "made": made, "loaded": loaded.is_some(), "model": model.name}));
     };
     database::keep(m, entry.guid);
     // Its type: the one of the family already linked to it, or a new one named as the plant is.
@@ -595,13 +621,7 @@ pub fn plant(s: &mut Session, p: &Value) -> R {
     let (ty, made) = match linked {
         Some(ty) => (ty, false),
         None => {
-            let taken = |n: &str| m.families.get(&family).is_some_and(|f| f.types.contains_key(n));
-            let mut ty = entry.botanical.clone();
-            let mut n = 2;
-            while taken(&ty) && n < 1000 {
-                ty = format!("{} ({n})", entry.botanical);
-                n += 1;
-            }
+            let ty = free(m, &entry.botanical);
             // Its foliage: a material of its own, in its entry's colour, where the family has one to set.
             let foliage = format!("{} - {}", language.word(generic::FOLIAGE), entry.botanical);
             let color = foliage_color(&entry);
@@ -611,10 +631,12 @@ pub fn plant(s: &mut Session, p: &Value) -> R {
                 m.materials.entry(foliage.clone()).or_insert_with(|| crate::model::Material { color, ..Default::default() });
             }
             if let Some(f) = m.families.get_mut(&family) {
-                let values = f.types.entry(ty.clone()).or_default();
+                let mut values: BTreeMap<String, Value> =
+                    if draws { generic::type_values(model).into_iter().collect() } else { BTreeMap::new() };
                 if dressed {
                     values.insert(generic::FOLIAGE.to_string(), json!(foliage));
                 }
+                f.types.insert(ty.clone(), values);
                 f.plants.insert(ty.clone(), TypePlant { plant: Some(entry.guid), own: Default::default() });
             }
             (ty, true)
@@ -622,5 +644,5 @@ pub fn plant(s: &mut Session, p: &Value) -> R {
     };
     let m = &s.model;
     let told = m.families.get(&family).and_then(|f| crate::plants::params::told(m, f, &ty));
-    Ok(json!({"family": family, "type": ty, "made": made, "loaded": loaded.is_some(), "kind": kind, "plant": told}))
+    Ok(json!({"family": family, "type": ty, "made": made, "loaded": loaded.is_some(), "model": model.name, "plant": told}))
 }

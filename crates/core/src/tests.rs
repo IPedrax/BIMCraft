@@ -2329,8 +2329,8 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len() + crate::plants::generic::GENERIC.len(),
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures and the generic plants"
+            10 + 6 + crate::fixtures::library(language).len() + 1,
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures and the plant family"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
