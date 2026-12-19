@@ -8114,7 +8114,7 @@ impl BimApp {
                         .on_hover_text(t("The outline follows hollows in the points, its edges no longer than 3 times their usual spacing"));
                 }
                 // Grade Between Points: the slope it grades at, when one is typed.
-                Tool::Grade(..) => self.surface_options(ui),
+                Tool::Grade(..) | Tool::InterpolatePoint(..) => self.surface_options(ui),
                 // Shape Editing's Add or Remove Point: the elevation a click adds a point at.
                 Tool::AddRemovePoint => {
                     let l = ui.label(t("Elevation:"));
@@ -8848,10 +8848,15 @@ impl BimApp {
             Tool::GroundHeight => {
                 msg!("Move over the ground: its height, slope and the way it falls read beside the cursor. Click to keep a reading.")
             }
-            Tool::InterpolatePoint(_, picked) if picked.len() < 2 => msg!("Click two points of known height on the ground."),
-            Tool::InterpolatePoint(..) => {
-                msg!("Click where the point goes: it takes its height from the line through the two. Esc takes back.")
+            Tool::InterpolatePoint(_, picked) if picked.is_empty() => {
+                msg!("Interpolate Point, step 1 of 3: click a point on the ground whose height is right.")
             }
+            Tool::InterpolatePoint(_, picked) if picked.len() < 2 => {
+                msg!("Interpolate Point, step 2 of 3: click a second point whose height is right. Esc takes the first back.")
+            }
+            Tool::InterpolatePoint(..) => msg!(
+                "Interpolate Point, step 3 of 3: click where the new point goes; its height is read beside the cursor, from the straight line between your two points. Click again for more points. Esc picks two new points."
+            ),
             Tool::Grade(_, None) => msg!("Click where the grade starts."),
             Tool::Grade(_, Some(_)) => msg!("Click where it ends: the ground between is made one straight grade. Esc cancels."),
             Tool::AnalysisLegend => msg!("Click where the legend's top left goes."),

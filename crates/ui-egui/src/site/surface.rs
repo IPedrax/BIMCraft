@@ -63,7 +63,10 @@ impl BimApp {
             }
             let why = t("Select one toposolid first");
             let pick = ui.add_enabled(ground.is_some(), Button::new(t("Interpolate Point"))).on_disabled_hover_text(why);
-            if pick.on_hover_text(t("Click two points of known height, then where a point goes on the line through them")).clicked()
+            let tip = t(
+                "Add points whose height lies on a straight line between two points you trust. Click the two points, then click where each new point goes.",
+            );
+            if pick.on_hover_text(tip).clicked()
                 && let Some(id) = ground
             {
                 self.set_tool(Tool::InterpolatePoint(id, Vec::new()));
@@ -123,7 +126,7 @@ impl BimApp {
         self.status = Status { text, error: false, folders: Vec::new() };
     }
 
-    /// Interpolate Point's click: two points of known height, then where the point goes.
+    /// Interpolate Point's click: two points whose heights are right, then where a new point goes, as often as wanted.
     pub(crate) fn interpolate_click(&mut self, id: Id, mut picked: Vec<P2>, p: P2) {
         if picked.len() < 2 {
             if picked.iter().all(|q| q.dist(p) > bimcraft_core::model::TOL) {
@@ -132,9 +135,14 @@ impl BimApp {
             self.tool = Tool::InterpolatePoint(id, picked);
             return;
         }
+        // The two stay picked, so one point after another can be placed on the same line; Esc lets them go.
         let from: Vec<[f64; 2]> = picked.iter().map(|q| [q.0, q.1]).collect();
-        self.tool = Tool::InterpolatePoint(id, Vec::new());
-        self.run("interpolate_point", json!({"id": id, "at": [p.0, p.1], "from": from}));
+        self.tool = Tool::InterpolatePoint(id, picked);
+        if let Some(made) = self.run("interpolate_point", json!({"id": id, "at": [p.0, p.1], "from": from})) {
+            let z = made["z"].as_f64().unwrap_or(0.0);
+            let text = tf("Point added at height {}. Click again for another, or press Esc.", &[&self.session.model.length(z)]);
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
         self.selection = vec![id];
     }
 
@@ -162,6 +170,17 @@ impl BimApp {
 
     /// The Options Bar's fields of the surface tools: Grade Between Points' slope, Floor from Toposolid's offset.
     pub(crate) fn surface_options(&mut self, ui: &mut Ui) {
+        // Interpolate Point says where it is, step by step, where the eye is while it runs.
+        if let Tool::InterpolatePoint(_, picked) = &self.tool {
+            let step = match picked.len() {
+                0 => msg!("Step 1 of 3: click a point on the ground whose height is right."),
+                1 => msg!("Step 2 of 3: click a second point whose height is right."),
+                _ => msg!(
+                    "Step 3 of 3: click where the new point goes. It gets the height of the straight line between your two points at that place. Click again for more points; Esc picks two new points."
+                ),
+            };
+            ui.label(RichText::new(t(step)).color(pal().muted));
+        }
         if matches!(self.tool, Tool::Grade(..)) {
             let l = ui.label(t("Slope %:"));
             ui.add(TextEdit::singleline(&mut self.site.grade_slope).desired_width(60.0).hint_text(t("as it lies")))

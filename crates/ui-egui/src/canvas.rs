@@ -7159,8 +7159,34 @@ impl BimApp {
             | Tool::SlopeArrow(None)
             | Tool::Measure(_)
             | Tool::Grade(..)
-            | Tool::InterpolatePoint(..)
             | Tool::LabelContours(..) => start_of(&self.tool),
+            // Interpolate Point: the points picked, each with the ground's height there; the line through the two; and
+            // beside the cursor the height a click would give the new point, read where the click lies along that line.
+            Tool::InterpolatePoint(_, picked) => {
+                let ground = bimcraft_core::site::ground::Ground::read(m, None);
+                let to = self.found(sc, q, picked, shift);
+                for (i, a) in picked.iter().enumerate() {
+                    p.circle_filled(sc.screen(*a), 4.0, canvas_pal().accent);
+                    if let Some(z) = ground.height(*a) {
+                        label(sc.screen(*a), format!("{}: {}", i + 1, m.length(z)));
+                    }
+                }
+                match picked.as_slice() {
+                    [a] => dashed(sc.screen(*a), sc.screen(to)),
+                    [a, b] => {
+                        p.line_segment([sc.screen(*a), sc.screen(*b)], stroke);
+                        let along = *b - *a;
+                        if let (Some(za), Some(zb), true) = (ground.height(*a), ground.height(*b), along.dot(along) > 1e-9) {
+                            let part = (to - *a).dot(along) / along.dot(along);
+                            dashed(sc.screen(*a + along * part), sc.screen(to));
+                            p.circle_stroke(sc.screen(to), 4.0, stroke);
+                            label(cursor, tf("New point: {}", &[&m.length(za + (zb - za) * part)]));
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
             // Ground Height: what the ground reads under the cursor, beside it.

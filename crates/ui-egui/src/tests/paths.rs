@@ -66,6 +66,30 @@ fn path_by_centreline_makes_a_path_of_the_width_typed_with_the_curbs_ticked() {
 }
 
 #[test]
+fn path_by_centreline_works_on_flat_ground_with_nothing_typed() {
+    // A new project's ground, flat, and the tool used as it comes: no width typed, the line's chain left open.
+    let points = json!([[0, 0, 0], [0, 20000, 0], [20000, 0, 0], [20000, 20000, 0]]);
+    let script = format!("toposolid {}", json!({"boundary": [[0, 0], [20000, 0], [20000, 20000], [0, 20000]], "points": points}));
+    let mut h = app(&script);
+    let ground = ids(&h, "toposolid")[0];
+    h.state_mut().selection = vec![ground];
+    h.state_mut().fit();
+    h.run();
+    press(&mut h, "Site");
+    press(&mut h, "Path");
+    press(&mut h, "By Centreline");
+    click(&mut h, P2(3000.0, 10000.0));
+    click(&mut h, P2(17000.0, 10000.0));
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let made: Vec<Id> = ids(&h, "toposolid").into_iter().filter(|id| *id != ground).collect();
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    let t = toposolid(&h, made[0]);
+    assert_eq!(t.path.as_ref().map(|p| p.width), Some(3000.0));
+    assert_eq!(t.boundary, vec![P2(3000.0, 8500.0), P2(17000.0, 8500.0), P2(17000.0, 11500.0), P2(3000.0, 11500.0)]);
+}
+
+#[test]
 fn path_by_area_makes_a_paved_area_and_add_curb_runs_a_kerb_round_it() {
     let (mut h, ground) = on_slope();
     press(&mut h, "Site");

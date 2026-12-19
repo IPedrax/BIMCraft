@@ -51,6 +51,14 @@ pub(crate) struct ImportBox {
     error: Option<String>,
 }
 
+/// The Graded Region box: the ground to grade, the phases the proposed ground can be made in, and the one chosen.
+pub(crate) struct GradedBox {
+    id: Id,
+    phases: Vec<String>,
+    pub(crate) phase: String,
+    pub(crate) error: Option<String>,
+}
+
 /// The Simplify Surface box: the toposolid, and the share of its points to keep, %.
 pub(crate) struct SimplifyBox {
     id: Id,
@@ -137,15 +145,12 @@ impl BimApp {
             let tip = msg!(
                 "Graded Region: keep the selected toposolid as the existing ground, demolished in the next phase, and edit a copy of it as the proposed ground; Cut and Fill are worked out between the two"
             );
-            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::GradedRegion, "Graded Region", false, tip)).inner;
+            let on = self.site.graded.is_some();
+            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::GradedRegion, "Graded Region", on, tip)).inner;
             if r.on_disabled_hover_text(t(why)).clicked()
                 && let Some(id) = ground
-                && let Some(made) = self.run("graded_region", json!({"id": id}))
-                && let Ok(new) = serde_json::from_value::<Id>(made["id"].clone())
             {
-                // The proposed ground selected, its points ready to be moved.
-                self.selection = vec![new];
-                self.set_tool(Tool::ModifySubElements);
+                self.open_graded_region(id);
             }
             // Excavate: the toposolid selected with what is to cut it; Remove Excavation: with what cuts it, or alone.
             let (dig, cutters, cut_by) = self.excavation_selected();
@@ -549,6 +554,100 @@ impl BimApp {
         }
     }
 
+    /// The Graded Region box opened on ground `id`: the phases after the one the ground was made in, the first chosen.
+    pub(crate) fn open_graded_region(&mut self, id: Id) {
+        let m = &self.session.model;
+        let made = match m.elements.get(id) {
+            Some(Element::Toposolid(t)) => t
+                .params
+                .get(bimcraft_core::phasing::CREATED)
+                .and_then(Value::as_str)
+                .and_then(|n| bimcraft_core::phasing::index(m, n))
+                .unwrap_or(0),
+            _ => return,
+        };
+        let phases: Vec<String> = m.phases.iter().skip(made + 1).cloned().collect();
+        let phase = self.session.phase.clone().filter(|p| phases.contains(p)).or_else(|| phases.first().cloned()).unwrap_or_default();
+        self.site.graded = Some(GradedBox { id, phases, phase, error: None });
+    }
+
+    /// The Graded Region box: what the tool will do, said before it does it, and the phase the new ground is made in.
+    fn graded_window(&mut self, ctx: &Context) {
+        let Some(b) = self.site.graded.as_mut() else { return };
+        let (mut ok, mut close) = (false, false);
+        let r = Modal::new(UiId::new("site-graded-region"), t("Graded Region")).width(520.0).show(ctx, |ui| {
+            crate::popup::body(ui, |ui| {
+                ui.add_space(6.0);
+                ui.add(egui::Label::new(t("Use this to reshape the ground and see how much earth must be moved.")).wrap());
+                ui.add_space(6.0);
+                ui.label(RichText::new(t("What will happen")).strong());
+                for line in [
+                    msg!("1. The ground you selected stays as it is. It becomes the existing ground, and is marked as demolished in the phase below."),
+                    msg!("2. A copy of it is made in that phase. The copy is the new ground. It is selected, ready for you to move its points."),
+                    msg!("3. You reshape the copy only: move its points up or down, add points, add split lines."),
+                    msg!("4. BIMCraft compares the two grounds. Cut is the earth to dig out; fill is the earth to bring in. You see both in Properties and in Terrain Analysis, and Terrain Analysis can colour the plan by Cut and Fill."),
+                ] {
+                    ui.add(egui::Label::new(t(line)).wrap());
+                }
+                ui.add_space(4.0);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(t("A view shows the ground of its own phase. If the plan still shows the old ground, set the view's Phase to the phase below."))
+                            .color(pal().muted),
+                    )
+                    .wrap(),
+                );
+                ui.add_space(8.0);
+                if b.phases.is_empty() {
+                    let none = t("The project has no phase after the one this ground was made in. Add a phase in Manage > Phases first.");
+                    ui.add(egui::Label::new(RichText::new(none).color(pal().error)).wrap());
+                } else {
+                    ui.horizontal(|ui| {
+                        let l = ui.label(t("Phase of the new ground:"));
+                        let c = egui::ComboBox::from_id_salt("site-graded-phase").selected_text(b.phase.clone()).width(220.0).show_ui(ui, |ui| {
+                            for name in &b.phases {
+                                ui.selectable_value(&mut b.phase, name.clone(), name);
+                            }
+                        });
+                        c.response.labelled_by(l.id);
+                    });
+                }
+                if let Some(e) = &b.error {
+                    ui.add_space(6.0);
+                    ui.add(egui::Label::new(RichText::new(e).color(pal().error)).wrap());
+                }
+            });
+            crate::popup::footer(ui, |ui| {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    close = ui.button(t("Cancel")).clicked();
+                    ok = ui.add_enabled(!b.phases.is_empty(), egui::Button::new(t("Make Graded Region"))).clicked();
+                });
+            });
+        });
+        if ok {
+            let Some(b) = self.site.graded.as_ref() else { return };
+            let p = json!({"id": b.id, "phase": b.phase});
+            match self.run("graded_region", p) {
+                Some(made) => {
+                    self.site.graded = None;
+                    // The proposed ground selected, its points ready to be moved.
+                    if let Ok(new) = serde_json::from_value::<Id>(made["id"].clone()) {
+                        self.selection = vec![new];
+                        self.set_tool(Tool::ModifySubElements);
+                    }
+                }
+                None => {
+                    let e = std::mem::take(&mut self.status).text;
+                    if let Some(b) = self.site.graded.as_mut() {
+                        b.error = Some(e);
+                    }
+                }
+            }
+        } else if close || r.should_close() {
+            self.site.graded = None;
+        }
+    }
+
     fn simplify_window(&mut self, ctx: &Context) {
         let Some(b) = self.site.simplify.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
@@ -652,12 +751,13 @@ impl BimApp {
     /// Whether neither Create from Import's nor Simplify Surface's box is open.
     #[cfg(test)]
     pub(crate) fn site_box_closed(&self) -> bool {
-        self.site.import.is_none() && self.site.simplify.is_none()
+        self.site.import.is_none() && self.site.simplify.is_none() && self.site.graded.is_none()
     }
 
     /// The ground tools' boxes.
     pub(crate) fn toposolid_windows(&mut self, ctx: &Context) {
         self.import_window(ctx);
         self.simplify_window(ctx);
+        self.graded_window(ctx);
     }
 }
