@@ -1,0 +1,678 @@
+//! Wall sweeps (Revit's Wall Sweep): a profile family's cross-section carried along a straight wall's exterior or interior
+//! face, its origin on the face at a height over the wall's base, moved out from the face by an offset, standing out from
+//! the wall (the profile's +x away from the face, its +y up). Each is the wall's own (`Wall::sweeps`) and is worked out from
+//! the wall whenever it is drawn, so it follows the wall's ends, joins and height.
+//!
+//! Where two sweeps meet at a corner they mitre when they are the same sweep: the same profile family and type, the same
+//! face, flip and offset, and their origins at the same place (the same height in the model, the two face lines meeting
+//! there). That is the only rule, as in Revit: nothing joins them otherwise, and a sweep whose end isn't met so is cut
+//! square to the wall, butting or overlapping the other. A sweep on another wall's face that runs into its side is cut
+//! square too.
+
+use serde::{Deserialize, Serialize};
+
+use super::Face;
+use super::Index;
+use crate::geom::{P2, Region};
+use crate::ids::Id;
+use crate::model::{Element, Model, TOL, Wall};
+use crate::view3d::P3;
+
+/// How many sweeps one wall holds.
+pub const MAX_SWEEPS: usize = 32;
+/// The most triangles a wall's sweeps make together, as many as a family may have: past it, the sweeps after are left out.
+pub const MAX_SWEEP_TRIANGLES: usize = crate::family::MAX_TRIANGLES;
+
+/// Which face of its wall a sweep runs along.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SweepFace {
+    #[default]
+    Exterior,
+    Interior,
+}
+
+/// A sweep along a wall: profile family `profile`'s type `type_name`, on its `face`, its origin `height` mm over the wall's
+/// base and `offset` mm out from the face, mirrored across its y axis when `flip`, in `material` (none, the wall's look).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WallSweep {
+    /// Its id and GUID, as a part's (a wall type's layer's): given when it's made, kept while it stays where it is in the
+    /// wall's list, and what a command may name it by.
+    #[serde(default, skip_serializing_if = "crate::ids::unset")]
+    pub id: crate::ids::Id,
+    #[serde(default, skip_serializing_if = "crate::ids::Guid::is_nil")]
+    pub guid: crate::ids::Guid,
+    pub profile: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
+    #[serde(default, skip_serializing_if = "is_exterior")]
+    pub face: SweepFace,
+    pub height: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub offset: f64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flip: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub material: String,
+    /// Which of its free ends return into the wall (Revit's Modify Returns); the rest are cut square.
+    #[serde(default, skip_serializing_if = "SweepReturns::is_none")]
+    pub returns: SweepReturns,
+    /// Revit's Vertical placement: it runs up the face from the wall's base to its top, `along` mm from the wall's start
+    /// (measured along its location line), the profile's +y the wall's own way; `height` is then unused.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vertical: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub along: f64,
+    /// How far short of the wall's start and of its end it stops, mm along the wall (Revit's drag of a sweep's end).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start_offset: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub end_offset: f64,
+}
+
+/// The ends of a sweep that return into the wall, mitred on themselves, instead of stopping square: at the wall's start, at
+/// its end, and at the jambs of the doors and windows that stop it. An end that mitres with another sweep never returns.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweepReturns {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub start: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub end: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub openings: bool,
+    /// The angle each returns at, in degrees, toward the wall (Revit's Return Angle): none is 90.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_angle: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_angle: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub openings_angle: Option<f64>,
+}
+
+impl SweepReturns {
+    fn is_none(&self) -> bool {
+        *self == SweepReturns::default()
+    }
+
+    /// The angles of its start, end and jambs' returns, in degrees.
+    pub fn angles(&self) -> [f64; 3] {
+        [self.start_angle, self.end_angle, self.openings_angle].map(|a| a.unwrap_or(90.0))
+    }
+}
+
+fn is_exterior(f: &SweepFace) -> bool {
+    *f == SweepFace::Exterior
+}
+
+fn is_zero(x: &f64) -> bool {
+    *x == 0.0
+}
+
+impl crate::library::HasPart for WallSweep {
+    fn ident(&mut self) -> (&mut Id, &mut crate::ids::Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
+impl WallSweep {
+    /// It as it stands once its wall runs the other way, `length` long (flipped, or a mirror image): the same place along
+    /// the wall from the other end, its start's offset and return the end's and the other way round. `other_face` where the
+    /// wall's exterior is now the side its interior was (a flip), so it stays on the face it was on.
+    pub(crate) fn reversed(&self, length: f64, other_face: bool) -> WallSweep {
+        let mut s = self.clone();
+        if s.vertical {
+            s.along = length - s.along;
+        }
+        (s.start_offset, s.end_offset) = (self.end_offset, self.start_offset);
+        let r = &self.returns;
+        s.returns = SweepReturns { start: r.end, end: r.start, start_angle: r.end_angle, end_angle: r.start_angle, ..*r };
+        if other_face {
+            s.face = match s.face {
+                SweepFace::Exterior => SweepFace::Interior,
+                SweepFace::Interior => SweepFace::Exterior,
+            };
+        }
+        s
+    }
+
+    /// It shared out between a wall's two parts when the wall `length` long is split `at` along it: what stays on the first
+    /// (from the start to the cut) and what goes to the second (from the cut, measured from there), none on a part it doesn't
+    /// reach. The cut is a join, so neither part's end there is cut back or returns.
+    pub(crate) fn split(&self, at: f64, length: f64) -> (Option<WallSweep>, Option<WallSweep>) {
+        if self.vertical {
+            if self.along <= at {
+                return (Some(self.clone()), None);
+            }
+            return (None, Some(WallSweep { along: self.along - at, ..self.clone() }));
+        }
+        let rest = length - at;
+        let first = (self.start_offset < at - TOL).then(|| {
+            let mut s = self.clone();
+            s.end_offset = (self.end_offset - rest).max(0.0);
+            if self.end_offset <= rest {
+                (s.returns.end, s.returns.end_angle) = (false, None);
+            }
+            s
+        });
+        let second = (self.end_offset < rest - TOL).then(|| {
+            let mut s = self.clone();
+            s.start_offset = (self.start_offset - at).max(0.0);
+            if self.start_offset <= at {
+                (s.returns.start, s.returns.start_angle) = (false, None);
+            }
+            s
+        });
+        (first, second)
+    }
+
+    /// Whether it and `o` are the same sweep, so they mitre where their origins meet.
+    fn same(&self, o: &WallSweep) -> bool {
+        !self.vertical
+            && !o.vertical
+            && self.profile == o.profile
+            && self.type_name == o.type_name
+            && self.face == o.face
+            && self.flip == o.flip
+            && (self.offset - o.offset).abs() <= TOL
+    }
+}
+
+/// Why wall `w`'s sweeps can't be, if they can't: too many, a number out of the model's limits, a wall that isn't straight and
+/// upright, a profile that isn't a profile family of the project's or a type it hasn't, a material the library hasn't.
+pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
+    if w.sweeps.is_empty() {
+        return Ok(());
+    }
+    if w.sweeps.len() > MAX_SWEEPS {
+        return Err(format!("{who}: it has {} sweeps; a wall holds up to {MAX_SWEEPS}", w.sweeps.len()));
+    }
+    if w.arc != 0.0 || w.slant != 0.0 {
+        return Err(format!("{who}: a curved or slanted wall can't have sweeps yet; clear its `sweeps` or make it straight and upright"));
+    }
+    if crate::curtain::pattern(m, w).is_some() {
+        return Err(format!("{who}: a curtain wall has no face for a sweep to run along, as in Revit; clear its `sweeps`"));
+    }
+    for (i, s) in w.sweeps.iter().enumerate() {
+        let what = format!("{who} sweep {i}");
+        for (k, v) in
+            [("height", s.height), ("offset", s.offset), ("along", s.along), ("start_offset", s.start_offset), ("end_offset", s.end_offset)]
+        {
+            if !v.is_finite() || v.abs() > crate::model::MAX_COORD {
+                return Err(format!("{what}: `{k}` is a length in mm within the model's limits, not {v}"));
+            }
+        }
+        for (k, v) in [("start_offset", s.start_offset), ("end_offset", s.end_offset)] {
+            if v < 0.0 {
+                return Err(format!("{what}: `{k}` is how far short of the wall's end it stops, 0 or more mm, not {v}"));
+            }
+        }
+        for (k, v) in ["start_angle", "end_angle", "openings_angle"].into_iter().zip(s.returns.angles()) {
+            if !(v > 0.0 && v < 180.0) {
+                return Err(format!("{what}: `returns.{k}` is an angle between 0 and 180 degrees, not {v}"));
+            }
+        }
+        if s.vertical {
+            // Past the wall's end (a wall shortened after) it isn't built, rather than refuse the edit.
+            if s.along < 0.0 {
+                return Err(format!("{what}: `along` is where it stands from the wall's start, 0 or more mm, not {}", s.along));
+            }
+            if s.returns != SweepReturns::default() || s.start_offset != 0.0 || s.end_offset != 0.0 {
+                return Err(format!("{what}: a vertical sweep has no returns or end offsets; clear its `returns` and offsets"));
+            }
+        }
+        let f = m
+            .families
+            .get(&s.profile)
+            .ok_or_else(|| format!("{what}: there's no family `{}`; load a profile family (`category: profile`) first", s.profile))?;
+        if !f.is_profile() {
+            return Err(format!("{what}: `{}` isn't a profile family (`category: profile`)", s.profile));
+        }
+        if !f.types.contains_key(&s.type_name) {
+            let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
+            return Err(format!("{what}: profile `{}` has no type `{}` (there are: {})", s.profile, s.type_name, names.join(", ")));
+        }
+        match f.profile_regions(&s.type_name, &Default::default()) {
+            Ok(r) if !r.is_empty() => {}
+            Ok(_) => {
+                return Err(format!("{what}: profile `{}` type `{}` has no outline yet; draw its profile first", s.profile, s.type_name));
+            }
+            Err(e) => return Err(format!("{what}: profile `{}` type `{}` doesn't make an outline: {e}", s.profile, s.type_name)),
+        }
+        if !s.material.is_empty() && !m.materials.contains_key(&s.material) {
+            return Err(format!("{what}: material `{}` isn't in the library; add it with `material`", s.material));
+        }
+    }
+    Ok(())
+}
+
+/// The face line sweep `s` of wall `id` runs along, in the way it runs (the face on its right, the profile's +x out from the
+/// wall): its two ends. A wall's exterior is to the left of its start to its end, so an exterior sweep runs from its end to its
+/// start.
+pub(super) fn run(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Index>) -> Option<(P2, P2)> {
+    let face = match s.face {
+        SweepFace::Exterior => Face::ExteriorFinish,
+        SweepFace::Interior => Face::InteriorFinish,
+    };
+    let crate::curves::Curve::Poly { points, .. } = super::face_line_in(m, id, face, 0.0, index)? else { return None };
+    let (a, b) = (*points.first()?, *points.last()?);
+    if a.dist(b) <= TOL {
+        return None;
+    }
+    // Along the wall's own way: start to end.
+    let (a, b) = if (b - a).dot(w.end - w.start) >= 0.0 { (a, b) } else { (b, a) };
+    Some(match s.face {
+        SweepFace::Exterior => (b, a),
+        SweepFace::Interior => (a, b),
+    })
+}
+
+/// How long the face is that sweep `i` of wall `id` runs on, what its offsets are measured along: past the location line
+/// where a corner's join takes the face on, short of it where one cuts it back. None for no such sweep, or no face.
+pub fn run_length(m: &Model, id: Id, i: usize) -> Option<f64> {
+    let w = m.wall(id)?;
+    run(m, id, w, w.sweeps.get(i)?, None).map(|(a, b)| a.dist(b))
+}
+
+/// Where plan point `p` is along the face sweep `s` of wall `id` runs on, from the end at the wall's start, and how long that
+/// face is: what a split there shares the sweep's offsets by.
+pub(crate) fn along_face(m: &Model, id: Id, s: &WallSweep, p: P2) -> Option<(f64, f64)> {
+    let w = m.wall(id)?;
+    let (a, b) = run(m, id, w, s, None)?;
+    // The run goes from the wall's end to its start on the exterior.
+    let (from, to) = match s.face {
+        SweepFace::Exterior => (b, a),
+        SweepFace::Interior => (a, b),
+    };
+    Some(((p - from).dot((to - from).unit()), a.dist(b)))
+}
+
+/// The right of `d` in plan, square to it.
+fn right(d: P2) -> P2 {
+    P2(d.1, -d.0)
+}
+
+/// The way a sweep's profile x runs across its end at `at` (`before` the way it comes in, `after` the way it goes on): square
+/// to the run where nothing meets it, else the mitre's, as long as it must be to keep the profile's size.
+fn across(before: P2, after: P2) -> P2 {
+    let m = (right(before) + right(after)).unit();
+    let c = m.dot(right(before));
+    if c < 0.05 { right(before) } else { m * (1.0 / c) }
+}
+
+/// The run of the same sweep on another wall joined to wall `id` that meets this one's run end to end at `at`: the way it
+/// runs, if one does. `ends_here` looks for one whose run ends at `at` (it comes before), else one that starts there.
+pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_here: bool, index: Option<&Index>) -> Option<P2> {
+    let mut others = Vec::new();
+    for at_end in [false, true] {
+        others.extend(super::joined(m, id, at_end).0);
+    }
+    others.sort_unstable();
+    others.dedup();
+    for o in others {
+        let Some(ow) = m.wall(o) else { continue };
+        if ow.arc != 0.0 || ow.slant != 0.0 {
+            continue;
+        }
+        for os in ow.sweeps.iter().filter(|os| os.same(s) && (m.base_z(ow) + os.height - z).abs() <= TOL) {
+            let Some((a, b)) = run(m, o, ow, os, index) else { continue };
+            let end = if ends_here { b } else { a };
+            if end.dist(at) > TOL {
+                continue;
+            }
+            // It must reach the corner: not cut back from it, nor stopped short of it by a door or window there.
+            let at_wall_start = (os.face == SweepFace::Exterior) == ends_here;
+            if (if at_wall_start { os.start_offset } else { os.end_offset }) > TOL {
+                continue;
+            }
+            let Some((_, _, bottom, top)) = extents(m, os) else { continue };
+            let length = a.dist(b);
+            let d = (b - a).unit();
+            let parts = pieces(m, o, ow, (a, d, length), (z + bottom, z + top), index);
+            let reaches =
+                if ends_here { parts.last().is_some_and(|p| p.1 >= length - TOL) } else { parts.first().is_some_and(|p| p.0 <= TOL) };
+            if reaches {
+                return Some(d);
+            }
+        }
+    }
+    None
+}
+
+/// How far sweep `s`'s profile reaches out from its face (`lo`, `hi`) and below and above its origin (`bottom`, `top`).
+fn extents(m: &Model, s: &WallSweep) -> Option<(f64, f64, f64, f64)> {
+    let regions = m.families.get(&s.profile)?.profile_regions(&s.type_name, &Default::default()).ok()?;
+    let regions = crate::family::profile::placed(regions, P2(s.offset, 0.0), 0.0, s.flip);
+    let e = regions
+        .iter()
+        .flat_map(|r| r.outer.iter())
+        .fold((f64::MAX, f64::MIN, f64::MAX, f64::MIN), |(lo, hi, b, t), q| (lo.min(q.0), hi.max(q.0), b.min(q.1), t.max(q.1)));
+    (e.0 <= e.1 && e.2 <= e.3).then_some(e)
+}
+
+/// A wall sweep worked out: its triangles in the model, the material it names, what it covers seen from above (a ring,
+/// counter-clockwise) and the heights it spans.
+pub(crate) struct Built {
+    pub(crate) tris: Vec<[P3; 3]>,
+    pub(crate) material: String,
+    pub(crate) footprint: Vec<P2>,
+    pub(crate) bottom: f64,
+    pub(crate) top: f64,
+}
+
+/// Wall `id`'s sweeps, each as its triangles in the model and the material it names: those that can't be built (a profile
+/// gone, a face line with no length) left out.
+pub(crate) fn meshes(m: &Model, id: Id, index: Option<&Index>) -> Vec<(Vec<[P3; 3]>, String)> {
+    built(m, id, index).into_iter().map(|b| (b.tris, b.material)).collect()
+}
+
+/// Wall `id`'s sweeps worked out ([`Built`]): those that can't be built left out.
+pub(crate) fn built(m: &Model, id: Id, index: Option<&Index>) -> Vec<Built> {
+    let Some(w) = m.wall(id) else { return Vec::new() };
+    if w.sweeps.is_empty() || w.arc != 0.0 || w.slant != 0.0 || crate::curtain::pattern(m, w).is_some() {
+        return Vec::new();
+    }
+    let mut total = 0;
+    let mut out = Vec::new();
+    for b in w.sweeps.iter().filter_map(|s| mesh(m, id, w, s, index).ok()) {
+        total += b.iter().map(|x| x.tris.len()).sum::<usize>();
+        if total > MAX_SWEEP_TRIANGLES {
+            break;
+        }
+        out.extend(b);
+    }
+    out
+}
+
+/// How many triangles wall `id`'s sweeps would make together, uncapped: what a command checks against
+/// [`MAX_SWEEP_TRIANGLES`] before it adds one.
+pub(crate) fn triangles(m: &Model, id: Id) -> usize {
+    let Some(w) = m.wall(id) else { return 0 };
+    w.sweeps.iter().filter_map(|s| mesh(m, id, w, s, None).ok()).flatten().map(|b| b.tris.len()).sum()
+}
+
+/// What sweep `s` would be on wall `id` were it added: its triangles, as a tool shows a sweep before the click. None on a wall
+/// that can't have one (curved, slanted, gone) or a profile that doesn't build.
+pub fn preview(m: &Model, id: Id, s: &WallSweep) -> Vec<[P3; 3]> {
+    let Some(w) = m.wall(id) else { return Vec::new() };
+    if w.arc != 0.0 || w.slant != 0.0 || crate::curtain::pattern(m, w).is_some() {
+        return Vec::new();
+    }
+    mesh(m, id, w, s, None).map(|b| b.into_iter().flat_map(|b| b.tris).collect()).unwrap_or_default()
+}
+
+/// The face of a straight, upright wall that a ray from `a` through `b` meets first (at or past `a`), as an elevation or a
+/// section looks: the wall, where on it, and whether it is the wall's exterior face. What Wall: Sweep places on there. Only
+/// walls `shown` says the view shows are met, and each face as far as it runs, past the location line at a corner's join.
+pub fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Option<(Id, P3, bool)> {
+    let mut best: Option<(f64, Id, P3, bool)> = None;
+    // `t` counts the ray's own length: what is behind its start by more than a model tolerance is behind the eye.
+    let ray = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+    if ray <= 1e-9 {
+        return None;
+    }
+    let behind = TOL / ray;
+    for (id, e) in m.elements.iter() {
+        let Element::Wall(w) = e else { continue };
+        if w.arc != 0.0 || w.slant != 0.0 || w.start.dist(w.end) <= TOL || crate::curtain::pattern(m, w).is_some() || !shown(*id) {
+            continue;
+        }
+        // Along it from its start and to its left, unclamped: a straight wall's axis is a line.
+        let u = (w.end - w.start).unit();
+        let left = P2(-u.1, u.0);
+        let (sa, la) = ((P2(a[0], a[1]) - w.start).dot(u), (P2(a[0], a[1]) - w.start).dot(left));
+        let (sb, lb) = ((P2(b[0], b[1]) - w.start).dot(u), (P2(b[0], b[1]) - w.start).dot(left));
+        let (z0, z1) = (m.base_z(w), m.top_z(w));
+        let (ext, int) = super::faces(m, w);
+        for (left, exterior) in [(ext, true), (int, false)] {
+            if (lb - la).abs() <= 1e-12 {
+                continue;
+            }
+            // How far the face runs along the wall: its face line's ends, else the location line's.
+            let face = if exterior { Face::ExteriorFinish } else { Face::InteriorFinish };
+            let span = match super::face_line_in(m, *id, face, 0.0, None) {
+                Some(crate::curves::Curve::Poly { points, .. }) if points.len() >= 2 => {
+                    points.iter().map(|p| (*p - w.start).dot(u)).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
+                }
+                _ => (0.0, w.start.dist(w.end)),
+            };
+            let t = (left - la) / (lb - la);
+            let z = a[2] + (b[2] - a[2]) * t;
+            let along = sa + (sb - sa) * t;
+            if t < -behind || !(z0..=z1).contains(&z) || !(span.0 - TOL..=span.1 + TOL).contains(&along) {
+                continue;
+            }
+            if best.as_ref().is_none_or(|(bt, ..)| t < *bt) {
+                let at = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z];
+                best = Some((t, *id, at, exterior));
+            }
+        }
+    }
+    best.map(|(_, id, at, exterior)| (id, at, exterior))
+}
+
+/// The project's profile families and their types, by name: what a sweep may name.
+pub fn profiles(m: &Model) -> Vec<(String, Vec<String>)> {
+    m.families.iter().filter(|(_, f)| f.is_profile()).map(|(name, f)| (name.clone(), f.types.keys().cloned().collect())).collect()
+}
+
+/// Sweep `s` of wall `id`, worked out: a piece between each two doors or windows whose holes reach its height (Revit's Cut
+/// by Inserts), each stopping square at a jamb; its ends where it runs into nothing mitred or square as [`meeting`] says.
+fn mesh(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Index>) -> Result<Vec<Built>, String> {
+    let f = m.families.get(&s.profile).ok_or("no profile")?;
+    let regions: Vec<Region> = f.profile_regions(&s.type_name, &Default::default())?;
+    let regions = crate::family::profile::placed(regions, P2(s.offset, 0.0), 0.0, s.flip);
+    let (a, b) = run(m, id, w, s, index).ok_or("no face line")?;
+    if s.vertical {
+        return vertical(m, id, w, s, &regions, (a, b), index);
+    }
+    let d = (b - a).unit();
+    let length = a.dist(b);
+    let z = m.base_z(w) + s.height;
+    let corners = regions.iter().flat_map(|r| r.outer.iter());
+    let (lo, hi, bottom, top) =
+        corners.fold((f64::MAX, f64::MIN, f64::MAX, f64::MIN), |(lo, hi, b, t), q| (lo.min(q.0), hi.max(q.0), b.min(q.1), t.max(q.1)));
+    let before = meeting(m, id, s, z, a, true, index);
+    let after = meeting(m, id, s, z, b, false, index);
+    let (xa, xb, square) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)), across(d, d));
+    // Which of the wall's ends the run's start and end are: an exterior sweep runs from the wall's end to its start.
+    let [start_angle, end_angle, openings_angle] = s.returns.angles();
+    let ((ret_a, deg_a, off_a), (ret_b, deg_b, off_b)) = match s.face {
+        SweepFace::Exterior => ((s.returns.end, end_angle, s.end_offset), (s.returns.start, start_angle, s.start_offset)),
+        SweepFace::Interior => ((s.returns.start, start_angle, s.start_offset), (s.returns.end, end_angle, s.end_offset)),
+    };
+    let at = |p: P2| [p.0, p.1, z];
+    let flat = |v: P2| [v.0, v.1, 0.0];
+    let piece = |(p, xp): (P2, P2), (q, xq): (P2, P2)| -> Result<Built, String> {
+        let tris = crate::family::forms::sweep_run(&regions, (at(p), flat(xp)), (at(q), flat(xq)), [0.0, 0.0, 1.0])?;
+        let mut footprint = vec![p + xp * lo, q + xq * lo, q + xq * hi, p + xp * hi];
+        if crate::geom::area(&footprint) < 0.0 {
+            footprint.reverse();
+        }
+        Ok(Built { tris, material: s.material.clone(), footprint, bottom: z + bottom, top: z + top })
+    };
+    // A return turns the run into the wall at its angle: the run stops short so that the profile, turned and cut by the
+    // wall's face, ends where the run would have, mitred, and a wedge fills from the mitre to the face.
+    let depth = hi.max(0.0);
+    let (outward, into) = (square, square * -1.0);
+    let (first, last) = (off_a.max(0.0), length - off_b.max(0.0));
+    let mut out = Vec::new();
+    for (t0, t1) in pieces(m, id, w, (a, d, length), (z + bottom, z + top), index) {
+        let (t0, t1) = (t0.max(first), t1.min(last));
+        if t1 - t0 <= TOL {
+            continue;
+        }
+        // The sweep's own ends, and whether another sweep mitres there (only at the wall's end itself).
+        let (end_a, end_b) = (t0 <= first + TOL, t1 >= last - TOL);
+        let joined_a = end_a && first <= TOL && before.is_some();
+        let joined_b = end_b && last >= length - TOL && after.is_some();
+        let (deg0, deg1) = (if end_a { deg_a } else { openings_angle }, if end_b { deg_b } else { openings_angle });
+        let (reach0, reach1) = (depth / deg0.to_radians().sin(), depth / deg1.to_radians().sin());
+        let turn_a = !joined_a && if end_a { ret_a } else { s.returns.openings };
+        let turn_b = !joined_b && if end_b { ret_b } else { s.returns.openings };
+        let need = if turn_a { reach0 } else { 0.0 } + if turn_b { reach1 } else { 0.0 };
+        let room = depth > TOL && t1 - t0 > need + TOL;
+        let (mut u0, mut u1) = (t0, t1);
+        let mut x0 = if joined_a { xa } else { square };
+        let mut x1 = if joined_b { xb } else { square };
+        if turn_a && room {
+            u0 += reach0;
+            let c = a + d * u0;
+            // Out of the wall at its angle, then along it: from the face's cut to the mitre.
+            let (sin, cos) = deg0.to_radians().sin_cos();
+            x0 = across(d * cos + outward * sin, d);
+            out.push(piece((c, d * (-1.0 / sin)), (c, x0))?);
+        }
+        if turn_b && room {
+            u1 -= reach1;
+            let c = a + d * u1;
+            let (sin, cos) = deg1.to_radians().sin_cos();
+            x1 = across(d, d * cos + into * sin);
+            out.push(piece((c, x1), (c, d * (1.0 / sin)))?);
+        }
+        out.push(piece((a + d * u0, x0), (a + d * u1, x1))?);
+    }
+    Ok(out)
+}
+
+/// A vertical sweep `s` of wall `w`, whose face runs from `a` to `b` (the face on the right): up the face where the wall's
+/// location line is `along` from its start, the profile's +x out from the face and +y the wall's own way, cut square at both
+/// ends; from the wall's base to its top, or where its edited profile covers it there, less the doors' and windows' holes that
+/// reach across the profile's width (each piece stopping square at a head or a sill).
+fn vertical(
+    m: &Model,
+    id: Id,
+    w: &Wall,
+    s: &WallSweep,
+    regions: &[Region],
+    (a, b): (P2, P2),
+    index: Option<&Index>,
+) -> Result<Vec<Built>, String> {
+    let u = (w.end - w.start).unit();
+    let out = right((b - a).unit());
+    let c = a + u * (w.start + u * s.along - a).dot(u);
+    if s.along > w.start.dist(w.end) + TOL {
+        return Err("it stands past the wall's end".into());
+    }
+    let base = m.base_z(w);
+    let (z0, z1) = (base, m.top_z(w));
+    if z1 - z0 <= TOL {
+        return Err("the wall has no height".into());
+    }
+    // Its width along the wall, as the profile's y runs.
+    let (wide0, wide1) = regions.iter().flat_map(|r| r.outer.iter()).fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+    if wide0 > wide1 {
+        return Err("no profile".into());
+    }
+    let mut spans: Vec<(f64, f64)> = if w.profile.is_empty() {
+        vec![(z0, z1)]
+    } else {
+        super::profile::heights_at(w, s.along + (wide0 + wide1) / 2.0).into_iter().map(|(lo, hi)| (base + lo, base + hi)).collect()
+    };
+    let axis = super::Axis::of(w);
+    let holes: Vec<(f64, f64)> = super::openings_of(m, id, index)
+        .filter_map(|e| match e {
+            Element::Door(o) | Element::Window(o) => super::hole(m, w, e, o),
+            _ => None,
+        })
+        .filter(|h| {
+            let (p, q) = ((axis.at(h.s0, 0.0) - w.start).dot(u), (axis.at(h.s1, 0.0) - w.start).dot(u));
+            p.min(q) < s.along + wide1 - TOL && p.max(q) > s.along + wide0 + TOL
+        })
+        .map(|h| (h.bottom, h.top))
+        .collect();
+    for (lo, hi) in holes {
+        spans = spans.into_iter().flat_map(|(p, q)| [(p, q.min(lo)), (p.max(hi), q)]).filter(|(p, q)| q - p > TOL).collect();
+    }
+    let mut built = Vec::new();
+    for (p, q) in spans {
+        let tris = crate::family::forms::sweep_run(
+            regions,
+            ([c.0, c.1, p], [out.0, out.1, 0.0]),
+            ([c.0, c.1, q], [out.0, out.1, 0.0]),
+            [u.0, u.1, 0.0],
+        )?;
+        let mut footprint = crate::geom::hull(regions.iter().flat_map(|r| r.outer.iter()).map(|r| c + out * r.0 + u * r.1).collect());
+        if crate::geom::area(&footprint) < 0.0 {
+            footprint.reverse();
+        }
+        built.push(Built { tris, material: s.material.clone(), footprint, bottom: p, top: q });
+    }
+    Ok(built)
+}
+
+/// The stretches, as distances along a sweep's run from `a` along `d`, `length` long, that the holes of wall `id`'s doors and
+/// windows leave of it, where a hole reaches up into `span` (the sweep's bottom and top): the run whole without one.
+pub(super) fn pieces(
+    m: &Model,
+    id: Id,
+    w: &Wall,
+    (a, d, length): (P2, P2, f64),
+    span: (f64, f64),
+    index: Option<&Index>,
+) -> Vec<(f64, f64)> {
+    let axis = super::Axis::of(w);
+    let mut gaps: Vec<(f64, f64)> = super::openings_of(m, id, index)
+        .filter_map(|e| match e {
+            Element::Door(o) | Element::Window(o) => super::hole(m, w, e, o),
+            _ => None,
+        })
+        .filter(|h| h.bottom < span.1 - TOL && h.top > span.0 + TOL)
+        .map(|h| {
+            let (u, v) = ((axis.at(h.s0, 0.0) - a).dot(d), (axis.at(h.s1, 0.0) - a).dot(d));
+            (u.min(v).max(0.0), u.max(v).min(length))
+        })
+        .filter(|(u, v)| v - u > TOL)
+        .collect();
+    // An edited profile: where the wall doesn't cover the sweep's whole height, a gap as an opening's.
+    if !w.profile.is_empty() {
+        let base = m.base_z(w);
+        let (lo, hi) = super::profile::extent(w).unwrap_or((0.0, 0.0));
+        let (b, t) = ((span.0 - base).max(lo) + 1e-3, (span.1 - base).min(hi) - 1e-3);
+        let covered = |up: f64| super::profile::spans_at_height(w, up);
+        let (under, over) = (covered(b), covered(t));
+        let mut kept: Vec<(f64, f64)> = Vec::new();
+        if b < t {
+            for (p, q) in &under {
+                for (r, v) in &over {
+                    let (x, y) = (p.max(*r), q.min(*v));
+                    if y - x > TOL {
+                        kept.push((x, y));
+                    }
+                }
+            }
+        }
+        kept.sort_by(|x, y| x.0.total_cmp(&y.0));
+        // Along the wall from its start, as distances along the run.
+        let u = (w.end - w.start).unit();
+        let run = |s: f64| (w.start + u * s - a).dot(d);
+        let mut from = f64::MIN;
+        let mut cover: Vec<(f64, f64)> = kept.iter().map(|(x, y)| (run(*x).min(run(*y)), run(*x).max(run(*y)))).collect();
+        cover.sort_by(|x, y| x.0.total_cmp(&y.0));
+        for (x, y) in cover {
+            if x > from {
+                gaps.push((from.max(-1.0), x.min(length + 1.0)));
+            }
+            from = from.max(y);
+        }
+        gaps.push((from.max(-1.0), length + 1.0));
+        gaps.retain(|(x, y)| y - x > TOL && *y > 0.0 && *x < length);
+        for g in &mut gaps {
+            (g.0, g.1) = (g.0.max(0.0), g.1.min(length));
+        }
+    }
+    gaps.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let mut out = Vec::new();
+    let mut from = 0.0;
+    for (u, v) in gaps {
+        if u - from > TOL {
+            out.push((from, u));
+        }
+        from = f64::max(from, v);
+    }
+    if length - from > TOL {
+        out.push((from, length));
+    }
+    out
+}

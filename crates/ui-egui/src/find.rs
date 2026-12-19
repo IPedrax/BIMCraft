@@ -67,11 +67,12 @@ impl BimApp {
         if self.active_family().is_some() {
             return self.family_find_matches(query);
         }
-        let actions = crate::shortcuts::registry().actions().iter().filter(|a| a.kind.bindable()).map(|a| {
-            let label = t(a.label).to_string();
-            let keys = self.shortcuts.hints(&a.id, 2).join(", ");
-            (label, if keys.is_empty() { None } else { Some(keys) }, Found::Action(a.id.clone()))
-        });
+        let actions =
+            crate::shortcuts::registry().actions().iter().filter(|a| a.kind.bindable() && a.id.as_ref() != "app.select_pinned").map(|a| {
+                let label = t(a.label).to_string();
+                let keys = self.shortcuts.hints(&a.id, 2).join(", ");
+                (label, if keys.is_empty() { None } else { Some(keys) }, Found::Action(a.id.clone()))
+            });
         let views = self.openable().into_iter().map(|(label, f)| (label, None, f));
         // The plugins' functions, as their ribbon tabs and the Tools palette list them.
         let owners = self.plugins.owners();
@@ -114,12 +115,24 @@ impl BimApp {
     /// What Find lists on a family tab: the family document's commands, then its views.
     fn family_find_matches(&self, query: &str) -> Vec<(String, Option<String>, Found)> {
         use bimcraft_core::family::views::{Side, Which};
-        let actions = self.family_find_actions().into_iter().map(|a| (t(a).to_string(), None, Found::FamilyAction(a)));
+        let actions = self.family_find_actions().into_iter().map(|a| {
+            let keys = match a {
+                "Pin" | "Unpin" | "Select Pinned Elements" => {
+                    crate::shortcuts::resolve_action(a).map(|id| self.shortcuts.hints(&id, 2).join(", ")).filter(|keys| !keys.is_empty())
+                }
+                _ => None,
+            };
+            (t(a).to_string(), keys, Found::FamilyAction(a))
+        });
         let views = [None, Some(Which::Plan), Some(Which::Ceiling)]
             .into_iter()
             .chain(Side::ALL.iter().map(|s| Some(Which::Elevation(*s))))
             .map(|w| (crate::editor::views::view_title(w), None, Found::FamilyView(w)));
-        actions.chain(views).filter(|(label, ..)| matches(label, query)).take(MOST).collect()
+        actions
+            .chain(views)
+            .filter(|(label, keys, _)| matches(label, query) || matches(keys.as_deref().unwrap_or(""), query))
+            .take(MOST)
+            .collect()
     }
 
     /// Find, while it's open: a field across the top of the window, and under it what matches.

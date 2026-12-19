@@ -11,6 +11,8 @@ mod compound;
 mod index;
 pub(crate) mod profile;
 pub(crate) mod slant;
+pub mod sweep_ends;
+pub mod sweeps;
 pub(crate) use index::{Index, RunsNear, reach};
 
 use crate::curves::Curve;
@@ -1274,6 +1276,10 @@ pub struct Hole {
 /// The hole `o` cuts in wall `w`: its type's width either side of its middle and its height above its bottom
 /// (`Model::opening_middle`). Which jamb a leaf is hinged on, and which way it opens, is the opening's, not the hole's.
 pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
+    // A panel opening fills a curtain wall cell; no wall stands there to cut.
+    if o.cell.is_some() {
+        return None;
+    }
     let t = m.opening_type(e)?;
     let (middle, sill) = m.opening_middle(o);
     let bottom = m.own_base(w) + sill;

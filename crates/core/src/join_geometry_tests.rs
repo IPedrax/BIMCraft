@@ -79,7 +79,7 @@ fn the_first_cuts_the_second_in_section_and_in_3d_and_switch_and_unjoin_take_it_
 }
 
 #[test]
-fn a_join_is_saved_undone_and_redone_and_the_file_is_of_format_22() {
+fn a_join_is_saved_undone_and_redone_and_the_file_is_of_format_23() {
     let (mut s, w, f) = crossing();
     join(&mut s, w, f).unwrap();
     let path = std::env::temp_dir().join(format!("bimcraft-join-{}.bimc", std::process::id()));
