@@ -96,6 +96,22 @@ fn lies_on(l: [P2; 2], c: [P2; 2]) -> bool {
     c[0].dist(c[1]) > TOL && off_line(l[0], c) <= ON && off_line(l[1], c) <= ON
 }
 
+/// How much of segment `c` segment `l` covers, mm, when it lies on `c`'s line: none when it doesn't, or misses it.
+fn overlap(l: [P2; 2], c: [P2; 2]) -> f64 {
+    if !lies_on(l, c) {
+        return 0.0;
+    }
+    let len = c[0].dist(c[1]);
+    let d = (c[1] - c[0]).unit();
+    let (s, t) = ((l[0] - c[0]).dot(d), (l[1] - c[0]).dot(d));
+    (s.max(t).min(len) - s.min(t).max(0.0)).max(0.0)
+}
+
+/// Whether segment `l` lies along segment `c`: on its line, and over some of it.
+fn lies_along(l: [P2; 2], c: [P2; 2]) -> bool {
+    overlap(l, c) > ON
+}
+
 /// Where the line a lock names is now: the roof's edge, or the wall's face line, as two points along it; none when its host
 /// is gone or hasn't it.
 fn carrier(m: &Model, lock: &Lock) -> Option<[P2; 2]> {
@@ -113,22 +129,51 @@ fn carrier(m: &Model, lock: &Lock) -> Option<[P2; 2]> {
 
 /// The roof edge or wall face sketch line `l` lies along, as two points along it: what it is locked or could be locked to, which
 /// the desktop shows dashed when the line is selected, as Revit shows a line's alignment.
-pub fn reference_of(m: &Model, l: &SketchLine) -> Option<[P2; 2]> {
-    let (host, edge, face) = host_of(m, straight(l)?)?;
-    carrier(m, &Lock { line: 0, host, edge, face })
+/// `hint`, the host it was picked on, goes first where the line still lies along it.
+pub fn reference_of(m: &Model, l: &SketchLine, hint: Option<&Lock>) -> Option<[P2; 2]> {
+    let lock = lock_line(m, l, 0, hint)?;
+    carrier(m, &lock)
 }
 
-/// The roof edge or wall face straight line `l` lies along, if one: what Pick Roof Edges or Pick Walls would have locked it to.
-/// Roofs' edges first, then the walls near it.
+/// Sketch line `l`, number `line`, locked: to `hint` (the roof edge or wall face it was picked on) while it lies along it, else
+/// to what it lies along now ([`host_of`]); none when it lies along nothing.
+pub fn lock_line(m: &Model, l: &SketchLine, line: usize, hint: Option<&Lock>) -> Option<Lock> {
+    let s = straight(l)?;
+    if let Some(k) = hint
+        && carrier(m, k).is_some_and(|c| lies_along(s, c))
+    {
+        return Some(Lock { line, ..k.clone() });
+    }
+    let (host, edge, face) = host_of(m, s)?;
+    Some(Lock { line, host, edge, face })
+}
+
+/// Whether sketch line `l` lies along the roof edge or wall face `k` names: what a pick that names its host must.
+pub fn lies_along_host(m: &Model, l: &SketchLine, k: &Lock) -> bool {
+    straight(l).zip(carrier(m, k)).is_some_and(|(s, c)| lies_along(s, c))
+}
+
+/// The roof edge or wall face straight line `l` lies along and covers most of, if one: what Pick Roof Edges or Pick Walls
+/// would have locked it to. A roof's edge or a wall's face only in line with it, somewhere else, isn't; between equals, a
+/// roof's edge before a wall's face.
 fn host_of(m: &Model, l: [P2; 2]) -> Option<(Guid, Option<usize>, Option<String>)> {
+    let mut best: Option<(f64, Guid, Option<usize>, Option<String>)> = None;
+    let mut consider = |o: f64, g: Option<Guid>, edge: Option<usize>, face: Option<String>| {
+        if let Some(g) = g
+            && o > ON
+            && best.as_ref().is_none_or(|(b, ..)| o > *b + ON)
+        {
+            best = Some((o, g, edge, face));
+        }
+    };
     let roofs: Vec<Id> = m.lookup().rare("roof").collect();
     for rid in roofs {
         let Some(Element::Roof(r)) = m.elements.get(rid) else { continue };
         if r.extrusion.is_some() {
             continue;
         }
-        if let Some(k) = r.edges().position(|(a, b)| lies_on(l, [a, b])) {
-            return Some((m.elements.guid(rid)?, Some(k), None));
+        for (k, (a, b)) in r.edges().enumerate() {
+            consider(overlap(l, [a, b]), m.elements.guid(rid), Some(k), None);
         }
     }
     let lo = P2(l[0].0.min(l[1].0), l[0].1.min(l[1].1));
@@ -141,12 +186,10 @@ fn host_of(m: &Model, l: [P2; 2]) -> Option<(Guid, Option<usize>, Option<String>
         for face in faces_of(m, w) {
             let Some(points) = walls::face_line(m, wid, face, 0.0).map(|c| c.points()) else { continue };
             let (Some(a), Some(b)) = (points.first(), points.last()) else { continue };
-            if lies_on(l, [*a, *b]) {
-                return Some((m.elements.guid(wid)?, None, Some(face.named().to_string())));
-            }
+            consider(overlap(l, [*a, *b]), m.elements.guid(wid), None, Some(face.named().to_string()));
         }
     }
-    None
+    best.map(|(_, g, edge, face)| (g, edge, face))
 }
 
 /// The faces of wall `w` a line may be locked to: its finish faces, and its core's where it has one.
@@ -156,16 +199,14 @@ fn faces_of(m: &Model, w: &Wall) -> Vec<walls::Face> {
 }
 
 /// The locks of `sketch`'s lines `picked` (made by Pick Roof Edges or Pick Walls, as Revit locks only those): each straight one
-/// that lies along a roof's edge or a wall's face, locked to it.
-pub fn locks_of(m: &Model, sketch: &[SketchLine], picked: &[usize]) -> Vec<Lock> {
+/// that lies along a roof's edge or a wall's face, locked to it; to the one `hints` names for its line (what it was picked on)
+/// first ([`lock_line`]).
+pub fn locks_of(m: &Model, sketch: &[SketchLine], picked: &[usize], hints: &[Lock]) -> Vec<Lock> {
     sketch
         .iter()
         .enumerate()
         .filter(|(i, _)| picked.contains(i))
-        .filter_map(|(i, l)| {
-            let (host, edge, face) = host_of(m, straight(l)?)?;
-            Some(Lock { line: i, host, edge, face })
-        })
+        .filter_map(|(i, l)| lock_line(m, l, i, hints.iter().find(|k| k.line == i)))
         .take(MAX_LOCKS)
         .collect()
 }
@@ -276,9 +317,9 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
             continue;
         }
         let mut next = so.clone();
-        // A roof given more or fewer edges numbers them anew: each lock goes with its edge to its new number
-        // (`fascia::remap_edges`), to the half its line lies along where the edge was cut in two, and lets go where the edge is
-        // gone.
+        // A roof whose footprint was drawn again numbers its edges anew: each lock goes to the edge its line still lies along
+        // (the footprint drawn from another corner, or an edge cut in two), else with its edge to its new number
+        // (`fascia::remap_edges`: moved, turned, a point dragged), and lets go where the edge is gone.
         next.locks = next
             .locks
             .iter()
@@ -287,20 +328,30 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
                 let now = m.elements.id(k.host).and_then(|id| m.elements.get(id));
                 let was = before.elements.id(k.host).and_then(|id| before.elements.get(id));
                 let (Some(Element::Roof(now)), Some(Element::Roof(was))) = (now, was) else { return Some(k.clone()) };
-                if now.edges().count() == was.edges().count() {
+                if now.edges().eq(was.edges()) {
                     return Some(k.clone());
                 }
                 let line = next.sketch.get(k.line).and_then(straight);
-                let candidates = crate::fascia::remap_edges(was, now, &[edge]);
-                let on = |e: usize| now.edges().nth(e).zip(line).is_some_and(|((a, b), l)| lies_on(l, [a, b]));
-                let pick = candidates.iter().copied().find(|e| on(*e)).or(candidates.first().copied())?;
+                let along = line.and_then(|l| {
+                    now.edges()
+                        .enumerate()
+                        .map(|(e, (a, b))| (e, overlap(l, [a, b])))
+                        .filter(|(_, o)| *o > ON)
+                        .max_by(|x, y| x.1.total_cmp(&y.1))
+                        .map(|(e, _)| e)
+                });
+                let pick = along.or_else(|| crate::fascia::remap_edges(was, now, &[edge]).first().copied())?;
                 Some(Lock { edge: Some(pick), ..k.clone() })
             })
             .collect();
         next.locks.retain(|k| carrier(m, k).is_some());
-        // The command moved or redrew the soffit itself: what it left off its hosts is no longer locked to them.
         let was = before.elements.get(id);
-        if was.is_some_and(|w| w != &Element::Soffit(so.clone())) {
+        if was.is_none() {
+            // Made by the command (copied, pasted, mirrored): each lock stays on its host where its line still lies along it,
+            // goes to what it lies along now (the roof or the wall copied with it), or lets go; it is never pulled back.
+            next.locks = next.locks.iter().filter_map(|k| next.sketch.get(k.line).and_then(|l| lock_line(m, l, k.line, Some(k)))).collect();
+        } else if was.is_some_and(|w| w != &Element::Soffit(so.clone())) {
+            // The command moved or redrew the soffit itself: what it left off its hosts is no longer locked to them.
             next.locks = locks_kept(m, &next.sketch, &next.locks);
         } else if let Some(lines) = followed(m, &next.sketch, &next.locks)
             && let Ok(r) = crate::sketch::solve_one(&lines)
@@ -325,8 +376,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
 }
 
 impl Model {
-    /// A soffit's top and outline as a floor's: the floor geometry then gives its planes, its slab and its slope.
-    /// A soffit as the floor its top makes. Its Height Offset From Level is its underside's, as Revit's (a 4" soffit at
+    /// A soffit as the floor its top makes, which then gives its planes, its slab and its slope. Its Height Offset From Level is its underside's, as Revit's (a 4" soffit at
     /// 10'-0" has its bottom face at 10'-0"): the top is a thickness, plumb across the slope, over it.
     pub fn soffit_as_floor(&self, so: &Soffit) -> Floor {
         let mut f = self.soffit_underside(so);
@@ -463,30 +513,34 @@ pub struct WallPick {
 }
 
 /// The sketch lines loops of picks make, as Pick Roof Edges and Pick Walls with the lines trimmed to meet: each pick the line
-/// it lies on, from where it crosses the one before in its loop to where it crosses the one after; and which of them were picked
-/// on a roof or a wall rather than drawn.
+/// it lies on, from where it crosses the one before in its loop to where it crosses the one after; which of them were picked
+/// on a roof or a wall rather than drawn; and the roof edge or wall face each was picked on, its host.
 pub fn lines_of_loops(
     m: &Model,
     loops: &[Vec<Pick>],
     id_of: &dyn Fn(&serde_json::Value) -> Result<Id, String>,
-) -> Result<(Vec<SketchLine>, Vec<usize>), String> {
+) -> Result<(Vec<SketchLine>, Vec<usize>, Vec<Lock>), String> {
     let mut out = Vec::new();
     let mut picked = Vec::new();
+    let mut hosts = Vec::new();
     for (n, picks) in loops.iter().enumerate() {
         if picks.len() < 3 || picks.len() > crate::model::MAX_POINTS {
             return Err(format!("loop {n} has {} picks; a loop closes with 3 to {}", picks.len(), crate::model::MAX_POINTS));
         }
         let mut carriers = Vec::with_capacity(picks.len());
+        let mut on = Vec::with_capacity(picks.len());
         for (i, pick) in picks.iter().enumerate() {
             let c = match pick {
                 Pick::Roof(RoofPick { roof, edge }) => {
                     let id = id_of(roof)?;
                     let Some(Element::Roof(r)) = m.elements.get(id) else { return Err(format!("loop {n} pick {i}: {id} isn't a roof")) };
                     let count = r.edges().count();
-                    r.edges()
-                        .nth(*edge)
-                        .map(|(a, b)| [a, b])
-                        .ok_or_else(|| format!("loop {n} pick {i}: roof {id} has edges 0 to {}, not {edge}", count.saturating_sub(1)))?
+                    let c =
+                        r.edges().nth(*edge).map(|(a, b)| [a, b]).ok_or_else(|| {
+                            format!("loop {n} pick {i}: roof {id} has edges 0 to {}, not {edge}", count.saturating_sub(1))
+                        })?;
+                    on.push(m.elements.guid(id).map(|host| Lock { line: 0, host, edge: Some(*edge), face: None }));
+                    c
                 }
                 Pick::Wall(WallPick { wall, face }) => {
                     let id = id_of(wall)?;
@@ -501,12 +555,17 @@ pub fn lines_of_loops(
                         )
                     })?;
                     let points = walls::face_line(m, id, face, 0.0).map(|c| c.points()).unwrap_or_default();
-                    match (points.first(), points.last()) {
+                    let c = match (points.first(), points.last()) {
                         (Some(a), Some(b)) if a.dist(*b) > TOL => [*a, *b],
                         _ => return Err(format!("loop {n} pick {i}: wall {id} has no line on its {}", face.named())),
-                    }
+                    };
+                    on.push(m.elements.guid(id).map(|host| Lock { line: 0, host, edge: None, face: Some(face.named().to_string()) }));
+                    c
                 }
-                Pick::Line([a, b]) if a.is_finite() && b.is_finite() && a.dist(*b) > TOL => [*a, *b],
+                Pick::Line([a, b]) if a.is_finite() && b.is_finite() && a.dist(*b) > TOL => {
+                    on.push(None);
+                    [*a, *b]
+                }
                 Pick::Line(_) => return Err(format!("loop {n} pick {i}: a line's two ends are apart, finite points")),
             };
             carriers.push(c);
@@ -527,10 +586,13 @@ pub fn lines_of_loops(
             if !matches!(pick, Pick::Line(_)) {
                 picked.push(out.len());
             }
+            if let Some(Some(host)) = on.get(i) {
+                hosts.push(Lock { line: out.len(), ..host.clone() });
+            }
             out.push(SketchLine::new(corners[(i + k - 1) % k], corners[i]));
         }
     }
-    Ok((out, picked))
+    Ok((out, picked, hosts))
 }
 
 /// The roof edge nearest plan point `p`, within `within` mm: the roof, the edge's number (as `Roof::edges` numbers them) and its

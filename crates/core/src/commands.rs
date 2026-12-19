@@ -731,7 +731,7 @@ pub static ALL: &[Command] = &[
          `floor`'s `outline` takes their place. The outline must be simple, as `floor` says; a line that \
          crosses itself is found as two that cross are. A framing system's contour is one simple polygon with holes in it, and \
          drawing it again lays its `auto/` members again inside it, as its plan grips do. A soffit's locked lines stay locked; \
-         `picked` (line numbers) locks more, as a padlock clicked shut, and `unlocked` lets go, as one clicked open",
+         `picked` (as `soffit`'s) locks more, as a padlock clicked shut, and `unlocked` lets go, as one clicked open",
         edit_boundary,
     ),
     edit(
@@ -1067,13 +1067,14 @@ pub static ALL: &[Command] = &[
         &[],
         "{sketch?: [[[x,y],[x,y]],…] | loops?: [[pick, …], …] | boundary?: [[x,y],…], openings?, level?, type?, offset?, slope?, \
          arrow?: [[x,y],[x,y]]} a roof soffit (Revit's Roof: Soffit, category Roof Soffits): a slab sketched under a roof's eaves, \
-         its top at its level, or `offset` mm above it (Height Offset From Level), its `type`'s layers under it (`type \
+         its underside at its level, or `offset` mm above it (Height Offset From Level), its `type`'s layers under it (`type \
          {category: soffit, …}`). Its outline is a `sketch` (an outline and its holes, as a floor's), or `loops` of picks as \
          Pick Roof Edges and Pick Walls make them, each pick a roof's edge `{roof, edge}` (numbered as `gables` numbers them), \
          a wall's face `{wall, face?}` (exterior-finish when left out; interior-finish, exterior-core, interior-core) or a \
          line drawn [[x,y],[x,y]], each loop's picks in turn round it, trimmed to meet where the lines they lie on cross (the \
-         first loop the outline, the others holes in it). A straight line that lies along a roof's edge or a wall's face, \
-         picked or drawn, is locked to it, and follows it: when the roof or the wall changes, the line moves to its edge or \
+         first loop the outline, the others holes in it). A picked straight line is locked to the roof edge or wall face it was \
+         picked on, and a `sketch`'s lines `picked` (each its number, or {line, roof, edge} or {line, wall, face?} naming what \
+         it was picked on) to what they lie along; drawn lines aren't. A locked line follows its host: when the roof or the wall changes, the line moves to its edge or \
          face again and the lines meeting it lengthen or shorten to meet it, and the soffit's outline with them (`elements` \
          shows `locks`). Sloped: its top rises `slope` degrees along the slope arrow from its tail, where it is at its offset, \
          toward its head; or a sketch line given `defines_slope: true` and `slope` stands for the arrow, from its middle \
@@ -13658,31 +13659,106 @@ fn property_line(s: &mut Session, p: &Value) -> R {
     Ok(json!({"id": id, "name": name, "area_m2": area}))
 }
 
-/// A soffit's sketch lines, and which of them were picked on a roof or a wall, by their place.
-type PickedSketch = (Vec<SketchLine>, Vec<usize>);
+/// A soffit's sketch lines, which of them were picked on a roof or a wall, by their place, and the roof edges and wall faces
+/// they were picked on, where known.
+type PickedSketch = (Vec<SketchLine>, Vec<usize>, Vec<crate::soffit::Lock>);
 
 /// The sketch lines `p` gives a soffit by: its `sketch`, or its `loops` of picks; the slope a line says it defines, taken off
 /// the line as the arrow it stands for.
 fn soffit_lines(c: &str, m: &Model, p: &Value) -> Result<Option<PickedSketch>, String> {
     let loops: Option<Vec<Vec<crate::soffit::Pick>>> =
         shaped(c, p, "loops", "a list of loops, each a list of picks: {roof, edge}, {wall, face?} or [[x,y],[x,y]]")?;
-    let (lines, picked) = match (sketch_param(c, p, "sketch", &[])?, loops) {
-        (Some(_), Some(_)) => return Err(bad(c, "give the outline as `sketch` or as `loops` of picks, not both")),
+    match (sketch_param(c, p, "sketch", &[])?, loops) {
+        (Some(_), Some(_)) => Err(bad(c, "give the outline as `sketch` or as `loops` of picks, not both")),
         (Some(l), None) => {
-            let picked = soffit_picked(c, p, l.len())?;
-            (l, picked)
+            let (picked, hosts) = soffit_picked(c, m, p, &l)?;
+            Ok(Some((l, picked, hosts)))
         }
-        (None, Some(loops)) => crate::soffit::lines_of_loops(m, &loops, &|v| element_id(c, m, v)).map_err(|e| bad(c, e))?,
-        (None, None) => return Ok(None),
-    };
-    Ok(Some((lines, picked)))
+        (None, Some(loops)) => crate::soffit::lines_of_loops(m, &loops, &|v| element_id(c, m, v)).map(Some).map_err(|e| bad(c, e)),
+        (None, None) => Ok(None),
+    }
 }
 
-/// The sketch lines `picked` says were made by Pick Roof Edges or Pick Walls, by their place in a sketch of `n` lines: the ones
-/// a soffit locks, as Revit does.
-fn soffit_picked(c: &str, p: &Value, n: usize) -> Result<Vec<usize>, String> {
-    soffit_lines_named(c, p, "picked", n)
+/// A line `picked` names: by its number, or with the roof edge or wall face it was picked on.
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum PickedLine {
+    Line(usize),
+    On(PickedOn),
 }
+
+/// A line picked on a roof's edge `{line, roof, edge}` or a wall's face `{line, wall, face?}`.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PickedOn {
+    line: usize,
+    #[serde(default)]
+    roof: Option<Value>,
+    #[serde(default)]
+    edge: Option<usize>,
+    #[serde(default)]
+    wall: Option<Value>,
+    #[serde(default)]
+    face: Option<String>,
+}
+
+/// The sketch lines `picked` says were made by Pick Roof Edges or Pick Walls, by their place in sketch `lines`: the ones a
+/// soffit locks, as Revit does; and the roof edges and wall faces those that name one were picked on, each of which its line
+/// must lie along.
+fn soffit_picked(c: &str, m: &Model, p: &Value, lines: &[SketchLine]) -> Result<PickedHosts, String> {
+    let n = lines.len();
+    let named: Vec<PickedLine> =
+        shaped(c, p, "picked", "a list of the sketch's line numbers, each a number, {line, roof, edge} or {line, wall, face?}")?
+            .unwrap_or_default();
+    let (mut picked, mut hosts) = (Vec::new(), Vec::new());
+    for x in named {
+        let (line, on) = match x {
+            PickedLine::Line(i) => (i, None),
+            PickedLine::On(o) => (o.line, Some(o)),
+        };
+        let Some(l) = lines.get(line) else { return Err(bad(c, format!("`picked` names line {line}; the sketch has {n}"))) };
+        picked.push(line);
+        let Some(o) = on else { continue };
+        let (id, lock, what) = match (o.roof, o.wall) {
+            (Some(r), None) if o.face.is_none() => {
+                let id = element_id(c, m, &r)?;
+                if !matches!(m.elements.get(id), Some(Element::Roof(_))) {
+                    return Err(bad(c, format!("`picked` line {line}: {id} isn't a roof")));
+                }
+                let edge = o.edge.ok_or_else(|| bad(c, format!("`picked` line {line}: give the roof's `edge`, by its number")))?;
+                let host = m.elements.guid(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+                (id, crate::soffit::Lock { line, host, edge: Some(edge), face: None }, format!("edge {edge} of roof"))
+            }
+            (None, Some(w)) if o.edge.is_none() => {
+                let id = element_id(c, m, &w)?;
+                if !matches!(m.elements.get(id), Some(Element::Wall(_))) {
+                    return Err(bad(c, format!("`picked` line {line}: {id} isn't a wall")));
+                }
+                let name = o.face.as_deref().unwrap_or("exterior-finish");
+                let face = WallFace::parse(name).filter(|f| *f != WallFace::Centre).ok_or_else(|| {
+                    bad(
+                        c,
+                        format!(
+                            "`picked` line {line}: `face` is exterior-finish, interior-finish, exterior-core or interior-core, not {name:?}"
+                        ),
+                    )
+                })?;
+                let host = m.elements.guid(id).ok_or_else(|| bad(c, format!("no element {id}")))?;
+                let lock = crate::soffit::Lock { line, host, edge: None, face: Some(face.named().to_string()) };
+                (id, lock, format!("the {} of wall", face.named()))
+            }
+            _ => return Err(bad(c, format!("`picked` line {line}: give `roof` and `edge`, or `wall` and `face`"))),
+        };
+        if !crate::soffit::lies_along_host(m, l, &lock) {
+            return Err(bad(c, format!("`picked`: line {line} doesn't lie along {what} {id}")));
+        }
+        hosts.push(lock);
+    }
+    Ok((picked, hosts))
+}
+
+/// Lines picked, by their place, and the hosts some were picked on.
+type PickedHosts = (Vec<usize>, Vec<crate::soffit::Lock>);
 
 /// The sketch's line numbers `key` names, each one the sketch has.
 fn soffit_lines_named(c: &str, p: &Value, key: &str, n: usize) -> Result<Vec<usize>, String> {
@@ -13732,8 +13808,8 @@ fn soffit(s: &mut Session, p: &Value) -> R {
     if drawn.is_none() && !absent(p.get("picked")) {
         return Err(bad(c, "`picked` names lines of a `sketch`"));
     }
-    let picked = drawn.as_ref().map(|(_, k)| k.clone()).unwrap_or_default();
-    let (mut boundary, openings, sketch, said) = match drawn.map(|(lines, _)| lines) {
+    let (picked, hosts) = drawn.as_ref().map(|(_, k, h)| (k.clone(), h.clone())).unwrap_or_default();
+    let (mut boundary, openings, sketch, said) = match drawn.map(|(lines, ..)| lines) {
         Some(lines) => {
             let r = sketch::solve_one(&lines)
                 .map_err(|e| bad(c, format!("the sketch isn't one outline: {}", sketch::say(&e, &sketch::namer(&lines)))))?;
@@ -13755,7 +13831,7 @@ fn soffit(s: &mut Session, p: &Value) -> R {
     if slope.abs() > MAX_SLOPE {
         return Err(bad(c, format!("`slope` must be from -{MAX_SLOPE}° to {MAX_SLOPE}°")));
     }
-    let locks = crate::soffit::locks_of(m, &sketch, &picked);
+    let locks = crate::soffit::locks_of(m, &sketch, &picked, &hosts);
     let area = m2(geom::area(&boundary) - openings.iter().map(|o| geom::area(o).abs()).sum::<f64>());
     let so = crate::soffit::Soffit {
         type_name,
@@ -21313,13 +21389,20 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         // A soffit's lines that were locked, and those `picked` now, but not those `unlocked`, are locked again to the roof edges and wall faces they lie
         // along now; a line kept is known by its GUID.
         Element::Soffit(x) => {
-            let was: Vec<Guid> = x.locks.iter().filter_map(|k| x.sketch.get(k.line)).map(|l| l.guid).filter(|g| !g.is_nil()).collect();
-            let mut picked = soffit_picked(c, p, lines.len())?;
+            let was: Vec<(Guid, &crate::soffit::Lock)> =
+                x.locks.iter().filter_map(|k| x.sketch.get(k.line).map(|l| (l.guid, k))).filter(|(g, _)| !g.is_nil()).collect();
+            let (mut picked, mut hosts) = soffit_picked(c, m, p, &lines)?;
             // Those `unlocked` names are let go, as a padlock clicked open.
             let unlocked = soffit_lines_named(c, p, "unlocked", lines.len())?;
-            picked.extend(lines.iter().enumerate().filter(|(_, l)| was.contains(&l.guid)).map(|(i, _)| i));
+            // A line kept stays on the host it was locked to while it lies along it.
+            for (i, l) in lines.iter().enumerate() {
+                if let Some((_, k)) = was.iter().find(|(g, _)| *g == l.guid) {
+                    picked.push(i);
+                    hosts.push(crate::soffit::Lock { line: i, ..(*k).clone() });
+                }
+            }
             picked.retain(|i| !unlocked.contains(i));
-            let locks = crate::soffit::locks_of(m, &lines, &picked);
+            let locks = crate::soffit::locks_of(m, &lines, &picked, &hosts);
             Element::Soffit(crate::soffit::Soffit { boundary: r.outer, openings: r.holes, sketch: lines, locks, ..x })
         }
         Element::Shaft(sh) => Element::Shaft(Shaft { boundary: r.outer, openings: r.holes, sketch: lines, ..sh }),
