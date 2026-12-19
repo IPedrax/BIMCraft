@@ -8841,9 +8841,7 @@ impl BimApp {
             Tool::Paint => msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever."),
             Tool::Unpaint => msg!("Click a painted face to take its paint off."),
             Tool::Dimension(_, refs) if refs.is_empty() => {
-                msg!(
-                    "Pick a wall line (as Prefer says; Tab steps to its faces, core and layers) or end, a door, a window, a grid, or an endpoint to measure from."
-                )
+                msg!("Pick a wall line (Tab cycles its lines), a door, a window, a grid or an endpoint to measure from.")
             }
             Tool::Dimension(_, refs) if refs.len() == 1 => msg!("Pick the next reference or endpoint."),
             Tool::Dimension(..) => msg!(

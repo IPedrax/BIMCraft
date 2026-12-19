@@ -9082,7 +9082,8 @@ fn tab_over_a_wall_steps_through_its_core_and_layer_lines() {
 fn prefer_screenshots() {
     let Ok(folder) = std::env::var("BIMCRAFT_PREFER_DUMP") else { return };
     std::fs::create_dir_all(&folder).unwrap();
-    let builds: [(&str, fn(&str) -> Harness<'static, BimApp>); 2] = [("rev", app), ("bimcraft", bimcraft)];
+    type Build = fn(&str) -> Harness<'static, BimApp>;
+    let builds: [(&str, Build); 2] = [("rev", app), ("bimcraft", bimcraft)];
     for (profile, build) in builds {
         for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-light-canvas", true, true)] {
             let mut h = build(STUD_WALL);
