@@ -30,15 +30,31 @@ pub fn faces(category: &str) -> &'static [&'static str] {
 }
 
 /// Faces available on the current section. Custom profiles still paint as a whole.
-pub(crate) fn available(m: &Model, e: &Element) -> &'static [&'static str] {
+pub(crate) fn available(m: &Model, id: crate::model::Id, e: &Element) -> &'static [&'static str] {
     match e {
-        Element::Wall(w) if crate::curtain::pattern(m, w).is_some() => &["exterior", "interior"],
+        // A curtain wall's caps are its mullions' and panels'; a wall drawn in its imported shape has that shape's.
+        Element::Wall(w) if crate::curtain::pattern(m, w).is_some() || crate::imported::live(m, id).is_some() => &["exterior", "interior"],
         Element::Column(_) | Element::StructuralColumn(_) => match m.column_type(e) {
             Some(t) if t.profile.is_none() && t.round => &["all", "top", "bottom", "side"],
             Some(t) if t.profile.is_none() => &["all", "top", "bottom", "left", "right", "front", "back"],
             _ => &["all"],
         },
         _ => faces(e.category()),
+    }
+}
+
+/// Paint `params` after its element's start and end changed places (a flip, a mirror image): what was on one end is on the
+/// other, and likewise for each pair of `faces`.
+pub(crate) fn swap_faces(params: &mut std::collections::BTreeMap<String, Value>, pairs: &[(&str, &str)]) {
+    let Some(Value::Object(paint)) = params.get_mut(KEY) else { return };
+    for (a, b) in pairs {
+        let (x, y) = (paint.remove(*a), paint.remove(*b));
+        if let Some(v) = x {
+            paint.insert((*b).to_string(), v);
+        }
+        if let Some(v) = y {
+            paint.insert((*a).to_string(), v);
+        }
     }
 }
 

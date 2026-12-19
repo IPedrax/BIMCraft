@@ -84,8 +84,9 @@ impl Scene {
             if let Some(own) = made.remove(id) {
                 let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
                 out.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-                out.planes.extend(own.iter().map(|t| plane_number(table.assign(t))));
-                out.faces.extend(faces);
+                let codes = Faces::from_iter(faces).0;
+                out.planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_as(t, *f))));
+                out.faces.extend_codes(&codes);
                 let copies = copies_in(after, *id, e, &own, &mut keys, &mut shapes);
                 // Its copies held once, as a whole scene holds them.
                 let len = own.len();

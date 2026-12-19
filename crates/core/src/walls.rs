@@ -1287,7 +1287,7 @@ pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
 }
 
 /// A column's base and top: what it's attached to, or a level plane.
-fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
+pub(crate) fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
     (Bound::of(m, col.attach_base, true, m.column_own_base(col)), Bound::of(m, col.attach_top, false, m.column_own_top(col)))
 }
 
