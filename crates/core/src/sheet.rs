@@ -5,6 +5,7 @@
 //! beyond, and the 3D view's, go in as images. A schedule is a ruled table under its title, the
 //! size its lettering makes it. Text notes go on the paper itself.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use bimcraft_i18n::msg;
@@ -933,19 +934,182 @@ fn scale_value(views: &[&Viewport], language: Language, units: crate::units::Uni
     }
 }
 
-/// The scale of sheet `id`'s views, as its title block's Scale letters it: theirs (`1 : 100`) when they share one, else "AS
-/// INDICATED", in the project's language; nothing for none.
+/// Sheet `id`'s Scale, as its title block letters it and a sheet list schedules it: its Scale Override when that says
+/// anything, else its views' scale (`1 : 100`) when they share one, else "AS INDICATED", in the project's language; nothing
+/// for none. Schedules and legends have no scale, and are left out.
 pub fn scale_text(m: &Model, id: impl Key) -> String {
     let guid = m.guid(id);
+    if let Some(sh) = m.sheet(guid)
+        && !sh.scale_override.trim().is_empty()
+    {
+        return sh.scale_override.clone();
+    }
     let scaled: Vec<&Viewport> = m
-        .on_sheet(id)
+        .on_sheet(guid)
         .into_iter()
         .filter_map(|v| match m.elements.get(v) {
-            Some(Element::Viewport(vp)) if vp.sheet == guid && !matches!(m.elements.get(vp.view), Some(Element::Schedule(_))) => Some(vp),
+            Some(Element::Viewport(vp))
+                if vp.sheet == guid && !matches!(m.elements.get(vp.view), Some(Element::Schedule(_) | Element::PanelSchedule(_))) =>
+            {
+                Some(vp)
+            }
             _ => None,
         })
         .collect();
     scale_value(&scaled, m.language, m.units)
+}
+
+/// Each sheet of a file of FORMAT 22 or older given a sheet type: the one of the title block placed on it, made for it and
+/// named after the title block's type (`Family: Type` where another family has a type of that name), or the type of no title
+/// block for a sheet with none. Its old paper and orientation go: its paper is its title block's.
+pub(crate) fn types_of_22(m: &mut Model) {
+    use crate::model::{SHEET_TYPE, SheetType, TitleBlockType};
+    let sheets: Vec<(Id, Guid)> = m
+        .elements
+        .iter()
+        .filter(|(_, e)| matches!(e, Element::Sheet(sh) if sh.type_name.is_empty()))
+        .filter_map(|(id, _)| Some((*id, m.elements.guid(*id)?)))
+        .collect();
+    if sheets.is_empty() {
+        if m.types.sheet.is_empty() {
+            m.types.sheet.insert(SHEET_TYPE.into(), SheetType::default());
+        }
+        return;
+    }
+    // The title block on each sheet: an annotation of a title block family, at most one a sheet.
+    let mut on: BTreeMap<Guid, TitleBlockType> = BTreeMap::new();
+    for e in m.elements.values() {
+        if let Element::Annotation(a) = e
+            && m.families.get(&a.family).is_some_and(|f| f.is_title_block())
+        {
+            on.entry(a.view).or_insert_with(|| TitleBlockType { family: a.family.clone(), type_name: a.type_name.clone() });
+        }
+    }
+    for (id, guid) in sheets {
+        let want = on.get(&guid).cloned();
+        let name = match m.types.sheet.iter().find(|(_, t)| t.title_block == want) {
+            Some((n, _)) => n.clone(),
+            None => {
+                let base = match &want {
+                    None => SHEET_TYPE.to_string(),
+                    Some(t) if !m.types.sheet.contains_key(&t.type_name) => t.type_name.clone(),
+                    Some(t) => t.to_string(),
+                };
+                let mut name = base.clone();
+                let mut k = 2;
+                while m.types.sheet.contains_key(&name) {
+                    name = format!("{base} {k}");
+                    k += 1;
+                }
+                m.types.sheet.insert(name.clone(), SheetType { title_block: want });
+                name
+            }
+        };
+        if let Some(Element::Sheet(sh)) = m.elements.get_mut(id) {
+            sh.type_name = name;
+            (sh.size, sh.orientation, sh.title_block, sh.fields) = (None, None, None, None);
+        }
+    }
+    // Every title block on a sheet beyond its first is gone: a sheet has one, its type's.
+    let extra: Vec<Id> = {
+        let mut seen = std::collections::BTreeSet::new();
+        m.elements
+            .iter()
+            .filter_map(|(id, e)| match e {
+                Element::Annotation(a) if m.families.get(&a.family).is_some_and(|f| f.is_title_block()) && !seen.insert(a.view) => {
+                    Some(*id)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    for id in extra {
+        m.elements.remove(id);
+    }
+}
+
+/// The sheets whose title block isn't their type's after a command ([`keep_title_blocks`]): of the sheets the command changed,
+/// or of every sheet when it changed more than elements (sheet types, families).
+pub(crate) fn title_blocks_unkept(m: &Model, before: &Model) -> Vec<Id> {
+    let sheets: Vec<Id> = match m.changed_since(before) {
+        // A sheet changed, or the sheet of a title block changed or taken off.
+        crate::ids::Changed::Ids(ids) => ids
+            .into_iter()
+            .filter_map(|id| match before.elements.get(id).or_else(|| m.elements.get(id)) {
+                Some(Element::Annotation(a)) => m.elements.id(a.view),
+                _ => m.sheet(id).is_some().then_some(id),
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect(),
+        crate::ids::Changed::All => m.sheets(),
+    };
+    sheets.into_iter().filter(|id| m.sheet(*id).is_some() && title_block_wanted(m, *id).is_some()).collect()
+}
+
+/// The title block sheet `id`'s type says it has, when it hasn't it: `Some(None)` for none. None when it has what it should.
+fn title_block_wanted(m: &Model, id: Id) -> Option<Option<crate::model::TitleBlockType>> {
+    let want = m
+        .sheet_type(id)
+        .and_then(|(_, t)| t.title_block.clone())
+        .filter(|t| m.families.get(&t.family).is_some_and(|f| f.is_title_block() && f.types.contains_key(&t.type_name)));
+    let have = m.title_block_on(id).map(|(_, a)| (a.family.as_str(), a.type_name.as_str()));
+    (want.as_ref().map(|t| (t.family.as_str(), t.type_name.as_str())) != have).then_some(want)
+}
+
+/// Each sheet of `sheets` given its type's title block: placed at its paper's origin where its type has one and it has none,
+/// of the family and type its type says (keeping the values of the parameters the new one has too), or taken off where its
+/// type has none.
+pub(crate) fn keep_title_blocks(m: &mut Model, sheets: &[Id]) {
+    for id in sheets {
+        keep_title_block(m, *id);
+    }
+}
+
+/// Sheet `id`'s title block made its type's ([`keep_title_blocks`]). Whether it changed.
+pub(crate) fn keep_title_block(m: &mut Model, id: Id) -> bool {
+    let Some(guid) = m.elements.guid(id) else { return false };
+    let Some(want) = title_block_wanted(m, id) else { return false };
+    let had = m.title_block_on(id).map(|(tb, a)| (tb, a.clone()));
+    match (want, had) {
+        (None, None) => false,
+        (None, Some((tb, _))) => {
+            m.elements.remove(tb);
+            true
+        }
+        (Some(t), Some((_, a))) if a.family == t.family && a.type_name == t.type_name => false,
+        (Some(t), had) => {
+            let params = match (&had, m.families.get(&t.family)) {
+                (Some((_, a)), Some(f)) => a
+                    .params
+                    .iter()
+                    .filter(|(k, _)| f.parameters.iter().any(|q| q.name == **k))
+                    .map(|(k, v)| (k.clone(), v.clone()))
+                    .collect(),
+                _ => BTreeMap::new(),
+            };
+            let a = crate::model::Annotation {
+                view: guid,
+                family: t.family,
+                type_name: t.type_name,
+                at: P2(0.0, 0.0),
+                angle: 0.0,
+                mirrored: false,
+                params,
+            };
+            match had {
+                Some((tb, _)) => {
+                    if let Some(e) = m.elements.get_mut(tb) {
+                        *e = Element::Annotation(a);
+                    }
+                }
+                None => {
+                    m.insert(Element::Annotation(a));
+                }
+            }
+            true
+        }
+    }
 }
 
 /// View `id` drawn into `d` in its frame `view`, whose top left corner is at `(ox, oy)` of `d`: a plan's or a section's lines,
@@ -1081,9 +1245,8 @@ pub fn draw(m: &Model, id: impl Key) -> Option<Drawing> {
 /// [`draw`], with the place of each primitive an element on a view draws and the element (which its viewport owns, for a
 /// pick): how an export puts it on the element's layer.
 pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usize, Id)>)> {
-    let sheet = m.sheet(id)?;
+    m.sheet(id)?;
     let guid = m.guid(id);
-    sheet.paper()?;
     let paper = m.sheet_paper(id)?;
     // What is on it, in the order of its ids: its viewports, and the 2D drawn on it.
     let on: Vec<(Id, &Element)> = m.on_sheet(id).into_iter().filter_map(|id| Some((id, m.elements.get(id)?))).collect();
@@ -1197,9 +1360,10 @@ mod tests {
     #[test]
     fn sheets_draw_a_title_block_and_their_views_at_scale() {
         let mut s = Session::new();
+        crate::title_block_sheet_tests::load_title_block(&mut s);
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-               sheet {"name": "Plans"}
+               sheet {"name": "Plans", "title_block": "Test Title Block: A3"}
                place {"sheet": "A101", "view": 100000}"#,
         )
         .unwrap();
@@ -1210,8 +1374,8 @@ mod tests {
             let (r, g, b) = pixel(&png, at);
             r < 120 && g < 120 && b < 120
         };
-        assert!(dark(d.view.px(P2(20.0, 150.0))), "the border, 20 mm in from the left");
-        assert!(dark(d.view.px(P2(415.0 - 5.0, 10.0))) || dark(d.view.px(P2(410.0, 10.0))), "the border's bottom right");
+        assert!(dark(d.view.px(P2(10.0, 150.0))), "the title block's border, 10 mm in from the left");
+        assert!(dark(d.view.px(P2(410.0, 10.0))), "the border's bottom right");
         // The plan at 1 : 100, where the viewport puts it: a wall in poché.
         let (v, (ox, oy)) = frame(&s.model, 100008).unwrap();
         let at = |p: P2| {
@@ -1222,7 +1386,7 @@ mod tests {
         assert!((v.scale - DENSITY / 100.0).abs() < 1e-12, "1 : 100");
         // What a viewport draws is the viewport's to pick; the title block's lines are the title block's, as Revit's.
         assert_eq!(d.pick(at(P2(4000.0, 0.0)), 2.0), Some(100008));
-        assert_eq!(d.pick(d.view.px(P2(20.0, 150.0)), 2.0), Some(100007));
+        assert_eq!(d.pick(d.view.px(P2(10.0, 150.0)), 2.0), Some(100007));
     }
 
     #[test]
@@ -1372,10 +1536,11 @@ mod tests {
     #[test]
     fn schedules_3d_views_and_notes_go_on_sheets() {
         let mut s = Session::new();
+        crate::title_block_sheet_tests::load_title_block(&mut s);
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
                room {"point": [4000, 3000], "name": "Living"}
-               sheet {"name": "Schedules"}
+               sheet {"name": "Schedules", "title_block": "Test Title Block: A3"}
                place {"sheet": "A101", "view": "Room Schedule", "at": [100, 220]}
                place {"sheet": "A101", "view": "{3D}", "at": [300, 150], "scale": 200}
                text {"view": "A101", "text": "Not for construction", "at": [30, 40]}"#,
@@ -1411,9 +1576,10 @@ mod tests {
     #[test]
     fn a_3d_view_on_a_sheet_is_drawn_in_its_visual_style() {
         let mut s = Session::new();
+        crate::title_block_sheet_tests::load_title_block(&mut s);
         s.script(
             r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
-               sheet {"name": "Views"}
+               sheet {"name": "Views", "title_block": "Test Title Block: A3"}
                place {"sheet": "A101", "view": "{3D}", "at": [300, 150], "scale": 200}"#,
         )
         .unwrap();

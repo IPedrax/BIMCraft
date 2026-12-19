@@ -186,9 +186,15 @@ selected, the family's own (Identity Data, then Family Category and Parameters' 
 plane or line, a dimension or a nested instance, its own. The forms and the plan symbols of a family that isn't adaptive are
 listed in the Project Browser (Forms and Symbols, `family_browser`): a click selects one, and its right-click menu has Select,
 Delete and, for a form, Move Up and Move Down (the list's order is what a void's "the forms listed above it" means) and Edit
-Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Forms are made on the Create tab (Extrusion,
-Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, a line or an arc; Text; Dot; Filled Region, sketched),
-each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
+Extrusion, Edit Blend and the like (a mesh from a file has no sketch, and so none). Symbols are listed by kind, not one by one,
+since a family drawn from a CAD file has thousands of lines (`FamilyEditor::symbol_groups`): one entry for each line style (a
+line's or an arc's; none, Thin Lines), each region type (Masking Region apart), Text, Label and Dot, with how many it has
+("Solid Line (22)"), folded until it is opened; an entry's right-click menu has Select All Instances. Forms are made on the Create tab (Extrusion,
+Blend, Revolve, Sweep, Swept Blend, Void Forms), symbols on Annotate's Detail panel (Symbolic Line, the project's Detail Line in the plan: `editor/line_tool.rs`, as an
+annotation family's Line; Text; Dot; Filled Region, sketched). A 2D family (an annotation family, a title block: `Category::is_paper`)
+has no forms and no Annotate tab: its Create tab has its Detail panel in the Forms panel's place (`paper_detail_panel`: Line, Text,
+Label, Dot, Filled Region, Masking Region). The Modify tab's Modify panel is two rows, as the project's: Align, Offset, the two
+Mirrors, Split and Trim/Extend Single; then Move, Copy, Rotate, Scale, Array, Trim/Extend to Corner and Multiple, and Delete, each made selected so Properties show its rows, and Manage's Adaptive Component makes the family adaptive (Make Family Adaptive,
 or Four-Point Panel for a ready-made one); Family Types and Family Category and Parameters open dialogs
 (Apply, OK, and Cancel putting back what the dialog began from). Extrusion, Blend, Revolve, Sweep, Swept Blend and Void Forms
 sketch forms (below). Each of the six has an icon of its own (`icons.rs`: a block rising, a square base under a
@@ -247,14 +253,47 @@ and Edit Work Plane run `family` (its `form` patch) and `edit_work_plane` on a p
 does, and take the form back with the id and GUID it had: the form moves with the plane. Its shape is its sketch's: Edit
 Extrusion and the like draw it again, and its dimensions flex it; Properties have no field of its corners. A symbol selected (from
 the browser's Symbols) shows its rows (`symbol_properties`): Constraints (a line's points, as typed; an arc's, a text's or a dot's
-centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's rings, one point a line and a blank
-line between rings, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
-unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a component's fill's Edit Boundary).
+centre, radius or height and angles, each with `=`; a text's words and alignment; a fill's boundary Line Style, Invisible lines by
+default, and its Pattern, solid or one of the project's, or in an annotation family its Fill Type; its lines are Edit Boundary's), Graphics (Visible with `=`, its Subcategory, its Colour, By Category until
+unticked, and Detail Levels' Edit…), on the contextual tab "Modify | Symbols" (Delete; a fill's Edit Boundary).
 Annotate > Filled Region is sketch mode (`FormSketch::region`, `region_sketch`) on Ref. Level in a plan (the plan shown, unless
 one is): the Draw panel's shapes, without Depth, Align, Dimension or Work Plane, since a symbol keeps no locks; Finish checks the
-lines as a filled region's sketch (`sketch::solve`) and writes each loop as its points, an arc as its chords, to a new `fill`
-symbol, selected, or to the one Edit Boundary sketched again, which keeps its pattern, colour and the rest. Symbols draw in plan only, so their numbers are
-typed rather than dragged in a view. Sketch mode (Edit Extrusion, Finish and
+lines as a filled region's sketch (`sketch::solve`) and keeps the lines as they were drawn (an arc an arc, a circle a circle,
+each with its id and GUID, a line not moved keeping its formulas: `family::sketch::kept`) as a new `fill` symbol's sketch,
+selected, of the pattern (a component's) or Fill Type (an annotation's; Masking Region's `Masking`) Properties pick
+while it is sketched (`FormSketch::region_type`), or to the one Edit Boundary sketched again, which keeps its pattern, colour and
+the rest. Edit Boundary has the project's sketch mode's tools: the Draw panel in two rows (`draw::shape_rows`, which the
+project's Draw panel and the Family Editor's Line tool share) and, with Modify, a box from nothing picking the sketch's lines
+(`Sketch::in_screen_box`, the project's: from the left those wholly inside, from the right those it touches). A region moves
+whole and has no grips: its shape changes by Edit Boundary, as a drafting region's does. Symbols draw in plan only.
+
+Groups and arrays of symbols are the project's (`family/groups.rs` in the core, `editor/groups.rs` in the window). Create
+Group (GP, Modify's Create panel) makes the symbols selected one `Group`, named the next free "Group n", which names them by
+GUID (a symbol without one is given one); a symbol is in one group at most. A click, a box or a press on one of a group's
+symbols takes the whole group (`whole_groups`); the contextual tab is "Modify | Groups", with Edit Group and Ungroup (UG), and
+Properties name it and rename its type. Groups of one name are one type: a Copy (or Ctrl+drag) of a whole group is another
+of its name (`Copies::groups`), and Edit Group's Finish Edit Group makes every other of its name what the one edited now is,
+each where it stands, moved, turned or mirrored (`Family::regroup`: the map from the first symbol's points to the other's,
+found by matching their points). A selected group is framed as the project's, a dashed rectangle round its symbols and a
+cross at its middle (`paint_group_controls`), and an arrayed one shows its array's controls: its items lit, a dashed line
+through its first row (an arc round a radial array's centre), a dot at each item, the centre's cross and its count past the
+last. Properties' Array group has its Number, Layout, Move To (2nd, Last, Last −1: `set_array_fit`, its reach or angle
+scaled so every item stays where it stands for the type shown; a formula is multiplied), Select All Items (the group, its
+items lit with it, since they are worked out, not elements) and Dissolve Array (each item another group of its name where it
+stands). While a group is edited, its symbols are picked one by one, another group's not at all,
+and what is drawn meanwhile joins it at Finish; Cancel Edit Group puts back the draft as it was. Ungroup leaves its symbols
+plain; an array of it leaves its items as plain copies where the type shown draws them.
+
+Modify > Array (AR) asks how in the project's dialog (`array::form`), with Linear, Radial and Matrix and every method, then
+takes its clicks on the plan as the project's do (`array_layout`, the selection's copies drawn where they would stand and the
+count beside the cursor). With Group and Associate the selection is grouped (or the group selected used) and kept as a
+`GroupArray` of it: its first item is the group, the others are worked out wherever the family is drawn (`Family::arrayed`,
+in `marks_metered` and `annotation::marks_indexed`, each copy under its symbol's index so a click on it picks the group),
+never stored. So its Number (Properties' Array group, with the group selected) may be a parameter's name or a formula, Revit's
+labelled array count, and each type draws its own count; `Family::check` refuses a count that comes to less than 1 or more
+than `array::MAX_ITEMS` for any type. Without Group and Associate it makes plain copies. Deleting a group's symbols takes
+them from it, and a group left empty goes with its array (`Family::prune_groups`). The `family` command takes `groups` and
+`arrays`, each list replaced whole. Sketch mode (Edit Extrusion, Finish and
 Cancel Edit Mode, Create Extrusion's Depth while sketching) is F5's (below); its Visibility panel's Visibility Settings is F8's (below).
 
 {3D} is drawn by the project's 3D view (`orbit.rs`, `editor/lit3d.rs`, `BimApp::family_3d`): the document owns an `Orbit`, whose
@@ -1309,7 +1348,8 @@ Only a lone circle is `round` in plan. `edit_work_plane`'s `keep` maps the sketc
 other way; `rename_parameter` and `every_formula` reach its formulas; the conservative bounds box an arc by its circle.
 
 In the family document (`editor/sketch.rs`), Create > Extrusion or Revolve, or Void Forms > Void Extrusion or Void Revolve, sketch
-on the view's work plane: "Modify | Create Extrusion" and the like, its Mode (Finish and Cancel Edit Mode), Draw (Boundary Line
+on the view's work plane: "Modify | Create Extrusion" and the like, its Mode (Finish and Cancel Edit Mode, green and red as
+the project's: `finish_button` and `cancel_button`, which every edit mode's Finish and Cancel use), Draw (Boundary Line
 and, for a revolve, Axis Line; Line, Rectangle, the polygons, Circle, the three arcs, Fillet Arc and, in a plan or an elevation,
 Pick Lines: in a plan or an elevation a plane's or reference line's trace (where the type previewed puts it, as the view draws
 it), or another form's edge; in {3D} another form's edge (`snap::creases`), a reference line or the line a reference plane was
@@ -1913,21 +1953,32 @@ tall, `at` the middle of the line, started, centred or ended there (`Align`); `{
 sets the horizontal anchor. A `dot` is a `Circle`, drawn solid in ink. Everything
 numeric is checked finite and within `MAX_COORD`; a label's height and a dot's radius must be above zero.
 
-A `fill` is one filled area, `{rings, type?, pattern?}`: closed rings of points (numbers or formulas, as a `line`'s; the last
-point joins the first, so it isn't repeated). Which of the other two it takes depends on what the family draws on, and
-`Family::check` refuses the wrong one:
+A `fill` is one filled area, `{sketch, type?, pattern?}`: its `sketch` is the lines round it, each a form's sketch line
+(`FormLine`: `{start, end, turn?}`, an arc when it turns `turn` degrees, or a circle, `{centre,
+radius}`; numbers or formulas, each with its id and GUID). It is a drafting filled region's sketch held in the family's
+expressions: `Fill::shape` evaluates the lines to the project's `SketchLine`s and solves them with the project's own
+`sketch::solve`, so a family's region closes, nests and is refused exactly as a project's (the same 0.001 mm `sketch::JOIN`
+for ends that meet; an arc stays an arc). An older file's `rings`, closed rings of points, is read as the straight lines
+round them (`FillIn`). Which of the other two it takes depends on what the family draws on, and `Family::check` refuses the
+wrong one:
 
 - A **component** family's is a plan mark. It takes `pattern`, the project's fill pattern by name (drafting or model, as a filled
   region type names its patterns), or none for solid; one the project lacks (a family loaded into a project without it) is filled
-  solid and the view notes it (`Drawing::notes`). 1 to `MAX_LOOPS` rings of 3 to `MAX_LOOP_POINTS` points, nested as a drafting
-  filled region's sketch is (`family::fill_profile`, through `sketch::solve`): a ring inside another is a hole in it, a ring
-  inside a hole an island; rings that cross, touch or enclose nothing are refused for each type, naming the symbol. A model
+  solid and the view notes it (`Drawing::notes`). Up to `sketch::MAX_SKETCH` lines, nested as a drafting filled region's
+  sketch is: a loop inside another is a hole in it, a loop inside a hole an island; lines that don't close, cross or enclose
+  nothing are refused for each type, naming the symbol and the project's problem (`symbol_region_tests` holds a family's
+  region and the `filled_region` command to the same answers). A model
   pattern starts at the family's origin and turns with the component. A plan draws a family's fills first, under all its lines
-  (`render::marks`), each outline less its holes (`fill_mark`, the same `fill_pattern` and holes rule as `filled_region`); SVG,
+  (`render::marks`), each outline less its holes, painted by the drafting region's own painter (`render::paint_regions`: the
+outline less its holes in `triangulation::pieces`' triangles, as a floor's top, corner to corner so no crack or sliver shows
+round a round hole, triangulated scaled up for details under a millimetre); SVG,
   PDF and DXF (a solid fill as a HATCH) take them from the drawing as they take a filled region.
 - An **annotation** family's is drawn on its paper (`family::annotation`, `render::annotation_marks`). It takes `type`, the
-  project's filled region type (`Solid Black` without one, `Masking` to hide what is under it), and the rings after the first are
-  its holes (`annotation::check` has its limits).
+  project's filled region type (`Solid Black` without one, `Masking` to hide what is under it), solved and painted by the same
+  code as a component's and a project's.
+
+A region's `style` (the symbol's line style) draws its sketch's lines as its boundary, as a drafting region's lines are; without
+one the boundary is Invisible lines, as Revit's default is.
 
 A symbol's `color` (`[r, g, b]`, as a filled region type's colours) draws its lines, lettering, dot or fill in that colour
 instead of ink; in an annotation family, instead of its line style's, filled region type's or text type's. A view's override of
@@ -2437,10 +2488,20 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/temp_hide.rs`: the document's Temporary Hide/Isolate. `editor/views.rs`: its plans and elevations.
   `editor/view_graphics.rs`: each view's graphics for the session: Visibility/Graphics, visual style, Graphic Display
   Options, View Range, Selection Box, Hide in View and Override Graphics.
+- `editor/line_tool.rs`: Line and Symbolic Line, the project's Detail Line in the family's plan: the Draw panel's shapes made
+  into line and arc symbols as their points are clicked, the Line Style panel and the Options Bar.
+- `editor/groups.rs`: Create Group, Edit Group, Ungroup, the group's Properties, and Array with its dialog, clicks, preview
+  and Number; `family/groups.rs` in the core holds groups and arrays, their checks, `arrayed` and `regroup`.
+- `editor/rest_marks.rs`: the project's rest ring and marked points in a family's plan, and the alignment guides they lend.
+- `editor/symbol_edit.rs`: Offset, Trim/Extend (Single, Multiple, to Corner) and Split Element on the symbols' lines.
+- `editor/own_styles.rs`: Manage > Additional Settings, the project's Line Styles and Fill Patterns dialogs on the family's own
+  ([styles a family carries](annotation-families.md#styles-a-family-carries)).
 - `editor/find_replace.rs`: Find/Replace on the family's text. `editor/text_types.rs`: an annotation family's own text types in
   its document: a text's Type Selector and Edit Type, the types taken in when it opens ([annotation families](annotation-families.md#text-types)).
   `editor/writing.rs`: a text written where it stands on the canvas, as a note is, through the note's editor (`notes::NoteEdit`).
   `editor/edit_label.rs`: Edit Label, a label's parts picked from the family's parameters, and New Parameter ([annotation families](annotation-families.md#family-editor)).
+  `editor/text_box.rs`: a text's and a label's box: its corner and side grips, its size given from its lettering's, and
+  Align stretching a side of it onto a line ([annotation families](annotation-families.md#family-editor)).
 - `editor/zoom.rs`: the zoom commands in the document's views and their Previous Pan/Zoom history, over the window's `zoom.rs`.
 - `editor/sketch.rs`: sketch mode. `editor/sketch_dims.rs`: the dimensions while a form is sketched. `editor/shape_handles.rs`: a selected form's profile handles; `editor/handles3d.rs`: the same and its ends in {3D}; `editor/handle_params.rs`: a handle's drag through the parameter its place is. `editor/dimensions.rs`: their dimensions and Align.
 - `editor/work_plane.rs`: its Work Plane dialog and Go To View.

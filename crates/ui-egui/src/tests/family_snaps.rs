@@ -98,7 +98,8 @@ fn sketch_picks_use_the_override_then_return_to_the_family_settings() {
     h.run();
     assert!(editor(&h).sketch.as_ref().unwrap().snapped().is_none());
     click_plan(&mut h, 507.0, 486.0);
-    assert_eq!(editor(&h).sketch.as_ref().unwrap().points, [P2(510.0, 490.0)]);
+    // Snaps off: the pointer's point, on a micron, as every free point of a family's (not the project's 10 mm step).
+    assert_eq!(editor(&h).sketch.as_ref().unwrap().points, [P2(507.0, 486.0)]);
     assert_eq!(h.state().snap_once, None);
     key(&mut h, Key::Escape);
     click_plan(&mut h, 507.0, 486.0);

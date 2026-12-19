@@ -505,12 +505,63 @@ pub(super) fn clicked(
     None
 }
 
+/// Straight edges of the family symbols shown in plan, using the same geometry the canvas paints.
+fn symbol_edges(f: &Family, values: &BTreeMap<String, Val>, which: Which) -> Vec<(DimRef, P2, P2)> {
+    use bimcraft_core::family::annotation::{PaperMark, marks_indexed};
+    if which != Which::Plan {
+        return Vec::new();
+    }
+    let mut edges = Vec::new();
+    let mut marks = marks_indexed(f, values).unwrap_or_default().into_iter().peekable();
+    let mut copy = 0;
+    while let Some((i, mark)) = marks.next() {
+        // marks_indexed draws the copies first, in array order, then the original.
+        let item = if marks.peek().is_some_and(|(next, _)| *next == i) {
+            copy += 1;
+            copy
+        } else {
+            copy = 0;
+            0
+        };
+        let y = &f.symbols[i];
+        if y.guid.is_nil() {
+            continue;
+        }
+        let mut push = |line, i, a: P2, b: P2| {
+            if a.dist(b) > 1e-6 {
+                edges.push((DimRef::Symbol(y.guid, line, i, item), a, b));
+            }
+        };
+        match mark {
+            PaperMark::Line { pts, .. } if !y.line.is_empty() => {
+                for (i, pair) in pts.windows(2).enumerate() {
+                    push(None, i, pair[0], pair[1]);
+                }
+            }
+            // A region's straight sketch lines, each by its GUID; an arc or a circle is no edge.
+            PaperMark::Fill { shape, .. } => {
+                for l in shape.lines.iter().filter(|l| !l.guid.is_nil()) {
+                    if let bimcraft_core::curves::Curve::Poly { points, arcs, closed: false } = &l.curve
+                        && let [a, b] = points[..]
+                        && arcs.iter().all(|t| *t == 0.0)
+                    {
+                        push(Some(l.guid), 0, a, b);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    edges
+}
+
 /// The references of `flexed` view `which` sees edge on besides its planes, each as the segment it is drawn as (the view's
 /// mm): extrusion ends, sketch lines and extrusions' sides (F7b), reference lines' faces.
 pub(super) fn traces(flexed: &Family, values: &BTreeMap<String, Val>, st: &Staged, which: Which) -> Vec<(DimRef, P2, P2)> {
     let mut out = constraints::end_faces(flexed, values, st, which);
     out.extend(constraints::sketch_faces(flexed, values, st, which));
     out.extend(constraints::line_faces(flexed, st, which));
+    out.extend(symbol_edges(flexed, values, which));
     out
 }
 
@@ -585,6 +636,7 @@ pub(super) fn line_at(
     let line = constraints::line_faces(flexed, st, which)
         .into_iter()
         .chain(constraints::sketch_faces(flexed, values, st, which))
+        .chain(symbol_edges(flexed, values, which))
         .filter(|(r, ..)| constraints::view_way(flexed, r, values, view).is_ok())
         .map(|(r, a, b)| (off(p, screen(a), screen(b)), r))
         .filter(|(d, _)| *d < NEAR)
@@ -1265,7 +1317,7 @@ impl FamilyEditor {
 
 impl Views {
     /// The staged model of view `which`, while it is the one drawn.
-    fn staged_for(&self, which: Which) -> Option<&Staged> {
+    pub(super) fn staged_for(&self, which: Which) -> Option<&Staged> {
         self.cache.as_ref().filter(|c| c.which == which).map(|c| &c.staged)
     }
 }
