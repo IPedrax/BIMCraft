@@ -721,6 +721,9 @@ pub(crate) struct FamilyEditor {
     find_replace: Option<find_replace::FindReplace>,
     /// Insert > Import CAD's dialog, open on a drawing: what each of its layers becomes.
     pub(crate) cad_dialog: Option<cad_dialog::CadDialog>,
+    /// A profile's outline lines picked one by one (Modify | Lines takes those), with the selection they were picked into:
+    /// once the selection is another, the outline is taken whole again (`picked_outline_lines`).
+    outline_picks: Option<(Vec<select_box::Picked>, Vec<bimcraft_core::ids::Guid>)>,
     pub(crate) nested_instances: Vec<bimcraft_core::family::NestedInstance>,
     /// Create > Component, on: the nested family and type a click places.
     pub(crate) placing: Option<(String, String)>,
@@ -924,6 +927,7 @@ impl FamilyEditor {
             purging: None,
             find_replace: None,
             cad_dialog: None,
+            outline_picks: None,
             nested_instances: f.nested_instances.clone(),
             placing: None,
             into_host: false,

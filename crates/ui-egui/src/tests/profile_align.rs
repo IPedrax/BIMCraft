@@ -338,13 +338,20 @@ fn create_tab(h: &mut Harness<BimApp>) {
 fn a_profiles_create_tab_is_revits_line_detail_component_dimension_and_datum_with_no_forms() {
     let mut h = opened(&board(), 24.0);
     create_tab(&mut h);
-    for label in ["Line", "Detail Component", "Detail Group", "Reference Plane", "Aligned Dimension"] {
+    for label in
+        ["Line", "Detail Component", "Detail Group", "Reference Plane", "Aligned Dimension", "Angular", "Radial", "Diameter", "Text"]
+    {
         assert!(h.query_by_label(label).is_some(), "{label} on a profile's Create tab");
     }
     assert!(h.query_by_role_and_label(Role::ComboBox, "Subcategory:").is_some(), "the Subcategory Line draws in");
     for label in ["Extrusion", "Blend", "Revolve", "Void Forms", "Model Text"] {
         assert!(h.query_by_label(label).is_none(), "no {label}: a profile is lines alone");
     }
+    // Text: a note clicked into the plan.
+    press(&mut h, "Text");
+    click_family(&mut h, [2.0 * INCH, 2.0 * INCH, 0.0]);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!(f.symbols.iter().filter(|y| y.text.is_some()).count(), 1, "{}", h.state().status.text);
 }
 
 #[test]
@@ -445,4 +452,111 @@ fn import_cads_dialog_brings_each_layer_in_as_profile_lines_symbolic_lines_or_no
     press(&mut h, "OK");
     assert!(h.state().status.error, "{}", h.state().status.text);
     assert_eq!(editor(&h).draft_family().unwrap().symbols.len(), 1);
+}
+
+/// A click at family point `p` with `modifiers` held, as a user Ctrl-clicks to add to the selection.
+fn click_with(h: &mut Harness<BimApp>, p: [f64; 2], modifiers: egui::Modifiers) {
+    let at = editor(h).views.screen_of([p[0], p[1], 0.0]).expect("a view shown");
+    h.event(egui::Event::ModifiersChanged(modifiers));
+    h.hover_at(at);
+    h.run();
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers });
+    }
+    h.run();
+    h.event(egui::Event::ModifiersChanged(egui::Modifiers::NONE));
+    h.run();
+}
+
+#[test]
+fn a_click_picks_one_line_of_a_profiles_outline_and_convert_lines_takes_the_lines_picked() {
+    let mut h = opened(&board(), 24.0);
+    let (t, w) = (0.75 * INCH, 3.5 * INCH);
+    let context = |h: &mut Harness<BimApp>| {
+        h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Context;
+        h.run();
+    };
+    // A click on the board's outer side picks that line alone: Modify | Lines, Lines (1) in Properties.
+    click_family(&mut h, [t, w / 2.0, 0.0]);
+    assert_eq!(editor(&h).picked_outline_lines(), vec![g(OUT)], "the side clicked, alone");
+    context(&mut h);
+    assert!(h.query_all_by_label("Modify | Lines").count() > 0);
+    assert!(painted_text(&h).contains(&"Lines (1)".to_string()), "Properties counts the lines picked");
+    // Convert Lines on it alone: the outline would open, said plainly, the draft as it was.
+    let was = editor(&h).draft_family().unwrap();
+    press(&mut h, "Convert Lines");
+    let said = h.state().status.text.clone();
+    assert!(h.state().status.error && said.contains("would leave its outline open"), "{said}");
+    assert!(!said.contains("loop is open"), "not the sketch's own words: {said}");
+    assert_eq!(editor(&h).draft_family().unwrap(), was);
+    // Ctrl adds the top (away from the middle, where its shape handle is), Shift takes it away again. (The back and the bottom lie on the centre planes, which a click there
+    // takes first, as Align's does.)
+    click_with(&mut h, [0.2 * t, w], egui::Modifiers::CTRL);
+    assert_eq!(editor(&h).picked_outline_lines(), vec![g(OUT), g("55555555-5555-4555-8555-0000000000f3")], "two lines picked");
+    context(&mut h);
+    assert!(painted_text(&h).contains(&"Lines (2)".to_string()));
+    click_with(&mut h, [0.2 * t, w], egui::Modifiers::SHIFT);
+    assert_eq!(editor(&h).picked_outline_lines(), vec![g(OUT)], "the top let go");
+    // The whole outline (as the browser selects it) converts.
+    editor_mut(&mut h).select_form(0);
+    context(&mut h);
+    press(&mut h, "Convert Lines");
+    assert!(!h.state().status.error, "{}", h.state().status.text);
+    let f = editor(&h).draft_family().unwrap();
+    assert_eq!((f.forms.len(), f.symbols.len()), (0, 4), "the board's four lines symbolic");
+    // A symbolic line is picked by a click on it too.
+    click_family(&mut h, [t, w / 2.0, 0.0]);
+    assert!(editor(&h).selected_symbol().is_some(), "a click on a symbolic line selects it");
+}
+
+#[test]
+fn a_profile_shows_lines_never_an_extrusions_parts() {
+    let mut h = opened(&board(), 24.0);
+    editor_mut(&mut h).select_form(0);
+    h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Context;
+    h.run();
+    for label in [
+        "Extrusion",
+        "Extrusion Start",
+        "Extrusion End",
+        "Depth",
+        "Edit Extrusion",
+        "Join Geometry",
+        "Paint",
+        "Edit Work Plane",
+        "Material",
+        "Solid/Void",
+    ] {
+        assert!(h.query_by_label(label).is_none(), "no {label} on a profile's outline");
+    }
+    assert!(painted_text(&h).contains(&"Lines (4)".to_string()), "Properties: its lines");
+    assert!(h.query_by_label("Edit Lines").is_some(), "its lines drawn again");
+    assert!(h.query_by_label("Profile Lines").is_some(), "the browser lists its lines");
+    assert!(h.query_by_label("Forms").is_none(), "never forms");
+    // Its Create tab has no Connector, and nothing selected, Properties none of a component's placement rows.
+    editor_mut(&mut h).selection.clear();
+    create_tab(&mut h);
+    for label in ["Connector", "Work Plane-Based", "Cut with Voids When Loaded", "Always Vertical"] {
+        assert!(h.query_by_label(label).is_none(), "no {label} in a profile");
+    }
+    // Edit Lines: the outline's sketch, Modify | Place Lines, with no depth or material.
+    editor_mut(&mut h).select_form(0);
+    h.state_mut().active_family_mut().unwrap().doc_tab = crate::editor::DocTab::Context;
+    h.run();
+    press(&mut h, "Edit Lines");
+    assert!(editor(&h).sketching());
+    assert_eq!(editor(&h).sketch_title(), Some("Modify | Place Lines"));
+    for label in ["Depth", "Extrusion Start", "Material", "Solid/Void", "Void Extrusion"] {
+        assert!(h.query_by_label(label).is_none(), "no {label} while its lines are drawn");
+    }
+}
+
+#[test]
+fn a_small_profile_opens_fitted_to_its_lines_not_to_a_components_room() {
+    let f = board();
+    let (mut h, _) = open(&format!("family {f}"), "Board");
+    view(&mut h, Some(Which::Plan));
+    let (a, b) = (editor(&h).views.screen_of([0.0, 0.0, 0.0]).unwrap(), editor(&h).views.screen_of([INCH, 0.0, 0.0]).unwrap());
+    // A 3/4" by 3-1/2" board fills the plan: an inch is tens of pixels, not the few of a room two metres round.
+    assert!((b - a).length() >= 40.0, "an inch is {} pixels", (b - a).length());
 }

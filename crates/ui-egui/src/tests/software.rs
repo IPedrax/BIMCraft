@@ -365,7 +365,7 @@ fn profile_lines_shots() {
     std::fs::write(&path, dxf).unwrap();
     for dark in [false, true] {
         let look = if dark { "dark" } else { "light" };
-        for shot in ["create", "modify-lines", "import-cad"] {
+        for shot in ["create", "modify-lines", "one-line", "import-cad"] {
             let mut h = drawn(script, crate::style::Profile::Rev, dark, false);
             h.state_mut().edit_family("Trim");
             for _ in 0..4 {
@@ -377,6 +377,14 @@ fn profile_lines_shots() {
                     "create" => ed.doc_tab = crate::editor::DocTab::Create,
                     "modify-lines" => {
                         ed.select_form(0);
+                        ed.doc_tab = crate::editor::DocTab::Context;
+                    }
+                    // One line of the outline picked, as a click on it picks it.
+                    "one-line" => {
+                        let side = ed.draft_family().ok().and_then(|f| f.forms.first().and_then(|f| f.sketch.get(1)).map(|l| l.guid));
+                        if let Some(g) = side {
+                            ed.click_outline_line(g, crate::editor::select_box::How::Replace);
+                        }
                         ed.doc_tab = crate::editor::DocTab::Context;
                     }
                     _ => ed.doc_tab = crate::editor::DocTab::Insert,

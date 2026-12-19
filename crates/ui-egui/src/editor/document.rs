@@ -573,8 +573,11 @@ fn context(ed: &FamilyEditor) -> Option<&'static str> {
         if ed.selected_line().is_some() {
             return Some(msg!("Modify | Reference Lines"));
         }
-        // A profile's lines, the outline's or symbolic, are Revit's Modify | Lines.
+        // A profile's lines, the outline's or symbolic, one or several, are Revit's Modify | Lines.
         let profile = ed.category == bimcraft_core::family::Category::Profile;
+        if ed.lines_selected().is_some() {
+            return Some(msg!("Modify | Lines"));
+        }
         if let Some(i) = ed.selected_symbol() {
             return Some(if profile && ed.symbol_is_line(i) { msg!("Modify | Lines") } else { msg!("Modify | Symbols") });
         }
@@ -857,6 +860,11 @@ impl BimApp {
                         later(ui, Icon::ModelText, msg!("Model Text"));
                     });
                 }
+                // A profile's Create tab is Revit's Profile template's: Detail, Dimension, Text, Datum, Work Plane.
+                if profile {
+                    dimension_panel(ui, ed);
+                    profile_text_panel(ui, ed);
+                }
                 ribbon::yielding(ui, msg!("Datum"), |ui| {
                     // Drawn in a plan or an elevation of a family that isn't adaptive, as Revit's (F4).
                     let tip = msg!("Reference Plane (RP): a plane drawn by two clicks in a plan or an elevation");
@@ -881,7 +889,7 @@ impl BimApp {
                     later(ui, Icon::Level, "Level");
                 });
                 // Drawn in a plan or an elevation of a family that isn't adaptive (F7).
-                if !adaptive {
+                if !adaptive && !profile {
                     dimension_panel(ui, ed);
                 }
                 // In {3D} too, where Show draws it over the preview.
@@ -1239,66 +1247,71 @@ impl BimApp {
                 // Keep all three Geometry menus in the same ribbon panel.
                 let mut painting: Option<bool> = None;
                 let mut cutting: Option<super::cutting::CutTool> = None;
-                ribbon::panel(ui, msg!("Geometry"), |ui| {
-                    use super::cutting::CutTool;
-                    let why = ed.cutting_blocked();
-                    let hand = ed.views.cutting.map(|c| c.mode);
-                    let cut = [(CutTool::Cut, msg!("Cut Geometry")), (CutTool::Uncut, msg!("Uncut Geometry"))];
-                    let join = [
-                        (CutTool::Join, msg!("Join Geometry")),
-                        (CutTool::Switch, msg!("Switch Join Order")),
-                        (CutTool::Unjoin, msg!("Unjoin Geometry")),
-                    ];
-                    let groups = [
-                        (
-                            cut.as_slice(),
-                            (Icon::CutGeometry, "Cut"),
-                            msg!("Cut Geometry (GU): pick a form, then the form or void that cuts it; Uncut Geometry takes a cut back"),
-                        ),
-                        (
-                            join.as_slice(),
-                            (Icon::JoinGeometry, "Join Geometry"),
-                            msg!(
-                                "Join Geometry (JO): pick a solid form, then another that cuts it where they overlap; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
+                // A profile's lines are never solids, so there is nothing to cut, join or paint.
+                let solids = ed.category != bimcraft_core::family::Category::Profile;
+                if solids {
+                    ribbon::panel(ui, msg!("Geometry"), |ui| {
+                        use super::cutting::CutTool;
+                        let why = ed.cutting_blocked();
+                        let hand = ed.views.cutting.map(|c| c.mode);
+                        let cut = [(CutTool::Cut, msg!("Cut Geometry")), (CutTool::Uncut, msg!("Uncut Geometry"))];
+                        let join = [
+                            (CutTool::Join, msg!("Join Geometry")),
+                            (CutTool::Switch, msg!("Switch Join Order")),
+                            (CutTool::Unjoin, msg!("Unjoin Geometry")),
+                        ];
+                        let groups = [
+                            (
+                                cut.as_slice(),
+                                (Icon::CutGeometry, "Cut"),
+                                msg!("Cut Geometry (GU): pick a form, then the form or void that cuts it; Uncut Geometry takes a cut back"),
                             ),
-                        ),
-                    ];
-                    for (tools, (icon, label), tip) in groups {
-                        let active = hand.filter(|m| tools.iter().any(|(t, _)| t == m));
-                        let icon = match active {
-                            Some(CutTool::Uncut) => Icon::UncutGeometry,
-                            Some(CutTool::Switch) => Icon::SwitchJoinOrder,
-                            Some(CutTool::Unjoin) => Icon::UnjoinGeometry,
-                            _ => icon,
-                        };
-                        let r = ui.add_enabled_ui(why.is_none(), |ui| crate::small_button(ui, icon, label, active.is_some(), tip));
-                        let button = match why.as_deref() {
-                            Some(why) => r.inner.on_disabled_hover_text(why),
-                            None => r.inner,
-                        };
-                        ribbon::choices(ui, &button, false, |ui| {
-                            for (mode, name) in tools {
-                                if ui.button(t(name)).clicked() {
-                                    cutting = Some(*mode);
-                                    ui.close();
+                            (
+                                join.as_slice(),
+                                (Icon::JoinGeometry, "Join Geometry"),
+                                msg!(
+                                    "Join Geometry (JO): pick a solid form, then another that cuts it where they overlap; Switch Join Order flips which cuts which, and Unjoin Geometry takes the join back"
+                                ),
+                            ),
+                        ];
+                        for (tools, (icon, label), tip) in groups {
+                            let active = hand.filter(|m| tools.iter().any(|(t, _)| t == m));
+                            let icon = match active {
+                                Some(CutTool::Uncut) => Icon::UncutGeometry,
+                                Some(CutTool::Switch) => Icon::SwitchJoinOrder,
+                                Some(CutTool::Unjoin) => Icon::UnjoinGeometry,
+                                _ => icon,
+                            };
+                            let r = ui.add_enabled_ui(why.is_none(), |ui| crate::small_button(ui, icon, label, active.is_some(), tip));
+                            let button = match why.as_deref() {
+                                Some(why) => r.inner.on_disabled_hover_text(why),
+                                None => r.inner,
+                            };
+                            ribbon::choices(ui, &button, false, |ui| {
+                                for (mode, name) in tools {
+                                    if ui.button(t(name)).clicked() {
+                                        cutting = Some(*mode);
+                                        ui.close();
+                                    }
                                 }
-                            }
-                        });
-                    }
-                    if !adaptive {
-                        let ready = ed.paint_ready();
-                        let icon = if ed.views.painting == Some(true) { Icon::Unpaint } else { Icon::Paint };
-                        let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
-                        let button = ui.add_enabled_ui(ready, |ui| big_button(ui, icon, "Paint", ed.views.painting.is_some(), tip)).inner;
-                        ribbon::choices(ui, &button, false, |ui| {
-                            for (remove, name) in [(false, msg!("Paint")), (true, msg!("Remove Paint"))] {
-                                if ui.button(t(name)).clicked() {
-                                    painting = Some(remove);
+                            });
+                        }
+                        if !adaptive {
+                            let ready = ed.paint_ready();
+                            let icon = if ed.views.painting == Some(true) { Icon::Unpaint } else { Icon::Paint };
+                            let tip = msg!("Paint (PT): lay a material, and its texture, over the face you click in the 3D view");
+                            let button =
+                                ui.add_enabled_ui(ready, |ui| big_button(ui, icon, "Paint", ed.views.painting.is_some(), tip)).inner;
+                            ribbon::choices(ui, &button, false, |ui| {
+                                for (remove, name) in [(false, msg!("Paint")), (true, msg!("Remove Paint"))] {
+                                    if ui.button(t(name)).clicked() {
+                                        painting = Some(remove);
+                                    }
                                 }
-                            }
-                        });
-                    }
-                });
+                            });
+                        }
+                    });
+                }
                 if let Some(mode) = cutting {
                     match ed.cutting_tool(mode) {
                         Ok(()) => self.status = Status::default(),
@@ -1334,7 +1347,10 @@ impl BimApp {
                             }
                         });
                     }
-                    if let Some(i) = ed.selected_form() {
+                    // A profile's outline is lines on Ref. Level: Modify | Lines below, with no work plane and no extrusion.
+                    if let Some(i) = ed.selected_form()
+                        && ed.category != bimcraft_core::family::Category::Profile
+                    {
                         self.form_work_plane_panel(ui, ed, i);
                         self.form_mode_panel(ui, ed, i);
                         visibility_panel(ui, ed, super::visibility::Target::Form(i));
@@ -1391,7 +1407,8 @@ impl BimApp {
         }
         // Where the family joins a system (#269), as Revit's Connectors panel, before Family Editor, in every category's family:
         // each placed at the family's origin and selected, its place and what it carries typed in Properties.
-        if tab == DocTab::Create && ed.adaptive.is_none() {
+        // A profile joins no system: it is only lines, swept.
+        if tab == DocTab::Create && ed.adaptive.is_none() && ed.category != bimcraft_core::family::Category::Profile {
             connectors_panel(ui, ed);
         }
         let into_host = ed.into_host;
@@ -1524,6 +1541,14 @@ impl BimApp {
         let category = category_label(ed.category);
         let selected = ed.modeller.selection.clone();
         let params = ed.parameter_kinds();
+        // A profile's lines, its outline among them or several at once: Revit's Lines, by their Subcategory.
+        if let Some(lines) = ed.lines_selected()
+            && (lines.outline.is_some() || lines.symbols.len() > 1)
+        {
+            profile_lines_properties(ui, &mut ed, &lines);
+            self.put_family(ed);
+            return;
+        }
         // Several selected (FE-1): how many, and none of their rows.
         if ed.adaptive.is_none() && ed.selection.len() > 1 {
             selector(ui, Icon::Modify, &tf("Multi-Select ({})", &[&ed.selection.len().to_string()]));
@@ -1734,7 +1759,11 @@ impl BimApp {
                     .iter()
                     .enumerate()
                     .map(|(i, f)| {
-                        let edit = f.form().map(|x| super::extrusion::edit_label(x.kind())).unwrap_or(msg!("Edit Extrusion"));
+                        let edit = if ed.category == bimcraft_core::family::Category::Profile {
+                            msg!("Edit Lines")
+                        } else {
+                            f.form().map(|x| super::extrusion::edit_label(x.kind())).unwrap_or(msg!("Edit Extrusion"))
+                        };
                         // A profile's outline is edited as its twin's one form: named as what it is.
                         let name =
                             if ed.category == bimcraft_core::family::Category::Profile { t("Outline").to_string() } else { f.describe() };
@@ -1745,6 +1774,10 @@ impl BimApp {
             ),
             _ => (Vec::new(), Vec::new()),
         };
+        // A profile is lines: its outline and its symbolic lines, named so, never forms and symbols.
+        let profile = self.active_family().is_some_and(|ed| ed.category == bimcraft_core::family::Category::Profile);
+        let (forms_heading, symbols_heading) =
+            if profile { (t("Profile Lines"), t("Symbolic Profile Lines")) } else { (t("Forms"), t("Symbols")) };
         let mut asked = None;
         ScrollArea::vertical().id_salt("family-browser").auto_shrink([false, false]).show(ui, |ui| {
             Frame::new().inner_margin(8.0).show(ui, |ui| {
@@ -1783,7 +1816,7 @@ impl BimApp {
                 });
                 self.nested_browser(ui);
                 if !forms.is_empty() {
-                    egui::CollapsingHeader::new(t("Forms")).id_salt("family-forms").default_open(true).show(ui, |ui| {
+                    egui::CollapsingHeader::new(forms_heading).id_salt("family-forms").default_open(true).show(ui, |ui| {
                         let last = forms.len() - 1;
                         for (i, (form, mesh, edit)) in forms.iter().enumerate() {
                             let r = ui.selectable_label(picked(super::select_box::Picked::Form(i)), form);
@@ -1797,12 +1830,15 @@ impl BimApp {
                                 if ui.add_enabled(!mesh, egui::Button::new(t(edit))).clicked() {
                                     asked = Some(Asked::Edit(i));
                                 }
-                                ui.separator();
-                                if ui.add_enabled(i > 0, egui::Button::new(t("Move Up"))).clicked() {
-                                    asked = Some(Asked::Move(i, -1));
-                                }
-                                if ui.add_enabled(i < last, egui::Button::new(t("Move Down"))).clicked() {
-                                    asked = Some(Asked::Move(i, 1));
+                                // A void cuts the forms listed above it: a profile has one outline and no voids.
+                                if !profile {
+                                    ui.separator();
+                                    if ui.add_enabled(i > 0, egui::Button::new(t("Move Up"))).clicked() {
+                                        asked = Some(Asked::Move(i, -1));
+                                    }
+                                    if ui.add_enabled(i < last, egui::Button::new(t("Move Down"))).clicked() {
+                                        asked = Some(Asked::Move(i, 1));
+                                    }
                                 }
                                 ui.separator();
                                 if ui.button(t("Delete")).clicked() {
@@ -1813,7 +1849,7 @@ impl BimApp {
                     });
                 }
                 if !symbols.is_empty() {
-                    egui::CollapsingHeader::new(t("Symbols")).id_salt("family-symbols").default_open(true).show(ui, |ui| {
+                    egui::CollapsingHeader::new(symbols_heading).id_salt("family-symbols").default_open(true).show(ui, |ui| {
                         for (i, symbol) in symbols.iter().enumerate() {
                             let r = ui.selectable_label(picked(super::select_box::Picked::Symbol(i)), symbol);
                             if r.clicked() {
@@ -2222,7 +2258,9 @@ impl BimApp {
             }
             // A selected extrusion's (or Blend's) Depth on the Options Bar: a sweep has no ends to measure.
             let driven = ed.selected_form().map(|i| ed.driven_ends(i)).unwrap_or_default();
+            let profile = ed.category == bimcraft_core::family::Category::Profile;
             if let Some(i) = ed.selected_form()
+                && !profile
                 && let Some(f) = ed.forms.get_mut(i)
                 && !f.revolve
                 && !f.mesh()
@@ -3086,6 +3124,20 @@ fn profile_detail_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
     });
 }
 
+/// A profile's Text panel: a note clicked into its plan, for whoever edits the profile. A sweep's section draws its lines,
+/// never its notes.
+fn profile_text_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
+    ribbon::panel(ui, msg!("Text"), |ui| {
+        use super::views::SymbolKind;
+        let drawing = ed.views.symbol.as_ref().is_some_and(|d| d.kind == SymbolKind::Text);
+        let tip =
+            msg!("Text: click where a note goes in the profile's plan, then type it in Properties; a sweep's section doesn't draw it");
+        if big_button(ui, Icon::Text, "Text", drawing, tip).clicked() {
+            ed.start_symbol_draw(SymbolKind::Text, "");
+        }
+    });
+}
+
 /// Whether the profile's Line draws symbolic profile lines (the Subcategory on its Detail panel), for the session.
 pub(super) fn profile_subcategory(ui: &Ui) -> bool {
     ui.data(|d| d.get_temp::<bool>(UiId::unique("profile-line-subcategory"))).unwrap_or(false)
@@ -3108,6 +3160,26 @@ fn subcategory_choice(ui: &mut Ui, salt: &str, symbolic: bool) -> bool {
     on
 }
 
+/// The Subcategory drop-down of lines selected: `kind` what they are (symbolic or not; none, both kinds, shown blank).
+/// The kind picked, if one was.
+fn subcategory_pick(ui: &mut Ui, salt: &str, kind: Option<bool>) -> Option<bool> {
+    let label = ui.label(t("Subcategory:"));
+    let mut picked = None;
+    ComboBox::from_id_salt(salt)
+        .selected_text(kind.map(|k| t(subcategory_name(k))).unwrap_or(""))
+        .width(150.0)
+        .show_ui(ui, |ui| {
+            for choice in [false, true] {
+                if ui.selectable_label(kind == Some(choice), t(subcategory_name(choice))).clicked() {
+                    picked = Some(choice);
+                }
+            }
+        })
+        .response
+        .labelled_by(label.id);
+    picked
+}
+
 /// A profile line's subcategory as Revit names it: Profiles, the outline, or Symbolic Profile Lines.
 pub(super) fn subcategory_name(symbolic: bool) -> &'static str {
     if symbolic { msg!("Symbolic Profile Lines") } else { msg!("Profiles") }
@@ -3116,24 +3188,77 @@ pub(super) fn subcategory_name(symbolic: bool) -> &'static str {
 /// A profile's lines selected, as Revit's Modify | Lines offers them: their Subcategory, which moves them to the other
 /// kind, and Convert Lines, which does the same; `outline`, the outline (else the symbol `symbol`).
 fn profile_lines_panels(ui: &mut Ui, ed: &mut FamilyEditor, base: &Arc<Model>) -> Option<Result<(u64, u64), String>> {
-    let target = match (ed.selected_form(), ed.selected_symbol()) {
-        (Some(_), _) => super::LinesOf::Outline,
-        (None, Some(i)) if ed.symbol_is_line(i) => super::LinesOf::Symbol(i),
-        _ => return None,
+    let lines = ed.lines_selected()?;
+    // Which kind the lines are: blank while both are selected, as Revit's drop-down is for a mixed selection.
+    let kind = match (lines.outline.is_some(), lines.symbols.is_empty()) {
+        (true, true) => Some(false),
+        (false, false) => Some(true),
+        _ => None,
     };
-    let symbolic = matches!(target, super::LinesOf::Symbol(_));
-    let mut convert = false;
+    let (mut convert, mut to) = (false, None);
     // Kept whole as the tab makes room: a folded drop-down would hide which kind the lines are.
     ribbon::kept(ui, msg!("Subcategory"), |ui| {
-        crate::stacked(ui, |ui| convert |= subcategory_choice(ui, "profile-lines-subcategory", symbolic) != symbolic);
+        crate::stacked(ui, |ui| to = subcategory_pick(ui, "profile-lines-subcategory", kind).filter(|s| Some(*s) != kind));
     });
+    let mut edit = false;
     ribbon::panel(ui, msg!("Edit"), |ui| {
         let tip = msg!(
             "Convert Lines: profile lines become symbolic profile lines (drawn where a sweep is cut square, never built), and symbolic ones profile lines"
         );
         convert |= big_button(ui, Icon::ConvertLines, msg!("Convert Lines"), false, tip).clicked();
+        if lines.outline.is_some() {
+            let tip = msg!("Edit Lines: draw the profile's lines again in a sketch, Finish making them its outline");
+            edit = big_button(ui, Icon::Line, msg!("Edit Lines"), false, tip).clicked();
+        }
     });
-    convert.then(|| ed.convert_lines(base, target))
+    if lines.outline.is_some() {
+        visibility_panel(ui, ed, super::visibility::Target::Form(0));
+    }
+    if edit && let Err(e) = ed.edit_form_sketch(0) {
+        return Some(Err(e));
+    }
+    // A Subcategory chosen converts the lines of the other kind alone; Convert Lines, every line selected.
+    let lines = match to {
+        Some(true) => super::LinesOf { outline: lines.outline, symbols: Vec::new() },
+        Some(false) => super::LinesOf { outline: None, symbols: lines.symbols },
+        None if convert => lines,
+        None => return None,
+    };
+    Some(ed.convert_lines(base, &lines))
+}
+
+/// A profile's lines' Properties, the outline's among them or several: Revit's Lines (n), their Subcategory, the outline's
+/// Visibility Settings.
+fn profile_lines_properties(ui: &mut Ui, ed: &mut FamilyEditor, lines: &super::LinesOf) {
+    let outline = match &lines.outline {
+        Some(picked) if picked.is_empty() => ed.forms.first().map_or(0, |f| f.original.sketch.len()),
+        Some(picked) => picked.len(),
+        None => 0,
+    };
+    selector(ui, Icon::Line, &tf("Lines ({})", &[&(outline + lines.symbols.len()).to_string()]));
+    ui.add_space(6.0);
+    let mut edit_visibility = false;
+    if lines.outline.is_some() {
+        group(ui, msg!("Graphics"), |ui| {
+            let l = ui.label(t("Visibility/Graphics Overrides"));
+            let tip = msg!("Family Element Visibility Settings: the views and detail levels it is drawn in");
+            edit_visibility = ui.button(t("Edit…")).labelled_by(l.id).on_hover_text(t(tip)).clicked();
+            ui.end_row();
+        });
+    }
+    group(ui, msg!("Identity Data"), |ui| {
+        let l = ui.label(t("Subcategory"));
+        let kind = match (lines.outline.is_some(), lines.symbols.is_empty()) {
+            (true, true) => t("Profiles"),
+            (false, false) => t("Symbolic Profile Lines"),
+            _ => "",
+        };
+        ui.label(kind).labelled_by(l.id);
+        ui.end_row();
+    });
+    if edit_visibility {
+        ed.open_visibility(super::visibility::Target::Form(0));
+    }
 }
 
 /// A tool Revit's family editor has and BIMCraft does not yet: where Revit has it, greyed.

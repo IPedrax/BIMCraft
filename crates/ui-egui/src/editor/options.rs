@@ -155,6 +155,13 @@ pub(crate) fn rows(ui: &mut Ui, o: &mut OptionsText, category: Category, units: 
         o.text_rotates = picked == rotates;
         ui.end_row();
     }
+    // A profile is lines a sweep builds: it isn't placed, cut or hosted, so it has none of a component's placement rows.
+    if category == Category::Profile {
+        tick(ui, SHARED, &mut o.shared, true);
+        text(ui, salt, OMNICLASS_NUMBER, &mut o.omniclass_number, w, Some("23.30.20.17"));
+        text(ui, salt, OMNICLASS_TITLE, &mut o.omniclass_title, w, None);
+        return;
+    }
     let hosted = category.hosted();
     // A door's or a window's family can't be one, though one a file made so can still be turned off.
     let allowed = !hosted || o.work_plane_based;

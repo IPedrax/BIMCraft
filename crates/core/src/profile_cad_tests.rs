@@ -204,6 +204,35 @@ fn convert_lines_turns_a_profiles_lines_symbolic_and_back_keeping_their_formulas
 }
 
 #[test]
+fn convert_lines_on_one_line_of_a_closed_outline_says_the_outline_would_open_and_changes_nothing() {
+    let mut s = Session::new();
+    // A board's outline, its top missing, drawn as a symbolic line.
+    let side = |a: [f64; 2], b: [f64; 2]| json!({"start": a, "end": b});
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Board", "category": "profile", "types": {"A": {}},
+            "profile": [side([0.0, 0.0], [25.0, 0.0]), side([25.0, 0.0], [25.0, 50.0]), side([25.0, 50.0], [0.0, 50.0]),
+                side([0.0, 50.0], [0.0, 0.0])],
+            "symbols": [{"line": [[0, 60], [25, 60]]}]}),
+    );
+    let (outline, symbols) = guids(&s, "Board");
+    // One side of the outline made symbolic: the outline would no longer close, said plainly, and nothing changes.
+    for lines in [vec![outline[1].clone()], vec![symbols[0].clone()]] {
+        let e = err(&mut s, "convert_lines", json!({"family": "Board", "lines": lines}));
+        assert!(e.contains("would leave its outline open"), "{e}");
+        assert!(e.contains("Convert every line of a loop together"), "{e}");
+        assert_eq!(guids(&s, "Board"), (outline.clone(), symbols.clone()));
+    }
+    // A view picks one line of the outline, as its twin draws it: the right side by a click beside it, nothing inside.
+    let twin = s.model.families["Board"].profile_twin().unwrap();
+    let v = twin.values("A", &Default::default()).unwrap();
+    let at = |x: f64, y: f64| twin.profile_line_at(&v, crate::geom::P2(x, y), 1.0).map(|g| g.to_string());
+    assert_eq!(at(25.5, 20.0), Some(outline[1].clone()));
+    assert_eq!(at(12.0, 20.0), None);
+}
+
+#[test]
 fn convert_lines_keeps_an_arc_an_arc_and_refuses_what_isnt_a_line() {
     let path = drawing("convert");
     let mut s = Session::new();

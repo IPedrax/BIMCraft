@@ -1579,14 +1579,29 @@ cornice by `BIMCRAFT_CORNICE_DXF`), and `wall_sweep_tests.rs`.
 
 `convert_lines` is Revit's Convert Lines: the GUIDs given, of profile lines or of symbolic lines and arcs, each become the
 other kind, their numbers and formulas kept (an arc's worked out for the family's first type, or `type`); the dimensions
-and locks on a line made symbolic go, and an outline that no longer closes is refused. `dxf_layers {path}` reads a drawing's
+and locks on a line made symbolic go, and an outline that no longer closes is refused in a user's words ("converting this
+line would leave its outline open"), not the sketch's. `dxf_layers {path}` reads a drawing's
 layers (each one's entities and lines, and whether its file shows it) and brings nothing in.
+
+A profile's symbolic lines go with its outline as its dimensions and locks size it (`Family::symbols_following`, applied by
+`flexed` to the profile and to its twin): a point drawn as numbers on a corner of the outline stays on that corner, and one
+on a reference plane of the family's own that moved goes with the plane; a point drawn by a formula is the formula's, and an
+arc, a text, a dot or a fill stays where it is drawn. Sections draw the symbolic lines so flexed. A profile's views are
+framed on its lines, its own planes and its origin, a quarter of their size round them (an inch at least), so a 3/4" board
+fills the view (`views::profile_room`).
 
 On screen a profile's Create tab is Revit's Profile template's: a Detail panel with Line and its Subcategory beside it
 (Profiles, the outline: Line opens its sketch, a new one of GUID `PROFILE_SKETCH` when the profile has none; Symbolic Profile
-Lines: Line draws a symbolic line in the plan), Detail Component and Detail Group greyed, then Datum, Dimension and Work
-Plane, and no Forms or Model panel. The outline or a symbolic line selected is Modify | Lines, with the Subcategory
-drop-down and Edit > Convert Lines, both running `convert_lines` on the draft (`editor/document.rs`, `editor/extrusion.rs`).
+Lines: Line draws a symbolic line in the plan), Detail Component and Detail Group greyed, then Dimension (Aligned, Angular,
+Radial, Diameter), Text (a note in the plan, which a sweep's section doesn't draw), Datum and Work Plane, and no Forms, Model
+or Connectors panel. A click on the outline picks the one line under it (`Family::profile_line_at`), Ctrl adds lines and
+Shift takes them away; a click on a symbolic line picks it. Lines selected are Modify | Lines: the Subcategory drop-down
+(blank for a mix; choosing one converts the lines of the other kind), Edit > Convert Lines (every line selected) and Edit
+Lines (the outline's sketch again, Modify | Place Lines), and the outline's Visibility Settings, all running on the draft
+(`editor/document.rs`, `editor/extrusion.rs`). Properties reads Lines (n) and their Subcategory. None of the outline's twin
+shows: no Extrusion Start or End, Depth, Work Plane, Material, Solid/Void, Cut, Join or Paint; the family's own Properties
+keep Shared and OmniClass, without Work Plane-Based, Always Vertical, Cut with Voids, a room point, Cut in Views or Default
+Elevation; the browser lists Profile Lines and Symbolic Profile Lines.
 Insert > Import CAD opens a dialog (`editor/cad_dialog.rs`) listing the drawing's layers by `dxf_layers`, each Profile
 Lines, Symbolic Lines or Don't Import (a layer with lines starts as Symbolic Lines, as an import lands on Symbolic Profile
 Lines; one with none, or hidden in its file, is left out), and its units; OK runs `import_cad` for each kind, origin to
@@ -1596,8 +1611,8 @@ Left out, each a task: the Family Editor's Profile template (a new profile famil
 drawn with Line); Select Profile on screen; a profile family's usage (Revit's Profile Usage, which filters pick lists);
 a profile's own type parameter on the host (a Family Type parameter of category profile); a CAD file kept whole in a profile
 (one insert, not exploded) and detail items nested in one; symbolic lines' constraints and their own Visibility/Graphics
-subcategory; converting single lines while the outline is sketched (Convert Lines takes the whole outline or one symbolic
-line); placing the drawing elsewhere than origin to origin from the dialog.
+subcategory; symbolic lines aligned and locked themselves (they follow corners and planes, as above); Arc Length
+dimensions; placing the drawing elsewhere than origin to origin from the dialog.
 
 ## Face tags
 
