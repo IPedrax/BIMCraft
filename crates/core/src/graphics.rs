@@ -169,6 +169,7 @@ pub const SUBCATEGORIES: &[Sub] = &[
     // `roofframingline`, shown unless a view hides them.
     Sub { key: "roofframing", parent: "roof", name: ui_msg!("Framing"), off: false },
     Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: false },
+    Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -1309,6 +1310,8 @@ pub struct Look {
     unframed_floors: bool,
     /// Roofs > Framing hidden: a framed roof's structure layer is drawn in place of its members.
     unframed_roofs: bool,
+    /// Roofs > Fascias hidden: no roof's fascias drawn.
+    fascias_hidden: bool,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1474,6 +1477,9 @@ impl Look {
         if crate::family::visibility::layer(vis).is_some_and(|f| self.hides_layer(f)) {
             return false;
         }
+        if vis & crate::family::visibility::FASCIA == crate::family::visibility::FASCIA {
+            return !self.fascias_hidden;
+        }
         match crate::family::visibility::framing(vis) {
             Some(member) if vis & crate::family::visibility::FLOOR != 0 => member != self.unframed_floors,
             Some(member) if vis & crate::family::visibility::ROOF != 0 => member != self.unframed_roofs,
@@ -1500,6 +1506,11 @@ impl Look {
     /// Whether it draws a framed floor's structure layer in place of its members: Floors > Framing hidden.
     pub fn unframed_floors(&self) -> bool {
         self.unframed_floors
+    }
+
+    /// Whether it hides roofs' fascias: Roofs > Fascias hidden.
+    pub fn fascias_hidden(&self) -> bool {
+        self.fascias_hidden
     }
 
     /// Whether it draws a framed roof's structure layer in place of its members: Roofs > Framing hidden.
@@ -1568,6 +1579,7 @@ impl Look {
             hidden_functions: WALL_LAYERS.iter().enumerate().filter(|(_, (_, key))| g.hides(key)).fold(0, |bits, (k, _)| bits | 1 << k),
             unframed_floors: g.hides("floorframing"),
             unframed_roofs: g.hides("roofframing"),
+            fascias_hidden: g.hides("rooffascia"),
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());

@@ -2217,11 +2217,12 @@ pub static ALL: &[Command] = &[
         ui_msg!("Edit Type"),
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
+         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion|fascia, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
          material?, profile?, shape?, web?, flange?, radius?, clear_section? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
          changes it everywhere it's used. \
+         A fascia type (Revit's) has `profile` (a profile family) and `profile_type` (its type), and `material?`. \
          A wall type's `framing` (a framing type's name, null for none) frames every wall of it: one of its structure layers \
          must be marked `framed` (its layers' `framed: true`, one at most), and that layer is kept as thick as the framing \
          type's `depth`. A framing type (see `frame`; all mm, every field optional, a new one starting from 2x4 at 16\" for a bearing wall) has \
@@ -3007,30 +3008,31 @@ pub static ALL: &[Command] = &[
         "fascia",
         msg!("Roof: Fascia"),
         &[],
-        "{roof: id, edges?: [edge, …], profile, type, horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, \
-         material?, mark?} runs a profile \
-         family's type (`family {category: profile}`) along a roof's level eaves, as Revit's Roof: Fascia: `edges` numbered as \
-         `gables` numbers them (edge i from point i to the next, the courtyards' after the boundary's), every level eave when \
-         left out; a gable's upright edge is a rake, refused. Its origin sits on the roof's outer edge at the underside of its \
-         build-up (`at: top`, at its top: Revit's two edges of an eave), moved `horizontal` mm out from the edge and `vertical` mm up; the profile's +x \
-         points out from the roof and +y up, so a cornice drawn under its origin hangs under the deck. `flip` mirrors it \
-         across its y axis (Revit's Flip About Vertical Axis), `upside_down` across its x axis (Flip About Horizontal Axis), \
-         `angle` turns it that many degrees about its origin (-360 to 360, counter-clockwise); `material` (else the roof's \
-         look); `mark`, Revit's Mark, a note of up to 256 characters. It follows the roof. Where two fascias' runs meet end to end, \
-         on one roof or two, they mitre when they are the same (profile, type, offsets, at, flips, angle) and their origins meet \
-         (the same x, y and z); else each end is cut square. There is no join switch. Each fascia gets its own id and GUID, \
-         as a part (`elements` shows them in `fascias`). Returns {roof, fascia: its index in the roof's `fascias`, edges, \
-         length: mm along its origin, out to its mitres (Revit's Length)}",
+        "{roof: id, type, edges?: [edge, …], horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, mark?} \
+         runs a fascia along a roof's level eaves, as Revit's Roof: Fascia. `type` is a fascia type (`type {category: fascia, \
+         name, profile, profile_type, material?}`: a profile family's type, `family {category: profile}`, and the fascias' \
+         material, else the roof's look), as Revit's type holds the profile and material. `edges` are numbered as `gables` \
+         numbers them (edge i from point i to the next, the courtyards' after the boundary's), every level eave when left out; \
+         a gable's upright edge is a rake, refused; an eave takes the same fascia once. The numbers follow the footprint when \
+         a command changes it. Its origin sits on the roof's outer edge at the underside of its build-up (`at: top`, at its \
+         top: Revit's two edges of an eave), moved `horizontal` mm out from the edge and `vertical` mm up (each within 3000); \
+         the profile's +x points out from the roof and +y up, so a cornice drawn under its origin hangs under the deck. \
+         `flip` mirrors it across its y axis (Revit's Flip About Vertical Axis), `upside_down` across its x axis (Flip About \
+         Horizontal Axis), `angle` turns it that many degrees about its origin (-360 to 360, counter-clockwise); `mark`, \
+         Revit's Mark, a note of up to 256 characters. It follows the roof. Where two fascias' runs meet end to end, on one \
+         roof or two, they mitre when they are the same (type, offsets, at, flips, angle) and their origins meet (the same x, \
+         y and z); else each end is cut square. There is no join switch. Each fascia gets its own id and GUID, as a part \
+         (`elements` shows them in `fascias`). Returns {roof, fascia: its index in the roof's `fascias`, edges, length: mm \
+         along its origin, out to its mitres (Revit's Length)}",
         fascia,
     ),
     edit(
         "fascia_modify",
         msg!("Modify Fascia"),
         &[],
-        "{roof: id, fascia, edges?, profile?, type?, horizontal?, vertical?, at?, flip?, upside_down?, angle?, material?, \
-         mark?} changes a roof's fascia \
-         `fascia` (its index in the roof's `fascias`, 0 first, or its own id or GUID): a key left out is kept; `edges` sets \
-         the eaves it runs along again (Revit's Add/Remove Segments), `material: \"\"` gives it the roof's look again. \
+        "{roof: id, fascia, edges?, type?, horizontal?, vertical?, at?, flip?, upside_down?, angle?, mark?} changes a roof's \
+         fascia `fascia` (its index in the roof's `fascias`, 0 first, or its own id or GUID): a key left out is kept; `edges` \
+         sets the eaves it runs along again (Revit's Add/Remove Segments); `type` another fascia type. \
          Returns {roof, fascia, edges, length}",
         fascia_modify,
     ),
@@ -24687,11 +24689,10 @@ fn family(s: &mut Session, p: &Value) -> R {
                     sw.profile.clone_from(&to);
                 }
             }
-            if let Element::Roof(r) = e {
-                for f in r.fascias.iter_mut().filter(|f| f.profile == name) {
-                    f.profile.clone_from(&to);
-                }
-            }
+        }
+        // A fascia type names its profile family.
+        for t in m.types.fascia.values_mut().filter(|t| t.profile == name) {
+            t.profile.clone_from(&to);
         }
     }
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
@@ -25479,7 +25480,9 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     let (thickness, width, height, sill) = (num(c, p, "thickness")?, num(c, p, "width")?, num(c, p, "height")?, num(c, p, "sill")?);
     // A stair type's `profile` is its risers' (straight or slanted), not a steel section.
     if !matches!(cat.as_str(), "structuralcolumn" | "beam")
-        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| !absent(p.get(key)) && !(cat == "stair" && *key == "profile"))
+        && ["profile", "shape", "web", "flange", "radius"]
+            .iter()
+            .any(|key| !absent(p.get(key)) && !(matches!(cat.as_str(), "stair" | "fascia") && *key == "profile"))
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
@@ -25956,13 +25959,26 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             crate::framing::sync_wall_types(m);
             json!(t)
         }
+        // A fascia type (Revit's): the profile family's type its fascias carry, and their material.
+        "fascia" => {
+            let old = m.types.fascia.get(&name).cloned();
+            let t = crate::fascia::FasciaType {
+                profile: string(c, p, "profile")?.or(old.as_ref().map(|t| t.profile.clone())).ok_or_else(|| need("profile"))?,
+                profile_type: string(c, p, "profile_type")?
+                    .or(old.as_ref().map(|t| t.profile_type.clone()))
+                    .ok_or_else(|| need("profile_type"))?,
+                material: string(c, p, "material")?.or(old.as_ref().map(|t| t.material.clone())).unwrap_or_default(),
+            };
+            m.types.fascia.insert(name.clone(), t.clone());
+            json!(t)
+        }
         other => {
             return Err(bad(
                 c,
                 format!(
                     "`{other}` has no types; use wall, floor, ceiling, door, window, column, structural column, footing, beam, \
                      strip footing, pipe, conduit, cable tray, wire, down conductor, earthing conductor, cable, roof, railing, room, \
-                     curtain panel, mullion, corner mullion or framing"
+                     curtain panel, mullion, corner mullion, fascia or framing"
                 ),
             ));
         }
@@ -28717,7 +28733,7 @@ fn fascia_triangles(c: &str, m: &Model, id: Id) -> Result<(), String> {
 /// their origins meet.
 fn fascia(s: &mut Session, p: &Value) -> R {
     let c = "fascia";
-    only(c, p, &["roof", "edges", "profile", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "material", "mark"])?;
+    only(c, p, &["roof", "edges", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "mark"])?;
     let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
     let Some(Element::Roof(r)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{} {id} isn't a roof", s.model.elements.get(id).map_or("nothing", Element::category))));
@@ -28726,8 +28742,7 @@ fn fascia(s: &mut Session, p: &Value) -> R {
     let f = crate::fascia::Fascia {
         id: 0,
         guid: Guid::default(),
-        profile: string(c, p, "profile")?.ok_or_else(|| bad(c, "`profile`, a profile family's name, is required"))?,
-        type_name: string(c, p, "type")?.ok_or_else(|| bad(c, "`type`, the profile family's type, is required"))?,
+        type_name: string(c, p, "type")?.ok_or_else(|| bad(c, "`type`, a fascia type's name (`type {category: fascia}`), is required"))?,
         edges: edges.clone(),
         horizontal: num(c, p, "horizontal")?.unwrap_or(0.0),
         vertical: num(c, p, "vertical")?.unwrap_or(0.0),
@@ -28735,7 +28750,6 @@ fn fascia(s: &mut Session, p: &Value) -> R {
         flip: flag(c, p, "flip")?,
         upside_down: flag(c, p, "upside_down")?,
         angle: num(c, p, "angle")?.unwrap_or(0.0),
-        material: string(c, p, "material")?.unwrap_or_default(),
         mark: string(c, p, "mark")?.unwrap_or_default(),
     };
     let (id, r) = fascia_roof(c, s, p)?;
@@ -28748,11 +28762,7 @@ fn fascia(s: &mut Session, p: &Value) -> R {
 /// Modify Fascia: a fascia's eaves, profile, offsets, flip and material changed, the rest kept.
 fn fascia_modify(s: &mut Session, p: &Value) -> R {
     let c = "fascia_modify";
-    only(
-        c,
-        p,
-        &["roof", "fascia", "edges", "profile", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "material", "mark"],
-    )?;
+    only(c, p, &["roof", "fascia", "edges", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "mark"])?;
     let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
     let Some(Element::Roof(r)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{} {id} isn't a roof", s.model.elements.get(id).map_or("nothing", Element::category))));
@@ -28765,9 +28775,6 @@ fn fascia_modify(s: &mut Session, p: &Value) -> R {
     let Some(mut f) = r.fascias.get(n).cloned() else { return Err(bad(c, format!("roof {id} has no fascia {n}"))) };
     if let Some(e) = edges {
         f.edges = e;
-    }
-    if let Some(v) = string(c, p, "profile")? {
-        f.profile = v;
     }
     if let Some(v) = string(c, p, "type")? {
         f.type_name = v;
@@ -28787,9 +28794,6 @@ fn fascia_modify(s: &mut Session, p: &Value) -> R {
     }
     if let Some(v) = num(c, p, "angle")? {
         f.angle = v;
-    }
-    if let Some(v) = string(c, p, "material")? {
-        f.material = v;
     }
     if let Some(v) = string(c, p, "mark")? {
         f.mark = v;
