@@ -2651,6 +2651,17 @@ impl BimApp {
                 for (slot, id) in slots.into_iter().zip(kept) {
                     under[slot] = id;
                 }
+                // Select Elements by Face: with nothing else under the pointer, the ground it is over, anywhere inside its
+                // outline. Last, so a line of anything on the ground is picked before the ground.
+                if self.select_by_face
+                    && !matches!(self.sheet, Sheet::Ceiling(_))
+                    && let Some((ground, _)) = model.face_in_plan(key, view.mm(q), false)
+                    && matches!(model.elements.get(ground), Some(Element::Toposolid(_)))
+                    && !under.contains(&ground)
+                    && picks(&[ground], false).contains(&ground)
+                {
+                    under.push(ground);
+                }
                 under
             }
             (Tool::CutGeometry { uncut, target: None }, Some(q)) => cut_targets(q, *uncut),

@@ -2186,7 +2186,8 @@ pub static ALL: &[Command] = &[
         &[],
         "{at: [x, y], view?, ceiling?, host?} a spot slope in a level's plan (the lowest by default; `ceiling: true`, its \
          reflected ceiling plan): how steeply the top of the floor \
-         or roof at `at` (or `host`) falls there, %, an arrow pointing downhill; it follows the top. The reply gives `slope` \
+         , roof or toposolid at `at` (or `host`) falls there (the ground's own facet, or its sub-division's), %, an arrow \
+         pointing downhill; it follows the top. The reply gives `slope` \
          and `toward`, the way down in plan (null on the level)",
         spot_slope,
     ),
@@ -2196,7 +2197,7 @@ pub static ALL: &[Command] = &[
         &["TG"],
         "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?} tags elements with a field of theirs: a door's or \
          window's mark, a room's name, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
-         project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, rooms, runs and stairs. `offset` \
+         project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs and stairs. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
          on the level not tagged yet, or of `category`. `level` is the plan it is in: a level's, a plan view or a detail of a \
          plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan",
@@ -2557,7 +2558,7 @@ pub static ALL: &[Command] = &[
         &["PT"],
         "{id | ids, face?, material} paints a face of the elements with a material of the library, as Revit's Paint does: its \
          colour and texture show in the 3D view over what their types are made of. `face`: a wall's `exterior` or `interior`, a \
-         floor's, roof's or ceiling's `top` or `bottom`, and `all` for a column, a component, a door, a window, a stair, a ramp or \
+         floor's, roof's or ceiling's `top` or `bottom`, a toposolid's `top`, and `all` for a column, a component, a door, a window, a stair, a ramp or \
          a railing; without it, every face the elements have. `material` null takes the paint off. \
          {id | ids, form, nested?, face, material} paints one face of a component: `form`, the form's GUID (or the \
          id of one of its family's own), `nested`, the GUIDs of the nested instances down to it (none for the family's own \
@@ -18957,7 +18958,7 @@ fn spot_slope(s: &mut Session, p: &Value) -> R {
     let at = point_req(c, p, "at")?;
     let view = view_param(c, m, p, false)?;
     let level = m.plan_level(view).ok_or_else(|| bad(c, "a spot slope reads a floor's or a roof's top: place it in a plan"))?;
-    let tops = |id: &Id| matches!(m.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_)));
+    let tops = |id: &Id| matches!(m.elements.get(*id), Some(Element::Floor(_) | Element::Roof(_) | Element::Toposolid(_)));
     let host = match id_opt(c, p, "host")? {
         Some(h) => m.elements.id(h),
         None => m.spot_host(level, at),

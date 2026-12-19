@@ -128,5 +128,31 @@ pub fn graded_region(s: &mut Session, p: &Value) -> Result<Value, String> {
         sub.host = Some(host);
         subdivisions.push(m.insert(Element::Toposolid(sub)));
     }
-    Ok(json!({"id": new_id, "existing": id, "phase": phase, "subdivisions": subdivisions}))
+    // What stands on the existing ground stands on the proposed one from now on: it is the ground of the phases to come.
+    let standing: Vec<Id> = m.lookup().referrers(&existing).collect();
+    let mut moved: Vec<Id> = Vec::new();
+    for other in standing {
+        let took = match m.elements.get_mut(other) {
+            Some(Element::Component(c)) => match c.host.as_mut() {
+                Some(crate::hosting::Hosted { host: crate::hosting::HostRef::Face { element, .. }, .. }) if *element == existing => {
+                    *element = host;
+                    true
+                }
+                _ => false,
+            },
+            Some(Element::Wall(w)) if w.attach_base == Some(existing) => {
+                w.attach_base = Some(host);
+                true
+            }
+            Some(Element::Railing(r)) if r.hosts.contains(&existing) => {
+                r.hosts.iter_mut().filter(|g| **g == existing).for_each(|g| *g = host);
+                true
+            }
+            _ => false,
+        };
+        if took {
+            moved.push(other);
+        }
+    }
+    Ok(json!({"id": new_id, "existing": id, "phase": phase, "subdivisions": subdivisions, "moved": moved}))
 }

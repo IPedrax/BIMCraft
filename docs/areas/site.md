@@ -185,6 +185,41 @@ The stored field is `flat_bottom`, not the plan's `bottom`: `bottom` is already 
 the lowest and highest its underside runs. On the desktop Properties has Flat Bottom, a checkbox that levels the
 bottom where its lowest point is now, and Bottom Elevation under it.
 
+## Standing on the ground
+
+A toposolid's top is a face things stand on, as a floor's is (`FaceRole::Top`; a toposolid has no other).
+
+- **Components**: `component {…, host: {face: {element, face: "top"}}}` takes a toposolid. The component stands on the
+  ground under its point and follows it when its points move, when the toposolid is raised, and when the component is
+  moved. Any family may stand on the ground, work plane-based or not; it stays plumb unless its family is work
+  plane-based and not Always Vertical. The ground is the toposolid read with its sub-divisions
+  (`site::cutfill::ground`): a component hosted on a toposolid stays hosted on it when a sub-division is made under it,
+  and rises or sinks with that sub-division's offset (`hosting::unsettled` looks again at what stands on a toposolid when
+  one of its sub-divisions changes). A sub-division is not a host of its own.
+- **Split** moves what stands on the toposolid to the piece it stands on (a component by its point, a wall and a railing
+  by where its line starts), and **Graded Region** moves it to the proposed ground.
+- **Walls**: `attach_base` may name a toposolid of its own (`wall {…, attach_base}`, `modify`, the desktop's Attach
+  Top/Base with Base): the wall's base follows the ground under it, as it follows a shaped floor. A top is not attached
+  to the ground.
+- **Railings**: `railing {path, hosts: [toposolid]}` and `railing_hosts` follow its top.
+
+On the desktop a component placed in a plan over the level's ground is hosted on it (the Options Bar's Place on
+Toposolid, on as it comes; off, on the level), unless something stands higher there, a floor or a roof.
+
+## Picking and annotation
+
+- **Snaps**: a toposolid's outline's and holes' corners and its shape's points are endpoints, and its split lines are
+  lines to run along, as a floor's (`snap.rs`).
+- **Picking by face**: with Select Elements by Face on, a click anywhere inside a toposolid's outline in a plan selects
+  it when nothing else is under the pointer; off, only its lines do.
+- **Spot elevations and spot slopes**: `spot` reads the ground's top at its point and follows it; `spot_slope` reads
+  the slope of the facet under it, the toposolid's own or its sub-division's (`Model::top_plane_at`).
+- **Tags**: `tag` takes a toposolid, with any field its schedule has (Name, Area, Volume…), at the middle of its outline.
+- **Paint**: `paint {id, face: "top", material}` paints its top: a plan draws that material's surface pattern in place
+  of its type's (`params.Paint.top`).
+- **Visibility/Graphics**: a view's surface pattern override for the Toposolid category (`graphics {view, categories:
+  {toposolid: {projection: {foreground, background}}}}`) is drawn over its top in that view, at any detail level.
+
 ## Simplify
 
 `simplify_toposolid {id, keep}` keeps `keep` % of the points, those whose height differs most from the plane through their
@@ -437,10 +472,8 @@ The [roadmap](../../ROADMAP.md#site-tab-next-steps) holds the rest of Revit's To
 - **Its area**: `area_m2` is its boundary's plan area. There is no area of its 3D top, so a schedule has no sloped
   figure beside the plan one to choose between.
 - **Paint**: a toposolid's top has no face, so `paint` refuses it.
-- **A wall attached to it**: `attach_top` and `attach_base` take a floor or a roof, not a toposolid.
 - **A coarse fill of its own**: no type has a coarse-scale fill pattern yet, so a coarse view fills its cut as any cut.
 - **Contours in 3D only**: an elevation and a section's far side show no contour lines.
-- **A V/G surface-pattern override**: a view's override reaches a floor's top, not yet a toposolid's.
 - **Graded Region**: a new toposolid for the proposed state, the old one Existing, and cut/fill.
 - **Excavate**: a floor, roof or toposolid cutting it; hosting site components, parking, railings; slab edge.
 - **Snaps, picking and tags**: snaps and alignment guides don't know its points, only its lines pick it in plan (no fill),

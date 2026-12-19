@@ -1833,3 +1833,246 @@ fn elevations_show_the_top_silhouette() {
         assert_eq!(seen(x, top(x) - 300.0 - 3.0 * px), None, "under its bottom at {x}");
     }
 }
+
+// ---- Hosting on the ground (`hosting.rs`, `walls.rs`, `railings.rs`) ----
+
+/// A chair standing on toposolid `ground` at `at`.
+fn chair_on(s: &mut Session, ground: u64, at: [f64; 2]) -> u64 {
+    id(&run(s, "component", json!({"family": "Chair", "at": at, "host": {"face": {"element": ground, "face": "top"}}})))
+}
+
+/// A component's height over its level, as `elements` tells it, to the hundredth of a millimetre.
+fn stands_at(s: &mut Session, id: u64) -> f64 {
+    let all = run(s, "elements", json!({"category": "component"}));
+    let z = all["elements"].as_array().and_then(|a| a.iter().find(|e| e["id"] == id).map(|e| num(&e["offset"]))).unwrap_or(f64::NAN);
+    (z * 100.0).round() / 100.0
+}
+
+#[test]
+fn a_component_on_a_toposolid_stands_on_its_top_and_moves_with_a_shape_edit() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    let chair = chair_on(&mut s, ground, [5000.0, 5000.0]);
+    // On the slope (0.2 x), and upright: a chair is always vertical.
+    assert_eq!(stands_at(&mut s, chair), 1000.0);
+    // The ground raised under it: a point 400 over the top there. The chair rises with it.
+    run(&mut s, "add_point", json!({"id": ground, "at": [5000, 5000], "offset": 400}));
+    assert_eq!(stands_at(&mut s, chair), 1400.0);
+    // The whole ground lifted, it is lifted; moved in plan, it finds the ground under its new place.
+    run(&mut s, "modify", json!({"id": ground, "offset": 250}));
+    assert_eq!(stands_at(&mut s, chair), 1650.0);
+    // Half way from the raised point (1400) to the corner (2000), and the 250.
+    run(&mut s, "move", json!({"ids": [chair], "by": [2500, 2500]}));
+    assert_eq!(stands_at(&mut s, chair), 1950.0);
+    // Only its top hosts; a toposolid has no underside to hang from.
+    let under = json!({"family": "Chair", "at": [1000, 1000], "host": {"face": {"element": ground, "face": "bottom"}}});
+    assert!(refused(&mut s, "component", under).contains("bottom"));
+    // Its work plane says what it stands on.
+    let c = match s.model.elements.get(chair as crate::model::Id) {
+        Some(Element::Component(c)) => c.clone(),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(s.model.work_plane_name(&c), "Toposolid : Generic - 300mm : Top");
+}
+
+#[test]
+fn a_component_stays_hosted_when_the_ground_is_sub_divided_and_rises_with_the_sub_division() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    let (on_path, beside) = (chair_on(&mut s, ground, [3000.0, 3000.0]), chair_on(&mut s, ground, [8000.0, 8000.0]));
+    assert_eq!((stands_at(&mut s, on_path), stands_at(&mut s, beside)), (600.0, 1600.0));
+    // A sub-division made under the first, 150 over the ground: it stands on that, still hosted on the toposolid.
+    let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(2000.0, 4000.0), "offset": 150})));
+    assert_eq!((stands_at(&mut s, on_path), stands_at(&mut s, beside)), (750.0, 1600.0));
+    let host = |s: &Session, c: u64| match s.model.elements.get(c as crate::model::Id) {
+        Some(Element::Component(c)) => c.host.map(|h| h.host.guid()),
+        _ => None,
+    };
+    assert_eq!(host(&s, on_path), Some(s.model.guid(ground as crate::model::Id)));
+    // The sub-division lowered, it goes down with it; taken away, it is back on the ground.
+    run(&mut s, "modify", json!({"id": sub, "offset": -200}));
+    assert_eq!(stands_at(&mut s, on_path), 400.0);
+    run(&mut s, "delete", json!({"ids": [sub]}));
+    assert_eq!(stands_at(&mut s, on_path), 600.0);
+    // Graded, what stood on the existing ground stands on the proposed one.
+    let proposed = id(&run(&mut s, "graded_region", json!({"id": ground})));
+    assert_eq!(host(&s, on_path), Some(s.model.guid(proposed as crate::model::Id)));
+    run(&mut s, "modify", json!({"id": proposed, "offset": 500}));
+    assert_eq!((stands_at(&mut s, on_path), stands_at(&mut s, beside)), (1100.0, 2100.0));
+}
+
+#[test]
+fn a_split_moves_hosted_components_to_their_piece() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    let (west, east) = (chair_on(&mut s, ground, [2000.0, 5000.0]), chair_on(&mut s, ground, [8000.0, 5000.0]));
+    let r = run(&mut s, "split_toposolid", json!({"id": ground, "sketch": [[5000, -100], [5000, 10100]]}));
+    let other = r["ids"][1].as_u64().unwrap();
+    let host = |s: &Session, c: u64| match s.model.elements.get(c as crate::model::Id) {
+        Some(Element::Component(c)) => c.host.and_then(|h| s.model.elements.id(h.host.guid())),
+        _ => None,
+    };
+    assert_eq!((host(&s, west), host(&s, east)), (Some(ground), Some(other)));
+    assert_eq!(r["moved"], json!([east]), "{r}");
+    // Each stands where it stood, and follows its own piece from now on.
+    assert_eq!((stands_at(&mut s, west), stands_at(&mut s, east)), (400.0, 1600.0));
+    run(&mut s, "modify", json!({"id": other, "offset": 300}));
+    assert_eq!((stands_at(&mut s, west), stands_at(&mut s, east)), (400.0, 1900.0));
+}
+
+#[test]
+fn a_railing_on_a_toposolid_follows_its_top() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    let rail = run(&mut s, "railing", json!({"path": [[1000, 5000], [9000, 5000]], "hosts": [ground]}))["ids"][0].as_u64().unwrap();
+    let Some(Element::Railing(rl)) = s.model.elements.get(rail).cloned() else { panic!("no railing") };
+    // Its line's heights are the slope's under it: 200 at its start, 1800 at its end.
+    let t = s.model.types.railing.get(&rl.type_name).cloned().unwrap_or_default();
+    let plan: Vec<P2> = vec![P2(1000.0, 5000.0), P2(9000.0, 5000.0)];
+    let followed = crate::railings::follow(&s.model, &crate::railings::hosts(&rl), &plan, 0.0, 0.0, &t);
+    let (first, last) = (followed.first().unwrap(), followed.last().unwrap());
+    assert!((first.1 - 200.0).abs() < 1.0 && (last.1 - 1800.0).abs() < 1.0, "{followed:?}");
+    // The ground raised, it rises.
+    run(&mut s, "modify", json!({"id": ground, "offset": 500}));
+    let followed = crate::railings::follow(&s.model, &crate::railings::hosts(&rl), &plan, 0.0, 0.0, &t);
+    assert!((followed.first().unwrap().1 - 700.0).abs() < 1.0, "{followed:?}");
+}
+
+#[test]
+fn a_wall_base_attached_to_the_ground_follows_it() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    // A wall up the slope, 3 m to its top from the level, its base on the ground.
+    let wall = run(&mut s, "wall", json!({"points": [[1000, 5000], [9000, 5000]], "height": 3000, "attach_base": ground}))["ids"][0]
+        .as_u64()
+        .unwrap();
+    let Some(Element::Wall(w)) = s.model.elements.get(wall).cloned() else { panic!("no wall") };
+    // Its lowest and highest: from the ground under its low end's lower face up to its top.
+    let (lo, hi) = crate::walls::heights(&s.model, &w);
+    assert!((lo - 200.0).abs() < 25.0 && hi == 3000.0, "{lo} to {hi}");
+    let solid_bottom = |s: &Session, x: f64| {
+        crate::view3d::bounds_among(&s.model, &std::collections::BTreeSet::from([wall]))
+            .get(&wall)
+            .map(|[lo, _]| lo[2])
+            .filter(|_| x >= 0.0)
+            .unwrap_or(f64::NAN)
+    };
+    assert!((solid_bottom(&s, 0.0) - lo).abs() < 1e-6);
+    // A sub-division raised under half of it lifts its base there; the ground lowered, the base goes down.
+    run(&mut s, "modify", json!({"id": ground, "offset": -400}));
+    let (lo, _) = crate::walls::heights(&s.model, &s.model.wall(wall).cloned().unwrap());
+    assert!((lo + 200.0).abs() < 25.0, "{lo}");
+    // A top is not attached to the ground, nor a base to a sub-division.
+    assert!(refused(&mut s, "modify", json!({"id": wall, "attach_top": ground})).contains("isn't a roof or a floor"));
+    let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(2000.0, 4000.0)})));
+    assert!(refused(&mut s, "modify", json!({"id": wall, "attach_base": sub})).contains("toposolid of its own"));
+}
+
+// ---- Picking and annotation on the ground ----
+
+#[test]
+fn a_spot_elevation_on_a_hump_reads_the_surface() {
+    let mut s = Session::new();
+    let ground = hump(&mut s, "Level 1");
+    // Half way up the hump's east face: the peak (2500) at the middle, 0 along the edge.
+    let r = run(&mut s, "spot", json!({"at": [7500, 5000]}));
+    assert_eq!(r["text"], "+1250", "{r}");
+    let Some(Element::Spot(sp)) = s.model.elements.get(id(&r)).cloned() else { panic!("no spot") };
+    assert_eq!(sp.host, Some(s.model.guid(ground)));
+    // It follows the ground: raised 300, it reads 300 more.
+    run(&mut s, "modify", json!({"id": ground, "offset": 300}));
+    assert_eq!(s.model.spot_value(&sp).map(f64::round), Some(1550.0));
+    // Named, on the toposolid of another level's plan too.
+    let r = run(&mut s, "spot", json!({"at": [2500, 5000], "host": ground}));
+    assert_eq!(r["text"], "+1550", "{r}");
+}
+
+#[test]
+fn spot_slope_reads_the_facet() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    // One plane, 20 %, falling to the west.
+    let r = run(&mut s, "spot_slope", json!({"at": [5000, 5000]}));
+    assert_eq!((num(&r["slope"]), r["toward"].clone()), (20.0, json!([-1.0, 0.0])), "{r}");
+    let r = run(&mut s, "spot_slope", json!({"at": [2500, 7500], "host": ground}));
+    assert_eq!(num(&r["slope"]), 20.0, "{r}");
+    // On a sub-division it reads the same facet, raised.
+    run(&mut s, "subdivide", json!({"id": ground, "boundary": square(6000.0, 9000.0), "offset": 100}));
+    let r = run(&mut s, "spot_slope", json!({"at": [7500, 7500]}));
+    assert_eq!(num(&r["slope"]), 20.0, "{r}");
+}
+
+#[test]
+fn a_toposolid_is_tagged() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    // A tag with its name, or any field its schedule has, at the middle of its outline.
+    let r = run(&mut s, "tag", json!({"ids": [ground], "label": "Name"}));
+    assert_eq!(r["ids"].as_array().map(Vec::len), Some(1), "{r}");
+    let r = run(&mut s, "tag", json!({"ids": [ground], "label": "Area"}));
+    assert_eq!(r["ids"].as_array().map(Vec::len), Some(1), "{r}");
+    assert_eq!(s.model.anchor(ground), Some(P2(5000.0, 5000.0)));
+}
+
+/// How many pieces of pattern a plan of Level 1 draws of element `id`.
+fn pattern_lines(s: &Session, id: u64) -> usize {
+    let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
+    let d = crate::render::draw(&s.model, 100000, view);
+    (0..d.prims.len()).filter(|i| d.owners.get(*i) == Some(&Some(id)) && d.parts.get(*i) == Some(&crate::render::Part::Pattern)).count()
+}
+
+#[test]
+fn paint_changes_the_top_pattern() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    // Its type's top has no pattern: a plan draws none. Painted with a material that has one, a fine plan draws that.
+    assert_eq!(pattern_lines(&s, ground), 0);
+    run(&mut s, "fill_pattern", json!({"name": "Pavers", "target": "model", "lines": [{"angle": 0, "spacing": 1000}]}));
+    run(&mut s, "material", json!({"name": "Paving", "color": [200, 180, 150], "surface": "Pavers"}));
+    run(&mut s, "paint", json!({"id": ground, "face": "top", "material": "Paving"}));
+    assert_eq!(toposolid_of(&s, ground).params.get("Paint"), Some(&json!({"top": "Paving"})));
+    assert!(pattern_lines(&s, ground) >= 1, "{}", pattern_lines(&s, ground));
+    // The paint taken off, the type's again; a toposolid has only its top to paint.
+    run(&mut s, "paint", json!({"id": ground, "face": "top", "material": null}));
+    assert_eq!(pattern_lines(&s, ground), 0);
+    assert!(refused(&mut s, "paint", json!({"id": ground, "face": "bottom", "material": "Paving"})).contains("top"));
+}
+
+#[test]
+fn a_vg_pattern_override_replaces_the_types() {
+    let mut s = Session::new();
+    let ground = slope_east(&mut s);
+    assert_eq!(pattern_lines(&s, ground), 0);
+    // The plan's Visibility/Graphics row for toposolids, its surface pattern: drawn over every toposolid's top there.
+    let patterns: Vec<String> = s.model.fill_patterns.keys().cloned().collect();
+    let name =
+        patterns.iter().find(|n| !n.to_lowercase().contains("solid")).cloned().unwrap_or_else(|| panic!("no pattern among {patterns:?}"));
+    let over =
+        json!({"view": "Level 1", "categories": {"toposolid": {"projection": {"foreground": {"pattern": name, "color": [0, 0, 0]}}}}});
+    run(&mut s, "graphics", over);
+    assert!(pattern_lines(&s, ground) >= 1, "{name}: {}", pattern_lines(&s, ground));
+    // Another level's plan has none of it.
+    run(&mut s, "modify", json!({"id": ground, "level": "Level 2"}));
+    let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
+    let d = crate::render::draw(&s.model, 100001, view);
+    assert!((0..d.prims.len()).all(|i| d.owners[i] != Some(ground) || d.parts[i] != crate::render::Part::Pattern));
+}
+
+#[test]
+fn a_shape_point_is_an_endpoint_snap() {
+    use crate::snap::{Kind, Reach, Snaps, snap};
+    let mut s = Session::new();
+    let ground = bumpy(&mut s);
+    let reach = Reach { point: 150.0, line: 150.0 };
+    let at = |s: &Session, q: P2| snap(&s.model, 100000, q, reach, &[], false, &Snaps::default());
+    // Near a point of the survey, the pick lands on it: an endpoint, the toposolid's.
+    let found = at(&s, P2(3060.0, 4040.0));
+    assert_eq!((found.at, found.kind, found.source), (P2(3000.0, 4000.0), Kind::Endpoint, Some(ground)), "{found:?}");
+    // A corner of its outline too.
+    let found = at(&s, P2(9950.0, 60.0));
+    assert_eq!((found.at, found.kind), (P2(10000.0, 0.0), Kind::Endpoint), "{found:?}");
+    // A point added to its top is one from then on.
+    run(&mut s, "add_point", json!({"id": ground, "at": [2500, 5430], "offset": 100}));
+    let found = at(&s, P2(2560.0, 5400.0));
+    assert_eq!((found.at, found.kind, found.source), (P2(2500.0, 5430.0), Kind::Endpoint, Some(ground)), "{found:?}");
+}

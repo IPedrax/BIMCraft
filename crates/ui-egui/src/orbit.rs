@@ -748,7 +748,10 @@ fn dim_ref(scene: &Scene, cam: &Camera, at: (f64, f64), under: Option<Surface>, 
 
 /// Whether Attach Top/Base takes element `id`: a roof or a floor.
 fn attach_target(m: &Model, id: Id) -> bool {
-    matches!(m.elements.get(id), Some(bimcraft_core::model::Element::Roof(_) | bimcraft_core::model::Element::Floor(_)))
+    use bimcraft_core::model::Element;
+    // A roof or a floor; or the ground, a toposolid of its own, which a wall's base stands on.
+    matches!(m.elements.get(id), Some(Element::Roof(_) | Element::Floor(_)))
+        || matches!(m.elements.get(id), Some(Element::Toposolid(t)) if t.host.is_none())
 }
 
 /// A handle of the wall or column selected, as a section box's are drawn: an arrow up or down the screen for its top or base, a
