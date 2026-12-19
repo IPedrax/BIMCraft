@@ -545,3 +545,23 @@ fn a_roofs_fascias_together_are_held_to_a_number_of_triangles() {
     let built: usize = fascias(&s.model, id).iter().map(Vec::len).sum();
     assert!(built <= crate::fascia::MAX_FASCIA_TRIANGLES, "{built}");
 }
+
+#[test]
+fn which_finds_the_fascia_a_pick_is_on() {
+    // As Revit selects a fascia, not its roof, where a click lands on it.
+    let (mut s, id) = hip();
+    run(&mut s, "fascia", json!({"roof": id, "edges": [0], "type": "Small"}));
+    run(&mut s, "fascia", json!({"roof": id, "edges": [2], "type": "Large"}));
+    let centre = |tris: &[[P3; 3]]| {
+        let n = (tris.len() * 3) as f64;
+        tris.iter().flatten().fold([0.0; 3], |c: P3, q| [c[0] + q[0] / n, c[1] + q[1] / n, c[2] + q[2] / n])
+    };
+    let built = fascias(&s.model, id);
+    // A point on a face of each: the first vertex of its first triangle.
+    assert_eq!(crate::fascia::which(&s.model, id, built[0][0][0], 1.0), Some(0));
+    assert_eq!(crate::fascia::which(&s.model, id, built[1][0][0], 1.0), Some(1));
+    let mid = centre(&built[0]);
+    assert_eq!(crate::fascia::which(&s.model, id, [mid[0], mid[1], mid[2] + 5000.0], 10.0), None, "far over it");
+    assert_eq!(crate::fascia::which(&s.model, id, [f64::NAN, 0.0, 0.0], 10.0), None);
+    assert_eq!(crate::fascia::which(&s.model, 999_999, mid, 10.0), None);
+}
