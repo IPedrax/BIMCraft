@@ -614,11 +614,11 @@ msgstr "Метал"
 
 #: crates/core/src/commands.rs:3032
 msgid "Modify Fascia"
-msgstr ""
+msgstr "Змінити лобову дошку"
 
 #: crates/core/src/commands.rs:3074
 msgid "Modify Gutter"
-msgstr ""
+msgstr "Змінити ринву"
 
 #: crates/core/src/commands.rs:2979
 msgid "Modify Returns"
@@ -806,11 +806,11 @@ msgstr "Вбудований світильник"
 
 #: crates/core/src/commands.rs:3042
 msgid "Remove Fascia"
-msgstr ""
+msgstr "Видалити лобову дошку"
 
 #: crates/core/src/commands.rs:3085
 msgid "Remove Gutter"
-msgstr ""
+msgstr "Видалити ринву"
 
 #: crates/core/src/commands.rs:3001
 msgid "Remove Wall Sweep"
@@ -845,11 +845,11 @@ msgstr "Покрівельна черепиця"
 
 #: crates/core/src/commands.rs:3010
 msgid "Roof: Fascia"
-msgstr ""
+msgstr "Дах: лобова дошка"
 
 #: crates/core/src/commands.rs:3050
 msgid "Roof: Gutter"
-msgstr ""
+msgstr "Дах: ринва"
 
 #: crates/core/src/commands.rs:17173
 msgid "Room"
