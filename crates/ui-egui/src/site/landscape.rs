@@ -141,7 +141,7 @@ impl BimApp {
     }
 
     /// Site > Landscape: what a landscape plugin adds to the ground tools.
-    pub(crate) fn landscape_panel(&mut self, ui: &mut Ui) {
+    pub(crate) fn landscape_panel(&mut self, ui: &mut Ui, ground: Option<Id>) {
         let units = self.session.model.units;
         let grounds = self.selected_grounds();
         let walls = self.selected_walls();
@@ -149,8 +149,12 @@ impl BimApp {
             let tip = msg!(
                 "Terrain Analysis: colour the ground in this view by height, slope, aspect or cut and fill, show where rain water runs, and read how steep and how high the ground is, with its cut and fill"
             );
-            self.terrain_analysis_button(ui, tip);
-            // The rest stacked three high, so the tab keeps every panel in sight.
+            // Each stacked three high, so the tab keeps every panel in sight: Terrain Analysis with the planting tools, then
+            // the rest.
+            crate::stacked(ui, |ui| {
+                self.terrain_analysis_button(ui, tip, true);
+                self.planting_buttons(ui, ground);
+            });
             crate::stacked(ui, |ui| {
                 let tip = msg!(
                     "Scatter: components over the selected toposolid or sub-division, on a grid or at random, each standing on the ground"
@@ -226,13 +230,19 @@ impl BimApp {
 
     /// The Terrain Analysis button, on the Site tab and on Modify for a toposolid selected: lit while its box is open, or
     /// while the view on screen shows any of what the box turns on.
-    pub(crate) fn terrain_analysis_button(&mut self, ui: &mut Ui, tip: &str) {
+    /// Terrain Analysis: a big button, or (`small`) one of a stack.
+    pub(crate) fn terrain_analysis_button(&mut self, ui: &mut Ui, tip: &str, small: bool) {
         let on = self.site.landscape.analysis.is_some()
             || self.analysis_kind().is_some()
             || self.site.bands.is_some()
             || self.tool == crate::Tool::AnalysisLegend
             || self.flow_shown().any();
-        if big_button(ui, Icon::TerrainAnalysis, "Terrain Analysis", on, tip).clicked() {
+        let r = if small {
+            crate::stacked_button(ui, Icon::TerrainAnalysis, "Terrain Analysis", on, tip)
+        } else {
+            big_button(ui, Icon::TerrainAnalysis, "Terrain Analysis", on, tip)
+        };
+        if r.clicked() {
             self.open_terrain_analysis();
         }
     }

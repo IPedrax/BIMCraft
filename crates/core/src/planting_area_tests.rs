@@ -55,14 +55,15 @@ fn a_planting_area_derives_the_same_positions_from_its_seed() {
     );
     let first = places(area(&s, id)).to_vec();
     assert_eq!(first.len(), 240);
-    // Every one in the area, no two nearer than 0.7 of the spacing but where the area could take no more.
-    assert!(first.iter().all(|p| (0.0..=10000.0).contains(&p.at.0) && (0.0..=6000.0).contains(&p.at.1)));
+    // Every one in the area and in from its edge by half the least distance between two, no two nearer than that.
+    assert!(first.iter().all(|p| (175.0..=9825.0).contains(&p.at.0) && (175.0..=5825.0).contains(&p.at.1)), "a plant on the edge");
     let near = first
         .iter()
         .enumerate()
         .filter(|(i, p)| first.iter().skip(i + 1).any(|o| (o.at.0 - p.at.0).hypot(o.at.1 - p.at.1) < 350.0 - 1e-6))
         .count();
-    assert_eq!(near, 0, "{near} plants nearer another than 350 mm");
+    // Random places come close to filling it: the rare plant with no room left takes the roomiest place there is.
+    assert!(near <= first.len() / 100, "{near} plants nearer another than 350 mm");
     // The same from a project saved and opened again, and after another area is made beside it.
     let text = serde_json::to_string(&*s.model).unwrap();
     let mut again = Session::new();
@@ -82,7 +83,7 @@ fn a_planting_area_derives_the_same_positions_from_its_seed() {
     run(&mut s, "move", json!({"ids": [id], "by": [1000, 500]}));
     let moved = places(area(&s, id)).to_vec();
     assert_eq!(moved.len(), 240);
-    assert!((0.0..=11000.0).contains(&moved[0].at.0) && moved.iter().all(|p| p.at.0 >= 1000.0 && p.at.1 >= 500.0));
+    assert!(moved.iter().all(|p| p.at.0 >= 1175.0 && p.at.1 >= 675.0));
 }
 
 #[test]

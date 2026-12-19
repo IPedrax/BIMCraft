@@ -263,6 +263,8 @@ fn the_site_tab_keeps_every_panel_in_sight_at_the_windows_usual_width() {
         "Hardscape",
         "Curb",
         "Terrain Analysis",
+        "Place Plant",
+        "Planting Area",
         "Scatter",
         "Number",
         "Step Walls",

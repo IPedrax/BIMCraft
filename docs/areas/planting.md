@@ -196,7 +196,8 @@ with a mix of planting types (`site/planting.rs`, `Element::PlantingArea`, categ
 
 - **Its plants are not elements.** Where each stands is worked out from the area's boundary, density, seed and mix
   (`planting::places`): as many as its area times its density, placed at random with no two nearer than 0.7 of the
-  mean spacing, each of a plant of the mix. The same project always gives the same places.
+  mean spacing and none nearer the edge than half that (where the area has no room left for one, the roomiest
+  place there is), each of a plant of the mix. The same project always gives the same places.
 - **The mix** is `[{family, type?, share?}]`, shares in percent, 100 together to within 0.01; shares left out split
   what the others leave. Each plant gets its share of the count to within one plant (largest remainders).
 - **On a toposolid** (`host`) the plants stand on its top; else at `offset` over the level.
@@ -236,7 +237,7 @@ is read-only, with Copy to Project to Edit; a project's has its common name and 
 gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
 licences shows `SOURCES.md`.
 
-**Site > Planting** (`site/planting.rs` of the desktop):
+**Site > Landscape**'s planting column (`site/planting.rs` of the desktop; the tab has no width left for a panel of its own):
 
 - **Place Plant** lists the project's plant types, each with its plant's botanical name, and **From Database…**,
   which opens the Plant Database: **Place Plant** there makes the picked plant's type in the generic family of its

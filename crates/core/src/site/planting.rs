@@ -30,7 +30,7 @@ pub const MAX_CIRCLES: usize = 5_000;
 pub const APART: f64 = 0.7;
 /// How far the shares of a mix may be off 100 %.
 pub const SHARE_SLACK: f64 = 0.01;
-const TRIES: usize = 30;
+const TRIES: usize = 100;
 
 /// How many plants area `a` holds: its area by its density, to the nearest one.
 pub fn count(a: &PlantingArea) -> usize {
@@ -130,24 +130,49 @@ fn derive(a: &PlantingArea) -> Vec<Place> {
         }
         P2(p.0 + (q.0 - p.0) * u + (r.0 - p.0) * v, p.1 + (q.1 - p.1) * u + (r.1 - p.1) * v)
     };
-    // No two nearer than `apart`, found by the cells of a grid that wide.
+    // No two nearer than `apart`, found by the cells of a grid that wide; and none nearer the edge than half of it, as if
+    // the edge were a neighbour, so the plants along it are planted in from it as a planting plan sets them out.
     let apart = APART * 1000.0 / a.density.sqrt();
+    let edges: Vec<(P2, P2)> = geom::ring_edges(ring).collect();
+    let off_edge = |q: P2| {
+        edges.iter().all(|(p, r)| {
+            let d = *r - *p;
+            let len = d.dot(d);
+            let t = if len > 0.0 { ((q - *p).dot(d) / len).clamp(0.0, 1.0) } else { 0.0 };
+            let foot = *p + d * t;
+            (q.0 - foot.0).hypot(q.1 - foot.1) >= apart / 2.0
+        })
+    };
     let cell = |q: P2| ((q.0 / apart).floor() as i64, (q.1 / apart).floor() as i64);
     let mut grid: HashMap<(i64, i64), Vec<P2>> = HashMap::new();
     let mut at: Vec<P2> = Vec::with_capacity(n);
+    // Each the first clear place of up to TRIES, else the roomiest of them: in from the edge first, then farthest from
+    // the plants round it.
     for _ in 0..n {
-        let mut q = anywhere(&mut rng);
-        for _ in 0..TRIES {
+        let room = |q: P2| -> (bool, f64) {
             let (cx, cy) = cell(q);
-            let clear = (-1..=1).all(|dx| {
-                (-1..=1)
-                    .all(|dy| grid.get(&(cx + dx, cy + dy)).is_none_or(|near| near.iter().all(|o| (o.0 - q.0).hypot(o.1 - q.1) >= apart)))
-            });
-            if clear {
+            let mut least = apart;
+            for dx in -1..=1 {
+                for dy in -1..=1 {
+                    for o in grid.get(&(cx + dx, cy + dy)).map_or(&[][..], Vec::as_slice) {
+                        least = least.min((o.0 - q.0).hypot(o.1 - q.1));
+                    }
+                }
+            }
+            (off_edge(q), least)
+        };
+        let mut best: Option<(P2, (bool, f64))> = None;
+        for _ in 0..TRIES {
+            let q = anywhere(&mut rng);
+            let r = room(q);
+            if best.is_none_or(|(_, b)| (r.0, r.1) > (b.0, b.1)) {
+                best = Some((q, r));
+            }
+            if r.0 && r.1 >= apart {
                 break;
             }
-            q = anywhere(&mut rng);
         }
+        let Some((q, _)) = best else { continue };
         grid.entry(cell(q)).or_default().push(q);
         at.push(q);
     }
