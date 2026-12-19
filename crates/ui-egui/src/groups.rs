@@ -491,7 +491,7 @@ impl BimApp {
     pub(crate) fn repeat_to(&self, m: &Model, view: Id, a: P2, b: P2) -> Option<Element> {
         let type_name = self.placing_group()?;
         let spacing = self.spacing().ok()?;
-        let r = RepeatingDetail { view: m.guid(view), type_name, start: a, end: b, spacing, mirrored: false };
+        let r = RepeatingDetail { view: m.guid(view), type_name, start: a, end: b, spacing, mirrored: false, order: 0 };
         r.places().map(|_| Element::RepeatingDetail(r))
     }
 

@@ -82,6 +82,11 @@ pub(crate) enum Action {
     /// The selected elements pinned where they are, or unpinned.
     Pin,
     Unpin,
+    /// Revit's Arrange: the selected detail elements up or down their view's draw order (`arrange`).
+    BringToFront,
+    BringForward,
+    SendToBack,
+    SendBackward,
     /// Edit Dimension References: the selected dimension's references picked again.
     EditDimensionReferences,
     /// Of a curtain wall's mullion picked: every mullion along its grid.
@@ -128,6 +133,10 @@ impl Action {
             Action::AllowJoin => msg!("Allow Join"),
             Action::Pin => msg!("Pin"),
             Action::Unpin => msg!("Unpin"),
+            Action::BringToFront => msg!("Bring to Front"),
+            Action::BringForward => msg!("Bring Forward"),
+            Action::SendToBack => msg!("Send to Back"),
+            Action::SendBackward => msg!("Send Backward"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
             Action::SelectAlongGrid => msg!("Select Along Grid"),
             Action::Cut => msg!("Cut to Clipboard"),
@@ -271,6 +280,15 @@ impl BimApp {
                 // What is pinned stays where it is until it is unpinned.
                 let pinned: Vec<bool> = self.selection.iter().map(|id| m.is_pinned(*id)).collect();
                 groups.push(vec![Item::new(Action::Pin, pinned.iter().any(|p| !*p)), Item::new(Action::Unpin, pinned.iter().any(|p| *p))]);
+                // Detail elements of one view go up and down its draw order.
+                if self.arrangeable() {
+                    groups.push(vec![
+                        Item::new(Action::BringToFront, true),
+                        Item::new(Action::BringForward, true),
+                        Item::new(Action::SendToBack, true),
+                        Item::new(Action::SendBackward, true),
+                    ]);
+                }
                 // A selection of one kind groups; a group comes apart, is edited, or gets its excluded members back; a member
                 // Tab picked is excluded.
                 // A mixed selection groups too: Create Group asks which kind to make of it.
@@ -397,6 +415,10 @@ impl BimApp {
             Action::DisallowJoin => self.set_joins(false),
             Action::AllowJoin => self.set_joins(true),
             Action::Pin => self.set_pinned(true),
+            Action::BringToFront => self.arrange("front"),
+            Action::BringForward => self.arrange("forward"),
+            Action::SendToBack => self.arrange("back"),
+            Action::SendBackward => self.arrange("backward"),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
             Action::ChangeLevel(None) => {}
@@ -419,6 +441,25 @@ impl BimApp {
                 (id, format!("{}  ({})", l.name, m.with_unit(l.elevation)), here)
             })
             .collect()
+    }
+
+    /// Whether the selection is detail elements of one view, which Arrange moves up and down their draw order.
+    pub(crate) fn arrangeable(&self) -> bool {
+        let m = &self.session.model;
+        let mut views = self.selection.iter().map(|id| m.elements.get(*id).and_then(|e| bimcraft_core::draw_order::stacked(m, e)));
+        match views.next() {
+            Some(Some((view, ceiling, _, _))) => {
+                views.all(|v| v.is_some_and(|(v, c, _, _)| (v, c) == (view, ceiling))) && m.sheet(view).is_none()
+            }
+            _ => false,
+        }
+    }
+
+    /// The selected detail elements to the front or back of their view's draw order, or a step up or down it.
+    pub(crate) fn arrange(&mut self, to: &str) {
+        if self.arrangeable() {
+            self.run("arrange", serde_json::json!({"ids": self.selection, "to": to}));
+        }
     }
 
     /// Pin every selected element, or unpin them, as one command; those already as asked are left.

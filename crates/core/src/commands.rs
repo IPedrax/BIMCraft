@@ -1745,6 +1745,20 @@ pub static ALL: &[Command] = &[
         detail_component,
     ),
     edit(
+        "arrange",
+        ui_msg!("Arrange"),
+        &[],
+        "{ids: [id, …], to: front|back|forward|backward} Revit's Arrange panel (Bring to Front, Send to Back, Bring Forward, \
+         Send Backward): changes the draw order among one view's detail elements: detail items, detail lines (insulation \
+         and revision clouds too), filled and masking regions, and repeating details. All of them draw over the model, and \
+         text, tags, dimensions and Generic Annotation over them. `front` and `back` move the ids to the top or the bottom \
+         of the view's stack, keeping their own order; `forward` and `backward` move them one step, past the next \
+         element up or down. The ids must be detail elements of one view, not a sheet's. Without it a view draws its \
+         regions under its other detail elements, each kind by id; after it, every detail element of the view has an \
+         `order` below 0, so one placed later, at 0, comes in on top. Returns {ids, order: [the ids' new orders]}",
+        crate::draw_order::arrange,
+    ),
+    edit(
         "table",
         ui_msg!("TextTable"),
         &[],
@@ -17402,6 +17416,7 @@ fn place_symbol(s: &mut Session, p: &Value, detail: bool) -> R {
     let upright = f.text_upright;
     let rotates = f.text_rotates;
     let id = s.model_mut().insert(Element::Annotation(Annotation {
+        order: 0,
         view: view_guid,
         family: family.clone(),
         type_name: type_name.clone(),
@@ -22060,6 +22075,7 @@ fn put_title_block(m: &mut Model, sheet: Id, which: TitleChoice, paper: Option<P
         .map(|(_, p)| p.iter().filter(|(k, _)| f.parameters.iter().any(|q| q.name == **k)).map(|(k, v)| (k.clone(), v.clone())).collect())
         .unwrap_or_default();
     let a = crate::model::Annotation {
+        order: 0,
         view: m.guid(sheet),
         family: family.clone(),
         type_name: ty.clone(),
@@ -23453,6 +23469,32 @@ fn same_but_ids(a: &crate::family::Family, b: &crate::family::Family) -> bool {
 }
 
 fn family(s: &mut Session, p: &Value) -> R {
+    // A detail item is drawn at the building's size and a Generic Annotation at the paper's: a family switched between the
+    // two would resize what is placed of it unasked, so the switch waits until none is placed.
+    let before: Vec<(String, bool)> =
+        s.model.families.iter().filter(|(_, f)| f.is_symbol()).map(|(n, f)| (n.clone(), f.is_detail_item())).collect();
+    let out = family_body(s, p)?;
+    for (name, detail) in before {
+        let Some(f) = s.model.families.get(&name) else { continue };
+        if !f.is_symbol() || f.is_detail_item() == detail {
+            continue;
+        }
+        let placed = s.model.elements.iter().filter(|(_, e)| matches!(e, Element::Annotation(a) if a.family == name)).count();
+        if placed > 0 {
+            let (was, now) = if detail { ("a detail item", "a Generic Annotation") } else { ("a Generic Annotation", "a detail item") };
+            return Err(bad(
+                "family",
+                format!(
+                    "`{name}` has {placed} placed, drawn as {was}: it can't become {now} while they stand (they would change size). \
+                     Delete them, or make a new family of the other category"
+                ),
+            ));
+        }
+    }
+    Ok(out)
+}
+
+fn family_body(s: &mut Session, p: &Value) -> R {
     let c = "family";
     let overwrite = match p.get("overwrite") {
         None => None,
@@ -31240,7 +31282,7 @@ fn detail_line(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, "the project has no line style; make one first"))?,
     };
     let ceiling = ceiling_param(c, m, p, view)?;
-    let l = DetailLine { view: m.guid(view), ceiling, curve, style, insulation, centre_mark, cloud, revision };
+    let l = DetailLine { order: 0, view: m.guid(view), ceiling, curve, style, insulation, centre_mark, cloud, revision };
     let id = s.model_mut().insert(Element::DetailLine(l));
     Ok(json!({"id": id}))
 }
@@ -31514,7 +31556,7 @@ fn repeating_detail(s: &mut Session, p: &Value) -> R {
     let (start, end) = (point_req(c, p, "start")?, point_req(c, p, "end")?);
     let spacing = num(c, p, "spacing")?.ok_or_else(|| bad(c, "`spacing`, mm from one group to the next, is required"))?;
     let view = m.guid(view_param(c, m, p, true)?);
-    let r = crate::groups::RepeatingDetail { view, type_name, start, end, spacing, mirrored: flag(c, p, "mirrored")? };
+    let r = crate::groups::RepeatingDetail { order: 0, view, type_name, start, end, spacing, mirrored: flag(c, p, "mirrored")? };
     let count = r.places().map_or(0, |v| v.len());
     let id = s.model_mut().insert(Element::RepeatingDetail(r));
     Ok(json!({"id": id, "count": count}))
@@ -31602,6 +31644,7 @@ fn filled_region(s: &mut Session, p: &Value) -> R {
     };
     let ceiling = ceiling_param(c, m, p, view)?;
     let r = FilledRegion {
+        order: 0,
         view: m.guid(view),
         ceiling,
         type_name,

@@ -4428,21 +4428,29 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     // What is drawn in it, from what points at it: its regions, notes, details and spot elevations.
     let own: Vec<(Id, &Element)> =
         lookup.referrers(&m.guid(id)).filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))).collect();
-    // Filled regions over the model, under the annotation.
-    for &(nid, e) in &own {
+    // Filled regions over the model, under the annotation; or, in a view whose detail elements were arranged
+    // (`draw_order.rs`), all of those, bottom first.
+    let arranged = crate::draw_order::arranged(m, own.iter().copied());
+    let stack = if arranged { crate::draw_order::sort(m, own.iter().copied()) } else { Vec::new() };
+    for &(nid, e) in if arranged { &stack } else { &own } {
         if cancelled() {
             return None;
         }
-        if let Element::FilledRegion(r) = e
-            && m.same(r.view, id)
-        {
-            d.owner = Some(nid);
-            filled_region(&mut d, m, r);
+        d.owner = Some(nid);
+        match e {
+            Element::FilledRegion(r) if m.same(r.view, id) => filled_region(&mut d, m, r),
+            Element::DetailLine(l) if arranged && m.same(l.view, id) => detail_line(&mut d, m, l),
+            Element::RepeatingDetail(r) if arranged && m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
+            Element::Annotation(a) if arranged && m.same(a.view, id) => annotation_symbol(&mut d, m, a, false),
+            _ => {}
         }
     }
     for &(nid, e) in &own {
         if cancelled() {
             return None;
+        }
+        if arranged && crate::draw_order::stacked(m, e).is_some() {
+            continue;
         }
         d.owner = Some(nid);
         match e {
@@ -6065,13 +6073,33 @@ pub(crate) fn plan_raw(
     d.model_under_regions(None);
     // Regions replace model backgrounds; non-masking ones retain the visible model foreground.
     d.stage(stage::REGION);
-    for (&id, e) in all().filter(|(id, _)| shown(**id)) {
-        if let Element::FilledRegion(r) = e
-            && m.annotation_in(e, key, up)
-        {
+    // A view whose detail elements were arranged (`draw_order.rs`) draws them all here, bottom first, each over those below
+    // it; one never arranged draws its regions here and the rest with the annotation, as it always has.
+    let mine_here = || all().filter(|(id, _)| shown(**id)).filter(|(_, e)| m.annotation_in(e, key, up)).map(|(id, e)| (*id, e));
+    let arranged = crate::draw_order::arranged(m, mine_here());
+    if arranged {
+        // What an edit reaches through the order isn't a box near it: the plan is drawn again whole.
+        whole = true;
+        for (id, e) in crate::draw_order::sort(m, mine_here()) {
             d.drawing(Some(id));
             d.owner = Some(id);
-            filled_region(&mut d, m, r);
+            match e {
+                Element::FilledRegion(r) => filled_region(&mut d, m, r),
+                Element::DetailLine(l) => detail_line(&mut d, m, l),
+                Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
+                Element::Annotation(a) if inside(a.at) => annotation_symbol(&mut d, m, a, false),
+                _ => {}
+            }
+        }
+    } else {
+        for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+            if let Element::FilledRegion(r) = e
+                && m.annotation_in(e, key, up)
+            {
+                d.drawing(Some(id));
+                d.owner = Some(id);
+                filled_region(&mut d, m, r);
+            }
         }
     }
     // Site's three origins, where the view shows them.
@@ -6081,6 +6109,9 @@ pub(crate) fn plan_raw(
     // and its ceiling plan's is the ceiling plan's.
     d.stage(stage::ANNOTATION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        if arranged && crate::draw_order::stacked(m, e).is_some() && m.annotation_in(e, key, up) {
+            continue;
+        }
         d.drawing(Some(id));
         d.owner = Some(id);
         match e {

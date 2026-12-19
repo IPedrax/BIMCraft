@@ -601,6 +601,7 @@ pub(crate) fn migrate(m: &mut Model) -> Vec<String> {
             .collect();
         let view = m.guid(id);
         m.insert(crate::model::Element::Annotation(crate::model::Annotation {
+            order: 0,
             view,
             family: family.clone(),
             type_name: ty,

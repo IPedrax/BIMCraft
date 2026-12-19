@@ -31,12 +31,35 @@ type in a level's plan, a plan view, a ceiling plan, a section, an elevation or 
 so `modify`, `move`, `rotate`, `mirror`, `delete`, copy and paste and detail groups treat it as they treat a symbol.
 `annotation` refuses a detail item and points at `detail_component`; `detail_component` refuses a Generic Annotation.
 `Model::check` refuses a detail item on a sheet however it would get there. `elements` says `detail_item: true`, and
-its `size_model` is its size at any scale.
+its `size_model` is its size at any scale. A family with instances placed doesn't switch between `detail_item` and
+`annotation` (`family` says how many are placed), since what stands would change from the building's size to the
+paper's.
 
 It is drawn in the model's line weights, as an annotation family that doesn't grow with the view is. Visibility/Graphics
 and view filters know it as **Detail Items** (`graphics::DETAIL_ITEM`, `detailitem`; `detail items` is read as it too), apart from the Generic
 Annotations (`graphics::category_of`), so a view can hide or halftone its detail items alone. It is left out of the
 3D view, IFC and glTF, as annotation is.
+
+## Draw order
+
+As Revit's Arrange panel, `arrange {ids, to: front|back|forward|backward}` sets the order a view's detail elements draw in:
+detail items, detail lines (insulation and revision clouds too), filled and masking regions, and repeating details
+(`draw_order.rs`). They all draw over the model, and text, tags, dimensions and Generic Annotation draw over them, outside
+the order. A masking region in front hides the detail elements under it, as it hides the model; sent back, it hides
+them no more. `front` and `back` move the selection to the top or the bottom, keeping its own order; `forward` and
+`backward` move it one step, past the next element up or down, whether or not the two overlap (Revit's rule for a step is
+still to be checked).
+
+Each of them keeps an `order`, left out of a file at 0. A view none of whose detail elements has an order draws as it
+always has: its regions first, then the rest by id. `arrange` numbers the view's whole stack below 0, the lowest at minus
+the count, so what is placed afterwards, at 0, comes in on top, as a new detail element does in Revit. Copy and paste keep
+an element's order; a Generic Annotation has none (`Model::check`), nor does anything on a sheet yet. A plan that has an
+order is drawn again whole after an edit, since what an edit reaches through the order isn't near it in the plan.
+
+On the desktop, a selection of one view's detail elements shows an **Arrange** panel on its Modify tab: Bring to Front
+(Bring Forward in its list) and Send to Back (Send Backward in its list), and the right-click menu has the four.
+
+Left for later: the draw order inside a family, which is the order of its `symbols`.
 
 ## On the desktop
 
@@ -53,8 +76,9 @@ These are the later slices of the plan, each its own pull request:
 
 - Constraints on a detail item's lines (labelled dimensions, EQ, Align and padlocks), shared with profile families'.
 - Line-based detail items, placed by two points and stretched along their length.
-- Draw order (Bring to Front, Send to Back) among a view's detail elements.
 - A repeating detail that repeats a detail item.
 - Detail Items schedules and Detail Item Tags.
 - Detail items nested in model families (seen in parallel views) and in profile families (seen where a sweep is cut).
 - Drafting views (upstream #789) take them once that lands.
+- Sheets and legends: Revit may allow a detail component on a sheet or in a legend, drawn 1:1; that is still to be
+  checked in Revit. Until then BimCraft keeps them off sheets, its own rule rather than a copy of Revit's.

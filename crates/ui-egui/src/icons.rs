@@ -77,6 +77,8 @@ icon_names! {
     Split,
     CutGeometry,
     UncutGeometry,
+    BringToFront,
+    SendToBack,
     JoinGeometry,
     SwitchJoinOrder,
     UnjoinGeometry,
@@ -788,6 +790,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             // The block whole again, the box lifted clear of it.
             g.closed(&[(3.0, 11.0), (21.0, 11.0), (21.0, 21.0), (3.0, 21.0)]);
             g.closed(&[(9.0, 2.0), (15.0, 2.0), (15.0, 7.0), (9.0, 7.0)]);
+        }
+        Icon::BringToFront => {
+            // Two overlapping sheets, the upper right one whole over the lower left one.
+            g.closed(&[(10.0, 3.0), (21.0, 3.0), (21.0, 14.0), (10.0, 14.0)]);
+            g.line(&[(10.0, 10.0), (3.0, 10.0), (3.0, 21.0), (14.0, 21.0), (14.0, 14.0)]);
+        }
+        Icon::SendToBack => {
+            // The same two sheets, the upper right one gone behind the lower left one.
+            g.closed(&[(3.0, 10.0), (14.0, 10.0), (14.0, 21.0), (3.0, 21.0)]);
+            g.line(&[(10.0, 10.0), (10.0, 3.0), (21.0, 3.0), (21.0, 14.0), (14.0, 14.0)]);
         }
         Icon::JoinGeometry | Icon::SwitchJoinOrder | Icon::UnjoinGeometry => {
             // An upright block through a level one, drawn as one outline. Joined, the upright one runs whole through the

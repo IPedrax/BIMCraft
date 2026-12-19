@@ -1334,6 +1334,9 @@ pub struct RepeatingDetail {
     pub spacing: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mirrored: bool,
+    /// Its place in its view's draw order among detail elements (`arrange`): higher draws over lower; 0, as placed.
+    #[serde(default, skip_serializing_if = "crate::model::is_zero_order")]
+    pub order: i32,
 }
 
 impl RepeatingDetail {

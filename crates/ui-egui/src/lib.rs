@@ -7736,6 +7736,38 @@ impl BimApp {
             self.mode_panel(ui);
             return;
         }
+        // Detail elements of one view: Revit's Arrange panel, their place in the view's draw order. Kept whole while the
+        // ribbon makes room, as View is: it comes and goes with the selection.
+        if self.tool == Tool::Modify && self.arrangeable() {
+            ribbon::kept(ui, msg!("Arrange"), |ui| {
+                let tip = msg!("Bring to Front: draw the selected detail elements over every other one in the view");
+                let r = big_button(ui, Icon::BringToFront, msg!("Bring to Front"), false, tip);
+                if r.clicked() {
+                    self.arrange("front");
+                }
+                ribbon::choices(ui, &r, false, |ui| {
+                    if ui.button(t(msg!("Bring to Front"))).clicked() {
+                        self.arrange("front");
+                    }
+                    if ui.button(t(msg!("Bring Forward"))).clicked() {
+                        self.arrange("forward");
+                    }
+                });
+                let tip = msg!("Send to Back: draw the selected detail elements under every other one in the view, still over the model");
+                let r = big_button(ui, Icon::SendToBack, msg!("Send to Back"), false, tip);
+                if r.clicked() {
+                    self.arrange("back");
+                }
+                ribbon::choices(ui, &r, false, |ui| {
+                    if ui.button(t(msg!("Send to Back"))).clicked() {
+                        self.arrange("back");
+                    }
+                    if ui.button(t(msg!("Send Backward"))).clicked() {
+                        self.arrange("backward");
+                    }
+                });
+            });
+        }
         panel(ui, "Phasing", |ui| {
             let tip = msg!("Demolish (DW): click an element to take it down in the view's phase; click it again to take it back");
             let on = self.graphic_view().is_some();
