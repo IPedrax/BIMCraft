@@ -64,10 +64,10 @@ elevation. `modify` changes `at`, `angle`, `mirrored`, `type` and `params`; `mov
 ## Text types
 
 An annotation family holds text types of its own (`text_types`, `{name: {font, size, bold, italic, underline, width_factor,
-color, border, border_offset, border_pen}}`, the fields of the project's `text_type`), as Revit's annotation families hold
+letter_spacing, color, border, border_offset, border_pen}}`, the fields of the project's `text_type`), as Revit's annotation families hold
 theirs. A text's `text_type` names one; a name the family hasn't is the project's (`Family::text_type`), so a family made
 before families had text types still letters as it did. The type is what the project's text type is to a note: the font,
-the size (capitals' height, which is the text's height), bold, italic, underline, width factor, colour and the border round
+the size (capitals' height, which is the text's height), bold, italic, underline, width factor, letter spacing, colour and the border round
 it. The text keeps what a note keeps: where it stands, what it says, its alignment, wrap and Rotation, and Visible. The
 family's types stay the family's when it is loaded, so a family letters the same in any project; the project's text
 types are never changed by it. `Family::check` refuses more than 64, a name blank, on more than one line or with spaces

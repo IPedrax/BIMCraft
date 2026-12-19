@@ -89,15 +89,14 @@ pub enum Group {
 /// under its ends (`runs::Geom::half`, and its justification).
 const STEEP: f64 = 2.0;
 
-/// The kinds a plan finds by height, by view, by level or by host, or never shows, not in [`Lookup::other`]. A component on a
-/// reference plane isn't banded (it may tilt), so it is among the others.
+/// The unbanded kinds a plan finds through another lookup or omits. Unbanded components use [`Lookup::other`]
+/// because their geometry can reach plans of other levels.
 fn found_otherwise(e: &Element) -> bool {
     matches!(
         e,
         Element::Wall(_)
             | Element::Door(_)
             | Element::Window(_)
-            | Element::Component(crate::model::Component { host: None, .. })
             | Element::Room(_)
             | Element::RoomSeparator(_)
             | Element::PropertyLine(_)
@@ -147,8 +146,8 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
         return Some((Group::Run { category: "structuralframing", type_name: String::new() }, lo, hi));
     }
     if let Element::Component(c) = e {
-        // On a plane, it may tilt, and its family says whether it does: not banded, looked at wherever heights are asked.
-        if c.host.is_some() {
+        // Tilt and project cuts can change the heights of individual occurrences.
+        if c.host.is_some() || c.tilt.is_some() || !c.void_cuts.is_empty() {
             return None;
         }
         let params = serde_json::to_string(&(&c.params, &c.adaptive)).unwrap_or_default();
@@ -203,6 +202,10 @@ pub const RARE: &[&str] = &[
     "stripfooting",
     // Circuits, held to each other after every command (`electrical::check_circuits`): a few hundred to a board's thousands.
     "circuit",
+    // Legends, tables and note blocks, and framing members (a framed house's thousands): what the Project Browser lists on
+    // every frame.
+    "table",
+    "structuralframing",
 ];
 
 /// The categories of a drawing set: views, sheets and what places a view on a sheet. Their names and numbers are kept
@@ -727,7 +730,7 @@ pub struct Derived {
 #[derive(Default)]
 struct KeptShapes {
     families: Option<crate::shared::Identity<BTreeMap<String, crate::family::Family>>>,
-    pieces: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::Piece>>>,
+    pieces: HashMap<crate::component_geometry::Key, Arc<crate::component_geometry::DefaultShape>>,
     /// Each shape's model lines in its own axes ([`Derived::model_lines`]).
     model_lines: HashMap<crate::component_geometry::Key, Arc<Vec<crate::family::ModelLinePart>>>,
     bytes: usize,
@@ -1070,19 +1073,20 @@ impl Derived {
         families: &crate::shared::Shared<BTreeMap<String, crate::family::Family>>,
         key: &crate::component_geometry::Key,
         make: impl FnOnce() -> Vec<crate::family::Piece>,
-    ) -> Arc<Vec<crate::family::Piece>> {
+    ) -> Arc<crate::component_geometry::DefaultShape> {
         if let Ok(kept) = self.shapes.lock()
             && kept.families.as_ref().is_some_and(|f| f.is_of(families))
             && let Some(pieces) = kept.pieces.get(key)
         {
             return Arc::clone(pieces);
         }
-        let made = Arc::new(make());
+        let made = Arc::new(crate::component_geometry::DefaultShape::build(make));
         if let Ok(mut kept) = self.shapes.lock() {
             if !kept.families.as_ref().is_some_and(|f| f.is_of(families)) {
                 *kept = KeptShapes { families: Some(families.identity()), ..KeptShapes::default() };
             }
             let bytes = made
+                .pieces()
                 .iter()
                 .map(|p| 72 * p.tris.len() + 16 * (p.outline.len() + p.holes.iter().map(Vec::len).sum::<usize>()) + 160)
                 .sum::<usize>();
@@ -1382,5 +1386,35 @@ mod tests {
         let wa = m.wall(attached).unwrap();
         assert!(l.walls_near_at(&[(axis_box(wa), 1e6, 1e6 + 1.0)], 0.0).contains(&attached));
         assert!(!l.walls_near_at(&[(axis_box(wa), 1e6, 1e6 + 1.0)], 0.0).contains(&walls[1].0) || walls[1].0 == attached);
+    }
+
+    /// The Project Browser lists the legends, tables and note blocks, and the framing members, on every frame: the lookup keeps
+    /// them by category, as it keeps the other kinds a project has few of, so that a tower's million elements aren't walked for
+    /// them. Kept up to date as they come and go.
+    #[test]
+    fn the_lookup_keeps_a_projects_tables_and_framing_members_by_category() {
+        let mut s = Session::new();
+        let wall = s.execute("wall", &json!({"points": [[0, 0], [4000, 0]]})).unwrap()["ids"][0].as_u64().unwrap();
+        s.execute("sheet", &json!({"name": "KD"})).unwrap();
+        s.execute("legend", &json!({"sheet": "A101", "at": [20, 220], "category": "wall", "columns": ["Type"]})).unwrap();
+        let notes = s.execute("note_block", &json!({"sheet": "A101", "at": [20, 120], "items": ["Install as drawn"]})).unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        s.execute("framing_system", &json!({"kind": "wall", "host": wall, "generate": true})).unwrap();
+        let kept = |s: &Session, cat: &str| -> Vec<Id> {
+            let look = s.model.lookup();
+            assert!(s.model.derived.made(&s.model.elements).is_some(), "the lookup is made");
+            look.rare(cat).collect()
+        };
+        let every = |s: &Session, cat: &str| -> Vec<Id> {
+            s.model.elements.iter().filter(|(_, e)| e.category() == cat).map(|(id, _)| *id).collect()
+        };
+        for cat in ["table", "structuralframing"] {
+            assert!(!every(&s, cat).is_empty(), "{cat}: some made");
+            assert_eq!(kept(&s, cat), every(&s, cat), "{cat}");
+            assert_eq!(s.model.rare(cat), every(&s, cat), "{cat}");
+        }
+        s.execute("delete", &json!({"ids": [notes]})).unwrap();
+        assert_eq!(kept(&s, "table"), every(&s, "table"), "a table deleted goes");
     }
 }

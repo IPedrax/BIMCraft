@@ -706,7 +706,7 @@ pub fn check_values(who: &str, values: &BTreeMap<String, String>) -> Result<(), 
     Ok(())
 }
 
-/// Today's date, as `language` writes dates: day, month and year, ISO's year, month and day in English and Swedish.
+/// Today's date, as `language` writes dates: day, month and year, ISO's year, month and day in English and Swedish, dots in Ukrainian.
 pub fn today(language: Language) -> String {
     let days = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400);
     let (y, m, d) = civil(i64::try_from(days).unwrap_or(0));
@@ -717,7 +717,7 @@ pub fn today(language: Language) -> String {
 pub fn date(language: Language, y: i64, m: u32, d: u32) -> String {
     match language {
         Language::English | Language::Swedish => format!("{y:04}-{m:02}-{d:02}"),
-        Language::German | Language::Czech => format!("{d:02}.{m:02}.{y:04}"),
+        Language::German | Language::Czech | Language::Ukrainian => format!("{d:02}.{m:02}.{y:04}"),
         Language::Dutch => format!("{d:02}-{m:02}-{y:04}"),
         _ => format!("{d:02}/{m:02}/{y:04}"),
     }
@@ -1172,6 +1172,7 @@ mod tests {
         assert_eq!(date(Language::Portuguese, 2026, 11, 7), "07/11/2026");
         assert_eq!(date(Language::English, 2026, 11, 7), "2026-11-07");
         assert_eq!(date(Language::German, 2026, 11, 7), "07.11.2026");
+        assert_eq!(date(Language::Ukrainian, 2026, 11, 7), "07.11.2026");
     }
 
     #[test]

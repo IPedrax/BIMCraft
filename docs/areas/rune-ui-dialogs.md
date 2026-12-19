@@ -80,7 +80,7 @@ this UI adds none. A missing, damaged or over-large (1 MiB) file is the defaults
 through `settings.json.new` and a rename. A test holds each of those. The file is read once, at the window's start (`lib.rs`'s `start`,
 `size`); tests never reach the real one (`App::use_settings` takes a path, and the tests give it a folder of their own).
 
-**What each choice does.** Language: `lang::set`, at once and at start; the dialog lists the twelve catalogs in their own words.
+**What each choice does.** Language: `lang::set`, at once and at start; the dialog lists the thirteen catalogs in their own words.
 Theme: `Dark`, `Light` or `System`, which draws dark because this front end cannot ask the system yet; `tok::theme` and the kit's
 palette follow it (`App::dark`), so every panel that takes the theme does, and the plan's own drawing (the core's colours) does not
 change. Profile: BIMCraft's palette or Rev's ribbon, unless the arguments asked (`--rev`, `--bimcraft` win over the file). Units: the
