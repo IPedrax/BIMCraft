@@ -64,3 +64,48 @@ fn fascia_is_listed_under_roof_and_says_where_it_works_in_plan() {
     assert!(h.state().status.text.contains("3D"), "{}", h.state().status.text);
     assert!(the_roof(&h).1.fascias.is_empty());
 }
+
+/// Screenshots of Roof: Fascia for a look (not a check), in Rev and BIMCraft, light and dark and Dark UI with a Light Canvas:
+/// `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui fascia_shots -- --ignored`.
+#[test]
+#[ignore]
+fn fascia_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    let script = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000],[0,0]], "height": 3000}
+family {"name": "Cornice", "category": "profile", "types": {"Classical": {}}, "profile": [{"start": [40, 0], "end": [40, -50]}, {"start": [40, -50], "end": [25, -80]}, {"start": [25, -80], "end": [25, -220]}, {"start": [25, -220], "end": [-250, -220]}, {"start": [-250, -220], "end": [-250, -200]}, {"start": [-250, -200], "end": [-20, -200]}, {"start": [-20, -200], "end": [-20, 0]}, {"start": [-20, 0], "end": [40, 0]}]}
+roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slope": 35}"#;
+    let looks = [
+        ("rev-light", Profile::Rev, false, false),
+        ("rev-dark", Profile::Rev, true, false),
+        ("bimcraft-dark", Profile::BimCraft, true, false),
+        ("bimcraft-dark-light-canvas", Profile::BimCraft, true, true),
+        ("bimcraft-light", Profile::BimCraft, false, false),
+    ];
+    for (name, profile, dark, light_canvas) in looks {
+        let mut h = super::software::drawn(script, profile, dark, light_canvas);
+        press(&mut h, "Default 3D View");
+        for _ in 0..4 {
+            h.run();
+        }
+        h.state_mut().set_tool(Tool::Fascia);
+        h.run();
+        let (_, r) = the_roof(&h);
+        let z = h.state().session.model.roof_eave_height(&r);
+        for q in [[4000.0, -600.0, z], [8600.0, 3000.0, z]] {
+            let at = hover(&mut h, q);
+            click_at(&mut h, at);
+        }
+        hover(&mut h, [-600.0, 3000.0, z]);
+        let shot = h.render().unwrap();
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("fascia-{name}.png")));
+        // Close up at the south-east corner, a little from below: the two eaves' fascias mitred under the deck.
+        if let Some(cam) = h.state().orbit.camera {
+            h.state_mut().orbit.camera =
+                Some(bimcraft_core::view3d::Camera { target: [8600.0, -600.0, z - 150.0], scale: cam.scale * 9.0, elevation: -8.0, ..cam });
+        }
+        hover(&mut h, [8600.0, 3000.0, z]);
+        let shot = h.render().unwrap();
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("fascia-corner-{name}.png")));
+    }
+}
