@@ -3659,6 +3659,40 @@ fn section_base_cancellable(
             }
         }
     }
+    // The ground: a toposolid's mesh is not cut, so each of its slabs the line crosses gives its piece, between its
+    // bottom's line and its top's there. Exact: a slab stands between two planes.
+    for (at, (id, _)) in work.placed.iter().enumerate() {
+        let Some(Element::Toposolid(t)) = m.elements.get(*id) else { continue };
+        if !cut_at_line || !crossed(at) || !look.shows(*id) {
+            continue;
+        }
+        if cancelled() {
+            return None;
+        }
+        // Read a hair to one side of the line: a line drawn along a fold of the top lies on the edge of the slabs either
+        // side of it, and on an edge nothing is in or out.
+        let beside = v.start + u.perp() * 0.013;
+        for slab in m.toposolid_slabs(t) {
+            for (s0, s1) in view3d::crossings(&slab.ring, beside, u) {
+                let (a, b) = (s0.max(first), s1.min(last));
+                if b - a <= 1e-6 {
+                    continue;
+                }
+                let plan = |s: f64| beside + u * s;
+                let mut piece = vec![P2(a, slab.bottom.at(plan(a))), P2(b, slab.bottom.at(plan(b)))];
+                // Where its top comes down to its bottom at an end, that end is one corner, not two.
+                for (s, low) in [(b, slab.bottom.at(plan(b))), (a, slab.bottom.at(plan(a)))] {
+                    let high = slab.top.at(plan(s));
+                    if high - low > 1e-6 {
+                        piece.push(P2(s, high));
+                    }
+                }
+                if piece.len() >= 3 {
+                    cuts.entry(*id).or_default().push(piece);
+                }
+            }
+        }
+    }
     // Poché, then the edge of what is cut over it: joined walls show their union, as in plan, filled
     // as one first so no seam shows where pieces meet.
     d.owner = None;
@@ -3946,6 +3980,12 @@ fn section_base_cancellable(
                     }
                 }
             }
+            continue;
+        }
+        // A toposolid's: its layers down from its top as the ground lies, whatever cut the piece out of it.
+        if let Some(Element::Toposolid(t)) = m.elements.get(owner) {
+            d.owner = Some(owner);
+            ground_layers(&mut d, m, t, rings, v.start + u.perp() * 0.013, u);
             continue;
         }
         let layers = match m.elements.get(owner) {
@@ -5965,6 +6005,34 @@ pub(crate) fn plan_raw(
                         }
                     }
                 }
+                // A plan of another level whose cut plane passes through it cuts the ground over that plane: filled as what
+                // a plan cuts is, in its top layer's cut pattern, its edge where the top comes through the plane.
+                let cut_at = (t.level != level && toposolid_zone(m, t, &range) == Some(Zone::Cut)).then_some(range.cut);
+                if let Some(z) = cut_at {
+                    let over: Vec<Vec<P2>> = m
+                        .toposolid_faces(t)
+                        .iter()
+                        .map(|(ring, plane)| geom::clip(ring, |q| plane.at(q) - z))
+                        .filter(|r| r.len() >= 3 && geom::area(r).abs() > 1e-6)
+                        .collect();
+                    d.part(Part::Cut);
+                    d.fill(&over, look.cut_fill(id, POCHE));
+                    if let Some(layer) = m.type_layers("toposolid", &t.type_name).first().filter(|_| d.detail != Detail::Coarse) {
+                        for ring in &over {
+                            cut_layer(&mut d, m, layer, ring, P2(1.0, 0.0), f64::INFINITY);
+                        }
+                    }
+                    // The edge: each side of a cut piece that lies in the cut plane, where its top comes through.
+                    for (ring, plane) in m.toposolid_faces(t) {
+                        let piece = geom::clip(&ring, |q| plane.at(q) - z);
+                        for (a, b) in geom::ring_edges(&piece) {
+                            if (plane.at(a) - z).abs() < 1e-6 && (plane.at(b) - z).abs() < 1e-6 && a.dist(b) > 1e-6 {
+                                d.line(&[a, b], Pen::CUT, INK, false);
+                            }
+                        }
+                    }
+                    d.part(Part::Projection);
+                }
                 d.line(&t.boundary, BY_CATEGORY, FAINT, true);
                 for hole in &t.openings {
                     d.line(hole, BY_CATEGORY, FAINT, true);
@@ -5974,7 +6042,8 @@ pub(crate) fn plan_raw(
                     d.line(&[a, b], BY_CATEGORY, FAINT, false);
                 }
                 for c in crate::site::contours::lines(m, t) {
-                    if !topo_subs(c.sub.key()) {
+                    // Over the cut plane the ground is cut, not seen: no contour of it there.
+                    if !topo_subs(c.sub.key()) || cut_at.is_some_and(|z| c.z >= z) {
                         continue;
                     }
                     d.sub(Some(c.sub.key()));
@@ -6266,15 +6335,20 @@ fn opening_over(d: &mut Drawing, m: &Model, e: &Element, o: &Opening, w: &Wall, 
 /// Whether a plan of range `r` sees toposolid `t` of another level from above: none, where it doesn't; else whether it is in
 /// the underlay.
 fn toposolid_seen(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Option<bool> {
+    toposolid_zone(m, t, r).map(|zone| zone == Zone::Underlay)
+}
+
+/// Where toposolid `t` of another level stands in a plan of range `r`, when the plan draws it: under its cut plane (seen
+/// from above, or in the underlay), or cut by it.
+fn toposolid_zone(m: &Model, t: &crate::model::Toposolid, r: &PlanRange) -> Option<Zone> {
     let (lo, hi) = m
         .toposolid_faces(t)
         .into_iter()
         .flat_map(|(ring, p)| ring.into_iter().map(move |q| p.at(q)))
         .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
     match r.zone(lo, hi)? {
-        Zone::Projection => Some(false),
-        Zone::Underlay => Some(true),
-        Zone::Above | Zone::Cut => None,
+        Zone::Above => None,
+        zone => Some(zone),
     }
 }
 
@@ -7378,6 +7452,80 @@ fn fit_by(extent: impl Fn(f64) -> [P2; 2], width: u32, height: u32, n: f64) -> V
     }
     let [lo, hi] = extent(fits_at);
     View { angle: 0.0, scale: fits_at, cx: (lo.0 + hi.0) / 2.0, cy: (lo.1 + hi.1) / 2.0, width, height }
+}
+
+/// A toposolid's cut pieces in a section (`rings`, each `[along, z]` from the line's `start` along `u`), filled layer by
+/// layer in its type's materials' cut patterns, a thin line between each two. The layers lie down from the ground's own
+/// top there, each as thick as its type says, so a piece an excavation or a sub-division cut out of the ground shows the
+/// layers it lies in; under a variable layer, or over a flat bottom, the layers under the one that takes up the height
+/// lie up from the level underside. The patterns are laid in the view's frame, so they run on unbroken across the top's
+/// folds.
+fn ground_layers(d: &mut Drawing, m: &Model, t: &crate::model::Toposolid, rings: &[Vec<P2>], start: P2, u: P2) {
+    use crate::model::Variable;
+    let layers = m.type_layers("toposolid", &t.type_name);
+    let total: f64 = layers.iter().map(|l| l.thickness).sum();
+    if layers.is_empty() || total <= 0.0 {
+        return;
+    }
+    // The ground's own top: a sub-division's is its toposolid's, raised by its offset.
+    let tops = crate::site::topo::whole_top(m, t);
+    let lift = if t.host.is_some() { t.offset } else { 0.0 };
+    let ground = t.host.and_then(|h| match m.elements.get(h) {
+        Some(Element::Toposolid(host)) => Some(host),
+        _ => None,
+    });
+    let of = ground.unwrap_or(t);
+    // What keeps the bottom level, and so which layer takes up the height: the variable one, or over a flat bottom of
+    // its own the lowest.
+    let level =
+        if t.host.is_some() { None } else { of.flat_bottom.map(crate::walls::Plane::flat).or(m.toposolid_under(of).map(|(p, _)| p)) };
+    let variable = match (m.toposolid_under(t), t.flat_bottom, layers.last()) {
+        (Some((_, v)), _, _) => Some(v),
+        (None, Some(_), Some(last)) if t.host.is_none() => {
+            Some(Variable { index: layers.len() - 1, above: total - last.thickness, thickness: last.thickness, below: 0.0 })
+        }
+        _ => None,
+    };
+    for r in rings {
+        let (s0, s1) = r.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
+        if s1 - s0 <= 1e-6 {
+            continue;
+        }
+        let plan = |s: f64| start + u * s;
+        let mid = plan((s0 + s1) / 2.0);
+        let Some((_, plane)) = tops.iter().find(|(ring, _)| crate::site::ground::in_convex(ring, mid)) else { continue };
+        // The top, and where each layer starts under it, at each end of the piece: straight between them.
+        let ends = [s0, s1].map(|s| {
+            let top = plane.at(plan(s)) + lift;
+            let depth = level.map_or(total, |under| (top - under.at(plan(s))).max(total));
+            let down = Variable::bounds(variable, layers, depth);
+            (top, down)
+        });
+        let line = |k: usize, s: f64| {
+            let at = |(top, down): &(f64, Vec<f64>)| top - down.get(k).copied().unwrap_or(0.0);
+            let (a, b) = (at(&ends[0]), at(&ends[1]));
+            a + (b - a) * (s - s0) / (s1 - s0)
+        };
+        for (k, layer) in layers.iter().enumerate() {
+            // Between its own top line and the next layer's; the lowest runs down to whatever the piece's bottom is.
+            let under_top = geom::clip(r, |q| line(k, q.0) - q.1);
+            let part = if k + 1 < layers.len() { geom::clip(&under_top, |q| q.1 - line(k + 1, q.0)) } else { under_top };
+            if part.len() < 3 || geom::area(&part).abs() < 1e-6 {
+                continue;
+            }
+            let room = (line(k, s0) - line(k + 1, s0)).abs().min((line(k, s1) - line(k + 1, s1)).abs()).max(layer.thickness) * d.view.scale;
+            cut_layer(d, m, layer, &part, P2(1.0, 0.0), room);
+            if k > 0 {
+                let on: Vec<f64> = part.iter().filter(|q| (q.1 - line(k, q.0)).abs() < 1e-6).map(|q| q.0).collect();
+                let (a, b) = on.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(*s), hi.max(*s)));
+                if b - a > 1e-6 {
+                    d.part(Part::Pattern);
+                    d.line(&[P2(a, line(k, a)), P2(b, line(k, b))], Pen::PROJECTION, INK, false);
+                    d.part(Part::Cut);
+                }
+            }
+        }
+    }
 }
 
 /// A slab's cut piece in a section as its four corners, `[a0, b0, b1, a1]`: its bottom from left to right, then its top from

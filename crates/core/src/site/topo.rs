@@ -301,9 +301,56 @@ pub fn folds(m: &Model, t: &Toposolid) -> Vec<[[f64; 3]; 2]> {
 /// plan, of any shape (a piece round a shaft is not convex), between its two planes. The triangles, each
 /// counter-clockwise seen from outside, and how many come before the tops.
 pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
+    let low = |slab: &Slab, q: P2| [q.0, q.1, slab.bottom.at(q)];
+    let high = |slab: &Slab, q: P2| [q.0, q.1, slab.top.at(q)];
+    // A side that another slab stands against, as high as this one all along it, is inside the ground: it is not
+    // drawn, so no edge shows between two pieces of one top, in the 3D view or behind a section's cut. Asked just past
+    // the side at three places along it, so a side two smaller slabs stand against is found too.
+    let boxes: Vec<[f64; 4]> = slabs
+        .iter()
+        .map(|s| {
+            s.ring.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, q| {
+                [b[0].min(q.0), b[1].min(q.1), b[2].max(q.0), b[3].max(q.1)]
+            })
+        })
+        .collect();
+    let all = boxes.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |a, b| {
+        [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+    });
+    let side = (((all[2] - all[0]) * (all[3] - all[1])).max(1.0) / slabs.len().max(1) as f64).sqrt().max(1.0) * 2.0;
+    let cell = |x: f64, y: f64| (((x - all[0]) / side).floor() as i64, ((y - all[1]) / side).floor() as i64);
+    let mut grid: std::collections::BTreeMap<(i64, i64), Vec<usize>> = std::collections::BTreeMap::new();
+    if all.iter().all(|v| v.is_finite()) {
+        for (i, b) in boxes.iter().enumerate() {
+            let ((x0, y0), (x1, y1)) = (cell(b[0], b[1]), cell(b[2], b[3]));
+            for x in x0..=x1 {
+                for y in y0..=y1 {
+                    grid.entry((x, y)).or_default().push(i);
+                }
+            }
+        }
+    }
+    let inside = |own: usize, slab: &Slab, a: P2, b: P2| {
+        let len = a.dist(b);
+        if len < 1e-6 {
+            return true;
+        }
+        // Just past the side, outside this slab: its ring runs counter-clockwise, so to the right of the way it runs.
+        let out = P2((b.1 - a.1) / len, -(b.0 - a.0) / len) * 0.02;
+        [1.0 / 6.0, 0.5, 5.0 / 6.0].into_iter().all(|f| {
+            let on = a + (b - a) * f;
+            let q = on + out;
+            grid.get(&cell(q.0, q.1)).into_iter().flatten().any(|&j| {
+                let Some(other) = slabs.get(j).filter(|_| j != own) else { return false };
+                geom::contains(&other.ring, q)
+                    && other.bottom.at(on) <= slab.bottom.at(on) + 0.01
+                    && other.top.at(on) >= slab.top.at(on) - 0.01
+            })
+        })
+    };
     let mut flat = Vec::new();
     let mut tops = Vec::new();
-    for slab in slabs {
+    for (own, slab) in slabs.iter().enumerate() {
         if slab.ring.len() < 3 {
             continue;
         }
@@ -312,22 +359,23 @@ pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
             ring.reverse();
         }
         let at = |i: usize| ring.get(i).copied().unwrap_or_default();
-        let low = |q: P2| [q.0, q.1, slab.bottom.at(q)];
-        let high = |q: P2| [q.0, q.1, slab.top.at(q)];
         for [i, j, k] in geom::triangulate(&ring) {
             // The bottom faces down: each triangle turned the other way.
-            flat.push([low(at(i)), low(at(k)), low(at(j))]);
-            tops.push([high(at(i)), high(at(j)), high(at(k))]);
+            flat.push([low(slab, at(i)), low(slab, at(k)), low(slab, at(j))]);
+            tops.push([high(slab, at(i)), high(slab, at(j)), high(slab, at(k))]);
         }
         let n = ring.len();
         for k in 0..n {
             let (a, b) = (at(k), at((k + 1) % n));
-            // A side, in two triangles; none of one where the top comes down to the bottom at a corner.
-            if high(b)[2] - low(b)[2] > 1e-9 {
-                flat.push([low(a), low(b), high(b)]);
+            if inside(own, slab, a, b) {
+                continue;
             }
-            if high(a)[2] - low(a)[2] > 1e-9 {
-                flat.push([low(a), high(b), high(a)]);
+            // A side, in two triangles; none of one where the top comes down to the bottom at a corner.
+            if high(slab, b)[2] - low(slab, b)[2] > 1e-9 {
+                flat.push([low(slab, a), low(slab, b), high(slab, b)]);
+            }
+            if high(slab, a)[2] - low(slab, a)[2] > 1e-9 {
+                flat.push([low(slab, a), high(slab, b), high(slab, a)]);
             }
         }
     }
@@ -358,6 +406,18 @@ mod tests {
         assert_eq!(tris.len(), 2 + 8 + 2);
         assert_eq!(caps, 10);
         assert!(tris[caps..].iter().all(|t| t.iter().all(|p| p[2] == 5.0)));
+        // Two slabs side by side, as high as each other where they meet: the side between them is drawn by neither.
+        let square = |x: f64| vec![P2(x, 0.0), P2(x + 10.0, 0.0), P2(x + 10.0, 10.0), P2(x, 10.0)];
+        let (tris, caps) = ground_mesh(&[slab(square(0.0), 5.0), slab(square(10.0), 5.0)]);
+        assert_eq!((tris.len(), caps), (2 * (2 + 6 + 2), 2 * (2 + 6)));
+        assert!(!tris[..caps].iter().any(|t| t.iter().all(|p| p[0] == 10.0)), "no face stands between the two");
+        // One of them lower: the higher one keeps its side over the step; the lower one's is against the higher.
+        let (tris, _) = ground_mesh(&[slab(square(0.0), 5.0), slab(square(10.0), 3.0)]);
+        assert_eq!(tris.len(), (2 + 8 + 2) + (2 + 6 + 2));
+        // A side two smaller slabs stand against is inside too.
+        let half = |y: f64| vec![P2(10.0, y), P2(20.0, y), P2(20.0, y + 5.0), P2(10.0, y + 5.0)];
+        let (tris, caps) = ground_mesh(&[slab(square(0.0), 5.0), slab(half(0.0), 5.0), slab(half(5.0), 5.0)]);
+        assert!(!tris[..caps].iter().any(|t| t.iter().all(|p| p[0] == 10.0)), "no face stands at the seam");
         // An L, clockwise: its top covers its own area, never the notch a fan from its first corner would span.
         let l = [[0.0, 0.0], [0.0, 10.0], [4.0, 10.0], [4.0, 4.0], [10.0, 4.0], [10.0, 0.0]].map(|[x, y]| P2(x, y));
         let (tris, caps) = ground_mesh(&[slab(l.to_vec(), 1.0)]);
