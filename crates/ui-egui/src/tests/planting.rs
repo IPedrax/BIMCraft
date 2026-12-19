@@ -102,6 +102,6 @@ fn a_planting_types_type_properties_show_its_plant_and_offer_the_family_that_dra
     h.run();
     press(&mut h, "Unlink");
     let error = h.state().family_dialog.as_ref().and_then(|d| d.error.clone());
-    assert!(h.state().session.model.families["Generic Tree - Round"].plants.get("Fir").is_none(), "{error:?}");
+    assert!(!h.state().session.model.families["Generic Tree - Round"].plants.contains_key("Fir"), "{error:?}");
     assert!(h.state().family_dialog.is_some());
 }

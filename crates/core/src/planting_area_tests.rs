@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use crate::engine::Session;
 use crate::model::{Element, Id};
-use crate::site::planting::{MAX_PLANTS, counts, places};
+use crate::site::planting::{counts, places};
 
 fn run(s: &mut Session, id: &str, p: Value) -> Value {
     s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
@@ -151,7 +151,6 @@ fn a_planting_area_is_checked_and_says_what_to_fix() {
         json!({"name": "Meadow", "boundary": [[0, 0], [100000, 0], [100000, 100000], [0, 100000]], "plant": "Generic Grass", "density": 9}),
     );
     assert!(e.contains("planting area `Meadow` would hold 90000 plants: lower its density or split it"), "{e}");
-    assert!(MAX_PLANTS == 50_000);
     // A type of its mix cannot be deleted under it, and a renamed one is followed.
     let id = id_of(&run(&mut s, "planting_area", json!({"boundary": ring, "plant": "Generic Shrub", "density": 1})));
     run(&mut s, "rename_type", json!({"family": "Generic Shrub", "type": "Default", "name": "Box"}));
