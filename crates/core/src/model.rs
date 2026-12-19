@@ -316,7 +316,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// build would leave out and draw the ground uncut; and a toposolid type where its contours count from
 /// (`FloorType::contour_datum`), without which they would be drawn at other heights. 24 also: a toposolid may be graded
 /// from another (`graded_from`) and have a level bottom at a set height (`flat_bottom`).
-pub const FORMAT: u32 = 24;
+/// 25: a project may hold toposurfaces (the `toposurface` category: terrain brought in from other software, kept as it
+/// came); a build that reads up to 24 would leave them out and lose them on save. A file of 24 needs no step: it holds none.
+pub const FORMAT: u32 = 25;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -567,6 +569,14 @@ impl ContourSub {
         match self {
             ContourSub::Primary => "toposolidprimary",
             ContourSub::Secondary => "toposolidsecondary",
+        }
+    }
+
+    /// Its key among a toposurface's subcategories.
+    pub fn surface_key(self) -> &'static str {
+        match self {
+            ContourSub::Primary => "toposurfaceprimary",
+            ContourSub::Secondary => "toposurfacesecondary",
         }
     }
 }
@@ -3507,7 +3517,7 @@ macro_rules! visit_refs {
                 for g in & $($m)? b.hidden_in { f(g) }
                 for g in & $($m)? b.shown_in { f(g) }
             }
-            Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) => {}
+            Element::RefPlane(_) | Element::Sheet(_) | Element::Link(_) | Element::ProjectInfo(_) | Element::Toposurface(_) => {}
             Element::PlanView(v) => {
                 f(& $($m)? v.level);
                 if let Some(g) = & $($m)? v.scope_box { f(g) }
@@ -4061,6 +4071,8 @@ pub enum Element {
     #[serde(rename = "repeatingdetail")]
     RepeatingDetail(RepeatingDetail),
     Spot(Spot),
+    /// A terrain surface brought in from other software, kept as it came.
+    Toposurface(crate::site::toposurface::Toposurface),
     #[serde(rename = "northarrow")]
     NorthArrow(NorthArrow),
     Schedule(Schedule),
@@ -4106,6 +4118,7 @@ impl Element {
             | Element::Roof(Roof { params, .. })
             | Element::Mass(Mass { params, .. })
             | Element::Toposolid(Toposolid { params, .. })
+            | Element::Toposurface(crate::site::toposurface::Toposurface { params, .. })
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
             | Element::Room(Room { params, .. })
@@ -4186,6 +4199,7 @@ impl Element {
             | Element::Roof(Roof { params, .. })
             | Element::Mass(Mass { params, .. })
             | Element::Toposolid(Toposolid { params, .. })
+            | Element::Toposurface(crate::site::toposurface::Toposurface { params, .. })
             | Element::Door(Opening { params, .. })
             | Element::Window(Opening { params, .. })
             | Element::Room(Room { params, .. })
@@ -4386,6 +4400,7 @@ impl Element {
             Element::Shaft(_) => "shaft",
             Element::Mass(_) => "mass",
             Element::Toposolid(_) => "toposolid",
+            Element::Toposurface(_) => "toposurface",
             Element::Door(_) => "door",
             Element::Window(_) => "window",
             Element::Room(_) => "room",
@@ -9591,6 +9606,8 @@ impl Model {
             | Element::Dimension3D(_)
             | Element::DetailView(_)
             | Element::ScopeBox(_)
+            // It stands at the heights it came with, on no level.
+            | Element::Toposurface(_)
             | Element::View3D(_) => None,
         }
     }
@@ -9790,6 +9807,7 @@ impl Model {
                 Err("a sub-division follows its toposolid's top, raised by its offset: shape the toposolid it divides".into())
             }
             Some(Element::Toposolid(t)) => Ok(self.toposolid_as_floor(t)),
+            Some(Element::Toposurface(_)) => Err(crate::site::toposurface::KEPT.into()),
             _ => Err("only floors, flat roofs and toposolids have shapes".into()),
         }
     }
@@ -11615,7 +11633,10 @@ impl Model {
                 .get(id)
                 .is_some_and(|e| self.level_of(e).is_some_and(|l| self.same(l, level)) && !matches!(e, Element::Ceiling(_)))
         };
-        crate::view3d::tops_at(self, p).into_iter().filter(|(id, _)| on(id)).max_by(|a, b| a.1.total_cmp(&b.1)).map(|(id, _)| id)
+        let tops = crate::view3d::tops_at(self, p);
+        let highest = |of: &dyn Fn(&Id) -> bool| tops.iter().filter(|(id, _)| of(id)).max_by(|a, b| a.1.total_cmp(b.1)).map(|(id, _)| *id);
+        // Where nothing of the level is, a toposurface: the ground as it was surveyed, which stands on no level.
+        highest(&on).or_else(|| highest(&|id| matches!(self.elements.get(id), Some(Element::Toposurface(_)))))
     }
 
     /// What a spot elevation reads: in a plan, the top of its host at its point (none while its
@@ -11972,6 +11993,10 @@ impl Model {
                 .filter(|(r, _)| near(r))
                 .map(|(_, p)| p)
                 .max_by(|a, b| a.at(q).total_cmp(&b.at(q))),
+            Element::Toposurface(t) => {
+                let kept = self.toposurface_kept(t);
+                kept.index.piece(&kept.pieces, q).map(|(_, plane)| *plane)
+            }
             _ => None,
         }
     }
@@ -14464,6 +14489,7 @@ impl Model {
             }
             // Its rules, and those of what follows it, are `scope_box::check`'s, above.
             Element::ScopeBox(_) => {}
+            Element::Toposurface(t) => crate::site::toposurface::check(self, &who, t)?,
             Element::NorthArrow(n) => {
                 if self.plan_level(n.view).is_none() {
                     return Err(format!("{who}: place a north arrow in a plan"));

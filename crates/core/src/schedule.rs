@@ -303,6 +303,11 @@ const SHARED: (&str, usize, &[Own]) = (
 const OWN: &[(&str, usize, &[Own])] = &[
     ("propertyline", 4, &[NAME, LEVEL, AREA, (msg!("Perimeter"), Kind::Length, From::Metres("perimeter_m")), COUNT]),
     (
+        "toposurface",
+        4,
+        &[NAME, AREA, (msg!("Points"), Kind::Number, From::Key("points")), (msg!("Source"), Kind::Text, From::Key("source")), COUNT],
+    ),
+    (
         "room",
         5,
         &[

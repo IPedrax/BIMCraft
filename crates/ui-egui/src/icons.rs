@@ -288,6 +288,7 @@ icon_names! {
     Excavate,
     RemoveExcavation,
     GradedRegion,
+    Toposurface,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -1528,6 +1529,12 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(12.0, 9.5), (12.0, 11.0)]);
                 g.line(&[(10.8, 10.2), (12.0, 11.4), (13.2, 10.2)]);
             }
+        }
+        Icon::Toposurface => {
+            // A sheet of triangles with no thickness.
+            g.closed(&[(2.5, 12.5), (12.0, 7.0), (21.5, 11.0), (12.0, 17.5)]);
+            g.line(&[(2.5, 12.5), (11.5, 10.6), (21.5, 11.0)]);
+            g.line(&[(12.0, 7.0), (11.5, 10.6), (12.0, 17.5)]);
         }
         Icon::LabelContours => {
             // A contour line broken by its height: -100-.

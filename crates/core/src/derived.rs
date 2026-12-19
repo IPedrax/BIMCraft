@@ -729,6 +729,9 @@ pub struct Derived {
     /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
     /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
     top_plans: Arc<Mutex<HashMap<u64, KeptPlan>>>,
+    /// What is kept of toposurfaces ([`crate::site::toposurface::Kept`]) by what they are made of: shared by the model's
+    /// copies, so a survey's pieces and edges are made once.
+    surfaces: Arc<Mutex<HashMap<u64, Arc<crate::site::toposurface::Kept>>>>,
 }
 
 /// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
@@ -1130,6 +1133,23 @@ impl Derived {
         made
     }
 
+    /// What is kept of the toposurface of stamp `key`, or made by `make` and kept. Few are kept: each may be large.
+    pub(crate) fn surface(&self, key: u64, make: impl FnOnce() -> crate::site::toposurface::Kept) -> Arc<crate::site::toposurface::Kept> {
+        if let Ok(kept) = self.surfaces.lock()
+            && let Some(surface) = kept.get(&key)
+        {
+            return Arc::clone(surface);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.surfaces.lock() {
+            if kept.len() >= 8 {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
     /// A shaped top's triangulation in plan, kept by `key` (what it is made of there), or made by `make` and kept.
     pub(crate) fn top_plan(&self, key: u64, make: impl FnOnce() -> Result<crate::triangulation::Triangulation, String>) -> KeptPlan {
         if let Ok(kept) = self.top_plans.lock()
@@ -1255,6 +1275,7 @@ impl Clone for Derived {
             framing: Mutex::new(None),
             tops: Arc::clone(&self.tops),
             top_plans: Arc::clone(&self.top_plans),
+            surfaces: Arc::clone(&self.surfaces),
         }
     }
 }

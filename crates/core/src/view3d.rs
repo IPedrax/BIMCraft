@@ -2315,6 +2315,26 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
                 });
             }
         }
+        // A toposurface: one mesh of its triangles, with no thickness and no sides, shaded as a toposolid's top is.
+        Element::Toposurface(t) => {
+            let tris = t.mesh();
+            if !tris.is_empty() {
+                out.push(Solid::Mesh {
+                    owner: id,
+                    color: m.materials.get(&t.material).map_or(SLAB, |x| Rgb(x.color[0], x.color[1], x.color[2])),
+                    tex: 0,
+                    tris,
+                    caps: 0,
+                    round: t.smooth,
+                    shared: false,
+                    cut: false,
+                    vis: 0,
+                    part: 0,
+                    skins: None,
+                    flat_top: !t.smooth,
+                });
+            }
+        }
         Element::Ceiling(c) => {
             for (face, rise) in m.ceiling_slabs(c) {
                 slabs(&mut out, m, id, CEILING, face, rise, slab_tex(m, "ceiling", &c.type_name));
@@ -2631,6 +2651,7 @@ fn solids_in_with(
             Element::Roof(_) => out.extend(framed_roof(m, id, host_slab_solids(m, id, e, index))),
             Element::Ceiling(_) => out.extend(host_slab_solids(m, id, e, index)),
             Element::Toposolid(_) => out.extend(host_slab_solids(m, id, e, index)),
+            Element::Toposurface(_) => out.extend(slab_solids(m, id, e)),
             Element::Column(_) | Element::StructuralColumn(_) | Element::Footing(_) => {
                 let color = if matches!(e, Element::Column(_)) { WALL } else { STRUCTURE };
                 // Attached, its top follows what's over it, however that slopes: prisms, as a wall's.
@@ -3870,7 +3891,9 @@ pub(crate) struct Stroke {
 /// Every component's model lines and every toposolid's lines, in the elements' order.
 pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
     let mut out = Vec::new();
-    if m.families.values().all(|f| f.model_lines.is_empty()) && !m.elements.values().any(|e| matches!(e, Element::Toposolid(_))) {
+    if m.families.values().all(|f| f.model_lines.is_empty())
+        && !m.elements.values().any(|e| matches!(e, Element::Toposolid(_) | Element::Toposurface(_)))
+    {
         return out;
     }
     for (&owner, e) in m.elements.iter() {
@@ -3883,6 +3906,20 @@ pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
 pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Vec<Stroke>) {
     let (lines, placement) = match e {
         Element::Toposolid(t) => return toposolid_strokes(m, owner, t, out),
+        Element::Toposurface(t) => {
+            // Its contour lines, a hair over it, and its triangles' edges for the views that show them.
+            let kept = m.toposurface_kept(t);
+            for c in kept.contours(t.interval) {
+                let lift = |p: P2| [p.0, p.1, c.z + OVER_GROUND];
+                out.extend(c.lines.iter().map(|(a, b)| Stroke {
+                    owner,
+                    ends: [lift(*a), lift(*b)],
+                    vis: 0,
+                    sub: Some(c.sub.surface_key()),
+                }));
+            }
+            return;
+        }
         Element::Component(c) => {
             let lines = m.component_model_line_parts(c);
             if lines.is_empty() {

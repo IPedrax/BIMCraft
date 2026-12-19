@@ -332,7 +332,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   (S-4.)
 - **Fast edits**: re-triangulating only what an edit touches, with a preview while dragging, so a survey of thousands of
   points edits as quickly as a small one.
-- **IFC import**: a `.BASESLAB.` slab comes in as a toposolid, not a floor.
+- ~~**IFC import**: a `.BASESLAB.` slab comes in as a toposolid, not a floor.~~ (S-6: and terrain goes out as
+  `IfcGeographicElement` `.TERRAIN.`.)
 
 **Complaints to stay clear of** (from the Autodesk forums and support articles)
 
@@ -350,7 +351,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 
 **New tools**
 
-- **LandXML**: surfaces, breaklines and contours in; toposolids and floors out (the schema is public).
+- ~~**LandXML**: surfaces, breaklines and contours in; toposolids and floors out (the schema is public).~~ (S-6:
+  `landxml_import`, `landxml_export`, and toposurfaces, terrain kept as it came.)
 - **Matching surfaces**: a floor or a path draped on the toposolid, Floor to Toposolid, a pad joined to the ground.
 - **Interpolation**: ~~the height at any picked point, its slope and its aspect~~ (#916: `ground_at`); left: a point's
   or a line's height between two or three known ones, a grade between two points, and picking it in the desktop.

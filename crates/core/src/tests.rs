@@ -7378,7 +7378,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     use crate::model::{FORMAT, Model};
     // 22 is title block families' (a sheet's title block a family placed on it); 23 toposolids' sub-divisions, contour labels,
     // Contour Display and each toposolid's Smooth Shading.
-    assert_eq!(FORMAT, 24);
+    // 24 a toposolid's holes, excavation and grading; 25 toposurfaces.
+    assert_eq!(FORMAT, 25);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
@@ -8654,14 +8655,15 @@ fn a_toposolid_draws_its_boundary_and_contours_in_plan_and_its_solid_in_3d() {
 }
 
 #[test]
-fn a_toposolid_goes_to_ifc_as_a_terrain_slab_and_comes_back_from_the_file() {
+fn a_toposolid_goes_to_ifc_as_terrain_and_comes_back_from_the_file() {
     let mut s = Session::new();
     run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}));
-    // IFC: one terrain slab, its top a closed Brep, its quantities under the slab's.
+    // IFC: one geographic element said to be terrain, its body a closed Brep, with its quantities.
     let ifc = crate::ifc::export(&s.model);
-    assert_eq!(ifc.lines().filter(|l| l.contains("=IFCSLAB(")).count(), 1);
-    assert!(ifc.contains(".BASESLAB.") && ifc.contains("IFCFACETEDBREP"), "a slab of a closed solid");
-    assert!(ifc.contains("Qto_SlabBaseQuantities") && ifc.contains("IFCQUANTITYVOLUME"));
+    assert_eq!(ifc.lines().filter(|l| l.contains("=IFCGEOGRAPHICELEMENT(")).count(), 1);
+    assert!(!ifc.contains("=IFCSLAB("));
+    assert!(ifc.contains(".TERRAIN.") && ifc.contains("IFCFACETEDBREP"), "terrain of a closed solid");
+    assert!(ifc.contains("'BaseQuantities'") && ifc.contains("IFCQUANTITYVOLUME"));
     // The file: the element as it was made, its shape's point too.
     let was = serde_json::to_string(&*s.model).unwrap();
     assert!(was.contains("\"toposolid\""));

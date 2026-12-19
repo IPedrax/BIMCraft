@@ -7610,6 +7610,7 @@ mod title_block_sheets;
 mod titlebar;
 mod tools;
 mod toposolid;
+mod toposurface;
 mod triad;
 mod trim;
 mod typed;

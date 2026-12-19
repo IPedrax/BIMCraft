@@ -209,7 +209,7 @@ fn surface_outline(s: &crate::site::surface::Surface) -> Result<Vec<P2>, String>
 
 /// A ring without the corners where it runs straight: its two edges' cross product is within a billionth of their lengths'
 /// product.
-fn drop_straight(mut ring: Vec<P2>) -> Vec<P2> {
+pub(crate) fn drop_straight(mut ring: Vec<P2>) -> Vec<P2> {
     while ring.len() > 3 {
         let n = ring.len();
         let straight = |a: P2, b: P2, c: P2| {

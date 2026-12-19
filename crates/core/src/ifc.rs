@@ -124,6 +124,11 @@ const JOINS: u64 = 107;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
+/// The object type terrain is written with: a toposolid's and a toposurface's `IfcGeographicElement`, and the proxy
+/// IFC2x3 has in its place, which is known as terrain by it alone.
+pub const TERRAIN: &str = "TERRAIN";
+/// The quantity set of a terrain's element: IFC names none for a geographic element.
+pub const TERRAIN_QUANTITIES: &str = "BaseQuantities";
 
 /// The property set an element's values of the project's parameters go in, less those whose parameter names another set for
 /// its category.
@@ -1136,6 +1141,46 @@ impl Step {
         self.add(format!("IFCTRIANGULATEDFACESET(#{list},$,.T.,({}),$)", faces.join(",")))
     }
 
+    /// An open surface of `tris`, each corner written once: a face set that is not closed, or in IFC2x3, which has none,
+    /// a surface model of one open shell.
+    fn surface(&mut self, tris: &[[P3; 3]]) -> u64 {
+        let mut index: BTreeMap<[i64; 3], usize> = BTreeMap::new();
+        let mut pts: Vec<P3> = Vec::new();
+        let mut faces: Vec<[usize; 3]> = Vec::new();
+        for tri in tris {
+            let corners = tri.map(|p| {
+                let next = pts.len() + 1;
+                *index.entry(p.map(|v| (v * 1000.0).round() as i64)).or_insert_with(|| {
+                    pts.push(p);
+                    next
+                })
+            });
+            if corners[0] != corners[1] && corners[1] != corners[2] && corners[0] != corners[2] {
+                faces.push(corners);
+            }
+        }
+        if self.schema == Schema::Ifc2x3 {
+            let points: Vec<u64> =
+                pts.iter().map(|p| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p[0]), real(p[1]), real(p[2])))).collect();
+            let faces: Vec<u64> = faces
+                .iter()
+                .map(|face| {
+                    let corners: Vec<u64> = face.iter().filter_map(|i| points.get(i - 1).copied()).collect();
+                    let lp = self.add(format!("IFCPOLYLOOP(({}))", refs(&corners)));
+                    let bound = self.add(format!("IFCFACEOUTERBOUND(#{lp},.T.)"));
+                    self.add(format!("IFCFACE((#{bound}))"))
+                })
+                .collect();
+            let shell = self.add(format!("IFCOPENSHELL(({}))", refs(&faces)));
+            return self.add(format!("IFCSHELLBASEDSURFACEMODEL((#{shell}))"));
+        }
+        let faces: Vec<String> = faces.iter().map(|[a, b, c]| format!("({a},{b},{c})")).collect();
+        let coords: Vec<String> = pts.iter().map(|p| format!("({},{},{})", real(p[0]), real(p[1]), real(p[2]))).collect();
+        let tags = if self.schema == Schema::Ifc4x3 { ",$" } else { "" };
+        let list = self.add(format!("IFCCARTESIANPOINTLIST3D(({}){tags})", coords.join(",")));
+        self.add(format!("IFCTRIANGULATEDFACESET(#{list},$,.F.,({}),$)", faces.join(",")))
+    }
+
     /// What a representation of `faceset`s is: a tessellation, or IFC2x3's B-reps.
     fn meshed(&self) -> &'static str {
         if self.schema == Schema::Ifc2x3 { "'Brep'" } else { "'Tessellation'" }
@@ -1525,7 +1570,7 @@ impl Step {
 fn common_pset(e: &Element) -> Option<&'static str> {
     Some(match e {
         Element::Wall(_) => "Pset_WallCommon",
-        Element::Floor(_) | Element::Toposolid(_) => "Pset_SlabCommon",
+        Element::Floor(_) => "Pset_SlabCommon",
         Element::Roof(_) => "Pset_RoofCommon",
         Element::Ceiling(_) => "Pset_CoveringCommon",
         Element::Door(_) => "Pset_DoorCommon",
@@ -2121,11 +2166,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         w.solid(&breps, &[])
                     }
                 };
+                // Terrain: a geographic element, which IFC2x3, having none, takes as a proxy of the same object type.
                 let ent = w.add(format!(
-                    "IFCSLAB({},$,{},$,{},#{at},#{shape},'{id}',.BASESLAB.)",
+                    "IFCGEOGRAPHICELEMENT({},$,{},$,{},#{at},#{shape},'{id}',.TERRAIN.)",
                     w.guid(ELEMENT, id),
                     s(&t.name),
-                    s("Toposolid")
+                    s(TERRAIN)
                 ));
                 contained.entry(t.level).or_default().push(ent);
                 products.insert(id, ent);
@@ -2140,7 +2186,31 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     ("GrossVolume", "VOLUME", volume / 1e9),
                     ("NetVolume", "VOLUME", volume / 1e9),
                 ];
-                w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
+                // IFC has no quantity set of a geographic element's: these go by the name any element's may.
+                w.quantities(ent, TERRAIN_QUANTITIES, &values, id);
+            }
+            // A toposurface: terrain with no thickness, its triangles as they are, an open surface. It stands on no level:
+            // it goes in the lowest storey, placed from it.
+            Element::Toposurface(t) => {
+                let Some((level, &(_, storey))) = storeys.iter().min_by(|a, b| m.elevation(*a.0).total_cmp(&m.elevation(*b.0))) else {
+                    continue;
+                };
+                let base = m.elevation(*level);
+                let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                let tris: Vec<[P3; 3]> = t.mesh().into_iter().map(|tri| tri.map(|p| [p[0], p[1], p[2] - base])).collect();
+                let item = w.surface(&tris);
+                let kind = if w.schema == Schema::Ifc2x3 { "'SurfaceModel'" } else { "'Tessellation'" };
+                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{kind},(#{item}))", w.body));
+                let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
+                let ent = w.add(format!(
+                    "IFCGEOGRAPHICELEMENT({},$,{},$,{},#{at},#{shape},'{id}',.TERRAIN.)",
+                    w.guid(ELEMENT, id),
+                    s(&t.name),
+                    s(TERRAIN)
+                ));
+                contained.entry(*level).or_default().push(ent);
+                products.insert(id, ent);
+                w.quantities(ent, TERRAIN_QUANTITIES, &[("GrossArea", "AREA", t.area() / 1e6)], id);
             }
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };

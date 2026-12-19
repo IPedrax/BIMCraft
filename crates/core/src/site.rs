@@ -9,6 +9,7 @@ pub mod excavate;
 pub mod graded;
 pub mod ground;
 pub mod import;
+pub mod landxml;
 pub mod numbering;
 pub mod points;
 pub mod retaining;
@@ -18,6 +19,7 @@ pub mod split;
 pub mod subdivide;
 pub mod surface;
 pub mod topo;
+pub mod toposurface;
 
 /// Survey bearing (north/south toward east/west), and azimuth clockwise from north, of the line from `a` to `b`.
 /// A survey measures from north on the map, not the project's +y: `rotation` is the georeference's

@@ -93,6 +93,7 @@ impl BimApp {
             if big_button(ui, Icon::ImportCad, "Create from Import", self.site.import.is_some(), tip).clicked() {
                 self.open_toposolid_import();
             }
+            self.import_toposurface_button(ui);
         });
         let toposolid = self.selected_toposolid();
         let ground = toposolid.filter(|(_, sub)| !sub).map(|(id, _)| id);

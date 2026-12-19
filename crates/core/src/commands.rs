@@ -1236,6 +1236,80 @@ pub static ALL: &[Command] = &[
          Demolished back with `modify`. Returns id (the proposed ground), existing, phase and subdivisions",
         crate::site::graded::graded_region,
     ),
+    edit(
+        "toposurface",
+        ui_msg!("Toposurface"),
+        &[],
+        "{points: [[x,y,z],…], triangles?: [[i,j,k],…], breaklines?: [[i,j,…],…], name?, source?, interval?} a terrain \
+         surface brought in from other software, kept for compatibility: it has no thickness and no type, stands at the \
+         heights of its points (mm, the project's coordinates) on no level, and keeps `triangles` (places in `points`, from \
+         0) exactly as given, so what comes in goes out unchanged. Without `triangles` the points are triangulated (Delaunay, \
+         `breaklines` along triangles' edges; 20,000 points at most that way). Up to 500,000 points. Refused where a \
+         triangle names a point it has not, has no area in plan, or lies over another in plan (\"Toposurface X has \
+         triangles N and M overlapping in plan\"). It is drawn in plans (its edges, and its contours every `interval` mm, \
+         1000 unless given, every fifth a Primary Contour), 3D views and sections (its profile, a line), spot elevations \
+         read it, `landxml_export` and IFC write it; `modify` changes its name, interval, smooth and material, never its \
+         points. It is not edited: `toposolid_from_toposurface` makes ground to work with. The importers make one this \
+         way (`landxml_import`). Returns id, name, points, triangles, breaklines, area_m2, top [lowest, highest] and source",
+        crate::site::toposurface::toposurface,
+    ),
+    edit(
+        "landxml_import",
+        ui_msg!("Import LandXML"),
+        &[],
+        "{file | text, surfaces?: [names], position?, at?, acquire?, level?, as?, type?, simplify?} a LandXML 1.2 file's \
+         surfaces as toposurfaces, kept as they came: each `<Surface>`'s points (`<P>` is northing, easting, elevation) and \
+         faces exactly, its breaklines where they run through its points. A surface with no faces is triangulated from its \
+         contours, breaklines and data points (20,000 points at most that way); a file of CgPoints alone gives one surface \
+         of them. Units are the file's (`linearUnit`: millimeter, centimeter, meter, kilometer, inch, foot, USSurveyFoot, \
+         mile; metres where it names none). `surfaces` picks by name, else all come in (64 at most), placed together: \
+         `position` center (the default: their middle on `at`, the origin unless given, their lowest point on `level`), \
+         origin (the file's coordinates the project's, moved by `at`) or shared (the site's, `georeference`; `acquire` \
+         first sets the site from the file). `as`: toposurface (the default) or toposolid, which makes ground to edit from \
+         each (`type`, `simplify` as `toposolid_from_toposurface` takes them) and keeps no toposurface. The file's \
+         coordinate system is told, never reprojected. Refused: a face naming a point it has not (by its index), a number \
+         that is none, a document type (no entity is expanded), overlapping faces. Returns surfaces [{id, name, surface, \
+         category, made_from (tin, contours or points), points, faces, breaklines, invisible (faces marked so, left out), \
+         flat (faces of no area, left out), area_m2, top}], names (every surface in the file), units, crs {name, epsg, \
+         wkt}, cg_points, left_out (what is not read, by element, counted: alignments, parcels, pipe networks…), moved, \
+         acquired and notes",
+        crate::site::landxml::landxml_import,
+    ),
+    other(
+        "landxml_info",
+        ui_msg!("LandXML Information"),
+        "{file | text} what a LandXML file holds, the project left as it is: surfaces [{name, made_from (tin, contours or \
+         points: what `landxml_import` would make it from), points, faces, breaklines, contours, top [lowest, highest] mm \
+         in the file's own heights}], units (the file's linear unit; `units_named` false where it names none and metres \
+         are assumed), crs {name, epsg, wkt}, cg_points and left_out (what is not read, counted). What `landxml_import`'s \
+         box lists before anything comes in",
+        crate::site::landxml::landxml_info,
+    ),
+    other(
+        "landxml_export",
+        ui_msg!("Export LandXML"),
+        "{path, ids?: [..], shared?} writes a LandXML 1.2 file, in metres: each toposurface as it is (its points and faces \
+         unchanged, its breaklines), each toposolid's ground (its top, with its sub-divisions' where they lie on it) and, \
+         named in `ids`, a floor's top, as a `<Surface>` of `<Pnts>` (northing, easting, elevation) and `<Faces>`. Without \
+         `ids`, every toposurface and toposolid. Coordinates are the site's shared ones (`shared`, true unless told; the \
+         site's CRS written when it has one), else the project's. Returns path, surfaces [{id, name, points, faces}], \
+         shared, units and bytes",
+        crate::site::landxml::landxml_export,
+    ),
+    edit(
+        "toposolid_from_toposurface",
+        ui_msg!("Create Toposolid from Toposurface"),
+        &[],
+        "{id, type?, level?, simplify?, boundary?, name?} Revit's Create Toposolid from Topography: a toposolid whose \
+         outline is toposurface `id`'s (its widest edge loop; the holes in it are holes through the toposolid), or \
+         `boundary` [[x,y],…], and whose shape points are the toposurface's points inside it, at their heights. A \
+         toposolid holds 19,000 points: more are thinned evenly to fit, and `simplify` (the share to keep, over 0 to 100 %) \
+         then lets go those that shape the top least. An outline of more than 2,000 corners is straightened until it has \
+         fewer. The toposurface stays as it is: delete it, or hide its category, when the toposolid takes its place. \
+         `type` and `level` as `toposolid` takes them. Returns id, name, from, points (kept), of (the toposurface's inside \
+         the outline), area_m2, top and notes (what was thinned or straightened)",
+        crate::site::toposurface::toposolid_from_toposurface,
+    ),
     other(
         "cut_fill",
         ui_msg!("Cut and Fill"),
@@ -6319,6 +6393,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("count".into(), json!(sys.members.len()));
             extra.insert("mass_kg".into(), json!(m.framing_system_mass(m.guid(id)).map(|x| (x * 1000.0).round() / 1000.0)));
         }
+        // Its points and triangles are told as how many there are: a survey's hundreds of thousands are no reply.
+        Element::Toposurface(t) => {
+            let (lo, hi) = t.range();
+            extra.insert("area_m2".into(), json!(m2(t.area())));
+            extra.insert("top".into(), json!([hundredth(lo), hundredth(hi)]));
+            extra.insert("points".into(), json!(t.points.len()));
+            extra.insert("triangles".into(), json!(t.triangles.len()));
+            extra.insert("breaklines".into(), json!(t.breaklines.len()));
+        }
         Element::Grid(_)
         | Element::RefPlane(_)
         | Element::Schedule(_)
@@ -6328,7 +6411,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
     }
     // What a member comes to in concrete and in formwork, where it has them (`quantities`).
     extra.extend(crate::quantities::fields(m, rooms, id, e).into_iter().map(|(k, v)| (k.to_string(), v)));
-    let mut v = serde_json::to_value(e).unwrap_or_default();
+    // A toposurface's numbers are not serialised only to be replaced by their counts.
+    let mut v = match e {
+        Element::Toposurface(t) => serde_json::to_value(Element::Toposurface(t.clone_light())).unwrap_or_default(),
+        _ => serde_json::to_value(e).unwrap_or_default(),
+    };
     if let Some(o) = v.as_object_mut() {
         o.extend(extra);
     }
@@ -20888,6 +20975,9 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
     }
     let m = &s.model;
     let id = id_opt(c, p, "id")?.ok_or_else(|| bad(c, "`id`, the floor, ceiling, roof or shaft to edit, is required"))?;
+    if matches!(m.elements.get(id), Some(Element::Toposurface(_))) {
+        return Err(bad(c, format!("{id}: {}", crate::site::toposurface::KEPT)));
+    }
     let e = m.elements.get(id).cloned().ok_or_else(|| bad(c, format!("no element {id}")))?;
     if let Some(lid) = m.elements.id(id) {
         refuse_pinned(c, m, &[lid], "change")?;
@@ -26158,6 +26248,12 @@ fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("{} {id}: its `{k}` follow its type; change them in Edit Group (`edit_group`)", e.category())));
         }
+        // A toposurface's points and triangles are the other program's.
+        if matches!(e, Element::Toposurface(_))
+            && let Some(k) = ["points", "triangles", "breaklines", "source"].into_iter().find(|k| fields.contains_key(*k))
+        {
+            return Err(bad(c, format!("toposurface {id}: its `{k}` stay as they came. {}", crate::site::toposurface::KEPT)));
+        }
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         for (k, val) in fields {
@@ -26711,6 +26807,11 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
         }
         Element::RoomSeparator(rs) => (rs.start, rs.end) = (f(rs.start), f(rs.end)),
         Element::PropertyLine(pl) => pl.points.iter_mut().for_each(|q| *q = f(*q)),
+        // Its corners go in plan, at the heights they have; its triangles are read either way round.
+        Element::Toposurface(t) => t.points.iter_mut().for_each(|p| {
+            let q = f(P2(p[0], p[1]));
+            (p[0], p[1]) = (q.0, q.1);
+        }),
         // Its outline goes; what is on it keeps its own place and follows its new boundary (`scope_box::keep`).
         Element::ScopeBox(b) => {
             b.outline.iter_mut().for_each(|q| *q = micron(f(*q)));

@@ -221,7 +221,7 @@ fn is_contour(line: &Ready) -> bool {
 /// A contour's points without those within `tol` of the line that replaces them (Douglas–Peucker): a wiggle of
 /// photogrammetry's left out, a bend kept, and no point of the contour ever further than `tol` from what is left. Its ends
 /// stay; a closed one keeps at least three.
-fn simplified(pts: &[P2], closed: bool, tol: f64) -> Vec<P2> {
+pub(crate) fn simplified(pts: &[P2], closed: bool, tol: f64) -> Vec<P2> {
     if pts.len() < 3 {
         return pts.to_vec();
     }
