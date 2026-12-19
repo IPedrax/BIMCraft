@@ -1897,6 +1897,15 @@ fn framed_roof(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
                     }
                 }
             }
+            // A mitred piece, its top not its underside's plane raised: its layers between the two, in their shares of it.
+            Solid::Prism { owner, color, tex, ring, bottom: under, top: over, curve: None, part: 0, vis: 0 } => {
+                let at = |share: f64| Plane { z: under.z + (over.z - under.z) * share, g: under.g + (over.g - under.g) * share };
+                for (bottom, top, vis) in [(at(0.0), at(f0), 0), (at(f0), at(f1), FRAMED | PIECE), (at(f1), at(1.0), 0)] {
+                    if ring.iter().any(|q| top.at(*q) - bottom.at(*q) > 1e-6) {
+                        out.push(Solid::Prism { owner, color, tex, ring: ring.clone(), bottom, top, curve: None, part: 0, vis });
+                    }
+                }
+            }
             // Cut by the voids of what is on its faces: the layer's part of it, in the slope its middle lies over, as a framed
             // floor's is found ([`framed_floor`]).
             Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, part, .. } => {
@@ -2216,9 +2225,10 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
                 slabs(&mut out, m, id, CEILING, face, rise, slab_tex(m, "ceiling", &c.type_name));
             }
         }
-        // Under a variable layer, a shaped roof's underside is level: each piece a prism from it up to its top.
-        // So is a roof whose Rafter Cut is a two cut: its eaves' pieces have undersides of their own.
-        Element::Roof(r) if m.roof_under(r).is_some() || !r.rafter_cut.is_plumb() => {
+        // Under a variable layer, a shaped roof's underside is level, faces of different slopes are mitred, under the
+        // roof's top where they are (`Model::roof_tops`), and a two cut Rafter Cut gives its eaves' pieces undersides of
+        // their own: each piece a prism from its underside up to its top.
+        Element::Roof(r) if m.roof_under(r).is_some() || !r.rafter_cut.is_plumb() || m.roof_tops(r).is_some() => {
             for (ring, bottom, top) in m.roof_prisms(r) {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
                 for piece in m.less_shafts(&bottom.lift(&ring), rise).0 {

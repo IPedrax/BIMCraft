@@ -444,7 +444,13 @@ into wall (to core) and Offset, and Flip (or a double click) puts it on the othe
 coordinates like any other: a wall moved later does not move the floor under it, unlike Revit's line kept tied to its wall.
 `Model::roof_faces` are its slopes, each the loops round it in plan (a slope can close round a courtyard whose far side is a
 gable) with the plane of its underside, trimmed where it `join`s another; `Model::roof_pieces` are those less their holes
-and its `openings`, convex where cut. A floor sketch of nested loops makes a floor for each region `sketch::solve` finds: the
+and its `openings`, convex where cut. Each slope is its type's thickness square to it, so a steeper one is thicker plumb: where slopes of different
+pitches meet, their tops meet along other lines than their undersides do, and a slope cut plumb over its underside's line stood
+a spike over a ridge or a hip and left a notch in a valley (issue 918). `Model::roof_tops` is the roof's top where its slopes
+rise unlike: the same slopes over the footprint with each edge moved out by its rise over its slope, which is where each top
+reaches the eave line, so a straight skeleton of its own; `Model::roof_prisms` cuts each piece under the top where it is, so
+the slopes are mitred, each piece from its own underside up to the top over it. A roof of one slope, a shaped or
+an extruded one, or one whose moved footprint has no skeleton is cut plumb as before. A floor sketch of nested loops makes a floor for each region `sketch::solve` finds: the
 outer one with its holes, and a region inside a hole (an island) as another floor. A floor's top is at its level plus `offset`,
 or with a slope arrow, there at the arrow's tail and rising `slope` degrees toward its head (`Model::floor_top`); it's its
 type's thickness across the slope, so plumb it's thicker. Its `openings` are holes inside it, apart, and `Model::floor_slabs`
