@@ -3007,26 +3007,31 @@ pub static ALL: &[Command] = &[
         "fascia",
         msg!("Roof: Fascia"),
         &[],
-        "{roof: id, edges?: [edge, …], profile, type, horizontal?, vertical?, at?: bottom|top, flip?, material?} runs a profile \
+        "{roof: id, edges?: [edge, …], profile, type, horizontal?, vertical?, at?: bottom|top, flip?, upside_down?, angle?, \
+         material?, mark?} runs a profile \
          family's type (`family {category: profile}`) along a roof's level eaves, as Revit's Roof: Fascia: `edges` numbered as \
          `gables` numbers them (edge i from point i to the next, the courtyards' after the boundary's), every level eave when \
          left out; a gable's upright edge is a rake, refused. Its origin sits on the roof's outer edge at the underside of its \
-         build-up (`at: top`, at its top), moved `horizontal` mm out from the edge and `vertical` mm up; the profile's +x \
+         build-up (`at: top`, at its top: Revit's two edges of an eave), moved `horizontal` mm out from the edge and `vertical` mm up; the profile's +x \
          points out from the roof and +y up, so a cornice drawn under its origin hangs under the deck. `flip` mirrors it \
-         across its y axis; `material` (else the roof's look). It follows the roof. Where two fascias' runs meet end to end, \
-         on one roof or two, they mitre when they are the same (profile, type, offsets, at, flip) and their origins meet \
+         across its y axis (Revit's Flip About Vertical Axis), `upside_down` across its x axis (Flip About Horizontal Axis), \
+         `angle` turns it that many degrees about its origin (-360 to 360, counter-clockwise); `material` (else the roof's \
+         look); `mark`, Revit's Mark, a note of up to 256 characters. It follows the roof. Where two fascias' runs meet end to end, \
+         on one roof or two, they mitre when they are the same (profile, type, offsets, at, flips, angle) and their origins meet \
          (the same x, y and z); else each end is cut square. There is no join switch. Each fascia gets its own id and GUID, \
-         as a part (`elements` shows them in `fascias`). Returns {roof, fascia: its index in the roof's `fascias`, edges}",
+         as a part (`elements` shows them in `fascias`). Returns {roof, fascia: its index in the roof's `fascias`, edges, \
+         length: mm along its origin, out to its mitres (Revit's Length)}",
         fascia,
     ),
     edit(
         "fascia_modify",
         msg!("Modify Fascia"),
         &[],
-        "{roof: id, fascia, edges?, profile?, type?, horizontal?, vertical?, at?, flip?, material?} changes a roof's fascia \
+        "{roof: id, fascia, edges?, profile?, type?, horizontal?, vertical?, at?, flip?, upside_down?, angle?, material?, \
+         mark?} changes a roof's fascia \
          `fascia` (its index in the roof's `fascias`, 0 first, or its own id or GUID): a key left out is kept; `edges` sets \
          the eaves it runs along again (Revit's Add/Remove Segments), `material: \"\"` gives it the roof's look again. \
-         Returns {roof, fascia, edges}",
+         Returns {roof, fascia, edges, length}",
         fascia_modify,
     ),
     edit(
@@ -28712,7 +28717,7 @@ fn fascia_triangles(c: &str, m: &Model, id: Id) -> Result<(), String> {
 /// their origins meet.
 fn fascia(s: &mut Session, p: &Value) -> R {
     let c = "fascia";
-    only(c, p, &["roof", "edges", "profile", "type", "horizontal", "vertical", "at", "flip", "material"])?;
+    only(c, p, &["roof", "edges", "profile", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "material", "mark"])?;
     let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
     let Some(Element::Roof(r)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{} {id} isn't a roof", s.model.elements.get(id).map_or("nothing", Element::category))));
@@ -28728,19 +28733,26 @@ fn fascia(s: &mut Session, p: &Value) -> R {
         vertical: num(c, p, "vertical")?.unwrap_or(0.0),
         at: fascia_at(c, p, crate::fascia::FasciaAt::Bottom)?,
         flip: flag(c, p, "flip")?,
+        upside_down: flag(c, p, "upside_down")?,
+        angle: num(c, p, "angle")?.unwrap_or(0.0),
         material: string(c, p, "material")?.unwrap_or_default(),
+        mark: string(c, p, "mark")?.unwrap_or_default(),
     };
     let (id, r) = fascia_roof(c, s, p)?;
     r.fascias.push(f);
     let n = r.fascias.len() - 1;
     fascia_triangles(c, &s.model, id)?;
-    Ok(json!({"roof": id, "fascia": n, "edges": edges}))
+    Ok(json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(&s.model, id, n)}))
 }
 
 /// Modify Fascia: a fascia's eaves, profile, offsets, flip and material changed, the rest kept.
 fn fascia_modify(s: &mut Session, p: &Value) -> R {
     let c = "fascia_modify";
-    only(c, p, &["roof", "fascia", "edges", "profile", "type", "horizontal", "vertical", "at", "flip", "material"])?;
+    only(
+        c,
+        p,
+        &["roof", "fascia", "edges", "profile", "type", "horizontal", "vertical", "at", "flip", "upside_down", "angle", "material", "mark"],
+    )?;
     let id = element_id(c, &s.model, p.get("roof").unwrap_or(&Value::Null))?;
     let Some(Element::Roof(r)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{} {id} isn't a roof", s.model.elements.get(id).map_or("nothing", Element::category))));
@@ -28770,8 +28782,17 @@ fn fascia_modify(s: &mut Session, p: &Value) -> R {
     if p.get("flip").is_some_and(|v| !v.is_null()) {
         f.flip = flag(c, p, "flip")?;
     }
+    if p.get("upside_down").is_some_and(|v| !v.is_null()) {
+        f.upside_down = flag(c, p, "upside_down")?;
+    }
+    if let Some(v) = num(c, p, "angle")? {
+        f.angle = v;
+    }
     if let Some(v) = string(c, p, "material")? {
         f.material = v;
+    }
+    if let Some(v) = string(c, p, "mark")? {
+        f.mark = v;
     }
     let edges = f.edges.clone();
     let (id, r) = fascia_roof(c, s, p)?;
@@ -28779,7 +28800,7 @@ fn fascia_modify(s: &mut Session, p: &Value) -> R {
         *slot = f;
     }
     fascia_triangles(c, &s.model, id)?;
-    Ok(json!({"roof": id, "fascia": n, "edges": edges}))
+    Ok(json!({"roof": id, "fascia": n, "edges": edges, "length": crate::fascia::length(&s.model, id, n)}))
 }
 
 /// Remove Fascia: take one of a roof's fascias off.
