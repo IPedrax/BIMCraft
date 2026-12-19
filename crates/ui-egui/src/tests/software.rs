@@ -253,7 +253,7 @@ fn profile_constraint_shots() {
         }
         // Zoomed in on the board, which the plan's elevation marks dwarf.
         h.hover_at(egui::pos2(783.0, 470.0));
-        for _ in 0..3 {
+        for _ in 0..4 {
             h.event(egui::Event::MouseWheel {
                 unit: egui::MouseWheelUnit::Point,
                 delta: egui::vec2(0.0, 240.0),
@@ -263,6 +263,9 @@ fn profile_constraint_shots() {
             });
             h.run();
         }
+        // The pointer moved off, so it hides none of the board.
+        h.hover_at(egui::pos2(1150.0, 680.0));
+        h.run();
         if let Ok(shot) = h.render() {
             let _ = shot.save(std::path::Path::new(&folder).join(format!("profile-constraints-{name}.png")));
         }
