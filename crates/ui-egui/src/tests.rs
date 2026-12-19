@@ -1456,6 +1456,7 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Run Script",
         "New Script",
         "Underlay Settings",
+        "Plant Database",
     ];
     for (_, name) in crate::shortcuts().into_iter().filter(|(_, name)| !awaiting.contains(name)) {
         for l in [Lang::Portuguese, Lang::Spanish] {
