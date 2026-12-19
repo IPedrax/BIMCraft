@@ -1314,6 +1314,7 @@ impl<'f> Problem<'f> {
             DimRef::ModelLine(g) => {
                 let z = self.line_face(g, Face::Vertical, DEPTH)?.z;
                 Some([z[0].v, z[1].v, z[2].v])
+            }
             DimRef::Symbol(..) => {
                 let (a, b) = self.symbol_line(r)?;
                 let n = (b - a).unit().perp();

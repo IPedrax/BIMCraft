@@ -123,7 +123,7 @@ impl BimApp {
             return;
         }
         let Some(pick) = d.picked.clone() else {
-            self.status = crate::Status { text: t("Pick a sheet type").into(), error: true };
+            self.status = crate::Status { text: t("Pick a sheet type").into(), error: true, folders: Vec::new() };
             self.select_title_block = Some(d);
             return;
         };

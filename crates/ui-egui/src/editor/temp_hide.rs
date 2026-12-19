@@ -340,7 +340,7 @@ impl BimApp {
                 _ => ed.ungroup(),
             };
             if let Some(e) = said {
-                self.status = crate::Status { text: e, error: true };
+                self.status = crate::Status { text: e, error: true, folders: Vec::new() };
             }
             return true;
         }

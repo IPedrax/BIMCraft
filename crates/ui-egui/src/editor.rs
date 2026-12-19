@@ -24,9 +24,9 @@ pub(crate) mod modify;
 mod nested;
 pub(crate) mod options;
 pub(crate) mod origin_mark;
+pub(crate) mod own_styles;
 pub(crate) mod paint;
 mod pin;
-pub(crate) mod own_styles;
 mod pivot;
 mod purge;
 pub(crate) mod rest_marks;
@@ -1731,7 +1731,7 @@ fn symbol_properties(ed: &mut FamilyEditor, ui: &mut Ui, i: usize, choices: &Sty
                         ui.add(TextEdit::multiline(&mut y.line).desired_rows(rows).desired_width(w).id_salt(("fe-symbol-line", i)))
                     })
                     .inner;
-                r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{} {n}", t("Symbol Points"))));
+                r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, format!("{} {n}", t("Symbol Points"))));
                 ui.end_row();
                 ui.label(t("Line Style"));
                 pick_name(ui, ("fe-symbol-style", i), format!("{} {n}", t("Symbol Line Style")), &mut y.style, &choices.line_styles, w);

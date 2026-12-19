@@ -1184,7 +1184,7 @@ impl BimApp {
                             });
                         });
                         if let Some(e) = status {
-                            self.status = Status { text: e, error: true };
+                            self.status = Status { text: e, error: true, folders: Vec::new() };
                         }
                         return;
                     }
@@ -1567,13 +1567,13 @@ impl BimApp {
             if big_button(ui, Icon::FilledRegion, msg!("Filled Region"), false, tip).clicked()
                 && let Err(e) = ed.region_sketch(None, "")
             {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
             }
             let tip = msg!("Masking Region: a region that hides what is under it, sketched as closed loops");
             if big_button(ui, Icon::MaskingRegion, msg!("Masking Region"), false, tip).clicked()
                 && let Err(e) = ed.region_sketch(None, bimcraft_core::fills::MASKING)
             {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
             }
         });
     }
@@ -1597,7 +1597,7 @@ impl BimApp {
             && let Some(g) = ed.picked_group()
         {
             if let Some(e) = ed.group_properties(ui, g) {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
             }
             self.put_family(ed);
             return;

@@ -72,14 +72,23 @@ pub(crate) fn placed(regions: Vec<Region>, offset: P2, angle: f64, flip: bool) -
 }
 
 impl Family {
-    /// Every sketch line it holds, each a part of the library: its forms' ([`Form::all_lines`]), then its profile's.
+    /// Every sketch line it holds, each a part of the library: its forms' ([`Form::all_lines`]), then its profile's, then its
+    /// regions'.
     pub fn sketch_lines(&self) -> impl Iterator<Item = &sketch::FormLine> {
-        self.forms.iter().flat_map(Form::all_lines).chain(&self.profile)
+        self.forms
+            .iter()
+            .flat_map(Form::all_lines)
+            .chain(&self.profile)
+            .chain(self.symbols.iter().filter_map(|y| y.fill.as_ref()).flat_map(|f| &f.sketch))
     }
 
     /// [`Family::sketch_lines`], to change.
     pub fn sketch_lines_mut(&mut self) -> impl Iterator<Item = &mut sketch::FormLine> {
-        self.forms.iter_mut().flat_map(Form::all_lines_mut).chain(self.profile.iter_mut())
+        self.forms
+            .iter_mut()
+            .flat_map(Form::all_lines_mut)
+            .chain(self.profile.iter_mut())
+            .chain(self.symbols.iter_mut().filter_map(|y| y.fill.as_mut()).flat_map(|f| &mut f.sketch))
     }
 
     /// Whether it is a profile family.
