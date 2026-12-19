@@ -2996,8 +2996,11 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 // Its fascias, each a product of its own covering it.
                 let swept = roof_fascias(m, id, r);
                 if !swept.is_empty() {
-                    let standing = w.sweeps(m, id, ent, storey, m.elevation(r.level), swept);
+                    let (standing, parts) = w.sweeps(m, id, ent, storey, m.elevation(r.level), swept);
                     contained.entry(r.level).or_default().extend(standing);
+                    if !parts.is_empty() {
+                        framed.push((id, parts));
+                    }
                 }
                 hosts.insert(id, (ent, at, m.elevation(r.level)));
                 // Framed, its members are its parts, each placed in its slope's frame in the roof's own placement (at the plan's
