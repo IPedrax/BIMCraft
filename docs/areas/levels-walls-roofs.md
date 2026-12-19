@@ -214,9 +214,15 @@ Profile and Material (Fascia Type Properties); the Options Bar has nothing of it
 fascia of that type on that line and the clicks after it add their eaves to it on that roof, until Restart Fascia (the
 Placement panel, as Revit's) starts another; a click on an eave that a fascia of that type has already lights it in the
 error colour and takes it off. Revit's help says a restarted fascia doesn't mitre with others; in Revit 2027 it does when
-its type and origin match, and BIMCraft follows Revit as tested. Left out: gutters, soffits, rake fascias and their cornice
-returns, a fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias on roofs by extrusion and on shaped roofs, a
-placed fascia picked on its own (its Properties), and IFC.
+its type and origin match, and BIMCraft follows Revit as tested. In Modify, a click on a fascia selects it with its roof
+(`fascia::which`, the fascia whose triangles the pick lies within 5 mm of), as Revit's Modify | Fascias: its Properties
+are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal Profile Offset, Angle, Mark, and Length read
+only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
+Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
+eave of its roof on the fascia's own line, a click adding the eave to it or taking it off (its last taken off, the fascia
+goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, rake fascias and their cornice returns, a
+fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias on roofs by extrusion and on shaped roofs, segments on
+another roof than the fascia's, and IFC.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,

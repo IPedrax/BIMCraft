@@ -198,5 +198,76 @@ roof {"boundary": [[-600, -600], [8600, -600], [8600, 6600], [-600, 6600]], "slo
         hover(&mut h, [8600.0, 3000.0, z]);
         let shot = h.render().unwrap();
         let _ = shot.save(std::path::Path::new(&folder).join(format!("fascia-corner-{name}.png")));
+        // The south fascia picked in Modify, wide enough for the whole tab: Modify | Fascias, its Properties.
+        let id = the_roof(&h).0;
+        h.set_size(vec2(1600.0, 900.0));
+        h.state_mut().set_tool(Tool::Modify);
+        press(&mut h, "Default 3D View");
+        for _ in 0..4 {
+            h.run();
+        }
+        let q = on_fascia(&h, id, 0);
+        let at = hover(&mut h, q);
+        click_at(&mut h, at);
+        hover(&mut h, [4000.0, 3000.0, z + 3000.0]);
+        let shot = h.render().unwrap();
+        let _ = shot.save(std::path::Path::new(&folder).join(format!("fascia-selected-{name}.png")));
     }
+}
+
+/// A point on the outer face of roof `id`'s fascia `n`: the middle of its southernmost triangle, the face the default 3D view
+/// looks at on the south eave.
+fn on_fascia(h: &Harness<BimApp>, id: Id, n: usize) -> [f64; 3] {
+    let m = &h.state().session.model;
+    let (_, r) = the_roof(h);
+    let tris = bimcraft_core::fascia::preview(m, id, &r.fascias[n]);
+    let mid = |t: &[[f64; 3]; 3]| [0, 1, 2].map(|k| (t[0][k] + t[1][k] + t[2][k]) / 3.0);
+    tris.iter().map(mid).min_by(|a, b| a[1].total_cmp(&b[1])).expect("its triangles")
+}
+
+#[test]
+fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segments() {
+    // As Revit's Modify | Fascias: the fascia picked, not its roof; its Properties its type's and its own; Delete takes it alone.
+    // Wide, so the Modify tab's panels stand on the ribbon rather than folding into lists.
+    let mut h = wide(ROOF);
+    let (id, _) = the_roof(&h);
+    let r = h.state_mut().session.execute("fascia", &json!({"roof": id, "edges": [0], "type": "Cornice"}));
+    assert!(r.is_ok(), "{r:?}");
+    press(&mut h, "Default 3D View");
+    let q = on_fascia(&h, id, 0);
+    let at = hover(&mut h, q);
+    click_at(&mut h, at);
+    assert_eq!(h.state().selection, vec![id]);
+    assert_eq!(h.state().fascia_selected(), Some((id, 0)), "the fascia, not only the roof");
+    assert_eq!(h.state().context().as_deref(), Some("Modify | Fascias"));
+    for label in ["Add/Remove Segments", "Flip About Horizontal Axis", "Flip About Vertical Axis", "Vertical Profile Offset", "Length"] {
+        assert!(h.query_by_label(label).is_some(), "{label}");
+    }
+    // None of its roof's tools or Properties: Modify | Fascias is the fascia's.
+    for label in ["Gable Edge", "Edit Boundary", "Edit roof pitches"] {
+        assert!(h.query_by_label(label).is_none(), "{label}");
+    }
+    press(&mut h, "Flip About Vertical Axis");
+    assert!(the_roof(&h).1.fascias[0].flip);
+    press(&mut h, "Flip About Horizontal Axis");
+    assert!(the_roof(&h).1.fascias[0].upside_down);
+    // Add/Remove Segments: an eave of the roof clicked joins the fascia; Esc ends with the fascia still selected.
+    press(&mut h, "Add/Remove Segments");
+    assert!(matches!(h.state().tool, Tool::FasciaSegments { roof, fascia: 0 } if roof == id));
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h).1);
+    let at = hover(&mut h, [8000.0, 3000.0, z]);
+    assert_eq!(h.state().fascia_lit().map(|g| g.2), Some(false), "it adds");
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).1.fascias[0].edges, vec![0, 1]);
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    assert_eq!(h.state().fascia_lit().map(|g| g.2), Some(true), "it takes it off");
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).1.fascias[0].edges, vec![1]);
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert_eq!(h.state().fascia_selected(), Some((id, 0)));
+    // Delete: the fascia goes, and the roof stays.
+    key(&mut h, Key::Delete);
+    assert!(the_roof(&h).1.fascias.is_empty());
+    assert!(h.state().session.model.elements.get(id).is_some(), "the roof kept");
 }
