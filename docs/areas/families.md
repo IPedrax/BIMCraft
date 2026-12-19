@@ -1585,7 +1585,8 @@ layers (each one's entities and lines, and whether its file shows it) and brings
 
 A profile's symbolic lines go with its outline as its dimensions and locks size it (`Family::symbols_following`, applied by
 `flexed` to the profile and to its twin): a point drawn as numbers on a corner of the outline stays on that corner, and one
-on a reference plane of the family's own that moved goes with the plane; a point drawn by a formula is the formula's, and an
+on a reference plane of the family's own that moved goes with the plane (with each, where moved planes cross); a corner
+moved by a formula rather than a lock doesn't carry it; a point drawn by a formula is the formula's, and an
 arc, a text, a dot or a fill stays where it is drawn. Sections draw the symbolic lines so flexed. A profile's views are
 framed on its lines, its own planes and its origin, a quarter of their size round them (an inch at least), so a 3/4" board
 fills the view (`views::profile_room`).
@@ -1594,8 +1595,8 @@ On screen a profile's Create tab is Revit's Profile template's: a Detail panel w
 (Profiles, the outline: Line opens its sketch, a new one of GUID `PROFILE_SKETCH` when the profile has none; Symbolic Profile
 Lines: Line draws a symbolic line in the plan), Detail Component and Detail Group greyed, then Dimension (Aligned, Angular,
 Radial, Diameter), Text (a note in the plan, which a sweep's section doesn't draw), Datum and Work Plane, and no Forms, Model
-or Connectors panel. A click on the outline picks the one line under it (`Family::profile_line_at`), Ctrl adds lines and
-Shift takes them away; a click on a symbolic line picks it. Lines selected are Modify | Lines: the Subcategory drop-down
+or Connectors panel. A click on the outline picks the one line under it (`Family::profile_line_at`), before a plane lying under
+it, Ctrl adds lines and Shift takes them away, and only the lines picked show their arrows; a click on a symbolic line picks it. Lines selected are Modify | Lines: the Subcategory drop-down
 (blank for a mix; choosing one converts the lines of the other kind), Edit > Convert Lines (every line selected) and Edit
 Lines (the outline's sketch again, Modify | Place Lines), and the outline's Visibility Settings, all running on the draft
 (`editor/document.rs`, `editor/extrusion.rs`). Properties reads Lines (n) and their Subcategory. None of the outline's twin

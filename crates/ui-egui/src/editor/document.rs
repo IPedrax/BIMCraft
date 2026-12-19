@@ -2367,6 +2367,13 @@ impl BimApp {
             (Some(_), false) if ed.selecting.drag_faces && ed.selecting.by_face => msg!(
                 "Drag a face to move what it is of, from nothing to box; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away."
             ),
+            // A profile's lines: never a form's words.
+            (Some(_), false) if ed.lines_selected().is_some() => msg!(
+                "Drag a selected line's arrow to move it; click a profile line or a symbolic line to pick it, Ctrl to add, Shift to take away; drag from nothing to box."
+            ),
+            (Some(_), false) if ed.category == bimcraft_core::family::Category::Profile => msg!(
+                "Click a profile line, a symbolic line, a reference plane or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box (left to right a window, right to left a crossing)."
+            ),
             (Some(_), false) if ed.selected_form().is_some() => msg!(
                 "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
             ),

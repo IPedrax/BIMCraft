@@ -479,6 +479,11 @@ fn a_click_picks_one_line_of_a_profiles_outline_and_convert_lines_takes_the_line
     // A click on the board's outer side picks that line alone: Modify | Lines, Lines (1) in Properties.
     click_family(&mut h, [t, w / 2.0, 0.0]);
     assert_eq!(editor(&h).picked_outline_lines(), vec![g(OUT)], "the side clicked, alone");
+    assert_eq!(editor(&h).views.shapes_shown.len(), 1, "the arrow of the line picked alone");
+    // The back lies on the centre plane: a click there picks the outline's line, not the plane.
+    click_family(&mut h, [0.0, w / 2.0, 0.0]);
+    assert_eq!(editor(&h).picked_outline_lines(), vec![g(BACK)], "{:?}", editor(&h).selection.items());
+    click_family(&mut h, [t, w / 2.0, 0.0]);
     context(&mut h);
     assert!(h.query_all_by_label("Modify | Lines").count() > 0);
     assert!(painted_text(&h).contains(&"Lines (1)".to_string()), "Properties counts the lines picked");
@@ -489,8 +494,7 @@ fn a_click_picks_one_line_of_a_profiles_outline_and_convert_lines_takes_the_line
     assert!(h.state().status.error && said.contains("would leave its outline open"), "{said}");
     assert!(!said.contains("loop is open"), "not the sketch's own words: {said}");
     assert_eq!(editor(&h).draft_family().unwrap(), was);
-    // Ctrl adds the top (away from the middle, where its shape handle is), Shift takes it away again. (The back and the bottom lie on the centre planes, which a click there
-    // takes first, as Align's does.)
+    // Ctrl adds the top (away from the middle, where its shape handle is), Shift takes it away again.
     click_with(&mut h, [0.2 * t, w], egui::Modifiers::CTRL);
     assert_eq!(editor(&h).picked_outline_lines(), vec![g(OUT), g("55555555-5555-4555-8555-0000000000f3")], "two lines picked");
     context(&mut h);

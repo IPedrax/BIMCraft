@@ -251,18 +251,7 @@ fn profile_constraint_shots() {
         for _ in 0..6 {
             h.run();
         }
-        // Zoomed in on the board, which the plan's elevation marks dwarf.
-        h.hover_at(egui::pos2(783.0, 470.0));
-        for _ in 0..3 {
-            h.event(egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(0.0, 240.0),
-                phase: egui::TouchPhase::Move,
-                modifiers: egui::Modifiers::NONE,
-                source: egui::MouseWheelSource::Unknown,
-            });
-            h.run();
-        }
+        // A profile opens framed on its lines and planes (`views::profile_room`): no zoom needed.
         if let Ok(shot) = h.render() {
             let _ = shot.save(std::path::Path::new(&folder).join(format!("profile-constraints-{name}.png")));
         }

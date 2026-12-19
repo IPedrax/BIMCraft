@@ -2374,10 +2374,18 @@ impl FamilyEditor {
         // a parameter, a formula or a dimension, greyed. Its profile's edges' handles too, drawn alike.
         let form_handles = editable && self.selected_form().is_none_or(|i| pickable(Picked::Form(i)));
         let handles = if form_handles { self.end_handles(&c.staged, which) } else { Vec::new() };
-        let shapes = match (drawn.as_ref(), family.as_ref()) {
+        let mut shapes = match (drawn.as_ref(), family.as_ref()) {
             (Some(d), Some(f)) if form_handles => self.shape_handles(d, f, &c.staged, which),
             _ => Vec::new(),
         };
+        // A profile's outline lines picked one by one: the arrows of those lines alone.
+        let picked_lines = self.picked_outline_lines();
+        if self.category == bimcraft_core::family::Category::Profile
+            && !picked_lines.is_empty()
+            && let Some(sketch) = drawn.as_ref().and_then(|d| d.forms.first()).map(|f| &f.sketch)
+        {
+            shapes.retain(|h| sketch.get(h.line).is_some_and(|l| picked_lines.contains(&l.guid)));
+        }
         // The handle under the pointer that a drag takes, lit; a greyed one never is.
         let hover = response.hover_pos();
         let lit = hover.and_then(|p| {
@@ -2685,13 +2693,15 @@ impl FamilyEditor {
                     .staged
                     .line_at(which, q, 6.0 / view.scale.max(1e-9))
                     .and_then(|i| family.as_ref().and_then(|f| f.lines.get(i)).map(|l| l.guid));
-                let plane = if line.is_some() { None } else { pick_plane(p) };
                 // Then a form by its face, or a nested instance or a form by an edge of its outline: after the plane and the
-                // line, so an edge lying on a plane leaves the plane to be clicked (FE-20).
+                // line, so an edge lying on a plane leaves the plane to be clicked (FE-20). A profile's outline line comes
+                // before a plane under it: a profile drawn from its origin has half its edges on the centre planes, which
+                // their traces elsewhere still pick.
                 let body = scene.as_ref().and_then(|s| s.body_hit(q));
-                if profile && plane.is_none() && line.is_none() && body == Some(Picked::Form(0)) {
+                if profile && line.is_none() && body == Some(Picked::Form(0)) {
                     outline_line = family.as_ref().and_then(|f| f.profile_line_at(&values, q, 6.0 / view.scale.max(1e-9)));
                 }
+                let plane = if line.is_some() || outline_line.is_some() { None } else { pick_plane(p) };
                 select = Some(match (plane, line, body) {
                     (Some(g), _, _) => Some(Picked::Plane(g)),
                     (None, Some(g), _) => Some(Picked::Line(g)),
