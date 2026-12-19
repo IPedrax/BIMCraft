@@ -1087,6 +1087,10 @@ impl Session {
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
                     }
+                    // Automatic door-position dimensions follow the door, its host wall or a wall on its level.
+                    if !REPLACES.contains(&cmd.id) && !matches!(cmd.id, "undo" | "redo") {
+                        crate::door_dims::keep(self, &before, verified);
+                    }
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a

@@ -125,6 +125,7 @@ BIMCraft commands, but not the commands of other plugins.
 "selection":[100123,100124],"selection_guids":["6f5e7e2a-1d3b-4c0a-9a55-0f3e5d7c8b91","a1b2c3d4-e5f6-4789-8abc-def012345678"],
 "markdown_reports":true,"plugin_dialogs":true,"progress_batches":true,
 "elements_options":{"count_only":true,"only":true,"categories":true},"box_hits":true,"room_dimension_plan":true,
+"door_dimension_plan":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
@@ -148,9 +149,9 @@ field with `x-bimcraft: {"kind": "selection"}` stay read-only displays and are s
 the selection from `host_info()`. `now` is a further extension: the guest has no clock, so a plugin that times its
 run reads local time here as `text` and the same moment as `unix` seconds since 1970, which two calls can subtract.
 `elements_options` names the optional `elements` parameters this host accepts — `count_only`, `only` and `categories` —
-and `box_hits` and `room_dimension_plan` are `true` when it runs those native query commands (see "Compact queries,
-box hits and room dimension plans" below). They are extensions of ABI 5 with no new imports; an older host leaves
-them out, so a plugin checks each and keeps its earlier calls.
+and `box_hits`, `room_dimension_plan` and `door_dimension_plan` are `true` when it runs those native query commands (see
+"Compact queries, box hits and room dimension plans" and "Door position dimensions" below). They are extensions of
+ABI 5 with no new imports; an older host leaves them out, so a plugin checks each and keeps its earlier calls.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.
@@ -449,6 +450,68 @@ for placement in plan["placements"].as_array().into_iter().flatten() {
     }))?;
 }
 ```
+
+## Door position dimensions
+
+A wall type carries a `function`: its Wall Function, one of `exterior`, `interior`, `foundation`, `retaining`, `soffit`,
+`core_shaft` or `generic` (the default, omitted in JSON). `type {category: "wall", name, function}` sets it (left out,
+an existing type keeps it; refused for other categories); `elements` gives every wall a `function` field from its type
+(`generic` when the type is missing or generic), and `type`/library replies show it on a wall type. Built-in
+`Exterior - 300mm` and `Timber Frame Exterior - 235mm` are `exterior`, `Interior - 100mm` is `interior`, and the generic
+and timber frame wall types are `generic`. `host_info().door_dimension_plan` is `true` when the host has this field,
+the `door_dimension_plan` command and automatic dimension rules.
+
+`door_dimension_plan {door: id or GUID, internal_only?: true|false}` plans one door's position dimension to the nearest
+adjacent wall without changing the model (read-only, no Undo step). A door is internal when its host wall type's
+`function` is `interior`, not internal for `exterior`, `foundation`, `retaining`, `soffit` or `core_shaft`, and for a
+`generic` type (or missing type) internal when rooms lie on both sides of the host wall at the door's middle. With
+`internal_only` true (the default) a non-internal door answers `ok: false, reason: "not internal door"`; false plans
+any door and still reports `internal`.
+
+The planner keeps walls on the host wall's level other than the host wall, and takes faces `start`, `end`, `left` and
+`right` whose lines are parallel to the door's jambs (within 0.01) and lie outside the opening along the host wall at
+least 1 mm away. The nearest candidate whose references resolve and give exactly that distance is chosen (ties by wall
+id, then face order `start`, `end`, `left`, `right`). The reply has `door`, `level` and `wall` (the host wall) as GUIDs,
+`internal`, `ok`, `reason`, `heuristic`, `side` and `jamb` (`start` or `end`), `refs` (the door jamb and wall face
+references `dimension` accepts), `at` (the line's point in mm) and `values` (the distance in mm, to a hundredth).
+Refusals are `not internal door`, `no host wall`, `no adjacent wall`, `no reference could be attached` and
+`degenerate door`; a refusal has empty `refs`/`values` and `at: null`.
+
+The dimension line is placed at offsets `[600, 900, 1200, 400, 1500, 1800, 300, 2100, 2400]` mm from either face of the
+host wall, `left` then `right` of the wall for each offset. Its text zone (60% of the distance, at least 400 mm and at
+most the distance, 300 mm wide) and its thin 100 mm line box stay clear of annotation anchors on the level within
+200 mm and of 3D solids in the door's height (+100 to +2300 mm above its level). The first free place gives
+`heuristic: ""`; when all overlap it gives `heuristic: "overlap"` and still plans.
+
+A dimension may carry an automatic rule, `auto: {"kind": "door_position", "door": id or GUID}`. The references and `at`
+can come straight from the plan, while the script keeps its own `marker`, type, prefix and suffix:
+
+```rust
+let plan = execute("door_dimension_plan", &json!({"door": door_id, "internal_only": true}))?;
+if plan["ok"] == true {
+    execute("dimension", &json!({
+        "refs": plan["refs"],
+        "at": plan["at"],
+        "kind": "aligned",
+        "marker": "bimcraft-scripts:10",
+        "auto": {"kind": "door_position", "door": door_id},
+    }))?;
+}
+```
+
+- `auto` accepts only an aligned dimension with two parallel references: one jamb (`start` or `end`) of that door and
+  one face (`start`, `end`, `left` or `right`) of a wall that isn't the door's host wall, on the door's level; one
+  automatic dimension per door. Unknown `kind`, extra keys, another door/element or non-parallel lines are refused.
+- `dimension` replies `auto` (the object or `null`) and `elements {category: "dimension"}` shows it only when set. An
+  edit without `auto` keeps it, `null` clears it (refs and `at` stay as they were) and an object replaces it. `copy`,
+  `copy_to_clipboard`/`paste` and group copies drop `auto` (a copy is an ordinary associative dimension; `marker` is
+  carried as before).
+- After every undoable command (not a project replacement, `undo` or `redo`) the host replans automatic dimensions in
+  the same undo step when the door, its host wall or any wall on the door's level changed in the previous or current
+  model. Annotation, furniture or other-level changes don't trigger it; a script's repeat run always replans. The
+  planner updates only `refs` and `at`, keeping the id, level, view, type, prefix/suffix, marker and other fields;
+  locked or equal dimensions are not moved; if the plan refuses, the old references stay as they are and the user's
+  command still succeeds. Reopening a project keeps automatic dimensions as saved without immediately replanning.
 
 ## CLI, MCP and agents
 
@@ -1247,6 +1310,6 @@ non-standard port, background request or access to files, the project, `state.js
 them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
 limits. A function's `dialog` answer and `host_info().plugin_dialogs` are optional extensions of ABI 5 with no new
 imports: a plugin checks the flag and falls back to its panel list on an older host. `host_info().elements_options`,
-`box_hits` and `room_dimension_plan` are extensions of the same kind: a plugin checks them and keeps its earlier
-calls when they are absent. There is one budget: 500 million
+`box_hits`, `room_dimension_plan` and `door_dimension_plan` are extensions of the same kind: a plugin checks them
+and keeps its earlier calls when they are absent. There is one budget: 500 million
 fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

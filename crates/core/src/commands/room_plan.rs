@@ -56,13 +56,13 @@ struct Info {
 }
 
 #[derive(Clone, Copy)]
-struct Zone {
-    cx: f64,
-    cy: f64,
-    ax: f64,
-    ay: f64,
-    hl: f64,
-    hw: f64,
+pub(super) struct Zone {
+    pub(super) cx: f64,
+    pub(super) cy: f64,
+    pub(super) ax: f64,
+    pub(super) ay: f64,
+    pub(super) hl: f64,
+    pub(super) hw: f64,
 }
 
 struct Chosen {
@@ -289,6 +289,7 @@ fn try_dimension(
                 locked: Vec::new(),
                 alignment: false,
                 marker: None,
+                auto: None,
             };
             let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
             return Some((refs, values));
@@ -522,7 +523,7 @@ fn zone_busy(zone: &Zone, ctx: &Context, length: f64, center: P2, along_x: f64, 
     busy
 }
 
-fn anchor_in_zone(px: f64, py: f64, zone: &Zone, margin: f64) -> bool {
+pub(super) fn anchor_in_zone(px: f64, py: f64, zone: &Zone, margin: f64) -> bool {
     let dx = px - zone.cx;
     let dy = py - zone.cy;
     let along = (dx * zone.ax + dy * zone.ay).abs();
@@ -543,7 +544,7 @@ fn zones_overlap(a: &Zone, b: &Zone) -> bool {
     true
 }
 
-fn rect_box(zone: &Zone, shrink: f64) -> [f64; 4] {
+pub(super) fn rect_box(zone: &Zone, shrink: f64) -> [f64; 4] {
     let hl = (zone.hl - shrink).max(0.0);
     let hw = (zone.hw - shrink).max(0.0);
     let (px, py) = (-zone.ay, zone.ax);
@@ -578,7 +579,7 @@ fn room_has_solids(outline: &[P2], z0: f64, z1: f64, bounds: &BTreeMap<Id, [view
     maxx - minx > 2.0 && maxy - miny > 2.0 && occupied([minx + 1.0, miny + 1.0, maxx - 1.0, maxy - 1.0], z0, z1, bounds)
 }
 
-fn occupied(b: [f64; 4], z0: f64, z1: f64, bounds: &BTreeMap<Id, [view3d::P3; 2]>) -> bool {
+pub(super) fn occupied(b: [f64; 4], z0: f64, z1: f64, bounds: &BTreeMap<Id, [view3d::P3; 2]>) -> bool {
     bounds.values().any(|[lo, hi]| lo[0] <= b[2] && b[0] <= hi[0] && lo[1] <= b[3] && b[1] <= hi[1] && lo[2] <= z1 && z0 <= hi[2])
 }
 

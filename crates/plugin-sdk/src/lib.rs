@@ -238,8 +238,9 @@ pub fn error(text: &str) {
 /// is `true` when a report object can ask for Markdown, `plugin_dialogs` is `true` when the host draws a function's
 /// `dialog` answer as a modal list, and `progress_batches` is `true` when the host shows a script's `@batch <n>`
 /// service log line under the progress bar. `elements_options` names the optional `elements` parameters this host
-/// accepts (`count_only`, `only`, `categories`), and `box_hits` and `room_dimension_plan` are `true` when it runs
-/// those native query commands; an older host leaves any of them out, so check before using that form.
+/// accepts (`count_only`, `only`, `categories`), and `box_hits`, `room_dimension_plan` and `door_dimension_plan`
+/// are `true` when it runs those native query commands; an older host leaves any of them out, so check before
+/// using that form.
 /// `selection` and `selection_guids` hold the window's selected element ids and GUIDs when the call started (empty
 /// without a selection or session, and absent on an older host); `selection` may be passed directly as a command's
 /// `[id | GUID, …]` parameter.

@@ -89,6 +89,11 @@ pub mod demand;
 pub mod derived;
 pub mod dims;
 pub mod dims3d;
+mod door_dims;
+#[cfg(test)]
+mod door_dims_tests;
+#[cfg(test)]
+mod door_plan_tests;
 mod doors;
 pub mod dps;
 pub mod dr;
@@ -435,6 +440,8 @@ pub mod view3d;
 pub mod view_range;
 #[cfg(test)]
 mod view_range_tests;
+#[cfg(test)]
+mod wall_function_tests;
 #[cfg(test)]
 mod wall_mitre_tests;
 #[cfg(test)]

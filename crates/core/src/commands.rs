@@ -30,7 +30,7 @@ use crate::model::{
     ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
     RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
     SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall,
-    WallArea, WallType, heading,
+    WallArea, WallFunction, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -48,6 +48,7 @@ mod carrier;
 mod catalogue;
 mod components;
 mod cut_geometry;
+pub(crate) mod door_plan;
 mod join_geometry;
 mod quantities;
 mod rebar_detail;
@@ -1676,7 +1677,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Aligned Dimension"),
         &["DI"],
         "{refs: [ref, …], at: [x, y], level?, view?, ceiling?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
-         horizontal|vertical, marker?} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
+         horizontal|vertical, marker?, auto?} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
          plan's reflected ceiling plan rather than its floor plan. With a section/elevation `view`, `at` is [along, height] \
          and aligned/linear dimensions take explicit references: levels, grids perpendicular to the view line, detail lines \
          of that view, and what the view sees edge on of walls, floors, ceilings, columns, doors and windows: `face: top` or \
@@ -1686,7 +1687,12 @@ pub static ALL: &[Command] = &[
          driving values are not yet supported. \
          `marker` is a script's own mark on this dimension: text trimmed to at most 64 characters (blank means none), not \
          drawn or measured, kept in the file and returned as `marker` by this command (on making and editing; null when \
-         none) and by `elements`; a copy carries it. \
+         none) and by `elements`; a copy carries it. `auto` is a dimension's automatic rule, `{\"kind\": \"door_position\", \
+         \"door\": id or GUID}`: the host replans its `refs` and `at` after commands that change that door, its host wall or \
+         a wall on its level (`door_dimension_plan`); it needs an aligned dimension with two parallel references, one a jamb \
+         of that door (start or end), the other a face (start, end, left or right) of a wall that isn't its host, on the \
+         door's level, and one automatic dimension per door; returned as `auto` (object or null), kept when an edit leaves \
+         it out, cleared by null, never carried by a copy. \
          aligned (the default): the distances between parallel references, along a line through `at` \
          (between points, along the first two; points and lines, square to the lines); linear: the same with its line \
          horizontal or vertical as `orient` says, or without one as `at` lies: east or west of the points, vertical, else \
@@ -2224,11 +2230,13 @@ pub static ALL: &[Command] = &[
         ui_msg!("Edit Type"),
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
-         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
+         cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion, name, function? | thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
          material?, profile?, shape?, web?, flange?, radius?, clear_section? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
          changes it everywhere it's used. \
+         A wall type's `function` is its Wall Function: exterior, interior, foundation, retaining, soffit, core_shaft or \
+         generic (the default for a new type; left out, an existing type keeps it; refused for other categories). \
          A wall type's `framing` (a framing type's name, null for none) frames every wall of it: one of its structure layers \
          must be marked `framed` (its layers' `framed: true`, one at most), and that layer is kept as thick as the framing \
          type's `depth`. A framing type (see `frame`; all mm, every field optional, a new one starting from 2x4 at 16\" for a bearing wall) has \
@@ -4742,7 +4750,8 @@ pub static ALL: &[Command] = &[
         "{category?, categories?: [category, …], count_only?, only?: [key, …], level?, field?, value?, host?, room?, room_area?: centre|finish|wall, bounds?: [[min x,y,z],[max x,y,z]], limit?, offset?} elements with their `id` (six digits, what commands take) and `guid` (made once, \
          never changed), fields and derived values (length, height, area_m2…; a component's `room`, the GUID of the room \
          its family's room calculation point, else its insertion point, is in); what an element points at (its level, host, \
-         view…) it holds by GUID. Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
+         view…) it holds by GUID. A wall's `function` is its type's Wall Function (exterior, interior, foundation, retaining, \
+         soffit, core_shaft or generic). Wherever a command takes an element, its id or its GUID will do. `field` is one its category's \
          schedule has (`Type`, `Mark`, a project parameter), and `value` what it holds: text in any case, a number (mm, m² for \
          an area), yes or no, or `\"\"` for text holding none; without `value`, those holding one (a yes or no reads no when unset). \
          `categories` is a list of 1 to 32 category names instead of `category` (not both): the elements of all of them, in model \
@@ -4785,6 +4794,19 @@ pub static ALL: &[Command] = &[
          `no parallel opposite edges`, `room too narrow`, `no free place inside room`, `no reference could be attached`. \
          It changes nothing, starts no undo step and needs no permission",
         room_plan::room_dimension_plan,
+    ),
+    other(
+        "door_dimension_plan",
+        ui_msg!("Door Dimension Plan"),
+        "{door: door id or GUID, internal_only?: true|false} plan one door's position dimension relative to the nearest \
+         adjacent wall, without changing the model: `internal` says whether the door is internal (by its host wall type's \
+         `function`, or by rooms on both sides for a generic wall); `internal_only` (default true) refuses a non-internal \
+         door with `not internal door`. `ok: true` gives `side` and `jamb` (start/end), `refs` (the door jamb and a wall \
+         face `dimension` accepts), `at` (its line in mm) and `values` (the distance), either with `heuristic: \"\"` for a \
+         free place or `overlap` when every candidate overlaps; `ok: false` gives empty refs/at/values and the reason: \
+         `not internal door`, `no host wall`, `no adjacent wall`, `no reference could be attached`, `degenerate door`. \
+         Read-only, deterministic, needs no permission",
+        door_plan::door_dimension_plan,
     ),
     other(
         "carrier_fill",
@@ -5807,6 +5829,9 @@ pub fn element_json_with_at(m: &Model, id: Id, rooms: &crate::rooms::Rooms, room
             extra.insert("thickness".into(), json!(m.thickness(w)));
             // Whether its type is a curtain wall's, worked out for agents and plugins: read, never saved, never modified.
             extra.insert("curtain_wall".into(), json!(m.types.wall.get(&w.type_name).is_some_and(|t| t.curtain.is_some())));
+            // Its type's Wall Function (`generic` too), always present: read, never saved, never modified.
+            let function = m.types.wall.get(&w.type_name).map_or(WallFunction::Generic, |t| t.function);
+            extra.insert("function".into(), json!(function.name()));
             if let Some(r) = axis.radius() {
                 extra.insert("radius".into(), json!(hundredth(r)));
             }
@@ -5845,6 +5870,9 @@ pub fn element_json_with_at(m: &Model, id: Id, rooms: &crate::rooms::Rooms, room
             extra.insert("labels".into(), json!(m.dimension_labels(d)));
             if let Some(marker) = &d.marker {
                 extra.insert("marker".into(), json!(marker));
+            }
+            if let Some(auto) = &d.auto {
+                extra.insert("auto".into(), json!(auto));
             }
         }
         // A shared nested instance (T6b): what it is part of, and its family's values for its type.
@@ -17521,6 +17549,10 @@ fn dimension(s: &mut Session, p: &Value) -> R {
     };
     let text = |key: &str| string(c, p, key).map(Option::unwrap_or_default);
     let marker = marker_param(c, p)?;
+    let auto = match p.get("auto") {
+        None | Some(Value::Null) => None,
+        Some(v) => Some(crate::door_dims::parse_auto(c, m, v)?),
+    };
     let d = Dimension {
         level,
         view,
@@ -17541,10 +17573,15 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         locked: Vec::new(),
         alignment: false,
         marker: marker.clone(),
+        auto,
     };
+    if d.auto.is_some() {
+        crate::door_dims::validate_auto(c, m, None, &d)?;
+    }
+    let auto_out = d.auto;
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
     let id = s.model_mut().insert(Element::Dimension(d));
-    Ok(json!({"id": id, "values": values, "marker": marker}))
+    Ok(json!({"id": id, "values": values, "marker": marker, "auto": auto_out}))
 }
 
 /// `refs` of a dimension being made or edited: references, `{endpoint}`, or points near what the plan shows.
@@ -17663,6 +17700,11 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
         }
         Some(v) => return Err(bad(c, format!("`marker` must be text of at most {MAX_MARKER} characters, got {v}"))),
     }
+    match p.get("auto") {
+        None => {}
+        Some(Value::Null) => d.auto = None,
+        Some(v) => d.auto = Some(crate::door_dims::parse_auto(c, m, v)?),
+    }
     if let Some(k) = string(c, p, "kind")? {
         d.kind = serde_json::from_value(json!(k))
             .map_err(|_| bad(c, format!("`kind` is aligned, linear, angular, radial, diameter or arc_length, not `{k}`")))?;
@@ -17741,11 +17783,15 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
             .collect();
         d.texts.sort_by_key(|t| t.segment);
     }
+    if d.auto.is_some() {
+        crate::door_dims::validate_auto(c, m, Some(id), &d)?;
+    }
     let values: Vec<f64> = s.model.dimension_values(&d).into_iter().map(hundredth).collect();
     let refs = d.refs.clone();
     let marker = d.marker.clone();
+    let auto_out = d.auto;
     s.model_mut().elements.insert(id, Element::Dimension(d));
-    Ok(json!({"id": id, "values": values, "refs": refs, "marker": marker}))
+    Ok(json!({"id": id, "values": values, "refs": refs, "marker": marker, "auto": auto_out}))
 }
 
 fn tag(s: &mut Session, p: &Value) -> R {
@@ -25570,6 +25616,16 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     let c = "type";
     let cat = category(&string(c, p, "category")?.ok_or_else(|| bad(c, "`category` is required: wall, floor, ceiling, door or window"))?);
     let name = string(c, p, "name")?.filter(|n| !n.trim().is_empty()).ok_or_else(|| bad(c, "`name` is required"))?;
+    if cat != "wall" && p.get("function").is_some_and(|v| !v.is_null()) {
+        return Err(bad(c, "`function` is for a wall type"));
+    }
+    let function = match p.get("function") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(WallFunction::parse(s).ok_or_else(|| {
+            bad(c, format!("`function` is exterior, interior, foundation, retaining, soffit, core_shaft or generic, not `{s}`"))
+        })?),
+        Some(v) => return Err(bad(c, format!("`function` must be a wall function name, got {v}"))),
+    };
     if p.get("clear_section").is_some() && !matches!(cat.as_str(), "conduit" | "cabletray") {
         return Err(bad(c, "`clear_section` is for a conduit or cable tray type"));
     }
@@ -25584,6 +25640,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     let m = s.model_mut();
     let t = match cat.as_str() {
         "wall" => {
+            let function = function.unwrap_or_else(|| m.types.wall.get(&name).map_or(WallFunction::Generic, |t| t.function));
             let given = p.get("curtain").filter(|v| !v.is_null());
             let was = m.types.wall.get(&name).and_then(|t| t.curtain.clone());
             let t = if given.is_some() || was.is_some() {
@@ -25598,7 +25655,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     None => was.unwrap_or_default(),
                 };
                 let thickness = crate::curtain::envelope(m, &curtain).map_or(0.0, |(front, back)| front + back);
-                WallType { thickness, layers: Vec::new(), curtain: Some(curtain), framing: None }
+                WallType { thickness, layers: Vec::new(), curtain: Some(curtain), framing: None, function }
             } else {
                 let (thickness, layers) =
                     layered(c, p, m.types.wall.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
@@ -25616,7 +25673,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     }
                     Some(_) => return Err(bad(c, "`framing` is a framing type's name, or null for none")),
                 };
-                WallType { thickness, layers, curtain: None, framing }
+                WallType { thickness, layers, curtain: None, framing, function }
             };
             m.types.wall.insert(name.clone(), t.clone());
             if t.framing.is_some() {
@@ -28031,6 +28088,7 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
     for (from, mut e) in notes {
         match &mut e {
             Element::Dimension(d) => {
+                d.auto = None;
                 for r in &mut d.refs {
                     if let Some(&to) = hosts.get(&r.id) {
                         let opening = matches!(m.elements.get(r.id), Some(Element::Door(_) | Element::Window(_)));

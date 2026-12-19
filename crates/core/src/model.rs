@@ -328,6 +328,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
+/// 22 also: a wall type may carry a `function` (its Wall Function) and a dimension may carry an `auto` rule
+/// (`door_position`); an earlier build of 22 lists them as left out and loses them on save, and a file of 21 holds
+/// neither and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1670,6 +1673,15 @@ fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance>
         .min_by(|x, y| x.distance.total_cmp(&y.distance))
 }
 
+/// An automatic placement rule of a dimension: the host keeps it placed as the rule says after each
+/// command that changes what it depends on. New in file format 22 (additive).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum AutoDimension {
+    /// The door's position relative to the nearest adjacent wall (`door_dimension_plan`).
+    DoorPosition { door: Guid },
+}
+
 /// A dimension in a level's plan. Aligned: the distances between parallel references, along a
 /// line through `at` across them; between points, along the line through the first two; lines and points, square to the
 /// lines. Linear: the same, its line horizontal or vertical as `orient` says (its lines square to it). Angular: the angle between two references that meet, on the
@@ -1729,6 +1741,11 @@ pub struct Dimension {
     /// the file so a script can find and replace only its own dimensions. New in file format 22 (additive).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marker: Option<String>,
+    /// Its automatic placement rule (`door_position`, `door_dimension_plan`): refs and `at` are kept
+    /// up to date by the host after commands that change the door or its walls; never drawn.
+    /// New in file format 22 (additive).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto: Option<AutoDimension>,
 }
 
 /// A dimension in a 3D view, as Revit's aligned dimension there: the distance between two points of the model, or square
@@ -4465,6 +4482,54 @@ impl Element {
     }
 }
 
+/// Revit's Wall Function: what a wall type is for. Tells internal walls and their doors from external
+/// ones; `Generic` (the default) leaves it to the wall's geometry. New in file format 22 (additive).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WallFunction {
+    Exterior,
+    Interior,
+    Foundation,
+    Retaining,
+    Soffit,
+    CoreShaft,
+    #[default]
+    Generic,
+}
+
+impl WallFunction {
+    pub const ALL: [WallFunction; 7] = [
+        WallFunction::Exterior,
+        WallFunction::Interior,
+        WallFunction::Foundation,
+        WallFunction::Retaining,
+        WallFunction::Soffit,
+        WallFunction::CoreShaft,
+        WallFunction::Generic,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            WallFunction::Exterior => "exterior",
+            WallFunction::Interior => "interior",
+            WallFunction::Foundation => "foundation",
+            WallFunction::Retaining => "retaining",
+            WallFunction::Soffit => "soffit",
+            WallFunction::CoreShaft => "core_shaft",
+            WallFunction::Generic => "generic",
+        }
+    }
+
+    /// A function by its name, as [`WallFunction::name`] gives it.
+    pub fn parse(name: &str) -> Option<WallFunction> {
+        WallFunction::ALL.into_iter().find(|function| function.name() == name)
+    }
+}
+
+fn is_generic_function(function: &WallFunction) -> bool {
+    *function == WallFunction::Generic
+}
+
 /// A wall type: how thick its walls are and, a compound one, its layers from the exterior side in,
 /// which make up that thickness. Its core runs from its first structure layer to its last (all of
 /// it, without one).
@@ -4481,6 +4546,9 @@ pub struct WallType {
     /// ([`crate::framing`]) in the layer marked `framed`, which is kept as thick as the framing type's `depth`. None, not framed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub framing: Option<String>,
+    /// Its Wall Function; `Generic` when not set. New in file format 22 (additive).
+    #[serde(default, skip_serializing_if = "is_generic_function")]
+    pub function: WallFunction,
 }
 
 /// A floor type: how thick its floors are and, a compound one, its layers from the top down.
@@ -6974,8 +7042,8 @@ impl Model {
             m.materials.insert(language.word(name).into(), material);
         }
         m.families = crate::family::library(language).into();
-        for (n, t) in [("Generic - 200mm", 200.0), ("Interior - 100mm", 100.0)] {
-            m.types.wall.insert(n.into(), WallType { thickness: t, layers: Vec::new(), curtain: None, framing: None });
+        for (n, t, function) in [("Generic - 200mm", 200.0, WallFunction::Generic), ("Interior - 100mm", 100.0, WallFunction::Interior)] {
+            m.types.wall.insert(n.into(), WallType { thickness: t, layers: Vec::new(), curtain: None, framing: None, function });
         }
         // An exterior wall's layers, outside in: brick, insulation, a block core, plaster.
         let layer = |function, material: &str, thickness| Layer {
@@ -6990,7 +7058,10 @@ impl Model {
             layer(Function::Structure, "Concrete block", 140.0),
             layer(Function::Finish, "Plaster", 10.0),
         ];
-        m.types.wall.insert("Exterior - 300mm".into(), WallType { thickness: 300.0, layers, curtain: None, framing: None });
+        m.types.wall.insert(
+            "Exterior - 300mm".into(),
+            WallType { thickness: 300.0, layers, curtain: None, framing: None, function: WallFunction::Exterior },
+        );
         // Timber frame walls, siding outside, gypsum board each side of a stud layer of pine, framed: 89 mm of 2x4s, 160 of
         // KVH 60x160.
         let pine = language.word(msg!("Pine")).to_string();
@@ -7004,7 +7075,10 @@ impl Model {
                 layer(Function::Finish, msg!("Gypsum board"), 12.5),
             ];
             let thickness = SIDING + studs + 25.0;
-            m.types.wall.insert(name.into(), WallType { thickness, layers, curtain: None, framing: Some(framing.into()) });
+            m.types.wall.insert(
+                name.into(),
+                WallType { thickness, layers, curtain: None, framing: Some(framing.into()), function: WallFunction::Generic },
+            );
         }
         // A framed exterior wall, outside in: siding on rigid insulation over OSB sheathing on 2x6 studs, gypsum board inside.
         let exterior = vec![
@@ -7015,9 +7089,10 @@ impl Model {
             layer(Function::Finish, msg!("Gypsum board"), 13.0),
         ];
         let framing = Some(crate::framing::EXTERIOR_TYPE.into());
-        m.types
-            .wall
-            .insert("Timber Frame Exterior - 235mm".into(), WallType { thickness: 235.0, layers: exterior, curtain: None, framing });
+        m.types.wall.insert(
+            "Timber Frame Exterior - 235mm".into(),
+            WallType { thickness: 235.0, layers: exterior, curtain: None, framing, function: WallFunction::Exterior },
+        );
         // The framing types a new project starts with: North American 2x4s and 2x6s 16" on centre, and German KVH 60x160 at 625.
         m.types.framing.insert(crate::framing::DEFAULT_TYPE.into(), crate::framing::FramingType::american(Some(pine.clone())));
         m.types.framing.insert(crate::framing::EXTERIOR_TYPE.into(), crate::framing::FramingType::exterior(Some(pine.clone())));
