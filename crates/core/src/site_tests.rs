@@ -1338,6 +1338,129 @@ fn a_floor_below_the_ground_excavates_its_footprint_and_volume() {
     assert_eq!(r["excavation_m3"], json!(20.05), "{r}");
 }
 
+/// The slabs of toposolid `id` over `q`, each from its bottom to its top there, lowest first.
+fn column(s: &Session, id: u64, q: P2) -> Vec<(f64, f64)> {
+    let mut out: Vec<(f64, f64)> = s
+        .model
+        .toposolid_slabs(&toposolid_of(s, id))
+        .iter()
+        .filter(|slab| crate::geom::contains(&slab.ring, q))
+        .map(|slab| (slab.bottom.at(q), slab.top.at(q)))
+        .collect();
+    out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
+}
+
+#[test]
+fn an_open_excavation_takes_the_ground_over_the_cutter_and_fill_brings_ground_under_one() {
+    let mut s = plain();
+    let ground = thick(&mut s);
+    // A floor 4 m square, its top 2 m down. Dug open, all the ground from its underside up goes: 2.2 m of 16 m².
+    let slab = floor(&mut s, square(3000.0, 7000.0), -2000.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "open": true}));
+    assert_eq!((r["excavation_m3"].clone(), r["dug_open"].clone()), (json!(35.2), json!([slab])), "{r}");
+    assert_eq!(column(&s, ground, P2(5000.0, 5000.0)), vec![(-3000.0, -2200.0)]);
+    assert_eq!(element(&mut s, ground)["dug_open"], json!([slab]));
+    // Asked again without `open`, it cuts its own solid alone, the ground over it left.
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab]}));
+    assert_eq!((r["excavation_m3"].clone(), r["dug_open"].clone()), (json!(3.2), json!([])), "{r}");
+    assert_eq!(column(&s, ground, P2(5000.0, 5000.0)).len(), 2);
+    // A floor standing over the ground, its underside 500 up: with `fill`, ground is brought in under it, 0.5 m of 4 m².
+    let high = floor(&mut s, square(0.0, 2000.0), 700.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [high], "fill": true}));
+    assert_eq!(
+        (r["fill_m3"].clone(), r["filled_under"].clone(), r["excavation_m3"].clone()),
+        (json!(2.0), json!([high]), json!(3.2)),
+        "{r}"
+    );
+    assert_eq!(column(&s, ground, P2(1000.0, 1000.0)), vec![(-3000.0, 500.0)]);
+    assert_eq!(r["volume_m3"], json!(298.8), "{r}");
+    let e = element(&mut s, ground);
+    assert_eq!((e["fill_m3"].clone(), e["filled_under"].clone()), (json!(2.0), json!([high])), "{e}");
+    // Without `fill` a floor over the ground changes nothing; taken off, its fill goes with it.
+    run(&mut s, "excavate", json!({"id": ground, "remove": [high]}));
+    let t = toposolid_of(&s, ground);
+    assert!(t.filled_under.is_empty() && t.dug_open.is_empty() && t.excavated_by.len() == 1);
+    assert_eq!(column(&s, ground, P2(1000.0, 1000.0)), vec![(-3000.0, 0.0)]);
+    // Deleting a cutter takes its ways of cutting with it.
+    run(&mut s, "excavate", json!({"id": ground, "by": [high], "fill": true, "open": true}));
+    run(&mut s, "delete", json!({"ids": [high]}));
+    let t = toposolid_of(&s, ground);
+    assert!(t.filled_under.is_empty() && t.dug_open.is_empty(), "{t:?}");
+}
+
+#[test]
+fn a_sloped_excavation_reshapes_the_ground_to_the_cutter_and_out_to_where_the_slope_meets_it() {
+    let mut s = plain();
+    let ground = slope_east(&mut s);
+    // A floor 2 m square in the middle of ground that rises 0.2 a mm to the east, its underside 400 up: under the ground
+    // all the way (800 at its west edge, 1200 at its east).
+    let slab = floor(&mut s, square(4000.0, 6000.0), 600.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "slope": 50}));
+    assert_eq!((r["sloped"].clone(), r["slope"].clone()), (json!(true), json!(50.0)), "{r}");
+    assert!(r["points"].as_u64().unwrap_or(0) >= 16, "{r}");
+    // It is an edit of the ground, not a cut kept: nothing excavates it, and its top is what changed.
+    assert!(toposolid_of(&s, ground).excavated_by.is_empty());
+    let at = |s: &mut Session, q: [f64; 2]| heights_at(s, &[q], Some(ground))[0];
+    for q in [[5000.0, 5000.0], [4000.0, 4000.0], [6000.0, 6000.0], [4500.0, 5800.0]] {
+        assert!((at(&mut s, q) - 400.0).abs() < 0.01, "{q:?}: {}", at(&mut s, q));
+    }
+    // East of it the side climbs 1 in 2 from the floor's edge: 500 up a metre out, and it meets the ground 2666.67 out,
+    // where 400 + 0.5 d is 0.2 (6000 + d). Past that the ground is its own.
+    assert!((at(&mut s, [7000.0, 5000.0]) - 900.0).abs() < 0.01, "{}", at(&mut s, [7000.0, 5000.0]));
+    assert!((at(&mut s, [8666.667, 5000.0]) - 1733.333).abs() < 0.5, "{}", at(&mut s, [8666.667, 5000.0]));
+    assert!((at(&mut s, [9500.0, 5000.0]) - 1900.0).abs() < 0.01);
+    // West, downhill, it meets the ground sooner: 571.43 out, where 400 + 0.5 d is 0.2 (4000 - d).
+    assert!((at(&mut s, [3428.571, 5000.0]) - 685.714).abs() < 0.5, "{}", at(&mut s, [3428.571, 5000.0]));
+    assert!((at(&mut s, [3000.0, 5000.0]) - 600.0).abs() < 0.01);
+    // One step back and the ground is as it was.
+    run(&mut s, "undo", json!({}));
+    assert!((at(&mut s, [5000.0, 5000.0]) - 1000.0).abs() < 0.01);
+}
+
+#[test]
+fn a_sloped_excavation_fills_only_when_asked_and_runs_out_at_the_grounds_edge() {
+    let mut s = plain();
+    let ground = slope_east(&mut s);
+    // A floor over the low west end, its underside 1000 up: the ground under it is 200 to 600.
+    let slab = floor(&mut s, square(1000.0, 3000.0), 1200.0);
+    let at = |s: &mut Session, q: [f64; 2]| heights_at(s, &[q], Some(ground))[0];
+    // Without fill nothing is brought in: the ground stays where it is.
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "slope": 50}));
+    assert_eq!((r["lowered"].clone(), r["raised"].clone()), (json!(0), json!(0)), "{r}");
+    assert!((at(&mut s, [2000.0, 2000.0]) - 400.0).abs() < 0.01);
+    run(&mut s, "undo", json!({}));
+    // With it the ground comes up to the floor, and falls away 1 in 2 round it. West it would run 2666 out, past the
+    // ground's edge a metre away: it stops there, 500 down.
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "slope": 50, "fill": true}));
+    assert!(r["raised"].as_u64().unwrap_or(0) > 0, "{r}");
+    assert!((at(&mut s, [2000.0, 2000.0]) - 1000.0).abs() < 0.01);
+    assert!((at(&mut s, [0.0, 2000.0]) - 500.0).abs() < 0.01, "{}", at(&mut s, [0.0, 2000.0]));
+    // East, uphill: 1000 - 0.5 d meets 0.2 (3000 + d) 571.43 out.
+    assert!((at(&mut s, [3571.429, 2000.0]) - 714.286).abs() < 0.5, "{}", at(&mut s, [3571.429, 2000.0]));
+    assert!((at(&mut s, [6000.0, 2000.0]) - 1200.0).abs() < 0.01);
+}
+
+#[test]
+fn a_sloped_excavation_says_what_it_cannot_do() {
+    let mut s = plain();
+    let ground = slope_east(&mut s);
+    let slab = floor(&mut s, square(4000.0, 6000.0), 600.0);
+    let no = |s: &mut Session, p: Value| refused(s, "excavate", p);
+    assert!(no(&mut s, json!({"id": ground, "by": [slab], "slope": 0})).contains("`slope` is percent"));
+    assert!(no(&mut s, json!({"id": ground, "by": [slab], "slope": 5000})).contains("`slope` is percent"));
+    assert!(no(&mut s, json!({"id": ground, "by": [slab], "slope": 50, "open": true})).contains("open"));
+    assert!(no(&mut s, json!({"id": ground, "remove": [slab], "slope": 50})).contains("`by`"));
+    // One that stands partly off the ground has no ground to slope to all round.
+    let off = floor(&mut s, json!([[9000, 4000], [12000, 4000], [12000, 6000], [9000, 6000]]), 600.0);
+    assert!(no(&mut s, json!({"id": ground, "by": [off], "slope": 50})).contains("off the toposolid"));
+    // A slope so gentle that it would run on past 200 m is refused, with where.
+    let mut s = plain();
+    let wide = id(&run(&mut s, "toposolid", json!({"boundary": square(0.0, 600_000.0)})));
+    let deep = floor(&mut s, square(299_000.0, 301_000.0), -2800.0);
+    assert!(no(&mut s, json!({"id": wide, "by": [deep], "slope": 1})).contains("does not meet the ground within 200 m"));
+}
+
 #[test]
 fn removing_an_excavation_restores_the_volume_exactly() {
     let mut s = plain();
@@ -2282,6 +2405,18 @@ fn timing_of_one_point_edits_on_big_surveys() {
             edits.join("; ")
         );
     }
+}
+
+#[test]
+fn the_ground_is_read_all_over_a_toposolid_that_is_not_convex() {
+    let mut s = plain();
+    // An L: one flat top, which is no convex piece.
+    let ell = json!([[0, 0], [10000, 0], [10000, 4000], [4000, 4000], [4000, 10000], [0, 10000]]);
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": ell, "offset": 250})));
+    let at = [[2000.0, 2000.0], [8000.0, 2000.0], [2000.0, 8000.0], [3000.0, 3000.0], [9900.0, 3900.0]];
+    assert_eq!(heights_at(&mut s, &at, Some(ground)), vec![250.0; 5]);
+    // Off it, in the L's notch, there is none.
+    assert!(heights_at(&mut s, &[[7000.0, 7000.0]], None)[0].is_nan());
 }
 
 #[test]

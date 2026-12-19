@@ -5,15 +5,21 @@
 //! prisms, a ring in plan between two planes (a floor's and a roof's slabs, a toposolid's, a component's box), and each
 //! slab of the ground is cut by each: where a prism reaches into it, what is left is the slab under the prism and the
 //! slab over it, both between planes still, so a cut ground is slabs as an uncut one is. Its top (`topo::top`: contours,
-//! heights) stays the ground's.
+//! heights) stays the ground's. A cutter that digs the ground open (`Toposolid::dug_open`) takes the ground over it too,
+//! as a pit is dug; one the ground is filled under (`filled_under`) has ground brought in up to its underside where it
+//! stands over the ground.
+//!
+//! A sloped excavation (`excavate` with `slope`) is another thing: it keeps nothing, and reshapes the ground's top
+//! ([`sloped`]): level with the cutter's underside under it, and from its outline out a side at the slope asked for
+//! until that meets the ground as it lay.
 
 use serde_json::{Value, json};
 
-use crate::commands::{absent, bad, element_id, flag, only};
+use crate::commands::{absent, bad, element_id, flag, hundredth, num, only};
 use crate::engine::Session;
 use crate::geom::{self, P2};
 use crate::ids::Guid;
-use crate::model::{Element, Id, Model, Toposolid};
+use crate::model::{Element, Id, MAX_SPLIT_LINES, Model, SplitLine, TOL, Toposolid};
 use crate::site::topo::{self, Slab};
 use crate::walls::Plane;
 
@@ -33,27 +39,82 @@ fn ground<'m>(m: &'m Model, t: &'m Toposolid) -> &'m Toposolid {
     topo::host_of(m, t).unwrap_or(t)
 }
 
-/// What cuts toposolid `t`, as prisms: its own cutters', or its toposolid's when it is a sub-division, so a sub-division
-/// under a cutter is cut too.
-pub fn cutters(m: &Model, t: &Toposolid) -> Vec<Prism> {
-    let mut out = Vec::new();
-    for g in ground(m, t).excavated_by.iter().take(MAX_CUTTERS) {
-        let Some(id) = m.elements.id(*g) else { continue };
-        match m.elements.get(id) {
-            Some(Element::Floor(f)) => out.extend(m.floor_prisms(f)),
-            Some(Element::Roof(r)) => out.extend(m.roof_prisms(r)),
-            // Another toposolid as it stands before anything cuts it: two that cut each other each lose what they share.
-            Some(Element::Toposolid(other)) => out.extend(topo::whole_slabs(m, other).into_iter().map(|s| (s.ring, s.bottom, s.top))),
-            Some(Element::Component(_)) => {
-                if let crate::bounds::Bounds::Box([lo, hi]) = crate::bounds::primitive(m, id) {
-                    let ring = vec![P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
-                    out.push((ring, Plane::flat(lo[2]), Plane::flat(hi[2])));
-                }
+/// Element `id` as the prisms it cuts with: a floor's and a roof's slabs, another toposolid's as it stands before
+/// anything cuts it (two that cut each other each lose what they share), a component's box.
+pub fn prisms(m: &Model, id: Id) -> Vec<Prism> {
+    match m.elements.get(id) {
+        Some(Element::Floor(f)) => m.floor_prisms(f),
+        Some(Element::Roof(r)) => m.roof_prisms(r),
+        Some(Element::Toposolid(other)) => topo::whole_slabs(m, other).into_iter().map(|s| (s.ring, s.bottom, s.top)).collect(),
+        Some(Element::Component(_)) => match crate::bounds::primitive(m, id) {
+            crate::bounds::Bounds::Box([lo, hi]) => {
+                let ring = vec![P2(lo[0], lo[1]), P2(hi[0], lo[1]), P2(hi[0], hi[1]), P2(lo[0], hi[1])];
+                vec![(ring, Plane::flat(lo[2]), Plane::flat(hi[2]))]
             }
-            _ => {}
-        }
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
+    }
+}
+
+/// Over everything a model holds: the top of a prism that digs the ground open.
+const SKY: f64 = 4.0 * crate::model::MAX_COORD;
+
+/// What cuts toposolid `t`, as prisms: its own cutters', or its toposolid's when it is a sub-division, so a sub-division
+/// under a cutter is cut too. One that digs the ground open reaches up past everything.
+pub fn cutters(m: &Model, t: &Toposolid) -> Vec<Prism> {
+    let g = ground(m, t);
+    let mut out = Vec::new();
+    for guid in g.excavated_by.iter().take(MAX_CUTTERS) {
+        let Some(id) = m.elements.id(*guid) else { continue };
+        let open = g.dug_open.contains(guid);
+        out.extend(prisms(m, id).into_iter().map(|(ring, low, high)| (ring, low, if open { Plane::flat(SKY) } else { high })));
     }
     out
+}
+
+/// The undersides toposolid `t` is filled up to: each a ring in plan and the plane over it, of the cutters it is filled
+/// under (its toposolid's when it is a sub-division).
+pub fn fillers(m: &Model, t: &Toposolid) -> Vec<(Vec<P2>, Plane)> {
+    let g = ground(m, t);
+    let mut out = Vec::new();
+    for guid in g.filled_under.iter().take(MAX_CUTTERS) {
+        let Some(id) = m.elements.id(*guid) else { continue };
+        out.extend(prisms(m, id).into_iter().map(|(ring, low, _)| (ring, low)));
+    }
+    out
+}
+
+/// `slab` (its ring convex) with ground brought in under `filler`: where that stands over the slab's top, the top is its
+/// underside. What is brought in has no crust of its own: its layers are measured from its new top.
+fn raised(slab: Slab, filler: &(Vec<P2>, Plane)) -> Vec<Slab> {
+    let (ring, low) = filler;
+    let over = topo::inside(&slab.ring, ring);
+    if over.is_empty() {
+        return vec![slab];
+    }
+    let part = |ring: Vec<P2>| Slab { ring, ..slab.clone() };
+    let mut out: Vec<Slab> = topo::outside(&slab.ring, &[ring.as_slice()]).into_iter().map(part).collect();
+    for piece in over {
+        let gap = |q: P2| low.at(q) - slab.top.at(q) - TOUCH;
+        out.extend(where_over(&piece, gap).map(|r| Slab { ring: r, bottom: slab.bottom, top: *low, crust: None }));
+        out.extend(where_over(&piece, |q| -gap(q)).map(part));
+    }
+    out
+}
+
+/// `slabs` with ground brought in under every one of `fillers`.
+pub fn filled(slabs: Vec<Slab>, fillers: &[(Vec<P2>, Plane)]) -> Vec<Slab> {
+    fillers.iter().fold(slabs, |slabs, filler| slabs.into_iter().flat_map(|s| raised(s, filler)).collect())
+}
+
+/// Toposolid `t`'s slabs, `whole` as nothing excavates them, once its cutters have filled and cut them: filled first, so
+/// what is brought in under a cutter stops at its underside.
+pub fn dug(m: &Model, t: &Toposolid, whole: Vec<Slab>) -> Vec<Slab> {
+    let fillers = fillers(m, t);
+    let whole = if fillers.is_empty() { whole } else { filled(whole, &fillers) };
+    let cutters = cutters(m, t);
+    if cutters.is_empty() { whole } else { cut(whole, &cutters) }
 }
 
 /// How far apart two faces must be to count as apart, mm: faces that touch cut nothing of each other.
@@ -122,13 +183,24 @@ pub fn outlines(m: &Model, t: &Toposolid) -> Vec<(P2, P2)> {
     out
 }
 
-/// How much the cutters take out of toposolid `t`, mm³.
+/// How much the cutters take out of toposolid `t`, mm³: of it as it stands filled under them.
 pub fn volume(m: &Model, t: &Toposolid) -> f64 {
     if ground(m, t).excavated_by.is_empty() {
         return 0.0;
     }
-    let whole: f64 = topo::whole_slabs(m, t).iter().map(Slab::volume).sum();
+    let whole: f64 = filled(topo::whole_slabs(m, t), &fillers(m, t)).iter().map(Slab::volume).sum();
     (whole - topo::volume(m, t)).max(0.0)
+}
+
+/// How much ground is brought in under the cutters toposolid `t` is filled under, mm³.
+pub fn fill_volume(m: &Model, t: &Toposolid) -> f64 {
+    let fillers = fillers(m, t);
+    if fillers.is_empty() {
+        return 0.0;
+    }
+    let whole = topo::whole_slabs(m, t);
+    let before: f64 = whole.iter().map(Slab::volume).sum();
+    (filled(whole, &fillers).iter().map(Slab::volume).sum::<f64>() - before).max(0.0)
 }
 
 /// Why element `id` cannot excavate the toposolid `ground` (its GUID `host`), if it cannot.
@@ -145,7 +217,7 @@ pub fn refusal(m: &Model, ground: Id, host: Guid, id: Id) -> Option<String> {
 /// The `excavate` command.
 pub fn excavate(s: &mut Session, p: &Value) -> Result<Value, String> {
     let c = "excavate";
-    only(c, p, &["id", "by", "remove", "clear"])?;
+    only(c, p, &["id", "by", "remove", "clear", "open", "fill", "slope"])?;
     let m = &s.model;
     let id = element_id(c, m, p.get("id").ok_or_else(|| bad(c, "`id`, the toposolid to excavate, is required"))?)?;
     let Some(Element::Toposolid(t)) = m.elements.get(id) else {
@@ -165,17 +237,35 @@ pub fn excavate(s: &mut Session, p: &Value) -> Result<Value, String> {
         }
     };
     let (by, remove, clear) = (list("by")?, list("remove")?, flag(c, p, "clear")?);
+    let (open, fill, slope) = (flag(c, p, "open")?, flag(c, p, "fill")?, num(c, p, "slope")?);
+    if by.is_none() && (open || fill || slope.is_some()) {
+        return Err(bad(c, "`open`, `fill` and `slope` say how the elements of `by` cut: give `by` [id, …] with them"));
+    }
     let host = m.guid(id);
-    let mut cutters = t.excavated_by.clone();
+    if let Some(by) = &by {
+        for cutter in by {
+            if let Some(why) = refusal(m, id, host, *cutter) {
+                return Err(bad(c, why));
+            }
+        }
+    }
+    if let (Some(by), Some(slope)) = (&by, slope) {
+        if open {
+            return Err(bad(c, "a sloped excavation is open to the air as it is: leave `open` out with `slope`"));
+        }
+        return sloped(s, c, id, by, slope, fill);
+    }
+    let (mut cutters, mut opened, mut filled_under) = (t.excavated_by.clone(), t.dug_open.clone(), t.filled_under.clone());
     match (by, remove, clear) {
         (Some(by), None, false) => {
+            // Each takes the way of cutting this call gives it, whatever it had.
             for cutter in by {
-                if let Some(why) = refusal(m, id, host, cutter) {
-                    return Err(bad(c, why));
-                }
                 let g = m.guid(cutter);
-                if !cutters.contains(&g) {
-                    cutters.push(g);
+                for (list, on) in [(&mut cutters, true), (&mut opened, open), (&mut filled_under, fill)] {
+                    list.retain(|x| *x != g);
+                    if on {
+                        list.push(g);
+                    }
                 }
             }
             if cutters.len() > MAX_CUTTERS {
@@ -188,20 +278,457 @@ pub fn excavate(s: &mut Session, p: &Value) -> Result<Value, String> {
                 if !cutters.contains(&g) {
                     return Err(bad(c, format!("{cutter} does not excavate {id}")));
                 }
-                cutters.retain(|x| *x != g);
+                for list in [&mut cutters, &mut opened, &mut filled_under] {
+                    list.retain(|x| *x != g);
+                }
             }
         }
-        (None, None, true) => cutters.clear(),
+        (None, None, true) => {
+            cutters.clear();
+            opened.clear();
+            filled_under.clear();
+        }
         _ => return Err(bad(c, "give `by` [id, …], the elements that cut it, `remove` [id, …], or `clear`: one of them")),
     }
     let mut new = t.clone();
-    new.excavated_by = cutters;
+    (new.excavated_by, new.dug_open, new.filled_under) = (cutters, opened, filled_under);
     s.model_mut().elements.insert(id, Element::Toposolid(new));
     let m = &s.model;
     let Some(Element::Toposolid(t)) = m.elements.get(id) else {
         return Err(bad(c, format!("{id} went missing as it was excavated")));
     };
-    let by: Vec<Id> = t.excavated_by.iter().filter_map(|g| m.elements.id(*g)).collect();
+    let ids = |of: &[Guid]| -> Vec<Id> { of.iter().filter_map(|g| m.elements.id(*g)).collect() };
     let round = |mm3: f64| (mm3 / 1e6).round() / 1e3;
-    Ok(json!({"id": id, "excavated_by": by, "excavation_m3": round(volume(m, t)), "volume_m3": round(topo::volume(m, t))}))
+    Ok(json!({
+        "id": id,
+        "excavated_by": ids(&t.excavated_by),
+        "dug_open": ids(&t.dug_open),
+        "filled_under": ids(&t.filled_under),
+        "excavation_m3": round(volume(m, t)),
+        "fill_m3": round(fill_volume(m, t)),
+        "volume_m3": round(topo::volume(m, t)),
+    }))
+}
+
+/// How far a sloped excavation's side may run before it meets the ground, mm.
+const REACH: f64 = 200_000.0;
+
+/// The most places round the cutters' outlines a sloped excavation's side is worked out at.
+const MAX_STATIONS: usize = 400;
+
+/// The outline element `id` stands on in plan, for a sloped excavation: a floor's, a roof's and a toposolid's own, a
+/// component's box. Counter-clockwise.
+fn footprint(m: &Model, id: Id) -> Vec<P2> {
+    let ring = match m.elements.get(id) {
+        Some(Element::Floor(f)) => f.boundary.clone(),
+        Some(Element::Roof(r)) => r.boundary.clone(),
+        Some(Element::Toposolid(t)) => t.boundary.clone(),
+        _ => prisms(m, id).into_iter().next().map(|(ring, _, _)| ring).unwrap_or_default(),
+    };
+    if geom::area(&ring) < 0.0 { ring.into_iter().rev().collect() } else { ring }
+}
+
+/// The nearest point of `ring`'s edges to `q`, and how far.
+fn nearest(ring: &[P2], q: P2) -> (P2, f64) {
+    geom::ring_edges(ring)
+        .map(|(a, b)| {
+            let along = b - a;
+            let len2 = along.dot(along);
+            let t = if len2 > 0.0 { ((q - a).dot(along) / len2).clamp(0.0, 1.0) } else { 0.0 };
+            let on = a + along * t;
+            (on, on.dist(q))
+        })
+        .min_by(|x, y| x.1.total_cmp(&y.1))
+        .unwrap_or((q, f64::INFINITY))
+}
+
+/// One cutter of a sloped excavation: its outline, and its underside's planes over the rings they are over.
+struct Pad {
+    id: Id,
+    ring: Vec<P2>,
+    under: Vec<(Vec<P2>, Plane)>,
+}
+
+impl Pad {
+    /// Its underside's height at `q`: of the piece `q` is over, else of the nearest.
+    fn under_at(&self, q: P2) -> f64 {
+        self.under
+            .iter()
+            .map(|(ring, low)| (if geom::contains(ring, q) { 0.0 } else { nearest(ring, q).1 }, low.at(q)))
+            .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)))
+            .map_or(0.0, |x| x.1)
+    }
+
+    /// How far `q` is from it in plan (0 over it), and its underside's height at the nearest point of it.
+    fn from(&self, q: P2) -> (f64, f64) {
+        if geom::contains(&self.ring, q) {
+            return (0.0, self.under_at(q));
+        }
+        let (on, d) = nearest(&self.ring, q);
+        (d, self.under_at(on))
+    }
+}
+
+/// How high the ground stands at `q` once it is graded to `pads` at `slope` (rise over run): the ground as it lay
+/// (`natural`), held under each pad's underside and the side climbing from it, and with `fill` over the side falling
+/// from it.
+fn graded(pads: &[Pad], slope: f64, fill: bool, q: P2, natural: f64) -> f64 {
+    let mut z = natural;
+    for pad in pads {
+        let (d, under) = pad.from(q);
+        let (low, high) = (under - slope * d, under + slope * d);
+        if natural > high {
+            z = z.min(high);
+        } else if fill && natural < low {
+            z = z.max(low);
+        }
+    }
+    z
+}
+
+/// From `from` on edge `e` of `ring`, round it forward or back: the first place where `changed` is so no more, when one
+/// is within [`REACH`]. Where a side that ran out at the ground's edge ends along that edge.
+fn along_edge(ring: &[P2], e: usize, from: P2, forward: bool, changed: &dyn Fn(P2) -> bool) -> Option<P2> {
+    let n = ring.len();
+    let (mut here, mut walked) = (from, 0.0);
+    let mut k = if forward { (e + 1) % n } else { e };
+    for _ in 0..n {
+        let target = *ring.get(k)?;
+        let len = here.dist(target);
+        let steps = (len / 250.0).ceil().max(1.0) as usize;
+        let mut prev = here;
+        for j in 1..=steps {
+            let q = here + (target - here) * (j as f64 / steps as f64);
+            if !changed(q) {
+                let (mut a, mut b) = (prev, q);
+                for _ in 0..40 {
+                    let mid = (a + b) * 0.5;
+                    if changed(mid) { a = mid } else { b = mid }
+                }
+                return Some(b);
+            }
+            prev = q;
+        }
+        walked += len;
+        if walked > REACH {
+            return None;
+        }
+        here = target;
+        k = if forward { (k + 1) % n } else { (k + n - 1) % n };
+    }
+    None
+}
+
+/// The sloped excavation: the top of toposolid `id` reshaped to the elements of `by`, its sides at `slope` percent.
+fn sloped(s: &mut Session, c: &str, id: Id, by: &[Id], slope: f64, fill: bool) -> Result<Value, String> {
+    if !(slope.is_finite() && (1.0..=1000.0).contains(&slope)) {
+        return Err(bad(c, format!("`slope` is percent, 1 to 1000 (100 is 1 up for 1 along), not {slope}")));
+    }
+    let k = slope / 100.0;
+    let m = &s.model;
+    let mut f = m.shapeable(id).map_err(|e| bad(c, format!("{id}: {e}")))?;
+    let Some(Element::Toposolid(t)) = m.elements.get(id) else {
+        return Err(bad(c, format!("{id} is not a toposolid")));
+    };
+    let at = |p: P2| format!("({:.0}, {:.0})", p.0, p.1);
+    // The ground as it lies, read from its top's pieces.
+    let pieces = topo::whole_top(m, t);
+    let boxes: Vec<[P2; 2]> = pieces
+        .iter()
+        .map(|(ring, _)| {
+            ring.iter().fold([P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)], |[lo, hi], q| {
+                [P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1))]
+            })
+        })
+        .collect();
+    let natural = |q: P2| -> Option<f64> {
+        let mut near: Option<(f64, f64)> = None;
+        for ((ring, plane), [lo, hi]) in pieces.iter().zip(&boxes) {
+            if q.0 < lo.0 - TOL || q.1 < lo.1 - TOL || q.0 > hi.0 + TOL || q.1 > hi.1 + TOL {
+                continue;
+            }
+            if geom::contains(ring, q) {
+                return Some(plane.at(q));
+            }
+            let d = nearest(ring, q).1;
+            if d <= TOL && near.is_none_or(|(best, _)| d < best) {
+                near = Some((d, plane.at(q)));
+            }
+        }
+        near.map(|x| x.1)
+    };
+    let on_edge = |ring: &[P2], q: P2| geom::ring_edges(ring).any(|(a, b)| geom::dist_to_segment(q, a, b) <= TOL);
+    let on_ground = |q: P2| {
+        (geom::contains(&f.boundary, q) || on_edge(&f.boundary, q)) && !f.openings.iter().any(|o| geom::contains(o, q) && !on_edge(o, q))
+    };
+    let mut pads = Vec::new();
+    for cutter in by {
+        let ring = footprint(m, *cutter);
+        let under: Vec<(Vec<P2>, Plane)> = prisms(m, *cutter).into_iter().map(|(ring, low, _)| (ring, low)).collect();
+        if ring.len() < 3 || under.is_empty() {
+            return Err(bad(c, format!("{cutter} has no outline to slope the ground from")));
+        }
+        if let Some(q) = ring.iter().find(|q| !on_ground(**q)) {
+            return Err(bad(
+                c,
+                format!(
+                    "{cutter} stands off the toposolid at {}: a sloped excavation needs the whole of it over the ground; move it, \
+                     or leave `slope` out for a vertical cut",
+                    at(*q)
+                ),
+            ));
+        }
+        pads.push(Pad { id: *cutter, ring, under });
+    }
+    // How far along the ray from `from` towards `n` the ground's outline or a hole in it is met.
+    let edge_at = |from: P2, n: P2| -> f64 {
+        std::iter::once(&f.boundary)
+            .chain(&f.openings)
+            .flat_map(|r| geom::ring_edges(r))
+            .filter_map(|(a, b)| {
+                let (e, w) = (b - a, a - from);
+                let det = n.0 * e.1 - n.1 * e.0;
+                if det.abs() < 1e-12 {
+                    return None;
+                }
+                let (along, on) = ((w.0 * e.1 - w.1 * e.0) / det, (w.0 * n.1 - w.1 * n.0) / det);
+                (along > TOL && (-1e-9..=1.0 + 1e-9).contains(&on)).then_some(along)
+            })
+            .fold(REACH * 2.0, f64::min)
+    };
+    // The places round each outline: its corners, and points between them no further apart than `step`.
+    let around: f64 = pads.iter().map(|p| geom::ring_edges(&p.ring).map(|(a, b)| a.dist(b)).sum::<f64>()).sum();
+    let corners: usize = pads.iter().map(|p| p.ring.len()).sum();
+    if corners > MAX_STATIONS {
+        return Err(bad(c, format!("the outlines to slope from have {corners} corners, more than {MAX_STATIONS}")));
+    }
+    let step = (around / (MAX_STATIONS - corners).max(1) as f64).max(1500.0);
+    // Each new point of the shape: where, and how high.
+    let mut points: Vec<(P2, f64)> = Vec::new();
+    let mut lines: Vec<(P2, P2)> = Vec::new();
+    let (mut lowered, mut raised) = (0usize, 0usize);
+    for pad in &pads {
+        let n = pad.ring.len();
+        let normal = |a: P2, b: P2| {
+            let e = b - a;
+            let len = e.0.hypot(e.1);
+            if len > 0.0 { P2(e.1 / len, -e.0 / len) } else { P2(0.0, 0.0) }
+        };
+        // The stations in order round the ring: each its place and the way out from there.
+        let mut stations: Vec<(P2, P2)> = Vec::new();
+        for i in 0..n {
+            let (prev, here, next) = (pad.ring[(i + n - 1) % n], pad.ring[i], pad.ring[(i + 1) % n]);
+            let (before, after) = (normal(prev, here), normal(here, next));
+            let both = before + after;
+            let len = both.0.hypot(both.1);
+            stations.push((here, if len > 1e-6 { P2(both.0 / len, both.1 / len) } else { after }));
+            let parts = (here.dist(next) / step).ceil().max(1.0) as usize;
+            for j in 1..parts {
+                stations.push((here + (next - here) * (j as f64 / parts as f64), after));
+            }
+        }
+        let mut inner: Vec<P2> = Vec::new();
+        let mut outer: Vec<Option<P2>> = Vec::new();
+        // The stations whose side ran out at the ground's edge before it met the ground.
+        let mut ran_out: Vec<usize> = Vec::new();
+        for (here, out) in &stations {
+            let Some(lies) = natural(*here) else {
+                return Err(bad(c, format!("{} stands off the toposolid at {}", pad.id, at(*here))));
+            };
+            let z = graded(&pads, k, fill, *here, lies);
+            if z < lies - 0.5 {
+                lowered += 1;
+            } else if z > lies + 0.5 {
+                raised += 1;
+            }
+            inner.push(*here);
+            points.push((*here, z));
+            if (z - lies).abs() <= 0.5 {
+                outer.push(None);
+                continue;
+            }
+            // Out along the ray until the side meets the ground as it lay, or the ground ends.
+            let end = edge_at(*here, *out);
+            let changed =
+                |d: f64| natural(*here + *out * d).is_some_and(|g| (graded(&pads, k, fill, *here + *out * d, g) - g).abs() > 0.001);
+            let stride = ((z - lies).abs() / k / 8.0).clamp(50.0, 1000.0);
+            let (mut lo, mut hi) = (0.0, f64::NAN);
+            let mut d = stride;
+            while d < end.min(REACH) {
+                if !changed(d) {
+                    hi = d;
+                    break;
+                }
+                lo = d;
+                d += stride;
+            }
+            let daylit = !hi.is_nan();
+            let met = if hi.is_nan() {
+                if end > REACH {
+                    return Err(bad(
+                        c,
+                        format!(
+                            "the side from {} at {slope} % does not meet the ground within {} m: give a steeper `slope`",
+                            at(*here),
+                            REACH / 1000.0
+                        ),
+                    ));
+                }
+                // The ground ends first: the side stops at its edge.
+                end
+            } else {
+                for _ in 0..40 {
+                    let mid = (lo + hi) / 2.0;
+                    if changed(mid) { lo = mid } else { hi = mid }
+                }
+                hi
+            };
+            let there = *here + *out * met;
+            // In a notch of the outline a ray runs towards another stretch of it: the sides from there shape that ground.
+            let own = nearest(&pad.ring, there).1;
+            if met <= 1.0 || own < met * 0.98 {
+                outer.push(None);
+                continue;
+            }
+            let Some(lies) = natural(there) else {
+                outer.push(None);
+                continue;
+            };
+            // Where the side meets the ground it is the ground; at the ground's edge it is as high as it got.
+            points.push((there, if daylit { lies } else { graded(&pads, k, fill, there, lies) }));
+            if !daylit {
+                ran_out.push(outer.len());
+            }
+            outer.push(Some(there));
+        }
+        // The fold lines: round the outline, out along each ray, and round where the sides end.
+        let count = inner.len();
+        for i in 0..count {
+            let j = (i + 1) % count;
+            lines.push((inner[i], inner[j]));
+        }
+        for i in 0..count {
+            if let Some(o) = outer[i] {
+                lines.push((inner[i], o));
+            }
+        }
+        // Where a side ran out at the ground's edge next to one that did not, the graded ground ends somewhere along
+        // that edge: a point there, the ground's own height, which the line round the sides' ends runs through.
+        let rings: Vec<&Vec<P2>> = std::iter::once(&f.boundary).chain(&f.openings).collect();
+        let still = |q: P2| natural(q).is_some_and(|g| (graded(&pads, k, fill, q, g) - g).abs() > 0.001);
+        let mut after: Vec<Option<P2>> = vec![None; count];
+        let mut before: Vec<Option<P2>> = vec![None; count];
+        for &i in &ran_out {
+            let Some(there) = outer[i] else { continue };
+            let Some((ring, e)) = rings.iter().find_map(|ring| {
+                (0..ring.len()).find(|&e| geom::dist_to_segment(there, ring[e], ring[(e + 1) % ring.len()]) <= 0.01).map(|e| (*ring, e))
+            }) else {
+                continue;
+            };
+            for (j, slot) in [((i + 1) % count, &mut after), ((i + count - 1) % count, &mut before)] {
+                if ran_out.contains(&j) {
+                    continue;
+                }
+                let towards = outer[j].unwrap_or(inner[j]) - there;
+                let forward = (ring[(e + 1) % ring.len()] - ring[e]).dot(towards) > 0.0;
+                if let Some(w) = along_edge(ring, e, there, forward, &still)
+                    && let Some(lies) = natural(w)
+                {
+                    points.push((w, lies));
+                    slot[i] = Some(w);
+                }
+            }
+        }
+        let edge_of_ground = |q: P2| rings.iter().any(|ring| on_edge(ring, q));
+        for i in 0..count {
+            let j = (i + 1) % count;
+            if outer[i].is_none() && outer[j].is_none() {
+                continue;
+            }
+            // From this station's end to the next's, by way of the points on the ground's edge between them. A stretch
+            // along the ground's edge is that edge, and needs no fold.
+            let way: Vec<P2> = [Some(outer[i].unwrap_or(inner[i])), after[i], before[j], Some(outer[j].unwrap_or(inner[j]))]
+                .into_iter()
+                .flatten()
+                .collect();
+            for pair in way.windows(2) {
+                if !(edge_of_ground(pair[0]) && edge_of_ground(pair[1])) {
+                    lines.push((pair[0], pair[1]));
+                }
+            }
+        }
+    }
+    // The ground's own points and its corners where the grading passes over them take its height there.
+    let mut moved = 0usize;
+    let own: Vec<P2> = f.shape.points.iter().map(|x| x.at).chain(f.boundary.iter().chain(f.openings.iter().flatten()).copied()).collect();
+    let mut reset: Vec<(P2, f64)> = Vec::new();
+    for q in own {
+        let Some(lies) = natural(q) else { continue };
+        let z = graded(&pads, k, fill, q, lies);
+        if (z - lies).abs() > 0.5 {
+            reset.push((q, z));
+            moved += 1;
+        }
+    }
+    // New points first, each once: one within 2 mm of another is that one.
+    let mut placed: Vec<(P2, f64)> = Vec::new();
+    let place = |placed: &mut Vec<(P2, f64)>, q: P2, z: f64| -> P2 {
+        match placed.iter().find(|(x, _)| x.dist(q) <= 2.0) {
+            Some((x, _)) => *x,
+            None => {
+                placed.push((q, z));
+                q
+            }
+        }
+    };
+    for (q, z) in reset.iter().chain(&points) {
+        place(&mut placed, *q, *z);
+    }
+    let snap = |q: P2| placed.iter().find(|(x, _)| x.dist(q) <= 2.0).map_or(q, |(x, _)| *x);
+    // A point of the ground within 2 mm of a new one gives way to it.
+    f.shape.points.retain(|x| placed.iter().all(|(q, _)| q.dist(x.at) > 2.0 || q.dist(x.at) <= TOL));
+    let added = placed.len();
+    for (q, z) in &placed {
+        super::grade::set(m, &mut f, *q, *z);
+    }
+    // The new fold lines, none crossing another, the ground's outline or a hole; a fold of the ground a new one crosses
+    // gives way.
+    let cross = |a: P2, b: P2, c2: P2, d: P2| super::grade::crossing(a, b, c2, d).is_some();
+    let edges: Vec<(P2, P2)> = std::iter::once(&f.boundary).chain(&f.openings).flat_map(|r| geom::ring_edges(r)).collect();
+    let mut taken: Vec<(P2, P2)> = Vec::new();
+    for (a, b) in lines {
+        let (a, b) = (snap(a), snap(b));
+        if a.dist(b) <= TOL {
+            continue;
+        }
+        let same = |x: &(P2, P2)| (x.0.dist(a) <= TOL && x.1.dist(b) <= TOL) || (x.0.dist(b) <= TOL && x.1.dist(a) <= TOL);
+        if taken.iter().any(same) || taken.iter().chain(&edges).any(|(x, y)| cross(a, b, *x, *y)) {
+            continue;
+        }
+        taken.push((a, b));
+    }
+    f.shape.lines.retain(|l| !taken.iter().any(|(a, b)| cross(l.a, l.b, *a, *b)));
+    let known: Vec<P2> = f.shape.points.iter().map(|x| x.at).chain(f.boundary.iter().chain(f.openings.iter().flatten()).copied()).collect();
+    let ends = |q: P2| known.iter().any(|x| x.dist(q) <= TOL);
+    f.shape.lines.retain(|l| ends(l.a) && ends(l.b));
+    for (a, b) in taken {
+        let there = f.shape.lines.iter().any(|l| (l.a.dist(a) <= TOL && l.b.dist(b) <= TOL) || (l.a.dist(b) <= TOL && l.b.dist(a) <= TOL));
+        if !there && f.shape.lines.len() < MAX_SPLIT_LINES {
+            f.shape.lines.push(SplitLine { a, b, ..Default::default() });
+        }
+    }
+    let (faces, top) = super::grade::put(s, id, f);
+    Ok(json!({
+        "id": id,
+        "sloped": true,
+        "slope": hundredth(slope),
+        "fill": fill,
+        "by": by,
+        "points": added,
+        "moved": moved,
+        "lowered": lowered,
+        "raised": raised,
+        "faces": faces,
+        "top": top,
+    }))
 }

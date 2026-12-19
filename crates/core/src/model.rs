@@ -316,6 +316,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// build would leave out and draw the ground uncut; and a toposolid type where its contours count from
 /// (`FloorType::contour_datum`), without which they would be drawn at other heights. 24 also: a toposolid may be graded
 /// from another (`graded_from`) and have a level bottom at a set height (`flat_bottom`).
+/// 29: what excavates a toposolid may dig it open and be filled under (`Toposolid::dug_open`, `filled_under`); a build
+/// that reads up to 28 would leave them out, and draw the ground still over a basement and none under a floor that
+/// stands over it. A file of 28 needs no step: it holds none.
 /// 26: a sub-division may be a path (`Toposolid::path`: its top tilted across), carry curbs (`curbs`) and have a level
 /// top (`flat_top`, a terrace); a build that reads up to 25 would leave them out, and draw the path flat, no curb, and
 /// the terrace following the ground. A file of 25 needs no step: it holds none.
@@ -327,7 +330,7 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 28: families may be of the planting and site categories, a planting family's type may link a plant
 /// (`Family::plants`), and a project may hold plant databases (`Model::plant_databases`); a build that reads up to 27
 /// would leave those families and databases out and lose them on save. A file of 27 needs no step: it holds none.
-pub const FORMAT: u32 = 28;
+pub const FORMAT: u32 = 29;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -514,6 +517,14 @@ pub struct Toposolid {
     /// its toposolid cuts it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub excavated_by: Vec<Guid>,
+    /// Those of `excavated_by` that dig it open: the ground over them goes too, from their undersides up to the air, as a
+    /// pit is dug. The others cut their own solids out and leave the ground over them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dug_open: Vec<Guid>,
+    /// Those of `excavated_by` it is filled under: where one stands over the ground, ground is brought in up to its
+    /// underside.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub filled_under: Vec<Guid>,
     /// The existing toposolid this proposed one was graded from (Revit's Graded Region): that one is demolished in the
     /// phase this one is made in, and Cut and Fill are worked out between the two ([`crate::site::cutfill`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3676,6 +3687,8 @@ macro_rules! visit_refs {
                     f(h);
                 }
                 for g in & $($m)? t.excavated_by { f(g) }
+                for g in & $($m)? t.dug_open { f(g) }
+                for g in & $($m)? t.filled_under { f(g) }
                 if let Some(g) = & $($m)? t.graded_from {
                     f(g);
                 }
@@ -13920,6 +13933,9 @@ impl Model {
                     if t.path.is_some() {
                         return Err(format!("{who}: a path follows the ground: a level top is a terrace's or a pad's, not a path's"));
                     }
+                }
+                if let Some(g) = t.dug_open.iter().chain(&t.filled_under).find(|g| !t.excavated_by.contains(g)) {
+                    return Err(format!("{who} is dug open or filled under {}, which does not excavate it", self.shown(*g)));
                 }
                 for g in &t.excavated_by {
                     let cutter = self.elements.id(*g);

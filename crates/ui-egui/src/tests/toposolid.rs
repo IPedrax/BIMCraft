@@ -278,30 +278,104 @@ fn split_draws_a_line_across_the_toposolid_and_finish_makes_two() {
     assert!((m.toposolid_area(&a) - 5.0e7).abs() < 1.0 && (m.toposolid_area(&b) - 5.0e7).abs() < 1.0);
 }
 
-#[test]
-fn excavate_cuts_the_selected_toposolid_with_what_is_selected_with_it() {
+/// A ground rising to the east with a floor in it, its top 500 over the level: `(window, ground, floor)`.
+fn ground_and_floor() -> (Harness<'static, BimApp>, Id, Id) {
     let script =
         format!("{}\nfloor {}", ground(), json!({"boundary": [[3000, 3000], [7000, 3000], [7000, 7000], [3000, 7000]], "offset": 500}));
-    let mut h = app(&script);
+    let h = app(&script);
     let (id, floor) = (ids(&h, "toposolid")[0], ids(&h, "floor")[0]);
+    (h, id, floor)
+}
+
+#[test]
+fn excavate_asks_what_digs_and_how_and_then_digs_the_ground_open() {
+    let (mut h, id, floor) = ground_and_floor();
     let whole = h.state().session.model.toposolid_volume(&toposolid(&h, id));
-    // Alone, a toposolid has nothing to be cut by, and nothing to take away.
+    // With the toposolid alone selected Excavate is on; nothing cuts it yet, so there is nothing to remove.
     h.state_mut().selection = vec![id];
     h.run();
     press(&mut h, "Site");
-    assert!(is_disabled(&h, Role::Button, "Excavate") && is_disabled(&h, Role::Button, "Remove Excavation"));
-    // With the floor selected too, Excavate cuts it; the toposolid stays selected.
-    h.state_mut().selection = vec![id, floor];
-    h.run();
+    assert!(!is_disabled(&h, Role::Button, "Excavate") && is_disabled(&h, Role::Button, "Remove Excavation"));
+    // It asks for the elements that dig: a click picks one, another on it takes it out again.
     press(&mut h, "Excavate");
-    assert_eq!(toposolid(&h, id).excavated_by.len(), 1, "{}", h.state().status.text);
-    assert!(h.state().session.model.toposolid_volume(&toposolid(&h, id)) < whole);
-    assert_eq!(h.state().selection, vec![id]);
+    assert_eq!(h.state().tool, Tool::Excavate(id, Vec::new()));
+    assert!(h.query_by_label_contains("Step 1 of 2").is_some());
+    assert!(is_disabled(&h, Role::Button, "Finish Picking"));
+    click(&mut h, P2(3000.0, 5000.0));
+    assert_eq!(h.state().tool, Tool::Excavate(id, vec![floor]), "{}", h.state().status.text);
+    click(&mut h, P2(3000.0, 5000.0));
+    assert_eq!(h.state().tool, Tool::Excavate(id, Vec::new()));
+    click(&mut h, P2(3000.0, 5000.0));
+    // Finish Picking opens the box, which asks what to do and how, in plain words; nothing is dug yet.
+    press(&mut h, "Finish Picking");
+    assert!(h.state().site.excavate.is_some() && toposolid(&h, id).excavated_by.is_empty());
+    for said in ["Dig only", "Dig and fill", "Straight down", "Sloped"] {
+        assert!(h.query_by_role_and_label(Role::RadioButton, said).is_some(), "{said}");
+    }
+    // Straight down, dig only, as it opens: the floor digs the ground open, from its underside up.
+    press(&mut h, "Dig");
+    assert!(h.state().site.excavate.is_none(), "{}", h.state().status.text);
+    let t = toposolid(&h, id);
+    assert_eq!((t.excavated_by.len(), t.dug_open.len(), t.filled_under.len()), (1, 1, 0), "{}", h.state().status.text);
+    assert!(h.state().session.model.toposolid_volume(&t) < whole);
+    assert_eq!((h.state().selection.clone(), h.state().tool.clone()), (vec![id], Tool::Modify));
+    assert!(h.state().status.text.contains("m³"), "{}", h.state().status.text);
     // Remove Excavation, on the toposolid alone, makes it whole again.
-    assert!(is_disabled(&h, Role::Button, "Excavate"));
+    press(&mut h, "Site");
     press(&mut h, "Remove Excavation");
     assert!(toposolid(&h, id).excavated_by.is_empty(), "{}", h.state().status.text);
     assert_eq!(h.state().session.model.toposolid_volume(&toposolid(&h, id)), whole);
+}
+
+#[test]
+fn a_sloped_excavation_warns_that_it_edits_the_ground_and_reshapes_it() {
+    let (mut h, id, floor) = ground_and_floor();
+    // The ground and what digs selected together: Excavate goes straight to the box.
+    h.state_mut().selection = vec![id, floor];
+    h.run();
+    press(&mut h, "Site");
+    press(&mut h, "Excavate");
+    assert!(h.state().site.excavate.is_some());
+    // The warning and the steepness come with Sloped.
+    assert!(h.query_by_label_contains("changes the ground itself").is_none());
+    pick(&mut h, Role::RadioButton, "Sloped");
+    assert!(h.query_by_label_contains("changes the ground itself").is_some());
+    // No steepness, no digging: the box says what it needs.
+    press(&mut h, "Dig");
+    let said = h.state().site.excavate.as_ref().and_then(|b| b.error.clone()).unwrap_or_default();
+    assert!(said.contains("Steepness"), "{said}");
+    type_into(&mut h, "Steepness (%):", "50");
+    assert!(h.query_by_label_contains("1 up for every 2 along").is_some());
+    pick(&mut h, Role::RadioButton, "Dig and fill");
+    let before = toposolid(&h, id).shape.points.len();
+    press(&mut h, "Dig");
+    assert!(h.state().site.excavate.is_none(), "{}", h.state().status.text);
+    let t = toposolid(&h, id);
+    // An edit of the ground: nothing excavates it, and it has new points round the floor.
+    assert!(t.excavated_by.is_empty() && t.shape.points.len() > before, "{}", h.state().status.text);
+    let m = &h.state().session.model;
+    let z = bimcraft_core::site::ground::Ground::read(m, Some(id)).height(P2(5000.0, 5000.0));
+    assert_eq!(z.map(f64::round), Some(300.0), "the ground under the floor is at its underside");
+    assert!(h.state().status.text.contains("reshaped"), "{}", h.state().status.text);
+}
+
+#[test]
+fn excavate_picks_what_digs_in_the_3d_view_too() {
+    // A floor standing clear over the ground, so its top is there to click.
+    let script =
+        format!("{}\nfloor {}", ground(), json!({"boundary": [[3000, 3000], [7000, 3000], [7000, 7000], [3000, 7000]], "offset": 2500}));
+    let mut h = app(&script);
+    let (id, floor) = (ids(&h, "toposolid")[0], ids(&h, "floor")[0]);
+    press(&mut h, "Default 3D View");
+    h.state_mut().selection = vec![id];
+    h.run();
+    press(&mut h, "Site");
+    press(&mut h, "Excavate");
+    let at = h.state().screen3([5000.0, 5000.0, 2500.0]);
+    click_at(&mut h, at);
+    assert_eq!(h.state().tool, Tool::Excavate(id, vec![floor]), "{}", h.state().status.text);
+    key(&mut h, Key::Enter);
+    assert!(h.state().site.excavate.is_some(), "Enter finishes picking as the button does");
 }
 
 #[test]
@@ -792,5 +866,26 @@ fn site_screenshots() {
         h.state_mut().open_contour_display(&name);
         h.run();
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-contour-display.png"))).unwrap();
+        // The boxes that say what they will do: Graded Region, Excavate with sloped sides, and Excavate picking.
+        press(&mut h, "Cancel");
+        h.state_mut().selection = vec![id];
+        h.run();
+        press(&mut h, "Site");
+        press(&mut h, "Graded Region");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-graded-region.png"))).unwrap();
+        press(&mut h, "Cancel");
+        let slab = json!({"boundary": [[4500, 4500], [8500, 4500], [8500, 8500], [4500, 8500]], "offset": 500});
+        let floor = h.state_mut().run("floor", slab).unwrap()["id"].as_u64().unwrap();
+        h.state_mut().selection = vec![id];
+        h.run();
+        press(&mut h, "Site");
+        press(&mut h, "Excavate");
+        click(&mut h, P2(4500.0, 6000.0));
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-excavate-pick.png"))).unwrap();
+        assert_eq!(h.state().tool, Tool::Excavate(id, vec![floor]));
+        press(&mut h, "Finish Picking");
+        pick(&mut h, Role::RadioButton, "Sloped");
+        type_into(&mut h, "Steepness (%):", "50");
+        h.render().unwrap().save(std::path::Path::new(&folder).join(format!("site-{tag}-excavate.png"))).unwrap();
     }
 }

@@ -690,6 +690,8 @@ pub fn path(s: &mut Session, p: &Value) -> Result<Value, String> {
         labels: Vec::new(),
         smooth: false,
         excavated_by: Vec::new(),
+        dug_open: Vec::new(),
+        filled_under: Vec::new(),
         graded_from: None,
         flat_bottom: None,
         path: Some(spec.clone()),

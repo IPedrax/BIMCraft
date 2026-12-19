@@ -1427,13 +1427,23 @@ pub static ALL: &[Command] = &[
         "excavate",
         ui_msg!("Excavate"),
         &[],
-        "{id, by: [id,…] | remove: [id,…] | clear: true} elements that cut toposolid `id` (Revit's Excavate): `by` adds \
-         floors, roofs, other toposolids and components, whose solids are then cut out of the toposolid's and out of its \
-         sub-divisions' (a floor's and a roof's slabs, a toposolid's as it stands uncut, a component's box); `remove` takes \
-         some away and `clear` all, and the ground is whole there again. Nothing of the toposolid changes but its solid: \
-         its top, its contours and its points stay, so a cut is taken away exactly. A cutter deleted is forgotten. A \
-         sub-division is refused (excavate its toposolid), as are a toposolid by itself or by its own sub-division. Returns \
-         id, excavated_by, excavation_m3 (what the cutters take out) and volume_m3",
+        "{id, by: [id,…], open?, fill?, slope? | remove: [id,…] | clear: true} elements that cut toposolid `id` (Revit's \
+         Excavate): `by` adds floors, roofs, other toposolids and components, whose solids are then cut out of the \
+         toposolid's and out of its sub-divisions' (a floor's and a roof's slabs, a toposolid's as it stands uncut, a \
+         component's box). With `open` they dig it open: the ground over them goes too, from their undersides up, as a pit \
+         is dug; with `fill`, where one stands over the ground, ground is brought in up to its underside. Each element \
+         takes the `open` and `fill` of the call that names it last. `remove` takes some away and `clear` all, and the \
+         ground is whole there again. Nothing of the toposolid changes but its solid: its top, its contours and its points \
+         stay, so a cut is taken away exactly. A cutter deleted is forgotten. With `slope` (percent, 1 to 1000: 50 is 1 up \
+         for 2 along) it is a sloped excavation instead, an edit of the ground and no cut kept: the toposolid's top is \
+         reshaped with points and split lines, level with each element's underside under it and from its outline out a \
+         side at that slope until it meets the ground as it lay (or the ground's edge); only where the ground is higher, \
+         unless `fill` brings it up under them too. `undo` takes it back, `remove` does not. Refused: a sub-division \
+         (excavate its toposolid), a toposolid by itself or by its own sub-division, `open` with `slope`, a sloped \
+         excavation by an element partly off the toposolid, and a side that would run past 200 m. Returns id, \
+         excavated_by, dug_open, filled_under, excavation_m3 (what the cutters take out), fill_m3 and volume_m3; sloped: \
+         id, sloped, slope, fill, by, points (added), moved (the ground's own points re-set), lowered and raised (places \
+         round the outlines where the ground was cut, filled), faces and top",
         crate::site::excavate::excavate,
     ),
     edit(
@@ -6114,7 +6124,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("excavation_m3".into(), json!(((crate::site::topo::excavation(t) + cut) / 1e6).round() / 1e3));
             } else if !t.excavated_by.is_empty() {
                 extra.insert("excavation_m3".into(), json!((cut / 1e6).round() / 1e3));
-                extra.insert("excavated_by".into(), json!(t.excavated_by.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<_>>()));
+                let ids = |of: &[Guid]| json!(of.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<_>>());
+                extra.insert("excavated_by".into(), ids(&t.excavated_by));
+                if !t.dug_open.is_empty() {
+                    extra.insert("dug_open".into(), ids(&t.dug_open));
+                }
+                if !t.filled_under.is_empty() {
+                    extra.insert("filled_under".into(), ids(&t.filled_under));
+                    extra.insert("fill_m3".into(), json!((crate::site::excavate::fill_volume(m, t) / 1e6).round() / 1e3));
+                }
             }
             // Whether its bottom is level at a height of its own (`flat_bottom`), as a switch reads it.
             if t.host.is_none() {
@@ -13977,6 +13995,8 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         labels: Vec::new(),
         smooth: false,
         excavated_by: Vec::new(),
+        dug_open: Vec::new(),
+        filled_under: Vec::new(),
         graded_from: None,
         flat_bottom: None,
         path: None,
@@ -30412,6 +30432,8 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         // A toposolid forgets a cutter that goes: the ground is whole there again.
         if let Some(Element::Toposolid(t)) = m.elements.get_mut(id) {
             t.excavated_by.retain(|g| !gone.contains(g));
+            t.dug_open.retain(|g| !gone.contains(g));
+            t.filled_under.retain(|g| !gone.contains(g));
             // A proposed ground whose existing one goes is a ground of its own.
             if t.graded_from.is_some_and(|g| gone.contains(&g)) {
                 t.graded_from = None;
@@ -30625,6 +30647,8 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         }
         if let Element::Toposolid(t) = e {
             t.excavated_by.retain(|g| !gone.contains(g));
+            t.dug_open.retain(|g| !gone.contains(g));
+            t.filled_under.retain(|g| !gone.contains(g));
             if t.graded_from.is_some_and(|g| gone.contains(&g)) {
                 t.graded_from = None;
             }

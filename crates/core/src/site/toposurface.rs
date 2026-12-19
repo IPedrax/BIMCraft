@@ -753,6 +753,8 @@ pub fn solid_from(
         labels: Vec::new(),
         smooth: t.smooth,
         excavated_by: Vec::new(),
+        dug_open: Vec::new(),
+        filled_under: Vec::new(),
         graded_from: None,
         flat_bottom: None,
         path: None,
