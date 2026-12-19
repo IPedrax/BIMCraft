@@ -834,6 +834,14 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "plugin_dialogs": true,
             // What this host can show of a script's `@batch <n>`: the batch label under the progress bar.
             "progress_batches": true,
+            // Optional `elements` parameters this host accepts, and the native query commands it runs.
+            "elements_options": {
+                "count_only": true,
+                "only": true,
+                "categories": true,
+            },
+            "box_hits": true,
+            "room_dimension_plan": true,
             // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
             "limits": {
                 "profile": state.budget.profile,

@@ -599,6 +599,9 @@ fn info_names_the_default_budget_and_its_limits() {
     assert_eq!(reply["abi"], json!(5));
     assert_eq!(reply["plugin_dialogs"], json!(true));
     assert_eq!(reply["progress_batches"], json!(true));
+    assert_eq!(reply["elements_options"], json!({"count_only": true, "only": true, "categories": true}));
+    assert_eq!(reply["box_hits"], json!(true));
+    assert_eq!(reply["room_dimension_plan"], json!(true));
     assert_eq!(reply["limits"]["profile"], json!("default"));
     assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
     assert_eq!(reply["limits"]["commands"], json!(5000));

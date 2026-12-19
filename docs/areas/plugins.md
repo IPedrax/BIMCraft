@@ -124,6 +124,7 @@ BIMCraft commands, but not the commands of other plugins.
 `info` returns `{"app":"bimcraft","version":"…","abi":5,"units":"mm","project":"…",
 "selection":[100123,100124],"selection_guids":["6f5e7e2a-1d3b-4c0a-9a55-0f3e5d7c8b91","a1b2c3d4-e5f6-4789-8abc-def012345678"],
 "markdown_reports":true,"plugin_dialogs":true,"progress_batches":true,
+"elements_options":{"count_only":true,"only":true,"categories":true},"box_hits":true,"room_dimension_plan":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
@@ -146,6 +147,10 @@ changes the selection meanwhile; a new call takes the then-current selection. Th
 field with `x-bimcraft: {"kind": "selection"}` stay read-only displays and are still not sent in `params`: plugins get
 the selection from `host_info()`. `now` is a further extension: the guest has no clock, so a plugin that times its
 run reads local time here as `text` and the same moment as `unix` seconds since 1970, which two calls can subtract.
+`elements_options` names the optional `elements` parameters this host accepts — `count_only`, `only` and `categories` —
+and `box_hits` and `room_dimension_plan` are `true` when it runs those native query commands (see "Compact queries,
+box hits and room dimension plans" below). They are extensions of ABI 5 with no new imports; an older host leaves
+them out, so a plugin checks each and keeps its earlier calls.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.
@@ -389,6 +394,61 @@ execute("dimension", &json!({"refs": [ref_a, ref_b], "at": [x, y], "marker": "bi
 
 Earlier hosts ignore `room_area` and omit the new room keys and `marker`; an older build of format 22 opening and
 saving such a file lists `marker` as left out and loses it, while the project itself opens without error.
+
+## Compact queries, box hits and room dimension plans
+
+The host advertises these optional query abilities in `host_info()`: `elements_options` holds `count_only`, `only` and
+`categories` when `elements` accepts each, and `box_hits` and `room_dimension_plan` are `true` when those commands
+exist. An older host leaves them out or `false`, so a plugin checks the flag and keeps its previous calls (for
+example, script 09's separate `elements` requests for each annotation category).
+
+`elements` without the new parameters gives its old reply unchanged. Three optional parameters cut the work:
+
+- `count_only: true` replies only `{"count": N}` — with `bounds`, also `without_3d_bounds` — without building the
+  page; `limit` and `offset` do not affect it. It can't be combined with `only`.
+- `only: ["id", "at", "level"]` keeps those top-level keys in each element (1 to 32 unique names, at most 64
+  characters), dropping keys the element doesn't have; `id` is always kept.
+- `categories: ["text", "tag", "dimension", "spot", "annotation"]` lists 1 to 32 categories (not together with
+  `category`) in model order, with `level`, `field`/`value`, `host`, `room`, `bounds`, `limit` and `offset` still
+  applied.
+
+`box_hits {boxes: [[[min x, y, z], [max x, y, z]], …], ids?: true|false, limit?: 1…16}` checks 1 to 256 3D boxes in
+one pass over the elements with 3D bounds, edges included, and answers `hits` in the boxes' order: each entry has
+`index`, `count`, `hit` and, with `ids: true`, up to `limit` element ids in model order; `without_3d_bounds` counts
+the elements with no 3D bounds. Every box's minimum is at most its maximum on every axis. A box's `count` equals
+`elements {bounds, count_only: true}` for that box.
+
+`room_dimension_plan {room, room_area?: centre|finish|wall}` plans the two internal dimensions script 09 places in
+one room (`length` along its longest edge, `width` across it), measured at `finish` by default. It changes nothing,
+starts no Undo step and needs no permission. `placements` always has two entries, each with `axis`, `ok`, `reason`,
+`heuristic` (`""`, `overlap` or `inside`), `refs`, `at` and `values`:
+
+- `refs` are references `dimension` accepts (a pair, usually two wall faces), so a script creates the dimension
+  with its own type, prefix, suffix and `marker` without searching points itself; `at` is the centre of the
+  dimension line, or `null` when none was placed.
+- `values` are the lengths in mm the planned dimension reads.
+- `reason` is empty on success; refusals are `not enclosed`, `degenerate outline`, `no parallel opposite edges`,
+  `room too narrow`, `no free place inside room` and `no reference could be attached`.
+
+Candidate lines follow script 09's fractions (`0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85` for a rectangular outline,
+`0.5, 0.35, 0.65` otherwise). A candidate's text zone (60% of the room's length, at least 400 mm and no more than its
+length, 300 mm wide) and the line's 100 mm thin box stay clear of annotation anchors within 200 mm, the other planned
+dimension, and 3D solids in the room's height (+100 to +2300 mm above its level). Annotations and solids are read
+from the current model when called, so dimensions made earlier count as annotations.
+
+```rust
+let plan = execute("room_dimension_plan", &json!({"room": room_id, "room_area": "finish"}))?;
+for placement in plan["placements"].as_array().into_iter().flatten() {
+    if placement["ok"] != true { continue; }
+    execute("dimension", &json!({
+        "level": level_id,
+        "refs": placement["refs"],
+        "at": placement["at"],
+        "type": "Diagonal - 2.5mm Arial",
+        "marker": "bimcraft-scripts:09",
+    }))?;
+}
+```
 
 ## CLI, MCP and agents
 
@@ -1186,5 +1246,7 @@ a stable installation id; there is no WebSocket, SSE, upload, arbitrary host, re
 non-standard port, background request or access to files, the project, `state.json` or another plugin's data. None of
 them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
 limits. A function's `dialog` answer and `host_info().plugin_dialogs` are optional extensions of ABI 5 with no new
-imports: a plugin checks the flag and falls back to its panel list on an older host. There is one budget: 500 million
+imports: a plugin checks the flag and falls back to its panel list on an older host. `host_info().elements_options`,
+`box_hits` and `room_dimension_plan` are extensions of the same kind: a plugin checks them and keeps its earlier
+calls when they are absent. There is one budget: 500 million
 fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

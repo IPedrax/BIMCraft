@@ -356,6 +356,8 @@ mod room_height_tests;
 mod room_of_tests;
 #[cfg(test)]
 mod room_outline_tests;
+#[cfg(test)]
+mod room_plan_tests;
 pub mod rooms;
 #[cfg(test)]
 mod run_join_tests;
@@ -480,6 +482,8 @@ mod panel_tests;
 mod plan_fineness_tests;
 #[cfg(test)]
 mod plan_view_tests;
+#[cfg(test)]
+mod plugin_query_tests;
 #[cfg(test)]
 mod purge_tests;
 pub mod steel;
