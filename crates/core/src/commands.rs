@@ -1205,6 +1205,19 @@ pub static ALL: &[Command] = &[
         Files::Read,
     ),
     edit(
+        "excavate",
+        ui_msg!("Excavate"),
+        &[],
+        "{id, by: [id,…] | remove: [id,…] | clear: true} elements that cut toposolid `id` (Revit's Excavate): `by` adds \
+         floors, roofs, other toposolids and components, whose solids are then cut out of the toposolid's and out of its \
+         sub-divisions' (a floor's and a roof's slabs, a toposolid's as it stands uncut, a component's box); `remove` takes \
+         some away and `clear` all, and the ground is whole there again. Nothing of the toposolid changes but its solid: \
+         its top, its contours and its points stay, so a cut is taken away exactly. A cutter deleted is forgotten. A \
+         sub-division is refused (excavate its toposolid), as are a toposolid by itself or by its own sub-division. Returns \
+         id, excavated_by, excavation_m3 (what the cutters take out) and volume_m3",
+        crate::site::excavate::excavate,
+    ),
+    edit(
         "split_toposolid",
         ui_msg!("Split Toposolid"),
         &[],
@@ -5743,10 +5756,14 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("bottom".into(), json!([hundredth(lo - thickness), hundredth(hi - thickness)]));
             extra.insert("thickness".into(), json!(thickness));
             extra.insert("interval".into(), json!(t.interval));
-            // A sub-division: its toposolid, and what its offset digs out of it.
+            // A sub-division: its toposolid, and what its offset digs out of it. Either: what its cutters take out of it.
+            let cut = crate::site::excavate::volume(m, t);
             if let Some(h) = t.host {
                 extra.insert("host".into(), json!(m.elements.id(h)));
-                extra.insert("excavation_m3".into(), json!((crate::site::topo::excavation(t) / 1e6).round() / 1e3));
+                extra.insert("excavation_m3".into(), json!(((crate::site::topo::excavation(t) + cut) / 1e6).round() / 1e3));
+            } else if !t.excavated_by.is_empty() {
+                extra.insert("excavation_m3".into(), json!((cut / 1e6).round() / 1e3));
+                extra.insert("excavated_by".into(), json!(t.excavated_by.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<_>>()));
             }
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(t.pattern_origin));
@@ -13524,6 +13541,7 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         host: None,
         labels: Vec::new(),
         smooth: false,
+        excavated_by: Vec::new(),
     };
     let id = s.model_mut().insert(Element::Toposolid(solid));
     let Some(Element::Toposolid(t)) = s.model.elements.get(id) else {
@@ -29753,6 +29771,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             {
                 true
             }
+            Some(Element::Toposolid(t)) => t.excavated_by.iter().any(|g| gone.contains(g)),
             Some(Element::Wall(w)) => w.attach_top.is_some_and(|g| gone.contains(&g)) || w.attach_base.is_some_and(|g| gone.contains(&g)),
             Some(Element::Column(col) | Element::StructuralColumn(col)) => {
                 col.attach_top.is_some_and(|g| gone.contains(&g)) || col.attach_base.is_some_and(|g| gone.contains(&g))
@@ -29830,6 +29849,10 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         }
         if let Some(cuts) = m.elements.get_mut(id).and_then(Element::void_cuts_mut) {
             cuts.retain(|g| !gone.contains(g));
+        }
+        // A toposolid forgets a cutter that goes: the ground is whole there again.
+        if let Some(Element::Toposolid(t)) = m.elements.get_mut(id) {
+            t.excavated_by.retain(|g| !gone.contains(g));
         }
         match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => {
@@ -30036,6 +30059,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         }
         if let Some(list) = e.joined_by_mut() {
             list.retain(|g| !gone.contains(g));
+        }
+        if let Element::Toposolid(t) = e {
+            t.excavated_by.retain(|g| !gone.contains(g));
         }
         let ties = match e {
             Element::Wall(w) => vec![&mut w.attach_top, &mut w.attach_base],

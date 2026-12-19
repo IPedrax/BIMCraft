@@ -318,7 +318,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
   a line across or a closed loop; a toposolid may have holes.)
 - **Graded Region**: the existing toposolid copied as demolished in its phase, the copy the proposed ground; Cut, Fill and
   Net Cut/Fill worked out exactly, surface against surface, never from the type, and in schedules.
-- **Excavate**: a floor, roof or other toposolid cutting it, removable later, and after it has been sub-divided.
+- ~~**Excavate**: a floor, roof or other toposolid cutting it, removable later, and after it has been sub-divided.~~
+  (S-1: `excavate`; a component cuts by its box.)
 - **Every view**: drawn in every plan, section and elevation, with its type's cut pattern; today only its own level's plan.
 - **Hosting**: site and parking components, planting and railings on it (and on its sub-divisions); a slab edge as a curb;
   walls attaching their base to it.

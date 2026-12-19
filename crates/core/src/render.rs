@@ -5969,6 +5969,10 @@ pub(crate) fn plan_raw(
                 for hole in &t.openings {
                     d.line(hole, BY_CATEGORY, FAINT, true);
                 }
+                // Where what excavates it opens its top: the pits' edges.
+                for (a, b) in crate::site::excavate::outlines(m, t) {
+                    d.line(&[a, b], BY_CATEGORY, FAINT, false);
+                }
                 for c in crate::site::contours::lines(m, t) {
                     if !topo_subs(c.sub.key()) {
                         continue;

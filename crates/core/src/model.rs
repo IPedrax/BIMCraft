@@ -312,7 +312,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// of 22 needs no step: it holds none of them.
 /// 24: a toposolid may have holes through it (`Toposolid::openings`, what a closed loop split off leaves); a build that
 /// reads up to 23 would leave them out and draw the ground whole, over the piece split out of it. A file of 23 needs no
-/// step: it holds none.
+/// step: it holds none. 24 also: a toposolid may name what excavates it (`Toposolid::excavated_by`), which an earlier
+/// build would leave out and draw the ground uncut.
 pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -495,6 +496,11 @@ pub struct Toposolid {
     /// be an earth ramp with its breaks shown and the next smooth ground; a link brings it with the toposolid.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub smooth: bool,
+    /// What excavates it (Revit's Excavate): floors, roofs, other toposolids and components whose solids are cut out of
+    /// its own, and out of its sub-divisions' ([`crate::site::excavate`]). In no order. A sub-division has none: what cuts
+    /// its toposolid cuts it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub excavated_by: Vec<Guid>,
 }
 
 fn contour_interval() -> f64 {
@@ -3623,6 +3629,7 @@ macro_rules! visit_refs {
                 if let Some(h) = & $($m)? t.host {
                     f(h);
                 }
+                for g in & $($m)? t.excavated_by { f(g) }
             }
             Element::Circuit(c) => {
                 f(& $($m)? c.panel);
@@ -13715,6 +13722,23 @@ impl Model {
                 }
                 if let Some(h) = t.host {
                     self.check_subdivision(&who, id, t, h)?;
+                }
+                if t.excavated_by.len() > crate::site::excavate::MAX_CUTTERS {
+                    return Err(format!("{who}: excavated by more than {} elements", crate::site::excavate::MAX_CUTTERS));
+                }
+                if t.host.is_some() && !t.excavated_by.is_empty() {
+                    return Err(format!("{who}: a sub-division is excavated with its toposolid; excavate that"));
+                }
+                for g in &t.excavated_by {
+                    let cutter = self.elements.id(*g);
+                    let ok = cutter.and_then(|c| self.elements.get(c)).is_some_and(crate::site::excavate::cuts);
+                    let own = matches!(cutter.and_then(|c| self.elements.get(c)), Some(Element::Toposolid(x)) if x.host == self.elements.guid(id));
+                    if !ok || own || cutter == Some(id) {
+                        return Err(format!(
+                            "{who} is excavated by {}, which is not a floor, roof, toposolid or component apart from it",
+                            self.shown(*g)
+                        ));
+                    }
                 }
             }
             Element::RoomSeparator(rs) => {

@@ -285,6 +285,8 @@ icon_names! {
     NumberElements,
     StepWalls,
     LabelContours,
+    Excavate,
+    RemoveExcavation,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -1498,6 +1500,24 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(10.0, 19.0), (12.0, 12.5)]);
             }
             g.line(&[(15.0, 19.0), (17.5, 11.0)]);
+        }
+        Icon::Excavate => {
+            // The slab of ground with a pit cut into its top.
+            g.closed(&[(2.5, 12.8), (12.0, 8.2), (21.5, 12.8), (12.0, 17.5)]);
+            g.line(&[(2.5, 12.8), (2.5, 15.8), (12.0, 20.4), (21.5, 15.8), (21.5, 12.8)]);
+            if !compact {
+                g.line(&[(12.0, 17.5), (12.0, 20.4)]);
+            }
+            g.closed(&[(7.6, 12.8), (12.0, 10.7), (16.4, 12.8), (12.0, 15.0)]);
+        }
+        Icon::RemoveExcavation => {
+            // The slab whole again, the pit crossed out over it.
+            g.closed(&[(2.5, 14.2), (12.0, 9.6), (21.5, 14.2), (12.0, 18.9)]);
+            if !compact {
+                g.line(&[(2.5, 14.2), (2.5, 17.2), (12.0, 21.8), (21.5, 17.2), (21.5, 14.2)]);
+            }
+            g.line(&[(9.0, 2.2), (15.0, 7.6)]);
+            g.line(&[(15.0, 2.2), (9.0, 7.6)]);
         }
         Icon::LabelContours => {
             // A contour line broken by its height: -100-.
