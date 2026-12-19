@@ -1536,6 +1536,7 @@ undo too, so a profile family opened there and loaded back keeps its outline; a 
   Editor, Edit Sweep on such a sweep finishes with no profile drawn (`finish_f6` checks the path alone), and the sweep keeps
   its family.
 - **Wall sweeps** name a profile family of the project (`walls/sweeps.rs`, [levels, walls and roofs](levels-walls-roofs.md)).
+- **Mullion types** may name a profile family's type in place of a rectangle (`MullionProfile::Family`, [curtain walls](curtain-walls.md#profiled-mullions)).
 
 Formats: a profile family, `sweep.family` and a wall's `sweeps` are FORMAT 22's, which a build that reads up to 21 refuses as
 newer. A file of 21 holds none of them and needs no step.

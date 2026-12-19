@@ -2354,6 +2354,21 @@ fn tri_box(tris: &[[P3; 3]]) -> (P3, P3) {
     })
 }
 
+/// How far a panel of a wall with profiled mullions is pulled back from each of its edges in the 3D view only, mm: its end
+/// face lies in the plane of a mullion's stem where the profile stops it, and would show through the glass as a dotted seam.
+/// The model, its schedules and IFC keep the panel's own size.
+pub(crate) const GLASS_PULL: f64 = 0.1;
+
+/// The size a curtain wall's part of `size` is drawn at in 3D: a panel beside a profiled mullion [`GLASS_PULL`] smaller along
+/// and up its face.
+fn shown_size(l: &crate::curtain::Layout, s: &crate::curtain::Shape, size: [f64; 3]) -> [f64; 3] {
+    if s.kind != crate::curtain::PartKind::Panel || !l.shapes.iter().any(|o| o.profile.is_some()) {
+        return size;
+    }
+    let pull = |x: f64| if x > 4.0 * GLASS_PULL { x - 2.0 * GLASS_PULL } else { x };
+    [pull(size[0]), pull(size[1]), size[2]]
+}
+
 /// A curtain wall as its panels and mullions, each in its type's material.
 fn curtain_solids(out: &mut Vec<Solid>, m: &Model, id: Id, w: &crate::model::Wall) {
     use crate::curtain;
@@ -2374,7 +2389,7 @@ fn curtain_solids(out: &mut Vec<Solid>, m: &Model, id: Id, w: &crate::model::Wal
         let Some(p) = l.parts.get(piece.first) else { continue };
         let (Some(s), Some(&(color, tex))) = (l.shapes.get(p.shape as usize), looks.get(p.shape as usize)) else { continue };
         let [along, up, across] = piece.centre;
-        let [da, dz, dc] = piece.size.map(|x| x / 2.0);
+        let [da, dz, dc] = shown_size(&l, s, piece.size).map(|x| x / 2.0);
         let ax = f.axes(along, p.turn);
         let o3 = f.at(along, up, across);
         // A part in its own axes, `[along, across, up]` from its centre, in the model.
@@ -2464,9 +2479,10 @@ fn curtain_copies(
             first += s.tris().len();
             continue;
         }
-        let key = ShapeKey::Part(curtain_material(m, s).to_string(), piece.size.map(f64::to_bits));
+        let size = shown_size(&l, s, piece.size);
+        let key = ShapeKey::Part(curtain_material(m, s).to_string(), size.map(f64::to_bits));
         let shape = *keys.entry(key).or_insert_with(|| {
-            let [da, dz, dc] = piece.size.map(|x| x / 2.0);
+            let [da, dz, dc] = size.map(|x| x / 2.0);
             let mut tris = Vec::with_capacity(12);
             let local = Frame { o: P2(0.0, 0.0), u: P2(1.0, 0.0), n: P2(0.0, 1.0) };
             local.cuboid(&mut tris, id, (WALL, 0), (-da, da), (-dc, dc), (-dz, dz));

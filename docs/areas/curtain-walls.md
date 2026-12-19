@@ -8,7 +8,7 @@ filters treat it as any wall. Its panels and mullions are worked out from that p
 
 Panels and mullions are system families: `Types::curtain_panel` (the Generic Panel family: `Glazed` and `Spandrel` to start with;
 thickness, material, offset) and `Types::mullion` (Rectangular Mullion, whose starter `50 x 150` stands 50 mm toward the exterior: width, depth, `offset_x`, `offset_y`, material, both offsets
-from its centre). `MullionProfile` holds the section, so a drawn profile can be another kind. They are library entries
+from its centre). `MullionProfile` holds the section: a rectangle, or a profile family's type ([Profiled mullions](#profiled-mullions)). They are library entries
 (`Kind::Type("curtainpanel")`, `Kind::Type("mullion")`), and a pattern's names of them are `CurtainLayout::names_mut`. `type` makes and
 edits them. A project of a file format before 21 gets the starter set when read.
 
@@ -140,6 +140,49 @@ none. Tab skips what the view hides (`shown_parts`), though not a grid, which is
 As in the Pattern and the Type list's Wall with its Wall Type, and Delete takes the part, never the wall. A mullion's right-click has Select Along Grid
 (`Layout::along_grid`, `BimApp::curtain_more`): the mullions along its line picked together, which take a type or are deleted in one
 step (`curtain_part {parts: […]}`).
+
+## Profiled mullions
+
+As Revit's Profile on a mullion type, a plain mullion type may be shaped by a profile family's type:
+`type {category: mullion, name, profile: {family, type}}` in place of `width` and `depth` (both at once is refused, and
+`profile: null` with a width and depth turns it back into a rectangle). The profile is drawn as for a wall sweep
+([families](families.md)), and as Revit's Profile - Mullion template has it: the interior above the profile's y = 0 line (the
+Center (Front/Back) plane) and the exterior below it, its origin on the grid line (the Center of Mullion) in the grid's plane.
+Revit mirrors the drawing across that plane into the wall: in a user's test in Revit 2027, an L drawn with its foot below and
+to the right stood, on a wall drawn left to right (exterior up the page), with its foot above and to the right. So
+`MullionType::section` mirrors it: the profile's exterior on the wall's, its x along the wall's direction. A horizontal
+mullion carries the same section along the wall, the profile's x up its face, as the same test's section through the
+horizontals showed (the L's foot, at its exterior end, pointing up). `offset_x` and `offset_y` move it, and
+`rotation` (Revit's Angle, -90 to 90, as its help says) turns it about its origin, a rectangle too: a turned rectangle is its
+outline, swept and stopping panels as a profile does. `position` is Revit's Position: `perpendicular_to_face`, the usual, or
+`parallel_to_ground`, which on a sloped face (a slanted curtain wall, Revit's sloped glazing) turns a horizontal mullion's
+section back by the slope (`horizontal_sections`), so it stands as on an upright wall; Angle turns it on from there
+([Autodesk help](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-ArchDesign/files/GUID-DC48E9A8-C040-453B-A2F0-0BBE719F9614.htm)).
+Type Properties has Angle under Constraints and Position under Construction, below Profile. A corner mullion takes no
+profile, as in Revit. The family to draw one in starts from the Profile - Mullion template (`family {name, template:
+"Profile - Mullion"}`, New Family > Profiles), which names those planes and sides in notes; it comes with symbolic profile
+lines, on their own branch until they merge.
+
+`MullionType::section` works it out once per type for each build of a wall (`curtain::sections`): the box round the outline,
+which lays out, joins, picks, schedules and bounds the mullion as a rectangle's would, and the outline from that box's centre.
+The part's shape carries the outline (`Shape::profile`) and its triangles are the outline swept its length (`Shape::tris`), so
+the 3D view, the graphics card and picking need nothing more. Panels stop where the outline crosses its own y = 0 line, the
+Center (Front/Back) plane of Revit's profiles, on each side apart (`Section::stop`, `narrowed_panel`): an asymmetric profile
+trims its two panels differently, and a profile the line misses lets them run to the grid line. A mullion ending at a crossing
+butts against the other's box, not its outline, so a narrow stem leaves a gap beside it, as Revit does: its users report that
+the widest part of the profile is read as the reference, and change the profile to close it
+([Autodesk forum](https://forums.autodesk.com/t5/revit-architecture-forum/mullions-not-intersecting-issue/m-p/12141745)).
+The 3D view alone draws a panel beside a profiled mullion `GLASS_PULL` (0.1 mm) short of each edge (`view3d::shown_size`):
+its end face lies on the stem's and would show through the glass as a dotted seam. The model, schedules and IFC keep its size.
+
+A plan draws a vertical profiled mullion the cut plane passes through as its outline, holes and all, in the mullion's cut pen
+and poche (`curtain_plan`). IFC writes it as an `IfcMember` of `IfcExtrudedAreaSolid`s, one for each region of the outline
+(`profiled_mullion` in `ifc.rs`), in IFC2x3 too. A mullion type names its profile family and type by GUID in a file (`Model::lib_refs_mut`), so
+renaming either follows into the type, Purge keeps a profile a type uses, and deleting a type it names is refused.
+
+Left out for now: profiled mullions don't mitre (a join asking for one butts, `Bar::mitres_with`), nor round a corner with the
+other wall's; on a shaped wall (a region of its own) a profiled mullion is cut as its box; Revit's Profile Usage; symbolic lines and detail items nested in the profile, shown where a view cuts it; seen below a plan's cut, a
+horizontal draws as its box, without the lines Revit adds where the profile steps.
 
 ## Corner mullions
 
