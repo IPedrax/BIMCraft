@@ -97,7 +97,7 @@ impl BimApp {
 
     /// Finish Edit Mode on a contour: one common check of the lines, then only the command and parameters its target keeps.
     pub(crate) fn finish_contour(&mut self) {
-        let picked = self.sketch.as_ref().map(crate::sketch::soffit_picked).unwrap_or_default();
+        let picked = self.sketch.as_ref().map(|sk| crate::sketch::soffit_picked(sk, &self.session.model)).unwrap_or_default();
         let Some((target, lines, surface)) = self.sketch.as_ref().and_then(|sk| match sk.of {
             Of::Contour(draft) => Some((draft.target, sk.lines.clone(), sk.surface)),
             _ => None,

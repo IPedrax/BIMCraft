@@ -112,6 +112,30 @@ fn a_line_drawn_along_a_roof_edge_is_not_locked_only_a_picked_one_is() {
     assert_eq!(made[0].locks.len(), 1, "only the picked edge: {:?}", made[0].locks);
 }
 
+/// Two roofs in a row, their south eaves on one line: an edge picked on the second is locked to the second, not to the first
+/// one in line with it.
+#[test]
+fn pick_roof_edges_locks_to_the_roof_picked_when_another_lines_up_with_it() {
+    let mut h = app(r#"roof {"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30, "level": "Level 1", "offset": 3000}
+roof {"boundary": [[6000, 0], [10000, 0], [10000, 4000], [6000, 4000]], "slope": 30, "level": "Level 1", "offset": 3000}"#);
+    soffit_tool(&mut h);
+    press(&mut h, "Pick Roof Edges");
+    click(&mut h, P2(8000.0, 0.0));
+    let corners = [P2(10000.0, 0.0), P2(10000.0, 600.0), P2(6000.0, 600.0), P2(6000.0, 0.0)];
+    if let Some(sk) = h.state_mut().sketch.as_mut() {
+        for w in corners.windows(2) {
+            sk.add(bimcraft_core::sketch::SketchLine::new(w[0], w[1]));
+        }
+    }
+    h.run();
+    press(&mut h, "Finish Edit Mode");
+    let made = soffits(&h);
+    assert_eq!(made.len(), 1, "{}", h.state().status.text);
+    let m = &h.state().session.model;
+    let second = m.elements.iter().filter(|(_, e)| matches!(e, Element::Roof(_))).map(|(id, _)| *id).max().expect("two roofs");
+    assert_eq!(made[0].locks.iter().map(|k| k.host).collect::<Vec<_>>(), vec![m.guid(second)], "{:?}", made[0].locks);
+}
+
 /// The soffit's sketch has Revit's Boundary Line and Slope Arrow: the arrow is drawn tail then head, at the Options Bar's
 /// slope, and Finish makes a soffit sloping along it; Boundary Line draws lines again.
 #[test]

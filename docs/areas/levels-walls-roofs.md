@@ -273,14 +273,19 @@ house as its hole. It slopes as a floor does: `slope` degrees along a slope `arr
 and `slope`, made into an arrow from its middle square across it into the outline (`soffit::arrow_of`); its slab is its
 thickness plumb over its underside, so thicker in plan by 1 / cos of the slope, and its slope is at most `MAX_SLOPE`, as a roof's.
 As Revit locks only the lines Pick Roof Edges and Pick Walls make, a line is locked only when it was picked (each pick of
-`loops` but a drawn line; with `sketch`, the lines `picked` names by number) and lies along a roof's edge or a wall's face,
-not its centre line (`Soffit::locks`, `soffit::locks_of`); Edit Boundary keeps the locks of the lines it keeps (by their GUID)
+`loops` but a drawn line; with `sketch`, the lines `picked` names, by number or as `{line, roof, edge}` or `{line, wall,
+face?}`) and lies along a roof's edge or a wall's face, not its centre line (`Soffit::locks`, `soffit::locks_of`). It is
+locked to what it was picked on: the pick's roof edge or wall face, which the desktop sends; a line named by number only is
+locked to the edge or face it lies on and covers most of, never to one that is only in line with it elsewhere (two wings'
+eaves on one line); Edit Boundary keeps the locks of the lines it keeps (by their GUID)
 and adds those `picked` names, and `modify {locks}` takes locks off, as Revit's padlock opens. After every command
 (`soffit::keep`, from the engine) a locked line is moved onto where its host is now and its neighbours run on along
 themselves to meet it again, so the soffit follows the roof and walls it was picked on; undo takes both back together. A
-soffit moved or redrawn by the command keeps only the locks that still hold, a host deleted leaves its line where it was,
-unlocked, and a roof given more or fewer edges (which numbers them anew) takes each lock with its edge to its new number
-(`fascia::remap_edges`, to the half its line lies along where the edge was cut in two), letting go where the edge is gone. `elements` gives its `thickness`, `area_m2`, `perimeter_m` (its outline and openings) and `volume_m3`. `modify` changes its type, level,
+soffit moved or redrawn by the command keeps only the locks that still hold; one the command made (a copy, a paste) keeps
+each lock that still lies along its host, takes the edge or face it lies along now (the roof copied with it), or lets go,
+and is never pulled back to the original's roof. A host deleted leaves its line where it was, unlocked, and a roof whose
+footprint is drawn again takes each lock to the edge its line still lies along (drawn from another corner, or the edge cut
+in two), else with its edge to its new number (`fascia::remap_edges`), letting go where the edge is gone. `elements` gives its `thickness`, `area_m2`, `perimeter_m` (its outline and openings) and `volume_m3`. `modify` changes its type, level,
 offset, slope and arrow; `type {category: "soffit"}` makes a type; move, rotate, mirror, scale, Change Base Level, copy and
 Insert from File take it; groups don't (it follows its hosts). A floor plan draws its outline in the cut pen where the cut
 passes through it and seen below the cut, down to the view depth; a ceiling plan draws it over the cut up to the range's

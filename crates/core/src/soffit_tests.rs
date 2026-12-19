@@ -112,10 +112,10 @@ fn a_sketched_soffit_locks_only_the_lines_picked_on_a_roof_or_a_wall_as_revit_do
     assert_eq!(so.locks.len(), 1, "{:?}", so.locks);
     assert_eq!((so.locks[0].line, so.locks[0].edge, so.locks[0].host), (0, Some(0), s.model.guid(roof)));
     // What each line lies along, which a selected line shows dashed: the roof's whole edge; a line on nothing, nothing.
-    let [a, b] = crate::soffit::reference_of(&s.model, &so.sketch[0]).unwrap();
+    let [a, b] = crate::soffit::reference_of(&s.model, &so.sketch[0], None).unwrap();
     let ends = [P2(-600.0, -600.0), P2(4600.0, -600.0)];
     assert!((a.dist(ends[0]) < 0.01 && b.dist(ends[1]) < 0.01) || (a.dist(ends[1]) < 0.01 && b.dist(ends[0]) < 0.01), "{a:?} {b:?}");
-    assert_eq!(crate::soffit::reference_of(&s.model, &so.sketch[2]), None);
+    assert_eq!(crate::soffit::reference_of(&s.model, &so.sketch[2], None), None);
     // Unlocked, as Revit's padlock opens: its locks are `modify`'s to change.
     let id = id_of(&r);
     run(&mut s, "modify", json!({"id": id, "locks": []}));
@@ -351,6 +351,16 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
                               {"start": [1000, 0], "end": [0, 1000], "defines_slope": true, "slope": 20}, {"start": [0, 1000], "end": [0, 0]}]}),
         ),
         ("soffit", json!({"sketch": [{"start": [0, 0], "end": [1000, 0]}], "loops": [[]]})),
+        (
+            "soffit",
+            json!({"sketch": [{"start": [0, 0], "end": [1000, 0]}, {"start": [1000, 0], "end": [0, 1000]}, {"start": [0, 1000], "end": [0, 0]}],
+                   "picked": [{"line": 0, "roof": roof, "edge": 1e300}, {"line": 1, "wall": wall, "face": "centre"}, {"line": 9, "roof": roof}]}),
+        ),
+        (
+            "soffit",
+            json!({"sketch": [{"start": [0, 0], "end": [1000, 0]}, {"start": [1000, 0], "end": [0, 1000]}, {"start": [0, 1000], "end": [0, 0]}],
+                   "picked": [{"line": 0, "roof": wall, "edge": 0}, {"line": 0, "wall": roof, "edge": 2}, "all", -1]}),
+        ),
     ]
 }
 
@@ -361,4 +371,104 @@ fn pick_roof_edges_finds_the_roof_edge_nearest_the_pointer() {
     assert_eq!(near.map(|(id, k, _)| (id, k)), Some((roof, 0)));
     assert_eq!(crate::soffit::roof_edge_near(&s.model, P2(2000.0, 2000.0), 50.0), None, "nothing within reach");
     assert_eq!(crate::soffit::roof_edge_near(&s.model, P2(f64::NAN, 0.0), 50.0), None);
+}
+
+/// Two houses in a row, their roofs' south eaves on one line: a soffit picked on the second's eave is locked to the second,
+/// not to the first, whose edge only lines up with it (advisor review 9, S1).
+#[test]
+fn a_pick_is_locked_to_the_roof_picked_not_to_another_whose_edge_lines_up() {
+    let mut s = Session::new();
+    let a = id_of(&run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30})));
+    let b = id_of(&run(&mut s, "roof", json!({"boundary": [[6000, 0], [10000, 0], [10000, 4000], [6000, 4000]], "slope": 30})));
+    let lines = json!([[[10000, 0], [10000, 600]], [[10000, 600], [6000, 600]], [[6000, 600], [6000, 0]]]);
+    let mut picks = vec![json!({"roof": b, "edge": 0})];
+    picks.extend(lines.as_array().unwrap().iter().cloned());
+    let so = id_of(&run(&mut s, "soffit", json!({"loops": [picks]})));
+    assert_eq!(soffit(&s.model, so).locks.iter().map(|k| k.host).collect::<Vec<_>>(), vec![s.model.guid(b)]);
+    let before = soffit(&s.model, so).boundary.clone();
+    run(&mut s, "move", json!({"ids": [a], "by": [0, -1000]}));
+    assert_eq!(soffit(&s.model, so).boundary, before, "the other house's roof moved: the soffit stays");
+    run(&mut s, "move", json!({"ids": [b], "by": [0, -1000]}));
+    assert!(soffit(&s.model, so).boundary.iter().any(|p| (p.1 + 1000.0).abs() < 0.01), "its own roof moved: it follows");
+    // A sketch's line picked with no host named is locked to what it lies along and overlaps: roof B, not A.
+    let sketch = json!([
+        {"start": [6000, -1000], "end": [10000, -1000]}, {"start": [10000, -1000], "end": [10000, -400]},
+        {"start": [10000, -400], "end": [6000, -400]}, {"start": [6000, -400], "end": [6000, -1000]}
+    ]);
+    run(&mut s, "move", json!({"ids": [a], "by": [0, -1000]}));
+    let so = id_of(&run(&mut s, "soffit", json!({"sketch": sketch, "picked": [0]})));
+    assert_eq!(soffit(&s.model, so).locks.iter().map(|k| k.host).collect::<Vec<_>>(), vec![s.model.guid(b)]);
+    // Or with its host named, as the desktop's Pick Roof Edges sends it: the line must lie along it.
+    let so = id_of(&run(&mut s, "soffit", json!({"sketch": sketch, "picked": [{"line": 0, "roof": b, "edge": 0}]})));
+    assert_eq!(soffit(&s.model, so).locks.iter().map(|k| (k.host, k.edge)).collect::<Vec<_>>(), vec![(s.model.guid(b), Some(0))]);
+    let e = err(&mut s, "soffit", json!({"sketch": sketch, "picked": [{"line": 0, "roof": b, "edge": 1}]}));
+    assert!(e.contains("line 0") && e.contains("edge 1"), "{e}");
+    let e = err(&mut s, "soffit", json!({"sketch": sketch, "picked": [{"line": 0, "roof": b}]}));
+    assert!(e.contains("edge"), "{e}");
+}
+
+/// A wall picked whose face lines up with the edge of a roof far off: the line is locked to the wall (S1).
+#[test]
+fn a_wall_pick_is_locked_to_the_wall_not_to_a_far_roof_in_line_with_it() {
+    let (mut s, walls, roof) = house();
+    let face = crate::walls::face_line(&s.model, walls[3], crate::walls::Face::ExteriorFinish, 0.0).unwrap().points();
+    let y = face[0].1;
+    let far =
+        id_of(&run(&mut s, "roof", json!({"boundary": [[20000, y - 3000.0], [24000, y - 3000.0], [24000, y], [20000, y]], "slope": 30})));
+    let so = id_of(&run(
+        &mut s,
+        "soffit",
+        json!({"loops": [[{"roof": roof, "edge": 0}, [[4600, -600], [4600, 0]], {"wall": walls[3]}, [[-600, 0], [-600, -600]]]]}),
+    ));
+    let hosts: Vec<_> = soffit(&s.model, so).locks.iter().map(|k| k.host).collect();
+    assert_eq!(hosts, vec![s.model.guid(roof), s.model.guid(walls[3])], "not the far roof {far}");
+}
+
+/// A soffit copied off its roof isn't pulled back to it: the copy lets go of what it no longer lies along, and a copy made
+/// with its roof is locked to the roof's copy (S2).
+#[test]
+fn a_copied_soffit_stays_where_it_was_copied() {
+    let mut s = Session::new();
+    let b = id_of(&run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30})));
+    let loops = json!([[{"roof": b, "edge": 0}, [[4000, 0], [4000, 600]], [[4000, 600], [0, 600]], [[0, 600], [0, 0]]]]);
+    let so = id_of(&run(&mut s, "soffit", json!({"loops": loops})));
+    let area = geom::area(&soffit(&s.model, so).boundary);
+    let r = run(&mut s, "copy", json!({"ids": [so], "by": [0, 10000]}));
+    let copy = r["ids"][0].as_u64().unwrap() as Id;
+    let c = soffit(&s.model, copy);
+    assert!((geom::area(&c.boundary) - area).abs() < 1.0, "the copy keeps its size: {:?}", c.boundary);
+    assert!(c.boundary.iter().all(|p| p.1 >= 9999.0), "and its place: {:?}", c.boundary);
+    assert!(c.locks.is_empty(), "it lies along no roof now: {:?}", c.locks);
+    run(&mut s, "undo", json!({}));
+    let r = run(&mut s, "copy", json!({"ids": [so, b], "by": [0, 10000]}));
+    let ids: Vec<Id> = r["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+    let roof_copy = ids.iter().copied().find(|i| matches!(s.model.elements.get(*i), Some(Element::Roof(_)))).unwrap();
+    let soffit_copy = ids.iter().copied().find(|i| matches!(s.model.elements.get(*i), Some(Element::Soffit(_)))).unwrap();
+    let c = soffit(&s.model, soffit_copy);
+    assert!((geom::area(&c.boundary) - area).abs() < 1.0, "{:?}", c.boundary);
+    assert_eq!(c.locks.iter().map(|k| k.host).collect::<Vec<_>>(), vec![s.model.guid(roof_copy)], "locked to the roof's copy");
+    run(&mut s, "move", json!({"ids": [roof_copy], "by": [0, -500]}));
+    assert!(soffit(&s.model, soffit_copy).boundary.iter().any(|p| (p.1 - 9500.0).abs() < 0.01), "and follows it");
+    assert!((geom::area(&soffit(&s.model, so).boundary) - area).abs() < 1.0, "the first is where it was");
+}
+
+/// A roof's footprint drawn again from another corner, as many edges in another order: each lock goes to the edge its line
+/// is on, and the soffit stays (S3).
+#[test]
+fn a_roof_redrawn_from_another_corner_keeps_its_soffits_locks_on_their_edges() {
+    let mut s = Session::new();
+    let b = id_of(&run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30})));
+    let loops = json!([[{"roof": b, "edge": 0}, [[4000, 0], [4000, 600]], [[4000, 600], [0, 600]], [[0, 600], [0, 0]]]]);
+    let so = id_of(&run(&mut s, "soffit", json!({"loops": loops})));
+    let before = soffit(&s.model, so).boundary.clone();
+    run(&mut s, "modify", json!({"id": b, "boundary": [[4000, 4000], [0, 4000], [0, 0], [4000, 0]]}));
+    let after = soffit(&s.model, so);
+    assert_eq!(after.boundary, before, "nothing moved, so the soffit stays");
+    let Some(Element::Roof(r)) = s.model.elements.get(b) else { panic!("no roof") };
+    let k = &after.locks[0];
+    let (p, q) = r.edges().nth(k.edge.unwrap()).unwrap();
+    assert!(p.1.abs() < 0.01 && q.1.abs() < 0.01, "the lock is on the south edge still: {k:?}");
+    // And then the roof moved south: the soffit follows its south edge.
+    run(&mut s, "move", json!({"ids": [b], "by": [0, -300]}));
+    assert!(soffit(&s.model, so).boundary.iter().any(|p| (p.1 + 300.0).abs() < 0.01), "{:?}", soffit(&s.model, so).boundary);
 }
