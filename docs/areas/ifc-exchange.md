@@ -47,7 +47,8 @@ Each of a wall's sweeps (`Wall::sweeps`) is a product of its own, never part of 
 `USERDEFINED` with the object type `MOLDING`, `v2x3.rs`), where Revit's default is an `IfcBuildingElementProxy`: IFC defines a
 covering as an element fully dependent on the one it covers, and lists moldings among them. It covers its wall through
 `IfcRelCoversBldgElements` in IFC4 and IFC2x3, one relation per wall, and stands in the wall's storey. IFC4.3 deprecates that
-relation, so there the wall aggregates its sweeps (`IfcRelAggregates`), which stand in no storey of their own. A profile
+relation, so there the wall aggregates its sweeps (`IfcRelAggregates`, the one that holds its framing members and bars too), which
+stand in no storey of their own. A profile
 family's Export to IFC As (`family {ifc: {class, predefined?, object_type?}}`, as Revit's IfcExportAs) writes its sweeps as
 that class instead, covering nothing and contained in the storey.
 
