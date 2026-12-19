@@ -36,6 +36,9 @@ pub enum Of {
     Toposolid(Id),
     /// A new sub-division of the toposolid (Site > Sub-Divide): its outline, one ring, inside the toposolid.
     Subdivide(Id),
+    /// The line the toposolid is split along (Modify | Toposolids > Split): lines joined end to end across its boundary,
+    /// or closing a loop inside it.
+    SplitToposolid(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
     Region { view: Id, masking: bool },
     /// The element's outline and holes, redrawn.
@@ -176,6 +179,7 @@ impl Sketch {
             Of::PropertyLine(_) => msg!("Create Property Line Sketch"),
             Of::Toposolid(_) => msg!("Create Toposolid Boundary"),
             Of::Subdivide(_) => msg!("Create Sub-Division Boundary"),
+            Of::SplitToposolid(_) => msg!("Split Toposolid"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -901,6 +905,31 @@ impl BimApp {
             return;
         }
         let Some(sk) = &mut self.sketch else { return };
+        // A toposolid's split line: the lines joined end to end, a loop when they come back to their start.
+        if let Of::SplitToposolid(id) = sk.of {
+            let mut path = match solver::open_path(&sk.lines) {
+                Ok(path) => path,
+                Err(_) => {
+                    sk.wrong = (0..sk.lines.len()).collect();
+                    let text =
+                        t("Draw the split line as lines joined end to end: across the toposolid, or a closed loop inside it").to_string();
+                    self.status = Status { text, error: true, folders: Vec::new() };
+                    return;
+                }
+            };
+            let closed = path.len() > 3 && path.first().zip(path.last()).is_some_and(|(a, b)| a.dist(*b) <= bimcraft_core::model::TOL);
+            if closed {
+                path.pop();
+            }
+            if let Some(made) = self.run("split_toposolid", json!({"id": id, "sketch": path, "closed": closed})) {
+                self.sketch = None;
+                self.tool = Tool::Modify;
+                self.forget_picks();
+                self.selection =
+                    made["ids"].as_array().into_iter().flatten().filter_map(|v| serde_json::from_value::<Id>(v.clone()).ok()).collect();
+            }
+            return;
+        }
         if let Of::RailingPath(id) = sk.of {
             let path = match solver::open_path(&sk.lines) {
                 Ok(path) => path,
@@ -1013,7 +1042,13 @@ impl BimApp {
                 ("modify", json!({"id": id, "profile": if plain { json!([]) } else { json!(loops) }}))
             }
             // A contour is finished by `finish_contour` above; a family's form is the family document's (`editor/sketch.rs`).
-            Of::Contour(_) | Of::Form { .. } | Of::RoofProfile(_) | Of::RailingPath(_) | Of::Ramp(_) | Of::RampEdit(_) => return,
+            Of::Contour(_)
+            | Of::Form { .. }
+            | Of::RoofProfile(_)
+            | Of::RailingPath(_)
+            | Of::Ramp(_)
+            | Of::RampEdit(_)
+            | Of::SplitToposolid(_) => return,
         };
         // Edit Profile's wall stays selected.
         let profiled = match self.sketch.as_ref().map(|sk| sk.of) {

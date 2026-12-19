@@ -7771,6 +7771,14 @@ impl BimApp {
             && (self.tool == Tool::Modify || shaping)
         {
             panel(ui, "Shape Editing", |ui| self.shape_tools(ui, ground));
+            panel(ui, msg!("Split"), |ui| {
+                let tip = msg!(
+                    "Split: cut the toposolid along a line drawn across its boundary, or cut an island out with a closed loop inside it"
+                );
+                if big_button(ui, Icon::Split, msg!("Split Toposolid"), false, tip).clicked() {
+                    self.start_sketch(sketch::Of::SplitToposolid(ground), Vec::new());
+                }
+            });
         }
         panel(ui, "Modify", |ui| {
             ui.vertical(|ui| {

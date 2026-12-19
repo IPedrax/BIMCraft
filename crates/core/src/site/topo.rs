@@ -86,6 +86,12 @@ pub fn whole_top(m: &Model, t: &Toposolid) -> Vec<Piece> {
         for q in &f.boundary {
             (bits(q.0), bits(q.1)).hash(&mut h);
         }
+        for ring in &f.openings {
+            ring.len().hash(&mut h);
+            for q in ring {
+                (bits(q.0), bits(q.1)).hash(&mut h);
+            }
+        }
         f.shape.points.len().hash(&mut h);
         for x in &f.shape.points {
             (bits(x.at.0), bits(x.at.1), bits(x.z)).hash(&mut h);

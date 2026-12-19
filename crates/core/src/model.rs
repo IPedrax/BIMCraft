@@ -310,7 +310,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// that reads up to 22 would leave `host` out and draw it as a second ground over its host's. A toposolid may hold contour
 /// labels (`labels`) and Smooth Shading (`smooth`), and a toposolid type its contour display (`FloorType::contours`). A file
 /// of 22 needs no step: it holds none of them.
-pub const FORMAT: u32 = 23;
+/// 24: a toposolid may have holes through it (`Toposolid::openings`, what a closed loop split off leaves); a build that
+/// reads up to 23 would leave them out and draw the ground whole, over the piece split out of it. A file of 23 needs no
+/// step: it holds none.
+pub const FORMAT: u32 = 24;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -453,6 +456,11 @@ pub struct Toposolid {
     pub level: Guid,
     /// Its outline in plan, counter-clockwise; concave fine.
     pub boundary: Vec<P2>,
+    /// Holes through it: each a ring in plan inside its boundary, clear of it and of the others, as a floor's openings
+    /// are. A closed loop split off it leaves one (`split_toposolid`), and its sketch's inner loops are them. A
+    /// sub-division has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub openings: Vec<Vec<P2>>,
     /// How far its flat top is over its level, mm.
     #[serde(default)]
     pub offset: f64,
@@ -9692,7 +9700,7 @@ impl Model {
             type_name: String::new(),
             level: t.level,
             boundary: ccw(&t.boundary),
-            openings: Vec::new(),
+            openings: t.openings.clone(),
             offset: t.offset,
             slope: 0.0,
             arrow: None,
@@ -10248,7 +10256,17 @@ impl Model {
         if t.host.is_some() || !crate::site::topo::subdivisions_of(self, t).is_empty() {
             return None;
         }
-        self.solid_under_shape(&self.toposolid_as_floor(t), &[], self.toposolid_thickness(t), self.toposolid_under(t).map(|(p, _)| p))
+        self.solid_under_shape(
+            &self.toposolid_as_floor(t),
+            &t.openings,
+            self.toposolid_thickness(t),
+            self.toposolid_under(t).map(|(p, _)| p),
+        )
+    }
+
+    /// A toposolid's area in plan, mm²: its boundary's less its openings'.
+    pub fn toposolid_area(&self, t: &Toposolid) -> f64 {
+        (geom::area(&t.boundary).abs() - t.openings.iter().map(|o| geom::area(o).abs()).sum::<f64>()).max(0.0)
     }
 
     /// How much a toposolid holds, mm³: its slabs' (less what its sub-divisions take).
@@ -13410,8 +13428,14 @@ impl Model {
         if !t.shape.is_empty() {
             return Err(format!("{who}: a sub-division has no points or split lines of its own; it follows its toposolid's top"));
         }
+        if !t.openings.is_empty() {
+            return Err(format!("{who}: a sub-division has no holes of its own; draw it as one ring"));
+        }
         let area = geom::area(&t.boundary).abs();
-        let past = area - crate::site::topo::overlap(&t.boundary, &host.boundary);
+        // What of it lies on its toposolid: inside its boundary, and over none of its holes.
+        let on = crate::site::topo::overlap(&t.boundary, &host.boundary)
+            - host.openings.iter().map(|o| crate::site::topo::overlap(&t.boundary, o)).sum::<f64>();
+        let past = area - on;
         if past > 1.0_f64.max(area * 1e-6) {
             return Err(format!(
                 "{who}: {:.2} m² of it lies past its toposolid's boundary; draw it inside, or edit the toposolid's boundary first",
@@ -13671,6 +13695,7 @@ impl Model {
                 known(&who, &t.type_name, &self.types.toposolid)?;
                 boundary(&who, &t.boundary)?;
                 crate::site::check(&who, &t.boundary)?;
+                openings(&who, &t.boundary, &t.openings)?;
                 text(&who, "name", &t.name)?;
                 coord(&format!("{who} offset"), t.offset)?;
                 coord(&format!("{who} interval"), t.interval)?;

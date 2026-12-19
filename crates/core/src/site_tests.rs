@@ -971,3 +971,204 @@ fn a_subdivision_cuts_a_toposolid_with_a_variable_layer_down_to_its_level_bottom
         refused(&mut s, "type", json!({"category": "wall", "name": "Odd", "layers": layers})).contains("toposolid's layer can be variable")
     );
 }
+
+// ---- Split Element (`site::split`) ----
+
+/// A survey of 25 points over the plot, every 2.5 m, its heights a wave: a ground with folds every way.
+fn survey(s: &mut Session) -> u64 {
+    let mut points = Vec::new();
+    for i in 0..5 {
+        for j in 0..5 {
+            let (x, y) = (f64::from(i) * 2500.0, f64::from(j) * 2500.0);
+            points.push(json!([x, y, (600.0 * (x / 2100.0).sin() + 450.0 * (y / 1700.0).cos() + 0.07 * x).round()]));
+        }
+    }
+    id(&run(s, "toposolid", json!({"boundary": plot(), "points": points, "interval": 500})))
+}
+
+/// The ground's height at each of `at`, of toposolid `of` alone when given.
+fn heights_at(s: &mut Session, at: &[[f64; 2]], of: Option<u64>) -> Vec<f64> {
+    let mut p = json!({"points": at});
+    if let Some(id) = of {
+        p["id"] = json!(id);
+    }
+    run(s, "ground_at", p)["points"].as_array().map(|a| a.iter().map(|q| num(&q["z"])).collect()).unwrap_or_default()
+}
+
+fn toposolid_of(s: &Session, id: u64) -> Toposolid {
+    match s.model.elements.get(id as crate::model::Id) {
+        Some(Element::Toposolid(t)) => t.clone(),
+        other => panic!("{id} is no toposolid: {other:?}"),
+    }
+}
+
+/// Every toposolid's exact volume, mm³, summed.
+fn all_volume(s: &Session) -> f64 {
+    s.model
+        .elements
+        .values()
+        .filter_map(|e| match e {
+            Element::Toposolid(t) => Some(s.model.toposolid_volume(t)),
+            _ => None,
+        })
+        .sum()
+}
+
+#[test]
+fn a_line_across_splits_a_toposolid_in_two_and_the_tops_meet_without_a_step() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    // The ground read all over, before: every 700 mm, off the survey's own lines.
+    let mut grid = Vec::new();
+    for i in 0..14 {
+        for j in 0..14 {
+            grid.push([350.0 + f64::from(i) * 700.0, 350.0 + f64::from(j) * 700.0]);
+        }
+    }
+    let before = heights_at(&mut s, &grid, None);
+    let volume = all_volume(&s);
+    // Split along a line off the diagonal, through no point of the survey.
+    let r = run(&mut s, "split_toposolid", json!({"id": ground, "sketch": [[-500, 1200], [10500, 8300]]}));
+    assert_eq!((r["pieces"].clone(), r["ids"][0].clone()), (json!(2), json!(ground)), "{r}");
+    let other = r["ids"][1].as_u64().unwrap();
+    assert_eq!(run(&mut s, "elements", json!({"category": "toposolid"}))["elements"].as_array().map(Vec::len), Some(2));
+    // Along the line both pieces stand at one height: read at ten places on it, each piece alone.
+    let on_line: Vec<[f64; 2]> = (1..=10).map(|k| f64::from(k) * 900.0).map(|x| [x, 1200.0 + (x + 500.0) * 7100.0 / 11000.0]).collect();
+    let (a, b) = (heights_at(&mut s, &on_line, Some(ground)), heights_at(&mut s, &on_line, Some(other)));
+    for (k, (za, zb)) in a.iter().zip(&b).enumerate() {
+        assert!(za.is_finite() && (za - zb).abs() < 1e-6, "{za} against {zb} at {:?}", on_line[k]);
+    }
+    // And the ground is the one it was, everywhere: its heights, and so what it holds, to a cubic millimetre a square metre.
+    let after = heights_at(&mut s, &grid, None);
+    for (k, (z0, z1)) in before.iter().zip(&after).enumerate() {
+        assert!((z0 - z1).abs() < 0.011, "{z0} became {z1} at {:?}", grid[k]);
+    }
+    assert!((all_volume(&s) - volume).abs() <= 100.0, "{} against {volume}", all_volume(&s));
+    // Each piece keeps the type, the level and the interval, and has a name of its own.
+    let (kept, new) = (toposolid_of(&s, ground), toposolid_of(&s, other));
+    assert_eq!((&new.type_name, new.level, new.interval), (&kept.type_name, kept.level, kept.interval));
+    assert_ne!(new.name, kept.name);
+    assert!(kept.boundary.contains(&P2(0.0, 0.0)), "the piece with the first corner keeps the id");
+    assert!((s.model.toposolid_area(&kept) + s.model.toposolid_area(&new) - 1e8).abs() < 1.0);
+}
+
+#[test]
+fn a_point_on_the_split_line_goes_to_both_pieces() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    // Along x = 5 m, through five of the survey's points.
+    let r = run(&mut s, "split_toposolid", json!({"id": ground, "sketch": [[5000, -100], [5000, 10100]]}));
+    let (west, east) = (toposolid_of(&s, ground), toposolid_of(&s, r["ids"][1].as_u64().unwrap()));
+    for y in [0.0, 2500.0, 5000.0, 7500.0, 10000.0] {
+        let at = |t: &Toposolid| t.shape.points.iter().find(|x| x.at == P2(5000.0, y)).map(|x| x.z);
+        assert!(at(&west).is_some() && at(&west) == at(&east), "{y}: {:?} and {:?}", at(&west), at(&east));
+    }
+    assert_eq!((west.shape.points.len(), east.shape.points.len()), (15, 15));
+}
+
+#[test]
+fn a_closed_loop_cuts_an_island() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    let volume = all_volume(&s);
+    let r = run(
+        &mut s,
+        "split_toposolid",
+        json!({"id": ground, "sketch": [[3000, 3000], [7000, 3000], [7000, 6500], [3000, 6500]], "closed": true}),
+    );
+    assert_eq!(r["pieces"], 2, "{r}");
+    let (round, island) = (toposolid_of(&s, ground), toposolid_of(&s, r["ids"][1].as_u64().unwrap()));
+    // The toposolid keeps its outline and has a hole where the island is; the island is a toposolid of its own.
+    assert_eq!((round.boundary.len(), round.openings.len(), island.openings.len()), (4, 1, 0));
+    assert_eq!((s.model.toposolid_area(&round), s.model.toposolid_area(&island)), (86.0e6, 14.0e6));
+    assert_eq!(num(&element(&mut s, ground)["area_m2"]), 86.0);
+    assert!((all_volume(&s) - volume).abs() <= 100.0, "{} against {volume}", all_volume(&s));
+    // Nothing of the ring stands in its hole: the ground there is the island's.
+    let read = run(&mut s, "ground_at", json!({"at": [5000, 5000]}));
+    assert_eq!(read["points"][0]["id"], r["ids"][1], "{read}");
+    assert!(heights_at(&mut s, &[[5000.0, 5000.0]], Some(ground))[0].is_nan());
+    // A plan draws the hole's edge, and one Undo makes the ground whole again.
+    run(&mut s, "undo", json!({}));
+    assert!(toposolid_of(&s, ground).openings.is_empty());
+    assert_eq!(run(&mut s, "elements", json!({"category": "toposolid"}))["elements"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn a_sub_division_follows_its_piece_and_one_crossed_is_split() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    let west = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 3000.0), "offset": 50})));
+    let east = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": [[7000, 1000], [9000, 1000], [9000, 3000], [7000, 3000]]})));
+    let across = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": [[4000, 6000], [6000, 6000], [6000, 8000], [4000, 8000]]})));
+    let volume = all_volume(&s);
+    let r = run(&mut s, "split_toposolid", json!({"id": ground, "sketch": [[5000, -100], [5000, 10100]]}));
+    let other = r["ids"][1].as_u64().unwrap();
+    let host = |s: &Session, sub: u64| s.model.elements.id(toposolid_of(s, sub).host.unwrap()).map(u64::from);
+    // Each goes with the piece it lies on; the one the line crosses is two, one on each.
+    assert_eq!((host(&s, west), host(&s, east)), (Some(ground), Some(other)));
+    assert_eq!(r["subdivisions"].as_array().map(Vec::len), Some(4), "{r}");
+    let halves: Vec<u64> =
+        r["subdivisions"].as_array().unwrap().iter().filter_map(Value::as_u64).filter(|i| ![west, east].contains(i)).collect();
+    assert!(halves.contains(&across), "the crossed one keeps its id for one half: {halves:?}");
+    let mut sides: Vec<Option<u64>> = halves.iter().map(|h| host(&s, *h)).collect();
+    sides.sort();
+    let mut both = vec![Some(ground), Some(other)];
+    both.sort();
+    assert_eq!(sides, both);
+    assert!(halves.iter().all(|h| (s.model.toposolid_area(&toposolid_of(&s, *h)) - 2.0e6).abs() < 1.0));
+    assert!((all_volume(&s) - volume).abs() <= 100.0, "{} against {volume}", all_volume(&s));
+}
+
+#[test]
+fn split_is_one_undo_step() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    run(&mut s, "subdivide", json!({"id": ground, "boundary": [[4000, 1000], [6000, 1000], [6000, 3000], [4000, 3000]]}));
+    let before = run(&mut s, "elements", json!({}));
+    run(&mut s, "split_toposolid", json!({"id": ground, "sketch": [[5000, -100], [5000, 5000], [10100, 5000]]}));
+    assert_eq!(run(&mut s, "elements", json!({"category": "toposolid"}))["elements"].as_array().map(Vec::len), Some(4));
+    run(&mut s, "undo", json!({}));
+    assert_eq!(run(&mut s, "elements", json!({})), before);
+}
+
+#[test]
+fn a_split_that_cuts_nothing_is_refused() {
+    let mut s = Session::new();
+    let ground = survey(&mut s);
+    let no = |s: &mut Session, p: Value| refused(s, "split_toposolid", p);
+    // Beside it, ending inside it, and a loop outside it.
+    assert!(no(&mut s, json!({"id": ground, "sketch": [[-500, -500], [-500, 10500]]})).contains("does not cut"));
+    assert!(no(&mut s, json!({"id": ground, "sketch": [[5000, -100], [5000, 5000]]})).contains("does not cut"));
+    let far = json!([[20000, 0], [22000, 0], [22000, 2000]]);
+    assert!(no(&mut s, json!({"id": ground, "sketch": far, "closed": true})).contains("does not cut"));
+    assert!(no(&mut s, json!({"id": ground, "sketch": [[5000, 5000]]})).contains("two points"));
+    assert!(no(&mut s, json!({"id": ground})).contains("`sketch`"));
+    // A sliver, a line that crosses itself, and a sub-division.
+    assert!(no(&mut s, json!({"id": ground, "sketch": [[50, -100], [50, 10100]]})).contains("0.50 m², too small"));
+    let bow = json!([[-100, 2000], [8000, 8000], [8000, 2000], [-100, 8000]]);
+    assert!(no(&mut s, json!({"id": ground, "sketch": bow})).contains("crosses itself"));
+    let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 4000.0)})));
+    assert!(no(&mut s, json!({"id": sub, "sketch": [[2000, 0], [2000, 5000]]})).contains("Split its toposolid instead"));
+    // A loop inside a sub-division would leave it a hole.
+    let inside = json!([[2000, 2000], [3000, 2000], [3000, 3000], [2000, 3000]]);
+    assert!(no(&mut s, json!({"id": ground, "sketch": inside, "closed": true})).contains("left with a hole"));
+    let wall = run(&mut s, "wall", json!({"points": [[0, 20000], [4000, 20000]]}))["ids"][0].clone();
+    assert!(no(&mut s, json!({"id": wall, "sketch": [[0, 0], [1, 1]]})).contains("not a toposolid"));
+}
+
+#[test]
+fn a_toposolid_takes_holes_and_keeps_them_clear() {
+    let mut s = Session::new();
+    let hole = json!([[4000, 4000], [6000, 4000], [6000, 6000], [4000, 6000]]);
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot(), "openings": [hole]})));
+    let e = element(&mut s, ground);
+    assert_eq!((num(&e["area_m2"]), num(&e["volume_m3"])), (96.0, 28.8), "{e}");
+    assert!(heights_at(&mut s, &[[5000.0, 5000.0]], None)[0].is_nan(), "no ground in the hole");
+    // A sub-division lies on the ground, never over a hole; a hole lies inside the outline.
+    assert!(refused(&mut s, "subdivide", json!({"id": ground, "boundary": square(3000.0, 7000.0)})).contains("lies past"));
+    let out = json!([[9000, 9000], [11000, 9000], [11000, 11000], [9000, 11000]]);
+    assert!(refused(&mut s, "toposolid", json!({"boundary": plot(), "openings": [out]})).contains("isn't inside its outline"));
+    // Moved, its hole goes with it.
+    run(&mut s, "move", json!({"ids": [ground], "by": [1000, 0]}));
+    assert_eq!(toposolid_of(&s, ground).openings[0][0], P2(5000.0, 4000.0));
+}

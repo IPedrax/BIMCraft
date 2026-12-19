@@ -245,6 +245,35 @@ fn smooth_shading_is_a_checkbox_of_the_selected_toposolid_alone() {
     assert!(h.query_by_role_and_label(Role::Button, "Smooth Shading").is_none());
 }
 
+#[test]
+fn split_draws_a_line_across_the_toposolid_and_finish_makes_two() {
+    let (mut h, id) = on_ground();
+    press(&mut h, "Modify | Toposolids");
+    press(&mut h, "Split Toposolid");
+    assert!(h.query_by_label("Modify | Split Toposolid").is_some());
+    // A line ending inside cuts nothing: Finish says so, and the sketch stays open.
+    press(&mut h, "Line");
+    click(&mut h, P2(-500.0, 5000.0));
+    click(&mut h, P2(5000.0, 5000.0));
+    key(&mut h, Key::Escape);
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().status.error && h.state().status.text.contains("does not cut"), "{}", h.state().status.text);
+    assert_eq!(ids(&h, "toposolid"), vec![id]);
+    // On across the far edge, it cuts it in two: both selected, the first the toposolid it was.
+    press(&mut h, "Line");
+    click(&mut h, P2(5000.0, 5000.0));
+    click(&mut h, P2(10500.0, 5000.0));
+    key(&mut h, Key::Escape);
+    press(&mut h, "Finish Edit Mode");
+    let made = ids(&h, "toposolid");
+    assert_eq!(made.len(), 2, "{}", h.state().status.text);
+    assert_eq!((h.state().selection.clone(), h.state().selection[0]), (made, id));
+    assert!(h.query_by_label("Modify | Split Toposolid").is_none(), "the sketch is done");
+    let (a, b) = (toposolid(&h, id), toposolid(&h, h.state().selection[1]));
+    let m = &h.state().session.model;
+    assert!((m.toposolid_area(&a) - 5.0e7).abs() < 1.0 && (m.toposolid_area(&b) - 5.0e7).abs() < 1.0);
+}
+
 /// The toposolid selected with two label lines across its contours: at y 3 m and at y 7 m.
 fn labelled() -> (Harness<'static, BimApp>, Id) {
     let (mut h, id) = on_ground();

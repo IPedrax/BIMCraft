@@ -63,6 +63,7 @@ pub fn subdivide(s: &mut Session, p: &Value) -> Result<Value, String> {
         type_name,
         level: host.level,
         boundary,
+        openings: Vec::new(),
         offset,
         shape: Default::default(),
         interval: host.interval,

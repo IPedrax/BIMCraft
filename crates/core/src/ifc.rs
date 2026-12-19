@@ -2130,7 +2130,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 contained.entry(t.level).or_default().push(ent);
                 products.insert(id, ent);
                 hosts.insert(id, (ent, at, m.elevation(t.level)));
-                let gross = geom::area(&t.boundary).abs();
+                let gross = m.toposolid_area(t);
                 let volume = m.toposolid_volume(t);
                 let values = [
                     ("Width", "LENGTH", thickness),

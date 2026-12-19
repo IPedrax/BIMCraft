@@ -17,7 +17,7 @@ pub struct Ground {
 }
 
 /// Whether `q` is in convex `ring`, on its edge too: on the same side of every edge, whichever way round it runs.
-fn in_convex(ring: &[P2], q: P2) -> bool {
+pub(crate) fn in_convex(ring: &[P2], q: P2) -> bool {
     let n = ring.len();
     if n < 3 {
         return false;

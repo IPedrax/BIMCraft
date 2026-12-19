@@ -5966,6 +5966,9 @@ pub(crate) fn plan_raw(
                     }
                 }
                 d.line(&t.boundary, BY_CATEGORY, FAINT, true);
+                for hole in &t.openings {
+                    d.line(hole, BY_CATEGORY, FAINT, true);
+                }
                 for c in crate::site::contours::lines(m, t) {
                     if !topo_subs(c.sub.key()) {
                         continue;
