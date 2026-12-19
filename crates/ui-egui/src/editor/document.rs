@@ -3208,7 +3208,7 @@ fn profile_lines_panels(ui: &mut Ui, ed: &mut FamilyEditor, base: &Arc<Model>) -
         convert |= big_button(ui, Icon::ConvertLines, msg!("Convert Lines"), false, tip).clicked();
         if lines.outline.is_some() {
             let tip = msg!("Edit Lines: draw the profile's lines again in a sketch, Finish making them its outline");
-            edit = big_button(ui, Icon::Line, msg!("Edit Lines"), false, tip).clicked();
+            edit = crate::small_button(ui, Icon::Line, msg!("Edit Lines"), false, tip).clicked();
         }
     });
     if lines.outline.is_some() {
