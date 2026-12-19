@@ -163,6 +163,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "slope") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
+        // A toposolid's Cut, Fill and Net Cut/Fill are a graded region's, against the ground it was graded from.
+        (_, "cut_m3" | "fill_m3" | "net_cut_fill_m3") => !e[key].is_null(),
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
@@ -315,9 +317,14 @@ fn rows(category: &str) -> &'static [Row] {
         "toposolid" => &[
             ("Constraints", "level", "Level", Level),
             ("Constraints", "offset", "Height Offset From Level", Length),
+            ("Constraints", "flat", msg!("Flat Bottom"), Flag),
+            ("Constraints", "flat_bottom", msg!("Bottom Elevation"), LengthIf),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "area_m2", "Area", AreaShown),
             ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Dimensions", "cut_m3", msg!("Cut"), VolumeShown),
+            ("Dimensions", "fill_m3", msg!("Fill"), VolumeShown),
+            ("Dimensions", "net_cut_fill_m3", msg!("Net Cut/Fill"), VolumeShown),
             ("Graphics", "interval", msg!("Contour Interval"), Length),
             ("Graphics", "pattern_angle", "Pattern Angle", Angle),
             ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
@@ -3912,6 +3919,15 @@ impl BimApp {
         }
         match change {
             Some((key, Ok(val))) => {
+                // A toposolid's Flat Bottom: ticked, its bottom is level where its lowest point's is now; unticked, it
+                // follows its top again.
+                let (key, val) = match (key, val.as_bool()) {
+                    ("flat", Some(on)) => {
+                        let lowest = ids.first().map(|id| bimcraft_core::element_json(model, *id)["bottom"][0].clone());
+                        ("flat_bottom", if on { lowest.unwrap_or(Value::Null) } else { Value::Null })
+                    }
+                    (key, _) => (key, val),
+                };
                 let mut p = nested(key, val);
                 if let Some((k, v)) = also {
                     p[k] = v;

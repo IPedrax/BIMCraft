@@ -287,6 +287,7 @@ icon_names! {
     LabelContours,
     Excavate,
     RemoveExcavation,
+    GradedRegion,
 }
 
 /// One contour of the original outline catalog in 24-point grid coordinates.
@@ -1518,6 +1519,15 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             }
             g.line(&[(9.0, 2.2), (15.0, 7.6)]);
             g.line(&[(15.0, 2.2), (9.0, 7.6)]);
+        }
+        Icon::GradedRegion => {
+            // The ground as it stands, dashed, and the proposed ground graded under it.
+            g.line(&[(3.0, 9.0), (7.0, 6.5), (12.0, 8.0), (17.0, 5.5), (21.0, 7.5)]);
+            g.closed(&[(3.0, 13.0), (21.0, 11.0), (21.0, 19.5), (3.0, 19.5)]);
+            if !compact {
+                g.line(&[(12.0, 9.5), (12.0, 11.0)]);
+                g.line(&[(10.8, 10.2), (12.0, 11.4), (13.2, 10.2)]);
+            }
         }
         Icon::LabelContours => {
             // A contour line broken by its height: -100-.

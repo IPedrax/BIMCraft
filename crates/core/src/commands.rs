@@ -1223,6 +1223,31 @@ pub static ALL: &[Command] = &[
         crate::site::excavate::excavate,
     ),
     edit(
+        "graded_region",
+        ui_msg!("Graded Region"),
+        &[],
+        "{id, phase?} Revit's Graded Region: toposolid `id`, the ground as it stands, is kept and demolished in a phase, and \
+         a copy of it, made in that phase, is the proposed ground to edit, its sub-divisions copied with it. The phase is \
+         `phase`, else the session's (`phase {now}`), else the one after the ground's own; it must come after the ground's, \
+         so a project of one phase needs another first (`phase {name}`). The copy remembers what it was graded from \
+         (`graded_from`), and `cut_fill` and a schedule's Cut, Fill and Net Cut/Fill are worked out between the two. \
+         Refused for a sub-division, a ground already graded (edit its graded region), a graded region itself and a ground \
+         demolished already. Deleting the proposed ground leaves the existing one demolished, as Revit does: set its Phase \
+         Demolished back with `modify`. Returns id (the proposed ground), existing, phase and subdivisions",
+        crate::site::graded::graded_region,
+    ),
+    other(
+        "cut_fill",
+        ui_msg!("Cut and Fill"),
+        "{id} what grading takes away and brings, exactly: `id` is a proposed toposolid (a graded region), read against the \
+         existing one it was graded from, top against top with their sub-divisions, each where the other lies under it. \
+         Returns id, existing, cut_m3 (where the existing ground stood over the proposed), fill_m3 (where the proposed \
+         stands over the existing), net_m3 (fill less cut), area_m2 (the plan both cover) and outside_m2 (what of the \
+         proposed lies past the existing, where there is neither). The figures follow the two tops alone: a type's \
+         thickness never moves them",
+        crate::site::cutfill::cut_fill,
+    ),
+    edit(
         "split_toposolid",
         ui_msg!("Split Toposolid"),
         &[],
@@ -5758,7 +5783,15 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("area_m2".into(), json!(m2(m.toposolid_area(t))));
             extra.insert("volume_m3".into(), json!((m.toposolid_volume(t) / 1e6).round() / 1e3));
             extra.insert("top".into(), json!([hundredth(lo), hundredth(hi)]));
-            extra.insert("bottom".into(), json!([hundredth(lo - thickness), hundredth(hi - thickness)]));
+            // Its underside's lowest and highest: under its top by its thickness, or where its level bottom is.
+            let (low, high) = m
+                .toposolid_slabs(t)
+                .iter()
+                .flat_map(|s| s.ring.iter().map(move |q| s.bottom.at(*q)))
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), z| (a.min(z), b.max(z)));
+            let under =
+                if low.is_finite() { [hundredth(low), hundredth(high)] } else { [hundredth(lo - thickness), hundredth(hi - thickness)] };
+            extra.insert("bottom".into(), json!(under));
             extra.insert("thickness".into(), json!(thickness));
             extra.insert("interval".into(), json!(t.interval));
             // A sub-division: its toposolid, and what its offset digs out of it. Either: what its cutters take out of it.
@@ -5769,6 +5802,18 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             } else if !t.excavated_by.is_empty() {
                 extra.insert("excavation_m3".into(), json!((cut / 1e6).round() / 1e3));
                 extra.insert("excavated_by".into(), json!(t.excavated_by.iter().filter_map(|g| m.elements.id(*g)).collect::<Vec<_>>()));
+            }
+            // Whether its bottom is level at a height of its own (`flat_bottom`), as a switch reads it.
+            if t.host.is_none() {
+                extra.insert("flat".into(), json!(t.flat_bottom.is_some()));
+            }
+            // A graded region: the ground it was graded from, and what the grading cuts and fills.
+            if let Some(r) = crate::site::cutfill::of(m, t) {
+                let m3 = |mm3: f64| (mm3 / 1e6).round() / 1e3;
+                extra.insert("graded_from".into(), json!(t.graded_from.and_then(|g| m.elements.id(g))));
+                extra.insert("cut_m3".into(), json!(m3(r.cut)));
+                extra.insert("fill_m3".into(), json!(m3(r.fill)));
+                extra.insert("net_cut_fill_m3".into(), json!(m3(r.fill - r.cut)));
             }
             // Where its top's model pattern starts and how far it's turned: shown at their defaults too, to be set by modify.
             extra.insert("pattern_origin".into(), json!(t.pattern_origin));
@@ -13547,6 +13592,8 @@ fn toposolid(s: &mut Session, p: &Value) -> R {
         labels: Vec::new(),
         smooth: false,
         excavated_by: Vec::new(),
+        graded_from: None,
+        flat_bottom: None,
     };
     let id = s.model_mut().insert(Element::Toposolid(solid));
     let Some(Element::Toposolid(t)) = s.model.elements.get(id) else {
@@ -29797,7 +29844,9 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             {
                 true
             }
-            Some(Element::Toposolid(t)) => t.excavated_by.iter().any(|g| gone.contains(g)),
+            Some(Element::Toposolid(t)) => {
+                t.excavated_by.iter().any(|g| gone.contains(g)) || t.graded_from.is_some_and(|g| gone.contains(&g))
+            }
             Some(Element::Wall(w)) => w.attach_top.is_some_and(|g| gone.contains(&g)) || w.attach_base.is_some_and(|g| gone.contains(&g)),
             Some(Element::Column(col) | Element::StructuralColumn(col)) => {
                 col.attach_top.is_some_and(|g| gone.contains(&g)) || col.attach_base.is_some_and(|g| gone.contains(&g))
@@ -29879,6 +29928,10 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
         // A toposolid forgets a cutter that goes: the ground is whole there again.
         if let Some(Element::Toposolid(t)) = m.elements.get_mut(id) {
             t.excavated_by.retain(|g| !gone.contains(g));
+            // A proposed ground whose existing one goes is a ground of its own.
+            if t.graded_from.is_some_and(|g| gone.contains(&g)) {
+                t.graded_from = None;
+            }
         }
         match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => {
@@ -30088,6 +30141,9 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
         }
         if let Element::Toposolid(t) = e {
             t.excavated_by.retain(|g| !gone.contains(g));
+            if t.graded_from.is_some_and(|g| gone.contains(&g)) {
+                t.graded_from = None;
+            }
         }
         let ties = match e {
             Element::Wall(w) => vec![&mut w.attach_top, &mut w.attach_base],

@@ -132,6 +132,20 @@ impl BimApp {
             {
                 self.set_tool(Tool::LabelContours(id, None));
             }
+            // Graded Region: the ground selected kept as existing, and a copy of it made the proposed ground to shape.
+            let tip = msg!(
+                "Graded Region: keep the selected toposolid as the existing ground, demolished in the next phase, and edit a copy of it as the proposed ground; Cut and Fill are worked out between the two"
+            );
+            let r = ui.add_enabled_ui(ground.is_some(), |ui| big_button(ui, Icon::GradedRegion, "Graded Region", false, tip)).inner;
+            if r.on_disabled_hover_text(t(why)).clicked()
+                && let Some(id) = ground
+                && let Some(made) = self.run("graded_region", json!({"id": id}))
+                && let Ok(new) = serde_json::from_value::<Id>(made["id"].clone())
+            {
+                // The proposed ground selected, its points ready to be moved.
+                self.selection = vec![new];
+                self.set_tool(Tool::ModifySubElements);
+            }
             // Excavate: the toposolid selected with what is to cut it; Remove Excavation: with what cuts it, or alone.
             let (dig, cutters, cut_by) = self.excavation_selected();
             let tip = msg!("Excavate: cut the selected toposolid with the floors, roofs, toposolids and components selected with it");
