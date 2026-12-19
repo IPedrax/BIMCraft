@@ -37,6 +37,7 @@ icon_names! {
     WallSweep,
     Fascia,
     Gutter,
+    Soffit,
     SweepHorizontal,
     SweepVertical,
     SweepRestart,
@@ -2265,6 +2266,15 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(6.0, 9.0), (20.0, 3.0), (20.0, 5.5), (6.0, 11.5)]);
             g.closed(&[(6.0, 11.5), (8.5, 11.5), (8.5, 17.0), (6.0, 17.0)]);
             g.line(&[(6.0, 12.5), (6.0, 18.0), (2.0, 18.0), (2.0, 13.5)]);
+        }
+        Icon::Soffit => {
+            // A roof's eave in section: the deck sloping down to its edge, the fascia under its end, and the soffit run back
+            // from the fascia to the wall.
+            g.closed(&[(2.0, 7.0), (19.0, 2.0), (19.0, 4.5), (2.0, 9.5)]);
+            g.closed(&[(17.0, 4.8), (20.0, 4.8), (20.0, 14.0), (17.0, 14.0)]);
+            g.closed(&[(6.0, 11.0), (17.0, 11.0), (17.0, 13.0), (6.0, 13.0)]);
+            g.line(&[(4.0, 9.0), (4.0, 22.0)]);
+            g.line(&[(6.0, 9.0), (6.0, 22.0)]);
         }
         Icon::SweepHorizontal => {
             // A wall's face, a sweep run across it.

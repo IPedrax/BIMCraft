@@ -353,6 +353,7 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                     "roof" => t.roof.get_mut(&name).map(|x| &mut x.layers),
                     "ceiling" => t.ceiling.get_mut(&name).map(|x| &mut x.layers),
                     "toposolid" => t.toposolid.get_mut(&name).map(|x| &mut x.layers),
+                    "soffit" => t.soffit.get_mut(&name).map(|x| &mut x.layers),
                     _ => None,
                 };
                 for l in layers.into_iter().flatten() {
@@ -609,6 +610,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "wall" => one(&mut t.wall, Some(&f.wall), name),
             "floor" => one(&mut t.floor, Some(&f.floor), name),
             "toposolid" => one(&mut t.toposolid, Some(&f.toposolid), name),
+            "soffit" => one(&mut t.soffit, Some(&f.soffit), name),
             "ceiling" => one(&mut t.ceiling, Some(&f.ceiling), name),
             "roof" => one(&mut t.roof, Some(&f.roof), name),
             "door" => one(&mut t.door, Some(&f.door), name),
