@@ -17633,17 +17633,19 @@ fn tag(s: &mut Session, p: &Value) -> R {
     let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
     if !absent(p.get("member")) || !absent(p.get("span")) {
         let t = framing_tag(c, m, p, view, ceiling, offset, leader)?;
+        let warnings = unmarked(m, std::slice::from_ref(&t));
         let id = s.model_mut().insert(Element::Tag(t));
-        return Ok(json!({"ids": [id]}));
+        return Ok(json!({"ids": [id], "warnings": warnings}));
     }
     if !absent(p.get("slope")) {
         return Err(bad(c, "`slope` picks a roof's slope for a framing callout: give it with `span`"));
     }
     if string(c, p, "category")?.is_some_and(|k| category(&k) == "structuralframing" || k.trim().eq_ignore_ascii_case("framing")) {
         let tags = framing_tag_all(c, m, p, level, view, ceiling, offset, leader)?;
+        let warnings = unmarked(m, &tags);
         let m = s.model_mut();
         let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
-        return Ok(json!({"ids": ids}));
+        return Ok(json!({"ids": ids, "warnings": warnings}));
     }
     if !absent(p.get("attach")) || !absent(p.get("rotate")) || !absent(p.get("roles")) {
         return Err(bad(c, "`attach`, `rotate` and `roles` are a framing tag's: give `member`, or `category: framing` to tag many"));
@@ -17762,6 +17764,29 @@ fn framing_tag(c: &str, m: &Model, p: &Value, view: Option<Guid>, ceiling: bool,
         return Err(bad(c, "`attach` and `rotate` place a member's tag (`member`); a callout lies on its line"));
     }
     Ok(Tag { host: m.guid(host), view, ceiling, offset, leader: leader && span.is_none(), label, member, span, attach, rotate })
+}
+
+/// A warning for the mark-labelled framing tags in `tags` whose member has no mark yet, so they read `?` (the first 16).
+fn unmarked(m: &Model, tags: &[Tag]) -> Vec<String> {
+    let bare: Vec<String> = tags
+        .iter()
+        .filter(|t| t.label.as_deref() == Some("Mark"))
+        .filter_map(|t| {
+            let (id, key) = (m.elements.id(t.host)?, t.member.as_deref()?);
+            crate::framing::edit::of(m, id, key).and_then(|e| e.mark.as_ref()).is_none().then(|| format!("{}'s `{key}`", m.shown(id)))
+        })
+        .collect();
+    match bare.len() {
+        0 => Vec::new(),
+        n => vec![format!(
+            "{n} member{} {} no mark yet, so {} `?`: give one with `framing_member {{id, key, mark}}` ({}{})",
+            if n == 1 { "" } else { "s" },
+            if n == 1 { "has" } else { "have" },
+            if n == 1 { "its tag reads" } else { "their tags read" },
+            bare.iter().take(16).cloned().collect::<Vec<_>>().join(", "),
+            if n > 16 { ", …" } else { "" }
+        )],
+    }
 }
 
 /// A framing tag's `attach` (start, middle or end of its member) and `rotate` (its lettering along the member).

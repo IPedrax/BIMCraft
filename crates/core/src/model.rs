@@ -326,6 +326,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
+/// 22 also: a floor's and a roof's framing members may carry marks (`Floor::framing_edits`, `Roof::framing_edits`, mark-only
+/// `MemberEdit`s), and a framing tag may say where on its member it points and whether it turns with it (`Tag::attach`,
+/// `Tag::rotate`). A build that reads up to 21 refuses a file of 22 as newer; an earlier reader of 22 lists these fields as
+/// left out and loses them on save. A file of 21 holds none of them, and `Model::migrate` has no step for them.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;

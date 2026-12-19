@@ -432,7 +432,11 @@ A wall's members can be changed by hand, each kept by its key (`framing/edit.rs`
 plies?, exclude?, mark?, reset?}` gives one another section ([thickness, depth] of a ply) or number of plies, leaves it out, takes it back,
 gives it a mark (text, as Revit's Mark; null or "" takes it away) or drops its edits. A floor's and a roof's members take a mark
 (or a reset) only, kept the same way in the floor's or roof's own `framing_edits`; another size or leaving one out is a wall's for
-now, and `Model::check` refuses it on a floor or roof. Each is a `MemberEdit` in the wall's `framing_edits`, with an id and a GUID of its own (a part, `framing edit`
+now, and `Model::check` refuses it on a floor or roof. A mark rides on its member's key, so a joist's or a rafter's mark
+(keyed by station) goes, after a new spacing or a changed outline, to whichever member then has that station, as a tag on it
+does; beams and headers, which most marks are on, keep steadier keys. The reply warns when the mark is also on a member of
+another size anywhere in the project. Revit warns on any duplicate Mark; this one warns only across sizes on purpose, since on
+a framing plan every J1 is the same joist (`edit::duplicate_marks`, run by the command and never by `Model::check`). Each is a `MemberEdit` in the wall's `framing_edits`, with an id and a GUID of its own (a part, `framing edit`
 in `library.rs`'s `element_parts`); `Model::check` holds them to 4096 a wall, one to a key, sections 1 to 1000 mm and 1 to 8
 plies. They're laid over the members whenever `framing::wall` works them out (`edit::apply`, after `framing::unedited`), so the 3D
 view, plans, sections, the schedule, the cut list and IFC all take them. A member resized keeps its place (option A): an upright
@@ -777,7 +781,8 @@ scan the model's tags after each edit. A field's members are keyed by station fr
 after a new spacing a tag stays on the nth joist, wherever that now stands. A callout's line goes with its host when the host
 is moved, rotated, mirrored, scaled or copied with it, and a line that crosses none of the members reads `?`. Each tag reads
 the host's framing from the model's derived cache, so a plan works a floor's framing out once, however many tags it has. `Model::check` holds that the host is a wall, floor or roof, a tag has a member or a
-span and not both, a label only as `Mark` on a member's tag (it reads the member's mark, `?` without one), `attach` and
+span and not both, a label only as `Mark` on a member's tag (it reads the member's mark, `?` without one, and the `tag` reply warns of a member
+that has none yet), `attach` and
 `rotate` only on a member's tag, and a span's ends are finite, in range and apart. On the desktop, Annotate > Tag has
 **Framing Callout** (two clicks across a framed host, or the same spot twice for the whole field) and **Framing Tag** (a click
 on a member). A member's tag takes `attach` (start, middle or end of the member, Revit's Tag Location; the start is the
