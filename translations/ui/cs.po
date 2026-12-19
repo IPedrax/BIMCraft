@@ -698,7 +698,7 @@ msgstr ""
 msgid "A reference: shown and kept, checked by nothing yet"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:484
+#: crates/ui-egui/src/orbit/sweep_edit.rs:482
 msgid "A return's angle is more than 0° and less than 180°."
 msgstr ""
 
@@ -1285,11 +1285,11 @@ msgstr ""
 msgid "Add/Remove Segments: in a section, an elevation or the 3D view, click a stretch of a grid line to take it off and merge the panels either side, or click where one was to put it back"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:444
+#: crates/ui-egui/src/orbit/sweep_edit.rs:442
 msgid "Add/Remove Walls"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:442
+#: crates/ui-egui/src/orbit/sweep_edit.rs:440
 msgid "Add/Remove Walls: click a wall to run this sweep along it at the same height, or one that has it to take it off"
 msgstr ""
 
@@ -1883,7 +1883,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:511
 #: crates/ui-egui/src/lib.rs:8476
 #: crates/ui-egui/src/lib.rs:8502
-#: crates/ui-egui/src/orbit/sweep_edit.rs:467
+#: crates/ui-egui/src/orbit/sweep_edit.rs:465
 #: crates/ui-rune/src/messages.rs:29
 msgid "Angle:"
 msgstr "Úhel:"
@@ -4452,10 +4452,6 @@ msgstr ""
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "Klikněte na schodiště nebo rampu pro umístění zábradlí po obou stranách, případně na počátek trasy."
 
-#: crates/ui-egui/src/orbit/sweeps.rs:126
-msgid "Click a straight wall to place the sweep on it."
-msgstr ""
-
 #: crates/ui-egui/src/canvas.rs:4215
 #: crates/ui-egui/src/lib.rs:8844
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
@@ -4473,7 +4469,7 @@ msgstr "Kliknutím vyberte pohled na výkrese, přetažením jej posuňte, dvoji
 msgid "Click a wall or a line where to split it."
 msgstr "Klikněte na stěnu nebo čáru v místě, kde ji chcete rozdělit."
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:237
+#: crates/ui-egui/src/orbit/sweep_edit.rs:235
 msgid "Click a wall to add the sweep to it, or one that has it to take it off."
 msgstr ""
 
@@ -4609,7 +4605,7 @@ msgstr ""
 msgid "Click lines that cross (reference lines, reference planes, lines of forms), then click where the dimension goes."
 msgstr "Klikněte na protínající se čáry (referenční čáry, referenční roviny, čáry tvarů) a potom do místa kóty."
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:209
+#: crates/ui-egui/src/orbit/sweep_edit.rs:207
 msgid "Click near an end of the selected sweep."
 msgstr ""
 
@@ -6781,8 +6777,8 @@ msgstr "Válec"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8123
-#: crates/core/src/render.rs:8639
+#: crates/core/src/render.rs:8136
+#: crates/core/src/render.rs:8652
 msgid "DN"
 msgstr "DOLŮ"
 
@@ -10542,7 +10538,7 @@ msgstr ""
 msgid "Framing Systems"
 msgstr ""
 
-#: crates/core/src/schedule.rs:719
+#: crates/core/src/schedule.rs:720
 msgid "Framing Type"
 msgstr ""
 
@@ -10978,7 +10974,7 @@ msgstr "Přichytávání k mřížce"
 msgid "Grids start at 0, 0 in each view and rotate together."
 msgstr "Mřížky začínají v každém pohledu v bodě 0, 0 a otáčejí se společně."
 
-#: crates/core/src/schedule.rs:698
+#: crates/core/src/schedule.rs:699
 msgid "Gross Floor Area"
 msgstr "Hrubá podlažní plocha"
 
@@ -11370,8 +11366,8 @@ msgstr ""
 #: crates/ui-egui/src/curtain.rs:221
 #: crates/ui-egui/src/lib.rs:8299
 #: crates/ui-egui/src/materials.rs:48
-#: crates/ui-egui/src/orbit/sweep_edit.rs:422
-#: crates/ui-egui/src/orbit/sweeps.rs:159
+#: crates/ui-egui/src/orbit/sweep_edit.rs:420
+#: crates/ui-egui/src/orbit/sweeps.rs:165
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr "Vodorovná"
@@ -11395,13 +11391,13 @@ msgstr ""
 msgid "Horizontal mullions"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:421
+#: crates/ui-egui/src/orbit/sweep_edit.rs:419
 msgid "Horizontal: the sweep runs along the wall at the cursor's height"
 msgstr ""
 
-#: crates/core/src/schedule.rs:509
-#: crates/core/src/schedule.rs:717
-#: crates/core/src/schedule.rs:736
+#: crates/core/src/schedule.rs:510
+#: crates/core/src/schedule.rs:718
+#: crates/core/src/schedule.rs:737
 #: crates/ui-egui/src/cowork.rs:545
 #: crates/ui-egui/src/editor/extrusion.rs:279
 #: crates/ui-egui/src/framing_ui.rs:495
@@ -11427,13 +11423,13 @@ msgstr "Hostitel"
 msgid "Host (xyz)"
 msgstr ""
 
-#: crates/core/src/schedule.rs:512
+#: crates/core/src/schedule.rs:513
 #: crates/ui-egui/src/steel.rs:187
 msgid "Host Mark"
 msgstr ""
 
-#: crates/core/src/schedule.rs:718
-#: crates/core/src/schedule.rs:737
+#: crates/core/src/schedule.rs:719
+#: crates/core/src/schedule.rs:738
 msgid "Host Type"
 msgstr ""
 
@@ -12551,8 +12547,8 @@ msgstr ""
 msgid "Kerf"
 msgstr ""
 
-#: crates/core/src/schedule.rs:725
-#: crates/core/src/schedule.rs:744
+#: crates/core/src/schedule.rs:726
+#: crates/core/src/schedule.rs:745
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:887
 #: crates/ui-egui/src/framing_ui.rs:902
@@ -13471,7 +13467,7 @@ msgstr ""
 msgid "Load into Project: the project takes the family as it is here, and the family stays open"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:119
+#: crates/ui-egui/src/orbit/sweeps.rs:120
 msgid "Load or make a profile family first (Family Editor, category Profile)."
 msgstr ""
 
@@ -13985,7 +13981,7 @@ msgid "Masking Region: sketch an area that hides what's under it, in this view"
 msgstr "Maskovací oblast: načrtněte v tomto pohledu oblast, která skryje prvky pod sebou"
 
 #: crates/core/src/commands.rs:804
-#: crates/core/src/schedule.rs:743
+#: crates/core/src/schedule.rs:744
 #: crates/ui-egui/src/lib.rs:6465
 msgid "Mass"
 msgstr "Objem"
@@ -14575,7 +14571,7 @@ msgid "Modify Ramp"
 msgstr ""
 
 #: crates/core/src/commands.rs:2977
-#: crates/ui-egui/src/orbit/sweep_edit.rs:450
+#: crates/ui-egui/src/orbit/sweep_edit.rs:448
 msgid "Modify Returns"
 msgstr ""
 
@@ -14583,7 +14579,7 @@ msgstr ""
 msgid "Modify Returns and Add/Remove Walls work in a 3D view."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:448
+#: crates/ui-egui/src/orbit/sweep_edit.rs:446
 msgid "Modify Returns: click an end of the sweep to turn it back into the wall, or to cut it straight"
 msgstr ""
 
@@ -15029,7 +15025,7 @@ msgstr ""
 msgid "N/S"
 msgstr ""
 
-#: crates/core/src/render.rs:5987
+#: crates/core/src/render.rs:6000
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
@@ -15398,7 +15394,7 @@ msgstr ""
 msgid "Next Unclassified"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1639
+#: crates/core/src/schedule.rs:1669
 #: crates/ui-egui/src/properties.rs:1483
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -18342,7 +18338,7 @@ msgid "Placed {} on {}: {}"
 msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:839
-#: crates/ui-egui/src/orbit/sweep_edit.rs:420
+#: crates/ui-egui/src/orbit/sweep_edit.rs:418
 msgid "Placement"
 msgstr ""
 
@@ -18363,7 +18359,7 @@ msgstr ""
 msgid "Placement {} - {}"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:158
+#: crates/ui-egui/src/orbit/sweeps.rs:164
 msgid "Placement:"
 msgstr ""
 
@@ -18585,6 +18581,7 @@ msgid "Point to a wall or a line: the offset goes to the cursor's side. Click to
 msgstr "Najeďte na stěnu nebo čáru: odsazení směřuje na stranu kurzoru. Kliknutím umístěte."
 
 #: crates/ui-egui/src/lib.rs:8639
+#: crates/ui-egui/src/orbit/sweeps.rs:128
 msgid "Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends."
 msgstr ""
 
@@ -18895,7 +18892,7 @@ msgstr "Profil 2"
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Profil 2: načrtněte profil na konci cesty, kolmo k ní"
 
-#: crates/ui-egui/src/orbit/sweeps.rs:144
+#: crates/ui-egui/src/orbit/sweeps.rs:150
 msgid "Profile:"
 msgstr ""
 
@@ -19255,7 +19252,7 @@ msgstr ""
 msgid "Query used"
 msgstr ""
 
-#: crates/core/src/render.rs:5987
+#: crates/core/src/render.rs:6000
 msgid "REDUNDANT"
 msgstr "NADBYTEČNÁ"
 
@@ -20410,11 +20407,11 @@ msgstr ""
 msgid "Resolve Group Conflict"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:433
+#: crates/ui-egui/src/orbit/sweep_edit.rs:431
 msgid "Restart Wall Sweep"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:431
+#: crates/ui-egui/src/orbit/sweep_edit.rs:429
 msgid "Restart Wall Sweep: the next click starts a new sweep at the cursor's height, rather than going on at the last one's"
 msgstr ""
 
@@ -20467,11 +20464,11 @@ msgstr ""
 msgid "Restore {}"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:463
+#: crates/ui-egui/src/orbit/sweep_edit.rs:461
 msgid "Return"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:458
+#: crates/ui-egui/src/orbit/sweep_edit.rs:456
 msgid "Return Options"
 msgstr ""
 
@@ -20623,7 +20620,7 @@ msgstr ""
 msgid "Riser Finish Thickness"
 msgstr ""
 
-#: crates/core/src/schedule.rs:659
+#: crates/core/src/schedule.rs:660
 msgid "Riser Height"
 msgstr "Výška stupně"
 
@@ -20647,7 +20644,7 @@ msgid "Riser:"
 msgstr ""
 
 #: crates/core/src/graphics.rs:177
-#: crates/core/src/schedule.rs:658
+#: crates/core/src/schedule.rs:659
 msgid "Risers"
 msgstr "Počet stupňů"
 
@@ -20655,8 +20652,8 @@ msgstr "Počet stupňů"
 msgid "Risers, treads, widths, landings, winders, nosings, handrails and guards of stairs."
 msgstr ""
 
-#: crates/core/src/schedule.rs:720
-#: crates/core/src/schedule.rs:739
+#: crates/core/src/schedule.rs:721
+#: crates/core/src/schedule.rs:740
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:528
 #: crates/ui-egui/src/framing_ui.rs:888
@@ -21546,8 +21543,8 @@ msgid "Seconds"
 msgstr ""
 
 #: crates/core/src/commands.rs:2017
-#: crates/core/src/schedule.rs:721
-#: crates/core/src/schedule.rs:740
+#: crates/core/src/schedule.rs:722
+#: crates/core/src/schedule.rs:741
 #: crates/core/src/shortcuts.rs:124
 #: crates/ui-egui/src/framing_ui.rs:508
 #: crates/ui-egui/src/framing_ui.rs:528
@@ -22105,7 +22102,7 @@ msgstr ""
 msgid "Shaft Opening: click two opposite corners; it cuts the floors, ceilings and roofs it passes through"
 msgstr "Šachtový otvor: klikněte na dva protilehlé rohy; protne podlahy, podhledy a střechy, kterými prochází"
 
-#: crates/core/src/schedule.rs:513
+#: crates/core/src/schedule.rs:514
 #: crates/ui-egui/src/railingtype.rs:307
 #: crates/ui-egui/src/railingtype.rs:308
 #: crates/ui-egui/src/railingtype.rs:355
@@ -22709,7 +22706,7 @@ msgstr "Posuvné dveře"
 msgid "Sliding Window"
 msgstr "Posuvné okno"
 
-#: crates/core/src/schedule.rs:387
+#: crates/core/src/schedule.rs:388
 #: crates/ui-egui/src/properties.rs:3096
 #: crates/ui-egui/src/properties.rs:3229
 #: crates/ui-egui/src/reinforce.rs:111
@@ -23484,7 +23481,7 @@ msgstr "Třmínky"
 msgid "Stock"
 msgstr ""
 
-#: crates/core/src/schedule.rs:723
+#: crates/core/src/schedule.rs:724
 msgid "Stock Length"
 msgstr ""
 
@@ -23537,7 +23534,7 @@ msgstr ""
 msgid "Straight"
 msgstr "Přímý"
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:460
+#: crates/ui-egui/src/orbit/sweep_edit.rs:458
 msgid "Straight Cut"
 msgstr ""
 
@@ -23576,7 +23573,7 @@ msgstr ""
 
 #: crates/core/src/codes.rs:85
 #: crates/core/src/family.rs:457
-#: crates/core/src/schedule.rs:364
+#: crates/core/src/schedule.rs:365
 msgid "Structural"
 msgstr "Konstrukční"
 
@@ -25962,7 +25959,7 @@ msgstr ""
 msgid "This end is tied to a parameter or worked out by a formula: change it in Family Types."
 msgstr "Tento konec je svázán s parametrem nebo vypočten vzorcem: změňte jej v okně Typy rodiny."
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:213
+#: crates/ui-egui/src/orbit/sweep_edit.rs:211
 msgid "This end mitres with the same sweep on the next wall; only a free end returns or cuts straight."
 msgstr ""
 
@@ -26239,7 +26236,7 @@ msgstr ""
 msgid "Tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
 msgstr ""
 
-#: crates/core/src/schedule.rs:766
+#: crates/core/src/schedule.rs:767
 #: crates/core/src/title_starters.rs:36
 #: crates/core/src/title_starters.rs:76
 #: crates/ui-egui/src/classification.rs:797
@@ -26516,7 +26513,7 @@ msgstr "Průhlednost"
 msgid "Transparent"
 msgstr "Průhledné"
 
-#: crates/core/src/schedule.rs:660
+#: crates/core/src/schedule.rs:661
 msgid "Tread"
 msgstr "Šířka stupně"
 
@@ -26911,8 +26908,8 @@ msgstr ""
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8123
-#: crates/core/src/render.rs:8639
+#: crates/core/src/render.rs:8136
+#: crates/core/src/render.rs:8652
 msgid "UP"
 msgstr "NAHORU"
 
@@ -27462,8 +27459,8 @@ msgstr ""
 #: crates/ui-egui/src/curtain.rs:220
 #: crates/ui-egui/src/lib.rs:8300
 #: crates/ui-egui/src/materials.rs:49
-#: crates/ui-egui/src/orbit/sweep_edit.rs:426
-#: crates/ui-egui/src/orbit/sweeps.rs:162
+#: crates/ui-egui/src/orbit/sweep_edit.rs:424
+#: crates/ui-egui/src/orbit/sweeps.rs:168
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr "Svislá"
@@ -27491,7 +27488,7 @@ msgstr ""
 msgid "Vertical mullions"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:425
+#: crates/ui-egui/src/orbit/sweep_edit.rs:423
 msgid "Vertical: the sweep runs up the wall from its base to its top where the cursor is"
 msgstr ""
 
@@ -27856,7 +27853,7 @@ msgid "Voltages"
 msgstr "Napětí"
 
 #: crates/core/src/schedule.rs:253
-#: crates/core/src/schedule.rs:742
+#: crates/core/src/schedule.rs:743
 #: crates/ui-egui/src/editor.rs:333
 #: crates/ui-egui/src/parameters.rs:33
 msgid "Volume"
@@ -27945,7 +27942,7 @@ msgid "Wall Schedule"
 msgstr "Výkaz stěn"
 
 #: crates/core/src/commands.rs:2958
-#: crates/ui-egui/src/orbit/sweep_edit.rs:440
+#: crates/ui-egui/src/orbit/sweep_edit.rs:438
 msgid "Wall Sweep"
 msgstr ""
 
@@ -28056,7 +28053,7 @@ msgid "Wave"
 msgstr "Vlna"
 
 #: crates/core/src/schedule.rs:248
-#: crates/core/src/schedule.rs:508
+#: crates/core/src/schedule.rs:509
 #: crates/ui-egui/src/steel.rs:195
 #: crates/ui-egui/src/steel.rs:221
 #: crates/ui-egui/src/steel.rs:274
@@ -28639,7 +28636,7 @@ msgstr ""
 msgid "Y axis"
 msgstr ""
 
-#: crates/core/src/schedule.rs:1639
+#: crates/core/src/schedule.rs:1669
 #: crates/ui-egui/src/properties.rs:1482
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -29555,7 +29552,7 @@ msgstr ""
 msgid "none for this code"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:145
+#: crates/ui-egui/src/orbit/sweeps.rs:151
 msgid "none in the project"
 msgstr ""
 
@@ -30141,10 +30138,10 @@ msgstr ""
 msgid "{} (primary)"
 msgstr "{} (hlavní)"
 
-#: crates/core/src/schedule.rs:1585
-#: crates/core/src/schedule.rs:1586
-#: crates/core/src/schedule.rs:1597
-#: crates/core/src/schedule.rs:1598
+#: crates/core/src/schedule.rs:1615
+#: crates/core/src/schedule.rs:1616
+#: crates/core/src/schedule.rs:1627
+#: crates/core/src/schedule.rs:1628
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
@@ -31384,194 +31381,194 @@ msgctxt "cad"
 msgid "Layers"
 msgstr "Vrstvy"
 
-#: crates/ui-egui/src/lang.rs:405
+#: crates/ui-egui/src/lang.rs:406
 #: crates/ui-rune/src/props/names.rs:83
 msgctxt "category"
 msgid "3D View"
 msgstr "3D pohled"
 
-#: crates/ui-egui/src/lang.rs:354
+#: crates/ui-egui/src/lang.rs:355
 #: crates/ui-rune/src/props/names.rs:36
 msgctxt "category"
 msgid "Air Terminal"
 msgstr "Jímač"
 
-#: crates/ui-egui/src/lang.rs:384
+#: crates/ui-egui/src/lang.rs:385
 #: crates/ui-rune/src/props/names.rs:66
 msgctxt "category"
 msgid "Beam"
 msgstr "Průvlak"
 
-#: crates/ui-egui/src/lang.rs:408
+#: crates/ui-egui/src/lang.rs:409
 #: crates/ui-rune/src/props/names.rs:86
 msgctxt "category"
 msgid "CAD Import"
 msgstr "Import CAD"
 
-#: crates/ui-egui/src/lang.rs:394
+#: crates/ui-egui/src/lang.rs:395
 #: crates/ui-rune/src/props/names.rs:75
 msgctxt "category"
 msgid "Cable"
 msgstr "Kabel"
 
-#: crates/ui-egui/src/lang.rs:392
+#: crates/ui-egui/src/lang.rs:393
 #: crates/ui-rune/src/props/names.rs:73
 msgctxt "category"
 msgid "Cable Tray"
 msgstr "Kabelový žlab"
 
-#: crates/ui-egui/src/lang.rs:339
+#: crates/ui-egui/src/lang.rs:340
 #: crates/ui-rune/src/props/names.rs:22
 msgctxt "category"
 msgid "Camera"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:346
+#: crates/ui-egui/src/lang.rs:347
 #: crates/ui-rune/src/props/names.rs:28
 msgctxt "category"
 msgid "Casework"
 msgstr "Vestavěný nábytek"
 
-#: crates/ui-egui/src/lang.rs:366
+#: crates/ui-egui/src/lang.rs:367
 #: crates/ui-rune/src/props/names.rs:48
 msgctxt "category"
 msgid "Ceiling"
 msgstr "Podhled"
 
-#: crates/ui-egui/src/lang.rs:410
+#: crates/ui-egui/src/lang.rs:411
 #: crates/ui-rune/src/props/names.rs:88
 msgctxt "category"
 msgid "Circuit"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:343
+#: crates/ui-egui/src/lang.rs:344
 #: crates/ui-rune/src/props/names.rs:25
 msgctxt "category"
 msgid "Column"
 msgstr "Sloup"
 
-#: crates/ui-egui/src/lang.rs:344
+#: crates/ui-egui/src/lang.rs:345
 #: crates/ui-rune/src/props/names.rs:26
 msgctxt "category"
 msgid "Component"
 msgstr "Komponenta"
 
-#: crates/ui-egui/src/lang.rs:391
+#: crates/ui-egui/src/lang.rs:392
 #: crates/ui-rune/src/props/names.rs:72
 msgctxt "category"
 msgid "Conduit"
 msgstr "Trubka elektroinstalace"
 
-#: crates/ui-egui/src/lang.rs:382
+#: crates/ui-egui/src/lang.rs:383
 #: crates/ui-rune/src/props/names.rs:64
 msgctxt "category"
 msgid "Corner Mullion"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:380
+#: crates/ui-egui/src/lang.rs:381
 #: crates/ui-rune/src/props/names.rs:62
 msgctxt "category"
 msgid "Curtain Panel"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:359
+#: crates/ui-egui/src/lang.rs:360
 #: crates/ui-rune/src/props/names.rs:41
 msgctxt "category"
 msgid "Data Outlet"
 msgstr "Datová zásuvka"
 
-#: crates/ui-egui/src/lang.rs:413
+#: crates/ui-egui/src/lang.rs:414
 #: crates/ui-rune/src/props/names.rs:91
 msgctxt "category"
 msgid "Detail Group"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:399
+#: crates/ui-egui/src/lang.rs:400
 #: crates/ui-rune/src/props/names.rs:79
 msgctxt "category"
 msgid "Detail Line"
 msgstr "Čára detailu"
 
-#: crates/ui-egui/src/lang.rs:335
+#: crates/ui-egui/src/lang.rs:336
 #: crates/ui-rune/src/props/names.rs:18
 msgctxt "category"
 msgid "Dimension"
 msgstr "Kóta"
 
-#: crates/ui-egui/src/lang.rs:329
+#: crates/ui-egui/src/lang.rs:330
 #: crates/ui-rune/src/props/names.rs:12
 msgctxt "category"
 msgid "Door"
 msgstr "Dveře"
 
-#: crates/ui-egui/src/lang.rs:395
+#: crates/ui-egui/src/lang.rs:396
 #: crates/ui-rune/src/props/names.rs:76
 msgctxt "category"
 msgid "Down Conductor"
 msgstr "Svod hromosvodu"
 
-#: crates/ui-egui/src/lang.rs:348
+#: crates/ui-egui/src/lang.rs:349
 #: crates/ui-rune/src/props/names.rs:30
 msgctxt "category"
 msgid "Drain"
 msgstr "Vpusť"
 
-#: crates/ui-egui/src/lang.rs:390
+#: crates/ui-egui/src/lang.rs:391
 #: crates/ui-rune/src/props/names.rs:71
 msgctxt "category"
 msgid "Duct"
 msgstr "Vzduchovod"
 
-#: crates/ui-egui/src/lang.rs:396
+#: crates/ui-egui/src/lang.rs:397
 #: crates/ui-rune/src/props/names.rs:77
 msgctxt "category"
 msgid "Earthing Conductor"
 msgstr "Zemnicí vodič"
 
-#: crates/ui-egui/src/lang.rs:355
+#: crates/ui-egui/src/lang.rs:356
 #: crates/ui-rune/src/props/names.rs:37
 msgctxt "category"
 msgid "Earthing Electrode"
 msgstr "Zemnič"
 
-#: crates/ui-egui/src/lang.rs:351
+#: crates/ui-egui/src/lang.rs:352
 #: crates/ui-rune/src/props/names.rs:33
 msgctxt "category"
 msgid "Electrical Equipment"
 msgstr "Elektrické zařízení"
 
-#: crates/ui-egui/src/lang.rs:338
+#: crates/ui-egui/src/lang.rs:339
 #: crates/ui-rune/src/props/names.rs:21
 msgctxt "category"
 msgid "Elevation"
 msgstr "Pohled"
 
-#: crates/ui-egui/src/lang.rs:371
+#: crates/ui-egui/src/lang.rs:372
 #: crates/ui-rune/src/props/names.rs:53
 msgctxt "category"
 msgid "Filled Region"
 msgstr "Vyplněná oblast"
 
-#: crates/ui-egui/src/lang.rs:331
+#: crates/ui-egui/src/lang.rs:332
 #: crates/ui-rune/src/props/names.rs:14
 msgctxt "category"
 msgid "Floor"
 msgstr "Podlaha"
 
-#: crates/ui-egui/src/lang.rs:387
+#: crates/ui-egui/src/lang.rs:388
 #: crates/ui-rune/src/props/names.rs:68
 msgctxt "category"
 msgid "Footing"
 msgstr "Základová patka"
 
-#: crates/ui-egui/src/lang.rs:374
+#: crates/ui-egui/src/lang.rs:375
 #: crates/ui-rune/src/props/names.rs:55
 #: crates/ui-rune/src/props/names.rs:57
 msgctxt "category"
 msgid "Framing"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:375
+#: crates/ui-egui/src/lang.rs:376
 #: crates/ui-rune/src/props/names.rs:58
 msgctxt "category"
 msgid "Framing Member"
@@ -31582,301 +31579,301 @@ msgctxt "category"
 msgid "Framing System"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:345
+#: crates/ui-egui/src/lang.rs:346
 #: crates/ui-rune/src/props/names.rs:27
 msgctxt "category"
 msgid "Furniture"
 msgstr "Nábytek"
 
-#: crates/ui-egui/src/lang.rs:358
+#: crates/ui-egui/src/lang.rs:359
 #: crates/ui-rune/src/props/names.rs:40
 msgctxt "category"
 msgid "Generic Component"
 msgstr "Obecná komponenta"
 
-#: crates/ui-egui/src/lang.rs:334
+#: crates/ui-egui/src/lang.rs:335
 #: crates/ui-rune/src/props/names.rs:17
 msgctxt "category"
 msgid "Grid"
 msgstr "Modulová osa"
 
-#: crates/ui-egui/src/lang.rs:356
+#: crates/ui-egui/src/lang.rs:357
 #: crates/ui-rune/src/props/names.rs:38
 msgctxt "category"
 msgid "Inspection Box"
 msgstr "Revizní šachta"
 
-#: crates/ui-egui/src/lang.rs:333
+#: crates/ui-egui/src/lang.rs:334
 #: crates/ui-rune/src/props/names.rs:16
 msgctxt "category"
 msgid "Level"
 msgstr "Podlaží"
 
-#: crates/ui-egui/src/lang.rs:357
+#: crates/ui-egui/src/lang.rs:358
 #: crates/ui-rune/src/props/names.rs:39
 msgctxt "category"
 msgid "Lighting Fixture"
 msgstr "Osvětlovací těleso"
 
-#: crates/ui-egui/src/lang.rs:406
+#: crates/ui-egui/src/lang.rs:407
 #: crates/ui-rune/src/props/names.rs:84
 msgctxt "category"
 msgid "Linked Model"
 msgstr "Připojený model"
 
-#: crates/ui-egui/src/lang.rs:368
+#: crates/ui-egui/src/lang.rs:369
 #: crates/ui-rune/src/props/names.rs:50
 msgctxt "category"
 msgid "Mass"
 msgstr "Objem"
 
-#: crates/ui-egui/src/lang.rs:372
+#: crates/ui-egui/src/lang.rs:373
 #: crates/ui-rune/src/props/names.rs:54
 msgctxt "category"
 msgid "Mass Floor"
 msgstr "Podlaží objemu"
 
-#: crates/ui-egui/src/lang.rs:369
+#: crates/ui-egui/src/lang.rs:370
 #: crates/ui-rune/src/props/names.rs:51
 msgctxt "category"
 msgid "Material"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:412
+#: crates/ui-egui/src/lang.rs:413
 #: crates/ui-rune/src/props/names.rs:90
 msgctxt "category"
 msgid "Model Group"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:381
+#: crates/ui-egui/src/lang.rs:382
 #: crates/ui-rune/src/props/names.rs:63
 msgctxt "category"
 msgid "Mullion"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:409
+#: crates/ui-egui/src/lang.rs:410
 #: crates/ui-rune/src/props/names.rs:87
 msgctxt "category"
 msgid "Multi-Category"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:402
+#: crates/ui-egui/src/lang.rs:403
 msgctxt "category"
 msgid "North Arrow"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:352
+#: crates/ui-egui/src/lang.rs:353
 #: crates/ui-rune/src/props/names.rs:34
 msgctxt "category"
 msgid "Outlet"
 msgstr "Zásuvka"
 
-#: crates/ui-egui/src/lang.rs:361
+#: crates/ui-egui/src/lang.rs:362
 #: crates/ui-rune/src/props/names.rs:43
 msgctxt "category"
 msgid "Patch Panel"
 msgstr "Propojovací panel"
 
-#: crates/ui-egui/src/lang.rs:389
+#: crates/ui-egui/src/lang.rs:390
 #: crates/ui-rune/src/props/names.rs:70
 msgctxt "category"
 msgid "Pipe"
 msgstr "Potrubí"
 
-#: crates/ui-egui/src/lang.rs:350
+#: crates/ui-egui/src/lang.rs:351
 #: crates/ui-rune/src/props/names.rs:32
 msgctxt "category"
 msgid "Pipe Accessory"
 msgstr "Příslušenství potrubí"
 
-#: crates/ui-egui/src/lang.rs:349
+#: crates/ui-egui/src/lang.rs:350
 #: crates/ui-rune/src/props/names.rs:31
 msgctxt "category"
 msgid "Pipe Fitting"
 msgstr "Tvarovka potrubí"
 
-#: crates/ui-egui/src/lang.rs:347
+#: crates/ui-egui/src/lang.rs:348
 #: crates/ui-rune/src/props/names.rs:29
 msgctxt "category"
 msgid "Plumbing Fixture"
 msgstr "Zařizovací předmět"
 
-#: crates/ui-egui/src/lang.rs:407
+#: crates/ui-egui/src/lang.rs:408
 #: crates/ui-rune/src/props/names.rs:85
 msgctxt "category"
 msgid "Point Cloud"
 msgstr "Mračno bodů"
 
-#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-egui/src/lang.rs:412
 #: crates/ui-rune/src/props/names.rs:89
 msgctxt "category"
 msgid "Project Information"
 msgstr "Informace o projektu"
 
-#: crates/ui-egui/src/lang.rs:379
+#: crates/ui-egui/src/lang.rs:380
 #: crates/ui-rune/src/props/names.rs:61
 msgctxt "category"
 msgid "Property Line"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:362
+#: crates/ui-egui/src/lang.rs:363
 #: crates/ui-rune/src/props/names.rs:44
 msgctxt "category"
 msgid "Rack"
 msgstr "Datový rozvaděč"
 
-#: crates/ui-egui/src/lang.rs:378
+#: crates/ui-egui/src/lang.rs:379
 #: crates/ui-rune/src/props/names.rs:60
 msgctxt "category"
 msgid "Railing"
 msgstr "Zábradlí"
 
-#: crates/ui-egui/src/lang.rs:377
+#: crates/ui-egui/src/lang.rs:378
 #: crates/ui-rune/src/props/names.rs:59
 msgctxt "category"
 msgid "Ramp"
 msgstr "Rampa"
 
-#: crates/ui-egui/src/lang.rs:386
+#: crates/ui-egui/src/lang.rs:387
 msgctxt "category"
 msgid "Rebar"
 msgstr "Výztuž"
 
-#: crates/ui-egui/src/lang.rs:414
+#: crates/ui-egui/src/lang.rs:415
 #: crates/ui-rune/src/props/names.rs:92
 msgctxt "category"
 msgid "Repeating Detail"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:365
+#: crates/ui-egui/src/lang.rs:366
 #: crates/ui-rune/src/props/names.rs:47
 msgctxt "category"
 msgid "Roof"
 msgstr "Střecha"
 
-#: crates/ui-egui/src/lang.rs:332
+#: crates/ui-egui/src/lang.rs:333
 #: crates/ui-rune/src/props/names.rs:15
 msgctxt "category"
 msgid "Room"
 msgstr "Místnost"
 
-#: crates/ui-egui/src/lang.rs:383
+#: crates/ui-egui/src/lang.rs:384
 #: crates/ui-rune/src/props/names.rs:65
 msgctxt "category"
 msgid "Room Separator"
 msgstr "Oddělovač místností"
 
-#: crates/ui-egui/src/lang.rs:404
+#: crates/ui-egui/src/lang.rs:405
 #: crates/ui-rune/src/props/names.rs:82
 msgctxt "category"
 msgid "Schedule"
 msgstr "Výkaz"
 
-#: crates/ui-egui/src/lang.rs:403
+#: crates/ui-egui/src/lang.rs:404
 msgctxt "category"
 msgid "Scope Box"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:337
+#: crates/ui-egui/src/lang.rs:338
 #: crates/ui-rune/src/props/names.rs:20
 msgctxt "category"
 msgid "Section"
 msgstr "Řez"
 
-#: crates/ui-egui/src/lang.rs:367
+#: crates/ui-egui/src/lang.rs:368
 #: crates/ui-rune/src/props/names.rs:49
 msgctxt "category"
 msgid "Shaft Opening"
 msgstr "Šachtový otvor"
 
-#: crates/ui-egui/src/lang.rs:340
+#: crates/ui-egui/src/lang.rs:341
 #: crates/ui-rune/src/props/names.rs:23
 msgctxt "category"
 msgid "Sheet"
 msgstr "Výkres"
 
-#: crates/ui-egui/src/lang.rs:363
+#: crates/ui-egui/src/lang.rs:364
 #: crates/ui-rune/src/props/names.rs:45
 msgctxt "category"
 msgid "Site"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:401
+#: crates/ui-egui/src/lang.rs:402
 #: crates/ui-rune/src/props/names.rs:81
 msgctxt "category"
 msgid "Spot Coordinate"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:400
+#: crates/ui-egui/src/lang.rs:401
 #: crates/ui-rune/src/props/names.rs:80
 msgctxt "category"
 msgid "Spot Elevation"
 msgstr "Výšková kóta"
 
-#: crates/ui-egui/src/lang.rs:364
+#: crates/ui-egui/src/lang.rs:365
 #: crates/ui-rune/src/props/names.rs:46
 msgctxt "category"
 msgid "Stair"
 msgstr "Schodiště"
 
-#: crates/ui-egui/src/lang.rs:388
+#: crates/ui-egui/src/lang.rs:389
 #: crates/ui-rune/src/props/names.rs:69
 msgctxt "category"
 msgid "Strip Footing"
 msgstr "Základový pás"
 
-#: crates/ui-egui/src/lang.rs:385
+#: crates/ui-egui/src/lang.rs:386
 #: crates/ui-rune/src/props/names.rs:67
 msgctxt "category"
 msgid "Structural Column"
 msgstr "Konstrukční sloup"
 
-#: crates/ui-egui/src/lang.rs:376
+#: crates/ui-egui/src/lang.rs:377
 msgctxt "category"
 msgid "Structural Framing"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:353
+#: crates/ui-egui/src/lang.rs:354
 #: crates/ui-rune/src/props/names.rs:35
 msgctxt "category"
 msgid "Switch"
 msgstr "Vypínač"
 
-#: crates/ui-egui/src/lang.rs:336
+#: crates/ui-egui/src/lang.rs:337
 #: crates/ui-rune/src/props/names.rs:19
 msgctxt "category"
 msgid "Tag"
 msgstr "Popiska"
 
-#: crates/ui-egui/src/lang.rs:397
+#: crates/ui-egui/src/lang.rs:398
 #: crates/ui-rune/src/props/names.rs:78
 msgctxt "category"
 msgid "Text Note"
 msgstr "Textová poznámka"
 
-#: crates/ui-egui/src/lang.rs:398
+#: crates/ui-egui/src/lang.rs:399
 msgctxt "category"
 msgid "TextTable"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:341
+#: crates/ui-egui/src/lang.rs:342
 msgctxt "category"
 msgid "Title Block"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:370
+#: crates/ui-egui/src/lang.rs:371
 #: crates/ui-rune/src/props/names.rs:52
 msgctxt "category"
 msgid "Toposolid"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:342
+#: crates/ui-egui/src/lang.rs:343
 #: crates/ui-rune/src/props/names.rs:24
 msgctxt "category"
 msgid "Viewport"
 msgstr "Výřez pohledu"
 
-#: crates/ui-egui/src/lang.rs:360
+#: crates/ui-egui/src/lang.rs:361
 #: crates/ui-rune/src/props/names.rs:42
 msgctxt "category"
 msgid "Voice Outlet"
@@ -31888,187 +31885,187 @@ msgctxt "category"
 msgid "Wall"
 msgstr "Stěna"
 
-#: crates/ui-egui/src/lang.rs:330
+#: crates/ui-egui/src/lang.rs:331
 #: crates/ui-rune/src/props/names.rs:13
 msgctxt "category"
 msgid "Window"
 msgstr "Okno"
 
-#: crates/ui-egui/src/lang.rs:393
+#: crates/ui-egui/src/lang.rs:394
 #: crates/ui-rune/src/props/names.rs:74
 msgctxt "category"
 msgid "Wire"
 msgstr "Vodič"
 
-#: crates/ui-egui/src/lang.rs:405
+#: crates/ui-egui/src/lang.rs:406
 #: crates/ui-rune/src/props/names.rs:83
 msgctxt "category-plural"
 msgid "3D Views"
 msgstr "3D pohledy"
 
-#: crates/ui-egui/src/lang.rs:354
+#: crates/ui-egui/src/lang.rs:355
 #: crates/ui-rune/src/props/names.rs:36
 msgctxt "category-plural"
 msgid "Air Terminals"
 msgstr "Jímače"
 
-#: crates/ui-egui/src/lang.rs:384
+#: crates/ui-egui/src/lang.rs:385
 #: crates/ui-rune/src/props/names.rs:66
 msgctxt "category-plural"
 msgid "Beams"
 msgstr "Průvlaky"
 
-#: crates/ui-egui/src/lang.rs:408
+#: crates/ui-egui/src/lang.rs:409
 #: crates/ui-rune/src/props/names.rs:86
 msgctxt "category-plural"
 msgid "CAD Imports"
 msgstr "Importy CAD"
 
-#: crates/ui-egui/src/lang.rs:392
+#: crates/ui-egui/src/lang.rs:393
 #: crates/ui-rune/src/props/names.rs:73
 msgctxt "category-plural"
 msgid "Cable Trays"
 msgstr "Kabelové žlaby"
 
-#: crates/ui-egui/src/lang.rs:394
+#: crates/ui-egui/src/lang.rs:395
 #: crates/ui-rune/src/props/names.rs:75
 msgctxt "category-plural"
 msgid "Cables"
 msgstr "Kabely"
 
-#: crates/ui-egui/src/lang.rs:339
+#: crates/ui-egui/src/lang.rs:340
 #: crates/ui-rune/src/props/names.rs:22
 msgctxt "category-plural"
 msgid "Cameras"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:346
+#: crates/ui-egui/src/lang.rs:347
 #: crates/ui-rune/src/props/names.rs:28
 msgctxt "category-plural"
 msgid "Casework"
 msgstr "Vestavěný nábytek"
 
-#: crates/ui-egui/src/lang.rs:366
+#: crates/ui-egui/src/lang.rs:367
 #: crates/ui-rune/src/props/names.rs:48
 msgctxt "category-plural"
 msgid "Ceilings"
 msgstr "Podhledy"
 
-#: crates/ui-egui/src/lang.rs:410
+#: crates/ui-egui/src/lang.rs:411
 #: crates/ui-rune/src/props/names.rs:88
 msgctxt "category-plural"
 msgid "Circuits"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:343
+#: crates/ui-egui/src/lang.rs:344
 #: crates/ui-rune/src/props/names.rs:25
 msgctxt "category-plural"
 msgid "Columns"
 msgstr "Sloupy"
 
-#: crates/ui-egui/src/lang.rs:344
+#: crates/ui-egui/src/lang.rs:345
 #: crates/ui-rune/src/props/names.rs:26
 msgctxt "category-plural"
 msgid "Components"
 msgstr "Komponenty"
 
-#: crates/ui-egui/src/lang.rs:391
+#: crates/ui-egui/src/lang.rs:392
 #: crates/ui-rune/src/props/names.rs:72
 msgctxt "category-plural"
 msgid "Conduits"
 msgstr "Trubky elektroinstalace"
 
-#: crates/ui-egui/src/lang.rs:382
+#: crates/ui-egui/src/lang.rs:383
 #: crates/ui-rune/src/props/names.rs:64
 msgctxt "category-plural"
 msgid "Corner Mullions"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:380
+#: crates/ui-egui/src/lang.rs:381
 #: crates/ui-rune/src/props/names.rs:62
 msgctxt "category-plural"
 msgid "Curtain Panels"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:359
+#: crates/ui-egui/src/lang.rs:360
 #: crates/ui-rune/src/props/names.rs:41
 msgctxt "category-plural"
 msgid "Data Outlets"
 msgstr "Datové zásuvky"
 
-#: crates/ui-egui/src/lang.rs:413
+#: crates/ui-egui/src/lang.rs:414
 #: crates/ui-rune/src/props/names.rs:91
 msgctxt "category-plural"
 msgid "Detail Groups"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:335
+#: crates/ui-egui/src/lang.rs:336
 #: crates/ui-rune/src/props/names.rs:18
 msgctxt "category-plural"
 msgid "Dimensions"
 msgstr "Kóty"
 
-#: crates/ui-egui/src/lang.rs:329
+#: crates/ui-egui/src/lang.rs:330
 #: crates/ui-rune/src/props/names.rs:12
 msgctxt "category-plural"
 msgid "Doors"
 msgstr "Dveře"
 
-#: crates/ui-egui/src/lang.rs:395
+#: crates/ui-egui/src/lang.rs:396
 #: crates/ui-rune/src/props/names.rs:76
 msgctxt "category-plural"
 msgid "Down Conductors"
 msgstr "Svody hromosvodu"
 
-#: crates/ui-egui/src/lang.rs:348
+#: crates/ui-egui/src/lang.rs:349
 #: crates/ui-rune/src/props/names.rs:30
 msgctxt "category-plural"
 msgid "Drains"
 msgstr "Vpusti"
 
-#: crates/ui-egui/src/lang.rs:390
+#: crates/ui-egui/src/lang.rs:391
 #: crates/ui-rune/src/props/names.rs:71
 msgctxt "category-plural"
 msgid "Ducts"
 msgstr "Vzduchovody"
 
-#: crates/ui-egui/src/lang.rs:396
+#: crates/ui-egui/src/lang.rs:397
 #: crates/ui-rune/src/props/names.rs:77
 msgctxt "category-plural"
 msgid "Earthing Conductors"
 msgstr "Zemnicí vodiče"
 
-#: crates/ui-egui/src/lang.rs:355
+#: crates/ui-egui/src/lang.rs:356
 #: crates/ui-rune/src/props/names.rs:37
 msgctxt "category-plural"
 msgid "Earthing Electrodes"
 msgstr "Zemniče"
 
-#: crates/ui-egui/src/lang.rs:351
+#: crates/ui-egui/src/lang.rs:352
 #: crates/ui-rune/src/props/names.rs:33
 msgctxt "category-plural"
 msgid "Electrical Equipment"
 msgstr "Elektrická zařízení"
 
-#: crates/ui-egui/src/lang.rs:338
+#: crates/ui-egui/src/lang.rs:339
 #: crates/ui-rune/src/props/names.rs:21
 msgctxt "category-plural"
 msgid "Elevations"
 msgstr "Pohledy"
 
-#: crates/ui-egui/src/lang.rs:371
+#: crates/ui-egui/src/lang.rs:372
 #: crates/ui-rune/src/props/names.rs:53
 msgctxt "category-plural"
 msgid "Filled Regions"
 msgstr "Vyplněné oblasti"
 
-#: crates/ui-egui/src/lang.rs:331
+#: crates/ui-egui/src/lang.rs:332
 #: crates/ui-rune/src/props/names.rs:14
 msgctxt "category-plural"
 msgid "Floors"
 msgstr "Podlahy"
 
-#: crates/ui-egui/src/lang.rs:387
+#: crates/ui-egui/src/lang.rs:388
 #: crates/ui-rune/src/props/names.rs:68
 msgctxt "category-plural"
 msgid "Footings"
@@ -32079,7 +32076,7 @@ msgctxt "category-plural"
 msgid "Framing"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:375
+#: crates/ui-egui/src/lang.rs:376
 #: crates/ui-rune/src/props/names.rs:58
 msgctxt "category-plural"
 msgid "Framing Members"
@@ -32090,313 +32087,313 @@ msgctxt "category-plural"
 msgid "Framing Systems"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:374
+#: crates/ui-egui/src/lang.rs:375
 #: crates/ui-rune/src/props/names.rs:55
 msgctxt "category-plural"
 msgid "Framing Types"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:345
+#: crates/ui-egui/src/lang.rs:346
 #: crates/ui-rune/src/props/names.rs:27
 msgctxt "category-plural"
 msgid "Furniture"
 msgstr "Nábytek"
 
-#: crates/ui-egui/src/lang.rs:358
+#: crates/ui-egui/src/lang.rs:359
 #: crates/ui-rune/src/props/names.rs:40
 msgctxt "category-plural"
 msgid "Generic Components"
 msgstr "Obecné komponenty"
 
-#: crates/ui-egui/src/lang.rs:334
+#: crates/ui-egui/src/lang.rs:335
 #: crates/ui-rune/src/props/names.rs:17
 msgctxt "category-plural"
 msgid "Grids"
 msgstr "Modulové osy"
 
-#: crates/ui-egui/src/lang.rs:356
+#: crates/ui-egui/src/lang.rs:357
 #: crates/ui-rune/src/props/names.rs:38
 msgctxt "category-plural"
 msgid "Inspection Boxes"
 msgstr "Revizní šachty"
 
-#: crates/ui-egui/src/lang.rs:333
+#: crates/ui-egui/src/lang.rs:334
 #: crates/ui-rune/src/props/names.rs:16
 msgctxt "category-plural"
 msgid "Levels"
 msgstr "Podlaží"
 
-#: crates/ui-egui/src/lang.rs:357
+#: crates/ui-egui/src/lang.rs:358
 #: crates/ui-rune/src/props/names.rs:39
 msgctxt "category-plural"
 msgid "Lighting Fixtures"
 msgstr "Osvětlovací tělesa"
 
-#: crates/ui-egui/src/lang.rs:399
+#: crates/ui-egui/src/lang.rs:400
 #: crates/ui-rune/src/props/names.rs:79
 msgctxt "category-plural"
 msgid "Lines"
 msgstr "Čáry detailu"
 
-#: crates/ui-egui/src/lang.rs:406
+#: crates/ui-egui/src/lang.rs:407
 #: crates/ui-rune/src/props/names.rs:84
 msgctxt "category-plural"
 msgid "Linked Models"
 msgstr "Připojené modely"
 
-#: crates/ui-egui/src/lang.rs:372
+#: crates/ui-egui/src/lang.rs:373
 #: crates/ui-rune/src/props/names.rs:54
 msgctxt "category-plural"
 msgid "Mass Floors"
 msgstr "Podlaží objemu"
 
-#: crates/ui-egui/src/lang.rs:368
+#: crates/ui-egui/src/lang.rs:369
 #: crates/ui-rune/src/props/names.rs:50
 msgctxt "category-plural"
 msgid "Masses"
 msgstr "Objemy"
 
-#: crates/ui-egui/src/lang.rs:369
+#: crates/ui-egui/src/lang.rs:370
 #: crates/ui-rune/src/props/names.rs:51
 msgctxt "category-plural"
 msgid "Materials"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:412
+#: crates/ui-egui/src/lang.rs:413
 #: crates/ui-rune/src/props/names.rs:90
 msgctxt "category-plural"
 msgid "Model Groups"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:381
+#: crates/ui-egui/src/lang.rs:382
 #: crates/ui-rune/src/props/names.rs:63
 msgctxt "category-plural"
 msgid "Mullions"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:409
+#: crates/ui-egui/src/lang.rs:410
 #: crates/ui-rune/src/props/names.rs:87
 msgctxt "category-plural"
 msgid "Multi-Category"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:402
+#: crates/ui-egui/src/lang.rs:403
 msgctxt "category-plural"
 msgid "North Arrows"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:352
+#: crates/ui-egui/src/lang.rs:353
 #: crates/ui-rune/src/props/names.rs:34
 msgctxt "category-plural"
 msgid "Outlets"
 msgstr "Zásuvky"
 
-#: crates/ui-egui/src/lang.rs:361
+#: crates/ui-egui/src/lang.rs:362
 #: crates/ui-rune/src/props/names.rs:43
 msgctxt "category-plural"
 msgid "Patch Panels"
 msgstr "Propojovací panely"
 
-#: crates/ui-egui/src/lang.rs:350
+#: crates/ui-egui/src/lang.rs:351
 #: crates/ui-rune/src/props/names.rs:32
 msgctxt "category-plural"
 msgid "Pipe Accessories"
 msgstr "Příslušenství potrubí"
 
-#: crates/ui-egui/src/lang.rs:349
+#: crates/ui-egui/src/lang.rs:350
 #: crates/ui-rune/src/props/names.rs:31
 msgctxt "category-plural"
 msgid "Pipe Fittings"
 msgstr "Tvarovky potrubí"
 
-#: crates/ui-egui/src/lang.rs:389
+#: crates/ui-egui/src/lang.rs:390
 #: crates/ui-rune/src/props/names.rs:70
 msgctxt "category-plural"
 msgid "Pipes"
 msgstr "Potrubí"
 
-#: crates/ui-egui/src/lang.rs:347
+#: crates/ui-egui/src/lang.rs:348
 #: crates/ui-rune/src/props/names.rs:29
 msgctxt "category-plural"
 msgid "Plumbing Fixtures"
 msgstr "Zařizovací předměty"
 
-#: crates/ui-egui/src/lang.rs:407
+#: crates/ui-egui/src/lang.rs:408
 #: crates/ui-rune/src/props/names.rs:85
 msgctxt "category-plural"
 msgid "Point Clouds"
 msgstr "Mračna bodů"
 
-#: crates/ui-egui/src/lang.rs:411
+#: crates/ui-egui/src/lang.rs:412
 #: crates/ui-rune/src/props/names.rs:89
 msgctxt "category-plural"
 msgid "Project Information"
 msgstr "Informace o projektu"
 
-#: crates/ui-egui/src/lang.rs:379
+#: crates/ui-egui/src/lang.rs:380
 #: crates/ui-rune/src/props/names.rs:61
 msgctxt "category-plural"
 msgid "Property Lines"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:362
+#: crates/ui-egui/src/lang.rs:363
 #: crates/ui-rune/src/props/names.rs:44
 msgctxt "category-plural"
 msgid "Racks"
 msgstr "Datové rozvaděče"
 
-#: crates/ui-egui/src/lang.rs:378
+#: crates/ui-egui/src/lang.rs:379
 #: crates/ui-rune/src/props/names.rs:60
 msgctxt "category-plural"
 msgid "Railings"
 msgstr "Zábradlí"
 
-#: crates/ui-egui/src/lang.rs:377
+#: crates/ui-egui/src/lang.rs:378
 #: crates/ui-rune/src/props/names.rs:59
 msgctxt "category-plural"
 msgid "Ramps"
 msgstr "Rampy"
 
-#: crates/ui-egui/src/lang.rs:386
+#: crates/ui-egui/src/lang.rs:387
 msgctxt "category-plural"
 msgid "Rebar"
 msgstr "Výztuž"
 
-#: crates/ui-egui/src/lang.rs:414
+#: crates/ui-egui/src/lang.rs:415
 #: crates/ui-rune/src/props/names.rs:92
 msgctxt "category-plural"
 msgid "Repeating Details"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:365
+#: crates/ui-egui/src/lang.rs:366
 #: crates/ui-rune/src/props/names.rs:47
 msgctxt "category-plural"
 msgid "Roofs"
 msgstr "Střechy"
 
-#: crates/ui-egui/src/lang.rs:383
+#: crates/ui-egui/src/lang.rs:384
 #: crates/ui-rune/src/props/names.rs:65
 msgctxt "category-plural"
 msgid "Room Separators"
 msgstr "Oddělovače místností"
 
-#: crates/ui-egui/src/lang.rs:332
+#: crates/ui-egui/src/lang.rs:333
 #: crates/ui-rune/src/props/names.rs:15
 msgctxt "category-plural"
 msgid "Rooms"
 msgstr "Místnosti"
 
-#: crates/ui-egui/src/lang.rs:404
+#: crates/ui-egui/src/lang.rs:405
 #: crates/ui-rune/src/props/names.rs:82
 msgctxt "category-plural"
 msgid "Schedules"
 msgstr "Výkazy"
 
-#: crates/ui-egui/src/lang.rs:403
+#: crates/ui-egui/src/lang.rs:404
 msgctxt "category-plural"
 msgid "Scope Boxes"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:337
+#: crates/ui-egui/src/lang.rs:338
 #: crates/ui-rune/src/props/names.rs:20
 msgctxt "category-plural"
 msgid "Sections"
 msgstr "Řezy"
 
-#: crates/ui-egui/src/lang.rs:367
+#: crates/ui-egui/src/lang.rs:368
 #: crates/ui-rune/src/props/names.rs:49
 msgctxt "category-plural"
 msgid "Shaft Openings"
 msgstr "Šachtové otvory"
 
-#: crates/ui-egui/src/lang.rs:340
+#: crates/ui-egui/src/lang.rs:341
 #: crates/ui-rune/src/props/names.rs:23
 msgctxt "category-plural"
 msgid "Sheets"
 msgstr "Výkresy"
 
-#: crates/ui-egui/src/lang.rs:363
+#: crates/ui-egui/src/lang.rs:364
 #: crates/ui-rune/src/props/names.rs:45
 msgctxt "category-plural"
 msgid "Site"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:401
+#: crates/ui-egui/src/lang.rs:402
 #: crates/ui-rune/src/props/names.rs:81
 msgctxt "category-plural"
 msgid "Spot Coordinates"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:400
+#: crates/ui-egui/src/lang.rs:401
 #: crates/ui-rune/src/props/names.rs:80
 msgctxt "category-plural"
 msgid "Spot Elevations"
 msgstr "Výškové kóty"
 
-#: crates/ui-egui/src/lang.rs:364
+#: crates/ui-egui/src/lang.rs:365
 #: crates/ui-rune/src/props/names.rs:46
 msgctxt "category-plural"
 msgid "Stairs"
 msgstr "Schodiště"
 
-#: crates/ui-egui/src/lang.rs:388
+#: crates/ui-egui/src/lang.rs:389
 #: crates/ui-rune/src/props/names.rs:69
 msgctxt "category-plural"
 msgid "Strip Footings"
 msgstr "Základové pásy"
 
-#: crates/ui-egui/src/lang.rs:385
+#: crates/ui-egui/src/lang.rs:386
 #: crates/ui-rune/src/props/names.rs:67
 msgctxt "category-plural"
 msgid "Structural Columns"
 msgstr "Konstrukční sloupy"
 
-#: crates/ui-egui/src/lang.rs:376
+#: crates/ui-egui/src/lang.rs:377
 msgctxt "category-plural"
 msgid "Structural Framing"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:353
+#: crates/ui-egui/src/lang.rs:354
 #: crates/ui-rune/src/props/names.rs:35
 msgctxt "category-plural"
 msgid "Switches"
 msgstr "Vypínače"
 
-#: crates/ui-egui/src/lang.rs:336
+#: crates/ui-egui/src/lang.rs:337
 #: crates/ui-rune/src/props/names.rs:19
 msgctxt "category-plural"
 msgid "Tags"
 msgstr "Popisky"
 
-#: crates/ui-egui/src/lang.rs:397
+#: crates/ui-egui/src/lang.rs:398
 #: crates/ui-rune/src/props/names.rs:78
 msgctxt "category-plural"
 msgid "Text Notes"
 msgstr "Textové poznámky"
 
-#: crates/ui-egui/src/lang.rs:398
+#: crates/ui-egui/src/lang.rs:399
 msgctxt "category-plural"
 msgid "TextTables"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:341
+#: crates/ui-egui/src/lang.rs:342
 msgctxt "category-plural"
 msgid "Title Blocks"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:370
+#: crates/ui-egui/src/lang.rs:371
 #: crates/ui-rune/src/props/names.rs:52
 msgctxt "category-plural"
 msgid "Toposolids"
 msgstr ""
 
-#: crates/ui-egui/src/lang.rs:342
+#: crates/ui-egui/src/lang.rs:343
 #: crates/ui-rune/src/props/names.rs:24
 msgctxt "category-plural"
 msgid "Viewports"
 msgstr "Výřezy pohledů"
 
-#: crates/ui-egui/src/lang.rs:360
+#: crates/ui-egui/src/lang.rs:361
 #: crates/ui-rune/src/props/names.rs:42
 msgctxt "category-plural"
 msgid "Voice Outlets"
@@ -32408,13 +32405,13 @@ msgctxt "category-plural"
 msgid "Walls"
 msgstr "Stěny"
 
-#: crates/ui-egui/src/lang.rs:330
+#: crates/ui-egui/src/lang.rs:331
 #: crates/ui-rune/src/props/names.rs:13
 msgctxt "category-plural"
 msgid "Windows"
 msgstr "Okna"
 
-#: crates/ui-egui/src/lang.rs:393
+#: crates/ui-egui/src/lang.rs:394
 #: crates/ui-rune/src/props/names.rs:74
 msgctxt "category-plural"
 msgid "Wires"
@@ -33946,4 +33943,7 @@ msgstr "Horní"
 #~ msgstr ""
 #: crates/ui-egui/src/notes.rs:652
 #~ msgid "Letter Spacing"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+#~ msgid "Click a straight wall to place the sweep on it."
 #~ msgstr ""

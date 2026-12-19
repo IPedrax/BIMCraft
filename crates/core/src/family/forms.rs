@@ -740,9 +740,18 @@ pub fn sweep(
 /// start and `xb` at the end, each a vector in the plane its end is cut in (square to the run, of length 1; mitred, longer,
 /// as [`stations`] makes it). Its triangles, turned out.
 pub(crate) fn sweep_run(regions: &[Region], (a, xa): (P3, P3), (b, xb): (P3, P3), up: P3) -> Result<Vec<[P3; 3]>, String> {
-    let st = [Station { at: a, x: xa, y: up }, Station { at: b, x: xb, y: up }];
+    sweep_frames(regions, &[(a, xa), (b, xb)], up)
+}
+
+/// Carry a profile through all the frames of a wall sweep. Only the two ends are capped.
+pub(crate) fn sweep_frames(regions: &[Region], frames: &[(P3, P3)], up: P3) -> Result<Vec<[P3; 3]>, String> {
+    if frames.len() < 2 {
+        return Err("a sweep needs two ends".into());
+    }
+    let st: Vec<_> = frames.iter().map(|&(at, x)| Station { at, x, y: up }).collect();
+    let last = &st[st.len() - 1];
     let rings: Vec<&Vec<P2>> = regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).collect();
-    if 4 * rings.iter().map(|r| r.len()).sum::<usize>() > super::MAX_TRIANGLES {
+    if 2 * st.len() * rings.iter().map(|r| r.len()).sum::<usize>() > super::MAX_TRIANGLES {
         return Err(format!("it would be more than {} triangles", super::MAX_TRIANGLES));
     }
     let mut tris = Vec::new();
@@ -755,7 +764,7 @@ pub(crate) fn sweep_run(regions: &[Region], (a, xa): (P3, P3), (b, xb): (P3, P3)
         for [i, j, k] in caps {
             let (pa, pb, pc) = (points[i], points[j], points[k]);
             tris.push([placed(&st[0], pa), placed(&st[0], pc), placed(&st[0], pb)]);
-            tris.push([placed(&st[1], pa), placed(&st[1], pb), placed(&st[1], pc)]);
+            tris.push([placed(last, pa), placed(last, pb), placed(last, pc)]);
         }
     }
     closed(tris.into_iter().filter(|t| area3(t) > 1e-6).collect())

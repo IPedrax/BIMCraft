@@ -345,6 +345,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
         6,
         &[ID, TYPE, LEVEL, LENGTH, HEIGHT, THICKNESS, AREA, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
+    ("wallsweep", 6, &[HOST_WALL, PROFILE, TYPE, LEVEL, LENGTH, VOLUME, ID, COUNT]),
     // A curtain wall's parts have no ids of their own: `host` is its wall, what picking a row selects.
     ("curtainpanel", 5, &[TYPE, WIDTH, HEIGHT, AREA, HOST_WALL, THICKNESS, COUNT]),
     ("mullion", 3, &[TYPE, LENGTH, HOST_WALL, COUNT]),
@@ -781,7 +782,7 @@ pub fn all_categories() -> Vec<&'static str> {
 pub fn built() -> Vec<&'static str> {
     categories()
         .into_iter()
-        .filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor" | "framingmember" | "propertyline" | "sheet"))
+        .filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor" | "framingmember" | "wallsweep" | "propertyline" | "sheet"))
         .collect()
 }
 
@@ -920,13 +921,12 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if sc.categories.len() > MAX_FIELDS {
         return Err(format!("it lists {} categories; a schedule lists up to {MAX_FIELDS}", sc.categories.len()));
     }
-    if let Some(c) = sc
-        .categories
-        .iter()
-        .find(|c| !categories().contains(&category(c).as_str()) || matches!(category(c).as_str(), "massfloor" | "framingmember" | "sheet"))
-    {
-        let there: Vec<&str> = categories().into_iter().filter(|c| !matches!(*c, "massfloor" | "framingmember" | "sheet")).collect();
-        return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
+    if !sc.categories.is_empty() {
+        let there: Vec<&str> =
+            categories().into_iter().filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "sheet")).collect();
+        if let Some(c) = sc.categories.iter().find(|c| !there.contains(&category(c).as_str())) {
+            return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
+        }
     }
     if let Some((of, name)) = builtin(Some(&sc.name), None).filter(|(of, _)| *of != cat) {
         return Err(format!("`{}` is the {of}s' {name} every project has; call a schedule of {cat}s something else", sc.name));
@@ -1315,6 +1315,9 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     if matches!(cat, "curtainpanel" | "mullion") {
         return curtain_parts(m, cat);
     }
+    if cat == "wallsweep" {
+        return wall_sweeps(m);
+    }
     if cat == MULTI {
         let cats = listed(sc);
         let rooms = Rooms::new(m);
@@ -1381,6 +1384,29 @@ fn curtain_parts<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
     out
 }
 
+/// A row for each measured sweep, picked through its host wall.
+fn wall_sweeps(m: &Model) -> Vec<(Id, &Element, Value)> {
+    use crate::walls::sweeps::quantity;
+
+    let index = m.wall_index();
+    let mut out = Vec::new();
+    for (&id, e) in &m.elements {
+        let Element::Wall(w) = e else { continue };
+        for sweep in &w.sweeps {
+            let Some(q) = quantity::measure(m, id, w, sweep, Some(&index)) else { continue };
+            out.push((
+                id,
+                e,
+                serde_json::json!({
+                    "id": sweep.id, "host": id, "profile": sweep.profile, "type": sweep.type_name, "level": w.level,
+                    "length": fine(q.length), "volume_m3": fine(q.volume / 1e9),
+                }),
+            ));
+        }
+    }
+    out
+}
+
 /// [`table`], kept with the model for the state its elements are in: what a view asks of it on every repaint. `view` names
 /// the schedule `sc` is: the element's id, or `None` for a schedule every project has. A command's copy of the model makes
 /// the table again.
@@ -1389,6 +1415,10 @@ pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Tabl
     // elements' state the cache is kept by: it is worked out each time.
     if let Some(t) = &sc.takeoff {
         return crate::takeoff::table(m, t).map(Arc::new);
+    }
+    // The sweep's profile family and its wall type can change without an element revision.
+    if category(&sc.of) == "wallsweep" {
+        return table(m, sc).map(Arc::new);
     }
     let key = match view {
         Some(id) => TableKey::Element(m.guid(id)),
@@ -1732,6 +1762,9 @@ fn cells(t: &Table) -> (Vec<String>, Vec<Vec<crate::xlsx::Cell>>) {
         .collect();
     (headings, rows)
 }
+
+#[cfg(test)]
+mod sweep_tests;
 
 #[cfg(test)]
 mod tests {

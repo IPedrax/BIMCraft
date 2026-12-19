@@ -3707,7 +3707,11 @@ fn section_base_cancellable(
         if cancelled() {
             return None;
         }
-        assert!(s.cuts(v.start + u * first, u, last - first).is_empty(), "{} is cut by a line it lies all on one side of", s.owner());
+        assert!(
+            s.section_cuts(v.start + u * first, u, last - first).is_empty(),
+            "{} is cut by a line it lies all on one side of",
+            s.owner()
+        );
     }
     // The solids of what the line's plane may cross, element by element, as they are in the work: the box asked first, then
     // what it is.
@@ -3743,7 +3747,7 @@ fn section_base_cancellable(
         let member = crate::family::visibility::framing(s.vis()) == Some(true);
         let joist = member && matches!(m.elements.get(s.owner()), Some(Element::Floor(_) | Element::Roof(_)));
         // Cut from where the view begins, then back along the line from its start.
-        for ring in s.cuts(v.start + u * first, u, last - first) {
+        for ring in s.section_cuts(v.start + u * first, u, last - first) {
             let ring: Vec<P2> = ring.into_iter().map(|q| P2(q.0 + first, q.1)).collect();
             if joist {
                 joists.entry(s.owner()).or_default().push(ring.clone());
@@ -5624,7 +5628,16 @@ pub(crate) fn plan_raw(
                 continue;
             }
             d.owner = Some(id);
-            if b.bottom < range.cut && b.top > range.cut {
+            let cut = b.bottom < range.cut && b.top > range.cut;
+            if let Some(arc) = b.arc {
+                let part = d.part;
+                d.part(if cut { Part::Cut } else { Part::Projection });
+                let tolerance = (0.25 / d.view.scale).clamp(0.001, 0.5);
+                for ring in arc.plan(cut.then_some(range.cut), tolerance) {
+                    d.line(&ring, if cut { Pen::CUT } else { BY_CATEGORY }, INK, true);
+                }
+                d.part(part);
+            } else if cut {
                 for ring in crate::family::views::plan_cut_outlines(&b.tris, range.cut) {
                     d.line(&ring, Pen::CUT, INK, true);
                 }
@@ -10584,6 +10597,9 @@ fn paint(pm: &mut Pixmap, d: &Drawing, t: Transform, clip: Option<&tiny_skia::Ma
         }
     }
 }
+
+#[cfg(test)]
+mod sweep_tests;
 
 #[cfg(test)]
 mod tests {
