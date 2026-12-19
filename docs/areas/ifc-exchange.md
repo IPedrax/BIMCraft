@@ -39,3 +39,43 @@ connected to the host by their aggregation, not by a group.
 
 A computed framing that the wall, floor or roof still has is written as before; a plugin that materializes it should `unframe`
 the host, since the core does not guess which of the two is the one to export. IfcOpenShell reads both.
+
+## Wall sweeps
+
+Each of a wall's sweeps (`Wall::sweeps`) is a product of its own, never part of the wall's body, as Revit writes a wall sweep
+(`ifc/coverings.rs`). By default it is an `IfcCovering` of predefined type `MOLDING` (IFC4 added it; IFC2x3 writes
+`USERDEFINED` with the object type `MOLDING`, `v2x3.rs`), where Revit's default is an `IfcBuildingElementProxy`: IFC defines a
+covering as an element fully dependent on the one it covers, and lists moldings among them. It covers its wall through
+`IfcRelCoversBldgElements` in IFC4 and IFC2x3, one relation per wall, and stands in the wall's storey. IFC4.3 deprecates that
+relation, so there the wall aggregates its sweeps (`IfcRelAggregates`, the one that holds its framing members and bars too), which
+stand in no storey of their own. A profile
+family's Export to IFC As (`family {ifc: {class, predefined?, object_type?}}`, as Revit's IfcExportAs) writes its sweeps as
+that class instead, covering nothing and contained in the storey.
+
+A sweep's GlobalId is its own GUID, so taking another sweep off the wall changes none. Its Name is `Profile : Type`, its Tag its
+id. Its body is the pieces the 3D view draws (`sweeps::built_each`), each a closed triangulated face set (IFC2x3's faceted
+B-rep), placed in its storey's axes: the mitres, returns and the cuts a door or window makes are in it, and a sweep that can't
+be built writes nothing. Sweeps of one profile type share one `IfcCoveringType` named after it. Its material is its own, else
+the wall's look the 3D view gives it. `Pset_CoveringCommon` holds Reference (`Profile : Type`) and, in a phased project, the
+wall's Status; `BIMCraft_WallSweep` holds Profile, Type, Host (the wall's GlobalId), Face, Height (Along when vertical),
+Offset, Flip, Vertical, StartOffset and EndOffset; `BIMCraft_CoveringQuantities` holds Length, CrossSectionArea (m²) and
+NetVolume (m³), the length being the volume over the section, along the section's middle (`Qto_CoveringBaseQuantities` has
+only widths and areas). A molding round a house is one product per wall, as BIMCraft's sweep is a wall's.
+
+An import reads a covering that isn't a ceiling as a generic component of its class, also where IFC4.3 makes it its host's
+part ([IFC import](ifc-import.md#classes)): the profile family isn't in the file, so a sweep doesn't come back as a sweep.
+
+## Fascias
+
+A roof's fascias (`Roof::fascias`) go out as a wall's sweeps do, through the same writer (`Step::sweeps` in
+`ifc/coverings.rs`, with `roof_fascias` in place of `wall_sweeps`): each fascia one product, whichever eaves it runs along,
+its body a closed face set for each run built, mitres included; a run on an edge that is no longer a level eave isn't in it,
+and a fascia with no run built writes nothing. IFC's covering types have no value for a fascia, so it is an `IfcCovering` of
+predefined type `USERDEFINED` with the object type `FASCIA` (`CLADDING` would file it with wall cladding), its Name and
+its `IfcCoveringType`'s its fascia type's (`types.fascia`), the type of none defined. Its GlobalId is its own GUID, its Tag its Mark, else its id. It
+covers its roof (`IfcRelCoversBldgElements`; aggregated into the roof in IFC4.3) and stands in the roof's storey.
+`BIMCraft_Fascia` holds Profile and Type (the profile family and its type the fascia type carries), Host, Edges (the footprint's edge numbers), At, Horizontal, Vertical, Flip, UpsideDown
+and Angle (in the file's plane angle unit, the radian); its quantities are as a wall sweep's but for Length, which is the
+fascia's own (`fascia::length`, Revit's Length: along its origin, out to its mitres, as the `fascia` command and
+Properties give it), and its profile's Export to IFC As is as a wall sweep's. Revit writes a fascia through
+its generic exporter, a proxy by default. It comes back from IFC as a generic component, as a wall's sweep does.

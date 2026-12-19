@@ -295,7 +295,7 @@ fn right(d: P2) -> P2 {
 
 /// The way a sweep's profile x runs across its end at `at` (`before` the way it comes in, `after` the way it goes on): square
 /// to the run where nothing meets it, else the mitre's, as long as it must be to keep the profile's size.
-fn across(before: P2, after: P2) -> P2 {
+pub(crate) fn across(before: P2, after: P2) -> P2 {
     let m = (right(before) + right(after)).unit();
     let c = m.dot(right(before));
     if c < 0.05 { right(before) } else { m * (1.0 / c) }
@@ -369,18 +369,24 @@ pub(crate) fn meshes(m: &Model, id: Id, index: Option<&Index>) -> Vec<(Vec<[P3; 
 
 /// Wall `id`'s sweeps worked out ([`Built`]): those that can't be built left out.
 pub(crate) fn built(m: &Model, id: Id, index: Option<&Index>) -> Vec<Built> {
+    built_each(m, id, index).into_iter().flat_map(|(_, b)| b).collect()
+}
+
+/// Wall `id`'s sweeps worked out, each by its index in the wall's `sweeps` with its pieces: what IFC writes a product of
+/// each. Those that can't be built are left out, and those past [`MAX_SWEEP_TRIANGLES`] together, as [`built`] leaves them.
+pub(crate) fn built_each(m: &Model, id: Id, index: Option<&Index>) -> Vec<(usize, Vec<Built>)> {
     let Some(w) = m.wall(id) else { return Vec::new() };
     if w.sweeps.is_empty() || w.arc != 0.0 || w.slant != 0.0 || crate::curtain::pattern(m, w).is_some() {
         return Vec::new();
     }
     let mut total = 0;
     let mut out = Vec::new();
-    for b in w.sweeps.iter().filter_map(|s| mesh(m, id, w, s, index).ok()) {
+    for (i, b) in w.sweeps.iter().enumerate().filter_map(|(i, s)| Some((i, mesh(m, id, w, s, index).ok()?))) {
         total += b.iter().map(|x| x.tris.len()).sum::<usize>();
         if total > MAX_SWEEP_TRIANGLES {
             break;
         }
-        out.extend(b);
+        out.push((i, b));
     }
     out
 }
