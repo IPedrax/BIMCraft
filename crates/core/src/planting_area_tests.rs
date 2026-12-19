@@ -22,6 +22,15 @@ fn refused(s: &mut Session, id: &str, p: Value) -> String {
     e
 }
 
+/// A new project with a type of the plant family for each of perennials, grasses and groundcover.
+fn garden() -> Session {
+    let mut s = Session::new();
+    for habit in ["perennial", "grass", "groundcover"] {
+        run(&mut s, "plant", json!({"habit": habit}));
+    }
+    s
+}
+
 fn id_of(v: &Value) -> Id {
     v["id"].as_u64().unwrap_or_else(|| panic!("no id in {v}")) as Id
 }
@@ -39,13 +48,13 @@ fn bed(s: &mut Session) -> Id {
         s,
         "planting_area",
         json!({"boundary": [[0, 0], [10000, 0], [10000, 6000], [0, 6000]], "density": 4, "seed": 7,
-               "mix": [{"family": "Generic Perennial", "share": 75}, {"family": "Generic Grass", "share": 25}]}),
+               "mix": [{"family": "Plant", "type": "Perennial", "share": 75}, {"family": "Plant", "type": "Grass", "share": 25}]}),
     ))
 }
 
 #[test]
 fn a_planting_area_derives_the_same_positions_from_its_seed() {
-    let mut s = Session::new();
+    let mut s = garden();
     let id = bed(&mut s);
     let told = crate::commands::element_json(&s.model, id);
     assert_eq!(
@@ -69,7 +78,11 @@ fn a_planting_area_derives_the_same_positions_from_its_seed() {
     let mut again = Session::new();
     *again.model_mut() = crate::model::Model::read(&text).unwrap().0;
     assert_eq!(places(area(&again, id)).to_vec(), first);
-    run(&mut s, "planting_area", json!({"boundary": [[20000, 0], [25000, 0], [25000, 5000]], "plant": "Generic Shrub", "spacing": 1500}));
+    run(
+        &mut s,
+        "planting_area",
+        json!({"boundary": [[20000, 0], [25000, 0], [25000, 5000]], "plant": {"family": "Plant", "type": "Generic Shrub"}, "spacing": 1500}),
+    );
     assert_eq!(places(area(&s, id)).to_vec(), first);
     // Another seed, other places; the seed back, the first again.
     run(&mut s, "planting_area", json!({"id": id, "seed": 8}));
@@ -88,12 +101,12 @@ fn a_planting_area_derives_the_same_positions_from_its_seed() {
 
 #[test]
 fn the_mix_shares_hold_to_within_one_plant() {
-    let mut s = Session::new();
+    let mut s = garden();
     for (density, shares) in
         [(4.0, vec![75.0, 25.0]), (0.37, vec![33.34, 33.33, 33.33]), (9.3, vec![50.0, 30.0, 15.0, 5.0]), (0.05, vec![60.0, 40.0])]
     {
-        let families = ["Generic Perennial", "Generic Grass", "Generic Shrub", "Generic Groundcover"];
-        let mix: Vec<Value> = shares.iter().zip(families).map(|(share, f)| json!({"family": f, "share": share})).collect();
+        let types = ["Perennial", "Grass", "Generic Shrub", "Groundcover"];
+        let mix: Vec<Value> = shares.iter().zip(types).map(|(share, t)| json!({"family": "Plant", "type": t, "share": share})).collect();
         let id = id_of(&run(
             &mut s,
             "planting_area",
@@ -116,57 +129,65 @@ fn the_mix_shares_hold_to_within_one_plant() {
         &mut s,
         "planting_area",
         json!({"boundary": [[0, 20000], [4000, 20000], [4000, 24000], [0, 24000]], "density": 1,
-               "mix": [{"family": "Generic Shrub", "share": 50}, {"family": "Generic Grass"}, {"family": "Generic Perennial"}]}),
+               "mix": [{"family": "Plant", "type": "Generic Shrub", "share": 50}, {"family": "Plant", "type": "Grass"}, {"family": "Plant", "type": "Perennial"}]}),
     ));
     assert_eq!(area(&s, id).mix.iter().map(|x| x.share).collect::<Vec<_>>(), vec![50.0, 25.0, 25.0]);
 }
 
 #[test]
 fn a_planting_area_is_checked_and_says_what_to_fix() {
-    let mut s = Session::new();
+    let mut s = garden();
     let ring = json!([[0, 0], [10000, 0], [10000, 10000], [0, 10000]]);
     let no = |s: &mut Session, extra: Value| {
-        let mut p = json!({"boundary": ring, "plant": "Generic Shrub", "density": 1});
+        let mut p = json!({"boundary": ring, "plant": {"family": "Plant", "type": "Generic Shrub"}, "density": 1});
         for (k, v) in extra.as_object().unwrap() {
             p[k] = v.clone();
         }
         refused(s, "planting_area", p)
     };
     assert!(
-        no(&mut s, json!({"plant": null, "mix": [{"family": "Generic Shrub", "share": 60}, {"family": "Generic Grass", "share": 30}]}))
+        no(&mut s, json!({"plant": null, "mix": [{"family": "Plant", "type": "Generic Shrub", "share": 60}, {"family": "Plant", "type": "Grass", "share": 30}]}))
             .contains("add up to 90 %, not 100")
     );
     assert!(no(&mut s, json!({"density": 0.001})).contains("0.01 to 100 plants a m²"));
     assert!(no(&mut s, json!({"density": 250})).contains("0.01 to 100 plants a m²"));
     assert!(no(&mut s, json!({"density": 2, "spacing": 500})).contains("not both"));
     assert!(no(&mut s, json!({"plant": "Table"})).contains("no planting family"));
-    assert!(no(&mut s, json!({"plant": {"family": "Generic Shrub", "type": "Nope"}})).contains("has no type"));
+    assert!(no(&mut s, json!({"plant": {"family": "Plant", "type": "Nope"}})).contains("has no type"));
     assert!(
-        no(&mut s, json!({"plant": null, "mix": [{"family": "Generic Shrub"}, {"family": "Generic Shrub"}]})).contains("in its mix twice")
+        no(
+            &mut s,
+            json!({"plant": null, "mix": [{"family": "Plant", "type": "Generic Shrub"}, {"family": "Plant", "type": "Generic Shrub"}]})
+        )
+        .contains("in its mix twice")
     );
     assert!(!no(&mut s, json!({"boundary": [[0, 0], [10000, 0]]})).is_empty(), "two points bound nothing");
     // More than an area holds: refused with the count and what to do.
     let e = refused(
         &mut s,
         "planting_area",
-        json!({"name": "Meadow", "boundary": [[0, 0], [100000, 0], [100000, 100000], [0, 100000]], "plant": "Generic Grass", "density": 9}),
+        json!({"name": "Meadow", "boundary": [[0, 0], [100000, 0], [100000, 100000], [0, 100000]], "plant": {"family": "Plant", "type": "Grass"}, "density": 9}),
     );
     assert!(e.contains("planting area `Meadow` would hold 90000 plants: lower its density or split it"), "{e}");
     // A type of its mix cannot be deleted under it, and a renamed one is followed.
-    let id = id_of(&run(&mut s, "planting_area", json!({"boundary": ring, "plant": "Generic Shrub", "density": 1})));
-    run(&mut s, "rename_type", json!({"family": "Generic Shrub", "type": "Default", "name": "Box"}));
+    let id = id_of(&run(
+        &mut s,
+        "planting_area",
+        json!({"boundary": ring, "plant": {"family": "Plant", "type": "Generic Shrub"}, "density": 1}),
+    ));
+    run(&mut s, "rename_type", json!({"family": "Plant", "type": "Generic Shrub", "name": "Box"}));
     assert_eq!(area(&s, id).mix[0].type_name, "Box");
 }
 
 #[test]
 fn bake_turns_positions_into_components_once() {
-    let mut s = Session::new();
+    let mut s = garden();
     let id = bed(&mut s);
     let stood: Vec<(i64, i64)> = places(area(&s, id)).iter().map(|p| (p.at.0.round() as i64, p.at.1.round() as i64)).collect();
     let by = counts(area(&s, id));
     let baked = run(&mut s, "planting_area", json!({"id": id, "bake": true}));
     assert_eq!((baked["count"].as_u64(), baked["baked"].as_bool()), (Some(240), Some(true)), "{baked}");
-    assert_eq!(baked["group_name"].as_str(), Some("Planting – Default"));
+    assert_eq!(baked["group_name"].as_str(), Some("Planting – Perennial"));
     // The area is gone, and each plant is a component where it stood, of the type it was.
     assert!(s.model.elements.get(id).is_none());
     let made: Vec<&crate::model::Component> =
@@ -177,8 +198,8 @@ fn bake_turns_positions_into_components_once() {
     at.sort();
     want.sort();
     assert_eq!(at, want);
-    assert_eq!(made.iter().filter(|c| c.family == "Generic Perennial").count(), by[0]);
-    assert_eq!(made.iter().filter(|c| c.family == "Generic Grass").count(), by[1]);
+    assert_eq!(made.iter().filter(|c| c.type_name == "Perennial").count(), by[0]);
+    assert_eq!(made.iter().filter(|c| c.type_name == "Grass").count(), by[1]);
     // Once: there is no area left to bake again, and one undo brings it back with no component.
     assert!(refused(&mut s, "planting_area", json!({"id": id, "bake": true})).contains("planting_area"));
     run(&mut s, "undo", json!({}));
@@ -188,7 +209,7 @@ fn bake_turns_positions_into_components_once() {
 
 #[test]
 fn the_plant_list_schedule_counts_area_plants_too() {
-    let mut s = Session::new();
+    let mut s = garden();
     let l = crate::plants::library().unwrap();
     let grass = l
         .entries
@@ -207,7 +228,7 @@ fn the_plant_list_schedule_counts_area_plants_too() {
         &mut s,
         "planting_area",
         json!({"boundary": [[0, 0], [10000, 0], [10000, 5000], [0, 5000]], "density": 2,
-               "mix": [{"family": g["family"], "type": g["type"], "share": 80}, {"family": "Generic Perennial", "share": 20}]}),
+               "mix": [{"family": g["family"], "type": g["type"], "share": 80}, {"family": "Plant", "type": "Perennial", "share": 20}]}),
     );
     let list = run(&mut s, "schedule", json!({"template": "plant_list"}));
     assert_eq!(list["name"].as_str(), Some("Plant List"), "{list}");
@@ -239,7 +260,7 @@ fn the_plant_list_schedule_counts_area_plants_too() {
 
 #[test]
 fn a_planting_area_is_drawn_in_plan_and_in_3d_and_hidden_with_planting() {
-    let mut s = Session::new();
+    let mut s = garden();
     let id = bed(&mut s);
     let view = crate::render::View { scale: 0.05, cx: 5000.0, cy: 3000.0, width: 900, height: 600, angle: 0.0 };
     let lines = |s: &Session| -> usize {
@@ -256,7 +277,7 @@ fn a_planting_area_is_drawn_in_plan_and_in_3d_and_hidden_with_planting() {
     let scene = crate::view3d::Scene::new(&s.model);
     assert!(scene.ids().any(|o| o == id));
     // On a toposolid, its plants stand on the ground.
-    let mut s = Session::new();
+    let mut s = garden();
     let ground = id_of(&run(
         &mut s,
         "toposolid",
@@ -265,7 +286,7 @@ fn a_planting_area_is_drawn_in_plan_and_in_3d_and_hidden_with_planting() {
     let id = id_of(&run(
         &mut s,
         "planting_area",
-        json!({"boundary": [[2000, 2000], [18000, 2000], [18000, 18000], [2000, 18000]], "plant": "Generic Shrub", "density": 0.1, "host": ground}),
+        json!({"boundary": [[2000, 2000], [18000, 2000], [18000, 18000], [2000, 18000]], "plant": {"family": "Plant", "type": "Generic Shrub"}, "density": 0.1, "host": ground}),
     ));
     let plants = crate::site::planting::plants(&s.model, area(&s, id));
     assert_eq!(plants.len(), 26);

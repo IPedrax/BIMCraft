@@ -1,5 +1,6 @@
-//! Site > Planting, driven as a user drives it: a plant type placed with its age, a plant taken from the Plant
-//! Database and placed, a planting area sketched, and a planting type's plant in Type Properties.
+//! Site > Landscape's planting, driven as a user drives it: a plant type placed with its age, a plant taken from the
+//! Plant Database and placed, a planting area drawn with the plant picked and changed afterwards, and a plant type's
+//! look (3D model, plan symbol, line style) picked in Type Properties.
 
 use super::*;
 
@@ -7,12 +8,23 @@ fn components(h: &Harness<BimApp>) -> Vec<bimcraft_core::model::Component> {
     h.state().session.model.elements.values().filter_map(|e| if let Element::Component(c) = e { Some(c.clone()) } else { None }).collect()
 }
 
+/// The list `label` opened, scrolled into sight first as a user would.
+fn open_list(h: &mut Harness<BimApp>, label: &str) {
+    h.get_by_role_and_label(Role::ComboBox, label).scroll_to_me();
+    h.run();
+    pick(h, Role::ComboBox, label);
+}
+
+fn type_value(h: &Harness<BimApp>, ty: &str, key: &str) -> Value {
+    h.state().session.model.families["Plant"].types[ty].get(key).cloned().unwrap_or(Value::Null)
+}
+
 #[test]
 fn place_plant_places_a_plant_type_with_its_age_from_the_options_bar() {
     let mut h = app("");
     press(&mut h, "Site");
     press(&mut h, "Place Plant");
-    press(&mut h, "Generic Shrub: Default");
+    press(&mut h, "Plant: Generic Shrub");
     assert_eq!(h.state().tool, Tool::Component);
     // Full grown unless it says: one placed as it is, one at two years, one planted at 600 mm.
     click(&mut h, P2(0.0, 0.0));
@@ -23,7 +35,7 @@ fn place_plant_places_a_plant_type_with_its_age_from_the_options_bar() {
     click(&mut h, P2(8000.0, 0.0));
     let made = components(&h);
     assert_eq!(made.len(), 3, "{}", h.state().status.text);
-    assert!(made.iter().all(|c| c.family == "Generic Shrub"));
+    assert!(made.iter().all(|c| c.family == "Plant" && c.type_name == "Generic Shrub"));
     assert!(made[0].params.is_empty(), "{:?}", made[0].params);
     assert_eq!(made[1].params.get("Age"), Some(&json!(2.0)));
     assert_eq!(made[2].params.get("Planted Height"), Some(&json!(600.0)));
@@ -44,51 +56,66 @@ fn a_plant_of_the_database_is_placed_from_the_dialog() {
     type_into(&mut h, "Search:", "Acer saccharum");
     press(&mut h, "Acer saccharum");
     press(&mut h, "Place This Plant");
-    // Its type is made in the generic family of its habit, the dialog is gone, and the next click places it.
+    // Its type is made in the plant family with the model of how it grows (an oval tree), the dialog is gone, and the next
+    // click places it.
     assert!(h.state().plants_dialog.is_none(), "{}", h.state().status.text);
     assert_eq!(h.state().tool, Tool::Component);
-    let (family, ty) = h.state().component.clone().expect("a plant to place");
-    assert_eq!(ty, "Acer saccharum");
-    assert!(h.state().session.model.families[&family].plants.contains_key("Acer saccharum"));
+    assert_eq!(h.state().component.clone(), Some(("Plant".to_string(), "Acer saccharum".to_string())));
+    assert_eq!(type_value(&h, "Acer saccharum", "Model"), json!("Oval Tree"));
     click(&mut h, P2(2000.0, 2000.0));
     let made = components(&h);
     assert_eq!((made.len(), made[0].type_name.as_str()), (1, "Acer saccharum"), "{}", h.state().status.text);
 }
 
 #[test]
-fn a_planting_area_is_sketched_and_planted_with_the_plant_picked() {
+fn a_planting_area_is_drawn_with_the_plant_picked_and_its_plants_changed_afterwards() {
     let mut h = app("");
-    press(&mut h, "Site");
-    press(&mut h, "Place Plant");
-    press(&mut h, "Generic Grass: Default");
-    key(&mut h, Key::Escape);
     press(&mut h, "Site");
     press(&mut h, "Planting Area");
     assert!(h.query_by_label("Modify | Create Planting Area Boundary").is_some());
-    assert!(h.query_by_label_contains("Generic Grass: Default").is_some(), "the Options Bar says what it is planted with");
-    type_into(&mut h, "Density (plants/m²):", "4");
+    // The plant it is planted with, picked on the Options Bar.
+    pick(&mut h, Role::ComboBox, "Plant:");
+    press(&mut h, "Plant: Generic Tree");
+    type_into(&mut h, "Density (plants/m²):", "2");
     press(&mut h, "Rectangle");
     click(&mut h, P2(0.0, 0.0));
     click(&mut h, P2(5000.0, 4000.0));
     press(&mut h, "Finish Edit Mode");
     let made = ids(&h, "planting");
     assert_eq!(made.len(), 1, "{}", h.state().status.text);
-    let Some(Element::PlantingArea(a)) = h.state().session.model.elements.get(made[0]) else { panic!("a planting area") };
-    assert_eq!((a.density, a.mix.len(), a.mix[0].family.as_str(), a.host), (4.0, 1, "Generic Grass", None));
-    assert_eq!(bimcraft_core::site::planting::count(a), 80);
-    // Selected, Properties shows how many plants it holds.
+    let area = |h: &Harness<BimApp>| match h.state().session.model.elements.get(made[0]) {
+        Some(Element::PlantingArea(a)) => a.clone(),
+        _ => panic!("a planting area"),
+    };
+    let a = area(&h);
+    assert_eq!((a.density, a.mix.len(), a.mix[0].type_name.as_str(), a.host), (2.0, 1, "Generic Tree", None));
+    assert_eq!(bimcraft_core::site::planting::count(&a), 40);
+    // Selected, Properties has its plants: one changed to the shrub, then a second added, half each.
     h.state_mut().selection = made.clone();
     h.run();
     assert!(h.query_by_label("Density").is_some() && h.query_by_label("Count").is_some());
+    open_list(&mut h, "Plant 1");
+    press(&mut h, "Plant: Generic Shrub");
+    press(&mut h, "Apply Plants");
+    assert_eq!(area(&h).mix[0].type_name, "Generic Shrub", "{}", h.state().status.text);
+    press(&mut h, "Add Plant");
+    press(&mut h, "Apply Plants");
+    let a = area(&h);
+    assert_eq!(a.mix.len(), 2, "{}", h.state().status.text);
+    assert_eq!(a.mix.iter().map(|s| s.share).sum::<f64>(), 100.0);
+    // Bake makes them single plants.
+    press(&mut h, "Bake");
+    assert!(h.state().session.model.elements.get(made[0]).is_none(), "{}", h.state().status.text);
+    assert_eq!(components(&h).len(), 40);
 }
 
 #[test]
-fn a_planting_types_type_properties_show_its_plant_and_offer_the_family_that_draws_it() {
-    // A conifer linked to a type of the round tree family: its values are shown, and the conical family is offered.
+fn a_plant_types_model_symbol_and_line_style_are_picked_in_type_properties() {
+    // A conifer linked to a type of the plant family drawn as a round tree.
     let l = bimcraft_core::plants::library().unwrap();
     let conifer = l.entries.iter().find(|e| e.habit == "tree_conical").expect("a conical tree").botanical.clone();
-    let link = json!({"category": "planting", "family": "Generic Tree - Round", "name": "Fir", "plant": conifer});
-    let place = json!({"family": "Generic Tree - Round", "type": "Fir", "at": [0, 0]});
+    let link = json!({"category": "planting", "family": "Plant", "name": "Fir", "plant": conifer});
+    let place = json!({"family": "Plant", "type": "Fir", "at": [0, 0]});
     let mut h = app(&format!("type {link}\ncomponent {place}"));
     let tree = ids(&h, "component")[0];
     h.state_mut().selection = vec![tree];
@@ -96,12 +123,53 @@ fn a_planting_types_type_properties_show_its_plant_and_offer_the_family_that_dra
     press(&mut h, "Edit Type");
     assert!(h.state().family_dialog.is_some());
     assert!(h.query_by_label("Botanical Name").is_some() && h.query_all_by_label(&conifer).next().is_some());
-    assert!(h.query_by_label_contains("Generic Tree - Conical draws it").is_some());
+    // It grows as a conical tree: one click gives the type that model and its symbol, OK keeps them.
+    h.get_by_label("Use Conical Tree").scroll_to_me();
+    h.run();
+    press(&mut h, "Use Conical Tree");
+    press(&mut h, "OK");
+    assert_eq!((type_value(&h, "Fir", "Model"), type_value(&h, "Fir", "Plan Symbol")), (json!("Conical Tree"), json!("Conifer")));
+    // Picked from the lists: a palm's model, the Starburst symbol, the Medium Lines style.
+    press(&mut h, "Edit Type");
+    open_list(&mut h, "3D Model");
+    press(&mut h, "Palm");
+    open_list(&mut h, "Plan Symbol");
+    h.get_by_label("Starburst").scroll_to_me();
+    h.run();
+    press(&mut h, "Starburst");
+    open_list(&mut h, "Plan Line Style");
+    press(&mut h, "Medium Lines");
+    press(&mut h, "OK");
+    assert_eq!(type_value(&h, "Fir", "Model"), json!("Palm"), "{}", h.state().status.text);
+    assert_eq!(type_value(&h, "Fir", "Plan Symbol"), json!("Starburst"));
+    assert_eq!(type_value(&h, "Fir", "Plan Line Style"), json!("Medium Lines"));
     // Unlink, at the end of the table, empties its rows; the type stays.
+    press(&mut h, "Edit Type");
     h.get_by_label("Unlink").scroll_to_me();
     h.run();
     press(&mut h, "Unlink");
     let error = h.state().family_dialog.as_ref().and_then(|d| d.error.clone());
-    assert!(!h.state().session.model.families["Generic Tree - Round"].plants.contains_key("Fir"), "{error:?}");
+    assert!(!h.state().session.model.families["Plant"].plants.contains_key("Fir"), "{error:?}");
     assert!(h.state().family_dialog.is_some());
+}
+
+/// The pickers' lists, each entry with its picture, for looking at: with `BIMCRAFT_SITE_DUMP` set to a folder.
+#[test]
+fn plant_type_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_SITE_DUMP") else { return };
+    let mut h = app(r#"component {"family": "Plant", "type": "Generic Tree", "at": [0, 0]}"#);
+    h.set_size(vec2(1280.0, 900.0));
+    let tree = ids(&h, "component")[0];
+    h.state_mut().selection = vec![tree];
+    h.run();
+    press(&mut h, "Edit Type");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("plant-type.png")).unwrap();
+    open_list(&mut h, "Plan Symbol");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("plant-symbols.png")).unwrap();
+    key(&mut h, Key::Escape);
+    open_list(&mut h, "3D Model");
+    h.run();
+    h.render().unwrap().save(std::path::Path::new(&folder).join("plant-models.png")).unwrap();
 }

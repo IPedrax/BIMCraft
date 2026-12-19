@@ -135,24 +135,34 @@ reads in both). A Site component is an `IfcFurniture` of no predefined type.
 database; a planting type's link one a database or the library holds (`Type X links plant G, which no database holds:
 relink it or import its database`); only planting families' types have plants.
 
-## The generic plant families
+## The plant family
 
-A new project has a planting family for each way a plant grows (`plants/generic.rs`; a family's `kind` says which):
-Generic Tree - Round, - Oval, - Conical, - Columnar, - Weeping and - Spreading, Generic Palm, Shrub, Climber,
-Perennial, Grass, Groundcover, Succulent and Vegetable. The twenty habits of the library each go to one
-(`generic::kind_of`): a dwarf shrub is a shrub, and bulbs, annuals, herbs, ferns and water plants are perennials.
+A new project has one planting family, **Plant** (`plants/generic.rs`), with two types: **Generic Tree** (a round tree,
+10 m by 8 m) and **Generic Shrub** (1.8 m). Every plant is a type of it. A type says how its plants look:
 
-- **`plant {plant | habit, family?}`** makes a plant's type ready to place: in the generic family of its habit, named
-  as the plant is, linked to it, with a foliage material of its own in the entry's colour (a green by leaf retention
-  where it gives none). A project begun before the families existed gets the one family the plant needs, and the
-  Foliage and Bark materials. Asked again it gives the same type.
-- **Linking a generic family's type to a plant of another habit** (`type {category: planting, plant}`) is done as
-  asked, and the reply's `matching_family` names the family that draws that habit. Nothing is moved silently.
-- **Its shape** is a canopy turned about its trunk, a few points of the family's `Height` and `Spread`; a section or
-  an elevation shows that shape's silhouette. `Foliage` and `Bark` are its material parameters. Its forms are left
-  out of plans, which draw its symbol.
+- **3D Model** (the parameter `Model`): one of fourteen shapes, each a canopy turned about a trunk where it has one:
+  Round, Oval, Conical, Columnar, Weeping and Spreading Tree, Palm, Shrub, Climber, Perennial, Grass, Groundcover,
+  Succulent, Vegetable. The family holds all fourteen; each form shows only when its type picks it (`Model Index`,
+  given to the family from `Model` and typed by nobody). A section or an elevation shows the shape's silhouette, and
+  plans leave the forms out and draw the symbol.
+- **Plan Symbol**: one of fifteen, below.
+- **Plan Line Style**: the line style the symbol's lines are drawn in; empty, Planting's own lines. A style the project
+  no longer has draws as Planting's, and the drawing says so.
+- `Foliage` and `Bark`, its materials; `Height` and `Spread`, its size where its plant gives none.
+
+A new type is a duplicate in Type Properties, its model and symbol then picked from the lists, or one `plant` makes:
+
+- **`plant {plant | habit, family?}`** makes a plant's type ready to place: in the plant family (loaded into a project
+  that has none), named as the plant is, linked to it, with the 3D model and plan symbol of its habit
+  (`generic::model_of`: a dwarf shrub is a shrub, bulbs, annuals, herbs, ferns and water plants are perennials) and
+  a foliage material of its own in the entry's colour (a green by leaf retention where it gives none). Asked again it
+  gives the same type. `habit` alone gives the type of no plant drawn with that model (Generic Tree for a round tree),
+  made where there is none.
+- **Linking a type to a plant of another habit** (`type {category: planting, plant}`) is done as asked, and the reply's
+  `suggested_model` names the model and symbol that draw that habit. Nothing is changed silently.
 - **A family of the user's own** links a plant the same way. One whose size is two length parameters named `Height`
-  and `Spread`, with no formula, grows as the generic ones do (`generic::grows`); any other stays as it was drawn.
+  and `Spread`, with no formula, grows as the plant family does (`generic::grows`); one that also has `Model` and
+  `Plan Symbol` is drawn as it is (`generic::draws`).
 
 ### Growth
 
@@ -177,17 +187,31 @@ A placed plant is drawn at a size worked out each time and stored nowhere (`gene
 
 ### Plan symbols
 
-A generic plant's symbol is drawn in code (`plants/symbol.rs`, `Model::plant_marks`), in three styles:
+A plant's symbol is drawn in code (`plants/symbol.rs`, `Model::plant_marks`), after the plan blocks landscape drawings
+use (every one starts from a circle; deciduous, conifer, palm, broadleaf evergreen, shrub and groundcover kinds), and
+sized to the plant's shown spread. Its fifteen kinds:
 
-- **Simple:** a circle and a centre cross.
-- **Outline:** an uneven canopy edge (a star for a conifer or a palm) and the trunk. It is made from the plant's
-  GUID, so a plant keeps its outline when moved, saved and opened, and no two are the same.
-- **Detailed:** the outline with branches; a conifer's star with its ribs; a palm's fronds; a tuft's blades; a
-  shrub's second edge.
+| Symbol | What it draws |
+|---|---|
+| Circle | a circle and a centre cross |
+| Cloud | a scalloped canopy and the trunk |
+| Branches | the scalloped canopy with branches forking out to it |
+| Conifer | a many-pointed star, a rib to each point |
+| Palm | fronds, each a leaf on its rib |
+| Jagged | a leafy edge of short teeth |
+| Rings | three rounds within each other |
+| Spokes | a polygon with a spoke to each corner |
+| Stipple | a round filled with dots |
+| Leaves | a ring of pointed leaves round the middle |
+| Shrub Mass | small bulges, and a second edge within |
+| Tuft | blades out from the middle |
+| Rosette | two rings of petals |
+| Hatched | a round hatched across |
+| Starburst | leaf strokes round an open edge |
 
-A type's `Plan Symbol` says which (By Detail Level, Simple, Outline, Detailed). By detail level, coarse is simple,
-medium outline and fine detailed. The canopy is of the Canopy subcategory and the trunk and branches of Trunk, so
-Visibility/Graphics hides or restyles each.
+What varies from plant to plant (a bulge, a branch's turn) is made from the plant's GUID, so a plant keeps its symbol
+when moved, saved and opened, and no two are the same. The canopy is of the Canopy subcategory and the trunk and
+branches of Trunk, so Visibility/Graphics hides or restyles each.
 
 ## Planting areas
 
@@ -237,23 +261,29 @@ is read-only, with Copy to Project to Edit; a project's has its common name and 
 gives the plant to a type of a planting family. Import and Export read and write the files above, and Sources and
 licences shows `SOURCES.md`.
 
-**Site > Landscape**'s planting column (`site/planting.rs` of the desktop; the tab has no width left for a panel of its own):
+**Site > Landscape**'s Place Plant and Planting Area, stacked under Terrain Analysis (`site/planting.rs` of the desktop;
+the tab has no width left for a panel of its own):
 
 - **Place Plant** lists the project's plant types, each with its plant's botanical name, and **From Database…**,
   which opens the Plant Database: **Place Plant** there makes the picked plant's type in the generic family of its
   habit (`plant`) and starts placing it. The Options Bar has **Age (years)** and **Planted Height**; blank or 0 is
   full grown.
-- **Planting Area** sketches a boundary (in a plan or the 3D view) and plants it with the plant Place Plant last
-  picked, at the Options Bar's **Density**; begun with a toposolid selected, its plants stand on that ground.
-  Properties shows an area's Density, Count and Seed.
-- **Type Properties** of a planting type has a **Plant** group: the plant's values, **Link Plant…** (the Plant
-  Database, set to give a plant to this type), **Unlink**, and for a generic family's type whose plant grows another
-  way, the family that draws it and **Place with** that family.
+- **Planting Area** sketches a boundary (in a plan or the 3D view) planted with the plant type picked on the Options
+  Bar (**Plant:**, the one Place Plant last placed until another is picked), at its **Density**; begun with a
+  toposolid selected, its plants stand on that ground. Properties shows its Density, Count and Seed, and a **Plants**
+  section: each plant of its mix with its type and its share (blank, an even split), **Add Plant**, **Apply Plants**,
+  and **Bake**.
+- **Type Properties** of a plant type picks its **3D Model** and **Plan Symbol** from lists, each entry with its
+  picture (drawn from the same shapes and marks the views draw: `plant_pick.rs`), its **Plan Line Style** from the
+  project's, and shows the type's plan and 3D side by side. Its **Plant** group has the plant's values, **Link Plant…**
+  (the Plant Database, set to give a plant to this type), **Unlink**, and where the plant grows as another model,
+  **Use** that model and its symbol.
 
 ## Not yet
 
 - A view's Season (a month) tinting canopies with the flower colour in bloom months.
 - A lighter 3D shape by detail level: a canopy is one shape of 32 sides at every level.
+- The type's own plan and 3D in the family editor show its first model: `Model Index` is given only to placed plants.
 - A planting area's plants in IFC (the area is not exported) and an age for an area's plants (they are mature).
 - The left of the dialog grouped by habit and then family; New Plant and Duplicate there (`plant_database {add}` makes
   one); every field of a project's plant changed in the dialog (`plant_database {set}` changes any).

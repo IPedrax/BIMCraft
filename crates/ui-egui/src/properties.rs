@@ -2851,6 +2851,7 @@ impl BimApp {
                 }
                 self.component_parameters(ui, &model, &ids);
                 self.panel_parameters(ui, &model, &ids);
+                self.planting_mix(ui, &model, &ids);
                 self.circuit_parameters(ui, &model, &ids);
             }
         });
@@ -5812,20 +5813,36 @@ impl BimApp {
         let names: Vec<String> = model.families.get(&d.family).map(|f| f.types.keys().cloned().collect()).unwrap_or_default();
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
-        let (mut plant_link, mut plant_unlink, mut plant_place) = (false, false, None::<String>);
+        let (mut plant_link, mut plant_unlink, mut plant_model) = (false, false, None::<(&str, &str)>);
         let r = Modal::new(UiId::new("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 // Each parameter under its group: its own, else the one its kind goes under.
                 let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
+                // A plant type's look is picked from lists with pictures, and its line style from the project's.
+                let plant = model.families.get(&d.family).is_some_and(bimcraft_core::plants::generic::draws);
+                let by_category = t("<By Category>").to_string();
+                let styles: Vec<String> = std::iter::once(by_category.clone()).chain(model.line_styles.keys().cloned()).collect();
                 typeprops::table(ui, "family-type", below, |tb| {
                     for g in groups {
                         tb.group(g.label());
                         for (key, kind, typed, computed, _, original) in d.fields.iter_mut().filter(|f| f.4 == g) {
+                            use bimcraft_core::plants::generic::{MODEL, PLAN_LINE_STYLE, PLAN_SYMBOL};
                             match kind {
                                 // What a formula works out, shown as Revit greys it.
                                 _ if *computed => tb.shown(key, typed),
+                                _ if plant && key == MODEL => {
+                                    tb.row(t("3D Model"), |ui, l| crate::plant_pick::model_combo(ui, "type", l, typed));
+                                }
+                                _ if plant && key == PLAN_SYMBOL => {
+                                    tb.row(key, |ui, l| crate::plant_pick::symbol_combo(ui, "type", l, typed));
+                                }
+                                _ if plant && key == PLAN_LINE_STYLE => {
+                                    let mut shown = if typed.trim().is_empty() { by_category.clone() } else { typed.clone() };
+                                    tb.pick(key, &mut shown, &styles);
+                                    *typed = if shown == by_category { String::new() } else { shown };
+                                }
                                 Holds::YesNo => {
                                     let mut on = typed == "1";
                                     tb.check(key, &mut on);
@@ -5848,6 +5865,13 @@ impl BimApp {
                     }
                     let fmt = Format::of(&model, d.show_units);
                     type_value_rows(tb, &mut d.project, &fmt);
+                    // A plant type's look as it is drawn, its plan symbol and its 3D model.
+                    let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
+                    if plant {
+                        let (shape, symbol) =
+                            (said(bimcraft_core::plants::generic::MODEL), said(bimcraft_core::plants::generic::PLAN_SYMBOL));
+                        tb.full(|ui| crate::plant_pick::previews(ui, &shape, &symbol));
+                    }
                     // A planting type's plant: its values of the database (or those typed for it), and its link.
                     let family = model.families.get(&d.family);
                     if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
@@ -5856,13 +5880,13 @@ impl BimApp {
                             tb.shown(t(p.name), &plant_value(&p.value));
                         }
                         let linked = params.first().is_some_and(|p| p.linked);
-                        // A generic family draws one way of growing: where the plant grows another, the family that draws it.
+                        // A plant type draws one 3D model: where its plant grows as another, that model is offered.
                         let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
-                        let other = family.and_then(|f| f.kind.as_deref()).zip(entry).and_then(|(kind, (e, _))| {
-                            let wanted = bimcraft_core::plants::generic::kind_of(&e.habit);
-                            let named = bimcraft_core::plants::generic::generic(wanted).map(|g| model.language.word(g.name).to_string());
-                            (wanted != kind).then(|| (e.guid.to_string(), named.unwrap_or_else(|| wanted.to_string())))
-                        });
+                        let now = said(bimcraft_core::plants::generic::MODEL);
+                        let other = entry
+                            .filter(|_| plant)
+                            .map(|(e, _)| bimcraft_core::plants::generic::model_of(&e.habit))
+                            .filter(|g| g.name != now);
                         tb.full(|ui| {
                             ui.horizontal(|ui| {
                                 plant_link = ui
@@ -5874,13 +5898,14 @@ impl BimApp {
                                     .on_hover_text(t("The rows empty, to be typed"))
                                     .clicked();
                             });
-                            if let Some((guid, name)) = &other {
-                                ui.label(
-                                    RichText::new(tf("This plant grows another way than this family draws: {} draws it.", &[name]))
-                                        .color(pal().muted),
-                                );
-                                if ui.button(tf("Place with {}", &[name])).clicked() {
-                                    plant_place = Some(guid.clone());
+                            if let Some(g) = other {
+                                ui.label(RichText::new(tf("This plant grows as a {}.", &[t(g.name)])).color(pal().muted));
+                                if ui
+                                    .button(tf("Use {}", &[t(g.name)]))
+                                    .on_hover_text(t("Its 3D model and plan symbol; OK or Apply keeps them"))
+                                    .clicked()
+                                {
+                                    plant_model = Some((g.name, g.symbol));
                                 }
                             }
                         });
@@ -5897,9 +5922,15 @@ impl BimApp {
             self.open_plant_database_for(&d.family, &d.name);
             return;
         }
-        if let Some(guid) = plant_place {
-            self.place_plant_of(&guid);
-            return;
+        // The model its plant grows as, typed into the type's rows: OK or Apply keeps it.
+        if let Some((shape, symbol)) = plant_model {
+            for f in &mut d.fields {
+                if f.0 == bimcraft_core::plants::generic::MODEL {
+                    f.2 = shape.to_string();
+                } else if f.0 == bimcraft_core::plants::generic::PLAN_SYMBOL {
+                    f.2 = symbol.to_string();
+                }
+            }
         }
         if plant_unlink
             && self.run_for_type("type", json!({"category": "planting", "family": d.family, "name": d.name, "plant": null}), &mut d.error)

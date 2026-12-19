@@ -7623,35 +7623,34 @@ impl Model {
         self.component_marks_at(c, Some(detail))
     }
 
-    /// A generic plant's plan symbol in the model ([`crate::plants::symbol`]), each mark with the subcategory it is drawn in
-    /// (its canopy's or its trunk's): as a plan at detail level `detail` draws it, its outline its own by `seed` (its
-    /// GUID), or with no detail level its simple symbol, which is what it reaches. None for what is no generic plant, and
-    /// for one tilted with its plane, which has no plan of its own.
-    pub fn plant_marks(&self, c: &Component, detail: Option<crate::graphics::Detail>, seed: Guid) -> Option<Vec<crate::family::Tagged>> {
+    /// A plant's plan symbol in the model ([`crate::plants::symbol`]): its type's `Plan Symbol` at its shown spread, each
+    /// mark with the subcategory it is drawn in (its canopy's or its trunk's), what varies made from `seed` (its GUID).
+    /// None for what is not drawn as the plant family is; empty for one tilted with its plane, which has no plan of its own.
+    pub fn plant_marks(&self, c: &Component, seed: Guid) -> Option<Vec<crate::family::Tagged>> {
         use crate::plants::{generic, symbol};
-        let f = self.families.get(&c.family)?;
-        let g = f.kind.as_deref().filter(|_| f.category == crate::family::Category::Planting).and_then(generic::generic)?;
+        let f = self.families.get(&c.family).filter(|f| generic::draws(f))?;
         let shown = generic::shown(self, f, c)?;
         let placed = self.component_placement(c);
         if !placed.upright {
             return Some(Vec::new());
         }
-        let style = detail.map_or(symbol::Style::Simple, |d| symbol::style(generic::plan_symbol(f, &c.type_name), d));
-        let trunk = g.trunk.map_or(0.0, |(_, radius)| 2.0 * radius * generic::bucket(shown.height));
+        let trunk = generic::model_said(f, &c.type_name)
+            .and_then(|(_, g)| g.trunk)
+            .map_or(0.0, |(_, radius)| 2.0 * radius * generic::bucket(shown.height));
         let seed = (seed.as_u128() ^ (seed.as_u128() >> 64)) as u64;
         let flip = if c.mirrored { -1.0 } else { 1.0 };
         let place = |q: P2| {
             let p = placed.place([q.0, flip * q.1, 0.0]);
             P2(p[0], p[1])
         };
-        let marks = symbol::marks(g.kind, generic::bucket(shown.spread), trunk, style, seed);
+        let marks = symbol::marks(generic::plan_symbol(f, &c.type_name), generic::bucket(shown.spread), trunk, seed);
         Some(marks.into_iter().map(|(k, sub, color)| (k.map(place), sub, color)).collect())
     }
 
     fn component_marks_at(&self, c: &Component, detail: Option<crate::graphics::Detail>) -> Vec<(crate::family::Mark, Option<[u8; 3]>)> {
         let Some(f) = self.families.get(&c.family) else { return Vec::new() };
-        // A generic plant's symbol is drawn in code; asked for with no GUID to make its outline from, it is the simple one.
-        if let Some(marks) = self.plant_marks(c, None, Guid::default()) {
+        // A plant's symbol is drawn in code: here with no GUID to vary it by, which reaches as far.
+        if let Some(marks) = self.plant_marks(c, Guid::default()) {
             return marks.into_iter().map(|(k, _, color)| (k, color)).collect();
         }
         // Its own symbols, and those of the nested instances standing upright on its level planes.

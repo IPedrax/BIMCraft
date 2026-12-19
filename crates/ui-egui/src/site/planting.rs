@@ -23,7 +23,14 @@ pub(crate) struct PlantingOptions {
     pub(crate) density: String,
     /// The toposolid a new area's plants stand on, when it was begun with one selected.
     pub(crate) ground: Option<Id>,
+    /// The plant type a new area is planted with, picked on the Options Bar: (family, type).
+    pub(crate) area_type: Option<(String, String)>,
+    /// A planting area's mix as Properties edits it: the area, and each plant's family, type and share as typed.
+    pub(crate) mix: Option<(Id, Vec<MixRow>)>,
 }
+
+/// One plant of a planting area's mix as Properties edits it: its family, its type and its share as typed.
+pub(crate) type MixRow = (String, String, String);
 
 impl BimApp {
     /// The project's plant types, each as (family, type, what the list shows): its type, and its plant's botanical name
@@ -103,22 +110,61 @@ impl BimApp {
         }
     }
 
-    /// The plant a new planting area is planted with: what Place Plant last placed, else the project's first plant type.
+    /// The plant a new planting area is planted with: the one picked on the Options Bar, else what Place Plant last placed,
+    /// else the project's first plant type.
     fn area_plant(&self) -> Option<(String, String)> {
         let m = &self.session.model;
-        let planting = |f: &str| m.families.get(f).is_some_and(|f| f.category == Category::Planting);
-        self.component
+        let planting =
+            |(f, ty): &(String, String)| m.families.get(f).is_some_and(|f| f.category == Category::Planting && f.types.contains_key(ty));
+        self.site
+            .planting
+            .area_type
             .clone()
-            .filter(|(f, ty)| planting(f) && m.families.get(f).is_some_and(|f| f.types.contains_key(ty)))
+            .filter(planting)
+            .or_else(|| self.component.clone().filter(planting))
             .or_else(|| self.plant_types().into_iter().next().map(|(f, ty, _)| (f, ty)))
+    }
+
+    /// A plant type picked from the project's, shown as `plant_types` names it; the one picked, when one is.
+    fn plant_type_combo(
+        &self,
+        ui: &mut Ui,
+        salt: impl std::hash::Hash + std::fmt::Debug,
+        label: egui::Id,
+        now: &(String, String),
+    ) -> Option<(String, String)> {
+        let types = self.plant_types();
+        let shown = types
+            .iter()
+            .find(|(f, ty, _)| (f, ty) == (&now.0, &now.1))
+            .map_or_else(|| format!("{}: {}", now.0, now.1), |(_, _, s)| s.clone());
+        let mut picked = None;
+        let r = egui::ComboBox::from_id_salt(("plant-type", salt)).selected_text(shown).width(220.0).show_ui(ui, |ui| {
+            for (f, ty, s) in &types {
+                if ui.selectable_label((f, ty) == (&now.0, &now.1), s).clicked() {
+                    picked = Some((f.clone(), ty.clone()));
+                }
+            }
+        });
+        r.response.labelled_by(label);
+        picked
     }
 
     /// The Options Bar while a plant is placed (Age, Planted Height) or a planting area sketched (its plant, Density).
     pub(crate) fn planting_options(&mut self, ui: &mut Ui) {
         let units = self.session.model.units;
         if matches!(self.sketch.as_ref().map(|s| s.of), Some(Of::PlantingArea(_))) {
-            let plant = self.area_plant().map_or_else(|| t("No plant type").to_string(), |(f, ty)| format!("{f}: {ty}"));
-            ui.label(tf("Plant: {}", &[&plant])).on_hover_text(t("The plant picked for Place Plant; pick another there before drawing"));
+            let l = ui.label(t("Plant:"));
+            match self.area_plant() {
+                Some(now) => {
+                    if let Some(picked) = self.plant_type_combo(ui, "area", l.id, &now) {
+                        self.site.planting.area_type = Some(picked);
+                    }
+                }
+                None => {
+                    ui.label(t("No plant type: use Place Plant > From Database first"));
+                }
+            }
             let l = ui.label(t("Density (plants/m²):"));
             ui.add(TextEdit::singleline(&mut self.site.planting.density).desired_width(48.0).hint_text("1")).labelled_by(l.id);
             if self.site.planting.ground.is_some() {
@@ -194,5 +240,90 @@ impl BimApp {
             None => p["level"] = json!(level),
         }
         Some(p)
+    }
+
+    /// A planting area's Plants, in Properties: each plant of its mix, its type and its share, and Add Plant; Apply runs
+    /// `planting_area` with the mix as edited, and Bake makes its plants components.
+    pub(crate) fn planting_mix(&mut self, ui: &mut Ui, model: &bimcraft_core::model::Model, ids: &[Id]) {
+        let [id] = ids else { return };
+        let Some(Element::PlantingArea(a)) = model.elements.get(*id) else { return };
+        let group = "Plants";
+        let open = !self.collapsed.contains(group);
+        if crate::properties::group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        if !open {
+            return;
+        }
+        // The mix as the area has it, until edited.
+        if self.site.planting.mix.as_ref().is_none_or(|(of, _)| of != id) {
+            let rows = a.mix.iter().map(|s| (s.family.clone(), s.type_name.clone(), format!("{}", s.share))).collect();
+            self.site.planting.mix = Some((*id, rows));
+        }
+        let Some((_, mut rows)) = self.site.planting.mix.take() else { return };
+        let mut gone = None;
+        egui::Grid::new(("planting-mix", *id)).num_columns(3).spacing([6.0, 4.0]).show(ui, |ui| {
+            for (i, (family, ty, share)) in rows.iter_mut().enumerate() {
+                let l = ui.label(tf("Plant {}", &[&(i + 1).to_string()]));
+                if let Some((f, t)) = self.plant_type_combo(ui, ("mix", i), l.id, &(family.clone(), ty.clone())) {
+                    (*family, *ty) = (f, t);
+                }
+                ui.horizontal(|ui| {
+                    ui.add(TextEdit::singleline(share).desired_width(40.0).hint_text(t("even")))
+                        .on_hover_text(t("Its share of the area's plants, %; blank, what the others leave, split evenly"));
+                    ui.label("%");
+                    if ui.small_button("✕").on_hover_text(t("Take this plant out of the mix")).clicked() {
+                        gone = Some(i);
+                    }
+                });
+                ui.end_row();
+            }
+        });
+        // A plant taken out or added: the shares split evenly again, each blank, which the command splits evenly.
+        let even = |rows: &mut Vec<MixRow>| rows.iter_mut().for_each(|r| r.2.clear());
+        if let Some(i) = gone.filter(|_| rows.len() > 1) {
+            rows.remove(i);
+            even(&mut rows);
+        }
+        let mut apply = false;
+        let mut bake = false;
+        ui.horizontal(|ui| {
+            // The first plant type the mix has not got yet.
+            let next = self.plant_types().into_iter().find(|(f, ty, _)| !rows.iter().any(|r| (&r.0, &r.1) == (f, ty)));
+            if ui
+                .add_enabled(next.is_some(), egui::Button::new(t("Add Plant")))
+                .on_disabled_hover_text(t("Every plant type is in the mix"))
+                .clicked()
+                && let Some((f, ty, _)) = next
+            {
+                rows.push((f, ty, String::new()));
+                even(&mut rows);
+            }
+            apply = ui
+                .button(t("Apply Plants"))
+                .on_hover_text(t("The area planted with these plants; shares left empty split what is left"))
+                .clicked();
+            bake = ui
+                .button(t("Bake"))
+                .on_hover_text(t("Its plants made single plants, each to be moved or changed by itself; the area goes"))
+                .clicked();
+        });
+        let mix: Vec<Value> = rows
+            .iter()
+            .map(|(f, ty, share)| {
+                let typed = share.trim().replace(',', ".");
+                match typed.parse::<f64>() {
+                    Ok(x) => json!({"family": f, "type": ty, "share": x}),
+                    Err(_) => json!({"family": f, "type": ty}),
+                }
+            })
+            .collect();
+        self.site.planting.mix = Some((*id, rows));
+        if apply && self.run("planting_area", json!({"id": id, "mix": mix})).is_some() {
+            self.site.planting.mix = None;
+        }
+        if bake && self.run("planting_area", json!({"id": id, "bake": true})).is_some() {
+            self.site.planting.mix = None;
+        }
     }
 }
