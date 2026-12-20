@@ -3801,6 +3801,10 @@ macro_rules! visit_refs {
                 if let Some(g) = & $($m)? r.join { f(g) }
                 for g in & $($m)? r.joined_by { f(g) }
                 for g in & $($m)? r.void_cuts { f(g) }
+                // The walls its Pick Walls lines follow.
+                for l in & $($m)? r.sketch {
+                    if let Some(p) = & $($m)? l.picked { f(& $($m)? p.wall) }
+                }
             }
             Element::Text(n) => f(& $($m)? n.view),
             Element::Annotation(a) => f(& $($m)? a.view),

@@ -1,0 +1,96 @@
+//! A roof picked on walls follows them, as a floor does (`pick_walls::follow`): the user checked in Revit 2027 that the eave
+//! moves with a moved wall and with a thicker type, and that the overhang stays the same out from the face.
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::model::{Element, Id, Roof};
+
+fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+fn roof_of(s: &Session, id: Id) -> Roof {
+    let Some(Element::Roof(r)) = s.model.elements.get(id) else { panic!("no roof {id}") };
+    r.clone()
+}
+
+/// A box of 200 mm walls (50 finish, 100 core, 50 finish), 8000 by 6000 on their centre lines, exteriors out, and a thicker
+/// type (300 finish outside). South, east, north, west.
+fn house(s: &mut Session) -> Vec<Id> {
+    for (name, outside) in [("Studs", 50), ("Studs, thick siding", 300)] {
+        run(
+            s,
+            "type",
+            json!({"category": "wall", "name": name, "layers": [
+                {"function": "finish", "thickness": outside}, {"function": "structure", "thickness": 100},
+                {"function": "finish", "thickness": 50}
+            ]}),
+        );
+    }
+    let r = run(s, "wall", json!({"points": [[0, 0], [0, 6000], [8000, 6000], [8000, 0]], "closed": true, "type": "Studs"}));
+    let ids: Vec<Id> = r["ids"].as_array().map(|ids| ids.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    ids.into_iter().rev().collect()
+}
+
+/// A rafter roof picked on every wall's exterior finish, 600 out (its overhang).
+fn roof(s: &mut Session, walls: &[Id]) -> Id {
+    let sketch: Vec<Value> = walls.iter().map(|w| json!({"picked": {"wall": w, "face": "exterior-finish", "offset": 600}})).collect();
+    run(s, "roof", json!({"sketch": sketch, "slope": 30, "rafter_or_truss": "rafter"}))["id"].as_u64().unwrap_or_default()
+}
+
+/// The roof's edge along y = `y`, if it has one.
+fn edge_at(r: &Roof, y: f64) -> Option<usize> {
+    r.edges().position(|(a, b)| (a.1 - y).abs() < 1e-6 && (b.1 - y).abs() < 1e-6)
+}
+
+#[test]
+fn a_moved_wall_takes_its_eave_with_it_and_the_edge_keeps_what_it_had() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let id = roof(&mut s, &w);
+    // The south eave 600 out from the south wall's exterior finish (y -100): y -700. Raise its plate 300.
+    let south = edge_at(&roof_of(&s, id), -700.0).expect("the south eave at y -700");
+    let mut plates = vec![0.0; roof_of(&s, id).edges().count()];
+    plates[south] = 300.0;
+    run(&mut s, "modify", json!({"id": id, "plate_offsets": plates}));
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -500]}));
+    let r = roof_of(&s, id);
+    let south = edge_at(&r, -1200.0).expect("the south eave moved 500 with its wall");
+    assert_eq!(r.plate_offsets.get(south), Some(&300.0), "the plate offset stays with its edge: {:?}", r.plate_offsets);
+    assert_eq!(s.model.roof_bearing(&r, south), Some(800.0), "still bearing on the wall's inside face");
+    assert!(r.sketch.iter().all(|l| l.picked.is_some()), "every line still picked");
+}
+
+#[test]
+fn a_thicker_wall_type_moves_its_eave_out_by_the_finish_and_keeps_the_overhang() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let id = roof(&mut s, &w);
+    run(&mut s, "modify", json!({"ids": [w[0]], "type": "Studs, thick siding"}));
+    let r = roof_of(&s, id);
+    // The exterior finish moved out by the thicker siding: the eave 600 out from where it is now.
+    let face = crate::walls::face_line(&s.model, w[0], crate::walls::Face::ExteriorFinish, 0.0).expect("its face");
+    let y = face.start().1 - 600.0;
+    assert!(y < -700.0 - 1.0, "the face moved out: {y}");
+    assert!(edge_at(&r, y).is_some(), "the south eave at y {y}: {:?}", r.boundary);
+    assert!(edge_at(&r, -700.0).is_none());
+}
+
+#[test]
+fn a_gable_stays_a_gable_and_a_deleted_wall_leaves_its_edge_drawn() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let id = roof(&mut s, &w);
+    let east = roof_of(&s, id).edges().position(|(a, b)| (a.0 - 8700.0).abs() < 1e-6 && (b.0 - 8700.0).abs() < 1e-6).unwrap();
+    run(&mut s, "modify", json!({"id": id, "gables": [east]}));
+    run(&mut s, "move", json!({"ids": [w[1]], "by": [250, 0]}));
+    let r = roof_of(&s, id);
+    let east = r.edges().position(|(a, b)| (a.0 - 8950.0).abs() < 1e-6 && (b.0 - 8950.0).abs() < 1e-6).expect("moved east");
+    assert_eq!(r.gables, vec![east], "the gable moved with its edge");
+    let said = run(&mut s, "delete", json!({"ids": [w[2]]}));
+    assert!(said.to_string().contains("is gone"), "{said}");
+    let r = roof_of(&s, id);
+    assert_eq!(r.sketch.iter().filter(|l| l.picked.is_none()).count(), 1, "the north line drawn now");
+    assert!(s.model.roof_faces(&r).is_ok_and(|f| !f.is_empty()));
+}
