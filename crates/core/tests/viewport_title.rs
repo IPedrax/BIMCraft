@@ -14,7 +14,7 @@ mod tests {
     fn project() -> (Session, Id) {
         let mut s = Session::new();
         s.script(&format!(
-            "{WALLS}\nsheet {{\"number\":\"A101\",\"name\":\"Titles\",\"size\":\"A3\",\"title_block\":\"none\"}}\nplace {{\"sheet\":\"A101\",\"view\":\"Level 1\",\"at\":[150,150],\"scale\":100}}"
+            "{WALLS}\nsheet {{\"number\":\"A101\",\"name\":\"Titles\",\"title_block\":\"none\"}}\nplace {{\"sheet\":\"A101\",\"view\":\"Level 1\",\"at\":[150,150],\"scale\":100}}"
         ))
         .unwrap();
         let id = match s.model.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(_))) {
