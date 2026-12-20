@@ -485,6 +485,8 @@ pub mod survey;
 #[cfg(test)]
 mod survey_tests;
 #[cfg(test)]
+mod tag_orientation_tests;
+#[cfg(test)]
 mod takeoff_tests;
 #[cfg(test)]
 mod tests;
