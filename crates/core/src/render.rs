@@ -5403,8 +5403,9 @@ pub(crate) fn plan_raw(
         let bands = a.bands(m);
         (a, bands)
     });
-    // The ground's surface, under all that stands on it: a wall or a floor drawn before the ground was made is not covered
-    // by its grass. Its lines (outline, contours, labels) are drawn with what is seen, further on.
+    // The ground's surface and its lines (outline, contours, pits' edges, labels), under all that stands on it: a wall or a
+    // floor drawn before the ground was made is not covered by its grass, nor crossed by its outline.
+    let topo_subs = |key: &'static str| !resolved.hides(key);
     d.stage(stage::GROUND);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
         match e {
@@ -5441,17 +5442,125 @@ pub(crate) fn plan_raw(
                         }
                     }
                 }
-            }
-            Element::Toposurface(t) => {
-                let Some((a, bands)) = analysis.as_ref().filter(|(a, _)| a.colours(m, id)) else { continue };
-                let kept = m.toposurface_kept(t);
-                if range.zone(kept.range.0, kept.range.1).is_none_or(|z| z == Zone::Above) {
-                    continue;
+                // Its lines over its surface, under all that stands on it: a wall cut over the ground hides its outline, its
+                // contours and its pits' edges, as it hides its surface.
+                if t.level != level && toposolid_seen(m, t, &range) == Some(true) {
+                    underlay.insert(id);
                 }
+                // Its surface (its material's, or the view's analysis colours) is drawn under all the rest: the ground's pass.
+                // A plan of another level whose cut plane passes through it cuts the ground over that plane: filled as what
+                // a plan cuts is, in its top layer's cut pattern, its edge where the top comes through the plane.
+                let cut_at = (t.level != level && toposolid_zone(m, t, &range) == Some(Zone::Cut)).then_some(range.cut);
+                if let Some(z) = cut_at {
+                    let over: Vec<Vec<P2>> = m
+                        .toposolid_faces(t)
+                        .iter()
+                        .map(|(ring, plane)| geom::clip(ring, |q| plane.at(q) - z))
+                        .filter(|r| r.len() >= 3 && geom::area(r).abs() > 1e-6)
+                        .collect();
+                    d.part(Part::Cut);
+                    d.fill(&over, look.cut_fill(id, POCHE));
+                    if let Some(layer) = m.type_layers("toposolid", &t.type_name).first().filter(|_| d.detail != Detail::Coarse) {
+                        for ring in &over {
+                            cut_layer(&mut d, m, layer, ring, P2(1.0, 0.0), f64::INFINITY);
+                        }
+                    }
+                    // The edge: each side of a cut piece that lies in the cut plane, where its top comes through.
+                    for (ring, plane) in m.toposolid_faces(t) {
+                        let piece = geom::clip(&ring, |q| plane.at(q) - z);
+                        for (a, b) in geom::ring_edges(&piece) {
+                            if (plane.at(a) - z).abs() < 1e-6 && (plane.at(b) - z).abs() < 1e-6 && a.dist(b) > 1e-6 {
+                                d.line(&[a, b], Pen::CUT, INK, false);
+                            }
+                        }
+                    }
+                    d.part(Part::Projection);
+                }
+                d.line(&t.boundary, BY_CATEGORY, FAINT, true);
+                for hole in &t.openings {
+                    d.line(hole, BY_CATEGORY, FAINT, true);
+                }
+                // Where what excavates it opens its top: the pits' edges.
+                for (a, b) in crate::site::excavate::outlines(m, t) {
+                    d.line(&[a, b], BY_CATEGORY, FAINT, false);
+                }
+                for c in crate::site::contours::lines(m, t) {
+                    // Over the cut plane the ground is cut, not seen: no contour of it there.
+                    if !topo_subs(c.sub.key()) || cut_at.is_some_and(|z| c.z >= z) {
+                        continue;
+                    }
+                    d.sub(Some(c.sub.key()));
+                    for (a, b) in c.lines {
+                        d.line(&[a, b], BY_CATEGORY, FAINT, false);
+                    }
+                    d.sub(None);
+                }
+                // Its folding lines: where its top's planes meet, inside its outline; none with Smooth Shading.
+                if topo_subs("toposolidfolding") {
+                    d.sub(Some("toposolidfolding"));
+                    for [a, b] in crate::site::topo::folds(m, t) {
+                        d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, FAINT, false);
+                    }
+                    d.sub(None);
+                }
+                // A path's centreline, where the view shows it, and its curbs: each one's top edges.
+                if let Some(spec) = t.path.as_ref().filter(|_| topo_subs("toposolidpath")) {
+                    d.sub(Some("toposolidpath"));
+                    d.line(&spec.centreline, BY_CATEGORY, FAINT, false);
+                    d.sub(None);
+                }
+                for s in crate::site::path::stretches(m, t) {
+                    let (a, b) = (P2(s.a[0], s.a[1]), P2(s.b[0], s.b[1]));
+                    d.line(&[a, b], BY_CATEGORY, INK, false);
+                    d.line(&[s.a_out, s.b_out], BY_CATEGORY, INK, false);
+                }
+                // Its contour labels: each elevation along its contour, its top uphill.
+                if topo_subs("toposolidlabel") {
+                    d.sub(Some("toposolidlabel"));
+                    let px = (2.5 * sheet::DENSITY) as f32 * d.paper();
+                    for l in crate::site::contours::labels(m, t) {
+                        let (p0, p1) = (d.view.px(l.at), d.view.px(l.at + P2(l.angle.cos(), l.angle.sin()) * 1000.0));
+                        let turned = (p1.1 - p0.1).atan2(p1.0 - p0.0);
+                        d.text_turned(&m.units.length(l.height), p0, px, turned, INK);
+                    }
+                    d.sub(None);
+                }
+            }
+            // A toposurface: its view's analysis colours, then its edges and its contour lines, in every plan whose range
+            // reaches it, as the ground seen from above, under all that stands on it.
+            Element::Toposurface(t) => {
+                let kept = m.toposurface_kept(t);
+                let Some(zone) = range.zone(kept.range.0, kept.range.1).filter(|z| *z != Zone::Above) else { continue };
                 d.drawing(Some(id));
                 d.owner = Some(id);
-                for ([r, g, b], rings) in crate::site::colours::fills_in_plan(m, a, bands, id) {
-                    d.fill(&rings, Rgb(r, g, b));
+                if let Some((a, bands)) = analysis.as_ref().filter(|(a, _)| a.colours(m, id)) {
+                    for ([r, g, b], rings) in crate::site::colours::fills_in_plan(m, a, bands, id) {
+                        d.fill(&rings, Rgb(r, g, b));
+                    }
+                }
+                if zone == Zone::Underlay {
+                    underlay.insert(id);
+                }
+                for ring in &kept.edges {
+                    d.line(ring, BY_CATEGORY, FAINT, true);
+                }
+                let cut = (zone == Zone::Cut).then_some(range.cut);
+                for c in kept.contours(t.interval) {
+                    if !topo_subs(c.sub.surface_key()) || cut.is_some_and(|z| c.z >= z) {
+                        continue;
+                    }
+                    d.sub(Some(c.sub.surface_key()));
+                    for (a, b) in c.lines {
+                        d.line(&[a, b], BY_CATEGORY, FAINT, false);
+                    }
+                    d.sub(None);
+                }
+                if topo_subs("toposurfacefolding") {
+                    d.sub(Some("toposurfacefolding"));
+                    for (ring, _) in &kept.pieces {
+                        d.line(ring, BY_CATEGORY, FAINT, true);
+                    }
+                    d.sub(None);
                 }
             }
             _ => {}
@@ -5491,7 +5600,6 @@ pub(crate) fn plan_raw(
     // line, where the plan shows Floors > Framing Lines (a framed roof's, below, where it shows Roofs > Framing Lines).
     let (joist_lines, rafter_lines) = (!resolved.hides("floorframingline"), !resolved.hides("roofframingline"));
     // A toposolid's contours by their subcategory, its labels, and its folding lines (hidden unless a view shows them).
-    let topo_subs = |key: &'static str| !resolved.hides(key);
     d.stage(stage::FLOOR);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
         let Element::Floor(f) = e else { continue };
@@ -6120,122 +6228,6 @@ pub(crate) fn plan_raw(
                     d.stroke(vec![(x - arm, y), (x + arm, y)], Pen::HAIRLINE, FAINT, None, false);
                     d.stroke(vec![(x, y - arm), (x, y + arm)], Pen::HAIRLINE, FAINT, None, false);
                     d.grow(from, (x, y));
-                }
-            }
-            // A toposolid: its boundary, the lines where its top crosses each contour height, and its type's surface.
-            Element::Toposolid(t) if t.level == level || toposolid_seen(m, t, &range).is_some() => {
-                d.owner = Some(id);
-                if t.level != level && toposolid_seen(m, t, &range) == Some(true) {
-                    underlay.insert(id);
-                }
-                // Its surface (its material's, or the view's analysis colours) is drawn under all the rest: the ground's pass.
-                // A plan of another level whose cut plane passes through it cuts the ground over that plane: filled as what
-                // a plan cuts is, in its top layer's cut pattern, its edge where the top comes through the plane.
-                let cut_at = (t.level != level && toposolid_zone(m, t, &range) == Some(Zone::Cut)).then_some(range.cut);
-                if let Some(z) = cut_at {
-                    let over: Vec<Vec<P2>> = m
-                        .toposolid_faces(t)
-                        .iter()
-                        .map(|(ring, plane)| geom::clip(ring, |q| plane.at(q) - z))
-                        .filter(|r| r.len() >= 3 && geom::area(r).abs() > 1e-6)
-                        .collect();
-                    d.part(Part::Cut);
-                    d.fill(&over, look.cut_fill(id, POCHE));
-                    if let Some(layer) = m.type_layers("toposolid", &t.type_name).first().filter(|_| d.detail != Detail::Coarse) {
-                        for ring in &over {
-                            cut_layer(&mut d, m, layer, ring, P2(1.0, 0.0), f64::INFINITY);
-                        }
-                    }
-                    // The edge: each side of a cut piece that lies in the cut plane, where its top comes through.
-                    for (ring, plane) in m.toposolid_faces(t) {
-                        let piece = geom::clip(&ring, |q| plane.at(q) - z);
-                        for (a, b) in geom::ring_edges(&piece) {
-                            if (plane.at(a) - z).abs() < 1e-6 && (plane.at(b) - z).abs() < 1e-6 && a.dist(b) > 1e-6 {
-                                d.line(&[a, b], Pen::CUT, INK, false);
-                            }
-                        }
-                    }
-                    d.part(Part::Projection);
-                }
-                d.line(&t.boundary, BY_CATEGORY, FAINT, true);
-                for hole in &t.openings {
-                    d.line(hole, BY_CATEGORY, FAINT, true);
-                }
-                // Where what excavates it opens its top: the pits' edges.
-                for (a, b) in crate::site::excavate::outlines(m, t) {
-                    d.line(&[a, b], BY_CATEGORY, FAINT, false);
-                }
-                for c in crate::site::contours::lines(m, t) {
-                    // Over the cut plane the ground is cut, not seen: no contour of it there.
-                    if !topo_subs(c.sub.key()) || cut_at.is_some_and(|z| c.z >= z) {
-                        continue;
-                    }
-                    d.sub(Some(c.sub.key()));
-                    for (a, b) in c.lines {
-                        d.line(&[a, b], BY_CATEGORY, FAINT, false);
-                    }
-                    d.sub(None);
-                }
-                // Its folding lines: where its top's planes meet, inside its outline; none with Smooth Shading.
-                if topo_subs("toposolidfolding") {
-                    d.sub(Some("toposolidfolding"));
-                    for [a, b] in crate::site::topo::folds(m, t) {
-                        d.line(&[P2(a[0], a[1]), P2(b[0], b[1])], BY_CATEGORY, FAINT, false);
-                    }
-                    d.sub(None);
-                }
-                // A path's centreline, where the view shows it, and its curbs: each one's top edges.
-                if let Some(spec) = t.path.as_ref().filter(|_| topo_subs("toposolidpath")) {
-                    d.sub(Some("toposolidpath"));
-                    d.line(&spec.centreline, BY_CATEGORY, FAINT, false);
-                    d.sub(None);
-                }
-                for s in crate::site::path::stretches(m, t) {
-                    let (a, b) = (P2(s.a[0], s.a[1]), P2(s.b[0], s.b[1]));
-                    d.line(&[a, b], BY_CATEGORY, INK, false);
-                    d.line(&[s.a_out, s.b_out], BY_CATEGORY, INK, false);
-                }
-                // Its contour labels: each elevation along its contour, its top uphill.
-                if topo_subs("toposolidlabel") {
-                    d.sub(Some("toposolidlabel"));
-                    let px = (2.5 * sheet::DENSITY) as f32 * d.paper();
-                    for l in crate::site::contours::labels(m, t) {
-                        let (p0, p1) = (d.view.px(l.at), d.view.px(l.at + P2(l.angle.cos(), l.angle.sin()) * 1000.0));
-                        let turned = (p1.1 - p0.1).atan2(p1.0 - p0.0);
-                        d.text_turned(&m.units.length(l.height), p0, px, turned, INK);
-                    }
-                    d.sub(None);
-                }
-            }
-            // A toposurface: its edges and its contour lines, in every plan whose range reaches it, as the ground seen
-            // from above.
-            Element::Toposurface(t) => {
-                let kept = m.toposurface_kept(t);
-                let Some(zone) = range.zone(kept.range.0, kept.range.1).filter(|z| *z != Zone::Above) else { continue };
-                d.owner = Some(id);
-                if zone == Zone::Underlay {
-                    underlay.insert(id);
-                }
-                for ring in &kept.edges {
-                    d.line(ring, BY_CATEGORY, FAINT, true);
-                }
-                let cut = (zone == Zone::Cut).then_some(range.cut);
-                for c in kept.contours(t.interval) {
-                    if !topo_subs(c.sub.surface_key()) || cut.is_some_and(|z| c.z >= z) {
-                        continue;
-                    }
-                    d.sub(Some(c.sub.surface_key()));
-                    for (a, b) in c.lines {
-                        d.line(&[a, b], BY_CATEGORY, FAINT, false);
-                    }
-                    d.sub(None);
-                }
-                if topo_subs("toposurfacefolding") {
-                    d.sub(Some("toposurfacefolding"));
-                    for (ring, _) in &kept.pieces {
-                        d.line(ring, BY_CATEGORY, FAINT, true);
-                    }
-                    d.sub(None);
                 }
             }
             // A room separation line: a thin line, on its own level's plan only.

@@ -27,6 +27,9 @@ pub struct Slab {
     /// The ground's own top over it, where its top is lower: under a sub-division, and where something excavates it. Its
     /// type's layers are measured down from there, so what is cut away takes the layers it went through with it.
     pub crust: Option<Plane>,
+    /// Ground brought in under what it is filled under, over the ground's own top: made of its type's structural layers
+    /// (from the first to the last, and what lies between them), never of its finishes ([`fill_layers`]).
+    pub fill: bool,
 }
 
 impl Slab {
@@ -237,8 +240,13 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
     let thickness = m.toposolid_thickness(t);
     let under = m.toposolid_under(t).map(|(plane, _)| plane);
     // A slab from `top` down: `rise` deep, or to the level underside.
-    let slab =
-        |ring: Vec<P2>, top: Plane, rise: f64| Slab { ring, bottom: under.unwrap_or(Plane { z: top.z - rise, ..top }), top, crust: None };
+    let slab = |ring: Vec<P2>, top: Plane, rise: f64| Slab {
+        ring,
+        bottom: under.unwrap_or(Plane { z: top.z - rise, ..top }),
+        top,
+        crust: None,
+        fill: false,
+    };
     match t.host {
         // A path: its top tilted, its bottom the ground's own slope under it, so it lies flush in the ground it cuts.
         Some(_) if t.path.is_some() => {
@@ -247,7 +255,7 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
             t.path.as_ref().map_or_else(Vec::new, |spec| {
                 crate::site::path::pieces(t, spec, &whole)
                     .into_iter()
-                    .map(|(ring, top, base)| Slab { ring, bottom: Plane { z: base.z - rise, ..base }, top, crust: None })
+                    .map(|(ring, top, base)| Slab { ring, bottom: Plane { z: base.z - rise, ..base }, top, crust: None, fill: false })
                     .filter(|s| s.rise() > 0.01)
                     .collect()
             })
@@ -262,11 +270,11 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
                 for piece in inside(&ring, &t.boundary) {
                     let cut = geom::clip(&piece, |q| ground.at(q) - bottom.at(q));
                     if cut.len() >= 3 && geom::area(&cut).abs() > 1e-6 {
-                        out.push(Slab { ring: cut, bottom, top, crust: None });
+                        out.push(Slab { ring: cut, bottom, top, crust: None, fill: false });
                     }
                     let fill = geom::clip(&piece, |q| bottom.at(q) - ground.at(q));
                     if fill.len() >= 3 && geom::area(&fill).abs() > 1e-6 {
-                        out.push(Slab { ring: fill, bottom: ground, top, crust: None });
+                        out.push(Slab { ring: fill, bottom: ground, top, crust: None, fill: false });
                     }
                 }
             }
@@ -285,11 +293,11 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
                 let over = |q: P2| top.at(q) - least - level.at(q);
                 let deep = geom::clip(&ring, over);
                 if deep.len() >= 3 && geom::area(&deep).abs() > 1e-6 {
-                    out.push(Slab { ring: deep, bottom: level, top, crust });
+                    out.push(Slab { ring: deep, bottom: level, top, crust, fill: false });
                 }
                 let thin = geom::clip(&ring, |q| -over(q));
                 if least > 0.01 && thin.len() >= 3 && geom::area(&thin).abs() > 1e-6 {
-                    out.push(Slab { ring: thin, bottom: Plane { z: top.z - least, ..top }, top, crust });
+                    out.push(Slab { ring: thin, bottom: Plane { z: top.z - least, ..top }, top, crust, fill: false });
                 }
             };
             for (ring, plane) in top(m, t) {
@@ -324,7 +332,7 @@ pub fn whole_slabs(m: &Model, t: &Toposolid) -> Vec<Slab> {
                                 let bottom = Plane { z: plane.z - thickness, ..plane };
                                 let kept = geom::clip(&piece, |q| left.at(q) - bottom.at(q) - 0.01);
                                 if kept.len() >= 3 && geom::area(&kept).abs() > 1e-6 {
-                                    out.push(Slab { ring: kept, bottom, top: left, crust: Some(plane) });
+                                    out.push(Slab { ring: kept, bottom, top: left, crust: Some(plane), fill: false });
                                 }
                             }
                             // Down to the level underside, where the sub-division's bottom is still over it.
@@ -400,39 +408,83 @@ fn split(ring: &[P2], f: impl Fn(P2) -> f64) -> (Vec<P2>, Vec<P2>) {
     (whole(geom::clip(ring, &f)), whole(geom::clip(ring, |q| -f(q))))
 }
 
+/// The layers of `layers` a fill is made of: from the first structural one to the last, with whatever lies between them,
+/// never the finishes over or under them. Where none is structural, all of them.
+pub fn fill_layers(layers: &[crate::model::Layer]) -> std::ops::Range<usize> {
+    let structural = |l: &crate::model::Layer| l.function == crate::model::Function::Structure;
+    match (layers.iter().position(structural), layers.iter().rposition(structural)) {
+        (Some(first), Some(last)) => first..last + 1,
+        _ => 0..layers.len(),
+    }
+}
+
 /// A toposolid's slabs layer by layer, as its type's `layers` lie in the ground: from its top down each as thick as it says,
 /// the variable one (if `variable`) taking what is left over the layers under it, which lie level on the bottom; without
 /// one, the last runs down to the bottom. Each layer's slabs, in the layers' order; a layer nothing is left of has none.
-/// A slab cut from above (its `crust` over its top) has only the layers the cut left. A slab's ring is taken as convex.
+/// A slab cut from above (its `crust` over its top) has only the layers the cut left. A fill is made of [`fill_layers`]
+/// alone, from its own top down, the variable one among them (else the lowest) taking up its height. A slab's ring is taken
+/// as convex.
 pub fn layer_slabs(slabs: &[Slab], layers: &[crate::model::Layer], variable: Option<crate::model::Variable>) -> Vec<Vec<Slab>> {
-    let total: f64 = layers.iter().map(|l| l.thickness).sum();
     let mut out = vec![Vec::new(); layers.len()];
+    let band = fill_layers(layers);
+    let filling = layers.get(band.clone()).unwrap_or_default();
+    // The variable layer among the fill's, counted from its first.
+    let fill_variable = variable.filter(|v| band.contains(&v.index)).and_then(|v| {
+        let k = v.index - band.start;
+        let sum = |ls: Option<&[crate::model::Layer]>| ls.map_or(0.0, |ls| ls.iter().map(|l| l.thickness).sum::<f64>());
+        Some(crate::model::Variable {
+            index: k,
+            above: sum(filling.get(..k)),
+            thickness: filling.get(k)?.thickness,
+            below: sum(filling.get(k + 1..)),
+        })
+    });
     for slab in slabs {
-        let crust = slab.crust.unwrap_or(slab.top);
-        // Where layer `k` starts: under the crust by what lies over it; under a variable layer, over the bottom by what
-        // lies from there down. Past the last layer, the bottom.
-        let starts = |k: usize| {
-            let above: f64 = layers.iter().take(k).map(|l| l.thickness).sum();
-            match variable {
-                _ if k >= layers.len() => slab.bottom,
-                Some(v) if k > v.index => Plane { z: slab.bottom.z + (total - above), ..slab.bottom },
-                _ => Plane { z: crust.z - above, ..crust },
-            }
-        };
-        for (k, into) in out.iter_mut().enumerate() {
-            let (upper, lower) = (starts(k), starts(k + 1));
-            // The layer between its two planes, no higher than the slab's top and no lower than its bottom.
-            let (under_top, over_top) = split(&slab.ring, |q| slab.top.at(q) - upper.at(q));
-            for (ring, top) in [(under_top, upper), (over_top, slab.top)] {
-                if ring.is_empty() {
-                    continue;
+        if slab.fill {
+            for (k, piece) in layered(slab, filling, fill_variable) {
+                if let Some(into) = out.get_mut(band.start + k) {
+                    into.push(piece);
                 }
-                let (over_bottom, under_bottom) = split(&ring, |q| lower.at(q) - slab.bottom.at(q));
-                for (ring, bottom) in [(over_bottom, lower), (under_bottom, slab.bottom)] {
-                    let (thick, _) = if ring.is_empty() { (ring, Vec::new()) } else { split(&ring, |q| top.at(q) - bottom.at(q) - 0.001) };
-                    if !thick.is_empty() {
-                        into.push(Slab { ring: thick, bottom, top, crust: None });
-                    }
+            }
+        } else {
+            for (k, piece) in layered(slab, layers, variable) {
+                if let Some(into) = out.get_mut(k) {
+                    into.push(piece);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// [`layer_slabs`] of one slab: each layer's pieces of it, by the layer's place in `layers`.
+fn layered(slab: &Slab, layers: &[crate::model::Layer], variable: Option<crate::model::Variable>) -> Vec<(usize, Slab)> {
+    let total: f64 = layers.iter().map(|l| l.thickness).sum();
+    let mut out = Vec::new();
+    let crust = slab.crust.unwrap_or(slab.top);
+    // Where layer `k` starts: under the crust by what lies over it; under a variable layer, over the bottom by what
+    // lies from there down. Past the last layer, the bottom.
+    let starts = |k: usize| {
+        let above: f64 = layers.iter().take(k).map(|l| l.thickness).sum();
+        match variable {
+            _ if k >= layers.len() => slab.bottom,
+            Some(v) if k > v.index => Plane { z: slab.bottom.z + (total - above), ..slab.bottom },
+            _ => Plane { z: crust.z - above, ..crust },
+        }
+    };
+    for k in 0..layers.len() {
+        let (upper, lower) = (starts(k), starts(k + 1));
+        // The layer between its two planes, no higher than the slab's top and no lower than its bottom.
+        let (under_top, over_top) = split(&slab.ring, |q| slab.top.at(q) - upper.at(q));
+        for (ring, top) in [(under_top, upper), (over_top, slab.top)] {
+            if ring.is_empty() {
+                continue;
+            }
+            let (over_bottom, under_bottom) = split(&ring, |q| lower.at(q) - slab.bottom.at(q));
+            for (ring, bottom) in [(over_bottom, lower), (under_bottom, slab.bottom)] {
+                let (thick, _) = if ring.is_empty() { (ring, Vec::new()) } else { split(&ring, |q| top.at(q) - bottom.at(q) - 0.001) };
+                if !thick.is_empty() {
+                    out.push((k, Slab { ring: thick, bottom, top, crust: None, fill: slab.fill }));
                 }
             }
         }
@@ -654,6 +706,7 @@ mod tests {
             bottom: Plane::flat(bottom),
             top: Plane::flat(top),
             crust: None,
+            fill: false,
         };
         // A slab 30 long whose east side two others stand against, with a gap of 2 between them where a pit was cut: the
         // side shows in the gap, 2 by 5, though either side of it is hidden.
@@ -680,7 +733,7 @@ mod tests {
 
     #[test]
     fn a_ground_mesh_puts_its_tops_last_and_cuts_a_ring_that_is_not_convex() {
-        let slab = |ring: Vec<P2>, rise: f64| Slab { ring, bottom: Plane::flat(0.0), top: Plane::flat(rise), crust: None };
+        let slab = |ring: Vec<P2>, rise: f64| Slab { ring, bottom: Plane::flat(0.0), top: Plane::flat(rise), crust: None, fill: false };
         let face = vec![P2(0.0, 0.0), P2(10.0, 0.0), P2(10.0, 10.0), P2(0.0, 10.0)];
         let (tris, caps) = ground_mesh(&[slab(face, 5.0)]);
         assert_eq!(tris.len(), 2 + 8 + 2);

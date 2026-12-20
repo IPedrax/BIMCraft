@@ -74,6 +74,11 @@ The `toposolid` category's four subcategories in Visibility/Graphics and Object 
 | Contour Labels | `label_contours`' elevations | yes | no (Revit's are a plan's too) |
 | Folding Lines | where two planes of the top meet inside its outline (`site::topo::folds`); off by default, as Revit's | yes, when shown | yes, when shown |
 
+In a plan the ground is drawn first, under all that stands on it (`render::stage::GROUND`): its surface, then its outline,
+contours, folding lines, pits' edges, path lines and labels. A wall cut by the plan, a floor's solid fill or a room's
+colour covers them as it covers its grass, so a wall on the ground and past its edge shows whole, with no outline running
+through it. A toposurface's edges and contours are drawn there too.
+
 A toposolid with Smooth Shading has no Folding Lines, nor does a sub-division (its top is its toposolid's). In 3D a
 toposolid's top is never cut by edges between its facets: what shows its breaks is its Folding Lines, so hiding them hides
 them in every view, and a subcategory off unless shown stays hidden in a 3D view until its row shows it
@@ -175,7 +180,11 @@ Two flags change what a cutter takes, each a list of cutters kept beside `excava
 - **`open`**: the ground is dug open from the cutter's underside up to the sky, not only where the cutter's own solid
   is: a basement slab's pit, with nothing left over it (`excavate::cutters` lifts the prism's top).
 - **`fill`**: where the ground lies under the cutter's underside, ground is brought up to it (`excavate::filled`, before
-  the cut). `fill_m3` is what that adds, `volume_m3` the ground with it.
+  the cut). `fill_m3` is what that adds, `volume_m3` the ground with it. The ground under the fill keeps its own layers,
+  its finish where it lay; the fill (a `Slab` with `fill`) is made of the type's structural layers alone
+  (`topo::fill_layers`): from the first Structure layer to the last, with any layer between them (a membrane between two
+  gravels), never a finish over or under them. They lie from the fill's top down, the variable one among them, else the
+  lowest, taking up its height; a type with no structural layer fills with all of them. So no grass lies under a slab.
 
 **`slope`** (percent, 1 to 1000) is another thing: no cutter is kept, the ground itself is reshaped
 (`excavate::sloped`). Under each element named the ground is set to its underside (cut, and filled too with `fill`), and
