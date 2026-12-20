@@ -139,3 +139,47 @@ fn rafter_or_truss_is_written_only_when_given_and_refuses_other_words() {
     let e = s.execute("roof", &json!({"boundary": [[0, 0], [8000, 0], [8000, 6000]], "rafter_or_truss": "girder"})).unwrap_err();
     assert!(e.contains("rafter_or_truss"), "{e}");
 }
+
+#[test]
+fn a_truss_on_the_finish_faces_of_one_slope_is_the_roof_as_before() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let truss = picked_roof(&mut s, &w, "exterior-finish", 0.0, Some("truss"));
+    let neither = picked_roof(&mut s, &w, "exterior-finish", 0.0, None);
+    assert_eq!(s.model.roof_faces(&roof_of(&s, truss)).unwrap(), s.model.roof_faces(&roof_of(&s, neither)).unwrap());
+}
+
+#[test]
+fn bearings_that_cannot_be_built_are_left_out_and_never_refuse_a_wall_edit() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "Studs", "layers": [
+            {"function": "finish", "thickness": 50}, {"function": "structure", "thickness": 100}, {"function": "finish", "thickness": 50}
+        ]}),
+    );
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "Deep studs", "layers": [
+            {"function": "finish", "thickness": 50}, {"function": "structure", "thickness": 300}, {"function": "finish", "thickness": 50}
+        ]}),
+    );
+    // The south side two walls in one line, so two edges of the roof in one line.
+    let r =
+        run(&mut s, "wall", json!({"points": [[0, 0], [0, 6000], [8000, 6000], [8000, 0], [4000, 0]], "closed": true, "type": "Studs"}));
+    let w: Vec<Id> = r["ids"].as_array().map(|ids| ids.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+    assert_eq!(w.len(), 5);
+    let roof = picked_roof(&mut s, &w, "exterior-finish", 0.0, Some("rafter"));
+    assert!(!s.model.roof_bearings_held(&roof_of(&s, roof)), "alike, the two in-line eaves build");
+    // A deeper wall under one of them: its line is off its face now, so that eave is at the datum and its neighbour in line
+    // at the rafter's bearing. The type change goes through, and the bearings are left out, saying so.
+    run(&mut s, "modify", json!({"ids": [w[4]], "type": "Deep studs"}));
+    let r = roof_of(&s, roof);
+    assert!(s.model.roof_bearings_held(&r));
+    assert!(s.model.roof_faces(&r).is_ok_and(|f| !f.is_empty()));
+    let said = run(&mut s, "elements", json!({"category": "roof"}));
+    let note = said["elements"][0]["bearing_note"].as_str().unwrap_or_default().to_string();
+    assert!(note.contains("Rafter or Truss"), "{said}");
+}

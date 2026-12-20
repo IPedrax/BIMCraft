@@ -3364,6 +3364,9 @@ struct Footprint {
     speeds: Vec<f64>,
     /// How far each edge's eave lies over the roof's eave datum (`Roof::plate_offsets`): 0 for an upright one.
     plates: Vec<f64>,
+    /// Whether its edges' Rafter or Truss bearings (`Model::roof_bearings`) were left out, the footprint they'd raise
+    /// having no skeleton: its eaves are then at the datum and their plate offsets alone.
+    held: bool,
 }
 
 /// Why a footprint with its edges moved out (`Model::skeleton_over_moved`) has no skeleton.
@@ -10086,18 +10089,13 @@ impl Model {
                 vec![(None, (std::iter::once(ccw(&r.boundary)).chain(courtyards).collect(), walls::Plane::flat(base)))]
             }
             None => {
-                let Footprint { rings, numbers, tans, speeds, plates } = self.roof_footprint_skeleton(r)?;
+                let Footprint { rings, numbers, tans, speeds, plates, .. } = self.roof_footprint_skeleton(r)?;
                 let eave = self.roof_eave_height(r);
                 // Each eave at its own height: an edge raised over the lowest is its plane over that edge moved out at the
                 // lowest, by its raise over its slope. One skeleton over the moved footprint, each face cut back to the
                 // footprint itself. All at one height, the footprint itself.
-                let low = plates.iter().zip(&speeds).filter(|(_, v)| **v > 0.0).map(|(d, _)| *d).fold(f64::INFINITY, f64::min);
-                let outs: Vec<f64> = plates
-                    .iter()
-                    .zip(&tans)
-                    .zip(&speeds)
-                    .map(|((d, t), v)| if *v > 0.0 && *t > 1e-9 { (d - low) / t } else { 0.0 })
-                    .collect();
+                let low = Self::lowest_plate(&plates, &speeds);
+                let outs = Self::plate_outs(&plates, &tans, &speeds);
                 let moved = outs.iter().any(|o| o.abs() > 1e-9);
                 let skeleton = if moved {
                     Self::skeleton_over_moved(&rings, &outs, &speeds).map_err(|e| match e {
@@ -10193,21 +10191,20 @@ impl Model {
     /// it (`Roof::plate_offsets`). What a fascia or a gutter on that eave hangs from.
     /// An edge left upright (a gable) has no eave and takes no plate offset: its value is the datum, as its faces are built.
     pub fn eave_height(&self, r: &Roof, edge: usize) -> f64 {
-        let up = self.roof_uprights(r).unwrap_or_default();
-        let tan = r.edge_slopes().get(edge).copied().unwrap_or(r.slope).to_radians().tan();
-        self.roof_eave_height(r) + self.edge_plate(r, &up, edge, tan)
+        let built = self.roof_footprint_skeleton(r).ok().and_then(|f| f.numbers.iter().position(|k| *k == edge).map(|j| f.plates[j]));
+        self.roof_eave_height(r) + built.unwrap_or_else(|| r.plate_offsets.get(edge).copied().unwrap_or(0.0))
     }
 
     /// How far edge `edge`'s eave lies over the roof's eave datum as its faces are built: its plate offset (`plate_offsets`),
-    /// and where the roof says Rafter or Truss and the edge was picked on a wall ([`Model::roof_bearing`]), its slope (tan
-    /// `tan`) brought down from the plate height at that wall's face to the eave; none where it's upright (`up`, as
-    /// `roof_uprights` gives it). The one rule `eave_height` and the roof's faces share.
-    fn edge_plate(&self, r: &Roof, up: &[bool], edge: usize, tan: f64) -> f64 {
+    /// and where it bears on a wall (`bearing`, from [`Model::roof_bearings`]), its slope (tan `tan`) brought down from the
+    /// plate height at that wall's face to the eave; none where it's upright (`up`, as `roof_uprights` gives it). The one
+    /// rule `eave_height` and the roof's faces share, through `roof_footprint_skeleton`.
+    fn edge_plate(r: &Roof, up: &[bool], edge: usize, tan: f64, bearing: Option<f64>) -> f64 {
         if up.get(edge) == Some(&true) {
             return 0.0;
         }
         let plate = r.plate_offsets.get(edge).copied().unwrap_or(0.0);
-        match self.roof_bearing(r, edge) {
+        match bearing {
             // The datum is the plate height less the overhang's drop at the roof's slope; the eave is the plate height less
             // the run in to the bearing face at its own.
             Some(run) => plate + r.overhang * r.slope.to_radians().tan() - run * tan,
@@ -10215,62 +10212,89 @@ impl Model {
         }
     }
 
-    /// Where edge `edge` (numbered as `gables` numbers them) bears on a wall, as Revit's Rafter or Truss says: how far in
-    /// from the eave, mm, the face the roof's plate height is at lies. That face is the wall's inside (rafter) or outside
-    /// (truss) face, of its core where the edge's sketch line was picked on the core, else of its finish. None where the roof
-    /// says neither, the edge's sketch line isn't picked (or no longer lies on its face), or the face isn't straight and
-    /// along the edge: the eave datum then holds.
+    /// Where edge `edge` (numbered as `gables` numbers them) bears on a wall, as [`Model::roof_bearings`] says.
     pub fn roof_bearing(&self, r: &Roof, edge: usize) -> Option<f64> {
-        let how = r.rafter_or_truss?;
-        if r.sketch.iter().all(|l| l.picked.is_none()) {
-            return None;
+        self.roof_bearings(r).get(edge).copied().flatten()
+    }
+
+    /// Whether the roof's Rafter or Truss bearings were left out because the eaves they'd move can't be built (two in one
+    /// line at different heights, or a footprint folding over itself): its eaves are at the datum.
+    pub fn roof_bearings_held(&self, r: &Roof) -> bool {
+        self.roof_footprint_skeleton(r).is_ok_and(|f| f.held)
+    }
+
+    /// Where each edge of the footprint (numbered as `gables` numbers them) bears on a wall, as Revit's Rafter or Truss
+    /// says: how far in from the eave, mm, the face the roof's plate height is at lies. That face is the wall's inside
+    /// (rafter) or outside (truss) face, of its core where the edge's sketch line was picked on the core, else of its
+    /// finish. None where the roof says neither, the edge's sketch line isn't picked (or no longer lies on its face), or the
+    /// face isn't straight and along the edge: the eave datum then holds. Each picked line's faces are found once.
+    pub fn roof_bearings(&self, r: &Roof) -> Vec<Option<f64>> {
+        let n = r.edges().count();
+        let Some(how) = r.rafter_or_truss else { return vec![None; n] };
+        // Each straight picked line still on its face, with its wall's two faces of the kind it was picked on.
+        let lines: Vec<(P2, P2, [(P2, P2); 2])> = r
+            .sketch
+            .iter()
+            .filter_map(|l| {
+                let p = l.picked?;
+                if l.curve.kind() != "line" || !crate::pick_walls::lies_on_face(self, &p, &l.curve) {
+                    return None;
+                }
+                let wall = self.elements.id(p.wall)?;
+                let core = p.face.is_core();
+                let mut faces = [(P2(0.0, 0.0), P2(0.0, 0.0)); 2];
+                for (k, face) in [crate::walls::Face::ExteriorFinish, crate::walls::Face::InteriorFinish].into_iter().enumerate() {
+                    let line = crate::walls::face_line(self, wall, face.with_core(core), 0.0)?;
+                    if line.kind() != "line" {
+                        return None;
+                    }
+                    faces[k] = (line.start(), line.end());
+                }
+                Some((l.start(), l.end(), faces))
+            })
+            .collect();
+        if lines.is_empty() {
+            return vec![None; n];
         }
-        let (a, b) = r.edges().nth(edge)?;
-        let along = (b - a).unit();
-        if !along.is_finite() {
-            return None;
-        }
-        // The roof to the left of an outline run counter-clockwise, and to the right of a courtyard's run so.
-        let outline = edge < r.boundary.len();
-        let ring = if outline { &r.boundary } else { r.courtyards.iter().find(|c| c.contains(&a) && c.contains(&b))? };
-        let left = (geom::area(ring) > 0.0) == outline;
-        let inward = if left { along.perp() } else { along.perp() * -1.0 };
-        let depth = |p: P2| (p - a).dot(inward);
-        let beside = |p: P2, q: P2, at: Option<f64>| {
-            let parallel = (q - p).unit().cross(along).abs() < 1e-6;
-            let (dp, dq) = (depth(p), depth(q));
-            let level = (dp - dq).abs() <= 0.5 && at.is_none_or(|d| (dp - d).abs() <= 0.5);
-            let (lo, hi) = ((p - a).dot(along).min((q - a).dot(along)), (p - a).dot(along).max((q - a).dot(along)));
-            let overlaps = hi > 0.0 && lo < a.dist(b);
-            (parallel && level && overlaps).then_some(dp)
-        };
-        // The sketch line this edge was made from: along it, the overhang in from it.
-        let picked = r.sketch.iter().find_map(|l| {
-            let p = l.picked?;
-            if l.curve.kind() != "line" {
-                return None;
+        let outline = r.boundary.len();
+        let mut rings = std::iter::once(&r.boundary).chain(&r.courtyards);
+        let mut ring = rings.next();
+        let mut first = 0;
+        let mut out = Vec::with_capacity(n);
+        for (k, (a, b)) in r.edges().enumerate() {
+            while let Some(g) = ring
+                && k >= first + g.len()
+            {
+                first += g.len();
+                ring = rings.next();
             }
-            beside(l.start(), l.end(), Some(r.overhang))?;
-            crate::pick_walls::lies_on_face(self, &p, &l.curve).then_some(p)
-        })?;
-        let wall = self.elements.id(picked.wall)?;
-        let core = picked.face.is_core();
-        let faces = [crate::walls::Face::ExteriorFinish.with_core(core), crate::walls::Face::InteriorFinish.with_core(core)];
-        let mut depths = Vec::with_capacity(2);
-        for face in faces {
-            let line = crate::walls::face_line(self, wall, face, 0.0)?;
-            if line.kind() != "line" {
-                return None;
-            }
-            depths.push(beside(line.start(), line.end(), None)?);
+            let along = (b - a).unit();
+            // The roof to the left of an outline run counter-clockwise, and to the right of a courtyard's run so.
+            let left = ring.is_some_and(|g| (geom::area(g) > 0.0) == (k < outline));
+            let inward = if left { along.perp() } else { along.perp() * -1.0 };
+            let length = a.dist(b);
+            let beside = |p: P2, q: P2, at: Option<f64>| {
+                let parallel = (q - p).unit().cross(along).abs() < 1e-6;
+                let (dp, dq) = ((p - a).dot(inward), (q - a).dot(inward));
+                let level = (dp - dq).abs() <= 0.5 && at.is_none_or(|d| (dp - d).abs() <= 0.5);
+                let (u, v) = ((p - a).dot(along), (q - a).dot(along));
+                let overlaps = u.max(v) > 0.0 && u.min(v) < length;
+                (parallel && level && overlaps).then_some(dp)
+            };
+            let run = along.is_finite().then_some(()).and_then(|()| {
+                // The sketch line this edge was made from: along it, the overhang in from it.
+                let (_, _, faces) = lines.iter().find(|(p, q, _)| beside(*p, *q, Some(r.overhang)).is_some())?;
+                let d0 = beside(faces[0].0, faces[0].1, None)?;
+                let d1 = beside(faces[1].0, faces[1].1, None)?;
+                let run = match how {
+                    RafterOrTruss::Rafter => d0.max(d1),
+                    RafterOrTruss::Truss => d0.min(d1),
+                };
+                (run.is_finite() && run.abs() <= MAX_COORD).then_some(run)
+            });
+            out.push(run);
         }
-        let (outside, inside) =
-            (depths.iter().copied().fold(f64::INFINITY, f64::min), depths.iter().copied().fold(f64::NEG_INFINITY, f64::max));
-        let run = match how {
-            RafterOrTruss::Rafter => inside,
-            RafterOrTruss::Truss => outside,
-        };
-        (run.is_finite() && run.abs() <= MAX_COORD).then_some(run)
+        out
     }
 
     /// A footprint roof's shared eave datum, including its overhang. Explicit edge pitches
@@ -10320,8 +10344,15 @@ impl Model {
                 }
             })
             .collect();
-        let plates = numbers.iter().zip(&tans).map(|(k, tan)| self.edge_plate(r, &up, *k, *tan)).collect();
-        Ok(Footprint { rings, numbers, tans, speeds, plates })
+        let bearings = self.roof_bearings(r);
+        let plain: Vec<f64> = numbers.iter().zip(&tans).map(|(k, tan)| Self::edge_plate(r, &up, *k, *tan, None)).collect();
+        let plates: Vec<f64> =
+            numbers.iter().zip(&tans).map(|(k, tan)| Self::edge_plate(r, &up, *k, *tan, bearings.get(*k).copied().flatten())).collect();
+        // Bearings the user didn't type as offsets mustn't refuse an edit (a wall's type, a move): where the eaves they
+        // move can't be built, they are left out, and `elements` says so; the plate offsets alone are then what's typed.
+        let held = plates != plain && Self::skeleton_over_moved(&rings, &Self::plate_outs(&plates, &tans, &speeds), &speeds).is_err();
+        let plates = if held { plain } else { plates };
+        Ok(Footprint { rings, numbers, tans, speeds, plates, held })
     }
 
     /// A pitched footprint roof's top where its faces aren't all one plumb thickness, in convex pieces each on its plane: as
@@ -10369,6 +10400,17 @@ impl Model {
                 })
                 .collect(),
         )
+    }
+
+    /// The lowest eave's plate (`Footprint::plates`) of the sloped edges (`speeds` over 0).
+    fn lowest_plate(plates: &[f64], speeds: &[f64]) -> f64 {
+        plates.iter().zip(speeds).filter(|(_, v)| **v > 0.0).map(|(d, _)| *d).fold(f64::INFINITY, f64::min)
+    }
+
+    /// How far each edge moves out for its eave to stand `plates` over the lowest: its raise over its slope (tan `tans`).
+    fn plate_outs(plates: &[f64], tans: &[f64], speeds: &[f64]) -> Vec<f64> {
+        let low = Self::lowest_plate(plates, speeds);
+        plates.iter().zip(tans).zip(speeds).map(|((d, t), v)| if *v > 0.0 && *t > 1e-9 { (d - low) / t } else { 0.0 }).collect()
     }
 
     /// The straight skeleton (`skeleton::faces`, at `speeds`) of `rings` with each edge moved out by its own distance (`outs`,

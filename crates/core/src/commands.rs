@@ -5886,6 +5886,20 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("thickness".into(), json!(m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness)));
             planar_quantities(m, id, &mut extra);
             extra.insert("outline".into(), json!(outline.into_iter().map(micron).collect::<Vec<_>>()));
+            if r.rafter_or_truss.is_some() {
+                // Where each edge bears on its wall, mm in from the eave (null: at the eave), and whether they were left out.
+                let bearings: Vec<Option<f64>> = m.roof_bearings(r).into_iter().map(|b| b.map(hundredth)).collect();
+                extra.insert("bearings".into(), json!(bearings));
+                if m.roof_bearings_held(r) {
+                    extra.insert(
+                        "bearing_note".into(),
+                        json!(
+                            "its Rafter or Truss would put two eaves in one line at different heights, or fold its footprint: \
+                               its eaves are at the datum; give those edges' walls one face line, or set `rafter_or_truss` off"
+                        ),
+                    );
+                }
+            }
         }
         Element::Sheet(sh) => {
             // The title block family placed on it, `Family: Type`, and its id; none, null. Its paper is the type's.
