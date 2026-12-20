@@ -2391,14 +2391,14 @@ msgid "At the wall centre line"
 msgstr ""
 
 #: crates/core/src/codes/checks.rs:259
-#: crates/core/src/model.rs:6058
-#: crates/core/src/model.rs:6095
+#: crates/core/src/model.rs:6061
+#: crates/core/src/model.rs:6098
 msgid "At wall centre line"
 msgstr "Duvar orta çizgisinde"
 
 #: crates/core/src/codes/checks.rs:260
-#: crates/core/src/model.rs:6059
-#: crates/core/src/model.rs:6096
+#: crates/core/src/model.rs:6062
+#: crates/core/src/model.rs:6099
 msgid "At wall finish"
 msgstr "Duvar bitmiş yüzünde"
 
@@ -3088,7 +3088,7 @@ msgstr "Tali Pano"
 msgid "Break"
 msgstr ""
 
-#: crates/core/src/model.rs:7030
+#: crates/core/src/model.rs:7033
 msgid "Brick"
 msgstr "Tuğla"
 
@@ -3104,7 +3104,7 @@ msgstr "Çapraz Destek Aralığı"
 msgid "Bring in renamed"
 msgstr "Yeniden adlandırarak getir"
 
-#: crates/core/src/model.rs:7927
+#: crates/core/src/model.rs:7930
 msgid "Bringing the project up to date"
 msgstr "Proje güncelleniyor"
 
@@ -3285,7 +3285,7 @@ msgstr "Tipe Göre"
 msgid "By View"
 msgstr "Görünüme Göre"
 
-#: crates/core/src/model.rs:6060
+#: crates/core/src/model.rs:6063
 msgid "By Wall"
 msgstr ""
 
@@ -3861,7 +3861,7 @@ msgstr "Orta Merdiven Kirişi Genişliği (İsteğe Bağlı)"
 msgid "Centreline"
 msgstr "Orta çizgi"
 
-#: crates/core/src/model.rs:7038
+#: crates/core/src/model.rs:7041
 msgid "Ceramic tile"
 msgstr "Seramik karo"
 
@@ -4089,7 +4089,7 @@ msgstr "Kontrol eden"
 msgid "Checking for updates…"
 msgstr "Güncellemeler denetleniyor…"
 
-#: crates/core/src/commands.rs:6522
+#: crates/core/src/commands.rs:6536
 #: crates/core/src/import.rs:5601
 msgid "Checking the model"
 msgstr "Model denetleniyor"
@@ -5638,7 +5638,7 @@ msgstr "Kavramsal Kütle"
 msgid "Concrete"
 msgstr "Beton"
 
-#: crates/core/src/model.rs:7032
+#: crates/core/src/model.rs:7035
 msgid "Concrete block"
 msgstr "Beton blok"
 
@@ -5973,7 +5973,7 @@ msgstr "Kopyalar"
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr "Dosyayı aynı klasöre kopyalar; böylece her projenin kendi dosyası olur. Diskte {} daha yer kaplar."
 
-#: crates/core/src/model.rs:7046
+#: crates/core/src/model.rs:7049
 msgid "Copper"
 msgstr "Bakır"
 
@@ -7255,7 +7255,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:22253
+#: crates/core/src/commands.rs:22267
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -7361,7 +7361,7 @@ msgstr "Üst/Alt Ayır"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Üst/Alt Ayır: duvar ve kolonların üst ve alt uçları yeniden kendilerine ait olur"
 
-#: crates/core/src/commands.rs:22046
+#: crates/core/src/commands.rs:22060
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:885
 #: crates/ui-egui/src/editor/document.rs:930
@@ -7884,11 +7884,11 @@ msgstr "Noktalı"
 msgid "Double Door"
 msgstr "Çift Kanatlı Kapı"
 
-#: crates/core/src/model.rs:5711
+#: crates/core/src/model.rs:5714
 msgid "Double Sliding"
 msgstr "Çift Sürgülü"
 
-#: crates/core/src/model.rs:5709
+#: crates/core/src/model.rs:5712
 msgid "Double Swing"
 msgstr "Çift Kanatlı"
 
@@ -8284,7 +8284,7 @@ msgstr "Topraklama Elektrodu (EG): tıkladığınız yerde kattan aşağı çak�
 msgid "Earthing Electrodes"
 msgstr "Topraklama Elektrotları"
 
-#: crates/core/src/model.rs:3452
+#: crates/core/src/model.rs:3455
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -10013,7 +10013,7 @@ msgstr "Görünümün içine sığdır"
 msgid "Fit to page"
 msgstr "Sayfaya sığdır"
 
-#: crates/core/src/model.rs:5713
+#: crates/core/src/model.rs:5716
 msgid "Fixed"
 msgstr "Sabit"
 
@@ -10303,7 +10303,7 @@ msgstr "Klasör {}"
 msgid "Folder: open the scripts folder in your file manager"
 msgstr "Klasör: betikler klasörünü dosya yöneticinizde açın"
 
-#: crates/core/src/model.rs:5712
+#: crates/core/src/model.rs:5715
 msgid "Folding"
 msgstr "Katlanır"
 
@@ -10946,11 +10946,11 @@ msgstr "Ekran kartı"
 msgid "Graphics follow parent view {}"
 msgstr "Grafikler {} üst görünümünü izler"
 
-#: crates/core/src/model.rs:7069
+#: crates/core/src/model.rs:7072
 msgid "Grass"
 msgstr "Çim"
 
-#: crates/core/src/model.rs:7071
+#: crates/core/src/model.rs:7074
 msgid "Gravel"
 msgstr "Çakıl"
 
@@ -11141,10 +11141,10 @@ msgstr "Akslardan kılavuzlar"
 msgid "Guides from the whole model"
 msgstr "Tüm modelden kılavuzlar"
 
-#: crates/core/src/model.rs:7037
-#: crates/core/src/model.rs:7156
-#: crates/core/src/model.rs:7158
-#: crates/core/src/model.rs:7169
+#: crates/core/src/model.rs:7040
+#: crates/core/src/model.rs:7159
+#: crates/core/src/model.rs:7161
+#: crates/core/src/model.rs:7172
 msgid "Gypsum board"
 msgstr "Alçıpan"
 
@@ -13759,7 +13759,7 @@ msgstr "Bu ağda oturumlar aranıyor…"
 msgid "Low"
 msgstr "Düşük"
 
-#: crates/core/src/model.rs:7091
+#: crates/core/src/model.rs:7094
 msgid "MDF"
 msgstr "MDF"
 
@@ -14000,7 +14000,7 @@ msgstr "Harita karoları burada değil (henüz)"
 msgid "Map {}"
 msgstr "Eşle: {}"
 
-#: crates/core/src/model.rs:7102
+#: crates/core/src/model.rs:7105
 msgid "Marble"
 msgstr "Mermer"
 
@@ -15831,7 +15831,7 @@ msgstr "Normalleştirilmiş Eğri Parametresi"
 msgid "Normalized Segment Length"
 msgstr "Normalleştirilmiş Parça Uzunluğu"
 
-#: crates/core/src/model.rs:3450
+#: crates/core/src/model.rs:3453
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -16259,8 +16259,8 @@ msgstr "Sayısal"
 msgid "OK"
 msgstr "Tamam"
 
-#: crates/core/src/model.rs:7090
-#: crates/core/src/model.rs:7167
+#: crates/core/src/model.rs:7093
+#: crates/core/src/model.rs:7170
 msgid "OSB"
 msgstr "OSB"
 
@@ -17417,7 +17417,7 @@ msgstr "Desenler planlarda, tavan planlarında, kesitlerde ve dolgulu bölgelerd
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Bir PAT dosyasından desenler, AutoCAD'in ve Revit'in"
 
-#: crates/core/src/model.rs:7080
+#: crates/core/src/model.rs:7083
 msgid "Paving"
 msgstr "Kaldırım Taşı"
 
@@ -18066,10 +18066,10 @@ msgstr "Parçalar"
 msgid "Pin"
 msgstr "Sabitle"
 
-#: crates/core/src/model.rs:7089
-#: crates/core/src/model.rs:7150
-#: crates/core/src/model.rs:7157
-#: crates/core/src/model.rs:7168
+#: crates/core/src/model.rs:7092
+#: crates/core/src/model.rs:7153
+#: crates/core/src/model.rs:7160
+#: crates/core/src/model.rs:7171
 msgid "Pine"
 msgstr "Çam"
 
@@ -19204,7 +19204,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr "Proje Ağacı'nın üzerinde solda Özellikler; her panel ve araç ilk baştaki gibi yeniden gösterilir"
 
 #: crates/core/src/commands.rs:1002
-#: crates/core/src/commands.rs:13540
+#: crates/core/src/commands.rs:13554
 #: crates/ui-egui/src/lib.rs:6515
 msgid "Property Line"
 msgstr "Mülkiyet Sınırı"
@@ -19558,7 +19558,7 @@ msgstr "Bileşenler okunuyor"
 msgid "Reading doors and windows"
 msgstr "Kapılar ve pencereler okunuyor"
 
-#: crates/core/src/model.rs:7895
+#: crates/core/src/model.rs:7898
 msgid "Reading elements"
 msgstr "Elemanlar okunuyor"
 
@@ -19598,8 +19598,8 @@ msgstr "Merdivenler okunuyor"
 msgid "Reading the IFC file"
 msgstr "IFC dosyası okunuyor"
 
-#: crates/core/src/commands.rs:6454
-#: crates/core/src/commands.rs:6479
+#: crates/core/src/commands.rs:6468
+#: crates/core/src/commands.rs:6493
 msgid "Reading the file"
 msgstr "Dosya okunuyor"
 
@@ -19608,7 +19608,7 @@ msgstr "Dosya okunuyor"
 msgid "Reading the points"
 msgstr "Noktalar okunuyor"
 
-#: crates/core/src/model.rs:7939
+#: crates/core/src/model.rs:7942
 msgid "Reading the project"
 msgstr "Proje okunuyor"
 
@@ -20784,7 +20784,7 @@ msgstr "Rol:"
 msgid "Roll back"
 msgstr "Geri dön"
 
-#: crates/core/src/model.rs:5715
+#: crates/core/src/model.rs:5718
 msgid "Roller"
 msgstr "Rulo"
 
@@ -20830,7 +20830,7 @@ msgstr "Çatı kenarları: {} seçili"
 msgid "Roof slope change"
 msgstr "Çatı eğimi değişimi"
 
-#: crates/core/src/model.rs:7039
+#: crates/core/src/model.rs:7042
 msgid "Roof tiles"
 msgstr "Kiremit"
 
@@ -21543,7 +21543,7 @@ msgstr "Kapsam Kutusu Kenarı"
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr "Kapsam Kutusu: bir planda iki karşı köşeye tıklayın; Özellikler'de aksları, katları ve görünümleri ona bağlayın, onu izlerler"
 
-#: crates/core/src/model.rs:7035
+#: crates/core/src/model.rs:7038
 msgid "Screed"
 msgstr "Şap"
 
@@ -21702,7 +21702,7 @@ msgstr "Kesit tipi adı"
 msgid "Section: {}"
 msgstr "Kesit: {}"
 
-#: crates/core/src/model.rs:5714
+#: crates/core/src/model.rs:5717
 msgid "Sectional"
 msgstr "Seksiyonel"
 
@@ -22593,9 +22593,9 @@ msgstr "Yanlar"
 msgid "Sides:"
 msgstr "Kenar sayısı:"
 
-#: crates/core/src/model.rs:7094
-#: crates/core/src/model.rs:7155
-#: crates/core/src/model.rs:7165
+#: crates/core/src/model.rs:7097
+#: crates/core/src/model.rs:7158
+#: crates/core/src/model.rs:7168
 msgid "Siding"
 msgstr "Dış Cephe Kaplaması"
 
@@ -22806,7 +22806,7 @@ msgstr "Plak Kalınlığı"
 msgid "Slanted with Wall"
 msgstr "Duvarla Eğik"
 
-#: crates/core/src/model.rs:5710
+#: crates/core/src/model.rs:5713
 msgid "Sliding"
 msgstr "Sürgülü"
 
@@ -23092,7 +23092,7 @@ msgstr "Kaynak:"
 msgid "Source: {}"
 msgstr "Kaynak: {}"
 
-#: crates/core/src/model.rs:3451
+#: crates/core/src/model.rs:3454
 msgid "South"
 msgstr "Güney"
 
@@ -23933,7 +23933,7 @@ msgstr "Süpürmeli Karışım: tek bir çizgi veya yaydan oluşan bir yol ve he
 msgid "Swept Blends"
 msgstr "Süpürmeli Karışımlar"
 
-#: crates/core/src/model.rs:5708
+#: crates/core/src/model.rs:5711
 msgid "Swing"
 msgstr "Kanatlı"
 
@@ -26574,7 +26574,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr "Topoloji: {} ({} üçgen)"
 
 #: crates/core/src/commands.rs:1052
-#: crates/core/src/commands.rs:13582
+#: crates/core/src/commands.rs:13596
 msgid "Toposolid"
 msgstr "Arazi Hacmi"
 
@@ -27321,11 +27321,11 @@ msgstr "Kilidi Aç"
 msgid "Unlock alignment"
 msgstr "Hizalama kilidini aç"
 
-#: crates/core/src/commands.rs:22626
+#: crates/core/src/commands.rs:22640
 msgid "Unnamed"
 msgstr "Adsız"
 
-#: crates/core/src/commands.rs:6496
+#: crates/core/src/commands.rs:6510
 msgid "Unpacking the project"
 msgstr "Proje açılıyor"
 
@@ -28180,7 +28180,7 @@ msgstr "Fire (%)"
 msgid "Waste:"
 msgstr "Fire:"
 
-#: crates/core/src/model.rs:7087
+#: crates/core/src/model.rs:7090
 msgid "Water"
 msgstr "Su"
 
@@ -28201,7 +28201,7 @@ msgstr "Ağırlık"
 msgid "Weight per Metre"
 msgstr "Metre Ağırlığı"
 
-#: crates/core/src/model.rs:3453
+#: crates/core/src/model.rs:3456
 msgid "West"
 msgstr "Batı"
 
@@ -28636,7 +28636,7 @@ msgstr "Ölçü Yardımcı Çizgisinin Elemana Boşluğu"
 msgid "Witness Line Length"
 msgstr "Ölçü Yardımcı Çizgisi Uzunluğu"
 
-#: crates/core/src/model.rs:7078
+#: crates/core/src/model.rs:7081
 msgid "Wood"
 msgstr "Ahşap"
 
