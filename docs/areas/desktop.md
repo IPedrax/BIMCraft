@@ -356,7 +356,7 @@ cycle, so `Tab` reaches both the chain and what lies beneath it, and the old ord
 lines) says so rather than looking whole. A click or Enter takes the whole chain (Ctrl adds, Shift removes); `Esc`, a click
 or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. In a sketch's
 Pick Walls, `Tab` lights the chain of walls joined end to end with the wall under the pointer, at any angle, as Revit's
-"Chain of walls or lines" (`sketch::wall_chain`, `Sketch::pick_chain`): it stops where three or more walls meet and goes
+"Chain of walls or lines" (`bimcraft_core::chain::wall_chain`, `Sketch::pick_chain`): it stops where three or more walls meet and goes
 round once when they close. A click takes a line on every wall in it, joined at the corners, each on the side of the chain
 the click was on (inside or outside a room); a second `Tab`, `Esc` or the pointer leaving it goes back to one wall. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
 wall lends one edge pin — marking another of its faces moves the pin (`Marked::Moved`) rather than spending a second of

@@ -2795,7 +2795,7 @@ impl BimApp {
             }
             if tabbed && let Some(id) = wall {
                 if sk.pick_chain.is_empty() {
-                    let chain = crate::sketch::wall_chain(&model, id);
+                    let chain = bimcraft_core::chain::wall_chain(&model, id);
                     if chain.len() > 1 {
                         self.status = Status {
                             text: tf("Chain of walls or lines: {} walls. Click to pick them all.", &[&chain.len().to_string()]),
