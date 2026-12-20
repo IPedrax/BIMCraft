@@ -523,8 +523,9 @@ named rails, each a rectangle, a circle or a profile family's type (`profile`: {
 ends, the corners and at most `spacing` apart; balusters between the posts, from the host or a rail's top up to a rail's
 underside or the railing's top; and a panel in each bay. A rail runs on, level, `extend_start` and `extend_end` past the
 railing's ends (`path::extended`). A profiled rail (`railings::profiled`, `profile_section`) is its profile's outlines swept:
-the profile's x across, to the left of the railing's line with its origin on the rail's line (plus its `offset`), its y up,
-and the top of its outlines' box at the rail's `height`; that box is the rail's width and depth, so balusters and panels that
+the profile's x across, to the left of the railing's line, its y up, and its origin at the rail's `height` on the rail's line
+(plus its `offset`), as Revit sweeps a rail's profile (its stock profiles hang from their origin, so their top is the
+height). The railing type's `height` is the top of its highest rail as placed. The outlines' box is the rail's width and depth, so balusters and panels that
 go up to it meet its underside, and the plan and IFC draw it (IFC as boxes along it, as every rail is for now). A flipped
 railing mirrors the profile. Holes in a profile are left out (a rail is closed). The sweep closes the ends of a section that
 isn't convex by ears (`geom::triangulate`), a convex one's by a fan. The profile must be the project's, a profile family,

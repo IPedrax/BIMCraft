@@ -1,6 +1,6 @@
 //! Rails shaped by a profile family (Revit's Profile on a rail): the profile's outline swept along the rail, its x across
-//! the railing (to the left of its line, the origin on the rail's line), its y up, the top of its outline at the rail's
-//! height; its box the rail's width and depth, so what stands on it or goes up to it meets it; mirrored on a flipped
+//! the railing (to the left of its line), its y up, its origin at the rail's height on the rail's line (Revit's stock rail
+//! profiles hang from their origin, so their top is the height); its box the rail's width and depth, so what stands on it or goes up to it meets it; mirrored on a flipped
 //! railing; refused, saying why, where the profile can't be; and followed through renames, Purge and a file.
 
 use serde_json::{Value, json};
@@ -147,6 +147,50 @@ fn a_rail_offset_moves_the_profiles_origin() {
     assert!(close(y.0, 80.0) && close(y.1, 140.0), "the origin 100 to the left: {y:?}");
 }
 
+/// The rail "Top" of "Shaped" shaped by a box profile "Hung" from y `low` to `high` (x -20 to 20), 900 up.
+fn shaped_by(low: f64, high: f64) -> (Session, u64) {
+    let (mut s, id) = session();
+    let ring = [[-20.0, low], [20.0, low], [20.0, high], [-20.0, high]];
+    let lines: Vec<Value> = (0..4).map(|i| json!({"start": ring[i], "end": ring[(i + 1) % 4]})).collect();
+    run(&mut s, "family", json!({"name": "Hung", "category": "profile", "types": {"Std": {}}, "profile": lines}));
+    run(
+        &mut s,
+        "type",
+        json!({"category": "railing", "name": "Shaped",
+               "rails": [{"name": "Top", "profile": {"family": "Hung", "type": "Std"}, "height": 900}],
+               "posts": [{"name": "Bar", "kind": "baluster", "width": 15, "spacing": 500, "top": "Top"}]}),
+    );
+    (s, id)
+}
+
+fn baluster_tops(s: &Session, id: u64) -> Vec<f64> {
+    parts(s, id).into_iter().filter(|p| p.at.kind == RailingPartKind::Baluster).map(|b| b.piece.prisms()[0].2.z).collect()
+}
+
+#[test]
+fn a_profile_hung_below_its_origin_hangs_below_the_rails_height() {
+    // Drawn 20 below its origin, as a profile with a gap over it: the origin stays at 900, so its top is 880.
+    let (s, id) = shaped_by(-60.0, -20.0);
+    let (tris, _) = rail_mesh(&s, id);
+    let [_, _, z] = bounds(&tris);
+    assert!(close(z.0, 840.0) && close(z.1, 880.0), "hung from its origin at 900: {z:?}");
+    let tops = baluster_tops(&s, id);
+    assert!(!tops.is_empty() && tops.iter().all(|t| close(*t, 840.0)), "balusters meet its underside: {tops:?}");
+    assert_eq!(s.model.types.railing["Shaped"].height, 880.0, "the railing's height, the top of its rail as placed");
+}
+
+#[test]
+fn a_profile_drawn_above_its_origin_stands_above_the_rails_height() {
+    // Drawn from 10 below its origin to 30 above it: its origin at 900, its top at 930.
+    let (s, id) = shaped_by(-10.0, 30.0);
+    let (tris, _) = rail_mesh(&s, id);
+    let [_, _, z] = bounds(&tris);
+    assert!(close(z.0, 890.0) && close(z.1, 930.0), "standing on its origin at 900: {z:?}");
+    let tops = baluster_tops(&s, id);
+    assert!(!tops.is_empty() && tops.iter().all(|t| close(*t, 890.0)), "balusters meet its underside: {tops:?}");
+    assert_eq!(s.model.types.railing["Shaped"].height, 930.0);
+}
+
 #[test]
 fn a_rail_profile_is_refused_where_it_cant_be() {
     let (mut s, _) = session();
@@ -179,6 +223,16 @@ fn the_profile_follows_its_familys_rename_and_purge_keeps_it() {
     assert!(!out.to_string().contains("Shoe Rail"), "a family a railing type uses stays: {out}");
     let e = fails(&mut s, "delete_type", json!({"family": "Shoe Rail", "type": "Standard"}));
     assert!(e.contains("Shaped") || e.contains("used"), "{e}");
+}
+
+#[test]
+fn a_family_edit_that_would_break_a_rails_profile_is_refused() {
+    let (mut s, id) = session();
+    // Lines that close into nothing: the edit is refused, and the rail keeps its outline.
+    let open = json!([{"start": [0, 0], "end": [40, 0]}, {"start": [40, 0], "end": [40, -60]}]);
+    fails(&mut s, "family", json!({"name": "Shoe", "profile": open}));
+    let (tris, _) = rail_mesh(&s, id);
+    assert!((volume(&tris) - SHOE_AREA * 2000.0).abs() < 1e-3);
 }
 
 #[test]

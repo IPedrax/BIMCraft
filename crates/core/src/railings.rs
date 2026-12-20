@@ -63,14 +63,16 @@ fn section(shape: PartShape, width: f64, depth: f64) -> f64 {
 
 /// A rail's section shaped by a profile family, as the rail's sweep takes it: each loop's outline across (to the left of
 /// the rail's centre line) and up (from the middle of its height), the centre line through the middle of the outlines' box;
-/// how wide and deep that box is, and how far its middle stands to the left of the profile's origin. Holes are left out: a
-/// rail is closed, so what a hole would leave is inside it.
+/// how wide and deep that box is, how far its middle stands to the left of the profile's origin, and how far its top stands
+/// above the origin (as Revit draws a rail profile, hanging from its origin: 0). Holes are left out: a rail is closed, so what
+/// a hole would leave is inside it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
     pub rings: Vec<Vec<(f64, f64)>>,
     pub width: f64,
     pub depth: f64,
     pub across: f64,
+    pub top: f64,
 }
 
 /// The section profile family type `p` gives a rail, or why it can't give one: the family the project's, a profile
@@ -111,11 +113,12 @@ pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
     }
     let mid = P2((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
     let rings = rings.into_iter().map(|r| r.iter().map(|q| (q.0 - mid.0, q.1 - mid.1)).collect()).collect();
-    Ok(Section { rings, width, depth, across: mid.0 })
+    Ok(Section { rings, width, depth, across: mid.0, top: hi.1 })
 }
 
-/// Railing type `t` with each rail a profile family shapes sized by its profile's box (so what stands on it or goes up to
-/// it meets it), and each rail's section ([`stack`]'s rails, by place): none for one of its own shape, or one whose profile
+/// Railing type `t` with each rail a profile family shapes sized by its profile's box, its `height` the top of that box as
+/// the profile's origin stands at the rail's height (as Revit sweeps a rail's profile), so what stands on it or goes up to it
+/// meets it; and each rail's section ([`stack`]'s rails, by place): none for one of its own shape, or one whose profile
 /// can't be found, which keeps its own.
 pub fn profiled(m: &Model, t: &RailingType) -> (RailingType, Vec<Option<Section>>) {
     let mut t = t.clone();
@@ -125,6 +128,7 @@ pub fn profiled(m: &Model, t: &RailingType) -> (RailingType, Vec<Option<Section>
         .map(|r| {
             let s = profile_section(m, r.profile.as_ref()?).ok()?;
             (r.width, r.depth) = (s.width, s.depth);
+            r.height += s.top;
             Some(s)
         })
         .collect();

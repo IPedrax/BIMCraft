@@ -324,7 +324,17 @@ pub fn sweep(path: &[P3], profile: &[(f64, f64)]) -> (Vec<[P3; 3]>, usize) {
     let mut tris = Vec::with_capacity(2 * n * (parts.len() + 1));
     // A convex section's ends are fans from its middle; any other's (a profile family's) are cut into ears, as its outline
     // is drawn, so none folds back over a notch.
-    let ears = (!convex(profile)).then(|| crate::geom::triangulate(&profile.iter().map(|&(a, b)| P2(a, b)).collect::<Vec<_>>()));
+    // Ears that don't cover the outline (one that crosses or touches itself) give way to the fan, so an end is never open.
+    let ears = (!convex(profile))
+        .then(|| {
+            let ring: Vec<P2> = profile.iter().map(|&(a, b)| P2(a, b)).collect();
+            let ears = crate::geom::triangulate(&ring);
+            let at = |i: usize| ring.get(i).copied().unwrap_or_default();
+            let covered: f64 = ears.iter().map(|&[a, b, c]| (at(b) - at(a)).cross(at(c) - at(a)) / 2.0).sum();
+            let whole = crate::geom::area(&ring);
+            ((covered - whole).abs() <= 1e-6 * whole.abs().max(1.0)).then_some(ears)
+        })
+        .flatten();
     let cap = |tris: &mut Vec<[P3; 3]>, r: &[P3], forward: bool| match &ears {
         Some(ears) => tris.extend(ears.iter().filter_map(|&[a, b, c]| {
             let (a, b, c) = (*r.get(a)?, *r.get(b)?, *r.get(c)?);
@@ -391,6 +401,23 @@ mod tests {
         let start = rounded[1];
         let bend = pts[1][0];
         assert!((start[2] - 880.0).abs() < 1e-6 && (start[0] - (bend - 300.0 * half.tan())).abs() < 1.0, "{start:?}");
+    }
+
+    #[test]
+    fn a_section_whose_ears_dont_cover_it_closes_its_ends_by_the_fan() {
+        // A bow tie: it crosses itself, so ears can't cover it; its ends are still closed, every edge two triangles'.
+        let bow = [(-20.0, -20.0), (20.0, 20.0), (20.0, -20.0), (-20.0, 20.0), (-30.0, 0.0)];
+        let (tris, caps) = sweep(&[[0.0, 0.0, 0.0], [1000.0, 0.0, 0.0]], &bow);
+        assert!(caps > 0);
+        let key = |p: &P3| p.map(|x| (x * 1e6).round() as i64);
+        let mut edges = std::collections::BTreeMap::new();
+        for t in &tris {
+            for k in 0..3 {
+                let (a, b) = (key(&t[k]), key(&t[(k + 1) % 3]));
+                *edges.entry(if a < b { (a, b) } else { (b, a) }).or_insert(0) += 1;
+            }
+        }
+        assert!(edges.values().all(|c| c % 2 == 0), "open edges");
     }
 
     #[test]
