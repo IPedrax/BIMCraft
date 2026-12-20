@@ -400,7 +400,8 @@ tall down from the eave's top, then a level cut in to the underside; `two_cut_sq
 `fascia_depth` mm deep, then a level cut in from its foot. Each sloping edge is cut, courtyards' too, never a gable. The
 depth is kept as typed and built as at most the roof's thickness measured that way (Revit clamps it the same; checked in
 Revit 2027), and a plumb cut keeps it unused. `Model::check` refuses a depth that isn't finite or lies outside 0 to
-`MAX_COORD`, a two cut with no depth, and a two cut on an extruded roof. `Model::roof_eave_cuts` gives each slope's cut
+`MAX_COORD`, and a two cut on an extruded roof. A depth of 0 ends a two cut's eave in a knife edge, level with its top, as
+Revit 2027 draws it (checked). `Model::roof_eave_cuts` gives each slope's cut
 planes; `roof_prisms`, the roof as built, splits each eave's pieces there, each from the highest of the underside and the
 cuts up to its top, so a depth past the thickness cuts no more than all of it. `roof_layer_prisms` keeps the uncut slabs
 whose layers run parallel: framing, a framed roof's section layers and `roof_slabs` (IFC still writes plumb eaves) read it.
