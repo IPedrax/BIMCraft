@@ -418,11 +418,11 @@ msgstr "Drzwi lub okno znajdują się w ścianie: nie mogą być oparte na płas
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:305
+#: crates/ui-egui/src/site/map.rs:311
 msgid "A drag draws the box to fetch"
 msgstr "Przeciągnij, aby narysować prostokąt zaznaczenia"
 
-#: crates/ui-egui/src/site/map.rs:307
+#: crates/ui-egui/src/site/map.rs:313
 msgid "A drag moves the map (so does the wheel pressed, or the right button)"
 msgstr "Przeciągnij, aby przesunąć mapę (możesz też nacisnąć kółko myszy lub użyć prawego przycisku)"
 
@@ -3538,7 +3538,7 @@ msgstr "Kamera: kliknij miejsce, w którym stoi jej oko, a następnie to, na co 
 #: crates/ui-egui/src/shortcuts.rs:3797
 #: crates/ui-egui/src/shortcuts.rs:3803
 #: crates/ui-egui/src/shortcuts.rs:3889
-#: crates/ui-egui/src/site/map.rs:278
+#: crates/ui-egui/src/site/map.rs:284
 #: crates/ui-egui/src/site/mod.rs:304
 #: crates/ui-egui/src/site/mod.rs:493
 #: crates/ui-egui/src/site/shell.rs:71
@@ -7986,7 +7986,7 @@ msgstr "Opcja Przeciągaj elementy przy zaznaczaniu dotyczy rzutów i elewacji r
 msgid "Drag Elements on Selection: on, a drag from the face of a form or a nested instance that isn't selected is that element's and selects it; off, a selection box begins there. With Select Elements by Face off a face picks nothing, so it changes nothing"
 msgstr "Przeciągaj elementy przy zaznaczaniu: gdy opcja jest włączona, przeciągnięcie rozpoczęte na powierzchni niezaznaczonej bryły lub zagnieżdżonego wystąpienia przesuwa i zaznacza ten element; gdy jest wyłączona, rozpoczyna tam rysowanie prostokąta zaznaczenia. Jeśli wyłączono opcję Zaznaczaj elementy według powierzchni, kliknięcie powierzchni niczego nie zaznacza i nie zmienia zachowania."
 
-#: crates/ui-egui/src/site/map.rs:472
+#: crates/ui-egui/src/site/map.rs:478
 msgid "Drag a box over the area to fetch."
 msgstr "Przeciągnij prostokąt nad obszarem, który chcesz pobrać."
 
@@ -8010,7 +8010,7 @@ msgstr "Przeciągnij, aby zmienić kolejność"
 msgid "Drag to move what is selected (what a lock, a label or a formula holds stays, and the move is refused); click to select, Ctrl to add, Shift to take away."
 msgstr "Przeciągnij, aby przesunąć zaznaczenie (elementy zablokowane lub powiązane etykietą albo formułą pozostaną na miejscu, a ich przesunięcie zostanie odrzucone); kliknij, aby zaznaczyć, Ctrl, aby dodać, a Shift, aby odjąć."
 
-#: crates/ui-egui/src/site/map.rs:462
+#: crates/ui-egui/src/site/map.rs:468
 msgid "Drag to move, wheel to zoom, double click to zoom in"
 msgstr "Przeciągnij, aby przesunąć, użyj kółka, aby powiększyć lub pomniejszyć, kliknij dwukrotnie, aby powiększyć"
 
@@ -8052,7 +8052,7 @@ msgstr "Narysuj strzałkę spadku"
 msgid "Draw at least three points for the contour."
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:305
+#: crates/ui-egui/src/site/map.rs:311
 msgid "Draw box"
 msgstr "Narysuj prostokąt"
 
@@ -10847,7 +10847,7 @@ msgstr "Globalny (xyz)"
 msgid "Global (z) then Host (xy)"
 msgstr "Globalny (z), następnie nadrzędny (xy)"
 
-#: crates/ui-egui/src/site/map.rs:313
+#: crates/ui-egui/src/site/map.rs:319
 msgid "Go"
 msgstr "Idź"
 
@@ -10860,7 +10860,7 @@ msgstr ""
 msgid "Go To View"
 msgstr "Przejdź do widoku"
 
-#: crates/ui-egui/src/site/map.rs:310
+#: crates/ui-egui/src/site/map.rs:316
 msgid "Go to"
 msgstr "Przejdź do"
 
@@ -13959,7 +13959,7 @@ msgstr "Ręcznie"
 msgid "Manufacturer"
 msgstr "Producent"
 
-#: crates/ui-egui/src/site/map.rs:329
+#: crates/ui-egui/src/site/map.rs:335
 msgid "Map"
 msgstr "Mapa"
 
@@ -13974,7 +13974,7 @@ msgstr "Układ mapy"
 msgid "Map system"
 msgstr "Układ mapy"
 
-#: crates/ui-egui/src/site/map.rs:419
+#: crates/ui-egui/src/site/map.rs:425
 msgid "Map tiles are not here (yet)"
 msgstr "Kafelki mapy jeszcze nie są dostępne (na razie)"
 
@@ -14965,7 +14965,7 @@ msgstr "Przesuń w górę"
 msgid "Move down"
 msgstr "Przesuń w dół"
 
-#: crates/ui-egui/src/site/map.rs:306
+#: crates/ui-egui/src/site/map.rs:312
 msgid "Move map"
 msgstr "Przesuń mapę"
 
@@ -15564,7 +15564,7 @@ msgstr "Brak układu mapy"
 msgid "No map system: shared coordinates in metres, and no latitude or longitude"
 msgstr "Brak układu mapy: współrzędne współdzielone w metrach, bez szerokości i długości geograficznej"
 
-#: crates/ui-egui/src/site/map.rs:419
+#: crates/ui-egui/src/site/map.rs:425
 msgid "No map: this BIMCraft has no network access"
 msgstr "Brak mapy: ta wersja BIMCraft nie ma dostępu do sieci"
 
@@ -17822,7 +17822,7 @@ msgstr "Wskaż ścianę lub siatkę osi, względem których chcesz odbić."
 msgid "Pick a wall, a grid or another line; then one that meets it."
 msgstr "Wskaż ścianę, siatkę osi lub inną linię, a następnie linię, która ją przecina."
 
-#: crates/ui-egui/src/site/map.rs:265
+#: crates/ui-egui/src/site/map.rs:271
 msgid "Pick an Area on the Map"
 msgstr "Wskaż obszar na mapie"
 
@@ -24709,7 +24709,7 @@ msgstr "Podstawa"
 msgid "The base is closed: Edit Top to sketch the top, at the blend's Second End."
 msgstr "Podstawa jest zamknięta: polecenie Edytuj górę pozwala naszkicować górną część na drugim końcu wyciągnięcia z przejściem."
 
-#: crates/ui-egui/src/site/map.rs:479
+#: crates/ui-egui/src/site/map.rs:485
 msgid "The box can still be drawn on the lines, or typed."
 msgstr "Obramowanie nadal można narysować, klikając linie, lub wpisać jego wymiary."
 
@@ -27450,7 +27450,7 @@ msgstr "Użyj wklejonych wierszy"
 msgid "Use Project Settings"
 msgstr "Użyj ustawień projektu"
 
-#: crates/ui-egui/src/site/map.rs:280
+#: crates/ui-egui/src/site/map.rs:286
 msgid "Use This Box"
 msgstr "Użyj tego obramowania"
 
@@ -28904,11 +28904,11 @@ msgstr "Pomniejsz"
 msgid "Zoom Out (2x)"
 msgstr "Pomniejsz (2×)"
 
-#: crates/ui-egui/src/site/map.rs:297
+#: crates/ui-egui/src/site/map.rs:303
 msgid "Zoom in"
 msgstr "Powiększ"
 
-#: crates/ui-egui/src/site/map.rs:300
+#: crates/ui-egui/src/site/map.rs:306
 msgid "Zoom out"
 msgstr "Pomniejsz"
 
@@ -30760,7 +30760,7 @@ msgstr "{} dołączył(a) do sesji"
 msgid "{} km²"
 msgstr "{} km²"
 
-#: crates/ui-egui/src/site/map.rs:468
+#: crates/ui-egui/src/site/map.rs:474
 #: crates/ui-egui/src/site/mod.rs:259
 msgid "{} km² (at most {})"
 msgstr "{} km² (maksymalnie {})"

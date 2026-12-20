@@ -418,11 +418,11 @@ msgstr "Двері чи вікно стоять у його стіні: воно
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:305
+#: crates/ui-egui/src/site/map.rs:311
 msgid "A drag draws the box to fetch"
 msgstr "Перетягування малює поле для отримання"
 
-#: crates/ui-egui/src/site/map.rs:307
+#: crates/ui-egui/src/site/map.rs:313
 msgid "A drag moves the map (so does the wheel pressed, or the right button)"
 msgstr "Перетягування переміщує карту (так само, як і натиснуте коліщатко або права кнопка)"
 
@@ -3538,7 +3538,7 @@ msgstr "Камера: клацніть там, де стоїть її око, а
 #: crates/ui-egui/src/shortcuts.rs:3797
 #: crates/ui-egui/src/shortcuts.rs:3803
 #: crates/ui-egui/src/shortcuts.rs:3889
-#: crates/ui-egui/src/site/map.rs:278
+#: crates/ui-egui/src/site/map.rs:284
 #: crates/ui-egui/src/site/mod.rs:304
 #: crates/ui-egui/src/site/mod.rs:493
 #: crates/ui-egui/src/site/shell.rs:71
@@ -7986,7 +7986,7 @@ msgstr "Drag Elements on Selection — це плани та фасади сім�
 msgid "Drag Elements on Selection: on, a drag from the face of a form or a nested instance that isn't selected is that element's and selects it; off, a selection box begins there. With Select Elements by Face off a face picks nothing, so it changes nothing"
 msgstr "Перетягніть елементи при виділенні: увімкнено, перетягування з поверхні форми або вкладеного екземпляра, який не вибрано, є елементом і виділяє його; вимкнено, тут починається поле вибору. Якщо вибрати елементи за допомогою Face off, обличчя нічого не вибирає, тому нічого не змінює"
 
-#: crates/ui-egui/src/site/map.rs:472
+#: crates/ui-egui/src/site/map.rs:478
 msgid "Drag a box over the area to fetch."
 msgstr "Перетягніть рамку над областю, щоб отримати."
 
@@ -8010,7 +8010,7 @@ msgstr "Перетягніть, щоб змінити порядок"
 msgid "Drag to move what is selected (what a lock, a label or a formula holds stays, and the move is refused); click to select, Ctrl to add, Shift to take away."
 msgstr "Перетягніть, щоб перемістити вибране (те, що утримує замок, мітка чи формула, залишається, а переміщення відмовляється); натисніть, щоб вибрати, Ctrl, щоб додати, Shift, щоб видалити."
 
-#: crates/ui-egui/src/site/map.rs:462
+#: crates/ui-egui/src/site/map.rs:468
 msgid "Drag to move, wheel to zoom, double click to zoom in"
 msgstr "Перетягніть, щоб перемістити, колесо, щоб збільшити, двічі клацніть, щоб збільшити"
 
@@ -8052,7 +8052,7 @@ msgstr "Намалюйте стрілку схилу"
 msgid "Draw at least three points for the contour."
 msgstr "Намалюйте не менше трьох точок для контуру."
 
-#: crates/ui-egui/src/site/map.rs:305
+#: crates/ui-egui/src/site/map.rs:311
 msgid "Draw box"
 msgstr "Коробка для малювання"
 
@@ -10847,7 +10847,7 @@ msgstr "Глобально (xyz)"
 msgid "Global (z) then Host (xy)"
 msgstr "Глобальний (z), потім хост (xy)"
 
-#: crates/ui-egui/src/site/map.rs:313
+#: crates/ui-egui/src/site/map.rs:319
 msgid "Go"
 msgstr "Іди"
 
@@ -10860,7 +10860,7 @@ msgstr "Ідіть додому"
 msgid "Go To View"
 msgstr "Перейти до перегляду"
 
-#: crates/ui-egui/src/site/map.rs:310
+#: crates/ui-egui/src/site/map.rs:316
 msgid "Go to"
 msgstr "Перейти до"
 
@@ -13959,7 +13959,7 @@ msgstr "Інструкція"
 msgid "Manufacturer"
 msgstr "Виробник"
 
-#: crates/ui-egui/src/site/map.rs:329
+#: crates/ui-egui/src/site/map.rs:335
 msgid "Map"
 msgstr "Карта"
 
@@ -13974,7 +13974,7 @@ msgstr "Система карти"
 msgid "Map system"
 msgstr "Система карти"
 
-#: crates/ui-egui/src/site/map.rs:419
+#: crates/ui-egui/src/site/map.rs:425
 msgid "Map tiles are not here (yet)"
 msgstr "Плиток карти тут немає (поки що)"
 
@@ -14965,7 +14965,7 @@ msgstr "Рух вгору"
 msgid "Move down"
 msgstr "Рухатися вниз"
 
-#: crates/ui-egui/src/site/map.rs:306
+#: crates/ui-egui/src/site/map.rs:312
 msgid "Move map"
 msgstr "Перемістити карту"
 
@@ -15564,7 +15564,7 @@ msgstr "Немає системи карт"
 msgid "No map system: shared coordinates in metres, and no latitude or longitude"
 msgstr "Немає системи карт: спільні координати в метрах, без широти чи довготи"
 
-#: crates/ui-egui/src/site/map.rs:419
+#: crates/ui-egui/src/site/map.rs:425
 msgid "No map: this BIMCraft has no network access"
 msgstr "Немає карти: цей BIMCraft не має доступу до мережі"
 
@@ -17822,7 +17822,7 @@ msgstr "Виберіть стіну або решітку для віддзер�
 msgid "Pick a wall, a grid or another line; then one that meets it."
 msgstr "Виберіть стіну, сітку або іншу лінію; тоді той, який відповідає йому."
 
-#: crates/ui-egui/src/site/map.rs:265
+#: crates/ui-egui/src/site/map.rs:271
 msgid "Pick an Area on the Map"
 msgstr "Виберіть область на карті"
 
@@ -24709,7 +24709,7 @@ msgstr "Основа"
 msgid "The base is closed: Edit Top to sketch the top, at the blend's Second End."
 msgstr "Основа закрита: Редагувати зверху, на другий кінець блендера."
 
-#: crates/ui-egui/src/site/map.rs:479
+#: crates/ui-egui/src/site/map.rs:485
 msgid "The box can still be drawn on the lines, or typed."
 msgstr "Коробка ще може намальовуватися на лініях, або набрати."
 
@@ -27450,7 +27450,7 @@ msgstr "Використовуйте пасовані корови"
 msgid "Use Project Settings"
 msgstr "Використання параметрів проєкту"
 
-#: crates/ui-egui/src/site/map.rs:280
+#: crates/ui-egui/src/site/map.rs:286
 msgid "Use This Box"
 msgstr "Використовуйте цю коробку"
 
@@ -28904,11 +28904,11 @@ msgstr "Зомбі"
 msgid "Zoom Out (2x)"
 msgstr "Зомбі (2x)"
 
-#: crates/ui-egui/src/site/map.rs:297
+#: crates/ui-egui/src/site/map.rs:303
 msgid "Zoom in"
 msgstr "Зомбі в"
 
-#: crates/ui-egui/src/site/map.rs:300
+#: crates/ui-egui/src/site/map.rs:306
 msgid "Zoom out"
 msgstr "Зомбі"
 
@@ -30760,7 +30760,7 @@ msgstr "{} приєднався до сесії"
 msgid "{} km²"
 msgstr "{} км2"
 
-#: crates/ui-egui/src/site/map.rs:468
+#: crates/ui-egui/src/site/map.rs:474
 #: crates/ui-egui/src/site/mod.rs:259
 msgid "{} km² (at most {})"
 msgstr "{} км² (не більше {})"

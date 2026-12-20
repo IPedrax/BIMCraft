@@ -417,11 +417,11 @@ msgstr "Eine Tür oder ein Fenster steht in ihrer Wand: sie kann nicht arbeitseb
 msgid "A door or window in a curtain panel needs a family with Width and Height; the project has none."
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:305
+#: crates/ui-egui/src/site/map.rs:311
 msgid "A drag draws the box to fetch"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:307
+#: crates/ui-egui/src/site/map.rs:313
 msgid "A drag moves the map (so does the wheel pressed, or the right button)"
 msgstr ""
 
@@ -3537,7 +3537,7 @@ msgstr "Kamera: den Augpunkt anklicken, dann das Ziel: eine perspektivische 3D-A
 #: crates/ui-egui/src/shortcuts.rs:3797
 #: crates/ui-egui/src/shortcuts.rs:3803
 #: crates/ui-egui/src/shortcuts.rs:3889
-#: crates/ui-egui/src/site/map.rs:278
+#: crates/ui-egui/src/site/map.rs:284
 #: crates/ui-egui/src/site/mod.rs:304
 #: crates/ui-egui/src/site/mod.rs:493
 #: crates/ui-egui/src/site/shell.rs:71
@@ -7985,7 +7985,7 @@ msgstr ""
 msgid "Drag Elements on Selection: on, a drag from the face of a form or a nested instance that isn't selected is that element's and selects it; off, a selection box begins there. With Select Elements by Face off a face picks nothing, so it changes nothing"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:472
+#: crates/ui-egui/src/site/map.rs:478
 msgid "Drag a box over the area to fetch."
 msgstr ""
 
@@ -8009,7 +8009,7 @@ msgstr ""
 msgid "Drag to move what is selected (what a lock, a label or a formula holds stays, and the move is refused); click to select, Ctrl to add, Shift to take away."
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:462
+#: crates/ui-egui/src/site/map.rs:468
 msgid "Drag to move, wheel to zoom, double click to zoom in"
 msgstr ""
 
@@ -8051,7 +8051,7 @@ msgstr "Neigungspfeil zeichnen"
 msgid "Draw at least three points for the contour."
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:305
+#: crates/ui-egui/src/site/map.rs:311
 msgid "Draw box"
 msgstr ""
 
@@ -10846,7 +10846,7 @@ msgstr ""
 msgid "Global (z) then Host (xy)"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:313
+#: crates/ui-egui/src/site/map.rs:319
 msgid "Go"
 msgstr ""
 
@@ -10859,7 +10859,7 @@ msgstr ""
 msgid "Go To View"
 msgstr "Gehe zu Ansicht"
 
-#: crates/ui-egui/src/site/map.rs:310
+#: crates/ui-egui/src/site/map.rs:316
 msgid "Go to"
 msgstr ""
 
@@ -13958,7 +13958,7 @@ msgstr ""
 msgid "Manufacturer"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:329
+#: crates/ui-egui/src/site/map.rs:335
 msgid "Map"
 msgstr ""
 
@@ -13973,7 +13973,7 @@ msgstr ""
 msgid "Map system"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:419
+#: crates/ui-egui/src/site/map.rs:425
 msgid "Map tiles are not here (yet)"
 msgstr ""
 
@@ -14964,7 +14964,7 @@ msgstr "Nach oben"
 msgid "Move down"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:306
+#: crates/ui-egui/src/site/map.rs:312
 msgid "Move map"
 msgstr ""
 
@@ -15563,7 +15563,7 @@ msgstr ""
 msgid "No map system: shared coordinates in metres, and no latitude or longitude"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:419
+#: crates/ui-egui/src/site/map.rs:425
 msgid "No map: this BIMCraft has no network access"
 msgstr ""
 
@@ -17821,7 +17821,7 @@ msgstr "Eine Wand oder ein Raster als Spiegelachse wählen."
 msgid "Pick a wall, a grid or another line; then one that meets it."
 msgstr "Eine Wand, ein Raster oder eine andere Linie wählen; dann eine, die sie trifft."
 
-#: crates/ui-egui/src/site/map.rs:265
+#: crates/ui-egui/src/site/map.rs:271
 msgid "Pick an Area on the Map"
 msgstr ""
 
@@ -24708,7 +24708,7 @@ msgstr "Die Basis"
 msgid "The base is closed: Edit Top to sketch the top, at the blend's Second End."
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:479
+#: crates/ui-egui/src/site/map.rs:485
 msgid "The box can still be drawn on the lines, or typed."
 msgstr ""
 
@@ -27449,7 +27449,7 @@ msgstr ""
 msgid "Use Project Settings"
 msgstr "Projekteinstellungen verwenden"
 
-#: crates/ui-egui/src/site/map.rs:280
+#: crates/ui-egui/src/site/map.rs:286
 msgid "Use This Box"
 msgstr ""
 
@@ -28903,11 +28903,11 @@ msgstr "Verkleinern"
 msgid "Zoom Out (2x)"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:297
+#: crates/ui-egui/src/site/map.rs:303
 msgid "Zoom in"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:300
+#: crates/ui-egui/src/site/map.rs:306
 msgid "Zoom out"
 msgstr ""
 
@@ -30759,7 +30759,7 @@ msgstr "{} ist der Sitzung beigetreten"
 msgid "{} km²"
 msgstr ""
 
-#: crates/ui-egui/src/site/map.rs:468
+#: crates/ui-egui/src/site/map.rs:474
 #: crates/ui-egui/src/site/mod.rs:259
 msgid "{} km² (at most {})"
 msgstr ""
