@@ -333,6 +333,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a framing type may name its members' `species` and `grade`, and a header rule its `size`. A build that reads up
 /// to 21 refuses a file of 22 as newer; an earlier reader of 22 refuses a framing type with them (its fields are strict) where
 /// it reads the type, or lists them as left out. A file of 21 holds none of them, and needs no step.
+/// 22 also: a roof may hold its `rafter_cut` (Revit's Rafter Cut: `two_cut_plumb` or `two_cut_square`) and its
+/// `fascia_depth`. An earlier reader of 22 leaves them out (`lenient.rs`), building plumb eaves; a file of 21 holds none.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3145,6 +3147,13 @@ pub struct Roof {
     /// Its framing members edited by hand ([`crate::framing::edit`]): each by its key, given a mark.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub framing_edits: Vec<crate::framing::edit::MemberEdit>,
+    /// How its eaves end, as Revit's Rafter Cut ([`RafterCut`]): plumb (the default) or a two cut.
+    #[serde(default, skip_serializing_if = "RafterCut::is_plumb")]
+    pub rafter_cut: RafterCut,
+    /// Revit's Fascia Depth, mm: a two cut's face, measured plumb (Two Cut - Plumb) or square to the slope (Two Cut -
+    /// Square). Kept as typed; built as at most the roof's thickness that way. A plumb cut keeps it, unused.
+    #[serde(default, skip_serializing_if = "is_zero_mm")]
+    pub fascia_depth: f64,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3205,6 +3214,28 @@ impl Element {
             _ => None,
         }
     }
+}
+
+/// How a roof by footprint's eaves end, as Revit's Rafter Cut: `Plumb`, a face standing plumb the roof's whole thickness;
+/// `TwoCutPlumb`, a plumb face `fascia_depth` tall from the eave's top, then level in under it to the underside;
+/// `TwoCutSquare`, a face square to the slope `fascia_depth` deep, then level in from its foot.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RafterCut {
+    #[default]
+    Plumb,
+    TwoCutPlumb,
+    TwoCutSquare,
+}
+
+impl RafterCut {
+    pub fn is_plumb(&self) -> bool {
+        *self == RafterCut::Plumb
+    }
+}
+
+fn is_zero_mm(x: &f64) -> bool {
+    *x == 0.0
 }
 
 impl Roof {
@@ -10155,7 +10186,7 @@ impl Model {
 
     /// A roof's slabs: each piece's underside in space, and how far its top lies over it (at most, over a level underside).
     pub fn roof_slabs(&self, r: &Roof) -> Vec<(Vec<[f64; 3]>, f64)> {
-        self.roof_prisms(r)
+        self.roof_layer_prisms(r)
             .into_iter()
             .map(|(ring, bottom, top)| {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
@@ -10164,9 +10195,79 @@ impl Model {
             .collect()
     }
 
-    /// A roof's slabs as prisms: each of its pieces (`roof_pieces`) in plan, from its underside's plane up to its top's,
-    /// `roof_rise` over it; a shaped one's underside level at its base under a variable layer (`roof_under`).
+    /// A roof's slabs as prisms, as built: [`Model::roof_layer_prisms`], their eaves ended as its Rafter Cut says
+    /// ([`RafterCut`]). Where a two cut takes from a slope, the piece there is split, each part from the highest of the
+    /// slope's underside and the cut's planes up to its top.
     pub fn roof_prisms(&self, r: &Roof) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
+        let pieces = self.roof_layer_prisms(r);
+        let cuts = self.roof_eave_cuts(r);
+        if cuts.is_empty() {
+            return pieces;
+        }
+        let same = |a: &walls::Plane, b: &walls::Plane| (a.z - b.z).abs() < 1e-6 && (a.g - b.g).length() < 1e-9;
+        let mut out = Vec::new();
+        for (ring, bottom, top) in pieces {
+            let planes: Vec<walls::Plane> =
+                std::iter::once(bottom).chain(cuts.iter().filter(|(p, _)| same(p, &bottom)).flat_map(|(_, c)| c.iter().copied())).collect();
+            if planes.len() == 1 {
+                out.push((ring, bottom, top));
+                continue;
+            }
+            for (i, x) in planes.iter().enumerate() {
+                let part = planes
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .fold(ring.clone(), |part, (_, y)| geom::clip(&part, |q| x.at(q) - y.at(q)));
+                if part.len() >= 3 && geom::area(&part).abs() > 1.0 {
+                    out.push((part, *x, top));
+                }
+            }
+        }
+        out
+    }
+
+    /// The planes a two cut ends each eave of roof `r` with, by the underside of the slope it rises from: Two Cut - Plumb's
+    /// level cut `fascia_depth` under the eave's top; Two Cut - Square's face square to the slope through the eave's top
+    /// and its level cut from that face's foot, `fascia_depth` down it. What lies under the highest of them and the
+    /// underside is cut away, so a depth past the roof's thickness cuts no more than all of it. None for a plumb cut.
+    fn roof_eave_cuts(&self, r: &Roof) -> Vec<(walls::Plane, Vec<walls::Plane>)> {
+        if r.rafter_cut.is_plumb() || r.extrusion.is_some() || r.slope == 0.0 || self.roof_under(r).is_some() {
+            return Vec::new();
+        }
+        let Ok(faces) = self.roof_faces_by_edge(r) else { return Vec::new() };
+        let edges: Vec<(P2, P2)> = r.edges().collect();
+        let d = r.fascia_depth;
+        faces
+            .into_iter()
+            .filter_map(|(i, (_, p))| {
+                let &(a, _) = edges.get(i)?;
+                let g = p.g.length();
+                if g <= 1e-9 {
+                    return None;
+                }
+                // The eave's top: the underside at the eave, the roof's plumb thickness up.
+                let eave = p.at(a) + self.roof_rise(r, &p);
+                let flat = walls::Plane::flat;
+                let cuts = match r.rafter_cut {
+                    RafterCut::TwoCutPlumb => vec![flat(eave - d)],
+                    RafterCut::TwoCutSquare => {
+                        let (sin, cos) = g.atan().sin_cos();
+                        // Falling inward from the eave's top as the slope rises, square to it.
+                        let fall = p.g * (-cos / (sin * g));
+                        vec![walls::Plane { z: eave - fall.dot(a), g: fall }, flat(eave - d * cos)]
+                    }
+                    RafterCut::Plumb => return None,
+                };
+                Some((p, cuts))
+            })
+            .collect()
+    }
+
+    /// A roof's slabs as prisms, its layers running parallel through each: each of its pieces (`roof_pieces`) in plan,
+    /// from its underside's plane up to its top's, `roof_rise` over it; a shaped one's underside level at its base under
+    /// a variable layer (`roof_under`). Its eaves end plumb whatever its Rafter Cut: [`Model::roof_prisms`] is it as built.
+    pub fn roof_layer_prisms(&self, r: &Roof) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
         let under = self.roof_under(r).map(|(p, _)| p);
         self.roof_pieces(r)
             .unwrap_or_default()
@@ -11125,6 +11226,24 @@ impl Model {
 
     /// What a floor's or a roof's framing edits must be: as a wall's, and a mark only, since their members aren't yet resized
     /// or left out one by one.
+    /// A roof's Rafter Cut and Fascia Depth: a depth finite, 0 to `MAX_COORD`; a two cut with a depth over 0, on a roof by
+    /// footprint (an extruded one's ends are its profile's).
+    fn check_rafter_cut(r: &Roof) -> Result<(), String> {
+        let d = r.fascia_depth;
+        if !(d.is_finite() && (0.0..=MAX_COORD).contains(&d)) {
+            return Err(format!("`fascia_depth` must be 0 to {MAX_COORD} mm, not {d}"));
+        }
+        if r.rafter_cut != RafterCut::Plumb {
+            if r.extrusion.is_some() {
+                return Err("an extruded roof's ends are its profile's: `rafter_cut` is a roof by footprint's".into());
+            }
+            if d <= 0.0 {
+                return Err("a two cut `rafter_cut` needs a `fascia_depth` over 0 mm: how tall (plumb) or deep (square) its face is".into());
+            }
+        }
+        Ok(())
+    }
+
     fn check_marks_only(edits: &[crate::framing::edit::MemberEdit]) -> Result<(), String> {
         crate::framing::edit::check(edits)?;
         if edits.iter().any(|x| x.section.is_some() || x.plies.is_some() || x.excluded) {
@@ -15296,6 +15415,7 @@ impl Model {
             }
             Element::Roof(r) => {
                 Self::check_marks_only(&r.framing_edits).map_err(|e| format!("{who}: {e}"))?;
+                Self::check_rafter_cut(r).map_err(|e| format!("{who}: {e}"))?;
                 known(&who, &r.type_name, &self.types.roof)?;
                 level_ok(r.level)?;
                 coord(&format!("{who} overhang"), r.overhang)?;
