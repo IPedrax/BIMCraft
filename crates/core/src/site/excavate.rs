@@ -1,5 +1,5 @@
-//! Excavate: a floor, a roof, another toposolid or a component cuts the ground, and the cut can be taken away again
-//! ([the site](../../../../docs/areas/site.md#excavate)).
+//! Excavate: a floor, a roof, a wall, a footing (isolated or strip), a structural column, another toposolid or a component
+//! cuts the ground, and the cut can be taken away again ([the site](../../../../docs/areas/site.md#excavate)).
 //!
 //! A toposolid names what cuts it (`Toposolid::excavated_by`); nothing of it changes but its solid. Each cutter is read as
 //! prisms, a ring in plan between two planes (a floor's and a roof's slabs, a toposolid's, a component's box), and each
@@ -7,7 +7,9 @@
 //! slab over it, both between planes still, so a cut ground is slabs as an uncut one is. Its top (`topo::top`: contours,
 //! heights) stays the ground's. A cutter that digs the ground open (`Toposolid::dug_open`) takes the ground over it too,
 //! as a pit is dug; one the ground is filled under (`filled_under`) has ground brought in up to its underside where it
-//! stands over the ground.
+//! stands over the ground. A cutter whose underside reaches deeper than the ground's own bottom has the ground carried down
+//! round it first ([`deepened`]): the type's thickness under it and beside it, so a pit has sides and a floor of earth all
+//! the way down and never opens through the ground's bottom.
 //!
 //! A sloped excavation (`excavate` with `slope`) is another thing: it keeps nothing, and reshapes the ground's top
 //! ([`sloped`]): level with the cutter's underside under it, and from its outline out a side at the slope asked for
@@ -31,7 +33,17 @@ pub type Prism = (Vec<P2>, Plane, Plane);
 
 /// Whether an element of this kind can excavate a toposolid.
 pub fn cuts(e: &Element) -> bool {
-    matches!(e, Element::Floor(_) | Element::Roof(_) | Element::Toposolid(_) | Element::Component(_))
+    matches!(
+        e,
+        Element::Floor(_)
+            | Element::Roof(_)
+            | Element::Toposolid(_)
+            | Element::Component(_)
+            | Element::Wall(_)
+            | Element::StripFooting(_)
+            | Element::Footing(_)
+            | Element::StructuralColumn(_)
+    )
 }
 
 /// The toposolid whose cutters cut `t`: itself, or the one it is a sub-division of.
@@ -39,12 +51,25 @@ fn ground<'m>(m: &'m Model, t: &'m Toposolid) -> &'m Toposolid {
     topo::host_of(m, t).unwrap_or(t)
 }
 
-/// Element `id` as the prisms it cuts with: a floor's and a roof's slabs, another toposolid's as it stands before
-/// anything cuts it (two that cut each other each lose what they share), a component's box.
+/// Element `id` as the prisms it cuts with: a floor's and a roof's slabs, a wall's solid (its openings left in, so the
+/// ground stays out of a door's hole only where the wall is), a strip footing's run, an isolated footing's and a structural
+/// column's outline from its base to its top, another toposolid's as it stands before anything cuts it (two that cut each
+/// other each lose what they share), a component's box.
 pub fn prisms(m: &Model, id: Id) -> Vec<Prism> {
     match m.elements.get(id) {
         Some(Element::Floor(f)) => m.floor_prisms(f),
         Some(Element::Roof(r)) => m.roof_prisms(r),
+        Some(Element::Wall(_)) => crate::walls::prisms(m, id, false).into_iter().map(|p| (p.ring, p.bottom, p.top)).collect(),
+        Some(e @ Element::StripFooting(_)) => m.run_geom(e).map(|g| g.prism()).into_iter().collect(),
+        Some(e @ (Element::Footing(_) | Element::StructuralColumn(_))) => {
+            let attached = crate::walls::column_prisms(m, e);
+            if !attached.is_empty() {
+                return attached.into_iter().map(|p| (p.ring, p.bottom, p.top)).collect();
+            }
+            let (low, high) = m.column_span(e);
+            let ring = m.column_outline(e);
+            if ring.len() < 3 || high - low <= 0.0 { Vec::new() } else { vec![(ring, Plane::flat(low), Plane::flat(high))] }
+        }
         Some(Element::Toposolid(other)) => topo::whole_slabs(m, other).into_iter().map(|s| (s.ring, s.bottom, s.top)).collect(),
         Some(Element::Component(_)) => match crate::bounds::primitive(m, id) {
             crate::bounds::Bounds::Box([lo, hi]) => {
@@ -108,13 +133,79 @@ pub fn filled(slabs: Vec<Slab>, fillers: &[(Vec<P2>, Plane)]) -> Vec<Slab> {
     fillers.iter().fold(slabs, |slabs, filler| slabs.into_iter().flat_map(|s| raised(s, filler)).collect())
 }
 
-/// Toposolid `t`'s slabs, `whole` as nothing excavates them, once its cutters have filled and cut them: filled first, so
-/// what is brought in under a cutter stops at its underside.
-pub fn dug(m: &Model, t: &Toposolid, whole: Vec<Slab>) -> Vec<Slab> {
+/// Toposolid `t`'s slabs, `whole` as nothing excavates them, made ready for its cutters: filled under those it is filled
+/// under, then carried down round those that dig deeper than its bottom ([`deepened`]).
+pub fn prepared(m: &Model, t: &Toposolid, whole: Vec<Slab>) -> Vec<Slab> {
     let fillers = fillers(m, t);
     let whole = if fillers.is_empty() { whole } else { filled(whole, &fillers) };
+    // A sub-division lies on its toposolid's top; only the toposolid itself is carried down.
+    if t.host.is_some() {
+        return whole;
+    }
     let cutters = cutters(m, t);
-    if cutters.is_empty() { whole } else { cut(whole, &cutters) }
+    if cutters.is_empty() { whole } else { deepened(whole, &cutters, m.toposolid_thickness(t)) }
+}
+
+/// Toposolid `t`'s slabs, `whole` as nothing excavates them, once its cutters have filled and cut them: filled first, so
+/// what is brought in under a cutter stops at its underside, and carried down where a cutter digs past its bottom.
+pub fn dug(m: &Model, t: &Toposolid, whole: Vec<Slab>) -> Vec<Slab> {
+    let ready = prepared(m, t, whole);
+    let cutters = cutters(m, t);
+    if cutters.is_empty() { ready } else { cut(ready, &cutters) }
+}
+
+/// The most slabs carrying the ground down may add, all cutters together.
+const MAX_DEEPENED: usize = 20_000;
+
+/// `slabs` carried down round each of `cutters` that reaches the ground's bottom: under its outline grown by `thickness`,
+/// where the bottom lies at the cutter's lowest point or over it, from there down to `thickness` under that point, level.
+/// What is cut away then leaves earth `thickness` thick under the cut and beside it, as the ground follows its top its
+/// thickness under it, where the dig would have opened through it; a dig that ends inside the ground leaves it as it is.
+/// The deepest cutters first; where two would carry the same ground down, the first has it, so nothing is counted twice. A
+/// thickness of nothing carries nothing down.
+pub fn deepened(slabs: Vec<Slab>, cutters: &[Prism], thickness: f64) -> Vec<Slab> {
+    if !(thickness.is_finite() && thickness > 0.0) {
+        return slabs;
+    }
+    // Each cutter's convex pieces, grown, and the level its ground is carried down to.
+    let mut regions: Vec<(Vec<P2>, f64, f64)> = Vec::new();
+    for (ring, low, _) in cutters {
+        let Some(deepest) = ring.iter().map(|q| low.at(*q)).min_by(f64::total_cmp) else { continue };
+        for piece in crate::walls::convex_pieces(ring) {
+            let piece = if geom::area(&piece) < 0.0 { piece.into_iter().rev().collect() } else { piece };
+            let grown = geom::grow(&piece, thickness);
+            if grown.len() >= 3 && grown.iter().all(|q| q.0.is_finite() && q.1.is_finite()) {
+                regions.push((grown, deepest, deepest - thickness));
+            }
+        }
+    }
+    regions.sort_by(|a, b| a.2.total_cmp(&b.2));
+    let mut added: Vec<Slab> = Vec::new();
+    let mut taken: Vec<Vec<P2>> = Vec::new();
+    for (region, deepest, floor) in &regions {
+        let bottom = Plane::flat(*floor);
+        for slab in &slabs {
+            if added.len() >= MAX_DEEPENED {
+                break;
+            }
+            // Only where the dig reaches the ground's bottom.
+            if slab.ring.iter().all(|q| slab.bottom.at(*q) < deepest - TOUCH) {
+                continue;
+            }
+            let earlier: Vec<&[P2]> = taken.iter().map(Vec::as_slice).collect();
+            for piece in topo::inside(&slab.ring, region) {
+                for piece in topo::outside(&piece, &earlier) {
+                    // Where the slab's bottom lies at the cutter's lowest point or over it.
+                    let Some(piece) = where_over(&piece, |q| slab.bottom.at(q) - deepest + TOUCH) else { continue };
+                    added.push(Slab { ring: piece, bottom, top: slab.bottom, crust: Some(slab.crust.unwrap_or(slab.top)) });
+                }
+            }
+        }
+        taken.push(region.clone());
+    }
+    let mut out = slabs;
+    out.extend(added.into_iter().filter(|s| s.rise() > 0.01));
+    out
 }
 
 /// How far apart two faces must be to count as apart, mm: faces that touch cut nothing of each other.
@@ -183,12 +274,12 @@ pub fn outlines(m: &Model, t: &Toposolid) -> Vec<(P2, P2)> {
     out
 }
 
-/// How much the cutters take out of toposolid `t`, mm³: of it as it stands filled under them.
+/// How much the cutters take out of toposolid `t`, mm³: of it as it stands filled under them and carried down round them.
 pub fn volume(m: &Model, t: &Toposolid) -> f64 {
     if ground(m, t).excavated_by.is_empty() {
         return 0.0;
     }
-    let whole: f64 = filled(topo::whole_slabs(m, t), &fillers(m, t)).iter().map(Slab::volume).sum();
+    let whole: f64 = prepared(m, t, topo::whole_slabs(m, t)).iter().map(Slab::volume).sum();
     (whole - topo::volume(m, t)).max(0.0)
 }
 
@@ -209,7 +300,11 @@ pub fn refusal(m: &Model, ground: Id, host: Guid, id: Id) -> Option<String> {
         None => Some(format!("no element {id}")),
         Some(_) if id == ground => Some("a toposolid cannot excavate itself".into()),
         Some(Element::Toposolid(t)) if t.host == Some(host) => Some(format!("{id} is its own sub-division, which cuts it already")),
-        Some(e) if !cuts(e) => Some(format!("{id} is a {}: a floor, a roof, a toposolid or a component excavates", e.category())),
+        Some(e) if !cuts(e) => Some(format!(
+            "{id} is a {}: a floor, a roof, a wall, a footing, a strip footing, a structural column, a toposolid or a component \
+             excavates",
+            e.category()
+        )),
         Some(_) => None,
     }
 }

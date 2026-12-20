@@ -1,6 +1,7 @@
 //! Site > Excavate in the window: the elements that dig picked one by one, in a plan or the 3D view, then a box that asks
-//! what to do (dig, or dig and fill) and how the sides are made (straight down, or sloped), in plain words
-//! ([the site](../../../../docs/areas/site.md#excavate)). It runs `excavate`.
+//! what to do (dig, or dig and fill), whether the earth over what digs goes or stays (a pit, or a buried foundation), and
+//! how the sides are made (straight down, or sloped), in plain words ([the site](../../../../docs/areas/site.md#excavate)).
+//! It runs `excavate`.
 
 use bimcraft_core::model::{Element, Id};
 use bimcraft_i18n::msg;
@@ -19,6 +20,8 @@ pub(crate) struct ExcavateBox {
     by: Vec<Id>,
     /// Dig and fill: earth brought in under what stands over the ground too.
     fill: bool,
+    /// The earth over what digs stays, as over a buried foundation; else it goes, from its underside up to the air.
+    pub(crate) covered: bool,
     /// Sloped sides, which reshape the ground, and their steepness as typed, percent.
     sloped: bool,
     slope: String,
@@ -32,7 +35,7 @@ impl BimApp {
         let (dig, cutters, _) = self.excavation_selected();
         let on = matches!(self.tool, Tool::Excavate(..)) || self.site.excavate.is_some();
         let tip = msg!(
-            "Excavate: dig the selected toposolid out for a floor, a roof, a component or another toposolid. You pick what digs, then choose to dig only or dig and fill, with straight or sloped sides"
+            "Excavate: dig the selected toposolid out for a floor, a roof, a wall, a footing, a component or another toposolid. You pick what digs, then choose to dig only or dig and fill, whether the earth over it stays, and straight or sloped sides"
         );
         let r = ui
             .add_enabled_ui(dig.is_some(), |ui| {
@@ -92,7 +95,11 @@ impl BimApp {
 
     fn open_excavate(&mut self, ground: Id, by: Vec<Id>) {
         let slope = self.site.excavate_slope.clone();
-        self.site.excavate = Some(ExcavateBox { ground, by, fill: false, sloped: false, slope, error: None });
+        // Foundations are buried: the earth over a footing stays unless asked otherwise.
+        let m = &self.session.model;
+        let covered =
+            !by.is_empty() && by.iter().all(|id| matches!(m.elements.get(*id), Some(Element::Footing(_) | Element::StripFooting(_))));
+        self.site.excavate = Some(ExcavateBox { ground, by, fill: false, covered, sloped: false, slope, error: None });
     }
 
     /// The Options Bar while Excavate picks: the step, how many are picked, and Finish Picking.
@@ -100,7 +107,7 @@ impl BimApp {
         let Tool::Excavate(_, picked) = &self.tool else { return };
         let count = picked.len();
         ui.label(
-            RichText::new(t("Step 1 of 2: click the elements that dig into the ground (floors, roofs, components, other toposolids). Click one again to take it out."))
+            RichText::new(t("Step 1 of 2: click the elements that dig into the ground (floors, roofs, walls, footings, components, other toposolids). Click one again to take it out."))
                 .color(pal().muted),
         );
         ui.separator();
@@ -137,11 +144,19 @@ impl BimApp {
                 ui.add_space(8.0);
                 ui.label(RichText::new(t("1. What to do")).strong());
                 ui.radio_value(&mut b.fill, false, t("Dig only"));
-                wrapped(ui, t("Take the ground away where an element sits in it, from its underside up to the open air."));
+                wrapped(ui, t("Take the ground away where an element sits in it."));
                 ui.radio_value(&mut b.fill, true, t("Dig and fill"));
                 wrapped(ui, t("Dig as above, and also bring in earth under an element where it stands above the ground."));
                 ui.add_space(8.0);
-                ui.label(RichText::new(t("2. The sides of the hole")).strong());
+                ui.label(RichText::new(t("2. Over what digs")).strong());
+                ui.add_enabled_ui(!b.sloped, |ui| {
+                    ui.radio_value(&mut b.covered, false, t("Open to the air"));
+                    wrapped(ui, t("The ground goes from the element's underside up to the open air, as a pit is dug for a basement."));
+                    ui.radio_value(&mut b.covered, true, t("Keep the ground over it"));
+                    wrapped(ui, t("Only the element's own solid is cut out and the earth over it stays, as over a buried foundation or a strip footing."));
+                });
+                ui.add_space(8.0);
+                ui.label(RichText::new(t("3. The sides of the hole")).strong());
                 ui.radio_value(&mut b.sloped, false, t("Straight down"));
                 wrapped(
                     ui,
@@ -196,7 +211,7 @@ impl BimApp {
         });
         if ok {
             let Some(b) = self.site.excavate.as_mut() else { return };
-            let (ground, sloped, fill) = (b.ground, b.sloped, b.fill);
+            let (ground, sloped, fill, covered) = (b.ground, b.sloped, b.fill, b.covered);
             let mut p = json!({"id": ground, "by": b.by, "fill": fill});
             if sloped {
                 let typed = b.slope.trim().trim_end_matches('%').trim().to_string();
@@ -206,7 +221,7 @@ impl BimApp {
                 };
                 p["slope"] = json!(pct);
                 self.site.excavate_slope = typed;
-            } else {
+            } else if !covered {
                 p["open"] = json!(true);
             }
             match self.run("excavate", p) {

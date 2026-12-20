@@ -317,7 +317,8 @@ fn excavate_asks_what_digs_and_how_and_then_digs_the_ground_open() {
     assert!(h.state().site.excavate.is_none(), "{}", h.state().status.text);
     let t = toposolid(&h, id);
     assert_eq!((t.excavated_by.len(), t.dug_open.len(), t.filled_under.len()), (1, 1, 0), "{}", h.state().status.text);
-    assert!(h.state().session.model.toposolid_volume(&t) < whole);
+    // The floor's underside lies under the ground's bottom here: the ground is carried down round it, so it holds other than it did.
+    assert_ne!(h.state().session.model.toposolid_volume(&t), whole);
     assert_eq!((h.state().selection.clone(), h.state().tool.clone()), (vec![id], Tool::Modify));
     assert!(h.state().status.text.contains("m³"), "{}", h.state().status.text);
     // Remove Excavation, on the toposolid alone, makes it whole again.
@@ -357,6 +358,54 @@ fn a_sloped_excavation_warns_that_it_edits_the_ground_and_reshapes_it() {
     let z = bimcraft_core::site::ground::Ground::read(m, Some(id)).height(P2(5000.0, 5000.0));
     assert_eq!(z.map(f64::round), Some(300.0), "the ground under the floor is at its underside");
     assert!(h.state().status.text.contains("reshaped"), "{}", h.state().status.text);
+}
+
+#[test]
+fn excavate_keeps_the_ground_over_a_footing_unless_asked_and_says_so() {
+    let script = format!("{}\nstrip_footing {}", ground(), json!({"points": [[2000, 5000], [8000, 5000]], "offset": 300}));
+    let mut h = app(&script);
+    let (id, footing) = (ids(&h, "toposolid")[0], ids(&h, "stripfooting")[0]);
+    // The ground and the footing selected: Excavate goes straight to the box.
+    h.state_mut().selection = vec![id, footing];
+    h.run();
+    press(&mut h, "Site");
+    press(&mut h, "Excavate");
+    for said in ["Open to the air", "Keep the ground over it"] {
+        assert!(h.query_by_role_and_label(Role::RadioButton, said).is_some(), "{said}");
+    }
+    // A footing is buried: the earth over it stays unless the other is chosen.
+    assert_eq!(h.state().site.excavate.as_ref().map(|b| b.covered), Some(true));
+    press(&mut h, "Dig");
+    let t = toposolid(&h, id);
+    assert_eq!((t.excavated_by.len(), t.dug_open.len()), (1, 0), "{}", h.state().status.text);
+    // Asked again, open to the air: the ground over it goes too.
+    h.state_mut().selection = vec![id, footing];
+    h.run();
+    press(&mut h, "Excavate");
+    pick(&mut h, Role::RadioButton, "Open to the air");
+    press(&mut h, "Dig");
+    assert_eq!(toposolid(&h, id).dug_open.len(), 1, "{}", h.state().status.text);
+}
+
+#[test]
+fn cut_geometry_cuts_the_ground_by_a_floor_picked_in_plan() {
+    let (mut h, id, floor) = ground_and_floor();
+    topmost(&mut h, "Modify");
+    press_in_panel(&mut h, "Geometry", "Cut");
+    press(&mut h, "Cut Geometry");
+    // The ground is picked first, at its edge; then the floor by its outline.
+    click(&mut h, P2(0.0, 1000.0));
+    assert!(h.state().prompt().starts_with("Pick what cuts the ground"), "{}", h.state().prompt());
+    click(&mut h, P2(3000.0, 5000.0));
+    let t = toposolid(&h, id);
+    let guid = h.state().session.model.guid(floor);
+    assert_eq!((t.excavated_by.clone(), t.dug_open.len()), (vec![guid], 0), "{:?}", h.state().status);
+    // Uncut takes it back.
+    press_in_panel(&mut h, "Geometry", "Cut");
+    press(&mut h, "Uncut Geometry");
+    click(&mut h, P2(0.0, 1000.0));
+    click(&mut h, P2(3000.0, 5000.0));
+    assert!(toposolid(&h, id).excavated_by.is_empty(), "{:?}", h.state().status);
 }
 
 #[test]

@@ -410,20 +410,24 @@ pub static ALL: &[Command] = &[
         "cut_geometry",
         ui_msg!("Cut Geometry"),
         &["GU"],
-        "{target: wall|floor|ceiling|roof|component, cutter: component} (each an id or GUID) Cut Geometry: the component's voids that cut a host (its family's \
+        "{target: wall|floor|ceiling|roof|component|toposolid, cutter: component|toposolid|…} (each an id or GUID) Cut Geometry: the component's voids that cut a host (its family's \
          void forms whose `cuts` is `both` or `host`) cut the target from now on, wherever the component stands: in plan, in section, \
          in 3D and as an IFC opening. The family must be set to Cut with Voids When Loaded (`family` options \
          `cut_with_voids_when_loaded`) and the voids must pass into the target when cut. The target keeps the cut while both stand \
          (it lists the component in `void_cuts`); it does nothing while the flag is off or the voids miss the target, and goes \
-         with either's deletion. Uncut with `uncut_geometry`",
+         with either's deletion. With a toposolid as `target`, `cutter` is any element that excavates (a floor, a roof, a wall, a \
+         footing, a strip footing, a structural column, a component or another toposolid): its solid is cut out of the ground and \
+         the earth over it stays, as a buried foundation's (`excavate` without `open`; Returns its `excavation_m3` and \
+         `volume_m3` too). With a toposolid as `cutter`, `target` is a wall, a floor, a ceiling or a roof, which loses what lies \
+         in the ground (it lists the toposolid in `joined_by`). Uncut with `uncut_geometry`",
         cut_geometry::cut_geometry,
     ),
     edit(
         "uncut_geometry",
         ui_msg!("Uncut Geometry"),
         &[],
-        "{target: wall|floor|ceiling|roof|component, cutter: component} (each an id or GUID) Uncut Geometry: the component no longer cuts the target, as \
-         `cut_geometry` made it",
+        "{target: wall|floor|ceiling|roof|component|toposolid, cutter: component|toposolid|…} (each an id or GUID) Uncut Geometry: the cutter no longer cuts the \
+         target, as `cut_geometry` made it (the ground is whole again where a toposolid was cut)",
         cut_geometry::uncut_geometry,
     ),
     edit(

@@ -991,6 +991,9 @@ pub const GLASS_TRANSPARENCY: u8 = 70;
 /// And its water.
 pub const WATER_TRANSPARENCY: u8 = 50;
 
+/// The dark green the starter Grass material's surface pattern is drawn in.
+pub const GRASS_PEN: [u8; 3] = [0, 100, 0];
+
 /// A material of the project's library: its colour in shaded views, the patterns its cut shows in plans and sections, and the
 /// ones its surfaces show where a plan looks down on a floor or a ceiling plan up at a ceiling: each a foreground over a
 /// background, as Revit's. Its parameters are in [`crate::materials`].
@@ -7109,10 +7112,15 @@ impl Model {
             // Water lets what lies under it show, half and half.
             let transparency = if name == "Water" { WATER_TRANSPARENCY } else { 0 };
             let mass = crate::takeoff::density_of(name);
+            // Grass is drawn in plan as its pattern of scattered tufts in dark green, as a site plan's lawn is; its picture
+            // is its texture in 3D still.
+            let grass = name == "Grass";
             let material = Material {
                 color,
                 cut,
-                surface_image: Some(fill.clone()),
+                surface_pattern: grass.then(|| language.word(crate::fills::GRASS).to_string()),
+                surface_color: grass.then_some(GRASS_PEN),
+                surface_image: (!grass).then(|| fill.clone()),
                 texture: Some(fill),
                 transparency,
                 density: mass.density,
@@ -13872,9 +13880,12 @@ impl Model {
         if !joins.is_empty() {
             let me = self.elements.guid(id);
             for (i, g) in joins.iter().enumerate() {
-                let Some(other) = self.elements.get(*g).filter(|o| o.joinable()) else {
+                // A toposolid of its own cuts by Cut Geometry: what lies in the ground goes.
+                let ground = |o: &&Element| matches!(o, Element::Toposolid(t) if t.host.is_none());
+                let Some(other) = self.elements.get(*g).filter(|o| o.joinable() || ground(o)) else {
                     return Err(format!(
-                        "{who}: joined_by names {}, which isn't a wall, a floor, a roof or a ceiling; unjoin_geometry takes it off",
+                        "{who}: joined_by names {}, which isn't a wall, a floor, a roof, a ceiling or a toposolid; unjoin_geometry \
+                         (uncut_geometry for a toposolid) takes it off",
                         self.shown(*g)
                     ));
                 };
@@ -14147,7 +14158,8 @@ impl Model {
                     let own = matches!(cutter.and_then(|c| self.elements.get(c)), Some(Element::Toposolid(x)) if x.host == self.elements.guid(id));
                     if !ok || own || cutter == Some(id) {
                         return Err(format!(
-                            "{who} is excavated by {}, which is not a floor, roof, toposolid or component apart from it",
+                            "{who} is excavated by {}, which is not a floor, roof, wall, footing, strip footing, structural column, toposolid \
+                             or component apart from it",
                             self.shown(*g)
                         ));
                     }

@@ -126,22 +126,48 @@ pieces selected.
 
 ## Excavate
 
-`excavate {id, by | remove | clear}` names what cuts a toposolid (Revit's Excavate): floors, roofs, other toposolids and
-components, kept as `Toposolid::excavated_by` (GUIDs, in no order). Their solids are cut out of the toposolid's, and out
+`excavate {id, by | remove | clear}` names what cuts a toposolid (Revit's Excavate): floors, roofs, walls, footings,
+strip footings, structural columns, other toposolids and components, kept as `Toposolid::excavated_by` (GUIDs, in no
+order). Their solids are cut out of the toposolid's, and out
 of its sub-divisions', so excavating works after sub-dividing. `remove` and `clear` take cutters away and the ground is
 whole there again, to the last bit: nothing of the toposolid changes but its solid, its top (`topo::top`: its contours,
 the heights read on it) and its points stay as they are. A cutter deleted is forgotten by the grounds it cut.
 
 A cutter is read as prisms, a ring in plan between two planes (`site::excavate::cutters`): a floor's and a roof's slabs,
-another toposolid's as it stands uncut, a component's box. Each slab of the ground is cut by each
+a wall's solid (`walls::prisms`, its openings left in), a strip footing's run, an isolated footing's and a structural
+column's outline from base to top, another toposolid's as it stands uncut, a component's box. Each slab of the ground is cut by each
 (`excavate::less`): where a prism reaches into it, what is left is the slab under the prism and the slab over it, both
 between planes still, so a cut ground is slabs as an uncut one is, and its volume, its 3D mesh and its IFC body follow
 with no solid modeller. What is cut out is the cutter's own solid, as Revit's is: the ground over a floor buried in it
 stays. `excavation_m3` is what the cutters take (a sub-division's adds what its offset digs). A plan draws the pits'
 edges (`excavate::outlines`): where a cutter opens the top.
 
+A dig never opens through the ground's bottom (`excavate::deepened`, before the cut). Where a cutter's lowest point lies
+at the bottom of the slab over it or under it, that slab is carried down under the cutter's outline grown by the type's
+thickness, level, to the thickness under the cutter's lowest point: the pit keeps earth as thick as the ground under its
+floor and beside its sides, as the ground follows its top its thickness under it, and a 300 mm ground dug 2 m for a
+basement is a pit with earth round it rather than a hole with the floor hanging in it. A dig that ends inside the ground
+leaves it as it is. The deepest cutters carry down first, and no ground is carried down twice; `excavation_m3` counts
+what is dug from the ground so carried down, and the toposolid's volume holds it.
+
+Its 3D mesh (`topo::ground_mesh`) draws each slab's side wherever no other slab stands against it (`topo::side`): along
+each side, between the corners of the slabs beside it and the places their heights cross, what of its height no
+neighbour covers. A pit's sides are whole however the slabs round it were cut (the sides of the pieces a cut leaves meet
+it part of the way along), and two flush pieces of one top still draw nothing between them. A section box caps the
+ground (`view3d::caps`): its slabs are prisms there, each in the layer of its type it lies in and filled with that
+layer's material's cut pattern, and the seams between slabs of one layer are left out of the cap's outline.
+
+**Cut Geometry** works with the ground both ways (`commands/cut_geometry.rs`): `cut_geometry {target: toposolid,
+cutter}` takes any element that excavates and adds it to `excavated_by` without `open` (its solid cut out, the earth
+over it kept, as a buried foundation's); `cut_geometry {target: wall | floor | ceiling | roof, cutter: toposolid}` puts the
+toposolid in the target's `joined_by`, and the target loses what lies in the ground in 3D and section (the toposolid's
+own solids are its slabs, each a closed prism: `view3d::own_meshes`). `uncut_geometry` takes either back. On the desktop
+the Cut tool picks a toposolid first by its edge, then what cuts it by its outline; or a wall, floor, ceiling or roof, then
+the toposolid that cuts it.
+
 Refused: a sub-division (excavate its toposolid), a toposolid by itself or by its own sub-division, and anything that is
-not a floor, a roof, a toposolid or a component. `Model::check` holds a file to the same.
+not a floor, a roof, a wall, a footing, a strip footing, a structural column, a toposolid or a component. `Model::check`
+holds a file to the same.
 
 Two flags change what a cutter takes, each a list of cutters kept beside `excavated_by` (`Toposolid::dug_open`,
 `filled_under`; `FORMAT` 29):
@@ -163,7 +189,9 @@ with Undo and not with Remove Excavation.
 On the desktop Site > Modify Site (and Modify | Toposolids) has **Excavate**, lit once one toposolid is selected
 (`ui-egui/src/site/excavate.rs`). Step 1: click each element that digs (a click again takes it out; what cannot dig is
 passed over), in a plan or the 3D view, then Finish Picking or Enter; with the cutters selected beforehand it goes
-straight to step 2. Step 2, a box: **Dig only** or **Dig and fill**, **Straight down** (`open`) or **Sloped**, with the
+straight to step 2. Step 2, a box: **Dig only** or **Dig and fill**; over what digs, **Open to the air** (`open`) or
+**Keep the ground over it** (a buried foundation: the box starts there when everything picked is a footing or a strip
+footing); **Straight down** or **Sloped**, with the
 Steepness in percent read back as "1 up for every N along" and the angle, and a warning that a sloped cut changes the
 ground itself. Remove Excavation works on an excavated toposolid alone (everything) or with the cutters to take away.
 
