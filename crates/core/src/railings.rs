@@ -4,8 +4,8 @@
 
 use crate::geom::{self, P2};
 use crate::model::{
-    Element, Guid, MAX_BALUSTERS, Model, PanelPart, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, Railing, RailingPartEdit,
-    RailingPartKind, RailingType, Transition,
+    Element, Guid, MAX_BALUSTERS, MAX_POINTS, Model, PanelPart, PartAt, PartShape, Placing, PostKind, PostPart, RailPart, RailProfile,
+    Railing, RailingPartEdit, RailingPartKind, RailingType, Transition,
 };
 use crate::runs::Geom;
 use crate::view3d::P3;
@@ -59,6 +59,81 @@ fn section(shape: PartShape, width: f64, depth: f64) -> f64 {
         PartShape::Rectangle if depth > 0.0 => depth,
         PartShape::Rectangle => width,
     }
+}
+
+/// A rail's section shaped by a profile family, as the rail's sweep takes it: each loop's outline across (to the left of
+/// the rail's centre line) and up (from the middle of its height), the centre line through the middle of the outlines' box;
+/// how wide and deep that box is, and how far its middle stands to the left of the profile's origin. Holes are left out: a
+/// rail is closed, so what a hole would leave is inside it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Section {
+    pub rings: Vec<Vec<(f64, f64)>>,
+    pub width: f64,
+    pub depth: f64,
+    pub across: f64,
+}
+
+/// The section profile family type `p` gives a rail, or why it can't give one: the family the project's, a profile
+/// family, the type its, and its lines closing into outlines.
+pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
+    let f = m
+        .families
+        .get(&p.family)
+        .ok_or_else(|| format!("there's no family `{}`; load a profile family (`category: profile`) first", p.family))?;
+    if !f.is_profile() {
+        return Err(format!("`{}` isn't a profile family (`category: profile`)", p.family));
+    }
+    if !f.types.contains_key(&p.type_name) {
+        let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
+        return Err(format!("profile `{}` has no type `{}` (there are: {})", p.family, p.type_name, names.join(", ")));
+    }
+    let regions = f
+        .profile_regions(&p.type_name, &Default::default())
+        .map_err(|e| format!("profile `{}` type `{}` doesn't make an outline: {e}", p.family, p.type_name))?;
+    let rings: Vec<&Vec<P2>> = regions.iter().map(|r| &r.outer).filter(|r| r.len() >= 3).collect();
+    if rings.is_empty() {
+        return Err(format!("profile `{}` type `{}` has no outline yet; draw its profile first", p.family, p.type_name));
+    }
+    if rings.iter().map(|r| r.len()).sum::<usize>() > MAX_POINTS {
+        return Err(format!("profile `{}` type `{}` has more than {MAX_POINTS} points", p.family, p.type_name));
+    }
+    let (mut lo, mut hi) = (P2(f64::MAX, f64::MAX), P2(f64::MIN, f64::MIN));
+    for q in rings.iter().flat_map(|r| r.iter()) {
+        lo = P2(lo.0.min(q.0), lo.1.min(q.1));
+        hi = P2(hi.0.max(q.0), hi.1.max(q.1));
+    }
+    let (width, depth) = (hi.0 - lo.0, hi.1 - lo.1);
+    if !(width > 0.0 && depth > 0.0 && width.is_finite() && depth.is_finite() && width.max(depth) <= crate::model::MAX_COORD) {
+        return Err(format!(
+            "profile `{}` type `{}` is {width} by {depth} mm; a rail's section has a width and a depth",
+            p.family, p.type_name
+        ));
+    }
+    let mid = P2((lo.0 + hi.0) / 2.0, (lo.1 + hi.1) / 2.0);
+    let rings = rings.into_iter().map(|r| r.iter().map(|q| (q.0 - mid.0, q.1 - mid.1)).collect()).collect();
+    Ok(Section { rings, width, depth, across: mid.0 })
+}
+
+/// Railing type `t` with each rail a profile family shapes sized by its profile's box (so what stands on it or goes up to
+/// it meets it), and each rail's section ([`stack`]'s rails, by place): none for one of its own shape, or one whose profile
+/// can't be found, which keeps its own.
+pub fn profiled(m: &Model, t: &RailingType) -> (RailingType, Vec<Option<Section>>) {
+    let mut t = t.clone();
+    let sections = t
+        .rails
+        .iter_mut()
+        .map(|r| {
+            let s = profile_section(m, r.profile.as_ref()?).ok()?;
+            (r.width, r.depth) = (s.width, s.depth);
+            Some(s)
+        })
+        .collect();
+    (t, sections)
+}
+
+/// `ring` mirrored across its up axis, still counter-clockwise.
+fn mirrored(ring: &[(f64, f64)]) -> Vec<(f64, f64)> {
+    ring.iter().rev().map(|&(x, y)| (-x, y)).collect()
 }
 
 /// A piece of a railing: a prism (its ring in plan between two planes), a tube along a line, or a section (`width`
@@ -197,7 +272,8 @@ pub fn parts(m: &Model, rl: &Railing) -> Vec<Part> {
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let ground = Ground::of(m, &hosts(rl), &plan, rl.base_offset);
-    let mut out = build(t, line, &ground, rl.flip);
+    let (t, sections) = profiled(m, t);
+    let mut out = build(&t, &sections, line, &ground, rl.flip);
     edited(&mut out, &rl.parts);
     out
 }
@@ -395,9 +471,9 @@ fn nosed(all: &[Stretch], i: usize) -> (f64, f64) {
 }
 
 /// The pieces of a railing of type `t` along `line`, each point of it with the height of what it runs along, its posts
-/// and balusters standing on `ground`.
-/// Flipped, each part's offset goes to the other side of the line.
-pub fn build(t: &RailingType, line: Vec<(P2, f64)>, ground: &Ground, flip: bool) -> Vec<Part> {
+/// and balusters standing on `ground`; each rail of its `sections` ([`profiled`]) swept as its profile is.
+/// Flipped, each part's offset goes to the other side of the line, and a profile is mirrored.
+pub fn build(t: &RailingType, sections: &[Option<Section>], line: Vec<(P2, f64)>, ground: &Ground, flip: bool) -> Vec<Part> {
     let (mut rails, mut posts, mut panel) = stack(t);
     if flip {
         rails.iter_mut().for_each(|r| r.offset = -r.offset);
@@ -414,21 +490,31 @@ pub fn build(t: &RailingType, line: Vec<(P2, f64)>, ground: &Ground, flip: bool)
     let mut out = Vec::new();
     for (ri, r) in rails.iter().enumerate() {
         let d = rail_depth(r);
-        let round = r.shape == PartShape::Circle;
-        // The solver makes its centre line from the railing's, moved across; the sweeper its surface.
-        let moved = crate::stairs::offset(&line.pts, r.offset);
-        let profile = if round { circle(r.width / 2.0) } else { rectangle(r.width, d) };
+        let profiled = sections.get(ri).and_then(Option::as_ref);
+        let round = profiled.is_none() && r.shape == PartShape::Circle;
+        // The solver makes its centre line from the railing's, moved across (to its profile's box's middle); the sweeper its
+        // surface, of each of its outlines.
+        let across = profiled.map_or(0.0, |s| if flip { -s.across } else { s.across });
+        let moved = crate::stairs::offset(&line.pts, r.offset + across);
+        let rings: Vec<Vec<(f64, f64)>> = match profiled {
+            Some(s) if flip => s.rings.iter().map(|q| mirrored(q)).collect(),
+            Some(s) => s.rings.clone(),
+            None if round => vec![circle(r.width / 2.0)],
+            None => vec![rectangle(r.width, d)],
+        };
         // Rails apart where the line steps: each a sweep of its own, the higher running on over the lower.
         let pieces = path::rails(&moved, r, t.transition == Transition::Separate);
         let last = pieces.len().saturating_sub(1);
         for (k, path) in pieces.into_iter().enumerate() {
             let path = path::extended(&path, if k == 0 { r.extend_start } else { 0.0 }, if k == last { r.extend_end } else { 0.0 });
-            out.push(Part {
-                piece: Piece::Sweep { path, profile: profile.clone(), width: r.width, depth: d, round },
-                material: r.material.clone(),
-                which: Which::Rail(ri),
-                at: PartAt { kind: RailingPartKind::Rail, name: r.name.clone(), index: k },
-            });
+            for profile in &rings {
+                out.push(Part {
+                    piece: Piece::Sweep { path: path.clone(), profile: profile.clone(), width: r.width, depth: d, round },
+                    material: r.material.clone(),
+                    which: Which::Rail(ri),
+                    at: PartAt { kind: RailingPartKind::Rail, name: r.name.clone(), index: k },
+                });
+            }
         }
     }
     let rail = |name: &Option<String>| name.as_ref().and_then(|n| rails.iter().find(|r| &r.name == n));
@@ -1121,7 +1207,12 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
         if !names.insert(r.name.as_str()) {
             return Err(format!("{who}: two rails are named `{}`; name each once, as posts go up to them by name", r.name));
         }
-        above_zero(&format!("{what} width"), r.width)?;
+        match &r.profile {
+            Some(p) => {
+                profile_section(m, p).map_err(|e| format!("{what}: {e}"))?;
+            }
+            None => above_zero(&format!("{what} width"), r.width)?,
+        }
         number(&format!("{what} depth"), r.depth)?;
         if r.depth < 0.0 {
             return Err(format!("{what}: depth {} mm; 0 makes it as deep as it is wide", r.depth));
@@ -1188,7 +1279,8 @@ pub fn made(m: &Model, rl: &Railing) -> Vec<Part> {
     let Some(t) = m.types.railing.get(&rl.type_name) else { return Vec::new() };
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
-    build(t, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip)
+    let (t, sections) = profiled(m, t);
+    build(&t, &sections, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip)
 }
 
 /// Part `at` of railing `rl` as it stands: its pieces' edges, each a closed or open line of points, for a view to mark it.

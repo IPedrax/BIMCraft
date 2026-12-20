@@ -326,6 +326,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
+/// 22 also: a railing type's rail may be shaped by a profile family (`RailPart.profile`, `{family, type}`). A build that
+/// reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its railings
+/// with it). A file of 21 needs no step: its rails are all rectangles and circles.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -5260,14 +5263,21 @@ pub enum PartShape {
 }
 
 /// A rail along a railing: `name`d, so posts and balusters can stand on it or go up to it; its section `width` across
-/// and `depth` high (a circle's diameter is its width); its top `height` over what the railing runs along, `offset` mm
-/// to the left of the railing's line, going along it; of `material` ("" for the railing's grey).
+/// and `depth` high (a circle's diameter is its width), or a profile family's (`profile`); its top `height` over what the
+/// railing runs along, `offset` mm to the left of the railing's line, going along it; of `material` ("" for the railing's
+/// grey).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RailPart {
     pub name: String,
     #[serde(default)]
     pub shape: PartShape,
+    /// A profile family's type shaping it, as Revit's rail Profile does, in place of `shape`, `width` and `depth`: the
+    /// profile's x across the rail (to the left of the railing's line, its origin on the rail's line), its y up, and the
+    /// top of its outline the rail's `height`; how wide and deep the outline reaches are the rail's width and depth.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<RailProfile>,
+    #[serde(default)]
     pub width: f64,
     #[serde(default, skip_serializing_if = "is_zero")]
     pub depth: f64,
@@ -5289,6 +5299,15 @@ pub struct RailPart {
     /// Its values of the project's type parameters for rails (`railingrail`), by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
+}
+
+/// The profile family a rail is shaped by, and its type of it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RailProfile {
+    pub family: String,
+    #[serde(rename = "type")]
+    pub type_name: String,
 }
 
 /// How a railing's line goes from a landing up to a flight that starts a riser above it (or down from one): climbing to
