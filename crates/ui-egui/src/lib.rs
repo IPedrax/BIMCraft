@@ -8662,6 +8662,9 @@ impl BimApp {
                 return msg!("Click where the annotation symbol goes.");
             }
             (Sheet::Section(_), Tool::Spot) => return msg!("Click a point to mark its height."),
+            (Sheet::Section(_), Tool::Tag) => {
+                return msg!("Click an element the view sees to tag it here, its tag where you click, with the field in Label.");
+            }
             (Sheet::Section(_), Tool::Dimension(..)) => {
                 return msg!("Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension.");
             }

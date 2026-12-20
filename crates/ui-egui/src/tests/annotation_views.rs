@@ -95,6 +95,9 @@ fn annotate(h: &mut Harness<BimApp>, view: Id, ceiling: bool, plan: bool, label:
         // A tag on the south wall, which both see (issue 894): its head where the click is, as Revit's.
         let before = ids(h, "tag");
         tool(h, Tool::Tag);
+        // Its own prompt, not the plans-only one.
+        let prompt = h.state().prompt();
+        assert!(prompt.contains("tag it here") && !prompt.contains("plan views"), "{label}: {prompt}");
         click(h, P2(2000.0, 1500.0));
         key(h, Key::Escape);
         let tag = made(h, "tag", &before);
