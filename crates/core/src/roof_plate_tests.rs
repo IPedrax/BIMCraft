@@ -179,8 +179,13 @@ fn each_eave_height_is_where_its_underside_is_built() {
     let id = hipped(&mut s, json!({"overhang": 600, "gables": [1], "plate_offsets": [300, 500, 0, 0]}));
     let r = roof_of(&s, id).clone();
     let tan = 30f64.to_radians().tan();
-    // 1 mm in from each eave's midpoint, the underside is that eave's height and 1 mm of rise.
-    for (edge, (x, y)) in [(0, (4000.0, 1.0)), (2, (4000.0, 5999.0)), (3, (1.0, 3000.0))] {
+    // 1 mm in from each eave's midpoint (the footprint as built, out by the overhang), the underside is that eave's height
+    // and 1 mm of rise.
+    let ring = r.boundary.clone();
+    assert!(geom::area(&ring) > 0.0, "counter-clockwise");
+    for edge in [0, 2, 3] {
+        let (a, b) = (ring[edge], ring[(edge + 1) % ring.len()]);
+        let P2(x, y) = (a + b) * 0.5 + (b - a).unit().perp();
         let (z, n) = under(&s, id, x, y);
         assert_eq!(n, 1, "edge {edge}: one face over ({x}, {y})");
         assert!(near(z, s.model.eave_height(&r, edge) + tan), "edge {edge}: {z} vs {}", s.model.eave_height(&r, edge));
