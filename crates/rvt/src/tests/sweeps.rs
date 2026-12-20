@@ -395,3 +395,30 @@ fn a_sweep_returned_into_its_wall_comes_in_returned() {
         assert!(notes.contains("its free ends returned into the wall"), "{notes}");
     }
 }
+
+#[test]
+fn a_refused_sweep_leaves_the_profile_a_sweep_before_it_made() {
+    use crate::project_fixture::{Block, TypeRec, line_bytes, name_bytes};
+    const WALLS: i64 = -2_000_011;
+    let (mut p, m, wall) = project();
+    // A storefront (a curtain wall in BIMCraft, which takes no sweep) 30 ft north, the same way and length.
+    p.types.push(TypeRec::new(503, WALLS));
+    p.data.push(Block { id: 503, payload: name_bytes("Storefront") });
+    p.recs.push(Rec::new(101, WALLS).at([0.0, 29.6, 0.0, 20.0, 30.4, 10.0], &[10, 11, 503, 101]));
+    p.data.push(Block { id: 101, payload: line_bytes(0.0, 20.0, [0.0, 30.0, 0.0], [1.0, 0.0, 0.0]) });
+    p.recs.push(Rec::new(201, -2_000_171).at([1.0, 30.0, 1.0, 1.2, 30.2, 9.0], &[101, 201]));
+    let tris = preview(&m, wall, &sweep(SweepFace::Exterior, 1000.0, 0.0, false, (0.0, 0.0)));
+    drawn(&mut p, 300, &tris, &[100, 800]);
+    // The same solid standing out of the storefront's face, its line at y = 30 ft: the model refuses it there.
+    let face_y = tris.iter().flatten().map(|v| v[1]).fold(f64::INFINITY, f64::min);
+    let dy = 30.0 * 304.8 - face_y;
+    let moved: Vec<[P3; 3]> = tris.iter().map(|t| t.map(|v| [v[0], v[1] + dy, v[2]])).collect();
+    drawn(&mut p, 301, &moved, &[101, 800]);
+    p.names.push(NameEntry { id: 800, name: "Cornice".into(), category: PROFILES });
+    let i = import(&p);
+    let notes = i.skipped.join("\n");
+    assert!(i.model.check().is_ok(), "{:?}", i.model.check());
+    let [s] = sweeps_of(&i)[..] else { panic!("{notes}") };
+    assert_eq!(i.model.families[&s.profile].category, Category::Profile);
+    assert!(notes.contains("isn't rebuilt as a wall sweep, the model refuses it"), "{notes}");
+}
