@@ -619,21 +619,25 @@ fn a_guest_that_reveals_another_nonce_than_it_committed_to_is_turned_away() {
     assert!(host.try_event().is_none(), "the host's window never hears of it");
 }
 
-#[test]
-fn a_big_message_goes_in_the_background_and_what_is_live_goes_past_it() {
-    let host = host();
-    let (guest, peer) = join(&host, "Bo");
-    // Letters at random, which deflate to about 60%: several MB on the wire.
+/// `n` letters at random, which deflate to about 60%: the bigger part of `n` bytes on the wire.
+fn letters(n: usize) -> String {
     let mut x = 0x9E37_79B9_7F4A_7C15_u64;
-    let text: String = (0..6_000_000)
+    (0..n)
         .map(|_| {
             x ^= x << 13;
             x ^= x >> 7;
             x ^= x << 17;
             char::from(b'a' + (x % 26) as u8)
         })
-        .collect();
-    let big = json!({"op": "delta", "seq": 1, "delta": text});
+        .collect()
+}
+
+#[test]
+fn a_big_message_comes_in_the_background_and_whole() {
+    let host = host();
+    let (guest, peer) = join(&host, "Bo");
+    // Several MB on the wire.
+    let big = json!({"op": "delta", "seq": 1, "delta": letters(6_000_000)});
     assert!(host.send(peer, &big));
     let mut seen = Vec::new();
     let mut sent_live = false;
@@ -653,8 +657,9 @@ fn a_big_message_goes_in_the_background_and_what_is_live_goes_past_it() {
     }
     assert!(sent_live, "the big message went in the background");
     let ops: Vec<&str> = seen.iter().map(|m| m["op"].as_str().unwrap_or("")).collect();
-    assert!(ops.contains(&"parts progress"), "{ops:?}");
     let at = |op: &str| ops.iter().position(|o| *o == op).unwrap_or_else(|| panic!("{op} in {ops:?}"));
+    assert!(at("parts coming") < at("delta"), "{ops:?}");
+    assert!(ops.contains(&"parts progress"), "{ops:?}");
     assert_eq!(seen[at("delta")], big);
     // What is live goes past the parts while they come, or after them when the line had already taken the whole of the big
     // one (`wire`'s test holds the order exactly on a line it reads itself): it always comes, and the big one's end after it.
@@ -666,6 +671,40 @@ fn a_big_message_goes_in_the_background_and_what_is_live_goes_past_it() {
             other => panic!("expected presence and parts done, got {other:?}"),
         }
     }
+}
+
+#[test]
+fn what_is_live_goes_past_a_big_message_in_the_background() {
+    // Both are queued before the writer starts, so no thread's pace decides it: through `Host::send` twice, the writer could send
+    // every part before the second `send` ran (a loaded runner did), and the live message came after the big one.
+    let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let mut mine = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    mine.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    let (theirs, _) = listener.accept().unwrap();
+    let (rng, psk) = (ring::rand::SystemRandom::new(), [7u8; 32]);
+    let (initiator, msg1) = noise::initiate(&psk, noise::PROLOGUE, b"", &rng).unwrap();
+    let (_, msg2, host_side) = noise::respond(&psk, noise::PROLOGUE, &msg1, b"", &rng).unwrap();
+    let (_, mut guest_side) = initiator.finish(&msg2).unwrap();
+    let (tx, rx) = std::sync::mpsc::sync_channel(wire::QUEUE);
+    let big = json!({"op": "delta", "delta": letters(2_500_000)});
+    tx.send(wire::Out::of(&big)).unwrap();
+    tx.send(wire::Out::of(&json!({"op": "presence", "n": 1}))).unwrap();
+    let writer = std::thread::spawn(move || {
+        wire::writer(theirs, host_side.send, rx, &wire::Latest::default(), Duration::from_secs(5), crate::MAX_FRAME, true)
+    });
+    let (mut gathering, mut ops) = (wire::Gathering::default(), Vec::<String>::new());
+    loop {
+        let mut note = |m: Value| ops.push(m["op"].as_str().unwrap_or("").to_string());
+        let (m, _) = wire::read_host(&mut mine, &mut guest_side.recv, &mut gathering, &mut note).unwrap();
+        ops.push(m["op"].as_str().unwrap_or("").to_string());
+        if m["op"] == "delta" {
+            assert_eq!(m, big);
+            break;
+        }
+    }
+    assert_eq!(ops[..2], ["parts coming", "presence"], "the live one went past: {ops:?}");
+    drop(tx);
+    writer.join().unwrap();
 }
 
 #[test]
