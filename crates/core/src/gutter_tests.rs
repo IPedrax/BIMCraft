@@ -642,3 +642,27 @@ fn a_gutter_keeps_to_its_eave_when_its_roofs_outline_is_given_again_in_another_o
     assert_eq!(r.gutters[0].edges, vec![south]);
     assert!(all(&s.model, id).iter().flatten().all(|q| q[1] <= 1e-6), "still along the south eave");
 }
+
+#[test]
+fn a_gutter_travels_with_its_edge_when_its_roof_is_moved_turned_or_mirrored() {
+    // Each lands its edge on a line another edge had: the gutter goes with its own edge, not to the one now on its old line.
+    let on = |boundary: Value, edge: usize, cmd: &str, p: Value| {
+        let mut s = Session::new();
+        profiles(&mut s);
+        let id = run(&mut s, "roof", json!({"boundary": boundary, "slope": 30}))["id"].as_u64().unwrap() as Id;
+        run(&mut s, "gutter", json!({"roof": id, "edges": [edge], "type": "K5"}));
+        let mut p = p;
+        p["ids"] = json!([id]);
+        run(&mut s, cmd, p);
+        let pts: Vec<P3> = all(&s.model, id).into_iter().flatten().collect();
+        assert!(!pts.is_empty());
+        pts
+    };
+    let rect = json!([[0, 0], [6000, 0], [6000, 4000], [0, 4000]]);
+    let pts = on(rect.clone(), 2, "move", json!({"by": [0, 4000]}));
+    assert!(pts.iter().all(|q| q[1] >= 8000.0 - 1e-6), "moved north with its north eave: {pts:?}");
+    let pts = on(rect.clone(), 0, "rotate", json!({"about": [3000, 2000], "angle": 180}));
+    assert!(pts.iter().all(|q| q[1] >= 4000.0 - 1e-6), "turned half round, the south eave's gutter is on the north: {pts:?}");
+    let pts = on(rect, 3, "mirror", json!({"axis": [[3000, 0], [3000, 1000]]}));
+    assert!(pts.iter().all(|q| q[0] >= 6000.0 - 1e-6), "mirrored, the west eave's gutter is on the east: {pts:?}");
+}
