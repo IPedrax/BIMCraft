@@ -747,3 +747,50 @@ fn a_walls_core_and_layer_lines_are_offered_once_each_after_its_faces() {
     let plain = run(&mut s, "wall", json!({"points": [[0, 10000], [5000, 10000]]}))["ids"][0].as_u64().unwrap_or_default();
     assert_eq!(s.model.reference_lines(plain).len(), 5);
 }
+
+#[test]
+fn a_dimension_to_a_layer_stays_on_it_when_the_types_layers_are_given_again_with_one_more_or_less() {
+    let mut s = Session::new();
+    let (west, east) = stud_walls(&mut s);
+    let layers = |s: &Session| s.model.types.wall.get("Stone on studs").map(|t| t.layers.clone()).unwrap_or_default();
+    let sheathing = layers(&s)[2].guid;
+    let d = id_of(&run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": {"layer": sheathing}}, {"id": east, "face": {"layer": sheathing}}], "at": [4000, 4000]}),
+    ));
+    assert!(close(&values(&mut s, d), 8040.4), "{}", values(&mut s, d));
+    let given = |extra: bool, sheathing: bool| {
+        let mut l = vec![json!({"function": "finish", "thickness": 100}), json!({"function": "thermal", "thickness": 25})];
+        if sheathing {
+            l.push(json!({"function": "substrate", "thickness": 12.7}));
+        }
+        l.push(json!({"function": "structure", "thickness": 140}));
+        l.push(json!({"function": "finish", "thickness": 12.7}));
+        if extra {
+            l.insert(0, json!({"function": "finish", "thickness": 20}));
+        }
+        json!({"category": "wall", "name": "Stone on studs", "layers": l})
+    };
+    // A finish added outside, the layers given without GUIDs (as a script would): each layer that was keeps its GUID, the
+    // new one has its own, and the dimension still measures to the sheathing, 10 mm nearer each wall's centre.
+    let r = run(&mut s, "type", given(true, true));
+    assert!(r.get("warning").is_none(), "{r}");
+    let now = layers(&s);
+    assert_eq!(now.iter().position(|l| l.guid == sheathing), Some(3));
+    assert!(!now[0].guid.is_nil() && now[0].guid != sheathing);
+    assert!(close(&values(&mut s, d), 8020.4), "{}", values(&mut s, d));
+    // The sheathing taken out: its dimension goes, with a warning, not onto another layer.
+    let r = run(&mut s, "type", given(true, false));
+    assert!(r["warning"].as_str().is_some_and(|w| w.contains(&d.to_string()) && w.contains("deleted")), "{r}");
+    assert!(s.model.elements.get(d).is_none());
+    run(&mut s, "undo", json!({}));
+    // Given with their GUIDs, the layers may move: the sheathing's dimension goes with it.
+    let mut rows: Vec<Value> =
+        layers(&s).iter().map(|l| json!({"guid": l.guid, "function": l.function, "thickness": l.thickness})).collect();
+    rows.swap(2, 3);
+    let r = run(&mut s, "type", json!({"category": "wall", "name": "Stone on studs", "layers": rows}));
+    assert!(r.get("warning").is_none(), "{r}");
+    assert_eq!(layers(&s).iter().position(|l| l.guid == sheathing), Some(2));
+    assert!(close(&values(&mut s, d), 8070.4), "{}", values(&mut s, d));
+}

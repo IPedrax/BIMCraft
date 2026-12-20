@@ -26086,9 +26086,8 @@ fn layered(
         Some(_) => return Err(bad(c, format!("`layers` is a list of at most {} layers", crate::model::MAX_LAYERS))),
         None => None,
     };
-    // Each layer at a place it had keeps its id and GUID.
     let layers = layers.map(|mut new| {
-        crate::library::keep_parts(&mut old.map(|(_, l)| l.to_vec()).unwrap_or_default(), &mut new);
+        keep_layers(old.map_or(&[][..], |(_, l)| l), &mut new);
         new
     });
     match (layers, thickness) {
@@ -26116,6 +26115,52 @@ fn layered(
             Ok((t, layers))
         }
         (None, None) => old.map(|(t, l)| (t, l.to_vec())).ok_or_else(|| need("thickness")),
+    }
+}
+
+/// Which of a type's layers given again are the layers it had, so that each keeps its id and GUID (and what measures to
+/// it, a dimension, stays on it). A layer given with a GUID the type's layers have is that layer, wherever it now is; one
+/// with any other GUID is new. Given without GUIDs, as many as there were stand at the places they had; one more or less,
+/// the layers alike from each end (function, material, thickness) are the ones they were, and between them, in order, one
+/// of the same function and material; the rest are new, so that a dimension to a layer taken out goes rather than move to
+/// the next one.
+fn keep_layers(old: &[Layer], new: &mut [Layer]) {
+    let had = |g: &crate::ids::Guid| old.iter().find(|o| o.guid == *g && !g.is_nil());
+    if new.iter().any(|l| !l.guid.is_nil()) {
+        let mut seen = std::collections::HashSet::new();
+        for l in new.iter_mut() {
+            match had(&l.guid).filter(|_| seen.insert(l.guid)) {
+                Some(o) => l.id = o.id,
+                None => (l.id, l.guid) = (0, crate::ids::Guid::from_u128(0)),
+            }
+        }
+        return;
+    }
+    for l in new.iter_mut() {
+        l.id = 0;
+    }
+    if old.len() == new.len() {
+        crate::library::keep_parts(&mut old.to_vec(), new);
+        return;
+    }
+    let alike = |a: &Layer, b: &Layer| a.function == b.function && a.material == b.material && (a.thickness - b.thickness).abs() < 1e-6;
+    let front = old.iter().zip(new.iter()).take_while(|(o, n)| alike(o, n)).count();
+    let room = old.len().min(new.len()) - front;
+    let back = old.iter().rev().zip(new.iter().rev()).take(room).take_while(|(o, n)| alike(o, n)).count();
+    let (o_len, n_len) = (old.len(), new.len());
+    for k in 0..front {
+        (new[k].id, new[k].guid) = (old[k].id, old[k].guid);
+    }
+    for k in 1..=back {
+        (new[n_len - k].id, new[n_len - k].guid) = (old[o_len - k].id, old[o_len - k].guid);
+    }
+    // Between them, in order, a layer of the same function and material is the one it was, made thicker or thinner.
+    let mut i = front;
+    for n in new[front..n_len - back].iter_mut() {
+        if let Some(k) = (i..o_len - back).find(|&k| old[k].function == n.function && old[k].material == n.material) {
+            (n.id, n.guid) = (old[k].id, old[k].guid);
+            i = k + 1;
+        }
     }
 }
 
