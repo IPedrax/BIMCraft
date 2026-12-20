@@ -1587,6 +1587,16 @@ fn plugin_row(ui: &mut Ui, p: &PluginView, asked: &mut Option<Asked>) {
                     .size(12.0),
             );
         });
+        ui.horizontal(|ui| {
+            ui.add_space(4.0);
+            ui.label(
+                RichText::new(t(
+                    "Some plugins need network access to verify their licence at least once a day. Without this permission or without a connection they stop working.",
+                ))
+                .color(pal().muted)
+                .size(12.0),
+            );
+        });
     }
     if p.stores_data {
         // What the plugin keeps of its own: its storage and its installation's id, never the project or the model.

@@ -12,6 +12,9 @@
 //! the undo history are exactly as they were.
 
 pub mod answer;
+pub mod clock;
+pub mod host;
+pub mod host_identity;
 pub mod manifest;
 pub mod runtime;
 pub mod scripts;
@@ -356,6 +359,8 @@ pub struct Plugins {
     net_hours: Arc<Mutex<BTreeMap<String, Arc<runtime::HourlyBudget>>>>,
     /// The id one session falls back to when a plugin's data folder can't be written.
     session_instance: Arc<Mutex<Option<String>>>,
+    /// The installation's host id and trusted clock, in the user's configuration folder, never in a plugin's data.
+    host: Arc<host::Host>,
 }
 
 /// The network of one reading of the folder. Only the desktop reaches the network, so every way of reading the folder
@@ -406,34 +411,48 @@ impl Plugins {
             folder: None,
             plugins: Vec::new(),
             broken: Vec::new(),
-            log,
+            log: Arc::clone(&log),
             state,
             updater,
             restart,
             link: Link::Offline,
             net_hours: Arc::new(Mutex::new(BTreeMap::new())),
             session_instance: Arc::new(Mutex::new(None)),
+            host: host::Host::new(host::default_config(), log),
         }
     }
 
-    /// The folder at `folder`, read; none is no plugins.
+    /// The folder at `folder`, read; none is no plugins. The host's `host.json` and `clock.json` live in the user's
+    /// BIMCraft configuration folder, beside `favorites.json`.
     pub fn load_from(folder: Option<&Path>) -> Plugins {
         let log = Arc::new(Log::new());
-        Plugins::load_into(folder, log)
+        let host = host::Host::new(host::default_config(), Arc::clone(&log));
+        Plugins::load_into(folder, log, host)
+    }
+
+    /// The folder at `folder`, read, with the host's `host.json` and `clock.json` in `config` instead of the user's
+    /// configuration folder: how a test or an embedder keeps them apart from the machine's own.
+    pub fn load_from_with_config(folder: Option<&Path>, config: Option<&Path>) -> Plugins {
+        let log = Arc::new(Log::new());
+        let host = host::Host::new(config.map(Path::to_path_buf), Arc::clone(&log));
+        Plugins::load_into(folder, log, host)
     }
 
     /// The folder at `folder`, read, with `net` in place of the desktop's network: how a test answers updates
     /// from a table and never touches the internet.
     pub fn load_from_with_net(folder: Option<&Path>, net: Arc<dyn bimcraft_update::Net>) -> Plugins {
         let log = Arc::new(Log::new());
-        Plugins::load_into_with_net(folder, log, None, Link::Given(net))
+        let host = host::Host::new(host::default_config(), Arc::clone(&log));
+        Plugins::load_into_with_net(folder, log, None, Link::Given(net), host)
     }
 
     /// The folder at `folder`, read, with HTTPS for the update channels of the plugins the user allowed to update: for
     /// the desktop app alone, and not where its own updater may make no request.
     pub fn load_online(folder: Option<&Path>) -> Plugins {
         let link = if bimcraft_update::may_phone_home() { Link::Https } else { Link::Offline };
-        Plugins::load_into_with_net(folder, Arc::new(Log::new()), None, link)
+        let log = Arc::new(Log::new());
+        let host = host::Host::new(host::default_config(), Arc::clone(&log));
+        Plugins::load_into_with_net(folder, log, None, link, host)
     }
 
     /// The plugins loaded, each with `module` in place of its own module. It is how a test or an embedder runs
@@ -441,6 +460,7 @@ impl Plugins {
     /// module beside the manifest: the folder's manifests say what the plugin is, `module` is what runs.
     pub fn load_from_with_module(folder: Option<&Path>, module: Vec<u8>) -> Plugins {
         let log = Arc::new(Log::new());
+        let host = host::Host::new(host::default_config(), Arc::clone(&log));
         let compiled = match runtime::Runtime::new(&module) {
             Ok(rt) => Arc::new(rt),
             Err(e) => {
@@ -449,25 +469,32 @@ impl Plugins {
             }
         };
         // Built once, and what every plugin the folder loads runs: the file its manifest names is never read.
-        let mut plugins = Plugins::load_into_with(folder, log, Some(Arc::clone(&compiled)));
+        let mut plugins = Plugins::load_into_with(folder, log, Some(Arc::clone(&compiled)), host);
         for plugin in plugins.plugins.iter_mut().filter(|p| p.status.is_loaded()) {
             plugin.runtime = Some(Arc::clone(&compiled));
         }
         plugins
     }
 
-    fn load_into(folder: Option<&Path>, log: Arc<Log>) -> Plugins {
-        Plugins::load_into_with(folder, log, None)
+    fn load_into(folder: Option<&Path>, log: Arc<Log>, host: Arc<host::Host>) -> Plugins {
+        Plugins::load_into_with(folder, log, None, host)
     }
 
-    fn load_into_with(folder: Option<&Path>, log: Arc<Log>, module: Option<Arc<runtime::Runtime>>) -> Plugins {
-        Plugins::load_into_with_net(folder, log, module, Link::Offline)
+    fn load_into_with(folder: Option<&Path>, log: Arc<Log>, module: Option<Arc<runtime::Runtime>>, host: Arc<host::Host>) -> Plugins {
+        Plugins::load_into_with_net(folder, log, module, Link::Offline, host)
     }
 
     /// Reads `folder` with `module` for every plugin the caller gave one: the plugin's module is compiled from it,
     /// and its own file isn't read. `link` is the updater's network.
-    fn load_into_with_net(folder: Option<&Path>, log: Arc<Log>, module: Option<Arc<runtime::Runtime>>, link: Link) -> Plugins {
+    fn load_into_with_net(
+        folder: Option<&Path>,
+        log: Arc<Log>,
+        module: Option<Arc<runtime::Runtime>>,
+        link: Link,
+        host: Arc<host::Host>,
+    ) -> Plugins {
         let mut plugins = Plugins::empty();
+        plugins.host = host;
         plugins.folder = folder.map(Path::to_path_buf);
         plugins.log = Arc::clone(&log);
         plugins.link = link.clone();
@@ -559,7 +586,7 @@ impl Plugins {
         match loaded {
             Ok(rt) => {
                 if plugin.manifest.abi >= 4
-                    && let Err(e) = describe_into(&mut plugin, rt.as_ref(), &self.log)
+                    && let Err(e) = describe_into(&mut plugin, rt.as_ref(), &self.log, &self.host)
                 {
                     plugin.status = Status::Failed(e.clone());
                     self.log.note(&id, Level::Error, e);
@@ -603,7 +630,10 @@ impl Plugins {
         // a grant or an update must not give a plugin a fresh hour.
         let hours = Arc::clone(&self.net_hours);
         let instance = Arc::clone(&self.session_instance);
-        *self = Plugins::load_into_with_net(folder.as_deref(), log, None, self.link.clone());
+        // The host's id and trusted clock belong to the installation too: a refresh keeps the same monotonic process
+        // clock and the same resolved host.
+        let host = Arc::clone(&self.host);
+        *self = Plugins::load_into_with_net(folder.as_deref(), log, None, self.link.clone(), host);
         self.net_hours = hours;
         self.session_instance = instance;
     }
@@ -807,9 +837,10 @@ impl Plugins {
             let Some(rt) = &plugin.runtime else { continue };
             // What the call gets besides its parameters: the plugin's data folder, its network when allowed, and the
             // session's fallback id. Worked out once per plugin, not once per function.
-            let data = self.data_store(&plugin.manifest.id);
+            let data = if plugin.manifest.abi >= 5 { self.data_store(&plugin.manifest.id) } else { None };
             let net = self.net_grant(plugin);
             let instance = Arc::clone(&self.session_instance);
+            let host = Arc::clone(&self.host);
             for f in &plugin.manifest.functions {
                 let id = command_id(&plugin.manifest.id, &f.id);
                 let params = serde_json::to_string(&f.params).unwrap_or_else(|_| "{}".to_string());
@@ -821,7 +852,7 @@ impl Plugins {
                 let limits = runtime::Limits::DEFAULT;
                 let (plugin_id, function, log) = (plugin.manifest.id.clone(), f.id.clone(), Arc::clone(&self.log));
                 // Each command's closure owns its copies: one plugin's functions share the data folder and the network.
-                let (net, data, instance) = (net.clone(), data.clone(), Arc::clone(&instance));
+                let (net, data, instance, host) = (net.clone(), data.clone(), Arc::clone(&instance), Arc::clone(&host));
                 let rt = Arc::clone(rt);
                 let plugins = Arc::clone(&plugins);
                 let run = move |session: &mut Session, params: &Value| {
@@ -840,6 +871,7 @@ impl Plugins {
                         data: data.clone(),
                         instance: Arc::clone(&instance),
                         selection,
+                        host: Arc::clone(&host),
                     };
                     session.transaction(&step, |s| rt.invoke_call(s, &plugin_id, &function, call))
                 };
@@ -1146,8 +1178,8 @@ fn push_command(panels: &mut Vec<RibbonPanel>, panel: String, command: RibbonCom
 
 /// Gives an ABI 4 plugin's `describe` answer to its manifest before the commands are registered: the host validates it
 /// by the manifest's rules, and a plugin whose answer is missing or wrong is failed without a UI.
-fn describe_into(plugin: &mut Plugin, rt: &runtime::Runtime, log: &Arc<Log>) -> Result<(), String> {
-    let value = rt.describe(&plugin.manifest.id, log).map_err(|e| format!("the plugin of ABI 4 has no `describe` answer: {e}"))?;
+fn describe_into(plugin: &mut Plugin, rt: &runtime::Runtime, log: &Arc<Log>, host: &Arc<host::Host>) -> Result<(), String> {
+    let value = rt.describe(&plugin.manifest.id, log, host).map_err(|e| format!("the plugin of ABI 4 has no `describe` answer: {e}"))?;
     let described: manifest::Described =
         serde_json::from_value(value).map_err(|e| format!("the plugin of ABI 4's `describe` answer isn't valid: {e}"))?;
     described.apply_to(&mut plugin.manifest);

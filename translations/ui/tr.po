@@ -617,7 +617,7 @@ msgstr ""
 msgid "A new type, a copy of the type shown"
 msgstr "Gösterilen tipin bir kopyası olan yeni bir tip"
 
-#: crates/ui-egui/src/plugins.rs:1647
+#: crates/ui-egui/src/plugins.rs:1657
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr "Yeni bir sürüm hazır: Şimdi güncelle düğmesini etkinleştirmek için Güncellemeyi denetle düğmesine basın."
 
@@ -655,7 +655,7 @@ msgstr "Seçili detay çizgilerinden yapılmış, kaydedilmeden önce ayarlanaca
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Bir evre filtresi, Geçersiz Kılınmış yazan yerde bir durumu bu şekilde çizer."
 
-#: crates/ui-egui/src/plugins.rs:1665
+#: crates/ui-egui/src/plugins.rs:1675
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr "Güncellenmesine izin verilen bir eklenti, başka soru sormadan kendi kodunu değiştirebilir. Buna yalnızca güvendiğiniz bir yayıncı için izin verin."
 
@@ -2504,11 +2504,11 @@ msgstr "Otomatik"
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr "Otomatik, ekran kartıyla monitörü izler; ekran kartı yoksa işlemcinin yarısını diğer uygulamalara bırakır. Daha düşük bir sınır onlara daha fazlasını bırakır"
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: off"
 msgstr "Otomatik güncellemeler: kapalı"
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: on"
 msgstr "Otomatik güncellemeler: açık"
 
@@ -3944,7 +3944,7 @@ msgstr "Bir tipte yapılan değişiklikler o tipteki her dolgulu bölgeyi etkile
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr "Gruplardaki değişiklikler Grubu Düzenle'de yapılır. Bu değişiklik bir grubu, tipindeki diğerlerinden farklı yapardı."
 
-#: crates/ui-egui/src/plugins.rs:1624
+#: crates/ui-egui/src/plugins.rs:1634
 msgid "Channel: {}"
 msgstr "Kanal: {}"
 
@@ -4039,7 +4039,7 @@ msgstr "Önce güncelleme olup olmadığını denetleyin."
 msgid "Check for clashes or open viewpoints from a BCF file"
 msgstr "Çakışmaları denetleyin veya bir BCF dosyasından bakış noktalarını açın"
 
-#: crates/ui-egui/src/plugins.rs:1632
+#: crates/ui-egui/src/plugins.rs:1642
 msgid "Check for update"
 msgstr "Güncellemeyi denetle"
 
@@ -4289,7 +4289,7 @@ msgstr "Geçersiz Kılmaları Temizle"
 msgid "Clear Recent Files"
 msgstr "Son Dosyaları Temizle"
 
-#: crates/ui-egui/src/plugins.rs:1597
+#: crates/ui-egui/src/plugins.rs:1607
 msgid "Clear plugin data"
 msgstr ""
 
@@ -7680,7 +7680,7 @@ msgstr "Yön"
 msgid "Disable"
 msgstr "Devre Dışı Bırak"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Disable automatic updates"
 msgstr "Otomatik güncellemeleri devre dışı bırak"
 
@@ -8899,7 +8899,7 @@ msgstr "Etkinleştir"
 msgid "Enable Cutting in Views"
 msgstr "Görünümlerde Kesmeyi Etkinleştir"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Enable automatic updates"
 msgstr "Otomatik güncellemeleri etkinleştir"
 
@@ -15498,7 +15498,7 @@ msgstr "Alan yok: noktaları tek bir düzlemde değil"
 msgid "No category has that name."
 msgstr "Bu adda bir kategori yok."
 
-#: crates/ui-egui/src/plugins.rs:1623
+#: crates/ui-egui/src/plugins.rs:1633
 msgid "No channel declared"
 msgstr "Kanal bildirilmemiş"
 
@@ -18537,7 +18537,7 @@ msgstr "Katman Ekseni"
 msgid "Plies:"
 msgstr "Katlar:"
 
-#: crates/ui-egui/src/plugins.rs:1596
+#: crates/ui-egui/src/plugins.rs:1606
 msgid "Plugin data: {} KiB"
 msgstr ""
 
@@ -18545,7 +18545,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr "Eklenti paneli: {}"
 
-#: crates/ui-egui/src/plugins.rs:1605
+#: crates/ui-egui/src/plugins.rs:1615
 msgid "Plugin updates"
 msgstr "Eklenti güncellemeleri"
 
@@ -19243,7 +19243,7 @@ msgstr "Şuraya yayınla"
 msgid "Publisher"
 msgstr "Yayıncı"
 
-#: crates/ui-egui/src/plugins.rs:1626
+#: crates/ui-egui/src/plugins.rs:1636
 msgid "Publisher key: {}"
 msgstr "Yayıncı anahtarı: {}"
 
@@ -20773,7 +20773,7 @@ msgstr ""
 msgid "Role:"
 msgstr "Rol:"
 
-#: crates/ui-egui/src/plugins.rs:1639
+#: crates/ui-egui/src/plugins.rs:1649
 msgid "Roll back"
 msgstr "Geri dön"
 
@@ -23043,6 +23043,10 @@ msgstr "Katı/Boşluk"
 #: crates/core/src/commands.rs:3887
 msgid "Solve Stair"
 msgstr "Merdiveni Çöz"
+
+#: crates/ui-egui/src/plugins.rs:1594
+msgid "Some plugins need network access to verify their licence at least once a day. Without this permission or without a connection they stop working."
+msgstr ""
 
 #: crates/ui-egui/src/cowork/door.rs:64
 #: crates/ui-rune/src/ui/cowork.rs:333
@@ -27405,7 +27409,7 @@ msgstr "Yukarı, sonra Sağ"
 msgid "Update from Current Layout"
 msgstr "Geçerli Düzenden Güncelle"
 
-#: crates/ui-egui/src/plugins.rs:1636
+#: crates/ui-egui/src/plugins.rs:1646
 #: crates/ui-egui/src/start.rs:560
 #: crates/ui-rune/src/ui/updater.rs:35
 msgid "Update now"

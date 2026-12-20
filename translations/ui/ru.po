@@ -617,7 +617,7 @@ msgstr "Новый лист с выбранной основной надпис�
 msgid "A new type, a copy of the type shown"
 msgstr "Новый тип на основе текущего"
 
-#: crates/ui-egui/src/plugins.rs:1647
+#: crates/ui-egui/src/plugins.rs:1657
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr "Доступна новая версия. Нажмите «Проверить обновления», чтобы активировать кнопку «Обновить сейчас»."
 
@@ -655,7 +655,7 @@ msgstr "Образец из выбранных линий детализации
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Так фильтр стадий отображает элементы этого статуса в режиме «Переопределено»."
 
-#: crates/ui-egui/src/plugins.rs:1665
+#: crates/ui-egui/src/plugins.rs:1675
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr "Получив разрешение на обновление, плагин сможет заменять свой код без подтверждения. Разрешайте это только плагинам от издателей, которым доверяете."
 
@@ -2504,11 +2504,11 @@ msgstr "Автоматически"
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr "В автоматическом режиме с видеокартой используется частота монитора. Без видеокарты половина ресурсов процессора остаётся другим приложениям. Чем ниже предел, тем больше ресурсов свободно"
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: off"
 msgstr "Автообновление выключено"
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: on"
 msgstr "Автообновление включено"
 
@@ -3944,7 +3944,7 @@ msgstr "Изменения типа распространяются на все
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr "Группа станет отличаться от других экземпляров своего типа. Вносите изменения командой «Изменить группу»."
 
-#: crates/ui-egui/src/plugins.rs:1624
+#: crates/ui-egui/src/plugins.rs:1634
 msgid "Channel: {}"
 msgstr "Канал: {}"
 
@@ -4039,7 +4039,7 @@ msgstr "Сначала проверьте наличие обновлений."
 msgid "Check for clashes or open viewpoints from a BCF file"
 msgstr "Проверить коллизии или открыть точки обзора из файла BCF"
 
-#: crates/ui-egui/src/plugins.rs:1632
+#: crates/ui-egui/src/plugins.rs:1642
 msgid "Check for update"
 msgstr "Проверить обновления"
 
@@ -4289,7 +4289,7 @@ msgstr "Сбросить переопределения"
 msgid "Clear Recent Files"
 msgstr "Очистить список недавних файлов"
 
-#: crates/ui-egui/src/plugins.rs:1597
+#: crates/ui-egui/src/plugins.rs:1607
 msgid "Clear plugin data"
 msgstr ""
 
@@ -7680,7 +7680,7 @@ msgstr "Направление"
 msgid "Disable"
 msgstr "Отключить"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Disable automatic updates"
 msgstr "Отключить автообновление"
 
@@ -8899,7 +8899,7 @@ msgstr "Включить"
 msgid "Enable Cutting in Views"
 msgstr "Разрешить рассечение на видах"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Enable automatic updates"
 msgstr "Включить автообновление"
 
@@ -15498,7 +15498,7 @@ msgstr "Нельзя вычислить площадь. Точки лежат в
 msgid "No category has that name."
 msgstr "Категория с таким именем не найдена."
 
-#: crates/ui-egui/src/plugins.rs:1623
+#: crates/ui-egui/src/plugins.rs:1633
 msgid "No channel declared"
 msgstr "Канал не указан"
 
@@ -18537,7 +18537,7 @@ msgstr "Ось слоёв"
 msgid "Plies:"
 msgstr "Досок в пакете:"
 
-#: crates/ui-egui/src/plugins.rs:1596
+#: crates/ui-egui/src/plugins.rs:1606
 msgid "Plugin data: {} KiB"
 msgstr ""
 
@@ -18545,7 +18545,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr "Панель плагина: {}"
 
-#: crates/ui-egui/src/plugins.rs:1605
+#: crates/ui-egui/src/plugins.rs:1615
 msgid "Plugin updates"
 msgstr "Обновления плагинов"
 
@@ -19243,7 +19243,7 @@ msgstr "Публиковать в"
 msgid "Publisher"
 msgstr "Публикация"
 
-#: crates/ui-egui/src/plugins.rs:1626
+#: crates/ui-egui/src/plugins.rs:1636
 msgid "Publisher key: {}"
 msgstr "Ключ издателя: {}"
 
@@ -20773,7 +20773,7 @@ msgstr "Назначение в строке {}"
 msgid "Role:"
 msgstr "Роль:"
 
-#: crates/ui-egui/src/plugins.rs:1639
+#: crates/ui-egui/src/plugins.rs:1649
 msgid "Roll back"
 msgstr "Вернуть предыдущую версию"
 
@@ -23043,6 +23043,10 @@ msgstr "Тело/полость"
 #: crates/core/src/commands.rs:3887
 msgid "Solve Stair"
 msgstr "Рассчитать лестницу"
+
+#: crates/ui-egui/src/plugins.rs:1594
+msgid "Some plugins need network access to verify their licence at least once a day. Without this permission or without a connection they stop working."
+msgstr ""
 
 #: crates/ui-egui/src/cowork/door.rs:64
 #: crates/ui-rune/src/ui/cowork.rs:333
@@ -27405,7 +27409,7 @@ msgstr "Вверх, затем вправо"
 msgid "Update from Current Layout"
 msgstr "Обновить по текущей раскладке"
 
-#: crates/ui-egui/src/plugins.rs:1636
+#: crates/ui-egui/src/plugins.rs:1646
 #: crates/ui-egui/src/start.rs:560
 #: crates/ui-rune/src/ui/updater.rs:35
 msgid "Update now"

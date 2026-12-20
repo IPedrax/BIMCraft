@@ -126,8 +126,9 @@ BIMCraft commands, but not the commands of other plugins.
 "markdown_reports":true,"plugin_dialogs":true,"progress_batches":true,
 "elements_options":{"count_only":true,"only":true,"categories":true},"box_hits":true,"room_dimension_plan":true,
 "door_dimension_plan":true,"building_dimension_plan":true,"building_dimension_axes":true,
+"host_id":"64f1c0de9a7b4e2d8c3f5a6b7d8e9f00","host_binding":true,"trusted_clock":true,"plugin_failures":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
-"now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
+"now":{"unix":1765454531,"text":"2026-12-11 14:02:11","monotonic_ms":184500}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
 from it. `markdown_reports` is also an extension: when it is present, a function may answer with a report
 `{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
@@ -147,13 +148,20 @@ saves. The snapshot is fixed for the whole call, including every `next` batch of
 changes the selection meanwhile; a new call takes the then-current selection. The panel `selection` widget and a form
 field with `x-bimcraft: {"kind": "selection"}` stay read-only displays and are still not sent in `params`: plugins get
 the selection from `host_info()`. `now` is a further extension: the guest has no clock, so a plugin that times its
-run reads local time here as `text` and the same moment as `unix` seconds since 1970, which two calls can subtract.
-`elements_options` names the optional `elements` parameters this host accepts — `count_only`, `only` and `categories` —
+run reads the host's trusted clock here: `unix` is the effective time in seconds since 1970 (integer, never
+decreasing), `text` is the same moment in local time as the tables write it, and `monotonic_ms` is the process's
+monotonic milliseconds (also never decreasing, independent of the system clock). Translating the system clock back
+does not reduce `unix`; translating it forward makes the time follow forward, and a restart continues from the saved
+high-water mark. `elements_options` names the optional `elements` parameters this host accepts — `count_only`, `only` and `categories` —
 and `box_hits`, `room_dimension_plan`, `door_dimension_plan` and `building_dimension_plan` are `true` when it runs those
 native query commands (see "Compact queries, box hits and room dimension plans", "Door position dimensions" and "Building
 dimensions" below). `building_dimension_axes` is `true` when the host accepts `axes` in `building_dimension_plan` (the
-`axes` chain group and `grids_skipped`) and replans automatic building chains when grids change. They are extensions of
-ABI 5 with no new imports; an older host leaves them out, so a plugin checks each and keeps its earlier calls.
+`axes` chain group and `grids_skipped`) and replans automatic building chains when grids change. `host_id` is the
+installation's stable 32-hex id (see "ABI 5" below), `host_binding` is `true` when it is stable between restarts
+(saved in `host.json` or derived from the system's installation id), `trusted_clock` is `true` when the clock's
+high-water mark can be kept in `clock.json`, and `plugin_failures` is `true` when the host records sandbox failures
+under the reserved `host.errors` storage key. They are extensions of ABI 5 with no new imports; an older host leaves
+them out, so a plugin checks each and keeps its earlier calls.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.
@@ -1053,7 +1061,7 @@ writes no file.
 ABI 1–3 are unchanged: they have no `describe`, and their full manifest is read as before. An ABI 4 plugin on an older
 host is refused with the old host's "host ABI 4" message.
 
-## ABI 5: network, storage and the installation's id
+## ABI 5: network, storage, the installation's id and host failures
 
 An ABI 5 `plugin.json` is an ABI 4 one plus `net` when it asks for it: `id`, `version`, `name`, `abi`, `module`,
 `permissions`, `update` and `net`. The plugin still describes its interface from `describe`, and `describe` knows nothing
@@ -1103,9 +1111,44 @@ plugin.
 `.data/<id>/instance`: stable across calls and restarts, containing nothing of the machine, and new after the data is
 cleared. A folder that can't be written falls back to one id for the session, with a warning in the log.
 
+`host_id` is the BIMCraft installation's id, not the plugin's: 32 lower-case hex characters, kept in
+`<config>/host.json` (`{"v":1,"host_id":"…","source":"os-hash|random"}`) beside `favorites.json` and `update.json`,
+never in a plugin's data folder. It does not change when a plugin's data is cleared, the plugin is removed or updated,
+another plugin is installed or `BIMCRAFT_PLUGINS` points elsewhere. When the system gives a stable installation id
+(Linux `/etc/machine-id` or `/var/lib/dbus/machine-id`, Windows `HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid`,
+macOS `IOPlatformUUID`), the id is the first 16 bytes of SHA-256 over `"bimcraft-host-id-v1\0"` and that normalized
+id; otherwise it is 128 random bits from the system's random source. The raw system id is never sent to a plugin or
+logged. A valid `host.json` wins so the id does not depend on the system id being available on a later version. If the
+configuration folder can't be written and there is no system id, the host uses a random id for the session and
+`host_binding` is `false`, with one warning in the log; a system-derived id or a cached one is bound across restarts.
+
+The host's trusted clock backs `info.now`: `<config>/clock.json` keeps `{"v":1,"high_water_unix_ms":…}` (also
+`boot_id` and `uptime_s` when the platform offers them, as Linux's `/proc/sys/kernel/random/boot_id` and `/proc/uptime`
+do). The effective time is the greatest of the system clock, the process's monotonic clock and the saved high-water
+mark; moving the system clock back leaves time advancing monotonically from the mark, moving it forward follows it,
+and a restart in the same OS boot adds the uptime that passed while the app was closed. The mark is written
+atomically at most every 30 seconds while it grows and on a normal exit. `trusted_clock` is `true` when the mark can
+be written; a read-only configuration sets it to `false` with one warning, while time still does not go back within
+the process.
+
+The storage key `host.errors` is reserved for the host. When an ABI 5 plugin's call stops inside the sandbox — out of
+fuel, a trap, the call's memory or table limit, the 30-minute batch guard, a module that fails to start or an export
+with the wrong signature, a reply that isn't JSON, is malformed or too large, or another host failure — the host adds
+one record to that key: `{"id":"hf_…","at":<unix seconds>,"function":"…","kind":"fuel|trap|memory|timeout|module|reply|host","message":"…"}`.
+The message is a short fixed English summary (for example `all fuel consumed`, `wasm trap`, `batch exceeded 30 min`,
+`reply is not JSON`, `module has no exported memory`); raw errors, command parameters, project or level names, paths
+and `it stopped at` steps never enter the journal. The plugin's own `bimcraftError` and the user's cancellation are
+not recorded, and ABI 1–4 plugins have no journal. The value is a JSON string
+`{"dropped":0,"items":[…]}` with at most 32 records and 8 KiB; when it overflows the oldest records are removed and
+`dropped` grows. Writes merge with `storage.json` atomically, keep the other keys and the 64 KiB quota, and a storage
+that is read-only or full only gets one warning and never changes the call's error. A plugin reads and clears the key
+with its ordinary `storage_get("host.errors")` and `storage_remove("host.errors")`; the host only adds records.
+
 The user grants `net` in Manage > Plugins, where the hosts are listed with "Allow network access"/"Revoke network
 access": the plugin can reach those hosts and no others while it is allowed, and revoking takes effect on the next call. A
-host a new version adds is a new permission, so the update waits for the user, as a new `files` does.
+host a new version adds is a new permission, so the update waits for the user, as a new `files` does. Some plugins use
+the network to verify their licence at least once a day; without the permission or a connection they stop working, but
+the decision to stop is the plugin's, not the host's.
 
 ## Dialog answers: a modal list from a function (`plugin_dialogs`)
 
@@ -1413,6 +1456,7 @@ non-standard port, background request or access to files, the project, `state.js
 them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
 limits. A function's `dialog` answer and `host_info().plugin_dialogs` are optional extensions of ABI 5 with no new
 imports: a plugin checks the flag and falls back to its panel list on an older host. `host_info().elements_options`,
-`box_hits`, `room_dimension_plan`, `door_dimension_plan`, `building_dimension_plan` and `building_dimension_axes` are extensions of the same kind: a plugin checks them
+`box_hits`, `room_dimension_plan`, `door_dimension_plan`, `building_dimension_plan`, `building_dimension_axes`,
+`host_id`, `host_binding`, `trusted_clock`, `plugin_failures` and `now.monotonic_ms` are extensions of the same kind: a plugin checks them
 and keeps its earlier calls when they are absent. There is one budget: 500 million
 fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

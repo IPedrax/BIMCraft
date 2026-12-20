@@ -617,7 +617,7 @@ msgstr ""
 msgid "A new type, a copy of the type shown"
 msgstr "新類型，為目前所示類型的副本"
 
-#: crates/ui-egui/src/plugins.rs:1647
+#: crates/ui-egui/src/plugins.rs:1657
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr ""
 
@@ -655,7 +655,7 @@ msgstr ""
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "階段過濾器在標明“已替換”之處以此方式繪製該狀態。"
 
-#: crates/ui-egui/src/plugins.rs:1665
+#: crates/ui-egui/src/plugins.rs:1675
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
@@ -2504,11 +2504,11 @@ msgstr ""
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: off"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: on"
 msgstr ""
 
@@ -3944,7 +3944,7 @@ msgstr "修改類型會影響使用該類型的所有填充區域。"
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1624
+#: crates/ui-egui/src/plugins.rs:1634
 msgid "Channel: {}"
 msgstr ""
 
@@ -4039,7 +4039,7 @@ msgstr ""
 msgid "Check for clashes or open viewpoints from a BCF file"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1632
+#: crates/ui-egui/src/plugins.rs:1642
 msgid "Check for update"
 msgstr ""
 
@@ -4289,7 +4289,7 @@ msgstr "清除替換"
 msgid "Clear Recent Files"
 msgstr "清除最近的檔案"
 
-#: crates/ui-egui/src/plugins.rs:1597
+#: crates/ui-egui/src/plugins.rs:1607
 msgid "Clear plugin data"
 msgstr ""
 
@@ -7680,7 +7680,7 @@ msgstr "方向"
 msgid "Disable"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Disable automatic updates"
 msgstr ""
 
@@ -8899,7 +8899,7 @@ msgstr ""
 msgid "Enable Cutting in Views"
 msgstr "在視圖中啟用剖切"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Enable automatic updates"
 msgstr ""
 
@@ -15498,7 +15498,7 @@ msgstr ""
 msgid "No category has that name."
 msgstr "沒有類別叫這個名稱。"
 
-#: crates/ui-egui/src/plugins.rs:1623
+#: crates/ui-egui/src/plugins.rs:1633
 msgid "No channel declared"
 msgstr ""
 
@@ -18537,7 +18537,7 @@ msgstr ""
 msgid "Plies:"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1596
+#: crates/ui-egui/src/plugins.rs:1606
 msgid "Plugin data: {} KiB"
 msgstr ""
 
@@ -18545,7 +18545,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1605
+#: crates/ui-egui/src/plugins.rs:1615
 msgid "Plugin updates"
 msgstr ""
 
@@ -19243,7 +19243,7 @@ msgstr ""
 msgid "Publisher"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1626
+#: crates/ui-egui/src/plugins.rs:1636
 msgid "Publisher key: {}"
 msgstr ""
 
@@ -20773,7 +20773,7 @@ msgstr ""
 msgid "Role:"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1639
+#: crates/ui-egui/src/plugins.rs:1649
 msgid "Roll back"
 msgstr ""
 
@@ -23042,6 +23042,10 @@ msgstr ""
 
 #: crates/core/src/commands.rs:3887
 msgid "Solve Stair"
+msgstr ""
+
+#: crates/ui-egui/src/plugins.rs:1594
+msgid "Some plugins need network access to verify their licence at least once a day. Without this permission or without a connection they stop working."
 msgstr ""
 
 #: crates/ui-egui/src/cowork/door.rs:64
@@ -27405,7 +27409,7 @@ msgstr "向上，然後向右"
 msgid "Update from Current Layout"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1636
+#: crates/ui-egui/src/plugins.rs:1646
 #: crates/ui-egui/src/start.rs:560
 #: crates/ui-rune/src/ui/updater.rs:35
 msgid "Update now"

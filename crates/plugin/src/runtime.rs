@@ -21,6 +21,7 @@ use bimcraft_core::progress::Progress;
 use bimcraft_update::HttpRequest;
 
 use crate::Log;
+use crate::host::Host;
 use crate::manifest::{ABI, NET_METHODS};
 use crate::storage::{self, Store as DataStore};
 use crate::update::{NOT_ALLOWED, UpdateCall};
@@ -160,6 +161,8 @@ fn needs_files(cmd: &bimcraft_core::engine::Command, params: &Value) -> Option<b
 pub struct Runtime {
     engine: Engine,
     module: Module,
+    /// The ABI this module was compiled for: only ABI 5 has storage and a failure journal.
+    abi: u32,
 }
 
 /// What one plugin call brings: its permissions, its parameters, the log, the user's limit profile and, when the user
@@ -185,6 +188,8 @@ pub struct Call<'a> {
     pub instance: Arc<std::sync::Mutex<Option<String>>>,
     /// The front end's selection when this call started: element ids, read only through `host_info`.
     pub selection: Vec<bimcraft_core::model::Id>,
+    /// The installation's host id and trusted clock, shared by the plugins of this folder.
+    pub host: Arc<Host>,
 }
 
 /// The read-only script folder the user chose for a plugin: what it may list and read, and how much.
@@ -238,6 +243,10 @@ struct HostState {
     /// The last things the plugin did, for the error and the log of a call the sandbox stops: a plugin that
     /// runs out of fuel or traps never gets to say where it was.
     trace: Vec<Step>,
+    /// The installation's host id and trusted clock.
+    host: Arc<Host>,
+    /// The batch's hang guard; [`MAX_BATCH`] for every real call, shorter only for a test.
+    batch_limit: Duration,
 }
 
 /// What a plugin did in a call: the host function it called, with its arguments, and the fuel that was left
@@ -266,6 +275,79 @@ impl Failed {
     /// The sandbox's: a trap, the fuel or the memory. The plugin never got to say where it was.
     fn halted(why: impl Into<String>) -> Failed {
         Failed { why: why.into(), stopped: true }
+    }
+}
+
+/// A safe classification of a sandbox stop: its stable `kind` and a short fixed English message that never repeats the
+/// raw `why`, command parameters, paths or the project. The strings match wasmi's stable messages; an unknown one is a
+/// trap.
+fn failure_kind(why: &str) -> (&'static str, &'static str) {
+    let lower = why.to_ascii_lowercase();
+    if lower.contains("all fuel consumed") || lower.contains("out of fuel") {
+        ("fuel", "all fuel consumed")
+    } else if lower.contains("took more than") && lower.contains("min") && lower.contains("stopped") {
+        ("timeout", "batch exceeded 30 min")
+    } else if lower.contains("isn't json") || lower.contains("is not json") || (lower.contains("reply") && lower.contains("json")) {
+        ("reply", "reply is not JSON")
+    } else if lower.contains("reply is over")
+        || lower.contains("reply is up to")
+        || lower.contains("a reply is up to")
+        || lower.contains("reply is too large")
+    {
+        ("reply", "reply is too large")
+    } else if lower.contains("reply")
+        && (lower.contains("pointer") || lower.contains("length") || lower.contains("couldn't be read") || lower.contains("malformed"))
+    {
+        ("reply", "reply is malformed")
+    } else if lower.contains("out of system memory")
+        || lower.contains("growth operation limited")
+        || lower.contains("out of bounds memory growth")
+        || lower.contains("resource limiter denied")
+        || lower.contains("tried to allocate more virtual memory")
+        || lower.contains("its tables hold")
+        || (lower.contains("more than") && lower.contains("mb of memory"))
+    {
+        ("memory", "memory limit exceeded")
+    } else if lower.contains("no exported memory") || lower.contains("memory export is not") {
+        ("module", "module has no exported memory")
+    } else if lower.contains("doesn't export") || lower.contains("does not export") {
+        ("module", "module is missing an export")
+    } else if lower.contains("wrong signature") {
+        ("module", "module export has the wrong signature")
+    } else if lower.contains("didn't start") || lower.contains("doesn't load") {
+        ("module", "module failed to start")
+    } else if lower.contains("the parameters aren't json") || lower.contains("the parameters are over") {
+        ("host", "host error")
+    } else {
+        ("trap", "wasm trap")
+    }
+}
+
+/// Adds one safe failure record to the plugin's storage for ABI 5 plugins with a data folder. A storage failure is one
+/// warning and never changes the call's own error; ABI 1–4 have no storage and nothing is written.
+#[allow(clippy::too_many_arguments)]
+fn record_call_failure(
+    abi: u32,
+    data: Option<&Arc<DataStore>>,
+    host: &Arc<Host>,
+    log: &Arc<Log>,
+    plugin: &str,
+    function: &str,
+    kind: &'static str,
+    message: &'static str,
+) {
+    if abi < 5 {
+        return;
+    }
+    let Some(store) = data else { return };
+    let at = host.facts().clock.unix_seconds();
+    match store.record_failure(at, function, kind, message) {
+        Ok(size) => {
+            log.note(plugin, crate::Level::Info, format!("recorded a plugin failure in host.errors: `{function}` {kind} ({size} B)"))
+        }
+        Err(failure) => {
+            log.note(plugin, crate::Level::Warning, format!("a plugin failure couldn't be recorded in host.errors: {}", failure.message))
+        }
     }
 }
 
@@ -343,7 +425,7 @@ impl Runtime {
                 return Err(format!("`bimcraft.{}` is imported as something other than a function", import.name()));
             }
         }
-        Ok(Runtime { engine, module })
+        Ok(Runtime { engine, module, abi })
     }
 
     /// Runs one function of the plugin on `session`, in the transaction its caller opened. The result is the
@@ -374,13 +456,14 @@ impl Runtime {
                 data: None,
                 instance: Arc::new(std::sync::Mutex::new(None)),
                 selection: Vec::new(),
+                host: Host::session(Arc::clone(log)),
             },
         )
     }
 
     /// Asks an ABI 4 module what it is before any call: `bimcraft_run("describe", {})` with no session and no model
     /// commands. `info` and `log` work; `execute`, files, update and scripts do not.
-    pub fn describe(&self, plugin: &str, log: &std::sync::Arc<Log>) -> Result<Value, String> {
+    pub fn describe(&self, plugin: &str, log: &std::sync::Arc<Log>, host: &Arc<Host>) -> Result<Value, String> {
         let budget = Limits::DESCRIBE;
         let limits = StoreLimitsBuilder::new()
             .memory_size(MEMORY)
@@ -409,6 +492,8 @@ impl Runtime {
             instance: Arc::new(std::sync::Mutex::new(None)),
             http: 0,
             trace: Vec::new(),
+            host: Arc::clone(host),
+            batch_limit: MAX_BATCH,
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s: &mut HostState| &mut s.limits);
@@ -445,7 +530,23 @@ impl Runtime {
     /// A call with everything it carries: a plugin whose user allowed updating gets its channel, one that didn't
     /// gets none and its update functions answer not allowed. A module that never imports them is unchanged.
     pub fn invoke_call(&self, session: &mut Session, plugin: &str, function: &str, call: Call<'_>) -> Result<Value, String> {
-        let Call { files, update, params, log, limits: budget, settings, scripts, progress, net, data, instance, selection } = call;
+        self.invoke_call_with_batch(session, plugin, function, call, MAX_BATCH)
+    }
+
+    /// As [`Runtime::invoke_call`], with a batch budget other than [`MAX_BATCH`] for the timeout test.
+    fn invoke_call_with_batch(
+        &self,
+        session: &mut Session,
+        plugin: &str,
+        function: &str,
+        call: Call<'_>,
+        batch_limit: Duration,
+    ) -> Result<Value, String> {
+        let Call { files, update, params, log, limits: budget, settings, scripts, progress, net, data, instance, selection, host } = call;
+        let failure_host = Arc::clone(&host);
+        let failure_data = data.clone();
+        let failure_log = Arc::clone(log);
+        let failure_progress = progress.clone();
         let limits = StoreLimitsBuilder::new()
             .memory_size(MEMORY)
             .table_elements(TABLE_ELEMENTS)
@@ -473,14 +574,18 @@ impl Runtime {
             instance,
             http: 0,
             trace: Vec::new(),
+            host,
+            batch_limit,
         };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s: &mut HostState| &mut s.limits);
         if let Err(e) = store.set_fuel(budget.fuel) {
+            record_call_failure(self.abi, failure_data.as_ref(), &failure_host, &failure_log, plugin, function, "host", "host error");
             return Err(format!("plugin `{plugin}`: couldn't set the fuel: {e}"));
         }
         let mut linker: Linker<HostState> = Linker::new(&self.engine);
         if let Err(e) = install(&mut linker) {
+            record_call_failure(self.abi, failure_data.as_ref(), &failure_host, &failure_log, plugin, function, "host", "host error");
             return Err(format!("plugin `{plugin}`: {e}"));
         }
         // The session is in the store only while the interpreter runs, and a guard takes it out again on every way
@@ -492,8 +597,8 @@ impl Runtime {
         // A batch that stayed past the hang guard is stopped even if the guest came back: a host command may block for
         // minutes without spending fuel, and the buffer here is when it returns.
         let outcome = match outcome {
-            Ok(_) if guard.store.data().started.elapsed() > MAX_BATCH => {
-                Err(Failed::halted(format!("the batch took more than {} min and was stopped", MAX_BATCH.as_secs() / 60)))
+            Ok(_) if guard.store.data().started.elapsed() > batch_limit => {
+                Err(Failed::halted(format!("the batch took more than {} min and was stopped", batch_limit.as_secs() / 60)))
             }
             other => other,
         };
@@ -503,11 +608,18 @@ impl Runtime {
             (trace.clone(), *calls, std::sync::Arc::clone(log))
         };
         guard.give_back();
+        let cancelled = failure_progress.as_ref().is_some_and(|progress| progress.cancelled());
         outcome.map_err(|failed| {
             // The log keeps what the sandbox's error can't: the steps the plugin took and what each cost, which
             // is where a call that runs out of fuel or traps actually went. A plugin's own error said its why.
             if failed.stopped && !trace.is_empty() {
                 call_log.note(plugin, crate::Level::Error, trail(&trace, calls, left, budget));
+            }
+            // The host's failure journal records what the guest couldn't report: a sandbox stop, never the plugin's own
+            // `bimcraftError` and never the user's cancellation. The call's error is unchanged either way.
+            if failed.stopped && !cancelled {
+                let (kind, message) = failure_kind(&failed.why);
+                record_call_failure(self.abi, failure_data.as_ref(), &failure_host, &failure_log, plugin, function, kind, message);
             }
             let mut why = format!("plugin `{plugin}`, function `{function}`: {}", failed.why);
             // wasmi's own message names no profile; the person who chose one needs to see which budget ran out.
@@ -678,7 +790,7 @@ fn host_execute(mut caller: Caller<'_, HostState>, ptr: i32, len: i32) -> Result
     allocate_reply(&mut caller, &text)
 }
 
-/// Why a host call must not go on: the user's Cancel, or a batch past [`MAX_BATCH`]. `at` says where it was stopped.
+/// Why a host call must not go on: the user's Cancel, or a batch past its hang guard. `at` says where it was stopped.
 fn stopped(caller: &Caller<'_, HostState>, at: &str) -> Option<String> {
     let state = caller.data();
     if let Some(progress) = &state.progress
@@ -686,7 +798,8 @@ fn stopped(caller: &Caller<'_, HostState>, at: &str) -> Option<String> {
     {
         return Some(progress.why());
     }
-    (state.started.elapsed() > MAX_BATCH).then(|| format!("the batch took more than {} min and was stopped {at}", MAX_BATCH.as_secs() / 60))
+    (state.started.elapsed() > state.batch_limit)
+        .then(|| format!("the batch took more than {} min and was stopped {at}", state.batch_limit.as_secs() / 60))
 }
 
 /// `@progress <done>/<total>[ <stage>]`: a valid line of a script's log, with a stage of at most 80 characters and no
@@ -801,6 +914,7 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
     remember(caller.data_mut(), "info".to_string(), fuel);
     let info = {
         let state = caller.data();
+        let facts = state.host.facts();
         let (selection, selection_guids) = match &state.session {
             Some(session) => {
                 let mut seen = std::collections::BTreeSet::new();
@@ -846,6 +960,11 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "building_dimension_plan": true,
             // Axes group in `building_dimension_plan` and replanning axis chains when grids change.
             "building_dimension_axes": true,
+            // The installation's stable id and the trusted clock, extensions of ABI 5 with no new import.
+            "host_id": facts.id,
+            "host_binding": facts.binding,
+            "trusted_clock": facts.clock.is_trusted(),
+            "plugin_failures": true,
             // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
             "limits": {
                 "profile": state.budget.profile,
@@ -853,23 +972,13 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
                 "commands": state.budget.commands,
                 "batch_seconds": MAX_BATCH.as_secs(),
             },
-            // The clock, as an extension of ABI 4: a guest has none, and a report that says when its run
-            // started and ended takes both times here. `text` is local time as the tables write it.
-            "now": now_json(),
+            // The trusted clock: local time of the effective time, seconds since 1970 and the process's monotonic ms.
+            // An extension of ABI 4: a guest has none, and a report takes its times here.
+            "now": facts.clock.now_json(),
         })
     };
     let text = serde_json::to_string(&info).map_err(|e| Error::new(format!("the host info isn't JSON: {e}")))?;
     allocate_reply(&mut caller, &text)
-}
-
-/// The host's clock for a plugin: local time as a report writes it, and the same moment in seconds since 1970, so a
-/// guest can subtract two of them. A guest has no clock of its own, and `bimcraft.info` is where it asks.
-fn now_json() -> Value {
-    let now = jiff::ZonedDateTime::now();
-    json!({
-        "unix": now.timestamp().as_second(),
-        "text": now.strftime("%Y-%m-%d %H:%M:%S").to_string(),
-    })
 }
 
 /// `bimcraft.settings`: the values the user saved in the plugin's Settings window, or `{}`.
@@ -1482,5 +1591,64 @@ mod tests {
         for bad in ["@batch", "@batch ", "@batch 0", "@batch -1", "@batch x", "@batch 2 extra", "@batch 2.5"] {
             assert_eq!(batch_line(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn failure_kinds_follow_the_stable_sandbox_messages() {
+        let cases = [
+            ("it failed: all fuel consumed by WebAssembly", ("fuel", "all fuel consumed")),
+            ("the batch took more than 30 min and was stopped", ("timeout", "batch exceeded 30 min")),
+            ("it failed: wasm `unreachable` instruction executed", ("trap", "wasm trap")),
+            ("it failed: out of bounds memory access", ("trap", "wasm trap")),
+            ("it asks for more than 64 MB of memory", ("memory", "memory limit exceeded")),
+            ("it didn't start: a resource limiter denied to allocate or grow the linear memory", ("memory", "memory limit exceeded")),
+            ("it didn't start: a resource limiter denied to allocate or grow the table", ("memory", "memory limit exceeded")),
+            ("it failed: growth operation limited", ("memory", "memory limit exceeded")),
+            ("its tables hold 16385 elements, more than the call's 16384", ("memory", "memory limit exceeded")),
+            ("it has no exported memory", ("module", "module has no exported memory")),
+            ("`bimcraft_run` has the wrong signature: bad", ("module", "module export has the wrong signature")),
+            ("it didn't start: bad import", ("module", "module failed to start")),
+            ("its reply isn't JSON: expected value", ("reply", "reply is not JSON")),
+            ("its reply is over 16 MB", ("reply", "reply is too large")),
+            ("a bad reply pointer", ("reply", "reply is malformed")),
+            ("the parameters aren't JSON: x", ("host", "host error")),
+            ("something else entirely", ("trap", "wasm trap")),
+        ];
+        for (why, expected) in cases {
+            assert_eq!(failure_kind(why), expected, "{why}");
+        }
+    }
+
+    #[test]
+    fn a_batch_past_its_guard_is_recorded_as_a_timeout() {
+        let module = wat::parse_str(include_str!("../tests/fixtures/info.wat")).unwrap();
+        let rt = Runtime::new_for(5, &module).unwrap();
+        let log = Arc::new(Log::new());
+        let scratch = crate::testing::Scratch::new("runtime-timeout");
+        let store = Arc::new(crate::storage::Store::new(scratch.0.join("data"), "bad".into(), Arc::clone(&log)));
+        let params = json!({});
+        let mut s = Session::new();
+        let request = Call {
+            files: false,
+            update: None,
+            params: &params,
+            log: &log,
+            limits: Limits::DEFAULT,
+            settings: json!({}),
+            scripts: None,
+            progress: None,
+            net: None,
+            data: Some(store.clone()),
+            instance: Arc::new(std::sync::Mutex::new(None)),
+            selection: Vec::new(),
+            host: Host::session(Arc::clone(&log)),
+        };
+        let e = rt.invoke_call_with_batch(&mut s, "bad", "run", request, Duration::ZERO).unwrap_err();
+        assert!(e.contains("took more than") || e.contains("failed"), "{e}");
+        let text = std::fs::read_to_string(store.dir().join(crate::storage::STORAGE)).unwrap();
+        let storage: Value = serde_json::from_str(&text).unwrap();
+        let errors: Value = serde_json::from_str(storage[crate::storage::ERRORS_KEY].as_str().unwrap()).unwrap();
+        assert_eq!(errors["items"][0]["kind"], json!("timeout"), "{errors}");
+        assert_eq!(errors["items"][0]["message"], json!("batch exceeded 30 min"), "{errors}");
     }
 }

@@ -10,7 +10,10 @@ use std::sync::Arc;
 
 use bimcraft_core::engine::{Session, catalog};
 use bimcraft_core::geo::{Bbox, GeoSource, Reply};
+use bimcraft_core::progress::Progress;
+use bimcraft_plugin::host::Host;
 use bimcraft_plugin::runtime::{Call, HourlyBudget, Limits, NetGrant, ScriptsAccess};
+use bimcraft_plugin::storage::{self, Store};
 use bimcraft_plugin::{Level, Log, Plugins, Status, runtime::Runtime};
 use serde_json::{Value, json};
 
@@ -242,13 +245,17 @@ fn a_command_storm_stops_at_the_call_s_budget() {
 // --- the folder, the manifests and the command registry ---
 
 fn write_plugin(root: &Path, id: &str, module: &str, functions: Value, permissions: Value) {
+    write_plugin_abi(root, id, module, 1, functions, permissions);
+}
+
+fn write_plugin_abi(root: &Path, id: &str, module: &str, abi: u32, functions: Value, permissions: Value) {
     let folder = root.join(id);
     std::fs::create_dir_all(&folder).unwrap();
     let manifest = json!({
         "id": id,
         "version": "1.0.0",
         "name": id,
-        "abi": 1,
+        "abi": abi,
         "permissions": permissions,
         "functions": functions
     });
@@ -415,7 +422,8 @@ fn one_call_is_one_undo_step_with_the_plugin_s_label() {
 fn a_failed_call_leaves_no_step_and_no_change() {
     let root = tempfile::tempdir().unwrap();
     write_plugin(root.path(), "partial", "partial_trap.wat", functions(), json!([]));
-    let plugins = Plugins::load_from(Some(root.path()));
+    let config = tempfile::tempdir().unwrap();
+    let plugins = Plugins::load_from_with_config(Some(root.path()), Some(config.path()));
     let mut s = Session::new();
     plugins.register(&mut s);
     let (before_model, before_history) = ((*s.model).clone(), s.history().len());
@@ -580,6 +588,7 @@ fn call<'a>(params: &'a Value, log: &'a Arc<Log>, limits: Limits) -> Call<'a> {
         data: None,
         instance: std::sync::Arc::new(std::sync::Mutex::new(None)),
         selection: Vec::new(),
+        host: bimcraft_plugin::host::Host::session(Arc::clone(log)),
     }
 }
 
@@ -597,6 +606,10 @@ fn info_names_the_default_budget_and_its_limits() {
     let params = json!({});
     let reply = rt.invoke_call(&mut s, "test", "run", call(&params, &log, Limits::DEFAULT)).unwrap();
     assert_eq!(reply["abi"], json!(5));
+    assert_eq!(reply["app"], json!("bimcraft"));
+    assert!(reply["version"].as_str().is_some_and(|v| !v.is_empty()), "{reply}");
+    assert_eq!(reply["units"], json!("mm"));
+    assert_eq!(reply["markdown_reports"], json!(true));
     assert_eq!(reply["plugin_dialogs"], json!(true));
     assert_eq!(reply["progress_batches"], json!(true));
     assert_eq!(reply["elements_options"], json!({"count_only": true, "only": true, "categories": true}));
@@ -605,12 +618,87 @@ fn info_names_the_default_budget_and_its_limits() {
     assert_eq!(reply["door_dimension_plan"], json!(true));
     assert_eq!(reply["building_dimension_plan"], json!(true));
     assert_eq!(reply["building_dimension_axes"], json!(true));
+    assert_eq!(reply["plugin_failures"], json!(true));
+    assert!(bimcraft_plugin::host_identity::is_host_id(reply["host_id"].as_str().unwrap()), "{reply}");
+    assert!(reply["host_binding"].is_boolean(), "{reply}");
+    assert!(reply["trusted_clock"].is_boolean(), "{reply}");
+    assert!(reply["now"]["unix"].as_i64().is_some(), "{reply}");
+    assert!(reply["now"]["text"].as_str().is_some_and(|t| t.len() == 19), "{reply}");
+    assert!(reply["now"]["monotonic_ms"].as_u64().is_some(), "{reply}");
     assert_eq!(reply["limits"]["profile"], json!("default"));
     assert_eq!(reply["limits"]["fuel"], json!(500_000_000u64));
     assert_eq!(reply["limits"]["commands"], json!(5000));
     assert!(reply["limits"].get("seconds").is_none(), "no wall clock is part of the budget: {reply}");
     assert_eq!(reply["selection"], json!([]));
     assert_eq!(reply["selection_guids"], json!([]));
+}
+
+#[test]
+fn info_reports_a_bound_host_id_a_trusted_clock_and_non_decreasing_monotonic_time() {
+    let rt = runtime("info.wat");
+    let mut s = Session::new();
+    let log = Arc::new(Log::new());
+    let config = tempfile::tempdir().unwrap();
+    let host = Host::new(Some(config.path().to_path_buf()), Arc::clone(&log));
+    let params = json!({});
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.host = Arc::clone(&host);
+    let first = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    let id = first["host_id"].as_str().unwrap().to_string();
+    assert!(bimcraft_plugin::host_identity::is_host_id(&id), "{first}");
+    assert_eq!(first["host_binding"], json!(true), "{first}");
+    assert_eq!(first["trusted_clock"], json!(true), "{first}");
+    assert_eq!(first["plugin_failures"], json!(true));
+    assert!(config.path().join("host.json").is_file(), "host.json is in the configuration folder");
+    assert!(config.path().join("clock.json").is_file(), "clock.json is in the configuration folder");
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.host = Arc::clone(&host);
+    let second = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert_eq!(second["host_id"], json!(id));
+    assert!(second["now"]["unix"].as_i64().unwrap() >= first["now"]["unix"].as_i64().unwrap(), "{second}");
+    assert!(second["now"]["monotonic_ms"].as_u64().unwrap() >= first["now"]["monotonic_ms"].as_u64().unwrap(), "{second}");
+
+    // A restart with the same configuration keeps the same host id.
+    let restarted = Host::new(Some(config.path().to_path_buf()), Arc::clone(&log));
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.host = restarted;
+    let third = rt.invoke_call(&mut s, "test", "run", request).unwrap();
+    assert_eq!(third["host_id"], json!(id));
+    assert_eq!(third["host_binding"], json!(true));
+    assert_eq!(third["trusted_clock"], json!(true));
+}
+
+#[test]
+fn host_id_survives_clearing_plugin_data_and_changing_the_plugins_folder() {
+    let config = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    write_plugin(root.path(), "good", "info.wat", functions(), json!([]));
+    // Something in the plugin's data folder that "Clear plugin data" removes: none of it makes the host id.
+    let data = root.path().join(".data/good");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("storage.json"), r#"{"mine":"1"}"#).unwrap();
+    let mut plugins = Plugins::load_from_with_config(Some(root.path()), Some(config.path()));
+    let mut s = Session::new();
+    plugins.register(&mut s);
+    let first = s.execute("plugin:good:run", &json!({})).unwrap();
+    let id = first["host_id"].as_str().unwrap().to_string();
+    assert!(bimcraft_plugin::host_identity::is_host_id(&id), "{first}");
+    assert_eq!(first["host_binding"], json!(true), "{first}");
+    plugins.clear_plugin_data("good").unwrap();
+    assert!(!data.exists(), "the plugin's data is cleared");
+    let after_clear = s.execute("plugin:good:run", &json!({})).unwrap();
+    assert_eq!(after_clear["host_id"], json!(id), "clearing plugin data leaves the host id");
+
+    // Another plugins folder (as `BIMCRAFT_PLUGINS` or a reinstall would give) with the same config keeps it too.
+    let other_root = tempfile::tempdir().unwrap();
+    write_plugin(other_root.path(), "good", "info.wat", functions(), json!([]));
+    let other = Plugins::load_from_with_config(Some(other_root.path()), Some(config.path()));
+    let mut other_session = Session::new();
+    other.register(&mut other_session);
+    let moved = other_session.execute("plugin:good:run", &json!({})).unwrap();
+    assert_eq!(moved["host_id"], json!(id));
+    assert!(config.path().join("host.json").is_file());
+    assert!(!other_root.path().join(".data/good/host.json").exists(), "the host id isn't kept in a plugin's data");
 }
 
 #[test]
@@ -722,6 +810,7 @@ fn a_granted_plugin_reaches_its_host_and_an_ungranted_one_is_refused_before_the_
             data: None,
             instance: Arc::new(std::sync::Mutex::new(None)),
             selection: Vec::new(),
+            host: bimcraft_plugin::host::Host::session(Arc::clone(&log)),
         };
         rt.invoke_call(&mut s, "test", "run", call)
     };
@@ -763,8 +852,156 @@ fn a_call_makes_three_requests_and_the_fourth_is_refused_before_the_network() {
         data: None,
         instance: Arc::new(std::sync::Mutex::new(None)),
         selection: Vec::new(),
+        host: bimcraft_plugin::host::Host::session(Arc::clone(&log)),
     };
     let reply = rt.invoke_call(&mut s, "test", "run", call).unwrap();
     assert_eq!(reply["error"]["code"], json!("net_budget"), "{reply}");
     assert_eq!(fake.requests().len(), 3, "three went out, the fourth was refused here");
+}
+
+fn read_host_errors(store: &Store) -> Value {
+    let file = store.dir().join(storage::STORAGE);
+    let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let storage: Value = serde_json::from_str(&text).unwrap();
+    let errors = storage[storage::ERRORS_KEY].as_str().unwrap_or_else(|| panic!("no host.errors in {storage}"));
+    serde_json::from_str(errors).unwrap()
+}
+
+#[test]
+fn a_sandbox_failure_writes_a_safe_host_errors_record_without_project_data_or_parameters() {
+    let log = Arc::new(Log::new());
+    let config = tempfile::tempdir().unwrap();
+    let host = Host::new(Some(config.path().to_path_buf()), Arc::clone(&log));
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::new(root.path().join("data"), "bad".into(), Arc::clone(&log)));
+    store.set("mine", "kept").unwrap();
+    let rt = runtime("guzzler.wat");
+    let mut s = Session::new();
+    let params = level("SECRET_PROJECT_NAME");
+    let mut request = call(&params, &log, small_limits());
+    request.data = Some(Arc::clone(&store));
+    request.host = Arc::clone(&host);
+    let e = rt.invoke_call(&mut s, "bad", "run", request).unwrap_err();
+    assert!(e.contains("SECRET_PROJECT_NAME"), "the call's own error keeps its trail: {e}");
+    let errors = read_host_errors(&store);
+    assert_eq!(errors["dropped"], json!(0));
+    let items = errors["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{errors}");
+    let item = &items[0];
+    let id = item["id"].as_str().unwrap();
+    assert!(id.starts_with("hf_") && id.len() == 19, "{id}");
+    assert!(item["at"].as_i64().is_some(), "{item}");
+    assert_eq!(item["function"], json!("run"));
+    assert_eq!(item["kind"], json!("fuel"));
+    assert_eq!(item["message"], json!("all fuel consumed"));
+    let storage_text = std::fs::read_to_string(store.dir().join(storage::STORAGE)).unwrap();
+    for secret in ["SECRET_PROJECT_NAME", "it stopped at", "elevation", "level "] {
+        assert!(!storage_text.contains(secret), "`{secret}` leaked into {storage_text}");
+    }
+    let storage: Value = serde_json::from_str(&storage_text).unwrap();
+    assert_eq!(storage["mine"], json!("kept"), "the plugin's own keys stay");
+    assert!(
+        log.of("bad").iter().any(|e| e.level == Level::Info && e.text.contains("host.errors")),
+        "the fact of recording is logged: {:?}",
+        log.of("bad")
+    );
+}
+
+#[test]
+fn sandbox_failures_are_classified_with_fixed_safe_messages() {
+    let cases = [
+        ("trap.wat", "trap", "wasm trap"),
+        ("huge_memory.wat", "memory", "memory limit exceeded"),
+        ("badjson.wat", "reply", "reply is not JSON"),
+    ];
+    for (module, kind, message) in cases {
+        let log = Arc::new(Log::new());
+        let config = tempfile::tempdir().unwrap();
+        let host = Host::new(Some(config.path().to_path_buf()), Arc::clone(&log));
+        let root = tempfile::tempdir().unwrap();
+        let store = Arc::new(Store::new(root.path().join("data"), "bad".into(), Arc::clone(&log)));
+        let rt = runtime(module);
+        let mut s = Session::new();
+        let params = json!({});
+        let mut request = call(&params, &log, Limits::DEFAULT);
+        request.data = Some(Arc::clone(&store));
+        request.host = Arc::clone(&host);
+        let err = rt.invoke_call(&mut s, "bad", "run", request).unwrap_err();
+        assert!(!err.is_empty(), "case {module}");
+        let errors = read_host_errors(&store);
+        let item = &errors["items"][0];
+        assert_eq!(item["kind"], json!(kind), "case {module}: {errors}");
+        assert_eq!(item["message"], json!(message), "case {module}: {errors}");
+        assert_eq!(item["function"], json!("run"), "case {module}: {errors}");
+    }
+}
+
+#[test]
+fn bimcraft_error_cancellation_and_abi_four_do_not_write_host_errors() {
+    let log = Arc::new(Log::new());
+    let config = tempfile::tempdir().unwrap();
+    let host = Host::new(Some(config.path().to_path_buf()), Arc::clone(&log));
+    // The plugin's own `bimcraftError`.
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::new(root.path().join("data"), "bad".into(), Arc::clone(&log)));
+    let rt = runtime("said.wat");
+    let mut s = Session::new();
+    let params = json!({});
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.data = Some(Arc::clone(&store));
+    request.host = Arc::clone(&host);
+    let e = rt.invoke_call(&mut s, "bad", "run", request).unwrap_err();
+    assert!(e.contains("plugin said no"), "{e}");
+    assert!(!store.dir().join(storage::STORAGE).exists(), "a plugin's own error isn't a host failure");
+
+    // The user's cancellation.
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::new(root.path().join("data"), "bad".into(), Arc::clone(&log)));
+    let rt = runtime("forward.wat");
+    let progress = Arc::new(Progress::new());
+    progress.cancel();
+    let params = level("Roof");
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.data = Some(Arc::clone(&store));
+    request.host = Arc::clone(&host);
+    request.progress = Some(progress);
+    let e = rt.invoke_call(&mut s, "bad", "run", request).unwrap_err();
+    assert!(e.to_ascii_lowercase().contains("cancel") || e.contains("it failed"), "{e}");
+    assert!(!store.dir().join(storage::STORAGE).exists(), "a cancelled call isn't a host failure");
+
+    // ABI 4 has no storage and never gets a failure journal.
+    let root = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::new(root.path().join("data"), "bad".into(), Arc::clone(&log)));
+    let rt = Runtime::new_for(4, &wat("trap.wat")).unwrap();
+    let params = json!({});
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.data = Some(Arc::clone(&store));
+    request.host = Arc::clone(&host);
+    let _ = rt.invoke_call(&mut s, "bad", "run", request).unwrap_err();
+    assert!(!store.dir().join(storage::STORAGE).exists(), "ABI 4 has no storage");
+}
+
+#[test]
+fn a_failed_failure_journal_never_changes_the_call_error() {
+    let rt = runtime("trap.wat");
+    let params = json!({});
+    let log = Arc::new(Log::new());
+    let mut s = Session::new();
+    let plain = rt.invoke_call(&mut s, "bad", "run", call(&params, &log, Limits::DEFAULT)).unwrap_err();
+    let root = tempfile::tempdir().unwrap();
+    let blocked = root.path().join("blocked");
+    std::fs::write(&blocked, b"not a folder").unwrap();
+    let store = Arc::new(Store::new(blocked, "bad".into(), Arc::clone(&log)));
+    let config = tempfile::tempdir().unwrap();
+    let host = Host::new(Some(config.path().to_path_buf()), Arc::clone(&log));
+    let mut request = call(&params, &log, Limits::DEFAULT);
+    request.data = Some(Arc::clone(&store));
+    request.host = host;
+    let with_journal = rt.invoke_call(&mut s, "bad", "run", request).unwrap_err();
+    assert_eq!(with_journal, plain, "an unavailable failure journal doesn't replace the plugin error");
+    assert!(
+        log.of("bad").iter().any(|e| e.level == Level::Warning && e.text.contains("couldn't be recorded in host.errors")),
+        "{:?}",
+        log.of("bad")
+    );
 }

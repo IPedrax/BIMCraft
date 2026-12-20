@@ -617,7 +617,7 @@ msgstr "Новий аркуш із заголовком, який ви вибе�
 msgid "A new type, a copy of the type shown"
 msgstr "Новий тип, копія показаного типу"
 
-#: crates/ui-egui/src/plugins.rs:1647
+#: crates/ui-egui/src/plugins.rs:1657
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr "Нова версія готова: натисніть Перевірити наявність оновлень, щоб увімкнути Оновити зараз."
 
@@ -655,7 +655,7 @@ msgstr "Візерунок, створений із вибраних ліній 
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Фазовий фільтр малює статус таким чином, де написано Перевизначено."
 
-#: crates/ui-egui/src/plugins.rs:1665
+#: crates/ui-egui/src/plugins.rs:1675
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr "Плагін, якому дозволено оновлення, може замінити власний код без додаткових запитань. Дозвольте це лише для видавця, якому ви довіряєте."
 
@@ -2504,11 +2504,11 @@ msgstr "Автоматичний"
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr "Автоматично стежить за монітором на графічній карті, а без однієї залишає половину процесора для інших програм. Нижня межа залишає їх більше"
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: off"
 msgstr "Автоматичне оновлення: вимкнено"
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: on"
 msgstr "Автоматичні оновлення: увімкнено"
 
@@ -3944,7 +3944,7 @@ msgstr "Зміни типу впливають на кожну заповнен�
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr "Зміни до груп вносяться в Редагувати групу. Ця зміна зробить групу несхожою на інші подібного типу."
 
-#: crates/ui-egui/src/plugins.rs:1624
+#: crates/ui-egui/src/plugins.rs:1634
 msgid "Channel: {}"
 msgstr "Канал: {}"
 
@@ -4039,7 +4039,7 @@ msgstr "Спочатку перевірте наявність оновлень.
 msgid "Check for clashes or open viewpoints from a BCF file"
 msgstr "Перевірте наявність зіткнень або відкритих точок зору з файлу BCF"
 
-#: crates/ui-egui/src/plugins.rs:1632
+#: crates/ui-egui/src/plugins.rs:1642
 msgid "Check for update"
 msgstr "Перевірте наявність оновлень"
 
@@ -4289,7 +4289,7 @@ msgstr "Очистити перевизначення"
 msgid "Clear Recent Files"
 msgstr "Очистити останні файли"
 
-#: crates/ui-egui/src/plugins.rs:1597
+#: crates/ui-egui/src/plugins.rs:1607
 msgid "Clear plugin data"
 msgstr ""
 
@@ -7680,7 +7680,7 @@ msgstr "Напрямок"
 msgid "Disable"
 msgstr "Вимкнути"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Disable automatic updates"
 msgstr "Вимкніть автоматичні оновлення"
 
@@ -8899,7 +8899,7 @@ msgstr "Увімкнути"
 msgid "Enable Cutting in Views"
 msgstr "Увімкніть вирізання у переглядах"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Enable automatic updates"
 msgstr "Увімкніть автоматичне оновлення"
 
@@ -15498,7 +15498,7 @@ msgstr "Немає площі: її точки не лежать в одній �
 msgid "No category has that name."
 msgstr "Жодна категорія не має такої назви."
 
-#: crates/ui-egui/src/plugins.rs:1623
+#: crates/ui-egui/src/plugins.rs:1633
 msgid "No channel declared"
 msgstr "Канал не оголошено"
 
@@ -18537,7 +18537,7 @@ msgstr "Плейс Аксіс"
 msgid "Plies:"
 msgstr "шари:"
 
-#: crates/ui-egui/src/plugins.rs:1596
+#: crates/ui-egui/src/plugins.rs:1606
 msgid "Plugin data: {} KiB"
 msgstr ""
 
@@ -18545,7 +18545,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr "Панель плагінів: {}"
 
-#: crates/ui-egui/src/plugins.rs:1605
+#: crates/ui-egui/src/plugins.rs:1615
 msgid "Plugin updates"
 msgstr "Оновлення плагінів"
 
@@ -19243,7 +19243,7 @@ msgstr "Опублікувати в"
 msgid "Publisher"
 msgstr "Видавець"
 
-#: crates/ui-egui/src/plugins.rs:1626
+#: crates/ui-egui/src/plugins.rs:1636
 msgid "Publisher key: {}"
 msgstr "Ключ видавця: {}"
 
@@ -20773,7 +20773,7 @@ msgstr "Роль рядка {}"
 msgid "Role:"
 msgstr "Роль:"
 
-#: crates/ui-egui/src/plugins.rs:1639
+#: crates/ui-egui/src/plugins.rs:1649
 msgid "Roll back"
 msgstr "відкотити"
 
@@ -23043,6 +23043,10 @@ msgstr "Твердий / фіолетовий"
 #: crates/core/src/commands.rs:3887
 msgid "Solve Stair"
 msgstr "Solve Схід"
+
+#: crates/ui-egui/src/plugins.rs:1594
+msgid "Some plugins need network access to verify their licence at least once a day. Without this permission or without a connection they stop working."
+msgstr ""
 
 #: crates/ui-egui/src/cowork/door.rs:64
 #: crates/ui-rune/src/ui/cowork.rs:333
@@ -27405,7 +27409,7 @@ msgstr "Вгору, потім Право"
 msgid "Update from Current Layout"
 msgstr "Оновлення від поточного макета"
 
-#: crates/ui-egui/src/plugins.rs:1636
+#: crates/ui-egui/src/plugins.rs:1646
 #: crates/ui-egui/src/start.rs:560
 #: crates/ui-rune/src/ui/updater.rs:35
 msgid "Update now"

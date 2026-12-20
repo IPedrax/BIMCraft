@@ -11,10 +11,14 @@ WASM: this crate fills `Session`'s external command registry and calls `Session:
   `crates/plugin-sdk`. `update_check` and `update_apply` are the exception to "everything is a command": the host reads
   the installed manifest's `update.feed`, and `update.rs` owns the network, the signature, the archive and the atomic
   folder swap; the guest never receives a URL, a file or a socket.
-- **ABI 5 adds the network, the storage and the instance id.** `manifest::Net` is the allowlist, `runtime::HOST` has
-  thirteen names (an ABI 1–2 module may import five, ABI 3–4 eight, ABI 5 all thirteen), and `storage.rs` owns
-  `.data/<id>/`. `Plugins::net_grant` and `Plugins::data_store` hand a call what it may use; the hour's request budget is
-  the window's, kept across readings of the folder.
+- **ABI 5 adds the network, the storage, the instance id, the host's id and trusted clock, and the failure journal.**
+  `manifest::Net` is the allowlist, `runtime::HOST` has thirteen names (an ABI 1–2 module may import five, ABI 3–4
+  eight, ABI 5 all thirteen), and `storage.rs` owns `.data/<id>/`. `Plugins::net_grant` and `Plugins::data_store` hand
+  a call what it may use; the hour's request budget is the window's, kept across readings of the folder.
+  `host_identity.rs` keeps the installation's `host_id` in `<config>/host.json`, `clock.rs` keeps the trusted clock's
+  high-water mark in `<config>/clock.json` and `host.rs` shares both lazily across calls and folder reloads; neither
+  depends on a plugin's data. `storage::Store::record_failure` appends safe records to the reserved `host.errors` key
+  (at most 32 records / 8 KiB) when an ABI 5 call stops in the sandbox; `bimcraftError` and cancellation write nothing.
 - **ABI 4 is described by the plugin.** An ABI 4 `plugin.json` carries only `id`, `version`, `name`, `abi`, `module`,
   `permissions` and `update`; `Plugins::add` runs `Runtime::describe` once before registering anything, with no session
   and `Limits::DESCRIBE` (50 M fuel, 0 commands), parses `Described`, merges it into the manifest and checks the

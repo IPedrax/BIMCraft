@@ -617,7 +617,7 @@ msgstr ""
 msgid "A new type, a copy of the type shown"
 msgstr "Nowy typ, kopia wyświetlonego typu"
 
-#: crates/ui-egui/src/plugins.rs:1647
+#: crates/ui-egui/src/plugins.rs:1657
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr "Nowa wersja jest gotowa: naciśnij Sprawdź aktualizacje, aby włączyć opcję Aktualizuj teraz."
 
@@ -655,7 +655,7 @@ msgstr "Wzór utworzony z wybranych linii detali, który można dostosować prze
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Filtr faz pokazuje ten stan tam, gdzie jest napisane Nadpisano."
 
-#: crates/ui-egui/src/plugins.rs:1665
+#: crates/ui-egui/src/plugins.rs:1675
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr "Wtyczka, której zezwolono na aktualizacje, może zastąpić własny kod bez kolejnych pytań. Zezwalaj na to tylko wydawcy, któremu ufasz."
 
@@ -2504,11 +2504,11 @@ msgstr "Automatycznie"
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr "Tryb automatyczny wykorzystuje monitor podłączony do karty graficznej, a gdy go nie ma, pozostawia połowę procesora dla innych aplikacji. Niższy limit udostępnia im więcej"
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: off"
 msgstr "Automatyczne aktualizacje: wyłączone"
 
-#: crates/ui-egui/src/plugins.rs:1618
+#: crates/ui-egui/src/plugins.rs:1628
 msgid "Automatic updates: on"
 msgstr "Automatyczne aktualizacje: włączone"
 
@@ -3944,7 +3944,7 @@ msgstr "Zmiany w typie wpływają na każdą wypełnioną regionację tego typu.
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr "Zmiany w grupach wprowadza się w oknie Edytuj grupę. Ta zmiana sprawiłaby, że grupa różniłaby się od pozostałych tego typu."
 
-#: crates/ui-egui/src/plugins.rs:1624
+#: crates/ui-egui/src/plugins.rs:1634
 msgid "Channel: {}"
 msgstr "Kanał: {}"
 
@@ -4039,7 +4039,7 @@ msgstr "Najpierw sprawdź dostępność aktualizacji."
 msgid "Check for clashes or open viewpoints from a BCF file"
 msgstr "Sprawdź kolizje lub otwórz widoki z pliku BCF"
 
-#: crates/ui-egui/src/plugins.rs:1632
+#: crates/ui-egui/src/plugins.rs:1642
 msgid "Check for update"
 msgstr "Sprawdź dostępność aktualizacji"
 
@@ -4289,7 +4289,7 @@ msgstr "Wyczyść nadpisania"
 msgid "Clear Recent Files"
 msgstr "Wyczyść ostatnie pliki"
 
-#: crates/ui-egui/src/plugins.rs:1597
+#: crates/ui-egui/src/plugins.rs:1607
 msgid "Clear plugin data"
 msgstr ""
 
@@ -7680,7 +7680,7 @@ msgstr "Kierunek"
 msgid "Disable"
 msgstr "Wyłącz"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Disable automatic updates"
 msgstr "Wyłącz automatyczne aktualizacje"
 
@@ -8899,7 +8899,7 @@ msgstr "Włącz"
 msgid "Enable Cutting in Views"
 msgstr "Włącz cięcie w widokach"
 
-#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1620
 msgid "Enable automatic updates"
 msgstr "Włącz automatyczne aktualizacje"
 
@@ -15498,7 +15498,7 @@ msgstr "Brak obszaru: jego punkty nie leżą w jednej płaszczyźnie"
 msgid "No category has that name."
 msgstr "Nie ma kategorii o tej nazwie."
 
-#: crates/ui-egui/src/plugins.rs:1623
+#: crates/ui-egui/src/plugins.rs:1633
 msgid "No channel declared"
 msgstr "Nie zadeklarowano kanału"
 
@@ -18537,7 +18537,7 @@ msgstr "Oś warstw"
 msgid "Plies:"
 msgstr "Warstwy:"
 
-#: crates/ui-egui/src/plugins.rs:1596
+#: crates/ui-egui/src/plugins.rs:1606
 msgid "Plugin data: {} KiB"
 msgstr ""
 
@@ -18545,7 +18545,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr "Panel wtyczki: {}"
 
-#: crates/ui-egui/src/plugins.rs:1605
+#: crates/ui-egui/src/plugins.rs:1615
 msgid "Plugin updates"
 msgstr "Aktualizacje wtyczek"
 
@@ -19243,7 +19243,7 @@ msgstr "Opublikuj w"
 msgid "Publisher"
 msgstr "Wydawca"
 
-#: crates/ui-egui/src/plugins.rs:1626
+#: crates/ui-egui/src/plugins.rs:1636
 msgid "Publisher key: {}"
 msgstr "Klucz wydawcy: {}"
 
@@ -20773,7 +20773,7 @@ msgstr ""
 msgid "Role:"
 msgstr "Rola:"
 
-#: crates/ui-egui/src/plugins.rs:1639
+#: crates/ui-egui/src/plugins.rs:1649
 msgid "Roll back"
 msgstr "Cofnij"
 
@@ -23043,6 +23043,10 @@ msgstr "Bryła/wycięcie"
 #: crates/core/src/commands.rs:3887
 msgid "Solve Stair"
 msgstr "Rozwiąż schody"
+
+#: crates/ui-egui/src/plugins.rs:1594
+msgid "Some plugins need network access to verify their licence at least once a day. Without this permission or without a connection they stop working."
+msgstr ""
 
 #: crates/ui-egui/src/cowork/door.rs:64
 #: crates/ui-rune/src/ui/cowork.rs:333
@@ -27405,7 +27409,7 @@ msgstr "W górę, a następnie w prawo"
 msgid "Update from Current Layout"
 msgstr "Zaktualizuj z bieżącego układu"
 
-#: crates/ui-egui/src/plugins.rs:1636
+#: crates/ui-egui/src/plugins.rs:1646
 #: crates/ui-egui/src/start.rs:560
 #: crates/ui-rune/src/ui/updater.rs:35
 msgid "Update now"
