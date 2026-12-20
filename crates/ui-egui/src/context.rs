@@ -509,13 +509,13 @@ impl BimApp {
         names
     }
 
-    /// The menu on a view's `response`, doing what's chosen from it.
     /// What the menu's lists say now.
     pub(crate) fn menu_lists(&self) -> Lists {
         let recent = self.recent_tools.iter().filter_map(|tool| self.place_title(tool)).map(|name| t(name).to_string()).collect();
         Lists { levels: self.level_choices(), recent }
     }
 
+    /// The menu on a view's `response`, doing what's chosen from it.
     pub(crate) fn context_menu(&mut self, response: &Response) {
         let groups = self.context_items();
         let lists = self.menu_lists();

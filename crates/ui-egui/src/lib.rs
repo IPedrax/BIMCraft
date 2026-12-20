@@ -5197,11 +5197,20 @@ impl BimApp {
         };
     }
 
-    /// A click on white space while placing fascias, gutters or wall sweeps: placing is finished, as Revit's, and the tool
-    /// goes back to Modify with nothing changed and nothing said.
-    /// A placing tool started goes first in Recent Commands, once, as it starts afresh.
+    /// A placing tool started goes first in Recent Commands, once, as it starts afresh. A tool that edits one element
+    /// (Modify Returns, Add/Remove Segments, a curtain wall's grid, Pick New Host) is left out: that element may no longer
+    /// be selected, or there, when the tool is repeated.
     fn remember_tool(&mut self, tool: &Tool) {
-        if self.sketch.is_some() || self.place_title(tool).is_none() || self.tool == *tool {
+        let on_one = matches!(
+            tool,
+            Tool::SweepReturns { .. }
+                | Tool::SweepWalls { .. }
+                | Tool::FasciaSegments { .. }
+                | Tool::CurtainGrid { .. }
+                | Tool::CurtainSegment { .. }
+                | Tool::PickNewHost
+        );
+        if on_one || self.sketch.is_some() || self.place_title(tool).is_none() || self.tool == *tool {
             return;
         }
         let same = |t: &Tool| std::mem::discriminant(t) == std::mem::discriminant(tool) && self.place_title(t) == self.place_title(tool);
@@ -5216,6 +5225,8 @@ impl BimApp {
         }
     }
 
+    /// A click on white space while placing fascias, gutters or wall sweeps: placing is finished, as Revit's, and the tool
+    /// goes back to Modify with nothing changed and nothing said.
     pub(crate) fn finish_placing(&mut self) {
         self.set_tool(Tool::Modify);
         self.status = Status::default();
