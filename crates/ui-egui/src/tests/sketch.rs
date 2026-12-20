@@ -371,7 +371,7 @@ fn pick_walls_puts_a_line_on_the_core_or_the_finish_face_under_the_cursor() {
     assert_eq!(lines(&h).len(), 2);
     assert!((line_y(&h, 1) + 50.0).abs() < 1e-6, "{:?}", lines(&h));
     // The finish instead of the core.
-    press(&mut h, "Extend into wall (to core)");
+    press(&mut h, "Extend Into Wall");
     click(&mut h, P2(4000.0, 50.0));
     assert_eq!(lines(&h).len(), 3);
     assert!((line_y(&h, 2) - 100.0).abs() < 1e-6, "{:?}", lines(&h));

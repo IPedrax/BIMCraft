@@ -75,6 +75,21 @@ fn a_soffits_pick_walls_brings_set_offset_to_the_ribbon_and_pick_roof_edges_noth
 }
 
 #[test]
+fn a_floors_pick_walls_brings_set_offset_to_the_ribbon_as_a_soffits_does() {
+    // As Revit's Modify | Create Floor Boundary with Pick Walls: the Set Offset panel, Extend Into Wall and Offset.
+    let mut h = wide(BOX);
+    tool(&mut h, "Floor");
+    assert!(h.query_by_label("Extend Into Wall").is_none(), "not before Pick Walls");
+    press(&mut h, "Pick Walls");
+    assert!(h.query_by_label("Extend into wall (to core)").is_none(), "the ribbon has it, not the Options Bar too");
+    let was = h.state().pick_core;
+    press(&mut h, "Extend Into Wall");
+    assert_eq!(h.state().pick_core, !was);
+    type_into(&mut h, "Offset:", "150");
+    assert_eq!(h.state().pick_offset, "150");
+}
+
+#[test]
 fn a_roof_footprints_pick_walls_brings_define_slope_extend_into_wall_and_overhang() {
     // As Revit's Modify | Create Roof Footprint with Pick Walls: the Slope panel's Define Slope, then Create Roof's Extend
     // Into Wall and Overhang, measured from the wall's finish face or, extended into the wall, its core's.
