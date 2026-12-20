@@ -329,6 +329,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a dimension may measure to a wall's core faces and core centre line (`core-left`, `core-right`, `core-centre`) and to
 /// its layers' boundaries by layer GUID (`layer`, `layer-inside`). A build that reads up to 21 refuses a file of 22 as newer, and
 /// an earlier build of 22 leaves such a dimension out (an unknown `face`); a file of 21 holds none, and needs no step.
+/// 22 also: a floor's sketch line may be `picked` on a wall's face (`{wall, face, offset}`), which it follows. An earlier build
+/// of 22 leaves `picked` out, and its floor stays where it is; a file of 21 holds none, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3603,10 +3605,15 @@ macro_rules! visit_refs {
                 for g in & $($m)? w.joined_by { f(g) }
                 if let Some(p) = & $($m)? w.panel_of { f(& $($m)? p.host) }
             }
-            Element::Floor(Floor { level, joined_by, void_cuts, .. }) | Element::Ceiling(Ceiling { level, joined_by, void_cuts, .. }) => {
+            Element::Floor(Floor { level, joined_by, void_cuts, sketch, .. })
+            | Element::Ceiling(Ceiling { level, joined_by, void_cuts, sketch, .. }) => {
                 f(level);
                 for g in joined_by { f(g) }
                 for g in void_cuts { f(g) }
+                // The walls its Pick Walls lines follow.
+                for l in sketch {
+                    if let Some(p) = & $($m)? l.picked { f(& $($m)? p.wall) }
+                }
             }
             Element::Room(Room { level, top_level, floor, ceiling, .. }) => {
                 f(level);
@@ -13689,6 +13696,8 @@ impl Model {
             panel_cells,
         } = t;
         let who = format!("{} {id}", e.category());
+        // Only a floor's sketch lines follow the walls they were picked on (#680).
+        crate::pick_walls::check(e, &who)?;
         // What Join Geometry cuts it with (T23): walls, floors, roofs and ceilings, never itself, none twice, none it cuts back;
         // no more than `MAX_JOINS`. A pair an edit parted is no error: it cuts nothing, and `warnings` says so.
         if let Some(cuts) = e.void_cuts().filter(|cuts| !cuts.is_empty()) {

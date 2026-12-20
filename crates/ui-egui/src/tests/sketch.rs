@@ -466,6 +466,38 @@ fn picked_walls_with_offset_close_their_corners() {
 }
 
 #[test]
+fn a_floor_picked_on_the_walls_follows_them_and_edit_boundary_picks_its_lines_again() {
+    let mut h = app(&core_box());
+    press(&mut h, "Floor");
+    press(&mut h, "Pick Walls");
+    // Each wall's core face from inside the room, with Extend into wall (to core) on as a floor starts it.
+    for p in [P2(4000.0, 50.0), P2(7950.0, 3000.0), P2(4000.0, 5950.0), P2(50.0, 3000.0)] {
+        click(&mut h, p);
+    }
+    // Run on or cut back along their faces to meet at the corners, the lines are still picked.
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(4));
+    press(&mut h, "Finish Edit Mode");
+    let f = ids(&h, "floor")[0];
+    assert_eq!(field(&h, f, "area_m2"), json!(46.61), "{}", h.state().status.text);
+    // The east wall moves out a metre: the floor's edge picked on it goes with it.
+    let east = ids(&h, "wall")[1];
+    h.state_mut().session.execute("move", &json!({"ids": [east], "by": [1000, 0]})).unwrap();
+    h.run();
+    assert_eq!(field(&h, f, "area_m2"), json!(52.51));
+    // Edit Boundary opens with its lines picked on their walls, so Offset applies to them.
+    h.state_mut().selection = vec![f];
+    h.run();
+    press(&mut h, "Modify | Floors");
+    press(&mut h, "Edit Boundary");
+    assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(4));
+    press(&mut h, "Finish Edit Mode");
+    let sketch = field(&h, f, "sketch");
+    let kept = sketch.as_array().map_or(0, |ls| ls.iter().filter(|l| l["picked"]["face"] == json!("interior-core")).count());
+    assert_eq!(kept, 4, "{sketch}");
+}
+
+#[test]
 fn picked_walls_of_an_l_with_offset_close_every_corner() {
     let mut h = app(&core_l());
     press(&mut h, "Floor");
