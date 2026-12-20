@@ -635,15 +635,23 @@ fn a_big_message_goes_in_the_background_and_what_is_live_goes_past_it() {
         .collect();
     let big = json!({"op": "delta", "seq": 1, "delta": text});
     assert!(host.send(peer, &big));
-    assert!(host.send(peer, &json!({"op": "presence", "n": 1})));
     let mut seen = Vec::new();
+    let mut sent_live = false;
     let until = Instant::now() + Duration::from_secs(20);
     while !seen.iter().any(|m: &Value| m["op"] == "delta") {
         assert!(Instant::now() < until, "{:?}", seen.iter().map(|m| m["op"].clone()).collect::<Vec<_>>());
         if let Some(GuestEvent::Message(m)) = guest.wait_event(Duration::from_millis(50)) {
+            if !sent_live && m["op"] == "parts coming" {
+                assert!(
+                    host.send(peer, &json!({"op": "presence", "n": 1})),
+                    "the live message is queued while the big one is in the background"
+                );
+                sent_live = true;
+            }
             seen.push(m);
         }
     }
+    assert!(sent_live, "the big message went in the background");
     let ops: Vec<&str> = seen.iter().map(|m| m["op"].as_str().unwrap_or("")).collect();
     let at = |op: &str| ops.iter().position(|o| *o == op).unwrap_or_else(|| panic!("{op} in {ops:?}"));
     assert!(at("parts coming") < at("presence") && at("presence") < at("delta"), "the live one went past: {ops:?}");
