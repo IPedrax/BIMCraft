@@ -13661,7 +13661,7 @@ fn property_line(s: &mut Session, p: &Value) -> R {
 
 /// A soffit's sketch lines, which of them were picked on a roof or a wall, by their place, and the roof edges and wall faces
 /// they were picked on, where known.
-type PickedSketch = (Vec<SketchLine>, Vec<usize>, Vec<crate::soffit::Lock>);
+type PickedSketch = crate::soffit::Picked;
 
 /// The sketch lines `p` gives a soffit by: its `sketch`, or its `loops` of picks; the slope a line says it defines, taken off
 /// the line as the arrow it stands for.
