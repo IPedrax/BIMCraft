@@ -286,7 +286,7 @@ msgstr "Elektro Energie"
 
 #: crates/core/src/commands.rs:21626
 #: crates/core/src/commands.rs:21654
-#: crates/core/src/commands.rs:27870
+#: crates/core/src/commands.rs:27915
 msgid "Elevation"
 msgstr "Ansicht"
 
@@ -865,7 +865,7 @@ msgid "Seat Height"
 msgstr "Sitzhöhe"
 
 #: crates/core/src/commands.rs:21514
-#: crates/core/src/commands.rs:27869
+#: crates/core/src/commands.rs:27914
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 msgid "Section"
