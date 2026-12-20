@@ -429,8 +429,10 @@ the line was picked on the core (Revit's Extend into wall (to core)), else the f
 a truss crosses the base height at the exterior face, a rafter at the interior. `Model::roof_bearing(r, edge)` says how far
 in from the eave that face is, and the eave stands that run at its slope lower (`edge_plate`, the one rule `eave_height` and
 the faces share), so the moved-edge skeleton above builds it. Left out, on a line drawn by hand, a curved or skewed face, or
-a line no longer on its face, the edge bears at the eave datum. A roof's picked lines don't follow their walls yet (a
-floor's do).
+a line no longer on its face, the edge bears at the eave datum. A roof's picked lines follow their walls after each
+command, as a floor's do (`pick_walls::follow`): a wall moved, flipped or given another type moves its eave, the overhang
+kept out from the face (the user checked both in Revit 2027), and each edge's slope, plate offset and gable stay with the
+edge made from the same line (`roof_on`).
 
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,

@@ -1,4 +1,5 @@
-//! Pick Walls lines that stay on their walls (#680): Revit's sketch line associated with the wall it was picked from.
+//! Pick Walls lines that stay on their walls (#680): Revit's sketch line associated with the wall it was picked from. A
+//! floor's lines and a roof's follow their walls alike; a roof's edges keep their slopes, plate offsets and gables.
 //!
 //! A floor's sketch line made by Pick Walls holds the wall, the face of it it was picked on (finish or core, either side, or
 //! the centre line) and the Offset out from that face ([`Picked`]). The line lies on that face's line ([`walls::face_line`]),
@@ -273,15 +274,14 @@ pub(crate) fn follow(s: &mut crate::engine::Session, before: &Model) -> Result<V
         crate::ids::Changed::Ids(ids) => {
             // The floors the command changed, and those picked on a wall it changed (by what points at the wall).
             let lookup = m.lookup();
-            let mut found: std::collections::BTreeSet<Id> =
-                ids.iter().copied().filter(|id| matches!(m.elements.get(*id), Some(Element::Floor(_)))).collect();
+            let mut found: std::collections::BTreeSet<Id> = ids.iter().copied().filter(|id| follows(m.elements.get(*id))).collect();
             for id in &ids {
                 if m.wall(*id).is_none() && before.wall(*id).is_none() {
                     continue;
                 }
                 let g = m.elements.guid(*id).or_else(|| before.elements.guid(*id));
                 if let Some(g) = g {
-                    found.extend(lookup.referrers(&g).filter(|r| matches!(m.elements.get(*r), Some(Element::Floor(_)))));
+                    found.extend(lookup.referrers(&g).filter(|r| follows(m.elements.get(*r))));
                 }
             }
             found.into_iter().collect()
@@ -289,18 +289,17 @@ pub(crate) fn follow(s: &mut crate::engine::Session, before: &Model) -> Result<V
         crate::ids::Changed::All => picked_floors(m),
     };
     let mut said = Vec::new();
-    let mut changes: Vec<(Id, crate::model::Floor)> = Vec::new();
+    let mut changes: Vec<(Id, Element)> = Vec::new();
     for id in candidates {
-        let Some(Element::Floor(f)) = m.elements.get(id) else { continue };
-        if f.sketch.iter().all(|l| l.picked.is_none()) {
+        let Some(e) = m.elements.get(id).filter(|e| follows(Some(e))) else { continue };
+        let Some(sketch) = e.sketch() else { continue };
+        if sketch.iter().all(|l| l.picked.is_none()) {
             continue;
         }
-        let was = match before.elements.get(id) {
-            Some(Element::Floor(was)) => Some(was),
-            _ => None,
-        };
-        let mut lines = f.sketch.clone();
-        if was.is_none_or(|w| w.sketch != f.sketch) {
+        let what = e.category();
+        let was = before.elements.get(id).filter(|w| w.category() == what).and_then(Element::sketch);
+        let mut lines = sketch.clone();
+        if was.is_none_or(|w| w != sketch) {
             // Drawn, redrawn or moved by this command: what no longer lies on its wall's face is no longer picked.
             for l in &mut lines {
                 if l.picked.as_ref().is_some_and(|p| carrier(m, p).is_none_or(|c| !lies_on(&l.curve, &c))) {
@@ -325,37 +324,84 @@ pub(crate) fn follow(s: &mut crate::engine::Session, before: &Model) -> Result<V
             lines = fit(m, &lines);
             for g in gone {
                 let wall = before.elements.id(g).unwrap_or_default();
-                said.push(format!("floor {id}: wall {wall} is gone, and the floor's edge picked on it stays where it was, drawn"));
+                said.push(format!("{what} {id}: wall {wall} is gone, and the {what}'s edge picked on it stays where it was, drawn"));
             }
         }
-        if same(&lines, &f.sketch) {
+        if same(&lines, sketch) {
             continue;
         }
         let r = crate::sketch::solve_one(&lines).map_err(|e| {
             format!(
-                "floor {id} follows the walls its edges were picked on, and they would leave it no outline: {}; \
-                 move the walls back, or edit the floor's boundary first",
+                "{what} {id} follows the walls its edges were picked on, and they would leave it no outline: {}; \
+                 move the walls back, or edit the {what}'s boundary first",
                 crate::sketch::say(&e, &crate::sketch::namer(&lines))
             )
         })?;
-        let (shape, _) = crate::commands::shape_within(m, f, &r.outer, &r.holes);
-        let next = crate::model::Floor { boundary: r.outer, openings: r.holes, sketch: lines, shape, ..f.clone() };
+        let next = match e {
+            Element::Floor(f) => {
+                let (shape, _) = crate::commands::shape_within(m, f, &r.outer, &r.holes);
+                Element::Floor(crate::model::Floor { boundary: r.outer, openings: r.holes, sketch: lines, shape, ..f.clone() })
+            }
+            Element::Roof(old) => Element::Roof(roof_on(old, r.outer, r.holes, lines)),
+            _ => continue,
+        };
         changes.push((id, next));
     }
     if !changes.is_empty() {
         let model = s.model_mut();
-        for (id, f) in changes {
-            model.elements.insert(id, Element::Floor(f));
+        for (id, e) in changes {
+            model.elements.insert(id, e);
         }
     }
     Ok(said)
 }
 
-/// The floors with a picked line: a walk over every element, only when the command may have changed any (a type, the settings).
+/// Whether `e` is of a kind whose picked lines follow their walls: a floor's and a roof's.
+fn follows(e: Option<&Element>) -> bool {
+    matches!(e, Some(Element::Floor(_) | Element::Roof(_)))
+}
+
+/// Roof `old` on its sketch's `lines` as they follow their walls, solved into `outer` and `courtyards`: what each edge held
+/// (its slope, plate offset, being a gable) stays with the edge made from the same line, as Revit's footprint lines keep
+/// their properties when a wall moves them; an edge of a line no edge was made from before takes the roof's.
+fn roof_on(old: &crate::model::Roof, outer: Vec<P2>, courtyards: Vec<Vec<P2>>, lines: Vec<SketchLine>) -> crate::model::Roof {
+    let mut new = crate::model::Roof { boundary: outer, courtyards, sketch: lines, ..old.clone() };
+    let was: Vec<Option<usize>> = old.edges().map(|e| edge_line(e, &old.sketch)).collect();
+    // Each new edge's old edge: the first made from the same line.
+    let from: Vec<Option<usize>> =
+        new.edges().map(|e| edge_line(e, &new.sketch).and_then(|k| was.iter().position(|w| *w == Some(k)))).collect();
+    let carry = |values: &[f64]| -> Vec<f64> {
+        if values.is_empty() {
+            return Vec::new();
+        }
+        from.iter().map(|i| i.and_then(|i| values.get(i).copied()).unwrap_or(0.0)).collect()
+    };
+    new.slopes = carry(&old.slopes);
+    new.plate_offsets = carry(&old.plate_offsets);
+    new.gables = from.iter().enumerate().filter(|(_, i)| i.is_some_and(|i| old.gables.contains(&i))).map(|(j, _)| j).collect();
+    new
+}
+
+/// The straight line of `lines` edge `(a, b)` lies along: parallel to it, its ends on the line's run, its middle within it.
+fn edge_line((a, b): (P2, P2), lines: &[SketchLine]) -> Option<usize> {
+    let mid = (a + b) * 0.5;
+    lines.iter().position(|l| {
+        let Some([c, d]) = straight(&l.curve) else { return false };
+        let dir = (d - c).unit();
+        let t = (mid - c).dot(dir);
+        c.dist(d) > 0.0
+            && [a, b].iter().all(|p| (*p - c).cross(dir).abs() <= crate::model::TOL)
+            && t >= -crate::model::TOL
+            && t <= c.dist(d) + crate::model::TOL
+    })
+}
+
+/// The floors and roofs with a picked line: a walk over every element, only when the command may have changed any (a type, the
+/// settings).
 fn picked_floors(m: &Model) -> Vec<Id> {
     m.elements
         .iter()
-        .filter(|(_, e)| matches!(e, Element::Floor(f) if f.sketch.iter().any(|l| l.picked.is_some())))
+        .filter(|(_, e)| follows(Some(e)) && e.sketch().is_some_and(|s| s.iter().any(|l| l.picked.is_some())))
         .map(|(id, _)| *id)
         .collect()
 }

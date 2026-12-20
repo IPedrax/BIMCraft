@@ -1666,7 +1666,8 @@ pub static ALL: &[Command] = &[
          `picked` on a wall (`{wall, face, offset}`, the offset its overhang), the plate height (the level, `offset` and the \
          edge's plate offset) is where the underside meets the wall's inside face (rafter) or outside face (truss), its core's \
          where the line was picked on the core, else its finish's; left out, or on a line drawn by hand, at the eave. A roof's \
-         picked lines don't follow their walls: a line no longer on its face bears at the eave",
+         picked lines follow their walls after each command, as a floor's do, each kept `offset` out from its face, its \
+         slope, plate offset and gable staying with its edge",
         roof,
     )
     .menu("Architecture > Roof"),
@@ -21369,7 +21370,7 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         let at = m.elements.id(id).unwrap_or_default();
         return Err(bad(c, connected(m, at, part, room, "its outline is the room's boundary at the walls' faces")));
     }
-    let floor = matches!(e, Element::Floor(_));
+    let floor = matches!(e, Element::Floor(_) | Element::Roof(_));
     let Some((r, lines)) = sketched_on(c, floor.then_some(m), p, "", &now)? else {
         return Ok(json!({"id": id, "sketch": now}));
     };

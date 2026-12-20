@@ -105,7 +105,7 @@ fn extend_into_wall_measures_from_the_core_faces_and_an_overhang_moves_the_eave_
 }
 
 #[test]
-fn a_line_drawn_by_hand_or_off_its_face_bears_at_the_eave() {
+fn a_line_drawn_by_hand_bears_at_the_eave_and_a_picked_one_follows_its_wall() {
     let mut s = Session::new();
     let w = house(&mut s);
     // Drawn by hand along the outside finish faces: no picks, so the eave datum.
@@ -120,9 +120,10 @@ fn a_line_drawn_by_hand_or_off_its_face_bears_at_the_eave() {
     let rafter = picked_roof(&mut s, &w, "exterior-finish", 0.0, Some("rafter"));
     let south = edge_at(&s, rafter, -100.0);
     assert_eq!(s.model.roof_bearing(&roof_of(&s, rafter), south), Some(200.0));
-    // The south wall moved 500 south: the roof's line no longer lies on its face, so that edge bears at the eave.
+    // The south wall moved 500 south: the roof's line follows it, and the edge still bears on the wall's inside face.
     run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -500]}));
-    assert_eq!(s.model.roof_bearing(&roof_of(&s, rafter), south), None, "off its face");
+    let south = edge_at(&s, rafter, -600.0);
+    assert_eq!(s.model.roof_bearing(&roof_of(&s, rafter), south), Some(200.0), "followed");
     assert!(under(&s, rafter, 4000.0, 3000.0).is_finite());
 }
 
