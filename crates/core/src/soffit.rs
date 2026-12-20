@@ -310,10 +310,21 @@ pub fn locks_kept(m: &Model, sketch: &[SketchLine], locks: &[Lock]) -> Vec<Lock>
 pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
     let m = &s.model;
     let mut changes: Vec<(Id, Soffit)> = Vec::new();
+    // Only a soffit the command touched, or one locked to a roof or a wall it touched, has anything to do.
+    let changed = match m.changed_since(before) {
+        crate::ids::Changed::Ids(ids) => Some(ids),
+        crate::ids::Changed::All => None,
+    };
     let soffits: Vec<Id> = m.lookup().rare("soffit").collect();
     for id in soffits {
         let Some(Element::Soffit(so)) = m.elements.get(id) else { continue };
         if so.locks.is_empty() {
+            continue;
+        }
+        if let Some(ids) = &changed
+            && !ids.contains(&id)
+            && !so.locks.iter().any(|k| before.elements.id(k.host).is_none_or(|h| ids.contains(&h)))
+        {
             continue;
         }
         let mut next = so.clone();
@@ -512,14 +523,13 @@ pub struct WallPick {
     pub face: Option<String>,
 }
 
+/// A sketch's lines, those picked on a roof or a wall by their place, and the roof edges and wall faces they were picked on.
+pub type Picked = (Vec<SketchLine>, Vec<usize>, Vec<Lock>);
+
 /// The sketch lines loops of picks make, as Pick Roof Edges and Pick Walls with the lines trimmed to meet: each pick the line
 /// it lies on, from where it crosses the one before in its loop to where it crosses the one after; which of them were picked
 /// on a roof or a wall rather than drawn; and the roof edge or wall face each was picked on, its host.
-pub fn lines_of_loops(
-    m: &Model,
-    loops: &[Vec<Pick>],
-    id_of: &dyn Fn(&serde_json::Value) -> Result<Id, String>,
-) -> Result<(Vec<SketchLine>, Vec<usize>, Vec<Lock>), String> {
+pub fn lines_of_loops(m: &Model, loops: &[Vec<Pick>], id_of: &dyn Fn(&serde_json::Value) -> Result<Id, String>) -> Result<Picked, String> {
     let mut out = Vec::new();
     let mut picked = Vec::new();
     let mut hosts = Vec::new();
