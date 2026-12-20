@@ -7335,8 +7335,8 @@ msgstr "Cylindre"
 msgid "Cyrillic Upper"
 msgstr ""
 
-#: crates/core/src/render.rs:8371
-#: crates/core/src/render.rs:8887
+#: crates/core/src/render.rs:8437
+#: crates/core/src/render.rs:8953
 msgid "DN"
 msgstr "DN"
 
@@ -28908,8 +28908,8 @@ msgstr "Type:"
 msgid "Types, separated by commas (blank: all):"
 msgstr ""
 
-#: crates/core/src/render.rs:8371
-#: crates/core/src/render.rs:8887
+#: crates/core/src/render.rs:8437
+#: crates/core/src/render.rs:8953
 msgid "UP"
 msgstr "HAUT"
 

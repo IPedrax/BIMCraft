@@ -194,8 +194,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Taglia negli appunti"
 
-#: crates/core/src/render.rs:8371
-#: crates/core/src/render.rs:8887
+#: crates/core/src/render.rs:8437
+#: crates/core/src/render.rs:8953
 msgid "DN"
 msgstr "GIÙ"
 
@@ -1253,8 +1253,8 @@ msgstr "Taratura"
 msgid "Type"
 msgstr "Tipo"
 
-#: crates/core/src/render.rs:8371
-#: crates/core/src/render.rs:8887
+#: crates/core/src/render.rs:8437
+#: crates/core/src/render.rs:8953
 msgid "UP"
 msgstr "SU"
 

@@ -194,8 +194,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Cắt vào khay nhớ tạm"
 
-#: crates/core/src/render.rs:8371
-#: crates/core/src/render.rs:8887
+#: crates/core/src/render.rs:8437
+#: crates/core/src/render.rs:8953
 msgid "DN"
 msgstr "XUỐNG"
 
@@ -1253,8 +1253,8 @@ msgstr "Dòng cắt (AT)"
 msgid "Type"
 msgstr "Kiểu"
 
-#: crates/core/src/render.rs:8371
-#: crates/core/src/render.rs:8887
+#: crates/core/src/render.rs:8437
+#: crates/core/src/render.rs:8953
 msgid "UP"
 msgstr "LÊN"
 
