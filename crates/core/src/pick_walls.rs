@@ -360,14 +360,16 @@ fn picked_floors(m: &Model) -> Vec<Id> {
         .collect()
 }
 
-/// Why a sketch's picks can't be: one on an element whose sketch doesn't follow walls (only a floor's does), or an offset out of
-/// range. For `Model::check`.
+/// Why a sketch's picks can't be: one on an element whose sketch isn't picked on walls (only a floor's, which follows them, and
+/// a roof's, which bears on them as its Rafter or Truss says), or an offset out of range. For `Model::check`.
 pub(crate) fn check(e: &Element, who: &str) -> Result<(), String> {
     let Some(sketch) = e.sketch() else { return Ok(()) };
     for (i, l) in sketch.iter().enumerate() {
         let Some(p) = &l.picked else { continue };
-        if !matches!(e, Element::Floor(_)) {
-            return Err(format!("{who}: sketch line {i} is `picked` on a wall, and only a floor's lines follow walls: leave `picked` out"));
+        if !matches!(e, Element::Floor(_) | Element::Roof(_)) {
+            return Err(format!(
+                "{who}: sketch line {i} is `picked` on a wall, and only a floor's or a roof's lines are picked: leave `picked` out"
+            ));
         }
         if !p.offset.is_finite() || p.offset.abs() > MAX_COORD {
             return Err(format!("{who}: sketch line {i}'s `picked` `offset` is {}: give mm within ±{MAX_COORD}", p.offset));
