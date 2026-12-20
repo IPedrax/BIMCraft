@@ -194,19 +194,21 @@ fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
         .collect()
 }
 
-/// The runs of every fascia the same as `f` that could meet one of its ends: on roof `r` and on the roofs whose footprint's
-/// box touches `r`'s (a run's ends are corners of its footprint, so a roof that doesn't touch has none to meet). Gathered
-/// once for a fascia, so building every roof grows with the roofs near each, not with the square of their number.
+/// The runs of every fascia the same as `f` that could meet one of its ends: roof `r`'s own first, then those on the roofs
+/// whose footprint's box touches `r`'s (a run's ends are corners of its footprint, so a roof that doesn't touch has none to
+/// meet). Gathered once for a fascia, so building every roof grows with the roofs near each, not with the square of their
+/// number.
 fn partners(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
     let mine = crate::geom::ring_box(&r.boundary, TOL);
     let touches = |o: &Roof| {
         let b = crate::geom::ring_box(&o.boundary, 0.0);
         b[0] <= mine[2] && mine[0] <= b[2] && b[1] <= mine[3] && mine[1] <= b[3]
     };
-    let mut out = Vec::new();
+    // A roof's own corners come first, so two roofs sharing an edge or a corner each mitre round their own.
+    let mut out: Vec<Run> = r.fascias.iter().filter(|g| g.same(f)).flat_map(|g| runs(m, r, g)).collect();
     for rid in m.rare("roof") {
         let Some(Element::Roof(o)) = m.elements.get(rid) else { continue };
-        if !o.fascias.iter().any(|g| g.same(f)) || !touches(o) {
+        if std::ptr::eq(o, r) || !o.fascias.iter().any(|g| g.same(f)) || !touches(o) {
             continue;
         }
         for g in o.fascias.iter().filter(|g| g.same(f)) {
@@ -216,12 +218,15 @@ fn partners(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
     out
 }
 
-/// The way the run among `partners` that meets a run end to end at `at`, height `z`, runs, if one does. `ends_here` looks
-/// for one whose run ends at `at` (it comes before), else one that starts there.
-fn meeting(partners: &[Run], at: P2, z: f64, ends_here: bool) -> Option<P2> {
+/// The way the run among `partners` that meets a run going way `d` end to end at `at`, height `z`, runs, if one does: the
+/// first found, `partners` putting the roof's own first. `ends_here` looks for one whose run ends at `at` (it comes before),
+/// else one that starts there. A run going back along the same line (another roof's, on an edge the two share) is no corner.
+fn meeting(partners: &[Run], at: P2, z: f64, d: P2, ends_here: bool) -> Option<P2> {
     partners.iter().find_map(|run| {
         let end = if ends_here { run.b } else { run.a };
-        (end.dist(at) <= TOL && (run.z - z).abs() <= TOL).then(|| (run.b - run.a).unit())
+        let e = (run.b - run.a).unit();
+        let back = e.0 * d.0 + e.1 * d.1 < -0.99;
+        (end.dist(at) <= TOL && (run.z - z).abs() <= TOL && !back).then_some(e)
     })
 }
 
@@ -244,12 +249,22 @@ fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
     let mut out = Vec::new();
     for run in runs(m, r, f) {
         let d = (run.b - run.a).unit();
-        let before = meeting(&near, run.a, run.z, true);
-        let after = meeting(&near, run.b, run.z, false);
-        let (xa, xb) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)));
+        let before = meeting(&near, run.a, run.z, d, true);
+        let after = meeting(&near, run.b, run.z, d, false);
+        let (mut xa, mut xb) = (across(before.unwrap_or(d), d), across(d, after.unwrap_or(d)));
         let at = |p: P2| [p.0, p.1, run.z];
         let flat = |v: P2| [v.0, v.1, 0.0];
-        let tris = crate::family::forms::sweep_run(&regions, (at(run.a), flat(xa)), (at(run.b), flat(xb)), [0.0, 0.0, 1.0])?;
+        let sweep =
+            |xa: P2, xb: P2| crate::family::forms::sweep_run(&regions, (at(run.a), flat(xa)), (at(run.b), flat(xb)), [0.0, 0.0, 1.0]);
+        // A run whose mitres can't be swept (they cross on a short run) is cut square, so it is built, not the whole
+        // fascia lost.
+        let tris = match sweep(xa, xb) {
+            Ok(t) => t,
+            Err(_) => {
+                (xa, xb) = (across(d, d), across(d, d));
+                sweep(xa, xb)?
+            }
+        };
         let mut footprint = vec![run.a + xa * lo, run.b + xb * lo, run.b + xb * hi, run.a + xa * hi];
         if crate::geom::area(&footprint) < 0.0 {
             footprint.reverse();
@@ -291,8 +306,8 @@ pub fn length(m: &Model, id: Id, n: usize) -> f64 {
         .into_iter()
         .map(|run| {
             let d = (run.b - run.a).unit();
-            let xa = across(meeting(&near, run.a, run.z, true).unwrap_or(d), d);
-            let xb = across(d, meeting(&near, run.b, run.z, false).unwrap_or(d));
+            let xa = across(meeting(&near, run.a, run.z, d, true).unwrap_or(d), d);
+            let xb = across(d, meeting(&near, run.b, run.z, d, false).unwrap_or(d));
             (run.a + xa * f.horizontal).dist(run.b + xb * f.horizontal)
         })
         .sum()
@@ -450,14 +465,17 @@ pub fn eave_at(
     best.map(|(.., id, k, line)| (id, k, line))
 }
 
-/// Edges `edges` of roof `old`, numbered again for `new`, the same roof after a command changed its footprint: where the
-/// footprint has as many edges as it had (moved, turned, mirrored, a point dragged), the same numbers; else each where the
-/// new footprint has an edge along it (both halves of one cut in two, one edge for two made one), and one that is gone left out. Gutters and anything
-/// else that names a roof's edges by number keeps them with it.
-pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize]) -> Vec<usize> {
+/// Edges `edges` of roof `old`, numbered again for `new`, the same roof after a command changed its footprint. Where the
+/// footprint has as many edges as it had and the command moved it (moved, turned, mirrored, a point dragged), the same
+/// numbers, so a fascia travels with its edge. Where the command gave the outline again (`redrawn`: Edit Boundary, a
+/// boundary set), by where they lie: an edge keeps its number while the edge of that number still lies along it or none
+/// does, and else takes the edge along it now (the same outline given from another line). Where the count changed, each
+/// takes every new edge along it (both halves of one cut in two, one edge for two made one), and one that is gone is left
+/// out. Gutters and anything else that names a roof's edges by number keeps them with it.
+pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize], redrawn: bool) -> Vec<usize> {
     let was: Vec<(P2, P2)> = old.edges().collect();
     let now: Vec<(P2, P2)> = new.edges().collect();
-    if was.len() == now.len() {
+    if was.len() == now.len() && !redrawn {
         return edges.to_vec();
     }
     // Whether `(c, d)` lies along `(a, b)`: on its line, and overlapping it.
@@ -476,7 +494,14 @@ pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize]) -> Vec<usize> {
     for &k in edges {
         let Some(&e) = was.get(k) else { continue };
         // Either lies along the other: a half of the edge, or the edge it is now a part of.
-        let found = now.iter().enumerate().filter(|(_, n)| along(e, **n) || along(**n, e)).map(|(i, _)| i);
+        let found: Vec<usize> = now.iter().enumerate().filter(|(_, n)| along(e, **n) || along(**n, e)).map(|(i, _)| i).collect();
+        let found = if was.len() != now.len() {
+            found
+        } else if found.is_empty() || found.contains(&k) {
+            vec![k]
+        } else {
+            found
+        };
         for i in found {
             if !out.contains(&i) {
                 out.push(i);
@@ -487,8 +512,8 @@ pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize]) -> Vec<usize> {
 }
 
 /// After a command: the fascias of each roof it changed the footprint of numbered again for its edges now
-/// ([`remap_edges`]); a fascia left on none goes.
-pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
+/// ([`remap_edges`], `redrawn` where the command gave a roof's outline again); a fascia left on none goes.
+pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool) {
     let changed: Vec<(Id, Roof)> = s
         .model
         .rare("roof")
@@ -503,7 +528,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
     let mut dropped = false;
     for (id, old) in changed {
         let Some(Element::Roof(now)) = s.model.elements.get(id) else { continue };
-        let edges: Vec<Vec<usize>> = now.fascias.iter().map(|f| remap_edges(&old, now, &f.edges)).collect();
+        let edges: Vec<Vec<usize>> = now.fascias.iter().map(|f| remap_edges(&old, now, &f.edges, redrawn)).collect();
         if now.fascias.iter().zip(&edges).all(|(f, e)| f.edges == *e) {
             continue;
         }

@@ -191,11 +191,16 @@ out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, off
 `fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
 GUID. An eave takes the same fascia once (another type, or the same at another offset, is another fascia). After every
 command, `fascia::keep` numbers a changed footprint's edges again (`fascia::remap_edges`, which gutters can use too): a
-footprint with as many edges as before (moved, turned, mirrored, a point dragged) keeps the numbers; else each edge goes to
-the new edges along it (both halves of one cut in two), one that is gone is dropped, and a fascia left on none goes. Two runs
+footprint with as many edges as before keeps the numbers where the command moved it (moved, turned, mirrored, a point
+dragged), so a fascia travels with its edge; where the command gave the outline again (`edit_boundary`, `modify` with a
+`boundary`), an edge keeps its number while the edge of that number still lies along it or none does, and else takes the
+number of the edge along it now (the same outline given from another line); a footprint with another count gives each edge the new edges along it (both halves of one
+cut in two), one that is gone is dropped, and a fascia left on none goes. Two runs
 mitre where one ends and the other starts when they are the same fascia, the same type, offsets, `at`, flips and angle, and
 their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, among the runs `fascia::partners` gathers
-once for a fascia: the same fascias on roofs whose footprint's box touches its roof's, since a run ends at a footprint corner): that is the only rule, as in Revit, with no join switch; anything else is cut square to the run. A fascia
+once for a fascia: the same fascias on roofs whose footprint's box touches its roof's, since a run ends at a footprint corner, its own roof's first, so two roofs sharing an edge or a corner each mitre round
+their own and never with a run going back along the shared edge; a run whose mitres can't be swept is cut square rather
+than lost): that is the only rule, as in Revit, with no join switch; anything else is cut square to the run. A fascia
 never mitres with a wall sweep (the user's rule): each looks only at its own kind. A roof edited under a fascia so that an
 edge is a gable now is no error: that run isn't built until it is an eave again. The 3D view draws each run as a mesh of
 the roof's in its type's material's colour (else the roof's), also on a roof another program drew; a plan draws one it cuts
