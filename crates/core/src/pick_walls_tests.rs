@@ -209,3 +209,57 @@ fn edit_boundary_keeps_the_picks_it_is_given_and_picks_are_refused_where_they_me
     let e = err(&mut s, "ceiling", json!({"sketch": ceiling}));
     assert!(e.contains("floor"), "{e}");
 }
+
+#[test]
+fn a_picked_edge_follows_a_wall_that_a_locked_dimension_moved() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let f = picked_floor(&mut s, &w, "exterior-core");
+    // West wall to east wall, locked: the east wall goes where the west wall goes.
+    let d = run(&mut s, "dimension", json!({"refs": [{"id": w[3]}, {"id": w[1]}], "at": [4000, -1000]}))["id"].as_u64().unwrap_or_default();
+    run(&mut s, "dimension_constraint", json!({"id": d, "locked": [0]}));
+    run(&mut s, "move", json!({"ids": [w[3]], "by": [-500, 0]}));
+    let east = s.model.wall(w[1]).cloned().expect("east");
+    assert!((east.start.0 - 7500.0).abs() < 1e-6, "the lock moved the east wall: {:?}", east.start);
+    let xs: Vec<f64> = floor(&s, f).boundary.iter().map(|p| p.0).collect();
+    let lo = xs.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    assert!((lo + 550.0).abs() < 1e-6, "west edge on the west wall's core face: {lo}");
+    assert!((hi - 7550.0).abs() < 1e-6, "east edge on the east wall's core face, where the lock put it: {hi}");
+}
+
+#[test]
+fn a_floor_pasted_without_its_walls_lets_them_go_and_one_pasted_with_them_follows_the_copies() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let f = picked_floor(&mut s, &w, "exterior-core");
+    run(&mut s, "level", json!({"name": "L2", "elevation": 3000}));
+    let new_floor = |s: &Session, old: &[Id]| -> Id {
+        s.model.elements.iter().find(|(id, e)| matches!(e, Element::Floor(_)) && !old.contains(id)).map(|(id, _)| *id).unwrap_or_default()
+    };
+    // The floor alone: its edges stay where they are, drawn, and the walls below no longer move it.
+    run(&mut s, "copy_to_clipboard", json!({"ids": [f], "view": 100000}));
+    run(&mut s, "paste", json!({"mode": "levels", "levels": ["L2"]}));
+    let alone = new_floor(&s, &[f]);
+    assert!((area(&s, alone) - 8.1 * 6.1).abs() < 1e-6);
+    assert!(floor(&s, alone).sketch.iter().all(|l| l.picked.is_none()), "{:?}", floor(&s, alone).sketch);
+    assert_eq!(floor(&s, f).sketch.iter().filter(|l| l.picked.is_some()).count(), 4, "the original keeps its picks");
+    run(&mut s, "move", json!({"ids": [w[1]], "by": [1000, 0]}));
+    assert!((area(&s, alone) - 8.1 * 6.1).abs() < 1e-6, "the pasted floor stays put");
+    assert!((area(&s, f) - 9.1 * 6.1).abs() < 1e-6, "the original follows its wall");
+    run(&mut s, "undo", json!({}));
+    // With its walls: the copy's picks name the copied walls, which move it, and the walls below don't.
+    let mut all = w.clone();
+    all.push(f);
+    run(&mut s, "copy_to_clipboard", json!({"ids": all, "view": 100000}));
+    let pasted = run(&mut s, "paste", json!({"mode": "levels", "levels": ["L2"]}));
+    let up = new_floor(&s, &[f, alone]);
+    let copies: Vec<Id> =
+        pasted["ids"].as_array().map(|v| v.iter().filter_map(Value::as_u64).filter(|id| *id != up).collect()).unwrap_or_default();
+    assert_eq!(copies.len(), 4, "{pasted}");
+    let named: Vec<crate::ids::Guid> = floor(&s, up).sketch.iter().filter_map(|l| l.picked.as_ref().map(|p| p.wall)).collect();
+    assert_eq!(named.len(), 4);
+    assert!(named.iter().all(|g| copies.iter().any(|c| s.model.guid(*c) == *g)), "the copy's picks name the copied walls");
+    run(&mut s, "move", json!({"ids": [w[1]], "by": [1000, 0]}));
+    assert!((area(&s, up) - 8.1 * 6.1).abs() < 1e-6, "the walls below don't move the copy");
+}
