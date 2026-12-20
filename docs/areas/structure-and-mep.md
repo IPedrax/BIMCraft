@@ -796,7 +796,7 @@ Lines ([views and graphics](views-and-graphics.md)). A framing type may carry `s
 gives (no table of species or design values is in the code): every tag and callout writes them after the size
 (`2x10 DF-L No.2 JOISTS @ 16" O.C.`). A header reads `(2) 2x10 HDR`: its plies, the `size` of the header rule it is (the rule the
 framing picked by the rough opening's width; a header cut to fit under the plates or edited reads as sawn) and the word HDR; `tag {category: framing, ids: [wall], roles: [header]}` tags a wall's headers. A beam's tag reads its
-type's name, as a Revit beam type names its size. Not yet: trusses.
+type's name, as a Revit beam type names its size. A framing type's Type Properties has them as typed rows: Size under Construction, Species and Grade under Materials and Finishes, and a Header Size beside each header rule (blank, none: the section as sawn). Not yet: trusses.
 
 ### Timber wall framing
 

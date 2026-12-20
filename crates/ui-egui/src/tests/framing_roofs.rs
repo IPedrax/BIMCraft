@@ -3,7 +3,7 @@
 //! Framing and Framing Lines in Visibility/Graphics.
 
 use super::*;
-use egui_kittest::kittest::NodeT;
+use egui_kittest::kittest::{By, NodeT};
 
 /// `choose`, for a label two combos share (the Properties one behind and the modal's): the last, the modal's.
 fn choose_last(h: &mut Harness<BimApp>, label: &str, option: &str) {
@@ -285,4 +285,74 @@ fn a_roof_type_frames_every_roof_of_it_from_its_type_properties() {
     press(&mut h, "OK");
     assert_eq!(field(&h, roof, "framing"), Value::Null, "{}", h.state().status.text);
     assert!(h.state().session.model.types.roof["2x10 Roof"].framing.is_none());
+}
+
+#[test]
+fn a_roofs_rafter_cut_and_fascia_depth_are_properties_and_the_depth_is_grey_on_a_plumb_cut() {
+    // Revit's two instance properties of a roof: Fascia Depth means nothing on a plumb cut, and is shown grey there.
+    let mut h = app("wall {\"points\": [[0,0],[8000,0],[8000,6000],[0,6000]], \"closed\": true}\nroof {\"slope\": 30, \"overhang\": 500}");
+    let roof = ids(&h, "roof")[0];
+    h.state_mut().selection = vec![roof];
+    h.run();
+    assert!(h.query_by_label("Rafter Cut").is_some() && h.query_by_label("Fascia Depth").is_some());
+    assert!(h.query_all(By::new().role(Role::TextInput).label("Fascia Depth")).next().is_none(), "a plumb cut: no depth to type");
+    choose(&mut h, "Rafter Cut", "Two Cut - Plumb");
+    assert_eq!(field(&h, roof, "rafter_cut"), json!("two_cut_plumb"), "{}", h.state().status.text);
+    assert!(field(&h, roof, "fascia_depth").as_f64().is_some_and(|d| d > 0.0), "a face to start from, which the cut needs");
+    type_into(&mut h, "Fascia Depth", "150");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, roof, "fascia_depth"), json!(150.0), "{}", h.state().status.text);
+    choose(&mut h, "Rafter Cut", "Plumb Cut");
+    assert!(field(&h, roof, "rafter_cut").is_null(), "plumb is the roof as it comes");
+    assert!(h.query_all(By::new().role(Role::TextInput).label("Fascia Depth")).next().is_none());
+}
+
+/// For a look (not a check): `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui framing_props_shots -- --ignored`.
+#[test]
+#[ignore]
+fn framing_props_shots() {
+    use crate::style::Profile;
+    let Ok(folder) = std::env::var("BIMCRAFT_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    let looks = [
+        ("rev-light", Profile::Rev, false, false),
+        ("rev-dark", Profile::Rev, true, false),
+        ("rev-dark-light-canvas", Profile::Rev, true, true),
+        ("bimcraft-light", Profile::BimCraft, false, false),
+        ("bimcraft-dark", Profile::BimCraft, true, false),
+    ];
+    let script = "wall {\"points\": [[0,0],[8000,0],[8000,6000],[0,6000]], \"closed\": true}\nroof {\"slope\": 30, \"overhang\": 500}";
+    for (name, profile, dark, light_canvas) in looks {
+        let save = |h: &mut Harness<BimApp>, what: &str| {
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("{what}-{name}.png"))).unwrap();
+        };
+        let mut h = super::software::drawn(script, profile, dark, light_canvas);
+        let roof = ids(&h, "roof")[0];
+        h.state_mut().selection = vec![roof];
+        h.run();
+        h.get_by_label("Fascia Depth").scroll_to_me();
+        save(&mut h, "roof-plumb");
+        h.state_mut().session.execute("modify", &json!({"ids": [roof], "rafter_cut": "two_cut_plumb", "fascia_depth": 150})).unwrap();
+        h.run();
+        h.get_by_label("Fascia Depth").scroll_to_me();
+        save(&mut h, "roof-two-cut");
+        let t = bimcraft_core::framing::DEFAULT_TYPE;
+        h.state_mut()
+            .session
+            .execute(
+                "type",
+                &json!({"category": "framing", "name": t, "size": "2x6", "species": "SPF", "grade": "No.2",
+                    "headers": [{"up_to": 1250, "depth": 184, "plies": 2, "size": "2x8"}, {"depth": 235, "plies": 2, "size": "2x10"}]}),
+            )
+            .unwrap();
+        h.state_mut().type_dialog =
+            Some(crate::properties::TypeDialog::new(&h.state().session.model.clone(), "framing", t.to_string(), Vec::new(), true));
+        save(&mut h, "framing-type-top");
+        if let Some(f) = h.state_mut().type_dialog.as_mut().and_then(|d| d.framing.as_mut()) {
+            f.part = Some(crate::framing_diagram::Part::Header);
+            f.seek = true;
+        }
+        save(&mut h, "framing-type-headers");
+    }
 }

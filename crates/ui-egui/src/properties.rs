@@ -164,7 +164,7 @@ fn relevant(e: &Value, key: &str) -> bool {
         // Opening Area is for a family that cuts its host, or a door's or a window's rectangle.
         (_, "values.Opening Area") => !e["values"]["Opening Area"].is_null(),
         // An extrusion roof takes its pitch from its profile, not the footprint's slope.
-        (_, "slope") => e["extrusion"].is_null(),
+        (_, "slope" | "rafter_cut" | "fascia_depth") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
         // A datum's offsets are from its scope box's boundary: none without one.
@@ -550,6 +550,17 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "extrusion.from", msg!("Extrusion Start"), LengthIf),
             ("Constraints", "extrusion.to", msg!("Extrusion End"), LengthIf),
             ("Structural", "framing", "Framing", Framing),
+            (
+                "Construction",
+                "rafter_cut",
+                msg!("Rafter Cut"),
+                Choice(&[
+                    ("plumb", msg!("Plumb Cut")),
+                    ("two_cut_plumb", msg!("Two Cut - Plumb")),
+                    ("two_cut_square", msg!("Two Cut - Square")),
+                ]),
+            ),
+            ("Construction", "fascia_depth", msg!("Fascia Depth"), Length),
             ("Dimensions", "slope", "Slope", RoofPitch),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Dimensions", "ridge", msg!("Max Ridge Height"), LengthShown),
@@ -1777,15 +1788,21 @@ enum Typed {
     Count,
     /// Lengths parted by commas, or none.
     Lengths,
+    /// A word or two as a framing plan writes them (a size, a species, a grade), or none.
+    Text,
 }
 
 /// A framing type's typed fields: its group, its key, which of the key's pair it is (none for the key itself), its label and
 /// what it holds.
-const FRAMING_FIELDS: [(&str, &str, Option<usize>, &str, Typed); 17] = [
+const FRAMING_FIELDS: [(&str, &str, Option<usize>, &str, Typed); 20] = [
     // A wall's studs, a floor's joists and a roof's rafters alike.
     ("Construction", "spacing", None, msg!("Spacing"), Typed::Length),
     ("Construction", "thickness", None, msg!("Thickness"), Typed::Length),
     ("Construction", "depth", None, msg!("Depth"), Typed::Length),
+    // What a framing plan calls the members, and their wood: text the engineer gives.
+    ("Construction", "size", None, msg!("Size"), Typed::Text),
+    ("Materials and Finishes", "species", None, msg!("Species"), Typed::Text),
+    ("Materials and Finishes", "grade", None, msg!("Grade"), Typed::Text),
     ("Walls", "bottom_plates", None, msg!("Bottom Plates"), Typed::Count),
     ("Walls", "top_plates", None, msg!("Top Plates"), Typed::Count),
     ("Walls", "blocking", None, msg!("Blocking Heights"), Typed::Lengths),
@@ -1846,8 +1863,8 @@ pub(crate) struct FramingRows {
     pub(crate) seek: bool,
 }
 
-/// A header as typed: up to (blank, any), depth, plies, flat.
-type HeaderRow = (String, String, String, bool);
+/// A header as typed: up to (blank, any), depth, plies, flat, and what a plan calls it (blank, its section as sawn).
+type HeaderRow = (String, String, String, bool, String);
 
 impl FramingRows {
     fn new(m: &Model, name: &str) -> FramingRows {
@@ -1860,6 +1877,7 @@ impl FramingRows {
                 match kind {
                     Typed::Length => v.as_f64().map_or_else(String::new, |x| units.length(x)),
                     Typed::Count => v.as_u64().map_or_else(String::new, |n| n.to_string()),
+                    Typed::Text => v.as_str().unwrap_or_default().to_string(),
                     Typed::Lengths => {
                         v.as_array().into_iter().flatten().filter_map(Value::as_f64).map(|x| units.length(x)).collect::<Vec<_>>().join(", ")
                     }
@@ -1879,6 +1897,7 @@ impl FramingRows {
                     h["depth"].as_f64().map_or_else(String::new, |x| units.length(x)),
                     h["plies"].as_u64().unwrap_or(1).to_string(),
                     h["flat"].as_bool().unwrap_or(false),
+                    h["size"].as_str().unwrap_or_default().to_string(),
                 )
             })
             .collect();
@@ -1922,7 +1941,7 @@ impl FramingRows {
     fn rows(&mut self, tb: &mut typeprops::Table, group: &str, materials: &[String], units: Units) {
         for ((g, _, _, label, kind), typed) in FRAMING_FIELDS.iter().zip(&mut self.typed) {
             if *g == group {
-                tb.text(t(label), typed, if *kind == Typed::Count { "" } else { units.name() });
+                tb.text(t(label), typed, if matches!(kind, Typed::Count | Typed::Text) { "" } else { units.name() });
             }
         }
         for ((_, g, label, values), picked) in FRAMING_CHOICES.iter().zip(&mut self.picked) {
@@ -1987,6 +2006,8 @@ impl FramingRows {
                 Typed::Count => {
                     json!(typed.trim().parse::<u32>().map_err(|_| tf("{}: `{}` is not a whole number", &[t(label), typed.trim()]))?)
                 }
+                Typed::Text if typed.trim().is_empty() => Value::Null,
+                Typed::Text => json!(typed.trim()),
                 Typed::Lengths if typed.trim().is_empty() => json!([]),
                 Typed::Lengths => json!(typed.split(',').map(length).collect::<Result<Vec<_>, _>>()?),
             };
@@ -2011,12 +2032,15 @@ impl FramingRows {
             let headers = self
                 .headers
                 .iter()
-                .map(|(up_to, depth, plies, flat)| {
+                .map(|(up_to, depth, plies, flat, size)| {
                     let mut h = json!({"depth": length(t("Header Depth"), depth)?, "flat": flat});
                     h["plies"] =
                         json!(plies.trim().parse::<u32>().map_err(|_| tf("{}: `{}` is not a whole number", &[t("Plies"), plies.trim()]))?);
                     if !up_to.trim().is_empty() {
                         h["up_to"] = json!(length(t("Up To"), up_to)?);
+                    }
+                    if !size.trim().is_empty() {
+                        h["size"] = json!(size.trim());
                     }
                     Ok(h)
                 })
@@ -2189,19 +2213,23 @@ fn header_editor(ui: &mut Ui, rows: &mut Vec<HeaderRow>, units: Units) {
             .color(pal().muted),
     );
     let mut gone = None;
-    Grid::new("framing-headers").num_columns(5).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
+    Grid::new("framing-headers").num_columns(6).striped(true).spacing(vec2(8.0, 4.0)).show(ui, |ui| {
         let up_to = ui.label(RichText::new(t("Up To")).color(pal().muted));
         let depth = ui.label(RichText::new(t("Header Depth")).color(pal().muted));
         let plies = ui.label(RichText::new(t("Plies")).color(pal().muted));
         ui.label(RichText::new(t("Flat")).color(pal().muted));
+        let size = ui.label(RichText::new(t("Header Size")).color(pal().muted));
         ui.label("");
         ui.end_row();
         let many = rows.len() > 1;
-        for (k, (u, d, p, flat)) in rows.iter_mut().enumerate() {
+        for (k, (u, d, p, flat, s)) in rows.iter_mut().enumerate() {
             ui.add_sized([80.0, 20.0], TextEdit::singleline(u).hint_text(t("any"))).labelled_by(up_to.id);
             ui.add_sized([80.0, 20.0], TextEdit::singleline(d).hint_text(units.name())).labelled_by(depth.id);
             ui.add_sized([40.0, 20.0], TextEdit::singleline(p)).labelled_by(plies.id);
-            ui.checkbox(flat, "");
+            // A checkbox without text names itself "" for screen readers: its column's name.
+            let (r, lies) = (ui.checkbox(flat, ""), *flat);
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, lies, t("Flat")));
+            ui.add_sized([64.0, 20.0], TextEdit::singleline(s).hint_text(t("as sawn"))).labelled_by(size.id);
             if ui.add_enabled(many, Button::new(t("Delete")).small()).clicked() {
                 gone = Some(k);
             }
@@ -2212,8 +2240,8 @@ fn header_editor(ui: &mut Ui, rows: &mut Vec<HeaderRow>, units: Units) {
         rows.remove(k);
     }
     if rows.len() < 8 && ui.button(t("Add Header")).clicked() {
-        let last = rows.last().cloned().unwrap_or_else(|| (String::new(), units.length(184.0), "2".into(), false));
-        rows.push((String::new(), last.1, last.2, last.3));
+        let last = rows.last().cloned().unwrap_or_else(|| (String::new(), units.length(184.0), "2".into(), false, String::new()));
+        rows.push((String::new(), last.1, last.2, last.3, String::new()));
     }
 }
 
@@ -3590,6 +3618,8 @@ impl BimApp {
                         Length if key == "offset" && !v["host"].is_null() => LengthShown,
                         Point if paper => PaperPoint,
                         Length if followed && key == "offset" => LengthShown,
+                        // A plumb cut has no fascia depth: grey, as Revit shows it.
+                        Length if key == "fascia_depth" && matches!(v["rafter_cut"].as_str(), None | Some("plumb")) => LengthShown,
                         kind => kind,
                     };
                     let label = t(label);
@@ -4039,6 +4069,15 @@ impl BimApp {
                     && ids.iter().all(|id| matches!(model.elements.get(*id), Some(Element::Grid(_) | Element::Level(_))))
                 {
                     (p["start_offset"], p["end_offset"]) = (json!(0.0), json!(0.0));
+                }
+                // A two cut needs a face to cut: one not given a Fascia Depth yet starts at half the roof's thickness, there
+                // to be typed over, since the cut with none is refused.
+                if key == "rafter_cut"
+                    && p["rafter_cut"] != "plumb"
+                    && all.iter().all(|e| e["fascia_depth"].as_f64().unwrap_or(0.0) <= 0.0)
+                    && let Some(thick) = first["thickness"].as_f64().filter(|x| *x > 0.0)
+                {
+                    p["fascia_depth"] = json!((thick / 2.0).round());
                 }
                 p["ids"] = json!(ids);
                 if key == "slope"

@@ -394,7 +394,9 @@ adaptation, not a claim of the same dialog in native Revit.
 signed delta in mm; `allow_eave_change: true` explicitly accepts it. The choice flags are command-only. `all` cannot be
 combined with a separate `slopes` array. Inherited-only roofs retain direct overall editing. No stored datum or file-format
 change is introduced; the existing eave/overhang semantics are preserved and made explicit before the edit.
-**Rafter Cut and Fascia Depth.** As Revit's, a footprint roof's `rafter_cut` says how its eaves end (`RafterCut`, format
+**Rafter Cut and Fascia Depth.** In the desktop both are rows of a roof's Properties under Construction, as Revit has them: Rafter Cut a
+drop-down (Plumb Cut, Two Cut - Plumb, Two Cut - Square), Fascia Depth typed, and grey on a plumb cut, which has none. A roof
+given a two cut with no depth yet takes half its thickness with it, to be typed over, since the cut without one is refused. As Revit's, a footprint roof's `rafter_cut` says how its eaves end (`RafterCut`, format
 22): `plumb`, the default, a face standing plumb the roof's whole thickness; `two_cut_plumb`, a plumb face `fascia_depth` mm
 tall down from the eave's top, then a level cut in to the underside; `two_cut_square`, a face square to the slope
 `fascia_depth` mm deep, then a level cut in from its foot. Each sloping edge is cut, courtyards' too, never a gable. The
