@@ -92,12 +92,17 @@ fn annotate(h: &mut Harness<BimApp>, view: Id, ceiling: bool, plan: bool, label:
         click(h, P2(9000.0, top / 2.0));
         key(h, Key::Escape);
         in_view(h, made(h, "dimension", &before), view, ceiling, &format!("{label}: dimension"));
-        // A tag on the south wall, which both see (issue 894).
+        // A tag on the south wall, which both see (issue 894): its head where the click is, as Revit's.
         let before = ids(h, "tag");
         tool(h, Tool::Tag);
         click(h, P2(2000.0, 1500.0));
         key(h, Key::Escape);
-        in_view(h, made(h, "tag", &before), view, ceiling, &format!("{label}: tag"));
+        let tag = made(h, "tag", &before);
+        in_view(h, tag, view, ceiling, &format!("{label}: tag"));
+        let m = &h.state().session.model;
+        let Some(Element::Tag(t)) = m.elements.get(tag) else { panic!("{label}: {tag} is no tag") };
+        let head = m.tag_anchor(t).map(|a| a + t.offset).unwrap_or_else(|| panic!("{label}: the tag points nowhere"));
+        assert!(head.dist(P2(2000.0, 1500.0)) < 50.0, "{label}: the tag's head {head:?} is where the click was");
     }
 }
 
