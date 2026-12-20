@@ -1495,12 +1495,11 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.line(&[(11.5, 5.0), (15.0, 6.0), (13.7, 9.4)]);
         }
         Icon::ExtendIntoWall => {
-            // A wall's core between a finish on each side, and an arrow run in through the near finish to the core's face.
-            g.closed(&[(10.5, 4.0), (21.5, 4.0), (21.5, 20.0), (10.5, 20.0)]);
-            g.line(&[(13.0, 4.0), (13.0, 20.0)]);
-            g.line(&[(19.0, 4.0), (19.0, 20.0)]);
-            g.line(&[(2.5, 12.0), (13.0, 12.0)]);
-            g.line(&[(9.5, 8.5), (13.0, 12.0), (9.5, 15.5)]);
+            // A wall's finish and its core, and an arrow run in to the core's face.
+            g.closed(&[(14.0, 4.0), (21.0, 4.0), (21.0, 20.0), (14.0, 20.0)]);
+            g.line(&[(16.5, 4.0), (16.5, 20.0)]);
+            g.line(&[(3.0, 12.0), (16.0, 12.0)]);
+            g.line(&[(12.5, 8.5), (16.0, 12.0), (12.5, 15.5)]);
         }
         Icon::DefineSlope => {
             // A slope, and its angle.
