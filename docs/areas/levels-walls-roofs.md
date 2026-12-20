@@ -449,12 +449,23 @@ tool on instead). `sketch {"wall": ..., "face": ..., "offset": ...}` gives one w
 the same line, face names and finish fallback as the UI. Pick Walls and Walls' Outline take an Offset as well, and an
 `outline_offset`: a positive one moves the line away from the wall, through its thickness, and a negative one toward its
 inside. The line Pick Walls places in a
-sketch remembers its wall, face and offset only while that sketch is open: while Pick Walls is on, the line the click would
+floor's sketch remembers its wall, face and offset (`picked`), and keeps it after Finish: while Pick Walls is on, the line the click would
 place is previewed on the face under the pointer, and Space flips it to the other face of its wall. Selecting the line in
 Modify shows the wall, Extend
 into wall (to core) and Offset, and Flip (or a double click) puts it on the other side of the wall. A line changed by hand
-(a grip, a trim, a fillet, an offset or a split) stops following its wall. After Finish the floor is its outline's
-coordinates like any other: a wall moved later does not move the floor under it, unlike Revit's line kept tied to its wall.
+(a grip, a trim, a fillet, an offset or a split) off its wall's face stops following its wall; one only run on or cut back
+along the face keeps it. A floor's picked line stays on its wall after Finish, as Revit's does (#680, `pick_walls.rs`): a
+command that moves, turns, flips or retypes a wall (or edits its type's layers) puts each line picked on it back on the face
+it names, the face worked out again from the wall's layers (so a core face stays on the studs when the siding gets thicker),
+and the lines it meets at its ends run on along themselves to meet it again (`pick_walls::fit`); the floor's outline is solved
+again in the same undo step, and a wall that would leave the floor no outline refuses the command, naming the floor. A flipped
+wall keeps the floor on the same side: the line takes the face of the same kind on that side, as Revit 2027 does. A floor
+moved, or its sketch edited, off its walls lets them go; one moved with them keeps them. A wall deleted leaves its line where
+it was, drawn, and the reply's `warning` says so. Edit Boundary opens with the picked lines picked again, so the Options Bar's
+core and Offset still apply to them. In a command a sketch line takes `picked: {wall: id | GUID, face, offset?}`, and a line
+given by `picked` alone is that face's line, joined to its neighbours: `floor {sketch: [{picked: {wall: 100001, face:
+"exterior-core"}}, …]}` is Pick Walls for agents. Only floors keep `picked` for now; a ceiling's, a roof's or a shaft's sketch
+refuses it.
 `Model::roof_faces` are its slopes, each the loops round it in plan (a slope can close round a courtyard whose far side is a
 gable) with the plane of its underside, trimmed where it `join`s another; `Model::roof_pieces` are those less their holes
 and its `openings`, convex where cut. Each slope is its type's thickness square to it, so a steeper one is thicker plumb: where slopes of different

@@ -34039,3 +34039,32 @@ msgstr "Góra"
 #: crates/ui-egui/src/notes.rs:652
 #~ msgid "Letter Spacing"
 #~ msgstr ""
+
+
+#: crates/core/src/dims.rs:506
+msgid "Center of core"
+msgstr ""
+
+#: crates/core/src/dims.rs:507
+msgid "Faces of core"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8844
+msgid "Pick a wall line (Tab cycles its lines), a door, a window, a grid or an endpoint to measure from."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8303
+msgid "Prefer:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8316
+msgid "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, its core's and its layers'."
+msgstr ""
+
+#: crates/core/src/dims.rs:504
+msgid "Wall centerlines"
+msgstr ""
+
+#: crates/core/src/dims.rs:505
+msgid "Wall faces"
+msgstr ""

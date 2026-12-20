@@ -2566,6 +2566,10 @@ fn hostile_params_never_panic_or_break_the_model() {
         json!({"start": [0, 0], "angle": 0, "multistorey": true, "top_level": 100002, "riser": 1e-9}),
         json!({"sketch": [{"riser": [[0, 0], [1e300, 0]], "outline": [[0, 0]]}, {"riser": "x"}], "height": 1e9}),
         json!({"sketch": [{"riser": [[0, 0], [1000, 0]]}, {"riser": [[0, 1e-9], [1000, 1e-9]], "outline": [[0, 0], [1, 0], [0, 1e300]]}], "spiral": {"radius": 5}}),
+        // Pick Walls lines (#680): a wall by id or not, a face or not, an offset out of range, a line given by its wall alone.
+        json!({"sketch": [{"picked": {"wall": 100002, "face": "exterior-core", "offset": 1e300}}, {"picked": {"wall": 100002, "face": "centre"}}]}),
+        json!({"sketch": [{"picked": {"wall": "x", "face": 5}}, {"picked": null, "start": [0, 0], "end": [1, 0]}, {"picked": []}]}),
+        json!({"id": 100002, "sketch": [{"picked": {"wall": 100002, "face": "interior-finish", "offset": -1e9}, "start": [0, 0], "end": [1e300, 0]}]}),
         json!({"start": [0, 0], "angle": 0, "landings": [{"at": 6, "turn": 90, "width": 1e300}, {"at": 10, "turn": 180, "width": 5e-324}]}),
         json!({"id": 100002, "headroom": 1e300}),
         json!({"id": 100002, "headroom": 2000, "margin": 1e300}),
