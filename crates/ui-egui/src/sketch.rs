@@ -2126,7 +2126,9 @@ impl BimApp {
         let units = self.session.model.units.name().to_string();
         let (mut core, mut offset) = (self.pick_core, self.pick_offset.clone());
         let checkbox = ui.checkbox(&mut core, t("Extend into wall (to core)"));
-        let l = ui.label(t("Offset:"));
+        // A roof footprint's is its overhang, as the ribbon's Create Roof panel names it.
+        let roof = matches!(self.sketch.as_ref().map(|sk| sk.of), Some(Of::Contour(d)) if matches!(d.target, ContourTarget::Roof { .. }));
+        let l = ui.label(t(if roof { "Overhang:" } else { "Offset:" }));
         let edit = TextEdit::singleline(&mut offset).desired_width(70.0).hint_text(&units).id(egui::Id::unique("pick-offset"));
         let field = ui.add(edit).labelled_by(l.id);
         self.pick_core = core;
