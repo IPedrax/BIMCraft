@@ -653,12 +653,19 @@ fn a_big_message_goes_in_the_background_and_what_is_live_goes_past_it() {
     }
     assert!(sent_live, "the big message went in the background");
     let ops: Vec<&str> = seen.iter().map(|m| m["op"].as_str().unwrap_or("")).collect();
-    let at = |op: &str| ops.iter().position(|o| *o == op).unwrap_or_else(|| panic!("{op} in {ops:?}"));
-    assert!(at("parts coming") < at("presence") && at("presence") < at("delta"), "the live one went past: {ops:?}");
     assert!(ops.contains(&"parts progress"), "{ops:?}");
+    let at = |op: &str| ops.iter().position(|o| *o == op).unwrap_or_else(|| panic!("{op} in {ops:?}"));
     assert_eq!(seen[at("delta")], big);
-    // Its end is said after it.
-    assert!(matches!(guest.wait_event(Duration::from_secs(5)), Some(GuestEvent::Message(m)) if m["op"] == "parts done"));
+    // What is live goes past the parts while they come, or after them when the line had already taken the whole of the big
+    // one (`wire`'s test holds the order exactly on a line it reads itself): it always comes, and the big one's end after it.
+    let (mut live, mut done) = (ops.contains(&"presence"), false);
+    while !(live && done) {
+        match guest.wait_event(Duration::from_secs(5)) {
+            Some(GuestEvent::Message(m)) if m["op"] == "presence" => live = true,
+            Some(GuestEvent::Message(m)) if m["op"] == "parts done" => done = true,
+            other => panic!("expected presence and parts done, got {other:?}"),
+        }
+    }
 }
 
 #[test]
