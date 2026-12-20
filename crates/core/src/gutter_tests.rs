@@ -592,3 +592,77 @@ fn the_gutter_tools_hover_reads_the_fascias_profile_once_an_eave() {
     let (_, n) = evals(|| crate::gutter::host_at(&s.model, &cam, (800.0, 500.0), 8.0, &|_| true));
     assert_eq!(n, 6, "the fascia's profile worked out once for each of the six eaves a frame, not again for each corner");
 }
+
+/// Two roofs `a` and `b` side by side, the same gutter on every eave of `b`, then of both; and `b`'s gutters' volumes,
+/// first alone and then with `a`'s.
+fn beside(b_boundary: Value) -> (Vec<f64>, Vec<f64>, usize) {
+    let mut s = Session::new();
+    profiles(&mut s);
+    let a =
+        run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30}))["id"].as_u64().unwrap() as Id;
+    let b = run(&mut s, "roof", json!({"boundary": b_boundary, "slope": 30}))["id"].as_u64().unwrap() as Id;
+    run(&mut s, "gutter", json!({"roof": b, "type": "K5"}));
+    let alone: Vec<f64> = gutters(&s.model, b).iter().map(|t| volume(t)).collect();
+    run(&mut s, "gutter", json!({"roof": a, "type": "K5"}));
+    let both: Vec<f64> = gutters(&s.model, b).iter().map(|t| volume(t)).collect();
+    (alone, both, gutters(&s.model, a).len())
+}
+
+#[test]
+fn gutters_on_two_roofs_sharing_an_edge_both_build_each_mitred_round_its_own_roof() {
+    let (alone, both, a) = beside(json!([[4000, 0], [8000, 0], [8000, 4000], [4000, 4000]]));
+    assert_eq!(alone.len(), 4);
+    assert_eq!(a, 4, "the first roof's gutter builds on all four eaves");
+    assert_eq!(both.len(), 4, "the second roof's gutter doesn't vanish when the first's runs along the edge they share");
+    for (x, y) in alone.iter().zip(&both) {
+        assert!((x - y).abs() < 1.0, "each run keeps its own roof's mitres: {alone:?} then {both:?}");
+    }
+}
+
+#[test]
+fn gutters_on_two_roofs_touching_at_a_corner_keep_their_own_roofs_mitres() {
+    let (alone, both, a) = beside(json!([[4000, 4000], [8000, 4000], [8000, 8000], [4000, 8000]]));
+    assert_eq!((alone.len(), a, both.len()), (4, 4, 4));
+    for (x, y) in alone.iter().zip(&both) {
+        assert!((x - y).abs() < 1.0, "a corner the other roof touches keeps the mitre round this roof: {alone:?} then {both:?}");
+    }
+}
+
+#[test]
+fn a_gutter_keeps_to_its_eave_when_its_roofs_outline_is_given_again_in_another_order() {
+    let (mut s, id) = hip();
+    run(&mut s, "gutter", json!({"roof": id, "edges": [0], "type": "K5"}));
+    // The same square, its lines given east first: the south eave is edge 3 now, and the gutter goes with it.
+    let lines = json!([[[4000, 0], [4000, 4000]], [[4000, 4000], [0, 4000]], [[0, 4000], [0, 0]], [[0, 0], [4000, 0]]]);
+    run(&mut s, "edit_boundary", json!({"id": id, "sketch": lines}));
+    let r = roof(&s.model, id);
+    let south = (0..r.boundary.len())
+        .find(|k| crate::fascia::edge_run(r, *k).is_some_and(|(a, b)| a.1.abs() < 1e-6 && b.1.abs() < 1e-6))
+        .expect("a south edge");
+    assert_eq!(r.gutters[0].edges, vec![south]);
+    assert!(all(&s.model, id).iter().flatten().all(|q| q[1] <= 1e-6), "still along the south eave");
+}
+
+#[test]
+fn a_gutter_travels_with_its_edge_when_its_roof_is_moved_turned_or_mirrored() {
+    // Each lands its edge on a line another edge had: the gutter goes with its own edge, not to the one now on its old line.
+    let on = |boundary: Value, edge: usize, cmd: &str, p: Value| {
+        let mut s = Session::new();
+        profiles(&mut s);
+        let id = run(&mut s, "roof", json!({"boundary": boundary, "slope": 30}))["id"].as_u64().unwrap() as Id;
+        run(&mut s, "gutter", json!({"roof": id, "edges": [edge], "type": "K5"}));
+        let mut p = p;
+        p["ids"] = json!([id]);
+        run(&mut s, cmd, p);
+        let pts: Vec<P3> = all(&s.model, id).into_iter().flatten().collect();
+        assert!(!pts.is_empty());
+        pts
+    };
+    let rect = json!([[0, 0], [6000, 0], [6000, 4000], [0, 4000]]);
+    let pts = on(rect.clone(), 2, "move", json!({"by": [0, 4000]}));
+    assert!(pts.iter().all(|q| q[1] >= 8000.0 - 1e-6), "moved north with its north eave: {pts:?}");
+    let pts = on(rect.clone(), 0, "rotate", json!({"about": [3000, 2000], "angle": 180}));
+    assert!(pts.iter().all(|q| q[1] >= 4000.0 - 1e-6), "turned half round, the south eave's gutter is on the north: {pts:?}");
+    let pts = on(rect, 3, "mirror", json!({"axis": [[3000, 0], [3000, 1000]]}));
+    assert!(pts.iter().all(|q| q[0] >= 6000.0 - 1e-6), "mirrored, the west eave's gutter is on the east: {pts:?}");
+}

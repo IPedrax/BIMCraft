@@ -307,7 +307,7 @@ pub fn locks_kept(m: &Model, sketch: &[SketchLine], locks: &[Lock]) -> Vec<Lock>
 
 /// After a command: every soffit whose locked lines' hosts moved follows them, its sketch redrawn ([`followed`]) and its
 /// outline solved again from it; one whose sketch would no longer close keeps its outline. A lock whose host is gone goes.
-pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
+pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool) {
     let m = &s.model;
     let mut changes: Vec<(Id, Soffit)> = Vec::new();
     // Only a soffit the command touched, or one locked to a roof or a wall it touched, has anything to do.
@@ -328,9 +328,10 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
             continue;
         }
         let mut next = so.clone();
-        // A roof whose footprint was drawn again numbers its edges anew: each lock goes to the edge its line still lies along
-        // (the footprint drawn from another corner, or an edge cut in two), else with its edge to its new number
-        // (`fascia::remap_edges`: moved, turned, a point dragged), and lets go where the edge is gone.
+        // A roof whose footprint changed numbers its edges anew. Where the command gave the outline again (`redrawn`), each
+        // lock goes to the edge its line still lies along (drawn from another corner, or an edge cut in two); else, and where
+        // none, with its edge to its new number (`fascia::remap_edges`: moved, turned, mirrored); it lets go where the edge
+        // is gone.
         next.locks = next
             .locks
             .iter()
@@ -343,7 +344,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
                     return Some(k.clone());
                 }
                 let line = next.sketch.get(k.line).and_then(straight);
-                let along = line.and_then(|l| {
+                let along = line.filter(|_| redrawn).and_then(|l| {
                     now.edges()
                         .enumerate()
                         .map(|(e, (a, b))| (e, overlap(l, [a, b])))
@@ -351,7 +352,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
                         .max_by(|x, y| x.1.total_cmp(&y.1))
                         .map(|(e, _)| e)
                 });
-                let pick = along.or_else(|| crate::fascia::remap_edges(was, now, &[edge]).first().copied())?;
+                let pick = along.or_else(|| crate::fascia::remap_edges(was, now, &[edge], redrawn).first().copied())?;
                 Some(Lock { edge: Some(pick), ..k.clone() })
             })
             .collect();

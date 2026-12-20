@@ -1004,12 +1004,14 @@ impl Session {
                 }
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
-                    // A roof's fascias keep to its eaves where the command changed its footprint.
-                    crate::fascia::keep(self, &before);
-                    crate::gutter::keep(self, &before);
+                    // A roof's fascias and gutters keep to its eaves where the command changed its footprint: by where
+                    // they lie where it gave the outline again, else travelling with their edges.
+                    let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
+                    crate::fascia::keep(self, &before, redrawn);
+                    crate::gutter::keep(self, &before, redrawn);
                     crate::constraints::keep(self, &before)?;
                     // A soffit's locked lines follow the roof edges and wall faces they are locked to.
-                    crate::soffit::keep(self, &before);
+                    crate::soffit::keep(self, &before, redrawn);
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // Tests hold that to what following every level makes.
