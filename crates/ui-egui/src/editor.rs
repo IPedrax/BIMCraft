@@ -1279,13 +1279,8 @@ impl FamilyEditor {
         if family.category.hosted() {
             // Its origin in the middle of the wall, which fixes it across, and on the wall's base, a sill of 0 up it.
             place(&mut s, "wall", json!({"points": [[-2500, y], [2500, y]], "base_offset": z}))?;
-            // A window's sill on Ref. Level: its forms are drawn in axes whose z is up from the sill, as its planes are.
             let kind = if family.category == Category::Door { "door" } else { "window" };
-            let mut p = json!({"at": [x, y], "family": name, "type": type_name});
-            if kind == "window" {
-                p["sill"] = json!(0);
-            }
-            place(&mut s, kind, p)?;
+            place(&mut s, kind, json!({"at": [x, y], "family": name, "type": type_name, "sill": 0}))?;
         } else if family.is_paper() {
             // Its symbols are drawn in the plan of Ref. Level, its own millimetres at 1 : 1.
             let level = match s.model_mut().levels().first() {

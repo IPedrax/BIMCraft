@@ -638,8 +638,8 @@ pub static ALL: &[Command] = &[
         ui_msg!("Door"),
         &["DR"],
         "{at: [x,y] | wall: id, offset?, sill?, type?, family?, level?, mark?, flip_facing?, flip_hand?, slanted?} in the wall under `at`, \
-         or in `wall` centred `offset` mm from its start; `sill` raises it off its wall's base (0 by default, under the wall's \
-         top), as Revit's Sill Height; without `level`, prefer the lowest level at or above elevation 0 \
+         or in `wall` centred `offset` mm from its start; `sill` raises it off its wall's base and defaults to the type's \
+         sill (0 if unset; a family's `Sill Height`), under the wall's top; without `level`, prefer the lowest level at or above elevation 0 \
          whose plan cuts a wall there, then the highest below 0; with `family`, a door family's `type` (its first by default), \
          which sizes the opening and draws the door; an explicit `level` different from the wall's places it at that \
          level's elevation, otherwise at the wall's base; it may rise past a low wall's top, as Revit lets it. In a slanted \
@@ -2755,7 +2755,7 @@ pub static ALL: &[Command] = &[
          seen itself (forms listed after it are whole). A `door` or `window` family stands in a wall, placed with `door` or \
          `window` and a `family`: its forms are drawn in the opening's axes (x along the wall from the middle of the opening, y \
          across it, 0 in the middle of the wall and + toward its exterior, z up from the sill), it must have length parameters \
-         `Width` and `Height` (the opening it makes; `Sill Height` is a window's default sill), and its formulas read \
+         `Width` and `Height` (the opening it makes; `Sill Height` is an opening's default sill), and its formulas read \
          `Wall Thickness`, the wall's. Sizes are mm, or \
          formulas over its parameters as Revit's are: `Width / 2`, `if(Depth > 600, 4, 2)`, with + - * / ^, < > = <= >=, if, \
          and, or, not, min, max, abs, sqrt, round, roundup, rounddown, sin, cos, tan (degrees). A parameter is each type's, or \
@@ -15410,7 +15410,7 @@ fn build_opening(m: &Model, p: &Value, is_door: bool) -> Result<Opening, String>
         Some(_) => 900.0,
         None => types.get(&type_name).map_or(0.0, |t| t.sill),
     });
-    let sill = num(c, p, "sill")?.unwrap_or(if is_door { 0.0 } else { default_sill });
+    let sill = num(c, p, "sill")?.unwrap_or(default_sill);
     // Files and all geometry keep the sill relative to the host's own base. Only an explicitly requested different
     // level changes the placement datum; same-level raised walls keep their host-relative placement.
     let mut sill = if let Some(level) = requested_level
