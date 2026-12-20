@@ -72,6 +72,7 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 | Coordinates: base and survey points, locations, shared coordinates | [coordinates](../../docs/areas/coordinates.md) |
 | OpenStreetMap buildings, their shells, fetching buildings | [OSM import](../../docs/areas/osm-import.md), [geofetch](../../docs/areas/geofetch.md), [masses](../../docs/areas/massing.md#building-shell) |
 | Autosave and recovery | [autosave](../../docs/autosave.md) |
+| The `.glb` for the browser (`viewable.rs`, `save` with `viewer: true`) and `web/viewer` | [web viewer](../../docs/areas/web-viewer.md) |
 
 ## Testing
 
