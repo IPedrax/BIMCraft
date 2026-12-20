@@ -734,7 +734,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
             (msg!("Grade"), Kind::Text, From::Key("grade")),
             (msg!("Plies"), Kind::Number, From::Key("plies")),
             (msg!("Mark"), Kind::Text, From::Key("mark")),
-            (msg!("Opening"), Kind::Number, From::Ref("opening")),
+            (msg!("Opening"), Kind::Text, From::Key("opening")),
             (msg!("Header Length"), Kind::Length, From::Key("width")),
         ],
     ),
@@ -1429,7 +1429,13 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
                 .then(|| member.key.strip_suffix("/header"))
                 .flatten()
                 .and_then(|g| serde_json::from_value::<crate::model::Guid>(Value::String(g.to_string())).ok())
-                .filter(|g| m.elements.id(*g).is_some());
+                .and_then(|g| match m.elements.get(g) {
+                    // As people know it: its mark, else its type's name.
+                    Some(Element::Door(o) | Element::Window(o)) => {
+                        Some(if o.mark.trim().is_empty() { o.type_name.clone() } else { o.mark.trim().to_string() })
+                    }
+                    _ => None,
+                });
             let mark = crate::framing::edit::of(m, id, &member.key).and_then(|e| e.mark.clone());
             let [t, d] = member.section;
             let section = match member.plies {

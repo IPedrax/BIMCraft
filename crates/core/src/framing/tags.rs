@@ -103,8 +103,7 @@ fn header_size(m: &Model, f: &Framing, mem: &Member) -> Option<String> {
     // The rule the framing picked for it: the first whose `up_to` holds the rough opening, else the last. The header runs
     // over the jacks either side, so the rough opening is its length less them.
     let t = framing_type(m, f)?;
-    let width = (mem.s[1] - mem.s[0]) - 2.0 * f64::from(t.jacks) * t.thickness;
-    let rule = t.headers.iter().find(|h| h.up_to.is_none_or(|u| u >= width - super::EPS)).or(t.headers.last())?;
+    let rule = super::header_rule(t, (mem.s[1] - mem.s[0]) - 2.0 * super::header_bearing(t))?;
     // Still as the rule makes it: not cut to fit under the plates, nor edited to another size.
     let deep = if rule.flat { mem.section[0] } else { mem.section[1] };
     (rule.plies == mem.plies && (rule.depth - deep).abs() < 0.5).then(|| rule.size.clone()).flatten()

@@ -492,6 +492,16 @@ impl FramingType {
     }
 }
 
+/// The header rule a rough opening `width` wide takes: the first whose `up_to` holds it, else the last.
+pub(crate) fn header_rule(t: &FramingType, width: f64) -> Option<&Header> {
+    t.headers.iter().find(|h| h.up_to.is_none_or(|u| u >= width - EPS)).or(t.headers.last())
+}
+
+/// How far a header runs past its rough opening at each end: over the jacks there.
+pub(crate) fn header_bearing(t: &FramingType) -> f64 {
+    f64::from(t.jacks) * t.thickness
+}
+
 /// A cut list row's members alike: role, section and length to the millimetre, and plies.
 type CutKey = (Role, [i64; 2], u32, i64);
 
@@ -1127,9 +1137,8 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     for r in &roughs {
         let what = if r.door { "door" } else { "window" };
         let span = [r.left - (jacks + kings) * th, r.right + (jacks + kings) * th];
-        let width = r.right - r.left;
-        let Some(wanted) = t.headers.iter().find(|h| h.up_to.is_none_or(|u| u >= width - EPS)).or(t.headers.last()) else { continue };
-        let ends = [r.left - jacks * th, r.right + jacks * th];
+        let Some(wanted) = header_rule(t, r.right - r.left) else { continue };
+        let ends = [r.left - header_bearing(t), r.right + header_bearing(t)];
         let sill_under = r.bottom - f64::from(t.sill_plates) * th;
         let why = if span[0] < a - EPS || span[1] > b + EPS {
             Some("its kings and jacks would run past the framed end of the wall".to_string())

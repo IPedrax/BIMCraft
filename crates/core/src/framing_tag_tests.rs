@@ -621,9 +621,24 @@ fn a_walls_headers_tag_as_headers_by_their_rules_size_and_a_header_schedule_list
     );
     let rows = r["rows"].as_array().cloned().unwrap_or_default();
     assert_eq!(rows.len(), 2, "{r}");
-    assert_eq!((rows[0][0].as_f64(), rows[0][2].as_f64(), rows[0][3].as_str()), (Some(narrow as f64), Some(2.0), Some("2x8")), "{r}");
-    assert_eq!((rows[1][0].as_f64(), rows[1][3].as_str()), (Some(wide as f64), Some("2x10")), "{r}");
+    // An opening reads as people know it: by its mark (windows are numbered as they're placed).
+    assert_eq!((rows[0][0].as_str(), rows[0][2].as_f64(), rows[0][3].as_str()), (Some("1"), Some(2.0), Some("2x8")), "{r}");
+    assert_eq!((rows[1][0].as_str(), rows[1][3].as_str()), (Some("2"), Some("2x10")), "{r}");
     assert!(rows[0][1].as_f64() < rows[1][1].as_f64() && rows[0][1].as_f64() > Some(1000.0), "widths: {rows:?}");
+    // The rows still pick their members, and a marked opening reads its mark.
+    let picked = r["elements"].as_array().map_or(0, Vec::len);
+    assert_eq!(picked, 2, "{r}");
+    run(&mut s, "modify", json!({"id": narrow, "mark": "W7"}));
+    let r = run(
+        &mut s,
+        "schedule",
+        json!({"name": "Headers by Opening", "category": "framingmember", "fields": ["Opening"],
+        "filters": [{"field": "Role", "op": "equals", "value": "header"}]}),
+    );
+    let mut names: Vec<String> = r["rows"].as_array().into_iter().flatten().filter_map(|row| row[0].as_str().map(String::from)).collect();
+    names.sort();
+    assert_eq!(names, ["2", "W7"], "{r}");
+    let _ = wide;
     // A header size is checked as a size is.
     let e = s.execute(
         "type",
