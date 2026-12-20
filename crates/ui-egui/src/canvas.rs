@@ -1622,7 +1622,7 @@ fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
 /// [`padlock`] at `s` times its size, 10 px wide at 1.
 fn padlock_sized(p: &Painter, at: Pos2, locked: bool, ink: Color32, s: f32) {
     let body = Rect::from_center_size(at + vec2(0.0, 3.0 * s), vec2(10.0 * s, 8.0 * s));
-    p.rect_filled(body, 1.5 * s, if locked { ink } else { pal().surface });
+    p.rect_filled(body, 1.5 * s, if locked { ink } else { canvas_pal().surface });
     p.rect_stroke(body, 1.5 * s, Stroke::new(1.5, ink), StrokeKind::Middle);
     let top = body.top();
     let mut shackle: Vec<Pos2> = (0..=8)
