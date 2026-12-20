@@ -122,14 +122,67 @@ fn an_unlinked_type_takes_typed_values_and_a_linked_one_refuses_them() {
     assert!(e.contains("colour"), "{e}");
     let r = run(&mut s, "type", json!({"category": "planting", "family": "Tree", "name": "Maple", "values": {"light": null}}));
     assert_eq!(r["plant"]["light"], Value::Null);
-    // Linked, its values are the plant's: none is typed over them.
+    // Linked, what its plant's database gives is the database's: none is typed over it.
     run(&mut s, "type", json!({"category": "planting", "family": "Tree", "name": "Maple", "plant": "Acer saccharum"}));
     let e = refused(&mut s, "type", json!({"category": "planting", "family": "Tree", "name": "Maple", "values": {"common": "mine"}}));
-    assert!(e.contains("linked to a plant") && e.contains("plant: null"), "{e}");
+    assert!(e.contains("`common`") && e.contains("Plant Database") && e.contains("plant: null"), "{e}");
+    // What it leaves empty is typed, shown as the type's own, and taken back.
+    let (e, _) = s.model.plant(guid_of("Acer saccharum")).unwrap();
+    let empty = ["flower_color", "bloom", "uses", "soil", "ph", "water_mm_week", "min_temp_c", "invasive"]
+        .into_iter()
+        .find(|k| !crate::plants::params::given(e, k))
+        .expect("a value the entry leaves empty");
+    let typed = match empty {
+        "flower_color" => json!("#cc2222"),
+        "bloom" => json!([4, 5]),
+        "uses" | "soil" | "invasive" => json!(["shade"]),
+        "ph" => json!([6.0, 7.0]),
+        _ => json!(5.0),
+    };
+    let r = run(&mut s, "type", json!({"category": "planting", "family": "Tree", "name": "Maple", "values": {empty: typed.clone()}}));
+    assert!(!r["plant"][empty].is_null(), "{r}");
+    let params = crate::plants::params::parameters(&s.model, &s.model.families["Tree"], "Maple").unwrap();
+    let row = params.iter().find(|p| p.key == empty).unwrap();
+    assert!(!row.linked && !row.value.is_null(), "{row:?}");
+    assert!(params.iter().find(|p| p.key == "common").is_some_and(|p| p.linked));
+    let r = run(&mut s, "type", json!({"category": "planting", "family": "Tree", "name": "Maple", "values": {empty: null}}));
+    assert!(r["plant"][empty].is_null(), "{r}");
     // Only a planting family's types have plants.
     let e =
         refused(&mut s, "type", json!({"category": "planting", "family": "Floor Drain", "name": "150 x 150", "plant": "Acer saccharum"}));
     assert!(e.contains("no planting family"), "{e}");
+}
+
+#[test]
+fn linking_keeps_what_was_typed_where_the_plant_gives_nothing() {
+    let mut s = with_tree();
+    let (e, _) = s.model.plant(guid_of("Acer saccharum")).unwrap();
+    let empty =
+        ["flower_color", "foliage_color"].into_iter().find(|k| !crate::plants::params::given(e, k)).expect("a colour it leaves empty");
+    run(
+        &mut s,
+        "type",
+        json!({"category": "planting", "family": "Tree", "name": "Maple", "values": {"botanical": "Acer inventum", empty: "#cc2222"}}),
+    );
+    let r = run(&mut s, "type", json!({"category": "planting", "family": "Tree", "name": "Maple", "plant": "Acer saccharum"}));
+    assert_eq!(r["replaced"], json!(["botanical"]), "{r}");
+    assert_eq!((r["plant"]["botanical"].as_str(), r["plant"][empty].as_str()), (Some("Acer saccharum"), Some("#cc2222")));
+}
+
+#[test]
+fn a_plant_value_is_read_from_its_text_as_type_properties_takes_it() {
+    use crate::plants::params::typed_value as v;
+    assert_eq!(v("mature_height", "8000, 12000"), Ok(json!([8000.0, 12000.0])));
+    assert_eq!(v("mature_height", "8000-12000"), Ok(json!([8000.0, 12000.0])));
+    assert_eq!(v("ph", "6–7.5"), Ok(json!([6.0, 7.5])));
+    assert_eq!(v("mature_spread", "3000"), Ok(json!([3000.0, 3000.0])));
+    assert_eq!(v("min_temp_c", "-25"), Ok(json!(-25.0)));
+    assert_eq!(v("hardiness_zone", "5"), Ok(json!(5)));
+    assert!(v("hardiness_zone", "15").is_err() && v("mature_height", "tall").is_err() && v("bloom", "13").is_err());
+    assert_eq!(v("bloom", "4, 5, 6"), Ok(json!([4, 5, 6])));
+    assert_eq!(v("light", "full_sun, part_shade"), Ok(json!(["full_sun", "part_shade"])));
+    assert_eq!(v("flower_color", " red "), Ok(json!("red")));
+    assert_eq!(v("flower_color", "  "), Ok(Value::Null));
 }
 
 #[test]

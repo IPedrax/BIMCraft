@@ -335,7 +335,16 @@ pub fn mature<'a>(m: &'a Model, f: &'a Family, ty: &str) -> ((f64, f64), Option<
     let middle = |r: [f64; 2]| Some((r[0] + r[1]) / 2.0).filter(|x| x.is_finite() && *x > 0.0);
     let of = f.plants.get(ty);
     let (h, s, years, rate) = match of.and_then(|t| t.plant).and_then(|g| m.plant(g)) {
-        Some((e, _)) => (middle(e.mature_height), e.mature_spread.and_then(middle), e.years_to_mature, e.growth_rate.clone()),
+        // Linked: its entry's, and what the type typed where its entry gives none.
+        Some((e, _)) => {
+            let own = of.map(|t| &t.own);
+            (
+                middle(e.mature_height),
+                e.mature_spread.or(own.and_then(|o| o.mature_spread)).and_then(middle),
+                e.years_to_mature.or(own.and_then(|o| o.years_to_mature)),
+                e.growth_rate.clone().or(own.and_then(|o| o.growth_rate.clone())),
+            )
+        }
         None => match of.map(|t| &t.own) {
             Some(o) => (o.mature_height.and_then(middle), o.mature_spread.and_then(middle), o.years_to_mature, o.growth_rate.clone()),
             None => (None, None, None, None),
