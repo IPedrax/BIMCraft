@@ -150,7 +150,7 @@ fn a_rail_offset_moves_the_profiles_origin() {
 #[test]
 fn a_rail_profile_is_refused_where_it_cant_be() {
     let (mut s, _) = session();
-    run(&mut s, "family", json!({"name": "Box", "category": "generic"}));
+    run(&mut s, "family", json!({"name": "Box", "category": "generic", "types": {"Box": {}}}));
     let rail = |p: Value| json!({"category": "railing", "name": "Shaped", "rails": [{"name": "Top", "profile": p, "height": 900}]});
     let e = fails(&mut s, "type", rail(json!({"family": "Nope", "type": "Std"})));
     assert!(e.contains("no family `Nope`"), "{e}");
