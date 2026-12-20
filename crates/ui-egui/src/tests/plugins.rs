@@ -309,7 +309,7 @@ fn dialog_has_search(h: &Harness<BimApp>) -> bool {
     use egui_kittest::kittest::By;
     h.query_all(By::new().role(Role::TextInput)).any(|node| {
         let node = node.accesskit_node();
-        node.label().as_deref() == Some("Search") || node.placeholder().as_deref() == Some("Search")
+        node.label().as_deref() == Some("Search") || node.placeholder() == Some("Search")
     })
 }
 
