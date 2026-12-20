@@ -258,7 +258,7 @@ fn a_house_plans_its_walls_openings_offsets_and_overall_extents() {
     assert_eq!(offsets.len(), 2, "{p}");
     let mut all = Vec::new();
     for c in &offsets {
-        all.extend(values(*c));
+        all.extend(values(c));
     }
     assert_eq!(sorted(all), vec![6400.0, 8400.0]);
     let horizontal = chain(&p, "overall:horizontal");
@@ -433,7 +433,7 @@ fn collinear_facades_with_one_offset_make_one_chain() {
     for c in &offsets {
         assert_eq!(c["ok"], json!(true), "{c}");
         assert_ne!(c["refs"][0]["id"], c["refs"][1]["id"], "two lines, never one wall twice: {c}");
-        all.extend(values(*c));
+        all.extend(values(c));
     }
     assert_eq!(sorted(all), vec![6300.0, 8300.0], "{p}");
 }
@@ -636,13 +636,13 @@ fn diagonal_axes_plan_by_normal_distance() {
         if ids.iter().all(|g| dguids.contains(g)) {
             if key.starts_with("axis:overall:") {
                 overalls += 1;
-                assert_eq!(values(*c), vec![3500.0], "{c}");
+                assert_eq!(values(c), vec![3500.0], "{c}");
             } else {
-                diag_values.push(values(*c)[0]);
+                diag_values.push(values(c)[0]);
             }
         } else {
             assert!(ids.iter().all(|g| yguids.contains(g)), "{c}");
-            assert_eq!(values(*c), vec![3000.0], "{c}");
+            assert_eq!(values(c), vec![3000.0], "{c}");
             assert!(!key.starts_with("axis:overall:"));
         }
     }
@@ -687,7 +687,7 @@ fn grids_skipped_lists_degenerate_and_duplicate_axes() {
     let (ga, gb, gc, gd) = (s.model.guid(a), s.model.guid(b), s.model.guid(c), s.model.guid(degenerate));
     let (kept, dropped) = if gb < gc { (gb, gc) } else { (gc, gb) };
     let mut want = vec![(gd, "degenerate grid"), (dropped, "duplicate grid")];
-    want.sort_by(|x, y| x.0.cmp(&y.0));
+    want.sort_by_key(|x| x.0);
     let want: Vec<Value> = want.iter().map(|(g, r)| json!({"grid": g, "reason": r})).collect();
     assert_eq!(p["grids_skipped"], json!(want), "{p}");
     let axes = chains(&p, "axes");
