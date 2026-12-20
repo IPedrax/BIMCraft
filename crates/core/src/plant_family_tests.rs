@@ -71,7 +71,14 @@ fn a_new_project_has_one_plant_family_with_a_tree_and_a_shrub() {
     assert!(m.materials.contains_key("Foliage") && m.materials.contains_key("Bark"));
     // Every habit a plant may have has a 3D model to be drawn with.
     for habit in crate::plants::HABITS {
-        assert!(MODELS.iter().any(|g| std::ptr::eq(g, generic::model_of(habit))), "{habit}");
+        // Its own, or the one it is drawn as (a dwarf shrub as a shrub, the small ones as a perennial): never the fallback.
+        let g = generic::model_of(habit);
+        let drawn_as = match habit {
+            "shrub_dwarf" => "shrub",
+            "bulb" | "annual" | "herb" | "fern" | "aquatic" => "perennial",
+            h => h,
+        };
+        assert!(MODELS.iter().any(|m| m.name == g.name) && g.kind == drawn_as, "{habit}: {}", g.kind);
     }
     // The tree on its trunk, ten metres high; the shrub a mass of its own, 1.8 m.
     let tree = id_of(&run(&mut s, "component", json!({"family": "Plant", "type": "Generic Tree", "at": [0, 0]})));
@@ -365,18 +372,27 @@ fn a_thousand_trees_share_their_3d_shapes() {
 }
 
 #[test]
-fn linking_a_type_to_a_plant_of_another_habit_suggests_its_model() {
+fn linking_a_type_to_a_plant_gives_it_the_model_and_symbol_of_its_habit_and_suggests_them_back_once_changed() {
     let mut s = Session::new();
     let l = library().unwrap();
     let conifer = l.entries.iter().find(|e| e.habit == "tree_conical").expect("a conical tree");
     let t = run(&mut s, "type", json!({"category": "planting", "family": "Plant", "name": "Fir", "plant": conifer.botanical}));
-    // Suggested, never done: the type keeps the family's own model until told.
+    // Done at once: the type draws as its plant grows.
+    assert_eq!(t["shaped"], json!({"model": "Conical Tree", "symbol": "Conifer"}), "{t}");
+    assert!(t["suggested_model"].is_null(), "{t}");
+    let plant = &s.model.families["Plant"];
+    assert_eq!(generic::model_said(plant, "Fir").map(|(_, g)| g.name), Some("Conical Tree"));
+    assert_eq!(generic::plan_symbol(plant, "Fir"), "Conifer");
+    // Changed by hand, it stays so; linked again to the same plant, nothing changes, and the plant's look is suggested back.
+    run(&mut s, "family", json!({"name": "Plant", "types": {"Fir": {"Plan Symbol": "Starburst"}}}));
+    let t = run(&mut s, "type", json!({"category": "planting", "family": "Plant", "name": "Fir", "plant": conifer.botanical}));
+    assert!(t["shaped"].is_null(), "{t}");
+    assert_eq!(generic::plan_symbol(&s.model.families["Plant"], "Fir"), "Starburst");
     assert_eq!(t["suggested_model"]["model"].as_str(), Some("Conical Tree"), "{t}");
     assert_eq!(t["suggested_model"]["symbol"].as_str(), Some("Conifer"));
-    assert_eq!(generic::model_said(&s.model.families["Plant"], "Fir").map(|(_, g)| g.name), Some("Round Tree"));
-    // A plant of the type's own model: nothing to suggest.
+    // A plant of the type's own model and symbol: nothing to do, nothing to suggest.
     let t = run(&mut s, "type", json!({"category": "planting", "family": "Plant", "name": "Generic Tree", "plant": a_tree().botanical}));
-    assert!(t["suggested_model"].is_null(), "{t}");
+    assert!(t["shaped"].is_null() && t["suggested_model"].is_null(), "{t}");
 }
 
 #[test]

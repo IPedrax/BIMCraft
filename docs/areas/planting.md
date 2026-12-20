@@ -120,10 +120,15 @@ it is drawn in Revit's Site category, with the base points.
 - `type {category: "planting", family, name, plant}` **links** a type to a plant, by GUID or by botanical name (an
   accepted name, else a synonym, in the project's databases and then the library; a name two plants go by is refused).
   The type is made if the family has none of that name. `Family::plants` holds the link.
-- **Linked**, the parameters are the plant's, read from it each time (`params::parameters`) and stored nowhere else, so
-  they follow it when it changes; typing over them is refused.
+- **Linked**, the parameters its entry gives (`params::given`) are the plant's, read from it each time
+  (`params::parameters`) and stored nowhere else, so they follow it when it changes; typing over them is refused, as
+  they change in the Plant Database. What the entry leaves empty (a flower colour, bloom months, a toxicity it calls
+  `unknown`) is typed for the type, as for one with no plant, and its rows are not marked `linked`; where the entry
+  gives it later, the entry's shows. Sizes read what is typed there too (`generic::mature`).
 - **Not linked**, they are empty and typed (`type {…, values: {botanical, habit, mature_height, …}}`), so a plant in no
-  database still has its parameters. Linking replaces what was typed, and the reply lists it (`replaced`).
+  database still has its parameters. Linking replaces what was typed that the plant gives, and the reply lists it
+  (`replaced`); what it leaves empty stays typed. `params::typed_value` reads a row's text as its value: a range as
+  `8000, 12000` (or `8000-12000`, `6–7`, one number for both ends), a number, a list parted by commas.
 - A component of a planting family tells them as `plant` in its JSON, and IFC writes them in the property set
   `BIMCraft_Planting`.
 
@@ -158,8 +163,10 @@ A new type is a duplicate in Type Properties, its model and symbol then picked f
   a foliage material of its own in the entry's colour (a green by leaf retention where it gives none). Asked again it
   gives the same type. `habit` alone gives the type of no plant drawn with that model (Generic Tree for a round tree),
   made where there is none.
-- **Linking a type to a plant of another habit** (`type {category: planting, plant}`) is done as asked, and the reply's
-  `suggested_model` names the model and symbol that draw that habit. Nothing is changed silently.
+- **Linking a type of the plant family to a plant** (`type {category: planting, plant}`) gives it at once the 3D model
+  and plan symbol of the plant's habit, and the reply says them in `shaped`. Linked again to the plant it has, nothing
+  changes. Where its model or symbol was changed since, the reply's `suggested_model` names the plant's, and nothing
+  is changed silently.
 - **A family of the user's own** links a plant the same way. One whose size is two length parameters named `Height`
   and `Spread`, with no formula, grows as the plant family does (`generic::grows`); one that also has `Model` and
   `Plan Symbol` is drawn as it is (`generic::draws`).
@@ -275,8 +282,11 @@ the tab has no width left for a panel of its own):
   and **Bake**.
 - **Type Properties** of a plant type picks its **3D Model** and **Plan Symbol** from lists, each entry with its
   picture (drawn from the same shapes and marks the views draw: `plant_pick.rs`), its **Plan Line Style** from the
-  project's, and shows the type's plan and 3D side by side. Its **Plant** group has the plant's values, **Link Plant…**
-  (the Plant Database, set to give a plant to this type), **Unlink**, and where the plant grows as another model,
+  project's, and shows the type's plan and 3D side by side. Each list opens under its field as tiles, three to a row,
+  all of them shown. Its **Plant** group has the plant's values, typed in their rows where the type has no plant and,
+  linked, where its database gives none (the database's greyed, to change in the Plant Database); OK or Apply keeps
+  them, and a value that isn't one stops them with what is wrong. **Link Plant…** (the Plant Database, set to give a
+  plant to this type), **Unlink**, and, where the type's model or symbol is no longer those of how its plant grows,
   **Use** that model and its symbol.
 
 ## Not yet

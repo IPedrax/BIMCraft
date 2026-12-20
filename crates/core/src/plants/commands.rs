@@ -451,6 +451,7 @@ pub fn plant_type(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, format!("family `{family}` is no planting family: only a planting family's types have plants")));
     }
     let mut of = f.plants.get(&ty).cloned().unwrap_or_default();
+    let before = of.plant;
     let mut replaced: Vec<String> = Vec::new();
     let mut keep = None;
     match p.get("plant") {
@@ -458,20 +459,38 @@ pub fn plant_type(s: &mut Session, p: &Value) -> R {
         Some(Value::Null) => of.plant = None,
         Some(Value::String(text)) => {
             let g = database::named(m, text).map_err(|e| bad(c, e))?;
-            // What was typed while it had no plant gives way to the plant's.
-            replaced = of.own.typed();
-            of = TypePlant { plant: Some(g), own: Default::default() };
+            // What was typed while it had no plant gives way to the plant's; what its entry leaves empty stays typed.
+            let own = match m.plant(g) {
+                Some((e, _)) => {
+                    replaced = crate::plants::params::shadowed(&of.own, e);
+                    crate::plants::params::beside(&of.own, e)
+                }
+                None => {
+                    replaced = of.own.typed();
+                    Default::default()
+                }
+            };
+            of = TypePlant { plant: Some(g), own };
             keep = Some(g);
         }
         Some(v) => return Err(bad(c, format!("`plant` is a plant's GUID or its botanical name, or null for none, not {v}"))),
     }
     if let Some(v) = p.get("values").filter(|v| !v.is_null()) {
         let Some(patch) = v.as_object() else { return Err(bad(c, "`values` is {parameter: value, …}: the plant's values, typed")) };
-        if of.plant.is_some() {
-            return Err(bad(
-                c,
-                format!("type `{family}: {ty}` is linked to a plant, and its values are the plant's: unlink it first (`plant: null`)"),
-            ));
+        // Linked, what its plant's database gives is the database's: only what the entry leaves empty is typed.
+        if let Some(g) = of.plant {
+            let Some((e, _)) = m.plant(g) else {
+                return Err(bad(c, format!("type `{family}: {ty}` is linked to plant {g}, which no database holds: relink or unlink it")));
+            };
+            if let Some(k) = patch.keys().find(|k| crate::plants::params::given(e, k)) {
+                return Err(bad(
+                    c,
+                    format!(
+                        "`{k}` of type `{family}: {ty}` is its plant's, `{}`, in the plant database: change it in the Plant Database, or unlink the type (`plant: null`)",
+                        e.botanical
+                    ),
+                ));
+            }
         }
         let mut now = serde_json::to_value(&of.own).map_err(|e| bad(c, e))?;
         for (k, v) in patch {
@@ -483,9 +502,21 @@ pub fn plant_type(s: &mut Session, p: &Value) -> R {
         of.own = serde_json::from_value(now).map_err(|e| bad(c, format!("`values`: {e}")))?;
         of.own.check().map_err(|e| bad(c, format!("`values`: {e}")))?;
     }
+    // Linked to a plant (another than it had), a type of the plant family takes the 3D model and plan symbol of how it
+    // grows, at once.
+    let shape = keep
+        .filter(|g| before != Some(*g) && generic::draws(f))
+        .and_then(|g| m.plant(g))
+        .map(|(e, _)| generic::model_of(&e.habit))
+        .filter(|g| generic::model_said(f, &ty).is_none_or(|(_, now)| now.name != g.name) || generic::plan_symbol(f, &ty) != g.symbol);
     let m = s.model_mut();
     if let Some(g) = keep {
         database::keep(m, g);
+    }
+    if let (Some(g), Some(f)) = (shape, m.families.get_mut(&family)) {
+        let values = f.types.entry(ty.clone()).or_default();
+        values.insert(generic::MODEL.to_string(), json!(g.name));
+        values.insert(generic::PLAN_SYMBOL.to_string(), json!(g.symbol));
     }
     let made = match m.families.get_mut(&family) {
         Some(f) => {
@@ -505,24 +536,26 @@ pub fn plant_type(s: &mut Session, p: &Value) -> R {
     };
     let m = &s.model;
     let told = m.families.get(&family).and_then(|f| crate::plants::params::told(m, f, &ty));
-    // A plant type draws one 3D model: linked to a plant that grows as another, that model is suggested, and nothing is
-    // changed.
+    // A linked type whose 3D model or plan symbol was changed from those of how its plant grows: they are suggested
+    // back, and nothing is changed.
     let offer = m.families.get(&family).and_then(|f| {
         let (_, now) = generic::model_said(f, &ty)?;
         let habit = f.plants.get(&ty).and_then(|t| t.plant).and_then(|g| m.plant(g)).map(|(e, _)| e.habit.as_str())?;
         let wanted = generic::model_of(habit);
-        (wanted.name != now.name).then(|| {
+        let symbol = generic::plan_symbol(f, &ty);
+        (wanted.name != now.name || wanted.symbol != symbol).then(|| {
             json!({
                 "model": wanted.name,
                 "symbol": wanted.symbol,
                 "note": format!(
-                    "this plant grows as `{habit}`, which the 3D model `{}` draws; this type's is `{}`: `family {{name, types: {{type: {{\"Model\": \"{}\"}}}}}}` changes it",
-                    wanted.name, now.name, wanted.name
+                    "this plant grows as `{habit}`, which the 3D model `{}` and the plan symbol `{}` draw; this type's are `{}` and `{symbol}`: `family {{name, types: {{type: {{\"Model\": \"{}\", \"Plan Symbol\": \"{}\"}}}}}}` changes them",
+                    wanted.name, wanted.symbol, now.name, wanted.name, wanted.symbol
                 ),
             })
         })
     });
-    Ok(json!({"family": family, "type": ty, "made": made, "plant": told, "replaced": replaced, "suggested_model": offer}))
+    let shaped = shape.map(|g| json!({"model": g.name, "symbol": g.symbol}));
+    Ok(json!({"family": family, "type": ty, "made": made, "plant": told, "replaced": replaced, "shaped": shaped, "suggested_model": offer}))
 }
 
 /// The colour a plant's foliage material is given: its entry's, else a green by how it keeps its leaves.

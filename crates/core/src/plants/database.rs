@@ -190,11 +190,7 @@ pub fn check(m: &Model) -> Result<(), String> {
                 Some(g) if m.plant(g).is_none() => {
                     return Err(format!("Type `{name}: {ty}` links plant {g}, which no database holds: relink it or import its database"));
                 }
-                Some(_) if !of.own.is_empty() => {
-                    return Err(format!(
-                        "type `{name}: {ty}` is linked to a plant: its values are the plant's, and none of its own are kept"
-                    ));
-                }
+                // Linked, what it typed where its entry gave nothing stays; where the entry gives it since, the entry's shows.
                 _ => of.own.check().map_err(|why| format!("type `{name}: {ty}`: {why}"))?,
             }
         }

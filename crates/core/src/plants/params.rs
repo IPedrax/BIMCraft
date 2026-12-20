@@ -201,8 +201,101 @@ fn value(e: &Entry, key: &str, code: &str, own: Option<&Own>) -> Value {
     }
 }
 
+/// Whether entry `e` gives parameter `key`: a value of its database's, which a type linked to it shows and never types
+/// over. What it leaves empty (and a toxicity it calls `unknown`) the type may type.
+pub fn given(e: &Entry, key: &str) -> bool {
+    match key {
+        "plant" | "source" | "botanical" | "habit" | "mature_height" => true,
+        "common" => !e.common.is_empty(),
+        "family" => e.family.is_some(),
+        "leaf" => e.leaf.is_some(),
+        "mature_spread" => e.mature_spread.is_some(),
+        "years_to_mature" => e.years_to_mature.is_some(),
+        "growth_rate" => e.growth_rate.is_some(),
+        "water_need" => e.water_need.is_some(),
+        "water_mm_week" => e.water_mm_week.is_some(),
+        "hardiness_zone" => e.hardiness_zone.is_some(),
+        "min_temp_c" => e.min_temp_c.is_some(),
+        "light" => e.light.as_ref().is_some_and(|v| !v.is_empty()),
+        "soil" => e.soil.as_ref().is_some_and(|v| !v.is_empty()),
+        "ph" => e.ph.is_some(),
+        "foliage_color" => e.foliage_color.is_some(),
+        "flower_color" => e.flower_color.is_some(),
+        "bloom" => e.bloom.as_ref().is_some_and(|v| !v.is_empty()),
+        "uses" => e.uses.as_ref().is_some_and(|v| !v.is_empty()),
+        "native" => e.native.as_ref().is_some_and(|v| !v.is_empty()),
+        "toxic_pets" => e.toxic_pets != "unknown",
+        "invasive" => e.invasive.as_ref().is_some_and(|v| !v.is_empty()),
+        _ => false,
+    }
+}
+
+/// The keys of `own` that entry `e` gives ([`given`]): typed for a type before it was linked to `e`, they give way to it.
+pub fn shadowed(own: &Own, e: &Entry) -> Vec<String> {
+    own.typed().into_iter().filter(|k| given(e, k)).collect()
+}
+
+/// `own` without what entry `e` gives.
+pub fn beside(own: &Own, e: &Entry) -> Own {
+    let mut v = serde_json::to_value(own).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.retain(|k, _| !given(e, k));
+    }
+    serde_json::from_value(v).unwrap_or_default()
+}
+
+/// The value parameter `key` holds for `text` as Type Properties takes it: none for nothing typed; a range (`8000, 12000`,
+/// `6–7`, or one number for both ends) for heights, spreads and pH; a number; a list of words parted by commas; bloom
+/// months as numbers; else the text. Lengths are millimetres, as the rows show them.
+pub fn typed_value(key: &str, text: &str) -> Result<Value, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Ok(Value::Null);
+    }
+    let number = |t: &str| t.trim().parse::<f64>().ok().filter(|x| x.is_finite()).ok_or_else(|| format!("`{t}` is not a number"));
+    let words = || text.split(',').map(str::trim).filter(|w| !w.is_empty()).map(String::from).collect::<Vec<_>>();
+    Ok(match key {
+        "mature_height" | "mature_spread" | "ph" => {
+            // Parted by a comma, an en dash, `to`, or a hyphen after the first figure (never a minus sign).
+            let cut = text.replace(" to ", ",").replace('–', ",");
+            let cut = match cut.get(1..).and_then(|rest| rest.find('-')) {
+                Some(i) if !cut.contains(',') => format!("{},{}", cut.get(..=i).unwrap_or(""), cut.get(i + 2..).unwrap_or("")),
+                _ => cut,
+            };
+            let parts: Vec<&str> = cut.split(',').map(str::trim).filter(|w| !w.is_empty()).collect();
+            match parts.as_slice() {
+                [one] => {
+                    let x = number(one)?;
+                    json!([x, x])
+                }
+                [lo, hi] => json!([number(lo)?, number(hi)?]),
+                _ => return Err(format!("`{text}` is a range: two numbers, as `8000, 12000`")),
+            }
+        }
+        "years_to_mature" | "water_mm_week" | "min_temp_c" => json!(number(text)?),
+        "hardiness_zone" => {
+            json!(
+                text.parse::<u8>()
+                    .ok()
+                    .filter(|z| (1..=13).contains(z))
+                    .ok_or_else(|| format!("`{text}` is no hardiness zone, 1 to 13"))?
+            )
+        }
+        "bloom" => {
+            let months: Result<Vec<u8>, String> = words()
+                .iter()
+                .map(|w| w.parse::<u8>().ok().filter(|m| (1..=12).contains(m)).ok_or_else(|| format!("`{w}` is no month, 1 to 12")))
+                .collect();
+            json!(months?)
+        }
+        "light" | "soil" | "uses" | "native" | "invasive" => json!(words()),
+        _ => json!(text),
+    })
+}
+
 /// The plant parameters of type `ty` of family `f`: none where the family is no planting family. A linked type's are
-/// its entry's, each marked so; one whose plant no database holds any more has the link and nothing else.
+/// its entry's, each marked so; what its entry leaves empty is the type's own, typed, and not marked. One whose plant no
+/// database holds any more has the link and nothing else.
 pub fn parameters(m: &Model, f: &Family, ty: &str) -> Option<Vec<Param>> {
     if f.category != Category::Planting {
         return None;
@@ -217,6 +310,11 @@ pub fn parameters(m: &Model, f: &Family, ty: &str) -> Option<Vec<Param>> {
         PARAMS
             .iter()
             .map(|&(group, name, key)| {
+                let from_database = match (key, found) {
+                    ("plant", _) => link.is_some(),
+                    (_, Some((e, _))) => given(e, key),
+                    (_, None) => link.is_some(),
+                };
                 let value = match (key, link, found) {
                     ("plant", _, _) => json!(link),
                     ("source", _, Some((e, database))) => {
@@ -229,11 +327,12 @@ pub fn parameters(m: &Model, f: &Family, ty: &str) -> Option<Vec<Param>> {
                         })
                     }
                     ("source", _, None) => Value::Null,
-                    (_, Some(_), Some((e, _))) => value(e, key, code, None),
+                    (_, Some(_), Some((e, _))) if given(e, key) => value(e, key, code, None),
+                    (_, Some(_), Some(_)) => value(&typed, key, code, Some(&own)),
                     (_, Some(_), None) => Value::Null,
                     (_, None, _) => value(&typed, key, code, Some(&own)),
                 };
-                Param { group, name, key, value, linked: link.is_some() }
+                Param { group, name, key, value, linked: from_database }
             })
             .collect(),
     )

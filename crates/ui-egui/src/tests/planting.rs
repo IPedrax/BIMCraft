@@ -120,17 +120,13 @@ fn a_plant_types_model_symbol_and_line_style_are_picked_in_type_properties() {
     let tree = ids(&h, "component")[0];
     h.state_mut().selection = vec![tree];
     h.run();
+    // Linked, it took the model and symbol of how it grows, a conical tree, at once: nothing to offer.
+    assert_eq!((type_value(&h, "Fir", "Model"), type_value(&h, "Fir", "Plan Symbol")), (json!("Conical Tree"), json!("Conifer")));
     press(&mut h, "Edit Type");
     assert!(h.state().family_dialog.is_some());
     assert!(h.query_by_label("Botanical Name").is_some() && h.query_all_by_label(&conifer).next().is_some());
-    // It grows as a conical tree: one click gives the type that model and its symbol, OK keeps them.
-    h.get_by_label("Use Conical Tree").scroll_to_me();
-    h.run();
-    press(&mut h, "Use Conical Tree");
-    press(&mut h, "OK");
-    assert_eq!((type_value(&h, "Fir", "Model"), type_value(&h, "Fir", "Plan Symbol")), (json!("Conical Tree"), json!("Conifer")));
+    assert!(h.query_by_label("Use Conical Tree").is_none(), "its shape is its plant's already");
     // Picked from the lists: a palm's model, the Starburst symbol, the Medium Lines style.
-    press(&mut h, "Edit Type");
     open_list(&mut h, "3D Model");
     press(&mut h, "Palm");
     open_list(&mut h, "Plan Symbol");
@@ -143,6 +139,13 @@ fn a_plant_types_model_symbol_and_line_style_are_picked_in_type_properties() {
     assert_eq!(type_value(&h, "Fir", "Model"), json!("Palm"), "{}", h.state().status.text);
     assert_eq!(type_value(&h, "Fir", "Plan Symbol"), json!("Starburst"));
     assert_eq!(type_value(&h, "Fir", "Plan Line Style"), json!("Medium Lines"));
+    // Its shape differs from its plant's now: one click gives it back, OK keeps it.
+    press(&mut h, "Edit Type");
+    h.get_by_label("Use Conical Tree").scroll_to_me();
+    h.run();
+    press(&mut h, "Use Conical Tree");
+    press(&mut h, "OK");
+    assert_eq!((type_value(&h, "Fir", "Model"), type_value(&h, "Fir", "Plan Symbol")), (json!("Conical Tree"), json!("Conifer")));
     // Unlink, at the end of the table, empties its rows; the type stays.
     press(&mut h, "Edit Type");
     h.get_by_label("Unlink").scroll_to_me();
@@ -151,6 +154,57 @@ fn a_plant_types_model_symbol_and_line_style_are_picked_in_type_properties() {
     let error = h.state().family_dialog.as_ref().and_then(|d| d.error.clone());
     assert!(!h.state().session.model.families["Plant"].plants.contains_key("Fir"), "{error:?}");
     assert!(h.state().family_dialog.is_some());
+}
+
+/// A plant type's values: typed in Type Properties where it has no plant; linked, its database's greyed and only what the
+/// database leaves empty typed.
+#[test]
+fn a_plant_types_values_are_typed_unless_its_database_gives_them() {
+    let mut h = app(r#"component {"family": "Plant", "type": "Generic Tree", "at": [0, 0]}"#);
+    h.set_size(vec2(1280.0, 900.0));
+    let tree = ids(&h, "component")[0];
+    h.state_mut().selection = vec![tree];
+    h.run();
+    let typed = |h: &Harness<BimApp>, label: &str| h.query_by_role_and_label(Role::TextInput, label).is_some();
+    // No plant: every value is typed.
+    press(&mut h, "Edit Type");
+    for label in ["Botanical Name", "Common Name", "Flower Colour"] {
+        assert!(typed(&h, label), "{label} is not typed with no plant");
+    }
+    h.get_by_role_and_label(Role::TextInput, "Common Name").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Common Name", "village oak");
+    h.get_by_role_and_label(Role::TextInput, "Mature Height").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Mature Height", "9000, 11000");
+    press(&mut h, "OK");
+    let plant = |h: &Harness<BimApp>| {
+        let m = &h.state().session.model;
+        bimcraft_core::plants::params::told(m, &m.families["Plant"], "Generic Tree").unwrap()
+    };
+    assert_eq!((plant(&h)["common"].clone(), plant(&h)["mature_height"].clone()), (json!("village oak"), json!([9000.0, 11000.0])));
+    // A value that isn't one is refused and says why; the dialog stays.
+    press(&mut h, "Edit Type");
+    h.get_by_role_and_label(Role::TextInput, "Mature Height").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Mature Height", "tall");
+    press(&mut h, "OK");
+    let error = h.state().family_dialog.as_ref().and_then(|d| d.error.clone()).unwrap_or_default();
+    assert!(error.contains("Mature Height") && error.contains("tall"), "{error}");
+    press(&mut h, "Cancel");
+    // Linked: what its database gives is shown, not typed; what it leaves empty is typed.
+    let l = bimcraft_core::plants::library().unwrap();
+    let e = l.entries.iter().find(|e| e.habit == "tree_round" && !bimcraft_core::plants::params::given(e, "flower_color")).unwrap();
+    h.state_mut().run("type", json!({"category": "planting", "family": "Plant", "name": "Generic Tree", "plant": e.guid})).unwrap();
+    h.run();
+    press(&mut h, "Edit Type");
+    assert!(!typed(&h, "Botanical Name") && !typed(&h, "Common Name") && !typed(&h, "Mature Height"));
+    assert!(typed(&h, "Flower Colour"), "a value the database leaves empty is typed");
+    h.get_by_role_and_label(Role::TextInput, "Flower Colour").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Flower Colour", "#d04040");
+    press(&mut h, "OK");
+    assert_eq!(plant(&h)["flower_color"], json!("#d04040"));
 }
 
 /// A plant type's model and symbol lists open under their field, every entry showing with no scrolling, and leave the

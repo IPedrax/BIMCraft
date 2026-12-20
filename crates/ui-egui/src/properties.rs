@@ -5711,6 +5711,8 @@ pub(crate) struct FamilyDialog {
     pub(crate) error: Option<String>,
     /// The type's values of the project's type parameters, as typed.
     project: Vec<TypeValue>,
+    /// A planting type's plant values that are typed, not its database's: each key, its text as shown, and as typed.
+    plant_typed: Vec<(&'static str, String, String)>,
 }
 
 impl FamilyDialog {
@@ -5759,7 +5761,17 @@ impl FamilyDialog {
         let guid = m.library.guid(&LibKind::FamilyType, &format!("{family}: {name}"));
         let own = |n: &str| m.families.get(&family).is_some_and(|f| f.parameters.iter().any(|q| q.name == n));
         let project = type_values(m, category, guid, show_units).into_iter().filter(|v| !own(&v.name)).collect();
-        FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project }
+        // A plant's values the type types: all of them with no plant, else those its plant's database leaves empty.
+        let plant_typed = m
+            .families
+            .get(&family)
+            .and_then(|f| bimcraft_core::plants::params::parameters(m, f, &name))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| !p.linked && !matches!(p.key, "plant" | "source"))
+            .map(|p| (p.key, plant_value(&p.value), plant_value(&p.value)))
+            .collect();
+        FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project, plant_typed }
     }
 
     /// The dialog showing type `name` as the model has it now.
@@ -5876,17 +5888,22 @@ impl BimApp {
                     let family = model.families.get(&d.family);
                     if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
                         tb.group(t("Plant"));
+                        // The database's values shown, greyed: they change in the Plant Database. The rest are typed.
                         for p in params.iter().filter(|p| p.key != "plant") {
-                            tb.shown(t(p.name), &plant_value(&p.value));
+                            match d.plant_typed.iter_mut().find(|(k, _, _)| *k == p.key) {
+                                Some((_, _, typed)) => tb.text(t(p.name), typed, ""),
+                                None => tb.shown(t(p.name), &plant_value(&p.value)),
+                            }
                         }
                         let linked = params.first().is_some_and(|p| p.linked);
                         // A plant type draws one 3D model: where its plant grows as another, that model is offered.
                         let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
                         let now = said(bimcraft_core::plants::generic::MODEL);
+                        let symbol = said(bimcraft_core::plants::generic::PLAN_SYMBOL);
                         let other = entry
                             .filter(|_| plant)
                             .map(|(e, _)| bimcraft_core::plants::generic::model_of(&e.habit))
-                            .filter(|g| g.name != now);
+                            .filter(|g| g.name != now || g.symbol != symbol);
                         tb.full(|ui| {
                             ui.horizontal(|ui| {
                                 plant_link = ui
@@ -5966,6 +5983,32 @@ impl BimApp {
             }
             Some(Head::Rename(_)) => {}
             None => {}
+        }
+        // A plant's values typed: `type`'s `values`, before the rest, which shows the type again.
+        if apply || ok {
+            let typed: Result<serde_json::Map<String, Value>, String> = d
+                .plant_typed
+                .iter()
+                .filter(|(_, was, now)| was.trim() != now.trim())
+                .map(|(k, _, now)| {
+                    let name = bimcraft_core::plants::params::PARAMS.iter().find(|p| p.2 == *k).map_or(*k, |p| p.1);
+                    bimcraft_core::plants::params::typed_value(k, now).map(|v| (k.to_string(), v)).map_err(|e| format!("{}: {e}", t(name)))
+                })
+                .collect();
+            let done = match typed {
+                Ok(values) if values.is_empty() => true,
+                Ok(values) => {
+                    let p = json!({"category": "planting", "family": d.family, "name": d.name, "values": values});
+                    self.run_for_type("type", p, &mut d.error)
+                }
+                Err(e) => {
+                    d.error = Some(e);
+                    false
+                }
+            };
+            if !done {
+                (ok, apply) = (false, false);
+            }
         }
         if apply || ok {
             let values = type_value_changes(&d.project, model.units);
