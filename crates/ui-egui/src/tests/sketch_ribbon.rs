@@ -153,3 +153,15 @@ fn a_tools_tooltip_is_its_name_in_bold_over_what_it_does() {
     assert!(h.query_by_label("A boundary line along each wall clicked").is_some(), "the description, a line of its own");
     assert!(h.query_by_label("Pick Walls: a boundary line along each wall clicked").is_none(), "not one run-on line");
 }
+
+#[test]
+fn in_the_tools_layout_a_roofs_pick_walls_offset_is_named_its_overhang() {
+    // No ribbon there: the Options Bar keeps Pick Walls' options, and a roof's distance from the wall is its overhang.
+    let mut h = bimcraft(BOX);
+    tool(&mut h, "Roof");
+    h.state_mut().tool = Tool::SketchPick;
+    h.run();
+    assert!(h.query_by_label("Extend into wall (to core)").is_some());
+    type_into(&mut h, "Overhang:", "300");
+    assert_eq!(h.state().pick_offset, "300");
+}
