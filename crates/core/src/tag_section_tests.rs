@@ -141,3 +141,44 @@ fn tag_all_in_an_elevation_tags_what_it_sees_and_what_it_doesnt_see_is_refused()
         assert_eq!(s.model.elements, before, "{bad} changed the model");
     }
 }
+
+#[test]
+fn a_tag_whose_element_leaves_the_view_is_kept_but_not_drawn_until_it_comes_back() {
+    let mut s = Session::new();
+    let (window, _, south, _) = house(&mut s);
+    let t = run(&mut s, "tag", json!({"ids": [window], "view": south}))["ids"][0].as_u64().unwrap();
+    // The south wall moved 3 m north, past the elevation's far clip (5 m past its line): the window goes with it, out of sight.
+    let wall =
+        s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(w) if w.start.1 == 0.0 && w.end.1 == 0.0).then_some(*id));
+    let wall = wall.expect("the south wall");
+    run(&mut s, "move", json!({"ids": [wall], "by": [0, 3000]}));
+    assert!(!s.model.tag_seen_in(south, window));
+    assert!(matches!(s.model.elements.get(t), Some(Element::Tag(_))), "the tag is kept");
+    assert!(drawn_in(&s, south, t).0.is_none(), "but not drawn while the view doesn't see its window");
+    // Back in range, it is drawn again on the window.
+    run(&mut s, "move", json!({"ids": [wall], "by": [0, -3000]}));
+    assert!(drawn_in(&s, south, t).0.is_some(), "drawn again once the window is back");
+}
+
+#[test]
+fn a_tag_in_a_callout_of_an_elevation_points_through_its_parent_and_keeps_to_its_region() {
+    let mut s = Session::new();
+    let (window, _, _, _) = house(&mut s);
+    // Another window, 6.5 m along the south wall: outside a callout of the elevation from 2 m to 4.5 m along it.
+    let south_wall =
+        s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Wall(w) if w.start.1 == 0.0 && w.end.1 == 0.0).then_some(*id));
+    let far = run(&mut s, "window", json!({"wall": south_wall.unwrap(), "offset": 6500, "mark": "W2"}))["id"].as_u64().unwrap();
+    let callout =
+        run(&mut s, "detail_view", json!({"parent": "South", "region": [[2000, 0], [4500, 3000]], "name": "Sill"}))["id"].as_u64().unwrap();
+    let t = run(&mut s, "tag", json!({"ids": [window], "view": callout}))["ids"][0].as_u64().unwrap();
+    // In the parent's coordinates, as the callout's notes are: where the elevation has it.
+    let z = s.model.tag_point(window).unwrap()[2];
+    assert_eq!(element(&mut s, t)["at"], json!([3000.0, z]));
+    assert!(drawn_in(&s, callout, t).0.is_some(), "drawn in the callout");
+    let parent = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Elevation(_)).then_some(*id)).unwrap();
+    assert!(drawn_in(&s, parent, t).0.is_none(), "the callout's tag isn't the elevation's");
+    // What lies outside the callout's region is refused there, and Tag All there takes only what is inside it.
+    let e = s.execute("tag", &json!({"ids": [far], "view": callout})).unwrap_err();
+    assert!(e.contains("doesn't see"), "{e}");
+    assert!(s.execute("tag", &json!({"view": callout})).unwrap_err().contains("nothing to tag"));
+}
