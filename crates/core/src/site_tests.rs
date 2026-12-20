@@ -2209,6 +2209,40 @@ fn a_section_through_a_hump_draws_its_profile_and_layers() {
 }
 
 #[test]
+fn a_section_draws_fill_under_a_floor_in_the_structural_layers() {
+    let mut s = plain();
+    // A finish of 100 over two structural layers of 200: the fill under the floor, 500 deep, is the two, the seam between
+    // them 200 under its top; the finish's seam (100 under a top) shows only in the ground as it lay.
+    let layers = json!([
+        {"function": "finish", "material": "Grass", "thickness": 100},
+        {"function": "structure", "material": "Gravel", "thickness": 200},
+        {"function": "structure", "material": "Concrete", "thickness": 200},
+    ]);
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Three", "layers": layers}));
+    let ground = id(&run(&mut s, "toposolid", json!({"type": "Three", "boundary": plot()})));
+    let slab = floor(&mut s, square(3000.0, 7000.0), 700.0);
+    run(&mut s, "excavate", json!({"id": ground, "by": [slab], "fill": true}));
+    let sec = id(&run(&mut s, "section", json!({"start": [-1000, 5000], "end": [11000, 5000]})));
+    let view = crate::render::section_fit(&s.model, sec, 1600, 800);
+    let d = crate::render::section(&s.model, sec, view);
+    let seams = lines_of(&d, ground, crate::render::Part::Pattern);
+    let on_seam = |x: f64, z: f64| {
+        let want = view.px(P2(x + 1000.0, z));
+        seams.iter().any(|l| {
+            l.windows(2).any(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (lo, hi) = (a.0.min(b.0), a.0.max(b.0));
+                (lo - 0.5..=hi + 0.5).contains(&want.0) && (a.1 - want.1).abs() <= 1.0 && (b.1 - want.1).abs() <= 1.0
+            })
+        })
+    };
+    // Under the floor: the fill's seam 300 up, no finish's seam 400 up; the ground's own under it, 100 under its top.
+    assert!(on_seam(5000.0, 300.0), "no seam in the fill: {seams:?}");
+    assert!(!on_seam(5000.0, 400.0), "a finish in the fill");
+    assert!(on_seam(5000.0, -100.0) && on_seam(1500.0, -100.0), "the ground's own seam");
+}
+
+#[test]
 fn the_cut_pattern_is_continuous_across_a_fold() {
     let mut s = plain();
     run(&mut s, "material", json!({"name": "Hatched", "color": [120, 90, 60], "cut": "diagonal"}));

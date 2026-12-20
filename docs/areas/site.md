@@ -185,6 +185,8 @@ Two flags change what a cutter takes, each a list of cutters kept beside `excava
   (`topo::fill_layers`): from the first Structure layer to the last, with any layer between them (a membrane between two
   gravels), never a finish over or under them. They lie from the fill's top down, the variable one among them, else the
   lowest, taking up its height; a type with no structural layer fills with all of them. So no grass lies under a slab.
+  A section draws the fill the same way (`render::fill_layers_cut`), each layer in its cut pattern with a thin line
+  between two, over the ground's own layers.
 
 **`slope`** (percent, 1 to 1000) is another thing: no cutter is kept, the ground itself is reshaped
 (`excavate::sloped`). Under each element named the ground is set to its underside (cut, and filled too with `fill`), and

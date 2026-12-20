@@ -7736,6 +7736,12 @@ fn ground_layers(d: &mut Drawing, m: &Model, t: &crate::model::Toposolid, rings:
             let (a, b) = (at(&ends[0]), at(&ends[1]));
             a + (b - a) * (s - s0) / (s1 - s0)
         };
+        // What of the piece stands over the ground's own top: fill brought in under what it is filled under, in the type's
+        // structural layers from the fill's own top down (`topo::fill_layers`).
+        let over_top = geom::clip(r, |q| q.1 - line(0, q.0));
+        if over_top.len() >= 3 && geom::area(&over_top).abs() > 1e-6 && !t.filled_under.is_empty() {
+            fill_layers_cut(d, m, layers, variable, &over_top, &|s| line(0, s));
+        }
         for (k, layer) in layers.iter().enumerate() {
             // Between its own top line and the next layer's; the lowest runs down to whatever the piece's bottom is.
             let under_top = geom::clip(r, |q| line(k, q.0) - q.1);
@@ -7753,6 +7759,66 @@ fn ground_layers(d: &mut Drawing, m: &Model, t: &crate::model::Toposolid, rings:
                     d.line(&[P2(a, line(k, a)), P2(b, line(k, b))], Pen::PROJECTION, INK, false);
                     d.part(Part::Cut);
                 }
+            }
+        }
+    }
+}
+
+/// The fill of a toposolid's piece in a section, `ring` (`[along, z]`), standing on the ground's top `ground` (its height
+/// along): in the structural layers of `layers` ([`crate::site::topo::fill_layers`]), from the fill's top down each as thick
+/// as it says, the variable one among them (else the lowest) taking up its height, a thin line between each two. A piece
+/// with no top edge to measure from (not four-cornered) is filled whole in the lowest of them.
+fn fill_layers_cut(
+    d: &mut Drawing,
+    m: &Model,
+    layers: &[Layer],
+    variable: Option<crate::model::Variable>,
+    ring: &[P2],
+    ground: &dyn Fn(f64) -> f64,
+) {
+    let band = crate::site::topo::fill_layers(layers);
+    let Some(filling) = layers.get(band.clone()).filter(|f| !f.is_empty()) else { return };
+    // The variable layer among the fill's, counted from its first; else the lowest, as the 3D view lays them.
+    let k = variable.filter(|v| band.contains(&v.index)).map_or(filling.len().saturating_sub(1), |v| v.index - band.start);
+    let sum = |ls: &[Layer]| ls.iter().map(|l| l.thickness).sum::<f64>();
+    let v = Some(crate::model::Variable {
+        index: k,
+        above: filling.get(..k).map_or(0.0, sum),
+        thickness: filling.get(k).map_or(0.0, |l| l.thickness),
+        below: filling.get(k + 1..).map_or(0.0, sum),
+    });
+    let Some([a0, b0, b1, a1]) = quad(ring) else {
+        if let Some(last) = filling.last() {
+            cut_layer(d, m, last, ring, P2(1.0, 0.0), f64::INFINITY);
+        }
+        return;
+    };
+    let (s0, s1) = (a0.0, b0.0);
+    if s1 - s0 <= 1e-6 {
+        return;
+    }
+    // The fill's top at each end, and where each of its layers starts under it.
+    let ends = [(a1.1, s0), (b1.1, s1)].map(|(top, s)| (top, crate::model::Variable::bounds(v, filling, (top - ground(s)).max(0.0))));
+    let line = |k: usize, s: f64| {
+        let at = |(top, down): &(f64, Vec<f64>)| top - down.get(k).copied().unwrap_or(0.0);
+        let (a, b) = (at(&ends[0]), at(&ends[1]));
+        a + (b - a) * (s - s0) / (s1 - s0)
+    };
+    for (k, layer) in filling.iter().enumerate() {
+        let under_top = geom::clip(ring, |q| line(k, q.0) - q.1);
+        let part = if k + 1 < filling.len() { geom::clip(&under_top, |q| q.1 - line(k + 1, q.0)) } else { under_top };
+        if part.len() < 3 || geom::area(&part).abs() < 1e-6 {
+            continue;
+        }
+        let room = (line(k, s0) - line(k + 1, s0)).abs().min((line(k, s1) - line(k + 1, s1)).abs()).max(layer.thickness) * d.view.scale;
+        cut_layer(d, m, layer, &part, P2(1.0, 0.0), room);
+        if k > 0 {
+            let on: Vec<f64> = part.iter().filter(|q| (q.1 - line(k, q.0)).abs() < 1e-6).map(|q| q.0).collect();
+            let (a, b) = on.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), s| (lo.min(*s), hi.max(*s)));
+            if b - a > 1e-6 {
+                d.part(Part::Pattern);
+                d.line(&[P2(a, line(k, a)), P2(b, line(k, b))], Pen::PROJECTION, INK, false);
+                d.part(Part::Cut);
             }
         }
     }
