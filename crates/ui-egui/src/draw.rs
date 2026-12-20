@@ -67,8 +67,6 @@ pub struct AlignLock {
 /// and the lines picked for a fillet.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawing {
-    /// The first row the ribbon's Draw gallery shows, as its arrows scrolled it.
-    pub gallery_top: usize,
     pub detail: Shape,
     pub sketch: Shape,
     pub wall: Shape,
@@ -112,7 +110,6 @@ pub struct Drawing {
 impl Default for Drawing {
     fn default() -> Drawing {
         Drawing {
-            gallery_top: 0,
             detail: Shape::Line,
             sketch: Shape::Line,
             wall: Shape::Line,
@@ -358,7 +355,6 @@ impl BimApp {
         };
         let arrowing = soffit && matches!(self.tool, Tool::SlopeArrow(_));
         let palette = crate::ribbon::in_palette();
-        let gallery = target == Target::Sketch && !profile && !curtain && !crate::ribbon::listing();
         panel(ui, msg!("Draw"), |ui| {
             // A soffit's Draw panel starts with Revit's Boundary Line and Slope Arrow, one over the other.
             if soffit {
@@ -384,40 +380,6 @@ impl BimApp {
                 if !palette {
                     ui.add_space(6.0);
                 }
-            }
-            // On the ribbon a sketch's shapes are Revit's Draw gallery: five across, three rows in a well, the rest a scroll away.
-            // Its rows are Revit's: lines and polygons; arcs and Spline; ellipses and the picks; then what Revit hasn't.
-            if gallery {
-                #[derive(Clone, Copy)]
-                enum Cell {
-                    Shape(Shape),
-                    Walls,
-                    Roofs,
-                }
-                let late = |s: &Shape| matches!(s, Shape::FitSpline | Shape::Polyline);
-                let mut cells: Vec<Option<Cell>> = shapes.iter().copied().filter(|s| !late(s)).map(|s| Some(Cell::Shape(s))).collect();
-                cells.push(Some(Cell::Walls));
-                if soffit {
-                    cells.push(Some(Cell::Roofs));
-                }
-                // What Revit's gallery hasn't starts a row of its own, a scroll away.
-                cells.resize(cells.len().next_multiple_of(crate::ribbon::GALLERY.0), None);
-                cells.extend(shapes.iter().copied().filter(late).map(|s| Some(Cell::Shape(s))));
-                let mut top = self.drawing.gallery_top;
-                let scroll = (msg!("Scroll the Draw gallery up"), msg!("Scroll the Draw gallery down"));
-                crate::ribbon::gallery(ui, scroll, cells.len(), &mut top, |ui, k| match cells.get(k).copied().flatten() {
-                    Some(Cell::Shape(s)) => {
-                        let on = s == now && !picking_walls && !picking_roofs && !arrowing && drawing;
-                        if small_button(ui, icon(s), s.label(), on, tip(s)).clicked() {
-                            self.set_shape(target, s);
-                        }
-                    }
-                    Some(Cell::Walls) => self.pick_walls_button(ui, picking_walls),
-                    Some(Cell::Roofs) => self.pick_roof_edges_button(ui, picking_roofs),
-                    None => {}
-                });
-                self.drawing.gallery_top = top;
-                return;
             }
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
@@ -446,7 +408,7 @@ impl BimApp {
     /// Pick Walls: a tool of its own, so Walls' Outline's Options Bar closes.
     fn pick_walls_button(&mut self, ui: &mut Ui, on: bool) {
         let tip = msg!("Pick Walls: a boundary line along each wall clicked");
-        if small_button(ui, Icon::PickWalls, "Pick Walls", on, tip).clicked() {
+        if small_button(ui, Icon::Wall, "Pick Walls", on, tip).clicked() {
             self.leave_walls_outline();
             self.tool = Tool::SketchPick;
         }
@@ -455,13 +417,8 @@ impl BimApp {
     /// A soffit's picks: Pick Walls, and Pick Roof Edges, as Revit's, whose lines lock to the roof's edges.
     fn soffit_picks(&mut self, ui: &mut Ui, walls: bool, roofs: bool) {
         self.pick_walls_button(ui, walls);
-        self.pick_roof_edges_button(ui, roofs);
-    }
-
-    /// Pick Roof Edges, a soffit's: a boundary line along each roof edge clicked, locked to it.
-    fn pick_roof_edges_button(&mut self, ui: &mut Ui, roofs: bool) {
         let tip = msg!("Pick Roof Edges: a boundary line along each roof edge clicked, locked to it");
-        if small_button(ui, Icon::PickRoofEdges, "Pick Roof Edges", roofs, tip).clicked() {
+        if small_button(ui, Icon::Roof, "Pick Roof Edges", roofs, tip).clicked() {
             self.leave_walls_outline();
             self.tool = Tool::SketchPickRoof;
         }
