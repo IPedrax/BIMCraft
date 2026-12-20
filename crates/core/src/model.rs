@@ -10232,7 +10232,9 @@ impl Model {
         let n = r.edges().count();
         let Some(how) = r.rafter_or_truss else { return vec![None; n] };
         // Each straight picked line still on its face, with its wall's two faces of the kind it was picked on.
-        let lines: Vec<(P2, P2, [(P2, P2); 2])> = r
+        // A line's ends, and its wall's outside-or-inside faces' ends.
+        type Bearer = (P2, P2, [(P2, P2); 2]);
+        let lines: Vec<Bearer> = r
             .sketch
             .iter()
             .filter_map(|l| {
