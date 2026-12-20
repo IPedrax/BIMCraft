@@ -478,3 +478,279 @@ fn bad_parameters_are_refused() {
         assert!(e.contains(what), "{e}");
     }
 }
+
+// ---------- axes (TZ-078.15) ----------
+
+fn grid(s: &mut Session, start: [f64; 2], end: [f64; 2]) -> u64 {
+    run(s, "grid", json!({"start": start, "end": end}))["id"].as_u64().unwrap()
+}
+
+fn chain_at(c: &Value) -> [f64; 2] {
+    let at = c["at"].as_array().unwrap_or_else(|| panic!("no at in {c}"));
+    [at[0].as_f64().unwrap(), at[1].as_f64().unwrap()]
+}
+
+#[test]
+fn axes_are_optional_and_keep_the_078_14_plan() {
+    let mut s = Session::new();
+    house(&mut s);
+    let base = plan(&mut s, json!({}));
+    assert_eq!(base["grids_skipped"], json!([]));
+    assert!(!groups(&base).contains("axes"));
+    // Grids don't change a plan that doesn't ask for axes.
+    grid(&mut s, [0.0, -1000.0], [0.0, 7400.0]);
+    grid(&mut s, [7000.0, -1000.0], [7000.0, 7400.0]);
+    let off = plan(&mut s, json!({"axes": false}));
+    assert_eq!(off["chains"], base["chains"]);
+    assert_eq!(off["grids_skipped"], json!([]));
+    for key in ["level", "bounds", "center", "exterior_walls", "internal_walls", "junctions", "skipped"] {
+        assert_eq!(off[key], base[key], "{key}");
+    }
+    // With axes on, the house's chains keep their keys, values, refs, places and status; the axes group adds its
+    // chains between offsets and overall.
+    let with = plan(&mut s, json!({"axes": true}));
+    assert_eq!(groups(&with), set(&["layers", "thickness", "openings", "offsets", "axes", "overall"]));
+    for ch in base["chains"].as_array().unwrap() {
+        let key = ch["key"].as_str().unwrap();
+        let now = chain(&with, key);
+        for field in ["group", "refs", "at", "values", "ok", "kind", "orient"] {
+            assert_eq!(now[field], ch[field], "{key}: {field}");
+        }
+    }
+    let rows = with["chains"].as_array().unwrap();
+    let first_axis = rows.iter().position(|c| c["group"] == json!("axes")).unwrap();
+    let last_offset = rows.iter().rposition(|c| c["group"] == json!("offsets")).unwrap();
+    let first_overall = rows.iter().position(|c| c["group"] == json!("overall")).unwrap();
+    assert!(last_offset < first_axis && first_axis < first_overall, "{with}");
+}
+
+#[test]
+fn orthographic_axes_plan_adjacent_and_overall_chains() {
+    let mut s = Session::new();
+    house(&mut s);
+    let xs = [
+        grid(&mut s, [0.0, -1000.0], [0.0, 7000.0]),
+        grid(&mut s, [3000.0, -1000.0], [3000.0, 7000.0]),
+        grid(&mut s, [8000.0, -1000.0], [8000.0, 7000.0]),
+    ];
+    let ys = [
+        grid(&mut s, [-1000.0, 0.0], [9000.0, 0.0]),
+        grid(&mut s, [-1000.0, 3000.0], [9000.0, 3000.0]),
+        grid(&mut s, [-1000.0, 6000.0], [9000.0, 6000.0]),
+    ];
+    let p = plan(&mut s, json!({"axes": true}));
+    assert_eq!(p["grids_skipped"], json!([]));
+    let gx: Vec<String> = xs.iter().map(|id| s.model.guid(*id).to_string()).collect();
+    let gy: Vec<String> = ys.iter().map(|id| s.model.guid(*id).to_string()).collect();
+    let check = |key: String, a: &str, b: &str, expected: f64| -> Value {
+        let c = chain(&p, &key).clone();
+        assert_eq!(c["ok"], json!(true), "{c}");
+        assert_eq!(c["group"], json!("axes"), "{c}");
+        assert_eq!(c["wall"], Value::Null, "{c}");
+        assert_eq!(c["kind"], json!("aligned"), "{c}");
+        assert_eq!(c["orient"], Value::Null, "{c}");
+        assert_eq!(c["heuristic"], json!(""), "{c}");
+        assert_eq!(c["values"], json!([expected]), "{c}");
+        assert_eq!(c["refs"], json!([{"id": a, "face": "centre"}, {"id": b, "face": "centre"}]), "{c}");
+        let at = chain_at(&c);
+        assert!(at[0].is_finite() && at[1].is_finite());
+        c
+    };
+    let x12 = check(format!("axis:{}:{}", gx[0], gx[1]), &gx[0], &gx[1], 3000.0);
+    let x23 = check(format!("axis:{}:{}", gx[1], gx[2]), &gx[1], &gx[2], 5000.0);
+    let x13 = check(format!("axis:overall:{}:{}", gx[0], gx[2]), &gx[0], &gx[2], 8000.0);
+    let y12 = check(format!("axis:{}:{}", gy[0], gy[1]), &gy[0], &gy[1], 3000.0);
+    let y23 = check(format!("axis:{}:{}", gy[1], gy[2]), &gy[1], &gy[2], 3000.0);
+    let y13 = check(format!("axis:overall:{}:{}", gy[0], gy[2]), &gy[0], &gy[2], 6000.0);
+    assert_eq!(chains(&p, "axes").len(), 6, "{p}");
+    // Each direction group shares one dimension line outside the building's bounds [-200, -200]..[8200, 6200].
+    let (x_at, y_at) = (chain_at(&x12), chain_at(&y12));
+    for c in [&x12, &x23, &x13] {
+        let at = chain_at(c);
+        assert_eq!(at[1], x_at[1], "vertical axes share one line: {c}");
+        assert!(at[1] <= -1200.0 + 0.01 || at[1] >= 7200.0 - 0.01, "station beyond y bounds: {at:?}");
+    }
+    for c in [&y12, &y23, &y13] {
+        let at = chain_at(c);
+        assert_eq!(at[0], y_at[0], "horizontal axes share one line: {c}");
+        assert!(at[0] <= -1200.0 + 0.01 || at[0] >= 9200.0 - 0.01, "station beyond x bounds: {at:?}");
+    }
+    // Groups sort by canonical angle (horizontal 0 before vertical 90°); within one group adjacent pairs grow
+    // along the normal, then the overall chain.
+    let rows = p["chains"].as_array().unwrap();
+    let pos = |key: &str| rows.iter().position(|c| c["key"] == json!(key)).unwrap();
+    assert!(pos(&format!("axis:{}:{}", gy[0], gy[1])) < pos(&format!("axis:{}:{}", gy[1], gy[2])));
+    assert!(pos(&format!("axis:{}:{}", gy[1], gy[2])) < pos(&format!("axis:overall:{}:{}", gy[0], gy[2])));
+    assert!(pos(&format!("axis:overall:{}:{}", gy[0], gy[2])) < pos(&format!("axis:{}:{}", gx[0], gx[1])));
+    assert!(pos(&format!("axis:{}:{}", gx[0], gx[1])) < pos(&format!("axis:{}:{}", gx[1], gx[2])));
+    assert!(pos(&format!("axis:{}:{}", gx[1], gx[2])) < pos(&format!("axis:overall:{}:{}", gx[0], gx[2])));
+    // Every chain is accepted by `dimension` with the same values.
+    let level = level(&s);
+    for c in chains(&p, "axes") {
+        let made = run(&mut s, "dimension", json!({"level": level, "refs": c["refs"], "at": c["at"], "kind": c["kind"]}));
+        assert_eq!(made["values"], c["values"], "{}", c["key"]);
+    }
+}
+
+#[test]
+fn diagonal_axes_plan_by_normal_distance() {
+    let mut s = Session::new();
+    house(&mut s);
+    let a = 30f64.to_radians();
+    let (ca, sa) = (a.cos(), a.sin());
+    let (cx, cy) = (4000.0, 3000.0);
+    let mut diag = Vec::new();
+    for o in [-1000.0, 1000.0, 2500.0] {
+        let (px, py) = (cx - sa * o, cy + ca * o);
+        diag.push(grid(&mut s, [px - ca * 12000.0, py - sa * 12000.0], [px + ca * 12000.0, py + sa * 12000.0]));
+    }
+    let yg = [grid(&mut s, [-1000.0, 0.0], [9000.0, 0.0]), grid(&mut s, [-1000.0, 3000.0], [9000.0, 3000.0])];
+    let p = plan(&mut s, json!({"axes": true}));
+    assert_eq!(p["grids_skipped"], json!([]));
+    let dguids: Vec<String> = diag.iter().map(|id| s.model.guid(*id).to_string()).collect();
+    let yguids: Vec<String> = yg.iter().map(|id| s.model.guid(*id).to_string()).collect();
+    let corners = [(-200.0, -200.0), (-200.0, 6200.0), (8200.0, -200.0), (8200.0, 6200.0)];
+    let umin = corners.iter().map(|(x, y)| x * ca + y * sa).fold(f64::INFINITY, f64::min);
+    let umax = corners.iter().map(|(x, y)| x * ca + y * sa).fold(f64::NEG_INFINITY, f64::max);
+    let axes = chains(&p, "axes");
+    assert_eq!(axes.len(), 4, "{p}");
+    let mut keys = BTreeSet::new();
+    let mut diag_values = Vec::new();
+    let mut overalls = 0;
+    for c in &axes {
+        assert_eq!(c["ok"], json!(true), "{c}");
+        assert_eq!(c["group"], json!("axes"));
+        assert_eq!(c["kind"], json!("aligned"));
+        assert_eq!(c["orient"], Value::Null);
+        let key = c["key"].as_str().unwrap().to_string();
+        assert!(keys.insert(key.clone()), "unique keys: {c}");
+        let ids: Vec<String> = c["refs"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect();
+        assert_eq!(ids.len(), 2);
+        for r in c["refs"].as_array().unwrap() {
+            assert_eq!(r["face"], json!("centre"));
+        }
+        let at = chain_at(c);
+        assert!(at[0].is_finite() && at[1].is_finite());
+        let s_at = at[0] * ca + at[1] * sa;
+        assert!(s_at <= umin - 1000.0 + 0.05 || s_at >= umax + 1000.0 - 0.05, "{key}: {at:?} station {s_at}");
+        if ids.iter().all(|g| dguids.contains(g)) {
+            if key.starts_with("axis:overall:") {
+                overalls += 1;
+                assert_eq!(values(*c), vec![3500.0], "{c}");
+            } else {
+                diag_values.push(values(*c)[0]);
+            }
+        } else {
+            assert!(ids.iter().all(|g| yguids.contains(g)), "{c}");
+            assert_eq!(values(*c), vec![3000.0], "{c}");
+            assert!(!key.starts_with("axis:overall:"));
+        }
+    }
+    assert_eq!(overalls, 1);
+    diag_values.sort_by(f64::total_cmp);
+    assert_eq!(diag_values, vec![1500.0, 2000.0]);
+}
+
+#[test]
+fn two_axes_make_no_overall_chain() {
+    let mut s = Session::new();
+    house(&mut s);
+    let a = 30f64.to_radians();
+    let (ca, sa) = (a.cos(), a.sin());
+    for o in [0.0, 2500.0] {
+        let (px, py) = (4000.0 - sa * o, 3000.0 + ca * o);
+        grid(&mut s, [px - ca * 12000.0, py - sa * 12000.0], [px + ca * 12000.0, py + sa * 12000.0]);
+    }
+    let p = plan(&mut s, json!({"axes": true}));
+    let axes = chains(&p, "axes");
+    assert_eq!(axes.len(), 1, "{p}");
+    assert_eq!(axes[0]["ok"], json!(true), "{p}");
+    assert_eq!(values(axes[0]), vec![2500.0]);
+    let key = axes[0]["key"].as_str().unwrap();
+    assert!(key.starts_with("axis:") && !key.starts_with("axis:overall:"), "{key}");
+}
+
+#[test]
+fn grids_skipped_lists_degenerate_and_duplicate_axes() {
+    let mut s = Session::new();
+    house(&mut s);
+    let a = grid(&mut s, [1000.0, -1000.0], [1000.0, 7000.0]);
+    let b = grid(&mut s, [3500.0, -1000.0], [3500.0, 7000.0]);
+    let c = grid(&mut s, [3500.0, -2000.0], [3500.0, 8000.0]); // the same line as b
+    let _outside = grid(&mut s, [20000.0, -1000.0], [20000.0, 7000.0]); // its line misses the house
+    let _single = grid(&mut s, [-1000.0, 3000.0], [9000.0, 3000.0]); // one axis in its direction: no chain, not skipped
+    let degenerate = grid(&mut s, [500.0, -1000.0], [2500.0, 500.0]);
+    if let Some(Element::Grid(g)) = s.model_mut().elements.get_mut(degenerate) {
+        g.end = g.start;
+    }
+    let p = plan(&mut s, json!({"axes": true}));
+    let (ga, gb, gc, gd) = (s.model.guid(a), s.model.guid(b), s.model.guid(c), s.model.guid(degenerate));
+    let (kept, dropped) = if gb < gc { (gb, gc) } else { (gc, gb) };
+    let mut want = vec![(gd, "degenerate grid"), (dropped, "duplicate grid")];
+    want.sort_by(|x, y| x.0.cmp(&y.0));
+    let want: Vec<Value> = want.iter().map(|(g, r)| json!({"grid": g, "reason": r})).collect();
+    assert_eq!(p["grids_skipped"], json!(want), "{p}");
+    let axes = chains(&p, "axes");
+    assert_eq!(axes.len(), 1, "{p}");
+    assert_eq!(axes[0]["ok"], json!(true), "{p}");
+    assert_eq!(values(axes[0]), vec![2500.0]);
+    assert_eq!(axes[0]["refs"], json!([{"id": ga, "face": "centre"}, {"id": kept, "face": "centre"}]), "{p}");
+    assert_eq!(axes[0]["key"], json!(format!("axis:{ga}:{kept}")));
+}
+
+#[test]
+fn axes_on_an_empty_level_make_no_chains_or_skipped() {
+    let mut s = Session::new();
+    let empty = run(&mut s, "level", json!({"elevation": 6000}))["id"].as_u64().unwrap();
+    let guid = s.model.guid(empty);
+    let _g = grid(&mut s, [0.0, -1000.0], [0.0, 7000.0]);
+    let degenerate = grid(&mut s, [500.0, -1000.0], [2500.0, 500.0]);
+    if let Some(Element::Grid(g)) = s.model_mut().elements.get_mut(degenerate) {
+        g.end = g.start;
+    }
+    let p = run(&mut s, "building_dimension_plan", json!({"level": guid, "axes": true}));
+    assert_eq!(p["bounds"], json!([]));
+    assert_eq!(p["center"], Value::Null);
+    assert_eq!(p["chains"], json!([]));
+    assert_eq!(p["grids_skipped"], json!([]));
+    assert_eq!(p["exterior_walls"], json!([]));
+    assert_eq!(p["skipped"], json!([]));
+}
+
+#[test]
+fn a_taken_axis_station_takes_the_next_or_overlaps() {
+    let mut s = Session::new();
+    let _ = boxed(&mut s, "Exterior - 300mm");
+    run(&mut s, "room", json!({"point": [4000, 3000], "name": "Inside"}));
+    let _y1 = grid(&mut s, [0.0, 0.0], [8000.0, 0.0]);
+    let _y2 = grid(&mut s, [0.0, 4000.0], [8000.0, 4000.0]);
+    let only = json!({"axes": true, "layers": false, "openings": false, "offsets": false, "overall": false});
+    let p = plan(&mut s, only.clone());
+    assert_eq!(groups(&p), set(&["axes"]));
+    let axes = chains(&p, "axes");
+    assert_eq!(axes.len(), 1, "{p}");
+    assert_eq!(axes[0]["ok"], json!(true), "{p}");
+    assert_eq!(values(axes[0]), vec![4000.0]);
+    assert_eq!(axes[0]["heuristic"], json!(""), "{p}");
+    // The 300 mm box about its centre lines bounds to [-150, -150]..[8150, 6150]; the first station sits
+    // 1000 mm beyond umin along the axis direction: (-1150, 2000).
+    assert_eq!(axes[0]["at"], json!([-1150.0, 2000.0]), "{p}");
+    run(&mut s, "text", json!({"text": "keep clear", "at": [-1150.0, 2000.0]}));
+    let p = plan(&mut s, only.clone());
+    let c = chains(&p, "axes")[0];
+    assert_eq!(c["ok"], json!(true), "{p}");
+    assert_eq!(c["heuristic"], json!(""), "{p}");
+    assert_eq!(c["at"], json!([9150.0, 2000.0]), "the next station, on the other side: {p}");
+    // Every station taken: the first candidate with the least overlap is used, still ok.
+    for d in [1400.0, 1800.0, 2200.0, 2600.0, 3000.0] {
+        run(&mut s, "text", json!({"text": "keep clear", "at": [-150.0 - d, 2000.0]}));
+        run(&mut s, "text", json!({"text": "keep clear", "at": [8150.0 + d, 2000.0]}));
+    }
+    run(&mut s, "text", json!({"text": "keep clear", "at": [9150.0, 2000.0]}));
+    let p = plan(&mut s, only.clone());
+    let c = chains(&p, "axes")[0];
+    assert_eq!(c["ok"], json!(true), "{p}");
+    assert_eq!(c["heuristic"], json!("overlap"), "{p}");
+    assert_eq!(c["at"], json!([-1150.0, 2000.0]), "{p}");
+    assert_eq!(plan(&mut s, only), p, "deterministic");
+}

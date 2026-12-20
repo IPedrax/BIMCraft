@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use crate::engine::Session;
-use crate::model::{Dimension, Element, Face, Model};
+use crate::model::{AutoDimension, Dimension, Element, Face, Model};
 
 fn run(s: &mut Session, c: &str, p: Value) -> Value {
     s.execute(c, &p).unwrap_or_else(|e| panic!("{c} {p}: {e}"))
@@ -300,4 +300,324 @@ fn a_type_change_replans_the_chains_it_changes() {
     assert_eq!(faces, vec![Face::Layer(0), Face::Layer(1), Face::Layer(2)]);
     run(&mut s, "undo", json!({}));
     assert_eq!(dimension_of(&s, id).refs.len(), 4);
+}
+
+// ---------- axes (TZ-078.15) ----------
+
+fn grid(s: &mut Session, start: [f64; 2], end: [f64; 2]) -> u64 {
+    run(s, "grid", json!({"start": start, "end": end}))["id"].as_u64().unwrap()
+}
+
+fn plan_axes(s: &mut Session) -> Value {
+    let level = level(s);
+    run(s, "building_dimension_plan", json!({"level": level, "axes": true}))
+}
+
+fn dimension_count(s: &mut Session) -> usize {
+    run(s, "elements", json!({"category": "dimension", "count_only": true}))["count"].as_u64().unwrap() as usize
+}
+
+fn values_of(s: &Session, id: u64) -> Value {
+    crate::element_json(&s.model, id)["values"].clone()
+}
+
+/// An 8000 x 6000 house of the composite type with a room, and three vertical grids X=0, 3000 and 8000.
+fn axes_house(s: &mut Session) -> [u64; 3] {
+    composite(s);
+    run(s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "type": "Composite 400"}));
+    run(s, "room", json!({"point": [4000, 3000], "name": "Inside"}));
+    [grid(s, [0.0, -1000.0], [0.0, 7000.0]), grid(s, [3000.0, -1000.0], [3000.0, 7000.0]), grid(s, [8000.0, -1000.0], [8000.0, 7000.0])]
+}
+
+fn make_auto(s: &mut Session, level_id: u64, ch: &Value, key: &str) -> u64 {
+    let guid = s.model.guid(level_id);
+    let made = run(
+        s,
+        "dimension",
+        json!({
+            "level": level_id,
+            "refs": ch["refs"],
+            "at": ch["at"],
+            "kind": ch["kind"],
+            "auto": {"kind": "building_chain", "level": guid, "key": key},
+        }),
+    );
+    assert_eq!(made["values"], ch["values"], "{key}: {made}");
+    made["id"].as_u64().unwrap()
+}
+
+#[test]
+fn axis_chains_make_automatic_dimensions_and_one_per_key() {
+    let mut s = Session::new();
+    let axes = axes_house(&mut s);
+    let level_id = level(&s);
+    let level_guid = s.model.guid(level_id);
+    let guids = axes.map(|id| s.model.guid(id));
+    let p = plan_axes(&mut s);
+    let key = format!("axis:{}:{}", guids[0], guids[1]);
+    let ch = chain(&p, &key).clone();
+    assert_eq!(ch["ok"], json!(true), "{ch}");
+    let auto = json!({"kind": "building_chain", "level": level_guid, "key": key});
+    let made = run(&mut s, "dimension", json!({"level": level_id, "refs": ch["refs"], "at": ch["at"], "kind": ch["kind"], "auto": auto}));
+    assert_eq!(made["auto"], auto);
+    assert_eq!(made["values"], json!([3000.0]));
+    let id = made["id"].as_u64().unwrap();
+    assert_eq!(crate::element_json(&s.model, id)["auto"], auto);
+    assert_eq!(dimension_of(&s, id).auto, Some(AutoDimension::BuildingChain { level: level_guid, key: key.clone() }));
+    // One automatic dimension per (level, key), axes included.
+    let e = err(&mut s, "dimension", json!({"level": level_id, "refs": ch["refs"], "at": ch["at"], "kind": ch["kind"], "auto": auto}));
+    assert!(e.contains("already tracks") && e.contains(&format!("dimension {id}")), "{e}");
+}
+
+#[test]
+fn moving_a_grid_updates_axis_chains_and_undo_returns_them() {
+    let mut s = Session::new();
+    let axes = axes_house(&mut s);
+    let level_id = level(&s);
+    let guids = axes.map(|id| s.model.guid(id));
+    let p = plan_axes(&mut s);
+    let keys = [
+        format!("axis:{}:{}", guids[0], guids[1]),
+        format!("axis:{}:{}", guids[1], guids[2]),
+        format!("axis:overall:{}:{}", guids[0], guids[2]),
+    ];
+    let mut ids = Vec::new();
+    for key in &keys {
+        let ch = chain(&p, key).clone();
+        ids.push(make_auto(&mut s, level_id, &ch, key));
+    }
+    let (id12, id23, id13) = (ids[0], ids[1], ids[2]);
+    assert_eq!((values_of(&s, id12), values_of(&s, id23), values_of(&s, id13)), (json!([3000.0]), json!([5000.0]), json!([8000.0])));
+    let before: Vec<Dimension> = ids.iter().map(|id| dimension_of(&s, *id)).collect();
+    let axis0 = crate::element_json(&s.model, axes[1]);
+    // Move the middle grid from X = 3000 to X = 2500.
+    run(&mut s, "move", json!({"ids": [axes[1]], "by": [-500, 0]}));
+    assert_eq!((values_of(&s, id12), values_of(&s, id23), values_of(&s, id13)), (json!([2500.0]), json!([5500.0]), json!([8000.0])));
+    let after: Vec<Dimension> = ids.iter().map(|id| dimension_of(&s, *id)).collect();
+    for (was, now) in before.iter().zip(&after) {
+        assert_eq!(now.refs, was.refs, "the same axis lines");
+        assert_eq!((&now.kind, &now.orient), (&was.kind, &was.orient));
+        assert_eq!(now.auto, was.auto);
+        assert_eq!(now.marker, was.marker);
+        assert_eq!(now.type_name, was.type_name);
+        assert_eq!(now.prefix, was.prefix);
+        assert_eq!(now.suffix, was.suffix);
+        assert_eq!(now.level, was.level);
+    }
+    assert_ne!(after[0].at, before[0].at, "the middle of the pair moved");
+    assert_ne!(after[1].at, before[1].at);
+    assert!(s.model.check().is_ok(), "{:?}", s.model.check());
+    // One undo brings back the grid and every dimension.
+    run(&mut s, "undo", json!({}));
+    assert_eq!(crate::element_json(&s.model, axes[1]), axis0);
+    for (id, was) in ids.iter().zip(&before) {
+        assert_eq!(&dimension_of(&s, *id), was, "auto dimension {id} came back");
+    }
+    assert_eq!((values_of(&s, id12), values_of(&s, id23), values_of(&s, id13)), (json!([3000.0]), json!([5000.0]), json!([8000.0])));
+}
+
+#[test]
+fn a_grid_change_updates_axis_chains_on_every_level() {
+    let mut s = Session::new();
+    let axes = axes_house(&mut s);
+    let level1 = level(&s);
+    let level2 = run(&mut s, "level", json!({"elevation": 6000}))["id"].as_u64().unwrap();
+    // The same house on a second level: grids are project-wide, so moving one touches both levels' chains.
+    run(
+        &mut s,
+        "wall",
+        json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "type": "Composite 400", "level": level2}),
+    );
+    run(&mut s, "room", json!({"level": level2, "point": [4000, 3000], "name": "Upper"}));
+    let guids = axes.map(|id| s.model.guid(id));
+    let key = format!("axis:{}:{}", guids[0], guids[1]);
+    let p1 = plan_axes(&mut s);
+    let p2 = run(&mut s, "building_dimension_plan", json!({"level": level2, "axes": true}));
+    let ch1 = chain(&p1, &key).clone();
+    let ch2 = chain(&p2, &key).clone();
+    let id1 = make_auto(&mut s, level1, &ch1, &key);
+    let id2 = make_auto(&mut s, level2, &ch2, &key);
+    let was2 = dimension_of(&s, id2);
+    run(&mut s, "move", json!({"ids": [axes[1]], "by": [-500, 0]}));
+    assert_eq!(values_of(&s, id1), json!([2500.0]));
+    assert_eq!(values_of(&s, id2), json!([2500.0]));
+    assert_ne!(dimension_of(&s, id2).at, was2.at);
+    assert!(s.model.check().is_ok(), "{:?}", s.model.check());
+}
+
+#[test]
+fn adding_a_grid_replans_existing_axis_chains_only() {
+    let mut s = Session::new();
+    let axes = axes_house(&mut s);
+    let level_id = level(&s);
+    let guids = axes.map(|id| s.model.guid(id));
+    let p = plan_axes(&mut s);
+    let keys = [
+        format!("axis:{}:{}", guids[0], guids[1]),
+        format!("axis:{}:{}", guids[1], guids[2]),
+        format!("axis:overall:{}:{}", guids[0], guids[2]),
+    ];
+    let mut ids = Vec::new();
+    for key in &keys {
+        let ch = chain(&p, key).clone();
+        ids.push(make_auto(&mut s, level_id, &ch, key));
+    }
+    let (id12, id23, id13) = (ids[0], ids[1], ids[2]);
+    let before: Vec<Dimension> = ids.iter().map(|id| dimension_of(&s, *id)).collect();
+    // A new grid at X = 6000 makes `axis:X2:X3` no longer adjacent: its chain leaves the plan and its dimension
+    // stays as it was. `axis:X1:X2` and the overall `axis:X1:X3` stay and are replanned; the new keys are not
+    // created automatically.
+    let x4 = grid(&mut s, [6000.0, -1000.0], [6000.0, 7000.0]);
+    let x4g = s.model.guid(x4);
+    assert_eq!(dimension_of(&s, id23), before[1], "a chain gone from the plan leaves its dimension as it was");
+    assert_ne!(dimension_of(&s, id12).at, before[0].at);
+    assert_ne!(dimension_of(&s, id13).at, before[2].at);
+    assert_eq!(values_of(&s, id12), json!([3000.0]));
+    assert_eq!(values_of(&s, id13), json!([8000.0]));
+    assert_eq!(dimension_count(&mut s), 3, "no dimension is created automatically");
+    let planned = plan_axes(&mut s);
+    let new_key = format!("axis:{}:{}", guids[1], x4g);
+    assert_eq!(chain(&planned, &new_key)["ok"], json!(true), "{planned}");
+    assert_eq!(values(chain(&planned, &new_key)), vec![3000.0]);
+    let listed = run(&mut s, "elements", json!({"category": "dimension"}));
+    assert!(
+        listed["elements"].as_array().unwrap().iter().all(|e| e["auto"]["key"] != json!(new_key)),
+        "the new adjacent key has no automatic dimension: {listed}"
+    );
+    assert!(s.model.check().is_ok(), "{:?}", s.model.check());
+}
+
+#[test]
+fn deleting_a_grid_leaves_the_command_and_surviving_dimensions_sound() {
+    let mut s = Session::new();
+    let axes = axes_house(&mut s);
+    let x3 = grid(&mut s, [6000.0, -1000.0], [6000.0, 7000.0]);
+    let level_id = level(&s);
+    let p = plan_axes(&mut s);
+    let guids = [axes[0], axes[1], x3, axes[2]].map(|id| s.model.guid(id));
+    // Axes in offset order: X1 (0), X2 (3000), X3 (6000), X4 (8000).
+    let keys = [
+        format!("axis:{}:{}", guids[0], guids[1]),
+        format!("axis:{}:{}", guids[1], guids[2]),
+        format!("axis:{}:{}", guids[2], guids[3]),
+        format!("axis:overall:{}:{}", guids[0], guids[3]),
+    ];
+    let mut ids = Vec::new();
+    for key in &keys {
+        let ch = chain(&p, key).clone();
+        ids.push(make_auto(&mut s, level_id, &ch, key));
+    }
+    let (id12, id23, id34, id14) = (ids[0], ids[1], ids[2], ids[3]);
+    let before34 = dimension_of(&s, id34);
+    let before14 = dimension_of(&s, id14);
+    // Removing X2 (X = 3000) drops the dimensions that pointed at it (now too few references); the surviving
+    // pair X3:X4 and the overall X1:X4 stay and are replanned, the overall key staying valid.
+    run(&mut s, "delete", json!({"ids": [axes[1]]}));
+    assert!(s.model.elements.get(id12).is_none(), "the dimension with one reference left is gone");
+    assert!(s.model.elements.get(id23).is_none());
+    assert_eq!(dimension_count(&mut s), 2);
+    assert_ne!(dimension_of(&s, id34).at, before34.at);
+    assert_ne!(dimension_of(&s, id14).at, before14.at);
+    assert_eq!(values_of(&s, id34), json!([2000.0]));
+    assert_eq!(values_of(&s, id14), json!([8000.0]));
+    // The new adjacent pair X1:X3 does not get an automatic dimension implicitly.
+    let planned = plan_axes(&mut s);
+    let new_key = format!("axis:{}:{}", guids[0], guids[2]);
+    assert_eq!(values(chain(&planned, &new_key)), vec![6000.0], "{planned}");
+    let listed = run(&mut s, "elements", json!({"category": "dimension"}));
+    assert!(
+        listed["elements"].as_array().unwrap().iter().all(|e| e["auto"]["key"] != json!(new_key)),
+        "no automatic dimension is created for a new key: {listed}"
+    );
+    assert!(s.model.check().is_ok(), "{:?}", s.model.check());
+}
+
+#[test]
+fn locked_axis_dimension_is_not_replanned() {
+    let mut s = Session::new();
+    let axes = axes_house(&mut s);
+    let level_id = level(&s);
+    let guids = axes.map(|id| s.model.guid(id));
+    let p = plan_axes(&mut s);
+    let keys = [
+        format!("axis:{}:{}", guids[0], guids[1]),
+        format!("axis:{}:{}", guids[1], guids[2]),
+        format!("axis:overall:{}:{}", guids[0], guids[2]),
+    ];
+    let mut ids = Vec::new();
+    for key in &keys {
+        let ch = chain(&p, key).clone();
+        ids.push(make_auto(&mut s, level_id, &ch, key));
+    }
+    let (id12, id23, id13) = (ids[0], ids[1], ids[2]);
+    run(&mut s, "dimension_constraint", json!({"id": id12, "locked": [0]}));
+    let (locked0, before23, before13) = (dimension_of(&s, id12), dimension_of(&s, id23), dimension_of(&s, id13));
+    // Moving X2 by -500: the locked dimension keeps its 3000 mm and its place (constraints move X1 with X2),
+    // while the other two axis chains are replanned from the plan.
+    run(&mut s, "move", json!({"ids": [axes[1]], "by": [-500, 0]}));
+    assert_eq!(dimension_of(&s, id12), locked0, "a locked dimension is never replanned");
+    assert_eq!(values_of(&s, id12), json!([3000.0]));
+    assert_ne!(dimension_of(&s, id23).at, before23.at);
+    assert_ne!(dimension_of(&s, id13).at, before13.at);
+    assert_eq!(values_of(&s, id23), json!([5500.0]));
+    assert_eq!(values_of(&s, id13), json!([8500.0]), "X1 followed X2: -500 to X4 8000");
+    assert!(s.model.check().is_ok(), "{:?}", s.model.check());
+}
+
+#[test]
+fn equal_axis_dimension_is_not_replanned() {
+    let mut s = Session::new();
+    composite(&mut s);
+    run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true, "type": "Composite 400"}));
+    run(&mut s, "room", json!({"point": [4000, 3000], "name": "Inside"}));
+    let ys = [
+        grid(&mut s, [-1000.0, 0.0], [9000.0, 0.0]),
+        grid(&mut s, [-1000.0, 3000.0], [9000.0, 3000.0]),
+        grid(&mut s, [-1000.0, 6000.0], [9000.0, 6000.0]),
+    ];
+    let level_id = level(&s);
+    let level_guid = s.model.guid(level_id);
+    let guids = ys.map(|id| s.model.guid(id));
+    let p = plan_axes(&mut s);
+    let mut adjacent = Vec::new();
+    for key in [format!("axis:{}:{}", guids[0], guids[1]), format!("axis:{}:{}", guids[1], guids[2])] {
+        let ch = chain(&p, &key).clone();
+        adjacent.push(make_auto(&mut s, level_id, &ch, &key));
+    }
+    let overall_key = format!("axis:overall:{}:{}", guids[0], guids[2]);
+    let overall = chain(&p, &overall_key).clone();
+    // An equal dimension across the three axes, carrying the overall chain's key. Its segments are already
+    // 3000 mm each, so turning equality on moves nothing.
+    let eq = run(
+        &mut s,
+        "dimension",
+        json!({
+            "level": level_id,
+            "kind": "aligned",
+            "at": overall["at"],
+            "refs": [{"id": ys[0]}, {"id": ys[1]}, {"id": ys[2]}],
+        }),
+    )["id"]
+        .as_u64()
+        .unwrap();
+    assert_eq!(values_of(&s, eq), json!([3000.0, 3000.0]));
+    run(&mut s, "dimension_constraint", json!({"id": eq, "equal": true}));
+    run(&mut s, "dimension", json!({"id": eq, "auto": {"kind": "building_chain", "level": level_guid, "key": overall_key}}));
+    let eq0 = dimension_of(&s, eq);
+    assert!(eq0.equal && eq0.auto.is_some(), "{eq0:?}");
+    let (adj0, adj1) = (dimension_of(&s, adjacent[0]), dimension_of(&s, adjacent[1]));
+    // Moving the outer axis keeps its segments equal by spreading the middle one; the equal automatic dimension
+    // stays as it was while the adjacent automatic chains are replanned.
+    run(&mut s, "move", json!({"ids": [ys[2]], "by": [0, 300]}));
+    assert_eq!(dimension_of(&s, eq), eq0, "an equal dimension is never replanned");
+    assert_eq!(values_of(&s, eq), json!([3150.0, 3150.0]));
+    assert_ne!(dimension_of(&s, adjacent[0]).at, adj0.at);
+    assert_ne!(dimension_of(&s, adjacent[1]).at, adj1.at);
+    assert_eq!(values_of(&s, adjacent[0]), json!([3150.0]));
+    assert_eq!(values_of(&s, adjacent[1]), json!([3150.0]));
+    assert!(s.model.check().is_ok(), "{:?}", s.model.check());
+}
+
+fn values(c: &Value) -> Vec<f64> {
+    c["values"].as_array().unwrap_or_else(|| panic!("no values in {c}")).iter().map(|v| v.as_f64().unwrap()).collect()
 }

@@ -1,7 +1,8 @@
 //! `building_dimension_plan`: a level's building dimension chains, planned natively without changing the model.
 //! The plan classifies the level's walls, finds the outer side of each exterior wall, the building's bounds, centre
 //! and junctions, and places the chains of its walls' layers and thickness, its facades' openings, the offsets
-//! between parallel facades and the building's overall extents, each checked through a trial `Dimension`.
+//! between parallel facades, the project's grids crossing the building (`axes`) and the building's overall extents,
+//! each checked through a trial `Dimension`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -11,6 +12,7 @@ use super::*;
 const END_OFFSETS: [f64; 6] = [600.0, 1000.0, 1400.0, 1800.0, 2200.0, 2600.0];
 const FACADE_OFFSETS: [f64; 6] = [900.0, 1300.0, 1700.0, 2100.0, 2500.0, 2900.0];
 const OFFSET_DISTANCES: [f64; 5] = [600.0, 1000.0, 1400.0, 1800.0, 2200.0];
+const AXIS_OFFSETS: [f64; 6] = [1000.0, 1400.0, 1800.0, 2200.0, 2600.0, 3000.0];
 const OVERALL_OFFSETS: [f64; 6] = [1800.0, 2200.0, 2600.0, 3000.0, 3500.0, 4000.0];
 const ANNOTATION_MARGIN: f64 = 200.0;
 const SOLID_Z_LOW: f64 = 100.0;
@@ -23,18 +25,20 @@ const LINE_HALF_WIDTH: f64 = 50.0;
 const TEXT_HALF_WIDTH: f64 = 150.0;
 const MEASURE_TOL: f64 = 0.01;
 
-/// Which chain groups `building_dimension_plan` includes; all of them by default.
+/// Which chain groups `building_dimension_plan` includes; walls and facades by default, axes only when asked.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Options {
     pub(crate) layers: bool,
     pub(crate) openings: bool,
     pub(crate) offsets: bool,
     pub(crate) overall: bool,
+    /// Axis chains (`axis:*`, group `axes`); off by default so `building_dimension_plan` without `axes` stays 078.14.
+    pub(crate) axes: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Self { layers: true, openings: true, offsets: true, overall: true }
+        Self { layers: true, openings: true, offsets: true, overall: true, axes: false }
     }
 }
 
@@ -65,6 +69,8 @@ pub(crate) struct BuildingPlan {
     pub(crate) junctions: Vec<P2>,
     pub(crate) chains: Vec<Chain>,
     pub(crate) skipped: Vec<(Option<Guid>, &'static str)>,
+    /// Grids skipped by the axes group: degenerate axes, and duplicates of a kept line; sorted by GUID.
+    pub(crate) grids_skipped: Vec<(Guid, &'static str)>,
 }
 
 /// The model-wide geometry the planner reuses across a level's plan and several automatic chains: 3D bounds of
@@ -138,6 +144,125 @@ struct Pending {
     expected: Vec<f64>,
     candidates: Vec<Candidate>,
     failure: &'static str,
+}
+
+/// One direction group of grids that cross the building: its canonical direction and normal (the normal pointing
+/// east or north, so offsets grow left to right and bottom to top) and its kept axis lines, sorted by offset.
+struct AxisGroup {
+    u: P2,
+    n: P2,
+    axes: Vec<(Guid, f64)>,
+}
+
+/// Grids sharing a direction while they are grouped, before duplicates are dropped.
+struct AxisDirection {
+    u: P2,
+    n: P2,
+    starts: Vec<(Guid, P2)>,
+}
+
+/// One chain of an axis group: an adjacent pair of lines or the overall extents of the group.
+struct AxisSegment {
+    key: String,
+    refs: Vec<Reference>,
+    expected: f64,
+    /// The segment's middle offset along the group's normal, where its text stands on the shared line.
+    mid: f64,
+    text_len: f64,
+}
+
+/// Whether the infinite line through `p` along unit direction `u` crosses the closed rectangle `[min_x, min_y, max_x, max_y]`.
+fn line_hits_rect(p: P2, u: P2, rect: [f64; 4]) -> bool {
+    let [min_x, min_y, max_x, max_y] = rect;
+    let slab = |origin: f64, dir: f64, lo: f64, hi: f64| -> Option<(f64, f64)> {
+        if dir.abs() <= 1e-12 {
+            (origin >= lo && origin <= hi).then_some((f64::NEG_INFINITY, f64::INFINITY))
+        } else {
+            let a = (lo - origin) / dir;
+            let b = (hi - origin) / dir;
+            Some((a.min(b), a.max(b)))
+        }
+    };
+    let (Some((xl, xh)), Some((yl, yh))) = (slab(p.0, u.0, min_x, max_x), slab(p.1, u.1, min_y, max_y)) else {
+        return false;
+    };
+    xl.max(yl) <= xh.min(yh) + 1e-9
+}
+
+/// Groups the project's grids whose line crosses the level's bounds rectangle (expanded by `TIE_TOL`) by
+/// direction; degenerate grids and duplicates of a kept line are returned as skipped, sorted by GUID. Parallel
+/// axes are grouped with `u.cross` within `PARALLEL_TOL`; lines within `TIE_TOL` of one another are one line,
+/// keeping the smallest GUID. Groups are sorted by canonical angle, and a group with fewer than two axes makes no
+/// chains and isn't listed as skipped.
+fn plan_axes(m: &Model, bounds: [f64; 4]) -> (Vec<AxisGroup>, Vec<(Guid, &'static str)>) {
+    let [min_x, min_y, max_x, max_y] = bounds;
+    let rect = [min_x - TIE_TOL, min_y - TIE_TOL, max_x + TIE_TOL, max_y + TIE_TOL];
+    let mut skipped: Vec<(Guid, &'static str)> = Vec::new();
+    let mut grids: Vec<(Guid, &Grid)> = m
+        .elements
+        .iter()
+        .filter_map(|(id, e)| match e {
+            Element::Grid(g) => Some((m.guid(*id), g)),
+            _ => None,
+        })
+        .collect();
+    grids.sort_by_key(|a| a.0);
+    let mut groups: Vec<AxisDirection> = Vec::new();
+    for (guid, g) in grids {
+        let d = g.end - g.start;
+        let len = g.start.dist(g.end);
+        if !len.is_finite() || len < MIN_OFFSET || !d.is_finite() || !g.start.is_finite() || !g.end.is_finite() {
+            skipped.push((guid, "degenerate grid"));
+            continue;
+        }
+        let mut u = d * (1.0 / len);
+        if !u.is_finite() {
+            skipped.push((guid, "degenerate grid"));
+            continue;
+        }
+        if u.0 < 0.0 || (u.0 == 0.0 && u.1 < 0.0) {
+            u = P2(-u.0, -u.1);
+        }
+        if !line_hits_rect(g.start, u, rect) {
+            continue;
+        }
+        let mut n = u.perp();
+        if n.0 < 0.0 || (n.0 == 0.0 && n.1 < 0.0) {
+            n = P2(-n.0, -n.1);
+        }
+        match groups.iter_mut().find(|dir| dir.u.cross(u).abs() <= PARALLEL_TOL) {
+            Some(dir) => dir.starts.push((guid, g.start)),
+            None => groups.push(AxisDirection { u, n, starts: vec![(guid, g.start)] }),
+        }
+    }
+    groups.sort_by(|a, b| a.u.1.atan2(a.u.0).total_cmp(&b.u.1.atan2(b.u.0)).then(a.u.0.total_cmp(&b.u.0)).then(a.u.1.total_cmp(&b.u.1)));
+    let mut out: Vec<AxisGroup> = Vec::new();
+    for AxisDirection { u, n, starts } in groups {
+        let mut lines: Vec<(Guid, f64)> = starts.into_iter().map(|(guid, start)| (guid, start.dot(n))).collect();
+        lines.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        let mut kept: Vec<(Guid, f64)> = Vec::new();
+        let mut i = 0;
+        while i < lines.len() {
+            let mut j = i + 1;
+            while j < lines.len() && lines[j].1 - lines[i].1 < TIE_TOL {
+                j += 1;
+            }
+            let best = (i..j).min_by(|a, b| lines[*a].0.cmp(&lines[*b].0)).unwrap_or(i);
+            for (idx, line) in lines.iter().enumerate().take(j).skip(i) {
+                if idx != best {
+                    skipped.push((line.0, "duplicate grid"));
+                }
+            }
+            kept.push(lines[best]);
+            i = j;
+        }
+        kept.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
+        if kept.len() >= 2 {
+            out.push(AxisGroup { u, n, axes: kept });
+        }
+    }
+    skipped.sort_by_key(|a| a.0);
+    (out, skipped)
 }
 
 /// A wall's outer face beyond its layers: `"left"` or `"right"`.
@@ -412,6 +537,7 @@ pub(crate) fn plan_with(m: &Model, analysis: &Analysis, cache: &ModelCache, opti
             junctions: analysis.junctions.clone(),
             chains: Vec::new(),
             skipped: analysis.skipped.clone(),
+            grids_skipped: Vec::new(),
         };
     };
     let infos = &analysis.infos;
@@ -748,78 +874,39 @@ pub(crate) fn plan_with(m: &Model, analysis: &Analysis, cache: &ModelCache, opti
         }
     }
 
+    let (axis_groups, grids_skipped) = if options.axes { plan_axes(m, [min_x, min_y, max_x, max_y]) } else { (Vec::new(), Vec::new()) };
+
     pendings.sort_by(|a, b| a.rank.cmp(&b.rank).then_with(|| a.key.cmp(&b.key)));
 
     let anchors: Vec<P2> = analysis.anchors.iter().filter(|(id, _)| exclude_dim.is_none() || *id != exclude_dim).map(|(_, p)| *p).collect();
     let solids = &cache.solids;
     let (z0, z1) = (analysis.z0, analysis.z1);
-    let mut created: Vec<Zone> = Vec::new();
-    let mut placed_at: Vec<P2> = Vec::new();
-    let mut chains: Vec<Chain> = Vec::new();
-    for (order, pending) in pendings.into_iter().enumerate() {
-        let mut chosen: Option<(&Candidate, &'static str)> = None;
-        let mut least: Option<(&Candidate, f64)> = None;
-        for cand in &pending.candidates {
-            if let Some((side, d)) = cand.overall {
-                let need = placed_at
-                    .iter()
-                    .map(|p| match side {
-                        "bottom" => (min_y - p.1).max(0.0),
-                        _ => (p.0 - max_x).max(0.0),
-                    })
-                    .fold(0.0_f64, f64::max);
-                if d < need + OVERALL_GAP {
-                    continue;
-                }
-            }
-            let zones = zones_of(cand);
-            if is_free(&zones, &anchors, solids, z0, z1, &created) {
-                chosen = Some((cand, ""));
-                break;
-            }
-            let score = overlap_score(&zones, &anchors, solids, z0, z1, &created);
-            if least.is_none_or(|(_, best)| score < best) {
-                least = Some((cand, score));
-            }
-        }
-        let picked = chosen.or_else(|| least.map(|(c, _)| (c, "overlap")));
-        let failure = if pending.failure.is_empty() { "no reference could be attached" } else { pending.failure };
-        let Some((cand, heuristic)) = picked else {
-            chains.push(failed_chain(pending, order, failure));
-            continue;
-        };
-        let zones = zones_of(cand);
-        let at = cand.at;
-        let trial = Dimension {
-            level: analysis.level,
-            kind: pending.kind,
-            orient: pending.orient,
-            refs: pending.refs.clone(),
-            at,
-            ..Dimension::default()
-        };
-        let values: Vec<f64> = m.dimension_values(&trial);
-        if !values_match(&values, &pending.expected) {
-            chains.push(failed_chain(pending, order, failure));
-            continue;
-        }
-        created.extend(zones);
-        placed_at.push(at);
-        chains.push(Chain {
-            key: pending.key,
-            group: pending.group,
-            wall: pending.wall,
-            order: order as i64,
-            kind: pending.kind,
-            orient: pending.orient,
-            ok: true,
-            reason: "",
-            heuristic,
-            refs: pending.refs,
-            at: Some(round_point(at)),
-            values: values.into_iter().map(rounded).collect(),
-        });
+    let mut place = Placement {
+        m,
+        level: analysis.level,
+        bounds: [min_x, min_y, max_x, max_y],
+        anchors: &anchors,
+        solids,
+        z0,
+        z1,
+        created: Vec::new(),
+        placed_at: Vec::new(),
+        chains: Vec::new(),
+        order: 0,
+    };
+    // Axis chains (rank (2, 1)) sit between offsets and the overall extents; the overall candidates'
+    // distances to already placed chains therefore include the axes.
+    let (before, after): (Vec<Pending>, Vec<Pending>) = pendings.into_iter().partition(|p| p.rank < (2, 1));
+    for pending in before {
+        place.place(pending);
     }
+    for group in &axis_groups {
+        place.place_axis_group(group);
+    }
+    for pending in after {
+        place.place(pending);
+    }
+    let chains = place.chains;
 
     BuildingPlan {
         level: analysis.level,
@@ -830,6 +917,7 @@ pub(crate) fn plan_with(m: &Model, analysis: &Analysis, cache: &ModelCache, opti
         junctions: analysis.junctions.clone(),
         chains,
         skipped: analysis.skipped.clone(),
+        grids_skipped,
     }
 }
 
@@ -850,6 +938,238 @@ fn failed_chain(pending: Pending, order: usize, reason: &'static str) -> Chain {
     }
 }
 
+fn failed_axis_chain(key: String, order: usize, reason: &'static str) -> Chain {
+    Chain {
+        key,
+        group: "axes",
+        wall: None,
+        order: order as i64,
+        kind: DimKind::Aligned,
+        orient: None,
+        ok: false,
+        reason,
+        heuristic: "",
+        refs: Vec::new(),
+        at: None,
+        values: Vec::new(),
+    }
+}
+
+/// Places planned chains on the level against its annotations, solids and the chains already placed; axis groups
+/// choose one shared line for all their chains (see [`plan_axes`]).
+struct Placement<'a> {
+    m: &'a Model,
+    level: Guid,
+    bounds: [f64; 4],
+    anchors: &'a [P2],
+    solids: &'a BTreeMap<Id, [view3d::P3; 2]>,
+    z0: f64,
+    z1: f64,
+    created: Vec<Zone>,
+    placed_at: Vec<P2>,
+    chains: Vec<Chain>,
+    order: usize,
+}
+
+impl Placement<'_> {
+    fn picked<'c>(&self, candidates: &'c [Candidate]) -> Option<(&'c Candidate, &'static str)> {
+        let [_, min_y, max_x, _] = self.bounds;
+        let mut chosen: Option<(&Candidate, &'static str)> = None;
+        let mut least: Option<(&Candidate, f64)> = None;
+        for cand in candidates {
+            if let Some((side, d)) = cand.overall {
+                let need = self
+                    .placed_at
+                    .iter()
+                    .map(|p| match side {
+                        "bottom" => (min_y - p.1).max(0.0),
+                        _ => (p.0 - max_x).max(0.0),
+                    })
+                    .fold(0.0_f64, f64::max);
+                if d < need + OVERALL_GAP {
+                    continue;
+                }
+            }
+            let zones = zones_of(cand);
+            if is_free(&zones, self.anchors, self.solids, self.z0, self.z1, &self.created) {
+                chosen = Some((cand, ""));
+                break;
+            }
+            let score = overlap_score(&zones, self.anchors, self.solids, self.z0, self.z1, &self.created);
+            if least.is_none_or(|(_, best)| score < best) {
+                least = Some((cand, score));
+            }
+        }
+        chosen.or_else(|| least.map(|(c, _)| (c, "overlap")))
+    }
+
+    fn place(&mut self, pending: Pending) {
+        let picked = self.picked(&pending.candidates).map(|(cand, heuristic)| (zones_of(cand), cand.at, heuristic));
+        let Some((zones, at, heuristic)) = picked else {
+            let reason = if pending.failure.is_empty() { "no reference could be attached" } else { pending.failure };
+            let order = self.order;
+            self.order += 1;
+            self.chains.push(failed_chain(pending, order, reason));
+            return;
+        };
+        let trial = Dimension {
+            level: self.level,
+            kind: pending.kind,
+            orient: pending.orient,
+            refs: pending.refs.clone(),
+            at,
+            ..Dimension::default()
+        };
+        let values: Vec<f64> = self.m.dimension_values(&trial);
+        if !values_match(&values, &pending.expected) {
+            let reason = if pending.failure.is_empty() { "no reference could be attached" } else { pending.failure };
+            let order = self.order;
+            self.order += 1;
+            self.chains.push(failed_chain(pending, order, reason));
+            return;
+        }
+        self.created.extend(zones);
+        self.placed_at.push(at);
+        let order = self.order;
+        self.order += 1;
+        self.chains.push(Chain {
+            key: pending.key,
+            group: pending.group,
+            wall: pending.wall,
+            order: order as i64,
+            kind: pending.kind,
+            orient: pending.orient,
+            ok: true,
+            reason: "",
+            heuristic,
+            refs: pending.refs,
+            at: Some(round_point(at)),
+            values: values.into_iter().map(rounded).collect(),
+        });
+    }
+
+    fn push_axis_failed(&mut self, key: String, reason: &'static str) {
+        let order = self.order;
+        self.order += 1;
+        self.chains.push(failed_axis_chain(key, order, reason));
+    }
+
+    fn place_axis_group(&mut self, group: &AxisGroup) {
+        let k = group.axes.len();
+        if k < 2 {
+            return;
+        }
+        let (o_min, o_max) = (group.axes[0].1, group.axes[k - 1].1);
+        let mut segs: Vec<AxisSegment> = Vec::with_capacity(if k >= 3 { k } else { k - 1 });
+        for i in 0..k - 1 {
+            let ((gi, oi), (gj, oj)) = (group.axes[i], group.axes[i + 1]);
+            let expected = (oj - oi).abs();
+            segs.push(AxisSegment {
+                key: format!("axis:{gi}:{gj}"),
+                refs: vec![Reference::line(gi, Face::Centre), Reference::line(gj, Face::Centre)],
+                expected,
+                mid: (oi + oj) / 2.0,
+                text_len: text_len(expected),
+            });
+        }
+        if k >= 3 {
+            let ((gi, oi), (gj, oj)) = (group.axes[0], group.axes[k - 1]);
+            let expected = (oj - oi).abs();
+            segs.push(AxisSegment {
+                key: format!("axis:overall:{gi}:{gj}"),
+                refs: vec![Reference::line(gi, Face::Centre), Reference::line(gj, Face::Centre)],
+                expected,
+                mid: (oi + oj) / 2.0,
+                text_len: text_len(expected),
+            });
+        }
+        let span_mid = (o_min + o_max) / 2.0;
+        let half_span = (o_max - o_min).abs() / 2.0;
+        let [min_x, min_y, max_x, max_y] = self.bounds;
+        let corners = [P2(min_x, min_y), P2(min_x, max_y), P2(max_x, min_y), P2(max_x, max_y)];
+        let (mut umin, mut umax) = (f64::INFINITY, f64::NEG_INFINITY);
+        for c in corners {
+            let t = c.dot(group.u);
+            umin = umin.min(t);
+            umax = umax.max(t);
+        }
+        // One candidate line for the whole group: the group's cumulative zone and every segment text.
+        let mut free: Option<(f64, Vec<Zone>)> = None;
+        let mut least: Option<(f64, f64, Vec<Zone>)> = None;
+        for d in AXIS_OFFSETS {
+            for s in [umin - d, umax + d] {
+                if !s.is_finite() {
+                    continue;
+                }
+                let base = group.u * s;
+                let line_center = base + group.n * span_mid;
+                let texts: Vec<(P2, f64)> = segs.iter().map(|seg| (base + group.n * seg.mid, seg.text_len)).collect();
+                let cand = Candidate { at: line_center, line_center, dir: group.n, half_span, texts, overall: None };
+                if !(cand.at.is_finite() && cand.line_center.is_finite()) {
+                    continue;
+                }
+                let zones = zones_of(&cand);
+                if is_free(&zones, self.anchors, self.solids, self.z0, self.z1, &self.created) {
+                    free = Some((s, zones));
+                    break;
+                }
+                let score = overlap_score(&zones, self.anchors, self.solids, self.z0, self.z1, &self.created);
+                if least.as_ref().is_none_or(|(best, _, _)| score < *best) {
+                    least = Some((score, s, zones));
+                }
+            }
+            if free.is_some() {
+                break;
+            }
+        }
+        let picked = match free {
+            Some((s, zones)) => Some((s, "", zones)),
+            None => least.map(|(_, s, zones)| (s, "overlap", zones)),
+        };
+        let Some((s, heuristic, zones)) = picked else {
+            for seg in segs {
+                self.push_axis_failed(seg.key, "no place for axis chain");
+            }
+            return;
+        };
+        let base = group.u * s;
+        let mut any_ok = false;
+        let mut placed_points: Vec<P2> = Vec::new();
+        for seg in segs {
+            let at = base + group.n * seg.mid;
+            let trial =
+                Dimension { level: self.level, kind: DimKind::Aligned, orient: None, refs: seg.refs.clone(), at, ..Dimension::default() };
+            let values: Vec<f64> = self.m.dimension_values(&trial);
+            if !values_match(&values, &[seg.expected]) {
+                self.push_axis_failed(seg.key, "axis values do not match");
+                continue;
+            }
+            let order = self.order;
+            self.order += 1;
+            self.chains.push(Chain {
+                key: seg.key,
+                group: "axes",
+                wall: None,
+                order: order as i64,
+                kind: DimKind::Aligned,
+                orient: None,
+                ok: true,
+                reason: "",
+                heuristic,
+                refs: seg.refs,
+                at: Some(round_point(at)),
+                values: values.into_iter().map(rounded).collect(),
+            });
+            any_ok = true;
+            placed_points.push(at);
+        }
+        if any_ok {
+            self.created.extend(zones);
+            self.placed_at.extend(placed_points);
+        }
+    }
+}
+
 /// `building_dimension_plan`: plan a level's building dimension chains without changing the model.
 pub(super) fn building_dimension_plan(s: &mut Session, p: &Value) -> R {
     let c = "building_dimension_plan";
@@ -866,6 +1186,7 @@ pub(super) fn building_dimension_plan(s: &mut Session, p: &Value) -> R {
         openings: optional_flag(c, p, "openings")?.unwrap_or(true),
         offsets: optional_flag(c, p, "offsets")?.unwrap_or(true),
         overall: optional_flag(c, p, "overall")?.unwrap_or(true),
+        axes: optional_flag(c, p, "axes")?.unwrap_or(false),
     };
     let analysis = analyze(m, level);
     let cache = ModelCache::new(m);
@@ -899,5 +1220,6 @@ pub(super) fn building_dimension_plan(s: &mut Session, p: &Value) -> R {
         "junctions": plan.junctions.iter().map(|p| json!([p.0, p.1])).collect::<Vec<_>>(),
         "chains": chains,
         "skipped": plan.skipped.iter().map(|(w, r)| json!({"wall": w, "reason": r})).collect::<Vec<_>>(),
+        "grids_skipped": plan.grids_skipped.iter().map(|(g, r)| json!({"grid": g, "reason": r})).collect::<Vec<_>>(),
     }))
 }

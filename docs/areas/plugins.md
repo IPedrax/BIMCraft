@@ -125,7 +125,7 @@ BIMCraft commands, but not the commands of other plugins.
 "selection":[100123,100124],"selection_guids":["6f5e7e2a-1d3b-4c0a-9a55-0f3e5d7c8b91","a1b2c3d4-e5f6-4789-8abc-def012345678"],
 "markdown_reports":true,"plugin_dialogs":true,"progress_batches":true,
 "elements_options":{"count_only":true,"only":true,"categories":true},"box_hits":true,"room_dimension_plan":true,
-"door_dimension_plan":true,"building_dimension_plan":true,
+"door_dimension_plan":true,"building_dimension_plan":true,"building_dimension_axes":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
@@ -151,8 +151,9 @@ run reads local time here as `text` and the same moment as `unix` seconds since 
 `elements_options` names the optional `elements` parameters this host accepts — `count_only`, `only` and `categories` —
 and `box_hits`, `room_dimension_plan`, `door_dimension_plan` and `building_dimension_plan` are `true` when it runs those
 native query commands (see "Compact queries, box hits and room dimension plans", "Door position dimensions" and "Building
-dimensions" below). They are extensions of ABI 5 with no new imports; an older host leaves them out, so a plugin checks
-each and keeps its earlier calls.
+dimensions" below). `building_dimension_axes` is `true` when the host accepts `axes` in `building_dimension_plan` (the
+`axes` chain group and `grids_skipped`) and replans automatic building chains when grids change. They are extensions of
+ABI 5 with no new imports; an older host leaves them out, so a plugin checks each and keeps its earlier calls.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.
@@ -518,9 +519,10 @@ if plan["ok"] == true {
 
 `host_info().building_dimension_plan` is `true` when the host has wall layer-boundary references
 (`face: {"layer": k}`), the `building_dimension_plan` command and `auto: {"kind": "building_chain", …}` with its
-automatic replanning.
+automatic replanning. `host_info().building_dimension_axes` is `true` when `building_dimension_plan` also accepts
+`axes` (the `axes` chain group and `grids_skipped`) and automatic building chains follow grid changes.
 
-`building_dimension_plan {level: id or GUID, layers?: true|false, openings?: true|false, offsets?: true|false, overall?: true|false}`
+`building_dimension_plan {level: id or GUID, layers?: true|false, openings?: true|false, offsets?: true|false, overall?: true|false, axes?: true|false}`
 plans a level's building dimension chains without changing the model (read-only, no Undo step, no permission; the same
 JSON for the same model). It classifies every wall of the level (`Element::Wall` with that `level`, in id order) by its
 wall type's Wall Function: `exterior` and `generic` walls with a room on exactly one side are exterior; `interior`,
@@ -532,13 +534,14 @@ and panels, curved walls and walls with zero length or thickness are listed in `
 
 The reply has `level` (GUID), `bounds` (`[min x, min y, max x, max y]` of the exterior faces' ends, or `[]` on an
 empty level), `center` (`[x, y]`, or `null`), `junctions` (wall line ends meeting another wall's end or line, within
-1 mm, rounded and sorted), `exterior_walls`, `internal_walls`, `chains`, and `skipped` (`{wall, reason}`).
+1 mm, rounded and sorted), `exterior_walls`, `internal_walls`, `chains`, `skipped` (`{wall, reason}`) and
+`grids_skipped` (`{grid, reason}`, sorted by grid GUID; `[]` when `axes` is off or nothing was skipped).
 
 Each chain is one future `dimension`: `key` (stable across replanning), `group` (`layers`, `thickness`, `openings`,
-`offsets` or `overall`), `wall` (GUID or `null`), `order` (inside out), `kind` (`aligned` or `linear`), `orient`
+`offsets`, `axes` or `overall`), `wall` (GUID or `null`), `order` (inside out), `kind` (`aligned` or `linear`), `orient`
 (`horizontal` or `vertical` for linear, else `null`), `ok`, `reason`, `heuristic` (`""` or `overlap`), `refs` (references
 `dimension` accepts), `at` (`[x, y]` or `null`) and `values` (mm, from a trial `Dimension`). Groups (each included by
-default):
+default, except `axes`):
 
 - `layers` and `thickness`: for each exterior straight wall with a compound type (two or more layers), the wall's layer
   boundaries `Layer(0)…Layer(n)` (`face: {"layer": k}`, 0 the exterior/left face, `n` the interior/right face of an
@@ -552,6 +555,23 @@ default):
 - `overall`: `overall:horizontal` across the building's leftmost and rightmost exterior face ends below it and
   `overall:vertical` across its lowest and highest ends to the right; their distance from the building is at least
   600 mm beyond the outermost chain already placed on that side.
+- `axes` (only with `axes: true`, independent of the other groups; chains sorted after `offsets` and before `overall`):
+  the project's grids whose line crosses the level's bounds rectangle (expanded by 0.01 mm), grouped by parallel
+  direction (within 0.01) and formed of axes sorted by offset along the group's normal (the normal pointing east or
+  north, so offsets grow left to right and bottom to top). Lines within 0.01 mm of one another are one line keeping the
+  smallest GUID, the others listed in `grids_skipped` as `duplicate grid`; a grid with `start`/`end` less than 1 mm
+  apart or a non-finite direction is listed as `degenerate grid`; grids whose line misses the building aren't listed,
+  and a group left with fewer than two axes makes no chains and isn't listed. With kept axes `G0 … G(k-1)` in offset
+  order, `axis:<GUID Gi>:<GUID G(i+1)>` chains give each adjacent pair's distance, and for three or more axes
+  `axis:overall:<GUID G0>:<GUID G(k-1)>` gives the outer pair (no separate overall chain for two axes). Each chain is
+  `aligned`, `orient: null`, refs `{"id": "<GUID>", "face": "centre"}` to the grid lines. All chains of one direction
+  group stand on one shared dimension line outside the building: candidate stations `umin - d`, then `umax + d` for `d`
+  in 1000, 1400, 1800, 2200, 2600, 3000 mm beyond the projections of the building's corners onto the group's direction,
+  checked as one cumulative zone with every segment's text. Anticipating the same rules as the other groups, the first
+  free station gives `heuristic: ""` and the least overlapping one `heuristic: "overlap"` with `ok: true`; a group with
+  no finite candidate gets `ok: false`, `reason: "no place for axis chain"`; trial values that don't match get
+  `ok: false`, `reason: "axis values do not match"`. Without `axes: true` the plan is the 078.14 plan plus
+  `grids_skipped: []`.
 
 Candidate lines avoid annotation anchors (texts, tags, dimensions, spots and annotations on the level) within 200 mm and
 3D solids in the building's height (+100 to +2300 mm above its level), and avoid each other; the first free candidate
@@ -586,9 +606,12 @@ object replaces it; copies (`copy`, clipboard, groups) drop it.
 
 After every undoable command (not a project replacement, `undo` or `redo`), the host replans automatic building chains on
 levels whose walls, doors, windows or rooms changed (or whose level changed, or any level when a type or setting change
-can alter geometry), in the same undo step and without failing the command. Each chain updates only `refs`, `at`, `kind`
+can alter geometry), and on every level with automatic chains when any project grid was added, changed or removed, in the
+same undo step and without failing the command. The plan is replanned with all groups including `axes`, so axis chains
+follow grid changes too. Each chain updates only `refs`, `at`, `kind`
 and `orient` from the plan, keeping the dimension's id, level, view, type, prefix, suffix, marker and other fields;
-locked or equal dimensions are not moved; a chain gone or refused leaves the dimension as it was; changes to
+locked or equal dimensions are not moved; a chain gone or refused leaves the dimension as it was (keys added or removed by
+a grid change are not created or deleted automatically: rerun the script to rebuild its set); changes to
 annotations, furniture or other levels don't trigger replanning. Reopening a project keeps automatic dimensions as saved.
 Files with `{"layer": k}` or `building_chain` are format 22; earlier builds of 22 may refuse them (`unknown
 variant`/`unknown field`), while older files open unchanged.
@@ -1390,6 +1413,6 @@ non-standard port, background request or access to files, the project, `state.js
 them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
 limits. A function's `dialog` answer and `host_info().plugin_dialogs` are optional extensions of ABI 5 with no new
 imports: a plugin checks the flag and falls back to its panel list on an older host. `host_info().elements_options`,
-`box_hits`, `room_dimension_plan`, `door_dimension_plan` and `building_dimension_plan` are extensions of the same kind: a plugin checks them
+`box_hits`, `room_dimension_plan`, `door_dimension_plan`, `building_dimension_plan` and `building_dimension_axes` are extensions of the same kind: a plugin checks them
 and keeps its earlier calls when they are absent. There is one budget: 500 million
 fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

@@ -1693,9 +1693,12 @@ pub static ALL: &[Command] = &[
          a wall on its level (`door_dimension_plan`); it needs an aligned dimension with two parallel references, one a jamb \
          of that door (start or end), the other a face (start, end, left or right) of a wall that isn't its host, on the \
          door's level, and one automatic dimension per door. Or `{\"kind\": \"building_chain\", \"level\": id or GUID, \
-         \"key\": \"wall:<GUID>:layers\"}`: a chain of `building_dimension_plan` on a level, replanned after commands that \
-         change that level's walls, doors, windows or rooms; it needs an aligned or linear dimension on that level with \
-         two references at least, and one automatic dimension per `(level, key)`. Returned as `auto` (object or null), \
+         \"key\": \"wall:<GUID>:layers\"}`: a chain of `building_dimension_plan` on a level (`wall:<GUID>:layers`, \
+         `wall:<GUID>:thickness`, `wall:<GUID>:openings`, `offset:<GUID>:<GUID>`, `axis:<GUID>:<GUID>`, \
+         `axis:overall:<GUID>:<GUID>` or `overall:horizontal|vertical`), replanned after commands that change that \
+         level's walls, doors, windows or rooms or any project grid (axes); it needs an aligned or linear dimension on \
+         that level with two references at least, and one automatic dimension per `(level, key)`. Returned as `auto` \
+         (object or null), \
          kept when an edit leaves it out, cleared by null, never carried by a copy. \
          aligned (the default): the distances between parallel references, along a line through `at` \
          (between points, along the first two; points and lines, square to the lines); linear: the same with its line \
@@ -4816,20 +4819,25 @@ pub static ALL: &[Command] = &[
     other(
         "building_dimension_plan",
         ui_msg!("Building Dimension Plan"),
-        "{level: level id or GUID, layers?: true|false, openings?: true|false, offsets?: true|false, overall?: true|false} \
-         plan a level's building dimension chains without changing the model: classify the level's walls (`exterior_walls`, \
-         `internal_walls`), find the building's `bounds` [min x, min y, max x, max y], `center` [x, y] and `junctions` \
-         [[x, y], …], and plan the chains of its facade walls' `layers` (`wall:<GUID>:layers`, one ref per layer boundary, \
-         values the layers' thicknesses), `thickness` (`wall:<GUID>:thickness`, outer to inner boundary), facade `openings` \
-         (`wall:<GUID>:openings`, wall ends and door/window jambs in order along the wall), parallel facade `offsets` \
-         (`offset:<GUID>:<GUID>`, the distance between two parallel facades) and the building's `overall` extents \
-         (`overall:horizontal` below and `overall:vertical` right), inside out. Each chain has `key`, `group`, `wall` \
-         (GUID or null), `order`, `kind` (aligned or linear), `orient` (horizontal/vertical for linear, else null), `ok`, \
-         `reason`, `heuristic` (`\"\"`, `overlap`), `refs` (references `dimension` accepts, with `{\"layer\": k}` wall layer \
-         boundaries), `at` ([x, y] or null) and `values` (mm, from a trial dimension). `layers`, `openings`, `offsets` and \
-         `overall` (default true) choose the groups; walls that are curtain walls, curved or degenerate are named in \
-         `skipped` with the reason (`curtain wall`, `curved wall`, `degenerate wall`). Read-only, deterministic, needs no \
-         permission; changes nothing and starts no undo step",
+        "{level: level id or GUID, layers?: true|false, openings?: true|false, offsets?: true|false, overall?: true|false, \
+         axes?: true|false} plan a level's building dimension chains without changing the model: classify the level's walls \
+         (`exterior_walls`, `internal_walls`), find the building's `bounds` [min x, min y, max x, max y], `center` [x, y] \
+         and `junctions` [[x, y], …], and plan the chains of its facade walls' `layers` (`wall:<GUID>:layers`, one ref per \
+         layer boundary, values the layers' thicknesses), `thickness` (`wall:<GUID>:thickness`, outer to inner boundary), \
+         facade `openings` (`wall:<GUID>:openings`, wall ends and door/window jambs in order along the wall), parallel facade \
+         `offsets` (`offset:<GUID>:<GUID>`, the distance between two parallel facades), the project's grid axes crossing \
+         the building (`axes` group: `axis:<GUID>:<GUID>` between adjacent parallel grids and, for three or more, \
+         `axis:overall:<GUID>:<GUID>` between the outer ones, refs to the grids' lines `{\"id\": GUID, \"face\": \"centre\"}`, \
+         placed together on one line outside the building) and the building's `overall` extents (`overall:horizontal` below \
+         and `overall:vertical` right), inside out. Each chain has `key`, `group` (layers, thickness, openings, offsets, \
+         axes or overall), `wall` (GUID or null), `order`, `kind` (aligned or linear), `orient` (horizontal/vertical for \
+         linear, else null), `ok`, `reason`, `heuristic` (`\"\"`, `overlap`), `refs` (references `dimension` accepts, with \
+         `{\"layer\": k}` wall layer boundaries), `at` ([x, y] or null) and `values` (mm, from a trial dimension). `layers`, \
+         `openings`, `offsets` and `overall` (default true) choose their groups; `axes` (default false) adds the axes group \
+         independently. Walls that are curtain walls, curved or degenerate are named in `skipped` with the reason \
+         (`curtain wall`, `curved wall`, `degenerate wall`); grids dropped from the axes group are in `grids_skipped` \
+         (`{grid, reason}`: `degenerate grid`, `duplicate grid`). Read-only, deterministic, needs no permission; changes \
+         nothing and starts no undo step",
         building_plan::building_dimension_plan,
     ),
     other(

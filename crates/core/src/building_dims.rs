@@ -1,6 +1,7 @@
 //! Automatic building dimension chains (`AutoDimension::BuildingChain`): after a command changes a level's
-//! walls, openings or rooms, its building dimension plan is replanned and each automatic chain keeps its
-//! references and placement in step, in the same undo step and without ever failing the command.
+//! walls, openings or rooms, or any project grid (axes belong to no level, so they can move every level's chains),
+//! its building dimension plan is replanned and each automatic chain keeps its references and placement in step,
+//! in the same undo step and without ever failing the command.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -41,7 +42,11 @@ pub(crate) fn keep(s: &mut Session, before: &Arc<Model>, _verified: bool) {
         };
         let levels: BTreeSet<Guid> = auto_dims.iter().map(|(_, level, _)| *level).collect();
         let mut relevant: BTreeSet<Guid> = BTreeSet::new();
-        if all {
+        // A grid belongs to no level: any added, removed or changed grid replans every level with automatic chains.
+        let grid_changed = changed_ids.iter().any(|id| {
+            matches!(model.elements.get(*id), Some(Element::Grid(_))) || matches!(before.elements.get(*id), Some(Element::Grid(_)))
+        });
+        if all || grid_changed {
             relevant.extend(levels);
         } else {
             for level in levels {
@@ -90,11 +95,12 @@ pub(crate) fn keep(s: &mut Session, before: &Arc<Model>, _verified: bool) {
         }
         let cache = ModelCache::new(model);
         let mut analyses: BTreeMap<Guid, Analysis> = BTreeMap::new();
+        let options = Options { layers: true, openings: true, offsets: true, overall: true, axes: true };
         let mut updates = Vec::new();
         for (dim_id, level, key) in active {
             let Some(Element::Dimension(d)) = model.elements.get(dim_id) else { continue };
             let analysis = analyses.entry(level).or_insert_with(|| building_plan::analyze(model, level));
-            let plan = building_plan::plan_with(model, analysis, &cache, &Options::default(), Some(dim_id));
+            let plan = building_plan::plan_with(model, analysis, &cache, &options, Some(dim_id));
             let Some(chain) = plan.chains.iter().find(|c| c.key == key) else { continue };
             if !chain.ok || chain.refs.len() < 2 {
                 continue;
