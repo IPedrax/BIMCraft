@@ -5846,7 +5846,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             let path: Vec<P2> = stairs::railing_plan(m, rl).into_iter().map(micron).collect();
             extra.insert("path".into(), json!(path));
             extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(crate::railings::height)));
+            extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| crate::railings::built_height(m, t))));
             extra.insert(
                 "followed".into(),
                 json!(crate::railings::hosts(rl).into_iter().filter_map(|g| m.elements.id(g)).collect::<Vec<_>>()),
@@ -25835,7 +25835,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             };
             if !t.rails.is_empty() {
                 // The top of its highest rail, a profiled one's outline where its profile stands above or below its origin.
-                t.height = crate::railings::height(&crate::railings::profiled(m, &t).0);
+                t.height = crate::railings::built_height(m, &t);
             } else if height.is_none() {
                 return Err(need("height"));
             }

@@ -518,7 +518,7 @@ impl RailingEditor {
         let (t, sections) = railings::profiled(m, &self.draft());
         let along = sample_length(&self.posts);
         let pieces = railings::build(&t, &sections, vec![(P2(0.0, 0.0), 0.0), (P2(along, 0.0), 0.0)], &railings::Ground::none(), false);
-        let top = railings::height(&t).max(100.0);
+        let top = railings::built_height(m, &self.draft()).max(100.0);
         let across = 400.0;
         let room = Rect::from_min_max(rect.min + vec2(24.0, 30.0), rect.max - vec2(24.0, 30.0));
         let k = ((room.width() as f64 - 40.0) / (along + across)).min(room.height() as f64 / (top * 1.1));
@@ -610,7 +610,7 @@ impl RailingEditor {
         p.text(
             pos2(rect.left() + 10.0, rect.top() + 8.0),
             egui::Align2::LEFT_TOP,
-            tf("Railing height: {}", &[&m.length(railings::height(&t))]),
+            tf("Railing height: {}", &[&m.length(railings::built_height(m, &self.draft()))]),
             egui::FontId::proportional(12.0),
             canvas_pal().text,
         );

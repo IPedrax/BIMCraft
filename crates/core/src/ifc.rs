@@ -1458,7 +1458,7 @@ impl Step {
     /// shape closed shells and its material its own; the railing itself its rail's top line as its axis (in the `axis`
     /// context); heights from `base`.
     fn railing(&mut self, m: &Model, id: Id, rl: &Railing, at: u64, base: f64, axis: u64) -> u64 {
-        let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| t.height);
+        let height = m.types.railing.get(&rl.type_name).map_or(0.0, |t| crate::railings::built_height(m, t));
         let pts: Vec<u64> = stairs::railing(m, rl)
             .iter()
             .map(|(p, z)| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p.0), real(p.1), real(z + height - base))))

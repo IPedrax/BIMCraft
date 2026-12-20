@@ -48,6 +48,13 @@ pub fn height(t: &RailingType) -> f64 {
     t.rails.iter().map(|r| r.height).reduce(f64::max).unwrap_or(t.height)
 }
 
+/// How high a railing of type `t` stands as built in `m`: the top of its highest rail, a profiled rail's as its profile
+/// places it (standing above or hanging below its origin), so it follows an edit of the profile family; what reads a
+/// railing's height reads this, not the type's stored `height`.
+pub fn built_height(m: &Model, t: &RailingType) -> f64 {
+    height(&profiled(m, t).0)
+}
+
 /// How high a rail's section is: a circle's its diameter, a rectangle's its depth (its width, given none).
 pub fn rail_depth(r: &RailPart) -> f64 {
     section(r.shape, r.width, r.depth)
