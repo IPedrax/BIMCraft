@@ -1639,7 +1639,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Roof"),
         &[],
         "{level?, boundary?: [[x,y],…], courtyards?: [[[x,y],…],…] | sketch?: [[[x,y],[x,y]],…], slope?, slopes?: [degrees, …], overhang?, gables?: [edge, …], gable?, offset?, \
-         extrusion?, openings?: [[[x,y],…],…], join?, rafter_cut?, fascia_depth?, type?} a roof on `level` (by default the one above the lowest), its \
+         extrusion?, openings?: [[[x,y],…],…], join?, rafter_cut?, fascia_depth?, plate_offsets?: [mm, …], type?} a roof on `level` (by default the one above the lowest), its \
          base `offset` mm above it. Over the walls of the level below, `overhang` mm (500) past their faces; over an explicit \
          `boundary` or `sketch`, eaves `overhang` mm (0) beyond the drawn wall line, the base at it. Round any `courtyards` \
          (holes in it, inside it and apart, with eaves of their own; over the walls, by \
@@ -1657,7 +1657,9 @@ pub static ALL: &[Command] = &[
          `rafter_cut` (Revit's Rafter Cut) ends a footprint roof's eaves: `plumb` (the default), a plumb face its whole \
          thickness; `two_cut_plumb`, a plumb face `fascia_depth` mm tall from the eave's top, then level in to the \
          underside; `two_cut_square`, a face square to the slope `fascia_depth` mm deep, then level in from its foot. A \
-         depth past the roof's thickness is kept as typed and built as all of it",
+         depth past the roof's thickness is kept as typed and built as all of it; 0 makes a knife edge. `plate_offsets` \
+         (Revit's Plate Offset From Base): mm for each edge, numbered as `gables` are, raising (or lowering) its eave \
+         from the roof's eave datum; the slopes still meet at their hips and valleys",
         roof,
     )
     .menu("Architecture > Roof"),
@@ -16961,6 +16963,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 framing_edits: Vec::new(),
                 rafter_cut: Default::default(),
                 fascia_depth: 0.0,
+                plate_offsets: Vec::new(),
                 imported: None,
                 void_cuts: Vec::new(),
                 joined_by: Vec::new(),
@@ -20852,6 +20855,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
         gable: flag(c, p, "gable")?,
         gables: shaped(c, p, "gables", "a list of edge numbers")?.unwrap_or_default(),
         slopes: shaped(c, p, "slopes", "a list of degrees, one for each edge")?.unwrap_or_default(),
+        plate_offsets: shaped(c, p, "plate_offsets", "a list of mm, one for each edge")?.unwrap_or_default(),
         offset: num(c, p, "offset")?.unwrap_or(0.0),
         openings: rings(c, p, "openings")?.unwrap_or_default(),
         join: id_opt(c, p, "join")?,
@@ -21012,6 +21016,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
         framing_edits: Vec::new(),
         rafter_cut: Default::default(),
         fascia_depth: 0.0,
+        plate_offsets: Vec::new(),
     }));
     let roof_guid = model.guid(roof);
     let wall = |start: P2, end: P2| {
@@ -21302,6 +21307,10 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
             // A slope stays with its edge too, where the edge stays or is cut in two; the lines may say it instead.
             let was: Vec<((P2, P2), f64)> = old.edges().enumerate().map(|(i, e)| (e, old.slopes.get(i).copied().unwrap_or(0.0))).collect();
             new.slopes = slopes_of_edges(&new, &lines, &was);
+            // A plate offset stays with its edge, where the edge stays or is cut in two.
+            let was: Vec<((P2, P2), f64)> =
+                old.edges().enumerate().map(|(i, e)| (e, old.plate_offsets.get(i).copied().unwrap_or(0.0))).collect();
+            new.plate_offsets = slopes_of_edges(&new, &[], &was);
             // A flat one's shape keeps what stays on its top, as a floor's does.
             let holes: Vec<Vec<P2>> = new.courtyards.iter().chain(&new.openings).cloned().collect();
             (new.shape, said) = shape_within(m, &m.roof_as_floor(&old), &new.boundary, &holes);

@@ -335,6 +335,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// it reads the type, or lists them as left out. A file of 21 holds none of them, and needs no step.
 /// 22 also: a roof may hold its `rafter_cut` (Revit's Rafter Cut: `two_cut_plumb` or `two_cut_square`) and its
 /// `fascia_depth`. An earlier reader of 22 leaves them out (`lenient.rs`), building plumb eaves; a file of 21 holds none.
+/// 22 also: a roof may hold `plate_offsets` (Revit's Plate Offset From Base, one per edge). An earlier reader of 22
+/// leaves them out, building every eave at the datum; a file of 21 holds none.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3118,6 +3120,11 @@ pub struct Roof {
     /// Empty: every edge does. Only a pitched roof by footprint uses them (a flat one keeps them, as it keeps its gables).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub slopes: Vec<f64>,
+    /// Revit's Plate Offset From Base for each edge of its footprint, mm, numbered as `gables` numbers them: its eave
+    /// raised (or lowered) that far from the roof's eave datum, its slope rising from there. Empty: every edge at the datum.
+    /// Only a pitched roof by footprint uses them (a flat one keeps them, unused).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plate_offsets: Vec<f64>,
     #[serde(default)]
     pub overhang: f64,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -3301,6 +3308,8 @@ struct Footprint {
     numbers: Vec<usize>,
     tans: Vec<f64>,
     speeds: Vec<f64>,
+    /// How far each edge's eave lies over the roof's eave datum (`Roof::plate_offsets`): 0 for an upright one.
+    plates: Vec<f64>,
 }
 
 /// The way `angle` degrees (counter-clockwise from east) points.
@@ -10009,20 +10018,50 @@ impl Model {
                 vec![(None, (std::iter::once(ccw(&r.boundary)).chain(courtyards).collect(), walls::Plane::flat(base)))]
             }
             None => {
-                let Footprint { rings, numbers, tans, speeds } = self.roof_footprint_skeleton(r)?;
+                let Footprint { rings, numbers, tans, speeds, plates } = self.roof_footprint_skeleton(r)?;
                 let eave = self.roof_eave_height(r);
-                let skeleton = crate::skeleton::faces(&rings, &speeds)?;
+                // Each eave at its own height: an edge raised over the lowest is its plane over that edge moved out at the
+                // lowest, by its raise over its slope. One skeleton over the moved footprint, each face cut back to the
+                // footprint itself. All at one height, the footprint itself.
+                let low = plates.iter().zip(&speeds).filter(|(_, v)| **v > 0.0).map(|(d, _)| *d).fold(f64::INFINITY, f64::min);
+                let outs: Vec<f64> = plates
+                    .iter()
+                    .zip(&tans)
+                    .zip(&speeds)
+                    .map(|((d, t), v)| if *v > 0.0 && *t > 1e-9 { (d - low) / t } else { 0.0 })
+                    .collect();
+                let moved = outs.iter().any(|o| o.abs() > 1e-9);
+                let skeleton = if moved {
+                    Self::skeleton_over_moved(&rings, &outs, &speeds).ok_or_else(|| {
+                        "its `plate_offsets` move an eave so far out that its footprint folds over itself: make the offset beside a short edge smaller".to_string()
+                    })?
+                } else {
+                    crate::skeleton::faces(&rings, &speeds)?
+                };
+                let footprint: Vec<Vec<P2>> =
+                    if moved { solid(&rings, &[]).into_iter().flat_map(|p| walls::convex_pieces(&p)).collect() } else { Vec::new() };
                 rings
                     .iter()
                     .flat_map(|ring| geom::ring_edges(ring))
                     .zip(skeleton)
-                    .zip(tans)
+                    .zip(tans.iter().zip(&plates))
                     .zip(numbers)
-                    .filter_map(|((((a, b), face), tan), edge)| {
+                    .flat_map(|((((a, b), face), (tan, plate)), edge)| {
                         let inward = (b - a).unit().perp();
-                        let plane = walls::Plane { z: eave - tan * a.dot(inward), g: inward * tan };
+                        let plane = walls::Plane { z: eave + plate - tan * a.dot(inward), g: inward * *tan };
                         let loops: Vec<Vec<P2>> = face.into_iter().map(|l| l.into_iter().map(|(p, _)| p).collect()).collect();
-                        loops.first().is_some_and(|l| l.len() >= 3).then_some((Some(edge), (loops, plane)))
+                        if !loops.first().is_some_and(|l| l.len() >= 3) {
+                            return Vec::new();
+                        }
+                        if !moved {
+                            return vec![(Some(edge), (loops, plane))];
+                        }
+                        solid(&loops, &[])
+                            .into_iter()
+                            .flat_map(|part| footprint.iter().filter_map(move |piece| walls::split(part.clone(), piece).0))
+                            .filter(|p| p.len() >= 3 && geom::area(p).abs() > 1.0)
+                            .map(|p| (Some(edge), (vec![p], plane)))
+                            .collect()
                     })
                     .collect()
             }
@@ -10064,8 +10103,15 @@ impl Model {
             .collect())
     }
 
+    /// The height of edge `edge`'s eave (numbered as `gables` numbers them): the roof's eave datum, its plate offset over
+    /// it (`Roof::plate_offsets`). What a fascia or a gutter on that eave hangs from.
+    pub fn eave_height(&self, r: &Roof, edge: usize) -> f64 {
+        self.roof_eave_height(r) + r.plate_offsets.get(edge).copied().unwrap_or(0.0)
+    }
+
     /// A footprint roof's shared eave datum, including its overhang. Explicit edge pitches
-    /// change the planes' gradients, not this datum; changing the default can move them vertically.
+    /// change the planes' gradients, not this datum; changing the default can move them vertically. One edge's eave lies
+    /// its plate offset over it ([`Model::eave_height`]).
     pub fn roof_eave_height(&self, r: &Roof) -> f64 {
         self.elevation(r.level) + r.offset - r.overhang * r.slope.to_radians().tan()
     }
@@ -10110,7 +10156,12 @@ impl Model {
                 }
             })
             .collect();
-        Ok(Footprint { rings, numbers, tans, speeds })
+        let plates = numbers
+            .iter()
+            .zip(&speeds)
+            .map(|(k, v)| if *v > 0.0 { r.plate_offsets.get(*k).copied().unwrap_or(0.0) } else { 0.0 })
+            .collect();
+        Ok(Footprint { rings, numbers, tans, speeds, plates })
     }
 
     /// A pitched footprint roof's top where its faces aren't all one plumb thickness, in convex pieces each on its plane: as
@@ -10123,7 +10174,7 @@ impl Model {
         if r.extrusion.is_some() || r.slope == 0.0 || !r.shape.is_empty() {
             return None;
         }
-        let Footprint { rings, tans, speeds, .. } = self.roof_footprint_skeleton(r).ok()?;
+        let Footprint { rings, tans, speeds, plates, .. } = self.roof_footprint_skeleton(r).ok()?;
         let thickness = self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
         // How far out each edge moves: its rise over its slope; an upright one, none.
         let rises: Vec<f64> = tans.iter().map(|t| thickness * t.hypot(1.0)).collect();
@@ -10133,9 +10184,40 @@ impl Model {
         if spread.is_nan() || spread <= 1e-9 || tans.iter().zip(&speeds).any(|(t, v)| *v > 0.0 && (!t.is_finite() || *t <= 1e-9)) {
             return None;
         }
-        let outs: Vec<f64> = rises.iter().zip(&tans).zip(&speeds).map(|((d, t), v)| if *v > 0.0 { d / t } else { 0.0 }).collect();
+        // Each edge out by its rise over its slope, and by its eave's raise over the lowest (`plates`, as `roof_faces`).
+        let low = plates.iter().zip(&speeds).filter(|(_, v)| **v > 0.0).map(|(d, _)| *d).fold(f64::INFINITY, f64::min);
+        let outs: Vec<f64> = rises
+            .iter()
+            .zip(&plates)
+            .zip(&tans)
+            .zip(&speeds)
+            .map(|(((d, plate), t), v)| if *v > 0.0 { (d + plate - low) / t } else { 0.0 })
+            .collect();
+        let faces = Self::skeleton_over_moved(&rings, &outs, &speeds)?;
+        let eave = self.roof_eave_height(r);
+        let edges = rings.iter().flat_map(|ring| geom::ring_edges(ring));
+        Some(
+            edges
+                .zip(faces)
+                .zip(tans.iter().zip(&rises).zip(&plates))
+                .flat_map(|(((a, b), face), ((tan, rise), plate))| {
+                    let inward = (b - a).unit().perp();
+                    let top = walls::Plane { z: eave + plate - tan * a.dot(inward) + rise, g: inward * *tan };
+                    let loops: Vec<Vec<P2>> = face.into_iter().map(|l| l.into_iter().map(|(p, _)| p).collect()).collect();
+                    let pieces = if loops.first().is_some_and(|l| l.len() >= 3) { solid(&loops, &[]) } else { Vec::new() };
+                    pieces.into_iter().flat_map(|p| walls::convex_pieces(&p)).map(move |p| (p, top))
+                })
+                .collect(),
+        )
+    }
+
+    /// The straight skeleton (`skeleton::faces`, at `speeds`) of `rings` with each edge moved out by its own distance (`outs`,
+    /// edge by edge round the rings in turn), each corner where its two edges' moved lines cross: what a roof's tops
+    /// (`roof_tops`) and its undersides over eaves at their own heights (`roof_faces`) are faces of. None where two edges in
+    /// line move apart, or the moved rings fold over themselves (`moved_rings_hold`), which the skeleton wouldn't see.
+    fn skeleton_over_moved(rings: &[Vec<P2>], outs: &[f64], speeds: &[f64]) -> Option<Vec<Vec<crate::skeleton::Face>>> {
         let (mut moved, mut first) = (Vec::with_capacity(rings.len()), 0);
-        for ring in &rings {
+        for ring in rings {
             let n = ring.len();
             let line = |i: usize| {
                 let (a, b) = (ring[i % n], ring[(i + 1) % n]);
@@ -10160,27 +10242,10 @@ impl Model {
             moved.push(points);
             first += n;
         }
-        // Moved out past a short edge beside a reflex corner, or a small courtyard moved into itself, a ring can fold over
-        // itself (a swallowtail), which the skeleton doesn't see: such a roof is cut plumb, as before.
-        if !Self::moved_rings_hold(&rings, &moved) {
+        if !Self::moved_rings_hold(rings, &moved) {
             return None;
         }
-        let faces = crate::skeleton::faces(&moved, &speeds).ok()?;
-        let eave = self.roof_eave_height(r);
-        let edges = rings.iter().flat_map(|ring| geom::ring_edges(ring));
-        Some(
-            edges
-                .zip(faces)
-                .zip(tans.iter().zip(&rises))
-                .flat_map(|(((a, b), face), (tan, rise))| {
-                    let inward = (b - a).unit().perp();
-                    let top = walls::Plane { z: eave - tan * a.dot(inward) + rise, g: inward * *tan };
-                    let loops: Vec<Vec<P2>> = face.into_iter().map(|l| l.into_iter().map(|(p, _)| p).collect()).collect();
-                    let pieces = if loops.first().is_some_and(|l| l.len() >= 3) { solid(&loops, &[]) } else { Vec::new() };
-                    pieces.into_iter().flat_map(|p| walls::convex_pieces(&p)).map(move |p| (p, top))
-                })
-                .collect(),
-        )
+        crate::skeleton::faces(&moved, speeds).ok()
     }
 
     /// Whether rings moved out (`roof_tops`) are still what they were: each finite, wound as it was, every edge still
@@ -15632,6 +15697,21 @@ impl Model {
                     }
                     if let Some((i, s)) = r.slopes.iter().enumerate().find(|(_, s)| !(0.0..=MAX_SLOPE).contains(*s)) {
                         return Err(format!("{who}: edge {i}'s slope {s}° isn't from 0° (the roof's slope) to {MAX_SLOPE}°"));
+                    }
+                }
+                if !r.plate_offsets.is_empty() {
+                    let n = r.edges().count();
+                    if r.extrusion.is_some() {
+                        return Err(format!("{who}: an extrusion roof has no footprint edges to give `plate_offsets`; leave it empty"));
+                    }
+                    if r.plate_offsets.len() != n {
+                        return Err(format!(
+                            "{who}: `plate_offsets` has {} numbers for its {n} edges (one for each, the courtyards' after the boundary's), or leave it empty",
+                            r.plate_offsets.len()
+                        ));
+                    }
+                    if let Some((i, d)) = r.plate_offsets.iter().enumerate().find(|(_, d)| !(d.is_finite() && d.abs() <= MAX_COORD)) {
+                        return Err(format!("{who}: edge {i}'s `plate_offsets` value {d} isn't a number of mm within ±{MAX_COORD}"));
                     }
                 }
                 crate::sketch::check(&who, &r.sketch)?;

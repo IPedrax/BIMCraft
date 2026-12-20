@@ -1,0 +1,173 @@
+//! Revit's Plate Offset From Base on a roof by footprint (`Roof::plate_offsets`): each edge's eave raised or lowered from
+//! the roof's base, its slope still rising from it, the slopes still meeting at their hips and valleys.
+
+use serde_json::{Value, json};
+
+use crate::engine::Session;
+use crate::geom::{self, P2};
+use crate::model::{Element, Roof};
+
+fn run(s: &mut Session, id: &str, p: Value) -> Value {
+    s.execute(id, &p).unwrap_or_else(|e| panic!("{id} {p}: {e}"))
+}
+
+fn fails(s: &mut Session, id: &str, p: Value) -> String {
+    let before = s.model.clone();
+    let e = s.execute(id, &p).expect_err(&format!("{id} {p} should fail"));
+    assert_eq!(*s.model, *before, "a refused {id} changes nothing");
+    e
+}
+
+fn roof_of(s: &Session, id: u64) -> &Roof {
+    let Some(Element::Roof(r)) = s.model.elements.get(id) else { panic!("no roof {id}") };
+    r
+}
+
+/// An 8 by 6 m hip roof at 30°: edges south (0), east (1), north (2) and west (3).
+fn hipped(s: &mut Session, extra: Value) -> u64 {
+    let mut p = json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30});
+    if let (Some(p), Some(extra)) = (p.as_object_mut(), extra.as_object()) {
+        p.extend(extra.clone());
+    }
+    run(s, "roof", p)["id"].as_u64().unwrap()
+}
+
+/// Its underside over (`x`, `y`), and how many of its faces lie over that point.
+fn under(s: &Session, id: u64, x: f64, y: f64) -> (f64, usize) {
+    let q = P2(x, y);
+    let faces = s.model.roof_faces(roof_of(s, id)).unwrap();
+    let over: Vec<f64> = faces
+        .iter()
+        .filter(|(loops, _)| loops.first().is_some_and(|l| geom::contains(l, q)) && !loops.iter().skip(1).any(|h| geom::contains(h, q)))
+        .map(|(_, p)| p.at(q))
+        .collect();
+    (over.first().copied().unwrap_or(f64::NAN), over.len())
+}
+
+fn near(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
+}
+
+#[test]
+fn no_plate_offsets_leave_the_roof_as_it_was() {
+    let mut s = Session::default();
+    let a = hipped(&mut s, json!({}));
+    let b = hipped(&mut s, json!({"plate_offsets": [0, 0, 0, 0]}));
+    assert_eq!(s.model.roof_faces(roof_of(&s, a)).unwrap(), s.model.roof_faces(roof_of(&s, b)).unwrap());
+    assert!(roof_of(&s, a).plate_offsets.is_empty());
+    let v = serde_json::to_value(roof_of(&s, a)).unwrap();
+    assert!(v.get("plate_offsets").is_none(), "none written: {v}");
+    // All raised alike: the whole roof is that much higher.
+    let c = hipped(&mut s, json!({"plate_offsets": [300, 300, 300, 300]}));
+    for (x, y) in [(4000.0, 10.0), (4000.0, 2900.0), (100.0, 3000.0)] {
+        assert!(near(under(&s, c, x, y).0, under(&s, a, x, y).0 + 300.0), "({x}, {y})");
+    }
+}
+
+#[test]
+fn a_raised_plate_lifts_its_eave_and_the_slopes_still_meet() {
+    let mut s = Session::default();
+    let plain = hipped(&mut s, json!({}));
+    let id = hipped(&mut s, json!({"plate_offsets": [300, 0, 0, 0]}));
+    let r = roof_of(&s, id);
+    let base = s.model.eave_height(roof_of(&s, plain), 0);
+    assert!(near(s.model.eave_height(r, 0), base + 300.0), "the south eave is 300 higher");
+    assert!(near(s.model.eave_height(r, 2), base), "the north eave isn't");
+    // Along the south eave its underside is 300 higher; along the north and the ends it is as it was.
+    let (south, _) = under(&s, id, 4000.0, 1.0);
+    assert!(near(south, under(&s, plain, 4000.0, 1.0).0 + 300.0), "south: {south}");
+    for (x, y) in [(4000.0, 5999.0), (1.0, 3000.0), (7999.0, 3000.0)] {
+        assert!(near(under(&s, id, x, y).0, under(&s, plain, x, y).0), "({x}, {y}) as it was");
+    }
+    // Every point of the footprint under exactly one face, and the faces meeting without a step: across the line where
+    // two meet, the underside is continuous.
+    for i in 1..40 {
+        for j in 1..30 {
+            let (x, y) = (f64::from(i) * 200.0 + 1.3, f64::from(j) * 200.0 + 0.7);
+            let (_, n) = under(&s, id, x, y);
+            assert_eq!(n, 1, "({x}, {y}) under {n} faces");
+        }
+    }
+    let faces = s.model.roof_faces(roof_of(&s, id)).unwrap();
+    let z = |q: P2| {
+        faces.iter().filter(|(l, _)| l.first().is_some_and(|l| geom::contains(l, q))).map(|(_, p)| p.at(q)).fold(f64::NAN, f64::max)
+    };
+    for i in 1..400 {
+        let q = P2(f64::from(i) * 20.0, 1500.0);
+        let (a, b) = (z(q), z(P2(q.0 + 0.01, q.1)));
+        assert!((a - b).abs() < 0.1, "a step at {q:?}: {a} {b}");
+    }
+}
+
+#[test]
+fn a_lowered_plate_drops_its_eave() {
+    let mut s = Session::default();
+    let plain = hipped(&mut s, json!({}));
+    let id = hipped(&mut s, json!({"plate_offsets": [0, -200, 0, 0]}));
+    assert!(near(under(&s, id, 7999.0, 3000.0).0, under(&s, plain, 7999.0, 3000.0).0 - 200.0));
+    assert!(near(under(&s, id, 4000.0, 1.0).0, under(&s, plain, 4000.0, 1.0).0));
+    assert_eq!(under(&s, id, 7999.0, 3000.0).1, 1, "the lowered eave's face reaches its edge");
+}
+
+#[test]
+fn plate_offsets_stay_with_their_edges_through_edit_boundary() {
+    let mut s = Session::default();
+    let id = hipped(&mut s, json!({"plate_offsets": [300, 0, 0, 0]}));
+    // A point added along the east edge: the south edge keeps its offset, the two halves of the east edge theirs.
+    let sketch = json!([
+        [[0, 0], [8000, 0]],
+        [[8000, 0], [8000, 3000]],
+        [[8000, 3000], [8000, 6000]],
+        [[8000, 6000], [0, 6000]],
+        [[0, 6000], [0, 0]]
+    ]);
+    run(&mut s, "edit_boundary", json!({"id": id, "sketch": sketch}));
+    let r = roof_of(&s, id);
+    let edges: Vec<(P2, P2)> = r.edges().collect();
+    let south = edges.iter().position(|(a, b)| a.1.abs() < 1e-6 && b.1.abs() < 1e-6).unwrap();
+    assert_eq!(r.plate_offsets.len(), edges.len());
+    for (i, off) in r.plate_offsets.iter().enumerate() {
+        assert_eq!(*off, if i == south { 300.0 } else { 0.0 }, "edge {i} {:?}", edges[i]);
+    }
+}
+
+#[test]
+fn plate_offsets_refuse_what_cannot_be_built() {
+    let mut s = Session::default();
+    let id = hipped(&mut s, json!({}));
+    for (p, says) in [
+        (json!({"plate_offsets": [1, 2, 3]}), "plate_offsets"),
+        (json!({"plate_offsets": [0, 0, 0, 1e12]}), "plate_offsets"),
+        (json!({"plate_offsets": [0, 0, 0, "up"]}), "expected"),
+    ] {
+        let mut m = p.clone();
+        m["id"] = json!(id);
+        let e = fails(&mut s, "modify", m);
+        assert!(e.contains(says), "{p}: {e}");
+    }
+    let e = fails(&mut s, "roof", json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "plate_offsets": [1, 2]}));
+    assert!(e.contains("plate_offsets"), "{e}");
+    // A step 100 long between two north eaves: the right one raised a metre moves out past the step, and the footprint
+    // would fold over itself there.
+    let stepped = json!({"boundary": [[0, 0], [8000, 0], [8000, 3000], [4000, 3000], [4000, 3100], [0, 3100]], "slope": 30,
+        "plate_offsets": [0, 0, 1000, 0, 0, 0]});
+    let e = fails(&mut s, "roof", stepped);
+    assert!(e.contains("plate"), "{e}");
+}
+
+#[test]
+fn a_raised_plate_on_a_roof_of_two_pitches_still_mitres_its_tops_and_takes_a_two_cut() {
+    let mut s = Session::default();
+    let id = hipped(
+        &mut s,
+        json!({"slopes": [45, 30, 45, 30], "plate_offsets": [250, 0, 0, 0], "rafter_cut": "two_cut_plumb", "fascia_depth": 100}),
+    );
+    let r = roof_of(&s, id);
+    assert!(s.model.roof_tops(r).is_some(), "its tops mitre");
+    let pieces = s.model.roof_prisms(r);
+    let at = |q: P2| pieces.iter().find(|(ring, ..)| geom::contains(ring, q)).map(|(_, b, t)| (b.at(q), t.at(q))).unwrap();
+    let eave = at(P2(4000.0, 0.0)).1;
+    assert!(near(at(P2(4000.0, 20.0)).0, eave - 100.0), "the raised eave is cut under its own top");
+    // No piece under its own top.
+    assert!(pieces.iter().all(|(ring, b, t)| ring.iter().all(|q| t.at(*q) >= b.at(*q) - 1e-6)));
+}
