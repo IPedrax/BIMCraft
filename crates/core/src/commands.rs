@@ -671,7 +671,9 @@ pub static ALL: &[Command] = &[
          moves the line away from the wall, so `interior-core` is the floor inside the finish faces and `interior-finish` is \
          smaller still), open over each loop of them standing free inside, joined to none of the outer ones and with no room \
          in it (a courtyard); a core outline needs every wall of the level to have a structural layer, and says which wall has \
-         none. Give `boundary` or `outline`, not both. Sloped: its top rises `slope` degrees (negative, falls) along \
+         none. Give `boundary` or `outline`, not both. A `sketch` line may be `picked: {wall: id, face, offset?}` (Pick Walls; `face` \
+         as `outline` names one): it lies on that face's line and follows the wall when a later command moves, flips or retypes \
+         it; given by `picked` alone, it is the face's line, joined at its ends to the lines it meets. Sloped: its top rises `slope` degrees (negative, falls) along \
          the slope arrow, from its tail, where it's at the offset, toward its head. Its top's model pattern starts at \
          `pattern_origin` and turns by `pattern_angle` (see modify). An outline, and each opening, is simple: \
          no edge across another or along it, none ending part way along one, no spike or keyhole slit (`ceiling`, `roof` \
@@ -15489,7 +15491,7 @@ fn floor(s: &mut Session, p: &Value) -> R {
     if outline.is_some() && !absent(p.get("sketch")) {
         return Err(bad(c, "give either `sketch` or `outline`, not both"));
     }
-    let (mut boundary, openings, sketch) = match sketched(c, p, "openings", &[])? {
+    let (mut boundary, openings, sketch) = match sketched_on(c, Some(m), p, "openings", &[])? {
         Some((r, lines)) => (r.outer, r.holes, lines),
         None => {
             let (boundary, found) = match absent(p.get("boundary")) {
@@ -20831,6 +20833,36 @@ const SKETCH_SHAPE: &str = "a list of lines, each [[x,y],[x,y]], an arc [[x,y],[
      `points` (with `arcs` and `closed`), `centre` and `radius`, `centre` and `radii` (with `angle` and `span`), `control` \
      (with `knots`), or `fit` (with `start_tangent` and `end_tangent`)";
 
+/// `p` with its sketch's `picked` walls named by GUID, each checked to be a wall, and a picked line given without a curve
+/// put on its face's line: what [`sketch_param`] then reads, and the places of those given so. None when no line is picked.
+fn pick_walls_given(c: &str, m: &Model, p: &Value) -> Result<(Option<Value>, Vec<usize>), String> {
+    let Some(given) = p.get("sketch").and_then(Value::as_array) else { return Ok((None, Vec::new())) };
+    if !given.iter().any(|l| l.get("picked").is_some_and(|v| !v.is_null())) {
+        return Ok((None, Vec::new()));
+    }
+    let mut bare = Vec::new();
+    let curve_keys = ["start", "end", "through", "arc", "points", "arcs", "closed", "centre", "radius", "radii", "control", "fit"];
+    let mut p = p.clone();
+    let Some(lines) = p.get_mut("sketch").and_then(Value::as_array_mut) else { return Ok((None, Vec::new())) };
+    for (i, l) in lines.iter_mut().enumerate() {
+        let Some(o) = l.as_object_mut() else { continue };
+        let Some(v) = o.get("picked").filter(|v| !v.is_null()).cloned() else { continue };
+        let at = format!("`sketch` line {i}");
+        let v = crate::pick_walls::resolve(m, &v, &at).map_err(|e| bad(c, e))?;
+        let picked: crate::pick_walls::Picked = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("{at}: `picked`: {e}")))?;
+        if !curve_keys.iter().any(|k| o.contains_key(*k)) {
+            let curve = crate::pick_walls::carrier(m, &picked)
+                .ok_or_else(|| bad(c, format!("{at}: its wall has no line on its {} to pick", picked.face.named())))?;
+            if let Value::Object(fields) = serde_json::to_value(crate::curves::Fields::of(&curve)).unwrap_or_default() {
+                o.extend(fields);
+            }
+            bare.push(i);
+        }
+        o.insert("picked".into(), v);
+    }
+    Ok((Some(p), bare))
+}
+
 /// The lines given under `key`, a line given an `id` keeping that of the line of `old` (the sketch being edited) it names.
 fn sketch_param(c: &str, p: &Value, key: &str, old: &[SketchLine]) -> Result<Option<Vec<SketchLine>>, String> {
     let Some(given) = shaped::<Vec<Given>>(c, p, key, SKETCH_SHAPE)? else { return Ok(None) };
@@ -20847,6 +20879,7 @@ fn sketch_param(c: &str, p: &Value, key: &str, old: &[SketchLine]) -> Result<Opt
                     invisible: k.invisible,
                     slope: k.slope,
                     defines_slope: k.defines_slope,
+                    picked: k.picked,
                     ..SketchLine::from(curve)
                 };
                 if k.id != 0 {
@@ -20872,7 +20905,32 @@ fn sketch_param(c: &str, p: &Value, key: &str, old: &[SketchLine]) -> Result<Opt
 /// `sketch.rs` solves them, and the lines, to keep; None when it isn't given. Given with `boundary` or `holes` (the key the
 /// element's holes go by), it's refused. A line given an `id` keeps that of the line of `old` it names.
 pub(crate) fn sketched(c: &str, p: &Value, holes: &str, old: &[SketchLine]) -> Result<Option<(geom::Region, Vec<SketchLine>)>, String> {
-    let Some(lines) = sketch_param(c, p, "sketch", old)? else { return Ok(None) };
+    sketched_on(c, None, p, holes, old)
+}
+
+/// [`sketched`] of a floor's lines, which may be `picked` on a wall's face (Pick Walls): each such line given by its wall
+/// alone is that face's line, and every picked line is put on its face and joined to the lines it meets
+/// ([`crate::pick_walls::fit`]) before the sketch is solved.
+fn sketched_on(
+    c: &str,
+    m: Option<&Model>,
+    p: &Value,
+    holes: &str,
+    old: &[SketchLine],
+) -> Result<Option<(geom::Region, Vec<SketchLine>)>, String> {
+    let (prepared, bare) = match m {
+        Some(m) => pick_walls_given(c, m, p)?,
+        None => (None, Vec::new()),
+    };
+    let p = prepared.as_ref().unwrap_or(p);
+    let Some(mut lines) = sketch_param(c, p, "sketch", old)? else { return Ok(None) };
+    if let Some(m) = m
+        && lines.iter().any(|l| l.picked.is_some())
+    {
+        // The lines given by their walls alone meet at their corners, as Pick Walls places them one by one.
+        crate::pick_walls::join_corners(m, &mut lines, &bare);
+        lines = crate::pick_walls::fit(m, &lines);
+    }
     if ["boundary", holes].iter().any(|k| !k.is_empty() && !absent(p.get(*k))) {
         return Err(bad(c, format!("give the outline as `sketch` or `boundary` (with `{holes}`), not both")));
     }
@@ -21042,7 +21100,8 @@ fn edit_boundary(s: &mut Session, p: &Value) -> R {
         let at = m.elements.id(id).unwrap_or_default();
         return Err(bad(c, connected(m, at, part, room, "its outline is the room's boundary at the walls' faces")));
     }
-    let Some((r, lines)) = sketched(c, p, "", &now)? else {
+    let floor = matches!(e, Element::Floor(_));
+    let Some((r, lines)) = sketched_on(c, floor.then_some(m), p, "", &now)? else {
         return Ok(json!({"id": id, "sketch": now}));
     };
     let area = m2(r.area());
