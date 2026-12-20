@@ -4070,15 +4070,6 @@ impl BimApp {
                 {
                     (p["start_offset"], p["end_offset"]) = (json!(0.0), json!(0.0));
                 }
-                // A two cut needs a face to cut: one not given a Fascia Depth yet starts at half the roof's thickness, there
-                // to be typed over, since the cut with none is refused.
-                if key == "rafter_cut"
-                    && p["rafter_cut"] != "plumb"
-                    && all.iter().all(|e| e["fascia_depth"].as_f64().unwrap_or(0.0) <= 0.0)
-                    && let Some(thick) = first["thickness"].as_f64().filter(|x| *x > 0.0)
-                {
-                    p["fascia_depth"] = json!((thick / 2.0).round());
-                }
                 p["ids"] = json!(ids);
                 if key == "slope"
                     && let Some(pitch) = p["slope"].as_f64()

@@ -298,7 +298,7 @@ fn a_roofs_rafter_cut_and_fascia_depth_are_properties_and_the_depth_is_grey_on_a
     assert!(h.query_all(By::new().role(Role::TextInput).label("Fascia Depth")).next().is_none(), "a plumb cut: no depth to type");
     choose(&mut h, "Rafter Cut", "Two Cut - Plumb");
     assert_eq!(field(&h, roof, "rafter_cut"), json!("two_cut_plumb"), "{}", h.state().status.text);
-    assert!(field(&h, roof, "fascia_depth").as_f64().is_some_and(|d| d > 0.0), "a face to start from, which the cut needs");
+    assert_eq!(field(&h, roof, "fascia_depth").as_f64().unwrap_or(0.0), 0.0, "the depth as it stood: 0, a knife-edge eave, as Revit's");
     type_into(&mut h, "Fascia Depth", "150");
     key(&mut h, Key::Enter);
     assert_eq!(field(&h, roof, "fascia_depth"), json!(150.0), "{}", h.state().status.text);
