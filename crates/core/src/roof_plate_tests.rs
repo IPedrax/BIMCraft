@@ -152,7 +152,7 @@ fn plate_offsets_refuse_what_cannot_be_built() {
     let stepped = json!({"boundary": [[0, 0], [8000, 0], [8000, 3000], [4000, 3000], [4000, 3100], [0, 3100]], "slope": 30,
         "plate_offsets": [0, 0, 1000, 0, 0, 0]});
     let e = fails(&mut s, "roof", stepped);
-    assert!(e.contains("plate"), "{e}");
+    assert!(e.contains("plate_offsets") && e.contains("raise edge 2 "), "names the raised edge: {e}");
 }
 
 #[test]
@@ -170,4 +170,41 @@ fn a_raised_plate_on_a_roof_of_two_pitches_still_mitres_its_tops_and_takes_a_two
     assert!(near(at(P2(4000.0, 20.0)).0, eave - 100.0), "the raised eave is cut under its own top");
     // No piece under its own top.
     assert!(pieces.iter().all(|(ring, b, t)| ring.iter().all(|q| t.at(*q) >= b.at(*q) - 1e-6)));
+}
+
+#[test]
+fn each_eave_height_is_where_its_underside_is_built() {
+    let mut s = Session::default();
+    // An overhang, the south eave raised 300, the east edge a gable given a plate offset its faces ignore.
+    let id = hipped(&mut s, json!({"overhang": 600, "gables": [1], "plate_offsets": [300, 500, 0, 0]}));
+    let r = roof_of(&s, id).clone();
+    let tan = 30f64.to_radians().tan();
+    // 1 mm in from each eave's midpoint, the underside is that eave's height and 1 mm of rise.
+    for (edge, (x, y)) in [(0, (4000.0, 1.0)), (2, (4000.0, 5999.0)), (3, (1.0, 3000.0))] {
+        let (z, n) = under(&s, id, x, y);
+        assert_eq!(n, 1, "edge {edge}: one face over ({x}, {y})");
+        assert!(near(z, s.model.eave_height(&r, edge) + tan), "edge {edge}: {z} vs {}", s.model.eave_height(&r, edge));
+    }
+    assert!(near(s.model.eave_height(&r, 0), s.model.roof_eave_height(&r) + 300.0));
+    assert!(near(s.model.eave_height(&r, 1), s.model.roof_eave_height(&r)), "a gable takes no plate offset");
+}
+
+#[test]
+fn two_edges_in_line_at_different_heights_are_refused_by_name() {
+    let mut s = Session::default();
+    let e = fails(
+        &mut s,
+        "roof",
+        json!({"boundary": [[0, 0], [4000, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30,
+            "plate_offsets": [0, 300, 0, 0, 0]}),
+    );
+    assert!(e.contains("edges 0 and 1") && e.contains("one line"), "{e}");
+    assert!(!e.contains("folds"), "not the fold advice: {e}");
+    // Alike, they are one eave.
+    run(
+        &mut s,
+        "roof",
+        json!({"boundary": [[0, 0], [4000, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30,
+            "plate_offsets": [300, 300, 0, 0, 0]}),
+    );
 }

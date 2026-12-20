@@ -3312,6 +3312,15 @@ struct Footprint {
     plates: Vec<f64>,
 }
 
+/// Why a footprint with its edges moved out (`Model::skeleton_over_moved`) has no skeleton.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Moved {
+    /// Two edges in one line move out by different distances: their places round the rings.
+    InLine(usize, usize),
+    /// The moved rings fold over themselves.
+    Folds,
+}
+
 /// The way `angle` degrees (counter-clockwise from east) points.
 pub fn heading(angle: f64) -> P2 {
     let a = angle.to_radians();
@@ -10032,8 +10041,26 @@ impl Model {
                     .collect();
                 let moved = outs.iter().any(|o| o.abs() > 1e-9);
                 let skeleton = if moved {
-                    Self::skeleton_over_moved(&rings, &outs, &speeds).ok_or_else(|| {
-                        "its `plate_offsets` move an eave so far out that its footprint folds over itself: make the offset beside a short edge smaller".to_string()
+                    Self::skeleton_over_moved(&rings, &outs, &speeds).map_err(|e| match e {
+                        Moved::InLine(a, b) => {
+                            let (a, b) = (numbers.get(a).copied().unwrap_or(a), numbers.get(b).copied().unwrap_or(b));
+                            let (a, b) = (a.min(b), a.max(b));
+                            format!(
+                                "edges {a} and {b} run in one line, so their eaves can't sit at different heights: give them the same \
+                                 `plate_offsets` value, or put a corner between them"
+                            )
+                        }
+                        Moved::Folds => {
+                            let mut raised: Vec<usize> =
+                                numbers.iter().zip(&plates).filter(|(_, d)| **d > low + 1e-9).map(|(k, _)| *k).collect();
+                            raised.sort_unstable();
+                            let list = raised.iter().map(|k| k.to_string()).collect::<Vec<_>>().join(", ");
+                            let edges = if raised.len() == 1 { "edge" } else { "edges" };
+                            format!(
+                                "its `plate_offsets` raise {edges} {list} so far that the footprint folds over itself: make \
+                                 the offset beside a short edge smaller"
+                            )
+                        }
                     })?
                 } else {
                     crate::skeleton::faces(&rings, &speeds)?
@@ -10105,8 +10132,16 @@ impl Model {
 
     /// The height of edge `edge`'s eave (numbered as `gables` numbers them): the roof's eave datum, its plate offset over
     /// it (`Roof::plate_offsets`). What a fascia or a gutter on that eave hangs from.
+    /// An edge left upright (a gable) has no eave and takes no plate offset: its value is the datum, as its faces are built.
     pub fn eave_height(&self, r: &Roof, edge: usize) -> f64 {
-        self.roof_eave_height(r) + r.plate_offsets.get(edge).copied().unwrap_or(0.0)
+        let up = self.roof_uprights(r).unwrap_or_default();
+        self.roof_eave_height(r) + Self::edge_plate(r, &up, edge)
+    }
+
+    /// Edge `edge`'s plate offset as its faces are built: what `plate_offsets` gives it, or none where it's upright (`up`, as
+    /// `roof_uprights` gives it). The one rule `eave_height` and the roof's faces share.
+    fn edge_plate(r: &Roof, up: &[bool], edge: usize) -> f64 {
+        if up.get(edge) == Some(&true) { 0.0 } else { r.plate_offsets.get(edge).copied().unwrap_or(0.0) }
     }
 
     /// A footprint roof's shared eave datum, including its overhang. Explicit edge pitches
@@ -10156,11 +10191,7 @@ impl Model {
                 }
             })
             .collect();
-        let plates = numbers
-            .iter()
-            .zip(&speeds)
-            .map(|(k, v)| if *v > 0.0 { r.plate_offsets.get(*k).copied().unwrap_or(0.0) } else { 0.0 })
-            .collect();
+        let plates = numbers.iter().map(|k| Self::edge_plate(r, &up, *k)).collect();
         Ok(Footprint { rings, numbers, tans, speeds, plates })
     }
 
@@ -10193,7 +10224,7 @@ impl Model {
             .zip(&speeds)
             .map(|(((d, plate), t), v)| if *v > 0.0 { (d + plate - low) / t } else { 0.0 })
             .collect();
-        let faces = Self::skeleton_over_moved(&rings, &outs, &speeds)?;
+        let faces = Self::skeleton_over_moved(&rings, &outs, &speeds).ok()?;
         let eave = self.roof_eave_height(r);
         let edges = rings.iter().flat_map(|ring| geom::ring_edges(ring));
         Some(
@@ -10214,8 +10245,9 @@ impl Model {
     /// The straight skeleton (`skeleton::faces`, at `speeds`) of `rings` with each edge moved out by its own distance (`outs`,
     /// edge by edge round the rings in turn), each corner where its two edges' moved lines cross: what a roof's tops
     /// (`roof_tops`) and its undersides over eaves at their own heights (`roof_faces`) are faces of. None where two edges in
-    /// line move apart, or the moved rings fold over themselves (`moved_rings_hold`), which the skeleton wouldn't see.
-    fn skeleton_over_moved(rings: &[Vec<P2>], outs: &[f64], speeds: &[f64]) -> Option<Vec<Vec<crate::skeleton::Face>>> {
+    /// line move apart (`Moved::InLine`, the two edges' places round the rings), or the moved rings fold over themselves
+    /// (`moved_rings_hold`), which the skeleton wouldn't see, or have no skeleton (`Moved::Folds`).
+    fn skeleton_over_moved(rings: &[Vec<P2>], outs: &[f64], speeds: &[f64]) -> Result<Vec<Vec<crate::skeleton::Face>>, Moved> {
         let (mut moved, mut first) = (Vec::with_capacity(rings.len()), 0);
         for ring in rings {
             let n = ring.len();
@@ -10232,7 +10264,7 @@ impl Model {
                 if across.abs() < 1e-9 {
                     // Edges in line: only alike can they go on in one line.
                     if (s - t).abs() > 1e-9 {
-                        return None;
+                        return Err(Moved::InLine(first + (i + n - 1) % n, first + i % n));
                     }
                     points.push(b);
                 } else {
@@ -10243,9 +10275,9 @@ impl Model {
             first += n;
         }
         if !Self::moved_rings_hold(rings, &moved) {
-            return None;
+            return Err(Moved::Folds);
         }
-        crate::skeleton::faces(&moved, speeds).ok()
+        crate::skeleton::faces(&moved, speeds).map_err(|_| Moved::Folds)
     }
 
     /// Whether rings moved out (`roof_tops`) are still what they were: each finite, wound as it was, every edge still

@@ -1659,7 +1659,8 @@ pub static ALL: &[Command] = &[
          underside; `two_cut_square`, a face square to the slope `fascia_depth` mm deep, then level in from its foot. A \
          depth past the roof's thickness is kept as typed and built as all of it; 0 makes a knife edge. `plate_offsets` \
          (Revit's Plate Offset From Base): mm for each edge, numbered as `gables` are, raising (or lowering) its eave \
-         from the roof's eave datum; the slopes still meet at their hips and valleys",
+         from the roof's eave datum; the slopes still meet at their hips and valleys. A gable edge has no eave, and its value is \
+         ignored",
         roof,
     )
     .menu("Architecture > Roof"),
