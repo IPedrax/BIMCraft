@@ -191,9 +191,10 @@ out), `fascia_modify` changes its edges (Revit's Add/Remove Segments), type, off
 `fascia_remove` takes it off; each is a part of its roof (`HasPart`, listed as "fascia") named by its index, its id or its
 GUID. An eave takes the same fascia once (another type, or the same at another offset, is another fascia). After every
 command, `fascia::keep` numbers a changed footprint's edges again (`fascia::remap_edges`, which gutters can use too): a
-footprint with as many edges as before keeps an edge's number while the edge of that number still lies along it or none
-does (moved, turned, mirrored, a point dragged), and else gives it the number of the edge along it now (the same outline
-given again in another order); a footprint with another count gives each edge the new edges along it (both halves of one
+footprint with as many edges as before keeps the numbers where the command moved it (moved, turned, mirrored, a point
+dragged), so a fascia travels with its edge; where the command gave the outline again (`edit_boundary`, `modify` with a
+`boundary`), an edge keeps its number while the edge of that number still lies along it or none does, and else takes the
+number of the edge along it now (the same outline given from another line); a footprint with another count gives each edge the new edges along it (both halves of one
 cut in two), one that is gone is dropped, and a fascia left on none goes. Two runs
 mitre where one ends and the other starts when they are the same fascia, the same type, offsets, `at`, flips and angle, and
 their origins are at the same x, y and z, on one roof or on two (`fascia::meeting`, among the runs `fascia::partners` gathers

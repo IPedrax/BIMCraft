@@ -442,15 +442,19 @@ pub fn eave_at(
     best.map(|(.., id, k, line)| (id, k, line))
 }
 
-/// Edges `edges` of roof `old`, numbered again for `new`, the same roof after a command changed its footprint, by where they
-/// lie. Where the footprint has as many edges as it had, an edge keeps its number while the edge of that number still lies
-/// along it, or where no edge does (moved, turned, mirrored, a point dragged), and else takes the edge that lies along it now
-/// (the same outline given again in another order). Where the count changed, each takes every new edge along it (both
-/// halves of one cut in two, one edge for two made one), and one that is gone is left out. Gutters and anything else that
-/// names a roof's edges by number keeps them with it.
-pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize]) -> Vec<usize> {
+/// Edges `edges` of roof `old`, numbered again for `new`, the same roof after a command changed its footprint. Where the
+/// footprint has as many edges as it had and the command moved it (moved, turned, mirrored, a point dragged), the same
+/// numbers, so a fascia travels with its edge. Where the command gave the outline again (`redrawn`: Edit Boundary, a
+/// boundary set), by where they lie: an edge keeps its number while the edge of that number still lies along it or none
+/// does, and else takes the edge along it now (the same outline given from another line). Where the count changed, each
+/// takes every new edge along it (both halves of one cut in two, one edge for two made one), and one that is gone is left
+/// out. Gutters and anything else that names a roof's edges by number keeps them with it.
+pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize], redrawn: bool) -> Vec<usize> {
     let was: Vec<(P2, P2)> = old.edges().collect();
     let now: Vec<(P2, P2)> = new.edges().collect();
+    if was.len() == now.len() && !redrawn {
+        return edges.to_vec();
+    }
     // Whether `(c, d)` lies along `(a, b)`: on its line, and overlapping it.
     let along = |(a, b): (P2, P2), (c, d): (P2, P2)| {
         let len = a.dist(b);
@@ -485,8 +489,8 @@ pub fn remap_edges(old: &Roof, new: &Roof, edges: &[usize]) -> Vec<usize> {
 }
 
 /// After a command: the fascias of each roof it changed the footprint of numbered again for its edges now
-/// ([`remap_edges`]); a fascia left on none goes.
-pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
+/// ([`remap_edges`], `redrawn` where the command gave a roof's outline again); a fascia left on none goes.
+pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool) {
     let changed: Vec<(Id, Roof)> = s
         .model
         .rare("roof")
@@ -501,7 +505,7 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
     let mut dropped = false;
     for (id, old) in changed {
         let Some(Element::Roof(now)) = s.model.elements.get(id) else { continue };
-        let edges: Vec<Vec<usize>> = now.fascias.iter().map(|f| remap_edges(&old, now, &f.edges)).collect();
+        let edges: Vec<Vec<usize>> = now.fascias.iter().map(|f| remap_edges(&old, now, &f.edges, redrawn)).collect();
         if now.fascias.iter().zip(&edges).all(|(f, e)| f.edges == *e) {
             continue;
         }
