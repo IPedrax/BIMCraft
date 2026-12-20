@@ -203,7 +203,7 @@ msgid "<Default>"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3789
-#: crates/ui-egui/src/sketch.rs:1804
+#: crates/ui-egui/src/sketch.rs:1794
 #: crates/ui-rune/src/props/panel.rs:442
 msgid "<Invisible lines>"
 msgstr "<Neviditelné čáry>"
@@ -515,17 +515,17 @@ msgstr ""
 msgid "A letter or digit needs a modifier or a second key"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:693
+#: crates/ui-egui/src/sketch.rs:674
 #: crates/ui-rune/src/family/sketch/finish.rs:49
 msgid "A line has a point too far out to draw."
 msgstr "Čára obsahuje bod příliš vzdálený pro vykreslení."
 
-#: crates/ui-egui/src/sketch.rs:694
+#: crates/ui-egui/src/sketch.rs:675
 #: crates/ui-rune/src/family/sketch/finish.rs:50
 msgid "A line is too short: its ends are 1 mm apart or less."
 msgstr "Čára je příliš krátká: její koncové body jsou od sebe vzdáleny 1 mm nebo méně."
 
-#: crates/ui-egui/src/sketch.rs:695
+#: crates/ui-egui/src/sketch.rs:676
 #: crates/ui-rune/src/family/sketch/finish.rs:51
 msgid "A line isn't one that can be drawn: two of its points lie on each other."
 msgstr "Čáru nelze vykreslit: dva z jejích bodů leží na sobě."
@@ -534,12 +534,12 @@ msgstr "Čáru nelze vykreslit: dva z jejích bodů leží na sobě."
 msgid "A location needs a name."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:700
+#: crates/ui-egui/src/sketch.rs:681
 #: crates/ui-rune/src/family/sketch/finish.rs:56
 msgid "A loop encloses no area."
 msgstr "Smyčka neuzavírá žádnou plochu."
 
-#: crates/ui-egui/src/sketch.rs:1204
+#: crates/ui-egui/src/sketch.rs:1194
 msgid "A loop needs three lines: click a point that isn't the start."
 msgstr "Smyčka vyžaduje tři čáry: klikněte na bod, který není počátkem."
 
@@ -827,7 +827,7 @@ msgstr "Šablona pohledu s názvem {} již existuje: zvolte pro sadu jiný náze
 msgid "A view template, {}, controls the view range."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1706
+#: crates/ui-egui/src/sketch.rs:1696
 msgid "A wall has no core: the outline follows its finish face."
 msgstr ""
 
@@ -1036,7 +1036,7 @@ msgstr ""
 msgid "Add Distribution System"
 msgstr "Přidat rozvodnou soustavu"
 
-#: crates/core/src/commands.rs:2500
+#: crates/core/src/commands.rs:2502
 msgid "Add Family Parameters"
 msgstr ""
 
@@ -1094,7 +1094,7 @@ msgstr "Přidat parametr"
 msgid "Add Parameter to Label"
 msgstr ""
 
-#: crates/core/src/commands.rs:765
+#: crates/core/src/commands.rs:767
 #: crates/ui-egui/src/lib.rs:4595
 msgid "Add Point"
 msgstr "Přidat bod"
@@ -1137,7 +1137,7 @@ msgstr "Přidat velikost"
 msgid "Add Sort"
 msgstr "Přidat řazení"
 
-#: crates/core/src/commands.rs:775
+#: crates/core/src/commands.rs:777
 #: crates/ui-egui/src/lib.rs:4608
 msgid "Add Split Line"
 msgstr "Přidat dělicí čáru"
@@ -1152,7 +1152,7 @@ msgid "Add Template"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:1147
-#: crates/ui-egui/src/sketch.rs:1994
+#: crates/ui-egui/src/sketch.rs:1984
 msgid "Add Vertex"
 msgstr "Přidat vrchol"
 
@@ -1244,7 +1244,7 @@ msgstr "Přidat do oblíbených"
 msgid "Add to Favorites: the family to your Favorites"
 msgstr ""
 
-#: crates/core/src/commands.rs:3423
+#: crates/core/src/commands.rs:3425
 msgid "Add to Group"
 msgstr ""
 
@@ -1271,11 +1271,11 @@ msgstr "Přidat do výběru"
 msgid "Add {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:3156
+#: crates/core/src/commands.rs:3158
 msgid "Add/Delete Vertex"
 msgstr ""
 
-#: crates/core/src/commands.rs:862
+#: crates/core/src/commands.rs:864
 #: crates/ui-egui/src/curtain.rs:972
 #: crates/ui-egui/src/lib.rs:2921
 msgid "Add/Remove Segments"
@@ -1432,18 +1432,18 @@ msgstr "Jímač (AT): jímací prvek v místě kliknutí na střeše; Mezerník 
 msgid "Air Terminals"
 msgstr "Jímače"
 
-#: crates/core/src/commands.rs:2903
+#: crates/core/src/commands.rs:2905
 #: crates/core/src/shortcuts.rs:25
 #: crates/ui-egui/src/editor/document.rs:1094
 #: crates/ui-egui/src/editor/sketch.rs:2163
 #: crates/ui-egui/src/editor.rs:1739
 #: crates/ui-egui/src/lib.rs:588
-#: crates/ui-egui/src/sketch.rs:1424
+#: crates/ui-egui/src/sketch.rs:1414
 msgid "Align"
 msgstr "Zarovnat"
 
 #: crates/ui-egui/src/lib.rs:7480
-#: crates/ui-egui/src/sketch.rs:1424
+#: crates/ui-egui/src/sketch.rs:1414
 msgid "Align (AL): pick a reference line, then what to line up with it"
 msgstr "Zarovnat (AL): vyberte referenční čáru a potom prvek k zarovnání"
 
@@ -1482,7 +1482,7 @@ msgstr ""
 msgid "Aligned"
 msgstr "Zarovnaná"
 
-#: crates/core/src/commands.rs:1673
+#: crates/core/src/commands.rs:1675
 #: crates/ui-egui/src/editor/document.rs:470
 msgid "Aligned Dimension"
 msgstr "Zarovnaná kóta"
@@ -1495,7 +1495,7 @@ msgstr "Zarovnaná kóta (DI): vyberte rovnoběžné referenční roviny, konce 
 msgid "Aligned Dimension (DI): pick parallel wall faces, wall ends, doors, windows or grids, or endpoints, then click where the dimension line goes"
 msgstr "Zarovnaná kóta (DI): vyberte rovnoběžné líce stěn, konce stěn, dveře, okna nebo modulové osy, případně koncové body, a potom klikněte do místa kótovací čáry"
 
-#: crates/core/src/commands.rs:1717
+#: crates/core/src/commands.rs:1719
 msgid "Aligned Dimension in 3D"
 msgstr "Zarovnaná kóta ve 3D"
 
@@ -1818,7 +1818,7 @@ msgid "An export is being written"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:216
-#: crates/ui-egui/src/sketch.rs:1143
+#: crates/ui-egui/src/sketch.rs:1133
 msgid "An extrusion roof profile supports straight lines and polylines"
 msgstr ""
 
@@ -1965,7 +1965,7 @@ msgstr "Nastavení poznámek"
 msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
 msgstr ""
 
-#: crates/core/src/commands.rs:1746
+#: crates/core/src/commands.rs:1748
 msgid "Annotation Symbol"
 msgstr ""
 
@@ -2189,7 +2189,7 @@ msgstr "Plocha"
 msgid "Area Measured At"
 msgstr ""
 
-#: crates/core/src/commands.rs:3593
+#: crates/core/src/commands.rs:3595
 msgid "Area and Volume Computations"
 msgstr ""
 
@@ -2390,14 +2390,14 @@ msgid "At the wall centre line"
 msgstr ""
 
 #: crates/core/src/codes/checks.rs:259
-#: crates/core/src/model.rs:5933
-#: crates/core/src/model.rs:5970
+#: crates/core/src/model.rs:5940
+#: crates/core/src/model.rs:5977
 msgid "At wall centre line"
 msgstr "V ose stěny"
 
 #: crates/core/src/codes/checks.rs:260
-#: crates/core/src/model.rs:5934
-#: crates/core/src/model.rs:5971
+#: crates/core/src/model.rs:5941
+#: crates/core/src/model.rs:5978
 msgid "At wall finish"
 msgstr "Na povrchové úpravě stěny"
 
@@ -2518,7 +2518,7 @@ msgstr "Čára osy"
 msgid "Axis Line: the line the profile turns about, drawn by two clicks or picked"
 msgstr "Čára osy: čára, kolem které se profil otáčí, nakreslená dvěma kliknutími nebo vybraná"
 
-#: crates/core/src/commands.rs:4119
+#: crates/core/src/commands.rs:4121
 #: crates/ui-egui/src/camera.rs:26
 #: crates/ui-egui/src/view_house.rs:1021
 #: crates/ui-rune/src/ui/topbar.rs:107
@@ -2555,7 +2555,7 @@ msgstr "Aplikaci BIMCraft se nepodařilo spustit"
 #: crates/ui-egui/src/editor.rs:2223
 #: crates/ui-egui/src/editor.rs:2247
 #: crates/ui-egui/src/select_title_block.rs:91
-#: crates/ui-egui/src/sketch.rs:1519
+#: crates/ui-egui/src/sketch.rs:1509
 #: crates/ui-rune/src/ui/family/tools.rs:25
 #: crates/ui-rune/src/ui/family/window.rs:53
 #: crates/ui-rune/src/ui/revit.rs:46
@@ -2676,7 +2676,7 @@ msgstr "Zpět na typ"
 msgid "Back to {}"
 msgstr "Zpět na {}"
 
-#: crates/core/src/commands.rs:4151
+#: crates/core/src/commands.rs:4153
 #: crates/ui-egui/src/background.rs:202
 #: crates/ui-egui/src/background.rs:231
 #: crates/ui-egui/src/materials.rs:333
@@ -2835,7 +2835,7 @@ msgstr ""
 msgid "Bathtub"
 msgstr "Vana"
 
-#: crates/core/src/commands.rs:1440
+#: crates/core/src/commands.rs:1442
 #: crates/core/src/shortcuts.rs:103
 #: crates/ui-egui/src/steel.rs:282
 msgid "Beam"
@@ -3047,26 +3047,26 @@ msgid "Bought"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:312
-#: crates/ui-egui/src/sketch.rs:1409
+#: crates/ui-egui/src/sketch.rs:1399
 #: crates/ui-rune/src/props/table.rs:156
 msgid "Boundary"
 msgstr ""
 
 #: crates/ui-egui/src/editor/sketch.rs:2096
-#: crates/ui-egui/src/sketch.rs:1733
+#: crates/ui-egui/src/sketch.rs:1723
 #: crates/ui-rune/src/ui/family/sketch.rs:150
 msgid "Boundary Line"
 msgstr "Čára hranice"
 
-#: crates/ui-egui/src/sketch.rs:1734
+#: crates/ui-egui/src/sketch.rs:1724
 msgid "Boundary Line: sketch the floor's outline, and any openings in it"
 msgstr "Čára hranice: načrtněte obrys podlahy a případné otvory v ní"
 
-#: crates/ui-egui/src/sketch.rs:1744
+#: crates/ui-egui/src/sketch.rs:1734
 msgid "Boundary Line: sketch the roof's footprint, on the level above, and any courtyards in it"
 msgstr "Čára hranice: načrtněte půdorysnou stopu střechy na podlaží výše a případná nádvoří v ní"
 
-#: crates/ui-egui/src/sketch.rs:1746
+#: crates/ui-egui/src/sketch.rs:1736
 msgid "Boundary Line: sketch the shaft opening's outline"
 msgstr "Čára hranice: načrtněte obrys šachtového otvoru"
 
@@ -3074,7 +3074,7 @@ msgstr "Čára hranice: načrtněte obrys šachtového otvoru"
 msgid "Boundary Line: the lines of the profile"
 msgstr "Čára hranice: čáry profilu"
 
-#: crates/ui-egui/src/sketch.rs:1408
+#: crates/ui-egui/src/sketch.rs:1398
 msgid "Boundary: the lines drawn next are the ramp's two sides, each from its start line to its end line"
 msgstr ""
 
@@ -3087,7 +3087,7 @@ msgstr ""
 msgid "Break"
 msgstr ""
 
-#: crates/core/src/model.rs:6905
+#: crates/core/src/model.rs:6912
 msgid "Brick"
 msgstr "Cihla"
 
@@ -3103,7 +3103,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:7802
+#: crates/core/src/model.rs:7809
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -3173,11 +3173,11 @@ msgstr ""
 msgid "Building Code Check"
 msgstr ""
 
-#: crates/core/src/commands.rs:3752
+#: crates/core/src/commands.rs:3754
 msgid "Building Code Rules"
 msgstr ""
 
-#: crates/core/src/commands.rs:3695
+#: crates/core/src/commands.rs:3697
 #: crates/core/src/shortcuts.rs:82
 #: crates/ui-egui/src/codes.rs:1719
 #: crates/ui-egui/src/lib.rs:7250
@@ -3194,7 +3194,7 @@ msgid "Building Codes…"
 msgstr ""
 
 #: crates/core/src/codes.rs:531
-#: crates/core/src/commands.rs:4556
+#: crates/core/src/commands.rs:4558
 msgid "Building Demand"
 msgstr ""
 
@@ -3202,7 +3202,7 @@ msgstr ""
 msgid "Building Name"
 msgstr "Název budovy"
 
-#: crates/core/src/commands.rs:913
+#: crates/core/src/commands.rs:915
 msgid "Building Shell"
 msgstr ""
 
@@ -3284,7 +3284,7 @@ msgstr ""
 msgid "By View"
 msgstr "Podle pohledu"
 
-#: crates/core/src/model.rs:5935
+#: crates/core/src/model.rs:5942
 msgid "By Wall"
 msgstr ""
 
@@ -3347,7 +3347,7 @@ msgstr ""
 msgid "CSV table"
 msgstr ""
 
-#: crates/core/src/commands.rs:1488
+#: crates/core/src/commands.rs:1490
 #: crates/core/src/shortcuts.rs:106
 msgid "Cable Tray"
 msgstr "Kabelový žlab"
@@ -3356,7 +3356,7 @@ msgstr "Kabelový žlab"
 msgid "Cable Tray (CT): click its start and its end; a chain of clicks makes a tray for each step"
 msgstr "Kabelový žlab (CT): klikněte na jeho počátek a konec; řetězec kliknutí vytvoří žlab pro každý krok"
 
-#: crates/core/src/commands.rs:1522
+#: crates/core/src/commands.rs:1524
 #: crates/core/src/shortcuts.rs:109
 msgid "Cabling"
 msgstr "Kabeláž"
@@ -3383,7 +3383,7 @@ msgstr "Vypočítaná hodnota"
 msgid "Calculated Value…"
 msgstr "Vypočítaná hodnota…"
 
-#: crates/core/src/commands.rs:2106
+#: crates/core/src/commands.rs:2108
 #: crates/ui-egui/src/lib.rs:2953
 #: crates/ui-egui/src/lib.rs:3037
 #: crates/ui-egui/src/lib.rs:3042
@@ -3414,7 +3414,7 @@ msgstr ""
 msgid "Came in: {}"
 msgstr "Importováno: {}"
 
-#: crates/core/src/commands.rs:4170
+#: crates/core/src/commands.rs:4172
 #: crates/ui-egui/src/camera.rs:43
 #: crates/ui-egui/src/lib.rs:6954
 #: crates/ui-egui/src/properties.rs:403
@@ -3585,7 +3585,7 @@ msgstr ""
 msgid "Cancel Export"
 msgstr ""
 
-#: crates/core/src/commands.rs:3444
+#: crates/core/src/commands.rs:3446
 msgid "Cancel Group"
 msgstr ""
 
@@ -3738,7 +3738,7 @@ msgstr ""
 msgid "Cavalier"
 msgstr ""
 
-#: crates/core/src/commands.rs:685
+#: crates/core/src/commands.rs:687
 #: crates/ui-egui/src/finishes.rs:47
 #: crates/ui-egui/src/properties.rs:1705
 msgid "Ceiling"
@@ -3860,7 +3860,7 @@ msgstr ""
 msgid "Centreline"
 msgstr ""
 
-#: crates/core/src/model.rs:6913
+#: crates/core/src/model.rs:6920
 msgid "Ceramic tile"
 msgstr "Keramická dlažba"
 
@@ -3884,7 +3884,7 @@ msgstr ""
 msgid "Chair"
 msgstr "Židle"
 
-#: crates/core/src/commands.rs:3063
+#: crates/core/src/commands.rs:3065
 #: crates/ui-egui/src/context.rs:136
 msgid "Change Base Level"
 msgstr ""
@@ -3955,19 +3955,19 @@ msgstr ""
 msgid "Check All Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:4467
+#: crates/core/src/commands.rs:4469
 msgid "Check Bathroom Volumes"
 msgstr ""
 
-#: crates/core/src/commands.rs:3774
+#: crates/core/src/commands.rs:3776
 msgid "Check Building Codes"
 msgstr ""
 
-#: crates/core/src/commands.rs:2577
+#: crates/core/src/commands.rs:2579
 msgid "Check Classification"
 msgstr ""
 
-#: crates/core/src/commands.rs:4695
+#: crates/core/src/commands.rs:4697
 msgid "Check Measured Carrier Fill"
 msgstr ""
 
@@ -3983,15 +3983,15 @@ msgstr "Nevybrat nic"
 msgid "Check Override Formatting in the Options Bar to make a part bold, italic or underlined."
 msgstr "Chcete-li nastavit část jako tučnou, kurzívu nebo podtrženou, zaškrtněte na panelu Možnosti položku Přepsat formátování."
 
-#: crates/core/src/commands.rs:4447
+#: crates/core/src/commands.rs:4449
 msgid "Check Residual-Current Protection"
 msgstr ""
 
-#: crates/core/src/commands.rs:3818
+#: crates/core/src/commands.rs:3820
 msgid "Check Stairs"
 msgstr ""
 
-#: crates/core/src/commands.rs:4491
+#: crates/core/src/commands.rs:4493
 msgid "Check Surge Protection"
 msgstr ""
 
@@ -4088,7 +4088,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Kontrola aktualizací…"
 
-#: crates/core/src/commands.rs:6492
+#: crates/core/src/commands.rs:6494
 #: crates/core/src/import.rs:5589
 msgid "Checking the model"
 msgstr ""
@@ -4164,7 +4164,7 @@ msgstr ""
 msgid "Circle: click its centre, then a point on it (or only its centre, with Radius)"
 msgstr "Kružnice: klikněte na její střed a potom na bod na ní (nebo pouze na střed při zadaném poloměru)"
 
-#: crates/core/src/commands.rs:4316
+#: crates/core/src/commands.rs:4318
 msgid "Circuit"
 msgstr ""
 
@@ -4193,7 +4193,7 @@ msgstr "Popsaný mnohoúhelník"
 msgid "Circumscribed Polygon: click its centre, then the middle of a side; Sides on the Options Bar"
 msgstr "Popsaný mnohoúhelník: klikněte na jeho střed a potom na střed strany; počet stran nastavte na panelu Možnosti"
 
-#: crates/core/src/commands.rs:4752
+#: crates/core/src/commands.rs:4754
 #: crates/ui-egui/src/coordination.rs:174
 msgid "Clash Detection"
 msgstr ""
@@ -4214,7 +4214,7 @@ msgstr ""
 msgid "Classification"
 msgstr "Klasifikace"
 
-#: crates/core/src/commands.rs:2561
+#: crates/core/src/commands.rs:2563
 msgid "Classification Brief"
 msgstr ""
 
@@ -4228,7 +4228,7 @@ msgstr ""
 msgid "Classification Manager (CI): a classification system's tables and parameters, codes picked by hand for the selection, or proposed by the AI assistant"
 msgstr ""
 
-#: crates/core/src/commands.rs:2519
+#: crates/core/src/commands.rs:2521
 msgid "Classification Systems"
 msgstr ""
 
@@ -4236,7 +4236,7 @@ msgstr ""
 msgid "Classification system"
 msgstr ""
 
-#: crates/core/src/commands.rs:2551
+#: crates/core/src/commands.rs:2553
 #: crates/ui-egui/src/classification.rs:664
 msgid "Classify"
 msgstr ""
@@ -4792,7 +4792,7 @@ msgstr "Klikněte na čáru na části, kterou chcete zachovat, pro oříznutí 
 msgid "Click the line's end: the profile rises from it at the Options Bar's slope."
 msgstr "Klikněte na konec čáry: profil od něj stoupá se sklonem z panelu Možnosti."
 
-#: crates/ui-egui/src/sketch.rs:1915
+#: crates/ui-egui/src/sketch.rs:1905
 msgid "Click the line's end; the next starts there. The first point again closes the loop; Esc stops."
 msgstr "Klikněte na konec čáry; další čára začne v tomto místě. První bod smyčku uzavře; klávesa Esc operaci ukončí."
 
@@ -4825,7 +4825,7 @@ msgstr ""
 msgid "Click the next point; the first again closes the profile; Enter or Escape finishes it open."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1913
+#: crates/ui-egui/src/sketch.rs:1903
 msgid "Click the next profile point. Keep the profile open; Esc stops drawing."
 msgstr ""
 
@@ -5028,7 +5028,7 @@ msgstr "Klikněte na dva body: vytvoří se jimi procházející referenční ro
 msgid "Click two points: the axis the profile turns about."
 msgstr "Klikněte na dva body: osa, kolem které se profil otáčí."
 
-#: crates/ui-egui/src/sketch.rs:1624
+#: crates/ui-egui/src/sketch.rs:1614
 msgid "Click walls in the view to pick them: DRAW follows just those, or every wall when none is picked"
 msgstr ""
 
@@ -5504,7 +5504,7 @@ msgstr "Barva"
 msgid "Colour on plans"
 msgstr "Barva v půdorysech"
 
-#: crates/core/src/commands.rs:1412
+#: crates/core/src/commands.rs:1414
 #: crates/ui-egui/src/curtain.rs:373
 #: crates/ui-egui/src/steel.rs:283
 #: crates/ui-rune/src/discipline/curtain.rs:366
@@ -5577,7 +5577,7 @@ msgstr "Kompaktní"
 msgid "Comparative"
 msgstr ""
 
-#: crates/core/src/commands.rs:3287
+#: crates/core/src/commands.rs:3289
 msgid "Compare Cross-Check"
 msgstr ""
 
@@ -5589,7 +5589,7 @@ msgstr ""
 msgid "Comparison"
 msgstr "Porovnání"
 
-#: crates/core/src/commands.rs:2816
+#: crates/core/src/commands.rs:2818
 #: crates/ui-egui/src/editor/document.rs:838
 msgid "Component"
 msgstr "Komponenta"
@@ -5625,7 +5625,7 @@ msgstr "Koncepční objem"
 msgid "Concrete"
 msgstr "Beton"
 
-#: crates/core/src/model.rs:6907
+#: crates/core/src/model.rs:6914
 msgid "Concrete block"
 msgstr "Betonová tvárnice"
 
@@ -5633,7 +5633,7 @@ msgstr "Betonová tvárnice"
 msgid "Concrete cover by exposure class, steel ratios, bars, stirrups and skin bars, used by the reinforcement check."
 msgstr ""
 
-#: crates/core/src/commands.rs:1480
+#: crates/core/src/commands.rs:1482
 #: crates/core/src/shortcuts.rs:105
 msgid "Conduit"
 msgstr "Trubka elektroinstalace"
@@ -5647,7 +5647,7 @@ msgid "Conduit (CN): click its start and its end; a chain of clicks makes a cond
 msgstr "Trubka elektroinstalace (CN): klikněte na její počátek a konec; řetězec kliknutí vytvoří trubku pro každý krok"
 
 #: crates/core/src/codes.rs:587
-#: crates/core/src/commands.rs:4351
+#: crates/core/src/commands.rs:4353
 msgid "Conduit Fill"
 msgstr ""
 
@@ -5823,7 +5823,7 @@ msgstr ""
 msgid "Contour finished: {} members made, {} kept."
 msgstr ""
 
-#: crates/core/src/commands.rs:1065
+#: crates/core/src/commands.rs:1067
 msgid "Contours"
 msgstr ""
 
@@ -5843,7 +5843,7 @@ msgstr ""
 msgid "Convert Back: make this sketched stair the stair it was before it was converted"
 msgstr ""
 
-#: crates/core/src/commands.rs:1403
+#: crates/core/src/commands.rs:1405
 msgid "Convert Coordinates"
 msgstr ""
 
@@ -5855,7 +5855,7 @@ msgstr "Převést čáry"
 msgid "Convert Lines: make the selected folding lines split lines, so the top keeps folding along them"
 msgstr "Převést čáry: vybrané zlomové čáry se změní na dělicí čáry, takže se horní líc podél nich dál zalamuje"
 
-#: crates/core/src/commands.rs:3166
+#: crates/core/src/commands.rs:3168
 #: crates/ui-egui/src/draw.rs:1174
 msgid "Convert Spline"
 msgstr "Převést spline"
@@ -5864,7 +5864,7 @@ msgstr "Převést spline"
 msgid "Convert Spline: a spline through points becomes the same curve by its control points, or one by its control points a spline through points"
 msgstr "Převést spline: křivka spline procházející body se převede na stejnou křivku definovanou řídicími body, nebo naopak"
 
-#: crates/core/src/commands.rs:3785
+#: crates/core/src/commands.rs:3787
 msgid "Convert Stair to Sketch"
 msgstr ""
 
@@ -5885,7 +5885,7 @@ msgstr ""
 msgid "Coordinate Origin"
 msgstr ""
 
-#: crates/core/src/commands.rs:1348
+#: crates/core/src/commands.rs:1350
 msgid "Coordinates"
 msgstr ""
 
@@ -5960,11 +5960,11 @@ msgstr ""
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr ""
 
-#: crates/core/src/model.rs:6921
+#: crates/core/src/model.rs:6928
 msgid "Copper"
 msgstr "Měď"
 
-#: crates/core/src/commands.rs:3008
+#: crates/core/src/commands.rs:3010
 #: crates/ui-egui/src/clouds.rs:403
 #: crates/ui-egui/src/clouds.rs:415
 #: crates/ui-egui/src/codes/tree.rs:460
@@ -6025,7 +6025,7 @@ msgstr "Kopírovat ID"
 msgid "Copy IFC GlobalIds"
 msgstr "Kopírovat globální ID IFC"
 
-#: crates/core/src/commands.rs:4723
+#: crates/core/src/commands.rs:4725
 msgid "Copy ODT Document Set"
 msgstr ""
 
@@ -6041,7 +6041,7 @@ msgstr "Kopírovat jeho ID, GUID a globální ID IFC"
 msgid "Copy the table to paste it into a spreadsheet"
 msgstr ""
 
-#: crates/core/src/commands.rs:3017
+#: crates/core/src/commands.rs:3019
 #: crates/ui-egui/src/clipboard.rs:136
 #: crates/ui-egui/src/context.rs:134
 msgid "Copy to Clipboard"
@@ -6091,21 +6091,21 @@ msgstr ""
 msgid "Copying the selection: let go to put the copies there, Ctrl let go first to move it instead; Esc gives it up."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:663
-#: crates/ui-egui/src/sketch.rs:1607
-#: crates/ui-egui/src/sketch.rs:1611
+#: crates/ui-egui/src/sketch.rs:644
+#: crates/ui-egui/src/sketch.rs:1597
+#: crates/ui-egui/src/sketch.rs:1601
 msgid "Core"
 msgstr ""
 
-#: crates/core/src/model.rs:763
+#: crates/core/src/model.rs:765
 msgid "Core Centreline"
 msgstr "Osa nosné části"
 
-#: crates/core/src/model.rs:766
+#: crates/core/src/model.rs:768
 msgid "Core Face: Exterior"
 msgstr "Nosná vrstva: vnější"
 
-#: crates/core/src/model.rs:767
+#: crates/core/src/model.rs:769
 msgid "Core Face: Interior"
 msgstr "Nosná vrstva: vnitřní"
 
@@ -6329,7 +6329,7 @@ msgstr ""
 msgid "Create Form: a solid or a void of the lines selected: one closed profile extruded, two or more lofted"
 msgstr ""
 
-#: crates/core/src/commands.rs:3329
+#: crates/core/src/commands.rs:3331
 #: crates/core/src/shortcuts.rs:112
 #: crates/ui-egui/src/context.rs:118
 #: crates/ui-egui/src/groups.rs:132
@@ -6471,7 +6471,7 @@ msgstr ""
 msgid "Crop Region Visible"
 msgstr ""
 
-#: crates/core/src/commands.rs:2118
+#: crates/core/src/commands.rs:2120
 #: crates/ui-egui/src/lib.rs:6906
 msgid "Crop View"
 msgstr "Oříznout pohled"
@@ -6529,7 +6529,7 @@ msgstr "Aktuální pracovní rovina"
 msgid "Current view only"
 msgstr "Pouze aktuální pohled"
 
-#: crates/core/src/commands.rs:852
+#: crates/core/src/commands.rs:854
 #: crates/ui-egui/src/curtain.rs:955
 msgid "Curtain Grid"
 msgstr ""
@@ -6538,11 +6538,11 @@ msgstr ""
 msgid "Curtain Panels"
 msgstr ""
 
-#: crates/core/src/commands.rs:840
+#: crates/core/src/commands.rs:842
 msgid "Curtain Part"
 msgstr ""
 
-#: crates/core/src/commands.rs:873
+#: crates/core/src/commands.rs:875
 msgid "Curtain Parts"
 msgstr ""
 
@@ -6596,7 +6596,7 @@ msgstr ""
 msgid "Custom ({} × {} mm)"
 msgstr ""
 
-#: crates/core/src/commands.rs:3637
+#: crates/core/src/commands.rs:3639
 msgid "Custom Technical Standard"
 msgstr ""
 
@@ -6721,7 +6721,7 @@ msgstr "Vzory řezu"
 msgid "Cut Pen"
 msgstr "Pero řezu"
 
-#: crates/core/src/commands.rs:1137
+#: crates/core/src/commands.rs:1139
 #: crates/ui-egui/src/steel.rs:395
 #: crates/ui-egui/src/structure.rs:134
 msgid "Cut Plan"
@@ -6749,7 +6749,7 @@ msgstr ""
 msgid "Cut and Join require a model family with editable forms."
 msgstr ""
 
-#: crates/core/src/commands.rs:3027
+#: crates/core/src/commands.rs:3029
 #: crates/ui-egui/src/clipboard.rs:130
 #: crates/ui-egui/src/context.rs:133
 msgid "Cut to Clipboard"
@@ -6790,12 +6790,12 @@ msgstr ""
 msgid "DN"
 msgstr "DOLŮ"
 
-#: crates/ui-egui/src/sketch.rs:1627
-#: crates/ui-egui/src/sketch.rs:1628
+#: crates/ui-egui/src/sketch.rs:1617
+#: crates/ui-egui/src/sketch.rs:1618
 msgid "DRAW"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1627
+#: crates/ui-egui/src/sketch.rs:1617
 msgid "DRAW: redraw the outline, along the walls picked or every wall"
 msgstr ""
 
@@ -6975,7 +6975,7 @@ msgstr ""
 msgid "Degrees, 6:12 or 50%. Press Enter, then Apply. Blank/0 uses the default."
 msgstr ""
 
-#: crates/core/src/commands.rs:3182
+#: crates/core/src/commands.rs:3184
 #: crates/core/src/shortcuts.rs:118
 #: crates/ui-egui/src/adaptive_editor.rs:813
 #: crates/ui-egui/src/browser.rs:230
@@ -7046,7 +7046,7 @@ msgstr ""
 msgid "Delete Checked"
 msgstr ""
 
-#: crates/core/src/commands.rs:1827
+#: crates/core/src/commands.rs:1829
 msgid "Delete Dimension Segment"
 msgstr ""
 
@@ -7105,7 +7105,7 @@ msgstr "Odstranit sadu: sada bude odstraněna včetně všech prvků v jejích v
 msgid "Delete Them Too"
 msgstr ""
 
-#: crates/core/src/commands.rs:3494
+#: crates/core/src/commands.rs:3496
 #: crates/ui-egui/src/browser.rs:229
 #: crates/ui-egui/src/editor/types_dialog.rs:254
 #: crates/ui-rune/src/family/dialogs/types.rs:246
@@ -7199,11 +7199,11 @@ msgstr ""
 msgid "Demand Factor"
 msgstr ""
 
-#: crates/core/src/commands.rs:1235
+#: crates/core/src/commands.rs:1237
 msgid "Demand Factors"
 msgstr ""
 
-#: crates/core/src/commands.rs:4513
+#: crates/core/src/commands.rs:4515
 msgid "Demand and Service Category"
 msgstr ""
 
@@ -7242,7 +7242,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:21935
+#: crates/core/src/commands.rs:21994
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -7318,7 +7318,7 @@ msgstr ""
 msgid "Design Option"
 msgstr "Varianta návrhu"
 
-#: crates/core/src/commands.rs:4289
+#: crates/core/src/commands.rs:4291
 #: crates/core/src/shortcuts.rs:66
 #: crates/ui-egui/src/lib.rs:7351
 #: crates/ui-egui/src/phasing.rs:459
@@ -7348,7 +7348,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:21728
+#: crates/core/src/commands.rs:21787
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:885
 #: crates/ui-egui/src/editor/document.rs:930
@@ -7369,7 +7369,7 @@ msgstr "Skupina detailu"
 msgid "Detail Group: click to place the group on the Options Bar"
 msgstr "Skupina detailu: kliknutím umístíte skupinu z panelu možností"
 
-#: crates/core/src/commands.rs:2175
+#: crates/core/src/commands.rs:2177
 #: crates/ui-egui/src/graphics.rs:722
 #: crates/ui-egui/src/graphics.rs:767
 #: crates/ui-egui/src/graphics.rs:1029
@@ -7395,7 +7395,7 @@ msgstr "Úroveň detailu: tvary a symboly, které každý pohled rodiny vykresl�
 msgid "Detail Levels"
 msgstr "Úrovně detailu"
 
-#: crates/core/src/commands.rs:3459
+#: crates/core/src/commands.rs:3461
 #: crates/core/src/shortcuts.rs:110
 #: crates/ui-egui/src/draw.rs:718
 msgid "Detail Line"
@@ -7529,7 +7529,7 @@ msgstr ""
 msgid "Dimension"
 msgstr "Kóta"
 
-#: crates/core/src/commands.rs:1816
+#: crates/core/src/commands.rs:1818
 msgid "Dimension Constraints"
 msgstr ""
 
@@ -7541,16 +7541,16 @@ msgstr "Přesah kótovací čáry"
 msgid "Dimension String Type"
 msgstr "Typ řetězce kót"
 
-#: crates/core/src/commands.rs:1838
+#: crates/core/src/commands.rs:1840
 #: crates/ui-egui/src/dimtypes.rs:312
 msgid "Dimension Text"
 msgstr "Text kóty"
 
-#: crates/core/src/commands.rs:1848
+#: crates/core/src/commands.rs:1850
 msgid "Dimension Types"
 msgstr ""
 
-#: crates/core/src/commands.rs:2915
+#: crates/core/src/commands.rs:2917
 msgid "Dimension Value"
 msgstr "Hodnota kóty"
 
@@ -7720,7 +7720,7 @@ msgid "Distribution System"
 msgstr ""
 
 #: crates/core/src/codes.rs:555
-#: crates/core/src/commands.rs:1315
+#: crates/core/src/commands.rs:1317
 #: crates/ui-egui/src/electrical.rs:21
 msgid "Distribution Systems"
 msgstr "Rozvodné soustavy"
@@ -7829,7 +7829,7 @@ msgstr ""
 msgid "Doors at the entrances"
 msgstr ""
 
-#: crates/core/src/commands.rs:1662
+#: crates/core/src/commands.rs:1664
 msgid "Dormer"
 msgstr "Vikýř"
 
@@ -7871,11 +7871,11 @@ msgstr "Tečkovaná"
 msgid "Double Door"
 msgstr "Dvoukřídlé dveře"
 
-#: crates/core/src/model.rs:5586
+#: crates/core/src/model.rs:5593
 msgid "Double Sliding"
 msgstr "Dvoukřídlé posuvné"
 
-#: crates/core/src/model.rs:5584
+#: crates/core/src/model.rs:5591
 msgid "Double Swing"
 msgstr "Dvoukřídlé otočné"
 
@@ -7888,7 +7888,7 @@ msgstr "Dvojité kliknutí na název karty udělá totéž; kliknutí na kartu p
 msgid "Down"
 msgstr "Dolů"
 
-#: crates/core/src/commands.rs:1504
+#: crates/core/src/commands.rs:1506
 #: crates/core/src/shortcuts.rs:107
 msgid "Down Conductor"
 msgstr "Svod hromosvodu"
@@ -8019,7 +8019,7 @@ msgstr ""
 msgid "Draw in Front of Model"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:702
+#: crates/ui-egui/src/sketch.rs:683
 #: crates/ui-rune/src/family/sketch/finish.rs:58
 msgid "Draw one outline, with any openings inside it: these lines make {} separate outlines."
 msgstr "Nakreslete jeden obrys s případnými otvory uvnitř: tyto čáry tvoří {} samostatných obrysů."
@@ -8079,7 +8079,7 @@ msgstr "Kreslení…"
 msgid "Drawn by"
 msgstr ""
 
-#: crates/core/src/commands.rs:1469
+#: crates/core/src/commands.rs:1471
 #: crates/core/src/shortcuts.rs:100
 msgid "Duct"
 msgstr "Vzduchovod"
@@ -8119,7 +8119,7 @@ msgstr ""
 msgid "Duplicate Standard…"
 msgstr ""
 
-#: crates/core/src/commands.rs:2128
+#: crates/core/src/commands.rs:2130
 #: crates/core/src/shortcuts.rs:123
 #: crates/ui-egui/src/lib.rs:6919
 msgid "Duplicate View"
@@ -8239,7 +8239,7 @@ msgstr ""
 msgid "Earthing"
 msgstr "Uzemnění"
 
-#: crates/core/src/commands.rs:1513
+#: crates/core/src/commands.rs:1515
 #: crates/core/src/shortcuts.rs:108
 msgid "Earthing Conductor"
 msgstr "Zemnicí vodič"
@@ -8271,7 +8271,7 @@ msgstr "Zemnič (EG): zemnicí tyč zaražená pod úroveň v místě kliknutí;
 msgid "Earthing Electrodes"
 msgstr "Zemniče"
 
-#: crates/core/src/model.rs:3332
+#: crates/core/src/model.rs:3334
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -8349,9 +8349,9 @@ msgstr "Upravit přechod"
 msgid "Edit Blend: sketch its base and its top again"
 msgstr "Upravit přechod: znovu načrtněte jeho základnu a horní část"
 
-#: crates/core/src/commands.rs:722
+#: crates/core/src/commands.rs:724
 #: crates/ui-egui/src/editor/document.rs:1324
-#: crates/ui-egui/src/sketch.rs:1511
+#: crates/ui-egui/src/sketch.rs:1501
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 msgid "Edit Boundary"
 msgstr "Upravit obrys"
@@ -8378,13 +8378,13 @@ msgstr "Upravit vysunutí: znovu načrtněte jeho profil"
 
 #: crates/ui-egui/src/editor/nested.rs:373
 #: crates/ui-egui/src/editor/nested.rs:397
-#: crates/ui-egui/src/sketch.rs:1528
-#: crates/ui-egui/src/sketch.rs:1532
+#: crates/ui-egui/src/sketch.rs:1518
+#: crates/ui-egui/src/sketch.rs:1522
 #: crates/ui-rune/src/messages.rs:124
 msgid "Edit Family"
 msgstr "Upravit rodinu"
 
-#: crates/ui-egui/src/sketch.rs:1531
+#: crates/ui-egui/src/sketch.rs:1521
 msgid "Edit Family: the family of what is selected, or of the component being placed"
 msgstr "Upravit rodinu: rodina vybraného prvku nebo právě umísťované komponenty"
 
@@ -8392,7 +8392,7 @@ msgstr "Upravit rodinu: rodina vybraného prvku nebo právě umísťované kompo
 msgid "Edit Family: the nested family opens over this one; its Load into Project loads it back here"
 msgstr "Upravit rodinu: vnořená rodina se otevře nad touto; její Načíst do projektu ji načte zpět sem"
 
-#: crates/ui-egui/src/sketch.rs:1526
+#: crates/ui-egui/src/sketch.rs:1516
 msgid "Edit Family: this shared nested family isn't loaded in the project on its own; edit it from its host's family"
 msgstr ""
 
@@ -8401,7 +8401,7 @@ msgstr ""
 msgid "Edit Framing Type"
 msgstr ""
 
-#: crates/core/src/commands.rs:3409
+#: crates/core/src/commands.rs:3411
 #: crates/ui-egui/src/context.rs:120
 #: crates/ui-egui/src/groups.rs:330
 #: crates/ui-egui/src/groups.rs:403
@@ -8463,12 +8463,12 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:2026
 #: crates/ui-egui/src/lib.rs:7827
 #: crates/ui-egui/src/sketch.rs:179
-#: crates/ui-egui/src/sketch.rs:1503
+#: crates/ui-egui/src/sketch.rs:1493
 #: crates/ui-rune/src/messages.rs:125
 msgid "Edit Profile"
 msgstr "Upravit profil"
 
-#: crates/ui-egui/src/sketch.rs:1502
+#: crates/ui-egui/src/sketch.rs:1492
 msgid "Edit Profile: change the extrusion roof's open profile on its upright plane"
 msgstr ""
 
@@ -8552,7 +8552,7 @@ msgstr "Upravit horní část"
 msgid "Edit Top: sketch the blend's top, at its Second End"
 msgstr "Upravit horní část: načrtněte horní část přechodu na jeho druhém konci"
 
-#: crates/core/src/commands.rs:2217
+#: crates/core/src/commands.rs:2219
 #: crates/ui-egui/src/browser.rs:1685
 #: crates/ui-egui/src/browser.rs:1861
 #: crates/ui-egui/src/editor/text_types.rs:157
@@ -8725,7 +8725,7 @@ msgstr "Elektrotechnická nastavení: napětí, rozvodné soustavy a typy vodič
 msgid "Element {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4677
+#: crates/core/src/commands.rs:4679
 msgid "Elements"
 msgstr "Prvky"
 
@@ -8733,7 +8733,7 @@ msgstr "Prvky"
 msgid "Elev"
 msgstr ""
 
-#: crates/core/src/commands.rs:2027
+#: crates/core/src/commands.rs:2029
 #: crates/ui-egui/src/canvas.rs:7161
 #: crates/ui-egui/src/clouds.rs:516
 #: crates/ui-egui/src/coordinates.rs:576
@@ -8763,7 +8763,7 @@ msgstr ""
 msgid "Elevation Indicator"
 msgstr ""
 
-#: crates/core/src/commands.rs:1981
+#: crates/core/src/commands.rs:1983
 msgid "Elevation Types"
 msgstr ""
 
@@ -9068,7 +9068,7 @@ msgstr ""
 msgid "Excel workbook"
 msgstr ""
 
-#: crates/core/src/commands.rs:3393
+#: crates/core/src/commands.rs:3395
 #: crates/ui-egui/src/context.rs:121
 #: crates/ui-egui/src/framing_members.rs:140
 #: crates/ui-egui/src/groups.rs:419
@@ -9128,7 +9128,7 @@ msgstr "Rozbalit pás karet"
 msgid "Experimental: its files have not yet been proven in the programs that read them."
 msgstr ""
 
-#: crates/core/src/commands.rs:3174
+#: crates/core/src/commands.rs:3176
 #: crates/core/src/shortcuts.rs:117
 #: crates/ui-egui/src/lib.rs:7579
 msgid "Explode Polyline"
@@ -9158,19 +9158,19 @@ msgstr ""
 msgid "Export BCF"
 msgstr ""
 
-#: crates/core/src/commands.rs:3728
+#: crates/core/src/commands.rs:3730
 msgid "Export Building Code"
 msgstr ""
 
-#: crates/core/src/commands.rs:4745
+#: crates/core/src/commands.rs:4747
 msgid "Export Clash Report"
 msgstr ""
 
-#: crates/core/src/commands.rs:3278
+#: crates/core/src/commands.rs:3280
 msgid "Export Cross-Check"
 msgstr ""
 
-#: crates/core/src/commands.rs:3297
+#: crates/core/src/commands.rs:3299
 msgid "Export Fill Patterns"
 msgstr ""
 
@@ -9178,15 +9178,15 @@ msgstr ""
 msgid "Export Formats"
 msgstr ""
 
-#: crates/core/src/commands.rs:4701
+#: crates/core/src/commands.rs:4703
 msgid "Export ODS Catalogue"
 msgstr ""
 
-#: crates/core/src/commands.rs:2444
+#: crates/core/src/commands.rs:2446
 msgid "Export Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:3659
+#: crates/core/src/commands.rs:3661
 msgid "Export Standard"
 msgstr ""
 
@@ -9260,7 +9260,7 @@ msgid "Extend at the start"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3275
-#: crates/ui-egui/src/sketch.rs:1836
+#: crates/ui-egui/src/sketch.rs:1826
 msgid "Extend into wall (to core)"
 msgstr ""
 
@@ -9346,7 +9346,7 @@ msgstr ""
 msgid "Failed"
 msgstr ""
 
-#: crates/core/src/commands.rs:790
+#: crates/core/src/commands.rs:792
 msgid "Falls"
 msgstr ""
 
@@ -9504,7 +9504,7 @@ msgstr "Rychlejší pro velké modely. Při selhání grafické karty se 3D pohl
 msgid "Favorite {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:2325
+#: crates/core/src/commands.rs:2327
 #: crates/ui-egui/src/favorites.rs:112
 #: crates/ui-egui/src/lib.rs:7171
 msgid "Favorites"
@@ -9539,7 +9539,7 @@ msgstr ""
 msgid "Fetch"
 msgstr ""
 
-#: crates/core/src/commands.rs:930
+#: crates/core/src/commands.rs:932
 msgid "Fetch OpenStreetMap"
 msgstr ""
 
@@ -9593,7 +9593,7 @@ msgstr ""
 msgid "Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:4716
+#: crates/core/src/commands.rs:4718
 msgid "Fill ODT Template"
 msgstr ""
 
@@ -9601,7 +9601,7 @@ msgstr ""
 msgid "Fill Pattern Lines"
 msgstr ""
 
-#: crates/core/src/commands.rs:3216
+#: crates/core/src/commands.rs:3218
 #: crates/ui-egui/src/asset_manager.rs:20
 #: crates/ui-egui/src/fillpatterns.rs:706
 msgid "Fill Patterns"
@@ -9646,21 +9646,21 @@ msgstr ""
 msgid "Fill what the section box cuts"
 msgstr ""
 
-#: crates/core/src/commands.rs:3317
+#: crates/core/src/commands.rs:3319
 #: crates/core/src/shortcuts.rs:111
 #: crates/ui-egui/src/editor/document.rs:913
 #: crates/ui-egui/src/editor/document.rs:960
 #: crates/ui-egui/src/editor/sketch.rs:2268
 #: crates/ui-egui/src/editor.rs:1881
-#: crates/ui-egui/src/sketch.rs:1879
+#: crates/ui-egui/src/sketch.rs:1869
 msgid "Filled Region"
 msgstr "Vyplněná oblast"
 
-#: crates/ui-egui/src/sketch.rs:1880
+#: crates/ui-egui/src/sketch.rs:1870
 msgid "Filled Region (FR): sketch an area filled with a pattern, in this view"
 msgstr "Vyplněná oblast (FR): načrtněte v tomto pohledu oblast vyplněnou vzorem"
 
-#: crates/core/src/commands.rs:3305
+#: crates/core/src/commands.rs:3307
 msgid "Filled Region Types"
 msgstr ""
 
@@ -9676,7 +9676,7 @@ msgstr ""
 msgid "Filled region"
 msgstr "Vyplněná oblast"
 
-#: crates/core/src/commands.rs:3148
+#: crates/core/src/commands.rs:3150
 msgid "Fillet Arc"
 msgstr "Zaoblovací oblouk"
 
@@ -9688,7 +9688,7 @@ msgstr "Zaoblovací oblouk: vyberte dvě čáry a kliknutím určete velikost ob
 msgid "Fills"
 msgstr ""
 
-#: crates/core/src/commands.rs:4667
+#: crates/core/src/commands.rs:4669
 #: crates/ui-egui/src/assistant.rs:590
 #: crates/ui-egui/src/editor/document.rs:2913
 #: crates/ui-egui/src/editor/selection.rs:200
@@ -9847,9 +9847,9 @@ msgstr "Jemná"
 #: crates/ui-egui/src/notes.rs:491
 #: crates/ui-egui/src/properties.rs:1457
 #: crates/ui-egui/src/railingtype.rs:731
-#: crates/ui-egui/src/sketch.rs:663
-#: crates/ui-egui/src/sketch.rs:1607
-#: crates/ui-egui/src/sketch.rs:1610
+#: crates/ui-egui/src/sketch.rs:644
+#: crates/ui-egui/src/sketch.rs:1597
+#: crates/ui-egui/src/sketch.rs:1600
 msgid "Finish"
 msgstr "Povrchová úprava"
 
@@ -9873,7 +9873,7 @@ msgstr ""
 msgid "Finish Edit Mode"
 msgstr "Dokončit režim úprav"
 
-#: crates/ui-egui/src/sketch.rs:1490
+#: crates/ui-egui/src/sketch.rs:1480
 msgid "Finish Edit Mode: apply the open profile to the extrusion roof"
 msgstr ""
 
@@ -9882,7 +9882,7 @@ msgid "Finish Edit Mode: the lines, closed into loops, become the form"
 msgstr "Dokončit režim úprav: čáry uzavřené do smyček vytvoří tvar"
 
 #: crates/ui-egui/src/editor/sketch.rs:1982
-#: crates/ui-egui/src/sketch.rs:1492
+#: crates/ui-egui/src/sketch.rs:1482
 msgid "Finish Edit Mode: the lines, closed into loops, become the outline and its holes"
 msgstr "Dokončit režim úprav: čáry uzavřené do smyček vytvoří obrys a jeho otvory"
 
@@ -9894,15 +9894,15 @@ msgstr ""
 msgid "Finish Edit Mode: the profile, closed into loops, back to the sweep"
 msgstr ""
 
-#: crates/core/src/model.rs:764
+#: crates/core/src/model.rs:766
 msgid "Finish Face: Exterior"
 msgstr "Líc povrchové úpravy: Exteriér"
 
-#: crates/core/src/model.rs:765
+#: crates/core/src/model.rs:767
 msgid "Finish Face: Interior"
 msgstr "Líc povrchové úpravy: Interiér"
 
-#: crates/core/src/commands.rs:3436
+#: crates/core/src/commands.rs:3438
 msgid "Finish Group"
 msgstr ""
 
@@ -9921,7 +9921,7 @@ msgstr ""
 msgid "Finish Side Overhang"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1060
+#: crates/ui-egui/src/sketch.rs:1050
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "Před opuštěním půdorysu dokončete nebo zrušte náčrt."
 
@@ -9996,7 +9996,7 @@ msgstr ""
 msgid "Fit to page"
 msgstr ""
 
-#: crates/core/src/model.rs:5588
+#: crates/core/src/model.rs:5595
 msgid "Fixed"
 msgstr "Pevné"
 
@@ -10064,11 +10064,11 @@ msgstr ""
 msgid "Flights and Landings"
 msgstr ""
 
-#: crates/core/src/commands.rs:2840
+#: crates/core/src/commands.rs:2842
 #: crates/ui-egui/src/lib.rs:7703
 #: crates/ui-egui/src/lib.rs:7724
 #: crates/ui-egui/src/lib.rs:7801
-#: crates/ui-egui/src/sketch.rs:2003
+#: crates/ui-egui/src/sketch.rs:1993
 msgid "Flip"
 msgstr "Převrátit"
 
@@ -10185,7 +10185,7 @@ msgstr "Výkaz podlah"
 msgid "Floor and Ceiling"
 msgstr ""
 
-#: crates/core/src/commands.rs:897
+#: crates/core/src/commands.rs:899
 msgid "Floor by Face"
 msgstr "Podlaha podle plochy"
 
@@ -10285,7 +10285,7 @@ msgstr ""
 msgid "Folder: open the scripts folder in your file manager"
 msgstr ""
 
-#: crates/core/src/model.rs:5587
+#: crates/core/src/model.rs:5594
 msgid "Folding"
 msgstr "Skládací"
 
@@ -10475,7 +10475,7 @@ msgstr ""
 msgid "Framed, but no layer is marked Framed: tick Framed on a Structure layer, or set Framing to None"
 msgstr ""
 
-#: crates/core/src/commands.rs:3827
+#: crates/core/src/commands.rs:3829
 #: crates/core/src/graphics.rs:161
 #: crates/core/src/graphics.rs:165
 #: crates/core/src/graphics.rs:170
@@ -10493,7 +10493,7 @@ msgstr ""
 msgid "Framing Lines"
 msgstr ""
 
-#: crates/core/src/commands.rs:3935
+#: crates/core/src/commands.rs:3937
 msgid "Framing Member"
 msgstr ""
 
@@ -10505,8 +10505,8 @@ msgstr ""
 msgid "Framing Member: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:3880
-#: crates/core/src/commands.rs:3901
+#: crates/core/src/commands.rs:3882
+#: crates/core/src/commands.rs:3903
 #: crates/ui-egui/src/framing_ui.rs:564
 #: crates/ui-rune/src/discipline/framing_members.rs:217
 msgid "Framing Members"
@@ -10528,7 +10528,7 @@ msgstr ""
 msgid "Framing Rule"
 msgstr ""
 
-#: crates/core/src/commands.rs:3861
+#: crates/core/src/commands.rs:3863
 #: crates/ui-egui/src/browser.rs:1703
 #: crates/ui-egui/src/framing_ui.rs:563
 #: crates/ui-egui/src/structure.rs:164
@@ -10685,7 +10685,7 @@ msgid "GUID"
 msgstr "GUID"
 
 #: crates/ui-egui/src/lib.rs:8244
-#: crates/ui-egui/src/sketch.rs:1642
+#: crates/ui-egui/src/sketch.rs:1632
 #: crates/ui-rune/src/messages.rs:160
 msgid "Gable"
 msgstr "Štít"
@@ -10841,7 +10841,7 @@ msgstr ""
 msgid "Gradient"
 msgstr ""
 
-#: crates/core/src/commands.rs:4137
+#: crates/core/src/commands.rs:4139
 #: crates/core/src/shortcuts.rs:76
 #: crates/core/src/shortcuts.rs:120
 #: crates/ui-egui/src/display.rs:67
@@ -10890,11 +10890,11 @@ msgstr "Grafická karta"
 msgid "Graphics follow parent view {}"
 msgstr "Grafika se řídí nadřazeným pohledem {}"
 
-#: crates/core/src/model.rs:6944
+#: crates/core/src/model.rs:6951
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:6946
+#: crates/core/src/model.rs:6953
 msgid "Gravel"
 msgstr ""
 
@@ -10964,7 +10964,7 @@ msgstr ""
 msgid "Grid Kind: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:1867
+#: crates/core/src/commands.rs:1869
 msgid "Grid Types"
 msgstr ""
 
@@ -11053,7 +11053,7 @@ msgstr ""
 msgid "Group:"
 msgstr "Skupina:"
 
-#: crates/core/src/commands.rs:3384
+#: crates/core/src/commands.rs:3386
 msgid "Groups"
 msgstr ""
 
@@ -11085,10 +11085,10 @@ msgstr ""
 msgid "Guides from the whole model"
 msgstr ""
 
-#: crates/core/src/model.rs:6912
-#: crates/core/src/model.rs:7031
-#: crates/core/src/model.rs:7033
-#: crates/core/src/model.rs:7044
+#: crates/core/src/model.rs:6919
+#: crates/core/src/model.rs:7038
+#: crates/core/src/model.rs:7040
+#: crates/core/src/model.rs:7051
 msgid "Gypsum board"
 msgstr "Sádrokarton"
 
@@ -11112,7 +11112,7 @@ msgstr "Polovina"
 msgid "Halftone"
 msgstr "Polotón"
 
-#: crates/core/src/commands.rs:3541
+#: crates/core/src/commands.rs:3543
 #: crates/ui-egui/src/halftone.rs:27
 msgid "Halftone/Underlay"
 msgstr ""
@@ -11217,7 +11217,7 @@ msgid "Height Offset From Level"
 msgstr "Výškové odsazení od podlaží"
 
 #: crates/ui-egui/src/lib.rs:8091
-#: crates/ui-egui/src/sketch.rs:1787
+#: crates/ui-egui/src/sketch.rs:1777
 msgid "Height Offset:"
 msgstr "Výškové odsazení:"
 
@@ -11636,7 +11636,7 @@ msgstr "ID"
 msgid "ID {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4650
+#: crates/core/src/commands.rs:4652
 #: crates/ui-egui/src/editor/selection.rs:277
 #: crates/ui-egui/src/editor/selection.rs:367
 #: crates/ui-egui/src/inquiry.rs:168
@@ -11763,7 +11763,7 @@ msgstr ""
 msgid "Import Assets"
 msgstr ""
 
-#: crates/core/src/commands.rs:3739
+#: crates/core/src/commands.rs:3741
 msgid "Import Building Code"
 msgstr ""
 
@@ -11781,7 +11781,7 @@ msgstr "Importovat CAD: výkres DWG nebo DXF vložený do projektu, vykreslený 
 msgid "Import CSV…"
 msgstr ""
 
-#: crates/core/src/commands.rs:3265
+#: crates/core/src/commands.rs:3267
 msgid "Import Fill Patterns"
 msgstr ""
 
@@ -11801,11 +11801,11 @@ msgstr ""
 msgid "Import Mesh"
 msgstr ""
 
-#: crates/core/src/commands.rs:4708
+#: crates/core/src/commands.rs:4710
 msgid "Import ODS Catalogue"
 msgstr ""
 
-#: crates/core/src/commands.rs:942
+#: crates/core/src/commands.rs:944
 msgid "Import OpenStreetMap"
 msgstr ""
 
@@ -11817,12 +11817,12 @@ msgstr ""
 msgid "Import PDF…"
 msgstr ""
 
-#: crates/core/src/commands.rs:2427
+#: crates/core/src/commands.rs:2429
 #: crates/ui-egui/src/parameters.rs:842
 msgid "Import Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:3667
+#: crates/core/src/commands.rs:3669
 msgid "Import Standard"
 msgstr ""
 
@@ -12074,7 +12074,7 @@ msgstr ""
 msgid "Inside the rules"
 msgstr ""
 
-#: crates/core/src/commands.rs:3958
+#: crates/core/src/commands.rs:3960
 msgid "Inspect"
 msgstr ""
 
@@ -12252,7 +12252,7 @@ msgstr "Izolovat kategorii (IC)"
 msgid "Isolate Element (HI)"
 msgstr "Izolovat prvek (HI)"
 
-#: crates/core/src/commands.rs:1432
+#: crates/core/src/commands.rs:1434
 #: crates/core/src/shortcuts.rs:101
 #: crates/ui-egui/src/steel.rs:285
 msgid "Isolated Footing"
@@ -12381,7 +12381,7 @@ msgstr ""
 msgid "Its origin on the project's origin, where its file's coordinates put it"
 msgstr "Počátkem k počátku projektu podle souřadnic v souboru"
 
-#: crates/ui-egui/src/sketch.rs:1510
+#: crates/ui-egui/src/sketch.rs:1500
 msgid "Its outline is its room's: disconnect it in Properties to sketch it"
 msgstr ""
 
@@ -12448,7 +12448,7 @@ msgstr ""
 msgid "Join a session"
 msgstr "Připojit se k relaci"
 
-#: crates/core/src/commands.rs:3138
+#: crates/core/src/commands.rs:3140
 #: crates/core/src/shortcuts.rs:116
 #: crates/ui-egui/src/lib.rs:7575
 msgid "Join into Polyline"
@@ -12906,7 +12906,7 @@ msgstr "Levý/pravý"
 msgid "Leg Width"
 msgstr "Šířka nohy"
 
-#: crates/core/src/commands.rs:1772
+#: crates/core/src/commands.rs:1774
 #: crates/ui-egui/src/browser.rs:1505
 #: crates/ui-egui/src/table_edit.rs:303
 msgid "Legend"
@@ -13032,7 +13032,7 @@ msgstr "Výška podlaží"
 msgid "Level Schedule"
 msgstr "Výkaz podlaží"
 
-#: crates/core/src/commands.rs:1951
+#: crates/core/src/commands.rs:1953
 msgid "Level Types"
 msgstr ""
 
@@ -13060,7 +13060,7 @@ msgstr ""
 msgid "Levels"
 msgstr ""
 
-#: crates/core/src/commands.rs:4628
+#: crates/core/src/commands.rs:4630
 #: crates/ui-rune/src/discipline/codecheck.rs:439
 msgid "Library"
 msgstr ""
@@ -13126,7 +13126,7 @@ msgstr ""
 msgid "Line Pattern Creator"
 msgstr "Tvůrce vzorů čar"
 
-#: crates/core/src/commands.rs:3191
+#: crates/core/src/commands.rs:3193
 #: crates/ui-egui/src/asset_manager.rs:21
 msgid "Line Patterns"
 msgstr ""
@@ -13139,18 +13139,18 @@ msgstr "Vzory čar: čárky, tečky, mezery a tvary, kterými se čáry kreslí"
 #: crates/ui-egui/src/editor.rs:1653
 #: crates/ui-egui/src/linestyles.rs:423
 #: crates/ui-egui/src/linestyles.rs:440
-#: crates/ui-egui/src/sketch.rs:1815
+#: crates/ui-egui/src/sketch.rs:1805
 #: crates/ui-rune/src/messages.rs:200
 msgid "Line Style"
 msgstr "Styl čáry"
 
 #: crates/ui-egui/src/linestyles.rs:415
 #: crates/ui-egui/src/linestyles.rs:432
-#: crates/ui-egui/src/sketch.rs:1803
+#: crates/ui-egui/src/sketch.rs:1793
 msgid "Line Style:"
 msgstr "Styl čáry:"
 
-#: crates/core/src/commands.rs:3204
+#: crates/core/src/commands.rs:3206
 #: crates/ui-egui/src/asset_manager.rs:22
 #: crates/ui-egui/src/linestyles.rs:329
 msgid "Line Styles"
@@ -13171,7 +13171,7 @@ msgstr "Přeškrtnuté"
 msgid "Line Weight"
 msgstr "Tloušťka čáry"
 
-#: crates/core/src/commands.rs:3525
+#: crates/core/src/commands.rs:3527
 #: crates/ui-egui/src/lineweights.rs:130
 msgid "Line Weights"
 msgstr "Tloušťky čar"
@@ -13211,7 +13211,7 @@ msgstr ""
 msgid "Line weight"
 msgstr "Tloušťka čáry"
 
-#: crates/ui-egui/src/sketch.rs:669
+#: crates/ui-egui/src/sketch.rs:650
 #: crates/ui-rune/src/family/sketch/finish.rs:25
 msgid "Line {}"
 msgstr "Čára {}"
@@ -13246,7 +13246,7 @@ msgstr ""
 msgid "Lines and Fill"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:696
+#: crates/ui-egui/src/sketch.rs:677
 #: crates/ui-rune/src/family/sketch/finish.rs:52
 msgid "Lines intersect ({}): a loop can't cross itself or another loop."
 msgstr "Čáry se protínají ({}): smyčka nesmí protínat samu sebe ani jinou smyčku."
@@ -13256,12 +13256,12 @@ msgstr "Čáry se protínají ({}): smyčka nesmí protínat samu sebe ani jinou
 msgid "Lines of {}"
 msgstr "Čáry vzoru {}"
 
-#: crates/ui-egui/src/sketch.rs:697
+#: crates/ui-egui/src/sketch.rs:678
 #: crates/ui-rune/src/family/sketch/finish.rs:53
 msgid "Lines overlap ({}): one lies along another, or a line is drawn twice."
 msgstr "Čáry se překrývají ({}): jedna leží na druhé nebo je čára nakreslena dvakrát."
 
-#: crates/core/src/commands.rs:3253
+#: crates/core/src/commands.rs:3255
 #: crates/core/src/shortcuts.rs:114
 #: crates/ui-egui/src/lib.rs:7514
 msgid "Linework"
@@ -13353,11 +13353,11 @@ msgstr "Naslouchá na 127.0.0.1, port {}: agenti se připojují příkazem bimcr
 msgid "Load"
 msgstr "Zatížení"
 
-#: crates/core/src/commands.rs:2540
+#: crates/core/src/commands.rs:2542
 msgid "Load Classification Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:2528
+#: crates/core/src/commands.rs:2530
 msgid "Load Classification Table"
 msgstr ""
 
@@ -13365,9 +13365,9 @@ msgstr ""
 msgid "Load Dictionary..."
 msgstr ""
 
-#: crates/core/src/commands.rs:2597
+#: crates/core/src/commands.rs:2599
 #: crates/ui-egui/src/editor/document.rs:971
-#: crates/ui-egui/src/sketch.rs:1518
+#: crates/ui-egui/src/sketch.rs:1508
 #: crates/ui-rune/src/ui/family/tools.rs:24
 msgid "Load Family"
 msgstr "Načíst rodinu"
@@ -13376,7 +13376,7 @@ msgstr "Načíst rodinu"
 msgid "Load Family: a family file loaded into this family, to place with Component"
 msgstr "Načíst rodinu: soubor rodiny načtený do této rodiny k umístění nástrojem Komponenta"
 
-#: crates/ui-egui/src/sketch.rs:1517
+#: crates/ui-egui/src/sketch.rs:1507
 msgid "Load Family: a family saved as a .bimf file (or an earlier .json), BIMCraft's own"
 msgstr ""
 
@@ -13397,7 +13397,7 @@ msgstr ""
 msgid "Load Image…"
 msgstr ""
 
-#: crates/core/src/commands.rs:2464
+#: crates/core/src/commands.rs:2466
 msgid "Load Parameter Dictionary"
 msgstr ""
 
@@ -13413,7 +13413,7 @@ msgstr ""
 msgid "Load Summary by Phase"
 msgstr ""
 
-#: crates/core/src/commands.rs:2796
+#: crates/core/src/commands.rs:2798
 msgid "Load Symbol Set"
 msgstr ""
 
@@ -13522,7 +13522,7 @@ msgstr ""
 msgid "Local grid"
 msgstr ""
 
-#: crates/core/src/commands.rs:1366
+#: crates/core/src/commands.rs:1368
 #: crates/core/src/panel_schedule.rs:370
 #: crates/core/src/shortcuts.rs:72
 #: crates/ui-egui/src/coordinates.rs:1246
@@ -13558,7 +13558,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8149
 #: crates/ui-egui/src/lib.rs:8219
 #: crates/ui-egui/src/lib.rs:8484
-#: crates/ui-egui/src/sketch.rs:1593
+#: crates/ui-egui/src/sketch.rs:1583
 msgid "Location Line:"
 msgstr "Čára umístění:"
 
@@ -13687,7 +13687,7 @@ msgstr "Hledání relací v této síti…"
 msgid "Low"
 msgstr ""
 
-#: crates/core/src/model.rs:6966
+#: crates/core/src/model.rs:6973
 msgid "MDF"
 msgstr ""
 
@@ -13790,7 +13790,7 @@ msgstr "Nastavit rodinu jako adaptivní"
 msgid "Make Family Adaptive: its points are placed where each instance is clicked, as Revit's Generic Model Adaptive"
 msgstr "Nastavit rodinu jako adaptivní: její body se umístí tam, kam se klikne pro každou instanci, jako u šablony Obecný model adaptivní v Revitu"
 
-#: crates/core/src/commands.rs:3233
+#: crates/core/src/commands.rs:3235
 msgid "Make Fill Pattern"
 msgstr ""
 
@@ -13799,7 +13799,7 @@ msgstr ""
 msgid "Make Host"
 msgstr "Udělat hostitelem"
 
-#: crates/core/src/commands.rs:3246
+#: crates/core/src/commands.rs:3248
 msgid "Make Line Pattern"
 msgstr ""
 
@@ -13924,7 +13924,7 @@ msgstr ""
 msgid "Map {}"
 msgstr ""
 
-#: crates/core/src/model.rs:6977
+#: crates/core/src/model.rs:6984
 msgid "Marble"
 msgstr ""
 
@@ -13933,7 +13933,7 @@ msgid "Margin"
 msgstr ""
 
 #: crates/core/src/materials.rs:21
-#: crates/core/src/model.rs:2540
+#: crates/core/src/model.rs:2542
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
 msgstr "Označení"
@@ -13980,7 +13980,7 @@ msgid "Masking"
 msgstr "Maskovací"
 
 #: crates/ui-egui/src/editor/document.rs:922
-#: crates/ui-egui/src/sketch.rs:1885
+#: crates/ui-egui/src/sketch.rs:1875
 msgid "Masking Region"
 msgstr "Maskovací oblast"
 
@@ -13988,11 +13988,11 @@ msgstr "Maskovací oblast"
 msgid "Masking Region: a filled region that hides the model under it"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1886
+#: crates/ui-egui/src/sketch.rs:1876
 msgid "Masking Region: sketch an area that hides what's under it, in this view"
 msgstr "Maskovací oblast: načrtněte v tomto pohledu oblast, která skryje prvky pod sebou"
 
-#: crates/core/src/commands.rs:804
+#: crates/core/src/commands.rs:806
 #: crates/core/src/schedule.rs:743
 #: crates/ui-egui/src/lib.rs:6471
 msgid "Mass"
@@ -14008,7 +14008,7 @@ msgstr "Objem (MS): klikněte na rohy obrysu; Enter nebo opakované kliknutí na
 msgid "Mass (kg)"
 msgstr ""
 
-#: crates/core/src/commands.rs:819
+#: crates/core/src/commands.rs:821
 msgid "Mass Floors"
 msgstr "Podlaží objemu"
 
@@ -14020,7 +14020,7 @@ msgstr "Podlaží objemu (MF): podlaží v každé úrovni, kterou vybrané obje
 msgid "Massing"
 msgstr "Objemy"
 
-#: crates/core/src/commands.rs:2879
+#: crates/core/src/commands.rs:2881
 #: crates/core/src/shortcuts.rs:126
 msgid "Match Properties"
 msgstr "Shoda vlastností"
@@ -14074,7 +14074,7 @@ msgstr "Shoda vlastností: použit typ '{}' na {} prvek (prvky)"
 msgid "Material"
 msgstr "Materiál"
 
-#: crates/core/src/commands.rs:1176
+#: crates/core/src/commands.rs:1178
 msgid "Material Takeoff"
 msgstr ""
 
@@ -14098,7 +14098,7 @@ msgstr ""
 msgid "Material:"
 msgstr "Materiál:"
 
-#: crates/core/src/commands.rs:2277
+#: crates/core/src/commands.rs:2279
 #: crates/ui-egui/src/asset_manager.rs:18
 #: crates/ui-egui/src/editor/document.rs:1030
 #: crates/ui-egui/src/lib.rs:7167
@@ -14162,7 +14162,7 @@ msgstr "Maximální úhel"
 msgid "Maximum Riser Height"
 msgstr "Maximální výška stupně"
 
-#: crates/core/src/commands.rs:4305
+#: crates/core/src/commands.rs:4307
 #: crates/ui-egui/src/editor/document.rs:1196
 #: crates/ui-egui/src/editor/document.rs:1200
 #: crates/ui-egui/src/editor/document.rs:1204
@@ -14259,7 +14259,7 @@ msgstr ""
 msgid "Merge File..."
 msgstr ""
 
-#: crates/core/src/commands.rs:2475
+#: crates/core/src/commands.rs:2477
 msgid "Merge Parameters"
 msgstr ""
 
@@ -14394,7 +14394,7 @@ msgstr ""
 msgid "Minutes"
 msgstr ""
 
-#: crates/core/src/commands.rs:3075
+#: crates/core/src/commands.rs:3077
 #: crates/ui-egui/src/editor/modify.rs:1562
 #: crates/ui-rune/src/family/tools/edit.rs:515
 msgid "Mirror"
@@ -14544,7 +14544,7 @@ msgstr ""
 msgid "Models"
 msgstr "Modely"
 
-#: crates/core/src/commands.rs:2853
+#: crates/core/src/commands.rs:2855
 #: crates/core/src/shortcuts.rs:20
 #: crates/ui-egui/src/editor/document.rs:1186
 #: crates/ui-egui/src/editor/document.rs:1188
@@ -14582,7 +14582,7 @@ msgstr "Upravit čáry"
 msgid "Modify Ramp"
 msgstr ""
 
-#: crates/core/src/commands.rs:2977
+#: crates/core/src/commands.rs:2979
 #: crates/ui-egui/src/orbit/sweep_edit.rs:450
 msgid "Modify Returns"
 msgstr ""
@@ -14603,7 +14603,7 @@ msgstr ""
 msgid "Modify Stair"
 msgstr ""
 
-#: crates/core/src/commands.rs:751
+#: crates/core/src/commands.rs:753
 #: crates/ui-egui/src/lib.rs:4591
 msgid "Modify Sub Elements"
 msgstr "Upravit dílčí prvky"
@@ -14855,7 +14855,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montážní výška"
 
-#: crates/core/src/commands.rs:2930
+#: crates/core/src/commands.rs:2932
 #: crates/ui-egui/src/clouds.rs:398
 #: crates/ui-egui/src/clouds.rs:418
 #: crates/ui-egui/src/editor/document.rs:1130
@@ -15041,7 +15041,7 @@ msgstr ""
 msgid "NOT ENCLOSED"
 msgstr "NEUZAVŘENÝ OBVOD"
 
-#: crates/core/src/model.rs:2541
+#: crates/core/src/model.rs:2543
 #: crates/ui-egui/src/adaptive_editor.rs:672
 #: crates/ui-egui/src/adaptive_editor.rs:811
 #: crates/ui-egui/src/cad.rs:89
@@ -15354,7 +15354,7 @@ msgstr "Nová z tohoto pohledu…"
 msgid "New length:"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:669
+#: crates/ui-egui/src/sketch.rs:650
 #: crates/ui-rune/src/family/sketch/finish.rs:25
 msgid "New line {}"
 msgstr "Nová čára {}"
@@ -15754,7 +15754,7 @@ msgstr ""
 msgid "Normalized Segment Length"
 msgstr ""
 
-#: crates/core/src/model.rs:3330
+#: crates/core/src/model.rs:3332
 #: crates/ui-egui/src/coordinates.rs:576
 #: crates/ui-egui/src/coordinates.rs:793
 #: crates/ui-rune/src/discipline/underlayset.rs:145
@@ -15776,7 +15776,7 @@ msgstr ""
 msgid "North / South Indicator"
 msgstr ""
 
-#: crates/core/src/commands.rs:1907
+#: crates/core/src/commands.rs:1909
 #: crates/ui-egui/src/lib.rs:2949
 #: crates/ui-egui/src/lib.rs:6793
 msgid "North Arrow"
@@ -15896,7 +15896,7 @@ msgstr "V této síti není vidět: port má jiná relace na tomto počítači"
 msgid "Note"
 msgstr "Poznámka"
 
-#: crates/core/src/commands.rs:1781
+#: crates/core/src/commands.rs:1783
 #: crates/ui-egui/src/browser.rs:1506
 #: crates/ui-egui/src/table_edit.rs:304
 msgid "Note Block"
@@ -16182,8 +16182,8 @@ msgstr ""
 msgid "OK"
 msgstr "OK"
 
-#: crates/core/src/model.rs:6965
-#: crates/core/src/model.rs:7042
+#: crates/core/src/model.rs:6972
+#: crates/core/src/model.rs:7049
 msgid "OSB"
 msgstr ""
 
@@ -16193,7 +16193,7 @@ msgstr ""
 msgid "Object Snaps"
 msgstr "Uchopení objektů"
 
-#: crates/core/src/commands.rs:3552
+#: crates/core/src/commands.rs:3554
 #: crates/ui-egui/src/editor/document.rs:1024
 #: crates/ui-egui/src/objectstyles.rs:65
 msgid "Object Styles"
@@ -16270,7 +16270,7 @@ msgstr ""
 msgid "Off: no agent can reach this window"
 msgstr "Vypnuto: žádný agent se k tomuto oknu nedostane"
 
-#: crates/core/src/commands.rs:3110
+#: crates/core/src/commands.rs:3112
 #: crates/core/src/schedule.rs:234
 #: crates/core/src/shortcuts.rs:26
 #: crates/ui-egui/src/curtain.rs:389
@@ -16280,8 +16280,8 @@ msgstr "Vypnuto: žádný agent se k tomuto oknu nedostane"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/linestyles/creator.rs:89
 #: crates/ui-egui/src/properties.rs:779
-#: crates/ui-egui/src/sketch.rs:1444
-#: crates/ui-egui/src/sketch.rs:1996
+#: crates/ui-egui/src/sketch.rs:1434
+#: crates/ui-egui/src/sketch.rs:1986
 #: crates/ui-egui/src/viewrange.rs:160
 #: crates/ui-egui/src/workplane.rs:341
 #: crates/ui-rune/src/discipline/framing_system.rs:147
@@ -16293,7 +16293,7 @@ msgid "Offset"
 msgstr "Odsazení"
 
 #: crates/ui-egui/src/lib.rs:7487
-#: crates/ui-egui/src/sketch.rs:1444
+#: crates/ui-egui/src/sketch.rs:1434
 msgid "Offset (OF): pick a wall or a line; a copy goes to the cursor's side"
 msgstr "Odsazení (OF): vyberte stěnu nebo čáru; kopie se umístí na stranu kurzoru"
 
@@ -16316,7 +16316,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8161
 #: crates/ui-egui/src/lib.rs:8475
 #: crates/ui-egui/src/properties.rs:3277
-#: crates/ui-egui/src/sketch.rs:1837
+#: crates/ui-egui/src/sketch.rs:1827
 #: crates/ui-egui/src/structure.rs:287
 #: crates/ui-rune/src/messages.rs:262
 msgid "Offset:"
@@ -16329,8 +16329,8 @@ msgid "Offset: `{}` isn't a distance above 0."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3293
-#: crates/ui-egui/src/sketch.rs:1254
-#: crates/ui-egui/src/sketch.rs:1854
+#: crates/ui-egui/src/sketch.rs:1244
+#: crates/ui-egui/src/sketch.rs:1844
 msgid "Offset: a number in {}"
 msgstr ""
 
@@ -16487,7 +16487,7 @@ msgstr "Otevřít"
 msgid "Open Arrow"
 msgstr "Otevřená šipka"
 
-#: crates/core/src/commands.rs:4737
+#: crates/core/src/commands.rs:4739
 msgid "Open BCF Viewpoint"
 msgstr ""
 
@@ -16707,7 +16707,7 @@ msgstr "Popis organizace"
 msgid "Organization Name"
 msgstr "Název organizace"
 
-#: crates/core/src/commands.rs:4091
+#: crates/core/src/commands.rs:4093
 #: crates/ui-egui/src/view_house.rs:1037
 msgid "Orient to View"
 msgstr ""
@@ -16816,11 +16816,11 @@ msgstr "Zásuvky"
 msgid "Outlets & Equipment"
 msgstr "Zásuvky a zařízení"
 
-#: crates/ui-egui/src/sketch.rs:1618
+#: crates/ui-egui/src/sketch.rs:1608
 msgid "Outline Offset:"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1678
+#: crates/ui-egui/src/sketch.rs:1668
 msgid "Outline Offset: a number in {}"
 msgstr ""
 
@@ -16837,7 +16837,7 @@ msgid "Outside {} rules"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8241
-#: crates/ui-egui/src/sketch.rs:1639
+#: crates/ui-egui/src/sketch.rs:1629
 msgid "Overhang:"
 msgstr "Přesah:"
 
@@ -16966,7 +16966,7 @@ msgstr ""
 msgid "Pages to print"
 msgstr ""
 
-#: crates/core/src/commands.rs:2369
+#: crates/core/src/commands.rs:2371
 #: crates/core/src/shortcuts.rs:115
 #: crates/ui-egui/src/editor/document.rs:540
 #: crates/ui-egui/src/editor/document.rs:1265
@@ -16987,7 +16987,7 @@ msgstr "Pomalovat (PT): nanést materiál a jeho texturu na plochu, na kterou kl
 msgid "Palettes"
 msgstr "Palety"
 
-#: crates/core/src/commands.rs:1337
+#: crates/core/src/commands.rs:1339
 #: crates/core/src/panel_schedule.rs:351
 #: crates/ui-egui/src/curtain.rs:219
 #: crates/ui-egui/src/curtain.rs:654
@@ -17000,7 +17000,7 @@ msgstr "Palety"
 msgid "Panel"
 msgstr ""
 
-#: crates/core/src/commands.rs:1244
+#: crates/core/src/commands.rs:1246
 #: crates/ui-egui/src/mep.rs:206
 #: crates/ui-rune/src/views.rs:367
 msgid "Panel Schedule"
@@ -17070,11 +17070,11 @@ msgstr "Rovnoběžné čáry v zadaném úhlu a rozteči, křížené nebo ne"
 msgid "Parameter"
 msgstr "Parametr"
 
-#: crates/core/src/commands.rs:2417
+#: crates/core/src/commands.rs:2419
 msgid "Parameter Batch"
 msgstr ""
 
-#: crates/core/src/commands.rs:2452
+#: crates/core/src/commands.rs:2454
 msgid "Parameter Dictionary"
 msgstr ""
 
@@ -17096,7 +17096,7 @@ msgstr ""
 msgid "Parameter Links (Start Marker)"
 msgstr ""
 
-#: crates/core/src/commands.rs:2410
+#: crates/core/src/commands.rs:2412
 msgid "Parameter List"
 msgstr ""
 
@@ -17201,7 +17201,7 @@ msgstr ""
 msgid "Passphrase:"
 msgstr ""
 
-#: crates/core/src/commands.rs:3035
+#: crates/core/src/commands.rs:3037
 #: crates/ui-egui/src/clipboard.rs:56
 #: crates/ui-egui/src/clipboard.rs:115
 #: crates/ui-egui/src/context.rs:135
@@ -17339,7 +17339,7 @@ msgstr "Vzory se zobrazují v půdorysech, půdorysech podhledů, řezech a vypl
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Vzory ze souboru PAT, z AutoCADu a Revitu"
 
-#: crates/core/src/model.rs:6955
+#: crates/core/src/model.rs:6962
 msgid "Paving"
 msgstr ""
 
@@ -17387,7 +17387,7 @@ msgstr "Kolmý"
 msgid "Persistent ID: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:4106
+#: crates/core/src/commands.rs:4108
 #: crates/ui-egui/src/camera.rs:26
 #: crates/ui-egui/src/camera.rs:109
 #: crates/ui-egui/src/view_house.rs:1015
@@ -17419,7 +17419,7 @@ msgstr "Vytvořená fáze"
 msgid "Phase Demolished"
 msgstr "Fáze demolice"
 
-#: crates/core/src/commands.rs:4277
+#: crates/core/src/commands.rs:4279
 #: crates/ui-egui/src/phasing.rs:579
 #: crates/ui-egui/src/templates.rs:716
 msgid "Phase Filter"
@@ -17450,7 +17450,7 @@ msgstr "Fáze"
 msgid "Phases, in order:"
 msgstr "Fáze, v pořadí:"
 
-#: crates/core/src/commands.rs:4241
+#: crates/core/src/commands.rs:4243
 #: crates/core/src/shortcuts.rs:65
 #: crates/ui-egui/src/lib.rs:7345
 #: crates/ui-egui/src/phasing.rs:399
@@ -17529,11 +17529,11 @@ msgstr "Vybrat stěny"
 msgid "Pick Walls: a boundary line along each wall clicked"
 msgstr "Vybrat stěny: hraniční čára podél každé kliknuté stěny"
 
-#: crates/ui-egui/src/sketch.rs:1917
+#: crates/ui-egui/src/sketch.rs:1907
 msgid "Pick Walls: a boundary line on the wall's core face under the pointer."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1919
+#: crates/ui-egui/src/sketch.rs:1909
 msgid "Pick Walls: a boundary line on the wall's finish face under the pointer."
 msgstr ""
 
@@ -17562,7 +17562,7 @@ msgstr "Vyberte zakřivenou stěnu nebo oblouk."
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Vyberte plochu stěny, podlahy, podhledu nebo střechy, na kterou se má umístit."
 
-#: crates/ui-egui/src/sketch.rs:1904
+#: crates/ui-egui/src/sketch.rs:1894
 msgid "Pick a highlighted model edge or sketch line as the alignment reference."
 msgstr "Vyberte zvýrazněnou hranu modelu nebo čáru náčrtu jako referenci zarovnání."
 
@@ -17650,7 +17650,7 @@ msgstr "Vybrat rovinu: klikněte v pohledu na referenční rovinu nebo základn�
 msgid "Pick a plane: one of a point's planes, the level or a reference plane; Escape gives up."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1921
+#: crates/ui-egui/src/sketch.rs:1911
 msgid "Pick a profile line; drag its end grips or edit Along and Height in Properties. Finish applies the open profile; Cancel discards it."
 msgstr ""
 
@@ -17717,11 +17717,11 @@ msgstr "Vyberte kruhový sloup, zakřivenou stěnu, kružnici nebo oblouk."
 msgid "Pick a session in the list, or type the host's address, to ask to join"
 msgstr "Vyberte relaci v seznamu nebo zadejte adresu hostitele a požádejte o připojení"
 
-#: crates/ui-egui/src/sketch.rs:1908
+#: crates/ui-egui/src/sketch.rs:1898
 msgid "Pick a sketch line as the trim/extend boundary."
 msgstr "Vyberte čáru náčrtu jako hranici oříznutí/prodloužení."
 
-#: crates/ui-egui/src/sketch.rs:1909
+#: crates/ui-egui/src/sketch.rs:1899
 msgid "Pick a sketch line to trim or extend, on the part to keep. Esc clears the boundary."
 msgstr "Vyberte čáru náčrtu k oříznutí nebo prodloužení na části, kterou chcete zachovat. Klávesa Esc zruší hranici."
 
@@ -17823,11 +17823,11 @@ msgstr ""
 msgid "Pick one of a joined pair, to unjoin them."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1925
+#: crates/ui-egui/src/sketch.rs:1915
 msgid "Pick sketch lines (a box picks several); drag a picked line's end over its plane to move it; Shift and the middle button orbit; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr "Vybírejte čáry náčrtu (okno vybere více čar); tažením konce vybrané čáry po její rovině ji přesunete; Shift s prostředním tlačítkem otáčí pohled; klávesa Delete je odstraní. Režim úprav dokončete, jakmile jsou všechny smyčky uzavřené."
 
-#: crates/ui-egui/src/sketch.rs:1930
+#: crates/ui-egui/src/sketch.rs:1920
 msgid "Pick sketch lines (a box picks several); drag a picked line's end to move it; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr "Vyberte čáry náčrtu (výběrovým rámečkem i více najednou); tažením konce vybrané čáry ji posunete; klávesa Delete ji smaže. Po uzavření všech smyček dokončete režim úprav."
 
@@ -17875,7 +17875,7 @@ msgstr "Vyberte první čáru k zaoblení."
 msgid "Pick the first line, on the part to keep."
 msgstr "Vyberte první čáru na části, kterou chcete zachovat."
 
-#: crates/ui-egui/src/sketch.rs:1906
+#: crates/ui-egui/src/sketch.rs:1896
 msgid "Pick the first sketch line, on the part to keep."
 msgstr "Vyberte první čáru náčrtu na části, kterou chcete zachovat."
 
@@ -17891,7 +17891,7 @@ msgstr ""
 msgid "Pick the first wall or line, on the part to keep."
 msgstr "Vyberte první stěnu nebo čáru na části, kterou chcete zachovat."
 
-#: crates/ui-egui/src/sketch.rs:1905
+#: crates/ui-egui/src/sketch.rs:1895
 msgid "Pick the highlighted sketch line to move and turn onto the reference; joined ends follow."
 msgstr "Vyberte zvýrazněnou čáru náčrtu pro posun a otočení k referenci; připojené konce ji následují."
 
@@ -17935,7 +17935,7 @@ msgstr "Vyberte druhou čáru."
 msgid "Pick the second point on the arc. Esc cancels."
 msgstr "Vyberte druhý bod na oblouku. Klávesa Esc operaci zruší."
 
-#: crates/ui-egui/src/sketch.rs:1907
+#: crates/ui-egui/src/sketch.rs:1897
 msgid "Pick the second sketch line, on the part to keep."
 msgstr "Vyberte druhou čáru náčrtu na části, kterou chcete zachovat."
 
@@ -17983,19 +17983,19 @@ msgstr "Obrázky"
 msgid "Pieces"
 msgstr ""
 
-#: crates/core/src/commands.rs:2887
+#: crates/core/src/commands.rs:2889
 #: crates/ui-egui/src/context.rs:129
 msgid "Pin"
 msgstr ""
 
-#: crates/core/src/model.rs:6964
-#: crates/core/src/model.rs:7025
+#: crates/core/src/model.rs:6971
 #: crates/core/src/model.rs:7032
-#: crates/core/src/model.rs:7043
+#: crates/core/src/model.rs:7039
+#: crates/core/src/model.rs:7050
 msgid "Pine"
 msgstr ""
 
-#: crates/core/src/commands.rs:1458
+#: crates/core/src/commands.rs:1460
 #: crates/core/src/shortcuts.rs:104
 msgid "Pipe"
 msgstr "Potrubí"
@@ -18031,7 +18031,7 @@ msgstr "Tvarovka potrubí"
 msgid "Pipe Fitting (PF): an elbow or a tee, where you click on a pipe's height; Space turns it"
 msgstr "Tvarovka potrubí (PF): koleno nebo T-kus v místě kliknutí ve výšce potrubí; mezerník ji otočí"
 
-#: crates/core/src/commands.rs:4405
+#: crates/core/src/commands.rs:4407
 msgid "Pipe Network"
 msgstr ""
 
@@ -18115,7 +18115,7 @@ msgstr ""
 msgid "Place Data Outlet"
 msgstr "Umístit datovou zásuvku"
 
-#: crates/core/src/commands.rs:3345
+#: crates/core/src/commands.rs:3347
 #: crates/ui-egui/src/lib.rs:2940
 msgid "Place Detail Group"
 msgstr "Umístit skupinu detailu"
@@ -18213,7 +18213,7 @@ msgstr ""
 msgid "Place Members: make or change framing members by key, as `framing_members` does; the selected member's values are filled in"
 msgstr ""
 
-#: crates/core/src/commands.rs:3355
+#: crates/core/src/commands.rs:3357
 #: crates/ui-egui/src/lib.rs:2941
 msgid "Place Model Group"
 msgstr ""
@@ -18283,7 +18283,7 @@ msgstr "Umístit text"
 msgid "Place TextTable"
 msgstr ""
 
-#: crates/core/src/commands.rs:2081
+#: crates/core/src/commands.rs:2083
 #: crates/ui-egui/src/lib.rs:7006
 msgid "Place View"
 msgstr "Umístit pohled"
@@ -18959,7 +18959,7 @@ msgstr ""
 msgid "Project Browser"
 msgstr "Prohlížeč projektu"
 
-#: crates/core/src/commands.rs:2584
+#: crates/core/src/commands.rs:2586
 #: crates/ui-egui/src/projectinfo.rs:111
 #: crates/ui-rune/src/ui/settings.rs:145
 msgid "Project Information"
@@ -18973,7 +18973,7 @@ msgstr "Informace o projektu: název, číslo, klient, adresa, stav a datum vyd�
 msgid "Project Issue Date"
 msgstr "Datum vydání projektu"
 
-#: crates/core/src/commands.rs:3627
+#: crates/core/src/commands.rs:3629
 #: crates/ui-egui/src/lib.rs:7298
 msgid "Project Language"
 msgstr "Jazyk projektu"
@@ -18982,7 +18982,7 @@ msgstr "Jazyk projektu"
 msgid "Project Language: what the drawings say and how new things are named; now {}"
 msgstr "Jazyk projektu: jazyk popisů výkresů a pojmenování nových prvků; aktuálně {}"
 
-#: crates/core/src/commands.rs:3605
+#: crates/core/src/commands.rs:3607
 #: crates/ui-egui/src/lib.rs:7315
 msgid "Project Location"
 msgstr ""
@@ -19002,7 +19002,7 @@ msgstr ""
 msgid "Project Number"
 msgstr "Číslo projektu"
 
-#: crates/core/src/commands.rs:2386
+#: crates/core/src/commands.rs:2388
 #: crates/ui-egui/src/editor/edit_label.rs:369
 #: crates/ui-egui/src/editor/edit_label.rs:375
 #: crates/ui-egui/src/materials.rs:814
@@ -19028,7 +19028,7 @@ msgstr "Stav projektu"
 msgid "Project Templates"
 msgstr "Šablony projektu"
 
-#: crates/core/src/commands.rs:3568
+#: crates/core/src/commands.rs:3570
 #: crates/core/src/shortcuts.rs:119
 #: crates/ui-egui/src/editor/document.rs:1034
 #: crates/ui-egui/src/lib.rs:7276
@@ -19120,8 +19120,8 @@ msgstr "Vlastnosti (PP): zobrazit nebo skrýt paletu"
 msgid "Properties over the Project Browser on the left, every panel and tool shown again, as at first"
 msgstr ""
 
-#: crates/core/src/commands.rs:1000
-#: crates/core/src/commands.rs:13510
+#: crates/core/src/commands.rs:1002
+#: crates/core/src/commands.rs:13512
 #: crates/ui-egui/src/lib.rs:6508
 msgid "Property Line"
 msgstr ""
@@ -19157,7 +19157,7 @@ msgstr ""
 msgid "Publish to"
 msgstr ""
 
-#: crates/core/src/commands.rs:1289
+#: crates/core/src/commands.rs:1291
 #: crates/ui-egui/src/lib.rs:7070
 #: crates/ui-egui/src/publisher.rs:392
 msgid "Publisher"
@@ -19188,11 +19188,11 @@ msgstr ""
 msgid "Publishing sets saved to {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:2484
+#: crates/core/src/commands.rs:2486
 msgid "Purge Parameters"
 msgstr ""
 
-#: crates/core/src/commands.rs:3514
+#: crates/core/src/commands.rs:3516
 #: crates/core/src/shortcuts.rs:121
 #: crates/ui-egui/src/editor/document.rs:1042
 #: crates/ui-egui/src/editor/purge.rs:46
@@ -19252,7 +19252,7 @@ msgstr "Kvadrant"
 msgid "Quality"
 msgstr ""
 
-#: crates/core/src/commands.rs:1154
+#: crates/core/src/commands.rs:1156
 #: crates/ui-egui/src/steel.rs:391
 #: crates/ui-egui/src/structure.rs:120
 #: crates/ui-rune/src/discipline/quantities.rs:425
@@ -19339,17 +19339,17 @@ msgstr ""
 msgid "Rail: {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:1602
+#: crates/core/src/commands.rs:1604
 #: crates/ui-egui/src/railingtype.rs:739
 msgid "Railing"
 msgstr "Zábradlí"
 
-#: crates/core/src/commands.rs:1614
+#: crates/core/src/commands.rs:1616
 #: crates/ui-egui/src/railingtype.rs:720
 msgid "Railing Hosts"
 msgstr ""
 
-#: crates/core/src/commands.rs:1624
+#: crates/core/src/commands.rs:1626
 msgid "Railing Part"
 msgstr ""
 
@@ -19380,11 +19380,11 @@ msgstr ""
 msgid "Rainfall, slopes, roughness, the minimum downpipe and the downpipe charts."
 msgstr ""
 
-#: crates/core/src/commands.rs:1586
+#: crates/core/src/commands.rs:1588
 msgid "Ramp"
 msgstr "Rampa"
 
-#: crates/ui-egui/src/sketch.rs:1407
+#: crates/ui-egui/src/sketch.rs:1397
 msgid "Ramp Lines"
 msgstr ""
 
@@ -19431,11 +19431,11 @@ msgstr ""
 msgid "Read Answer"
 msgstr ""
 
-#: crates/core/src/commands.rs:4730
+#: crates/core/src/commands.rs:4732
 msgid "Read BCF Issues"
 msgstr ""
 
-#: crates/core/src/commands.rs:2570
+#: crates/core/src/commands.rs:2572
 msgid "Read Classification Answer"
 msgstr ""
 
@@ -19467,7 +19467,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:7770
+#: crates/core/src/model.rs:7777
 msgid "Reading elements"
 msgstr ""
 
@@ -19507,8 +19507,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:6424
-#: crates/core/src/commands.rs:6449
+#: crates/core/src/commands.rs:6426
+#: crates/core/src/commands.rs:6451
 msgid "Reading the file"
 msgstr ""
 
@@ -19517,7 +19517,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:7814
+#: crates/core/src/model.rs:7821
 msgid "Reading the project"
 msgstr ""
 
@@ -19541,7 +19541,7 @@ msgstr ""
 msgid "Reads a dimension and never drives one: a length or an angle"
 msgstr "Čte kótu a nikdy ji neřídí: délku nebo úhel"
 
-#: crates/core/src/commands.rs:1082
+#: crates/core/src/commands.rs:1084
 msgid "Rebar"
 msgstr ""
 
@@ -19794,11 +19794,11 @@ msgstr ""
 msgid "Refresh"
 msgstr ""
 
-#: crates/core/src/commands.rs:1789
+#: crates/core/src/commands.rs:1791
 msgid "Refresh Table"
 msgstr ""
 
-#: crates/core/src/commands.rs:1197
+#: crates/core/src/commands.rs:1199
 msgid "Refresh Takeoff"
 msgstr ""
 
@@ -19815,7 +19815,7 @@ msgid "Regenerate Floor"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:577
-#: crates/ui-egui/src/sketch.rs:1875
+#: crates/ui-egui/src/sketch.rs:1865
 #: crates/ui-rune/src/props/table.rs:396
 #: crates/ui-rune/src/ui/topbar.rs:101
 msgid "Region"
@@ -19834,7 +19834,7 @@ msgstr ""
 msgid "Region preset:"
 msgstr ""
 
-#: crates/core/src/commands.rs:1094
+#: crates/core/src/commands.rs:1096
 #: crates/core/src/shortcuts.rs:22
 #: crates/ui-egui/src/structure.rs:110
 msgid "Reinforce"
@@ -19861,7 +19861,7 @@ msgstr "Vyztuženo: {} prutů, {} kg oceli."
 msgid "Reinforcement"
 msgstr "Výztuž"
 
-#: crates/core/src/commands.rs:1216
+#: crates/core/src/commands.rs:1218
 #: crates/ui-egui/src/rebar_detail.rs:142
 #: crates/ui-rune/src/discipline/rebardetail.rs:138
 #: crates/ui-rune/src/views.rs:368
@@ -19873,7 +19873,7 @@ msgstr ""
 msgid "Reinforcement Details"
 msgstr ""
 
-#: crates/core/src/commands.rs:1206
+#: crates/core/src/commands.rs:1208
 msgid "Reinforcement Presets"
 msgstr ""
 
@@ -19995,7 +19995,7 @@ msgstr ""
 msgid "Remove Constraints"
 msgstr "Odebrat vazby"
 
-#: crates/core/src/commands.rs:3893
+#: crates/core/src/commands.rs:3895
 #: crates/ui-egui/src/structure.rs:158
 msgid "Remove Framing"
 msgstr ""
@@ -20041,7 +20041,7 @@ msgstr ""
 msgid "Remove Underlay"
 msgstr ""
 
-#: crates/core/src/commands.rs:2999
+#: crates/core/src/commands.rs:3001
 msgid "Remove Wall Sweep"
 msgstr ""
 
@@ -20049,7 +20049,7 @@ msgstr ""
 msgid "Remove categories the file doesn't list"
 msgstr ""
 
-#: crates/core/src/commands.rs:3429
+#: crates/core/src/commands.rs:3431
 msgid "Remove from Group"
 msgstr ""
 
@@ -20112,7 +20112,7 @@ msgstr "Odebráno prutů: {}."
 msgid "Removing: click members to take them out"
 msgstr ""
 
-#: crates/core/src/commands.rs:3480
+#: crates/core/src/commands.rs:3482
 #: crates/ui-egui/src/browser.rs:772
 #: crates/ui-egui/src/parameters.rs:1019
 #: crates/ui-egui/src/phasing.rs:695
@@ -20140,7 +20140,7 @@ msgstr ""
 msgid "Rename Set"
 msgstr "Přejmenovat sadu"
 
-#: crates/core/src/commands.rs:3504
+#: crates/core/src/commands.rs:3506
 #: crates/ui-egui/src/editor/types_dialog.rs:251
 #: crates/ui-rune/src/family/dialogs/types.rs:245
 msgid "Rename Type"
@@ -20156,11 +20156,11 @@ msgstr ""
 msgid "Rename…"
 msgstr "Přejmenovat…"
 
-#: crates/core/src/commands.rs:3966
+#: crates/core/src/commands.rs:3968
 msgid "Render"
 msgstr ""
 
-#: crates/core/src/commands.rs:4260
+#: crates/core/src/commands.rs:4262
 #: crates/ui-egui/src/dock.rs:184
 #: crates/ui-egui/src/phasing.rs:222
 msgid "Renovation"
@@ -20190,7 +20190,7 @@ msgstr ""
 msgid "Repeat the stair on every level on the way up, each storey with as many risers as its height needs"
 msgstr ""
 
-#: crates/core/src/commands.rs:3366
+#: crates/core/src/commands.rs:3368
 #: crates/ui-egui/src/draw.rs:746
 msgid "Repeating Detail"
 msgstr "Opakovaný detail"
@@ -20218,7 +20218,7 @@ msgstr ""
 msgid "Replace Image…"
 msgstr ""
 
-#: crates/core/src/commands.rs:880
+#: crates/core/src/commands.rs:882
 msgid "Replace Panel with Wall"
 msgstr ""
 
@@ -20361,7 +20361,7 @@ msgstr ""
 msgid "Reset Section"
 msgstr ""
 
-#: crates/core/src/commands.rs:783
+#: crates/core/src/commands.rs:785
 #: crates/ui-egui/src/lib.rs:4612
 msgid "Reset Shape"
 msgstr "Obnovit tvar"
@@ -20406,7 +20406,7 @@ msgstr ""
 msgid "Reset to Standard View"
 msgstr ""
 
-#: crates/core/src/commands.rs:4423
+#: crates/core/src/commands.rs:4425
 msgid "Residential Load Points"
 msgstr ""
 
@@ -20418,7 +20418,7 @@ msgstr ""
 msgid "Resolution"
 msgstr ""
 
-#: crates/core/src/commands.rs:3450
+#: crates/core/src/commands.rs:3452
 msgid "Resolve Group Conflict"
 msgstr ""
 
@@ -20456,7 +20456,7 @@ msgstr ""
 msgid "Resting the pointer on a point or an edge marks it as a snap reference; Q does it at once"
 msgstr ""
 
-#: crates/core/src/commands.rs:3402
+#: crates/core/src/commands.rs:3404
 #: crates/ui-egui/src/context.rs:122
 #: crates/ui-egui/src/groups.rs:412
 msgid "Restore All Excluded"
@@ -20470,7 +20470,7 @@ msgstr ""
 msgid "Restore Down"
 msgstr "Obnovit dolů"
 
-#: crates/core/src/commands.rs:889
+#: crates/core/src/commands.rs:891
 #: crates/ui-egui/src/properties.rs:2757
 msgid "Restore Panel"
 msgstr ""
@@ -20693,11 +20693,11 @@ msgstr ""
 msgid "Roll back"
 msgstr ""
 
-#: crates/core/src/model.rs:5590
+#: crates/core/src/model.rs:5597
 msgid "Roller"
 msgstr ""
 
-#: crates/core/src/commands.rs:1639
+#: crates/core/src/commands.rs:1641
 #: crates/ui-egui/src/view_house.rs:1109
 #: crates/ui-rune/src/discipline/framing_system.rs:118
 msgid "Roof"
@@ -20719,7 +20719,7 @@ msgstr "Střecha vysunutím"
 msgid "Roof by Extrusion: click a line's start and end, then how far across it's swept; its profile rises from the line"
 msgstr "Střecha vysunutím: klikněte na začátek a konec čáry a poté na vzdálenost vytažení; její profil vychází z čáry"
 
-#: crates/core/src/commands.rs:905
+#: crates/core/src/commands.rs:907
 msgid "Roof by Face"
 msgstr "Střecha podle plochy"
 
@@ -20739,7 +20739,7 @@ msgstr ""
 msgid "Roof slope change"
 msgstr ""
 
-#: crates/core/src/model.rs:6914
+#: crates/core/src/model.rs:6921
 msgid "Roof tiles"
 msgstr "Střešní tašky"
 
@@ -20752,7 +20752,7 @@ msgstr ""
 msgid "Roofs"
 msgstr ""
 
-#: crates/core/src/commands.rs:982
+#: crates/core/src/commands.rs:984
 msgid "Room"
 msgstr "Místnost"
 
@@ -20786,7 +20786,7 @@ msgstr "Ohraničení místnosti"
 msgid "Room Calculation Point"
 msgstr "Bod výpočtu místnosti"
 
-#: crates/core/src/commands.rs:738
+#: crates/core/src/commands.rs:740
 msgid "Room Finish"
 msgstr ""
 
@@ -20810,7 +20810,7 @@ msgstr "Výkaz místností"
 msgid "Room Separation Lines"
 msgstr "Oddělovací čáry místností"
 
-#: crates/core/src/commands.rs:1073
+#: crates/core/src/commands.rs:1075
 #: crates/ui-egui/src/lib.rs:6616
 #: crates/ui-egui/src/shortcuts.rs:911
 msgid "Room Separator"
@@ -20840,7 +20840,7 @@ msgstr ""
 msgid "RotZ (degrees)"
 msgstr ""
 
-#: crates/core/src/commands.rs:3053
+#: crates/core/src/commands.rs:3055
 #: crates/ui-egui/src/editor/document.rs:1152
 #: crates/ui-egui/src/underlay.rs:444
 #: crates/ui-rune/src/family/tools/edit.rs:514
@@ -20855,7 +20855,7 @@ msgstr "Otočit (RO): klikněte na počáteční úhel a poté na koncový úhel
 msgid "Rotate (RO): what is selected, about its centre, by the angle between two clicks"
 msgstr ""
 
-#: crates/core/src/commands.rs:1392
+#: crates/core/src/commands.rs:1394
 #: crates/ui-egui/src/coordinates.rs:827
 #: crates/ui-egui/src/coordinates.rs:837
 msgid "Rotate Project North"
@@ -21027,7 +21027,7 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:501
 #: crates/ui-egui/src/pyaddins.rs:632
 #: crates/ui-egui/src/script.rs:167
-#: crates/ui-egui/src/sketch.rs:1415
+#: crates/ui-egui/src/sketch.rs:1405
 #: crates/ui-rune/src/discipline/pyaddins.rs:648
 #: crates/ui-rune/src/discipline/script.rs:115
 #: crates/ui-rune/src/ui/dialog.rs:177
@@ -21055,7 +21055,7 @@ msgstr "Spustit skript"
 msgid "Run Script: commands, one a line as agents and the command line write them, tried first and run as one undo step"
 msgstr "Spustit skript: příkazy, jeden na řádek, jak je píší agenti a příkazový řádek, nejprve vyzkoušené a provedené jako jeden krok zpět"
 
-#: crates/ui-egui/src/sketch.rs:1413
+#: crates/ui-egui/src/sketch.rs:1403
 msgid "Run: the lines drawn next go across the ramp: the first is its start, the second its end, and each two more the ends of a landing"
 msgstr ""
 
@@ -21279,7 +21279,7 @@ msgstr ""
 msgid "Saving"
 msgstr ""
 
-#: crates/core/src/commands.rs:3083
+#: crates/core/src/commands.rs:3085
 #: crates/core/src/title_starters.rs:41
 #: crates/core/src/title_starters.rs:66
 #: crates/core/src/title_starters.rs:81
@@ -21391,7 +21391,7 @@ msgstr ""
 msgid "Scan"
 msgstr "Sken"
 
-#: crates/core/src/commands.rs:3984
+#: crates/core/src/commands.rs:3986
 #: crates/ui-rune/src/views.rs:369
 #: crates/ui-rune/src/views.rs:371
 msgid "Schedule"
@@ -21432,7 +21432,7 @@ msgstr "Výkazy"
 msgid "Schedules/Quantities (all)"
 msgstr "Výkazy/množství (vše)"
 
-#: crates/core/src/commands.rs:1013
+#: crates/core/src/commands.rs:1015
 #: crates/core/src/scope_box.rs:664
 #: crates/ui-egui/src/lib.rs:2954
 #: crates/ui-egui/src/lib.rs:6962
@@ -21440,7 +21440,7 @@ msgstr "Výkazy/množství (vše)"
 msgid "Scope Box"
 msgstr ""
 
-#: crates/core/src/commands.rs:1040
+#: crates/core/src/commands.rs:1042
 msgid "Scope Box Edge"
 msgstr ""
 
@@ -21448,7 +21448,7 @@ msgstr ""
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr ""
 
-#: crates/core/src/model.rs:6910
+#: crates/core/src/model.rs:6917
 msgid "Screed"
 msgstr "Potěr"
 
@@ -21557,7 +21557,7 @@ msgstr "Druhý konec"
 msgid "Seconds"
 msgstr ""
 
-#: crates/core/src/commands.rs:2017
+#: crates/core/src/commands.rs:2019
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:740
 #: crates/core/src/shortcuts.rs:124
@@ -21580,7 +21580,7 @@ msgstr "Řez (CR): klikněte na začátek a konec řezu; pohled směřuje vlevo 
 msgid "Section Area"
 msgstr ""
 
-#: crates/core/src/commands.rs:4079
+#: crates/core/src/commands.rs:4081
 #: crates/core/src/shortcuts.rs:75
 #: crates/ui-egui/src/section_box.rs:73
 #: crates/ui-rune/src/ui/topbar.rs:120
@@ -21595,7 +21595,7 @@ msgstr "Ořezový kvádr: ořízne 3D pohled na kvádr, jehož stěny lze posouv
 msgid "Section Head"
 msgstr ""
 
-#: crates/core/src/commands.rs:1965
+#: crates/core/src/commands.rs:1967
 msgid "Section Types"
 msgstr ""
 
@@ -21607,7 +21607,7 @@ msgstr ""
 msgid "Section: {}"
 msgstr "Řez: {}"
 
-#: crates/core/src/model.rs:5589
+#: crates/core/src/model.rs:5596
 msgid "Sectional"
 msgstr ""
 
@@ -21704,7 +21704,7 @@ msgstr "Vybrat"
 msgid "Select All"
 msgstr ""
 
-#: crates/core/src/commands.rs:4658
+#: crates/core/src/commands.rs:4660
 #: crates/core/src/shortcuts.rs:36
 #: crates/ui-egui/src/browser.rs:1824
 #: crates/ui-egui/src/context.rs:26
@@ -21792,7 +21792,7 @@ msgstr "Nejprve vyberte prvek pro převzetí jeho vlastností"
 msgid "Select an item in the Project Browser to rename."
 msgstr ""
 
-#: crates/core/src/commands.rs:4640
+#: crates/core/src/commands.rs:4642
 #: crates/ui-egui/src/editor/document.rs:2338
 #: crates/ui-egui/src/editor/selection.rs:229
 #: crates/ui-egui/src/editor/selection.rs:361
@@ -21996,7 +21996,7 @@ msgstr ""
 msgid "Separate (each rail ends)"
 msgstr ""
 
-#: crates/core/src/commands.rs:2187
+#: crates/core/src/commands.rs:2189
 #: crates/core/src/shortcuts.rs:85
 #: crates/ui-egui/src/lib.rs:7774
 msgid "Separate Storeys"
@@ -22108,7 +22108,7 @@ msgstr "Stíny"
 msgid "Shaft"
 msgstr "Šachta"
 
-#: crates/core/src/commands.rs:712
+#: crates/core/src/commands.rs:714
 #: crates/ui-egui/src/shortcuts.rs:906
 msgid "Shaft Opening"
 msgstr ""
@@ -22169,7 +22169,7 @@ msgstr ""
 msgid "Shared North"
 msgstr ""
 
-#: crates/core/src/commands.rs:2339
+#: crates/core/src/commands.rs:2341
 msgid "Shared Parameters"
 msgstr ""
 
@@ -22199,7 +22199,7 @@ msgstr ""
 msgid "Shed"
 msgstr "Pultová"
 
-#: crates/core/src/commands.rs:2043
+#: crates/core/src/commands.rs:2045
 #: crates/core/src/title_starters.rs:40
 #: crates/core/src/title_starters.rs:80
 #: crates/ui-egui/src/lib.rs:6993
@@ -22333,7 +22333,7 @@ msgstr "Zobrazit všechny nástroje"
 msgid "Show Existing"
 msgstr ""
 
-#: crates/core/src/commands.rs:973
+#: crates/core/src/commands.rs:975
 #: crates/ui-egui/src/lib.rs:6475
 msgid "Show Mass"
 msgstr "Zobrazit objem"
@@ -22498,9 +22498,9 @@ msgstr "Strany"
 msgid "Sides:"
 msgstr "Strany:"
 
-#: crates/core/src/model.rs:6969
-#: crates/core/src/model.rs:7030
-#: crates/core/src/model.rs:7040
+#: crates/core/src/model.rs:6976
+#: crates/core/src/model.rs:7037
+#: crates/core/src/model.rs:7047
 msgid "Siding"
 msgstr ""
 
@@ -22550,7 +22550,7 @@ msgstr ""
 msgid "Single Door"
 msgstr "Jednokřídlé dveře"
 
-#: crates/core/src/commands.rs:3762
+#: crates/core/src/commands.rs:3764
 #: crates/ui-egui/src/codes.rs:1436
 #: crates/ui-rune/src/discipline/codecheck.rs:559
 msgid "Site and Climate"
@@ -22565,27 +22565,27 @@ msgstr ""
 msgid "Size"
 msgstr "Velikost"
 
-#: crates/core/src/commands.rs:4582
+#: crates/core/src/commands.rs:4584
 msgid "Size Cold Water Pipes"
 msgstr ""
 
-#: crates/core/src/commands.rs:4389
+#: crates/core/src/commands.rs:4391
 msgid "Size Hydrants"
 msgstr ""
 
-#: crates/core/src/commands.rs:4597
+#: crates/core/src/commands.rs:4599
 msgid "Size Water Reservation"
 msgstr ""
 
-#: crates/core/src/commands.rs:4365
+#: crates/core/src/commands.rs:4367
 msgid "Size a Sanitary Drain"
 msgstr ""
 
-#: crates/core/src/commands.rs:4380
+#: crates/core/src/commands.rs:4382
 msgid "Size a Sanitary Vent"
 msgstr ""
 
-#: crates/core/src/commands.rs:4614
+#: crates/core/src/commands.rs:4616
 msgid "Size a Storm Drain"
 msgstr ""
 
@@ -22613,17 +22613,17 @@ msgstr "Velikost {}: průřez"
 msgid "Size: {} KB · released {}"
 msgstr ""
 
-#: crates/core/src/commands.rs:695
+#: crates/core/src/commands.rs:697
 #: crates/ui-egui/src/lib.rs:7677
 #: crates/ui-egui/src/presets.rs:43
 msgid "Sketch"
 msgstr "Skica"
 
-#: crates/ui-egui/src/sketch.rs:1738
+#: crates/ui-egui/src/sketch.rs:1728
 msgid "Sketch Ceiling"
 msgstr "Náčrt podhledu"
 
-#: crates/ui-egui/src/sketch.rs:1739
+#: crates/ui-egui/src/sketch.rs:1729
 msgid "Sketch Ceiling: sketch the ceiling's outline, and any openings in it"
 msgstr "Náčrt podhledu: načrtněte obrys podhledu a případné otvory v něm"
 
@@ -22709,7 +22709,7 @@ msgstr ""
 msgid "Slanted with Wall"
 msgstr ""
 
-#: crates/core/src/model.rs:5585
+#: crates/core/src/model.rs:5592
 msgid "Sliding"
 msgstr "Posuvné"
 
@@ -22751,7 +22751,7 @@ msgstr "Šipka sklonu: klikněte na její patu a poté na hrot; podlaha stoupá 
 #: crates/ui-egui/src/lib.rs:8239
 #: crates/ui-egui/src/lib.rs:8247
 #: crates/ui-egui/src/lib.rs:8257
-#: crates/ui-egui/src/sketch.rs:1637
+#: crates/ui-egui/src/sketch.rs:1627
 msgid "Slope:"
 msgstr "Sklon:"
 
@@ -22941,7 +22941,7 @@ msgstr ""
 msgid "Solid/Void"
 msgstr ""
 
-#: crates/core/src/commands.rs:3807
+#: crates/core/src/commands.rs:3809
 msgid "Solve Stair"
 msgstr ""
 
@@ -22995,7 +22995,7 @@ msgstr ""
 msgid "Source: {}"
 msgstr ""
 
-#: crates/core/src/model.rs:3331
+#: crates/core/src/model.rs:3333
 msgid "South"
 msgstr "Jih"
 
@@ -23048,7 +23048,7 @@ msgstr "Rozteč:"
 msgid "Spare"
 msgstr ""
 
-#: crates/core/src/commands.rs:1381
+#: crates/core/src/commands.rs:1383
 #: crates/ui-egui/src/coordinates.rs:747
 msgid "Specify Coordinates at a Point"
 msgstr ""
@@ -23098,20 +23098,20 @@ msgstr "Křivka spline procházející body: klikněte na body, kterými prochá
 msgid "Spline: click its control points; Enter finishes it"
 msgstr "Křivka spline: klikněte na její řídicí body; klávesa Enter ji dokončí"
 
-#: crates/core/src/commands.rs:3128
+#: crates/core/src/commands.rs:3130
 msgid "Split"
 msgstr "Rozdělit"
 
 #: crates/ui-egui/src/editor/modify.rs:75
 #: crates/ui-egui/src/editor/modify.rs:107
 #: crates/ui-egui/src/lib.rs:7507
-#: crates/ui-egui/src/sketch.rs:1443
-#: crates/ui-egui/src/sketch.rs:1995
+#: crates/ui-egui/src/sketch.rs:1433
+#: crates/ui-egui/src/sketch.rs:1985
 msgid "Split Element"
 msgstr "Rozdělit prvek"
 
 #: crates/ui-egui/src/lib.rs:7508
-#: crates/ui-egui/src/sketch.rs:1443
+#: crates/ui-egui/src/sketch.rs:1433
 msgid "Split Element (SL): click a wall or a line where to split it"
 msgstr "Rozdělit prvek (SL): klikněte na stěnu nebo čáru v místě rozdělení"
 
@@ -23134,7 +23134,7 @@ msgstr "Rozdělit mezi koncovými body čáry."
 msgid "Split by:"
 msgstr ""
 
-#: crates/core/src/commands.rs:1893
+#: crates/core/src/commands.rs:1895
 msgid "Spot Coordinate"
 msgstr ""
 
@@ -23142,7 +23142,7 @@ msgstr ""
 msgid "Spot Coordinate (PC): click a point in a plan, then where its leader ends; it reads north, east and the elevation as its type says"
 msgstr ""
 
-#: crates/core/src/commands.rs:1915
+#: crates/core/src/commands.rs:1917
 msgid "Spot Coordinate Types"
 msgstr ""
 
@@ -23151,7 +23151,7 @@ msgstr ""
 msgid "Spot Coordinates"
 msgstr ""
 
-#: crates/core/src/commands.rs:1881
+#: crates/core/src/commands.rs:1883
 msgid "Spot Elevation"
 msgstr "Výšková kóta"
 
@@ -23159,7 +23159,7 @@ msgstr "Výšková kóta"
 msgid "Spot Elevation (EL): click a floor, a roof or a stair; in a section, a point"
 msgstr "Výšková kóta (EL): klikněte na podlahu, střechu nebo schodiště; v řezu na bod"
 
-#: crates/core/src/commands.rs:1935
+#: crates/core/src/commands.rs:1937
 msgid "Spot Elevation Types"
 msgstr ""
 
@@ -23167,7 +23167,7 @@ msgstr ""
 msgid "Spot Elevations"
 msgstr ""
 
-#: crates/core/src/commands.rs:1995
+#: crates/core/src/commands.rs:1997
 #: crates/ui-egui/src/lib.rs:2947
 #: crates/ui-egui/src/lib.rs:6716
 msgid "Spot Slope"
@@ -23213,11 +23213,11 @@ msgstr ""
 msgid "Square millimetres"
 msgstr ""
 
-#: crates/core/src/commands.rs:1531
+#: crates/core/src/commands.rs:1533
 msgid "Stair"
 msgstr "Schodiště"
 
-#: crates/core/src/commands.rs:2196
+#: crates/core/src/commands.rs:2198
 #: crates/ui-egui/src/graphics.rs:128
 #: crates/ui-egui/src/graphics.rs:793
 #: crates/ui-egui/src/graphics.rs:798
@@ -23226,7 +23226,7 @@ msgstr "Schodiště"
 msgid "Stair Display"
 msgstr ""
 
-#: crates/core/src/commands.rs:3796
+#: crates/core/src/commands.rs:3798
 msgid "Stair Opening"
 msgstr ""
 
@@ -23269,7 +23269,7 @@ msgstr ""
 msgid "Standard"
 msgstr "Norma"
 
-#: crates/core/src/commands.rs:2309
+#: crates/core/src/commands.rs:2311
 #: crates/ui-egui/src/materials.rs:898
 msgid "Standard Colors"
 msgstr ""
@@ -23386,7 +23386,7 @@ msgstr "Oblouk počátek-konec-poloměr: klikněte na počátek, konec a poté n
 msgid "Starting"
 msgstr ""
 
-#: crates/core/src/commands.rs:1275
+#: crates/core/src/commands.rs:1277
 msgid "Starting View"
 msgstr ""
 
@@ -23417,7 +23417,7 @@ msgstr ""
 msgid "Steel"
 msgstr "Ocel"
 
-#: crates/core/src/commands.rs:1118
+#: crates/core/src/commands.rs:1120
 #: crates/core/src/steel.rs:543
 #: crates/ui-egui/src/steel.rs:395
 #: crates/ui-egui/src/structure.rs:130
@@ -23592,7 +23592,7 @@ msgstr ""
 msgid "Structural"
 msgstr "Konstrukční"
 
-#: crates/core/src/commands.rs:1422
+#: crates/core/src/commands.rs:1424
 #: crates/ui-egui/src/steel.rs:284
 msgid "Structural Column"
 msgstr "Konstrukční sloup"
@@ -23691,7 +23691,7 @@ msgstr "Přípona:"
 msgid "Suggested"
 msgstr ""
 
-#: crates/core/src/commands.rs:4758
+#: crates/core/src/commands.rs:4760
 msgid "Sun Position"
 msgstr ""
 
@@ -23831,7 +23831,7 @@ msgstr "Tažení s přechodem: cesta z jedné čáry nebo oblouku a profil na ka
 msgid "Swept Blends"
 msgstr ""
 
-#: crates/core/src/model.rs:5583
+#: crates/core/src/model.rs:5590
 msgid "Swing"
 msgstr "Otočné"
 
@@ -24108,7 +24108,7 @@ msgstr "Popiska"
 msgid "Tag All"
 msgstr "Popsat vše"
 
-#: crates/core/src/commands.rs:2005
+#: crates/core/src/commands.rs:2007
 #: crates/core/src/shortcuts.rs:125
 #: crates/ui-egui/src/lib.rs:6779
 msgid "Tag by Category"
@@ -24177,7 +24177,7 @@ msgstr "Výška cíle:"
 msgid "Team"
 msgstr "Tým"
 
-#: crates/core/src/commands.rs:3677
+#: crates/core/src/commands.rs:3679
 #: crates/ui-egui/src/lib.rs:7243
 #: crates/ui-egui/src/standards.rs:779
 #: crates/ui-rune/src/discipline/standards.rs:40
@@ -24271,7 +24271,7 @@ msgstr "Dočasná kóta {}"
 msgid "Test Placement"
 msgstr ""
 
-#: crates/core/src/commands.rs:1729
+#: crates/core/src/commands.rs:1731
 #: crates/core/src/family.rs:452
 #: crates/ui-egui/src/editor/document.rs:896
 #: crates/ui-egui/src/editor/document.rs:942
@@ -24346,7 +24346,7 @@ msgstr ""
 msgid "Text Size"
 msgstr "Velikost textu"
 
-#: crates/core/src/commands.rs:1797
+#: crates/core/src/commands.rs:1799
 #: crates/ui-egui/src/standards.rs:731
 msgid "Text Types"
 msgstr ""
@@ -24379,7 +24379,7 @@ msgstr "Text: popisek, který kreslí půdorysy rodiny"
 msgid "Text: click where plain text goes, then type it in Properties"
 msgstr ""
 
-#: crates/core/src/commands.rs:1761
+#: crates/core/src/commands.rs:1763
 #: crates/ui-egui/src/browser.rs:1504
 #: crates/ui-egui/src/table_edit.rs:302
 msgid "TextTable"
@@ -24999,7 +24999,7 @@ msgstr ""
 msgid "The line to the host broke ({}): coming back…"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:717
+#: crates/ui-egui/src/sketch.rs:698
 #: crates/ui-rune/src/family/sketch/finish.rs:73
 msgid "The lines are shown in red."
 msgstr "Čáry jsou zobrazeny červeně."
@@ -25017,7 +25017,7 @@ msgstr "Čáry, kde se povrchy stýkají"
 msgid "The lock on segment {} went: it is two segments now."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:699
+#: crates/ui-egui/src/sketch.rs:680
 #: crates/ui-rune/src/family/sketch/finish.rs:55
 msgid "The loop is open: {} line ends don't meet another line."
 msgstr "Smyčka je otevřená: {} konců čar nenavazuje na jinou čáru."
@@ -25494,7 +25494,7 @@ msgstr ""
 msgid "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:692
+#: crates/ui-egui/src/sketch.rs:673
 #: crates/ui-rune/src/family/sketch/finish.rs:48
 msgid "The sketch has too many lines."
 msgstr "Náčrt obsahuje příliš mnoho čar."
@@ -25705,7 +25705,7 @@ msgstr "Dále podle:"
 msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:691
+#: crates/ui-egui/src/sketch.rs:672
 #: crates/ui-rune/src/family/sketch/finish.rs:47
 msgid "There are no lines yet: draw the outline."
 msgstr "Zatím zde nejsou žádné čáry: nakreslete obrys."
@@ -26010,7 +26010,7 @@ msgstr ""
 msgid "This model's 3D view needs about {}, more than the {} of memory this machine has beside the open project, so it isn't drawn. Nothing is left out of a 3D view to make it fit."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1717
+#: crates/ui-egui/src/sketch.rs:1707
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr ""
 
@@ -26108,7 +26108,7 @@ msgid "This view shows the first phase, which nothing stands before: show a late
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3284
-#: crates/ui-egui/src/sketch.rs:1269
+#: crates/ui-egui/src/sketch.rs:1259
 msgid "This wall has no core: its faces are its finish faces."
 msgstr ""
 
@@ -26129,7 +26129,7 @@ msgstr ""
 msgid "Three Studs"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:698
+#: crates/ui-egui/src/sketch.rs:679
 #: crates/ui-rune/src/family/sketch/finish.rs:54
 msgid "Three or more lines meet at a point ({}): a loop passes each point once."
 msgstr "V jednom bodě se setkávají tři nebo více čar ({}): smyčka musí každým bodem procházet pouze jednou."
@@ -26247,7 +26247,7 @@ msgstr ""
 msgid "Timber"
 msgstr "Dřevo"
 
-#: crates/core/src/commands.rs:3950
+#: crates/core/src/commands.rs:3952
 msgid "Timber Wall Framing"
 msgstr ""
 
@@ -26263,7 +26263,7 @@ msgstr ""
 msgid "Title"
 msgstr "Název"
 
-#: crates/core/src/commands.rs:2060
+#: crates/core/src/commands.rs:2062
 #: crates/ui-egui/src/editor.rs:1394
 #: crates/ui-egui/src/lib.rs:7001
 #: crates/ui-egui/src/properties.rs:5248
@@ -26471,8 +26471,8 @@ msgstr "Horní, pruty podél severu"
 msgid "Topology: {} ({} triangles)"
 msgstr ""
 
-#: crates/core/src/commands.rs:1050
-#: crates/core/src/commands.rs:13552
+#: crates/core/src/commands.rs:1052
+#: crates/core/src/commands.rs:13554
 msgid "Toposolid"
 msgstr ""
 
@@ -26506,7 +26506,7 @@ msgstr ""
 msgid "Transfer Checked"
 msgstr ""
 
-#: crates/core/src/commands.rs:2492
+#: crates/core/src/commands.rs:2494
 msgid "Transfer Family Parameters"
 msgstr ""
 
@@ -26580,7 +26580,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:74
 #: crates/ui-egui/src/editor/modify.rs:106
 #: crates/ui-egui/src/lib.rs:7553
-#: crates/ui-egui/src/sketch.rs:1439
+#: crates/ui-egui/src/sketch.rs:1429
 msgid "Trim/Extend Multiple Elements"
 msgstr "Oříznout/prodloužit více prvků"
 
@@ -26589,15 +26589,15 @@ msgid "Trim/Extend Multiple Elements: pick the boundary line, then each line to 
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7555
-#: crates/ui-egui/src/sketch.rs:1440
+#: crates/ui-egui/src/sketch.rs:1430
 msgid "Trim/Extend Multiple Elements: pick the line to trim or extend to, then each line to change, on the part to keep"
 msgstr "Oříznout/prodloužit více prvků: vyberte hraniční čáru a poté postupně jednotlivé čáry k úpravě na části, kterou chcete zachovat"
 
-#: crates/core/src/commands.rs:3119
+#: crates/core/src/commands.rs:3121
 #: crates/ui-egui/src/editor/modify.rs:73
 #: crates/ui-egui/src/editor/modify.rs:105
 #: crates/ui-egui/src/lib.rs:7521
-#: crates/ui-egui/src/sketch.rs:1433
+#: crates/ui-egui/src/sketch.rs:1423
 msgid "Trim/Extend Single Element"
 msgstr "Oříznout/prodloužit jeden prvek"
 
@@ -26606,15 +26606,15 @@ msgid "Trim/Extend Single Element: pick the boundary line, then the line to trim
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7522
-#: crates/ui-egui/src/sketch.rs:1434
+#: crates/ui-egui/src/sketch.rs:1424
 msgid "Trim/Extend Single Element: pick the line to trim or extend to, then the line to change, on the part to keep"
 msgstr "Oříznout/prodloužit jeden prvek: vyberte hraniční čáru a poté čáru k úpravě na části, kterou chcete zachovat"
 
-#: crates/core/src/commands.rs:3102
+#: crates/core/src/commands.rs:3104
 #: crates/ui-egui/src/editor/document.rs:1111
 #: crates/ui-egui/src/editor/sketch.rs:2157
-#: crates/ui-egui/src/sketch.rs:1427
-#: crates/ui-egui/src/sketch.rs:1997
+#: crates/ui-egui/src/sketch.rs:1417
+#: crates/ui-egui/src/sketch.rs:1987
 msgid "Trim/Extend to Corner"
 msgstr "Oříznout/prodloužit k rohu"
 
@@ -26624,7 +26624,7 @@ msgid "Trim/Extend to Corner (TR): pick two lines, on the parts to keep"
 msgstr "Oříznout/prodloužit k rohu (TR): vyberte dvě čáry na částech, které chcete zachovat"
 
 #: crates/ui-egui/src/lib.rs:7547
-#: crates/ui-egui/src/sketch.rs:1428
+#: crates/ui-egui/src/sketch.rs:1418
 msgid "Trim/Extend to Corner (TR): pick two walls or two lines, on the parts to keep"
 msgstr "Oříznout/prodloužit k rohu (TR): vyberte dvě stěny nebo dvě čáry na částech, které chcete zachovat"
 
@@ -26748,7 +26748,7 @@ msgstr "Dvě položky ({}) mají stejný název: {}."
 msgid "Two- and three-key shortcuts are typed plainly, W then A for Wall. A combination runs only as it is assigned here: Ctrl+D does nothing until it is."
 msgstr ""
 
-#: crates/core/src/model.rs:2542
+#: crates/core/src/model.rs:2544
 #: crates/core/src/takeoff.rs:318
 #: crates/ui-egui/src/adaptive_editor.rs:731
 #: crates/ui-egui/src/editor/dimensions.rs:1145
@@ -26777,7 +26777,7 @@ msgstr ""
 msgid "Type Name"
 msgstr "Název typu"
 
-#: crates/core/src/commands.rs:2510
+#: crates/core/src/commands.rs:2512
 msgid "Type Parameter Values"
 msgstr ""
 
@@ -26991,7 +26991,7 @@ msgstr ""
 msgid "Uncut Geometry: click the form that is cut, in the view or in the forms list. Esc cancels."
 msgstr ""
 
-#: crates/core/src/commands.rs:2143
+#: crates/core/src/commands.rs:2145
 #: crates/ui-egui/src/underlay.rs:290
 msgid "Underlay"
 msgstr ""
@@ -27066,7 +27066,7 @@ msgstr "Vrátit zpět {} kroků"
 msgid "Unfold"
 msgstr "Rozbalit"
 
-#: crates/core/src/commands.rs:3377
+#: crates/core/src/commands.rs:3379
 #: crates/core/src/shortcuts.rs:113
 #: crates/ui-egui/src/context.rs:119
 #: crates/ui-egui/src/groups.rs:407
@@ -27211,15 +27211,15 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:22308
+#: crates/core/src/commands.rs:22367
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
-#: crates/core/src/commands.rs:6466
+#: crates/core/src/commands.rs:6468
 msgid "Unpacking the project"
 msgstr ""
 
-#: crates/core/src/commands.rs:2896
+#: crates/core/src/commands.rs:2898
 #: crates/ui-egui/src/context.rs:130
 msgid "Unpin"
 msgstr ""
@@ -27296,7 +27296,7 @@ msgstr "Aktualizovat nyní"
 msgid "Update settings"
 msgstr ""
 
-#: crates/core/src/commands.rs:962
+#: crates/core/src/commands.rs:964
 msgid "Update to Face"
 msgstr "Aktualizovat podle plochy"
 
@@ -27526,7 +27526,7 @@ msgstr "Pohled"
 msgid "View Depth"
 msgstr "Hloubka pohledu"
 
-#: crates/core/src/commands.rs:4205
+#: crates/core/src/commands.rs:4207
 msgid "View Filter"
 msgstr ""
 
@@ -27569,7 +27569,7 @@ msgstr ""
 msgid "View Range: {} plans"
 msgstr ""
 
-#: crates/core/src/commands.rs:2163
+#: crates/core/src/commands.rs:2165
 #: crates/ui-egui/src/graphics.rs:697
 #: crates/ui-egui/src/templates.rs:685
 msgid "View Scale"
@@ -27585,7 +27585,7 @@ msgstr "Měřítko pohledu (1 : n)"
 msgid "View Specific Display"
 msgstr "Zobrazení specifické pro pohled"
 
-#: crates/core/src/commands.rs:4218
+#: crates/core/src/commands.rs:4220
 #: crates/ui-egui/src/graphics.rs:808
 #: crates/ui-egui/src/graphics.rs:812
 msgid "View Template"
@@ -27618,7 +27618,7 @@ msgstr ""
 msgid "View-specific elements into each view picked from a list"
 msgstr ""
 
-#: crates/core/src/commands.rs:1265
+#: crates/core/src/commands.rs:1267
 msgid "View/Sheet Set"
 msgstr ""
 
@@ -27665,7 +27665,7 @@ msgstr "Nastavení viditelnosti"
 msgid "Visibility Settings: the views it is drawn in (Plan/RCP, Front/Back, Left/Right, only when cut) and at which detail levels"
 msgstr "Nastavení viditelnosti: pohledy, ve kterých se kreslí (půdorys/podhled, přední/zadní, levý/pravý, jen při řezu), a při kterých úrovních detailu"
 
-#: crates/core/src/commands.rs:4022
+#: crates/core/src/commands.rs:4024
 #: crates/core/src/shortcuts.rs:49
 #: crates/core/src/shortcuts.rs:50
 #: crates/ui-egui/src/editor/document.rs:991
@@ -27726,7 +27726,7 @@ msgstr ""
 msgid "Visible on this network"
 msgstr "Viditelné v této síti"
 
-#: crates/core/src/commands.rs:2207
+#: crates/core/src/commands.rs:2209
 #: crates/ui-egui/src/graphics.rs:757
 #: crates/ui-egui/src/templates.rs:701
 msgid "Visual Style"
@@ -27832,7 +27832,7 @@ msgstr ""
 msgid "Voltage"
 msgstr "Napětí"
 
-#: crates/core/src/commands.rs:1306
+#: crates/core/src/commands.rs:1308
 msgid "Voltage Definitions"
 msgstr ""
 
@@ -27926,15 +27926,15 @@ msgstr "Stěna (WA): každé kliknutí vytvoří stěnu; klávesa Enter nebo Esc
 msgid "Wall Centre Line"
 msgstr ""
 
-#: crates/core/src/model.rs:762
+#: crates/core/src/model.rs:764
 msgid "Wall Centreline"
 msgstr "Osa stěny"
 
-#: crates/ui-egui/src/sketch.rs:1602
+#: crates/ui-egui/src/sketch.rs:1592
 msgid "Wall Component:"
 msgstr ""
 
-#: crates/core/src/commands.rs:1450
+#: crates/core/src/commands.rs:1452
 #: crates/core/src/shortcuts.rs:102
 #: crates/ui-egui/src/steel.rs:286
 msgid "Wall Footing"
@@ -27948,7 +27948,7 @@ msgstr "Základový pás (FW): klikněte na jeho začátek a konec, nebo na řet
 msgid "Wall Joins"
 msgstr ""
 
-#: crates/core/src/commands.rs:2949
+#: crates/core/src/commands.rs:2951
 msgid "Wall Length"
 msgstr ""
 
@@ -27960,12 +27960,12 @@ msgstr ""
 msgid "Wall Schedule"
 msgstr "Výkaz stěn"
 
-#: crates/core/src/commands.rs:2958
+#: crates/core/src/commands.rs:2960
 #: crates/ui-egui/src/orbit/sweep_edit.rs:440
 msgid "Wall Sweep"
 msgstr ""
 
-#: crates/core/src/commands.rs:2990
+#: crates/core/src/commands.rs:2992
 msgid "Wall Sweep Ends"
 msgstr ""
 
@@ -27978,7 +27978,7 @@ msgstr ""
 msgid "Wall Type:"
 msgstr ""
 
-#: crates/core/src/commands.rs:831
+#: crates/core/src/commands.rs:833
 msgid "Wall by Face"
 msgstr "Stěna podle plochy"
 
@@ -27999,8 +27999,8 @@ msgstr ""
 msgid "Wall layers"
 msgstr "Vrstvy stěny"
 
-#: crates/ui-egui/src/sketch.rs:1652
-#: crates/ui-egui/src/sketch.rs:1664
+#: crates/ui-egui/src/sketch.rs:1642
+#: crates/ui-egui/src/sketch.rs:1654
 msgid "Wall of a boundary line is gone: the line stays as drawn."
 msgstr ""
 
@@ -28018,25 +28018,25 @@ msgid "Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:689
-#: crates/ui-egui/src/sketch.rs:1577
+#: crates/ui-egui/src/sketch.rs:1567
 #: crates/ui-egui/src/view_house.rs:1110
 #: crates/ui-rune/src/messages.rs:397
 msgid "Walls"
 msgstr "Stěny"
 
-#: crates/ui-egui/src/sketch.rs:1579
+#: crates/ui-egui/src/sketch.rs:1569
 msgid "Walls' Outline"
 msgstr "Obrys stěn"
 
-#: crates/ui-egui/src/sketch.rs:1578
+#: crates/ui-egui/src/sketch.rs:1568
 msgid "Walls' Outline: choose the line and the walls on the Options Bar, then press DRAW"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1623
+#: crates/ui-egui/src/sketch.rs:1613
 msgid "Walls: all"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1623
+#: crates/ui-egui/src/sketch.rs:1613
 msgid "Walls: {}"
 msgstr ""
 
@@ -28070,7 +28070,7 @@ msgstr ""
 msgid "Waste:"
 msgstr ""
 
-#: crates/core/src/model.rs:6962
+#: crates/core/src/model.rs:6969
 msgid "Water"
 msgstr ""
 
@@ -28091,7 +28091,7 @@ msgstr "Hmotnost"
 msgid "Weight per Metre"
 msgstr ""
 
-#: crates/core/src/model.rs:3333
+#: crates/core/src/model.rs:3335
 msgid "West"
 msgstr "Západ"
 
@@ -28447,7 +28447,7 @@ msgstr "Výkaz oken"
 msgid "Windows"
 msgstr "Okna"
 
-#: crates/core/src/commands.rs:1496
+#: crates/core/src/commands.rs:1498
 msgid "Wire"
 msgstr "Vodič"
 
@@ -28456,7 +28456,7 @@ msgid "Wire (EW): click its start and its end; a chain of clicks makes a wire fo
 msgstr "Vodič (EW): klikněte na jeho začátek a konec; řetězec kliknutí vytvoří vodič pro každý segment"
 
 #: crates/core/src/codes.rs:563
-#: crates/core/src/commands.rs:1326
+#: crates/core/src/commands.rs:1328
 #: crates/ui-egui/src/electrical.rs:21
 msgid "Wire Types"
 msgstr "Typy vodičů"
@@ -28526,11 +28526,11 @@ msgstr "Mezera vynášecí čáry od prvku"
 msgid "Witness Line Length"
 msgstr "Délka vynášecí čáry"
 
-#: crates/core/src/model.rs:6953
+#: crates/core/src/model.rs:6960
 msgid "Wood"
 msgstr ""
 
-#: crates/core/src/commands.rs:4186
+#: crates/core/src/commands.rs:4188
 #: crates/ui-egui/src/adaptive_editor.rs:594
 #: crates/ui-egui/src/editor/document.rs:3086
 #: crates/ui-egui/src/editor/document.rs:3104
@@ -29224,7 +29224,7 @@ msgstr ""
 msgid "callout: `{}` is not a scale from 1 to 50"
 msgstr ""
 
-#: crates/ui-egui/src/contour.rs:195
+#: crates/ui-egui/src/contour.rs:196
 msgid "ceiling: `{}` is not a height"
 msgstr "podhled: `{}` není platná výška"
 
@@ -29377,7 +29377,7 @@ msgstr "rovná se"
 msgid "everything"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:661
+#: crates/ui-egui/src/sketch.rs:642
 msgid "exterior"
 msgstr ""
 
@@ -29473,7 +29473,7 @@ msgstr "nemá hodnotu"
 msgid "historical"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:660
+#: crates/ui-egui/src/sketch.rs:641
 msgid "interior"
 msgstr ""
 
@@ -29717,7 +29717,7 @@ msgstr ""
 msgid "roof: `{}` is not a slope"
 msgstr "střecha: `{}` není platný sklon"
 
-#: crates/ui-egui/src/contour.rs:494
+#: crates/ui-egui/src/contour.rs:495
 msgid "roof: the slope `{}` and the overhang `{}` must be numbers"
 msgstr "střecha: sklon `{}` a přesah `{}` musí být čísla"
 
@@ -29827,8 +29827,8 @@ msgstr ""
 msgid "sets all five tabs"
 msgstr ""
 
-#: crates/ui-egui/src/contour.rs:232
-#: crates/ui-egui/src/contour.rs:272
+#: crates/ui-egui/src/contour.rs:233
+#: crates/ui-egui/src/contour.rs:273
 msgid "shaft: {}"
 msgstr "šachta: {}"
 
@@ -30239,7 +30239,7 @@ msgstr "{} vás požádal(a), abyste odešli"
 msgid "{} asks to join your Co-Work session without the code."
 msgstr "{} žádá o připojení k vaší relaci Co-Work bez kódu."
 
-#: crates/ui-egui/src/sketch.rs:680
+#: crates/ui-egui/src/sketch.rs:661
 #: crates/ui-rune/src/family/sketch/finish.rs:36
 msgid "{} at x {}, y {}"
 msgstr "{} v poloze x {}, y {}"
@@ -31035,7 +31035,7 @@ msgstr ""
 msgid "{} × {}, from {}, {}"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:664
+#: crates/ui-egui/src/sketch.rs:645
 msgid "{} — {}, Offset {}"
 msgstr ""
 
@@ -31344,7 +31344,7 @@ msgid "{}: {}, {} selected. Click to follow"
 msgstr "{}: {}, vybráno {}. Kliknutím sledovat"
 
 #: crates/ui-egui/src/fillpatterns.rs:188
-#: crates/ui-egui/src/sketch.rs:711
+#: crates/ui-egui/src/sketch.rs:692
 #: crates/ui-rune/src/family/sketch/finish.rs:67
 msgid "{}; and {} more"
 msgstr "{}; a {} dalších"

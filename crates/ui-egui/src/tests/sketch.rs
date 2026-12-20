@@ -493,7 +493,7 @@ fn a_floor_picked_on_the_walls_follows_them_and_edit_boundary_picks_its_lines_ag
     assert_eq!(h.state().sketch.as_ref().map(|sk| sk.picks.len()), Some(4));
     press(&mut h, "Finish Edit Mode");
     let sketch = field(&h, f, "sketch");
-    let kept = sketch.as_array().map_or(0, |ls| ls.iter().filter(|l| l["picked"]["face"] == json!("interior-core")).count());
+    let kept = sketch.as_array().map_or(0, |ls| ls.iter().filter(|l| l["picked"]["face"] == json!("exterior-core")).count());
     assert_eq!(kept, 4, "{sketch}");
 }
 
