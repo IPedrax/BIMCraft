@@ -370,7 +370,7 @@ msgstr "Задвижка"
 
 #: crates/core/src/family.rs:4506
 #: crates/core/src/model.rs:5220
-#: crates/core/src/view3d.rs:2916
+#: crates/core/src/view3d.rs:2917
 msgid "Glass"
 msgstr "Стекло"
 
