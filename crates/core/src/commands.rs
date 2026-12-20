@@ -1639,7 +1639,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Roof"),
         &[],
         "{level?, boundary?: [[x,y],…], courtyards?: [[[x,y],…],…] | sketch?: [[[x,y],[x,y]],…], slope?, slopes?: [degrees, …], overhang?, gables?: [edge, …], gable?, offset?, \
-         extrusion?, openings?: [[[x,y],…],…], join?, type?} a roof on `level` (by default the one above the lowest), its \
+         extrusion?, openings?: [[[x,y],…],…], join?, rafter_cut?, fascia_depth?, type?} a roof on `level` (by default the one above the lowest), its \
          base `offset` mm above it. Over the walls of the level below, `overhang` mm (500) past their faces; over an explicit \
          `boundary` or `sketch`, eaves `overhang` mm (0) beyond the drawn wall line, the base at it. Round any `courtyards` \
          (holes in it, inside it and apart, with eaves of their own; over the walls, by \
@@ -1653,7 +1653,11 @@ pub static ALL: &[Command] = &[
          the gable choice there. At least one edge of a pitched roof must slope. Or with `extrusion` {line: \
          [[x,y],[x,y]], profile: [[along, up],…], from?, to}: its underside's profile in the upright plane through `line`, \
          along it from its start and up from the base, swept square to it from `from` (0) to `to` mm to its left. \
-         `openings` are holes through it in plan; with `join`, a roof it runs into, it ends where it meets that one's top",
+         `openings` are holes through it in plan; with `join`, a roof it runs into, it ends where it meets that one's top. \
+         `rafter_cut` (Revit's Rafter Cut) ends a footprint roof's eaves: `plumb` (the default), a plumb face its whole \
+         thickness; `two_cut_plumb`, a plumb face `fascia_depth` mm tall from the eave's top, then level in to the \
+         underside; `two_cut_square`, a face square to the slope `fascia_depth` mm deep, then level in from its foot. A \
+         depth past the roof's thickness is kept as typed and built as all of it",
         roof,
     )
     .menu("Architecture > Roof"),
@@ -16955,6 +16959,8 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 shape: Default::default(),
                 framing: None,
                 framing_edits: Vec::new(),
+                rafter_cut: Default::default(),
+                fascia_depth: 0.0,
                 imported: None,
                 void_cuts: Vec::new(),
                 joined_by: Vec::new(),
@@ -20856,6 +20862,8 @@ fn roof(s: &mut Session, p: &Value) -> R {
         void_cuts: Vec::new(),
         framing: None,
         framing_edits: Vec::new(),
+        rafter_cut: shaped(c, p, "rafter_cut", "`plumb`, `two_cut_plumb` or `two_cut_square`")?.unwrap_or_default(),
+        fascia_depth: num(c, p, "fascia_depth")?.unwrap_or(0.0),
     };
     // Its sketch lines' slopes are its edges', unless it is given `slopes`.
     if absent(p.get("slopes")) {
@@ -21002,6 +21010,8 @@ fn dormer(s: &mut Session, p: &Value) -> R {
         void_cuts: Vec::new(),
         framing: None,
         framing_edits: Vec::new(),
+        rafter_cut: Default::default(),
+        fascia_depth: 0.0,
     }));
     let roof_guid = model.guid(roof);
     let wall = |start: P2, end: P2| {

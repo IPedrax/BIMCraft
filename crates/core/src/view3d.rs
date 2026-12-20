@@ -2217,7 +2217,8 @@ fn slab_solids(m: &Model, id: Id, e: &Element) -> Vec<Solid> {
             }
         }
         // Under a variable layer, a shaped roof's underside is level: each piece a prism from it up to its top.
-        Element::Roof(r) if m.roof_under(r).is_some() => {
+        // So is a roof whose Rafter Cut is a two cut: its eaves' pieces have undersides of their own.
+        Element::Roof(r) if m.roof_under(r).is_some() || !r.rafter_cut.is_plumb() => {
             for (ring, bottom, top) in m.roof_prisms(r) {
                 let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
                 for piece in m.less_shafts(&bottom.lift(&ring), rise).0 {

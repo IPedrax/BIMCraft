@@ -3265,6 +3265,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     void_cuts: Vec::new(),
                     framing: None,
                     framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
                 };
                 let proxy = m.roof_as_floor(&roof);
                 let meets = |p: &P3| {
@@ -3322,6 +3324,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                     void_cuts: Vec::new(),
                     framing: None,
                     framing_edits: Vec::new(),
+                    rafter_cut: Default::default(),
+                    fascia_depth: 0.0,
                 };
                 match m.roof_faces(&roof) {
                     Ok(_) => {

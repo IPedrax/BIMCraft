@@ -4017,7 +4017,7 @@ fn section_base_cancellable(
             let layers = m.type_layers("roof", &r.type_name);
             let shares = crate::framing::roof::shares(m, r);
             let members = joists.get(&owner).map_or(&[][..], Vec::as_slice);
-            let pieces = m.roof_prisms(r);
+            let pieces = m.roof_layer_prisms(r);
             let plan = |along: f64| v.start + u * along;
             d.owner = Some(owner);
             for ring in rings {
