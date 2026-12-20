@@ -1469,7 +1469,8 @@ fn removing_an_excavation_restores_the_volume_exactly() {
     let slab = floor(&mut s, square(3000.0, 7000.0), 100.0);
     let roof = id(&run(&mut s, "roof", json!({"boundary": square(1000.0, 2500.0), "slope": 0, "offset": -3000})));
     let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab, roof]}));
-    assert!(num(&r["excavation_m3"]) > 0.0 && s.model.toposolid_volume(&toposolid_of(&s, ground)) < before, "{r}");
+    // The roof lies deeper than the ground's bottom: the ground is carried down round it, so what it holds changes either way.
+    assert!(num(&r["excavation_m3"]) > 0.0 && s.model.toposolid_volume(&toposolid_of(&s, ground)) != before, "{r}");
     // One at a time, then the rest at once: the ground is whole again, to the last bit.
     run(&mut s, "excavate", json!({"id": ground, "remove": [slab]}));
     let r = run(&mut s, "excavate", json!({"id": ground, "clear": true}));
@@ -1497,7 +1498,8 @@ fn excavation_works_after_sub_dividing() {
     assert!(no(&mut s, json!({"id": ground, "by": [ground]})).contains("cannot excavate itself"));
     assert!(no(&mut s, json!({"id": ground, "by": [sub]})).contains("its own sub-division"));
     let wall = run(&mut s, "wall", json!({"points": [[0, 20000], [4000, 20000]]}))["ids"][0].clone();
-    assert!(no(&mut s, json!({"id": ground, "by": [wall]})).contains("is a wall"));
+    let post = id(&run(&mut s, "column", json!({"at": [500, 20500]})));
+    assert!(no(&mut s, json!({"id": ground, "by": [post]})).contains("is a column"));
     assert!(no(&mut s, json!({"id": ground})).contains("one of them"));
     assert!(no(&mut s, json!({"id": ground, "by": [slab], "clear": true})).contains("one of them"));
     assert!(no(&mut s, json!({"id": ground, "remove": [wall]})).contains("does not excavate"));
@@ -1549,6 +1551,160 @@ fn the_cut_shows_in_plan_and_3d() {
     let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
     let d = crate::render::draw(&s.model, 100000, view);
     assert_eq!(d.pick(view.px(P2(3000.0, 5000.0)), 2.0), Some(ground as crate::model::Id));
+}
+
+/// The area, mm², of the upright faces of toposolid `id`'s mesh, as the 3D view draws it, that lie in the plane `x` = `at`
+/// and face towards +x (`east`) or -x, between `y0` and `y1`.
+fn wall_area(s: &Session, id: u64, at: f64, east: bool, (y0, y1): (f64, f64)) -> f64 {
+    let (tris, _) = crate::site::topo::ground_mesh(&s.model.toposolid_slabs(&toposolid_of(s, id)));
+    tris.iter()
+        .filter(|t| t.iter().all(|p| (p[0] - at).abs() < 1e-6 && p[1] >= y0 - 1e-6 && p[1] <= y1 + 1e-6))
+        .map(|[a, b, c]| {
+            // The face's normal along x: the cross product's x, signed by the way it faces.
+            let nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
+            if (nx > 0.0) == east { nx.abs() / 2.0 } else { 0.0 }
+        })
+        .sum()
+}
+
+#[test]
+fn a_dig_deeper_than_the_ground_keeps_earth_under_it_and_round_it() {
+    let mut s = plain();
+    // The plain 300 mm ground, its bottom at -300; a floor 4 m square whose underside is 2.2 m down, dug open.
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+    let slab = floor(&mut s, square(3000.0, 7000.0), -2000.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [slab], "open": true}));
+    // What is dug is the pit, 2.2 m of 16 m², with the ground carried down round it for it.
+    assert_eq!(r["excavation_m3"], json!(35.2), "{r}");
+    // Under the floor the ground's own 300 mm, from its underside down: the pit never opens through the ground.
+    assert_eq!(column(&s, ground, P2(5000.0, 5000.0)), vec![(-2500.0, -2200.0)]);
+    // Beside it, within the ground's thickness of its edge, earth all the way down to there; further out, the ground as it was.
+    assert_eq!(column(&s, ground, P2(2850.0, 5000.0)), vec![(-2500.0, -300.0), (-300.0, 0.0)]);
+    assert_eq!(column(&s, ground, P2(1000.0, 5000.0)), vec![(-300.0, 0.0)]);
+    // The pit's sides are earth from the top to its floor: its west side 4 m along and 2.2 m deep, facing into it.
+    assert!((wall_area(&s, ground, 3000.0, true, (3000.0, 7000.0)) - 4000.0 * 2200.0).abs() < 1.0);
+    assert!((wall_area(&s, ground, 7000.0, false, (3000.0, 7000.0)) - 4000.0 * 2200.0).abs() < 1.0);
+    // Taken away, the ground is as it was.
+    run(&mut s, "excavate", json!({"id": ground, "clear": true}));
+    assert_eq!(column(&s, ground, P2(5000.0, 5000.0)), vec![(-300.0, 0.0)]);
+    assert_eq!(element(&mut s, ground)["volume_m3"], json!(30.0));
+}
+
+#[test]
+fn a_wall_and_a_strip_footing_excavate_the_ground_and_a_footing_keeps_the_earth_over_it() {
+    let mut s = plain();
+    let ground = thick(&mut s);
+    // A wall 6 m long standing 1.5 m into the ground, and a 600 x 300 footing under it, its top 1.5 m down.
+    let wall = run(&mut s, "wall", json!({"points": [[2000, 5000], [8000, 5000]], "base_offset": -1500, "height": 4500}))["ids"][0]
+        .as_u64()
+        .unwrap();
+    let footing =
+        run(&mut s, "strip_footing", json!({"points": [[2000, 5000], [8000, 5000]], "offset": -1500}))["ids"][0].as_u64().unwrap();
+    // The wall's thickness, from its solid's footprint along its 6 m.
+    let thickness: f64 =
+        crate::walls::prisms(&s.model, wall as crate::model::Id, false).iter().map(|p| geom::area(&p.ring).abs()).sum::<f64>() / 6000.0;
+    assert!(thickness > 0.0);
+    let r = run(&mut s, "excavate", json!({"id": ground, "by": [wall, footing]}));
+    // The wall's 1.5 m in the ground and the footing's 600 x 300, each along its 6 m.
+    let want = (thickness * 1500.0 + 600.0 * 300.0) * 6000.0 / 1e9;
+    assert!((num(&r["excavation_m3"]) - want).abs() < 0.01, "{r} against {want}");
+    // Beside the wall over the footing's edge: earth over the footing, the footing's hole, earth under it.
+    let beside = P2(5000.0, 5000.0 + thickness / 2.0 + 100.0);
+    assert_eq!(column(&s, ground, beside), vec![(-3000.0, -1800.0), (-1500.0, 0.0)]);
+    // Where the wall is, nothing of the ground from its base up.
+    assert_eq!(column(&s, ground, P2(5000.0, 5000.0)), vec![(-3000.0, -1800.0)]);
+    let e = element(&mut s, ground);
+    assert_eq!(e["excavated_by"], json!([wall, footing]), "{e}");
+}
+
+#[test]
+fn cut_geometry_cuts_the_ground_by_an_element_and_an_element_by_the_ground() {
+    let mut s = plain();
+    let ground = thick(&mut s);
+    let slab = floor(&mut s, square(3000.0, 7000.0), -2000.0);
+    // The ground cut by the floor: its own solid alone, the earth over it kept, as `excavate` without `open`.
+    let r = run(&mut s, "cut_geometry", json!({"target": ground, "cutter": slab}));
+    assert_eq!((r["id"].clone(), r["cutter"].clone(), r["excavation_m3"].clone()), (json!(ground), json!(slab), json!(3.2)), "{r}");
+    let t = toposolid_of(&s, ground);
+    assert!(t.excavated_by.len() == 1 && t.dug_open.is_empty(), "{t:?}");
+    assert_eq!(column(&s, ground, P2(5000.0, 5000.0)), vec![(-3000.0, -2200.0), (-2000.0, 0.0)]);
+    assert!(refused(&mut s, "cut_geometry", json!({"target": ground, "cutter": slab})).contains("already cuts"));
+    run(&mut s, "uncut_geometry", json!({"target": ground, "cutter": slab}));
+    assert!(toposolid_of(&s, ground).excavated_by.is_empty());
+    assert!(refused(&mut s, "uncut_geometry", json!({"target": ground, "cutter": slab})).contains("nothing to uncut"));
+    // A wall cut by the ground: it names the ground in `joined_by`, and loses what lies in it, in 3D and section.
+    let wall = run(&mut s, "wall", json!({"points": [[1000, 1000], [1000, 9000]], "base_offset": -1000, "height": 4000}))["ids"][0]
+        .as_u64()
+        .unwrap();
+    run(&mut s, "cut_geometry", json!({"target": wall, "cutter": ground}));
+    let guid = s.model.guid(ground as crate::model::Id);
+    assert_eq!(s.model.elements.get(wall as crate::model::Id).map(|e| e.joined_by().to_vec()), Some(vec![guid]));
+    assert!(!crate::view3d::join_voids(&s.model, wall as crate::model::Id, None).is_empty(), "the ground's solids cut it");
+    run(&mut s, "uncut_geometry", json!({"target": wall, "cutter": ground}));
+    assert_eq!(s.model.elements.get(wall as crate::model::Id).map(|e| e.joined_by().len()), Some(0));
+    // What neither way takes says why; a sub-division neither cuts nor is cut on its own.
+    let chair = id(&run(&mut s, "component", json!({"family": "Chair", "at": [1500, 1500]})));
+    assert!(refused(&mut s, "cut_geometry", json!({"target": chair, "cutter": ground})).contains("a toposolid cuts a wall"));
+    assert!(refused(&mut s, "cut_geometry", json!({"target": ground, "cutter": ground})).contains("cannot cut itself"));
+    let sub = id(&run(&mut s, "subdivide", json!({"id": ground, "boundary": square(1000.0, 2000.0)})));
+    assert!(refused(&mut s, "cut_geometry", json!({"target": sub, "cutter": slab})).contains("sub-division"));
+    // Deleting the ground takes it out of the wall's list.
+    run(&mut s, "cut_geometry", json!({"target": wall, "cutter": ground}));
+    run(&mut s, "delete", json!({"ids": [ground]}));
+    assert_eq!(s.model.elements.get(wall as crate::model::Id).map(|e| e.joined_by().len()), Some(0));
+}
+
+#[test]
+fn a_section_box_caps_the_ground_solid_in_its_layers() {
+    let mut s = Session::new();
+    // A new project's ground: 10 mm of grass over gravel; a box through the middle of it.
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+    run(&mut s, "section_box", json!({"min": [-1000, -1000, -2000], "max": [5000, 11000, 2000]}));
+    let look = crate::graphics::Look::of_3d(&s.model);
+    let caps = crate::view3d::CapSource::new(&s.model).caps(&s.model, &look, (50.0, crate::graphics::Detail::Fine));
+    // The box's east face at x = 5000 cuts the ground 10 m along and 300 deep: filled, not hollow.
+    let face: f64 = caps
+        .tris
+        .iter()
+        .filter(|t| t.owner == ground as crate::model::Id && t.p.iter().all(|p| (p[0] - 5000.0).abs() < 1e-6))
+        .map(|t| {
+            let [a, b, c] = t.p;
+            ((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])).abs() / 2.0
+        })
+        .sum();
+    assert!((face - 10000.0 * 300.0).abs() < 10.0, "{face}");
+    // Its two layers each in their material's colour, and no seam drawn between the pieces of one layer.
+    let colours: std::collections::BTreeSet<(u8, u8, u8)> =
+        caps.tris.iter().filter(|t| t.owner == ground as crate::model::Id).map(|t| (t.color.0, t.color.1, t.color.2)).collect();
+    assert!(colours.len() >= 2, "{colours:?}");
+    let across: Vec<_> = caps
+        .lines
+        .iter()
+        .filter(|(seg, _, owner)| *owner == ground as crate::model::Id && seg.iter().all(|p| (p[0] - 5000.0).abs() < 1e-6))
+        .filter(|(seg, _, _)| (seg[0][2] - seg[1][2]).abs() > 1.0 && (seg[0][1] - seg[1][1]).abs() < 1e-6)
+        .filter(|(seg, _, _)| seg[0][1] > 1.0 && seg[0][1] < 9999.0)
+        .collect();
+    assert!(across.is_empty(), "no upright seams inside the cut: {across:?}");
+}
+
+#[test]
+fn the_starter_grass_is_a_dark_green_pattern_of_scattered_tufts_in_plan() {
+    let mut s = Session::new();
+    let grass = s.model.materials["Grass"].clone();
+    assert_eq!((grass.surface_pattern.as_deref(), grass.surface_color), (Some("Grass"), Some(crate::model::GRASS_PEN)));
+    assert!(grass.surface_image.is_none() && grass.texture.is_some(), "a pattern in plan, its picture in 3D still");
+    let pattern = &s.model.fill_patterns["Grass"];
+    assert_eq!(pattern.target, crate::fills::Target::Drafting);
+    assert!(pattern.lines.len() >= 4 && pattern.lines.iter().all(|l| l.angle == 60.0 && l.dashes.len() == 2), "{pattern:?}");
+    // In plan, the ground's top is strokes of that green, with the paper between them.
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+    let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 400, height: 400 };
+    let rgba = crate::render::rgba(&crate::render::draw(&s.model, 100000, view), None).unwrap();
+    let image = rgba.as_chunks::<4>().0;
+    let green = image.iter().filter(|p| i32::from(p[1]) > i32::from(p[0]) + 40 && i32::from(p[1]) > i32::from(p[2]) + 40).count();
+    let total = image.len();
+    assert!(green > total / 100 && green < total / 2, "{green} of {total} pixels are the grass's strokes");
+    let _ = ground;
 }
 
 // ---- Contours from a datum (`FloorType::contour_datum`) ----

@@ -6,7 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable, sub, unit, weighed,
+    Camera, EDGE, Image, P3, SLAB, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable, sub, unit,
+    weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -145,6 +146,10 @@ impl CapSource {
             if matches!(solid, Solid::Mesh { cut: false, .. }) || matches!(m.elements.get(owner), Some(Element::Mass(_))) {
                 continue;
             }
+            // The ground is cut as its slabs, below.
+            if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) && matches!(solid, Solid::Mesh { .. }) {
+                continue;
+            }
             for (solid, layer) in layered_with(m, solid) {
                 let corners = solid.corners();
                 let Some((lo, hi)) = corners.iter().fold(None, |b: Option<(P3, P3)>, p| {
@@ -166,6 +171,14 @@ impl CapSource {
                     .unwrap_or(P2(1.0, 0.0));
                 pieces.push(Piece { solid, layer, lo, hi, along });
             }
+        }
+        // The ground: each slab a prism between its planes, in the layer of its type it lies in, so a box cuts it solid and
+        // filled as a section fills it rather than leaving it hollow.
+        for (id, t) in m.elements.iter().filter_map(|(id, e)| if let Element::Toposolid(t) = e { Some((*id, t)) } else { None }) {
+            if cancelled() {
+                return None;
+            }
+            pieces.extend(ground_pieces(m, id, t));
         }
         Some(CapSource { pieces, faces: Mutex::new(Vec::new()) })
     }
@@ -210,6 +223,7 @@ impl CapSource {
             return out;
         }
         let plain = look.is_plain();
+        let mut seams: Vec<(Id, Option<usize>, [P3; 2])> = Vec::new();
         for axis in 0..3 {
             let (a, b) = plane_of(axis);
             for (at, out_of_box) in [(lo[axis], -1.0), (hi[axis], 1.0)] {
@@ -250,13 +264,67 @@ impl CapSource {
                         out.tris.push(CapTri { p, owner, color, normal, cap });
                     }
                     let edge = if plain { EDGE } else { look.edge(owner, EDGE) };
+                    if matches!(m.elements.get(owner), Some(Element::Toposolid(_))) {
+                        seams.extend(geom::ring_edges(&ring).map(|(x, y)| (owner, p.layer, [at3(x), at3(y)])));
+                    }
                     out.lines.extend(geom::ring_edges(&ring).map(|(x, y)| ([at3(x), at3(y)], edge, owner)));
                     out.lines.extend(strokes.into_iter().map(|([x, y], c)| ([at3(x), at3(y)], c, owner)));
                 }
             }
         }
+        out.lines = without_seams(std::mem::take(&mut out.lines), &seams);
         out
     }
+}
+
+/// Toposolid `t` (element `id`) as the pieces a section box cuts: its slabs, each a prism, layer by layer where its type
+/// has layers, in the layer's material's colour.
+fn ground_pieces(m: &Model, id: Id, t: &crate::model::Toposolid) -> Vec<Piece> {
+    let layers = m.type_layers("toposolid", &t.type_name);
+    let slabs = m.toposolid_slabs(t);
+    let by_layer: Vec<(Vec<crate::site::topo::Slab>, Option<usize>, Rgb)> = if layers.len() < 2 {
+        vec![(slabs, None, SLAB)]
+    } else {
+        let variable = m.toposolid_under(t).map(|(_, v)| v);
+        crate::site::topo::layer_slabs(&slabs, layers, variable)
+            .into_iter()
+            .zip(layers)
+            .enumerate()
+            .map(|(k, (slabs, l))| (slabs, Some(k), m.materials.get(&l.material).map_or(SLAB, |x| Rgb(x.color[0], x.color[1], x.color[2]))))
+            .collect()
+    };
+    let mut out = Vec::new();
+    for (slabs, layer, color) in by_layer {
+        for s in slabs {
+            let solid = Solid::Prism { owner: id, color, tex: 0, ring: s.ring, bottom: s.bottom, top: s.top, curve: None, part: 0, vis: 0 };
+            let corners = solid.corners();
+            let Some((lo, hi)) = corners.iter().fold(None, |b: Option<(P3, P3)>, p| {
+                let (lo, hi) = b.unwrap_or((*p, *p));
+                Some((std::array::from_fn(|i| lo[i].min(p[i])), std::array::from_fn(|i| hi[i].max(p[i]))))
+            }) else {
+                continue;
+            };
+            out.push(Piece { solid, layer, lo, hi, along: P2(1.0, 0.0) });
+        }
+    }
+    out
+}
+
+/// `lines` less the seams inside one element's cut: a stretch two of its cut pieces in one layer both have along their
+/// edges, which the ground's slabs leave between them, is no edge of what is cut.
+fn without_seams(lines: Vec<([P3; 2], Rgb, Id)>, seams: &[(Id, Option<usize>, [P3; 2])]) -> Vec<([P3; 2], Rgb, Id)> {
+    if seams.is_empty() {
+        return lines;
+    }
+    let key = |p: P3| p.map(|v| (v * 10.0).round() as i64);
+    let pair = |[a, b]: [P3; 2]| if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) };
+    let mut count: std::collections::HashMap<(Id, Option<usize>, ([i64; 3], [i64; 3])), usize> = std::collections::HashMap::new();
+    for (owner, layer, seg) in seams {
+        *count.entry((*owner, *layer, pair(*seg))).or_default() += 1;
+    }
+    let shared: std::collections::HashSet<(Id, ([i64; 3], [i64; 3]))> =
+        count.into_iter().filter(|(_, n)| *n >= 2).map(|((owner, _, seg), _)| (owner, seg)).collect();
+    lines.into_iter().filter(|(seg, _, owner)| !shared.contains(&(*owner, pair(*seg)))).collect()
 }
 
 impl Piece {
@@ -274,6 +342,7 @@ fn layers_of(m: &Model, owner: Id) -> &[Layer] {
         Some(Element::Floor(f)) => m.type_layers("floor", &f.type_name),
         Some(Element::Roof(r)) => m.type_layers("roof", &r.type_name),
         Some(Element::Ceiling(c)) => m.type_layers("ceiling", &c.type_name),
+        Some(Element::Toposolid(t)) => m.type_layers("toposolid", &t.type_name),
         _ => &[],
     }
 }

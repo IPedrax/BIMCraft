@@ -8809,8 +8809,29 @@ impl BimApp {
             Tool::Vertex { delete: false } => msg!("Click a polyline or a spline where a vertex goes."),
             Tool::Vertex { delete: true } => msg!("Click a polyline's corner or a spline's point to take it out."),
             Tool::Split => msg!("Click a wall or a line where to split it."),
-            Tool::CutGeometry { uncut: false, target: None } => msg!("Pick the element to cut: a wall, floor, roof, ceiling or component."),
+            Tool::CutGeometry { uncut: false, target: None } => {
+                msg!("Pick the element to cut: a wall, floor, roof, ceiling, component or toposolid.")
+            }
             Tool::CutGeometry { uncut: true, target: None } => msg!("Pick the element to uncut."),
+            Tool::CutGeometry { uncut: false, target: Some(id) }
+                if matches!(self.session.model.elements.get(*id), Some(bimcraft_core::model::Element::Toposolid(_))) =>
+            {
+                msg!(
+                    "Pick what cuts the ground: a floor, roof, wall, footing, column, component or another toposolid. The earth over it stays. Esc picks another element."
+                )
+            }
+            Tool::CutGeometry { uncut: true, target: Some(id) }
+                if matches!(self.session.model.elements.get(*id), Some(bimcraft_core::model::Element::Toposolid(_))) =>
+            {
+                msg!("Pick the element that no longer cuts the ground. Esc picks another element.")
+            }
+            Tool::CutGeometry { uncut: false, target: Some(id) }
+                if self.session.model.wall(*id).is_none() && self.session.model.elements.get(*id).is_some_and(|e| e.joinable()) =>
+            {
+                msg!(
+                    "Pick the component whose voids cut the element, or a toposolid to cut away what lies in the ground. Esc picks another element."
+                )
+            }
             Tool::CutGeometry { uncut: false, target: Some(id) } if self.session.model.wall(*id).is_none() => {
                 msg!("Pick the component whose voids cut the element. Esc picks another element.")
             }
@@ -8818,7 +8839,9 @@ impl BimApp {
                 msg!("Pick the component to remove its cut. Esc picks another element.")
             }
             Tool::CutGeometry { uncut: false, target: Some(_) } => {
-                msg!("Pick the component whose voids cut the wall. Esc picks another wall.")
+                msg!(
+                    "Pick the component whose voids cut the wall, or a toposolid to cut away what lies in the ground. Esc picks another wall."
+                )
             }
             Tool::CutGeometry { uncut: true, target: Some(_) } => {
                 msg!("Pick the component that no longer cuts the wall. Esc picks another wall.")

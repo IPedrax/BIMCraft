@@ -440,6 +440,106 @@ pub fn layer_slabs(slabs: &[Slab], layers: &[crate::model::Layer], variable: Opt
     out
 }
 
+/// What of `slab`'s side from `a` to `b` (its ring counter-clockwise) no slab of `others` stands against: as triangles, each
+/// turned out of the slab. A side another slab stands against, as high as this one, is inside the ground and is not drawn, so
+/// no edge shows between two pieces of one top, in the 3D view or behind a section's cut; where the other is lower or
+/// higher, or stops part of the way along, what is left over it, under it or past it is drawn, so a pit's sides and a step
+/// in the ground are whole however the slabs round them were cut.
+fn side(slab: &Slab, a: P2, b: P2, others: &[&Slab]) -> Vec<[[f64; 3]; 3]> {
+    let len = a.dist(b);
+    if !(len > 1e-6) {
+        return Vec::new();
+    }
+    let along = (b - a) * (1.0 / len);
+    // Just past the side, outside this slab: to the right of the way it runs.
+    let out = P2(along.1, -along.0) * 0.02;
+    let point = |t: f64| a + (b - a) * t;
+    // Each height as it runs along the side, from `a` (0) to `b` (1): planes are flat, so heights run straight.
+    let line = |p: &Plane| (p.at(a), p.at(b));
+    let z = |f: (f64, f64), t: f64| f.0 + (f.1 - f.0) * t;
+    // Where along the side the others' corners lie on it: between two of them, the same slabs stand against it.
+    let mut cuts = vec![0.0, 1.0];
+    for o in others {
+        for q in &o.ring {
+            let t = (*q - a).dot(along) / len;
+            if t > 1e-9 && t < 1.0 - 1e-9 && (*q - point(t)).length() <= 0.05 {
+                cuts.push(t);
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|x, y| (*x - *y) * len < 1e-6);
+    let own = [line(&slab.bottom), line(&slab.top)];
+    let mut tris = Vec::new();
+    for w in cuts.windows(2) {
+        let (t0, t1) = (w[0], w[1]);
+        let mid = point((t0 + t1) / 2.0) + out;
+        // The heights that bound what shows here: its own bottom and top, and each other's that stands against it.
+        let mut heights: Vec<(f64, f64)> = own.to_vec();
+        for o in others.iter().filter(|o| geom::contains(&o.ring, mid)) {
+            heights.push(line(&o.bottom));
+            heights.push(line(&o.top));
+        }
+        // Where two of the heights cross, the order of them changes: each part between crossings is worked out once.
+        let mut parts = vec![t0, t1];
+        for (i, f) in heights.iter().enumerate() {
+            for g in heights.iter().skip(i + 1) {
+                let (d0, d1) = (z(*f, t0) - z(*g, t0), z(*f, t1) - z(*g, t1));
+                if d0 * d1 < 0.0 {
+                    parts.push(t0 + (t1 - t0) * d0 / (d0 - d1));
+                }
+            }
+        }
+        parts.sort_by(f64::total_cmp);
+        for p in parts.windows(2) {
+            let (u0, u1) = (p[0], p[1]);
+            if (u1 - u0) * len < 1e-6 {
+                continue;
+            }
+            let um = (u0 + u1) / 2.0;
+            // What of its own height shows at the middle, as the pairs of heights bounding each stretch of it: the others'
+            // reach a hundredth of a mm further, so two flush faces hide each other.
+            let mut open: Vec<(usize, usize)> = vec![(0, 1)];
+            for k in (2..heights.len()).step_by(2) {
+                let (lo, hi) = (z(heights[k], um) - 0.01, z(heights[k + 1], um) + 0.01);
+                open = open
+                    .into_iter()
+                    .flat_map(|(l, h)| {
+                        let (zl, zh) = (z(heights[l], um), z(heights[h], um));
+                        if hi <= zl || lo >= zh {
+                            return vec![(l, h)];
+                        }
+                        let mut keep = Vec::new();
+                        if lo > zl {
+                            keep.push((l, k));
+                        }
+                        if hi < zh {
+                            keep.push((k + 1, h));
+                        }
+                        keep
+                    })
+                    .collect();
+            }
+            let (pa, pb) = (point(u0), point(u1));
+            for (l, h) in open {
+                let (low, high) = (heights[l], heights[h]);
+                if z(high, um) - z(low, um) <= 1e-9 {
+                    continue;
+                }
+                let at = |q: P2, f: (f64, f64), u: f64| [q.0, q.1, z(f, u)];
+                // In two triangles; none of one where the top comes down to the bottom at an end.
+                if z(high, u1) - z(low, u1) > 1e-9 {
+                    tris.push([at(pa, low, u0), at(pb, low, u1), at(pb, high, u1)]);
+                }
+                if z(high, u0) - z(low, u0) > 1e-9 {
+                    tris.push([at(pa, low, u0), at(pb, high, u1), at(pa, high, u0)]);
+                }
+            }
+        }
+    }
+    tris
+}
+
 /// A toposolid's slabs as one mesh: their bottoms and sides first, then their tops, which the 3D view shades as one smooth
 /// surface (Smooth Shading) or as one face of flat facets, so no edge runs between them either way. Each slab is a ring in
 /// plan, of any shape (a piece round a shaft is not convex), between its two planes. The triangles, each
@@ -447,9 +547,7 @@ pub fn layer_slabs(slabs: &[Slab], layers: &[crate::model::Layer], variable: Opt
 pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
     let low = |slab: &Slab, q: P2| [q.0, q.1, slab.bottom.at(q)];
     let high = |slab: &Slab, q: P2| [q.0, q.1, slab.top.at(q)];
-    // A side that another slab stands against, as high as this one all along it, is inside the ground: it is not
-    // drawn, so no edge shows between two pieces of one top, in the 3D view or behind a section's cut. Asked just past
-    // the side at three places along it, so a side two smaller slabs stand against is found too.
+    // Each side is drawn where no other slab stands against it ([`side`]): the slabs near it are found on a grid.
     let boxes: Vec<[f64; 4]> = slabs
         .iter()
         .map(|s| {
@@ -461,8 +559,8 @@ pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
     let all = boxes.iter().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |a, b| {
         [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
     });
-    let side = (((all[2] - all[0]) * (all[3] - all[1])).max(1.0) / slabs.len().max(1) as f64).sqrt().max(1.0) * 2.0;
-    let cell = |x: f64, y: f64| (((x - all[0]) / side).floor() as i64, ((y - all[1]) / side).floor() as i64);
+    let step = (((all[2] - all[0]) * (all[3] - all[1])).max(1.0) / slabs.len().max(1) as f64).sqrt().max(1.0) * 2.0;
+    let cell = |x: f64, y: f64| (((x - all[0]) / step).floor() as i64, ((y - all[1]) / step).floor() as i64);
     let mut grid: std::collections::BTreeMap<(i64, i64), Vec<usize>> = std::collections::BTreeMap::new();
     if all.iter().all(|v| v.is_finite()) {
         for (i, b) in boxes.iter().enumerate() {
@@ -474,23 +572,29 @@ pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
             }
         }
     }
-    let inside = |own: usize, slab: &Slab, a: P2, b: P2| {
-        let len = a.dist(b);
-        if len < 1e-6 {
-            return true;
+    // The slabs whose boxes reach near the side from `a` to `b`.
+    let near = |a: P2, b: P2| {
+        let pad = 0.05;
+        let ((x0, y0), (x1, y1)) = (cell(a.0.min(b.0) - pad, a.1.min(b.1) - pad), cell(a.0.max(b.0) + pad, a.1.max(b.1) + pad));
+        let mut out: Vec<usize> = Vec::new();
+        // A long side over a fine grid: every slab, once, rather than every cell.
+        if x1.saturating_sub(x0).saturating_add(1).saturating_mul(y1.saturating_sub(y0).saturating_add(1)) > slabs.len() as i64 {
+            out.extend(0..slabs.len());
+        } else {
+            for x in x0..=x1 {
+                for y in y0..=y1 {
+                    out.extend(grid.get(&(x, y)).into_iter().flatten().copied());
+                }
+            }
+            out.sort_unstable();
+            out.dedup();
         }
-        // Just past the side, outside this slab: its ring runs counter-clockwise, so to the right of the way it runs.
-        let out = P2((b.1 - a.1) / len, -(b.0 - a.0) / len) * 0.02;
-        [1.0 / 6.0, 0.5, 5.0 / 6.0].into_iter().all(|f| {
-            let on = a + (b - a) * f;
-            let q = on + out;
-            grid.get(&cell(q.0, q.1)).into_iter().flatten().any(|&j| {
-                let Some(other) = slabs.get(j).filter(|_| j != own) else { return false };
-                geom::contains(&other.ring, q)
-                    && other.bottom.at(on) <= slab.bottom.at(on) + 0.01
-                    && other.top.at(on) >= slab.top.at(on) - 0.01
+        out.retain(|&j| {
+            boxes.get(j).is_some_and(|q| {
+                q[0] <= a.0.max(b.0) + pad && q[2] >= a.0.min(b.0) - pad && q[1] <= a.1.max(b.1) + pad && q[3] >= a.1.min(b.1) - pad
             })
-        })
+        });
+        out
     };
     let mut flat = Vec::new();
     let mut tops = Vec::new();
@@ -511,16 +615,8 @@ pub fn ground_mesh(slabs: &[Slab]) -> (Vec<[[f64; 3]; 3]>, usize) {
         let n = ring.len();
         for k in 0..n {
             let (a, b) = (at(k), at((k + 1) % n));
-            if inside(own, slab, a, b) {
-                continue;
-            }
-            // A side, in two triangles; none of one where the top comes down to the bottom at a corner.
-            if high(slab, b)[2] - low(slab, b)[2] > 1e-9 {
-                flat.push([low(slab, a), low(slab, b), high(slab, b)]);
-            }
-            if high(slab, a)[2] - low(slab, a)[2] > 1e-9 {
-                flat.push([low(slab, a), high(slab, b), high(slab, a)]);
-            }
+            let others: Vec<&Slab> = near(a, b).into_iter().filter(|j| *j != own).filter_map(|j| slabs.get(j)).collect();
+            flat.extend(side(slab, a, b, &others));
         }
     }
     let caps = flat.len();
@@ -540,6 +636,46 @@ mod tests {
         // An L inside a square: all of it.
         let l = vec![P2(1.0, 1.0), P2(9.0, 1.0), P2(9.0, 4.0), P2(4.0, 4.0), P2(4.0, 9.0), P2(1.0, 9.0)];
         assert!((overlap(&l, &sq(0.0, 0.0, 10.0)) - geom::area(&l).abs()).abs() < 1e-6);
+    }
+
+    /// The area of the mesh's upright faces in the plane x = `at` that face +x.
+    fn east_faces(tris: &[[[f64; 3]; 3]], at: f64) -> f64 {
+        tris.iter()
+            .filter(|t| t.iter().all(|p| (p[0] - at).abs() < 1e-9))
+            .map(|[a, b, c]| ((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])) / 2.0)
+            .filter(|nx| *nx > 0.0)
+            .sum()
+    }
+
+    #[test]
+    fn a_ground_mesh_draws_every_part_of_a_side_no_slab_stands_against() {
+        let slab = |x0: f64, y0: f64, x1: f64, y1: f64, bottom: f64, top: f64| Slab {
+            ring: vec![P2(x0, y0), P2(x1, y0), P2(x1, y1), P2(x0, y1)],
+            bottom: Plane::flat(bottom),
+            top: Plane::flat(top),
+            crust: None,
+        };
+        // A slab 30 long whose east side two others stand against, with a gap of 2 between them where a pit was cut: the
+        // side shows in the gap, 2 by 5, though either side of it is hidden.
+        let tris = ground_mesh(&[
+            slab(0.0, 0.0, 10.0, 30.0, 0.0, 5.0),
+            slab(10.0, 0.0, 20.0, 12.0, 0.0, 5.0),
+            slab(10.0, 14.0, 20.0, 30.0, 0.0, 5.0),
+        ])
+        .0;
+        assert!((east_faces(&tris, 10.0) - 10.0).abs() < 1e-9, "{}", east_faces(&tris, 10.0));
+        // One lower and one with a gap under it (a buried cut): what shows over the lower and between the two.
+        let tris = ground_mesh(&[
+            slab(0.0, 0.0, 10.0, 30.0, 0.0, 5.0),
+            slab(10.0, 0.0, 20.0, 30.0, 0.0, 2.0),
+            slab(10.0, 0.0, 20.0, 30.0, 3.0, 5.0),
+        ])
+        .0;
+        assert!((east_faces(&tris, 10.0) - 30.0).abs() < 1e-9, "{}", east_faces(&tris, 10.0));
+        // A sloped neighbour crossing the side's top: what of it lies over the neighbour, a triangle 15 along and 5 up.
+        let sloped = Slab { top: Plane { z: 0.0, g: P2(0.0, 1.0 / 3.0) }, ..slab(10.0, 0.0, 20.0, 30.0, 0.0, 0.0) };
+        let tris = ground_mesh(&[slab(0.0, 0.0, 10.0, 30.0, 0.0, 5.0), sloped]).0;
+        assert!((east_faces(&tris, 10.0) - 37.5).abs() < 1e-9, "{}", east_faces(&tris, 10.0));
     }
 
     #[test]

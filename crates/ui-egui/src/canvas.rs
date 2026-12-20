@@ -2631,7 +2631,11 @@ impl BimApp {
             let mut found: Vec<Id> = d
                 .pick_all(q, PICK)
                 .into_iter()
-                .filter(|id| !bimcraft_core::link::is_linked(*id) && model.elements.get(*id).and_then(Element::void_cuts).is_some())
+                .filter(|id| {
+                    // A toposolid of its own is cut too: by what digs into it.
+                    let ground = matches!(model.elements.get(*id), Some(Element::Toposolid(t)) if t.host.is_none());
+                    !bimcraft_core::link::is_linked(*id) && (ground || model.elements.get(*id).and_then(Element::void_cuts).is_some())
+                })
                 .collect();
             found.sort_by_key(|id| !uncut && model.curtain_refusal(*id).is_some());
             found

@@ -2152,6 +2152,22 @@ pub(crate) fn own_meshes(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec
             })
             .collect(),
         Some(e @ (Element::Floor(_) | Element::Ceiling(_) | Element::Roof(_))) => slab_solids(m, id, e),
+        // The ground: each of its slabs a closed prism, which cuts what lies in it (Cut Geometry with a toposolid).
+        Some(Element::Toposolid(t)) => m
+            .toposolid_slabs(t)
+            .into_iter()
+            .map(|s| Solid::Prism {
+                owner: id,
+                color: SLAB,
+                tex: 0,
+                ring: s.ring,
+                bottom: s.bottom,
+                top: s.top,
+                curve: None,
+                part: 0,
+                vis: 0,
+            })
+            .collect(),
         _ => Vec::new(),
     };
     solids
