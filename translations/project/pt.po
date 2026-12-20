@@ -190,7 +190,7 @@ msgstr ""
 msgid "Demand Factor"
 msgstr "Fator de demanda"
 
-#: crates/core/src/commands.rs:22268
+#: crates/core/src/commands.rs:22284
 msgid "Dependent"
 msgstr "Dependente"
 
@@ -208,7 +208,7 @@ msgid "Desk"
 msgstr "Escrivaninha"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:22061
+#: crates/core/src/commands.rs:22077
 msgid "Detail"
 msgstr "Detalhe"
 
@@ -285,9 +285,9 @@ msgstr "Elétrica - Iluminação"
 msgid "Electrical Power"
 msgstr "Elétrica - Força"
 
-#: crates/core/src/commands.rs:21900
-#: crates/core/src/commands.rs:21928
-#: crates/core/src/commands.rs:28178
+#: crates/core/src/commands.rs:21916
+#: crates/core/src/commands.rs:21944
+#: crates/core/src/commands.rs:28194
 msgid "Elevation"
 msgstr "Elevação"
 
@@ -625,7 +625,7 @@ msgid "Membrane"
 msgstr "Manta impermeável"
 
 #: crates/core/src/commands.rs:5807
-#: crates/core/src/commands.rs:26307
+#: crates/core/src/commands.rs:26323
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4506
 #: crates/core/src/model.rs:9553
@@ -794,7 +794,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:6281
 #: crates/core/src/commands.rs:6316
-#: crates/core/src/engine.rs:1608
+#: crates/core/src/engine.rs:1606
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
 #: crates/core/src/title_starters.rs:75
@@ -906,8 +906,8 @@ msgstr "Contrapiso"
 msgid "Seat Height"
 msgstr "Altura do assento"
 
-#: crates/core/src/commands.rs:21788
-#: crates/core/src/commands.rs:28177
+#: crates/core/src/commands.rs:21804
+#: crates/core/src/commands.rs:28193
 #: crates/core/src/schedule.rs:721
 #: crates/core/src/schedule.rs:749
 msgid "Section"
@@ -1155,7 +1155,7 @@ msgstr "Altura não delimitada"
 msgid "Unclassified"
 msgstr "Sem classificação"
 
-#: crates/core/src/commands.rs:22641
+#: crates/core/src/commands.rs:22657
 msgid "Unnamed"
 msgstr "Sem nome"
 
@@ -1283,4 +1283,3 @@ msgstr "espacial"
 #: crates/core/src/sheet.rs:618
 #~ msgid "SCALE AS INDICATED"
 #~ msgstr "ESCALA CONFORME INDICADO"
-

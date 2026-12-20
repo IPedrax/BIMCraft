@@ -7255,7 +7255,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:22268
+#: crates/core/src/commands.rs:22284
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -7361,7 +7361,7 @@ msgstr "Üst/Alt Ayır"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr "Üst/Alt Ayır: duvar ve kolonların üst ve alt uçları yeniden kendilerine ait olur"
 
-#: crates/core/src/commands.rs:22061
+#: crates/core/src/commands.rs:22077
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:885
 #: crates/ui-egui/src/editor/document.rs:930
@@ -27321,7 +27321,7 @@ msgstr "Kilidi Aç"
 msgid "Unlock alignment"
 msgstr "Hizalama kilidini aç"
 
-#: crates/core/src/commands.rs:22641
+#: crates/core/src/commands.rs:22657
 msgid "Unnamed"
 msgstr "Adsız"
 
