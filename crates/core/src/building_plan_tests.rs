@@ -686,7 +686,7 @@ fn grids_skipped_lists_degenerate_and_duplicate_axes() {
     let p = plan(&mut s, json!({"axes": true}));
     let (ga, gb, gc, gd) = (s.model.guid(a), s.model.guid(b), s.model.guid(c), s.model.guid(degenerate));
     let (kept, dropped) = if gb < gc { (gb, gc) } else { (gc, gb) };
-    let mut want = vec![(gd, "degenerate grid"), (dropped, "duplicate grid")];
+    let mut want = [(gd, "degenerate grid"), (dropped, "duplicate grid")];
     want.sort_by_key(|x| x.0);
     let want: Vec<Value> = want.iter().map(|(g, r)| json!({"grid": g, "reason": r})).collect();
     assert_eq!(p["grids_skipped"], json!(want), "{p}");
