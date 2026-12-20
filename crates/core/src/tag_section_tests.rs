@@ -27,14 +27,17 @@ fn house(s: &mut Session) -> (u64, u64, u64, u64) {
     (window, door, elevation, section)
 }
 
+/// A pixel box: its lowest x and y, and its highest.
+type PixelBox = ([f32; 2], [f32; 2]);
+
 /// The pixel box of what `id` draws in section or elevation `view`, if anything, and the view it is drawn through.
-fn drawn_in(s: &Session, view: u64, id: u64) -> (Option<([f32; 2], [f32; 2])>, render::View) {
+fn drawn_in(s: &Session, view: u64, id: u64) -> (Option<PixelBox>, render::View) {
     let pixels = render::section_fit(&s.model, view, 1200, 800);
     let d = render::section(&s.model, view, pixels);
     (owned_box(&d, id), pixels)
 }
 
-fn owned_box(d: &render::Drawing, id: u64) -> Option<([f32; 2], [f32; 2])> {
+fn owned_box(d: &render::Drawing, id: u64) -> Option<PixelBox> {
     let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
     for (p, o) in d.prims.iter().zip(&d.owners) {
         if *o != Some(id as Id) {
