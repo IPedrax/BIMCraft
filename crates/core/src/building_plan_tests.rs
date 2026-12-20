@@ -247,11 +247,13 @@ fn a_house_plans_its_walls_openings_offsets_and_overall_extents() {
     assert_eq!(values(openings), vec![1750.0, 900.0, 2950.0, 1200.0, 1600.0]);
     assert_eq!(openings["at"], json!([4000.0, -1500.0]), "{openings}");
     assert_eq!(openings["heuristic"], json!(""), "{openings}");
-    // The right wall's door has its own chain outside it, clear of the bottom wall's.
+    // The right wall's door has its own chain outside it, clear of the bottom wall's. Its first offset
+    // (900) meets the bottom wall's thickness chain under the corner, so the next (1300) places it at
+    // x = 8000 + 200 + 1300.
     let right = chain(&p, &format!("wall:{}:openings", s.model.guid(walls[1])));
     assert_eq!(right["ok"], json!(true), "{right}");
     assert_eq!(values(right), vec![2750.0, 900.0, 2750.0], "{right}");
-    assert_eq!(right["at"], json!([9100.0, 3000.0]), "{right}");
+    assert_eq!(right["at"], json!([9500.0, 3000.0]), "{right}");
     assert_eq!(right["heuristic"], json!(""), "{right}");
     assert_ne!(right["at"], openings["at"]);
     // The offsets between parallel facades, and the overall extents below and to the right.

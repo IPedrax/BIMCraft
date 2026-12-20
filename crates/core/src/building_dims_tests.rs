@@ -550,17 +550,17 @@ fn locked_axis_dimension_is_not_replanned() {
         ids.push(make_auto(&mut s, level_id, &ch, key));
     }
     let (id12, id23, id13) = (ids[0], ids[1], ids[2]);
-    run(&mut s, "dimension_constraint", json!({"id": id12, "locked": [0]}));
-    let (locked0, before23, before13) = (dimension_of(&s, id12), dimension_of(&s, id23), dimension_of(&s, id13));
-    // Moving X2 by -500: the locked dimension keeps its 3000 mm and its place (constraints move X1 with X2),
-    // while the other two axis chains are replanned from the plan.
+    run(&mut s, "dimension_constraint", json!({"id": id13, "locked": [0]}));
+    let (before12, before23, locked0) = (dimension_of(&s, id12), dimension_of(&s, id23), dimension_of(&s, id13));
+    // Moving the middle axis X2 by -500 keeps all three axes crossing the building: the locked overall
+    // dimension keeps its 8000 and its place, while both adjacent chains are replanned from the plan.
     run(&mut s, "move", json!({"ids": [axes[1]], "by": [-500, 0]}));
-    assert_eq!(dimension_of(&s, id12), locked0, "a locked dimension is never replanned");
-    assert_eq!(values_of(&s, id12), json!([3000.0]));
+    assert_eq!(dimension_of(&s, id13), locked0, "a locked dimension is never replanned");
+    assert_eq!(values_of(&s, id13), json!([8000.0]));
+    assert_ne!(dimension_of(&s, id12).at, before12.at);
     assert_ne!(dimension_of(&s, id23).at, before23.at);
-    assert_ne!(dimension_of(&s, id13).at, before13.at);
+    assert_eq!(values_of(&s, id12), json!([2500.0]));
     assert_eq!(values_of(&s, id23), json!([5500.0]));
-    assert_eq!(values_of(&s, id13), json!([8500.0]), "X1 followed X2: -500 to X4 8000");
     assert!(s.model.check().is_ok(), "{:?}", s.model.check());
 }
 
@@ -606,15 +606,15 @@ fn equal_axis_dimension_is_not_replanned() {
     let eq0 = dimension_of(&s, eq);
     assert!(eq0.equal && eq0.auto.is_some(), "{eq0:?}");
     let (adj0, adj1) = (dimension_of(&s, adjacent[0]), dimension_of(&s, adjacent[1]));
-    // Moving the outer axis keeps its segments equal by spreading the middle one; the equal automatic dimension
-    // stays as it was while the adjacent automatic chains are replanned.
-    run(&mut s, "move", json!({"ids": [ys[2]], "by": [0, 300]}));
+    // Moving the outer axis by 100 keeps all three axes crossing the building; equality spreads the middle
+    // one by 50, the equal automatic dimension stays as it was, and the adjacent automatic chains are replanned.
+    run(&mut s, "move", json!({"ids": [ys[2]], "by": [0, 100]}));
     assert_eq!(dimension_of(&s, eq), eq0, "an equal dimension is never replanned");
-    assert_eq!(values_of(&s, eq), json!([3150.0, 3150.0]));
+    assert_eq!(values_of(&s, eq), json!([3050.0, 3050.0]));
     assert_ne!(dimension_of(&s, adjacent[0]).at, adj0.at);
     assert_ne!(dimension_of(&s, adjacent[1]).at, adj1.at);
-    assert_eq!(values_of(&s, adjacent[0]), json!([3150.0]));
-    assert_eq!(values_of(&s, adjacent[1]), json!([3150.0]));
+    assert_eq!(values_of(&s, adjacent[0]), json!([3050.0]));
+    assert_eq!(values_of(&s, adjacent[1]), json!([3050.0]));
     assert!(s.model.check().is_ok(), "{:?}", s.model.check());
 }
 
