@@ -94,3 +94,20 @@ fn a_gable_stays_a_gable_and_a_deleted_wall_leaves_its_edge_drawn() {
     assert_eq!(r.sketch.iter().filter(|l| l.picked.is_none()).count(), 1, "the north line drawn now");
     assert!(s.model.roof_faces(&r).is_ok_and(|f| !f.is_empty()));
 }
+
+#[test]
+fn a_roof_given_an_overhang_over_picked_lines_keeps_it_out_from_the_face_as_its_wall_moves() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let sketch: Vec<Value> = w.iter().map(|w| json!({"picked": {"wall": w, "face": "exterior-finish"}})).collect();
+    let id = run(&mut s, "roof", json!({"sketch": sketch, "slope": 30, "overhang": 600, "rafter_or_truss": "rafter"}))["id"]
+        .as_u64()
+        .unwrap_or_default();
+    let r = roof_of(&s, id);
+    assert!(r.sketch.iter().all(|l| l.picked.is_some_and(|p| p.offset == 600.0)), "the overhang is the picks' offset");
+    assert!(edge_at(&r, -700.0).is_some(), "the south eave 600 out from the face: {:?}", r.boundary);
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -500]}));
+    let r = roof_of(&s, id);
+    let south = edge_at(&r, -1200.0).expect("the eave moved with its wall, 600 out still");
+    assert_eq!(s.model.roof_bearing(&r, south), Some(800.0), "still bearing on the wall's inside face");
+}
