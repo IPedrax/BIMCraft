@@ -1021,8 +1021,6 @@ pub struct BimApp {
     pub(crate) pick_flip: bool,
     /// A soffit's Pick Walls and Pick Roof Edges: the Options Bar's Lock, whether a picked line comes in locked (Revit's default).
     pub(crate) pick_lock: bool,
-    /// Define Slope, of a roof footprint's Pick Walls: whether the lines picked next slope the roof.
-    pub(crate) pick_slope: bool,
     /// Walls' Outline: the line of the walls the contour follows (their centre line, their interior or their exterior
     /// face), which component of a wall that face is (its finish or its core) and how far out from it the line lies.
     pub(crate) outline_side: crate::sketch::OutlineSide,
@@ -1811,7 +1809,7 @@ fn plugin_button(ui: &mut Ui, label: &str, tip: &str) -> Response {
     for (i, line) in lines.iter().enumerate() {
         ui.painter().text(top + vec2(0.0, 13.0 * i as f32), Align2::CENTER_CENTER, line, font.clone(), ink);
     }
-    tooltip(r, tip)
+    r.on_hover_text(tip)
 }
 
 /// A plugin's button in its panel's list: its row is text alone, as its ribbon button has no icon.
@@ -1828,7 +1826,7 @@ fn plugin_row(ui: &mut Ui, label: &str, tip: &str) -> Response {
     let p = ui.painter();
     p.rect(rect, 4.0, fill, stroke, StrokeKind::Inside);
     p.text(rect.left_center() + vec2(10.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(12.5), ink);
-    tooltip(r, t(tip))
+    r.on_hover_text(t(tip))
 }
 
 fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, context: &str, own: Option<Color32>) -> Response {
@@ -1881,25 +1879,7 @@ fn ribbon_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, 
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
     }
-    tooltip(r, tip)
-}
-
-/// A tool's tooltip, laid out as Revit's: its name in bold, then what it does on a line of its own. `tip` is "Name: what it
-/// does", as every tool's is written; one without a name is shown as it is.
-pub(crate) fn tooltip(r: Response, tip: &str) -> Response {
-    let Some((name, does)) = tip.split_once(": ").filter(|(name, _)| name.chars().count() <= 48 && !name.contains('.')) else {
-        return r.on_hover_text(tip);
-    };
-    let mut does = does.to_string();
-    if let Some(first) = does.chars().next() {
-        does.replace_range(..first.len_utf8(), &first.to_uppercase().to_string());
-    }
-    let name = name.to_string();
-    r.on_hover_ui(move |ui| {
-        ui.set_max_width(320.0);
-        ui.label(RichText::new(&name).strong());
-        ui.label(&does);
-    })
+    r.on_hover_text(tip)
 }
 
 /// A small ribbon button: an icon alone, as in Revit's Modify panel; its name in its tooltip.
@@ -1916,9 +1896,7 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
     }
     let (label, tip) = (t(label), t(tip));
     let tip = crate::shortcuts::tip_with_shortcuts(name, tip);
-    // A gallery's cell is smaller, so three rows stand where two buttons do (`ribbon::gallery`).
-    let (size, side, round) = if ribbon::in_gallery() { (ribbon::GALLERY_CELL, 16.0, 4.0) } else { (vec2(30.0, 25.0), 19.0, 6.0) };
-    let (rect, r) = ui.allocate_exact_size(size, Sense::click());
+    let (rect, r) = ui.allocate_exact_size(vec2(30.0, 25.0), Sense::click());
     let enabled = ui.is_enabled();
     r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, active, label));
     let (fill, stroke, ink) = match (active, r.hovered() && enabled) {
@@ -1927,12 +1905,12 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
         (false, false) => (Color32::TRANSPARENT, Stroke::NONE, if enabled { pal().icon } else { pal().icon.gamma_multiply(0.35) }),
     };
     let stroke = if r.has_focus() { style::focus_ring() } else { stroke };
-    ui.painter().rect(rect, round, fill, stroke, StrokeKind::Inside);
-    icons::paint(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(side, side)), ink);
+    ui.painter().rect(rect, 6.0, fill, stroke, StrokeKind::Inside);
+    icons::paint(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(19.0, 19.0)), ink);
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
     }
-    tooltip(r, &tip)
+    r.on_hover_text(tip)
 }
 
 /// A ribbon button in its panel's list: a row of its icon and its name.
@@ -1990,7 +1968,7 @@ fn list_row_in(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str, co
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
     }
-    tooltip(r, tip)
+    r.on_hover_text(tip)
 }
 
 /// In Edit Tools a tool's button or row is a box to tick, what the ribbon or the Tools palette shows: a click ticks or clears it and
@@ -2059,7 +2037,7 @@ pub(crate) fn stacked_button(ui: &mut Ui, icon: Icon, label: &str, active: bool,
     if ribbon::editing_tools() {
         return edit_tool(ui, r, rect, name);
     }
-    tooltip(r, tip)
+    r.on_hover_text(tip)
 }
 
 /// A small icon button, named for screen readers and tests.
@@ -2092,7 +2070,7 @@ fn toggle_button(ui: &mut Ui, icon: Icon, label: &str, on: bool, tip: &str) -> R
         ui.painter().rect_stroke(rect, 6.0, style::focus_ring(), StrokeKind::Inside);
     }
     icons::paint(ui.painter(), icon, Rect::from_center_size(rect.center(), vec2(18.0, 18.0)), if on { Color32::WHITE } else { ink });
-    tooltip(r, tip)
+    r.on_hover_text(tip)
 }
 
 /// An undo step as Undo's list names it: what it made (Create Walls) or took away (Delete Door), or else its command.
@@ -2463,7 +2441,6 @@ impl BimApp {
             pick_offset: String::new(),
             pick_flip: false,
             pick_lock: true,
-            pick_slope: true,
             outline_side: crate::sketch::OutlineSide::Interior,
             outline_core: true,
             outline_offset: String::new(),
@@ -7638,19 +7615,11 @@ impl BimApp {
     fn modify_tab(&mut self, ui: &mut Ui) {
         self.select_panel(ui);
         if self.sketch.is_some() {
-            // As Revit's sketch tabs run: Mode, Draw, what the tool in hand adds, then the sketch's Modify tools. (In a
-            // panel's list and the Tools palette, Mode is still last, as its rows were.)
-            if !ribbon::listing() {
-                self.mode_panel(ui);
-            }
             self.sketch_draw(ui);
             self.ramp_sketch_panel(ui);
             self.walls_outline_panel(ui);
-            self.pick_walls_panels(ui);
             self.sketch_modify_panel(ui);
-            if ribbon::listing() {
-                self.mode_panel(ui);
-            }
+            self.mode_panel(ui);
             return;
         }
         self.sketch_starters(ui);

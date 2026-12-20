@@ -358,15 +358,16 @@ impl BimApp {
         }
     }
 
-    /// The level, offset and Options Bar values a sketched roof is made with, or None and the status says which number is wrong.
+    /// The level, offset and Options Bar values a roof is made with, or None and the status says which number is wrong.
     fn roof_plan(&mut self, level: Id, surface: Option<Plane>) -> Option<(Id, f64, f64, f64, bool, bool)> {
         let Some(slope) = number(&self.roof_slope) else {
             self.bad_roof_options();
             return None;
         };
-        // A sketched line is the roof's edge, as Revit's footprint is: Pick Walls' Overhang has already put the line
-        // where the eave ends, so nothing is added to it again.
-        let overhang = 0.0;
+        let Some(overhang) = self.session.model.units.parse(&self.roof_overhang) else {
+            self.bad_roof_options();
+            return None;
+        };
         let given = surface.is_some();
         let on = if given {
             level

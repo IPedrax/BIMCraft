@@ -472,3 +472,31 @@ fn a_roof_redrawn_from_another_corner_keeps_its_soffits_locks_on_their_edges() {
     run(&mut s, "move", json!({"ids": [b], "by": [0, -300]}));
     assert!(soffit(&s.model, so).boundary.iter().any(|p| (p.1 + 300.0).abs() < 0.01), "{:?}", soffit(&s.model, so).boundary);
 }
+
+/// A command that touches nothing a soffit is locked to leaves it as it was: a wall far off moved (the skip in `keep`).
+#[test]
+fn a_wall_far_from_a_soffit_moved_leaves_it_untouched() {
+    let (mut s, walls, roof) = house();
+    let id = id_of(&run(&mut s, "soffit", json!({"loops": [roof_loop(roof), wall_loop(&walls, "exterior-finish")], "offset": 2800})));
+    let far = run(&mut s, "wall", json!({"points": [[30000, 30000], [34000, 30000]]}))["ids"][0].as_u64().unwrap() as Id;
+    let before = soffit(&s.model, id).clone();
+    run(&mut s, "move", json!({"ids": [far], "by": [500, 700]}));
+    assert_eq!(*soffit(&s.model, id), before);
+}
+
+/// A wall joined to a locked one moved: the soffit is what a keep of every soffit would make, its locked lines on their faces.
+#[test]
+fn a_neighbour_of_a_locked_wall_moved_leaves_the_soffit_right() {
+    let (mut s, walls, roof) = house();
+    let id = id_of(&run(
+        &mut s,
+        "soffit",
+        json!({"loops": [[{"roof": roof, "edge": 0}, [[4600, -600], [4600, 0]], {"wall": walls[3]}, [[-600, 0], [-600, -600]]]]}),
+    ));
+    assert_eq!(soffit(&s.model, id).locks.len(), 2);
+    run(&mut s, "move", json!({"ids": [walls[0]], "by": [-200, 0]}));
+    let so = soffit(&s.model, id).clone();
+    assert_eq!(so.locks.len(), 2, "{:?}", so.locks);
+    assert_eq!(crate::soffit::locks_kept(&s.model, &so.sketch, &so.locks), so.locks, "every locked line lies on its host");
+    assert!(crate::soffit::followed(&s.model, &so.sketch, &so.locks).is_none(), "a keep of it would move nothing");
+}
