@@ -337,8 +337,10 @@ fn what_was_fetched_with_is_said_when_it_is_done() {
 /// Steps frames until the map has a picture of a tile, or fails.
 fn until_tiles(h: &mut Harness<BimApp>) {
     let start = Instant::now();
-    while h.state().map().is_some_and(|m| m.ready() == 0) {
-        assert!(start.elapsed() < Duration::from_secs(20), "no tile ever came");
+    // Every tile asked for answered, not just the first: the map asks them all in one frame, and its two fetching
+    // threads bring them one at a time.
+    while h.state().map().is_none_or(|m| m.ready() == 0 || m.pending()) {
+        assert!(start.elapsed() < Duration::from_secs(20), "not every tile came");
         std::thread::sleep(Duration::from_millis(5));
         h.step();
     }
