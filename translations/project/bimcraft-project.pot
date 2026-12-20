@@ -194,8 +194,8 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:8371
-#: crates/core/src/render.rs:8887
+#: crates/core/src/render.rs:8437
+#: crates/core/src/render.rs:8953
 msgid "DN"
 msgstr ""
 
@@ -1253,8 +1253,8 @@ msgstr ""
 msgid "Type"
 msgstr ""
 
-#: crates/core/src/render.rs:8371
-#: crates/core/src/render.rs:8887
+#: crates/core/src/render.rs:8437
+#: crates/core/src/render.rs:8953
 msgid "UP"
 msgstr ""
 
