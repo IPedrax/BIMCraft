@@ -770,8 +770,13 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                     *at = at.filter(|g| copied(g) || here(g));
                 }
             }
-            Element::Roof(r) => r.join = r.join.filter(|g| copied(g) || here(g)),
-            // A floor pasted without the walls it was picked on lets them go: its edges stay where they are, drawn.
+            // A roof or a floor pasted without the walls it was picked on lets them go: its edges stay where they are, drawn.
+            Element::Roof(r) => {
+                r.join = r.join.filter(|g| copied(g) || here(g));
+                for l in &mut r.sketch {
+                    l.picked = l.picked.take().filter(|p| copied(&p.wall));
+                }
+            }
             Element::Floor(f) => {
                 for l in &mut f.sketch {
                     l.picked = l.picked.take().filter(|p| copied(&p.wall));
