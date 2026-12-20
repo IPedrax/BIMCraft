@@ -1004,13 +1004,11 @@ impl Session {
                 }
                 // A dimension to a wall layer the command took away loses it, as Revit drops it, and the reply warns.
                 let mut layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
-                // A floor's Pick Walls lines follow the walls the command changed, in its step (#680).
-                if cmd.undoable {
-                    layer_notes.extend(crate::pick_walls::follow(self, &before)?);
-                }
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
                     crate::constraints::keep(self, &before)?;
+                    // A floor's Pick Walls lines follow the walls the command changed, the locks' moves too, in its step (#680).
+                    layer_notes.extend(crate::pick_walls::follow(self, &before)?);
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // Tests hold that to what following every level makes.
