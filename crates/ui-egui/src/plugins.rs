@@ -14,10 +14,10 @@ use std::sync::mpsc::TryRecvError;
 
 use bimcraft_i18n::msg;
 use bimcraft_plugin::{
-    Broken, DialogAnswer, Entry, Level, ListAction, ListRow, Plugin, Plugins, RibbonTab, Settings, Status, UpdateRecord, UpdateSettings,
-    update,
+    Broken, DialogAnswer, DialogLink, DialogTone, Entry, Level, ListAction, ListRow, Plugin, Plugins, RibbonTab, Settings, Status,
+    UpdateRecord, UpdateSettings, update,
 };
-use egui::{Align, Context, Id as UiId, Label, Layout, RichText, ScrollArea, Ui};
+use egui::{Align, Context, Id as UiId, Label, Layout, OpenUrl, RichText, ScrollArea, Ui};
 
 use crate::markdown::{self, Document};
 use crate::plugin_form::PluginForm;
@@ -42,6 +42,17 @@ pub(crate) fn icon_of_named(name: Option<&str>) -> crate::icons::Icon {
 /// The icon of a ribbon command.
 fn icon_of(command: &bimcraft_plugin::RibbonCommand) -> crate::icons::Icon {
     icon_of_named(command.icon.as_deref())
+}
+
+/// A dialog tone's accent colour, host-written label and ASCII symbol: the label and symbol carry the meaning along
+/// with the colour, so the tone is readable and accessible without it.
+fn tone_style(tone: DialogTone) -> (egui::Color32, &'static str, &'static str) {
+    match tone {
+        DialogTone::Info => (pal().accent_ink, t("Info"), "i"),
+        DialogTone::Warning => (pal().warning, t("Warning"), "!"),
+        DialogTone::Error => (pal().error, t("Error"), "x"),
+        DialogTone::Success => (pal().success, t("Success"), "+"),
+    }
 }
 
 /// What the window asks for when a row or the footer is clicked; done after it has drawn, when it no longer borrows the app.
@@ -122,6 +133,8 @@ pub(crate) struct PluginDialog {
     pub(crate) origin_panel: Option<String>,
     pub(crate) title: String,
     pub(crate) message: String,
+    pub(crate) tone: DialogTone,
+    pub(crate) link: Option<DialogLink>,
     pub(crate) empty: String,
     pub(crate) search: bool,
     pub(crate) search_text: String,
@@ -683,6 +696,14 @@ impl BimApp {
                 return;
             }
         };
+        // The answer checked the URL already; the window checks it again before drawing or following it.
+        if let Some(link) = answer.link.take() {
+            if markdown::active_link(&link.url) {
+                answer.link = Some(link);
+            } else {
+                self.plugins.note(plugin, Level::Warning, "the dialog's link wasn't shown: its URL isn't an http(s) address");
+            }
+        }
         for row in &mut answer.rows {
             if let Some(icon) = &row.icon
                 && !bimcraft_plugin::ICONS.contains(&icon.as_str())
@@ -719,6 +740,8 @@ impl BimApp {
             origin_panel: origin_panel.map(str::to_string),
             title: answer.title,
             message: answer.message,
+            tone: answer.tone,
+            link: answer.link,
             empty: answer.empty,
             search: answer.search,
             search_text: String::new(),
@@ -892,10 +915,29 @@ impl BimApp {
             dialog.search_text.clear();
             dialog.open_rows.clear();
         }
-        let (mut close, mut chosen): (bool, Option<DialogChoice>) = (false, None);
+        let (mut close, mut chosen, mut open_link): (bool, Option<DialogChoice>, Option<String>) = (false, None, None);
         let r = Modal::new(UiId::unique("plugin-dialog"), dialog.title.clone()).width(680.0).show(ctx, |ui| {
             crate::popup::body_salted(ui, ("plugin-dialog-body", dialog.serial), |ui| {
                 ui.add_space(4.0);
+                if dialog.tone != DialogTone::Info {
+                    let (color, label, symbol) = tone_style(dialog.tone);
+                    ui.horizontal(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                        {
+                            let painter = ui.painter();
+                            painter.circle_filled(rect.center(), 9.0, color);
+                            painter.text(
+                                rect.center(),
+                                egui::Align2::CENTER_CENTER,
+                                symbol,
+                                egui::FontId::proportional(12.0),
+                                pal().surface,
+                            );
+                        }
+                        ui.label(RichText::new(label).strong().color(color));
+                    });
+                    ui.add_space(4.0);
+                }
                 if !dialog.message.is_empty() {
                     ui.add(Label::new(RichText::new(&dialog.message).color(pal().muted)).selectable(true));
                     ui.add_space(6.0);
@@ -934,7 +976,7 @@ impl BimApp {
                     .collect();
                 let shown: BTreeSet<&str> = visible.iter().map(|&i| dialog.rows[i].id.as_str()).collect();
                 dialog.open_rows.retain(|id| shown.contains(id.as_str()));
-                if visible.is_empty() {
+                if visible.is_empty() && !dialog.rows.is_empty() {
                     let empty = if dialog.empty.is_empty() { t("No items").to_string() } else { dialog.empty.clone() };
                     ui.label(RichText::new(empty).color(pal().muted));
                 }
@@ -1048,9 +1090,29 @@ impl BimApp {
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                     close = ui.button(t("Close")).clicked();
+                    if let Some(link) = &dialog.link {
+                        let url = link.url.as_str();
+                        // The answer and apply checked it; the click checks again before any URL reaches open_url.
+                        if markdown::active_link(url) {
+                            let label = link.label.as_deref().filter(|label| !label.trim().is_empty()).unwrap_or(url);
+                            let button = egui::Button::new(RichText::new(label).strong().color(pal().accent_ink)).fill(pal().select_fill);
+                            if ui.add(button).on_hover_text(url).clicked() {
+                                open_link = Some(url.to_string());
+                            }
+                        }
+                    }
                 });
             });
         });
+        // Following the link is the user's click alone and never calls the plugin; the window closes as on Close.
+        if let Some(url) = open_link {
+            if markdown::active_link(&url) {
+                ctx.open_url(OpenUrl::new_tab(url));
+            } else {
+                self.plugins.note(&dialog.plugin, Level::Warning, "the dialog's link wasn't opened: its URL isn't an http(s) address");
+            }
+            return;
+        }
         let Some(choice) = chosen else {
             if close || r.should_close() {
                 return;

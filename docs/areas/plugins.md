@@ -123,7 +123,7 @@ BIMCraft commands, but not the commands of other plugins.
 
 `info` returns `{"app":"bimcraft","version":"…","abi":5,"units":"mm","project":"…",
 "selection":[100123,100124],"selection_guids":["6f5e7e2a-1d3b-4c0a-9a55-0f3e5d7c8b91","a1b2c3d4-e5f6-4789-8abc-def012345678"],
-"markdown_reports":true,"plugin_dialogs":true,"progress_batches":true,
+"markdown_reports":true,"plugin_dialogs":true,"dialog_links":true,"dialog_tones":true,"progress_batches":true,
 "elements_options":{"count_only":true,"only":true,"categories":true},"box_hits":true,"room_dimension_plan":true,
 "door_dimension_plan":true,"building_dimension_plan":true,"building_dimension_axes":true,
 "host_id":"64f1c0de9a7b4e2d8c3f5a6b7d8e9f00","host_binding":true,"trusted_clock":true,"plugin_failures":true,
@@ -133,7 +133,9 @@ extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4
 from it. `markdown_reports` is also an extension: when it is present, a function may answer with a report
 `{"report": {"text": "...", "format": "markdown"}}` and the window shows it formatted. An older host without that
 field understands only a string `report`, so a plugin may keep plain text for it. `plugin_dialogs` is another
-extension: when it is `true`, a function may answer with a `dialog` modal list (see "Dialog answers" below). A plugin
+extension: when it is `true`, a function may answer with a `dialog` modal list (see "Dialog answers" below).
+`dialog_links` and `dialog_tones` are set with it when the host draws the dialog's checked link button and its tone
+accent; an older host leaves them out, so a plugin checks each and sends `link`/`tone` only when the flag is present. A plugin
 checks it and keeps its panel list fallback on an older host that leaves the field out. `progress_batches` is an
 extension for the `@batch <n>` service line (see "Background calls, progress and batches" below): a script checks it
 and prints `@batch` only when the host shows it. `selection` and
@@ -1164,6 +1166,7 @@ publish step is needed.
 {"dialog": {
   "title": "Choose component",
   "message": "Library: /path/to/08_components_by_area",
+  "tone": "info",
   "search": true,
   "empty": "No components in the library folder",
   "rows": [
@@ -1183,6 +1186,19 @@ publish step is needed.
   `fields?`, `actions?` up to 4), and its `id` is unique within the dialog. An unknown key, wrong type, over-limit
   value, duplicate `id` or row outside the panel's limits refuses the whole dialog with one line in the plugin log;
   the other keys of the answer are still handled.
+- `tone` is optional and one of `info` (the default and the neutral look), `warning`, `error` or `success`; `null` is
+  the default. The window shows a warning/error/success tone with its own accent, symbol and label (not only colour);
+  an unknown name or another type refuses the dialog. `link` is optional (`null` or absent is no link): an object with
+  exactly `url` (required) and `label` (optional). `url` is an absolute `http://` or `https://` address of 1–2048
+  characters with a host and no spaces or control characters; `javascript:`, `data:`, `file:`, `ftp:`, relative paths
+  and other schemes refuse the dialog. `label` is trimmed, 1–120 characters with no control characters (an empty one
+  is no label: the button shows the URL). An extra key or bad value refuses the whole dialog with one line in the
+  log. The link is a main button beside Close; only the user's click opens it in the system browser and closes the
+  window (the plugin isn't called). Showing the dialog, `Close`, Escape and the corner's × never open it.
+- For a notice, `rows` may be empty and `search` false: the window then shows the title, message, tone, Close and the
+  link button, with no search field and no "No items"/`empty` line. A non-empty list whose filter matches nothing
+  still shows `empty`/"No items" as before. Older plugins without `tone`/`link` keep the same window; an older host
+  without `dialog_tones`/`dialog_links` in `host_info` must not be sent the new fields.
 - `icon` names the host's icon set; an unknown name replaces it with the default icon and logs a line. An action's
   `function` must be a function of the same plugin: an unknown function is dropped with one line in the log, and a
   row whose actions were all dropped stays without buttons. `preview` is a PNG as `data:image/png;base64,…` (at most
@@ -1226,8 +1242,8 @@ opens), `panel` and/or `dialog` (the modal list described above):
   string longer than 1024 characters is cut.
 - `list.rows` — the rows of a `list` widget (ABI 3): up to 2000 rows, 32 fields and 4 actions each, and an optional
   `preview` up to 128 KiB (a small PNG data URI or file name); details above.
-- `dialog` — an optional `{title, message?, search?, empty?, rows}` modal list described in "Dialog answers"; `null`
-  or absent changes no dialog, and a broken value is one line in the plugin log while the other keys still apply.
+- `dialog` — an optional `{title, message?, tone?, link?, search?, empty?, rows}` modal described in "Dialog answers";
+  `null` or absent changes no dialog, and a broken value is one line in the plugin log while the other keys still apply.
 - `error` — a red line at the bottom of the panel; it doesn't roll back what was already done.
 - `badge` is accepted for compatibility but is **not shown**: a plugin cannot put its own number or state into the
   panel's name.
@@ -1454,9 +1470,9 @@ to the declared hosts, with the user's grant, an allowlist, sizes, time and budg
 a stable installation id; there is no WebSocket, SSE, upload, arbitrary host, redirect to another host, plain HTTP,
 non-standard port, background request or access to files, the project, `state.json` or another plugin's data. None of
 them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
-limits. A function's `dialog` answer and `host_info().plugin_dialogs` are optional extensions of ABI 5 with no new
-imports: a plugin checks the flag and falls back to its panel list on an older host. `host_info().elements_options`,
-`box_hits`, `room_dimension_plan`, `door_dimension_plan`, `building_dimension_plan`, `building_dimension_axes`,
-`host_id`, `host_binding`, `trusted_clock`, `plugin_failures` and `now.monotonic_ms` are extensions of the same kind: a plugin checks them
-and keeps its earlier calls when they are absent. There is one budget: 500 million
-fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.
+limits. A function's `dialog` answer and `host_info().plugin_dialogs`, `dialog_links` and `dialog_tones` are optional
+extensions of ABI 5 with no new imports: a plugin checks the flags and falls back to its panel list or a plain dialog
+on an older host. `host_info().elements_options`, `box_hits`, `room_dimension_plan`, `door_dimension_plan`,
+`building_dimension_plan`, `building_dimension_axes`, `host_id`, `host_binding`, `trusted_clock`, `plugin_failures`
+and `now.monotonic_ms` are extensions of the same kind: a plugin checks them and keeps its earlier calls when they are
+absent. There is one budget: 500 million fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

@@ -31,7 +31,7 @@ use serde_json::Value;
 
 use bimcraft_core::engine::{ExternalCommand, Session};
 
-pub use answer::{DialogAnswer, ListAction, ListRow, PanelAnswer, PanelList, PanelTable};
+pub use answer::{DialogAnswer, DialogLink, DialogTone, ListAction, ListRow, PanelAnswer, PanelList, PanelTable};
 pub use manifest::{
     Align, Choice, Column, Described, Dock, EnabledWhen, Function, FunctionUi, ICONS, Manifest, Panel, Scripts, Settings, Unit, Widget,
 };

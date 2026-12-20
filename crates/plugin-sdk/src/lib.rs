@@ -49,6 +49,10 @@
 //! the installation. An ABI 5 manifest carries `net` when it asks for it; ABI 1–4 are read as before. An ABI 5 host
 //! may also draw a function's optional `dialog` answer as a modal list of rows whose actions call this plugin's
 //! functions; check `host_info().plugin_dialogs` and keep a panel list fallback when an older host leaves it out.
+//! The dialog may carry a `tone` (`info`, `warning`, `error` or `success`) and a `link` (`{"url": "https://…",
+//! "label": "Buy Pro"}`) for an informational notice with a main button that opens the http(s) URL in the user's
+//! browser on a click; check `host_info().dialog_tones` and `host_info().dialog_links` before sending them, and keep
+//! the plain dialog on an older host. A list may be empty (`"rows": []`) for a notice without rows.
 //!
 //! ABI 3's `list` answers with rows the host draws; a row opens into the form its `fields` describe and calls one of
 //! this plugin's functions with `{"row": "<id>", ...the form's values}`. A row may also carry `preview`, a small PNG
@@ -236,8 +240,9 @@ pub fn error(text: &str) {
 
 /// What the host is: the app's version, the ABI, the units (`mm`) and the project's name. Read only. `markdown_reports`
 /// is `true` when a report object can ask for Markdown, `plugin_dialogs` is `true` when the host draws a function's
-/// `dialog` answer as a modal list, and `progress_batches` is `true` when the host shows a script's `@batch <n>`
-/// service log line under the progress bar. `elements_options` names the optional `elements` parameters this host
+/// `dialog` answer as a modal list, `dialog_links` is `true` when it draws the dialog's checked http(s) link button,
+/// `dialog_tones` is `true` when it shows a dialog's tone accent and label, and `progress_batches` is `true` when the
+/// host shows a script's `@batch <n>` service log line under the progress bar. `elements_options` names the optional `elements` parameters this host
 /// accepts (`count_only`, `only`, `categories`), and `box_hits`, `room_dimension_plan` and `door_dimension_plan`
 /// are `true` when it runs those native query commands; an older host leaves any of them out, so check before
 /// using that form.

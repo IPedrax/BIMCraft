@@ -118,7 +118,7 @@ msgstr ""
 msgid "1 element"
 msgstr "1 prvek"
 
-#: crates/ui-egui/src/plugins.rs:1464
+#: crates/ui-egui/src/plugins.rs:1526
 #: crates/ui-rune/src/discipline/plugins.rs:95
 msgid "1 function"
 msgstr ""
@@ -616,7 +616,7 @@ msgstr ""
 msgid "A new type, a copy of the type shown"
 msgstr "Nový typ, kopie zobrazeného typu"
 
-#: crates/ui-egui/src/plugins.rs:1657
+#: crates/ui-egui/src/plugins.rs:1719
 msgid "A new version is ready: press Check for update to enable Update now."
 msgstr ""
 
@@ -654,16 +654,16 @@ msgstr ""
 msgid "A phase filter draws a status this way where it says Overridden."
 msgstr "Filtr fází vykresluje stav tímto způsobem, pokud je nastaveno Přepsáno."
 
-#: crates/ui-egui/src/plugins.rs:1675
+#: crates/ui-egui/src/plugins.rs:1737
 msgid "A plugin allowed to update can replace its own code without further questions. Allow it only for a publisher you trust."
 msgstr ""
 
 #: crates/ui-egui/src/plugin_panels.rs:606
-#: crates/ui-egui/src/plugins.rs:1070
+#: crates/ui-egui/src/plugins.rs:1132
 msgid "A plugin call is already running."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1257
+#: crates/ui-egui/src/plugins.rs:1319
 #: crates/ui-rune/src/discipline/plugins.rs:87
 msgid "A plugin is a folder with plugin.json and its module; BIMCraft runs its functions in a sandbox, through commands."
 msgstr ""
@@ -767,7 +767,7 @@ msgstr ""
 msgid "A sheet's number changes in Properties."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1281
+#: crates/ui-egui/src/plugins.rs:1343
 msgid "A signed feed and the archive's SHA-256 are checked even when these are on."
 msgstr ""
 
@@ -1621,16 +1621,16 @@ msgstr ""
 msgid "Allow agents to edit this project"
 msgstr "Povolit agentům upravovat tento projekt"
 
-#: crates/ui-egui/src/plugins.rs:1538
+#: crates/ui-egui/src/plugins.rs:1600
 #: crates/ui-rune/src/discipline/plugins.rs:111
 msgid "Allow file access"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1270
+#: crates/ui-egui/src/plugins.rs:1332
 msgid "Allow local update channels (development only; after restart)"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1567
+#: crates/ui-egui/src/plugins.rs:1629
 msgid "Allow network access"
 msgstr ""
 
@@ -1638,12 +1638,12 @@ msgstr ""
 msgid "Allow the selected elements to be moved or deleted."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1267
+#: crates/ui-egui/src/plugins.rs:1329
 msgid "Allow unsigned plugin updates"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1548
-#: crates/ui-egui/src/plugins.rs:1574
+#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1636
 #: crates/ui-rune/src/discipline/plugins.rs:112
 msgid "Allowed"
 msgstr ""
@@ -2288,7 +2288,7 @@ msgstr ""
 msgid "Ascending"
 msgstr "Vzestupně"
 
-#: crates/ui-egui/src/plugins.rs:1264
+#: crates/ui-egui/src/plugins.rs:1326
 msgid "Ask before every plugin update"
 msgstr ""
 
@@ -2503,11 +2503,11 @@ msgstr ""
 msgid "Automatic follows the monitor on a graphics card, and without one leaves half the processor to other applications. A lower limit leaves them more"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1628
+#: crates/ui-egui/src/plugins.rs:1690
 msgid "Automatic updates: off"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1628
+#: crates/ui-egui/src/plugins.rs:1690
 msgid "Automatic updates: on"
 msgstr ""
 
@@ -2726,7 +2726,7 @@ msgstr ""
 msgid "Backups kept"
 msgstr "Počet zachovaných záloh"
 
-#: crates/ui-egui/src/plugins.rs:1275
+#: crates/ui-egui/src/plugins.rs:1337
 msgid "Backups kept for a plugin"
 msgstr ""
 
@@ -3508,9 +3508,9 @@ msgstr "Kamera: klikněte na místo, kde stojí její oko, a potom na to, na co 
 #: crates/ui-egui/src/plugin_form.rs:569
 #: crates/ui-egui/src/plugin_panels.rs:538
 #: crates/ui-egui/src/plugin_panels.rs:749
-#: crates/ui-egui/src/plugins.rs:575
-#: crates/ui-egui/src/plugins.rs:603
-#: crates/ui-egui/src/plugins.rs:1142
+#: crates/ui-egui/src/plugins.rs:588
+#: crates/ui-egui/src/plugins.rs:616
+#: crates/ui-egui/src/plugins.rs:1204
 #: crates/ui-egui/src/presets.rs:423
 #: crates/ui-egui/src/printsets.rs:156
 #: crates/ui-egui/src/printsets.rs:244
@@ -3943,11 +3943,11 @@ msgstr "Změny typu ovlivní každou vyplněnou oblast daného typu."
 msgid "Changes to groups are made in Edit Group. This change would make a group unlike the others of its type."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1634
+#: crates/ui-egui/src/plugins.rs:1696
 msgid "Channel: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:555
+#: crates/ui-egui/src/plugins.rs:568
 msgid "Channel: {} · key {}"
 msgstr ""
 
@@ -4030,7 +4030,7 @@ msgstr ""
 msgid "Check for Updates Now"
 msgstr "Zkontrolovat aktualizace nyní"
 
-#: crates/ui-egui/src/plugins.rs:506
+#: crates/ui-egui/src/plugins.rs:519
 msgid "Check for an update first."
 msgstr ""
 
@@ -4038,7 +4038,7 @@ msgstr ""
 msgid "Check for clashes or open viewpoints from a BCF file"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1642
+#: crates/ui-egui/src/plugins.rs:1704
 msgid "Check for update"
 msgstr ""
 
@@ -4152,7 +4152,7 @@ msgstr "Zvolte motiv včetně tmavého rozhraní se světlou kreslicí plochou"
 msgid "Choose folder"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1127
+#: crates/ui-egui/src/plugins.rs:1189
 msgid "Choose folder…"
 msgstr ""
 
@@ -4228,7 +4228,7 @@ msgstr ""
 msgid "Class"
 msgstr ""
 
-#: crates/ui-egui/src/style.rs:497
+#: crates/ui-egui/src/style.rs:511
 msgid "Classic"
 msgstr ""
 
@@ -4274,7 +4274,7 @@ msgstr ""
 
 #: crates/ui-egui/src/coordinates.rs:985
 #: crates/ui-egui/src/parameters.rs:913
-#: crates/ui-egui/src/plugins.rs:602
+#: crates/ui-egui/src/plugins.rs:615
 #: crates/ui-egui/src/publisher.rs:891
 #: crates/ui-rune/src/discipline/mapsystem.rs:172
 msgid "Clear"
@@ -4288,12 +4288,12 @@ msgstr "Vymazat přepsání"
 msgid "Clear Recent Files"
 msgstr "Vymazat nedávné soubory"
 
-#: crates/ui-egui/src/plugins.rs:1607
+#: crates/ui-egui/src/plugins.rs:1669
 msgid "Clear plugin data"
 msgstr ""
 
 #: crates/ui-egui/src/plugin_panels.rs:1442
-#: crates/ui-egui/src/plugins.rs:918
+#: crates/ui-egui/src/plugins.rs:960
 msgid "Clear search"
 msgstr ""
 
@@ -4301,7 +4301,7 @@ msgstr ""
 msgid "Clear the Search"
 msgstr "Vymazat hledání"
 
-#: crates/ui-egui/src/plugins.rs:593
+#: crates/ui-egui/src/plugins.rs:606
 msgid "Clear the plugin's data?"
 msgstr ""
 
@@ -5296,9 +5296,9 @@ msgstr ""
 #: crates/ui-egui/src/parameters.rs:927
 #: crates/ui-egui/src/phasing.rs:419
 #: crates/ui-egui/src/phasing.rs:541
-#: crates/ui-egui/src/plugins.rs:853
-#: crates/ui-egui/src/plugins.rs:1050
-#: crates/ui-egui/src/plugins.rs:1317
+#: crates/ui-egui/src/plugins.rs:876
+#: crates/ui-egui/src/plugins.rs:1092
+#: crates/ui-egui/src/plugins.rs:1379
 #: crates/ui-egui/src/popup.rs:153
 #: crates/ui-egui/src/properties.rs:6170
 #: crates/ui-egui/src/properties.rs:6679
@@ -5964,7 +5964,7 @@ msgstr ""
 msgid "Coordination check stopped."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:854
+#: crates/ui-egui/src/plugins.rs:877
 #: crates/ui-egui/src/revit.rs:269
 #: crates/ui-rune/src/messages.rs:90
 msgid "Copied"
@@ -6033,7 +6033,7 @@ msgstr "Měď"
 #: crates/ui-egui/src/lib.rs:8485
 #: crates/ui-egui/src/lib.rs:8528
 #: crates/ui-egui/src/parameters.rs:1592
-#: crates/ui-egui/src/plugins.rs:854
+#: crates/ui-egui/src/plugins.rs:877
 #: crates/ui-egui/src/site/mod.rs:87
 #: crates/ui-rune/src/discipline/framing_members.rs:259
 #: crates/ui-rune/src/ui/cowork.rs:64
@@ -6195,7 +6195,7 @@ msgstr ""
 msgid "Could not write the file: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1297
+#: crates/ui-egui/src/plugins.rs:1359
 #: crates/ui-rune/src/discipline/plugins.rs:132
 msgid "Couldn't be read: {}"
 msgstr ""
@@ -6921,7 +6921,7 @@ msgstr "Základní prvky"
 msgid "Days of water stored, refill time, compartments and pumps."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1133
+#: crates/ui-egui/src/plugins.rs:1195
 msgid "Debug scripts run as code; the folder is read-only."
 msgstr ""
 
@@ -7674,16 +7674,16 @@ msgstr ""
 msgid "Direction"
 msgstr "Směr"
 
-#: crates/ui-egui/src/plugins.rs:1485
+#: crates/ui-egui/src/plugins.rs:1547
 #: crates/ui-rune/src/discipline/plugins.rs:101
 msgid "Disable"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1620
+#: crates/ui-egui/src/plugins.rs:1682
 msgid "Disable automatic updates"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1494
+#: crates/ui-egui/src/plugins.rs:1556
 #: crates/ui-rune/src/discipline/plugins.rs:98
 msgid "Disabled"
 msgstr ""
@@ -8887,8 +8887,8 @@ msgstr ""
 msgid "Empty Project"
 msgstr "Prázdný projekt"
 
-#: crates/ui-egui/src/plugins.rs:1491
-#: crates/ui-egui/src/plugins.rs:1497
+#: crates/ui-egui/src/plugins.rs:1553
+#: crates/ui-egui/src/plugins.rs:1559
 #: crates/ui-rune/src/discipline/plugins.rs:101
 msgid "Enable"
 msgstr ""
@@ -8898,7 +8898,7 @@ msgstr ""
 msgid "Enable Cutting in Views"
 msgstr "Povolit řez v pohledech"
 
-#: crates/ui-egui/src/plugins.rs:1620
+#: crates/ui-egui/src/plugins.rs:1682
 msgid "Enable automatic updates"
 msgstr ""
 
@@ -9062,7 +9062,8 @@ msgid "Equipment Working Space"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:9044
-#: crates/ui-egui/src/plugins.rs:1500
+#: crates/ui-egui/src/plugins.rs:53
+#: crates/ui-egui/src/plugins.rs:1562
 #: crates/ui-rune/src/discipline/plugins.rs:99
 msgid "Error"
 msgstr "Chyba"
@@ -9628,7 +9629,7 @@ msgstr ""
 msgid "File Names…"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1531
+#: crates/ui-egui/src/plugins.rs:1593
 #: crates/ui-rune/src/discipline/plugins.rs:114
 msgid "File access"
 msgstr ""
@@ -10323,7 +10324,7 @@ msgstr "Ohnisková vzdálenost"
 msgid "Fold"
 msgstr "Sbalit"
 
-#: crates/ui-egui/src/plugins.rs:1252
+#: crates/ui-egui/src/plugins.rs:1314
 #: crates/ui-egui/src/publisher.rs:697
 #: crates/ui-rune/src/discipline/plugins.rs:88
 msgid "Folder"
@@ -11516,7 +11517,7 @@ msgstr ""
 msgid "Host this project"
 msgstr "Hostovat tento projekt"
 
-#: crates/ui-egui/src/plugins.rs:1579
+#: crates/ui-egui/src/plugins.rs:1641
 msgid "Hosts: {}"
 msgstr ""
 
@@ -12083,6 +12084,10 @@ msgstr ""
 msgid "Indoor temperatures and humidity for heating and cooling."
 msgstr ""
 
+#: crates/ui-egui/src/plugins.rs:51
+msgid "Info"
+msgstr ""
+
 #: crates/ui-egui/src/editor/selection.rs:359
 #: crates/ui-egui/src/lib.rs:7350
 #: crates/ui-rune/src/messages.rs:176
@@ -12157,7 +12162,7 @@ msgstr "Zkušební svorky"
 msgid "Inspector"
 msgstr "Inspektor"
 
-#: crates/ui-egui/src/plugins.rs:574
+#: crates/ui-egui/src/plugins.rs:587
 msgid "Install"
 msgstr ""
 
@@ -12166,7 +12171,7 @@ msgstr ""
 msgid "Install Skill"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:550
+#: crates/ui-egui/src/plugins.rs:563
 msgid "Install the update?"
 msgstr ""
 
@@ -12175,7 +12180,7 @@ msgstr ""
 msgid "Installing BIMCraft {}…"
 msgstr "Instalace aplikace BIMCraft {}…"
 
-#: crates/ui-egui/src/plugins.rs:559
+#: crates/ui-egui/src/plugins.rs:572
 msgid "Installing agrees to this:"
 msgstr ""
 
@@ -12822,7 +12827,7 @@ msgstr ""
 msgid "Last specified at the internal point {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1477
+#: crates/ui-egui/src/plugins.rs:1539
 msgid "Last update: {} → {} · {}"
 msgstr ""
 
@@ -13550,7 +13555,7 @@ msgstr ""
 
 #: crates/ui-egui/src/classification.rs:377
 #: crates/ui-egui/src/manage_links.rs:61
-#: crates/ui-egui/src/plugins.rs:1488
+#: crates/ui-egui/src/plugins.rs:1550
 #: crates/ui-egui/src/properties.rs:622
 #: crates/ui-rune/src/discipline/linkset.rs:29
 #: crates/ui-rune/src/discipline/plugins.rs:97
@@ -13718,7 +13723,7 @@ msgstr "Zamknout: kóty s popiskem tohoto parametru si při tažení rovin zacho
 msgid "Locked segment {}"
 msgstr "Zamknutý segment {}"
 
-#: crates/ui-egui/src/plugins.rs:1302
+#: crates/ui-egui/src/plugins.rs:1364
 #: crates/ui-rune/src/discipline/plugins.rs:144
 msgid "Log"
 msgstr ""
@@ -15247,7 +15252,7 @@ msgstr ""
 msgid "Nested instance {} is placed on what would be {}: move it off first."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1562
+#: crates/ui-egui/src/plugins.rs:1624
 msgid "Network access"
 msgstr ""
 
@@ -15497,7 +15502,7 @@ msgstr ""
 msgid "No category has that name."
 msgstr "Žádná kategorie nemá tento název."
 
-#: crates/ui-egui/src/plugins.rs:1633
+#: crates/ui-egui/src/plugins.rs:1695
 msgid "No channel declared"
 msgstr ""
 
@@ -15551,7 +15556,7 @@ msgid "No host on this network has that code: type the host's address too"
 msgstr "Žádný hostitel v této síti nemá tento kód: zadejte i adresu hostitele"
 
 #: crates/ui-egui/src/plugin_panels.rs:1600
-#: crates/ui-egui/src/plugins.rs:938
+#: crates/ui-egui/src/plugins.rs:980
 msgid "No items"
 msgstr ""
 
@@ -15592,7 +15597,7 @@ msgstr ""
 msgid "No place, and no projected system of EPSG's, matches."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1289
+#: crates/ui-egui/src/plugins.rs:1351
 #: crates/ui-rune/src/discipline/plugins.rs:91
 msgid "No plugins in the folder."
 msgstr ""
@@ -15745,7 +15750,7 @@ msgstr ""
 #: crates/ui-egui/src/leveltypes.rs:357
 #: crates/ui-egui/src/materials.rs:535
 #: crates/ui-egui/src/materials.rs:537
-#: crates/ui-egui/src/plugins.rs:1217
+#: crates/ui-egui/src/plugins.rs:1279
 #: crates/ui-egui/src/properties.rs:1701
 #: crates/ui-egui/src/properties.rs:2067
 #: crates/ui-egui/src/properties.rs:2119
@@ -15900,8 +15905,8 @@ msgstr ""
 msgid "Not a shortcuts file"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1548
-#: crates/ui-egui/src/plugins.rs:1574
+#: crates/ui-egui/src/plugins.rs:1610
+#: crates/ui-egui/src/plugins.rs:1636
 #: crates/ui-rune/src/discipline/plugins.rs:112
 msgid "Not allowed"
 msgstr ""
@@ -16122,7 +16127,7 @@ msgstr ""
 msgid "Nothing was left out."
 msgstr "Nic nebylo vynecháno."
 
-#: crates/ui-egui/src/plugins.rs:1307
+#: crates/ui-egui/src/plugins.rs:1369
 #: crates/ui-rune/src/discipline/plugins.rs:144
 msgid "Nothing yet."
 msgstr ""
@@ -17110,7 +17115,7 @@ msgstr "Barva panelů"
 msgid "Panels"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1524
+#: crates/ui-egui/src/plugins.rs:1586
 #: crates/ui-rune/src/discipline/plugins.rs:107
 msgid "Panels: {}"
 msgstr ""
@@ -18536,7 +18541,7 @@ msgstr ""
 msgid "Plies:"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1606
+#: crates/ui-egui/src/plugins.rs:1668
 msgid "Plugin data: {} KiB"
 msgstr ""
 
@@ -18544,7 +18549,7 @@ msgstr ""
 msgid "Plugin panel: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1615
+#: crates/ui-egui/src/plugins.rs:1677
 msgid "Plugin updates"
 msgstr ""
 
@@ -18553,8 +18558,8 @@ msgid "Plugin: {}: {}"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7203
-#: crates/ui-egui/src/plugins.rs:630
-#: crates/ui-egui/src/plugins.rs:1249
+#: crates/ui-egui/src/plugins.rs:643
+#: crates/ui-egui/src/plugins.rs:1311
 #: crates/ui-rune/src/discipline/plugins.rs:74
 #: crates/ui-rune/src/ui/ribbon.rs:55
 msgid "Plugins"
@@ -19242,7 +19247,7 @@ msgstr ""
 msgid "Publisher"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1636
+#: crates/ui-egui/src/plugins.rs:1698
 msgid "Publisher key: {}"
 msgstr ""
 
@@ -19857,7 +19862,7 @@ msgstr ""
 msgid "References"
 msgstr ""
 
-#: crates/ui-egui/src/style.rs:498
+#: crates/ui-egui/src/style.rs:512
 msgid "Refined"
 msgstr ""
 
@@ -19867,7 +19872,7 @@ msgstr ""
 
 #: crates/ui-egui/src/assistant.rs:585
 #: crates/ui-egui/src/plugin_panels.rs:476
-#: crates/ui-egui/src/plugins.rs:1318
+#: crates/ui-egui/src/plugins.rs:1380
 #: crates/ui-rune/src/discipline/pluginpanel.rs:550
 #: crates/ui-rune/src/discipline/plugins.rs:182
 msgid "Refresh"
@@ -20647,12 +20652,12 @@ msgstr "Zpráva o importu z aplikace Revit"
 msgid "Revit shared parameters"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1538
+#: crates/ui-egui/src/plugins.rs:1600
 #: crates/ui-rune/src/discipline/plugins.rs:111
 msgid "Revoke file access"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1567
+#: crates/ui-egui/src/plugins.rs:1629
 msgid "Revoke network access"
 msgstr ""
 
@@ -20772,7 +20777,7 @@ msgstr ""
 msgid "Role:"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1649
+#: crates/ui-egui/src/plugins.rs:1711
 msgid "Roll back"
 msgstr ""
 
@@ -21163,7 +21168,7 @@ msgid "Runs"
 msgstr ""
 
 #: crates/ui-egui/src/plugin_panels.rs:1418
-#: crates/ui-egui/src/plugins.rs:642
+#: crates/ui-egui/src/plugins.rs:655
 msgid "Runs the plugin's command"
 msgstr ""
 
@@ -21220,7 +21225,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:316
 #: crates/ui-egui/src/lib.rs:5873
-#: crates/ui-egui/src/plugins.rs:1143
+#: crates/ui-egui/src/plugins.rs:1205
 #: crates/ui-egui/src/publisher.rs:475
 #: crates/ui-egui/src/standards.rs:918
 #: crates/ui-rune/src/discipline/codecheck.rs:508
@@ -21569,12 +21574,12 @@ msgstr ""
 msgid "Scripts are now kept in {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1148
+#: crates/ui-egui/src/plugins.rs:1210
 #: crates/ui-egui/src/pyaddins.rs:493
 msgid "Scripts folder"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1512
+#: crates/ui-egui/src/plugins.rs:1574
 msgid "Scripts folder: not chosen"
 msgstr ""
 
@@ -21586,7 +21591,7 @@ msgstr ""
 #: crates/ui-egui/src/classification.rs:564
 #: crates/ui-egui/src/parameters.rs:1032
 #: crates/ui-egui/src/plugin_panels.rs:1432
-#: crates/ui-egui/src/plugins.rs:907
+#: crates/ui-egui/src/plugins.rs:949
 #: crates/ui-rune/src/discipline/mapsystem.rs:183
 msgid "Search"
 msgstr ""
@@ -22174,8 +22179,8 @@ msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:1021
 #: crates/ui-egui/src/lib.rs:5914
-#: crates/ui-egui/src/plugins.rs:655
-#: crates/ui-egui/src/plugins.rs:1509
+#: crates/ui-egui/src/plugins.rs:668
+#: crates/ui-egui/src/plugins.rs:1571
 #: crates/ui-egui/src/pyaddins.rs:625
 #: crates/ui-egui/src/settings.rs:681
 #: crates/ui-rune/src/finder.rs:153
@@ -22707,7 +22712,7 @@ msgstr "Velikost {}: označení"
 msgid "Size {} section"
 msgstr "Velikost {}: průřez"
 
-#: crates/ui-egui/src/plugins.rs:556
+#: crates/ui-egui/src/plugins.rs:569
 msgid "Size: {} KB · released {}"
 msgstr ""
 
@@ -23043,7 +23048,7 @@ msgstr ""
 msgid "Solve Stair"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1594
+#: crates/ui-egui/src/plugins.rs:1656
 msgid "Some plugins need network access to verify their licence at least once a day. Without this permission or without a connection they stop working."
 msgstr ""
 
@@ -23771,6 +23776,10 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:1454
 msgid "Substrate"
 msgstr "Podkladní vrstva"
+
+#: crates/ui-egui/src/plugins.rs:54
+msgid "Success"
+msgstr ""
 
 #: crates/ui-egui/src/editor/edit_label.rs:102
 #: crates/ui-egui/src/editor/edit_label.rs:455
@@ -25171,7 +25180,7 @@ msgstr "Název půdorysu nebo půdorysu podhledu v jeho levém dolním rohu. Kre
 msgid "The nearest point of a symbolic line"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:570
+#: crates/ui-egui/src/plugins.rs:583
 msgid "The new version starts at once. The old folder is kept as a backup."
 msgstr ""
 
@@ -25224,46 +25233,46 @@ msgstr "Pero, kterým každá kategorie kreslí své čáry (v pohledu i v řezu
 msgid "The pen each category draws its lines in, seen and cut. Categories a standard doesn't name stay the project's."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1585
+#: crates/ui-egui/src/plugins.rs:1647
 msgid "The plugin can send requests to these hosts while you allow it. It cannot reach other addresses."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:451
+#: crates/ui-egui/src/plugins.rs:464
 #: crates/ui-rune/src/discipline/plugins.rs:172
 msgid "The plugin folder was read again."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:472
+#: crates/ui-egui/src/plugins.rs:485
 msgid "The plugin may no longer reach its hosts."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:470
+#: crates/ui-egui/src/plugins.rs:483
 msgid "The plugin may no longer update itself."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:474
+#: crates/ui-egui/src/plugins.rs:487
 #: crates/ui-rune/src/messages.rs:363
 msgid "The plugin may no longer use files."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:471
+#: crates/ui-egui/src/plugins.rs:484
 msgid "The plugin may now reach its hosts."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:469
+#: crates/ui-egui/src/plugins.rs:482
 msgid "The plugin may now update itself."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:473
+#: crates/ui-egui/src/plugins.rs:486
 #: crates/ui-rune/src/messages.rs:364
 msgid "The plugin may now use files."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:610
+#: crates/ui-egui/src/plugins.rs:623
 msgid "The plugin's data was cleared."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:597
+#: crates/ui-egui/src/plugins.rs:610
 msgid "The plugin's own data is deleted: its storage and this installation's id. The plugin stays installed; its next run starts with empty data and a new id."
 msgstr ""
 
@@ -25277,11 +25286,11 @@ msgstr ""
 msgid "The plugin's panel couldn't be shown: {}"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1196
+#: crates/ui-egui/src/plugins.rs:1258
 msgid "The plugin's settings were saved."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:654
+#: crates/ui-egui/src/plugins.rs:667
 msgid "The plugin's settings: the scripts folder, its mode and the rest of its fields"
 msgstr ""
 
@@ -25494,12 +25503,12 @@ msgstr ""
 msgid "The region was drawn in another view than the one exported."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:97
+#: crates/ui-egui/src/plugins.rs:108
 #: crates/ui-rune/src/discipline/report.rs:130
 msgid "The report was cut: it is over the 256 KiB limit."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:104
+#: crates/ui-egui/src/plugins.rs:115
 #: crates/ui-rune/src/discipline/report.rs:137
 msgid "The report's Markdown couldn't be read: {}"
 msgstr ""
@@ -26140,7 +26149,7 @@ msgstr ""
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1532
+#: crates/ui-egui/src/plugins.rs:1594
 #: crates/ui-rune/src/discipline/plugins.rs:119
 msgid "This plugin asks to read and write files on your computer. Its commands reach the disk only while you allow it."
 msgstr ""
@@ -27408,13 +27417,13 @@ msgstr "Nahoru, potom vpravo"
 msgid "Update from Current Layout"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1646
+#: crates/ui-egui/src/plugins.rs:1708
 #: crates/ui-egui/src/start.rs:560
 #: crates/ui-rune/src/ui/updater.rs:35
 msgid "Update now"
 msgstr "Aktualizovat nyní"
 
-#: crates/ui-egui/src/plugins.rs:1262
+#: crates/ui-egui/src/plugins.rs:1324
 msgid "Update settings"
 msgstr ""
 
@@ -27591,7 +27600,7 @@ msgstr "Verze {}"
 msgid "Version {} is not supported"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:554
+#: crates/ui-egui/src/plugins.rs:567
 msgid "Version {} → {}"
 msgstr ""
 
@@ -28158,6 +28167,10 @@ msgstr ""
 msgid "Wardrobe"
 msgstr "Šatní skříň"
 
+#: crates/ui-egui/src/plugins.rs:52
+msgid "Warning"
+msgstr ""
+
 #: crates/ui-egui/src/framing_ui.rs:62
 #: crates/ui-egui/src/framing_ui.rs:663
 msgid "Warnings"
@@ -28319,7 +28332,7 @@ msgstr ""
 msgid "What would be left are points alone, which face no way to measure along."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:566
+#: crates/ui-egui/src/plugins.rs:579
 #: crates/ui-egui/src/updates.rs:109
 #: crates/ui-rune/src/ui/updater.rs:49
 msgid "What's new"
@@ -30563,7 +30576,7 @@ msgstr ""
 msgid "{} ft/s"
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1464
+#: crates/ui-egui/src/plugins.rs:1526
 #: crates/ui-rune/src/discipline/plugins.rs:95
 msgid "{} functions"
 msgstr ""
@@ -30647,7 +30660,7 @@ msgstr ""
 msgid "{} is a sweep: its profile would face the wrong way, so it isn't mirrored or turned over."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:1470
+#: crates/ui-egui/src/plugins.rs:1532
 msgid "{} is available from {}"
 msgstr ""
 
@@ -30933,7 +30946,7 @@ msgstr "Importováno {} vzorů; vynecháno: {}"
 msgid "{} picks from the view, which {3D} can't do yet: use it in a plan or an elevation."
 msgstr ""
 
-#: crates/ui-egui/src/plugins.rs:356
+#: crates/ui-egui/src/plugins.rs:369
 msgid "{} plugin update(s) installed."
 msgstr ""
 
@@ -31227,7 +31240,7 @@ msgstr "{}: Upravit vzory"
 msgid "{}: End"
 msgstr "{}: Konec"
 
-#: crates/ui-egui/src/plugins.rs:280
+#: crates/ui-egui/src/plugins.rs:293
 msgid "{}: It isn't a folder"
 msgstr ""
 
@@ -31259,8 +31272,8 @@ msgstr "{}: Předefinovat"
 msgid "{}: Start"
 msgstr "{}: Začátek"
 
-#: crates/ui-egui/src/plugins.rs:278
-#: crates/ui-egui/src/plugins.rs:282
+#: crates/ui-egui/src/plugins.rs:291
+#: crates/ui-egui/src/plugins.rs:295
 msgid "{}: The folder can't be read: {}"
 msgstr ""
 

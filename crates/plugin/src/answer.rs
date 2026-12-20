@@ -40,6 +40,10 @@ pub const MAX_DIALOG_TITLE: usize = 200;
 pub const MAX_DIALOG_MESSAGE: usize = 4096;
 /// The longest a dialog's empty text may be, characters.
 pub const MAX_DIALOG_EMPTY: usize = 400;
+/// The longest a dialog link's URL may be, characters.
+pub const MAX_LINK_URL: usize = 2048;
+/// The longest a dialog link's label may be, characters after trimming.
+pub const MAX_LINK_LABEL: usize = 120;
 
 /// What a panel shows of an answer: only what the plugin sent changes.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -101,13 +105,47 @@ pub struct ListAction {
     pub icon: Option<String>,
 }
 
-/// A modal list a plugin's function asked the window to show: its title and message, an optional local search and the
-/// rows whose actions call functions of the same plugin. Untrusted input, checked like [`PanelAnswer`] before the
-/// window draws any of it.
+/// The visual tone of a dialog: the window shows a matching accent and icon or label, not only colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DialogTone {
+    #[default]
+    Info,
+    Warning,
+    Error,
+    Success,
+}
+
+impl DialogTone {
+    /// The stable name a plugin sends and the answer keeps.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DialogTone::Info => "info",
+            DialogTone::Warning => "warning",
+            DialogTone::Error => "error",
+            DialogTone::Success => "success",
+        }
+    }
+}
+
+/// The main button of a dialog that opens an `http` or `https` URL in the system's browser when the user clicks it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DialogLink {
+    pub url: String,
+    /// The button's label, trimmed; none shows the URL itself.
+    pub label: Option<String>,
+}
+
+/// A modal list a plugin's function asked the window to show: its title and message, its tone, an optional link
+/// button, an optional local search and the rows whose actions call functions of the same plugin. Untrusted input,
+/// checked like [`PanelAnswer`] before the window draws any of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DialogAnswer {
     pub title: String,
     pub message: String,
+    /// The tone the window shows beside the title or message; `info` by default and for an old plugin without it.
+    pub tone: DialogTone,
+    /// The optional main button that opens a checked `http(s)` URL; never opened without a user's click.
+    pub link: Option<DialogLink>,
     /// Whether the window shows a local search field (on when not given).
     pub search: bool,
     /// The text shown when the list is empty or the filter matches nothing; empty means the host's own wording.
@@ -117,7 +155,15 @@ pub struct DialogAnswer {
 
 impl Default for DialogAnswer {
     fn default() -> Self {
-        DialogAnswer { title: String::new(), message: String::new(), search: true, empty: String::new(), rows: Vec::new() }
+        DialogAnswer {
+            title: String::new(),
+            message: String::new(),
+            tone: DialogTone::Info,
+            link: None,
+            search: true,
+            empty: String::new(),
+            rows: Vec::new(),
+        }
     }
 }
 
@@ -130,7 +176,7 @@ impl DialogAnswer {
             return Err(format!("dialog must be an object, not {v}"));
         };
         for key in object.keys() {
-            if !matches!(key.as_str(), "title" | "message" | "search" | "empty" | "rows") {
+            if !matches!(key.as_str(), "title" | "message" | "search" | "empty" | "rows" | "tone" | "link") {
                 return Err(format!("dialog has the field `{key}`, which it hasn't"));
             }
         }
@@ -159,6 +205,22 @@ impl DialogAnswer {
             Some(Value::String(_)) => return Err(format!("dialog.empty is longer than {MAX_DIALOG_EMPTY} characters")),
             Some(other) => return Err(format!("dialog.empty must be a string or null, not {other}")),
         };
+        let tone = match object.get("tone") {
+            None | Some(Value::Null) => DialogTone::Info,
+            Some(Value::String(name)) => match name.as_str() {
+                "info" => DialogTone::Info,
+                "warning" => DialogTone::Warning,
+                "error" => DialogTone::Error,
+                "success" => DialogTone::Success,
+                other => return Err(format!("dialog.tone must be info, warning, error or success, not `{other}`")),
+            },
+            Some(other) => return Err(format!("dialog.tone must be a string or null, not {other}")),
+        };
+        let link = match object.get("link") {
+            None | Some(Value::Null) => None,
+            Some(Value::Object(link)) => Some(link_from(link)?),
+            Some(other) => return Err(format!("dialog.link must be an object or null, not {other}")),
+        };
         let Some(rows) = object.get("rows") else {
             return Err("dialog.rows is required".to_string());
         };
@@ -177,8 +239,60 @@ impl DialogAnswer {
             }
             parsed.push(row);
         }
-        Ok(DialogAnswer { title, message, search, empty, rows: parsed })
+        Ok(DialogAnswer { title, message, tone, link, search, empty, rows: parsed })
     }
+}
+
+fn link_from(object: &Map<String, Value>) -> Result<DialogLink, String> {
+    for key in object.keys() {
+        if !matches!(key.as_str(), "url" | "label") {
+            return Err(format!("dialog.link has the field `{key}`, which it hasn't"));
+        }
+    }
+    let Some(url) = object.get("url") else {
+        return Err("dialog.link.url is required".to_string());
+    };
+    let Some(url) = url.as_str() else {
+        return Err(format!("dialog.link.url must be a string, not {url}"));
+    };
+    if !valid_link_url(url) {
+        return Err(format!(
+            "dialog.link.url must be an http:// or https:// address up to {MAX_LINK_URL} characters, with a host and no spaces or control characters"
+        ));
+    }
+    let label = match object.get("label") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(raw)) => {
+            if raw.chars().any(char::is_control) {
+                return Err("dialog.link.label must have no control characters".to_string());
+            }
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                None
+            } else if trimmed.chars().count() > MAX_LINK_LABEL {
+                return Err(format!("dialog.link.label is 1 to {MAX_LINK_LABEL} characters"));
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        Some(other) => return Err(format!("dialog.link.label must be a string or null, not {other}")),
+    };
+    Ok(DialogLink { url: url.to_string(), label })
+}
+
+/// Whether `url` is an absolute `http://` or `https://` address with a host, up to [`MAX_LINK_URL`] characters, no
+/// whitespace or control characters and no other scheme.
+fn valid_link_url(url: &str) -> bool {
+    let count = url.chars().count();
+    if !(1..=MAX_LINK_URL).contains(&count) || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    let Some((scheme, rest)) = url.split_once("://") else { return false };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return false;
+    }
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    !host.is_empty()
 }
 
 impl PanelAnswer {
@@ -561,6 +675,8 @@ mod tests {
         .unwrap();
         assert_eq!(answer.title, "Choose component");
         assert!(answer.search, "a dialog without `search` shows it");
+        assert_eq!(answer.tone, DialogTone::Info, "a dialog without `tone` is neutral");
+        assert_eq!(answer.link, None, "a dialog without `link` has no link button");
         assert!(answer.empty.is_empty());
         assert_eq!(answer.rows.len(), 2);
         assert_eq!(answer.rows[0].preview.as_deref(), Some("data:image/png;base64,AAAA"));
@@ -599,6 +715,27 @@ mod tests {
             json!({"title": "t", "search": "yes", "rows": []}),
             json!({"title": "t", "empty": 7, "rows": []}),
             json!({"title": "t", "empty": long_empty, "rows": []}),
+            json!({"title": "t", "tone": "critical", "rows": []}),
+            json!({"title": "t", "tone": 7, "rows": []}),
+            json!({"title": "t", "tone": true, "rows": []}),
+            json!({"title": "t", "link": "https://example.org", "rows": []}),
+            json!({"title": "t", "link": 7, "rows": []}),
+            json!({"title": "t", "link": {"url": 7}, "rows": []}),
+            json!({"title": "t", "link": {"url": ""}, "rows": []}),
+            json!({"title": "t", "link": {"url": "javascript:alert(1)"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "data:text/html,hi"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "file:///etc/passwd"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "ftp://example.org"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "/relative"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "https://"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "https://?query"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "https://example.org/a b"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "https://example.org/a\nb"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "https://example.org", "label": 7}, "rows": []}),
+            json!({"title": "t", "link": {"url": "https://example.org", "label": "bad\nlabel"}, "rows": []}),
+            json!({"title": "t", "link": {"url": "https://example.org", "extra": 1}, "rows": []}),
+            json!({"title": "t", "link": {"url": format!("https://example.org/{}", "a".repeat(MAX_LINK_URL))}, "rows": []}),
+            json!({"title": "t", "link": {"url": "https://example.org", "label": "l".repeat(MAX_LINK_LABEL + 1)}, "rows": []}),
             json!({"title": "t"}),
             json!({"title": "t", "rows": {}}),
             json!({"title": "t", "rows": many_rows}),
@@ -609,5 +746,45 @@ mod tests {
         ] {
             assert!(DialogAnswer::from_json(&broken).is_err(), "{broken} was taken");
         }
+    }
+
+    #[test]
+    fn dialog_tones_and_links_are_read_with_their_defaults_and_limits() {
+        for (name, tone) in
+            [("info", DialogTone::Info), ("warning", DialogTone::Warning), ("error", DialogTone::Error), ("success", DialogTone::Success)]
+        {
+            let answer = DialogAnswer::from_json(&json!({"title": "t", "rows": [], "tone": name})).unwrap();
+            assert_eq!(answer.tone, tone);
+            assert_eq!(answer.tone.as_str(), name);
+        }
+        let answer = DialogAnswer::from_json(&json!({
+            "title": "Free monthly runs used up",
+            "message": "Upgrade to Pro",
+            "tone": "warning",
+            "search": false,
+            "rows": [],
+            "link": {"url": "https://bimcraft-scripts.pages.dev/pricing", "label": "  Buy Pro  "}
+        }))
+        .unwrap();
+        assert_eq!(answer.tone, DialogTone::Warning);
+        assert_eq!(
+            answer.link,
+            Some(DialogLink { url: "https://bimcraft-scripts.pages.dev/pricing".into(), label: Some("Buy Pro".into()) })
+        );
+        assert!(answer.rows.is_empty());
+
+        // `null` is the default tone and no link; a URL without a label (or with an empty one) shows the URL itself.
+        let answer = DialogAnswer::from_json(&json!({"title": "t", "rows": [], "tone": null, "link": null})).unwrap();
+        assert_eq!(answer.tone, DialogTone::Info);
+        assert_eq!(answer.link, None);
+        let answer = DialogAnswer::from_json(&json!({"title": "t", "rows": [], "link": {"url": "HTTP://example.org"}})).unwrap();
+        assert_eq!(answer.link, Some(DialogLink { url: "HTTP://example.org".into(), label: None }));
+        let answer =
+            DialogAnswer::from_json(&json!({"title": "t", "rows": [], "link": {"url": "https://example.org", "label": "   "}})).unwrap();
+        assert_eq!(answer.link.unwrap().label, None);
+        let label = format!("  {}  ", "l".repeat(MAX_LINK_LABEL));
+        let answer =
+            DialogAnswer::from_json(&json!({"title": "t", "rows": [], "link": {"url": "https://example.org", "label": label}})).unwrap();
+        assert_eq!(answer.link.unwrap().label.unwrap().chars().count(), MAX_LINK_LABEL);
     }
 }

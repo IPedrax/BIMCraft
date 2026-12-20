@@ -611,6 +611,8 @@ fn info_names_the_default_budget_and_its_limits() {
     assert_eq!(reply["units"], json!("mm"));
     assert_eq!(reply["markdown_reports"], json!(true));
     assert_eq!(reply["plugin_dialogs"], json!(true));
+    assert_eq!(reply["dialog_links"], json!(true));
+    assert_eq!(reply["dialog_tones"], json!(true));
     assert_eq!(reply["progress_batches"], json!(true));
     assert_eq!(reply["elements_options"], json!({"count_only": true, "only": true, "categories": true}));
     assert_eq!(reply["box_hits"], json!(true));

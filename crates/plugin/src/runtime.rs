@@ -944,8 +944,11 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "selection_guids": selection_guids,
             // What this host can do with a report: a plugin may answer `{"text": …, "format": "markdown"}`.
             "markdown_reports": true,
-            // What this host can draw of a function's `dialog` answer: a modal list whose rows call this plugin's functions.
+            // What this host can draw of a function's `dialog` answer: a modal list whose rows call this plugin's functions,
+            // a checked link button and the tone accent.
             "plugin_dialogs": true,
+            "dialog_links": true,
+            "dialog_tones": true,
             // What this host can show of a script's `@batch <n>`: the batch label under the progress bar.
             "progress_batches": true,
             // Optional `elements` parameters this host accepts, and the native query commands it runs.

@@ -305,6 +305,119 @@ fn opened_pages(h: &Harness<BimApp>) -> Vec<String> {
         .collect()
 }
 
+fn dialog_has_search(h: &Harness<BimApp>) -> bool {
+    use egui_kittest::kittest::By;
+    h.query_all(By::new().role(Role::TextInput)).any(|node| {
+        let node = node.accesskit_node();
+        node.label().as_deref() == Some("Search") || node.placeholder().as_deref() == Some("Search")
+    })
+}
+
+fn apply_dialog(h: &mut Harness<'static, BimApp>, dialog: serde_json::Value) {
+    h.state_mut().apply_plugin_dialog("sample", &dialog, None);
+    h.run();
+}
+
+#[test]
+fn a_toned_dialog_link_opens_only_on_the_link_click_and_closes_the_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let url = "https://bimcraft-scripts.pages.dev/pricing";
+    let dialog = json!({
+        "title": "Free monthly runs used up",
+        "message": "Upgrade to Pro for unlimited runs.",
+        "tone": "warning",
+        "search": false,
+        "empty": "Nothing here",
+        "rows": [],
+        "link": {"url": url, "label": "Buy Pro"}
+    });
+    apply_dialog(&mut h, dialog);
+    assert!(h.query_by_label("Free monthly runs used up").is_some());
+    assert!(h.query_by_label("Upgrade to Pro for unlimited runs.").is_some());
+    assert!(h.query_by_label("Warning").is_some(), "the tone has a label and symbol, not only colour");
+    assert!(h.query_by_label("Buy Pro").is_some());
+    assert!(h.query_by_label("Close").is_some());
+    assert!(!dialog_has_search(&h), "no search field for an empty list");
+    assert!(h.query_by_label("No items").is_none(), "no fallback empty line for an empty list");
+    assert!(h.query_by_label("Nothing here").is_none(), "nor the plugin's empty text");
+    assert!(opened_pages(&h).is_empty(), "showing the dialog never opens its link");
+    h.get_by_label("Buy Pro").click();
+    h.step();
+    assert_eq!(opened_pages(&h), [url.to_string()]);
+    assert!(h.state().plugin_dialog.is_none(), "following the link closes the window");
+}
+
+#[test]
+fn close_and_escape_close_a_dialog_with_a_link_without_opening_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    let url = "https://bimcraft-scripts.pages.dev/pricing";
+    let dialog = json!({
+        "title": "Free monthly runs used up",
+        "message": "Upgrade to Pro for unlimited runs.",
+        "tone": "warning",
+        "search": false,
+        "rows": [],
+        "link": {"url": url, "label": "Buy Pro"}
+    });
+    apply_dialog(&mut h, dialog.clone());
+    press(&mut h, "Close");
+    assert!(h.state().plugin_dialog.is_none());
+    assert!(opened_pages(&h).is_empty(), "Close never opens the link");
+    apply_dialog(&mut h, dialog);
+    key(&mut h, Key::Escape);
+    assert!(h.state().plugin_dialog.is_none());
+    assert!(opened_pages(&h).is_empty(), "Escape never opens the link");
+}
+
+#[test]
+fn dialog_tones_show_their_own_label_and_old_dialogs_keep_their_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    for (tone, label) in [("warning", "Warning"), ("error", "Error"), ("success", "Success")] {
+        apply_dialog(&mut h, json!({"title": "Notice", "message": "Tone body", "tone": tone, "rows": []}));
+        assert!(h.query_by_label("Tone body").is_some());
+        assert!(h.query_by_label(label).is_some(), "tone {tone} has its label");
+        press(&mut h, "Close");
+        assert!(h.state().plugin_dialog.is_none());
+    }
+    // A dialog without `tone` keeps the old neutral look and its rows and actions work as before.
+    apply_dialog(
+        &mut h,
+        json!({
+            "title": "Choose one",
+            "message": "Pick a row",
+            "rows": [{"id": "one", "title": "One row", "actions": [{"label": "Summarise", "function": "summary"}]}]
+        }),
+    );
+    assert!(h.query_by_label("One row").is_some());
+    assert!(h.query_by_label("Summarise").is_some());
+    assert!(h.query_by_label("Info").is_none(), "the default tone adds no banner");
+    press(&mut h, "Summarise");
+    assert!(h.state().plugin_dialog.is_none(), "the action closes the dialog");
+    assert!(opened_pages(&h).is_empty());
+}
+
+#[test]
+fn a_broken_dialog_link_is_refused_and_logged_without_opening_a_window() {
+    let dir = tempfile::tempdir().unwrap();
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    apply_dialog(&mut h, json!({"title": "Bad link", "message": "not shown", "rows": [], "link": {"url": "javascript:alert(1)"}}));
+    assert!(h.state().plugin_dialog.is_none(), "a refused dialog opens no window");
+    assert!(h.query_by_label("not shown").is_none());
+    assert!(opened_pages(&h).is_empty());
+    assert!(
+        h.state()
+            .plugins
+            .log()
+            .iter()
+            .any(|entry| entry.level == bimcraft_plugin::Level::Warning && entry.text.contains("dialog.link.url")),
+        "the refusal is one line in the plugin log: {:?}",
+        h.state().plugins.log()
+    );
+}
+
 #[test]
 fn a_plain_string_report_is_still_text() {
     let mut h = app(SAMPLE);
