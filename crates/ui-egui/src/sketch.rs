@@ -713,59 +713,6 @@ fn soffit_lines(sk: &Sketch, shut: bool) -> Vec<usize> {
 /// The face of wall `id` a Pick Walls click at `at` takes: the side the cursor is on (its left is the exterior one), or,
 /// on the location line, the side of an earlier pick of the same wall, and the interior side when there is none. `core`
 /// takes the core face rather than the finish.
-/// How near two walls' ends lie for Pick Walls' Tab to take them as joined, in mm.
-const CHAIN_JOIN: f64 = 1.0;
-
-/// The most walls one Pick Walls chain holds.
-const CHAIN_CAP: usize = 512;
-
-/// Pick Walls' Tab, as Revit's "Chain of walls or lines": the walls on `seed`'s level joined end to end with it, in order
-/// along the chain, each with whether the chain runs from its start to its end. The walk stops at an end where three or
-/// more walls meet, and goes round once when the walls close a loop. Only `seed` when no wall joins it.
-pub(crate) fn wall_chain(m: &Model, seed: Id) -> Vec<(Id, bool)> {
-    let Some(first) = m.wall(seed) else { return Vec::new() };
-    let walls: Vec<(Id, P2, P2)> = m
-        .elements
-        .iter()
-        .filter_map(|(id, e)| match e {
-            Element::Wall(w) if w.level == first.level && w.start.is_finite() && w.end.is_finite() => Some((*id, w.start, w.end)),
-            _ => None,
-        })
-        .collect();
-    let at_end = |at: P2, except: Id| -> Vec<(Id, P2, P2)> {
-        walls.iter().copied().filter(|(id, a, b)| *id != except && (a.dist(at) <= CHAIN_JOIN || b.dist(at) <= CHAIN_JOIN)).collect()
-    };
-    let mut chain: Vec<(Id, bool)> = vec![(seed, true)];
-    let mut closed = false;
-    // Forward from the seed's end: each next wall is run from the end that touches.
-    let (mut cur, mut at) = (seed, first.end);
-    while chain.len() < CHAIN_CAP {
-        let [(id, a, b)] = at_end(at, cur)[..] else { break };
-        if id == seed {
-            closed = true;
-            break;
-        }
-        if chain.iter().any(|(c, _)| *c == id) {
-            break;
-        }
-        let forward = a.dist(at) <= CHAIN_JOIN;
-        chain.push((id, forward));
-        (cur, at) = (id, if forward { b } else { a });
-    }
-    // Back from the seed's start, unless the walls closed: each wall before it is run towards the end that touches.
-    let (mut cur, mut at) = (seed, first.start);
-    while !closed && chain.len() < CHAIN_CAP {
-        let [(id, a, b)] = at_end(at, cur)[..] else { break };
-        if chain.iter().any(|(c, _)| *c == id) {
-            break;
-        }
-        let forward = b.dist(at) <= CHAIN_JOIN;
-        chain.insert(0, (id, forward));
-        (cur, at) = (id, if forward { a } else { b });
-    }
-    chain
-}
-
 pub(crate) fn picked_face(m: &Model, id: Id, w: &Wall, at: P2, picks: &BTreeMap<usize, Pick>, core: bool, flip: bool) -> Face {
     let side = Axis::of(w).project(at).1;
     let centre = walls::centre(m, w);
