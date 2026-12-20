@@ -101,12 +101,6 @@ pub(crate) fn keep(s: &mut Session, before: &Arc<Model>, _verified: bool) {
             let Some(Element::Dimension(d)) = model.elements.get(dim_id) else { continue };
             let analysis = analyses.entry(level).or_insert_with(|| building_plan::analyze(model, level));
             let plan = building_plan::plan_with(model, analysis, &cache, &options, Some(dim_id));
-            #[cfg(test)]
-            if key.starts_with("axis:") {
-                let chains: Vec<_> =
-                    plan.chains.iter().filter(|c| c.group == "axes").map(|c| (c.key.clone(), c.ok, c.at, c.values.clone())).collect();
-                eprintln!("KEEP dim={dim_id} key={key} before={:?} chains={chains:?}", d.at);
-            }
             let Some(chain) = plan.chains.iter().find(|c| c.key == key) else { continue };
             if !chain.ok || chain.refs.len() < 2 {
                 continue;
