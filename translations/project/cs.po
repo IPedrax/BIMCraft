@@ -505,7 +505,7 @@ msgstr "Tepelná izolace"
 msgid "Internal"
 msgstr "Interní"
 
-#: crates/core/src/framing/tags.rs:148
+#: crates/core/src/framing/tags.rs:147
 msgid "JOISTS"
 msgstr ""
 
@@ -573,7 +573,7 @@ msgstr "Dlouhá čárkovaná"
 msgid "MDF"
 msgstr ""
 
-#: crates/core/src/framing/tags.rs:150
+#: crates/core/src/framing/tags.rs:149
 msgid "MEMBERS"
 msgstr ""
 
@@ -653,7 +653,7 @@ msgstr "Název"
 msgid "New Construction"
 msgstr "Nová výstavba"
 
-#: crates/core/src/schedule.rs:1660
+#: crates/core/src/schedule.rs:1666
 msgid "No"
 msgstr "Ne"
 
@@ -674,7 +674,7 @@ msgstr ""
 msgid "Number"
 msgstr "Číslo"
 
-#: crates/core/src/framing/tags.rs:185
+#: crates/core/src/framing/tags.rs:184
 msgid "O.C."
 msgstr ""
 
@@ -755,7 +755,7 @@ msgstr ""
 msgid "Phases"
 msgstr ""
 
-#: crates/core/src/framing.rs:1515
+#: crates/core/src/framing.rs:1524
 #: crates/core/src/model.rs:6972
 #: crates/core/src/model.rs:7033
 #: crates/core/src/model.rs:7040
@@ -809,7 +809,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/framing/tags.rs:147
+#: crates/core/src/framing/tags.rs:146
 msgid "RAFTERS"
 msgstr ""
 
@@ -880,7 +880,7 @@ msgstr ""
 msgid "Room Schedule"
 msgstr "Výkaz místností"
 
-#: crates/core/src/framing/tags.rs:149
+#: crates/core/src/framing/tags.rs:148
 msgid "STUDS"
 msgstr ""
 
@@ -1254,7 +1254,7 @@ msgstr ""
 msgid "Worktop"
 msgstr "Pracovní deska"
 
-#: crates/core/src/schedule.rs:1660
+#: crates/core/src/schedule.rs:1666
 msgid "Yes"
 msgstr "Ano"
 

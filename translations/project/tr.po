@@ -505,7 +505,7 @@ msgstr "Yalıtım"
 msgid "Internal"
 msgstr "İç"
 
-#: crates/core/src/framing/tags.rs:148
+#: crates/core/src/framing/tags.rs:147
 msgid "JOISTS"
 msgstr ""
 
@@ -573,7 +573,7 @@ msgstr "Uzun Kesik Çizgi"
 msgid "MDF"
 msgstr "MDF"
 
-#: crates/core/src/framing/tags.rs:150
+#: crates/core/src/framing/tags.rs:149
 msgid "MEMBERS"
 msgstr ""
 
@@ -653,7 +653,7 @@ msgstr "Ad"
 msgid "New Construction"
 msgstr "Yeni Yapım"
 
-#: crates/core/src/schedule.rs:1660
+#: crates/core/src/schedule.rs:1666
 msgid "No"
 msgstr "Hayır"
 
@@ -674,7 +674,7 @@ msgstr "Not"
 msgid "Number"
 msgstr "Numara"
 
-#: crates/core/src/framing/tags.rs:185
+#: crates/core/src/framing/tags.rs:184
 msgid "O.C."
 msgstr ""
 
@@ -755,7 +755,7 @@ msgstr "Faz"
 msgid "Phases"
 msgstr "Fazlar"
 
-#: crates/core/src/framing.rs:1515
+#: crates/core/src/framing.rs:1524
 #: crates/core/src/model.rs:6972
 #: crates/core/src/model.rs:7033
 #: crates/core/src/model.rs:7040
@@ -809,7 +809,7 @@ msgstr "Proje No."
 msgid "Property Line"
 msgstr "Parsel Sınırı"
 
-#: crates/core/src/framing/tags.rs:147
+#: crates/core/src/framing/tags.rs:146
 msgid "RAFTERS"
 msgstr ""
 
@@ -880,7 +880,7 @@ msgstr "Mahal Numarası"
 msgid "Room Schedule"
 msgstr "Mahal Çizelgesi"
 
-#: crates/core/src/framing/tags.rs:149
+#: crates/core/src/framing/tags.rs:148
 msgid "STUDS"
 msgstr ""
 
@@ -1254,7 +1254,7 @@ msgstr "Ahşap"
 msgid "Worktop"
 msgstr "Tezgâh"
 
-#: crates/core/src/schedule.rs:1660
+#: crates/core/src/schedule.rs:1666
 msgid "Yes"
 msgstr "Evet"
 

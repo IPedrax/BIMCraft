@@ -12443,7 +12443,7 @@ msgstr "Başlangıcı bir sayı değil"
 msgid "Its type is its room's: change the room's"
 msgstr "Tipi mahalinin tipidir: mahalinkini değiştirin"
 
-#: crates/core/src/framing/tags.rs:148
+#: crates/core/src/framing/tags.rs:147
 msgid "JOISTS"
 msgstr ""
 
@@ -13745,7 +13745,7 @@ msgstr "Düşük"
 msgid "MDF"
 msgstr "MDF"
 
-#: crates/core/src/framing/tags.rs:150
+#: crates/core/src/framing/tags.rs:149
 msgid "MEMBERS"
 msgstr ""
 
@@ -15465,7 +15465,7 @@ msgstr "Sonraki Kol Genişliği"
 msgid "Next Unclassified"
 msgstr "Sonraki Sınıflandırılmamış"
 
-#: crates/core/src/schedule.rs:1660
+#: crates/core/src/schedule.rs:1666
 #: crates/ui-egui/src/properties.rs:1483
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -19324,7 +19324,7 @@ msgstr "Sorgu"
 msgid "Query used"
 msgstr "Kullanılan sorgu"
 
-#: crates/core/src/framing/tags.rs:147
+#: crates/core/src/framing/tags.rs:146
 msgid "RAFTERS"
 msgstr ""
 
@@ -21144,7 +21144,7 @@ msgstr "Eklentinin komutunu çalıştırır"
 msgid "Runs {}"
 msgstr "Çalıştırır: {}"
 
-#: crates/core/src/framing/tags.rs:149
+#: crates/core/src/framing/tags.rs:148
 msgid "STUDS"
 msgstr ""
 
@@ -28721,7 +28721,7 @@ msgstr "Y Ötelemesi"
 msgid "Y axis"
 msgstr "Y ekseni"
 
-#: crates/core/src/schedule.rs:1660
+#: crates/core/src/schedule.rs:1666
 #: crates/ui-egui/src/properties.rs:1482
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -30223,10 +30223,10 @@ msgstr "{} (planlanan)"
 msgid "{} (primary)"
 msgstr "{} (birincil)"
 
-#: crates/core/src/schedule.rs:1606
-#: crates/core/src/schedule.rs:1607
-#: crates/core/src/schedule.rs:1618
-#: crates/core/src/schedule.rs:1619
+#: crates/core/src/schedule.rs:1612
+#: crates/core/src/schedule.rs:1613
+#: crates/core/src/schedule.rs:1624
+#: crates/core/src/schedule.rs:1625
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
