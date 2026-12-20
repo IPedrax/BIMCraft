@@ -1842,7 +1842,7 @@ msgstr "Ancoragem"
 msgid "And:"
 msgstr "E:"
 
-#: crates/core/src/snap.rs:77
+#: crates/core/src/snap.rs:82
 #: crates/ui-egui/src/adaptive_editor.rs:538
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
@@ -1916,7 +1916,7 @@ msgstr "Anotar"
 msgid "Annotation"
 msgstr ""
 
-#: crates/core/src/snap.rs:76
+#: crates/core/src/snap.rs:81
 msgid "Annotation Anchor"
 msgstr ""
 
@@ -8918,7 +8918,7 @@ msgstr "Comprimento nas pontas"
 msgid "End zone spacing"
 msgstr "Espaçamento nas pontas"
 
-#: crates/core/src/snap.rs:67
+#: crates/core/src/snap.rs:72
 msgid "Endpoint"
 msgstr "Extremidade"
 
@@ -8948,7 +8948,7 @@ msgstr "Insira um nome para cada estilo e padrão."
 msgid "Enter a name for every type and pattern."
 msgstr "Insira um nome para cada tipo e padrão."
 
-#: crates/ui-egui/src/section/tools.rs:339
+#: crates/ui-egui/src/section/tools.rs:340
 msgid "Enter a positive length."
 msgstr ""
 
@@ -12213,7 +12213,7 @@ msgstr "As coordenadas internas são as do próprio arquivo, onde está a geomet
 msgid "Internal origin"
 msgstr ""
 
-#: crates/core/src/snap.rs:69
+#: crates/core/src/snap.rs:74
 msgid "Intersection"
 msgstr "Interseção"
 
@@ -13030,7 +13030,7 @@ msgid "Level Types"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/tools3d.rs:347
-#: crates/ui-egui/src/section/tools.rs:160
+#: crates/ui-egui/src/section/tools.rs:161
 msgid "Level at {}"
 msgstr ""
 
@@ -14305,7 +14305,7 @@ msgstr ""
 msgid "Middle of the text"
 msgstr "Meio do texto"
 
-#: crates/core/src/snap.rs:68
+#: crates/core/src/snap.rs:73
 msgid "Midpoint"
 msgstr "Ponto médio"
 
@@ -15149,7 +15149,7 @@ msgstr "Navegador"
 msgid "Near Clip Offset"
 msgstr ""
 
-#: crates/core/src/snap.rs:74
+#: crates/core/src/snap.rs:79
 msgid "Nearest"
 msgstr "Mais próximo"
 
@@ -17372,7 +17372,7 @@ msgid "Perimeter"
 msgstr "Perímetro"
 
 #: crates/core/src/alignment.rs:72
-#: crates/core/src/snap.rs:71
+#: crates/core/src/snap.rs:76
 msgid "Perpendicular"
 msgstr "Perpendicular"
 
@@ -17776,7 +17776,7 @@ msgstr "Escolher na Vista"
 msgid "Pick levels, perpendicular grids or detail lines in this view, then click to place the dimension."
 msgstr ""
 
-#: crates/ui-egui/src/section/tools.rs:143
+#: crates/ui-egui/src/section/tools.rs:144
 msgid "Pick levels, perpendicular grids, this view's detail lines, or the faces, tops and bottoms of walls, floors, ceilings, columns, doors and windows."
 msgstr ""
 
@@ -19233,7 +19233,7 @@ msgstr ""
 msgid "Python: the Python scripts run in; BIMCraft has none of its own (3.9 or newer)"
 msgstr ""
 
-#: crates/core/src/snap.rs:72
+#: crates/core/src/snap.rs:77
 msgid "Quadrant"
 msgstr "Quadrante"
 
@@ -24133,7 +24133,7 @@ msgstr "Tira o que nada no projeto usa. Cada categoria mantém um tipo; Desfazer
 msgid "Takes up a shaped top's falls: one layer at most"
 msgstr "Assume as quedas de um topo modelado: no máximo uma camada"
 
-#: crates/core/src/snap.rs:73
+#: crates/core/src/snap.rs:78
 msgid "Tangent"
 msgstr "Tangente"
 
@@ -26558,7 +26558,7 @@ msgstr ""
 msgid "Triangle"
 msgstr ""
 
-#: crates/ui-egui/src/section/tools.rs:275
+#: crates/ui-egui/src/section/tools.rs:276
 msgid "Trim in this view supports its detail lines; model edges are not supported yet."
 msgstr ""
 
@@ -27328,7 +27328,7 @@ msgstr "Usar Esta Caixa"
 msgid "Use digit grouping"
 msgstr ""
 
-#: crates/ui-egui/src/section/tools.rs:243
+#: crates/ui-egui/src/section/tools.rs:244
 msgid "Use drawn detail shapes in this view; Pick Lines and Fillet are not supported yet."
 msgstr ""
 
