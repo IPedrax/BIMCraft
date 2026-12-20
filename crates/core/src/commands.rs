@@ -2269,7 +2269,8 @@ pub static ALL: &[Command] = &[
          have `grid`: its square tiles' width, mm, which reflected ceiling plans draw (0, none); a railing type, `height` (its \
          rail over what it runs along) and `spacing` (its balusters' centres, 0 for none), or `rails`, `posts` and `panel`; a \
          rail may be shaped by a profile family (`profile`: {family, type}, Revit's rail Profile): its x across, to the left of \
-         the railing's line with its origin on the rail's line, its y up, the top of its outline the rail's `height`. Floor, roof, ceiling and toposolid \
+         the railing's line, its y up, its origin at the rail's `height` on the rail's line (as Revit's, drawn hanging from the \
+         origin so its top is the height). Floor, roof, ceiling and toposolid \
          types may have `layers` too, from the top down; a layer's `material` is one of the library's (see `material`). A \
          toposolid type's `thickness` is how thick its toposolids are (Revit's Default Thickness)",
         edit_type,
@@ -25833,7 +25834,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 line_hidden: string(c, p, "line_hidden")?.unwrap_or(old.line_hidden),
             };
             if !t.rails.is_empty() {
-                t.height = crate::railings::height(&t);
+                // The top of its highest rail, a profiled one's outline where its profile stands above or below its origin.
+                t.height = crate::railings::height(&crate::railings::profiled(m, &t).0);
             } else if height.is_none() {
                 return Err(need("height"));
             }

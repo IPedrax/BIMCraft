@@ -5273,8 +5273,9 @@ pub struct RailPart {
     #[serde(default)]
     pub shape: PartShape,
     /// A profile family's type shaping it, as Revit's rail Profile does, in place of `shape`, `width` and `depth`: the
-    /// profile's x across the rail (to the left of the railing's line, its origin on the rail's line), its y up, and the
-    /// top of its outline the rail's `height`; how wide and deep the outline reaches are the rail's width and depth.
+    /// profile's origin at the rail's `height` on the rail's line, its x across (to the left of the railing's line), its y
+    /// up, so a profile drawn hanging from its origin (as Revit's are) has its top at `height`; how wide and deep the outline
+    /// reaches are the rail's width and depth.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<RailProfile>,
     #[serde(default)]

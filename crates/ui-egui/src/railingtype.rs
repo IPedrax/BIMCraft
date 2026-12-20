@@ -325,7 +325,7 @@ impl RailingEditor {
                     hint(
                         ui,
                         msg!(
-                            "A profile shapes the rail: its origin on the rail's line, the top of its outline at the rail's height, drawn as if looking along the railing."
+                            "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
                         ),
                     );
                 }
