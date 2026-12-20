@@ -316,13 +316,15 @@ fn without_seams(lines: Vec<([P3; 2], Rgb, Id)>, seams: &[(Id, Option<usize>, [P
     if seams.is_empty() {
         return lines;
     }
+    // A stretch to a tenth of a millimetre, its ends in order.
+    type Stretch = ([i64; 3], [i64; 3]);
     let key = |p: P3| p.map(|v| (v * 10.0).round() as i64);
-    let pair = |[a, b]: [P3; 2]| if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) };
-    let mut count: std::collections::HashMap<(Id, Option<usize>, ([i64; 3], [i64; 3])), usize> = std::collections::HashMap::new();
+    let pair = |[a, b]: [P3; 2]| -> Stretch { if key(a) <= key(b) { (key(a), key(b)) } else { (key(b), key(a)) } };
+    let mut count: std::collections::HashMap<(Id, Option<usize>, Stretch), usize> = std::collections::HashMap::new();
     for (owner, layer, seg) in seams {
         *count.entry((*owner, *layer, pair(*seg))).or_default() += 1;
     }
-    let shared: std::collections::HashSet<(Id, ([i64; 3], [i64; 3]))> =
+    let shared: std::collections::HashSet<(Id, Stretch)> =
         count.into_iter().filter(|(_, n)| *n >= 2).map(|((owner, _, seg), _)| (owner, seg)).collect();
     lines.into_iter().filter(|(seg, _, owner)| !shared.contains(&(*owner, pair(*seg)))).collect()
 }

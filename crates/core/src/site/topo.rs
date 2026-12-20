@@ -447,7 +447,7 @@ pub fn layer_slabs(slabs: &[Slab], layers: &[crate::model::Layer], variable: Opt
 /// in the ground are whole however the slabs round them were cut.
 fn side(slab: &Slab, a: P2, b: P2, others: &[&Slab]) -> Vec<[[f64; 3]; 3]> {
     let len = a.dist(b);
-    if !(len > 1e-6) {
+    if len.is_nan() || len <= 1e-6 {
         return Vec::new();
     }
     let along = (b - a) * (1.0 / len);
