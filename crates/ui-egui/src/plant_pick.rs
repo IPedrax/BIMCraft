@@ -60,32 +60,88 @@ pub(crate) fn paint_model(painter: &Painter, rect: Rect, g: &Model3d) {
     }
 }
 
-/// A list entry: its picture, then its name; either clicked, it is the one picked.
-fn entry(ui: &mut Ui, on: bool, name: &str, paint: impl Fn(&Painter, Rect)) -> bool {
-    ui.horizontal(|ui| {
-        let (picture, r) = ui.allocate_exact_size(Vec2::splat(ENTRY), Sense::click());
-        ui.painter().rect_filled(picture, 2.0, Color32::WHITE);
-        if on {
-            ui.painter().rect_stroke(picture, 2.0, Stroke::new(1.5, pal().accent), egui::StrokeKind::Inside);
-        }
-        paint(ui.painter(), picture.shrink(2.0));
-        let label = ui.selectable_label(on, t(name));
-        r.clicked() || label.clicked()
-    })
-    .inner
+/// How many tiles a row of a picker's list holds.
+const COLUMNS: usize = 3;
+/// A tile's height: its picture and its name under it.
+const TILE: f32 = ENTRY + 22.0;
+
+/// A picker's list as tiles, [`COLUMNS`] to a row, each its picture over its name, so all of them show at once under the
+/// field, with no scrolling: the one clicked, if any. `on` says which is the type's now, `name` and `paint` what each is.
+fn tiles(
+    ui: &mut Ui,
+    n: usize,
+    on: impl Fn(usize) -> bool,
+    name: impl Fn(usize) -> String,
+    paint: impl Fn(usize, &Painter, Rect),
+) -> Option<usize> {
+    // As wide as the field: the list fills its popup, whose width is the field's.
+    ui.set_min_width(ui.available_width());
+    let gap = ui.spacing().item_spacing.x;
+    let width = ((ui.available_width() - gap * (COLUMNS as f32 - 1.0)) / COLUMNS as f32).max(ENTRY);
+    let mut picked = None;
+    for row in 0..n.div_ceil(COLUMNS) {
+        ui.horizontal(|ui| {
+            for i in (row * COLUMNS..n).take(COLUMNS) {
+                let (rect, r) = ui.allocate_exact_size(Vec2::new(width, TILE), Sense::click());
+                let (lit, label) = (on(i), name(i));
+                r.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, true, lit, &label));
+                let fill = if lit {
+                    pal().accent.gamma_multiply(0.18)
+                } else if r.hovered() {
+                    pal().hover_fill
+                } else {
+                    Color32::TRANSPARENT
+                };
+                ui.painter().rect_filled(rect, 3.0, fill);
+                let picture = Rect::from_center_size(pos2(rect.center().x, rect.top() + 2.0 + ENTRY / 2.0), Vec2::splat(ENTRY));
+                ui.painter().rect_filled(picture, 2.0, Color32::WHITE);
+                if lit {
+                    ui.painter().rect_stroke(picture, 2.0, Stroke::new(1.5, pal().accent), egui::StrokeKind::Inside);
+                }
+                paint(i, ui.painter(), picture.shrink(2.0));
+                let text = egui::WidgetText::from(RichText::new(label).small()).into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Truncate),
+                    width - 4.0,
+                    egui::TextStyle::Small,
+                );
+                let at = pos2(rect.center().x - text.size().x / 2.0, picture.bottom() + 3.0);
+                ui.painter().galley(at, text, pal().text);
+                if r.clicked() {
+                    picked = Some(i);
+                }
+            }
+        });
+    }
+    picked
+}
+
+/// How tall a picker's list may grow: every tile of the longer list, with room to spare, so none scrolls.
+fn list_height(n: usize) -> f32 {
+    n.div_ceil(COLUMNS) as f32 * (TILE + 8.0) + 16.0
 }
 
 /// The 3D model of a type, picked from [`MODELS`] by name; whether it changed.
 pub(crate) fn model_combo(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, label: UiId, current: &mut String) -> bool {
     let mut changed = false;
     let shown = model(current).map_or(current.clone(), |(_, g)| t(g.name).to_string());
-    let r =
-        ComboBox::from_id_salt(("plant-model", salt)).selected_text(shown).width(ui.available_width()).height(420.0).show_ui(ui, |ui| {
-            for g in &MODELS {
-                if entry(ui, model(current).is_some_and(|(_, m)| m.name == g.name), g.name, |p, r| paint_model(p, r, g)) {
-                    *current = g.name.to_string();
-                    changed = true;
+    let now = model(current).map(|(_, m)| m.name);
+    let r = ComboBox::from_id_salt(("plant-model", salt))
+        .selected_text(shown)
+        .width(ui.available_width())
+        .height(list_height(MODELS.len()))
+        .show_ui(ui, |ui| {
+            let on = |i: usize| MODELS.get(i).is_some_and(|g| Some(g.name) == now);
+            let name = |i: usize| MODELS.get(i).map_or_else(String::new, |g| t(g.name).to_string());
+            let paint = |i: usize, p: &Painter, r: Rect| {
+                if let Some(g) = MODELS.get(i) {
+                    paint_model(p, r, g);
                 }
+            };
+            if let Some(g) = tiles(ui, MODELS.len(), on, name, paint).and_then(|i| MODELS.get(i)) {
+                *current = g.name.to_string();
+                changed = true;
+                ui.close();
             }
         });
     r.response.labelled_by(label);
@@ -96,13 +152,23 @@ pub(crate) fn model_combo(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::De
 pub(crate) fn symbol_combo(ui: &mut Ui, salt: impl std::hash::Hash + std::fmt::Debug, label: UiId, current: &mut String) -> bool {
     let mut changed = false;
     let shown = symbol::named(current).map_or(current.clone(), |s| t(s).to_string());
-    let r =
-        ComboBox::from_id_salt(("plant-symbol", salt)).selected_text(shown).width(ui.available_width()).height(420.0).show_ui(ui, |ui| {
-            for name in SYMBOLS {
-                if entry(ui, symbol::named(current) == Some(name), name, |p, r| paint_symbol(p, r, name, Color32::from_gray(40))) {
-                    *current = name.to_string();
-                    changed = true;
+    let now = symbol::named(current);
+    let r = ComboBox::from_id_salt(("plant-symbol", salt))
+        .selected_text(shown)
+        .width(ui.available_width())
+        .height(list_height(SYMBOLS.len()))
+        .show_ui(ui, |ui| {
+            let on = |i: usize| SYMBOLS.get(i).is_some_and(|s| Some(*s) == now);
+            let name = |i: usize| SYMBOLS.get(i).map_or_else(String::new, |s| t(s).to_string());
+            let paint = |i: usize, p: &Painter, r: Rect| {
+                if let Some(s) = SYMBOLS.get(i) {
+                    paint_symbol(p, r, s, Color32::from_gray(40));
                 }
+            };
+            if let Some(s) = tiles(ui, SYMBOLS.len(), on, name, paint).and_then(|i| SYMBOLS.get(i)) {
+                *current = s.to_string();
+                changed = true;
+                ui.close();
             }
         });
     r.response.labelled_by(label);

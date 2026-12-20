@@ -153,6 +153,35 @@ fn a_plant_types_model_symbol_and_line_style_are_picked_in_type_properties() {
     assert!(h.state().family_dialog.is_some());
 }
 
+/// A plant type's model and symbol lists open under their field, every entry showing with no scrolling, and leave the
+/// dialog as it was: none grows it or covers its top.
+#[test]
+fn a_plant_types_lists_open_under_their_field_whole_and_leave_the_dialog_as_it_was() {
+    let mut h = app(r#"component {"family": "Plant", "type": "Generic Tree", "at": [0, 0]}"#);
+    h.set_size(vec2(1280.0, 900.0));
+    let tree = ids(&h, "component")[0];
+    h.state_mut().selection = vec![tree];
+    h.run();
+    press(&mut h, "Edit Type");
+    h.run();
+    let ok = h.get_by_label("OK").rect();
+    for (list, entries) in
+        [("Plan Symbol", &bimcraft_core::plants::symbol::SYMBOLS[..]), ("3D Model", &["Round Tree", "Palm", "Perennial"][..])]
+    {
+        open_list(&mut h, list);
+        h.run();
+        let field = h.get_by_role_and_label(Role::ComboBox, list).rect();
+        for name in entries {
+            let tile = h.get_by_label(name).rect();
+            assert!(tile.top() >= field.bottom() - 0.5, "{list}: {name} at {tile:?} is not under the field at {field:?}");
+            assert!(tile.bottom() <= 900.0, "{list}: {name} at {tile:?} is off the window");
+        }
+        assert_eq!(h.get_by_label("OK").rect(), ok, "{list}: the dialog moved or grew");
+        key(&mut h, Key::Escape);
+        h.run();
+    }
+}
+
 /// The pickers' lists, each entry with its picture, for looking at: with `BIMCRAFT_SITE_DUMP` set to a folder.
 #[test]
 fn plant_type_screenshots() {
