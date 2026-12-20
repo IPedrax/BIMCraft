@@ -422,6 +422,8 @@ fn derive(cx: &mut Import, g: &Gathered, r: &Record, profiles: &mut Profiles, ta
     if fresh_material {
         cx.model.materials.entry(material.clone()).or_default();
     }
+    // Whether this one made the family: one an earlier sweep made stays, whatever becomes of this one.
+    let made_here = new.is_some();
     if let Some(f) = new {
         cx.model.families.insert(family.clone(), f);
     }
@@ -434,7 +436,7 @@ fn derive(cx: &mut Import, g: &Gathered, r: &Record, profiles: &mut Profiles, ta
             .map(|e| format!("the model refuses it ({})", e.split_once(": ").map_or(e.as_str(), |(_, why)| why)))
     });
     if let Some(why) = refused {
-        if profiles.forget(&name, &family) {
+        if made_here && profiles.forget(&name, &family) {
             cx.model.families.remove(&family);
             taken.remove(&family);
         }
