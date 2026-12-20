@@ -76,9 +76,13 @@ fn edit_railing_shapes_a_rail_by_a_profile_family() {
     edit_railing(&mut h);
     press(&mut h, "Top Rail");
     assert!(h.query_by_label("Diameter").is_some() || h.query_by_label("Width").is_some(), "its own shape first");
-    // The Profile drop-down, first of the rail's: None, then each profile family's types.
-    let combo = h.get_all_by_label("None").min_by(|a, b| a.rect().top().total_cmp(&b.rect().top())).unwrap().rect().center();
-    click_at(&mut h, combo);
+    // The Profile drop-down, the rail's first that reads None (above its material's): None, then each profile family's types.
+    h.get_all_by_role(Role::ComboBox)
+        .filter(|n| n.value().as_deref() == Some("None"))
+        .min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
+        .expect("the Profile drop-down, reading None")
+        .click_accesskit();
+    h.run();
     press(&mut h, "Shoe : Std");
     assert!(h.query_by_label("Width").is_none() && h.query_by_label("Diameter").is_none(), "the profile takes the shape's place");
     press(&mut h, "OK");
