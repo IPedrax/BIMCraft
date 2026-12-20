@@ -629,3 +629,39 @@ fn a_footprint_given_again_in_another_order_keeps_its_fascia_on_the_same_eave() 
     run(&mut s, "edit_boundary", json!({"id": l, "sketch": lines}));
     assert!(all(&s.model, l).iter().flatten().all(|q| q[1] <= 1e-6 && q[0] >= 4000.0 - 1e-6), "on what is left of the south edge");
 }
+
+#[test]
+fn a_fascia_travels_with_its_edge_when_its_roof_is_moved_turned_or_mirrored() {
+    // Each lands its edge on a line another edge had: the fascia goes with its own edge, not to the one now on its old line.
+    let on = |boundary: Value, edge: usize, cmd: &str, p: Value| {
+        let mut s = Session::new();
+        cornice(&mut s);
+        let id = run(&mut s, "roof", json!({"boundary": boundary, "slope": 30}))["id"].as_u64().unwrap() as Id;
+        run(&mut s, "fascia", json!({"roof": id, "edges": [edge], "type": "Small"}));
+        let mut p = p;
+        p["ids"] = json!([id]);
+        run(&mut s, cmd, p);
+        let pts: Vec<P3> = all(&s.model, id).into_iter().flatten().collect();
+        assert!(!pts.is_empty());
+        (roof(&s.model, id).fascias[0].edges.clone(), pts)
+    };
+    let rect = json!([[0, 0], [6000, 0], [6000, 4000], [0, 4000]]);
+    // Moved 4 m north: the north eave's fascia goes north with it.
+    let (_, pts) = on(rect.clone(), 2, "move", json!({"by": [0, 4000]}));
+    assert!(pts.iter().all(|q| q[1] >= 8000.0 - 1e-6), "{pts:?}");
+    // An L moved: the same edge.
+    let l = json!([[0, 0], [2000, 0], [2000, 2000], [4000, 2000], [4000, 6000], [0, 6000]]);
+    let (edges, pts) = on(l, 2, "move", json!({"by": [2000, 2000]}));
+    assert_eq!(edges, vec![2]);
+    assert!(pts.iter().all(|q| q[0] >= 4000.0 - 1e-6 && q[0] <= 6100.0 && q[1] >= 3800.0 && q[1] <= 4000.0 + 1e-6), "{pts:?}");
+    // Turned half round: the south eave's fascia is on the north now.
+    let (_, pts) = on(rect.clone(), 0, "rotate", json!({"about": [3000, 2000], "angle": 180}));
+    assert!(pts.iter().all(|q| q[1] >= 4000.0 - 1e-6), "{pts:?}");
+    // Mirrored: the west eave's fascia is on the east.
+    let (_, pts) = on(rect, 3, "mirror", json!({"axis": [[3000, 0], [3000, 1000]]}));
+    assert!(pts.iter().all(|q| q[0] >= 6000.0 - 1e-6), "{pts:?}");
+    // A square turned a quarter: the south eave's fascia is on the east.
+    let square = json!([[0, 0], [4000, 0], [4000, 4000], [0, 4000]]);
+    let (_, pts) = on(square, 0, "rotate", json!({"about": [2000, 2000], "angle": 90}));
+    assert!(pts.iter().all(|q| q[0] >= 4000.0 - 1e-6), "{pts:?}");
+}

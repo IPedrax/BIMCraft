@@ -468,9 +468,9 @@ pub(crate) fn check_types(m: &Model) -> Result<(), String> {
 }
 
 /// After a command: the gutters of each roof it changed the footprint of numbered again for its edges now
-/// ([`crate::fascia::remap_edges`], as fascias are), and, as in Revit, a gutter hung on a fascia taken off each eave the
+/// ([`crate::fascia::remap_edges`], as fascias are: by where they lie when the command gave the outline again, `redrawn`), and, as in Revit, a gutter hung on a fascia taken off each eave the
 /// command took the last fascia from (a fascia removed, or its segments removed); a gutter left on none goes.
-pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
+pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool) {
     let changed: Vec<(Id, Roof)> = s
         .model
         .rare("roof")
@@ -491,14 +491,14 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model) {
             all.dedup();
             all
         };
-        let had = crate::fascia::remap_edges(&old, now, &fasciaed(&old));
+        let had = crate::fascia::remap_edges(&old, now, &fasciaed(&old), redrawn);
         let has = fasciaed(now);
         let lost: Vec<usize> = had.into_iter().filter(|k| !has.contains(k)).collect();
         let edges: Vec<Vec<usize>> = now
             .gutters
             .iter()
             .map(|g| {
-                let e = crate::fascia::remap_edges(&old, now, &g.edges);
+                let e = crate::fascia::remap_edges(&old, now, &g.edges, redrawn);
                 if g.on == GutterOn::Fascia { e.into_iter().filter(|k| !lost.contains(k)).collect() } else { e }
             })
             .collect();
