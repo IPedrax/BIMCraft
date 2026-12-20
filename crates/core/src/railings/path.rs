@@ -322,15 +322,25 @@ pub fn sweep(path: &[P3], profile: &[(f64, f64)]) -> (Vec<[P3; 3]>, usize) {
     let next = |k: usize| (k + 1) % n;
     let middle = |r: &[P3]| mul(r.iter().fold([0.0; 3], |s, q| add(s, *q)), 1.0 / n as f64);
     let mut tris = Vec::with_capacity(2 * n * (parts.len() + 1));
+    // A convex section's ends are fans from its middle; any other's (a profile family's) are cut into ears, as its outline
+    // is drawn, so none folds back over a notch.
+    let ears = (!convex(profile)).then(|| crate::geom::triangulate(&profile.iter().map(|&(a, b)| P2(a, b)).collect::<Vec<_>>()));
+    let cap = |tris: &mut Vec<[P3; 3]>, r: &[P3], forward: bool| match &ears {
+        Some(ears) => tris.extend(ears.iter().filter_map(|&[a, b, c]| {
+            let (a, b, c) = (*r.get(a)?, *r.get(b)?, *r.get(c)?);
+            Some(if forward { [a, b, c] } else { [a, c, b] })
+        })),
+        None => {
+            let c = middle(r);
+            tris.extend((0..n).filter_map(|k| {
+                let (p, q) = (*r.get(k)?, *r.get(next(k))?);
+                Some(if forward { [c, p, q] } else { [c, q, p] })
+            }));
+        }
+    };
     // An end facing back along the path, another facing on.
-    let back = |tris: &mut Vec<[P3; 3]>, r: &[P3]| {
-        let c = middle(r);
-        tris.extend((0..n).filter_map(|k| Some([c, *r.get(next(k))?, *r.get(k)?])));
-    };
-    let on = |tris: &mut Vec<[P3; 3]>, r: &[P3]| {
-        let c = middle(r);
-        tris.extend((0..n).filter_map(|k| Some([c, *r.get(k)?, *r.get(next(k))?])));
-    };
+    let back = |tris: &mut Vec<[P3; 3]>, r: &[P3]| cap(tris, r, false);
+    let on = |tris: &mut Vec<[P3; 3]>, r: &[P3]| cap(tris, r, true);
     back(&mut tris, &first.0);
     on(&mut tris, &last.1);
     // Where two stretches' sections differ at a bend, each closed there.
@@ -350,6 +360,15 @@ pub fn sweep(path: &[P3], profile: &[(f64, f64)]) -> (Vec<[P3; 3]>, usize) {
         }
     }
     (tris, caps)
+}
+
+/// Whether a counter-clockwise section turns left, or goes straight, at every corner.
+fn convex(profile: &[(f64, f64)]) -> bool {
+    let n = profile.len();
+    (0..n).all(|k| {
+        let (Some(a), Some(b), Some(c)) = (profile.get(k), profile.get((k + 1) % n), profile.get((k + 2) % n)) else { return true };
+        (b.0 - a.0) * (c.1 - b.1) - (b.1 - a.1) * (c.0 - b.0) >= -1e-9
+    })
 }
 
 #[cfg(test)]

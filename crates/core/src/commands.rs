@@ -2267,7 +2267,9 @@ pub static ALL: &[Command] = &[
          substrate|thermal|membrane|finish, material?, thickness}, …] from its exterior side in: it's as thick as they are, \
          its core from its first structure layer to its last, and a new `thickness` goes to its structure. A ceiling type may \
          have `grid`: its square tiles' width, mm, which reflected ceiling plans draw (0, none); a railing type, `height` (its \
-         rail over what it runs along) and `spacing` (its balusters' centres, 0 for none). Floor, roof, ceiling and toposolid \
+         rail over what it runs along) and `spacing` (its balusters' centres, 0 for none), or `rails`, `posts` and `panel`; a \
+         rail may be shaped by a profile family (`profile`: {family, type}, Revit's rail Profile): its x across, to the left of \
+         the railing's line with its origin on the rail's line, its y up, the top of its outline the rail's `height`. Floor, roof, ceiling and toposolid \
          types may have `layers` too, from the top down; a layer's `material` is one of the library's (see `material`). A \
          toposolid type's `thickness` is how thick its toposolids are (Revit's Default Thickness)",
         edit_type,
@@ -24646,6 +24648,12 @@ fn family(s: &mut Session, p: &Value) -> R {
                 }
             }
         }
+        // So does a railing type's rail shaped by it.
+        for p in m.types.railing.values_mut().flat_map(|t| t.rails.iter_mut()).filter_map(|r| r.profile.as_mut()) {
+            if p.family == name {
+                p.family.clone_from(&to);
+            }
+        }
     }
     install(m, &mut style_warnings).map_err(|e| bad(c, e))?;
     warnings.extend(style_warnings);
@@ -25799,7 +25807,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "rails",
                 old.rails,
-                "[{name, shape?: rectangle|circle, width, depth?, height, offset?, material?, bend?, corner?, extend_start?, extend_end?, params?}, …]",
+                "[{name, shape?: rectangle|circle, width, depth?, profile?: {family, type} (a profile family's type, in place of shape, width and depth), height, offset?, material?, bend?, corner?, extend_start?, extend_end?, params?}, …]",
             )?;
             let posts = part(
                 c,
