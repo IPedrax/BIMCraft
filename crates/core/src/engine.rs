@@ -1090,6 +1090,7 @@ impl Session {
                     // Automatic door-position dimensions follow the door, its host wall or a wall on its level.
                     if !REPLACES.contains(&cmd.id) && !matches!(cmd.id, "undo" | "redo") {
                         crate::door_dims::keep(self, &before, verified);
+                        crate::building_dims::keep(self, &before, verified);
                     }
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face

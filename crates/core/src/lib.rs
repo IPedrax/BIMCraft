@@ -25,6 +25,11 @@ pub mod bimc;
 pub mod bounds;
 pub mod bridge;
 pub mod building_demand;
+mod building_dims;
+#[cfg(test)]
+mod building_dims_tests;
+#[cfg(test)]
+mod building_plan_tests;
 pub mod cad;
 #[cfg(test)]
 mod cad_tests;

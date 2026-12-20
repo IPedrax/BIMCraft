@@ -44,6 +44,7 @@ use crate::workplane::{Surface, WorkPlane};
 use crate::{pdf, render, schedule, sheet, snap, stairs, view3d};
 
 mod bars;
+pub(crate) mod building_plan;
 mod carrier;
 mod catalogue;
 mod components;
@@ -1687,12 +1688,15 @@ pub static ALL: &[Command] = &[
          driving values are not yet supported. \
          `marker` is a script's own mark on this dimension: text trimmed to at most 64 characters (blank means none), not \
          drawn or measured, kept in the file and returned as `marker` by this command (on making and editing; null when \
-         none) and by `elements`; a copy carries it. `auto` is a dimension's automatic rule, `{\"kind\": \"door_position\", \
+         none) and by `elements`; a copy carries it. `auto` is a dimension's automatic rule: `{\"kind\": \"door_position\", \
          \"door\": id or GUID}`: the host replans its `refs` and `at` after commands that change that door, its host wall or \
          a wall on its level (`door_dimension_plan`); it needs an aligned dimension with two parallel references, one a jamb \
          of that door (start or end), the other a face (start, end, left or right) of a wall that isn't its host, on the \
-         door's level, and one automatic dimension per door; returned as `auto` (object or null), kept when an edit leaves \
-         it out, cleared by null, never carried by a copy. \
+         door's level, and one automatic dimension per door. Or `{\"kind\": \"building_chain\", \"level\": id or GUID, \
+         \"key\": \"wall:<GUID>:layers\"}`: a chain of `building_dimension_plan` on a level, replanned after commands that \
+         change that level's walls, doors, windows or rooms; it needs an aligned or linear dimension on that level with \
+         two references at least, and one automatic dimension per `(level, key)`. Returned as `auto` (object or null), \
+         kept when an edit leaves it out, cleared by null, never carried by a copy. \
          aligned (the default): the distances between parallel references, along a line through `at` \
          (between points, along the first two; points and lines, square to the lines); linear: the same with its line \
          horizontal or vertical as `orient` says, or without one as `at` lies: east or west of the points, vertical, else \
@@ -1704,7 +1708,8 @@ pub static ALL: &[Command] = &[
          of references they were on, and those of a pair gone are dropped), `at`, `kind`, `orient`, `type`, its text and \
          `equality` change when given; `marker` sets it with a text, clears it with `null` or `\"\"` and keeps it when left \
          out; a dimension Align locked can't be edited until its lock is taken off. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
-         start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
+         start-to-end direction), start or end, or a layer boundary (`face`: {\"layer\": k}: 0 its exterior/left face, n its \
+         interior/right face of an n-layer wall, 1 without layers); a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
          south), or its start or end cap (west or east); a round column has only its two centre lines (radial: its edge); \
@@ -4807,6 +4812,25 @@ pub static ALL: &[Command] = &[
          `not internal door`, `no host wall`, `no adjacent wall`, `no reference could be attached`, `degenerate door`. \
          Read-only, deterministic, needs no permission",
         door_plan::door_dimension_plan,
+    ),
+    other(
+        "building_dimension_plan",
+        ui_msg!("Building Dimension Plan"),
+        "{level: level id or GUID, layers?: true|false, openings?: true|false, offsets?: true|false, overall?: true|false} \
+         plan a level's building dimension chains without changing the model: classify the level's walls (`exterior_walls`, \
+         `internal_walls`), find the building's `bounds` [min x, min y, max x, max y], `center` [x, y] and `junctions` \
+         [[x, y], …], and plan the chains of its facade walls' `layers` (`wall:<GUID>:layers`, one ref per layer boundary, \
+         values the layers' thicknesses), `thickness` (`wall:<GUID>:thickness`, outer to inner boundary), facade `openings` \
+         (`wall:<GUID>:openings`, wall ends and door/window jambs in order along the wall), parallel facade `offsets` \
+         (`offset:<GUID>:<GUID>`, the distance between two parallel facades) and the building's `overall` extents \
+         (`overall:horizontal` below and `overall:vertical` right), inside out. Each chain has `key`, `group`, `wall` \
+         (GUID or null), `order`, `kind` (aligned or linear), `orient` (horizontal/vertical for linear, else null), `ok`, \
+         `reason`, `heuristic` (`\"\"`, `overlap`), `refs` (references `dimension` accepts, with `{\"layer\": k}` wall layer \
+         boundaries), `at` ([x, y] or null) and `values` (mm, from a trial dimension). `layers`, `openings`, `offsets` and \
+         `overall` (default true) choose the groups; walls that are curtain walls, curved or degenerate are named in \
+         `skipped` with the reason (`curtain wall`, `curved wall`, `degenerate wall`). Read-only, deterministic, needs no \
+         permission; changes nothing and starts no undo step",
+        building_plan::building_dimension_plan,
     ),
     other(
         "carrier_fill",
@@ -17578,7 +17602,7 @@ fn dimension(s: &mut Session, p: &Value) -> R {
     if d.auto.is_some() {
         crate::door_dims::validate_auto(c, m, None, &d)?;
     }
-    let auto_out = d.auto;
+    let auto_out = d.auto.clone();
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
     let id = s.model_mut().insert(Element::Dimension(d));
     Ok(json!({"id": id, "values": values, "marker": marker, "auto": auto_out}))
@@ -17789,7 +17813,7 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
     let values: Vec<f64> = s.model.dimension_values(&d).into_iter().map(hundredth).collect();
     let refs = d.refs.clone();
     let marker = d.marker.clone();
-    let auto_out = d.auto;
+    let auto_out = d.auto.clone();
     s.model_mut().elements.insert(id, Element::Dimension(d));
     Ok(json!({"id": id, "values": values, "refs": refs, "marker": marker, "auto": auto_out}))
 }
@@ -28273,6 +28297,7 @@ fn reference_way(r: &Reference) -> String {
         Face::Plane(_) => "reference plane",
         Face::Top => "top",
         Face::Bottom => "bottom",
+        Face::Layer(_) => "layer boundary",
     };
     match r.point {
         Some(End::Start) => format!("{face}'s start"),

@@ -125,7 +125,7 @@ BIMCraft commands, but not the commands of other plugins.
 "selection":[100123,100124],"selection_guids":["6f5e7e2a-1d3b-4c0a-9a55-0f3e5d7c8b91","a1b2c3d4-e5f6-4789-8abc-def012345678"],
 "markdown_reports":true,"plugin_dialogs":true,"progress_batches":true,
 "elements_options":{"count_only":true,"only":true,"categories":true},"box_hits":true,"room_dimension_plan":true,
-"door_dimension_plan":true,
+"door_dimension_plan":true,"building_dimension_plan":true,
 "limits":{"profile":"default","fuel":500000000,"commands":5000,"batch_seconds":1800},
 "now":{"unix":1765454531,"text":"2026-12-11 14:02:11"}}`. The `limits` field is an
 extension that does not change the ABI: older plugins ignore it, and an ABI 3, 4 or 5 plugin sets its `steps`/`commands`
@@ -149,9 +149,10 @@ field with `x-bimcraft: {"kind": "selection"}` stay read-only displays and are s
 the selection from `host_info()`. `now` is a further extension: the guest has no clock, so a plugin that times its
 run reads local time here as `text` and the same moment as `unix` seconds since 1970, which two calls can subtract.
 `elements_options` names the optional `elements` parameters this host accepts — `count_only`, `only` and `categories` —
-and `box_hits`, `room_dimension_plan` and `door_dimension_plan` are `true` when it runs those native query commands (see
-"Compact queries, box hits and room dimension plans" and "Door position dimensions" below). They are extensions of
-ABI 5 with no new imports; an older host leaves them out, so a plugin checks each and keeps its earlier calls.
+and `box_hits`, `room_dimension_plan`, `door_dimension_plan` and `building_dimension_plan` are `true` when it runs those
+native query commands (see "Compact queries, box hits and room dimension plans", "Door position dimensions" and "Building
+dimensions" below). They are extensions of ABI 5 with no new imports; an older host leaves them out, so a plugin checks
+each and keeps its earlier calls.
 
 A handler error in the SDK arrives as `{"bimcraftError": "..."}`: the host turns it into a call error, and the
 transaction rolls back everything that changed.
@@ -512,6 +513,85 @@ if plan["ok"] == true {
   planner updates only `refs` and `at`, keeping the id, level, view, type, prefix/suffix, marker and other fields;
   locked or equal dimensions are not moved; if the plan refuses, the old references stay as they are and the user's
   command still succeeds. Reopening a project keeps automatic dimensions as saved without immediately replanning.
+
+## Building dimensions
+
+`host_info().building_dimension_plan` is `true` when the host has wall layer-boundary references
+(`face: {"layer": k}`), the `building_dimension_plan` command and `auto: {"kind": "building_chain", …}` with its
+automatic replanning.
+
+`building_dimension_plan {level: id or GUID, layers?: true|false, openings?: true|false, offsets?: true|false, overall?: true|false}`
+plans a level's building dimension chains without changing the model (read-only, no Undo step, no permission; the same
+JSON for the same model). It classifies every wall of the level (`Element::Wall` with that `level`, in id order) by its
+wall type's Wall Function: `exterior` and `generic` walls with a room on exactly one side are exterior; `interior`,
+`foundation`, `retaining`, `soffit`, `core_shaft` and generic walls with rooms on both sides or none are internal. The
+reply gives `exterior_walls` and `internal_walls` as GUIDs. For an exterior wall, `outer` is the side with no room:
+`left` or `right` of the wall's start-to-end direction (`left` when rooms are on both sides or neither). Curtain walls
+and panels, curved walls and walls with zero length or thickness are listed in `skipped` (`curtain wall`, `curved wall`,
+`degenerate wall`) and get no chains.
+
+The reply has `level` (GUID), `bounds` (`[min x, min y, max x, max y]` of the exterior faces' ends, or `[]` on an
+empty level), `center` (`[x, y]`, or `null`), `junctions` (wall line ends meeting another wall's end or line, within
+1 mm, rounded and sorted), `exterior_walls`, `internal_walls`, `chains`, and `skipped` (`{wall, reason}`).
+
+Each chain is one future `dimension`: `key` (stable across replanning), `group` (`layers`, `thickness`, `openings`,
+`offsets` or `overall`), `wall` (GUID or `null`), `order` (inside out), `kind` (`aligned` or `linear`), `orient`
+(`horizontal` or `vertical` for linear, else `null`), `ok`, `reason`, `heuristic` (`""` or `overlap`), `refs` (references
+`dimension` accepts), `at` (`[x, y]` or `null`) and `values` (mm, from a trial `Dimension`). Groups (each included by
+default):
+
+- `layers` and `thickness`: for each exterior straight wall with a compound type (two or more layers), the wall's layer
+  boundaries `Layer(0)…Layer(n)` (`face: {"layer": k}`, 0 the exterior/left face, `n` the interior/right face of an
+  `n`-layer wall, 1 for a wall without layers) and their layer thicknesses, and `Layer(0)` to `Layer(n)` for the total
+  thickness.
+- `openings`: for each exterior straight wall with hosted doors or windows, the wall's start and end and each opening's
+  jambs (`start`, `end`) in order along the wall, stations closer than 0.01 mm merged.
+- `offsets`: for parallel exterior facade lines (`Layer(outer)`) on different offsets at least 1 mm apart whose segments
+  overlap at least 1 mm along the facade, the distance between adjacent offsets (`offset:<GUID A>:<GUID B>`, GUIDs
+  lexicographically ordered), one chain per pair.
+- `overall`: `overall:horizontal` across the building's leftmost and rightmost exterior face ends below it and
+  `overall:vertical` across its lowest and highest ends to the right; their distance from the building is at least
+  600 mm beyond the outermost chain already placed on that side.
+
+Candidate lines avoid annotation anchors (texts, tags, dimensions, spots and annotations on the level) within 200 mm and
+3D solids in the building's height (+100 to +2300 mm above its level), and avoid each other; the first free candidate
+gives `heuristic: ""`, the least overlapping one when all are busy gives `heuristic: "overlap"` and still `ok: true`. A
+chain that cannot be built has `ok: false`, a reason (`no reference could be attached`, `no openings`), empty
+`refs`/`values` and `at: null`. Values and points are rounded to 0.01 mm.
+
+```rust
+let plan = execute("building_dimension_plan", &json!({"level": level_id}))?;
+for chain in plan["chains"].as_array().into_iter().flatten() {
+    if chain["ok"] != true { continue; }
+    execute("dimension", &json!({
+        "level": level_id,
+        "refs": chain["refs"],
+        "at": chain["at"],
+        "kind": chain["kind"],
+        "orient": chain["orient"],
+        "marker": "bimcraft-scripts:11",
+        "auto": {"kind": "building_chain", "level": level_id, "key": chain["key"]},
+    }))?;
+}
+```
+
+A dimension's `refs` may hold a wall's layer boundary `{"id": "<GUID>", "face": {"layer": k}}` (only a straight wall;
+`k` from 0 to the number of layers, `n` being the interior/right face of an `n`-layer wall, 1 without layers); it
+follows the wall's layers as the wall moves or its type changes. `auto` also accepts
+`{"kind": "building_chain", "level": id or GUID, "key": "wall:<GUID>:layers"}`: the dimension must be on that level
+(and aligned, or linear with `orient`), have at least two resolvable references, and one automatic dimension may track
+each `(level, key)` pair; extra keys and other kinds are refused. A dimension's `auto` is returned by `dimension` and
+shown by `elements {category: "dimension"}` only when set; an edit without `auto` keeps it, `null` clears it and an
+object replaces it; copies (`copy`, clipboard, groups) drop it.
+
+After every undoable command (not a project replacement, `undo` or `redo`), the host replans automatic building chains on
+levels whose walls, doors, windows or rooms changed (or whose level changed, or any level when a type or setting change
+can alter geometry), in the same undo step and without failing the command. Each chain updates only `refs`, `at`, `kind`
+and `orient` from the plan, keeping the dimension's id, level, view, type, prefix, suffix, marker and other fields;
+locked or equal dimensions are not moved; a chain gone or refused leaves the dimension as it was; changes to
+annotations, furniture or other levels don't trigger replanning. Reopening a project keeps automatic dimensions as saved.
+Files with `{"layer": k}` or `building_chain` are format 22; earlier builds of 22 may refuse them (`unknown
+variant`/`unknown field`), while older files open unchanged.
 
 ## CLI, MCP and agents
 
@@ -1310,6 +1390,6 @@ non-standard port, background request or access to files, the project, `state.js
 them gives arbitrary UI, HTML/webview, windows of its own, arbitrary static icons, a clock, random numbers or "unlimited"
 limits. A function's `dialog` answer and `host_info().plugin_dialogs` are optional extensions of ABI 5 with no new
 imports: a plugin checks the flag and falls back to its panel list on an older host. `host_info().elements_options`,
-`box_hits`, `room_dimension_plan` and `door_dimension_plan` are extensions of the same kind: a plugin checks them
+`box_hits`, `room_dimension_plan`, `door_dimension_plan` and `building_dimension_plan` are extensions of the same kind: a plugin checks them
 and keeps its earlier calls when they are absent. There is one budget: 500 million
 fuel and 5000 commands per batch; the batch emergency guard is 30 minutes.

@@ -1172,7 +1172,9 @@ measure only: locks, equality and driving values are refused. The plan reference
 unchanged. See [vertical drawing tools](desktop.md#drawing-tools-in-sections-and-elevations) for the supported input.
 
 A dimension (`Dimension`, the `dimension` command) measures the model as it is, so it follows what it measures. Its `refs` are lines
-(`Reference {id, face}`: a wall's centre line, faces and ends, a door's or window's centre and jambs, a column's or structural column's two
+(`Reference {id, face}`: a wall's centre line, faces, ends and layer boundaries (`Face::Layer(k)`, `{"layer": k}`, file format 22: 0 its
+exterior/left face, `n` its interior/right face of an `n`-layer wall, 1 without layers, straight walls only; mirrored and flipped walls keep
+the number), a door's or window's centre and jambs, a column's or structural column's two
 centre lines, along its angle and across it (`Face::Across`, file format 18), its left and right faces and its start and end caps (`Model::column_reference_line`;
 a round one has only its centre lines), a grid, a straight detail line, a component's reference planes) or, with
 `point: start|end`, the point at that end of one (`Model::reference_point`: a wall's centre line ends where its location line does, a face where

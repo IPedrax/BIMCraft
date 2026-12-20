@@ -10,33 +10,71 @@ use crate::commands::bad;
 use crate::engine::Session;
 use crate::model::{AutoDimension, DimKind, Dimension, Element, Face, Guid, Id, Line, Model};
 
-/// `auto` of `dimension`: `{"kind": "door_position", "door": id or GUID}`.
+/// `auto` of `dimension`: `{"kind": "door_position", "door": id or GUID}` or
+/// `{"kind": "building_chain", "level": id or GUID, "key": "wall:<GUID>:layers"}`.
 pub(crate) fn parse_auto(c: &str, m: &Model, v: &Value) -> Result<AutoDimension, String> {
     let Some(o) = v.as_object() else {
-        return Err(bad(c, "`auto` must be {\"kind\": \"door_position\", \"door\": id or GUID}, or null"));
+        return Err(bad(c, "`auto` must be {\"kind\": \"door_position\", …} or {\"kind\": \"building_chain\", …}, or null"));
     };
-    for key in o.keys() {
-        if !matches!(key.as_str(), "kind" | "door") {
-            return Err(bad(c, format!("`auto` has no key `{key}`")));
+    let kind = match o.get("kind") {
+        Some(Value::String(kind)) => kind.as_str(),
+        Some(v) => return Err(bad(c, format!("`auto.kind` must be `door_position` or `building_chain`, got {v}"))),
+        None => return Err(bad(c, "`auto.kind` is required: `door_position` or `building_chain`")),
+    };
+    match kind {
+        "door_position" => {
+            for key in o.keys() {
+                if !matches!(key.as_str(), "kind" | "door") {
+                    return Err(bad(c, format!("`auto` has no key `{key}`")));
+                }
+            }
+            let door_value =
+                o.get("door").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`auto.door` is required: a door's id or GUID"))?;
+            let Ok(g) = serde_json::from_value::<Guid>(door_value.clone()) else {
+                return Err(bad(c, format!("`auto.door` must name a door (an id or GUID), got {door_value}")));
+            };
+            let Some(door_id) = m.elements.id(g) else {
+                return Err(bad(c, format!("`auto.door` is an unknown element: {door_value}")));
+            };
+            if !matches!(m.elements.get(door_id), Some(Element::Door(_))) {
+                let what = m.elements.get(door_id).map_or("nothing", |e| e.category());
+                return Err(bad(c, format!("`auto.door` must name a door, and {door_id} is a {what}")));
+            }
+            Ok(AutoDimension::DoorPosition { door: m.guid(door_id) })
         }
+        "building_chain" => {
+            for key in o.keys() {
+                if !matches!(key.as_str(), "kind" | "level" | "key") {
+                    return Err(bad(c, format!("`auto` has no key `{key}`")));
+                }
+            }
+            let level_value =
+                o.get("level").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`auto.level` is required: a level's id or GUID"))?;
+            let Ok(g) = serde_json::from_value::<Guid>(level_value.clone()) else {
+                return Err(bad(c, format!("`auto.level` must name a level (an id or GUID), got {level_value}")));
+            };
+            let Some(level_id) = m.elements.id(g) else {
+                return Err(bad(c, format!("`auto.level` is an unknown element: {level_value}")));
+            };
+            if !matches!(m.elements.get(level_id), Some(Element::Level(_))) {
+                let what = m.elements.get(level_id).map_or("nothing", |e| e.category());
+                return Err(bad(c, format!("`auto.level` must name a level, and {level_id} is a {what}")));
+            }
+            let key_value = o
+                .get("key")
+                .filter(|v| !v.is_null())
+                .ok_or_else(|| bad(c, "`auto.key` is required: 1 to 128 characters of a-z, 0-9, :, _, . or -"))?;
+            let key = key_value.as_str().ok_or_else(|| bad(c, format!("`auto.key` must be text, got {key_value}")))?;
+            if key.is_empty()
+                || key.chars().count() > 128
+                || !key.chars().all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || matches!(ch, ':' | '_' | '.' | '-'))
+            {
+                return Err(bad(c, "`auto.key` must be 1 to 128 characters of a-z, 0-9, :, _, . or -"));
+            }
+            Ok(AutoDimension::BuildingChain { level: m.guid(level_id), key: key.to_string() })
+        }
+        _ => Err(bad(c, format!("`auto.kind` must be `door_position` or `building_chain`, got `{kind}`"))),
     }
-    match o.get("kind") {
-        Some(Value::String(kind)) if kind == "door_position" => {}
-        Some(v) => return Err(bad(c, format!("`auto.kind` must be `door_position`, got {v}"))),
-        None => return Err(bad(c, "`auto.kind` is required: `door_position`")),
-    }
-    let door_value = o.get("door").filter(|v| !v.is_null()).ok_or_else(|| bad(c, "`auto.door` is required: a door's id or GUID"))?;
-    let Ok(g) = serde_json::from_value::<Guid>(door_value.clone()) else {
-        return Err(bad(c, format!("`auto.door` must name a door (an id or GUID), got {door_value}")));
-    };
-    let Some(door_id) = m.elements.id(g) else {
-        return Err(bad(c, format!("`auto.door` is an unknown element: {door_value}")));
-    };
-    if !matches!(m.elements.get(door_id), Some(Element::Door(_))) {
-        let what = m.elements.get(door_id).map_or("nothing", |e| e.category());
-        return Err(bad(c, format!("`auto.door` must name a door, and {door_id} is a {what}")));
-    }
-    Ok(AutoDimension::DoorPosition { door: m.guid(door_id) })
 }
 
 fn unit(line: Line) -> Option<crate::geom::P2> {
@@ -47,8 +85,37 @@ fn unit(line: Line) -> Option<crate::geom::P2> {
 /// between one jamb of its door and one face of another wall on the door's level, with parallel lines, and at
 /// most one such dimension per door.
 pub(crate) fn validate_auto(c: &str, m: &Model, current: Option<Id>, d: &Dimension) -> Result<(), String> {
-    let Some(auto) = d.auto else { return Ok(()) };
-    let AutoDimension::DoorPosition { door } = auto;
+    let Some(auto) = &d.auto else { return Ok(()) };
+    if let AutoDimension::BuildingChain { level, key } = auto {
+        if d.level != *level {
+            return Err(bad(c, "auto.level must be the dimension's level"));
+        }
+        match d.kind {
+            DimKind::Aligned => {}
+            DimKind::Linear if d.orient.is_some() => {}
+            _ => return Err(bad(c, "a building_chain dimension must be aligned or linear (linear needs `orient`)")),
+        }
+        if d.refs.len() < 2 {
+            return Err(bad(c, "a building_chain dimension needs two references at least"));
+        }
+        for r in &d.refs {
+            let resolved = if r.point.is_some() { m.reference_point(r).map(|_| ()) } else { m.reference_line(r).map(|_| ()) };
+            resolved.map_err(|e| bad(c, e))?;
+        }
+        if let Some((other_id, _)) = m.elements.iter().find(|(id, e)| {
+            Some(**id) != current
+                && matches!(e, Element::Dimension(o)
+                    if matches!(&o.auto, Some(AutoDimension::BuildingChain { level: l, key: k }) if l == level && k == key))
+        }) {
+            return Err(bad(
+                c,
+                format!("another automatic building dimension already tracks {key} on level {level} (dimension {other_id})"),
+            ));
+        }
+        return Ok(());
+    }
+    let AutoDimension::DoorPosition { door } = auto else { return Ok(()) };
+    let door = *door;
     let Some(door_id) = m.elements.id(door) else {
         return Err(bad(c, format!("`auto.door` is an unknown element: {door}")));
     };
@@ -98,7 +165,7 @@ pub(crate) fn validate_auto(c: &str, m: &Model, current: Option<Id>, d: &Dimensi
     }
     if let Some((other_id, _)) = m.elements.iter().find(|(id, e)| {
         Some(**id) != current
-            && matches!(e, Element::Dimension(other) if matches!(other.auto, Some(AutoDimension::DoorPosition { door: g }) if g == door))
+            && matches!(e, Element::Dimension(other) if matches!(&other.auto, Some(AutoDimension::DoorPosition { door: g }) if *g == door))
     }) {
         return Err(bad(c, format!("another automatic door dimension already tracks door {door_id} (dimension {other_id})")));
     }
@@ -122,7 +189,10 @@ pub(crate) fn keep(s: &mut Session, before: &Arc<Model>, _verified: bool) {
             .elements
             .iter()
             .filter_map(|(id, e)| match e {
-                Element::Dimension(d) => d.auto.map(|AutoDimension::DoorPosition { door }| (*id, door)),
+                Element::Dimension(d) => match &d.auto {
+                    Some(AutoDimension::DoorPosition { door }) => Some((*id, *door)),
+                    _ => None,
+                },
                 _ => None,
             })
             .collect();

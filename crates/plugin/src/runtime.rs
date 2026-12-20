@@ -843,6 +843,7 @@ fn host_info(mut caller: Caller<'_, HostState>) -> Result<i64, Error> {
             "box_hits": true,
             "room_dimension_plan": true,
             "door_dimension_plan": true,
+            "building_dimension_plan": true,
             // The budget this call runs under, so a guest's own VM can agree with it: a plugin can't ask for one.
             "limits": {
                 "profile": state.budget.profile,

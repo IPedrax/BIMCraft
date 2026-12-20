@@ -531,7 +531,7 @@ pub(super) fn anchor_in_zone(px: f64, py: f64, zone: &Zone, margin: f64) -> bool
     along <= zone.hl + margin && across <= zone.hw + margin
 }
 
-fn zones_overlap(a: &Zone, b: &Zone) -> bool {
+pub(super) fn zones_overlap(a: &Zone, b: &Zone) -> bool {
     let (dx, dy) = (b.cx - a.cx, b.cy - a.cy);
     for (ax, ay) in [(a.ax, a.ay), (-a.ay, a.ax), (b.ax, b.ay), (-b.ay, b.ax)] {
         let dist = (dx * ax + dy * ay).abs();
