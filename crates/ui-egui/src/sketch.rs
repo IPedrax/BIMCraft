@@ -2138,8 +2138,8 @@ impl BimApp {
         self.pick_options_changed(picked, core_changed, offset_changed);
     }
 
-    /// Whether Pick Walls' face and offset stand on the ribbon and not on the Options Bar: a soffit's sketch (false) or a roof
-    /// footprint's (true) in the look that has a ribbon, as Revit's Set Offset and Create Roof panels.
+    /// Whether Pick Walls' face and offset stand on the ribbon and not on the Options Bar: a soffit's or a floor's sketch
+    /// (false) or a roof footprint's (true) in the look that has a ribbon, as Revit's Set Offset and Create Roof panels.
     pub(crate) fn pick_on_ribbon(&self) -> Option<bool> {
         if self.profile != crate::style::Profile::Rev {
             return None;
@@ -2148,10 +2148,16 @@ impl BimApp {
             Some(Of::Contour(draft)) => matches!(draft.target, ContourTarget::Roof { .. }),
             _ => false,
         };
-        if self.sketching_soffit() { Some(false) } else { roof.then_some(true) }
+        // A floor's boundary has Set Offset too, as Revit's Modify | Create Floor Boundary.
+        let floor = match self.sketch.as_ref().map(|sk| sk.of) {
+            Some(Of::Contour(draft)) => matches!(draft.target, ContourTarget::Floor { .. }),
+            Some(Of::Edit(id)) => matches!(self.session.model.elements.get(id), Some(Element::Floor(_))),
+            _ => false,
+        };
+        if self.sketching_soffit() || floor { Some(false) } else { roof.then_some(true) }
     }
 
-    /// What Pick Walls adds to a sketch's tab, as Revit's: a soffit's Set Offset (Extend Into Wall, Offset); a roof footprint's
+    /// What Pick Walls adds to a sketch's tab, as Revit's: a soffit's or a floor's Set Offset (Extend Into Wall, Offset); a roof footprint's
     /// Slope (Define Slope) and Create Roof (Extend Into Wall, Overhang). The offset or overhang is measured from the wall's
     /// finish face, or from its core's when the line is extended into the wall. Pick Roof Edges adds nothing.
     pub(crate) fn pick_walls_panels(&mut self, ui: &mut Ui) {

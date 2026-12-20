@@ -1101,7 +1101,7 @@ and `error` (`inked_button`). On the ribbon a sketch's tab reads as Revit's does
 Edit Mode (`BimApp::mode_panel`, `sketch::mode_button`; in the Tools palette they keep their place at the list's end), then Draw, whose
 shapes stand in a gallery five across and three down in a darker well, the rest two scroll arrows away (`ribbon::gallery`,
 `Drawing::gallery_top`; a list shows them all). While Pick Walls is on, its options come to the ribbon as panels
-(`BimApp::pick_walls_panels`, `pick_on_ribbon`) and leave the Options Bar: a soffit's Set Offset (Extend Into Wall, which measures from the
+(`BimApp::pick_walls_panels`, `pick_on_ribbon`) and leave the Options Bar: a soffit's and a floor's Set Offset (Extend Into Wall, which measures from the
 core's face and not the finish's, and Offset), a roof footprint's Slope (Define Slope: whether the lines picked from now on, and the ones
 selected, slope) and Create Roof (Extend Into Wall, Overhang, from the same face). Pick Roof Edges brings none. A sketched roof's lines are
 its edges: Finish sends `overhang` 0 and the sketch's Options Bar has no Overhang of its own, Pick Walls' Overhang being what sets a line out
