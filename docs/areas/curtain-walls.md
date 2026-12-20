@@ -156,7 +156,8 @@ horizontals showed (the L's foot, at its exterior end, pointing up). `offset_x` 
 `rotation` (Revit's Angle, -90 to 90, as its help says) turns it about its origin, a rectangle too: a turned rectangle is its
 outline, swept and stopping panels as a profile does. `position` is Revit's Position: `perpendicular_to_face`, the usual, or
 `parallel_to_ground`, which on a sloped face (a slanted curtain wall, Revit's sloped glazing) turns a horizontal mullion's
-section back by the slope (`horizontal_sections`), so it stands as on an upright wall; Angle turns it on from there
+section back by the slope (`horizontal_sections`), so it stands as on an upright wall (checked in Revit 2027 on sloped glazing:
+only the horizontals turn plumb, and the up-slope mullions are the same either way); Angle turns it on from there
 ([Autodesk help](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-ArchDesign/files/GUID-DC48E9A8-C040-453B-A2F0-0BBE719F9614.htm)).
 Type Properties has Angle under Constraints and Position under Construction, below Profile. A corner mullion takes no
 profile, as in Revit. The family to draw one in starts from the Profile - Mullion template (`family {name, template:
