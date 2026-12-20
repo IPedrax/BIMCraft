@@ -110,8 +110,9 @@ pub fn fillers(m: &Model, t: &Toposolid) -> Vec<(Vec<P2>, Plane)> {
     out
 }
 
-/// `slab` (its ring convex) with ground brought in under `filler`: where that stands over the slab's top, the top is its
-/// underside. What is brought in has no crust of its own: its layers are measured from its new top.
+/// `slab` (its ring convex) with ground brought in under `filler`: where that stands over the slab's top, a fill from the
+/// top up to its underside. The ground under the fill keeps its own layers; the fill is made of the structural ones
+/// ([`topo::fill_layers`]). A fill already brought in is raised as it is.
 fn raised(slab: Slab, filler: &(Vec<P2>, Plane)) -> Vec<Slab> {
     let (ring, low) = filler;
     let over = topo::inside(&slab.ring, ring);
@@ -122,7 +123,14 @@ fn raised(slab: Slab, filler: &(Vec<P2>, Plane)) -> Vec<Slab> {
     let mut out: Vec<Slab> = topo::outside(&slab.ring, &[ring.as_slice()]).into_iter().map(part).collect();
     for piece in over {
         let gap = |q: P2| low.at(q) - slab.top.at(q) - TOUCH;
-        out.extend(where_over(&piece, gap).map(|r| Slab { ring: r, bottom: slab.bottom, top: *low, crust: None }));
+        if let Some(r) = where_over(&piece, gap) {
+            if slab.fill {
+                out.push(Slab { ring: r, top: *low, ..slab.clone() });
+            } else {
+                out.push(Slab { ring: r.clone(), bottom: slab.top, top: *low, crust: None, fill: true });
+                out.push(part(r));
+            }
+        }
         out.extend(where_over(&piece, |q| -gap(q)).map(part));
     }
     out
@@ -184,7 +192,8 @@ pub fn deepened(slabs: Vec<Slab>, cutters: &[Prism], thickness: f64) -> Vec<Slab
     let mut taken: Vec<Vec<P2>> = Vec::new();
     for (region, deepest, floor) in &regions {
         let bottom = Plane::flat(*floor);
-        for slab in &slabs {
+        // A fill stands on the ground's top, never at its bottom.
+        for slab in slabs.iter().filter(|s| !s.fill) {
             if added.len() >= MAX_DEEPENED {
                 break;
             }
@@ -197,7 +206,7 @@ pub fn deepened(slabs: Vec<Slab>, cutters: &[Prism], thickness: f64) -> Vec<Slab
                 for piece in topo::outside(&piece, &earlier) {
                     // Where the slab's bottom lies at the cutter's lowest point or over it.
                     let Some(piece) = where_over(&piece, |q| slab.bottom.at(q) - deepest + TOUCH) else { continue };
-                    added.push(Slab { ring: piece, bottom, top: slab.bottom, crust: Some(slab.crust.unwrap_or(slab.top)) });
+                    added.push(Slab { ring: piece, bottom, top: slab.bottom, crust: Some(slab.crust.unwrap_or(slab.top)), fill: false });
                 }
             }
         }
@@ -226,7 +235,7 @@ fn less(slab: Slab, cutter: &Prism) -> Vec<Slab> {
     }
     // What is cut keeps the ground's own top to measure its layers from.
     let crust = Some(slab.crust.unwrap_or(slab.top));
-    let part = |ring: Vec<P2>, bottom: Plane, top: Plane| Slab { ring, bottom, top, crust };
+    let part = |ring: Vec<P2>, bottom: Plane, top: Plane| Slab { ring, bottom, top, crust, fill: slab.fill };
     let mut out: Vec<Slab> = topo::outside(&slab.ring, &[ring.as_slice()]).into_iter().map(|r| part(r, slab.bottom, slab.top)).collect();
     for piece in over {
         // Where the prism stands over the slab's top (or just touches it), or under its bottom, the slab is whole. Each

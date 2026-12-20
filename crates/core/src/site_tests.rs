@@ -1373,7 +1373,8 @@ fn an_open_excavation_takes_the_ground_over_the_cutter_and_fill_brings_ground_un
         (json!(2.0), json!([high]), json!(3.2)),
         "{r}"
     );
-    assert_eq!(column(&s, ground, P2(1000.0, 1000.0)), vec![(-3000.0, 500.0)]);
+    // The ground as it lay, and the fill over it up to the floor's underside.
+    assert_eq!(column(&s, ground, P2(1000.0, 1000.0)), vec![(-3000.0, 0.0), (0.0, 500.0)]);
     assert_eq!(r["volume_m3"], json!(298.8), "{r}");
     let e = element(&mut s, ground);
     assert_eq!((e["fill_m3"].clone(), e["filled_under"].clone()), (json!(2.0), json!([high])), "{e}");
@@ -1387,6 +1388,59 @@ fn an_open_excavation_takes_the_ground_over_the_cutter_and_fill_brings_ground_un
     run(&mut s, "delete", json!({"ids": [high]}));
     let t = toposolid_of(&s, ground);
     assert!(t.filled_under.is_empty() && t.dug_open.is_empty(), "{t:?}");
+}
+
+/// The layers of toposolid `id` at `q`, each as (its material, bottom, top), from the bottom up.
+fn layers_at(s: &Session, id: u64, q: P2) -> Vec<(String, f64, f64)> {
+    let t = toposolid_of(s, id);
+    let layers = s.model.type_layers("toposolid", &t.type_name);
+    let variable = s.model.toposolid_under(&t).map(|(_, v)| v);
+    let mut out: Vec<(String, f64, f64)> = crate::site::topo::layer_slabs(&s.model.toposolid_slabs(&t), layers, variable)
+        .into_iter()
+        .zip(layers)
+        .flat_map(|(slabs, l)| {
+            slabs
+                .into_iter()
+                .filter(|slab| crate::geom::contains(&slab.ring, q))
+                .map(|slab| (l.material.clone(), (slab.bottom.at(q) * 10.0).round() / 10.0, (slab.top.at(q) * 10.0).round() / 10.0))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    out.sort_by(|a, b| a.1.total_cmp(&b.1));
+    out
+}
+
+#[test]
+fn fill_under_a_floor_is_made_of_the_structural_layers_and_the_ground_under_it_keeps_its_own() {
+    // A new project's ground: 10 mm of grass, a finish, over gravel, its structure, 290 mm and variable.
+    let mut s = Session::new();
+    let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+    let high = floor(&mut s, square(0.0, 2000.0), 700.0);
+    run(&mut s, "excavate", json!({"id": ground, "by": [high], "fill": true}));
+    // Under the floor: the ground as it lay, grass on gravel, and over it 500 mm of gravel up to the floor: no grass.
+    assert_eq!(
+        layers_at(&s, ground, P2(1000.0, 1000.0)),
+        vec![("Gravel".into(), -300.0, -10.0), ("Grass".into(), -10.0, 0.0), ("Gravel".into(), 0.0, 500.0)]
+    );
+    // Off the floor, as it was.
+    assert_eq!(layers_at(&s, ground, P2(5000.0, 5000.0)), vec![("Gravel".into(), -300.0, -10.0), ("Grass".into(), -10.0, 0.0)]);
+    // Two structural layers with a membrane between them, under a finish: the fill is the three, from its top down, the
+    // lower structural one taking up what is left; neither finish.
+    let layer =
+        |function: &str, material: &str, thickness: f64| json!({"function": function, "material": material, "thickness": thickness});
+    let layers = json!([
+        layer("finish", "Grass", 10.0),
+        layer("structure", "Gravel", 100.0),
+        layer("membrane", "Concrete", 20.0),
+        layer("structure", "Paving", 150.0),
+        layer("finish", "Water", 20.0)
+    ]);
+    run(&mut s, "type", json!({"category": "toposolid", "name": "Generic - 300mm", "layers": layers}));
+    let column = layers_at(&s, ground, P2(1000.0, 1000.0));
+    let fill: Vec<_> = column.iter().filter(|(_, bottom, _)| *bottom >= 0.0).cloned().collect();
+    assert_eq!(fill, vec![("Paving".into(), 0.0, 380.0), ("Concrete".into(), 380.0, 400.0), ("Gravel".into(), 400.0, 500.0)], "{column:?}");
+    let range = crate::site::topo::fill_layers(s.model.type_layers("toposolid", "Generic - 300mm"));
+    assert_eq!(range, 1..4);
 }
 
 #[test]
@@ -1547,10 +1601,11 @@ fn the_cut_shows_in_plan_and_3d() {
     assert!(edges.iter().all(|(a, b)| [a, b].iter().all(|q| [3000.0, 7000.0].contains(&q.0) || [3000.0, 7000.0].contains(&q.1))));
     // In 3D: the ground's mesh has a face at the pit's floor, 200 down, where it had none.
     assert!(pit(&s) >= 2, "the pit's floor is drawn");
-    // And the plan draws those edges: a line of the ground's along the pit's west edge.
+    // And the plan draws those edges: a line of the ground's along the pit's west edge, under the floor's own edge there.
     let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 5000.0, cy: 5000.0, width: 800, height: 800 };
     let d = crate::render::draw(&s.model, 100000, view);
-    assert_eq!(d.pick(view.px(P2(3000.0, 5000.0)), 2.0), Some(ground as crate::model::Id));
+    let under = d.pick_all(view.px(P2(3000.0, 5000.0)), 2.0);
+    assert!(under.contains(&(ground as crate::model::Id)), "{under:?}");
 }
 
 /// The area, mm², of the upright faces of toposolid `id`'s mesh, as the 3D view draws it, that lie in the plane `x` = `at`
@@ -1705,6 +1760,37 @@ fn the_starter_grass_is_a_dark_green_pattern_of_scattered_tufts_in_plan() {
     let total = image.len();
     assert!(green > total / 100 && green < total / 2, "{green} of {total} pixels are the grass's strokes");
     let _ = ground;
+}
+
+/// A wall standing on the ground and past its edge: in plan the wall's cut hides the ground's outline, its contours and its
+/// surface where it crosses them, as it hides what lies under it, in its own type's ground (grass in a pattern) and with
+/// an image fill.
+#[test]
+fn a_wall_on_the_ground_hides_its_outline_and_surface_in_plan() {
+    for picture in [false, true] {
+        let mut s = Session::new();
+        let ground = id(&run(&mut s, "toposolid", json!({"boundary": plot()})));
+        if picture {
+            run(&mut s, "paint", json!({"id": ground, "face": "top", "material": "Gravel"}));
+        }
+        // From 3 m west of the ground's edge to 5 m into it, across x = 0, where its outline runs north.
+        run(&mut s, "wall", json!({"points": [[-3000, 5000], [5000, 5000]]}));
+        let view = crate::render::View { angle: 0.0, scale: 0.05, cx: 0.0, cy: 5000.0, width: 400, height: 400 };
+        let rgba = crate::render::rgba(&crate::render::draw(&s.model, 100000, view), None).unwrap();
+        let image = rgba.as_chunks::<4>().0;
+        let at = |q: P2| {
+            let (x, y) = view.px(q);
+            image[(y.round() as usize) * 400 + x.round() as usize]
+        };
+        // Along the wall's middle: where it crosses the outline it is filled as it is off the ground and on it.
+        let off = at(P2(-1500.0, 5000.0));
+        for x in [-40.0, -20.0, 0.0, 20.0, 40.0, 1500.0] {
+            assert_eq!(at(P2(x, 5000.0)), off, "picture {picture}: the wall at x = {x} isn't its own fill");
+        }
+        // The outline is drawn, north and south of the wall.
+        let paper = at(P2(-1500.0, 7000.0));
+        assert!((0..9).any(|k| at(P2(f64::from(k - 4) * 10.0, 7000.0)) != paper), "picture {picture}: no outline at x = 0");
+    }
 }
 
 // ---- Contours from a datum (`FloorType::contour_datum`) ----
