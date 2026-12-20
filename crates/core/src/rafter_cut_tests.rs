@@ -251,3 +251,25 @@ fn a_two_cut_with_no_fascia_depth_ends_its_eave_in_a_knife_edge_as_revit_draws_i
         assert!(drawn > 100, "{cut}: the section draws it: {drawn} pixels");
     }
 }
+
+#[test]
+fn a_two_cut_cuts_the_eaves_of_a_roof_whose_slopes_are_mitred() {
+    // Two pitches: the tops mitre at the hips (`roof_tops`), and the two cut takes from each eave beneath them.
+    let mut s = Session::default();
+    let shape = json!({"boundary": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "slope": 30, "slopes": [45, 30, 45, 30]});
+    let plain = run(&mut s, "roof", shape.clone())["id"].as_u64().unwrap();
+    let mut cut = shape;
+    cut["rafter_cut"] = json!("two_cut_plumb");
+    cut["fascia_depth"] = json!(100);
+    let id = run(&mut s, "roof", cut)["id"].as_u64().unwrap();
+    assert!(s.model.roof_tops(roof_of(&s, id)).is_some(), "its tops are mitred");
+    // The steep south eave: level 100 under its top.
+    let eave = under_top(&s, id, 4000.0, 0.0).1;
+    let (under, _) = under_top(&s, id, 4000.0, 20.0);
+    assert!(near(under, eave - 100.0), "cut under the mitred roof: {under} vs {}", eave - 100.0);
+    // Up the slope, over the hips and the ridge, the two tops are one.
+    for (x, y) in [(4000.0, 2500.0), (1500.0, 1400.0), (6000.0, 3000.0)] {
+        let (a, b) = (under_top(&s, id, x, y), under_top(&s, plain, x, y));
+        assert!(near(a.0, b.0) && near(a.1, b.1), "away from the eaves it is the mitred roof at ({x}, {y}): {a:?} vs {b:?}");
+    }
+}

@@ -408,6 +408,17 @@ whose layers run parallel: framing, a framed roof's section layers and `roof_sla
 The 3D view, quantities and what attaches under the roof read the cut prisms. Fascias and gutters hang from the eave's
 edges: with a two cut their origin moves with the cut (Revit fails fascias on a roof switched to Two Cut - Plumb).
 
+**Plate Offset From Base.** `Roof::plate_offsets` (format 22), as Revit's Plate Offset From Base, gives each edge of a
+footprint mm over the roof's eave datum, numbered as `gables` are: that eave stands so much higher (or lower), its slope
+rising from there, and `Model::eave_height(r, edge)` says where (what a fascia or gutter on that eave hangs from). Revit
+shows it on a Pick Walls footprint line, and as Offset From Roof Base on a drawn one; BimCraft takes it on any edge. An
+edge raised D over the lowest is the same plane as its eave moved out D over its slope at the lowest, so
+`Model::skeleton_over_moved` (which #918's mitred tops share) takes one weighted skeleton of the footprint with each edge
+so moved, and `roof_faces` cuts each face back to the footprint; with every eave alike nothing moves and the roof is as
+before. A footprint that would fold over itself (an eave raised out past a short edge beside it) is refused, saying so.
+`edit_boundary` keeps each offset with its edge, as it keeps slopes. `Model::check` refuses a list of the wrong length
+and an offset that isn't finite within ±`MAX_COORD`.
+
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
 or with a room in it, is rooms, and both run over it.
