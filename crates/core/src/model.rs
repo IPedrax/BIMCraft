@@ -326,6 +326,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
+/// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
+/// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -2496,6 +2498,26 @@ pub struct Tag {
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// How its lettering lies (Revit's Orientation): level or upright in its view, or along what it names.
+    #[serde(default, skip_serializing_if = "TagOrientation::is_horizontal")]
+    pub orientation: TagOrientation,
+}
+
+/// How a tag's lettering lies: level in its view (the default), upright in it, or along what it names in the model (its host's
+/// direction, Revit's Model and Rotate with Component). Whichever, it reads from the bottom or the right, never upside down.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TagOrientation {
+    #[default]
+    Horizontal,
+    Vertical,
+    Model,
+}
+
+impl TagOrientation {
+    pub fn is_horizontal(&self) -> bool {
+        *self == TagOrientation::Horizontal
+    }
 }
 
 impl Tag {
@@ -11048,6 +11070,25 @@ impl Model {
             }
             _ => None,
         }
+    }
+
+    /// The way element `host` runs in plan, degrees counter-clockwise from east, for a tag that lies along it: a door's or a
+    /// window's wall at the opening, a wall's line at its middle, a run's from its start to its end, a column's or a
+    /// component's own angle. None for what has no direction (a room, a floor).
+    pub fn tag_direction(&self, host: impl Key) -> Option<f64> {
+        let of = |v: P2| (v.0.hypot(v.1) > 1e-9).then(|| v.1.atan2(v.0).to_degrees());
+        match self.elements.get(host)? {
+            Element::Door(o) | Element::Window(o) => self.wall(o.host).and_then(|w| of(walls::Axis::of(w).tangent(o.offset))),
+            Element::Wall(w) => {
+                let axis = walls::Axis::of(w);
+                of(axis.tangent(axis.length() / 2.0))
+            }
+            Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.angle),
+            Element::Component(c) => Some(c.angle),
+            run_arm!(r) => of(r.end - r.start),
+            _ => None,
+        }
+        .filter(|a| a.is_finite())
     }
 
     /// Where a new tag of door or window `host` goes from its centre: beside the wall, 400 mm
