@@ -5466,7 +5466,7 @@ pub struct RoofType {
     pub framing: Option<String>,
 }
 
-/// A door or window type. `sill` is a window's default sill height; `operation`, how it opens, where it's said.
+/// A door or window type. `sill` is its default sill height; `operation`, how it opens, where it's said.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpeningType {
