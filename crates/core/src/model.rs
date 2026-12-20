@@ -337,6 +337,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `fascia_depth`. An earlier reader of 22 leaves them out (`lenient.rs`), building plumb eaves; a file of 21 holds none.
 /// 22 also: a roof may hold `plate_offsets` (Revit's Plate Offset From Base, one per edge). An earlier reader of 22
 /// leaves them out, building every eave at the datum; a file of 21 holds none.
+/// 22 also: a roof may hold `rafter_or_truss` (Revit's Rafter or Truss), and its sketch lines may be `picked` on walls. An
+/// earlier reader of 22 leaves the first out and refuses the second (a floor's lines alone took picks), building eaves at the
+/// datum; a file of 21 holds neither.
 /// 22 also: a dimension may measure to a wall's core faces and core centre line (`core-left`, `core-right`, `core-centre`) and to
 /// its layers' boundaries by layer GUID (`layer`, `layer-inside`). A build that reads up to 21 refuses a file of 22 as newer, and
 /// an earlier build of 22 leaves such a dimension out (an unknown `face`); a file of 21 holds none, and needs no step.
@@ -3198,6 +3201,10 @@ pub struct Roof {
     /// Square). Kept as typed; built as at most the roof's thickness that way. A plumb cut keeps it, unused.
     #[serde(default, skip_serializing_if = "is_zero_mm")]
     pub fascia_depth: f64,
+    /// Revit's Rafter or Truss ([`RafterOrTruss`]): on an edge picked on a wall (its sketch line's `picked`), the plate
+    /// height is at the wall's inside or outside face, not at the eave. None: at the eave, as a roof drawn by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rafter_or_truss: Option<RafterOrTruss>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3270,6 +3277,16 @@ pub enum RafterCut {
     Plumb,
     TwoCutPlumb,
     TwoCutSquare,
+}
+
+/// Revit's Rafter or Truss: where a roof's plate height (its level, offset and an edge's plate offset) is measured on a
+/// wall its edge was picked on. `Rafter`, at the wall's inside face; `Truss`, at its outside face: the finish faces, or the
+/// core's where the line was picked on the core (Revit's "Extend into wall (to core)").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RafterOrTruss {
+    Rafter,
+    Truss,
 }
 
 impl RafterCut {
@@ -10177,13 +10194,83 @@ impl Model {
     /// An edge left upright (a gable) has no eave and takes no plate offset: its value is the datum, as its faces are built.
     pub fn eave_height(&self, r: &Roof, edge: usize) -> f64 {
         let up = self.roof_uprights(r).unwrap_or_default();
-        self.roof_eave_height(r) + Self::edge_plate(r, &up, edge)
+        let tan = r.edge_slopes().get(edge).copied().unwrap_or(r.slope).to_radians().tan();
+        self.roof_eave_height(r) + self.edge_plate(r, &up, edge, tan)
     }
 
-    /// Edge `edge`'s plate offset as its faces are built: what `plate_offsets` gives it, or none where it's upright (`up`, as
+    /// How far edge `edge`'s eave lies over the roof's eave datum as its faces are built: its plate offset (`plate_offsets`),
+    /// and where the roof says Rafter or Truss and the edge was picked on a wall ([`Model::roof_bearing`]), its slope (tan
+    /// `tan`) brought down from the plate height at that wall's face to the eave; none where it's upright (`up`, as
     /// `roof_uprights` gives it). The one rule `eave_height` and the roof's faces share.
-    fn edge_plate(r: &Roof, up: &[bool], edge: usize) -> f64 {
-        if up.get(edge) == Some(&true) { 0.0 } else { r.plate_offsets.get(edge).copied().unwrap_or(0.0) }
+    fn edge_plate(&self, r: &Roof, up: &[bool], edge: usize, tan: f64) -> f64 {
+        if up.get(edge) == Some(&true) {
+            return 0.0;
+        }
+        let plate = r.plate_offsets.get(edge).copied().unwrap_or(0.0);
+        match self.roof_bearing(r, edge) {
+            // The datum is the plate height less the overhang's drop at the roof's slope; the eave is the plate height less
+            // the run in to the bearing face at its own.
+            Some(run) => plate + r.overhang * r.slope.to_radians().tan() - run * tan,
+            None => plate,
+        }
+    }
+
+    /// Where edge `edge` (numbered as `gables` numbers them) bears on a wall, as Revit's Rafter or Truss says: how far in
+    /// from the eave, mm, the face the roof's plate height is at lies. That face is the wall's inside (rafter) or outside
+    /// (truss) face, of its core where the edge's sketch line was picked on the core, else of its finish. None where the roof
+    /// says neither, the edge's sketch line isn't picked (or no longer lies on its face), or the face isn't straight and
+    /// along the edge: the eave datum then holds.
+    pub fn roof_bearing(&self, r: &Roof, edge: usize) -> Option<f64> {
+        let how = r.rafter_or_truss?;
+        if r.sketch.iter().all(|l| l.picked.is_none()) {
+            return None;
+        }
+        let (a, b) = r.edges().nth(edge)?;
+        let along = (b - a).unit();
+        if !along.is_finite() {
+            return None;
+        }
+        // The roof to the left of an outline run counter-clockwise, and to the right of a courtyard's run so.
+        let outline = edge < r.boundary.len();
+        let ring = if outline { &r.boundary } else { r.courtyards.iter().find(|c| c.contains(&a) && c.contains(&b))? };
+        let left = (geom::area(ring) > 0.0) == outline;
+        let inward = if left { along.perp() } else { along.perp() * -1.0 };
+        let depth = |p: P2| (p - a).dot(inward);
+        let beside = |p: P2, q: P2, at: Option<f64>| {
+            let parallel = (q - p).unit().cross(along).abs() < 1e-6;
+            let (dp, dq) = (depth(p), depth(q));
+            let level = (dp - dq).abs() <= 0.5 && at.is_none_or(|d| (dp - d).abs() <= 0.5);
+            let (lo, hi) = ((p - a).dot(along).min((q - a).dot(along)), (p - a).dot(along).max((q - a).dot(along)));
+            let overlaps = hi > 0.0 && lo < a.dist(b);
+            (parallel && level && overlaps).then_some(dp)
+        };
+        // The sketch line this edge was made from: along it, the overhang in from it.
+        let picked = r.sketch.iter().find_map(|l| {
+            let p = l.picked?;
+            if l.curve.kind() != "line" {
+                return None;
+            }
+            beside(l.start(), l.end(), Some(r.overhang))?;
+            crate::pick_walls::lies_on_face(self, &p, &l.curve).then_some(p)
+        })?;
+        let wall = self.elements.id(picked.wall)?;
+        let core = picked.face.is_core();
+        let faces = [crate::walls::Face::ExteriorFinish.with_core(core), crate::walls::Face::InteriorFinish.with_core(core)];
+        let mut depths = Vec::with_capacity(2);
+        for face in faces {
+            let line = crate::walls::face_line(self, wall, face, 0.0)?;
+            if line.kind() != "line" {
+                return None;
+            }
+            depths.push(beside(line.start(), line.end(), None)?);
+        }
+        let (outside, inside) =
+            (depths.iter().copied().fold(f64::INFINITY, f64::min), depths.iter().copied().fold(f64::NEG_INFINITY, f64::max));
+        let run = match how {
+            RafterOrTruss::Rafter => inside,
+            RafterOrTruss::Truss => outside,
+        };
+        (run.is_finite() && run.abs() <= MAX_COORD).then_some(run)
     }
 
     /// A footprint roof's shared eave datum, including its overhang. Explicit edge pitches
@@ -10233,7 +10320,7 @@ impl Model {
                 }
             })
             .collect();
-        let plates = numbers.iter().map(|k| Self::edge_plate(r, &up, *k)).collect();
+        let plates = numbers.iter().zip(&tans).map(|(k, tan)| self.edge_plate(r, &up, *k, *tan)).collect();
         Ok(Footprint { rings, numbers, tans, speeds, plates })
     }
 

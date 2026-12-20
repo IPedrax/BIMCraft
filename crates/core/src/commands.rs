@@ -1641,7 +1641,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Roof"),
         &[],
         "{level?, boundary?: [[x,y],…], courtyards?: [[[x,y],…],…] | sketch?: [[[x,y],[x,y]],…], slope?, slopes?: [degrees, …], overhang?, gables?: [edge, …], gable?, offset?, \
-         extrusion?, openings?: [[[x,y],…],…], join?, rafter_cut?, fascia_depth?, plate_offsets?: [mm, …], type?} a roof on `level` (by default the one above the lowest), its \
+         extrusion?, openings?: [[[x,y],…],…], join?, rafter_cut?, fascia_depth?, plate_offsets?: [mm, …], rafter_or_truss?, type?} a roof on `level` (by default the one above the lowest), its \
          base `offset` mm above it. Over the walls of the level below, `overhang` mm (500) past their faces; over an explicit \
          `boundary` or `sketch`, eaves `overhang` mm (0) beyond the drawn wall line, the base at it. Round any `courtyards` \
          (holes in it, inside it and apart, with eaves of their own; over the walls, by \
@@ -1662,7 +1662,11 @@ pub static ALL: &[Command] = &[
          depth past the roof's thickness is kept as typed and built as all of it; 0 makes a knife edge. `plate_offsets` \
          (Revit's Plate Offset From Base): mm for each edge, numbered as `gables` are, raising (or lowering) its eave \
          from the roof's eave datum; the slopes still meet at their hips and valleys. A gable edge has no eave, and its value is \
-         ignored",
+         ignored. `rafter_or_truss` (Revit's Rafter or Truss), `rafter` or `truss`: on an edge whose `sketch` line is \
+         `picked` on a wall (`{wall, face, offset}`, the offset its overhang), the plate height (the level, `offset` and the \
+         edge's plate offset) is where the underside meets the wall's inside face (rafter) or outside face (truss), its core's \
+         where the line was picked on the core, else its finish's; left out, or on a line drawn by hand, at the eave. A roof's \
+         picked lines don't follow their walls: a line no longer on its face bears at the eave",
         roof,
     )
     .menu("Architecture > Roof"),
@@ -16967,6 +16971,7 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
                 rafter_cut: Default::default(),
                 fascia_depth: 0.0,
                 plate_offsets: Vec::new(),
+                rafter_or_truss: None,
                 imported: None,
                 void_cuts: Vec::new(),
                 joined_by: Vec::new(),
@@ -20835,7 +20840,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
     };
     let type_name = type_param(c, p, m, "roof")?;
     let extrusion: Option<Extrusion> = shaped(c, p, "extrusion", "{line: [[x,y],[x,y]], profile: [[along, up],…], from?, to}")?;
-    let drawn = sketched(c, p, "courtyards", &[])?;
+    let drawn = sketched_on(c, Some(m), p, "courtyards", &[])?;
     let lines = drawn.as_ref().map(|(_, lines)| lines.clone()).unwrap_or_default();
     let sketch = unslope(&lines);
     let given = !absent(p.get("boundary")) || drawn.is_some();
@@ -20870,6 +20875,7 @@ fn roof(s: &mut Session, p: &Value) -> R {
         framing: None,
         framing_edits: Vec::new(),
         rafter_cut: shaped(c, p, "rafter_cut", "`plumb`, `two_cut_plumb` or `two_cut_square`")?.unwrap_or_default(),
+        rafter_or_truss: shaped(c, p, "rafter_or_truss", "`rafter` or `truss`")?,
         fascia_depth: num(c, p, "fascia_depth")?.unwrap_or(0.0),
     };
     // Its sketch lines' slopes are its edges', unless it is given `slopes`.
@@ -21020,6 +21026,7 @@ fn dormer(s: &mut Session, p: &Value) -> R {
         rafter_cut: Default::default(),
         fascia_depth: 0.0,
         plate_offsets: Vec::new(),
+        rafter_or_truss: None,
     }));
     let roof_guid = model.guid(roof);
     let wall = |start: P2, end: P2| {

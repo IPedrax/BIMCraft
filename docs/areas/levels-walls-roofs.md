@@ -421,6 +421,17 @@ before. A footprint that would fold over itself (an eave raised out past a short
 `edit_boundary` keeps each offset with its edge, as it keeps slopes. `Model::check` refuses a list of the wrong length
 and an offset that isn't finite within ±`MAX_COORD`.
 
+**Rafter or Truss.** `Roof::rafter_or_truss` (format 22), as Revit's Rafter or Truss, says where the plate height (the
+roof's level and offset, and an edge's plate offset) is measured on an edge picked on a wall: a roof's sketch lines take
+`picked` (`{wall, face, offset}`, the offset its overhang out from the face), as a floor's do (`pick_walls.rs`). `truss`
+puts the plate height where the underside meets the wall's outside face, `rafter` its inside face; the core's faces where
+the line was picked on the core (Revit's Extend into wall (to core)), else the finish's. The user checked this in Revit 2027:
+a truss crosses the base height at the exterior face, a rafter at the interior. `Model::roof_bearing(r, edge)` says how far
+in from the eave that face is, and the eave stands that run at its slope lower (`edge_plate`, the one rule `eave_height` and
+the faces share), so the moved-edge skeleton above builds it. Left out, on a line drawn by hand, a curved or skewed face, or
+a line no longer on its face, the edge bears at the eave datum. A roof's picked lines don't follow their walls yet (a
+floor's do).
+
 Over the walls (`floor_outline`, which `roof_footprint` grows by the overhang), a loop of them standing free inside the outer
 ones, joined to none of them and with no room in it, is a courtyard, open through the floor and the roof; one joined to them,
 or with a room in it, is rooms, and both run over it.
