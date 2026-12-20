@@ -114,7 +114,8 @@ impl BimApp {
                 return;
             }
         };
-        let lines_json = json!(lines.iter().map(sent).collect::<Vec<_>>());
+        let lines_json =
+            self.sketch.as_ref().map_or_else(|| json!(lines.iter().map(sent).collect::<Vec<_>>()), |sk| sk.sent_lines(&self.session.model));
         match (target, checked) {
             (ContourTarget::Floor { level }, Contour::Many(regions)) => {
                 self.finish_nested_floor(level, surface, regions);

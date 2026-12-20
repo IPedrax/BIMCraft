@@ -597,3 +597,153 @@ fn a_project_with_a_dimension_across_a_column_is_saved_in_format_18_and_opens_as
     assert!(left_out.is_empty(), "{left_out:?}");
     assert_eq!(crate::commands::element_json(&m, d)["values"], json!([4000.0]));
 }
+
+/// Two stud walls 8000 mm apart on their location lines (their centres), each with its exterior outward: stone 100, air 25,
+/// sheathing 12.7, studs 140 (the only structure layer, so the core) and board 12.7, 290.4 mm in all. The west wall runs
+/// north and the east one south, so each one's left, its exterior, faces out.
+fn stud_walls(s: &mut Session) -> (Id, Id) {
+    run(
+        s,
+        "type",
+        json!({"category": "wall", "name": "Stone on studs", "layers": [
+            {"function": "finish", "thickness": 100},
+            {"function": "thermal", "thickness": 25},
+            {"function": "substrate", "thickness": 12.7},
+            {"function": "structure", "thickness": 140},
+            {"function": "finish", "thickness": 12.7}
+        ]}),
+    );
+    let wall = |s: &mut Session, a: [f64; 2], b: [f64; 2]| {
+        run(s, "wall", json!({"points": [a, b], "type": "Stone on studs"}))["ids"][0].as_u64().unwrap_or_default()
+    };
+    let west = wall(s, [0.0, 0.0], [0.0, 6000.0]);
+    let east = wall(s, [8000.0, 6000.0], [8000.0, 0.0]);
+    (west, east)
+}
+
+fn close(v: &Value, want: f64) -> bool {
+    v[0].as_f64().is_some_and(|x| (x - want).abs() < 1e-6)
+}
+
+#[test]
+fn a_dimension_measures_to_a_walls_core_faces_core_centre_and_layer_lines() {
+    let mut s = Session::new();
+    let (west, east) = stud_walls(&mut s);
+    // The exterior faces of the studs: each 7.5 mm outside its wall's centre (145.2 - 100 - 25 - 12.7).
+    let core = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": "core-left"}, {"id": east, "face": "core-left"}], "at": [4000, 3000]}),
+    );
+    assert!(close(&core["values"], 8015.0), "{}", core["values"]);
+    // The interior faces of the core, and its centre lines, 62.5 mm inside each wall's centre.
+    let inside = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": "core-right"}, {"id": east, "face": "core-right"}], "at": [4000, 2000]}),
+    );
+    assert!(close(&inside["values"], 8000.0 - 2.0 * 132.5), "{}", inside["values"]);
+    let centre = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": "core-centre"}, {"id": east, "face": "core-center"}], "at": [4000, 1000]}),
+    );
+    assert!(close(&centre["values"], 8000.0 - 2.0 * 62.5), "{}", centre["values"]);
+    // A layer's line by its GUID in the type: the studs' exterior face again, and the stone's back, its interior face.
+    let layers = s.model.types.wall.get("Stone on studs").map(|t| t.layers.clone()).unwrap_or_default();
+    let (stone, studs) = (layers[0].guid, layers[3].guid);
+    let stud = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": {"layer": studs}}, {"id": east, "face": {"layer": studs}}], "at": [4000, 4000]}),
+    );
+    assert!(close(&stud["values"], 8015.0), "{}", stud["values"]);
+    let back = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": {"layer-inside": stone}}, {"id": east, "face": {"layer-inside": stone}}], "at": [4000, 5000]}),
+    );
+    assert!(close(&back["values"], 8000.0 + 2.0 * 45.2), "{}", back["values"]);
+    // A point picks the nearest line: on the studs' face, the core's face, which comes before the layer it shares a line with.
+    let picked = run(&mut s, "dimension", json!({"refs": [[-7.5, 3000], [8007.5, 3000]], "at": [4000, 500]}));
+    let refs = crate::commands::element_json(&s.model, id_of(&picked))["refs"].clone();
+    assert_eq!(refs[0]["face"], json!("core-left"), "{refs}");
+    // The east wall moves: they follow.
+    run(&mut s, "move", json!({"ids": [east], "by": [1000, 0]}));
+    assert!(close(&values(&mut s, id_of(&core)), 9015.0));
+    assert!(close(&values(&mut s, id_of(&stud)), 9015.0));
+    // A chain of three: the studs' face of each wall and the grid between them.
+    let grid = id_of(&run(&mut s, "grid", json!({"start": [4000, -1000], "end": [4000, 7000]})));
+    let chain = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": {"layer": studs}}, {"id": grid}, {"id": east, "face": {"layer": studs}}], "at": [4000, 5500]}),
+    );
+    // Another type for the east wall, which has no such layer: as Revit, the change goes through and the dimensions to that
+    // layer lose it, the reply warning; one left with a single reference is deleted. The core's faces stay, its core's.
+    run(&mut s, "type", json!({"category": "wall", "name": "Block", "layers": [{"function": "structure", "thickness": 200}]}));
+    let r = run(&mut s, "modify", json!({"id": east, "type": "Block"}));
+    let warning = r["warning"].as_str().unwrap_or_default().to_string();
+    assert!(warning.contains(&format!("dimension {}", id_of(&stud))) && warning.contains("deleted"), "{warning}");
+    assert!(warning.contains(&format!("dimension {}", id_of(&chain))) && warning.contains("lost"), "{warning}");
+    assert!(s.model.elements.get(id_of(&stud)).is_none(), "the studs' dimension went");
+    assert!(close(&values(&mut s, id_of(&chain)), 4007.5), "the chain keeps the west studs and the grid");
+    assert!(close(&values(&mut s, id_of(&core)), 9107.5), "{}", values(&mut s, id_of(&core)));
+    // Undo brings both back as they were: one step.
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.elements.get(id_of(&stud)).is_some());
+    // A layer the type doesn't have is refused, saying what to do.
+    let e =
+        err(&mut s, "dimension", json!({"refs": [{"id": west, "face": {"layer": crate::ids::Guid::new()}}, {"id": east}], "at": [0, 0]}));
+    assert!(e.contains("no layer") && e.contains("another"), "{e}");
+}
+
+#[test]
+fn a_flipped_wall_keeps_its_dimensions_on_the_same_side_of_its_core_and_layers() {
+    let mut s = Session::new();
+    let (west, east) = stud_walls(&mut s);
+    let studs = s.model.types.wall.get("Stone on studs").map(|t| t.layers[3].guid).unwrap_or_default();
+    let core = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": "core-left"}, {"id": east, "face": "core-left"}], "at": [4000, 3000]}),
+    );
+    let stud = run(
+        &mut s,
+        "dimension",
+        json!({"refs": [{"id": west, "face": {"layer": studs}}, {"id": east, "face": {"layer": studs}}], "at": [4000, 4000]}),
+    );
+    run(&mut s, "flip", json!({"ids": [west]}));
+    let refs = |s: &Session, id: Id| crate::commands::element_json(&s.model, id)["refs"][0]["face"].clone();
+    assert_eq!(refs(&s, id_of(&core)), json!("core-right"));
+    assert_eq!(refs(&s, id_of(&stud)), json!({"layer-inside": studs}));
+}
+
+#[test]
+fn a_walls_core_and_layer_lines_are_offered_once_each_after_its_faces() {
+    let mut s = Session::new();
+    let (west, _) = stud_walls(&mut s);
+    let faces: Vec<crate::model::Face> = s.model.reference_lines(west).into_iter().map(|(r, _)| r.face).collect();
+    use crate::model::Face as F;
+    let layers = s.model.types.wall.get("Stone on studs").map(|t| t.layers.clone()).unwrap_or_default();
+    // The core's faces and centre, then each layer's exterior face that isn't already one of those (the studs' is the core's,
+    // the stone's the wall's own exterior face).
+    assert_eq!(
+        faces,
+        vec![
+            F::Centre,
+            F::Left,
+            F::Right,
+            F::Start,
+            F::End,
+            F::CoreLeft,
+            F::CoreRight,
+            F::CoreCentre,
+            F::Layer(layers[1].guid),
+            F::Layer(layers[2].guid)
+        ]
+    );
+    // A wall of one layer has no lines across it but its own.
+    let plain = run(&mut s, "wall", json!({"points": [[0, 10000], [5000, 10000]]}))["ids"][0].as_u64().unwrap_or_default();
+    assert_eq!(s.model.reference_lines(plain).len(), 5);
+}
