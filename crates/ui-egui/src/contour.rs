@@ -171,14 +171,25 @@ impl BimApp {
                 self.finish_roof_regions(level, surface, regions, &lines);
             }
             (ContourTarget::Roof { level }, Contour::One(_)) => {
-                let Some((on, offset, slope, overhang, gable, given)) = self.roof_plan(level, surface) else { return };
+                let Some((on, offset, slope, _, gable, given)) = self.roof_plan(level, surface) else { return };
+                // Picked on walls with one Overhang, the roof is those walls' and the overhang its own: it meets the walls
+                // at its base height and its eaves, where the sketch's lines are, hang lower, as Revit's do.
+                let (overhang, sketch, differ) = match self.picked_overhang() {
+                    Picked::One(overhang, on_walls) => (overhang, json!(on_walls.iter().map(sent).collect::<Vec<_>>()), false),
+                    Picked::Differ => (0.0, lines_json, true),
+                    Picked::None => (0.0, lines_json, false),
+                };
                 let mut p =
-                    self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": lines_json}));
+                    self.typed("roof", json!({"level": on, "slope": slope, "overhang": overhang, "gable": gable, "sketch": sketch}));
                 if given {
                     p["offset"] = json!(offset);
                 }
                 if let Some(made) = self.run("roof", p) {
                     self.contour_made(made["id"].as_u64(), None);
+                    if differ {
+                        let text = msg!("Roof: its lines have different overhangs, so its base height is at its edges, not at the walls.");
+                        self.status = Status { text: text.into(), error: false, folders: Vec::new() };
+                    }
                 }
             }
             (ContourTarget::FramingSystem { id: Some(id) }, Contour::One(_)) => {
@@ -376,6 +387,30 @@ impl BimApp {
         };
         let (on, offset) = self.host_of(on, surface)?;
         Some((on, offset, slope, overhang, self.roof_gable, given))
+    }
+
+    /// What Pick Walls' overhangs make of a roof's sketch at Finish: every line picked on a wall the same distance out
+    /// (the lines as they would lie on the walls' faces, and that overhang); lines picked out from their walls that are not
+    /// all so (some drawn, or the distances differ), which the roof's one `overhang` cannot say; or nothing picked out.
+    fn picked_overhang(&self) -> Picked {
+        let Some(sk) = &self.sketch else { return Picked::None };
+        let out: Vec<f64> = sk.picks.values().map(|p| p.offset).collect();
+        if !out.iter().any(|o| o.abs() > 1e-6) {
+            return Picked::None;
+        }
+        let Some(&first) = out.first() else { return Picked::None };
+        if first <= 0.0 || sk.picks.len() != sk.lines.len() || out.iter().any(|o| (o - first).abs() > 1e-6) {
+            return Picked::Differ;
+        }
+        let mut on_walls = sk.clone();
+        for p in on_walls.picks.values_mut() {
+            p.offset = 0.0;
+        }
+        // A wall that can no longer place its line leaves the sketch as it is drawn.
+        if !on_walls.refit_picks(&self.session.model).is_empty() || on_walls.picks.len() != on_walls.lines.len() {
+            return Picked::Differ;
+        }
+        Picked::One(first, on_walls.lines)
     }
 
     /// Finish a roof contour of nested loops: each region becomes its own roof, the outer one with its courtyards and an
@@ -725,4 +760,11 @@ fn contour_check(target: ContourTarget, lines: &[SketchLine], units: Units) -> R
             Ok(Contour::One(region))
         }
     }
+}
+
+/// [`BimApp::picked_overhang`].
+enum Picked {
+    None,
+    One(f64, Vec<SketchLine>),
+    Differ,
 }
