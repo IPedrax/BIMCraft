@@ -236,6 +236,19 @@ fn a_family_edit_that_would_break_a_rails_profile_is_refused() {
 }
 
 #[test]
+fn a_railings_height_follows_an_edit_of_its_profile_family() {
+    // Standing to 930 on its 900 origin; the profile redrawn to stand 50 higher, the railing's height reads 980.
+    let (mut s, id) = shaped_by(-10.0, 30.0);
+    let ring = [[-20.0, -10.0], [20.0, -10.0], [20.0, 80.0], [-20.0, 80.0]];
+    let lines: Vec<Value> = (0..4).map(|i| json!({"start": ring[i], "end": ring[(i + 1) % 4]})).collect();
+    run(&mut s, "family", json!({"name": "Hung", "profile": lines}));
+    let t = s.model.types.railing["Shaped"].clone();
+    assert_eq!(railings::built_height(&s.model, &t), 980.0, "the top of its rail as built");
+    let (tris, _) = rail_mesh(&s, id);
+    assert!(close(bounds(&tris)[2].1, 980.0));
+}
+
+#[test]
 fn a_profiled_rail_goes_through_a_file() {
     let (s, _) = session();
     let text = s.model.to_json().unwrap();
