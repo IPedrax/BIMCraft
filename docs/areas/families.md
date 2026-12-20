@@ -2391,6 +2391,16 @@ refined target exceeds the Boolean budget, the view uses its default cut result.
 Tests in `family_fineness_tests.rs`, `plan_fineness_tests.rs`, and `section_fineness_tests.rs` cover chord error, the expanded
 bounds, view-depth filtering, picking, cache reuse, and the fallback.
 
+The family editor's floor plan and elevations use the geometry of the displayed view for face and edge picks, box selection,
+and selection outlines. Picks follow curves at the displayed zoom and respect cuts and view range. An edge crossing selects
+only exposed segments in elevation. With Select Elements by Face on, a crossing can include overlapping family faces,
+even when a nearer form covers one. A point click picks the nearest visible face. In plan,
+`render::family_plan` records the drawn strokes and cut outlines for each piece. A hosted door or window contributes the
+parts of its geometry that the plan shows through or below the opening. In elevation, `render::family_elevation` records the
+scene's triangles, including the host wall, so a covered edge is picked only along an exposed segment. `family/views/displayed.rs`
+associates the displayed pieces with their forms or nested instances. Core tests are in `family/views/pick_tests.rs`
+and desktop tests are in `tests/family_view_picks.rs`.
+
 ## Where the code lives
 
 Moved from the root `CLAUDE.md`'s module map, which names the files and points here for what each owns.
@@ -2407,6 +2417,7 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/styles.rs`: a family's own line styles, line patterns, fill patterns and filled region types, brought into a project when it is loaded ([annotation families](annotation-families.md#styles-a-family-carries)).
 - `family/title_block.rs`: title block families: each type's paper (its Sheet Width and Sheet Height), the drawing area, folding marks, the canvas's outlines and the starter ([annotation families](annotation-families.md#title-blocks)).
 - `family/views.rs`: a family's plans and elevations.
+- `family/views/displayed.rs`: displayed geometry for picking in the family editor's floor plan and elevations.
 - `family/sketch.rs`: forms' sketches. `family/handles.rs`: shape handles on a profile's edges.
 - `family/fineness.rs`: chord tolerances for plans, sections, and elevations.
 - `family/forms.rs`: Blend, Sweep and Swept Blend: their kinds, paths, vertex mapping and triangles.

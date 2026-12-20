@@ -1418,7 +1418,7 @@ pub(crate) fn solids_and_extremes(m: &Model) -> Made {
 }
 
 pub(crate) fn solids_and_extremes_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Made> {
-    solids_and_extremes_among(m, None, cancelled)
+    solids_and_extremes_among(m, None, cancelled, None)
 }
 
 /// The internal-coordinate boxes of the named elements' 3D geometry. Elements without geometry have no entry.
@@ -1426,7 +1426,7 @@ pub(crate) fn bounds_among(m: &Model, among: &BTreeSet<Id>) -> BTreeMap<Id, [P3;
     if among.is_empty() {
         return BTreeMap::new();
     }
-    let (_, placed, boxes) = solids_and_extremes_among(m, Some(among), &|| false).unwrap_or_default();
+    let (_, placed, boxes) = solids_and_extremes_among(m, Some(among), &|| false, None).unwrap_or_default();
     placed
         .into_iter()
         .zip(boxes)
@@ -1434,7 +1434,17 @@ pub(crate) fn bounds_among(m: &Model, among: &BTreeSet<Id>) -> BTreeMap<Id, [P3;
         .collect()
 }
 
-fn solids_and_extremes_among(m: &Model, among: Option<&BTreeSet<Id>>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<Made> {
+/// Prepares a family's elevation, retaining the form identity of each opening's solids.
+pub(crate) fn solids_and_extremes_capturing(m: &Model, capture: &crate::render::ElevationCapture) -> Option<Made> {
+    solids_and_extremes_among(m, None, &|| false, Some(capture))
+}
+
+fn solids_and_extremes_among(
+    m: &Model,
+    among: Option<&BTreeSet<Id>>,
+    cancelled: &(dyn Fn() -> bool + Sync),
+    capture: Option<&crate::render::ElevationCapture>,
+) -> Option<Made> {
     if cancelled() {
         return None;
     }
@@ -1455,7 +1465,7 @@ fn solids_and_extremes_among(m: &Model, among: Option<&BTreeSet<Id>>, cancelled:
             match e {
                 Element::Component(c) => placed.push((id, components.extremes(c))),
                 _ => {
-                    let own = solids_in_with(m, &[(id, e)], Some(&index), &mut components);
+                    let own = solids_in_capturing(m, &[(id, e)], Some(&index), &mut components, capture);
                     if !own.is_empty() {
                         placed.push((id, extremes(own.iter().flat_map(Solid::corners))));
                     }
@@ -1606,6 +1616,41 @@ fn lazy_run_box(m: &Model, id: Id, e: &Element) -> Option<[P3; 2]> {
         _ => 0.0,
     };
     Some([[lo[0] - past, lo[1] - past, lo[2]], [hi[0] + past, hi[1] + past, hi[2]]])
+}
+
+/// Component `id`, `c`'s solids from `pieces`, its pieces placed: each in its material's colour, a curved one's facets one
+/// surface, as a curved wall's are.
+fn component_solids<'m>(
+    m: &'m Model,
+    id: Id,
+    c: &'m crate::model::Component,
+    pieces: Vec<crate::family::Piece>,
+    capture: Option<(&Look, &crate::render::ElevationCapture)>,
+) -> impl Iterator<Item = Solid> + use<'m> {
+    let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);
+    let [x, y, _] = m.component_placement(c).axes[0];
+    let x = P2(x, y);
+    if let Some((look, capture)) = capture {
+        capture.component(&pieces, x, look);
+    }
+    pieces.into_iter().map(move |piece| {
+        let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+        let tex = skin(m, &piece.material);
+        let skins = component_skins(m, c, &piece, (color, tex));
+        Solid::Mesh {
+            owner: id,
+            color,
+            tex,
+            skins,
+            tris: piece.tris,
+            caps: piece.caps,
+            round: piece.round,
+            shared: false,
+            cut,
+            vis: crate::family::visibility::packed(piece.vis, x),
+            part: 0,
+        }
+    })
 }
 
 /// The solids of an element whose preparation was deferred: a round run reads no wall, and a component no wall index.
@@ -2332,19 +2377,19 @@ pub(crate) fn host_holes(m: &Model, host: Id, z_at: impl Fn(P2) -> Option<f64>) 
 }
 
 /// Where the level plane at height `z` cuts closed mesh `tris`, as its outlines in plan: each loop, an outline and its holes
-/// alike ([`slice_loops`] of the mesh turned on its side, so its upright plane is the level one), what the cut is drawn
-/// with; [`level_slice`]'s regions are what it covers.
-pub(crate) fn level_outlines(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
-    const FAR: f64 = 1.0e6;
-    let turned: Vec<[P3; 3]> = tris.iter().map(|t| t.map(|p| [p[0], p[2] - z, p[1]])).collect();
-    let rings = slice_loops(&turned, P2(-FAR, 0.0), P2(1.0, 0.0)).unwrap_or_default();
-    rings.into_iter().map(|r| r.into_iter().map(|q| P2(q.0 - FAR, q.1)).collect()).collect()
+/// alike ([`slice_loops`]), what the cut is drawn with; [`level_slice`]'s regions are what it covers. Empty where the plane
+/// meets none of it (between two closed parts of one form, say); none where it crosses an open skin, which leaves no closed
+/// loop: a hosted plan falls back to the form's outline there.
+pub(crate) fn level_outlines(tris: &[[P3; 3]], z: f64) -> Option<Vec<Vec<P2>>> {
+    // Turn height into the coordinate normal to the section plane. The loop coordinates are already world XY.
+    let turned: Vec<_> = tris.iter().map(|t| t.map(|p| [p[0], p[2], p[1]])).collect();
+    slice_loops(&turned, P2(0.0, z), P2(1.0, 0.0))
 }
 
 /// Where the level plane at height `z` cuts closed mesh `tris`, as the regions it covers in plan ([`regions`] of its
 /// [`level_outlines`]).
 pub(crate) fn level_slice(tris: &[[P3; 3]], z: f64) -> Vec<Vec<P2>> {
-    regions(&level_outlines(tris, z))
+    level_outlines(tris, z).map_or_else(Vec::new, |loops| regions(&loops))
 }
 
 /// The corners of the box round `tris`.
@@ -2495,6 +2540,18 @@ fn solids_in_with(
     elements: &[(Id, &Element)],
     index: Option<&walls::Index>,
     components: &mut crate::component_geometry::Components,
+) -> Vec<Solid> {
+    solids_in_capturing(m, elements, index, components, None)
+}
+
+/// [`solids_in_with`], what a door or a window is of (its form and nested path, piece by piece) kept in `capture` beside the
+/// placed mesh the scene is made of: a family's elevation picks by them.
+fn solids_in_capturing(
+    m: &Model,
+    elements: &[(Id, &Element)],
+    index: Option<&walls::Index>,
+    components: &mut crate::component_geometry::Components,
+    capture: Option<&crate::render::ElevationCapture>,
 ) -> Vec<Solid> {
     let mut out = Vec::new();
     for &(id, e) in elements {
@@ -2659,28 +2716,7 @@ fn solids_in_with(
             }
             Element::Mass(ms) => out.push(slab(id, MASS, &ms.footprint(), m.span(ms.level, ms.base_offset, ms.top_level, ms.height))),
             // Each form in its material's colour; a curved one's facets one surface, as a curved wall's are.
-            Element::Component(c) => {
-                let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);
-                let x = m.component_placement(c).axes[0];
-                for piece in components.solids(c) {
-                    let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-                    let tex = skin(m, &piece.material);
-                    let skins = component_skins(m, c, &piece, (color, tex));
-                    out.push(Solid::Mesh {
-                        owner: id,
-                        color,
-                        tex,
-                        tris: piece.tris,
-                        caps: piece.caps,
-                        round: piece.round,
-                        shared: false,
-                        cut,
-                        vis: crate::family::visibility::packed(piece.vis, P2(x[0], x[1])),
-                        part: 0,
-                        skins,
-                    });
-                }
-            }
+            Element::Component(c) => out.extend(component_solids(m, id, c, components.solids(c), None)),
             // Each tread a block from the floor up to it, each landing a slab up to its top; the last
             // riser of a run climbs onto a landing, or the floor above.
             // A stair of a type, built as the type says.
@@ -2887,6 +2923,9 @@ fn solids_in_with(
             // Of a family: each form in its material's colour, cut where a section's line passes through it. Else a door's leaf or a window's glass: a 50 mm panel in the middle of the wall, square to it.
             Element::Door(o) | Element::Window(o) => {
                 let pieces = m.opening_pieces(e);
+                if let Some(capture) = capture {
+                    capture.identify_opening(id, &pieces);
+                }
                 if o.family.is_some() || !pieces.is_empty() {
                     let fallback = if matches!(e, Element::Door(_)) { DOOR } else { GLASS };
                     let cut = o.family.as_ref().and_then(|f| m.families.get(f)).is_none_or(crate::family::Family::cuts_in_views);
@@ -4469,8 +4508,20 @@ impl Scene {
     ///
     /// Every pixel of its picture is what the whole scene's is: what is left out was behind, and the rest are drawn in the
     /// order they are in the whole scene.
+    #[cfg(test)]
     pub(crate) fn section(m: &Model, work: Work<'_>, view: SectionView<'_>, look: &Look) -> Scene {
-        Self::section_cancellable(m, work, view, look, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
+        Self::section_capturing(m, work, view, look, None)
+    }
+
+    /// The section's scene, optionally retaining each family's form and nested instance geometry for picking.
+    pub(crate) fn section_capturing(
+        m: &Model,
+        work: Work<'_>,
+        view: SectionView<'_>,
+        look: &Look,
+        capture: Option<&crate::render::ElevationCapture>,
+    ) -> Scene {
+        Self::section_cancellable(m, work, view, look, &|| false, capture).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
     pub(crate) fn section_cancellable(
@@ -4479,8 +4530,9 @@ impl Scene {
         view: SectionView<'_>,
         look: &Look,
         cancelled: &(dyn Fn() -> bool + Sync),
+        capture: Option<&crate::render::ElevationCapture>,
     ) -> Option<Scene> {
-        let tris = Self::section_tris(m, work, view, look, None, cancelled)?;
+        let tris = Self::section_tris(m, work, view, look, None, cancelled, capture)?;
         Self::section_of(m, tris, cancelled)
     }
 
@@ -4496,6 +4548,7 @@ impl Scene {
         look: &Look,
         again: Option<SectionAgain<'_>>,
         cancelled: &(dyn Fn() -> bool + Sync),
+        capture: Option<&crate::render::ElevationCapture>,
     ) -> Option<Vec<Tri>> {
         if cancelled() {
             return None;
@@ -4516,7 +4569,7 @@ impl Scene {
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let project = cam.projector();
         let make = |(id, _, at): &Boxed3, components: &mut crate::component_geometry::Components, tris: &mut Vec<Tri>| {
-            section_object(m, *id, at.clone(), solids, look, components, tris);
+            section_object_capturing(m, *id, at.clone(), solids, (look, capture), components, tris);
         };
         if let Some(again) = again {
             // Only those that may lie where the edit is on the screen.
@@ -5018,10 +5071,27 @@ fn section_object(
     components: &mut crate::component_geometry::Components,
     tris: &mut Vec<Tri>,
 ) {
+    section_object_capturing(m, id, at, solids, (look, None), components, tris);
+}
+
+fn section_object_capturing(
+    m: &Model,
+    id: Id,
+    at: std::ops::Range<usize>,
+    solids: &PreparedSolids,
+    (look, capture): (&Look, Option<&crate::render::ElevationCapture>),
+    components: &mut crate::component_geometry::Components,
+    tris: &mut Vec<Tri>,
+) {
     let made: Vec<Solid> = match m.elements.get(id) {
-        Some(e @ Element::Component(_)) => lazy_solids(m, id, e, components),
+        Some(Element::Component(c)) => component_solids(m, id, c, components.solids(c), capture.map(|capture| (look, capture))).collect(),
         Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, id, e, components),
-        _ => solids.painted(at).filter(|s| s.owner() == id && s.seen_in(look)).collect(),
+        other => {
+            if let (Some(capture), Some(Element::Door(_) | Element::Window(_))) = (capture, other) {
+                capture.opening(id, solids.in_range(at.clone()), look);
+            }
+            solids.painted(at).filter(|s| s.owner() == id && s.seen_in(look)).collect()
+        }
     };
     for solid in made.into_iter().flat_map(|s| layered(m, s)) {
         solid.tris(tris);
@@ -8191,6 +8261,11 @@ impl Image {
         let k = self.index(x, y)?;
         let z = *self.depth.get(k)?;
         (z.is_finite()).then(|| cam.at_depth(self.view_at(k), f64::from(z)))
+    }
+
+    /// Its pixels' triangles and their owners, shared with what picks in the view it was drawn for.
+    pub(crate) fn shared_hits(&self) -> (Arc<Vec<u32>>, Arc<Vec<Id>>) {
+        (Arc::clone(&self.hit), Arc::clone(&self.owners))
     }
 
     /// The element the pixel at `(x, y)` shows.

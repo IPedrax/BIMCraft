@@ -172,6 +172,9 @@ pub fn make(request: Request, cancelled: Cancelled<'_>) -> Option<Result<Made, S
         }
         let ghost_guid = ghost_id.and_then(|id| model.elements.guid(id));
         let mut staged = fv::stage(model, &flexed, &values, &|g| !d.temp.plane(g));
+        if let Some(id) = ghost_id {
+            staged.identify_copy(id);
+        }
         let mut ids = vec![staged.level];
         ids.extend(Side::ALL.iter().filter_map(|s| staged.elevation(*s)));
         for id in ids {
