@@ -1,0 +1,140 @@
+//! Tags in sections and elevations (issue 894): drawn in their view alone, at their element as the view sees it, going with it.
+use crate::engine::Session;
+use crate::model::{Element, Id, Tag};
+use crate::render::{self, Prim};
+use serde_json::{Value, json};
+
+fn run(s: &mut Session, command: &str, params: Value) -> Value {
+    s.execute(command, &params).unwrap_or_else(|e| panic!("{command}: {e}"))
+}
+
+fn element(s: &mut Session, id: u64) -> Value {
+    let all = run(s, "elements", json!({}));
+    all["elements"].as_array().unwrap().iter().find(|e| e["id"] == id).cloned().unwrap()
+}
+
+/// A box of walls 8 x 6 m, a window W1 in its south wall 3 m from its west end and a door D1 in its north wall, an elevation
+/// of the south side seeing 5 m past its line (the south wall, not the north), and a section across the box looking west.
+/// The window's, the door's and the elevation's and section's ids.
+fn house(s: &mut Session) -> (u64, u64, u64, u64) {
+    let walls = run(s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}))["ids"].clone();
+    let (south, north) = (walls[0].as_u64().unwrap(), walls[2].as_u64().unwrap());
+    let window = run(s, "window", json!({"wall": south, "offset": 3000, "mark": "W1"}))["id"].as_u64().unwrap();
+    let door = run(s, "door", json!({"wall": north, "offset": 4000, "mark": "D1"}))["id"].as_u64().unwrap();
+    let elevation =
+        run(s, "elevation", json!({"name": "South", "start": [0, -3000], "end": [8000, -3000], "depth": 5000}))["id"].as_u64().unwrap();
+    let section = run(s, "section", json!({"name": "Across", "start": [5000, 8000], "end": [5000, -2000]}))["id"].as_u64().unwrap();
+    (window, door, elevation, section)
+}
+
+/// The pixel box of what `id` draws in section or elevation `view`, if anything, and the view it is drawn through.
+fn drawn_in(s: &Session, view: u64, id: u64) -> (Option<([f32; 2], [f32; 2])>, render::View) {
+    let pixels = render::section_fit(&s.model, view, 1200, 800);
+    let d = render::section(&s.model, view, pixels);
+    (owned_box(&d, id), pixels)
+}
+
+fn owned_box(d: &render::Drawing, id: u64) -> Option<([f32; 2], [f32; 2])> {
+    let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
+    for (p, o) in d.prims.iter().zip(&d.owners) {
+        if *o != Some(id as Id) {
+            continue;
+        }
+        let pts: Vec<(f32, f32)> = match p {
+            Prim::Fill { rings, .. } => rings.iter().flatten().copied().collect(),
+            Prim::Line { pts, .. } => pts.clone(),
+            _ => Vec::new(),
+        };
+        for (x, y) in pts {
+            lo = [lo[0].min(x), lo[1].min(y)];
+            hi = [hi[0].max(x), hi[1].max(y)];
+        }
+    }
+    (lo[0] <= hi[0]).then_some((lo, hi))
+}
+
+#[test]
+fn a_window_tagged_in_an_elevation_is_drawn_there_on_the_window_and_goes_with_it() {
+    let mut s = Session::new();
+    let (window, _, south, _) = house(&mut s);
+    let t = run(&mut s, "tag", json!({"ids": [window], "view": south}))["ids"][0].as_u64().unwrap();
+    // On the window, half way up it: along the elevation's line from its start, and up.
+    let z = s.model.tag_point(window).unwrap()[2];
+    assert!(z > 500.0 && z < 2500.0, "half way up the window: {z}");
+    let at = element(&mut s, t)["at"].clone();
+    assert_eq!(at, json!([3000.0, z]), "{at}");
+    assert_eq!(element(&mut s, t)["text"], "W1");
+    // Its box is drawn in the elevation, round the window's middle.
+    let (Some(([x0, y0], [x1, y1])), pixels) = drawn_in(&s, south, t) else { panic!("the tag isn't drawn in the elevation") };
+    let (px, py) = pixels.px(crate::geom::P2(3000.0, z));
+    assert!(x0 < px && px < x1 && y0 < py && py < y1, "the tag's box {x0},{y0} - {x1},{y1} holds the window's middle {px},{py}");
+    // What a sheet draws of the elevation has it too.
+    let d = render::section_at(&s.model, south, pixels, 1.0);
+    assert!(owned_box(&d, t).is_some(), "a sheet's elevation draws the tag");
+    // The window moved a metre along its wall, its tag goes with it; moved itself, its offset is its own.
+    run(&mut s, "modify", json!({"id": window, "offset": 4000}));
+    assert_eq!(element(&mut s, t)["at"], json!([4000.0, z]));
+    run(&mut s, "move", json!({"ids": [t], "by": [0, 500]}));
+    assert_eq!(element(&mut s, t)["at"], json!([4000.0, z + 500.0]));
+    // Undone, it is back on the window; deleting the window takes it, as deleting the view would.
+    run(&mut s, "undo", json!({}));
+    assert_eq!(element(&mut s, t)["at"], json!([4000.0, z]));
+    run(&mut s, "delete", json!({"ids": [window]}));
+    assert!(s.model.elements.get(t).is_none());
+}
+
+#[test]
+fn a_tag_in_an_elevation_is_drawn_there_alone_and_a_plans_not_there() {
+    let mut s = Session::new();
+    let (window, _, south, across) = house(&mut s);
+    let in_elevation = run(&mut s, "tag", json!({"ids": [window], "view": south}))["ids"][0].as_u64().unwrap();
+    let in_plan = run(&mut s, "tag", json!({"ids": [window]}))["ids"][0].as_u64().unwrap();
+    let level = s.model.levels()[0].0;
+    let plan = render::draw(&s.model, level, render::plan_fit(&s.model, level, 1200, 900, false));
+    assert!(owned_box(&plan, in_elevation).is_none(), "the elevation's tag isn't in the plan");
+    assert!(owned_box(&plan, in_plan).is_some(), "the plan's tag is");
+    assert!(drawn_in(&s, south, in_plan).0.is_none(), "the plan's tag isn't in the elevation");
+    // Nor in another vertical view that sees the window: the section across the box.
+    assert!(drawn_in(&s, across, in_elevation).0.is_none(), "the elevation's tag isn't in the section");
+    // Vertical there too: tall, not wide.
+    run(&mut s, "modify", json!({"id": in_elevation, "orientation": "vertical"}));
+    let ([x0, y0], [x1, y1]) = drawn_in(&s, south, in_elevation).0.unwrap();
+    assert!(y1 - y0 > (x1 - x0) * 1.5, "vertical in the elevation: {x0},{y0} - {x1},{y1}");
+}
+
+#[test]
+fn tag_all_in_an_elevation_tags_what_it_sees_and_what_it_doesnt_see_is_refused() {
+    let mut s = Session::new();
+    let (window, door, south, across) = house(&mut s);
+    // The door is in the north wall, past the elevation's far clip: Tag All takes the window alone.
+    let all = run(&mut s, "tag", json!({"view": south}))["ids"].clone();
+    assert_eq!(all.as_array().map(Vec::len), Some(1), "{all}");
+    let made = all[0].as_u64().unwrap();
+    assert!(matches!(s.model.elements.get(made), Some(Element::Tag(Tag { host, .. })) if *host == s.model.guid(window)));
+    assert!(s.execute("tag", &json!({"view": south})).unwrap_err().contains("nothing to tag"));
+    let e = s.execute("tag", &json!({"ids": [door], "view": south})).unwrap_err();
+    assert!(e.contains("doesn't see") && e.contains(&door.to_string()), "{e}");
+    // The section across the box sees the walls it looks at, by category; the view by name works as by id.
+    let walls = run(&mut s, "tag", json!({"view": "Across", "category": "wall"}))["ids"].clone();
+    assert!(!walls.as_array().unwrap().is_empty(), "{walls}");
+    assert!(
+        walls.as_array().unwrap().iter().all(|t| {
+            matches!(s.model.elements.get(t.as_u64().unwrap()), Some(Element::Tag(t)) if t.view == Some(s.model.guid(across)))
+        })
+    );
+    // A plan or nothing is no `view`; it isn't given with a `level`, nor with `ceiling`.
+    let level = s.model.levels()[0].0;
+    let before = s.model.elements.clone();
+    for (bad, says) in [
+        (json!({"ids": [window], "view": level}), "section"),
+        (json!({"ids": [window], "view": 999}), "999"),
+        (json!({"ids": [window], "view": "No such view"}), "No such view"),
+        (json!({"ids": [window], "view": south, "level": level}), "not both"),
+        (json!({"ids": [window], "view": south, "ceiling": true}), "ceiling"),
+        (json!({"ids": [window], "view": [1, 2]}), "view"),
+    ] {
+        let e = s.execute("tag", &bad).unwrap_err();
+        assert!(e.contains(says), "{bad}: {e}");
+        assert_eq!(s.model.elements, before, "{bad} changed the model");
+    }
+}

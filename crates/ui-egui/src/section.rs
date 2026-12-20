@@ -386,6 +386,7 @@ impl BimApp {
                 | Tool::TrimTo { .. }
                 | Tool::Text
                 | Tool::Spot
+                | Tool::Tag
         );
         // The level line under the cursor, though a wall or a floor lies nearer: what Aligned to Picked Level takes.
         let pick_level =
@@ -856,6 +857,15 @@ impl BimApp {
             },
             (Some(q), Tool::Spot) => {
                 self.run("spot", json!({"at": [at(q).0, at(q).1], "view": id}));
+            }
+            // The element clicked, tagged in this view (issue 894), as the Tag tool's Options Bar says.
+            (Some(q), Tool::Tag) => {
+                if let Some(host) = pick(&self.cut, &d, q).filter(|h| !matches!(model.elements.get(*h), Some(Element::Tag(_)))) {
+                    let label = self.tag_label.trim();
+                    let p = json!({"ids": [host], "view": id, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label),
+                        "orientation": self.tag_orientation});
+                    self.run("tag", p);
+                }
             }
             (Some(_), _) => {
                 self.status = Status {

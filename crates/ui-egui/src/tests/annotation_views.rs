@@ -92,6 +92,12 @@ fn annotate(h: &mut Harness<BimApp>, view: Id, ceiling: bool, plan: bool, label:
         click(h, P2(9000.0, top / 2.0));
         key(h, Key::Escape);
         in_view(h, made(h, "dimension", &before), view, ceiling, &format!("{label}: dimension"));
+        // A tag on the south wall, which both see (issue 894).
+        let before = ids(h, "tag");
+        tool(h, Tool::Tag);
+        click(h, P2(2000.0, 1500.0));
+        key(h, Key::Escape);
+        in_view(h, made(h, "tag", &before), view, ceiling, &format!("{label}: tag"));
     }
 }
 
