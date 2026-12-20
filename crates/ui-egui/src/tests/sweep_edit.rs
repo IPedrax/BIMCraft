@@ -400,3 +400,25 @@ fn a_click_off_every_wall_places_no_sweep_and_finishes_place_wall_sweep() {
     assert_eq!(h.state().tool, Tool::Modify);
     assert!(h.state().status.text.is_empty(), "{:?}", h.state().status.text);
 }
+
+/// Repeat and Recent Commands keep only tools that place: Modify Returns works on one sweep, which may no longer be
+/// selected when the tool would be repeated.
+#[test]
+fn repeat_leaves_out_tools_on_one_sweep() {
+    let (mut h, front, _) = swept();
+    pick_band(&mut h, front);
+    press(&mut h, "Modify Returns");
+    key(&mut h, Key::Escape);
+    key(&mut h, Key::Escape);
+    h.state_mut().selection.clear();
+    h.state_mut().set_tool(Tool::Modify);
+    h.run();
+    assert!(
+        !h.state().recent_tools.iter().any(|t| matches!(t, Tool::SweepReturns { .. })),
+        "Modify Returns went into Recent Commands: {:?}",
+        h.state().recent_tools
+    );
+    h.state_mut().repeat_tool(0);
+    h.run();
+    assert!(!matches!(h.state().tool, Tool::SweepReturns { .. }), "Repeat started Modify Returns: {:?}", h.state().tool);
+}
