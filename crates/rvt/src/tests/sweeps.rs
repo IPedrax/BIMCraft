@@ -189,10 +189,10 @@ fn a_mirrored_sweep_of_a_profile_already_made_is_that_profile_flipped_and_an_unn
 
 #[test]
 fn a_sweep_whose_shape_its_rebuilt_sweep_isnt_comes_in_as_its_shape_with_the_reason() {
-    // Returns at both ends: the cut gives its profile, but the sweep rebuilt without returns doesn't hold what Revit's does.
+    // Returns at both ends at 45°: the cut gives its profile, but neither square ends nor right-angled returns hold what Revit's does.
     let (mut p, m, wall) = project();
     let mut returned = sweep(SweepFace::Exterior, 1000.0, 0.0, false, (600.0, 600.0));
-    returned.returns = SweepReturns { start: true, end: true, ..Default::default() };
+    returned.returns = SweepReturns { start: true, end: true, start_angle: Some(45.0), end_angle: Some(45.0), ..Default::default() };
     drawn(&mut p, 300, &preview(&m, wall, &returned), &[100, 800]);
     // One that names no wall.
     let plain = sweep(SweepFace::Exterior, 1500.0, 0.0, false, (0.0, 0.0));
@@ -336,7 +336,7 @@ fn a_profile_drawn_with_many_short_lines_is_drawn_again_in_lines_a_profile_famil
 #[test]
 fn a_sweep_that_fails_only_beside_a_neighbour_that_falls_back_comes_in_and_names_stay_apart() {
     // Two walls at a corner: sweep 300 along wall 100 to the corner, square there (as it is alone), and sweep 301 along wall 101
-    // from the corner, returned at its far end. Rebuilt, 301 has no return, so it falls back; beside it 300 would mitre and fail,
+    // from the corner, returned at 45° at its far end. Rebuilt, 301 has no such return, so it falls back; beside it 300 would mitre and fail,
     // but alone it holds and comes in.
     let mut p = base(2024);
     straight(&mut p, 100, false);
@@ -353,7 +353,7 @@ fn a_sweep_that_fails_only_beside_a_neighbour_that_falls_back_comes_in_and_names
     s.type_name = "Wall Sweeps".into();
     let mut returned = s.clone();
     returned.end_offset = 600.0;
-    returned.returns = SweepReturns { end: true, ..Default::default() };
+    returned.returns = SweepReturns { end: true, end_angle: Some(45.0), ..Default::default() };
     let (a, b) = (ids[0], ids[1]);
     let one = preview(&m, a, &s);
     if let Some(Element::Wall(x)) = m.elements.get_mut(b) {
@@ -376,4 +376,22 @@ fn a_sweep_that_fails_only_beside_a_neighbour_that_falls_back_comes_in_and_names
     assert_eq!(generic, ["Wall Sweeps (2)"], "{:?}", i.model.families.keys().collect::<Vec<_>>());
     let notes = i.skipped.join("\n");
     assert!(notes.contains("isn't rebuilt as a wall sweep, the sweep rebuilt from it doesn't"), "{notes}");
+}
+
+#[test]
+fn a_sweep_returned_into_its_wall_comes_in_returned() {
+    for (start, end) in [(true, false), (false, true), (true, true)] {
+        let (mut p, m, wall) = project();
+        let mut want = sweep(SweepFace::Exterior, 1000.0, 0.0, false, (600.0, 900.0));
+        want.returns = SweepReturns { start, end, ..Default::default() };
+        drawn(&mut p, 300, &preview(&m, wall, &want), &[100, 800]);
+        p.names.push(NameEntry { id: 800, name: "Cornice".into(), category: PROFILES });
+        let i = import(&p);
+        assert!(i.model.check().is_ok(), "{:?}", i.model.check());
+        let [s] = sweeps_of(&i)[..] else { panic!("{start} {end}: {:?}", i.skipped) };
+        assert_eq!((s.returns.start, s.returns.end), (start, end), "{s:?}");
+        assert_eq!((s.height, s.start_offset, s.end_offset), (1000.0, 600.0, 900.0), "{s:?}");
+        let notes = i.skipped.join("\n");
+        assert!(notes.contains("its free ends returned into the wall"), "{notes}");
+    }
 }

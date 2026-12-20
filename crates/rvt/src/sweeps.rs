@@ -10,7 +10,9 @@
 //! near its ends within [`AREA_TOL`]); one that isn't, or that the reader can't describe so, comes in as `generic.rs` brings it
 //! in, as its shape, with a note saying why.
 //!
-//! Left out for now: a vertical sweep, a return, whether Revit cuts a sweep at a door or window (Cut by Inserts), and a curved,
+//! A sweep whose square ends don't hold is tried with its free ends returned into the wall at a right angle.
+//!
+//! Left out for now: a vertical sweep, a return at another angle or at a door or window, whether Revit cuts a sweep at a door or window (Cut by Inserts), and a curved,
 //! slanted or profiled wall's. Each falls back with its reason.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -108,6 +110,24 @@ struct Candidate {
     family: String,
     name: String,
     material: Option<String>,
+    /// Whether its ends are returned into the wall.
+    returned: bool,
+}
+
+impl Candidate {
+    /// What it names, without its solid, its sweeps and its stations: for a copy made to try them otherwise.
+    fn same(&self) -> Candidate {
+        Candidate {
+            id: self.id,
+            tris: Vec::new(),
+            on: Vec::new(),
+            stations: Vec::new(),
+            family: self.family.clone(),
+            name: self.name.clone(),
+            material: self.material.clone(),
+            returned: self.returned,
+        }
+    }
 }
 
 /// The wall sweeps of the file, each rebuilt as BIMCraft wall sweeps on the walls it runs along where it can be. Returns the Revit
@@ -136,8 +156,12 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) -> BTreeSet<u32> 
     for c in kept {
         let v = held(cx, &walls, &[&c]).into_iter().flatten().next();
         match v {
-            Some(why) => failed.push((c, why)),
             None => alone.push(c),
+            // Square ends that don't hold may be returns.
+            Some(why) => match returned(cx, &walls, &c) {
+                Some(r) => alone.push(r),
+                None => failed.push((c, why)),
+            },
         }
     }
     kept = alone;
@@ -190,9 +214,40 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) -> BTreeSet<u32> 
     for c in &kept {
         profiles.used(&c.name, &c.family);
         rebuilt.insert(c.id);
-        cx.note("wall sweep", c.id, if c.on.len() == 1 { REBUILT } else { REBUILT_ALONG });
+        let note = if c.on.len() == 1 { REBUILT } else { REBUILT_ALONG };
+        if c.returned {
+            cx.note("wall sweep", c.id, &format!("{note}, its free ends returned into the wall"));
+        } else {
+            cx.note("wall sweep", c.id, note);
+        }
     }
     rebuilt
+}
+
+/// Candidate `c` with its free ends returned into the wall (Revit's Modify Returns, at the angle a return takes unless set), at its
+/// start, its end or both on each wall it runs along, where that holds to Revit's solid alone on its walls; none where none does.
+/// An end that mitres with another never returns, so the same choice on each wall returns the ends of the run only.
+fn returned(cx: &mut Import, walls: &BTreeSet<Id>, c: &Candidate) -> Option<Candidate> {
+    for (start, end) in [(true, false), (false, true), (true, true)] {
+        let mut r = Candidate { on: c.on.clone(), tris: c.tris.clone(), stations: c.stations.clone(), returned: true, ..c.same() };
+        for (_, s) in &mut r.on {
+            s.returns = SweepReturns { start, end, ..Default::default() };
+        }
+        let refused = r.on.iter().any(|(wall, s)| {
+            cx.model.wall(*wall).is_none_or(|w| {
+                let mut w = w.clone();
+                w.sweeps = vec![s.clone()];
+                check(&cx.model, &w, "its wall").is_err()
+            })
+        });
+        if refused {
+            continue;
+        }
+        if held(cx, walls, &[&r]).into_iter().flatten().next().is_none() {
+            return Some(r);
+        }
+    }
+    None
 }
 
 /// Puts `these` on their walls together, the walls' others taken off, and holds each to Revit's solid as the model builds it: why
@@ -388,7 +443,7 @@ fn derive(cx: &mut Import, g: &Gathered, r: &Record, profiles: &mut Profiles, ta
         }
         return Err(why);
     }
-    Ok(Candidate { id: r.id, tris, on, stations, family, name, material: fresh_material.then_some(material) })
+    Ok(Candidate { id: r.id, tris, on, stations, family, name, material: fresh_material.then_some(material), returned: false })
 }
 
 /// A face a sweep runs along, where it runs on it: the cut square to it there (each ring's corners from the profile's origin), how
