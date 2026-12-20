@@ -4310,6 +4310,23 @@ fn type_properties_build_a_wall_types_layers() {
 }
 
 #[test]
+fn a_layer_inserted_in_type_properties_leaves_the_others_their_guids_and_a_dimension_on_its_layer() {
+    let mut h = app(r#"wall {"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}"#);
+    let guids =
+        |h: &Harness<BimApp>| h.state().session.model.types.wall["Exterior - 300mm"].layers.iter().map(|l| l.guid).collect::<Vec<_>>();
+    let had = guids(&h);
+    click(&mut h, P2(4000.0, 0.0));
+    press(&mut h, "Edit Type");
+    press(&mut h, "Insert Layer");
+    press(&mut h, "OK");
+    // A finish inserted outside: each layer the type had keeps its GUID, so what measures to it stays on it; the new one has its own.
+    let now = guids(&h);
+    assert_eq!(now.len(), had.len() + 1);
+    assert_eq!(now[1..], had[..]);
+    assert!(!now[0].is_nil() && !had.contains(&now[0]));
+}
+
+#[test]
 fn duplicate_copies_a_types_layers() {
     let mut h = app(r#"wall {"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}"#);
     click(&mut h, P2(4000.0, 0.0));
