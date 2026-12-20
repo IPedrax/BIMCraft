@@ -365,6 +365,11 @@ fn follows(e: Option<&Element>) -> bool {
 /// (its slope, plate offset, being a gable) stays with the edge made from the same line, as Revit's footprint lines keep
 /// their properties when a wall moves them; an edge of a line no edge was made from before takes the roof's.
 fn roof_on(old: &crate::model::Roof, outer: Vec<P2>, courtyards: Vec<Vec<P2>>, lines: Vec<SketchLine>) -> crate::model::Roof {
+    // A roof's outline is its lines moved out by its overhang, as the `roof` command makes it (a picked roof's overhang is in
+    // its picks' offsets, and 0 here, but a file may say otherwise).
+    let d = old.overhang;
+    let outer = crate::commands::roof_eaves(&outer, d).unwrap_or(outer);
+    let courtyards = courtyards.into_iter().map(|c| crate::commands::roof_eaves(&c, -d).unwrap_or(c)).collect();
     let mut new = crate::model::Roof { boundary: outer, courtyards, sketch: lines, ..old.clone() };
     let was: Vec<Option<usize>> = old.edges().map(|e| edge_line(e, &old.sketch)).collect();
     // Each new edge's old edge: the first made from the same line.

@@ -20855,11 +20855,27 @@ fn roof(s: &mut Session, p: &Value) -> R {
     };
     let type_name = type_param(c, p, m, "roof")?;
     let extrusion: Option<Extrusion> = shaped(c, p, "extrusion", "{line: [[x,y],[x,y]], profile: [[along, up],…], from?, to}")?;
-    let drawn = sketched_on(c, Some(m), p, "courtyards", &[])?;
+    let mut drawn = sketched_on(c, Some(m), p, "courtyards", &[])?;
+    let given = !absent(p.get("boundary")) || drawn.is_some();
+    let mut overhang = num(c, p, "overhang")?.unwrap_or(if given || extrusion.is_some() { 0.0 } else { 500.0 });
+    // Lines picked on walls take the overhang as their Offset out from the face, as Revit's Pick Walls lines hold their
+    // Overhang: the outline is then theirs, and it follows the walls with the overhang kept.
+    if overhang != 0.0
+        && let Some((_, lines)) = &drawn
+        && lines.iter().any(|l| l.picked.is_some())
+    {
+        let mut lines = lines.clone();
+        for p in lines.iter_mut().filter_map(|l| l.picked.as_mut()) {
+            p.offset += overhang;
+        }
+        let lines = crate::pick_walls::fit(m, &lines);
+        let r = sketch::solve_one(&lines)
+            .map_err(|e| bad(c, format!("the sketch isn't one outline: {}", sketch::say(&e, &sketch::namer(&lines)))))?;
+        drawn = Some((r, lines));
+        overhang = 0.0;
+    }
     let lines = drawn.as_ref().map(|(_, lines)| lines.clone()).unwrap_or_default();
     let sketch = unslope(&lines);
-    let given = !absent(p.get("boundary")) || drawn.is_some();
-    let overhang = num(c, p, "overhang")?.unwrap_or(if given || extrusion.is_some() { 0.0 } else { 500.0 });
     let (boundary, found) = match (drawn, given, &extrusion) {
         (Some((r, _)), ..) => (r.outer, r.holes),
         (None, true, _) => (ring(points(c, p, "boundary")?), Vec::new()),
