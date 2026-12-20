@@ -164,10 +164,6 @@ icon_names! {
     FromMap,
     Shell,
     SlopeArrow,
-    ExtendIntoWall,
-    DefineSlope,
-    PickWalls,
-    PickRoofEdges,
     ModifySubElements,
     AddPoint,
     AddSplitLine,
@@ -1493,33 +1489,6 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.closed(&[(3.0, 16.0), (21.0, 7.0), (21.0, 11.0), (3.0, 20.0)]);
             g.line(&[(5.0, 11.0), (15.0, 6.0)]);
             g.line(&[(11.5, 5.0), (15.0, 6.0), (13.7, 9.4)]);
-        }
-        Icon::ExtendIntoWall => {
-            // A wall's finish and its core, and an arrow run in to the core's face.
-            g.closed(&[(14.0, 4.0), (21.0, 4.0), (21.0, 20.0), (14.0, 20.0)]);
-            g.line(&[(16.5, 4.0), (16.5, 20.0)]);
-            g.line(&[(3.0, 12.0), (16.0, 12.0)]);
-            g.line(&[(12.5, 8.5), (16.0, 12.0), (12.5, 15.5)]);
-        }
-        Icon::DefineSlope => {
-            // A slope, and its angle.
-            g.closed(&[(3.0, 19.0), (21.0, 19.0), (21.0, 8.0)]);
-            g.line(&[(9.5, 19.0), (9.3, 17.2), (8.6, 15.6)]);
-        }
-        Icon::PickWalls => {
-            // A wall, and the pointer that picks it.
-            g.closed(&[(3.0, 3.5), (21.0, 3.5), (21.0, 8.5), (3.0, 8.5)]);
-            if !compact {
-                g.line(&[(7.0, 8.5), (9.5, 3.5)]);
-                g.line(&[(17.0, 8.5), (19.5, 3.5)]);
-            }
-            g.closed(&[(9.0, 10.0), (9.0, 20.5), (11.8, 17.7), (13.6, 21.0), (15.4, 20.1), (13.7, 16.8), (17.5, 16.8)]);
-        }
-        Icon::PickRoofEdges => {
-            // A roof's outline, one edge of it, and the pointer that picks it.
-            g.closed(&[(4.0, 3.5), (16.0, 3.5), (16.0, 15.5), (4.0, 15.5)]);
-            g.line(&[(5.2, 3.5), (5.2, 15.5)]);
-            g.closed(&[(13.0, 11.0), (13.0, 21.5), (15.8, 18.7), (17.6, 22.0), (19.4, 21.1), (17.7, 17.8), (21.5, 17.8)]);
         }
         Icon::ModifySubElements => {
             // A slab's folded top, a pointer on its point.
