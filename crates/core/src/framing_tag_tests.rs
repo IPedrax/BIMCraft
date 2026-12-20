@@ -616,8 +616,8 @@ fn a_walls_headers_tag_as_headers_by_their_rules_size_and_a_header_schedule_list
     let r = run(
         &mut s,
         "schedule",
-        json!({"name": "Headers", "category": "framingmember", "fields": ["Opening", "Width", "Plies", "Size"],
-               "sort": ["Width"], "filters": [{"field": "Role", "op": "equals", "value": "header"}]}),
+        json!({"name": "Headers", "category": "framingmember", "fields": ["Opening", "Header Length", "Plies", "Size"],
+               "sort": ["Header Length"], "filters": [{"field": "Role", "op": "equals", "value": "header"}]}),
     );
     let rows = r["rows"].as_array().cloned().unwrap_or_default();
     assert_eq!(rows.len(), 2, "{r}");
@@ -640,4 +640,22 @@ fn a_beams_tag_reads_its_type() {
     let beam = first(&run(&mut s, "beam", json!({"points": [[0, 0], [4000, 0]], "type": "3-2x10"})));
     let tag = first(&run(&mut s, "tag", json!({"ids": [beam]})));
     assert_eq!(text(&mut s, tag), "3-2x10");
+}
+
+#[test]
+fn a_header_reads_the_size_of_the_rule_its_openings_width_picked_not_the_first_of_its_depth() {
+    // Two rules alike in depth and plies, a 2x10 up to 1250 and an LVL of that depth above: the wide opening's header is the LVL.
+    let mut s = Session::new();
+    let (w, _) = walled(&mut s);
+    run(
+        &mut s,
+        "type",
+        json!({"category": "framing", "name": crate::framing::DEFAULT_TYPE, "headers": [
+            {"up_to": 1250, "depth": 235, "plies": 2, "size": "2x10"}, {"depth": 235, "plies": 2, "size": "LVL"}]}),
+    );
+    let r = run(&mut s, "tag", json!({"category": "framing", "ids": [w], "roles": ["header"]}));
+    let mut read: Vec<String> =
+        r["ids"].as_array().map(|v| v.iter().filter_map(Value::as_u64).map(|id| text(&mut s, id)).collect()).unwrap_or_default();
+    read.sort();
+    assert_eq!(read, ["(2) 2x10 HDR", "(2) LVL HDR"]);
 }
