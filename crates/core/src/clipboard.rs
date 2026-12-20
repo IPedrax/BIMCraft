@@ -771,6 +771,12 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
                 }
             }
             Element::Roof(r) => r.join = r.join.filter(|g| copied(g) || here(g)),
+            // A floor pasted without the walls it was picked on lets them go: its edges stay where they are, drawn.
+            Element::Floor(f) => {
+                for l in &mut f.sketch {
+                    l.picked = l.picked.take().filter(|p| copied(&p.wall));
+                }
+            }
             Element::Room(r) => {
                 for f in [&mut r.floor, &mut r.ceiling] {
                     if let Finish::Connected(g) = f
