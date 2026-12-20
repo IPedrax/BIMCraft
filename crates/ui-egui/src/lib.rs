@@ -488,7 +488,7 @@ impl Once {
     fn snaps(self) -> Snaps {
         match self {
             Self::Only(kind) => Snaps::only(kind),
-            Self::Off => Snaps::none(),
+            Self::Off => Snaps::off(),
         }
     }
 }

@@ -291,7 +291,7 @@ line from the last point touches a circle or an arc (`tangents`), else a scan's 
 ([point clouds](point-clouds.md)), the foot of the perpendicular from the last point
 to one, a guide through that point at
 a multiple of `Snaps::angle` from east or from the line before it (where the guide crosses a wall or grid it lands there, and a
-grid point lying on it beats a rounded length), a wall's own line (its exterior face, its centre line or its interior face, whichever the pointer is nearest: `Model::reference_lines`, the same three a dimension measures to), the nearest point of a detail line, the ends of a door's or a window's two jambs (the lines its dimensions measure to, each across its wall) with the middle of the opening a point of its own, else the nearest 10 mm.
+grid point lying on it beats a rounded length), a wall's own line (its exterior face, its centre line or its interior face, whichever the pointer is nearest: `Model::reference_lines`, the same three a dimension measures to), the nearest point of a detail line, the ends of a door's or a window's two jambs (the lines its dimensions measure to, each across its wall) with the middle of the opening a point of its own, else the nearest 10 mm. That step gets finer as the view zooms in (5, 2, then 1 mm, the coarsest no wider than a quarter of the snap's reach, `snap::step`), as Revit's snap increments do, so the pointer never jumps across an invisible 10 mm grid on a close view (issue 915); with Snaps Off (SO) the next point lands exactly where it is picked (`Snaps::off`, `Snaps::round`).
 The walls the cursor reaches add their outlines as the plan draws them (`outlines`: the corners and the
 faces as lines), and a stair its corners, riser ends and landing edges (`stairs::reference_edges`); while the Stair
 tool drafts one, `Snaps::stair_corners` keeps a stair to its location line's corners (`stairs::line_corners`). In a section or an
@@ -1225,7 +1225,7 @@ Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Li
 Filled Region's sketch) places its points through one snap, `BimApp::section_snap` over `drawing_plane::snap`: the view's own
 detail lines, regions, notes, spots and dimensions, the levels and grids across it and the lines of the element under the cursor,
 their ends, middles and crossings (a floor's top on a wall's face) and the nearest point on them, as Manage > Snaps says; else the
-background grid when grid snapping is on; else the nearest 10 mm.
+background grid when grid snapping is on; else the nearest step, as in a plan (`snap::step`).
 
 Filled Region and Masking Region (FR) sketch in a section or an elevation too: the sketch lies on the view's drawing plane
 (`sketch3d::Surface::of_view`), as Edit Profile's lies on a wall's face, and Finish makes the region in the view.
