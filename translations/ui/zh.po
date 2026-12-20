@@ -204,7 +204,7 @@ msgid "<Default>"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3837
-#: crates/ui-egui/src/sketch.rs:2091
+#: crates/ui-egui/src/sketch.rs:2115
 #: crates/ui-rune/src/props/panel.rs:442
 msgid "<Invisible lines>"
 msgstr "<不可见线>"
@@ -516,17 +516,17 @@ msgstr ""
 msgid "A letter or digit needs a modifier or a second key"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:760
+#: crates/ui-egui/src/sketch.rs:784
 #: crates/ui-rune/src/family/sketch/finish.rs:49
 msgid "A line has a point too far out to draw."
 msgstr "有一条线的点太远，无法绘制。"
 
-#: crates/ui-egui/src/sketch.rs:761
+#: crates/ui-egui/src/sketch.rs:785
 #: crates/ui-rune/src/family/sketch/finish.rs:50
 msgid "A line is too short: its ends are 1 mm apart or less."
 msgstr "有一条线太短：其两端相距 1 毫米或更少。"
 
-#: crates/ui-egui/src/sketch.rs:762
+#: crates/ui-egui/src/sketch.rs:786
 #: crates/ui-rune/src/family/sketch/finish.rs:51
 msgid "A line isn't one that can be drawn: two of its points lie on each other."
 msgstr "有一条线无法绘制：它的两个点重合。"
@@ -535,12 +535,12 @@ msgstr "有一条线无法绘制：它的两个点重合。"
 msgid "A location needs a name."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:767
+#: crates/ui-egui/src/sketch.rs:791
 #: crates/ui-rune/src/family/sketch/finish.rs:56
 msgid "A loop encloses no area."
 msgstr "有一个环不围合任何面积。"
 
-#: crates/ui-egui/src/sketch.rs:1313
+#: crates/ui-egui/src/sketch.rs:1337
 msgid "A loop needs three lines: click a point that isn't the start."
 msgstr "闭合轮廓至少需要三条线：请单击起点以外的点。"
 
@@ -828,7 +828,7 @@ msgstr "已有名为 {} 的视图样板：请为此可见性集另起一个名�
 msgid "A view template, {}, controls the view range."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1980
+#: crates/ui-egui/src/sketch.rs:2004
 msgid "A wall has no core: the outline follows its finish face."
 msgstr ""
 
@@ -1153,7 +1153,7 @@ msgid "Add Template"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:1235
-#: crates/ui-egui/src/sketch.rs:2361
+#: crates/ui-egui/src/sketch.rs:2392
 msgid "Add Vertex"
 msgstr "添加顶点"
 
@@ -1448,12 +1448,12 @@ msgstr "接闪器"
 #: crates/ui-egui/src/editor/sketch.rs:2163
 #: crates/ui-egui/src/editor.rs:1739
 #: crates/ui-egui/src/lib.rs:605
-#: crates/ui-egui/src/sketch.rs:1677
+#: crates/ui-egui/src/sketch.rs:1701
 msgid "Align"
 msgstr "对齐"
 
 #: crates/ui-egui/src/lib.rs:7685
-#: crates/ui-egui/src/sketch.rs:1677
+#: crates/ui-egui/src/sketch.rs:1701
 msgid "Align (AL): pick a reference line, then what to line up with it"
 msgstr "对齐 (AL)：选取参照线，再选取要与其对齐的对象"
 
@@ -1828,7 +1828,7 @@ msgid "An export is being written"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:219
-#: crates/ui-egui/src/sketch.rs:1251
+#: crates/ui-egui/src/sketch.rs:1275
 msgid "An extrusion roof profile supports straight lines and polylines"
 msgstr ""
 
@@ -2566,7 +2566,7 @@ msgstr "BIMCraft 无法启动"
 #: crates/ui-egui/src/editor.rs:2223
 #: crates/ui-egui/src/editor.rs:2247
 #: crates/ui-egui/src/select_title_block.rs:91
-#: crates/ui-egui/src/sketch.rs:1795
+#: crates/ui-egui/src/sketch.rs:1819
 #: crates/ui-rune/src/ui/family/tools.rs:25
 #: crates/ui-rune/src/ui/family/window.rs:53
 #: crates/ui-rune/src/ui/revit.rs:46
@@ -3058,27 +3058,27 @@ msgid "Bought"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:321
-#: crates/ui-egui/src/sketch.rs:1662
+#: crates/ui-egui/src/sketch.rs:1686
 #: crates/ui-rune/src/props/table.rs:156
 msgid "Boundary"
 msgstr ""
 
 #: crates/ui-egui/src/draw.rs:368
 #: crates/ui-egui/src/editor/sketch.rs:2096
-#: crates/ui-egui/src/sketch.rs:2007
+#: crates/ui-egui/src/sketch.rs:2031
 #: crates/ui-rune/src/ui/family/sketch.rs:150
 msgid "Boundary Line"
 msgstr "边界线"
 
-#: crates/ui-egui/src/sketch.rs:2008
+#: crates/ui-egui/src/sketch.rs:2032
 msgid "Boundary Line: sketch the floor's outline, and any openings in it"
 msgstr "边界线：绘制楼板的轮廓及其中的洞口"
 
-#: crates/ui-egui/src/sketch.rs:2018
+#: crates/ui-egui/src/sketch.rs:2042
 msgid "Boundary Line: sketch the roof's footprint, on the level above, and any courtyards in it"
 msgstr "边界线：在上一标高绘制屋顶的迹线及其中的天井"
 
-#: crates/ui-egui/src/sketch.rs:2020
+#: crates/ui-egui/src/sketch.rs:2044
 msgid "Boundary Line: sketch the shaft opening's outline"
 msgstr "边界线：绘制竖井洞口的轮廓"
 
@@ -3090,7 +3090,7 @@ msgstr ""
 msgid "Boundary Line: the lines of the profile"
 msgstr "边界线：轮廓的线"
 
-#: crates/ui-egui/src/sketch.rs:1661
+#: crates/ui-egui/src/sketch.rs:1685
 msgid "Boundary: the lines drawn next are the ramp's two sides, each from its start line to its end line"
 msgstr ""
 
@@ -3586,7 +3586,7 @@ msgstr "取消编辑模式"
 
 #: crates/ui-egui/src/editor/sketch.rs:1983
 #: crates/ui-egui/src/editor/sketch.rs:1987
-#: crates/ui-egui/src/sketch.rs:1749
+#: crates/ui-egui/src/sketch.rs:1773
 msgid "Cancel Edit Mode: drop the lines, keep it as it was"
 msgstr "取消编辑模式：放弃这些线，保持原样"
 
@@ -4829,7 +4829,7 @@ msgstr "单击要修剪或延伸到边界的线，在要保留的部分上。"
 msgid "Click the line's end: the profile rises from it at the Options Bar's slope."
 msgstr "单击直线的终点：轮廓按选项栏所设的坡度从其升起。"
 
-#: crates/ui-egui/src/sketch.rs:2282
+#: crates/ui-egui/src/sketch.rs:2313
 msgid "Click the line's end; the next starts there. The first point again closes the loop; Esc stops."
 msgstr "单击线的终点，下一条线从那里开始。再次单击第一个点闭合环；按 Esc 停止。"
 
@@ -4862,7 +4862,7 @@ msgstr ""
 msgid "Click the next point; the first again closes the profile; Enter or Escape finishes it open."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2280
+#: crates/ui-egui/src/sketch.rs:2311
 msgid "Click the next profile point. Keep the profile open; Esc stops drawing."
 msgstr ""
 
@@ -5073,7 +5073,7 @@ msgstr "单击两点：创建通过这两点的参照平面。"
 msgid "Click two points: the axis the profile turns about."
 msgstr "单击两点：轮廓绕其旋转的轴。"
 
-#: crates/ui-egui/src/sketch.rs:1900
+#: crates/ui-egui/src/sketch.rs:1924
 msgid "Click walls in the view to pick them: DRAW follows just those, or every wall when none is picked"
 msgstr ""
 
@@ -6136,9 +6136,9 @@ msgstr ""
 msgid "Copying the selection: let go to put the copies there, Ctrl let go first to move it instead; Esc gives it up."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:730
-#: crates/ui-egui/src/sketch.rs:1883
-#: crates/ui-egui/src/sketch.rs:1887
+#: crates/ui-egui/src/sketch.rs:754
+#: crates/ui-egui/src/sketch.rs:1907
+#: crates/ui-egui/src/sketch.rs:1911
 msgid "Core"
 msgstr ""
 
@@ -6452,7 +6452,7 @@ msgstr "创建坡道"
 msgid "Create Ramp Sketch"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2190
+#: crates/ui-egui/src/sketch.rs:2221
 msgid "Create Roof"
 msgstr ""
 
@@ -6843,12 +6843,12 @@ msgstr ""
 msgid "DN"
 msgstr "下"
 
-#: crates/ui-egui/src/sketch.rs:1903
-#: crates/ui-egui/src/sketch.rs:1904
+#: crates/ui-egui/src/sketch.rs:1927
+#: crates/ui-egui/src/sketch.rs:1928
 msgid "DRAW"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1903
+#: crates/ui-egui/src/sketch.rs:1927
 msgid "DRAW: redraw the outline, along the walls picked or every wall"
 msgstr ""
 
@@ -6987,11 +6987,11 @@ msgstr ""
 msgid "Default Units"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2175
+#: crates/ui-egui/src/sketch.rs:2206
 msgid "Define Slope"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2174
+#: crates/ui-egui/src/sketch.rs:2205
 msgid "Define Slope: the lines picked next slope the roof up from their walls; off, their edge is a gable's"
 msgstr ""
 
@@ -8080,7 +8080,7 @@ msgstr ""
 msgid "Draw in Front of Model"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:769
+#: crates/ui-egui/src/sketch.rs:793
 #: crates/ui-rune/src/family/sketch/finish.rs:58
 msgid "Draw one outline, with any openings inside it: these lines make {} separate outlines."
 msgstr "请绘制一个轮廓，洞口画在其内部：这些线构成了 {} 个独立的轮廓。"
@@ -8412,7 +8412,7 @@ msgstr "编辑融合：重新绘制其底部和顶部"
 
 #: crates/core/src/commands.rs:722
 #: crates/ui-egui/src/editor/document.rs:1324
-#: crates/ui-egui/src/sketch.rs:1787
+#: crates/ui-egui/src/sketch.rs:1811
 #: crates/ui-rune/src/discipline/framing_system.rs:266
 msgid "Edit Boundary"
 msgstr "编辑边界"
@@ -8439,13 +8439,13 @@ msgstr "编辑拉伸：重新绘制其轮廓"
 
 #: crates/ui-egui/src/editor/nested.rs:373
 #: crates/ui-egui/src/editor/nested.rs:397
-#: crates/ui-egui/src/sketch.rs:1804
-#: crates/ui-egui/src/sketch.rs:1808
+#: crates/ui-egui/src/sketch.rs:1828
+#: crates/ui-egui/src/sketch.rs:1832
 #: crates/ui-rune/src/messages.rs:124
 msgid "Edit Family"
 msgstr "编辑族"
 
-#: crates/ui-egui/src/sketch.rs:1807
+#: crates/ui-egui/src/sketch.rs:1831
 msgid "Edit Family: the family of what is selected, or of the component being placed"
 msgstr "编辑族：所选对象或正在放置的构件所属的族"
 
@@ -8453,7 +8453,7 @@ msgstr "编辑族：所选对象或正在放置的构件所属的族"
 msgid "Edit Family: the nested family opens over this one; its Load into Project loads it back here"
 msgstr "编辑族：嵌套族在此族之上打开；其“载入到项目”会将其载回此处"
 
-#: crates/ui-egui/src/sketch.rs:1802
+#: crates/ui-egui/src/sketch.rs:1826
 msgid "Edit Family: this shared nested family isn't loaded in the project on its own; edit it from its host's family"
 msgstr ""
 
@@ -8524,12 +8524,12 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:2026
 #: crates/ui-egui/src/lib.rs:8034
 #: crates/ui-egui/src/sketch.rs:188
-#: crates/ui-egui/src/sketch.rs:1779
+#: crates/ui-egui/src/sketch.rs:1803
 #: crates/ui-rune/src/messages.rs:125
 msgid "Edit Profile"
 msgstr "编辑轮廓"
 
-#: crates/ui-egui/src/sketch.rs:1778
+#: crates/ui-egui/src/sketch.rs:1802
 msgid "Edit Profile: change the extrusion roof's open profile on its upright plane"
 msgstr ""
 
@@ -9311,11 +9311,11 @@ msgstr ""
 msgid "Exposure class"
 msgstr "环境类别"
 
-#: crates/ui-egui/src/sketch.rs:2192
+#: crates/ui-egui/src/sketch.rs:2223
 msgid "Extend Into Wall"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2191
+#: crates/ui-egui/src/sketch.rs:2222
 msgid "Extend Into Wall: the line runs on the wall's core face, not its finish face, and the offset is from there"
 msgstr ""
 
@@ -9330,7 +9330,7 @@ msgid "Extend at the start"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3323
-#: crates/ui-egui/src/sketch.rs:2128
+#: crates/ui-egui/src/sketch.rs:2152
 msgid "Extend into wall (to core)"
 msgstr ""
 
@@ -9724,11 +9724,11 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:960
 #: crates/ui-egui/src/editor/sketch.rs:2268
 #: crates/ui-egui/src/editor.rs:1881
-#: crates/ui-egui/src/sketch.rs:2246
+#: crates/ui-egui/src/sketch.rs:2277
 msgid "Filled Region"
 msgstr "填充区域"
 
-#: crates/ui-egui/src/sketch.rs:2247
+#: crates/ui-egui/src/sketch.rs:2278
 msgid "Filled Region (FR): sketch an area filled with a pattern, in this view"
 msgstr "填充区域 (FR)：在此视图中绘制以图案填充的区域"
 
@@ -9919,9 +9919,9 @@ msgstr "精细"
 #: crates/ui-egui/src/notes.rs:491
 #: crates/ui-egui/src/properties.rs:1469
 #: crates/ui-egui/src/railingtype.rs:731
-#: crates/ui-egui/src/sketch.rs:730
-#: crates/ui-egui/src/sketch.rs:1883
-#: crates/ui-egui/src/sketch.rs:1886
+#: crates/ui-egui/src/sketch.rs:754
+#: crates/ui-egui/src/sketch.rs:1907
+#: crates/ui-egui/src/sketch.rs:1910
 msgid "Finish"
 msgstr "面层"
 
@@ -9945,8 +9945,8 @@ msgstr ""
 msgid "Finish Edit Mode"
 msgstr "完成编辑模式"
 
-#: crates/ui-egui/src/sketch.rs:1742
 #: crates/ui-egui/src/sketch.rs:1766
+#: crates/ui-egui/src/sketch.rs:1790
 msgid "Finish Edit Mode: apply the open profile to the extrusion roof"
 msgstr ""
 
@@ -9955,8 +9955,8 @@ msgid "Finish Edit Mode: the lines, closed into loops, become the form"
 msgstr "完成编辑模式：闭合成环的线成为形状"
 
 #: crates/ui-egui/src/editor/sketch.rs:1982
-#: crates/ui-egui/src/sketch.rs:1744
 #: crates/ui-egui/src/sketch.rs:1768
+#: crates/ui-egui/src/sketch.rs:1792
 msgid "Finish Edit Mode: the lines, closed into loops, become the outline and its holes"
 msgstr "完成编辑模式：闭合成环的线成为轮廓及其洞口"
 
@@ -9995,7 +9995,7 @@ msgstr ""
 msgid "Finish Side Overhang"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1168
+#: crates/ui-egui/src/sketch.rs:1192
 msgid "Finish or cancel the sketch before leaving its plan."
 msgstr "离开草图所在平面之前，请先完成或取消草图。"
 
@@ -10142,7 +10142,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7908
 #: crates/ui-egui/src/lib.rs:7929
 #: crates/ui-egui/src/lib.rs:8008
-#: crates/ui-egui/src/sketch.rs:2370
+#: crates/ui-egui/src/sketch.rs:2401
 msgid "Flip"
 msgstr "翻转"
 
@@ -10775,7 +10775,7 @@ msgid "GUID"
 msgstr "GUID"
 
 #: crates/ui-egui/src/lib.rs:8452
-#: crates/ui-egui/src/sketch.rs:1916
+#: crates/ui-egui/src/sketch.rs:1940
 #: crates/ui-rune/src/messages.rs:160
 msgid "Gable"
 msgstr "山墙"
@@ -11311,12 +11311,12 @@ msgstr "高度"
 msgid "Height Offset From Level"
 msgstr "距标高的高度偏移"
 
-#: crates/ui-egui/src/sketch.rs:2069
+#: crates/ui-egui/src/sketch.rs:2093
 msgid "Height Offset From Level:"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8299
-#: crates/ui-egui/src/sketch.rs:2074
+#: crates/ui-egui/src/sketch.rs:2098
 msgid "Height Offset:"
 msgstr "高度偏移："
 
@@ -12492,7 +12492,7 @@ msgstr ""
 msgid "Its origin on the project's origin, where its file's coordinates put it"
 msgstr "其原点位于项目原点，即文件坐标所放置的位置"
 
-#: crates/ui-egui/src/sketch.rs:1786
+#: crates/ui-egui/src/sketch.rs:1810
 msgid "Its outline is its room's: disconnect it in Properties to sketch it"
 msgstr ""
 
@@ -13251,14 +13251,14 @@ msgstr "线型图案：绘制线条所用的划线、点、空格和形状"
 #: crates/ui-egui/src/editor.rs:1653
 #: crates/ui-egui/src/linestyles.rs:423
 #: crates/ui-egui/src/linestyles.rs:440
-#: crates/ui-egui/src/sketch.rs:2102
+#: crates/ui-egui/src/sketch.rs:2126
 #: crates/ui-rune/src/messages.rs:200
 msgid "Line Style"
 msgstr "线样式"
 
 #: crates/ui-egui/src/linestyles.rs:415
 #: crates/ui-egui/src/linestyles.rs:432
-#: crates/ui-egui/src/sketch.rs:2090
+#: crates/ui-egui/src/sketch.rs:2114
 msgid "Line Style:"
 msgstr "线样式："
 
@@ -13323,7 +13323,7 @@ msgstr ""
 msgid "Line weight"
 msgstr "线宽"
 
-#: crates/ui-egui/src/sketch.rs:736
+#: crates/ui-egui/src/sketch.rs:760
 #: crates/ui-rune/src/family/sketch/finish.rs:25
 msgid "Line {}"
 msgstr "线 {}"
@@ -13358,7 +13358,7 @@ msgstr ""
 msgid "Lines and Fill"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:763
+#: crates/ui-egui/src/sketch.rs:787
 #: crates/ui-rune/src/family/sketch/finish.rs:52
 msgid "Lines intersect ({}): a loop can't cross itself or another loop."
 msgstr "线相交（{}）：环不能与自身或其他环交叉。"
@@ -13368,7 +13368,7 @@ msgstr "线相交（{}）：环不能与自身或其他环交叉。"
 msgid "Lines of {}"
 msgstr "{} 的线"
 
-#: crates/ui-egui/src/sketch.rs:764
+#: crates/ui-egui/src/sketch.rs:788
 #: crates/ui-rune/src/family/sketch/finish.rs:53
 msgid "Lines overlap ({}): one lies along another, or a line is drawn twice."
 msgstr "线重叠（{}）：一条线沿另一条线放置，或一条线画了两次。"
@@ -13479,7 +13479,7 @@ msgstr ""
 
 #: crates/core/src/commands.rs:2622
 #: crates/ui-egui/src/editor/document.rs:971
-#: crates/ui-egui/src/sketch.rs:1794
+#: crates/ui-egui/src/sketch.rs:1818
 #: crates/ui-rune/src/ui/family/tools.rs:24
 msgid "Load Family"
 msgstr "载入族"
@@ -13488,7 +13488,7 @@ msgstr "载入族"
 msgid "Load Family: a family file loaded into this family, to place with Component"
 msgstr "载入族：将族文件载入到此族中，以便用“构件”放置"
 
-#: crates/ui-egui/src/sketch.rs:1793
+#: crates/ui-egui/src/sketch.rs:1817
 msgid "Load Family: a family saved as a .bimf file (or an earlier .json), BIMCraft's own"
 msgstr ""
 
@@ -13670,7 +13670,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8357
 #: crates/ui-egui/src/lib.rs:8427
 #: crates/ui-egui/src/lib.rs:8672
-#: crates/ui-egui/src/sketch.rs:1869
+#: crates/ui-egui/src/sketch.rs:1893
 msgid "Location Line:"
 msgstr "定位线："
 
@@ -13727,7 +13727,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:1906
 #: crates/ui-egui/src/editor/types_dialog.rs:271
 #: crates/ui-egui/src/editor/types_dialog.rs:393
-#: crates/ui-egui/src/sketch.rs:2116
+#: crates/ui-egui/src/sketch.rs:2140
 #: crates/ui-rune/src/family/dialogs/types.rs:258
 msgid "Lock"
 msgstr "锁定"
@@ -14106,7 +14106,7 @@ msgid "Masking"
 msgstr "遮罩"
 
 #: crates/ui-egui/src/editor/document.rs:922
-#: crates/ui-egui/src/sketch.rs:2252
+#: crates/ui-egui/src/sketch.rs:2283
 msgid "Masking Region"
 msgstr "遮罩区域"
 
@@ -14114,7 +14114,7 @@ msgstr "遮罩区域"
 msgid "Masking Region: a filled region that hides the model under it"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2253
+#: crates/ui-egui/src/sketch.rs:2284
 msgid "Masking Region: sketch an area that hides what's under it, in this view"
 msgstr "遮罩区域：在此视图中绘制遮住其下内容的区域"
 
@@ -15489,7 +15489,7 @@ msgstr "从此视图新建…"
 msgid "New length:"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:736
+#: crates/ui-egui/src/sketch.rs:760
 #: crates/ui-rune/src/family/sketch/finish.rs:25
 msgid "New line {}"
 msgstr "新线 {}"
@@ -16415,8 +16415,8 @@ msgstr "已关闭：没有智能体可以访问此窗口"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/linestyles/creator.rs:89
 #: crates/ui-egui/src/properties.rs:789
-#: crates/ui-egui/src/sketch.rs:1697
-#: crates/ui-egui/src/sketch.rs:2363
+#: crates/ui-egui/src/sketch.rs:1721
+#: crates/ui-egui/src/sketch.rs:2394
 #: crates/ui-egui/src/viewrange.rs:160
 #: crates/ui-egui/src/workplane.rs:341
 #: crates/ui-rune/src/discipline/framing_system.rs:147
@@ -16428,7 +16428,7 @@ msgid "Offset"
 msgstr "偏移"
 
 #: crates/ui-egui/src/lib.rs:7692
-#: crates/ui-egui/src/sketch.rs:1697
+#: crates/ui-egui/src/sketch.rs:1721
 msgid "Offset (OF): pick a wall or a line; a copy goes to the cursor's side"
 msgstr "偏移 (OF)：拾取一面墙或一条线；副本放在光标所在的一侧"
 
@@ -16451,7 +16451,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8369
 #: crates/ui-egui/src/lib.rs:8663
 #: crates/ui-egui/src/properties.rs:3325
-#: crates/ui-egui/src/sketch.rs:2198
+#: crates/ui-egui/src/sketch.rs:2229
 #: crates/ui-egui/src/structure.rs:287
 #: crates/ui-rune/src/messages.rs:262
 msgid "Offset:"
@@ -16464,8 +16464,8 @@ msgid "Offset: `{}` isn't a distance above 0."
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3341
-#: crates/ui-egui/src/sketch.rs:1390
-#: crates/ui-egui/src/sketch.rs:2221
+#: crates/ui-egui/src/sketch.rs:1414
+#: crates/ui-egui/src/sketch.rs:2252
 msgid "Offset: a number in {}"
 msgstr ""
 
@@ -16951,11 +16951,11 @@ msgstr "插座"
 msgid "Outlets & Equipment"
 msgstr "插座和设备"
 
-#: crates/ui-egui/src/sketch.rs:1894
+#: crates/ui-egui/src/sketch.rs:1918
 msgid "Outline Offset:"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1952
+#: crates/ui-egui/src/sketch.rs:1976
 msgid "Outline Offset: a number in {}"
 msgstr ""
 
@@ -16972,7 +16972,7 @@ msgid "Outside {} rules"
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:8449
-#: crates/ui-egui/src/sketch.rs:2198
+#: crates/ui-egui/src/sketch.rs:2229
 msgid "Overhang:"
 msgstr "悬挑："
 
@@ -17664,7 +17664,7 @@ msgstr ""
 msgid "Pick Roof Edges: a boundary line along each roof edge clicked, locked to it"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1357
+#: crates/ui-egui/src/sketch.rs:1381
 msgid "Pick Roof Edges: click on a roof's edge."
 msgstr ""
 
@@ -17680,11 +17680,11 @@ msgstr "拾取墙"
 msgid "Pick Walls: a boundary line along each wall clicked"
 msgstr "拾取墙：沿每面单击的墙绘制一条边界线"
 
-#: crates/ui-egui/src/sketch.rs:2284
+#: crates/ui-egui/src/sketch.rs:2315
 msgid "Pick Walls: a boundary line on the wall's core face under the pointer."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2286
+#: crates/ui-egui/src/sketch.rs:2317
 msgid "Pick Walls: a boundary line on the wall's finish face under the pointer."
 msgstr ""
 
@@ -17713,7 +17713,7 @@ msgstr "拾取一面弧形墙或一段圆弧。"
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "选取墙、楼板、天花板或屋顶的一个面以将其放置在上面。"
 
-#: crates/ui-egui/src/sketch.rs:2271
+#: crates/ui-egui/src/sketch.rs:2302
 msgid "Pick a highlighted model edge or sketch line as the alignment reference."
 msgstr "拾取高亮显示的模型边或草图线作为对齐参照。"
 
@@ -17801,7 +17801,7 @@ msgstr "拾取一个平面：在视图中单击参照平面或基准。"
 msgid "Pick a plane: one of a point's planes, the level or a reference plane; Escape gives up."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2288
+#: crates/ui-egui/src/sketch.rs:2319
 msgid "Pick a profile line; drag its end grips or edit Along and Height in Properties. Finish applies the open profile; Cancel discards it."
 msgstr ""
 
@@ -17868,11 +17868,11 @@ msgstr "拾取圆柱、弧形墙、圆或圆弧。"
 msgid "Pick a session in the list, or type the host's address, to ask to join"
 msgstr "在列表中选择一个会话，或输入主机的地址，以请求加入"
 
-#: crates/ui-egui/src/sketch.rs:2275
+#: crates/ui-egui/src/sketch.rs:2306
 msgid "Pick a sketch line as the trim/extend boundary."
 msgstr "拾取一条草图线作为修剪/延伸边界。"
 
-#: crates/ui-egui/src/sketch.rs:2276
+#: crates/ui-egui/src/sketch.rs:2307
 msgid "Pick a sketch line to trim or extend, on the part to keep. Esc clears the boundary."
 msgstr "拾取要修剪或延伸的草图线，在要保留的部分上。按 Esc 清除边界。"
 
@@ -17974,11 +17974,11 @@ msgstr ""
 msgid "Pick one of a joined pair, to unjoin them."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2292
+#: crates/ui-egui/src/sketch.rs:2323
 msgid "Pick sketch lines (a box picks several); drag a picked line's end over its plane to move it; Shift and the middle button orbit; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr "拾取草图线（方框可拾取多条）；拖动所选线的端点在其平面上移动；Shift 加中键环绕；按 Delete 删除。所有环闭合后完成编辑模式。"
 
-#: crates/ui-egui/src/sketch.rs:2297
+#: crates/ui-egui/src/sketch.rs:2328
 msgid "Pick sketch lines (a box picks several); drag a picked line's end to move it; Delete removes them. Finish Edit Mode when every loop is closed."
 msgstr "选择草图线（框选可选多条）；拖动所选线的端点以移动它；按 Delete 删除。所有环闭合后完成编辑模式。"
 
@@ -18026,7 +18026,7 @@ msgstr "拾取要倒圆角的第一条线。"
 msgid "Pick the first line, on the part to keep."
 msgstr "在要保留的部分上拾取第一条线。"
 
-#: crates/ui-egui/src/sketch.rs:2273
+#: crates/ui-egui/src/sketch.rs:2304
 msgid "Pick the first sketch line, on the part to keep."
 msgstr "拾取第一条草图线，在要保留的部分上。"
 
@@ -18042,7 +18042,7 @@ msgstr ""
 msgid "Pick the first wall or line, on the part to keep."
 msgstr "拾取第一面墙或第一条线，在要保留的部分上。"
 
-#: crates/ui-egui/src/sketch.rs:2272
+#: crates/ui-egui/src/sketch.rs:2303
 msgid "Pick the highlighted sketch line to move and turn onto the reference; joined ends follow."
 msgstr "拾取要移动并旋转到参照上的高亮草图线；相连的端点随之移动。"
 
@@ -18086,7 +18086,7 @@ msgstr "拾取第二条线。"
 msgid "Pick the second point on the arc. Esc cancels."
 msgstr "拾取圆弧上的第二个点。Esc 取消。"
 
-#: crates/ui-egui/src/sketch.rs:2274
+#: crates/ui-egui/src/sketch.rs:2305
 msgid "Pick the second sketch line, on the part to keep."
 msgstr "拾取第二条草图线，在要保留的部分上。"
 
@@ -19555,7 +19555,7 @@ msgstr ""
 msgid "Ramp"
 msgstr "坡道"
 
-#: crates/ui-egui/src/sketch.rs:1660
+#: crates/ui-egui/src/sketch.rs:1684
 msgid "Ramp Lines"
 msgstr ""
 
@@ -19986,7 +19986,7 @@ msgid "Regenerate Floor"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:586
-#: crates/ui-egui/src/sketch.rs:2242
+#: crates/ui-egui/src/sketch.rs:2273
 #: crates/ui-rune/src/props/table.rs:396
 #: crates/ui-rune/src/ui/topbar.rs:101
 msgid "Region"
@@ -20997,6 +20997,10 @@ msgstr ""
 msgid "Roof: Soffit: sketch the soffit under the eaves in a plan, picking the roof's edges and the walls' faces; its lines follow them"
 msgstr ""
 
+#: crates/ui-egui/src/contour.rs:190
+msgid "Roof: its lines have different overhangs, so its base height is at its edges, not at the walls."
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:1782
 #: crates/ui-rune/src/messages.rs:309
 msgid "Roofs"
@@ -21277,7 +21281,7 @@ msgstr ""
 #: crates/ui-egui/src/pyaddins.rs:501
 #: crates/ui-egui/src/pyaddins.rs:632
 #: crates/ui-egui/src/script.rs:167
-#: crates/ui-egui/src/sketch.rs:1668
+#: crates/ui-egui/src/sketch.rs:1692
 #: crates/ui-rune/src/discipline/pyaddins.rs:648
 #: crates/ui-rune/src/discipline/script.rs:115
 #: crates/ui-rune/src/ui/dialog.rs:177
@@ -21305,7 +21309,7 @@ msgstr "运行脚本"
 msgid "Run Script: commands, one a line as agents and the command line write them, tried first and run as one undo step"
 msgstr "运行脚本：命令每行一个，写法与智能体和命令行相同，先试运行，再作为一个撤销步骤运行"
 
-#: crates/ui-egui/src/sketch.rs:1666
+#: crates/ui-egui/src/sketch.rs:1690
 msgid "Run: the lines drawn next go across the ramp: the first is its start, the second its end, and each two more the ends of a landing"
 msgstr ""
 
@@ -22290,7 +22294,7 @@ msgstr ""
 msgid "Set New"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:2190
+#: crates/ui-egui/src/sketch.rs:2221
 msgid "Set Offset"
 msgstr ""
 
@@ -22881,11 +22885,11 @@ msgstr ""
 msgid "Sketch"
 msgstr "草图"
 
-#: crates/ui-egui/src/sketch.rs:2012
+#: crates/ui-egui/src/sketch.rs:2036
 msgid "Sketch Ceiling"
 msgstr "绘制天花板"
 
-#: crates/ui-egui/src/sketch.rs:2013
+#: crates/ui-egui/src/sketch.rs:2037
 msgid "Sketch Ceiling: sketch the ceiling's outline, and any openings in it"
 msgstr "绘制天花板：绘制天花板的轮廓及其中的洞口"
 
@@ -22988,7 +22992,7 @@ msgstr "推拉窗"
 #: crates/ui-egui/src/properties.rs:3277
 #: crates/ui-egui/src/reinforce.rs:111
 #: crates/ui-egui/src/reinforce.rs:139
-#: crates/ui-egui/src/sketch.rs:2173
+#: crates/ui-egui/src/sketch.rs:2204
 #: crates/ui-rune/src/props/extras.rs:293
 msgid "Slope"
 msgstr "坡度"
@@ -23019,8 +23023,8 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8447
 #: crates/ui-egui/src/lib.rs:8455
 #: crates/ui-egui/src/lib.rs:8465
-#: crates/ui-egui/src/sketch.rs:1914
-#: crates/ui-egui/src/sketch.rs:2054
+#: crates/ui-egui/src/sketch.rs:1938
+#: crates/ui-egui/src/sketch.rs:2078
 msgid "Slope:"
 msgstr "坡度："
 
@@ -23374,13 +23378,13 @@ msgstr "拆分"
 #: crates/ui-egui/src/editor/modify.rs:75
 #: crates/ui-egui/src/editor/modify.rs:107
 #: crates/ui-egui/src/lib.rs:7712
-#: crates/ui-egui/src/sketch.rs:1696
-#: crates/ui-egui/src/sketch.rs:2362
+#: crates/ui-egui/src/sketch.rs:1720
+#: crates/ui-egui/src/sketch.rs:2393
 msgid "Split Element"
 msgstr "拆分图元"
 
 #: crates/ui-egui/src/lib.rs:7713
-#: crates/ui-egui/src/sketch.rs:1696
+#: crates/ui-egui/src/sketch.rs:1720
 msgid "Split Element (SL): click a wall or a line where to split it"
 msgstr "拆分图元 (SL)：在墙或线上单击要拆分的位置"
 
@@ -24749,7 +24753,7 @@ msgstr ""
 msgid "That reference lies on one the dimension has: it would measure nothing."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1365
+#: crates/ui-egui/src/sketch.rs:1389
 msgid "That roof edge has its line already."
 msgstr ""
 
@@ -25268,7 +25272,7 @@ msgstr ""
 msgid "The line to the host broke ({}): coming back…"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:784
+#: crates/ui-egui/src/sketch.rs:808
 #: crates/ui-rune/src/family/sketch/finish.rs:73
 msgid "The lines are shown in red."
 msgstr "这些线以红色显示。"
@@ -25286,7 +25290,7 @@ msgstr "各表面相交处的线"
 msgid "The lock on segment {} went: it is two segments now."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:766
+#: crates/ui-egui/src/sketch.rs:790
 #: crates/ui-rune/src/family/sketch/finish.rs:55
 msgid "The loop is open: {} line ends don't meet another line."
 msgstr "环未闭合：有 {} 个线端没有与其他线相接。"
@@ -25763,7 +25767,7 @@ msgstr ""
 msgid "The site location will be set to {}, {}, EPSG:{}, in the same undo step as the buildings."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:759
+#: crates/ui-egui/src/sketch.rs:783
 #: crates/ui-rune/src/family/sketch/finish.rs:48
 msgid "The sketch has too many lines."
 msgstr "草图中的线太多。"
@@ -25974,7 +25978,7 @@ msgstr "然后按："
 msgid "Then, in a terminal, with the window started as bimcraft --control 0:"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:758
+#: crates/ui-egui/src/sketch.rs:782
 #: crates/ui-rune/src/family/sketch/finish.rs:47
 msgid "There are no lines yet: draw the outline."
 msgstr "还没有线：请绘制轮廓。"
@@ -26280,7 +26284,7 @@ msgstr ""
 msgid "This model's 3D view needs about {}, more than the {} of memory this machine has beside the open project, so it isn't drawn. Nothing is left out of a 3D view to make it fit."
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1991
+#: crates/ui-egui/src/sketch.rs:2015
 msgid "This outline is already in the sketch: the same outline is not drawn twice."
 msgstr ""
 
@@ -26378,7 +26382,7 @@ msgid "This view shows the first phase, which nothing stands before: show a late
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:3332
-#: crates/ui-egui/src/sketch.rs:1422
+#: crates/ui-egui/src/sketch.rs:1446
 msgid "This wall has no core: its faces are its finish faces."
 msgstr ""
 
@@ -26399,7 +26403,7 @@ msgstr ""
 msgid "Three Studs"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:765
+#: crates/ui-egui/src/sketch.rs:789
 #: crates/ui-rune/src/family/sketch/finish.rs:54
 msgid "Three or more lines meet at a point ({}): a loop passes each point once."
 msgstr "三条或更多线交于一点（{}）：环只经过每个点一次。"
@@ -26850,7 +26854,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/modify.rs:74
 #: crates/ui-egui/src/editor/modify.rs:106
 #: crates/ui-egui/src/lib.rs:7758
-#: crates/ui-egui/src/sketch.rs:1692
+#: crates/ui-egui/src/sketch.rs:1716
 msgid "Trim/Extend Multiple Elements"
 msgstr "修剪/延伸多个图元"
 
@@ -26859,7 +26863,7 @@ msgid "Trim/Extend Multiple Elements: pick the boundary line, then each line to 
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7760
-#: crates/ui-egui/src/sketch.rs:1693
+#: crates/ui-egui/src/sketch.rs:1717
 msgid "Trim/Extend Multiple Elements: pick the line to trim or extend to, then each line to change, on the part to keep"
 msgstr "修剪/延伸多个图元：拾取边界线，然后在要保留的部分上逐一拾取要更改的线"
 
@@ -26867,7 +26871,7 @@ msgstr "修剪/延伸多个图元：拾取边界线，然后在要保留的部�
 #: crates/ui-egui/src/editor/modify.rs:73
 #: crates/ui-egui/src/editor/modify.rs:105
 #: crates/ui-egui/src/lib.rs:7726
-#: crates/ui-egui/src/sketch.rs:1686
+#: crates/ui-egui/src/sketch.rs:1710
 msgid "Trim/Extend Single Element"
 msgstr "修剪/延伸单个图元"
 
@@ -26876,15 +26880,15 @@ msgid "Trim/Extend Single Element: pick the boundary line, then the line to trim
 msgstr ""
 
 #: crates/ui-egui/src/lib.rs:7727
-#: crates/ui-egui/src/sketch.rs:1687
+#: crates/ui-egui/src/sketch.rs:1711
 msgid "Trim/Extend Single Element: pick the line to trim or extend to, then the line to change, on the part to keep"
 msgstr "修剪/延伸单个图元：拾取边界线，然后在要保留的部分上拾取要更改的线"
 
 #: crates/core/src/commands.rs:3210
 #: crates/ui-egui/src/editor/document.rs:1111
 #: crates/ui-egui/src/editor/sketch.rs:2157
-#: crates/ui-egui/src/sketch.rs:1680
-#: crates/ui-egui/src/sketch.rs:2364
+#: crates/ui-egui/src/sketch.rs:1704
+#: crates/ui-egui/src/sketch.rs:2395
 msgid "Trim/Extend to Corner"
 msgstr "修剪/延伸为角"
 
@@ -26894,7 +26898,7 @@ msgid "Trim/Extend to Corner (TR): pick two lines, on the parts to keep"
 msgstr "修剪/延伸为角 (TR)：拾取两条线，在要保留的部分上"
 
 #: crates/ui-egui/src/lib.rs:7752
-#: crates/ui-egui/src/sketch.rs:1681
+#: crates/ui-egui/src/sketch.rs:1705
 msgid "Trim/Extend to Corner (TR): pick two walls or two lines, on the parts to keep"
 msgstr "修剪/延伸为角 (TR)：拾取两面墙或两条线，在要保留的部分上"
 
@@ -28205,7 +28209,7 @@ msgstr ""
 msgid "Wall Centreline"
 msgstr "墙中心线"
 
-#: crates/ui-egui/src/sketch.rs:1878
+#: crates/ui-egui/src/sketch.rs:1902
 msgid "Wall Component:"
 msgstr ""
 
@@ -28266,8 +28270,8 @@ msgstr "面墙 (WB)：在所选体量底面轮廓的每条边上创建一面墙"
 msgid "Wall layers"
 msgstr "墙构造层"
 
-#: crates/ui-egui/src/sketch.rs:1926
-#: crates/ui-egui/src/sketch.rs:1938
+#: crates/ui-egui/src/sketch.rs:1950
+#: crates/ui-egui/src/sketch.rs:1962
 msgid "Wall of a boundary line is gone: the line stays as drawn."
 msgstr ""
 
@@ -28285,25 +28289,25 @@ msgid "Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:698
-#: crates/ui-egui/src/sketch.rs:1853
+#: crates/ui-egui/src/sketch.rs:1877
 #: crates/ui-egui/src/view_house.rs:1110
 #: crates/ui-rune/src/messages.rs:397
 msgid "Walls"
 msgstr "墙"
 
-#: crates/ui-egui/src/sketch.rs:1855
+#: crates/ui-egui/src/sketch.rs:1879
 msgid "Walls' Outline"
 msgstr "墙轮廓"
 
-#: crates/ui-egui/src/sketch.rs:1854
+#: crates/ui-egui/src/sketch.rs:1878
 msgid "Walls' Outline: choose the line and the walls on the Options Bar, then press DRAW"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1899
+#: crates/ui-egui/src/sketch.rs:1923
 msgid "Walls: all"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:1899
+#: crates/ui-egui/src/sketch.rs:1923
 msgid "Walls: {}"
 msgstr ""
 
@@ -29495,7 +29499,7 @@ msgstr ""
 msgid "callout: `{}` is not a scale from 1 to 50"
 msgstr ""
 
-#: crates/ui-egui/src/contour.rs:214
+#: crates/ui-egui/src/contour.rs:225
 msgid "ceiling: `{}` is not a height"
 msgstr "天花板：`{}` 不是有效的高度"
 
@@ -29648,7 +29652,7 @@ msgstr "等于"
 msgid "everything"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:728
+#: crates/ui-egui/src/sketch.rs:752
 msgid "exterior"
 msgstr ""
 
@@ -29744,7 +29748,7 @@ msgstr "无值"
 msgid "historical"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:727
+#: crates/ui-egui/src/sketch.rs:751
 msgid "interior"
 msgstr ""
 
@@ -29988,7 +29992,7 @@ msgstr ""
 msgid "roof: `{}` is not a slope"
 msgstr "屋顶：`{}` 不是有效的坡度"
 
-#: crates/ui-egui/src/contour.rs:545
+#: crates/ui-egui/src/contour.rs:580
 msgid "roof: the slope `{}` and the overhang `{}` must be numbers"
 msgstr "屋顶：坡度 `{}` 和悬挑 `{}` 必须是数字"
 
@@ -30098,8 +30102,8 @@ msgstr ""
 msgid "sets all five tabs"
 msgstr ""
 
-#: crates/ui-egui/src/contour.rs:284
-#: crates/ui-egui/src/contour.rs:324
+#: crates/ui-egui/src/contour.rs:295
+#: crates/ui-egui/src/contour.rs:335
 msgid "shaft: {}"
 msgstr "竖井：{}"
 
@@ -30108,7 +30112,7 @@ msgstr "竖井：{}"
 msgid "slope arrow: `{}` is not a slope"
 msgstr "坡度箭头：`{}` 不是有效的坡度"
 
-#: crates/ui-egui/src/contour.rs:233
+#: crates/ui-egui/src/contour.rs:244
 msgid "soffit: `{}` is not a height"
 msgstr ""
 
@@ -30523,7 +30527,7 @@ msgstr "{} 请你离开"
 msgid "{} asks to join your Co-Work session without the code."
 msgstr "{} 请求不用代码加入你的 Co-Work 会话。"
 
-#: crates/ui-egui/src/sketch.rs:747
+#: crates/ui-egui/src/sketch.rs:771
 #: crates/ui-rune/src/family/sketch/finish.rs:36
 msgid "{} at x {}, y {}"
 msgstr "{} 位于 x {}，y {}"
@@ -31319,7 +31323,7 @@ msgstr ""
 msgid "{} × {}, from {}, {}"
 msgstr ""
 
-#: crates/ui-egui/src/sketch.rs:731
+#: crates/ui-egui/src/sketch.rs:755
 msgid "{} — {}, Offset {}"
 msgstr ""
 
@@ -31628,7 +31632,7 @@ msgid "{}: {}, {} selected. Click to follow"
 msgstr "{}：{}，已选择 {}。单击以跟随"
 
 #: crates/ui-egui/src/fillpatterns.rs:188
-#: crates/ui-egui/src/sketch.rs:778
+#: crates/ui-egui/src/sketch.rs:802
 #: crates/ui-rune/src/family/sketch/finish.rs:67
 msgid "{}; and {} more"
 msgstr "{}；另有 {} 处"

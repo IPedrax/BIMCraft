@@ -165,3 +165,51 @@ fn in_the_tools_layout_a_roofs_pick_walls_offset_is_named_its_overhang() {
     type_into(&mut h, "Overhang:", "300");
     assert_eq!(h.state().pick_offset, "300");
 }
+
+/// A roof's sketch by Pick Walls on the box's four walls from outside, each line 500 out.
+fn picked_roof() -> Harness<'static, BimApp> {
+    let mut h = wide(BOX);
+    tool(&mut h, "Roof");
+    press(&mut h, "Pick Walls");
+    type_into(&mut h, "Overhang:", "500");
+    for at in [P2(4000.0, -60.0), P2(8060.0, 3000.0), P2(4000.0, 6060.0), P2(-60.0, 3000.0)] {
+        click(&mut h, at);
+    }
+    // Lines run on to each other at the corners are still their walls' picks.
+    assert_eq!(h.state().sketch.as_ref().unwrap().picks.len(), 4);
+    h
+}
+
+#[test]
+fn a_roof_picked_with_an_overhang_has_its_base_height_at_its_walls() {
+    // As Revit's Pick Walls with an Overhang: the roof meets the wall at its base height, and its eave, 500 out, is lower by
+    // 500 x tan(slope). The lines sent are the walls' faces and the overhang the roof's own.
+    let mut h = picked_roof();
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let m = &h.state().session.model;
+    let roofs = ids(&h, "roof");
+    let Some(Element::Roof(r)) = m.elements.get(roofs[0]) else { panic!("{}", h.state().status.text) };
+    let base = m.elevation(r.level) + r.offset;
+    assert_eq!(r.overhang, 500.0);
+    assert!((m.roof_eave_height(r) - (base - 500.0 * r.slope.to_radians().tan())).abs() < 1.0, "{}", m.roof_eave_height(r));
+    // Its eaves are where the sketch's lines were: 500 out from the walls' outer faces, 100 from their centre lines.
+    let (lo, hi) = r.boundary.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.0), hi.max(p.0)));
+    assert!((lo + 600.0).abs() < 1.0 && (hi - 8600.0).abs() < 1.0, "{lo} {hi}");
+}
+
+#[test]
+fn a_roof_picked_with_overhangs_that_differ_keeps_its_lines_as_its_eaves_and_says_so() {
+    // One overhang is the roof's; several are not yet (a plate offset for each edge): the lines stay its edges at base height.
+    let mut h = picked_roof();
+    if let Some(p) = h.state_mut().sketch.as_mut().and_then(|sk| sk.picks.get_mut(&1)) {
+        p.offset = 300.0;
+    }
+    press(&mut h, "Finish Edit Mode");
+    assert!(h.state().sketch.is_none(), "{}", h.state().status.text);
+    let m = &h.state().session.model;
+    let roofs = ids(&h, "roof");
+    let Some(Element::Roof(r)) = m.elements.get(roofs[0]) else { panic!("{}", h.state().status.text) };
+    assert_eq!(r.overhang, 0.0);
+    assert!(h.state().status.text.contains("different overhangs"), "{}", h.state().status.text);
+}
