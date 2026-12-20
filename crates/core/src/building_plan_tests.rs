@@ -240,11 +240,12 @@ fn a_house_plans_its_walls_openings_offsets_and_overall_extents() {
         assert_eq!(values(thickness), vec![400.0]);
     }
     // The bottom wall's openings in station order from its mitred west end (-200) to its east one (8200):
-    // 1750, the door 900, 2950, the window 1200, 1600.
+    // 1750, the door 900, 2950, the window 1200, 1600. The first outer offset (900) is taken by the left
+    // wall's thickness chain below the corner, so the next one (1300) places it at y = -200 - 1300.
     let openings = chain(&p, &format!("wall:{}:openings", s.model.guid(walls[0])));
     assert_eq!(openings["ok"], json!(true), "{openings}");
     assert_eq!(values(openings), vec![1750.0, 900.0, 2950.0, 1200.0, 1600.0]);
-    assert_eq!(openings["at"], json!([4000.0, -1100.0]), "{openings}");
+    assert_eq!(openings["at"], json!([4000.0, -1500.0]), "{openings}");
     assert_eq!(openings["heuristic"], json!(""), "{openings}");
     // The right wall's door has its own chain outside it, clear of the bottom wall's.
     let right = chain(&p, &format!("wall:{}:openings", s.model.guid(walls[1])));
@@ -631,9 +632,9 @@ fn diagonal_axes_plan_by_normal_distance() {
         }
         let at = chain_at(c);
         assert!(at[0].is_finite() && at[1].is_finite());
-        let s_at = at[0] * ca + at[1] * sa;
-        assert!(s_at <= umin - 1000.0 + 0.05 || s_at >= umax + 1000.0 - 0.05, "{key}: {at:?} station {s_at}");
         if ids.iter().all(|g| dguids.contains(g)) {
+            let s_at = at[0] * ca + at[1] * sa;
+            assert!(s_at <= umin - 1000.0 + 0.05 || s_at >= umax + 1000.0 - 0.05, "{key}: {at:?} station {s_at}");
             if key.starts_with("axis:overall:") {
                 overalls += 1;
                 assert_eq!(values(c), vec![3500.0], "{c}");
@@ -642,6 +643,7 @@ fn diagonal_axes_plan_by_normal_distance() {
             }
         } else {
             assert!(ids.iter().all(|g| yguids.contains(g)), "{c}");
+            assert!(at[0] <= -1200.0 + 0.05 || at[0] >= 9200.0 - 0.05, "horizontal axes beyond x bounds: {key}: {at:?}");
             assert_eq!(values(c), vec![3000.0], "{c}");
             assert!(!key.starts_with("axis:overall:"));
         }
