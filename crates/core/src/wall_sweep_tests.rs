@@ -759,7 +759,7 @@ fn a_sweeps_cut_square_to_its_run_is_its_profile_and_its_face_run_is_what_it_is_
     // The room's south wall runs from (4000, 0) to (0, 0) (drawn clockwise), its exterior face to the south.
     let (mut s, ids) = room();
     let w = ids[3];
-    run(&mut s, "wall_sweep", json!({"wall": w, "profile": "Band", "type": "Small", "height": 1000}));
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 1000}));
     let m = &s.model;
     let (a, b) = crate::walls::sweeps::face_run(m, w, crate::walls::sweeps::SweepFace::Exterior).unwrap();
     // From its end at the wall's start to its end at the wall's end, out of the face's side of the location line.
@@ -793,7 +793,8 @@ fn a_sweeps_cut_square_to_its_run_is_its_profile_and_its_face_run_is_what_it_is_
     let turn = 20f64.to_radians();
     let loops = crate::view3d::cut_upright(&ext, crate::geom::P2(0.0, 0.0), crate::geom::P2(turn.sin(), turn.cos())).unwrap();
     let [ring] = &loops[..] else { panic!("{loops:?}") };
-    assert_eq!(ring.len(), 6, "{ring:?}");
+    // Its area is the L's, 60000 mm², stretched (the cut's corners include points on its straight sides, where triangles meet).
+    assert!((crate::geom::area(ring).abs() - 60_000.0 / turn.cos()).abs() < 1e-3, "{ring:?}");
     let widest = ring.iter().map(|p| p.0).fold(f64::MIN, f64::max);
     assert!((widest - 300.0 / turn.cos()).abs() < 1e-3, "{widest}");
     assert!(crate::view3d::cut_upright(&ext, crate::geom::P2(0.0, 0.0), crate::geom::P2(0.0, 0.0)).is_none());

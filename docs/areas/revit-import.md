@@ -153,8 +153,10 @@ Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the
   square to it, along it and near its ends, holding the same within 2%, each cut only within the sweep's reach of its own face, so
   what else the plane meets doesn't count; Revit's faces don't all face one way, so no volume is read from them): first alone on its walls, then with all the others that held, those that don't then
   taken off until the rest do, and each taken off so tried again with those kept, coming back where all still hold (one that
-  failed only beside a neighbour that fell back later). One that doesn't hold, or that the reader can't describe (a vertical
-  sweep, returns, a curved or slanted wall's), comes in as its shape, as before, with the reason: where its box differs, where a
+  failed only beside a neighbour that fell back later). One whose square ends don't hold alone is tried with its free ends
+  returned into the wall at a right angle (at its start, its end, or both, the same on each wall it runs along; an end that
+  mitres never returns), and comes in so where that holds. One that doesn't hold, or that the reader can't describe (a vertical
+  sweep, a return at another angle or at a door or window, a curved or slanted wall's), comes in as its shape, as before, with the reason: where its box differs, where a
   piece of one isn't in the other, near its ends, along its run, or where a door or window of its wall stands (whether Revit cuts a sweep there, its Cut by Inserts, isn't
   read yet). Revit's Offset From Level can differ from the height that comes in, where its profile family's origin
   was drawn elsewhere. Reveals (`OST_Reveals`) are listed as not read yet.
