@@ -111,3 +111,34 @@ fn a_roof_given_an_overhang_over_picked_lines_keeps_it_out_from_the_face_as_its_
     let south = edge_at(&r, -1200.0).expect("the eave moved with its wall, 600 out still");
     assert_eq!(s.model.roof_bearing(&r, south), Some(800.0), "still bearing on the wall's inside face");
 }
+
+#[test]
+fn a_roof_pasted_without_its_walls_lets_them_go_and_one_pasted_with_them_follows_the_copies() {
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let id = roof(&mut s, &w);
+    run(&mut s, "level", json!({"name": "L2", "elevation": 3000}));
+    let new_roof = |s: &Session, old: &[Id]| -> Id {
+        s.model.elements.iter().find(|(i, e)| matches!(e, Element::Roof(_)) && !old.contains(i)).map(|(i, _)| *i).unwrap_or_default()
+    };
+    // The roof alone: its edges stay where they are, drawn, and the walls below no longer move it.
+    run(&mut s, "copy_to_clipboard", json!({"ids": [id], "view": 100000}));
+    run(&mut s, "paste", json!({"mode": "levels", "levels": ["L2"]}));
+    let alone = new_roof(&s, &[id]);
+    assert!(roof_of(&s, alone).sketch.iter().all(|l| l.picked.is_none()));
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -500]}));
+    assert!(edge_at(&roof_of(&s, alone), -700.0).is_some(), "the pasted roof stays put");
+    assert!(edge_at(&roof_of(&s, id), -1200.0).is_some(), "the original follows its wall");
+    run(&mut s, "undo", json!({}));
+    // With its walls: the copy's picks name the copied walls, and the walls below don't move it.
+    let mut all = w.clone();
+    all.push(id);
+    run(&mut s, "copy_to_clipboard", json!({"ids": all, "view": 100000}));
+    run(&mut s, "paste", json!({"mode": "levels", "levels": ["L2"]}));
+    let up = new_roof(&s, &[id, alone]);
+    let named: Vec<crate::ids::Guid> = roof_of(&s, up).sketch.iter().filter_map(|l| l.picked.map(|p| p.wall)).collect();
+    assert_eq!(named.len(), 4);
+    assert!(named.iter().all(|g| !w.iter().any(|o| s.model.guid(*o) == *g)), "the copy's picks name the copies");
+    run(&mut s, "move", json!({"ids": [w[0]], "by": [0, -500]}));
+    assert!(edge_at(&roof_of(&s, up), -700.0).is_some(), "the walls below don't move the copy");
+}
