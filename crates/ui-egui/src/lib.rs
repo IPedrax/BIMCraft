@@ -4431,7 +4431,13 @@ impl BimApp {
                 | Tool::Demolish
                 | Tool::Linework
         );
-        if edits && self.selection.is_empty() {
+        // While sketching, Move, Copy, Rotate and Mirror take the lines picked (`sketch/transform.rs`).
+        if self.sketch.is_some() && crate::sketch::transform::transforms(&tool) {
+            if self.sketch.as_ref().is_some_and(|sk| sk.picked.is_empty()) {
+                self.status = Status { text: t("Pick lines of the sketch first.").into(), error: true, folders: Vec::new() };
+                return;
+            }
+        } else if edits && self.selection.is_empty() {
             self.status = Status { text: t("select what to move, copy, rotate or mirror first").into(), error: true, folders: Vec::new() };
             return;
         }
@@ -4835,6 +4841,10 @@ impl BimApp {
 
     /// The middle of what's selected: where Rotate turns it about until told otherwise.
     fn middle(&self) -> Option<P2> {
+        // While sketching, the lines picked.
+        if let Some(sk) = &self.sketch {
+            return sk.picked_middle();
+        }
         let m = &self.session.model;
         let mut pts = Vec::new();
         for id in &self.selection {
@@ -5008,7 +5018,14 @@ impl BimApp {
         }
         self.clear_typed();
         self.status = Status::default();
+        // While sketching, Move's, Copy's and Rotate's points step back one at a time, the tool staying on.
+        let sketching = self.sketch.is_some();
         self.tool = match std::mem::replace(&mut self.tool, Tool::Modify) {
+            Tool::Move(Some(_)) if sketching => Tool::Move(None),
+            Tool::Copy(Some(_)) if sketching => Tool::Copy(None),
+            Tool::Rotate { centre, start: Some(_), .. } | Tool::Rotate { centre, place: true, .. } if sketching => {
+                Tool::Rotate { centre, start: None, place: false }
+            }
             Tool::Wall(chain) if !chain.is_empty() => Tool::Wall(Vec::new()),
             Tool::Grid(Some(_)) => Tool::Grid(None),
             Tool::ReferencePlane(Some(_)) => Tool::ReferencePlane(None),
@@ -8034,6 +8051,7 @@ impl BimApp {
                     match self.tool {
                         Tool::SketchLine(_) => self.shape_options(ui),
                         Tool::Offset => self.offset_options(ui),
+                        Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
                         _ => {}
                     }
                 }
@@ -8277,14 +8295,7 @@ impl BimApp {
                     ui.checkbox(&mut self.dormer_window, t("Window"));
                 }
                 Tool::Level => self.level_options(ui),
-                Tool::Move(_) => {
-                    ui.checkbox(&mut self.constrain, t("Constrain"));
-                }
-                Tool::Copy(_) => {
-                    ui.checkbox(&mut self.constrain, t("Constrain"));
-                    ui.checkbox(&mut self.multiple, t("Multiple"));
-                }
-                Tool::Rotate { .. } => self.rotate_options(ui),
+                Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => self.transform_options(ui),
                 Tool::RotateNorth { .. } => self.rotate_north_options(ui),
                 Tool::SpecifyPoint => {
                     if ui.button(t("Back to Coordinates")).clicked() {
@@ -8295,9 +8306,6 @@ impl BimApp {
                     if ui.button(t("Back to Export")).clicked() {
                         self.set_tool(Tool::Modify);
                     }
-                }
-                Tool::Mirror { .. } => {
-                    ui.checkbox(&mut self.mirror_copy, t("Copy"));
                 }
                 Tool::Tag => {
                     ui.checkbox(&mut self.tag_leader, t("Leader"));
@@ -8516,6 +8524,24 @@ impl BimApp {
             ui.checkbox(&mut self.chain, t("Chain"));
         }
         self.shape_options(ui);
+    }
+
+    /// Move's, Copy's, Rotate's and Mirror's Options Bar, on the selection or on a sketch's picked lines alike.
+    fn transform_options(&mut self, ui: &mut Ui) {
+        match self.tool {
+            Tool::Move(_) => {
+                ui.checkbox(&mut self.constrain, t("Constrain"));
+            }
+            Tool::Copy(_) => {
+                ui.checkbox(&mut self.constrain, t("Constrain"));
+                ui.checkbox(&mut self.multiple, t("Multiple"));
+            }
+            Tool::Rotate { .. } => self.rotate_options(ui),
+            Tool::Mirror { .. } => {
+                ui.checkbox(&mut self.mirror_copy, t("Copy"));
+            }
+            _ => {}
+        }
     }
 
     /// Rotate's Options Bar: an angle to type (Enter turns by it), Place Centre, and Copy.

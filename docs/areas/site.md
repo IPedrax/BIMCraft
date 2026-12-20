@@ -461,7 +461,9 @@ The Site tab's tools work in the 3D view as in a plan (`ui-egui/src/site/in3d.rs
 
 - **Sketches** (Toposolid By Sketch, Property Line, Sub-Divide, Split, Floor from Toposolid, Hardscape) are drawn on a
   level plane: a level's, or for one on a toposolid a plane half way up its top, so a click lands near what the picture
-  shows under the cursor. The lines are plan lines either way: what is made lies on the ground, not on that plane.
+  shows under the cursor. The lines are plan lines either way: what is made lies on the ground, not on that plane. Their
+  lines picked, Move, Copy, Rotate and Mirror take them there as in a plan, by points on that plane
+  ([the desktop](desktop.md), the sketch's contextual ribbon).
 - **Point tools** (Ground Height, Interpolate Point, Grade Between Points, Label Contours, Toposolid By Points, Curb's
   Add to and Remove from Edges) take the plan point of what the picture shows under the cursor, or of the lowest level's
   plane where it shows nothing; the points they hold are marked on the ground.

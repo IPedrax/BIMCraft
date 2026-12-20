@@ -282,6 +282,18 @@ the part to keep. A failed trim leaves that first pick available for another tar
 Multiple Trim keeps the boundary across successive target edits while that indexed line is unchanged, and drops it if
 another edit removes, renumbers or changes it. Escape clears the first pick; Ctrl+Z takes back each trim as one draft step.
 
+The same panel has Move, Copy, Rotate, Mirror - Pick Axis and Mirror - Draw Axis (`sketch/transform.rs`), greyed until lines are
+picked (a click, a box or a Tab chain); typed (MV, CO, RO, MM, DM) with nothing picked they say so. They are the element tools
+(`Tool::Move` and the rest), with the same clicks, previews, Options Bar (Constrain, Multiple, Rotate's Angle and Place Centre,
+Copy) and an angle or a distance typed over the view; while a sketch is open `shift_selection`, `turn` and `reflect` take its
+picked lines instead of the selection, through `Curve::map`, so an arc, a circle or a spline moves, turns and mirrors as a
+curve. A moved line keeps its id; a copy is new, and the copies are picked after. Mirror - Pick Axis takes a straight sketch line,
+or a wall's, a grid's or a line's axis. Rotate turns about the middle of what is picked until Space or Place Centre moves it.
+Escape steps back a point (Move's base, Rotate's start) before it puts the tool down. Each finished operation is one step of the
+sketch's Ctrl+Z, the model untouched until Finish Edit Mode, and a line Pick Walls placed loses its wall once moved off its face.
+In the 3D view they take their points on the sketch's plane (`sketch3d.rs`, snapped as its other tools are), not the element
+tools' points on the model (`edits_3d` is off while sketching), with their marks and the picked lines' shadow drawn there.
+
 A point picked in a plan lands where `snap::snap` says, the core's so every front end agrees: on the end, middle or centre of
 what's drawn (`Scene::of`; a column, structural column or footing gives its centre, the ends of its outline's corners and the middles of its edges from `Model::column_outline`, a round one's four quadrants), a round detail line's quadrants (`rounds`: a circle's, an ellipse's or an arc's points along its axes),
 where two straight lines (walls, grids; not arcs) or a detail line's chords cross (never a line's chords with each other), where a
