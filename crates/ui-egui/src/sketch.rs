@@ -24,6 +24,8 @@ use crate::lang::{t, tf};
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, ribbon, small_button};
 
+pub(crate) mod transform;
+
 /// What Finish Edit Mode makes of the lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Of {
@@ -1522,14 +1524,38 @@ impl BimApp {
 
     /// Editing tools must remain available in the sketch's contextual ribbon.
     pub(crate) fn sketch_modify_panel(&mut self, ui: &mut Ui) {
+        // Laid out as Revit's Modify panel, three rows: Move, Copy, Rotate and the Mirrors take the lines picked
+        // (`sketch/transform.rs`) and are greyed until some are.
         let tools = [
             (Icon::Align, msg!("Align"), msg!("Align (AL): pick a reference line, then what to line up with it"), Tool::Align(None)),
+            (Icon::Offset, msg!("Offset"), msg!("Offset (OF): pick a wall or a line; a copy goes to the cursor's side"), Tool::Offset),
+            (
+                Icon::MirrorPick,
+                "Mirror Pick Axis",
+                msg!("Mirror, Pick Axis (MM): pick a sketch line, a wall or a grid to mirror the picked lines across"),
+                Tool::Mirror { draw: false, start: None },
+            ),
+            (
+                Icon::MirrorDraw,
+                "Mirror Draw Axis",
+                msg!("Mirror, Draw Axis (DM): click the axis's two ends"),
+                Tool::Mirror { draw: true, start: None },
+            ),
+            (Icon::Move, "Move", msg!("Move (MV): click a base point, then where it goes"), Tool::Move(None)),
+            (Icon::Copy, "Copy", msg!("Copy (CO): click a base point, then where the copy goes"), Tool::Copy(None)),
+            (
+                Icon::Rotate,
+                "Rotate",
+                msg!("Rotate (RO): click the angle's start, then its end"),
+                Tool::Rotate { centre: P2(0.0, 0.0), start: None, place: false },
+            ),
             (
                 Icon::Trim,
                 msg!("Trim/Extend to Corner"),
                 msg!("Trim/Extend to Corner (TR): pick two walls or two lines, on the parts to keep"),
                 Tool::Trim(None),
             ),
+            (Icon::Split, msg!("Split Element"), msg!("Split Element (SL): click a wall or a line where to split it"), Tool::Split),
             (
                 Icon::TrimSingle,
                 msg!("Trim/Extend Single Element"),
@@ -1542,12 +1568,11 @@ impl BimApp {
                 msg!("Trim/Extend Multiple Elements: pick the line to trim or extend to, then each line to change, on the part to keep"),
                 Tool::TrimTo { boundary: None, many: true },
             ),
-            (Icon::Split, msg!("Split Element"), msg!("Split Element (SL): click a wall or a line where to split it"), Tool::Split),
-            (Icon::Offset, msg!("Offset"), msg!("Offset (OF): pick a wall or a line; a copy goes to the cursor's side"), Tool::Offset),
         ];
         let profile = self.editing_roof_profile();
         let tools: Vec<_> = tools.into_iter().filter(|(_, _, _, tool)| !profile || !matches!(tool, Tool::Align(_))).collect();
-        let columns = if profile && ribbon::listing() { 1 } else { 3 };
+        let picked = self.sketch.as_ref().is_some_and(|sk| !sk.picked.is_empty());
+        let columns = if profile && ribbon::listing() { 1 } else { tools.len().div_ceil(3) };
         panel(ui, "Modify", |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
@@ -1556,9 +1581,11 @@ impl BimApp {
                         for (icon, label, tip, tool) in row {
                             let active = match (&self.tool, tool) {
                                 (Tool::TrimTo { many: a, .. }, Tool::TrimTo { many: b, .. }) => a == b,
+                                (Tool::Mirror { draw: a, .. }, Tool::Mirror { draw: b, .. }) => a == b,
                                 (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
                             };
-                            if small_button(ui, *icon, label, active, tip).clicked() {
+                            let enabled = picked || !transform::transforms(tool);
+                            if ui.add_enabled_ui(enabled, |ui| small_button(ui, *icon, label, active, tip)).inner.clicked() {
                                 self.set_tool(tool.clone());
                             }
                         }
@@ -2034,6 +2061,16 @@ impl BimApp {
                 msg!("Pick Walls: a boundary line on the wall's core face under the pointer.")
             }
             Tool::SketchPick => msg!("Pick Walls: a boundary line on the wall's finish face under the pointer."),
+            // Move, Copy, Rotate and Mirror on the lines picked, as on a selection.
+            Tool::Move(None) | Tool::Copy(None) => msg!("Click a base point to measure from."),
+            Tool::Move(Some(_)) => msg!("Click where the base point goes, or type a distance and press Enter. Esc cancels."),
+            Tool::Copy(Some(_)) => msg!("Click where the copy's base point goes, or type a distance and press Enter. Esc cancels."),
+            Tool::Rotate { place: true, .. } => msg!("Click the centre of rotation."),
+            Tool::Rotate { start: None, .. } => msg!("Click the start of the angle, or type an angle and press Enter."),
+            Tool::Rotate { start: Some(_), .. } => msg!("Click the end of the angle. Esc cancels."),
+            Tool::Mirror { draw: false, .. } => msg!("Pick a straight sketch line, a wall or a grid to mirror the picked lines across."),
+            Tool::Mirror { draw: true, start: None } => msg!("Click the start of the mirror axis."),
+            Tool::Mirror { draw: true, start: Some(_) } => msg!("Click the end of the mirror axis."),
             Tool::Modify if self.editing_roof_profile() => msg!(
                 "Pick a profile line; drag its end grips or edit Along and Height in Properties. Finish applies the open profile; Cancel discards it."
             ),

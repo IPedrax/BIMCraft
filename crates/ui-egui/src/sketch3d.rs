@@ -270,12 +270,18 @@ impl BimApp {
             }
         }
         let Some(sk) = &self.sketch else { return };
-        let picking = matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none();
+        let picking =
+            matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Mirror { draw: false, .. }) && sk.drag.is_none();
         let over = hover.filter(|_| picking).and_then(|at| plane.line_at(sk, at));
-        // The snapped cursor is for a grip being dragged and for what a sketch tool shows.
-        let wanted = sk.drag.is_some() || matches!(self.tool, Tool::SketchLine(_) | Tool::SketchPick);
-        let cursor =
-            hover.filter(|_| wanted).and_then(|at| plane.at(at)).map(|raw| self.snap3(&m, &plane, raw, &self.sketch_from(), shift));
+        // The snapped cursor is for a grip being dragged and for what a sketch tool shows; Move, Copy, Rotate and a drawn
+        // mirror axis take theirs from their first point.
+        let transforming = crate::sketch::transform::transforms(&self.tool) && !matches!(self.tool, Tool::Mirror { draw: false, .. });
+        let wanted = sk.drag.is_some() || transforming || matches!(self.tool, Tool::SketchLine(_) | Tool::SketchPick);
+        let (from, square) = match transforming {
+            true => (self.sketch_tool_from(), shift || (self.constrain && matches!(self.tool, Tool::Move(_) | Tool::Copy(_)))),
+            false => (self.sketch_from(), shift),
+        };
+        let cursor = hover.filter(|_| wanted).and_then(|at| plane.at(at)).map(|raw| self.snap3(&m, &plane, raw, &from, square));
         // The walls picked for Walls' Outline, under the sketch's lines: the contour must stay over a wall's face.
         if self.outline_pending {
             for id in &self.outline_walls {
@@ -286,6 +292,16 @@ impl BimApp {
             }
         }
         sk.paint(p, |q| plane.screen(q), over, cursor, &self.sketch_lit(), &sk.chain_members());
+        // Move, Copy, Rotate and Mirror: their marks, and the lines picked where a click would take them.
+        if crate::sketch::transform::transforms(&self.tool) {
+            let axis = match self.tool {
+                Tool::Mirror { draw: false, .. } => {
+                    hover.and_then(|at| Some((at, plane.at(at)?))).and_then(|(at, raw)| self.axis_3d(&m, &plane, at, raw, under))
+                }
+                _ => None,
+            };
+            self.paint_sketch_tool(p, &|q| plane.screen(q), cursor, axis);
+        }
         // Pick Lines: the picked line beside the one under the pointer, by the Options Bar's Offset.
         if matches!(self.tool, Tool::SketchLine(_))
             && self.shape() == draw::Shape::PickLines
@@ -463,8 +479,26 @@ impl BimApp {
             Tool::Align(_) => {
                 self.status = Status { text: crate::lang::t(ALIGN).into(), error: true, folders: Vec::new() };
             }
+            // Move, Copy, Rotate and Mirror on the lines picked, their points on the plane (`sketch/transform.rs`).
+            Tool::Mirror { draw: false, .. } => {
+                let axis = self.axis_3d(m, plane, at, raw, under);
+                self.sketch_mirror_pick(axis);
+            }
+            Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } => {
+                let square = mods.shift || (self.constrain && matches!(self.tool, Tool::Move(_) | Tool::Copy(_)));
+                let p = self.snap3(m, plane, raw, &self.sketch_tool_from(), square);
+                self.sketch_tool_point(p);
+            }
             _ => {}
         }
+    }
+
+    /// Mirror - Pick Axis's axis at `at` on screen (`raw` on the plane): a straight line of the sketch that shows there, else,
+    /// on a level plane, the line of the element `under` the pointer.
+    fn axis_3d(&self, m: &Model, plane: &Plane, at: Pos2, raw: P2, under: Option<Id>) -> Option<(P2, P2)> {
+        let hit = self.sketch.as_ref().and_then(|sk| plane.line_at(sk, at));
+        let under = under.filter(|_| matches!(plane.surface, Surface::Plan(_)));
+        self.sketch_axis(m, hit, under, raw)
     }
 }
 

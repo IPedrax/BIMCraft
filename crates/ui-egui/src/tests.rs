@@ -7609,6 +7609,7 @@ mod shortcuts_kept;
 mod site;
 mod sketch;
 mod sketch3d;
+mod sketch_modify;
 mod smallest;
 mod software;
 mod spacemouse;

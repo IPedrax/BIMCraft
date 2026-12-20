@@ -3472,7 +3472,10 @@ impl BimApp {
         }
         if let Some(sk) = &self.sketch {
             let over = local
-                .filter(|_| matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none())
+                .filter(|_| {
+                    matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Mirror { draw: false, .. })
+                        && sk.drag.is_none()
+                })
                 .and_then(|q| sk.line_at(view.mm(q), f64::from(PICK) / view.scale));
             // A grip dragged is measured from the far end of its line, as a line drawn is from its last point.
             let anchor = match sk.drag {
@@ -4376,6 +4379,12 @@ impl BimApp {
                     }
                     Some(_) => {}
                 }
+            }
+            // While sketching, a straight sketch line is an axis too.
+            Tool::Mirror { draw: false, .. } if self.sketch.is_some() => {
+                let hit = self.sketch.as_ref().and_then(|sk| sk.line_at(v.mm(at), f64::from(PICK) / v.scale));
+                let axis = self.sketch_axis(m, hit, hovered, v.mm(at));
+                self.sketch_mirror_pick(axis);
             }
             Tool::Mirror { draw: false, .. } => {
                 if let Some(axis) = hovered.and_then(|id| nearest_line(m, id, v.mm(at))) {
@@ -5523,6 +5532,9 @@ impl BimApp {
     /// Rotate the selection about `centre` by `angle` degrees, counter-clockwise; with Copy, a
     /// turned copy.
     pub(crate) fn turn(&mut self, centre: P2, angle: f64) {
+        if self.sketch.is_some() {
+            return self.sketch_turn(centre, angle);
+        }
         let p = json!({"ids": self.selection, "about": point(centre), "angle": angle, "copy": self.rotate_copy});
         let made = self.run("rotate", p);
         self.edited(made, self.rotate_copy);
@@ -5537,6 +5549,9 @@ impl BimApp {
     /// Mirror the selection across the line through `a` and `b`; with Copy (Revit's default), a
     /// mirrored copy.
     pub(crate) fn reflect(&mut self, (a, b): (P2, P2)) {
+        if self.sketch.is_some() {
+            return self.sketch_reflect((a, b));
+        }
         if a.dist(b) > TOL {
             let made = self.run("mirror", json!({"ids": self.selection, "axis": [point(a), point(b)], "copy": self.mirror_copy}));
             self.edited(made, self.mirror_copy);
@@ -5719,6 +5734,9 @@ impl BimApp {
     /// The Move and Copy tools' second point: the selection moved or copied by `to - from`. A copy
     /// is selected afterwards; with Multiple, the tool goes on copying from the same base point.
     pub(crate) fn shift_selection(&mut self, from: P2, to: P2) {
+        if self.sketch.is_some() {
+            return self.sketch_shift(from, to);
+        }
         if self.curtain_grid_moving().is_some() {
             self.move_grid_on_plan(from, to);
             return;
@@ -6991,7 +7009,11 @@ impl BimApp {
         let ghost_of = |ids: &[Id], f: &dyn Fn(Pos2) -> Pos2| ghost(p, sc.place, sc.d, ids, f);
         // A group selected is shown by its members, which own its lines.
         let moving = self.moving();
-        let ghost = |f: &dyn Fn(Pos2) -> Pos2| ghost_of(&moving, f);
+        // While sketching, the lines picked are what moves.
+        let ghost = |f: &dyn Fn(Pos2) -> Pos2| match &self.sketch {
+            Some(sk) => sk.paint_ghost(p, |q| f(sc.screen(q))),
+            None => ghost_of(&moving, f),
+        };
         let chain = match &self.tool {
             Tool::PickNewHost => {
                 match self.rehost_params(hovered, v.mm(q), SNAP / v.scale).and_then(|params| self.rehost_preview(&params)) {
@@ -7415,6 +7437,10 @@ impl BimApp {
             }
             &Tool::Mirror { draw, start } => {
                 let axis = match (draw, start) {
+                    (false, _) if self.sketch.is_some() => {
+                        let hit = self.sketch.as_ref().and_then(|sk| sk.line_at(v.mm(q), f64::from(PICK) / v.scale));
+                        self.sketch_axis(m, hit, hovered, v.mm(q)).map(|(a, b)| (sc.screen(a), sc.screen(b)))
+                    }
                     (false, _) => hovered.and_then(|id| nearest_line(m, id, v.mm(q))).map(|(a, b)| (sc.screen(a), sc.screen(b))),
                     (true, Some(a)) => Some((sc.screen(a), sc.screen(self.found(sc, q, &[a], shift)))),
                     (true, None) => None,
