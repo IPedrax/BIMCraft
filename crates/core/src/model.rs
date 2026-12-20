@@ -11226,20 +11226,15 @@ impl Model {
 
     /// What a floor's or a roof's framing edits must be: as a wall's, and a mark only, since their members aren't yet resized
     /// or left out one by one.
-    /// A roof's Rafter Cut and Fascia Depth: a depth finite, 0 to `MAX_COORD`; a two cut with a depth over 0, on a roof by
-    /// footprint (an extruded one's ends are its profile's).
+    /// A roof's Rafter Cut and Fascia Depth: a depth finite, 0 to `MAX_COORD` (0 ends a two cut's eave in a knife edge, as
+    /// Revit 2027 draws it); a two cut only on a roof by footprint (an extruded one's ends are its profile's).
     fn check_rafter_cut(r: &Roof) -> Result<(), String> {
         let d = r.fascia_depth;
         if !(d.is_finite() && (0.0..=MAX_COORD).contains(&d)) {
             return Err(format!("`fascia_depth` must be 0 to {MAX_COORD} mm, not {d}"));
         }
-        if r.rafter_cut != RafterCut::Plumb {
-            if r.extrusion.is_some() {
-                return Err("an extruded roof's ends are its profile's: `rafter_cut` is a roof by footprint's".into());
-            }
-            if d <= 0.0 {
-                return Err("a two cut `rafter_cut` needs a `fascia_depth` over 0 mm: how tall (plumb) or deep (square) its face is".into());
-            }
+        if r.rafter_cut != RafterCut::Plumb && r.extrusion.is_some() {
+            return Err("an extruded roof's ends are its profile's: `rafter_cut` is a roof by footprint's".into());
         }
         Ok(())
     }

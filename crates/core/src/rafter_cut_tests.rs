@@ -171,7 +171,6 @@ fn a_rafter_cut_refuses_what_it_cannot_build() {
     for (p, says) in [
         (json!({"rafter_cut": "two_cut_plumb", "fascia_depth": -10}), "fascia_depth"),
         (json!({"rafter_cut": "two_cut_plumb", "fascia_depth": 1e12}), "fascia_depth"),
-        (json!({"rafter_cut": "two_cut_square"}), "fascia_depth"),
         (json!({"rafter_cut": "bird"}), "rafter_cut"),
         (json!({"fascia_depth": "deep"}), "fascia_depth"),
     ] {
@@ -195,4 +194,60 @@ fn a_rafter_cut_refuses_what_it_cannot_build() {
             .unwrap();
     let e = fails(&mut s, "modify", json!({"id": x, "rafter_cut": "two_cut_plumb", "fascia_depth": 100}));
     assert!(e.contains("rafter_cut"), "{e}");
+}
+
+#[test]
+fn a_wall_attached_under_a_two_cut_eave_stops_at_its_level_cut() {
+    let mut s = Session::default();
+    let id = gabled(&mut s, json!({}));
+    let plumb = thickness(&s, id) / SLOPE.to_radians().cos();
+    let depth = (0.4 * plumb).round();
+    let made = run(&mut s, "wall", json!({"points": [[1000, 150], [7000, 150]]}));
+    let w = made["id"].as_u64().or(made["ids"][0].as_u64()).unwrap_or_else(|| panic!("{made}"));
+    run(&mut s, "modify", json!({"id": w, "attach_top": id}));
+    let top = |s: &Session| {
+        let Some(Element::Wall(wall)) = s.model.elements.get(w) else { panic!("no wall {w}") };
+        crate::walls::top_over(&s.model, wall, P2(4000.0, 150.0))
+    };
+    let (under, _) = under_top(&s, id, 4000.0, 150.0);
+    assert!(near(top(&s), under), "under a plumb eave, at its underside: {} vs {under}", top(&s));
+    run(&mut s, "modify", json!({"id": id, "rafter_cut": "two_cut_plumb", "fascia_depth": depth}));
+    let eave = under_top(&s, id, 4000.0, 0.0).1;
+    assert!(near(top(&s), eave - depth), "under a two cut, at its level cut: {} vs {}", top(&s), eave - depth);
+}
+
+#[test]
+fn a_two_cut_with_no_fascia_depth_ends_its_eave_in_a_knife_edge_as_revit_draws_it() {
+    let mut s = Session::default();
+    let plain = gabled(&mut s, json!({}));
+    let plumb = thickness(&s, plain) / SLOPE.to_radians().cos();
+    let tan = SLOPE.to_radians().tan();
+    for cut in ["two_cut_plumb", "two_cut_square"] {
+        let id = gabled(&mut s, json!({"rafter_cut": cut}));
+        assert_eq!(roof_of(&s, id).fascia_depth, 0.0);
+        let eave = under_top(&s, id, 4000.0, 0.0).1;
+        // Level with the eave's top until the underside rises to it.
+        for y in [0.5, plumb / tan / 2.0] {
+            let (under, _) = under_top(&s, id, 4000.0, y);
+            assert!(near(under, eave), "{cut}: level with the eave's top at y {y}: {under} vs {eave}");
+        }
+        // No piece of no area or of a height that isn't a number.
+        for (ring, bottom, top) in s.model.roof_prisms(roof_of(&s, id)) {
+            assert!(crate::geom::area(&ring).abs() > 1.0, "{cut}: a piece of no area");
+            assert!(ring.iter().all(|q| bottom.at(*q).is_finite() && top.at(*q) >= bottom.at(*q) - 1e-6), "{cut}: {ring:?}");
+        }
+        // Its 3D view and a section through it draw it.
+        let key = s.model.elements.id(id).unwrap();
+        let tris: Vec<_> = crate::view3d::own_meshes(&s.model, key, None).into_iter().flatten().collect();
+        assert!(!tris.is_empty() && tris.iter().flatten().flatten().all(|v| v.is_finite()), "{cut}: its 3D view");
+        let v = run(&mut s, "section", json!({"start": [4000, -1000], "end": [4000, 7000]}))["id"].as_u64().unwrap();
+        let view = crate::render::section_fit(&s.model, v, 400, 300);
+        let img = crate::render::section_image(&s.model, &crate::view3d::Scene::new(&s.model), v, view, &[]).unwrap();
+        let first = img.color(0.5, 0.5);
+        let drawn = (0..img.height)
+            .flat_map(|y| (0..img.width).map(move |x| (f64::from(x) + 0.5, f64::from(y) + 0.5)))
+            .filter(|&(x, y)| img.color(x, y) != first)
+            .count();
+        assert!(drawn > 100, "{cut}: the section draws it: {drawn} pixels");
+    }
 }
