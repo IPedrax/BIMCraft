@@ -627,3 +627,18 @@ fn gutters_on_two_roofs_touching_at_a_corner_keep_their_own_roofs_mitres() {
         assert!((x - y).abs() < 1.0, "a corner the other roof touches keeps the mitre round this roof: {alone:?} then {both:?}");
     }
 }
+
+#[test]
+fn a_gutter_keeps_to_its_eave_when_its_roofs_outline_is_given_again_in_another_order() {
+    let (mut s, id) = hip();
+    run(&mut s, "gutter", json!({"roof": id, "edges": [0], "type": "K5"}));
+    // The same square, its lines given east first: the south eave is edge 3 now, and the gutter goes with it.
+    let lines = json!([[[4000, 0], [4000, 4000]], [[4000, 4000], [0, 4000]], [[0, 4000], [0, 0]], [[0, 0], [4000, 0]]]);
+    run(&mut s, "edit_boundary", json!({"id": id, "sketch": lines}));
+    let r = roof(&s.model, id);
+    let south = (0..r.boundary.len())
+        .find(|k| crate::fascia::edge_run(r, *k).is_some_and(|(a, b)| a.1.abs() < 1e-6 && b.1.abs() < 1e-6))
+        .expect("a south edge");
+    assert_eq!(r.gutters[0].edges, vec![south]);
+    assert!(all(&s.model, id).iter().flatten().all(|q| q[1] <= 1e-6), "still along the south eave");
+}
