@@ -11210,6 +11210,10 @@ msgstr "Lateidiepte"
 msgid "Header Height"
 msgstr "Lateihoogte"
 
+#: crates/core/src/schedule.rs:738
+msgid "Header Length"
+msgstr ""
+
 #: crates/ui-egui/src/table_edit.rs:322
 msgid "Header:"
 msgstr "Koptekst:"
@@ -12439,7 +12443,7 @@ msgstr "Het begin is geen getal"
 msgid "Its type is its room's: change the room's"
 msgstr "Het type komt van de ruimte: wijzig dat van de ruimte"
 
-#: crates/core/src/framing/tags.rs:142
+#: crates/core/src/framing/tags.rs:148
 msgid "JOISTS"
 msgstr ""
 
@@ -13741,7 +13745,7 @@ msgstr ""
 msgid "MDF"
 msgstr "MDF"
 
-#: crates/core/src/framing/tags.rs:144
+#: crates/core/src/framing/tags.rs:150
 msgid "MEMBERS"
 msgstr ""
 
@@ -19320,7 +19324,7 @@ msgstr "Opvragen"
 msgid "Query used"
 msgstr "Gebruikte query"
 
-#: crates/core/src/framing/tags.rs:141
+#: crates/core/src/framing/tags.rs:147
 msgid "RAFTERS"
 msgstr ""
 
@@ -21140,7 +21144,7 @@ msgstr "Voert de opdracht van de plug-in uit"
 msgid "Runs {}"
 msgstr "Voert {} uit"
 
-#: crates/core/src/framing/tags.rs:143
+#: crates/core/src/framing/tags.rs:149
 msgid "STUDS"
 msgstr ""
 
@@ -28400,7 +28404,6 @@ msgid "Wide Lines"
 msgstr "Brede lijnen"
 
 #: crates/core/src/family.rs:331
-#: crates/core/src/schedule.rs:738
 #: crates/ui-egui/src/framing_ui.rs:1007
 #: crates/ui-egui/src/lineweights.rs:114
 #: crates/ui-egui/src/properties.rs:754

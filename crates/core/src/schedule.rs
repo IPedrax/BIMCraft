@@ -728,14 +728,14 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
             // What a framing plan and a header schedule call it: its size as named (`2x10`), species, grade, plies and mark,
-            // and a header's opening and width.
+            // and a header's opening and its length (Revit's framing schedules say Length; Length here is every member's cut length).
             (msg!("Size"), Kind::Text, From::Key("size")),
             (msg!("Species"), Kind::Text, From::Key("species")),
             (msg!("Grade"), Kind::Text, From::Key("grade")),
             (msg!("Plies"), Kind::Number, From::Key("plies")),
             (msg!("Mark"), Kind::Text, From::Key("mark")),
             (msg!("Opening"), Kind::Number, From::Ref("opening")),
-            (msg!("Width"), Kind::Length, From::Key("width")),
+            (msg!("Header Length"), Kind::Length, From::Key("width")),
         ],
     ),
     (

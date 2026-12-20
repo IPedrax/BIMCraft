@@ -96,12 +96,18 @@ pub fn size_text_plain(m: &Model, f: &Framing, mem: &Member) -> String {
 /// A header's size by the framing type's header rule it is (the first whose depth, plies and lie it has), where that rule
 /// names one; a header cut to fit under the plates is no rule's.
 fn header_size(m: &Model, f: &Framing, mem: &Member) -> Option<String> {
-    if mem.role != Role::Header {
+    // A wall's header over an opening (`<guid>/header`); a floor's headers round its openings are no header rule's.
+    if mem.role != Role::Header || !mem.key.ends_with("/header") {
         return None;
     }
-    let deep = |h: &crate::framing::Header| if h.flat { mem.section[0] } else { mem.section[1] };
-    let rule = framing_type(m, f)?.headers.iter().find(|h| h.plies == mem.plies && (h.depth - deep(h)).abs() < 0.5)?;
-    rule.size.clone()
+    // The rule the framing picked for it: the first whose `up_to` holds the rough opening, else the last. The header runs
+    // over the jacks either side, so the rough opening is its length less them.
+    let t = framing_type(m, f)?;
+    let width = (mem.s[1] - mem.s[0]) - 2.0 * f64::from(t.jacks) * t.thickness;
+    let rule = t.headers.iter().find(|h| h.up_to.is_none_or(|u| u >= width - super::EPS)).or(t.headers.last())?;
+    // Still as the rule makes it: not cut to fit under the plates, nor edited to another size.
+    let deep = if rule.flat { mem.section[0] } else { mem.section[1] };
+    (rule.plies == mem.plies && (rule.depth - deep).abs() < 0.5).then(|| rule.size.clone()).flatten()
 }
 
 /// The member of `f` whose key is `key`.

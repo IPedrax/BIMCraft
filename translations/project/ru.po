@@ -458,6 +458,10 @@ msgstr "Тончайшая линия"
 msgid "Headboard Height"
 msgstr "Высота изголовья"
 
+#: crates/core/src/schedule.rs:738
+msgid "Header Length"
+msgstr ""
+
 #: crates/core/src/family.rs:332
 msgid "Height"
 msgstr "Высота"
@@ -501,7 +505,7 @@ msgstr "Изоляция"
 msgid "Internal"
 msgstr "Внутренний"
 
-#: crates/core/src/framing/tags.rs:142
+#: crates/core/src/framing/tags.rs:148
 msgid "JOISTS"
 msgstr ""
 
@@ -569,7 +573,7 @@ msgstr "Длинный штрих"
 msgid "MDF"
 msgstr "МДФ"
 
-#: crates/core/src/framing/tags.rs:144
+#: crates/core/src/framing/tags.rs:150
 msgid "MEMBERS"
 msgstr ""
 
@@ -670,7 +674,7 @@ msgstr "Примечание"
 msgid "Number"
 msgstr "Номер"
 
-#: crates/core/src/framing/tags.rs:179
+#: crates/core/src/framing/tags.rs:185
 msgid "O.C."
 msgstr ""
 
@@ -805,7 +809,7 @@ msgstr "Номер проекта"
 msgid "Property Line"
 msgstr "Граница участка"
 
-#: crates/core/src/framing/tags.rs:141
+#: crates/core/src/framing/tags.rs:147
 msgid "RAFTERS"
 msgstr ""
 
@@ -876,7 +880,7 @@ msgstr "Номер помещения"
 msgid "Room Schedule"
 msgstr "Экспликация помещений"
 
-#: crates/core/src/framing/tags.rs:143
+#: crates/core/src/framing/tags.rs:149
 msgid "STUDS"
 msgstr ""
 
@@ -1235,7 +1239,6 @@ msgid "Wide Lines"
 msgstr "Толстые линии"
 
 #: crates/core/src/family.rs:331
-#: crates/core/src/schedule.rs:738
 msgid "Width"
 msgstr "Ширина"
 
