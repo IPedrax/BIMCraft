@@ -1136,7 +1136,11 @@ pub static ALL: &[Command] = &[
          none. Returns {family, type, made, loaded, model, plant}. Place it with `component {family, type, at, age? | \
          planted_height?}`: a plant is drawn at its mature size (the middle of its entry's range), at `age` years by its \
          growth curve (its entry's years to maturity and growth rate), or at `planted_height` mm with its spread in \
-         proportion, which wins over an age; 0 is not said",
+         proportion, which wins over an age; 0 is not said. `type {category: planting, family, name, plant? | values?}` \
+         links a type to a plant (`plant`, a GUID or botanical name; null unlinks), a type of the plant family taking at \
+         once the model and symbol of how it grows (said in `shaped`; changed since, `suggested_model` names them), or \
+         types its plant values (`values` {botanical, common, habit, mature_height: [lo, hi], flower_color: \"#rrggbb\", …}): \
+         with no plant any of them, linked only those its entry leaves empty, the rest being the database's",
         crate::plants::commands::plant,
     ),
     edit(

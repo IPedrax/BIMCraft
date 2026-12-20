@@ -74,7 +74,7 @@ msgstr "Cegła"
 msgid "Brick 225 x 75"
 msgstr "Cegła 225 × 75"
 
-#: crates/core/src/commands.rs:9457
+#: crates/core/src/commands.rs:9461
 msgid "Camera"
 msgstr "Kamera"
 
@@ -158,11 +158,11 @@ msgstr ""
 msgid "Copper"
 msgstr "Miedź"
 
-#: crates/core/src/commands.rs:3529
+#: crates/core/src/commands.rs:3533
 msgid "Copy"
 msgstr "Kopiuj"
 
-#: crates/core/src/commands.rs:3538
+#: crates/core/src/commands.rs:3542
 msgid "Copy to Clipboard"
 msgstr ""
 
@@ -190,7 +190,7 @@ msgstr ""
 msgid "Cut and Fill"
 msgstr ""
 
-#: crates/core/src/commands.rs:3548
+#: crates/core/src/commands.rs:3552
 msgid "Cut to Clipboard"
 msgstr ""
 
@@ -234,7 +234,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:22453
+#: crates/core/src/commands.rs:22457
 msgid "Dependent"
 msgstr "Zależny"
 
@@ -252,7 +252,7 @@ msgid "Desk"
 msgstr "Biurko"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:22246
+#: crates/core/src/commands.rs:22250
 msgid "Detail"
 msgstr ""
 
@@ -329,9 +329,9 @@ msgstr "Instalacja oświetleniowa"
 msgid "Electrical Power"
 msgstr "Instalacja elektryczna – zasilanie"
 
-#: crates/core/src/commands.rs:22085
-#: crates/core/src/commands.rs:22113
-#: crates/core/src/commands.rs:28350
+#: crates/core/src/commands.rs:22089
+#: crates/core/src/commands.rs:22117
+#: crates/core/src/commands.rs:28354
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Widok elewacji"
@@ -602,7 +602,7 @@ msgstr "Szerokość nogi"
 msgid "Length"
 msgstr "Długość"
 
-#: crates/core/src/commands.rs:12573
+#: crates/core/src/commands.rs:12577
 #: crates/core/src/model.rs:7345
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -656,7 +656,7 @@ msgstr "Oznaczenie"
 msgid "Masking"
 msgstr "Maskowanie"
 
-#: crates/core/src/commands.rs:16119
+#: crates/core/src/commands.rs:16123
 #: crates/core/src/schedule.rs:845
 msgid "Mass"
 msgstr "Bryła"
@@ -694,8 +694,8 @@ msgstr "Linie średnie"
 msgid "Membrane"
 msgstr "Membrana"
 
-#: crates/core/src/commands.rs:6381
-#: crates/core/src/commands.rs:26506
+#: crates/core/src/commands.rs:6385
+#: crates/core/src/commands.rs:26510
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4481
 #: crates/core/src/model.rs:9560
@@ -795,7 +795,7 @@ msgstr ""
 msgid "Panel"
 msgstr ""
 
-#: crates/core/src/commands.rs:3556
+#: crates/core/src/commands.rs:3560
 msgid "Paste"
 msgstr ""
 
@@ -845,7 +845,7 @@ msgstr "Powierzchnia rzutu"
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8297
+#: crates/core/src/commands.rs:8301
 msgid "Plant List"
 msgstr ""
 
@@ -878,8 +878,8 @@ msgstr ""
 msgid "Profile"
 msgstr ""
 
-#: crates/core/src/commands.rs:6854
-#: crates/core/src/commands.rs:6889
+#: crates/core/src/commands.rs:6858
+#: crates/core/src/commands.rs:6893
 #: crates/core/src/engine.rs:1592
 #: crates/core/src/title_starters.rs:35
 #: crates/core/src/title_starters.rs:55
@@ -891,7 +891,7 @@ msgstr "Projekt"
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14003
+#: crates/core/src/commands.rs:14007
 msgid "Property Line"
 msgstr ""
 
@@ -942,7 +942,7 @@ msgstr ""
 msgid "Roof tiles"
 msgstr "Dachówki"
 
-#: crates/core/src/commands.rs:17531
+#: crates/core/src/commands.rs:17535
 msgid "Room"
 msgstr "Pomieszczenie"
 
@@ -980,8 +980,8 @@ msgstr "Jastrych"
 msgid "Seat Height"
 msgstr "Wysokość siedziska"
 
-#: crates/core/src/commands.rs:21973
-#: crates/core/src/commands.rs:28349
+#: crates/core/src/commands.rs:21977
+#: crates/core/src/commands.rs:28353
 #: crates/core/src/schedule.rs:823
 #: crates/core/src/schedule.rs:842
 msgid "Section"
@@ -1214,7 +1214,7 @@ msgstr "Drewno"
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:14086
+#: crates/core/src/commands.rs:14090
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1266,7 +1266,7 @@ msgstr "Wysokość nieograniczona"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:22826
+#: crates/core/src/commands.rs:22830
 msgid "Unnamed"
 msgstr "Bez nazwy"
 
