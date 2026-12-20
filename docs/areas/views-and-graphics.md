@@ -1182,7 +1182,9 @@ and finish faces, once each, the core's before the layers' (so a point on the st
 `Model::reference_lines` and a section's `drawing_plane::references` offer them after the wall's own, which is what Tab steps
 through. A type change that takes away a layer a dimension measures to goes through, as Revit's does: the dimension loses that
 reference, or is deleted left with fewer than two, and the reply's `warning` says so (`dims::drop_lost_layers`, in the
-command's step); layers keep their GUIDs by place (`library::keep_parts`). The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
+command's step); a type's layers given again keep their GUIDs (`commands::keep_layers`): by the GUIDs given, as Type Properties sends
+them, so a moved layer takes its dimensions with it; without, by place when as many are given, else alike layers from
+each end, so one inserted or taken out moves no dimension onto another layer. The Dimension tool's Options Bar has Revit's **Prefer** (`dims::Prefer`: Wall
 centerlines, the default, Wall faces, Center of core, Faces of core): a click anywhere over a wall takes the line it names nearest
 the pointer (`dims::preferred`), unless a line lies right under the pointer (within a pixel and a half), and lights it (`pal().hover`, the element itself left untinted), and Tab starts from that
 line and reaches every line across the wall. Floors already follow a wall's core: Pick Walls' **Extend into wall (to core)**,
