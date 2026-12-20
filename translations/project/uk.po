@@ -505,7 +505,7 @@ msgstr "Ізоляція"
 msgid "Internal"
 msgstr "Внутрішній"
 
-#: crates/core/src/framing/tags.rs:148
+#: crates/core/src/framing/tags.rs:147
 msgid "JOISTS"
 msgstr "БАЛКИ"
 
@@ -573,7 +573,7 @@ msgstr "Довгий штрих"
 msgid "MDF"
 msgstr "МДФ"
 
-#: crates/core/src/framing/tags.rs:150
+#: crates/core/src/framing/tags.rs:149
 msgid "MEMBERS"
 msgstr "ЕЛЕМЕНТИ"
 
@@ -653,7 +653,7 @@ msgstr "Назва"
 msgid "New Construction"
 msgstr "Нове будівництво"
 
-#: crates/core/src/schedule.rs:1660
+#: crates/core/src/schedule.rs:1666
 msgid "No"
 msgstr "Ні"
 
@@ -674,7 +674,7 @@ msgstr "Примітка"
 msgid "Number"
 msgstr "Номер"
 
-#: crates/core/src/framing/tags.rs:185
+#: crates/core/src/framing/tags.rs:184
 msgid "O.C."
 msgstr "ПО ОСЯХ"
 
@@ -755,7 +755,7 @@ msgstr "Стадія"
 msgid "Phases"
 msgstr "Стадії"
 
-#: crates/core/src/framing.rs:1515
+#: crates/core/src/framing.rs:1524
 #: crates/core/src/model.rs:6972
 #: crates/core/src/model.rs:7033
 #: crates/core/src/model.rs:7040
@@ -809,7 +809,7 @@ msgstr "Номер проєкту"
 msgid "Property Line"
 msgstr "Межа ділянки"
 
-#: crates/core/src/framing/tags.rs:147
+#: crates/core/src/framing/tags.rs:146
 msgid "RAFTERS"
 msgstr "КРОКВИ"
 
@@ -880,7 +880,7 @@ msgstr "Номер приміщення"
 msgid "Room Schedule"
 msgstr "Відомість приміщень"
 
-#: crates/core/src/framing/tags.rs:149
+#: crates/core/src/framing/tags.rs:148
 msgid "STUDS"
 msgstr "СТІЙКИ"
 
@@ -1254,7 +1254,7 @@ msgstr "Дерево"
 msgid "Worktop"
 msgstr "Стільниця"
 
-#: crates/core/src/schedule.rs:1660
+#: crates/core/src/schedule.rs:1666
 msgid "Yes"
 msgstr "Так"
 
