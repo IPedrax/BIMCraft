@@ -9091,6 +9091,22 @@ fn framing_callout_takes_two_clicks_across_a_framed_floor_or_one_spot_twice_for_
 }
 
 #[test]
+fn escape_after_a_framing_callouts_first_click_drops_the_line_and_keeps_the_tool_as_revit_does() {
+    let (mut h, floor) = framed_floor();
+    press(&mut h, "Annotate");
+    press_in_panel(&mut h, "Tag", "Framing Callout");
+    click(&mut h, P2(1000.0, 2000.0));
+    assert!(matches!(h.state().tool, Tool::FramingCallout(Some((id, _))) if id == floor), "it starts on the floor");
+    // The first Esc drops the line begun, as Section, Grid and Measure do.
+    key(&mut h, Key::Escape);
+    assert_eq!(h.state().tool, Tool::FramingCallout(None), "the tool stays");
+    assert!(ids(&h, "tag").is_empty(), "no callout was made");
+    // The second leaves it.
+    key(&mut h, Key::Escape);
+    assert!(!matches!(h.state().tool, Tool::FramingCallout(_)), "{:?}", h.state().tool);
+}
+
+#[test]
 fn framing_tag_tags_the_member_clicked() {
     let (mut h, floor) = framed_floor();
     let (key, at) = {
