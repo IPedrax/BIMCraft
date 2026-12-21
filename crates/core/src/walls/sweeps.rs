@@ -302,7 +302,7 @@ fn right(d: P2) -> P2 {
 
 /// The way a sweep's profile x runs across its end at `at` (`before` the way it comes in, `after` the way it goes on): square
 /// to the run where nothing meets it, else the mitre's, as long as it must be to keep the profile's size.
-fn across(before: P2, after: P2) -> P2 {
+pub(crate) fn across(before: P2, after: P2) -> P2 {
     let m = (right(before) + right(after)).unit();
     let c = m.dot(right(before));
     if c < 0.05 { right(before) } else { m * (1.0 / c) }

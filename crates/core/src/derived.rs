@@ -175,6 +175,8 @@ const MAX_BANDS: i64 = 64;
 pub const RARE: &[&str] = &[
     "refplane",
     "toposolid",
+    // Roofs: a fascia's ends look for the same fascia on any roof.
+    "roof",
     "pointcloud",
     "cadimport",
     "image",

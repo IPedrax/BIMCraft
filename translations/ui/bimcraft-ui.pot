@@ -35559,3 +35559,124 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8337
 msgid "Orientation:"
 msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4139
+msgid "Add/Remove Segments works in a 3D view."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:256
+msgid "Add/Remove Segments: click an eave of the roof to run this fascia along it, or one it runs on to take it off"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:181
+msgid "Click a roof's level eave to run the fascia along it."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:222
+msgid "Click an eave of the fascia's roof to add it to the fascia, or one it runs on to take it off."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8855
+msgid "Click an eave of the roof to add it to the fascia, or one it runs on to take it off. Esc ends."
+msgstr ""
+
+#: crates/core/src/graphics.rs:172
+#: crates/ui-egui/src/lib.rs:2972
+#: crates/ui-egui/src/lib.rs:3022
+msgid "Fascias"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:263
+msgid "Flip About Horizontal Axis"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:262
+msgid "Flip About Horizontal Axis: the profile turned upside down about the fascia's run"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:267
+msgid "Flip About Vertical Axis"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:266
+msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:325
+msgid "Horizontal Profile Offset"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8881
+msgid "In a 3D view, click a roof's level eaves to run a fascia along them."
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:173
+msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
+msgstr ""
+
+#: crates/core/src/commands.rs:3075
+msgid "Modify Fascia"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:2417
+msgid "Pick the fascia's Profile"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2970
+msgid "Place Fascia"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8799
+msgid "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+msgstr ""
+
+#: crates/core/src/commands.rs:3085
+msgid "Remove Fascia"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:278
+msgid "Restart Fascia"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:277
+msgid "Restart Fascia: the next click starts a new fascia, rather than going on with the last one"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2312
+msgid "Roof by Footprint"
+msgstr ""
+
+#: crates/core/src/commands.rs:3053
+#: crates/ui-egui/src/lib.rs:2309
+msgid "Roof: Fascia"
+msgstr ""
+
+#: crates/ui-egui/src/canvas.rs:4129
+msgid "Roof: Fascia places in a 3D view: open one and click a roof's eave."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8802
+msgid "Roof: Fascia works in 3D views: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2311
+msgid "Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:324
+msgid "Vertical Profile Offset"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/fascias.rs:345
+msgid "`{}` is not a value here"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:345
+msgctxt "category"
+msgid "Fascia"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:345
+msgctxt "category-plural"
+msgid "Fascias"
+msgstr ""

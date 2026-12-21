@@ -1772,6 +1772,30 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     out
 }
 
+/// Roof `id`'s fascias ([`crate::fascia`]), each run a mesh of the roof's, in its material's colour (none, the roof's); a
+/// section cuts them as it cuts any mesh.
+fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
+    crate::fascia::built(m, id)
+        .into_iter()
+        .map(|b| {
+            let color = m.materials.get(&b.material).map_or(ROOF, |x| Rgb(x.color[0], x.color[1], x.color[2]));
+            Solid::Mesh {
+                owner: id,
+                color,
+                tex: skin(m, &b.material),
+                caps: 0,
+                round: false,
+                shared: false,
+                cut: true,
+                tris: b.tris,
+                vis: crate::family::visibility::FASCIA,
+                part: 0,
+                details: None,
+            }
+        })
+        .collect()
+}
+
 /// Wall `id`'s sweeps ([`walls::sweeps`]), each a mesh in its material's colour (none, the wall's), with the circular
 /// geometry retained for section cuts.
 fn sweep_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
@@ -2816,9 +2840,12 @@ fn solids_in_with(
             && let Some(solids) = imported_solids(m, id, imported_color(e))
         {
             out.extend(solids);
-            // A wall's sweeps are this project's own, on whatever drew the wall.
+            // A wall's sweeps and a roof's fascias are this project's own, on whatever drew the wall or the roof.
             if matches!(e, Element::Wall(_)) {
                 out.extend(sweep_solids(m, id, index));
+            }
+            if matches!(e, Element::Roof(_)) {
+                out.extend(fascia_solids(m, id));
             }
             continue;
         }
@@ -2826,7 +2853,10 @@ fn solids_in_with(
             Element::Wall(w) if crate::curtain::pattern(m, w).is_some() => curtain_solids(&mut out, m, id, w),
             Element::Wall(_) => out.extend(wall_solids(m, id, index)),
             Element::Floor(_) => out.extend(framed_floor(m, id, host_slab_solids(m, id, e, index))),
-            Element::Roof(_) => out.extend(framed_roof(m, id, host_slab_solids(m, id, e, index))),
+            Element::Roof(_) => {
+                out.extend(framed_roof(m, id, host_slab_solids(m, id, e, index)));
+                out.extend(fascia_solids(m, id));
+            }
             Element::Ceiling(_) => out.extend(host_slab_solids(m, id, e, index)),
             Element::Toposolid(_) => out.extend(host_slab_solids(m, id, e, index)),
             Element::Toposurface(_) => out.extend(slab_solids(m, id, e)),

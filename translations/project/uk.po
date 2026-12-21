@@ -1,7 +1,7 @@
 # BIMCraft project translations.
 # SPDX-License-Identifier: MIT OR Apache-2.0
 msgid ""
-msgstr "Project-Id-Version: BIMCraft\\nLanguage: uk\\nMIME-Version: 1.0\\nContent-Type: text/plain; charset=UTF-8\\nContent-Transfer-Encoding: 8bit\\n"
+msgstr "Project-Id-Version: BIMCraft\\nLanguage: uk\\nMIME-Version: 1.0\\nContent-Type: text/plain; charset=UTF-8\\nContent-Transfer-Encoding: 8bit\\n\n"
 
 #: crates/core/src/sheet.rs:1781
 msgid "AS INDICATED"
@@ -1413,3 +1413,15 @@ msgstr "просторовий"
 #: crates/core/src/commands.rs:3043
 msgid "Wall Sweep Properties"
 msgstr "Властивості профілю стіни"
+
+#: crates/core/src/commands.rs:3075
+msgid "Modify Fascia"
+msgstr "Змінити лобову дошку"
+
+#: crates/core/src/commands.rs:3085
+msgid "Remove Fascia"
+msgstr "Видалити лобову дошку"
+
+#: crates/core/src/commands.rs:3053
+msgid "Roof: Fascia"
+msgstr "Дах: лобова дошка"

@@ -1435,3 +1435,15 @@ msgstr "ruimtelijk"
 #: crates/core/src/commands.rs:3043
 msgid "Wall Sweep Properties"
 msgstr ""
+
+#: crates/core/src/commands.rs:3075
+msgid "Modify Fascia"
+msgstr ""
+
+#: crates/core/src/commands.rs:3085
+msgid "Remove Fascia"
+msgstr ""
+
+#: crates/core/src/commands.rs:3053
+msgid "Roof: Fascia"
+msgstr ""
