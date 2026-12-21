@@ -433,6 +433,100 @@ fn a_plan_cuts_a_profiled_mullion_to_its_outline_not_its_box() {
     assert!((lo - 960.0).abs() < 1.0 && (hi - 1040.0).abs() < 1.0, "{lo} {hi}");
 }
 
+#[test]
+fn a_plan_cuts_a_hollow_profile_to_its_outline_with_its_holes_open() {
+    use crate::geom::P2;
+    let mut s = session();
+    // A storefront mullion, in inches: a 2" by 5" tube with a glazing pocket each side, a chamfered face and two hollows.
+    let inch = |c: &[[f64; 2]]| -> Vec<[f64; 2]> { c.iter().map(|p| [p[0] * 25.4, p[1] * 25.4]).collect() };
+    let ring = |c: &[[f64; 2]]| -> Vec<Value> {
+        let c = inch(c);
+        (0..c.len()).map(|i| json!({"start": c[i], "end": c[(i + 1) % c.len()]})).collect()
+    };
+    let mut lines = ring(&[
+        [-1.0, -2.625],
+        [-0.875, -2.75],
+        [0.875, -2.75],
+        [1.0, -2.625],
+        [1.0, -0.5],
+        [0.5, -0.5],
+        [0.5, 0.5],
+        [1.0, 0.5],
+        [1.0, 2.25],
+        [-1.0, 2.25],
+        [-1.0, 0.5],
+        [-0.5, 0.5],
+        [-0.5, -0.5],
+        [-1.0, -0.5],
+    ]);
+    lines.extend(ring(&[[-0.875, 0.625], [0.875, 0.625], [0.875, 2.125], [-0.875, 2.125]]));
+    lines.extend(ring(&[[-0.875, -2.625], [0.875, -2.625], [0.875, -0.625], [-0.875, -0.625]]));
+    run(&mut s, "family", json!({"name": "Storefront", "category": "profile", "types": {"T": {}}, "profile": lines}));
+    run(&mut s, "type", json!({"category": "mullion", "name": "Storefront", "profile": {"family": "Storefront", "type": "T"}}));
+    grid(
+        &mut s,
+        "Fronts",
+        json!({"columns": {"segments": [1000]}, "rows": {"segments": [10000]}, "vertical": [[{"type": "Storefront"}]], "horizontal": [[null]], "borders": "none"}),
+    );
+    let id = wall(&mut s, "Fronts", 2000.0, 3000.0);
+    run(&mut s, "scale", json!({"view": "Level 1", "scale": 5}));
+    // The mullion's outline and hollows, in the plan's millimetres: x along the wall from its box's centre, y across it.
+    let l = layout_of(&s, id);
+    let (p, shape) = mullions(&l)[0];
+    let Some(profiled) = &shape.profile else { panic!("profiled") };
+    let region = &profiled.rings[0];
+    assert_eq!(region.holes.len(), 2);
+    let [along, up, across] = p.centre;
+    let (ax, o) = (l.surface.axes(along, p.turn), l.surface.at(along, up, across));
+    let world = |c: &P2| P2(o[0] + ax[0][0] * c.0 + ax[1][0] * c.1, o[1] + ax[0][1] * c.0 + ax[1][1] * c.1);
+    let outline: Vec<P2> = region.outer.iter().map(world).collect();
+    let around = |r: &[P2]| -> f64 { (0..r.len()).map(|i| r[i].dist(r[(i + 1) % r.len()])).sum() };
+    let edges = std::iter::once(&region.outer).chain(&region.holes).map(|r| around(r)).sum::<f64>();
+    // What the plan draws of it, two pixels a millimetre.
+    use crate::render::{self, Prim};
+    let view = render::View { scale: 2.0, cx: 1000.0, cy: 0.0, width: 1200, height: 1200, angle: 0.0 };
+    let d = render::draw(&s.model, s.model.levels()[0].0, view);
+    let mine = |q: &(f32, f32)| {
+        let q = view.mm(*q);
+        let n = outline.len();
+        crate::geom::contains(&outline, q) || (0..n).any(|i| crate::geom::dist_to_segment(q, outline[i], outline[(i + 1) % n]) < 1.0)
+    };
+    // Its cut lines: the outline and each hollow, once each, and nothing across it. Pieces of it each outlined would draw
+    // seams across the solid, and their sharp corners, mitred, the spikes a plan showed.
+    let lines: Vec<Vec<P2>> = d
+        .prims
+        .iter()
+        .zip(&d.owners)
+        .filter(|(_, o)| **o == Some(id))
+        .filter_map(|(p, _)| match p {
+            Prim::Line { pts, closed: true, .. } if pts.iter().all(mine) => Some(pts.iter().map(|q| view.mm(*q)).collect()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines.len(), 3, "the outline and its two hollows: {} rings", lines.len());
+    let drawn: f64 = lines.iter().map(|r| around(r)).sum();
+    assert!((drawn - edges).abs() < 0.01 * edges, "its edges, {edges} mm long, drawn once: {drawn}");
+    // Its fill as a front end draws it, each ring cut in triangles by ear (the desktop's canvas does): together the tube less
+    // its pockets, chamfers and hollows.
+    let tri = |a: P2, b: P2, c: P2| ((b.0 - a.0) * (c.1 - a.1) - (c.0 - a.0) * (b.1 - a.1)).abs() / 2.0;
+    let fills: Vec<Vec<P2>> = d
+        .prims
+        .iter()
+        .zip(&d.owners)
+        .filter(|(_, o)| **o == Some(id))
+        .filter_map(|(p, _)| match p {
+            Prim::Fill { rings, .. } => Some(
+                rings.iter().filter(|r| r.iter().all(mine)).map(|r| r.iter().map(|q| view.mm(*q)).collect::<Vec<P2>>()).collect::<Vec<_>>(),
+            ),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let cut: f64 = fills.iter().flat_map(|r| crate::geom::triangulate(r).into_iter().map(move |[a, b, c]| tri(r[a], r[b], r[c]))).sum();
+    let want = (10.0 - 1.0 - 0.125 * 0.125 - 1.75 * 1.5 - 1.75 * 2.0) * 25.4 * 25.4;
+    assert!((cut - want).abs() < 0.03 * want, "its triangles cover the tube less its hollows, {want} square mm: {cut}");
+}
+
 // ---------- IFC ----------
 
 #[test]
