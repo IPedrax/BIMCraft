@@ -234,7 +234,7 @@ msgstr "Коэффициент спроса"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23577
+#: crates/core/src/commands.rs:23589
 msgid "Dependent"
 msgstr "Зависимый"
 
@@ -252,7 +252,7 @@ msgid "Desk"
 msgstr "Письменный стол"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23370
+#: crates/core/src/commands.rs:23382
 msgid "Detail"
 msgstr "Узел"
 
@@ -329,9 +329,9 @@ msgstr "Электроосвещение"
 msgid "Electrical Power"
 msgstr "Силовое электрооборудование"
 
-#: crates/core/src/commands.rs:23209
-#: crates/core/src/commands.rs:23237
-#: crates/core/src/commands.rs:29819
+#: crates/core/src/commands.rs:23221
+#: crates/core/src/commands.rs:23249
+#: crates/core/src/commands.rs:29831
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -721,7 +721,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:6692
-#: crates/core/src/commands.rs:27823
+#: crates/core/src/commands.rs:27835
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:10023
@@ -1051,8 +1051,8 @@ msgstr "Стяжка"
 msgid "Seat Height"
 msgstr "Высота сиденья"
 
-#: crates/core/src/commands.rs:23097
-#: crates/core/src/commands.rs:29818
+#: crates/core/src/commands.rs:23109
+#: crates/core/src/commands.rs:29830
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1512
 msgid "Section"
@@ -1344,7 +1344,7 @@ msgstr "Неограниченная высота"
 msgid "Unclassified"
 msgstr "Без классификации"
 
-#: crates/core/src/commands.rs:23950
+#: crates/core/src/commands.rs:23962
 msgid "Unnamed"
 msgstr "Без имени"
 

@@ -8053,7 +8053,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23577
+#: crates/core/src/commands.rs:23589
 msgid "Dependent"
 msgstr "Phụ thuộc"
 
@@ -8159,7 +8159,7 @@ msgstr "Tách đỉnh/chân"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23370
+#: crates/core/src/commands.rs:23382
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -30255,7 +30255,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr ""
 
-#: crates/core/src/commands.rs:23950
+#: crates/core/src/commands.rs:23962
 msgid "Unnamed"
 msgstr "Chưa đặt tên"
 
