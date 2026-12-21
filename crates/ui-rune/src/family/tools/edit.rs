@@ -141,6 +141,7 @@ fn stays_said(s: &Stays, names: &Names) -> String {
         Stays::Formula(n) => tf("A number of {} the move would change is worked out by a formula: change it in Family Types.", &[&said(n)]),
         Stays::Hosted(n) => tf("{} would leave the plane it is drawn on: move that plane with it.", &[&said(n)]),
         Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to move.", &[&said(n)]),
+        Stays::Code(n) => tf("{} stands where its code puts it: change its code to move it.", &[&said(n)]),
     }
 }
 
@@ -216,6 +217,7 @@ fn refused_said(r: &TransformRefused, how: &Transform, names: &Names) -> String 
                 ),
             },
             Stays::Mesh(n) => tf("{} is a file's triangles: it has no sketch to change.", &[&said(n)]),
+            Stays::Code(n) => tf("{} stands where its code puts it: change its code to change it.", &[&said(n)]),
         },
         TransformRefused::Unsat(u) => names.origin.unsat(u),
         TransformRefused::NotScaled(n) => tf(

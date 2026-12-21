@@ -523,6 +523,7 @@ pub fn template(m: &Model, which: &str, host: Option<Id>, level: Option<&str>, s
         kind: Some(Kind::Length),
         heading: Some(word(msg!("Total Length"))),
         total: true,
+        ..Field::default()
     };
     let weight = Field { name: "Weight".into(), total: true, ..Field::default() };
     let (base, mut fields, sort) = if which == "steel_summary" {
