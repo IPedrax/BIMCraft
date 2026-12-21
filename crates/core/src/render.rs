@@ -9927,6 +9927,10 @@ fn framing_callout(d: &mut Drawing, m: &Model, t: &Tag, [a, b]: [P2; 2]) {
     let (sin, cos) = angle.sin_cos();
     let at = (mid.0 + sin * 8.0, mid.1 - cos * 8.0);
     let from = d.prims.len();
+    // Cleared of the joists it lies over, as a framing plan masks its callouts: paper a little past the lettering all round.
+    let (w, h) = (font::width(&text, 10.0) / 2.0 + 4.0, 8.0);
+    let corner = |dx: f32, dy: f32| (at.0 + dx * cos - dy * sin, at.1 + dx * sin + dy * cos);
+    d.push(Prim::Fill { rings: vec![vec![corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)]], color: PAPER });
     d.text_turned(&text, at, 10.0, angle, INK);
     d.grow(from, mid);
 }
