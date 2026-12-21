@@ -349,7 +349,7 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                 let t = &mut to.types;
                 let layers = match c.as_str() {
                     "wall" => t.wall.get_mut(&name).map(|x| &mut x.layers),
-                    "floor" => t.floor.get_mut(&name).map(|x| &mut x.layers),
+                    "floor" | "hardscape" => t.floor.get_mut(&name).map(|x| &mut x.layers),
                     "roof" => t.roof.get_mut(&name).map(|x| &mut x.layers),
                     "ceiling" => t.ceiling.get_mut(&name).map(|x| &mut x.layers),
                     "toposolid" => t.toposolid.get_mut(&name).map(|x| &mut x.layers),
@@ -589,7 +589,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
     match kind {
         Kind::Type(c) => match c.as_str() {
             "wall" => one(&mut t.wall, Some(&f.wall), name),
-            "floor" => one(&mut t.floor, Some(&f.floor), name),
+            "floor" | "hardscape" => one(&mut t.floor, Some(&f.floor), name),
             "toposolid" => one(&mut t.toposolid, Some(&f.toposolid), name),
             "ceiling" => one(&mut t.ceiling, Some(&f.ceiling), name),
             "roof" => one(&mut t.roof, Some(&f.roof), name),
