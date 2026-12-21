@@ -3,20 +3,31 @@
 Moved from the root `CLAUDE.md`, word for word: the root keeps the rules and the map, and this file is read when the area is touched.
 
 A mass (`Mass`, category `mass`) is a footprint (`Mass::footprint`: counter-clockwise whichever way `boundary` runs) extruded from
-`base_offset` over `level` up to `top_level` or `height`, as a shaft is, with `params`. Given a `top` outline (as many points as
-`boundary`, twin for twin, and running the same way round; `Mass::top_ring` has it counter-clockwise like the footprint) it is lofted
-straight between the two (`Mass::lofted`: a `top` equal to the footprint is no loft, and the `mass` command drops it; its `lean`
-parameter makes `top` by moving the footprint sideways, a sloped mass). `Model::mass_outline(ms, z)` is the cross section at a height,
-the footprint, or each corner that far along its way to its twin (`massing::ring_at`), and everything that measures a mass asks it:
-floors, the `massfloor` and `mass` schedules, gross floor area, the plan, snaps. The area is a quadratic of the height, so
-`Model::mass_volume` is Simpson's rule on three cross sections, exact. `massing::loft_problem` (which `Model::check` and the IFC import
-both ask) refuses a top outline that doesn't pair up, runs the other way round, or collapses the cross section at some sixteenth of
-the way up. A plan dashes the outline at its cut height where the plane passes through it (`Model::mass_cut_by`); a section outlines
+`base_offset` over `level` up to `top_level` or `height`, as a shaft is, with `params`. A `top` outline runs the same way round as the footprint.
+`Mass::top_ring` returns the original top corners in counter-clockwise order. The `mass` command drops a `top` identical to the
+footprint and accepts `lean` to make the top by moving the footprint sideways.
+
+**Pairing the outlines.** Equal corner counts pair by index as drawn. With different counts, the first counter-clockwise corners
+pair. Walk both outlines from there, including the closing edge. At each corner on either outline, split the opposite edge at
+the same fraction of its perimeter. For example, a corner a quarter of the way round a 20 m top pairs with the point 8 m along
+a 32 m footprint. Each original corner survives. The splits are temporary and the two ends of the mass keep the original lists.
+To change how a blend twists, change which corner comes first on one outline. Mirroring keeps the same starting pair.
+The original outlines need distinct consecutive points and the combined section must fit the usual `MAX_POINTS` limit.
+
+`Model::mass_outline(ms, z)` takes the section at a height. Each pair of points travels in a straight line between the two
+outlines (`massing::ring_at`). Floors, the `massfloor` and `mass` schedules, gross floor area, plans and snaps use that section.
+Since the pairing stays fixed, each coordinate is linear in height and the signed area is quadratic. Simpson's rule on three
+sections still gives the exact volume over any interval within the mass (`Model::mass_volume`). `massing::loft_problem` checks
+winding and collapse for both the model and IFC import. For a blend with different counts it checks the quadratic's interior
+minimum, including between sample heights. It also checks for a corner meeting a non-adjacent edge during the blend.
+A crossed section can have positive signed area. Equal counts keep the existing checks at sixteenths.
+
+A plan dashes the outline at its cut height where the plane passes through it (`Model::mass_cut_by`); a section outlines
 where its line cuts it and never fills it in poché (`section` leaves masses out of `cuts`; a straight one's stretches come from
 `view3d::crossings`, a lofted one's lines from `massing::section_lines`, the cut of its skin of triangles, joined end to end); 3D draws
-a straight one as a slab and a lofted one as `massing::tris`, a closed skin turned out (two triangles on a side whose twin
-edges are parallel, which makes it flat; a side that twists is cut into `massing::STRIPS` strips up its height, so a twisted loft's volume
-in 3D and IFC is a percent or two under the exact one, while the areas and volumes the model reports are exact),
+a straight one as a slab and a lofted one as `massing::tris`, a closed skin turned out. Flat sides need two triangles. Twisting
+sides use up to `massing::STRIPS` strips up the height. On a blend with different counts the caps meet every split and all sides
+share the same strip heights to keep the skin closed. A twisted skin in 3D and IFC approximates the curved surface. A mass is
 see-through by `graphics::MASS_TRANSPARENCY` unless the view's graphics say otherwise (`Look::with` starts a mass's override there, so a
 project with masses never takes its plain shortcut). Show Mass (`show_mass`, MH) is `graphics {hide|show: [mass]}` on one view.
 `Model::mass_slices` is the levels it crosses, from its base up to, not including, its top, each with how far the mass goes up from
@@ -29,8 +40,9 @@ so a second run finds them by it, gives them the mass's outline at their level (
 as `stale` the ones on levels the mass no longer crosses and deletes those only with `prune`. `wall_by_face`, `floor_by_face` and
 `roof_by_face` build their element by running `wall`, `floor` and `roof` with the face's parameters, so those commands' checks stay the
 one place, and leave `Mass Face`, `{mass, face}`: an edge number (numbered from the first point, counter-clockwise) for a wall, `"top"`
-for a floor or a roof. A wall stands plumb, so only on a face whose top edge is right over its bottom edge (`massing::plumb`); a floor
-and a roof lie on the top outline. `update_by_face` (UF; Revit's Update to Face has no default shortcut) rebuilds the geometry of the
+for a floor or a roof. A wall needs a plumb face over the whole original footprint edge, including any points inserted inside
+it (`massing::plumb`). The splits never introduce new face numbers. Floors and roofs lie on the original top outline.
+`update_by_face` (UF) rebuilds the geometry of the
 ones asked for, a mass's, or all of them (`massing::follow`: a wall's ends, level, offset and height or top level; a floor's or roof's
 boundary, level and offset; a roof's eaves keep its overhang past the mass's top outline; the type, a roof's slope and the rest stay)
 and refuses the lot, naming each, when a face is gone or too small for a roof's overhang. A failed update changes no element or undo step. A mass
@@ -38,8 +50,9 @@ mirrored in place runs its outline round the other way, so `relocate` renumbers 
 else ties them to the mass, and IFC carries no mark: what comes back from a file is ordinary. `commands::category` reads `mass` and
 `masses` as `mass` (it trims every trailing `s`, which would make `ma`). IFC writes a mass as an `IFCBUILDINGELEMENTPROXY` of object type
 `Mass`, its footprint swept up; a lofted one is a closed `IFCTRIANGULATEDFACESET` with a `BIMCraft_Mass` property set (`ifc::LOFT`) whose
-`Loft` says as JSON how the footprint and the top outline pair up, since a face set doesn't. Import reads those before the proxies that
-become components of families, and takes a lofted one only when that set's outlines are the body's bottom and its top; a mass whose
+`Loft` holds the two original ordered outlines as JSON. Import checks them against the caps before reading family proxies. For
+different corner counts it compares corners in cyclic order, allowing subdivisions along straight edges, then restores the
+original point lists so the pairing can be computed again. A mass whose
 outline changes from base to top with no such set is left out and listed. The desktop's Massing tab has the Mass tool (`Tool::Mass`:
 corners clicked, Enter or the first corner again finishes, `finish_mass`), Show Mass (the button is pressed while the view shows
 masses) and, for each selected mass, the Model by Face buttons, which run the face commands, and Update to Face; a mass's Properties

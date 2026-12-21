@@ -48,6 +48,7 @@ mod carrier;
 mod catalogue;
 mod cut_geometry;
 mod join_geometry;
+mod model_by_code;
 mod quantities;
 mod rebar_detail;
 mod work_plane;
@@ -805,9 +806,9 @@ pub static ALL: &[Command] = &[
         &["MS"],
         "{boundary: [[x,y],…], level?, top_level?, height?, base_offset?, top?: [[x,y],…], lean?: [dx,dy], name?} a mass, Revit's \
          conceptual volume: the footprint extruded from `base_offset` above the level up to the next level, or `height` mm, or up \
-         to `top_level`. With `top`, an outline of as many points as the footprint (twin for twin, running the same way round), \
-         it is lofted straight from the footprint to it; `lean` makes one by moving the footprint sideways by [dx, dy] for its \
-         top, a sloped mass. Drawn dashed in plans and sections (the outline at the height they cut it, between the two when \
+         to `top_level`. With `top`, an outline running the same way round, loft it from the footprint to the top. Equal counts \
+         pair corners in order. Different counts pair equal perimeter fractions from the first counter-clockwise corners. \
+         `lean` moves the footprint sideways by [dx, dy] for its top, a sloped mass. Drawn dashed in plans and sections (the outline at the height they cut it, between the two when \
          lofted), a see-through solid in 3D; its own category, `mass`, which views may hide. Its areas and volumes, per level \
          too, are those of the cross sections between its outlines, exactly. Make \
          floors from it with `mass_floors`, walls, a floor and a roof from its faces with `wall_by_face`, `floor_by_face` \
@@ -1806,9 +1807,11 @@ pub static ALL: &[Command] = &[
          line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
          leader starts too; 1), in pen `border_pen` (0 to 16; 1). A new one starts as `like` says, or as 2.5mm Arial. A \
-         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes following; `delete` takes it away while no \
-         note is of it. Without `name`, it lists every type, the fonts this system has, and the font that letters each type \
-         here (`drawn_with`). Under a built-in technical standard its text types are read-only: `custom_standard` makes a copy",
+         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes, viewport titles and annotation-family \
+         labels that fall back to it following; `delete` takes it away while no note, viewport title or annotation-family \
+         label uses it. Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
+         (`drawn_with`), the types the standard owns (`owned`) and what uses each type (`usage`: notes, viewport titles and \
+         annotation-family labels). Under a built-in technical standard its text types are read-only: `custom_standard` makes a copy",
         text_type,
     ),
     edit(
@@ -2601,6 +2604,46 @@ pub static ALL: &[Command] = &[
         crate::project_info::project_info,
     )
     .menu("Manage > Project Information"),
+    edit(
+        "model_by_code",
+        ui_msg!("Model by Code"),
+        &[],
+        "{family, form?: id | GUID, code?, material?, void?, dry_run?} Model by Code: a form of family `family` whose shape a \
+         script makes from the family's parameters (Rhai, a small language like JavaScript and Rust). Without `form` a new one is \
+         added (`code` required); with it, that Model by Code form's `code`, `material` (what a shape that names none is made \
+         of: a library material or a material parameter's name) or `void` changed. Every type is run first: a failure for any \
+         refuses the change, naming the type and the line (`line 4, column 9: ...`); `dry_run` runs them and changes nothing. \
+         Returns {family, form: {id, guid}, types: [{type, solids | surfaces, triangles, volume (mm3) | area (mm2), materials: \
+         {name: mm3 | mm2}, bounds: [[x, y, z], [x, y, z]], reads: [parameters read], printed: [lines `print` wrote]}]}. \
+         THE CODE: millimetres, degrees, the family's own axes (x along the component, y to its left, z up from its base; \
+         a door's or a window's wall runs along x). The form stands where the code puts it. `p` is the family's parameters \
+         worked out for the type or component being built: `p.Width`, or `p[\"Rough Width\"]` (a space may also be written \
+         `_`: `p.Rough_Width`); a length, angle (degrees), number, area or volume is a float, an integer an int, a yes/no a \
+         bool, a material, text or URL text (a material parameter gives the material's name). A name the family hasn't is \
+         an error, so add parameters with `family` first. The LAST LINE (no `;`) is the form: a solid, a surface, or a list \
+         of them ([a, b, c], nested lists taken apart). A form is closed solids (each may have its own material) or one or \
+         two flat surfaces (a cutout person or plant), never both. PROFILES (2D, u and v): rect(w, h) from (0,0); rect(x0, \
+         y0, x1, y1); circle(r) | circle(x, y, r); rounded_rect(w, h, r); polygon([[x, y], ...]) (3+ points, not crossing \
+         itself); arc(cx, cy, r, from_deg, to_deg) gives its points as a list to build a polygon with (`pts + arc(...)`); \
+         profile.hole(other); .move(du, dv), .rotate(deg), .scale(f) | .scale(fu, fv), .mirror_x(), .mirror_y(). \
+         SOLIDS: box(x, y, z) from the origin to (x, y, z); cylinder(r, h) and cone(r1, r2, h) on the origin up z; \
+         sphere(r) round the origin; extrude(profile, h) | extrude(profile, from, to): the profile on xy, up z; \
+         revolve(profile) | revolve(profile, deg): the profile on xz (u along x, v up z, all of it to one side of the z \
+         axis) turned round z; loft(bottom, top, h): one outline each, bottom at z 0, top at h; sweep(profile, [[x, y, z], \
+         ...]): the profile square to the path at its start (u to the right looking along it, v up; +y when it starts \
+         straight up), mitred at bends, closed when its last point is its first; mesh([[x, y, z], ...], [[i, j, k, ...], \
+         ...]): faces by point numbers from 0, each counter-clockwise seen from outside, every edge shared by two faces, \
+         else refused. a + b joins, a - b cuts b out of a, a & b keeps what both fill, join([a, b, c]); each operand up to \
+         20000 triangles. .move(x, y, z), .rotate_x(deg) | .rotate_y | .rotate_z (right-handed, round the origin), .scale(f) | \
+         .scale(x, y, z), .mirror_x() | .mirror_y() | .mirror_z() (across the plane through the origin), \
+         .material(name or p.Some_Material); .volume (mm3) and .triangles to print. SURFACES: surface(profile): the profile \
+         flat on xz (u along x, v up z), facing -y; the same moves, turns and material. NUMBERS: Rhai's ints and floats mix \
+         (but 7 / 2 is 3: write 7.0 / 2); sind, cosd, tand take degrees (Rhai's sin and cos radians); PI(); \
+         if/else, for i in 0..n, while, fn f(x) { ... } (a function reads `p` too), let, arrays, push, print(x) \
+         (returned in `printed`). Limits: 20 million operations, calls 48 deep, 4 million triangles made in all, 100000 in \
+         the form, 20 s; no files, clock, modules or eval. Also in the desktop's family editor: Create > Model by Code",
+        model_by_code::model_by_code,
+    ),
     edit_files(
         "family",
         ui_msg!("Load Family"),
@@ -2620,7 +2663,8 @@ pub static ALL: &[Command] = &[
          its type and parameters, its origin moved by `offset` on the profile plane, turned `angle` degrees, `flip` mirrored \
          across its y axis first; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
+         on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
+         in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
          its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \
@@ -2967,7 +3011,7 @@ pub static ALL: &[Command] = &[
         msg!("Wall Sweep"),
         &[],
         "{walls: [id, …], profile, type, face?: exterior|interior, height, offset?, flip?, material?} runs a profile family's \
-         type (`family {category: profile}`) along each straight, upright wall's face, as Revit's Wall Sweep: its origin on the \
+         type (`family {category: profile}`) along each upright straight or curved wall, placing its origin on the \
          face `height` mm over the wall's base, `offset` mm out from it, the profile's +x away from the wall and +y up, \
          `flip` mirrored across its y axis, in `material` (else the wall's look). It follows the wall. Where two walls' sweeps \
          are the same (profile, type, face, offset, flip) and their origins meet at a corner (the same height in the model), \
@@ -3994,7 +4038,7 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, template?, host?, level?, show?, path?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, host?, level?, show?, path?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
          stairs, ramps, railings, levels or sheets; `structuralframing`, a row for each framing member a plugin materialized \
@@ -4009,14 +4053,78 @@ pub static ALL: &[Command] = &[
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
          Sheet List, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
          category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
-         number|length|area|yesno, heading?, total?}; with a formula, a calculated field worked out from the row's other \
-         fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); `total` sums it in a totals row. \
+         number|length|area|yesno, heading?, total?, middle? (total sums, middle averages; exclusive), alignment?: left|center|right \
+         (none follows the appearance's Cells alignment), \
+         heading_alignment?: left|center|right (none follows Heading alignment, then the cells'), \
+         heading_orientation?: horizontal|vertical (none follows the appearance's Heading orientation), \
+         cell_orientation?: horizontal|vertical (none follows the appearance's Cells orientation), vertical_alignment?: top|middle|bottom \
+         (cells; none follows the appearance's Cells vertical alignment), heading_vertical_alignment?: top|middle|bottom (none follows \
+         Heading, then Cells), width_mm?: mm on paper, \
+         text_type?: legacy text type for the whole column, heading_text_type?: a text type the heading alone uses, \
+         cell_text_type?: a text type the cells and totals alone use (each falls back to text_type, then the appearance \
+         zone's text type, then the schedule's), \
+         heading_case?: as-typed|upper|lower (none follows the \
+         appearance's Heading case), cell_case?: the same for the cells (none follows the appearance's Cells case), \
+         border_line_style?: legacy line style for the whole column's borders, heading_border_line_style?: a line style \
+         of the project drawing the column's heading borders alone (falls back to border_line_style), \
+         cell_border_line_style?: a line style of the project drawing the column's cell and total borders alone (falls back \
+         to border_line_style), border_pen?: 0..16 (legacy when no style), \
+         border_weight_mm?: 0.01..20 (this column's own border width on paper, over the style's pen), prefix?: text before \
+         every non-empty cell of the field, suffix?: text after it (text columns included), \
+         hidden?, format?: {decimals?: 0..6, show_units?, \
+         thousands?, prefix?, suffix?}, total_format?: the same, varies?: \"varies\"|{custom: text}}; with a formula, a \
+         calculated field worked out from the row's other fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); \
+         `total` sums it in a totals row and `middle` averages it there and in grouped rows (the two are exclusive); \
+         `alignment` lines its cells up in their column and `heading_alignment` its heading (the \
+         default without one); `heading_orientation` and `cell_orientation` turn its heading or cell text up its column and take \
+         precedence over the appearance's defaults; `width_mm` gives its column a width on \
+         paper (1 to 2000 mm; fitted to its contents without one); `text_type` letters just that column's heading, cells and \
+         totals in a text type the project has (none follows the schedule's text_type); fonts, sizes, bold/italic/underline, \
+         width factors and text colours come only from text types, and `heading_case`/`cell_case` set their letter case; \
+         `border_pen`/`border_weight_mm` draw \
+         that column's own cell borders over the table rules; `prefix`/`suffix` wrap each non-empty cell of the field, text \
+         included; `hidden` leaves its column out of the table and the sheet while \
+         it still filters, sorts and supplies formulas (a schedule shows at least one field); `format` gives a number, length, \
+         area or volume its own decimals, whether cells show their unit, a thousands separator and a prefix and suffix around each \
+         value; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
+         several values shows (the word `<varies>`, custom text, or nothing without it). \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value}, …], the elements all of them \
          keep (text in any case, numbers as the schedule shows them, an unset yes or no as no). `sort`: [field or {field, descending?}, …], in turn (its first column unless it says; Phase Created \
          and Phase Demolished in the project's order of phases, a phase never demolished after the last); \
          `grouped`, a row for each set of the sort fields' values: Count and totals summed, and a field whose values differ \
-         left empty. Each one given replaces the last; `fields: []` goes back to its category's. `template` \"steel_list\" (the bars by host and \
+         left empty unless its `varies` says `<varies>` or custom text. Each one given replaces the last; `fields: []` goes back to its category's. Its formatting: `text_type` letters its title, \
+         headings and cells in a text type the project has (the built-in single-stroke lettering without one; null goes back to it); \
+         `border_line_style` names a line style of the project drawing its frame, rules and borders (its pen, colour and dash \
+         pattern; null clears it), with `border_pen` (0 to 16) and `border_weight_mm` (0.01 to 20 mm on paper) as legacy/fallback \
+         pen and exact width; a rule's own `line_style` wins, then the legacy `border_pen`/standard rule pens; \
+         `suppress_zero` (true or false) leaves cells whose value is zero empty, and `show_zero` is its opposite (true shows zeros \
+         again) and wins where both are given. `total_label` words the totals row's first cell (the language's \"Total\" without \
+         one). `appearance`: {title?, heading?, cell?, total?: {text_type?: a text type of the project this zone is lettered \
+         in (none follows the schedule's text_type), background?: [r,g,b], alignment?: left|center|right, \
+         orientation?: horizontal|vertical, vertical_alignment?: top|middle|bottom, \
+         case?: as-typed|upper|lower}, \
+         heading_case?: as-typed|upper|lower (old default for headings, heading.case wins), heading_orientation?: horizontal|vertical (old default, heading.orientation wins), \
+         vertical_alignment?: top|middle|bottom, \
+         wrap?, stripe?: [r,g,b], title_visible?, title_alignment?: left|center|right, title_height_mm?, heading_height_mm?, \
+         row_height_mm?, total_height_mm?, cell_padding_mm?, rules?: {frame?, title?, header?, rows?, columns?, totals?: {visible?, \
+         line_style?: a line style of the project, pen?, \
+         weight_mm?, color?: [r,g,b]}, title_edges?: {top?, left?, right? (lines of the title's contour)}, \
+         frame_edges?: {right?, bottom?, left? (sides of the body frame below the title; none follows frame.visible; its top is the title's bottom line, and a legacy top is read and ignored)}}} dresses the table: \
+         each zone's style names the text type it is lettered in (its font, size, bold/italic/underline, width factor and \
+         colour) and gives the zone its own alignment, orientation, vertical alignment and letter case (Horizontal/Vertical, \
+         Title and Totals included); legacy direct fields font/size/bold/italic/underline/width_factor/color are read from \
+         old files but ignored, fonts come only from text types; \
+         `heading_orientation` names every column heading's default (a field's own takes precedence); \
+         `stripe` fills every other body row; `title_visible` false leaves the title out; `wrap` wraps cell \
+         and heading text to a column's own width; heights (0.5 to 500 mm), padding (0 to 50 mm) and each line's line style, pen, width \
+         (0.01 to 20 mm) and colour; `border_line_style`/`border_pen`/`border_weight_mm` remain each line's fallback. `conditional`: [{field, op, \
+         value, text_color?: [r,g,b], background?: [r,g,b], bold?}] colours or emboldens a shown field's cells whose value meets \
+         the rule (ops as filters; up to 32 rules). `style` names a schedule style the project keeps and applies its appearance, \
+         conditional formats and named fields' visual formatting; `save_style` keeps this schedule's look under that name \
+         (model `schedule_styles`). `appearance`, `conditional` and `fields` each replace the last; null or [] clears. The sheet \
+         and the PDF drawn from it take the lettering, weights and looks; the on-screen schedule table stays a plain table for \
+         reading and picking rows. `template` \"steel_list\" (the bars by host and \
          mark, with shape, count, length, total length and weight) or \"steel_summary\" (by level, grade and diameter) makes a schedule of \
          the project's bars, grouped, named in the project's language (`name` says otherwise): `host` (an element's id) and `level` (a name \
          or id) keep one host's or one level's bars, and put the host's id or the level's name in the default name; `show` is \
@@ -7536,7 +7644,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         });
         let azimuth = num(c, p, "azimuth")?.unwrap_or_else(|| held.as_ref().map_or(view3d::AZIMUTH, |v| v.azimuth));
         let elevation = num(c, p, "elevation")?.unwrap_or_else(|| held.as_ref().map_or(view3d::ELEVATION, |v| v.elevation));
-        let scene = view3d::Scene::new(m);
+        let scene = view3d::Scene::new_for_view(m, three);
         // As the view asked for says: what it hides, its filters and template, its section box.
         let look = Look::of_3d_view(m, three);
         // Through the view's lens, if it's in perspective, and from as high as the eye is put.
@@ -7595,7 +7703,7 @@ fn render_view(s: &mut Session, p: &Value) -> R {
         let mut image = scene.render_in(&cam, &[], &look);
         // What its section box cuts, filled.
         if look.section_box().is_some() {
-            image.capped(&cam, &view3d::CapSource::new(m).caps_in(m, three, &look), &[], &look);
+            image.capped(&cam, &view3d::CapSource::new_for_view(m, three).caps_in(m, three, &look), &[], &look);
         }
         // Its background where nothing is drawn.
         if let Some(v) = &held {
@@ -7811,6 +7919,88 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("grouped").filter(|v| !v.is_null()) {
         (sc.grouped, changed) = (v.as_bool().ok_or_else(|| bad(c, format!("`grouped` is true or false, not {v}")))?, true);
     }
+    // Its formatting: a text type the project has (none, the built-in single-stroke lettering), the border's pen or
+    // exact width on paper in mm (none, the standard rule pens), and whether zero cells are left empty. `show_zero`
+    // is the opposite of `suppress_zero` and wins where both are given.
+    match p.get("text_type") {
+        None => {}
+        Some(Value::Null) => (sc.text_type, changed) = (None, true),
+        Some(Value::String(name)) => (sc.text_type, changed) = (Some(name.trim().to_string()), true),
+        Some(v) => return Err(bad(c, format!("`text_type` is a text type's name, not {v}"))),
+    }
+    match p.get("border_line_style") {
+        None => {}
+        Some(Value::Null) => (sc.border_line_style, changed) = (None, true),
+        Some(Value::String(name)) => (sc.border_line_style, changed) = (Some(name.trim().to_string()), true),
+        Some(v) => return Err(bad(c, format!("`border_line_style` is a line style's name, not {v}"))),
+    }
+    match p.get("border_pen") {
+        None => {}
+        Some(Value::Null) => (sc.border_pen, changed) = (None, true),
+        Some(v) => {
+            let pen: crate::pen::Pen = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`border_pen`: {e}")))?;
+            (sc.border_pen, changed) = (Some(pen), true);
+        }
+    }
+    match p.get("border_weight_mm") {
+        None => {}
+        Some(Value::Null) => (sc.border_weight_mm, changed) = (None, true),
+        Some(v) => {
+            let w = v
+                .as_f64()
+                .filter(|x| x.is_finite())
+                .ok_or_else(|| bad(c, format!("`border_weight_mm` is a number of millimetres, not {v}")))?;
+            (sc.border_weight_mm, changed) = (Some(w), true);
+        }
+    }
+    if let Some(on) = optional_flag(c, p, "suppress_zero")? {
+        (sc.suppress_zero, changed) = (on, true);
+    }
+    if let Some(on) = optional_flag(c, p, "show_zero")? {
+        (sc.suppress_zero, changed) = (!on, true);
+    }
+    // Its table's appearance: zone lettering and fills, title, row heights, padding, striping and lines. Given, it
+    // replaces the last; null goes back to the defaults.
+    match p.get("appearance") {
+        None => {}
+        Some(Value::Null) => (sc.appearance, changed) = (schedule::Appearance::default(), true),
+        Some(v) => (sc.appearance, changed) = (read("appearance", v.clone())?, true),
+    }
+    // Conditional cell formats: each a field, comparison and value, and the colours or bold they take; null or [] clears.
+    match p.get("conditional") {
+        None => {}
+        Some(Value::Null) => (sc.conditional, changed) = (Vec::new(), true),
+        Some(v) => (sc.conditional, changed) = (read("conditional", v.clone())?, true),
+    }
+    match p.get("total_label") {
+        None => {}
+        Some(Value::Null) => (sc.total_label, changed) = (None, true),
+        Some(Value::String(label)) => {
+            let label = label.trim().to_string();
+            (sc.total_label, changed) = ((!label.is_empty()).then_some(label), true);
+        }
+        Some(v) => return Err(bad(c, format!("`total_label` is a word, not {v}"))),
+    }
+    // A named style dresses the schedule: its appearance, conditional formats and the visual formatting of the fields it
+    // names.
+    if let Some(name) = string(c, p, "style")? {
+        let style = m.schedule_styles.get(name.trim()).cloned().ok_or_else(|| {
+            let there: Vec<&str> = m.schedule_styles.keys().map(String::as_str).collect();
+            bad(c, format!("there's no schedule style `{name}` (there are: {})", there.join(", ")))
+        })?;
+        schedule::apply_style(&mut sc, &style);
+        changed = true;
+    }
+    let save_style = match string(c, p, "save_style")? {
+        Some(name) => {
+            let name = name.trim().to_string();
+            if name.is_empty() {
+                return Err(bad(c, "`save_style` needs a name"));
+            }
+            Some(name)
+        }
+        None => None,
+    };
     // A new one is made whatever it's given.
     let changed = changed || (found.is_none() && builtin.is_none());
     let id = match (found, changed) {
@@ -7822,6 +8012,16 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         (None, true) => None,
         (id, false) => id,
     };
+    // A named style keeps this schedule's look for others: its appearance, conditional formats and fields' visual formatting.
+    if let Some(name) = save_style {
+        let style = schedule::ScheduleStyle {
+            appearance: sc.appearance.clone(),
+            conditional: sc.conditional.clone(),
+            fields: schedule::field_styles(&sc),
+        };
+        schedule::check_style(&s.model, &name, &style).map_err(|e| bad(c, e))?;
+        s.model_mut().schedule_styles.insert(name, style);
+    }
     let m = &s.model;
     // Sound before its table is made; and a file only for one the model keeps.
     crate::schedule::check(m, &sc).map_err(|e| bad(c, e))?;
@@ -7830,12 +8030,23 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         if changed {
             m.check().map_err(|e| bad(c, e))?;
         }
+        // As its sheet draws them: with `suppress_zero`, cells holding zero are left empty.
+        let mut file = t.clone();
+        if sc.suppress_zero {
+            for row in file.rows.iter_mut().chain(file.totals.iter_mut()) {
+                for v in row {
+                    if v.as_f64() == Some(0.0) {
+                        *v = Value::Null;
+                    }
+                }
+            }
+        }
         // A workbook for a path ending .xlsx, else CSV.
         let bytes = if path.to_lowercase().ends_with(".xlsx") {
             let sheet = if sc.name.is_empty() { category(&sc.of) } else { sc.name.clone() };
-            crate::schedule::to_xlsx(&t, &sheet)
+            crate::schedule::to_xlsx(&file, &sheet)
         } else {
-            crate::schedule::to_csv(&t).into_bytes()
+            crate::schedule::to_csv(&file).into_bytes()
         };
         std::fs::write(&path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
     }
@@ -15275,7 +15486,7 @@ fn flip(s: &mut Session, p: &Value) -> R {
             std::mem::swap(&mut w.start, &mut w.end);
             w.arc = -w.arc + 0.0;
             // Its sweeps stay where they were: on the same face, as far from the same end.
-            let length = w.start.dist(w.end);
+            let length = Axis::of(w).length();
             w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, true)).collect();
         }
     }
@@ -15642,7 +15853,7 @@ fn mass(s: &mut Session, p: &Value) -> R {
         }
         (true, true) => None,
     };
-    // Counter-clockwise, and its top outline the same way round, twin for twin.
+    // Keep both outlines in the same order, starting at their first counter-clockwise corners.
     if geom::area(&boundary) < 0.0 {
         boundary.reverse();
         if let Some(t) = top.as_mut() {
@@ -15768,9 +15979,10 @@ fn wall_by_face(s: &mut Session, p: &Value) -> R {
     let (ring, crown) = (ms.footprint(), ms.top_ring());
     let n = ring.len();
     // A wall stands plumb, so only on a face whose top edge is right over its bottom edge.
+    let plumb = massing::plumb_faces(&ring, &crown);
     let faces: BTreeSet<usize> = match p.get("faces") {
         v if absent(v) => {
-            let faces: BTreeSet<usize> = (0..n).filter(|f| massing::plumb(&ring, &crown, *f)).collect();
+            let faces: BTreeSet<usize> = (0..n).filter(|f| plumb[*f]).collect();
             if faces.is_empty() {
                 return Err(bad(c, "every face of the mass leans, and a wall stands plumb; none can stand on one"));
             }
@@ -15782,11 +15994,7 @@ fn wall_by_face(s: &mut Session, p: &Value) -> R {
                 let face = v.as_u64().and_then(|f| usize::try_from(f).ok()).filter(|f| *f < n).ok_or_else(|| {
                     bad(c, format!("face {v} isn't an edge of the footprint: 0 to {}, from its first point", n.saturating_sub(1)))
                 })?;
-                if massing::plumb(&ring, &crown, face) {
-                    Ok(face)
-                } else {
-                    Err(bad(c, format!("face {face} leans, and a wall stands plumb")))
-                }
+                if plumb[face] { Ok(face) } else { Err(bad(c, format!("face {face} leans, and a wall stands plumb"))) }
             })
             .collect::<Result<_, _>>()?,
         Some(v) => return Err(bad(c, format!("`faces` must be a list of edge numbers, got {v}"))),
@@ -16880,7 +17088,8 @@ fn building_shell(s: &mut Session, p: &Value) -> R {
             let mut q = json!({"mass": mass});
             if !cut.is_empty() {
                 let (ring, crown) = (ms.footprint(), ms.top_ring());
-                let faces: Vec<usize> = (0..ring.len()).filter(|f| !cut.contains(f) && massing::plumb(&ring, &crown, *f)).collect();
+                let plumb = massing::plumb_faces(&ring, &crown);
+                let faces: Vec<usize> = (0..ring.len()).filter(|f| !cut.contains(f) && plumb[*f]).collect();
                 q["faces"] = json!(faces);
             }
             match wall_by_face(s, &q) {
@@ -18294,6 +18503,18 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
     Ok(json!({"tables": out}))
 }
 
+/// A text type's name: trimmed, not empty, at most `MAX_TEXT` characters on one line.
+fn check_text_type_name(c: &str, raw: &str) -> Result<String, String> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err(bad(c, "a text type needs a name"));
+    }
+    if name.chars().count() > MAX_TEXT || name.chars().any(char::is_control) {
+        return Err(bad(c, format!("a text type's name is 1 to {MAX_TEXT} characters on one line")));
+    }
+    Ok(name.to_string())
+}
+
 fn text_type(s: &mut Session, p: &Value) -> R {
     let c = "text_type";
     let keys =
@@ -18305,9 +18526,19 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             s.model.text_types.iter().map(|(n, t)| (n.clone(), json!(crate::text::resolve(&t.font, false, false).family()))).collect();
         let definition = s.model.standard_definition();
         let owned: Vec<&String> = definition.text_types.keys().filter(|n| s.model.text_types.contains_key(*n)).collect();
+        let usage = crate::text::text_type_usage(&s.model);
         return Ok(json!({
-            "types": s.model.text_types, "fonts": crate::text::families(), "drawn_with": drawn, "owned": owned
+            "types": s.model.text_types, "fonts": crate::text::families(), "drawn_with": drawn, "owned": owned, "usage": usage
         }));
+    };
+    if name.chars().any(char::is_control) {
+        return Err(bad(c, format!("a text type's name is 1 to {MAX_TEXT} characters on one line")));
+    }
+    let rename_to = match p.get("rename") {
+        None => None,
+        Some(v) if absent(Some(v)) => None,
+        Some(Value::String(s)) => Some(check_text_type_name(c, s)?),
+        Some(v) => return Err(bad(c, format!("`rename` must be text, not {v}"))),
     };
     let exists = s.model.text_types.contains_key(&name);
     let writes = p.as_object().is_some_and(|o| o.keys().any(|k| k != "name")) || !exists;
@@ -18319,13 +18550,28 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         if !m.text_types.contains_key(&name) {
             return Err(bad(c, format!("there's no text type `{name}`")));
         }
-        if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Text(n) if n.type_name == name)) {
-            return Err(bad(c, format!("note {id} is of `{name}`; give it another type first")));
+        let uses = crate::text::text_type_usage(m).remove(&name).unwrap_or_default();
+        let count = uses.notes.len() + uses.views.len() + uses.families.len();
+        if count > 0 {
+            let mut said: Vec<String> = uses.notes.iter().map(|id| format!("note {id} is of `{name}`")).collect();
+            said.extend(uses.views.iter().map(|id| format!("viewport {id} is of text type `{name}`")));
+            said.extend(uses.families.iter().map(|u| format!("annotation family `{}` symbol {} uses `{name}`", u.family, u.symbol)));
+            let tail = if count == 1 { "give it another type first" } else { "give them another type first" };
+            return Err(bad(c, format!("{}; {tail}", said.join("; "))));
         }
         if let Some((id, _)) =
-            m.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(v) if v.title_type.as_deref() == Some(name.as_str())))
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Schedule(sc) if sc.text_type.as_deref() == Some(name.as_str())))
         {
-            return Err(bad(c, format!("viewport {id} is of text type `{name}`; give it another type first")));
+            return Err(bad(c, format!("schedule {id} is lettered in `{name}`; give it another text type first")));
+        }
+        if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Schedule(sc) if sc.uses_text_type(&name))) {
+            return Err(bad(
+                c,
+                format!("schedule {id} uses text type `{name}` in its appearance or fields; give it another text type first"),
+            ));
+        }
+        if let Some((style, _)) = m.schedule_styles.iter().find(|(_, s)| s.uses_text_type(&name)) {
+            return Err(bad(c, format!("schedule style `{style}` uses text type `{name}`; give it another first")));
         }
         m.text_types.remove(&name);
         m.standard_text_type_changed(&name, None);
@@ -18378,7 +18624,7 @@ fn text_type(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("border_pen").filter(|v| !v.is_null()) {
         t.border_pen = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`border_pen`: {e}")))?;
     }
-    let name = match name_param(c, p, "rename")? {
+    let name = match rename_to {
         Some(to) if to != name => {
             if m.text_types.contains_key(&to) {
                 return Err(bad(c, format!("there's already a text type `{to}`")));
@@ -27134,7 +27380,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) };
             // Its sweeps, the mirror image of where they were: from the other end, on the face that is the image of theirs.
             if mo.mirror {
-                let length = w.start.dist(w.end);
+                let length = Axis::of(w).length();
                 w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
             }
         }
@@ -27207,12 +27453,22 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
                 }
             }
         }
-        // Its top outline goes the same way, twin for twin.
         Element::Mass(Mass { boundary, top, .. }) => {
+            // Keep the first counter-clockwise corner of each blend outline fixed when reversing direction.
+            // Reversing both whole rings would pair their last corners, changing the shape.
+            let blend = mo.mirror && top.as_ref().is_some_and(|t| t.len() != boundary.len());
+            let clockwise = blend && geom::area(boundary) < 0.0;
             for ring in std::iter::once(boundary).chain(top.as_mut()) {
                 ring.iter_mut().for_each(|q| *q = f(*q));
                 if mo.mirror {
                     ring.reverse();
+                    if blend && !ring.is_empty() {
+                        if clockwise {
+                            ring.rotate_left(1);
+                        } else {
+                            ring.rotate_right(1);
+                        }
+                    }
                 }
             }
         }
@@ -32110,6 +32366,22 @@ pub(crate) fn rename_entry(m: &mut Model, kind: &LibKind, from: &str, to: &str) 
             *n = to.to_string();
         }
     });
+    // An annotation family's label that names no type of its own takes the project's type of that name (`Family::text_type`):
+    // it follows a rename of the project's type; a family's own type of that name is not touched.
+    if *kind == LibKind::TextType {
+        for family in m.families.values_mut() {
+            if family.text_types.contains_key(from) {
+                continue;
+            }
+            for symbol in &mut family.symbols {
+                if let Some(label) = &mut symbol.text
+                    && label.text_type.as_deref() == Some(from)
+                {
+                    label.text_type = Some(to.to_string());
+                }
+            }
+        }
+    }
 }
 
 /// An error naming the first key of `p` that isn't one of `keys`, the ones command `c` takes.
@@ -32133,7 +32405,7 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
     };
     let m = s.model_mut();
     if flag(c, p, "delete")? {
-        if m.line_patterns.remove(&name).is_none() {
+        if !m.line_patterns.contains_key(&name) {
             return Err(bad(c, format!("there's no line pattern `{name}`")));
         }
         if let Some((user, _)) = m.line_styles.iter().find(|(_, st)| st.pattern.as_deref() == Some(&*name)) {
@@ -32142,6 +32414,7 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
         if let Some((user, _)) = m.grid_types.iter().find(|(_, t)| t.line_pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is grid type `{user}`'s pattern; give it another first")));
         }
+        m.line_patterns.remove(&name);
         return Ok(json!({"deleted": name}));
     }
     let pattern = match (p.get("segments"), m.line_patterns.get(&name)) {
@@ -32182,7 +32455,7 @@ fn line_style(s: &mut Session, p: &Value) -> R {
     };
     let m = s.model_mut();
     if flag(c, p, "delete")? {
-        if m.line_styles.remove(&name).is_none() {
+        if !m.line_styles.contains_key(&name) {
             return Err(bad(c, format!("there's no line style `{name}`")));
         }
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::DetailLine(l) if l.style == name)) {
@@ -32208,6 +32481,16 @@ fn line_style(s: &mut Session, p: &Value) -> R {
         if let Some((group, _)) = m.detail_groups.iter().find(|(_, g)| g.members.iter().any(|x| uses(&x.element))) {
             return Err(bad(c, format!("detail group `{group}` has a member drawn in `{name}`; ungroup it and change that member first")));
         }
+        if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Schedule(sc) if sc.uses_line_style(&name))) {
+            return Err(bad(
+                c,
+                format!("schedule {id} uses line style `{name}` in its borders, appearance or fields; give it another line style first"),
+            ));
+        }
+        if let Some((style, _)) = m.schedule_styles.iter().find(|(_, s)| s.uses_line_style(&name)) {
+            return Err(bad(c, format!("schedule style `{style}` uses line style `{name}`; give it another first")));
+        }
+        m.line_styles.remove(&name);
         return Ok(json!({"deleted": name}));
     }
     let mut style = match (m.line_styles.get(&name), p.get("pen")) {

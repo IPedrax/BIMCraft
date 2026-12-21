@@ -57,6 +57,9 @@ fn formulas(f: &Family, out: &mut Vec<String>) {
         .filter(|p| p.kind == Kind::FamilyType && p.formula.is_some())
         .map(|p| format!("parameter `{}`", p.name))
         .collect();
+    for (who, said, n) in unknown_in_code(f) {
+        out.push(format!("{who}: `{said}`: {}", not_a_parameter(&n, &f.parameters)));
+    }
     for (who, formula) in every_formula(f) {
         // A formula longer than what it may be is `Family::check`'s to count, not read again here.
         if formula.chars().count() > MAX_FORMULA {
@@ -83,6 +86,22 @@ fn formulas(f: &Family, out: &mut Vec<String>) {
     }
 }
 
+/// Each name a form's code reads (`p.Name`, `p["Name"]`) that isn't one of its parameters, as [`unknown_names`] gives a
+/// formula's: what holds it (`form 2: its code, line 4`), how the code reads it, and the name.
+fn unknown_in_code(f: &Family) -> Vec<(String, String, String)> {
+    let names: Vec<&str> = f.parameters.iter().map(|p| p.name.as_str()).chain(f.category.hosted().then_some(WALL)).collect();
+    let mut out = Vec::new();
+    for (i, form) in f.forms.iter().enumerate().filter(|(_, form)| !form.code.is_empty()) {
+        for r in super::code::reads(&form.code) {
+            if super::code::meant(&r.name, names.iter().copied()).is_none() {
+                let said = form.code.get(r.span.clone()).unwrap_or_default().to_string();
+                out.push((format!("form {}: its code, line {}", i + 1, r.line), said, r.name));
+            }
+        }
+    }
+    out
+}
+
 /// Whether a formula of `f` may say `name`: one of its parameters, or a door's or a window's `Wall Thickness`.
 fn known(f: &Family, name: &str) -> bool {
     f.reads(name)
@@ -90,7 +109,7 @@ fn known(f: &Family, name: &str) -> bool {
 
 /// Each name a formula of `f` says that isn't one of its parameters: the formula, the name, and what holds it.
 pub(crate) fn unknown_names(f: &Family) -> Vec<(String, String, String)> {
-    let mut out = Vec::new();
+    let mut out = unknown_in_code(f);
     for (who, formula) in every_formula(f) {
         if formula.chars().count() > MAX_FORMULA {
             continue;
