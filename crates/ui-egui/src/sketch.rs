@@ -22,7 +22,7 @@ use crate::contour::{ContourDraft, ContourTarget};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::{canvas_pal, pal};
-use crate::{BimApp, Sheet, Status, Tool, big_button, draw, panel, ribbon, small_button};
+use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, ribbon, small_button};
 
 pub(crate) mod transform;
 
