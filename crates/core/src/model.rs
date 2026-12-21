@@ -880,7 +880,7 @@ fn is_centre(l: &Location) -> bool {
 
 /// The line of a wall its ends lie on, as Revit's location line: its centre, its core's centre, or
 /// a face, of its finish or of its core, on its exterior or its interior side.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Location {
     #[default]
@@ -10568,6 +10568,8 @@ impl Model {
     /// A roof's slabs as prisms: each of its pieces (`roof_pieces`) in plan, from its underside's plane up to its top's,
     /// `roof_rise` over it; a shaped one's underside level at its base under a variable layer (`roof_under`).
     pub fn roof_prisms(&self, r: &Roof) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
+        #[cfg(test)]
+        ROOF_PRISMS.with(|n| n.set(n.get() + 1));
         let under = self.roof_under(r).map(|(p, _)| p);
         self.roof_pieces(r)
             .unwrap_or_default()
@@ -17278,4 +17280,16 @@ mod tests {
         let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
         assert_eq!(id, 100_002, "past the levels, and never under six digits");
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread has worked out a roof's prisms ([`Model::roof_prisms`]) (tests only).
+    static ROOF_PRISMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many roofs' prisms this thread has worked out so far (tests only).
+#[cfg(test)]
+pub(crate) fn roof_prisms_made() -> usize {
+    ROOF_PRISMS.with(|n| n.get())
 }
