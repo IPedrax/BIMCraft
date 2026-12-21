@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>ToposolidPoints</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 20C8 15 12 13 16 15.5s8 2.5 12-1.5v13H4Z" fill="#dededc"/>
+<path d="M4 23.5h24" fill="none" stroke-width="1"/>
+<circle cx="10" cy="15" r="2.5" fill="#f4f4f2" stroke-width="1.2"/>
+<circle cx="22" cy="17.2" r="2.5" fill="#f4f4f2" stroke-width="1.2"/>
+<path d="M8.2 15h3.6 M10 13.2v3.6 M14.2 15.5h3.6 M16 13.7v3.6 M20.2 17.2h3.6 M22 15.4v3.6" fill="none"/>
+</g>
+</svg>
