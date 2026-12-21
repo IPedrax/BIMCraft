@@ -132,7 +132,7 @@ const JOINS: u64 = 107;
 const NESTED_PSET: u64 = 108;
 const NESTED_DEFINES: u64 = 109;
 const NESTED_TYPE_PSET: u64 = 110;
-/// A wall sweep's covering of its wall, its material, and its property sets.
+/// A wall sweep's or a fascia's covering of its host, its material, and its property sets.
 const COVERS: u64 = 117;
 const COVERING_MATERIALS: u64 = 118;
 const COVERING_COMMON: u64 = 119;
