@@ -26990,13 +26990,11 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
     // A stair type's `profile` is its risers' (straight or slanted), not a steel section.
     // And a curb type's `shape` is a curb's, with its `web`, `flange` or `radius`.
     if !matches!(cat.as_str(), "structuralcolumn" | "beam")
-        && ["profile", "shape", "web", "flange", "radius"]
-            .iter()
-            .any(|key| {
-                !absent(p.get(key))
-                    && !(matches!(cat.as_str(), "stair" | "fascia" | "gutter") && *key == "profile")
-                    && !(cat == "curb" && *key != "profile")
-            })
+        && ["profile", "shape", "web", "flange", "radius"].iter().any(|key| {
+            !absent(p.get(key))
+                && !(matches!(cat.as_str(), "stair" | "fascia" | "gutter") && *key == "profile")
+                && !(cat == "curb" && *key != "profile")
+        })
     {
         return Err(bad(c, "a steel section is for a structural column's or a beam's type"));
     }
@@ -27124,7 +27122,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         "soffit" => {
             let (thickness, layers) =
                 layered(c, p, m.types.soffit.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers, framing: None };
+            let t = FloorType { thickness, layers, framing: None, ..Default::default() };
             m.types.soffit.insert(name.clone(), t.clone());
             json!(t)
         }
