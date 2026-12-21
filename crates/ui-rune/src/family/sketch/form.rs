@@ -181,7 +181,7 @@ impl FormSketch {
     ) -> FormSketch {
         let (from, to) = match kind {
             FormKind::Revolve => ("0", "360"),
-            FormKind::Sweep | FormKind::SweptBlend => ("0", "0"),
+            FormKind::Sweep | FormKind::SweptBlend | FormKind::Code => ("0", "0"),
             FormKind::Blend => ("0", "1000"),
             FormKind::Extrusion => ("0", "250"),
         };
@@ -306,6 +306,9 @@ impl FormSketch {
             (FormKind::SweptBlend, Part::Main, _) => "Modify | Swept Blend > Sketch Path",
             (FormKind::SweptBlend, Part::End, _) => "Modify | Swept Blend > Edit Profile 2",
             (FormKind::SweptBlend, _, _) => "Modify | Swept Blend > Edit Profile 1",
+            // Never sketched (`edit_sketch` refuses it); named as its contextual tab is.
+            (FormKind::Code, _, false) => "Modify | Model by Code",
+            (FormKind::Code, _, true) => "Modify | Void Model by Code",
         }
     }
 
