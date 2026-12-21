@@ -79,6 +79,7 @@ pub(crate) enum Action {
     /// The selected walls' and runs' joins refused (Revit's Disallow Join), or taken up again.
     DisallowJoin,
     AllowJoin,
+    RemoveContourLabels,
     /// The selected elements pinned where they are, or unpinned.
     Pin,
     Unpin,
@@ -130,6 +131,7 @@ impl Action {
             Action::WorkPlane => msg!("Set Work Plane…"),
             Action::DisallowJoin => msg!("Disallow Join"),
             Action::AllowJoin => msg!("Allow Join"),
+            Action::RemoveContourLabels => msg!("Remove Contour Labels"),
             Action::Pin => msg!("Pin"),
             Action::Unpin => msg!("Unpin"),
             Action::EditDimensionReferences => msg!("Edit Dimension References"),
@@ -362,6 +364,10 @@ impl BimApp {
                     Item::new(Action::AllowJoin, joins.iter().any(|j| !*j)),
                 ]);
             }
+            // Toposolids with contour labels: all their label lines taken away at once.
+            if !self.labelled_toposolids().is_empty() {
+                groups.push(vec![Item::new(Action::RemoveContourLabels, true)]);
+            }
             // A dimension selected alone may have its references edited.
             if let [id] = self.selection.as_slice()
                 && let Some(bimcraft_core::model::Element::Dimension(d)) = m.elements.get(*id)
@@ -435,6 +441,7 @@ impl BimApp {
             }
             Action::DisallowJoin => self.set_joins(false),
             Action::AllowJoin => self.set_joins(true),
+            Action::RemoveContourLabels => self.remove_contour_labels(),
             Action::Pin => self.set_pinned(true),
             Action::Unpin => self.set_pinned(false),
             Action::EditDimensionReferences => self.start_dimension_refs_edit(),
