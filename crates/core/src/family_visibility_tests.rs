@@ -299,6 +299,10 @@ fn a_file_of_17_reads_with_no_settings_and_draws_as_it_did() {
     let mut file: Value = serde_json::from_str(&crate::bimc::read_to_string(&path).unwrap()).unwrap();
     let _ = std::fs::remove_dir_all(&dir);
     file["format"] = json!(17);
+    // A file of 17 had no generic plant families, whose forms are left out of plans by their Visibility Settings.
+    if let Some(families) = file["families"].as_object_mut() {
+        families.retain(|_, f| f["category"] != "planting");
+    }
     assert!(!file.to_string().contains("\"visibility\""));
     let read = crate::model::Model::from_json(&file.to_string()).unwrap();
     assert_eq!(read.format, crate::model::FORMAT);
