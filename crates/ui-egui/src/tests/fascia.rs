@@ -308,6 +308,15 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     for label in ["Add/Remove Segments", "Flip About Horizontal Axis", "Flip About Vertical Axis", "Vertical Profile Offset", "Length"] {
         assert!(h.query_by_label(label).is_some(), "{label}");
     }
+    // Its rows stand under group headers, as a wall sweep's and a soffit's do.
+    for group in ["Constraints", "Dimensions", "Identity Data"] {
+        assert!(h.query_by_label(group).is_some(), "{group}");
+    }
+    // Its Length printed with its unit, as a soffit's rows are.
+    let m = &h.state().session.model;
+    let length = m.units.with_unit(bimcraft_core::fascia::length(m, id, 0));
+    assert!(length.ends_with("mm") || length.contains('\'') || length.contains('"'), "{length}");
+    assert!(h.query_by_label(&length).is_some(), "{length}");
     // None of its roof's tools or Properties: Modify | Fascias is the fascia's.
     for label in ["Gable Edge", "Edit Boundary", "Edit roof pitches"] {
         assert!(h.query_by_label(label).is_none(), "{label}");
