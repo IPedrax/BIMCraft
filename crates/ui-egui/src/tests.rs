@@ -5197,7 +5197,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
     assert_eq!(categories.len(), 42, "with Fascias and Wall Sweeps");
-    assert!(categories.contains(&"wallsweep") \&\& categories.contains(&"fascia"));
+    assert!(categories.contains(&"wallsweep") && categories.contains(&"fascia"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
