@@ -2,7 +2,7 @@
 //! sweep, to mark the end Modify Returns would change and to say what that end does now. Read-only: the sweeps are worked out
 //! as `sweeps.rs` builds them, and nothing here changes the model.
 
-use super::sweeps::{self, SweepFace, WallSweep};
+use super::sweeps::{self, Run, SweepFace, WallSweep};
 use crate::geom::{P2, Region};
 use crate::ids::Id;
 use crate::model::{Model, TOL, Wall};
@@ -36,6 +36,45 @@ pub struct SweepEnd {
     pub returned: bool,
 }
 
+/// Path of a wall-end grip, with distances measured into the finish face from that wall end.
+#[derive(Clone, Copy, Debug)]
+pub struct EndPath {
+    run: Run,
+    reversed: bool,
+}
+
+impl EndPath {
+    pub fn length(self) -> f64 {
+        self.run.length()
+    }
+
+    fn reverse(self, distance: f64) -> f64 {
+        if self.reversed { self.length() - distance } else { distance }
+    }
+
+    /// Point on the finish face at the given offset from the wall end.
+    pub fn at(self, offset: f64) -> P2 {
+        self.run.at(self.reverse(offset))
+    }
+
+    /// Offset from the wall end to the nearest point on the finish face.
+    pub fn offset(self, p: P2) -> f64 {
+        self.reverse(self.run.station(p)).clamp(0.0, self.length())
+    }
+}
+
+/// The finish path for moving a horizontal sweep's start or end grip.
+pub fn end_path(m: &Model, id: Id, i: usize, kind: EndKind) -> Option<EndPath> {
+    let w = m.wall(id)?;
+    let s = w.sweeps.get(i)?;
+    if s.vertical || kind == EndKind::Jamb {
+        return None;
+    }
+    let run = sweeps::run(m, id, w, s, None)?;
+    let reversed = (kind == EndKind::Start) == (s.face == SweepFace::Exterior);
+    Some(EndPath { run, reversed })
+}
+
 /// The profile of sweep `s`, placed by its offset and flip: its regions, and its extent out from the face (`lo`, `hi`) and
 /// below and above its origin (`bottom`, `top`).
 fn profile(m: &Model, s: &WallSweep) -> Option<(Vec<Region>, [f64; 4])> {
@@ -51,7 +90,7 @@ fn profile(m: &Model, s: &WallSweep) -> Option<(Vec<Region>, [f64; 4])> {
 /// sweeps, or one that can't have them; a vertical sweep has none (it has no returns or offsets).
 pub fn ends(m: &Model, id: Id) -> Vec<SweepEnd> {
     let Some(w) = m.wall(id) else { return Vec::new() };
-    if w.arc != 0.0 || w.slant != 0.0 {
+    if w.slant != 0.0 {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -66,13 +105,12 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
     if s.vertical || !sweeps::on_wall(m, w, s) {
         return Vec::new();
     }
-    let Some((regions, [lo, hi, bottom, top])) = profile(m, s) else { return Vec::new() };
-    let Some((a, b)) = sweeps::run(m, id, w, s, None) else { return Vec::new() };
-    let d = (b - a).unit();
-    let length = a.dist(b);
+    let Some((regions, [_, hi, bottom, top])) = profile(m, s) else { return Vec::new() };
+    let Some(run) = sweeps::run(m, id, w, s, None) else { return Vec::new() };
+    let length = run.length();
     let z = m.base_z(w) + s.height;
-    let before = sweeps::meeting(m, id, s, z, a, true, None);
-    let after = sweeps::meeting(m, id, s, z, b, false, None);
+    let before = sweeps::meeting(m, id, s, z, run.at(0.0), true, None);
+    let after = sweeps::meeting(m, id, s, z, run.at(length), false, None);
     // The run's start is the wall's end on the exterior face, its start on the interior.
     let (kind_a, kind_b) = match s.face {
         SweepFace::Exterior => (EndKind::End, EndKind::Start),
@@ -83,8 +121,7 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
         EndKind::End => s.returns.end,
         EndKind::Jamb => s.returns.openings,
     };
-    let across = P2(d.1, -d.0);
-    let outline = |c: P2| -> Vec<P3> {
+    let outline = |c: P2, across: P2| -> Vec<P3> {
         regions
             .iter()
             .flat_map(|r| r.outer.iter())
@@ -95,7 +132,6 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
             .collect()
     };
     let depth = hi.max(0.0);
-    let _ = lo;
     // As `sweeps::mesh` cuts it: its offsets from the wall's ends, a return's reach at its angle, a mitre only at offset 0.
     let [start_angle, end_angle, openings_angle] = s.returns.angles();
     let angle = |k: EndKind| match k {
@@ -110,7 +146,7 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
     };
     let (first, last) = (offset(kind_a).max(0.0), length - offset(kind_b).max(0.0));
     let mut out = Vec::new();
-    for (t0, t1) in sweeps::pieces(m, id, w, (a, d, length), (z + bottom, z + top), None) {
+    for (t0, t1) in sweeps::pieces(m, id, w, run, (z + bottom, z + top), None) {
         let (t0, t1) = (t0.max(first), t1.min(last));
         if t1 - t0 <= TOL {
             continue;
@@ -133,14 +169,16 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
         let reach = [0, 1].map(|i| if turns[i] { depth / angle(kinds[i]).to_radians().sin() } else { 0.0 });
         let room = depth > TOL && t1 - t0 > reach[0] + reach[1] + TOL;
         for (i, (t, start, _)) in ends.into_iter().enumerate() {
-            let c = a + d * t;
+            let c = run.at(t);
+            let d = run.tangent(t);
+            let across = P2(d.1, -d.0);
             out.push(SweepEnd {
                 sweep: i_sweep,
                 kind: kinds[i],
                 at: [c.0, c.1, z],
                 out: if start { d * -1.0 } else { d },
                 across,
-                outline: outline(c),
+                outline: outline(c, across),
                 free: !joined[i],
                 returned: turns[i] && room,
             });
@@ -152,37 +190,38 @@ fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec
 /// Which of wall `id`'s sweeps holds point `p` (a pick on the wall's surface), within `reach` mm: the nearest if several do.
 pub fn which(m: &Model, id: Id, p: P3, reach: f64) -> Option<usize> {
     let w = m.wall(id)?;
-    if w.arc != 0.0 || w.slant != 0.0 || !reach.is_finite() || p.iter().any(|v| !v.is_finite()) {
+    if w.slant != 0.0 || !reach.is_finite() || p.iter().any(|v| !v.is_finite()) {
         return None;
     }
     let reach = reach.clamp(0.0, 1000.0);
     let mut best: Option<(f64, usize)> = None;
+    let axis = super::Axis::of(w);
+    let point = P2(p[0], p[1]);
     // How far outside a box's span a value lies.
     let gap = |v: f64, from: f64, to: f64| (from - v).max(v - to).max(0.0);
     for (i, s) in w.sweeps.iter().enumerate() {
         let Some((_, [lo, hi, bottom, top])) = profile(m, s) else { continue };
-        let Some((a, b)) = sweeps::run(m, id, w, s, None) else { continue };
-        let d = (b - a).unit();
-        let across = P2(d.1, -d.0);
-        if s.vertical {
+        let Some(run) = sweeps::run(m, id, w, s, None) else { continue };
+        let miss = if s.vertical {
             // Up the face where it stands, the profile's y the wall's own way, from the wall's base to its top.
-            let u = (w.end - w.start).unit();
-            let c = a + u * (w.start + u * s.along - a).dot(u);
-            let q = P2(p[0], p[1]) - c;
-            let miss = gap(q.dot(u), bottom, top).max(gap(q.dot(across), lo, hi)).max(gap(p[2], m.base_z(w), m.top_z(w)));
-            if miss <= reach && best.is_none_or(|(m, _)| miss < m) {
-                best = Some((miss, i));
-            }
-            continue;
-        }
-        let q = P2(p[0], p[1]) - a;
-        let z = m.base_z(w) + s.height;
-        // How far outside the sweep's box the point lies, along the run, out from the face and up.
-        let (start, end) = match s.face {
-            SweepFace::Exterior => (s.end_offset, a.dist(b) - s.start_offset),
-            SweepFace::Interior => (s.start_offset, a.dist(b) - s.end_offset),
+            let t = run.station(axis.at(s.along, 0.0));
+            let d = run.tangent(t);
+            let across = P2(d.1, -d.0);
+            let q = point - run.at(t);
+            gap(q.dot(axis.tangent(s.along)), bottom, top).max(gap(q.dot(across), lo, hi)).max(gap(p[2], m.base_z(w), m.top_z(w)))
+        } else {
+            let t = run.station(point);
+            let d = run.tangent(t);
+            let across = P2(d.1, -d.0);
+            let q = point - run.at(t);
+            let z = m.base_z(w) + s.height;
+            let (start, end) = match s.face {
+                SweepFace::Exterior => (s.end_offset, run.length() - s.start_offset),
+                SweepFace::Interior => (s.start_offset, run.length() - s.end_offset),
+            };
+            // How far outside the sweep lies, along the finish face, across it, and vertically.
+            gap(t, start, end).max(gap(q.dot(across), lo, hi)).max(gap(p[2], z + bottom, z + top))
         };
-        let miss = gap(q.dot(d), start, end).max(gap(q.dot(across), lo, hi)).max(gap(p[2], z + bottom, z + top));
         if miss <= reach && best.is_none_or(|(m, _)| miss < m) {
             best = Some((miss, i));
         }
@@ -274,6 +313,43 @@ mod tests {
         let e = ends(&s.model, ids[0]);
         assert_eq!(e.len(), 2);
         assert_eq!(e.iter().filter(|x| !x.free).count(), 1, "the corner end mitres: {e:?}");
+    }
+
+    #[test]
+    fn curved_sweep_ends_and_picks_follow_the_finish_arc() {
+        let (mut s, _) = wall_with_door();
+        let r = run(&mut s, "wall", json!({"points": [[10000, 0], [14000, 4000]], "height": 3000, "arc": 90}));
+        let id = r["ids"][0].as_u64().unwrap() as Id;
+        run(&mut s, "door", json!({"wall": id, "offset": 3000}));
+        run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Band", "type": "Small", "height": 1000}));
+        run(&mut s, "wall_sweep_extent", json!({"wall": id, "sweep": 0, "start_offset": 600}));
+        run(&mut s, "wall_sweep_returns", json!({"wall": id, "sweep": 0, "start": true, "openings": true}));
+
+        let w = s.model.wall(id).unwrap();
+        let axis = super::super::Axis::of(w);
+        let (face, _) = super::super::faces(&s.model, w);
+        let radius = axis.radius().unwrap();
+        let at = 600.0 * radius / (radius - face);
+        let p = axis.at(at, face);
+        let e = ends(&s.model, id);
+        assert_eq!(e.len(), 4, "{e:?}");
+        let start = e.iter().find(|e| e.kind == EndKind::Start).unwrap();
+        assert!(P2(start.at[0], start.at[1]).dist(p) < TOL, "{start:?}");
+        assert!(start.out.dot(axis.tangent(at)) < -0.99999, "{start:?}");
+        assert!(start.across.dot(axis.tangent(at).perp()) > 0.99999, "{start:?}");
+        assert_eq!(e.iter().filter(|e| e.kind == EndKind::Jamb && e.returned).count(), 2, "{e:?}");
+        assert!(start.free && start.returned, "{start:?}");
+
+        let at_depth = |station| {
+            let p = axis.at(station, face + 50.0);
+            [p.0, p.1, 1100.0]
+        };
+        assert_eq!(which(&s.model, id, at_depth(1400.0), 1.0), Some(0));
+        assert_eq!(which(&s.model, id, at_depth(100.0), 1.0), None);
+
+        run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Band", "type": "Small", "vertical": true, "along": 5000}));
+        let p = axis.at(5000.0, face + 50.0) + axis.tangent(5000.0) * 100.0;
+        assert_eq!(which(&s.model, id, [p.0, p.1, 2500.0], 1.0), Some(1));
     }
 
     #[test]
