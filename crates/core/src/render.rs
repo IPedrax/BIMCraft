@@ -1609,21 +1609,59 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
         else {
             continue;
         };
-        // A profiled mullion is its outline where the plan cuts it, holes and all; the rest their box's ring.
-        let rings: Vec<Vec<P2>> =
-            if s.profile.is_some() { slices(p, s).into_iter().filter(|r| r.len() >= 3).collect() } else { vec![ring(p, s)] };
+        // A profiled mullion is its outline where the plan cuts it, holes and all; the rest their box's ring. An upright one on
+        // an upright face is cut square, so its cut is its own outline: filled in triangles round its holes (a fill has no
+        // holes), and its outline and holes inked, each once. One lying in the plane, or on a leaning face, is sliced.
+        let own_rings = s.profile.as_ref().filter(|q| q.upright && !f.leans()).map(|q| {
+            let [along, up, across] = p.centre;
+            let (ax, o) = (f.axes(along, p.turn), f.at(along, up, across));
+            let at = |c: &P2| P2(o[0] + ax[0][0] * c.0 + ax[1][0] * c.1, o[1] + ax[0][1] * c.0 + ax[1][1] * c.1);
+            q.rings
+                .iter()
+                .map(|r| {
+                    (
+                        r.outer.iter().map(at).collect::<Vec<P2>>(),
+                        r.holes.iter().map(|h| h.iter().map(at).collect()).collect::<Vec<Vec<P2>>>(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
+        let (fills, rings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = match &own_rings {
+            Some(regions) => (
+                regions.iter().flat_map(|(outer, holes)| holed(outer, holes)).collect(),
+                regions.iter().flat_map(|(outer, holes)| std::iter::once(outer.clone()).chain(holes.iter().cloned())).collect(),
+            ),
+            None if s.profile.is_some() => {
+                let r: Vec<Vec<P2>> = slices(p, s).into_iter().filter(|r| r.len() >= 3).collect();
+                (r.clone(), r)
+            }
+            None => (vec![ring(p, s)], vec![ring(p, s)]),
+        };
         if rings.iter().all(|r| r.len() < 3) {
             continue;
         }
         let own = look.part(PartKind::Mullion);
         if !own.cut.no_fill.unwrap_or_else(|| look.no_fill(id, true)) {
             let filled = own.cut.fill.map_or_else(|| look.cut_fill(id, POCHE), |[r, g, b]| Rgb(r, g, b));
-            d.fill(&rings, if own.halftone { look.fade().apply(filled) } else { filled });
+            d.fill(&fills, if own.halftone { look.fade().apply(filled) } else { filled });
         }
         for r in &rings {
             ink(d, r, PartKind::Mullion, true, true);
         }
     }
+}
+
+/// Region `outer` less `holes` as rings a fill draws with its holes open, a fill having none: the region itself when it has
+/// no holes, else its triangles (constrained to its edges, so each front end fills them as they are). Should it not
+/// triangulate, its outline whole.
+fn holed(outer: &[P2], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    if holes.is_empty() {
+        return vec![outer.to_vec()];
+    }
+    crate::triangulation::constrained(outer, holes, &[], &[]).map_or_else(
+        |_| vec![outer.to_vec()],
+        |t| t.triangles.iter().map(|k| k.iter().map(|i| t.points.get(*i).copied().unwrap_or_default()).collect()).collect(),
+    )
 }
 
 /// What an object style is asked by: a primitive's owner and its subcategory.

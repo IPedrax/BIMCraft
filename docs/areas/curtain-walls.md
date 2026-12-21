@@ -177,7 +177,9 @@ The 3D view alone draws a panel beside a profiled mullion `GLASS_PULL` (0.1 mm) 
 its end face lies on the stem's and would show through the glass as a dotted seam. The model, schedules and IFC keep its size.
 
 A plan draws a vertical profiled mullion the cut plane passes through as its outline, holes and all, in the mullion's cut pen
-and poche (`curtain_plan`). IFC writes it as an `IfcMember` of `IfcExtrudedAreaSolid`s, one for each region of the outline
+and poche (`curtain_plan`). On an upright face it is its own outline, not a slice of its mesh: the poche is the region's
+triangles round its holes (`holed`; a fill has no holes) and each ring is inked once. Cutting the holes out of a slice left
+slivers, each outlined, whose mitred corners drew spikes across a hollow storefront section. IFC writes it as an `IfcMember` of `IfcExtrudedAreaSolid`s, one for each region of the outline
 (`profiled_mullion` in `ifc.rs`), in IFC2x3 too. A mullion type names its profile family and type by GUID in a file (`Model::lib_refs_mut`), so
 renaming either follows into the type, Purge keeps a profile a type uses, and deleting a type it names is refused.
 
