@@ -4008,12 +4008,14 @@ fn section_base_cancellable(
             }
             continue;
         }
-        // A framed roof's: its members in their material, and its other pieces' layers between the planes they lie between
-        // over the slope each piece is of.
-        if let Some(Element::Roof(r)) = m.elements.get(owner)
-            && m.roof_framing(r).is_some()
-            && let Some((k, _)) = crate::framing::roof::framed(m, r)
-        {
+        // A framed roof's, or one a two cut ends at its eaves: its members in their material, and its other pieces' layers
+        // between the planes they lie between over the slope each piece is of, wherever the piece's own underside leaves them.
+        let roof = match m.elements.get(owner) {
+            Some(Element::Roof(r)) => Some(r),
+            _ => None,
+        };
+        let framed = roof.and_then(|r| crate::framing::roof::framed(m, r).filter(|_| m.roof_framing(r).is_some())).map(|(k, _)| k);
+        if let Some(r) = roof.filter(|r| framed.is_some() || !r.rafter_cut.is_plumb()) {
             let layers = m.type_layers("roof", &r.type_name);
             let shares = crate::framing::roof::shares(m, r);
             let members = joists.get(&owner).map_or(&[][..], Vec::as_slice);
@@ -4021,7 +4023,7 @@ fn section_base_cancellable(
             let plan = |along: f64| v.start + u * along;
             d.owner = Some(owner);
             for ring in rings {
-                let member = members.contains(ring);
+                let member = framed.is_some() && members.contains(ring);
                 let (lo, hi) = ring.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q.0), hi.max(q.0)));
                 if hi - lo <= 1e-6 {
                     continue;
@@ -4037,7 +4039,7 @@ fn section_base_cancellable(
                 let rise = top.at(plan(c.0)) - under.at(plan(c.0));
                 let dir = P2(1.0, under.g.dot(u)).unit();
                 for (j, layer) in layers.iter().enumerate() {
-                    if member && j != k {
+                    if member && Some(j) != framed {
                         continue;
                     }
                     let (Some(&t), Some(&b)) = (shares.get(j), shares.get(j + 1)) else { continue };
@@ -9925,6 +9927,10 @@ fn framing_callout(d: &mut Drawing, m: &Model, t: &Tag, [a, b]: [P2; 2]) {
     let (sin, cos) = angle.sin_cos();
     let at = (mid.0 + sin * 8.0, mid.1 - cos * 8.0);
     let from = d.prims.len();
+    // Cleared of the joists it lies over, as a framing plan masks its callouts: paper a little past the lettering all round.
+    let (w, h) = (font::width(&text, 10.0) / 2.0 + 4.0, 8.0);
+    let corner = |dx: f32, dy: f32| (at.0 + dx * cos - dy * sin, at.1 + dx * sin + dy * cos);
+    d.push(Prim::Fill { rings: vec![vec![corner(-w, -h), corner(w, -h), corner(w, h), corner(-w, h)]], color: PAPER });
     d.text_turned(&text, at, 10.0, angle, INK);
     d.grow(from, mid);
 }
