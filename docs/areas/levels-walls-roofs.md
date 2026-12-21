@@ -109,7 +109,7 @@ A floor's sketch on the 3D view's work plane snaps to its level's plan the same 
 wall's own rectangle sets none), one undo step. A plan can't show the shape: there Go To View lists the sections and elevations along
 the wall and the 3D view, and Open View opens the one picked in sketch mode (`crates/ui-egui/src/profile.rs`).
 
-A straight, upright wall can carry sweeps (Revit's Wall Sweep; `walls/sweeps.rs`): `Wall::sweeps` holds each as
+Upright walls, straight or curved, can carry sweeps (`walls/sweeps.rs`). `Wall::sweeps` holds each as
 `{profile, type, face?: exterior|interior, height, offset?, flip?, material?}`, a profile family of the project
 ([families](families.md#profile-families)) of one of its types, carried along the face's line (`face_line`, cut where the
 wall's caps cross it, so it follows its joins), its origin on the face `height` mm over the wall's base and `offset` mm out
@@ -141,20 +141,25 @@ sweeps: Flip keeps each on its face, as far from the same end; Mirror makes the 
 stands on it (the cut a join, so neither part is cut back or returns there; the offsets shared out along the face,
 `sweeps::along_face`); Scale moves vertical sweeps and offsets as
 far along.
-The run is built by `forms::sweep_run`, its ends' x mitred along the
-bisector of the two runs' right-hand normals. The 3D view draws each as a mesh of the wall's in its material's colour (else
+On an arc, end offsets follow the finish radius. A jamb cuts the sweep along the radial line through its station
+on the wall axis. A vertical sweep uses distance along that axis and stands in the tangent plane at that station.
+The horizontal profile follows concentric circles. The profile must stay clear of the circle centre.
+`forms::sweep_frames` joins successive profile rings using the wall's chord tolerance and caps only the two ends.
+At a corner, the two runs share a mitre along the bisector of their right-hand normals at the joint. The 3D view draws each as a mesh of the wall's in its material's colour (else
 the wall's), also on a wall another program drew (its imported shape stays the wall's: `imported::key` leaves sweeps
 out), never split by the wall's layers (its pieces carry `visibility::SWEEP`, which `layers_of` leaves whole), and sections
-cut it as any mesh. A floor plan draws one the cut plane crosses as its cut outline in the cut pen
-(`plan_cut_outlines`), and one below the cut, down to the view depth, as what it covers seen from above, in the wall's
-stage after the walls (`stage::SLANT`). `Model::check` (`sweeps::check`) refuses a curved or slanted wall's, a curtain wall's (as in
-Revit), a profile that isn't a profile family of the project, a type it hasn't or one with no outline, a material the
+cut the circular span by intersecting the section plane with the profile radii. Short transitions into mitres and
+returns use their actual faces. A plan cuts the profile at the view height and draws the resulting circular bands
+at the drawing tolerance. It draws a sweep at the cut plane in the cut pen, and one below the cut, down to the view depth, as what it covers seen from above, in the wall's
+stage after the walls (`stage::SLANT`). `Model::check` (`sweeps::check`) refuses sweeps on slanted and curtain walls, a profile that isn't a profile family of the project, a type it hasn't or one with no outline, a material the
 library hasn't, numbers past the model and more than `MAX_SWEEPS`. A wall's sweeps together make at most
 `MAX_SWEEP_TRIANGLES` (a family's `MAX_TRIANGLES`): `wall_sweep` refuses one past it, and `sweeps::built` leaves out the
 sweeps after it in a file that holds more. A profile family is never placed as a component (`Model::check`; the desktop's
 Component tool and its type selector leave profiles out). A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
-so a rename follows. Left out: returns chosen jamb by jamb, a toggle to run a sweep on across openings, reveals, sweeps on curved and
-slanted walls, IFC (they go out with nothing of their own yet) and schedules. In the desktop, Wall: Sweep (in the Build panel's list, its name clicked, as Revit keeps it under Wall) places
+so a rename follows. The [wall sweep schedule](schedules.md) reports developed length and nominal volume.
+Selecting returns jamb by jamb, continuing through openings, reveals and sweeps on slanted walls remain open.
+IFC exports omit sweeps on both straight and curved walls.
+The desktop's Wall: Sweep tool in the Build panel places
 one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
 height on the face it is on (`sweeps::preview`, the same mesh the wall will draw), with the profile and type picked in the
 Options Bar (`sweeps::profiles`); a click runs `wall_sweep`. Horizontal or Vertical (`sweep_vertical`). In a section or an elevation (`section.rs`) it places on the face the
