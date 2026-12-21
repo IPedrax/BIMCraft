@@ -83,6 +83,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         | E::Room(_)
         | E::RoomSeparator(_)
         | E::PropertyLine(_)
+        | E::PlantingArea(_)
         | E::Column(_)
         | E::StructuralColumn(_)
         | E::Footing(_)
@@ -96,6 +97,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         | E::DownConductor(_)
         | E::GroundConductor(_)
         | E::Cable(_)
+        | E::Curb(_)
         | E::Rebar(_)
         | E::Stair(_)
         | E::Ramp(_)
@@ -118,6 +120,7 @@ pub fn kind_of(e: &Element) -> Result<Kind, String> {
         }
         E::Tag(_) | E::Spot(_) => Err("a tag or a spot reads a model element, which no detail group may hold".into()),
         E::NorthArrow(_) => Err("a north arrow is placed in its plan, outside detail groups".into()),
+        E::Toposurface(_) => Err("a toposurface stays where it was brought in: no group holds one".into()),
         E::RepeatingDetail(_) => Err("a repeating detail is placed by its own line; ungroup its group or leave it out".into()),
         E::Dimension3D(_) => Err("a 3D view's dimension is that view's".into()),
         E::Section(_)
