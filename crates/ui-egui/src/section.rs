@@ -614,6 +614,7 @@ impl BimApp {
         if !kept {
             paint(&p, place, &d, &lit, lit_hover, self.thin, &[]);
         }
+        self.dimension_text_preview(&p, rect, &view, &model);
         if modifying && let Some((x, y)) = local {
             self.project_tab
                 .draw(&p, rect.min + egui::vec2(x, y), |q| place.pos(((q.0 / source_ppp[0]) as f32, (q.1 / source_ppp[1]) as f32)));
@@ -742,7 +743,8 @@ impl BimApp {
             .zip(render::section_camera(&model, id, view))
             .map(|(surface, (cam, _))| crate::sketch3d::Plane { cam, rect, ppp: 1.0, surface });
         let gripped = self.sketch3d_grab(ui, &response, profile);
-        let boxed = if gripped { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
+        let dragged_text = self.dimension_text_drag(ui, &response, rect, &view, id, false, &model);
+        let boxed = if gripped || dragged_text { Vec::new() } else { self.drag_box(ui, &response, rect, inside) };
         self.cut.image = held;
         p.extend(boxed);
         p.extend(datum);

@@ -41,7 +41,19 @@ mod crop;
 mod dimensions;
 mod joins;
 mod pick;
+pub use dimensions::DimensionLabel;
 use dimensions::dimension;
+
+/// Where dimension `d`'s numbers stand in its view's plane, model mm: where each is drawn, its segment's centre for a
+/// leader, the centre its manual offset is measured from, its size and whether it draws a leader line.
+pub fn dimension_text_places(m: &Model, d: &Dimension) -> Vec<DimensionLabel> {
+    dimensions::label_places(m, d)
+}
+
+/// The distance from a segment's centre at which its number draws a leader, model mm.
+pub fn dimension_leader_distance(m: &Model, d: &Dimension) -> f64 {
+    dimensions::leader_distance_for(m, d)
+}
 #[cfg(test)]
 pub(crate) use joins::{joint_work, joint_work_reset};
 mod regions;
@@ -2181,7 +2193,11 @@ fn plan_shows_among(m: &Model, key: Guid, among: bool) -> Vec<P2> {
             Element::PropertyLine(pl) if pl.level == level => extent.extend(&pl.points),
             Element::PlantingArea(a) if a.level == level => extent.extend(&a.boundary),
             Element::Dimension(dm) if m.annotation_in(e, key, false) => extent.push(dm.at),
-            Element::Section(v) | Element::Elevation(v) => extent.extend([v.start, v.end].into_iter().chain(v.mark)),
+            Element::Section(v) | Element::Elevation(v) => {
+                let shift = plan_label_shift(m, key, v.label_offset);
+                extent.extend([v.start, v.end].into_iter().chain(v.mark));
+                extent.extend([v.start + shift, v.end + shift].into_iter().chain(v.mark.map(|q| q + shift)));
+            }
             Element::Tag(t) if m.annotation_in(e, key, false) => extent.extend(m.anchor(t.host).map(|a| a + t.offset)),
             // A multistorey stair is on the plan of every level it passes.
             Element::Stair(st) if st.multistorey && m.storeys(st).iter().any(|s| s.0 == level) => {
@@ -10491,6 +10507,31 @@ fn section_reference(m: &Model, id: Id) -> Option<String> {
     })
 }
 
+/// How far a section's or elevation's label moves from its base place, in annotation pixels at `k = 1`: `offset` is mm on
+/// paper, x right and y up.
+fn label_offset_base(offset: [f64; 2]) -> (f32, f32) {
+    let d = sheet::DENSITY as f32;
+    (offset[0] as f32 * d, -offset[1] as f32 * d)
+}
+
+/// [`label_offset_base`] as a shift in model millimetres through `view`, whose annotation is `k` times its paper size.
+fn label_offset_model(view: &View, k: f32, offset: [f64; 2]) -> P2 {
+    let (dx, dy) = label_offset_base(offset);
+    let a = view.mm((0.0, 0.0));
+    view.mm((dx * k, dy * k)) - a
+}
+
+/// Where `offset` (mm on paper, x right and y up) moves a section's or elevation's label in the plan of `key`, model mm.
+fn plan_label_shift(m: &Model, key: Guid, offset: [f64; 2]) -> P2 {
+    if offset == [0.0, 0.0] {
+        return P2(0.0, 0.0);
+    }
+    let scale = scale_of(m, key);
+    let (sin, cos) = view_angle(m, key).to_radians().sin_cos();
+    let (x, y) = (offset[0] * scale, offset[1] * scale);
+    P2(x * cos + y * sin, -x * sin + y * cos)
+}
+
 /// A section's line in plan, dashed, with its head at its start (a flag pointing the way it
 /// looks, its label and sheet reference behind it) and a tick at its end. Its type says which marks and what text.
 fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Guid>) {
@@ -10514,8 +10555,9 @@ fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Gu
     };
     let owner = section_values(m, v, view);
     let angle = (v.end - v.start).1.atan2((v.end - v.start).0).to_degrees();
-    let start_drawn = start_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.start, angle, view, false));
-    let end_drawn = end_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.end, angle, view, false));
+    let shift = label_offset_model(&d.view, d.k, v.label_offset);
+    let start_drawn = start_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.start + shift, angle, view, false));
+    let end_drawn = end_heading.is_some_and(|h| heading_family(d, m, &h, &owner, &text, v.end + shift, angle, view, false));
     if !start_drawn {
         let from = d.prims.len();
         match t.start_marker {
@@ -10533,13 +10575,14 @@ fn section_mark(d: &mut Drawing, m: &Model, id: Id, v: &Section, view: Option<Gu
         let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
         let size = t.text_size as f32;
         let back = font::width(&text, size) / 2.0 + 8.0;
-        let at = (a.0 - ux * back + t.heading.text_offset[0] as f32, a.1 - uy * back + t.heading.text_offset[1] as f32);
+        let (ox, oy) = label_offset_base(v.label_offset);
+        let at = (a.0 - ux * back + t.heading.text_offset[0] as f32 + ox, a.1 - uy * back + t.heading.text_offset[1] as f32 + oy);
         d.text(&text, at, size, ink);
         // Keep the reference close to the head even when a long section name reaches the view edge.
         if let Some(reference) = section_reference(m, id) {
             let back = font::width(&reference, size) / 2.0 + 8.0;
             let line = if uy > 0.0 { -1.4 * size } else { 1.4 * size };
-            d.text(&reference, (a.0 - ux * back + t.heading.text_offset[0] as f32, at.1 + line), size, ink);
+            d.text(&reference, (a.0 - ux * back + t.heading.text_offset[0] as f32 + ox, at.1 + line), size, ink);
         }
         d.grow(from, a);
     }
@@ -10642,9 +10685,10 @@ const MARK_NAME_GAP: f32 = 6.0;
 const MARK_CLEAR: f32 = 4.0;
 
 /// Where the text of an elevation mark of type `t` stands, its centre at pixel `c` and looking (`lx`, `ly`): behind it.
-fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (lx, ly): (f32, f32)) -> (f32, f32) {
+fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (lx, ly): (f32, f32), offset: [f64; 2]) -> (f32, f32) {
+    let (ox, oy) = label_offset_base(offset);
     let back = MARK_R + MARK_NAME_GAP + font::width(text, t.text_size as f32) / 2.0 * lx.abs() + MARK_NAME_GAP * ly.abs();
-    (c.0 - lx * back + t.heading.text_offset[0] as f32, c.1 - ly * back + t.heading.text_offset[1] as f32)
+    (c.0 - lx * back + t.heading.text_offset[0] as f32 + ox, c.1 - ly * back + t.heading.text_offset[1] as f32 + oy)
 }
 
 /// The box an elevation mark takes in pixels (`[left, top, right, bottom]`), its ring, its arrow and its text, `k` times as
@@ -10654,7 +10698,7 @@ fn mark_text_at(t: &crate::headings::ElevationType, text: &str, c: (f32, f32), (
 pub(crate) fn elevation_mark_box(view: &View, m: &Model, v: &Section, k: f32) -> [f32; 4] {
     let c = view.px(crate::elevation::mark(v));
     let (t, text) = (m.elevation_type(v), m.elevation_heading_text(v));
-    let at = mark_text_at(&t, &text, c, looking_px(view, v));
+    let at = mark_text_at(&t, &text, c, looking_px(view, v), v.label_offset);
     let (w, h) = (font::width(&text, t.text_size as f32), t.text_size as f32);
     let reach = MARK_R + MARK_ARROW;
     let grown = |from: f32, to: f32| from + (to - from) * k;
@@ -10677,7 +10721,8 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
         let owner = elevation_values(m, v, view);
         let line = v.end - v.start;
         let angle = line.1.atan2(line.0).to_degrees();
-        if heading_family(d, m, &t.heading, &owner, &text, crate::elevation::mark(v), angle, view, false) {
+        let shift = label_offset_model(&d.view, d.k, v.label_offset);
+        if heading_family(d, m, &t.heading, &owner, &text, crate::elevation::mark(v) + shift, angle, view, false) {
             return;
         }
     }
@@ -10707,7 +10752,7 @@ fn elevation_mark(d: &mut Drawing, m: &Model, v: &Section, view: Option<Guid>) {
         crate::headings::ElevationMarker::None => {}
     }
     let ink = Rgb(t.text_color[0], t.text_color[1], t.text_color[2]);
-    d.text(&text, mark_text_at(&t, &text, c, (lx, ly)), t.text_size as f32, ink);
+    d.text(&text, mark_text_at(&t, &text, c, (lx, ly), v.label_offset), t.text_size as f32, ink);
     d.grow(from, c);
 }
 
@@ -11578,6 +11623,24 @@ component {"family":"Cutter","at":[0,0]}"#,
         (c.red(), c.green(), c.blue())
     }
 
+    /// The pixels element `id`'s lettering takes: left, top, right, bottom.
+    fn text_box(d: &Drawing, id: Id) -> Option<[f32; 4]> {
+        let mut b: Option<[f32; 4]> = None;
+        for (i, p) in d.prims.iter().enumerate() {
+            if d.owners.get(i) != Some(&Some(id)) || d.parts.get(i) != Some(&Part::Text) {
+                continue;
+            }
+            let Prim::Line { pts, .. } = p else { continue };
+            for q in pts {
+                b = Some(match b {
+                    None => [q.0, q.1, q.0, q.1],
+                    Some([l, t, r, bot]) => [l.min(q.0), t.min(q.1), r.max(q.0), bot.max(q.1)],
+                });
+            }
+        }
+        b
+    }
+
     /// Without its lookup a model finds its levels and hosts by going through every element, for each element it prepares:
     /// 116 s for the 100-storey tower, not 2 s. Every way of making a work builds it first.
     #[test]
@@ -11982,6 +12045,44 @@ component {"family":"Cutter","at":[0,0]}"#,
         let Some(Element::Elevation(e)) = s.model.elements.get(100011) else { panic!("no elevation") };
         let mid = e.start + (e.end - e.start) * 0.5;
         assert_eq!(d.pick(d.view.px(mid), 3.0), Some(100011), "the elevation's marker");
+    }
+
+    #[test]
+    fn a_section_or_elevation_label_offset_moves_its_label_and_footprint() {
+        let mut s = cut();
+        // Without the option, both labels sit where they always did, and report no offset.
+        assert_eq!(crate::commands::element_json(&s.model, 100010)["label_offset"], serde_json::json!([0.0, 0.0]));
+        assert_eq!(crate::commands::element_json(&s.model, 100011)["label_offset"], serde_json::json!([0.0, 0.0]));
+        let fitted = plan(&s.model, 100000, 800, 600);
+        let before = draw(&s.model, 100000, fitted.view);
+        let (section_before, elevation_before) =
+            (text_box(&before, 100010).expect("the section's label"), text_box(&before, 100011).expect("the elevation's label"));
+        let extent_before = plan_shows(&s.model, 100000);
+        let max_x = |pts: &[P2]| pts.iter().map(|p| p.0).fold(f64::MIN, f64::max);
+        let before_max = max_x(&extent_before);
+        // Five millimetres right on paper moves each label right by that much and leaves its height alone.
+        s.execute("modify", &serde_json::json!({"id": 100010, "label_offset": [5.0, 0.0]})).unwrap();
+        s.execute("modify", &serde_json::json!({"id": 100011, "label_offset": [5.0, 0.0]})).unwrap();
+        let after = draw(&s.model, 100000, fitted.view);
+        let expected = 5.0 * sheet::DENSITY * f64::from(after.k);
+        for (name, old, new) in [
+            ("section", section_before, text_box(&after, 100010).expect("the section's label")),
+            ("elevation", elevation_before, text_box(&after, 100011).expect("the elevation's label")),
+        ] {
+            let (dx, dy) = (((new[0] + new[2]) - (old[0] + old[2])) as f64 / 2.0, ((new[1] + new[3]) - (old[1] + old[3])) as f64 / 2.0);
+            assert!((dx - expected).abs() < 0.5, "{name}: moved {dx} px right, expected {expected}");
+            assert!(dy.abs() < 0.5, "{name}: moved {dy} px down");
+        }
+        // The plan's footprint grows with the label so a sheet frames and places it whole.
+        let scale = scale_of(&s.model, 100000);
+        let after_max = max_x(&plan_shows(&s.model, 100000));
+        assert!((after_max - before_max - 5.0 * scale).abs() < 1e-6, "{before_max} to {after_max} at 1:{scale}");
+        // A section made with the option keeps it; a value past the cap is refused.
+        let made = s.execute("section", &serde_json::json!({"start": [-1000, 3000], "end": [9000, 3000], "label_offset": [5, 0]})).unwrap();
+        assert_eq!(made["label_offset"], serde_json::json!([5.0, 0.0]));
+        let e =
+            s.execute("section", &serde_json::json!({"start": [-1000, 3000], "end": [9000, 3000], "label_offset": [1001, 0]})).unwrap_err();
+        assert!(e.contains("label offset"), "{e}");
     }
 
     #[test]
