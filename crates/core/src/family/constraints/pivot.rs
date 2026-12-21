@@ -931,6 +931,10 @@ impl Problem<'_> {
             }
             DimRef::Line(g, face) => self.line_face(g, face, DEPTH)?.origin,
             DimRef::ModelLine(g) => self.line_face(g, Face::Vertical, DEPTH)?.origin,
+            DimRef::Symbol(..) => {
+                let (a, _) = self.symbol_line(r)?;
+                v3([a.0, a.1, 0.0])
+            }
             DimRef::LinePoint(g, spot) | DimRef::ModelLinePoint(g, spot) => {
                 let (_, a, b, _) = self.line_ends(g, DEPTH)?;
                 if spot == Spot::End { b } else { a }

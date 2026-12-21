@@ -169,40 +169,11 @@ ENDSEC;\nEND-ISO-10303-21;\n";
 }
 
 #[test]
-fn a_sheets_title_block_shows_the_projects_number_client_status_and_date() {
-    use crate::geom::P2;
-    let mut s = Session::new();
-    run(&mut s, "sheet", json!({"name": "Plans"}));
-    let sheet = s.model.elements.iter().find(|(_, e)| matches!(e, Element::Sheet(_))).map(|(id, _)| *id).unwrap();
-    // Dark pixels in the title box's top band, right of its middle: where the information goes.
-    let inked = |s: &Session| {
-        let d = crate::sheet::draw(&s.model, sheet).unwrap();
-        let png = crate::render::png(&d).unwrap();
-        let pm = tiny_skia::Pixmap::decode_png(&png).unwrap();
-        let Some(Element::Sheet(sh)) = s.model.elements.get(sheet) else { panic!("a sheet") };
-        let paper = s.model.sheet_paper(sheet).unwrap();
-        let margins = s.model.standard().sheet_margins(&sh.size);
-        let (x1, y0) = (paper.0 - margins.right, margins.bottom);
-        let (a, b) = (d.view.px(P2(x1 - 70.0, y0 + 39.0)), d.view.px(P2(x1 - 2.0, y0 + 27.0)));
-        let mut n = 0;
-        for y in a.1 as u32..b.1 as u32 {
-            for x in a.0 as u32..b.0 as u32 {
-                let c = pm.pixel(x, y).unwrap();
-                n += usize::from(c.red() < 180 && c.green() < 180 && c.blue() < 180);
-            }
-        }
-        n
-    };
-    assert_eq!(inked(&s), 0, "nothing there without the information");
-    run(&mut s, "project_info", json!({"number": "2026-014", "client": "Ana Lima", "status": "Permit", "issue_date": "2026-11-09"}));
-    assert!(inked(&s) > 50, "the client, and the number, status and date, lettered there");
-}
-
-#[test]
 fn title_blocks_read_the_projects_information() {
     let mut s = Session::new();
     run(&mut s, "project_info", json!({"client": "ACME", "number": "2026-07"}));
-    let sheet = run(&mut s, "sheet", json!({}))["id"].as_u64().unwrap();
+    crate::title_block_sheet_tests::load_title_block(&mut s);
+    let sheet = run(&mut s, "sheet", json!({"title_block": "Test Title Block: A3"}))["id"].as_u64().unwrap();
     let said = crate::family::title_block::lettered(&s.model, sheet).unwrap();
     assert!(said.iter().any(|t| t == "ACME") && said.iter().any(|t| t == "2026-07"), "{said:?}");
     run(&mut s, "project_info", json!({"client": "Other"}));
