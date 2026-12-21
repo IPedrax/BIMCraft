@@ -25518,7 +25518,9 @@ fn family(s: &mut Session, p: &Value) -> R {
         patches.forms_replaced = forms.len();
         f.forms = forms;
     }
-    // A profile family's cross-section, the whole list replaced, each line keeping its id and GUID by place.
+    // A profile family's cross-section, the whole list replaced, each line keeping its id and GUID by place; a line it no
+    // longer has takes its dimensions with it.
+    let profile_were = f.profile.clone();
     if let Some(v) = p.get("profile").filter(|v| !v.is_null()) {
         let mut lines: Vec<crate::family::sketch::FormLine> = serde_json::from_value(v.clone()).map_err(|e| field("profile", e))?;
         for (n, o) in lines.iter_mut().zip(&f.profile) {
@@ -25569,6 +25571,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         patches.symbols_patched.push(patch_part(c, &name, &mut f.symbols, v, "symbol")?);
     }
     patches.dimensions_dropped += f.forget_lines_gone(&forms_were);
+    patches.dimensions_dropped += f.forget_profile_lines_gone(&profile_were);
     if let Some(list) = p.get("delete_form").and_then(Value::as_array) {
         for v in list {
             let at = part_at(c, &mut f.forms, v, "form", &name)?;
