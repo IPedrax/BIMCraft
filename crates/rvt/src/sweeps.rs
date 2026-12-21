@@ -410,6 +410,8 @@ fn derive(cx: &mut Import, g: &Gathered, r: &Record, profiles: &mut Profiles, ta
                 offset: round(if flip { c.out + width } else { c.out }),
                 flip,
                 material: material.clone(),
+                comments: String::new(),
+                mark: String::new(),
                 returns: SweepReturns::default(),
                 vertical: false,
                 along: 0.0,
