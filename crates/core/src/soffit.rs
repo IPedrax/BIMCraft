@@ -410,6 +410,8 @@ impl Model {
             slope: so.slope,
             arrow: so.arrow,
             structural: false,
+            exterior: false,
+            hardscape: None,
             pattern_origin: P2::default(),
             pattern_angle: 0.0,
             sketch: Vec::new(),
