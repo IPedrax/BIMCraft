@@ -2126,6 +2126,12 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
 - **IFC.** `ifc.rs` writes it as an element of its own of its family's class, named `Family:Type`, placed with its host,
   its body the pieces that are its own (taken out of its host's body), and aggregated into its host with the
   `IfcRelAggregates` that reinforcing bars use; a part isn't in the storey's `IfcRelContainedInSpatialStructure`.
+  When shared parts supply all the geometry of a host or nested assembly, the assembly keeps its placement, type and
+  children and omits its own representation.
+  The occurrence's `BIMCraft_FamilyParameters` property set carries its evaluated values, including bindings from its host.
+  A child without authored parameters carries its family and type names in `BIMCraft_NestedFamily`. Where the IFC schema
+  provides a type class, `IfcRelDefinesByType` links occurrences to the shared type object. Its `HasPropertySets` carries
+  the family's declared type values. A host binding can give two instances of that type different values.
 - **Edits.** It goes with its host: a move, a rotation or a mirror of the host takes it along, and deleting the host deletes
   it and its tags. Moved, turned, mirrored, deleted, changed (`modify`), pinned or copied apart from its host, it is
   refused, saying it is part of it; named with its host, deleting or copying the host takes it along, and a copy of the host
@@ -2150,7 +2156,7 @@ refused, and the elements and tags stay as they were), so a file, and what a Co-
   nested in, the nearest written, else into its host (cabinet, handle, knob: two `IfcRelAggregates`). A shared family
   inside one that isn't shared stays part of it, as before. No FORMAT change: a file holds the GUIDs it held.
 
-Known: IFC writes it without a type object or a property set of its own. A component's plan marks now include those of
+A component's plan marks now include those of
 its nested instances standing on its level planes even when it has no symbols of its own (before, a host without symbols
 dropped them).
 
@@ -2294,6 +2300,13 @@ The follow-ups it left open, done after it: Pick Lines' Lock and Trim/Extend to 
 `host_void_tests`). What they found: in a plan or an elevation, Pick Lines put a line where a plane is drawn rather than where
 the type previewed puts it, as the view shows it; it takes the one shown now.
 
+## Model by Code
+
+A form may be made by code that reads the family's parameters (Rhai, `family/code.rs`): Create > Model by Code in the
+editor, or the `model_by_code` command. Its solids, each of its own material, or one or two open surfaces, flex with the
+family's types as any form does; it stands where its code puts it. The language card, the limits and the code window are in
+[Model by Code](model-by-code.md).
+
 ## Imported 3D models
 
 `import_mesh` (Insert > Import 3D Model) brings in the models other programs make: an OBJ, with the colours of the MTL it
@@ -2427,6 +2440,10 @@ planes, components hosted on them or on faces (Place on Face), and where a compo
 - `family/select.rs`: what a family document selects (`Picked`), and what its selection's commands find: Filter's kinds,
   Select by ID's parts and the names of one (FE-20).
 - `family/purge.rs`: what Purge Unused offers in a family, and taking it out (FE-19).
+- `family/code.rs`: Model by Code, a form made by a script ([model by code](model-by-code.md)): the parameters it reads, run
+  on a thread of its own under its limits; `family/code/api.rs` the Rhai engine and the functions a script calls;
+  `family/code/shapes.rs` the profiles and solids they make, closed and turned outward. `commands/model_by_code.rs`: the
+  `model_by_code` command.
 
 In `crates/ui-egui`, the Family Editor:
 
@@ -2459,6 +2476,7 @@ In `crates/ui-egui`, the Family Editor:
 - `editor/modify.rs`: the Modify panel's tools, in a plan, an elevation and a sketch.
 - `editor/measure.rs`: Measure and Create Similar.
 - `editor/clipboard.rs`: the family's Clipboard panel, Ctrl+C, Ctrl+X and Ctrl+V, Paste Aligned.
+- `editor/code_window.rs`: Model by Code's window, its numbered and coloured lines, Save and Close ([model by code](model-by-code.md#the-code-window); tests `tests/family_code.rs`).
 
 ## Pick New Host for an existing opening
 

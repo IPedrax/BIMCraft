@@ -13,14 +13,14 @@ pub(super) trait FormKernel {
     type Solid: Into<Piece>;
     type Cutter;
 
-    /// Build the visible form in family coordinates. Hidden forms return `None`.
+    /// Build the visible form in family coordinates: its solid, or a form's code's several. Hidden forms build none.
     fn form<'a>(
         &self,
         family: &'a Family,
         form: &'a Form,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
-    ) -> Result<Option<Self::Solid>, String>;
+    ) -> Result<Vec<Self::Solid>, String>;
 
     /// Keep the void's original geometry and face keys for subtraction.
     fn cutter(&self, form: &Form, solid: Self::Solid) -> Self::Cutter;
@@ -62,7 +62,7 @@ impl FormKernel for MeshKernel {
         form: &'a Form,
         values: &BTreeMap<String, Val>,
         read: &mut HashMap<&'a str, Result<Node, String>>,
-    ) -> Result<Option<Piece>, String> {
+    ) -> Result<Vec<Piece>, String> {
         family.mesh_form(form, values, read)
     }
 
