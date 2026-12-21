@@ -351,146 +351,156 @@ fn open_title_sheet(h: &mut Harness<BimApp>) -> (Id, Id) {
     (sheet, vp)
 }
 
+/// Edit Type on viewport `vp`: Viewport Type Properties is open, and returns the name of its type.
+fn open_viewport_type_properties(h: &mut Harness<BimApp>, vp: Id) -> String {
+    h.get_by_label("Edit Type").scroll_to_me();
+    h.run();
+    press(h, "Edit Type");
+    assert!(h.state().viewport_type_dialog.is_some(), "Edit Type opens Viewport Type Properties: {}", h.state().status.text);
+    match h.state().session.model.elements.get(vp) {
+        Some(Element::Viewport(v)) => v.type_name.clone(),
+        e => panic!("{vp} is {e:?}"),
+    }
+}
+
 #[test]
-fn a_viewports_title_shows_edits_visibility_type_place_and_formatting_in_properties() {
+fn a_viewports_title_is_edited_only_in_its_type_properties() {
     let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
     let (_sheet, vp) = open_title_sheet(&mut h);
+    // No title setting is a viewport instance parameter: they all belong to its Viewport Type Properties.
+    for label in [
+        "Title Source",
+        "Title Text",
+        "Show Title",
+        "Show Scale",
+        "Show Rule",
+        "Title Alignment",
+        "Title Margin",
+        "Title Rule Extra",
+        "Title Offset X",
+        "Title Offset Y",
+    ] {
+        assert!(h.query_by_label(label).is_none(), "`{label}` is not shown as a viewport instance parameter");
+    }
+    let _name = open_viewport_type_properties(&mut h, vp);
     h.get_by_label("Title Text").scroll_to_me();
     h.run();
-    assert_eq!(field(&h, vp, "title_text"), json!("{View Name}"));
     type_into(&mut h, "Title Text", "{View Name} - {View Scale}");
-    key(&mut h, Key::Enter);
-    assert_eq!(field(&h, vp, "title_text"), json!("{View Name} - {View Scale}"));
-    assert_eq!(field(&h, vp, "title_rendered"), json!("Level 1 - 1 : 100"));
     h.get_by_label("Show Title").scroll_to_me();
     h.run();
     pick(&mut h, Role::CheckBox, "Show Title");
-    assert_eq!(field(&h, vp, "title_visible"), json!(false));
     pick(&mut h, Role::CheckBox, "Show Title");
+    assert_eq!(field(&h, vp, "title_text"), json!("{View Name}"), "the dialog changes nothing until OK or Apply");
     assert_eq!(field(&h, vp, "title_visible"), json!(true));
     h.get_by_label("Show Scale").scroll_to_me();
     h.run();
     pick(&mut h, Role::CheckBox, "Show Scale");
-    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
-    h.state_mut().run("undo", json!({}));
-    assert_eq!(field(&h, vp, "title_scale_visible"), json!(true));
-    pick(&mut h, Role::CheckBox, "Show Scale");
-    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
-    pick(&mut h, Role::CheckBox, "Show Scale");
-    assert_eq!(field(&h, vp, "title_scale_visible"), json!(true));
     h.get_by_label("Show Rule").scroll_to_me();
     h.run();
     pick(&mut h, Role::CheckBox, "Show Rule");
-    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
-    pick(&mut h, Role::CheckBox, "Show Rule");
-    assert_eq!(field(&h, vp, "title_rule_visible"), json!(true));
     h.get_by_role_and_label(Role::ComboBox, "Title Alignment").scroll_to_me();
     h.run();
-    choose(&mut h, "Title Alignment", "Centre");
-    assert_eq!(field(&h, vp, "title_alignment"), json!("center"));
     choose(&mut h, "Title Alignment", "Right");
-    assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
-    choose(&mut h, "Title Alignment", "Left");
-    assert_eq!(field(&h, vp, "title_alignment"), json!("left"));
     h.get_by_label("Title Rule Extra").scroll_to_me();
     h.run();
     type_into(&mut h, "Title Rule Extra", "20");
-    key(&mut h, Key::Enter);
-    assert_eq!(field(&h, vp, "title_rule_extra"), json!(20.0));
     h.get_by_label("Title Margin").scroll_to_me();
     h.run();
     type_into(&mut h, "Title Margin", "0");
-    key(&mut h, Key::Enter);
-    assert_eq!(field(&h, vp, "title_margin"), json!(0.0));
+    h.get_by_label("Title Offset X").scroll_to_me();
+    h.run();
     type_into(&mut h, "Title Offset X", "-10");
-    key(&mut h, Key::Enter);
-    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 0.0]));
     type_into(&mut h, "Title Offset Y", "5");
-    key(&mut h, Key::Enter);
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_text"), json!("{View Name} - {View Scale}"));
+    assert_eq!(field(&h, vp, "title_rendered"), json!("Level 1 - 1 : 100"));
+    assert_eq!(field(&h, vp, "title_visible"), json!(true));
+    assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
+    assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
+    assert_eq!(field(&h, vp, "title_rule_extra"), json!(20.0));
+    assert_eq!(field(&h, vp, "title_margin"), json!(0.0));
     assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 5.0]));
-    // A formatting field of the title edits the viewport type's own title formatting; one change is one Undo.
+    // Formatting is the type's own too, and makes no project text type.
+    let text_types = h.state().session.model.text_types.len();
     h.get_by_label("Bold").scroll_to_me();
     h.run();
-    let name = match h.state().session.model.elements.get(vp) {
-        Some(Element::Viewport(v)) => v.type_name.clone(),
-        _ => panic!("the viewport is gone"),
-    };
-    assert!(!h.state().session.model.viewport_types[&name].title_format.as_ref().is_some_and(|t| t.bold));
     pick(&mut h, Role::CheckBox, "Bold");
-    let ty = &h.state().session.model.viewport_types[&name];
-    assert!(ty.title_format.as_ref().is_some_and(|t| t.bold));
-    assert!(
-        h.state().session.model.text_types.keys().all(|n| !n.starts_with("View Title")),
-        "the formatting lives in the viewport type, not a project text type"
-    );
-    h.state_mut().run("undo", json!({}));
-    assert!(!h.state().session.model.viewport_types[&name].title_format.as_ref().is_some_and(|t| t.bold));
+    press(&mut h, "Apply");
+    let format = field(&h, vp, "title_format");
+    assert_eq!(format["bold"], json!(true));
+    assert_eq!(format["font"], json!("BIMCraft Lettering"));
+    assert_eq!(format["size"], json!(3.0));
+    assert_eq!(h.state().session.model.text_types.len(), text_types, "the formatting lives in the viewport type");
 }
 
 #[test]
 fn the_show_scale_checkbox_keeps_its_value_while_the_title_is_hidden() {
     let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
     let (_sheet, vp) = open_title_sheet(&mut h);
+    let _name = open_viewport_type_properties(&mut h, vp);
     h.get_by_label("Show Title").scroll_to_me();
     h.run();
     pick(&mut h, Role::CheckBox, "Show Title");
+    press(&mut h, "Apply");
     assert_eq!(field(&h, vp, "title_visible"), json!(false));
     h.get_by_label("Show Scale").scroll_to_me();
     h.run();
     pick(&mut h, Role::CheckBox, "Show Scale");
+    press(&mut h, "Apply");
     assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
     assert_eq!(field(&h, vp, "title_visible"), json!(false), "Show Scale does not show the hidden title");
     pick(&mut h, Role::CheckBox, "Show Title");
+    press(&mut h, "Apply");
     assert_eq!(field(&h, vp, "title_visible"), json!(true));
     assert_eq!(field(&h, vp, "title_scale_visible"), json!(false), "Show Scale stays off when the title comes back");
     h.get_by_label("Show Rule").scroll_to_me();
     h.run();
     pick(&mut h, Role::CheckBox, "Show Rule");
-    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
     h.get_by_role_and_label(Role::ComboBox, "Title Alignment").scroll_to_me();
     h.run();
     choose(&mut h, "Title Alignment", "Right");
-    assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
     h.get_by_label("Title Rule Extra").scroll_to_me();
     h.run();
     type_into(&mut h, "Title Rule Extra", "18.5");
-    key(&mut h, Key::Enter);
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
+    assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
     assert_eq!(field(&h, vp, "title_rule_extra"), json!(18.5));
 }
 
 #[test]
-fn formatting_a_builtin_title_changes_the_viewport_types_title_format_in_one_undo() {
+fn formatting_a_builtin_title_in_type_properties_changes_the_viewport_type_in_one_undo() {
     let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
     let (_sheet, vp) = open_title_sheet(&mut h);
     assert_eq!(field(&h, vp, "title_format"), Value::Null);
+    let name = open_viewport_type_properties(&mut h, vp);
+    let text_types = h.state().session.model.text_types.len();
     h.get_by_label("Bold").scroll_to_me();
     h.run();
-    let steps = h.state().session.history().len();
     pick(&mut h, Role::CheckBox, "Bold");
-    let name = match h.state().session.model.elements.get(vp) {
-        Some(Element::Viewport(v)) => v.type_name.clone(),
-        e => panic!("{vp} is {e:?}"),
-    };
+    assert!(h.state().viewport_type_dialog.is_some(), "the dialog stays open while editing");
+    let steps = h.state().session.history().len();
+    press(&mut h, "OK");
+    assert!(h.state().viewport_type_dialog.is_none(), "{}", h.state().status.text);
     let ty = &h.state().session.model.viewport_types[&name];
     let tt = ty.title_format.clone().expect("bold title has its formatting inside its viewport type");
     assert!(tt.bold);
     assert_eq!((tt.size, tt.font.as_str()), (3.0, "BIMCraft Lettering"));
-    assert!(!h.state().session.model.text_types.contains_key("View Title"), "no project text type is made or referenced");
+    assert_eq!(h.state().session.model.text_types.len(), text_types, "no project text type is made or referenced");
     assert_eq!(h.state().session.history().len(), steps + 1, "the formatting change is one undo step");
     h.state_mut().run("undo", json!({}));
     assert_eq!(field(&h, vp, "title_format"), Value::Null);
 }
 
 #[test]
-fn choosing_an_annotation_family_title_in_properties_hides_the_standard_title_controls() {
+fn choosing_an_annotation_family_title_in_type_properties_hides_the_standard_title_controls() {
     let mut h = harness(FAMILY_TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
     let (_sheet, vp) = open_title_sheet(&mut h);
+    let _name = open_viewport_type_properties(&mut h, vp);
     h.get_by_role_and_label(Role::ComboBox, "Title Source").scroll_to_me();
     h.run();
     choose(&mut h, "Title Source", "Annotation Family");
-    assert_eq!(field(&h, vp, "title_source"), json!("family"));
-    assert_eq!(field(&h, vp, "title_family")["family"], json!("Tag"));
-    assert_eq!(field(&h, vp, "title_family")["bindings"], json!({"Name": "{View Name}"}));
     // Standard title controls are hidden; the family controls are shown.
     assert!(h.query_by_label("Show Rule").is_none(), "the standard title settings hide for a family title");
     assert!(h.query_by_label("Title Text").is_none());
@@ -498,46 +508,55 @@ fn choosing_an_annotation_family_title_in_properties_hides_the_standard_title_co
     h.get_by_role_and_label(Role::ComboBox, "Title Family").scroll_to_me();
     h.run();
     type_into(&mut h, "Name", "{View Name} — {View Scale}");
-    key(&mut h, Key::Enter);
-    let tf = field(&h, vp, "title_family");
-    assert_eq!(tf["bindings"]["Name"], json!("{View Name} — {View Scale}"));
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_source"), json!("family"));
+    assert_eq!(field(&h, vp, "title_family")["family"], json!("Tag"));
+    assert_eq!(field(&h, vp, "title_family")["bindings"]["Name"], json!("{View Name} — {View Scale}"));
     // Back to the standard title: its controls return and the family is kept.
     h.get_by_role_and_label(Role::ComboBox, "Title Source").scroll_to_me();
     h.run();
     choose(&mut h, "Title Source", "Standard");
-    assert_eq!(field(&h, vp, "title_source"), json!("standard"));
-    assert_eq!(field(&h, vp, "title_family")["family"], json!("Tag"));
     assert!(h.query_by_label("Show Rule").is_some());
     assert!(h.query_by_role_and_label(Role::ComboBox, "Title Family").is_none());
+    press(&mut h, "Apply");
+    assert_eq!(field(&h, vp, "title_source"), json!("standard"));
+    assert_eq!(field(&h, vp, "title_family")["family"], json!("Tag"));
+    assert_eq!(field(&h, vp, "title_family")["bindings"]["Name"], json!("{View Name} — {View Scale}"));
 }
 
 #[test]
 fn edit_type_on_a_viewport_opens_viewport_type_properties_and_changes_the_type() {
     let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
     let (_sheet, vp) = open_title_sheet(&mut h);
-    h.get_by_label("Edit Type").scroll_to_me();
-    h.run();
-    press(&mut h, "Edit Type");
-    assert!(h.state().viewport_type_dialog.is_some(), "Edit Type opens Viewport Type Properties: {}", h.state().status.text);
+    assert!(h.query_by_label("Title Offset X").is_none(), "not a viewport instance parameter");
+    let name = open_viewport_type_properties(&mut h, vp);
     // The dialog has the type's title controls, including the offset.
-    assert!(h.get_all_by_label("Title Offset X").count() >= 2, "Properties and the dialog both show it");
-    assert!(h.get_all_by_label("Title Offset Y").count() >= 2, "Properties and the dialog both show it");
-    h.get_all_by_label("Title Offset X").last().unwrap().scroll_to_me();
+    for label in [
+        "Title Source",
+        "Title Text",
+        "Show Title",
+        "Show Scale",
+        "Show Rule",
+        "Title Alignment",
+        "Title Margin",
+        "Title Rule Extra",
+        "Title Offset X",
+        "Title Offset Y",
+    ] {
+        assert!(h.query_by_label(label).is_some(), "the dialog shows `{label}`");
+    }
+    h.get_by_label("Title Offset X").scroll_to_me();
     h.run();
     assert!(h.query_by_role_and_label(Role::ComboBox, "Title Text Type").is_none(), "the title formatting is the viewport type's");
-    h.get_all_by_role_and_label(Role::CheckBox, "Show Rule").last().expect("the dialog's Show Rule").click();
+    h.get_by_role_and_label(Role::CheckBox, "Show Rule").scroll_to_me();
     h.run();
-    h.get_all_by_role_and_label(Role::CheckBox, "Bold").last().expect("the dialog's Bold").scroll_to_me();
+    pick(&mut h, Role::CheckBox, "Show Rule");
+    h.get_by_role_and_label(Role::CheckBox, "Bold").scroll_to_me();
     h.run();
-    h.get_all_by_role_and_label(Role::CheckBox, "Bold").last().expect("the dialog's Bold").click();
-    h.run();
+    pick(&mut h, Role::CheckBox, "Bold");
     press(&mut h, "OK");
     assert!(h.state().viewport_type_dialog.is_none(), "{}", h.state().status.text);
     assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
-    let name = match h.state().session.model.elements.get(vp) {
-        Some(Element::Viewport(v)) => v.type_name.clone(),
-        _ => panic!("the viewport is gone"),
-    };
     let ty = &h.state().session.model.viewport_types[&name];
     assert!(!ty.title_rule_visible);
     assert!(ty.title_format.as_ref().is_some_and(|t| t.bold), "the dialog edits the type's own title format");
