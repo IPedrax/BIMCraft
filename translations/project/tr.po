@@ -636,7 +636,7 @@ msgstr "Ad"
 msgid "New Construction"
 msgstr "Yeni Yapım"
 
-#: crates/core/src/schedule.rs:2865
+#: crates/core/src/schedule.rs:2867
 msgid "No"
 msgstr "Hayır"
 
@@ -1216,7 +1216,7 @@ msgstr "Ahşap"
 msgid "Worktop"
 msgstr "Tezgâh"
 
-#: crates/core/src/schedule.rs:2865
+#: crates/core/src/schedule.rs:2867
 msgid "Yes"
 msgstr "Evet"
 
