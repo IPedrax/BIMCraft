@@ -69,6 +69,23 @@ hashbrown (MIT OR Apache-2.0), foldhash (Zlib), spin (MIT), string-interner
 (MIT OR Apache-2.0), leb128fmt (MIT OR Apache-2.0), bumpalo (MIT OR Apache-2.0)
 and libm (MIT). The guest SDK (crates/plugin-sdk) has no runtime of its own.
 
+A family's Model by Code forms run their scripts in Rhai 1.27, an embedded
+scripting language in Rust (MIT OR Apache-2.0, https://rhai.rs), with its
+rhai_codegen (MIT OR Apache-2.0). Its own dependencies are thin-vec, const-random,
+const-random-macro, ahash, num-traits, bitflags, smallvec, once_cell,
+static_assertions and getrandom (MIT OR Apache-2.0), tiny-keccak (CC0-1.0),
+crunchy (MIT), zerocopy (BSD-2-Clause OR Apache-2.0 OR MIT), and smartstring 1.0.1
+(MPL-2.0), unmodified, as a separate library:
+
+  smartstring  MPL-2.0  compact inlined strings
+    by Bodil Stokke
+    https://github.com/bodil/smartstring
+    https://crates.io/crates/smartstring/1.0.1
+
+The Mozilla Public License 2.0 applies to smartstring's own files only. Their
+source, unchanged, is at the addresses above; the licence's text is at
+https://mozilla.org/MPL/2.0/.
+
 The update archive is read by zip 9.9 (MIT), which brings flate2, crc32fast,
 indexmap, typed-path, zeroize and zeroize_derive (MIT OR Apache-2.0),
 constant_time_eq (CC0-1.0 OR MIT-0 OR Apache-2.0), memchr (Unlicense OR MIT),
