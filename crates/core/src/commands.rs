@@ -48,6 +48,7 @@ mod carrier;
 mod catalogue;
 mod cut_geometry;
 mod join_geometry;
+mod model_by_code;
 mod quantities;
 mod rebar_detail;
 mod work_plane;
@@ -2594,6 +2595,46 @@ pub static ALL: &[Command] = &[
         crate::project_info::project_info,
     )
     .menu("Manage > Project Information"),
+    edit(
+        "model_by_code",
+        ui_msg!("Model by Code"),
+        &[],
+        "{family, form?: id | GUID, code?, material?, void?, dry_run?} Model by Code: a form of family `family` whose shape a \
+         script makes from the family's parameters (Rhai, a small language like JavaScript and Rust). Without `form` a new one is \
+         added (`code` required); with it, that Model by Code form's `code`, `material` (what a shape that names none is made \
+         of: a library material or a material parameter's name) or `void` changed. Every type is run first: a failure for any \
+         refuses the change, naming the type and the line (`line 4, column 9: ...`); `dry_run` runs them and changes nothing. \
+         Returns {family, form: {id, guid}, types: [{type, solids | surfaces, triangles, volume (mm3) | area (mm2), materials: \
+         {name: mm3 | mm2}, bounds: [[x, y, z], [x, y, z]], reads: [parameters read], printed: [lines `print` wrote]}]}. \
+         THE CODE: millimetres, degrees, the family's own axes (x along the component, y to its left, z up from its base; \
+         a door's or a window's wall runs along x). The form stands where the code puts it. `p` is the family's parameters \
+         worked out for the type or component being built: `p.Width`, or `p[\"Rough Width\"]` (a space may also be written \
+         `_`: `p.Rough_Width`); a length, angle (degrees), number, area or volume is a float, an integer an int, a yes/no a \
+         bool, a material, text or URL text (a material parameter gives the material's name). A name the family hasn't is \
+         an error, so add parameters with `family` first. The LAST LINE (no `;`) is the form: a solid, a surface, or a list \
+         of them ([a, b, c], nested lists taken apart). A form is closed solids (each may have its own material) or one or \
+         two flat surfaces (a cutout person or plant), never both. PROFILES (2D, u and v): rect(w, h) from (0,0); rect(x0, \
+         y0, x1, y1); circle(r) | circle(x, y, r); rounded_rect(w, h, r); polygon([[x, y], ...]) (3+ points, not crossing \
+         itself); arc(cx, cy, r, from_deg, to_deg) gives its points as a list to build a polygon with (`pts + arc(...)`); \
+         profile.hole(other); .move(du, dv), .rotate(deg), .scale(f) | .scale(fu, fv), .mirror_x(), .mirror_y(). \
+         SOLIDS: box(x, y, z) from the origin to (x, y, z); cylinder(r, h) and cone(r1, r2, h) on the origin up z; \
+         sphere(r) round the origin; extrude(profile, h) | extrude(profile, from, to): the profile on xy, up z; \
+         revolve(profile) | revolve(profile, deg): the profile on xz (u along x, v up z, all of it to one side of the z \
+         axis) turned round z; loft(bottom, top, h): one outline each, bottom at z 0, top at h; sweep(profile, [[x, y, z], \
+         ...]): the profile square to the path at its start (u to the right looking along it, v up; +y when it starts \
+         straight up), mitred at bends, closed when its last point is its first; mesh([[x, y, z], ...], [[i, j, k, ...], \
+         ...]): faces by point numbers from 0, each counter-clockwise seen from outside, every edge shared by two faces, \
+         else refused. a + b joins, a - b cuts b out of a, a & b keeps what both fill, join([a, b, c]); each operand up to \
+         20000 triangles. .move(x, y, z), .rotate_x(deg) | .rotate_y | .rotate_z (right-handed, round the origin), .scale(f) | \
+         .scale(x, y, z), .mirror_x() | .mirror_y() | .mirror_z() (across the plane through the origin), \
+         .material(name or p.Some_Material); .volume (mm3) and .triangles to print. SURFACES: surface(profile): the profile \
+         flat on xz (u along x, v up z), facing -y; the same moves, turns and material. NUMBERS: Rhai's ints and floats mix \
+         (but 7 / 2 is 3: write 7.0 / 2); sind, cosd, tand take degrees (Rhai's sin and cos radians); PI(); \
+         if/else, for i in 0..n, while, fn f(x) { ... } (a function reads `p` too), let, arrays, push, print(x) \
+         (returned in `printed`). Limits: 20 million operations, calls 48 deep, 4 million triangles made in all, 100000 in \
+         the form, 20 s; no files, clock, modules or eval. Also in the desktop's family editor: Create > Model by Code",
+        model_by_code::model_by_code,
+    ),
     edit_files(
         "family",
         ui_msg!("Load Family"),
@@ -2613,7 +2654,8 @@ pub static ALL: &[Command] = &[
          its type and parameters, its origin moved by `offset` on the profile plane, turned `angle` degrees, `flip` mirrored \
          across its y axis first; with `end`, a Swept Blend: a path of one line or arc, `profile` at its start \
          and `end` at its end, one loop each), twist?: n (a Blend's top or a Swept Blend's end profile paired from its vertex n \
-         on: Edit Vertices' Twist)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
+         on: Edit Vertices' Twist), code?: a script (Model by Code: its shape made by the code from the family's parameters, \
+         in place of a sketch; see `model_by_code`)}], profile?: [sketch lines] (a profile family's cross-section: closed loops in its x and y, \
          its origin what a sweep places, the host's face along y and the shape toward +x), symbols?: [{line?: [[x, y], …] | arc?: {centre: [x, y], radius, from?, to} | text?: {at: [x, y], height, value, align?: left|center|right, valign?: top|middle|bottom, text_type?, wrap?, angle?, parts?: [{parameter, prefix?, suffix?, sample?, break?}] (a label: its value becomes their {Parameter} text)} | dot?: {centre: [x, y], radius} | fill?: {rings: [[[x, y], …], …], type?, pattern?}, style?, color?: [r, g, b], visible?, visibility?: {coarse?, medium?, fine?}}], form?: {id | guid, …a \
          form's fields}, text_types?: {name: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?}} (an annotation family's own text types, the whole map replaced: a text's `text_type` \

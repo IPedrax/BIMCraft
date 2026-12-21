@@ -27772,10 +27772,6 @@ msgstr "Boşluk Formu"
 msgid "Void Forms"
 msgstr "Boşluk Formları"
 
-#: crates/ui-egui/src/editor/document.rs:810
-msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
-msgstr "Boşluk Formları: katı bir form gibi çizilen; kendinden önceki katı formları kesen bir boşluk ekstrüzyonu, karışımı, döndürmesi, süpürmesi veya süpürmeli karışımı"
-
 #: crates/ui-egui/src/editor/document.rs:817
 #: crates/ui-egui/src/editor/sketch.rs:2278
 #: crates/ui-rune/src/messages.rs:392
@@ -33388,3 +33384,370 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr "{} arazinin üzerinde değil: katta duruyorlar"
+
+#: crates/ui-egui/src/editor/views.rs:2650
+#: crates/ui-rune/src/app/family/dims.rs:130
+msgid "A Model by Code form stands where its code puts it: Align neither takes nor moves it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:233
+msgid "Close Without Saving"
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:379
+#: crates/ui-egui/src/editor/sketch.rs:2264
+msgid "Edit Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2264
+msgid "Edit Code: open its code, change it and save it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:191
+msgid "Edit Code…"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:241
+msgid "Lengths in mm, angles in degrees; the last line is the form."
+msgstr ""
+
+#: crates/core/src/commands.rs:2598
+#: crates/ui-egui/src/editor/code_window.rs:157
+#: crates/ui-egui/src/editor/document.rs:814
+#: crates/ui-egui/src/editor/extrusion.rs:189
+#: crates/ui-egui/src/editor/sketch.rs:2296
+#: crates/ui-egui/src/editor.rs:264
+#: crates/ui-rune/src/family/props/form.rs:19
+#: crates/ui-rune/src/family/sketch/finish.rs:247
+msgid "Model by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:812
+msgid "Model by Code: a form written as code that reads the family's parameters, for shapes beyond a sketch, still parametric"
+msgstr ""
+
+#: crates/core/src/family/select.rs:85
+msgid "Models by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:619
+#: crates/ui-egui/src/editor/sketch.rs:324
+msgid "Modify | Model by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:620
+msgid "Modify | Void Model by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:157
+msgid "New Model by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:171
+msgid "Parameters:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:232
+msgid "The code isn't saved."
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:80
+msgid "The code window is closed."
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:128
+msgid "The family"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:128
+msgid "Type {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:818
+msgid "Void Forms: a void extrusion, blend, revolve, sweep, swept blend or model by code, made as a solid one is, which cuts the solids before it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:828
+#: crates/ui-egui/src/editor/sketch.rs:2297
+msgid "Void Model by Code"
+msgstr ""
+
+#: crates/core/src/family/select.rs:91
+msgid "Void Models by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:82
+msgid "Write the code that makes the form first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:191
+#: crates/ui-rune/src/family/props/form.rs:85
+msgid "{} lines of code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:141
+msgid "{} solids, {} triangles"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:581
+#: crates/ui-rune/src/family/sketch/finish.rs:247
+#: crates/ui-rune/src/family/tools/edit.rs:220
+msgid "{} stands where its code puts it: change its code to change it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/drag_move.rs:192
+#: crates/ui-rune/src/family/tools/edit.rs:144
+msgid "{} stands where its code puts it: change its code to move it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:139
+msgid "{} surfaces, {} triangles"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6378
+#~ msgid "A new sheet, with a title block"
+#~ msgstr "Antetli yeni bir pafta"
+#: crates/ui-egui/src/titleblocks.rs:395
+#~ msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+#~ msgstr "Antete, çizgilerinin ve yazılarının altına yerleştirilen bir resim (PNG veya JPEG): sol alt köşesi ve genişliği, antetin sol alt köşesinden mm cinsinden. Proje her resmi bir kez saklar."
+#: crates/ui-egui/src/titleblocks.rs:360
+#~ msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+#~ msgstr "Antet adı vermeyen bir pafta, kâğıdını listeleyen ilk antetle (ada göre) çizilir."
+#: crates/ui-egui/src/titleblocks.rs:148
+#~ msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+#~ msgstr "Bir metin bir alanı {KEY} biçiminde adlandırır. Proje alanının her pafta için tek bir değeri vardır; pafta alanı ise her paftanın kendi değeridir ve Özellikler altında doldurulur. Otomatik alanlar tanım gerektirmez:"
+#: crates/ui-egui/src/titleblocks.rs:187
+#~ msgid "Add Field"
+#~ msgstr "Alan Ekle"
+#: crates/ui-egui/src/titleblocks.rs:397
+#~ msgid "Add Logo…"
+#~ msgstr "Logo Ekle…"
+#: crates/ui-egui/src/titleblocks.rs:326
+#~ msgid "Add Rectangle"
+#~ msgstr "Dikdörtgen Ekle"
+#: crates/ui-egui/src/titleblocks.rs:273
+#~ msgid "Add Text"
+#~ msgstr "Metin Ekle"
+#: crates/ui-egui/src/titleblocks.rs:195
+#~ msgid "Add the Fields the Texts Name"
+#~ msgstr "Metinlerin Adlandırdığı Alanları Ekle"
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+#~ msgid "Angle (°)"
+#~ msgstr "Açı (°)"
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+#~ msgid "Center"
+#~ msgstr "Orta"
+#: crates/ui-egui/src/titleblocks.rs:528
+#~ msgid "Click a text on the title block to move it, change it or make it a field."
+#~ msgstr "Taşımak, değiştirmek veya alana dönüştürmek için antetteki bir metne tıklayın."
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click a text to pick it"
+#~ msgstr "Seçmek için bir metne tıklayın"
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click to pick the text, drag to move it"
+#~ msgstr "Metni seçmek için tıklayın, taşımak için sürükleyin"
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Closed polyline, {} points"
+#~ msgstr "Kapalı çoklu çizgi, {} nokta"
+#: crates/ui-egui/src/properties.rs:4881
+#~ msgid "Edit Title Blocks…"
+#~ msgstr "Antetleri Düzenle…"
+#: crates/ui-egui/src/titleblocks.rs:212
+#~ msgid "Field"
+#~ msgstr "Alan"
+#: crates/ui-egui/src/titleblocks.rs:559
+#~ msgid "Field key"
+#~ msgstr "Alan anahtarı"
+#: crates/ui-egui/src/titleblocks.rs:370
+#~ msgid "Font"
+#~ msgstr "Yazı Tipi"
+#: crates/ui-egui/src/graphics.rs:735
+#~ msgid "How stairs show in this view. By Type follows each stair type's Floor Plan Display."
+#~ msgstr "Merdivenlerin bu görünümde nasıl göründüğü. Tipe Göre, her merdiven tipinin Kat Planı Gösterimi'ni izler."
+#: crates/ui-egui/src/titleblocks.rs:689
+#~ msgid "Import DXF…"
+#~ msgstr "DXF İçe Aktar…"
+#: crates/ui-egui/src/titleblocks.rs:224
+#~ msgid "It says this again, as plain text, and the field goes when no other text names it"
+#~ msgstr "Bunu yeniden düz metin olarak söyler ve hiçbir metin onu adlandırmadığında alan kaldırılır"
+#: crates/ui-egui/src/titleblocks.rs:675
+#~ msgid "Keep it in your Favorites, with its logos, for every project"
+#~ msgstr "Logolarıyla birlikte her proje için Sık Kullanılanlarınızda tutun"
+#: crates/ui-egui/src/mep.rs:209
+#: crates/ui-rune/src/messages.rs:205
+#~ msgid "Load AREI Symbols"
+#~ msgstr "AREI Simgelerini Yükle"
+#: crates/ui-egui/src/mep.rs:207
+#~ msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+#~ msgstr "AREI Simgelerini Yükle: Belçika AREI/RGIE plan simgeleri (Tablo 2.23), projenin dilinde adlandırılmış aileler olarak; yeniden yüklemek hiçbir şeyi değiştirmez"
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Logos"
+#~ msgstr "Logolar"
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+#~ msgid "Make Field"
+#~ msgstr "Alan Yap"
+#: crates/ui-egui/src/titleblocks.rs:225
+#~ msgid "Make Text"
+#~ msgstr "Metin Yap"
+#: crates/ui-egui/src/titleblocks.rs:696
+#~ msgid "Make one with New, or read one from a DXF with Import DXF…."
+#~ msgstr "Yeni ile bir tane oluşturun ya da DXF İçe Aktar… ile bir DXF'ten okuyun."
+#: crates/core/src/codes.rs:452
+#~ msgid "Minimum area, width, height and natural light of rooms, by the kind of room its name shows."
+#~ msgstr "Mahallerin, adının gösterdiği mahal türüne göre en küçük alanı, genişliği, yüksekliği ve doğal ışığı."
+#: crates/ui-egui/src/titleblocks.rs:679
+#~ msgid "New from starter:"
+#~ msgstr "Hazır şablondan yeni:"
+#: crates/ui-egui/src/titleblocks.rs:663
+#~ msgid "New title block's name"
+#~ msgstr "Yeni antetin adı"
+#: crates/ui-egui/src/favorites.rs:157
+#~ msgid "No favorite title blocks yet: save one from View > Title Blocks."
+#~ msgstr "Henüz sık kullanılan antet yok: Görünüm > Antetler'den bir tane kaydedin."
+#: crates/ui-egui/src/site/mod.rs:237
+#~ msgid "No site location is set. Pick on Map or enter a box of degrees to see available systems."
+#~ msgstr "Arazi konumu ayarlanmamış. Kullanılabilir sistemleri görmek için Haritada Seç'i kullanın veya derece cinsinden bir kutu girin."
+#: crates/ui-egui/src/titleblocks.rs:351
+#~ msgid "Papers"
+#~ msgstr "Kâğıtlar"
+#: crates/ui-egui/src/lib.rs:7947
+#~ msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings and unhosted components."
+#~ msgstr "Bu görünümde bir taban ve hedef seçin. Taşı; notlarını, düz duvardaki boşlukları ve taşıyıcısız bileşenleri destekler."
+#: crates/ui-egui/src/titleblocks.rs:622
+#~ msgid "Pictures (PNG, JPEG)"
+#~ msgstr "Resimler (PNG, JPEG)"
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Polyline, {} points"
+#~ msgstr "Çoklu çizgi, {} nokta"
+#: crates/ui-egui/src/titleblocks.rs:688
+#~ msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+#~ msgstr "DXF veya DWG'nin model alanında tam boyutta (kâğıtta mm) çizilmiş bir anteti okur: çizgilerini, dolu taramalarını ve metinlerini; metinlerinin adlandırdığı her {KEY} bir alan olur"
+#: crates/ui-egui/src/titleblocks.rs:423
+#~ msgid "Remove logo"
+#~ msgstr "Logoyu kaldır"
+#: crates/ui-egui/src/titleblocks.rs:177
+#~ msgid "Remove the field"
+#~ msgstr "Alanı kaldır"
+#: crates/ui-egui/src/titleblocks.rs:383
+#~ msgid "Remove the fills"
+#~ msgstr "Dolguları kaldır"
+#: crates/ui-egui/src/titleblocks.rs:313
+#~ msgid "Remove the line"
+#~ msgstr "Çizgiyi kaldır"
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+#~ msgid "Remove the text"
+#~ msgstr "Metni kaldır"
+#: crates/core/src/sheet.rs:616
+#~ msgid "SCALE"
+#~ msgstr "ÖLÇEK"
+#: crates/core/src/sheet.rs:618
+#~ msgid "SCALE AS INDICATED"
+#~ msgstr "ÖLÇEK GÖSTERİLDİĞİ GİBİ"
+#: crates/ui-egui/src/titleblocks.rs:676
+#~ msgid "Save to Favorites"
+#~ msgstr "Sık Kullanılanlara Kaydet"
+#: crates/ui-egui/src/titleblocks.rs:155
+#~ msgid "Scope"
+#~ msgstr "Kapsam"
+#: crates/ui-egui/src/site/mod.rs:242
+#~ msgid "Sets Manage > Location to this area's centre using the chosen system:"
+#~ msgstr "Yönet > Konum'u seçilen sistemle bu alanın merkezine ayarlar:"
+#: crates/ui-egui/src/editor.rs:1537
+#~ msgid "Symbol Text Type"
+#~ msgstr "Simge Metin Tipi"
+#: crates/ui-egui/src/titleblocks.rs:335
+#~ msgid "Template draws the sheet border"
+#~ msgstr "Şablon pafta kenarlığını çizer"
+#: crates/ui-egui/src/editor.rs:1536
+#~ msgid "Text Type"
+#~ msgstr "Metin Tipi"
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Texts"
+#~ msgstr "Metinler"
+#: crates/ui-egui/src/titleblocks.rs:659
+#~ msgid "The project has no title blocks of its own; sheets draw the built-in one."
+#~ msgstr "Projenin kendine ait anteti yok; paftalar yerleşik olanı çizer."
+#: crates/ui-egui/src/site/mod.rs:102
+#~ msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first."
+#~ msgstr "Projenin arazisinin henüz Dünya üzerinde bir yeri yok: önce Yönet > Konum'da ona bir harita sistemi ve enlem ile boylam verin."
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+#~ msgid "The text becomes {KEY}, and what it said becomes the field's default"
+#~ msgstr "Metin {KEY} olur ve yazdığı şey alanın varsayılanı olur"
+#: crates/ui-egui/src/titleblocks.rs:194
+#~ msgid "The texts name {} without defining them"
+#~ msgstr "Metinler şunları tanımlamadan adlandırıyor: {}"
+#: crates/core/src/commands.rs:2011
+#~ msgid "Title Block Values"
+#~ msgstr "Antet Değerleri"
+#: crates/ui-egui/src/titleblocks.rs:811
+#~ msgid "Title Block {}"
+#~ msgstr "Antet {}"
+#: crates/ui-egui/src/lib.rs:6383
+#~ msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+#~ msgstr "Antetler (TB): kendi antetleriniz; bir DXF'ten okunur veya yazılır; alanlarını her pafta veya tüm proje doldurur"
+#: crates/ui-egui/src/titleblocks.rs:337
+#~ msgid "Use a drawing area for automatic placement"
+#~ msgstr "Otomatik yerleşim için bir çizim alanı kullan"
+#: crates/ui-egui/src/titleblocks.rs:220
+#~ msgid "What field {} says until a sheet or the project gives it a value"
+#~ msgstr "Bir pafta veya proje ona bir değer verene kadar {} alanının gösterdiği"
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "automatic"
+#~ msgstr "otomatik"
+#: crates/ui-egui/src/titleblocks.rs:175
+#~ msgid "each sheet's"
+#~ msgstr "her paftanın kendi değeri"
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "not defined"
+#~ msgstr "tanımsız"
+#: crates/ui-egui/src/properties.rs:4818
+#~ msgid "{} (by paper size)"
+#~ msgstr "{} (kâğıt boyutuna göre)"
+#: crates/ui-egui/src/site/mod.rs:403
+#~ msgid "{} are not over the terrain: they stand at the level"
+#~ msgstr "{} arazinin üzerinde değil: katta duruyorlar"
+#: crates/ui-egui/src/lib.rs:8680
+#~ msgid "Close family document {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8641
+#~ msgid "Close project {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:983
+#: crates/ui-egui/src/lib.rs:6823
+#~ msgid "Colorized Tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:981
+#: crates/ui-egui/src/lib.rs:6821
+#~ msgid "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+#~ msgstr ""
+#: crates/ui-egui/src/tabcolors.rs:114
+#~ msgid "Colorized tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Kenarlık Çizgi Kalınlığı"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Çıkma Çizgisi/Kenarlık Ötelemesi"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Kenarlığı Göster"
+#: crates/ui-egui/src/notes.rs:658
+#~ msgid "Extra space after each letter, mm on paper; negative tightens it."
+#~ msgstr ""
+#: crates/ui-egui/src/notes.rs:652
+#~ msgid "Letter Spacing"
+#~ msgstr ""
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Duvarla Değiştir"
+#: crates/ui-egui/src/editor/document.rs:810
+#~ msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+#~ msgstr "Boşluk Formları: katı bir form gibi çizilen; kendinden önceki katı formları kesen bir boşluk ekstrüzyonu, karışımı, döndürmesi, süpürmesi veya süpürmeli karışımı"

@@ -28160,10 +28160,6 @@ msgstr ""
 msgid "Void Forms"
 msgstr ""
 
-#: crates/ui-egui/src/editor/document.rs:810
-msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
-msgstr ""
-
 #: crates/ui-egui/src/editor/document.rs:817
 #: crates/ui-egui/src/editor/sketch.rs:2278
 #: crates/ui-rune/src/messages.rs:392
@@ -32918,4 +32914,123 @@ msgstr ""
 
 #: crates/ui-egui/src/texttypes.rs:409
 msgid "Type: {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:2650
+#: crates/ui-rune/src/app/family/dims.rs:130
+msgid "A Model by Code form stands where its code puts it: Align neither takes nor moves it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:233
+msgid "Close Without Saving"
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:379
+#: crates/ui-egui/src/editor/sketch.rs:2264
+msgid "Edit Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:2264
+msgid "Edit Code: open its code, change it and save it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:191
+msgid "Edit Code…"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:241
+msgid "Lengths in mm, angles in degrees; the last line is the form."
+msgstr ""
+
+#: crates/core/src/commands.rs:2598
+#: crates/ui-egui/src/editor/code_window.rs:157
+#: crates/ui-egui/src/editor/document.rs:814
+#: crates/ui-egui/src/editor/extrusion.rs:189
+#: crates/ui-egui/src/editor/sketch.rs:2296
+#: crates/ui-egui/src/editor.rs:264
+#: crates/ui-rune/src/family/props/form.rs:19
+#: crates/ui-rune/src/family/sketch/finish.rs:247
+msgid "Model by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:812
+msgid "Model by Code: a form written as code that reads the family's parameters, for shapes beyond a sketch, still parametric"
+msgstr ""
+
+#: crates/core/src/family/select.rs:85
+msgid "Models by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:619
+#: crates/ui-egui/src/editor/sketch.rs:324
+msgid "Modify | Model by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:620
+msgid "Modify | Void Model by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:157
+msgid "New Model by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:171
+msgid "Parameters:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:232
+msgid "The code isn't saved."
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:80
+msgid "The code window is closed."
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:128
+msgid "The family"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:128
+msgid "Type {}"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:818
+msgid "Void Forms: a void extrusion, blend, revolve, sweep, swept blend or model by code, made as a solid one is, which cuts the solids before it"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:828
+#: crates/ui-egui/src/editor/sketch.rs:2297
+msgid "Void Model by Code"
+msgstr ""
+
+#: crates/core/src/family/select.rs:91
+msgid "Void Models by Code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:82
+msgid "Write the code that makes the form first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/extrusion.rs:191
+#: crates/ui-rune/src/family/props/form.rs:85
+msgid "{} lines of code"
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:141
+msgid "{} solids, {} triangles"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:581
+#: crates/ui-rune/src/family/sketch/finish.rs:247
+#: crates/ui-rune/src/family/tools/edit.rs:220
+msgid "{} stands where its code puts it: change its code to change it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/drag_move.rs:192
+#: crates/ui-rune/src/family/tools/edit.rs:144
+msgid "{} stands where its code puts it: change its code to move it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/code_window.rs:139
+msgid "{} surfaces, {} triangles"
 msgstr ""

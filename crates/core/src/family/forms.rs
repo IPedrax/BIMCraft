@@ -32,6 +32,8 @@ pub enum FormKind {
     Blend,
     Sweep,
     SweptBlend,
+    /// Model by Code: a script makes it ([`super::code`]).
+    Code,
 }
 
 impl FormKind {
@@ -43,6 +45,7 @@ impl FormKind {
             FormKind::Blend => "Blend",
             FormKind::Sweep => "Sweep",
             FormKind::SweptBlend => "Swept Blend",
+            FormKind::Code => "Model by Code",
         }
     }
 
@@ -73,6 +76,9 @@ impl Form {
     /// What it is: an extrusion, a revolve (its sketch has an axis), a Blend (it has a `top`), a Sweep or a Swept Blend (it
     /// has a `sweep`, a Swept Blend a second profile).
     pub fn kind(&self) -> FormKind {
+        if !self.code.is_empty() {
+            return FormKind::Code;
+        }
         match (&self.sweep, self.top.is_empty(), self.revolves()) {
             (Some(s), _, _) if s.end.is_empty() => FormKind::Sweep,
             (Some(_), _, _) => FormKind::SweptBlend,
@@ -829,7 +835,7 @@ pub(crate) fn build<'a>(
     given: Option<Vec<Region>>,
 ) -> Result<Option<Built>, String> {
     let made = match form.kind() {
-        FormKind::Extrusion | FormKind::Revolve => return Ok(None),
+        FormKind::Extrusion | FormKind::Revolve | FormKind::Code => return Ok(None),
         FormKind::Blend => {
             let (base, kb) = one_loop(&form.sketch, "base", num)?;
             let (top, kt) = one_loop(&form.top, "top", num)?;
@@ -900,6 +906,17 @@ pub fn check_kind(form: &Form) -> Result<(), String> {
     }
     if (!form.top.is_empty() || form.sweep.is_some()) && !form.mesh.is_empty() {
         return Err("a `mesh` is as it is: it takes no `top` or `sweep`".into());
+    }
+    if !form.code.is_empty() {
+        if !form.top.is_empty() || form.sweep.is_some() || form.revolves() || !form.mesh.is_empty() || form.twist != 0 {
+            return Err("its `code` makes its shape: it takes no `sketch`, `top`, `sweep`, `axis`, `mesh` or `twist`".into());
+        }
+        if form.code.len() > super::code::MAX_CODE {
+            return Err(format!("its code is {} bytes; it may be {}", form.code.len(), super::code::MAX_CODE));
+        }
+        if !form.paint.is_empty() {
+            return Err("its code says each shape's material: it takes no `paint`".into());
+        }
     }
     if let Some(s) = form.sweep.as_ref().filter(|s| s.family.is_some()) {
         if !s.profile.is_empty() {

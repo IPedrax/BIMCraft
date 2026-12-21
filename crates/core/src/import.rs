@@ -6278,7 +6278,7 @@ ENDSEC;END-ISO-10303-21;",
                 );
                 held.push(format!("#{}", b + 4));
             }
-            file + &format!("#30=IFCRELCONTAINEDINSPATIALSTRUCTURE('r',$,$,$,({}),#7);\nENDSEC;END-ISO-10303-21;", held.join(","))
+            file + &*format!("#30=IFCRELCONTAINEDINSPATIALSTRUCTURE('r',$,$,$,({}),#7);\nENDSEC;END-ISO-10303-21;", held.join(","))
         };
         let read = |points: &[usize]| {
             let i = ifc(lines(points).as_bytes(), "x").unwrap();

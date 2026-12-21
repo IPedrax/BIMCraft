@@ -3166,6 +3166,34 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
     let elevation = base.execute("elevation", &json!({"facing": "south"})).map_or(Value::Null, |r| r["id"].clone());
+    // Model by Code: a family with a form of code, and the code an agent may get wrong or write to do harm. Each runs for
+    // every type, cheaply: the limits that take seconds to reach are `family_code_tests`'.
+    let _ = base.execute(
+        "family",
+        &json!({"name": "Coded", "parameters": [{"name": "W", "value": 500}], "types": {"A": {}, "B": {"W": 900}},
+                "forms": [{"code": "box(p.W, 100, 200)"}]}),
+    );
+    targeted.extend([
+        ("model_by_code", json!({"family": "Coded", "code": "box(1e300, 1, 1)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "[box(1, 1, 1), surface(rect(1, 1))]", "void": true})),
+        ("model_by_code", json!({"family": "Coded", "code": "surface(rect(p.W, 1))", "void": true})),
+        ("model_by_code", json!({"family": "Coded", "form": 999999, "code": 5})),
+        ("model_by_code", json!({"family": "Coded", "form": "x", "material": [], "dry_run": "x"})),
+        ("model_by_code", json!({"family": "Coded", "code": "let a = [1]; for i in 0..40 { a += a; } a"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(p.Nope, 1, 1)", "dry_run": true})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(100, 100, 100).material(\"Nowhere\")"})),
+        ("model_by_code", json!({"family": "Coded", "code": "\u{0}\u{202e}box(1, 1, 1)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "fn f(x) { f(x + 1) } f(0)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(1, 1, 1).move(9e8, 0, 0).scale(1e9)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "mesh([[0, 0, 0]], [[0, 0, 0]])"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(p.W, 10, 10) - box(p.W, 10, 10)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "sweep(circle(5), [[0, 0, 0], [0, 0, 0]])", "material": "Concrete"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(1, 1, 1)", "void": true, "material": "Concrete"})),
+        ("family", json!({"name": "Coded", "forms": [{"code": "box(1, 1, 1)", "sketch": [], "mesh": [], "paint": {}}]})),
+        ("family", json!({"name": "Coded", "forms": [{"code": "a".repeat(300_000)}]})),
+        ("family", json!({"name": "Coded", "parameter": {"name": "W", "rename": "Width \"x\""}})),
+        ("family", json!({"name": "Coded", "delete_parameter": ["W"]})),
+    ]);
     // Orient to View, to each kind of view and to what isn't one, with its box and without.
     targeted.extend([
         ("orient_to_view", json!({"to": section.clone()})),
