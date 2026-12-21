@@ -1033,14 +1033,14 @@ impl FamilyEditor {
         match constraints::align(&f, &self.values(), &reference, &target) {
             Ok(edits) => {
                 // What it turned or moved must still build: a draft sound before stays sound, else it is as it was.
-                let sound = |f: &Family| f.check(&|_| true).is_ok();
+                let sound = |f: &Family| super::checked(f).is_ok();
                 let was = sound(&f).then(|| {
                     let lines = (self.lines.clone(), self.model_lines.clone());
                     (self.forms.clone(), self.planes.clone(), lines, self.params.clone(), self.types.clone())
                 });
                 self.apply_edits(edits);
                 if let Some(was) = was
-                    && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
+                    && let Err(e) = self.family().and_then(|f| super::checked(&f))
                 {
                     (self.forms, self.planes, (self.lines, self.model_lines), self.params, self.types) = was;
                     self.views.status = Some(tf("Align can't put it there: {}", &[&e]));
@@ -1098,7 +1098,7 @@ impl FamilyEditor {
         let before = self.dimensions.clone();
         if let Err(e) = self.try_dimensions(|dims| dims.push(lock)) {
             self.views.status = Some(said(e));
-        } else if let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        } else if let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             // A lock the family can't keep (references that aren't parallel as drawn) isn't left behind.
             self.dimensions = before;
             self.views.status = Some(e);

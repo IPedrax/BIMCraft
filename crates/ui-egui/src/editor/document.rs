@@ -812,6 +812,12 @@ impl BimApp {
             // A 2D family draws its lines, texts, labels, dots and regions here: it has no forms and no Annotate tab.
             DocTab::Create if ed.category.is_paper() => self.paper_detail_panel(ui, ed),
             DocTab::Create => ribbon::panel(ui, msg!("Forms"), |ui| {
+                if ed.category == bimcraft_core::family::Category::Profile {
+                    ui.label(t(
+                        "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes.",
+                    ));
+                    return;
+                }
                 // Extrusion and Revolve sketch on the work plane (F5); Blend, Sweep and Swept Blend too (F6).
                 use bimcraft_core::family::forms::FormKind;
                 let tip = msg!("Extrusion: sketch a profile on the work plane, extruded along its normal");
@@ -1836,7 +1842,10 @@ impl BimApp {
                 .enumerate()
                 .map(|(i, f)| {
                     let edit = f.form().map(|x| super::extrusion::edit_label(x.kind())).unwrap_or(msg!("Edit Extrusion"));
-                    (format!("{}. {}", i + 1, f.describe()), f.mesh(), edit)
+                    // A profile's outline is edited as its twin's one form: named as what it is.
+                    let name =
+                        if ed.category == bimcraft_core::family::Category::Profile { t("Outline").to_string() } else { f.describe() };
+                    (format!("{}. {}", i + 1, name), f.mesh(), edit)
                 })
                 .collect(),
             _ => Vec::new(),
@@ -1850,8 +1859,12 @@ impl BimApp {
                     type Entries<'a> = Vec<(Option<Which>, &'a str)>;
                     // An annotation family is drawn in its plan alone: no ceiling plan, no 3D view, no elevations.
                     let paper = self.active_family().map(|ed| ed.category).filter(|c| c.is_paper());
+                    // Nor a profile, a flat cross-section, as Revit's Profile template has only its Ref. Level plan.
+                    let profile = self.active_family().is_some_and(|ed| ed.category == bimcraft_core::family::Category::Profile);
                     let groups: Vec<(&str, Entries)> = if let Some(c) = paper {
                         vec![(super::paper_view_name(c), vec![(Some(Which::Plan), "Ref. Level")])]
+                    } else if profile {
+                        vec![(msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")])]
                     } else {
                         vec![
                             (msg!("Floor Plans"), vec![(Some(Which::Plan), "Ref. Level")]),
