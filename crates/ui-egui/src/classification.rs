@@ -218,7 +218,7 @@ pub(crate) fn bound_tables(m: &Model) -> Vec<String> {
 }
 
 /// A category as a person reads it: `Wall`, `Structural column`.
-fn category_label(c: &str) -> String {
+pub(crate) fn category_label(c: &str) -> String {
     let word = match c {
         "structuralcolumn" => "structural column",
         "stripfooting" => "strip footing",
