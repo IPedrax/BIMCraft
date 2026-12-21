@@ -263,7 +263,7 @@ fn dxf(paged: &Paged, options: &Options, ctx: &Ctx) -> Result<String, String> {
     head.pair(0, "SECTION");
     head.pair(2, "CLASSES");
     head.pair(0, "ENDSEC");
-    Ok(head.out + &body + "0\nEOF\n")
+    Ok(head.out + body.as_str() + "0\nEOF\n")
 }
 
 /// A dash pattern's lengths, drawing units, as whole hundredths: what makes two the same linetype. Empty when it has no
