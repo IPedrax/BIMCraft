@@ -331,7 +331,7 @@ msgstr "Fuerza eléctrica"
 
 #: crates/core/src/commands.rs:23113
 #: crates/core/src/commands.rs:23141
-#: crates/core/src/commands.rs:29598
+#: crates/core/src/commands.rs:29596
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Elevación"
@@ -431,7 +431,7 @@ msgstr "Válvula de compuerta"
 
 #: crates/core/src/family.rs:4634
 #: crates/core/src/model.rs:5544
-#: crates/core/src/view3d.rs:3283
+#: crates/core/src/view3d.rs:3284
 msgid "Glass"
 msgstr "Vidrio"
 
@@ -700,7 +700,7 @@ msgid "Membrane"
 msgstr "Lámina impermeable"
 
 #: crates/core/src/commands.rs:6711
-#: crates/core/src/commands.rs:27683
+#: crates/core/src/commands.rs:27681
 #: crates/core/src/curtain.rs:135
 #: crates/core/src/family.rs:4634
 #: crates/core/src/model.rs:9856
@@ -1023,7 +1023,7 @@ msgid "Seat Height"
 msgstr "Altura del asiento"
 
 #: crates/core/src/commands.rs:23001
-#: crates/core/src/commands.rs:29597
+#: crates/core/src/commands.rs:29595
 #: crates/core/src/schedule.rs:1491
 #: crates/core/src/schedule.rs:1510
 msgid "Section"
