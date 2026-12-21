@@ -15,7 +15,7 @@ pub const SIDES: usize = 24;
 /// Whether a run of `category` may stand upright (a riser, a down conductor) rather than run along: not a beam or a
 /// strip footing, which are columns when they stand.
 pub fn may_stand(category: &str) -> bool {
-    !matches!(category, "beam" | "stripfooting")
+    !matches!(category, "beam" | "stripfooting" | "curb")
 }
 
 /// How each run category is written in IFC: its class and predefined type (all of them take a product's nine attributes). Import
@@ -36,6 +36,8 @@ pub const IFC: &[(&str, &str, &str)] = &[
     ("groundconductor", "IFCCABLESEGMENT", ".CONDUCTORSEGMENT."),
     // A data cable is a cable segment, as a wire is (BIMCraft's own `Category` tells them apart).
     ("cable", "IFCCABLESEGMENT", ".CABLESEGMENT."),
+    // IFC4 has no kerb (IFC4.3's IfcKerb): a curb is a member of a type of its own, which a file of BIMCraft's says.
+    ("curb", "IFCMEMBER", ".USERDEFINED."),
 ];
 
 /// The IFC class and predefined type a run of `category` is written as.
@@ -718,7 +720,7 @@ mod tests {
     }
 
     fn rect(width: f64, depth: f64) -> RunType {
-        RunType { width, depth, round: false, material: String::new(), profile: None, clear_section: None }
+        RunType { width, depth, round: false, material: String::new(), profile: None, clear_section: None, lift: 0.0 }
     }
 
     fn volume(tris: &[[P3; 3]]) -> f64 {
@@ -792,7 +794,8 @@ mod tests {
     #[test]
     fn a_round_run_is_a_closed_tube_turned_out() {
         let (m, level) = model();
-        let round = RunType { width: 200.0, depth: 200.0, round: true, material: String::new(), profile: None, clear_section: None };
+        let round =
+            RunType { width: 200.0, depth: 200.0, round: true, material: String::new(), profile: None, clear_section: None, lift: 0.0 };
         // From a point off the origin, where a cap turned the wrong way doesn't cancel in the volume.
         let from = P2(1000.0, -2000.0);
         for (by, end_offset) in
