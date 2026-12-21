@@ -35734,6 +35734,6 @@ msgstr "Верх"
 #: crates/ui-egui/src/lib.rs:8794
 #~ msgid "Pick the element to cut: a wall, floor, roof, ceiling or component."
 #~ msgstr "Виберіть елемент для вирізання: стіну, підлогу, дах, стелю або компонент."
-#: crates/ui-egui/src/lib.rs:9108
+#: crates/ui-egui/src/lib.rs:9090
 #~ msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
 #~ msgstr "Виберіть поверхню стіни, центральну лінію або торець, двері, вікно, сітку або кінцеву точку для вимірювання."
