@@ -71,7 +71,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Luminaire de plafond"
 
-#: crates/core/src/render.rs:6355
+#: crates/core/src/render.rs:6362
 msgid "Ceiling Plan"
 msgstr "Plan de plafond"
 
@@ -158,8 +158,8 @@ msgstr "Hachures croisées"
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:8123
-#: crates/core/src/render.rs:8639
+#: crates/core/src/render.rs:8140
+#: crates/core/src/render.rs:8656
 msgid "DN"
 msgstr "DESCEND"
 
@@ -370,7 +370,7 @@ msgstr "Vanne à opercule"
 
 #: crates/core/src/family.rs:4506
 #: crates/core/src/model.rs:5220
-#: crates/core/src/view3d.rs:2916
+#: crates/core/src/view3d.rs:2931
 msgid "Glass"
 msgstr "Verre"
 
@@ -620,7 +620,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Hauteur de pose"
 
-#: crates/core/src/render.rs:5987
+#: crates/core/src/render.rs:5994
 msgid "NOT ENCLOSED"
 msgstr "NON DÉLIMITÉE"
 
@@ -776,7 +776,7 @@ msgstr ""
 msgid "Property Line"
 msgstr ""
 
-#: crates/core/src/render.rs:5987
+#: crates/core/src/render.rs:5994
 msgid "REDUNDANT"
 msgstr "REDONDANTE"
 
@@ -1093,8 +1093,8 @@ msgstr ""
 msgid "Type"
 msgstr "Type"
 
-#: crates/core/src/render.rs:8123
-#: crates/core/src/render.rs:8639
+#: crates/core/src/render.rs:8140
+#: crates/core/src/render.rs:8656
 msgid "UP"
 msgstr "MONTE"
 

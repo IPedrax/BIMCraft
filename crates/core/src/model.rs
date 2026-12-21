@@ -13382,7 +13382,17 @@ impl Model {
                     if b.start > a.end + TOL {
                         break;
                     }
-                    if a.end > b.start + TOL && a.head > b.sill + TOL && b.head > a.sill + TOL {
+                    let overlap = a.end > b.start + TOL && a.head > b.sill + TOL && b.head > a.sill + TOL;
+                    let coexist = overlap
+                        && self.phases.iter().enumerate().any(|(at, _)| {
+                            let stands = |id| {
+                                self.elements
+                                    .get(id)
+                                    .is_some_and(|e| matches!(phasing::status(self, e, at), Some(Status::New | Status::Existing)))
+                            };
+                            stands(a.id) && stands(b.id)
+                        });
+                    if coexist {
                         return Err(format!("{} {} and {} {} overlap in wall {host}", self.cat(a.id), a.id, self.cat(b.id), b.id));
                     }
                 }
