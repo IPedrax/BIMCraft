@@ -5045,11 +5045,11 @@ impl BimApp {
         });
     }
 
-    /// A viewport's title: whether it shows, its text type (with Edit Type…), all the formatting of that text type
-    /// (the same controls as Text Type Properties, from the shared descriptor), and its base place's margin and offset.
     /// A viewport's title: its source (the standard title or an annotation family) and the settings of that source; the
-    /// standard title's text type (with Edit Type…), all its formatting, margin and offset; or the annotation family, its
-    /// type, offset and parameter links to the view's title values.
+    /// standard title's own lettering format (the same formatting controls as Text Type Properties, from the shared
+    /// descriptor), its margin and offset; or the annotation family, its type, offset and parameter links to the view's
+    /// title values. The formatting edits the type's own title_format; the legacy title_type is only read from older
+    /// files and legacy commands, and is copied into title_format by the migration.
     fn viewport_title_properties(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
         let mut vps: Vec<(Id, &bimcraft_core::model::Viewport)> = Vec::with_capacity(ids.len());
         for &id in ids {
@@ -5067,24 +5067,20 @@ impl BimApp {
         if !open {
             return;
         }
-        let view_ids: Vec<Id> = vps.iter().map(|(id, _)| *id).collect();
         let types: Vec<bimcraft_core::viewport::ViewportType> =
             vps.iter().map(|(_, v)| model.viewport_types.get(&v.type_name).cloned().unwrap_or_default()).collect();
         let first_ty = &types[0];
         let all_standard = types.iter().all(|t| t.title_source == bimcraft_core::viewport::TitleSource::Standard);
         let all_family = types.iter().all(|t| t.title_source == bimcraft_core::viewport::TitleSource::Family);
-        let same_type = types.iter().all(|t| t.title_type == first_ty.title_type);
+        let same_format = types.iter().all(|t| t.title_format == first_ty.title_format);
         let same_margin = types.iter().all(|t| (t.title_margin - first_ty.title_margin).abs() < 1e-9);
         let same_extra = types.iter().all(|t| (t.title_rule_extra - first_ty.title_rule_extra).abs() < 1e-9);
         let same_alignment = types.iter().all(|t| t.title_alignment == first_ty.title_alignment);
         let same_offset = types.iter().all(|t| t.title_offset == first_ty.title_offset);
-        let common_type: Option<Option<String>> = same_type.then(|| first_ty.title_type.clone());
         let fonts = bimcraft_core::text::families();
         let mut change: Option<(&'static str, Value)> = None;
-        let mut edit_title: Option<Option<String>> = None;
         let mut format_edited: Option<bimcraft_core::text::TextType> = None;
         let mut field_error: Option<String> = None;
-        let mut text_type_clicked = false;
         let same_text = types.iter().all(|t| t.title_text == first_ty.title_text);
         let text_current = if same_text { first_ty.title_text.clone() } else { String::new() };
         let parameters = bimcraft_core::sheet::title_parameters(model, first_id);
@@ -5193,51 +5189,10 @@ impl BimApp {
                     change = Some(("title_alignment", json!(a.word())));
                 }
                 ui.end_row();
-
-                let built_in = t("Built-in").to_string();
-                let current = match common_type.as_ref() {
-                    Some(Some(n)) => n.clone(),
-                    Some(None) => built_in.clone(),
-                    None => t("Varies").to_string(),
-                };
-                let l = ui.label(t("Title Text Type"));
-                let mut picked: Option<Option<String>> = None;
-                ui.horizontal(|ui| {
-                    let wide = (ui.available_width() - 92.0).max(80.0);
-                    ComboBox::from_id_salt(("viewport-title-type", first_id))
-                        .selected_text(current)
-                        .width(wide)
-                        .show_ui(ui, |ui| {
-                            if ui.selectable_label(matches!(common_type, Some(None)), &built_in).clicked() {
-                                picked = Some(None);
-                            }
-                            for name in model.text_types.keys() {
-                                let on = matches!(&common_type, Some(Some(n)) if n == name);
-                                if ui.selectable_label(on, name).clicked() {
-                                    picked = Some(Some(name.clone()));
-                                }
-                            }
-                        })
-                        .response
-                        .labelled_by(l.id);
-                    if ui.add_enabled(same_type, Button::new(t("Edit Type…"))).clicked() {
-                        text_type_clicked = true;
-                    }
-                });
-                if let Some(p) = picked
-                    && common_type.as_ref() != Some(&p)
-                {
-                    change = Some(("title_type", json!(p)));
-                }
-                ui.end_row();
             });
-            if text_type_clicked && let Some(common) = common_type.clone() {
-                edit_title = Some(common);
-            }
 
-            if same_type && let Some(common) = common_type.clone() {
-                let mut edited =
-                    common.as_ref().and_then(|n| model.text_types.get(n).cloned()).unwrap_or_else(bimcraft_core::text::builtin_title);
+            if same_format {
+                let mut edited = first_ty.title_format.clone().unwrap_or_else(bimcraft_core::text::builtin_title);
                 let find_id = ui.make_persistent_id(("viewport-title-find", first_id));
                 let mut find = ui.data(|d| d.get_temp::<String>(find_id)).unwrap_or_default();
                 let locked = model.standard_locked();
@@ -5438,27 +5393,19 @@ impl BimApp {
                 }
             }
         }
-        if let Some(title_type) = edit_title {
-            self.text_type_dialog =
-                Some(crate::notes::TextTypeDialog::for_title(&self.session.model, title_type.as_deref(), view_ids.clone()));
-        }
         if let Some(edited) = format_edited {
             let type_names: BTreeSet<String> = vps.iter().map(|(_, v)| v.type_name.clone()).collect();
-            match common_type.unwrap_or(None) {
-                Some(name) => {
-                    let params = crate::textformat::type_params(&name, None, &edited);
-                    self.run("text_type", params);
+            let value = serde_json::to_value(&edited).unwrap_or_default();
+            let cmds: Vec<(&str, Value)> =
+                type_names.into_iter().map(|name| ("viewport_type", json!({"name": name, "title_format": value.clone()}))).collect();
+            match cmds.as_slice() {
+                [] => {}
+                [(id, params)] => {
+                    self.run(id, params.clone());
                 }
-                None => {
-                    let name = bimcraft_core::text::title_type_name(&self.session.model.text_types);
-                    let params = crate::textformat::type_params(&name, None, &edited);
-                    let mut cmds: Vec<(&str, Value)> = vec![("text_type", params)];
-                    for type_name in type_names {
-                        cmds.push(("viewport_type", json!({"name": type_name, "title_type": name})));
-                    }
-                    match self.exec_batch("Viewport Title", &cmds) {
-                        Ok(_) => self.status = Status::default(),
-                        Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
+                many => {
+                    if let Err(e) = self.exec_batch("Viewport Title", many) {
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                     }
                 }
             }

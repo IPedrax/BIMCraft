@@ -1,6 +1,6 @@
-//! Viewport Type Properties: a viewport type's title, automatic scale line, rule, alignment, margin, text type and
-//! title template, with Duplicate, Rename and OK/Apply, as Revit's type dialogs. Changing a type changes every
-//! viewport of it; OK also gives the viewports it opened for the type shown.
+//! Viewport Type Properties: a viewport type's title, automatic scale line, rule, alignment, margin, offset, its own
+//! lettering format and title template, with Duplicate, Rename and OK/Apply, as Revit's type dialogs. Changing a type
+//! changes every viewport of it; OK also gives the viewports it opened for the type shown.
 
 use std::sync::Arc;
 
@@ -26,12 +26,14 @@ pub(crate) struct ViewportTypeDialog {
     error: Option<String>,
     /// A number typed in the table that doesn't parse, while it stays so.
     field_error: Option<String>,
+    /// The font list's search text, while it is narrowed.
+    find: String,
 }
 
 impl ViewportTypeDialog {
     pub(crate) fn new(m: &Model, name: String, elements: Vec<Id>) -> ViewportTypeDialog {
         let t = m.viewport_types.get(&name).cloned().unwrap_or_default();
-        ViewportTypeDialog { name, t, elements, naming: Naming::None, error: None, field_error: None }
+        ViewportTypeDialog { name, t, elements, naming: Naming::None, error: None, field_error: None, find: String::new() }
     }
 
     /// The `viewport_type` command for the type as typed, under `name` (from the one shown, for a duplicate).
@@ -50,10 +52,11 @@ impl BimApp {
         let Some(mut d) = self.viewport_type_dialog.take() else { return };
         let model = Arc::clone(&self.session.model);
         let names: Vec<String> = model.viewport_types.keys().cloned().collect();
-        let built_in = t("Built-in").to_string();
         let left = t("Left").to_string();
         let centre = t("Centre").to_string();
         let right = t("Right").to_string();
+        let fonts = bimcraft_core::text::families();
+        let mut find = std::mem::take(&mut d.find);
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let r = Modal::new(UiId::unique("viewport-type-properties"), t("Type Properties")).width(typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -97,11 +100,13 @@ impl BimApp {
                         } else {
                             TitleAlign::Left
                         };
-                        let mut text_type = draft.title_type.clone().unwrap_or_else(|| built_in.clone());
-                        let options: Vec<String> = std::iter::once(built_in.clone()).chain(model.text_types.keys().cloned()).collect();
-                        tb.pick(t("Title Text Type"), &mut text_type, &options);
-                        draft.title_type = (text_type != built_in).then_some(text_type);
                         tb.text(t("Title Text"), &mut draft.title_text, "{View Name}");
+                        let mut title_format = draft.title_format.clone().unwrap_or_else(bimcraft_core::text::builtin_title);
+                        let before_format = title_format.clone();
+                        crate::textformat::text_format_controls(tb, &mut title_format, &fonts, &mut find);
+                        if title_format != before_format {
+                            draft.title_format = Some(title_format);
+                        }
                         let mut margin = format!("{}", draft.title_margin);
                         tb.text(t("Title Margin"), &mut margin, "mm");
                         match margin.trim().parse::<f64>() {
@@ -150,6 +155,7 @@ impl BimApp {
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
+        d.find = find;
         if cancel || r.should_close() {
             return;
         }

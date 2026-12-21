@@ -311,10 +311,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// See `family::cutting` for validation and cutter order.
 /// 22 also: a viewport's title settings belong to its viewport type (`viewport_types`, library entries of kind
 /// `viewport-type`, a project starting with `Title and Scale`): `title_visible`, `title_scale_visible`, `title_rule_visible`,
-/// `title_rule_extra`, `title_alignment`, `title_margin`, `title_offset`, `title_type`, `title_text`; hidden, its automatic
+/// `title_rule_extra`, `title_alignment`, `title_margin`, `title_offset`, `title_type`, `title_format`, `title_text`; hidden, its automatic
 /// scale line hidden on its own, its rule line hidden or made wider than the name, the name and its scale placed at the
-/// rule's left end, centre or right end, moved from its base place, spaced, lettered in one of the project's text types and
-/// written as a template of `{Parameter}` values of its view (`{View Name}` by default). A type's `title_source` picks the
+/// rule's left end, centre or right end, moved from its base place, spaced, lettered in its own title format
+/// (`title_format`; a file before it copies the project text type `title_type` named) or built-in lettering and written as a
+/// template of `{Parameter}` values of its view (`{View Name}` by default). A type's `title_source` picks the
 /// standard title or an annotation family (`title_family`: its family, type, paper offset and parameter bindings to the
 /// view's title values). A viewport names its type (`type`). A file from before viewport types held those fields on each viewport; `Model::migrate` moves them into types made from
 /// them (sharing one where equal, `Viewport Title` or the default) and never writes them on a viewport again. An earlier
@@ -8097,6 +8098,8 @@ impl Model {
         self.typed_notes();
         // A file from before viewport types held their title settings on each viewport: types are made from them.
         self.typed_viewports();
+        // A file from before title formatting was held by its viewport type copies the project text type it named.
+        self.typed_viewport_formats();
         // 8 to 9: freely ordered graphic line segments; existing dash/space/dot patterns need no conversion.
         // 9 to 10: a dimension may measure to a line's end (`point`) and run horizontal or vertical (`linear`), and has a
         // dimension type; one of 10 read by 9 would measure its points as lines. A dimension of 9 gets its kind's type.
@@ -8383,6 +8386,7 @@ impl Model {
         }
         let default_name = crate::viewport::default_type(&self.viewport_types).map(String::from);
         let mut types = std::mem::take(&mut self.viewport_types);
+        let text_types = self.text_types.clone();
         for e in self.elements.values_mut() {
             let Element::Viewport(v) = e else { continue };
             let legacy = v.old_title_visible.is_some()
@@ -8422,6 +8426,7 @@ impl Model {
                 wanted.title_offset = x;
             }
             if let Some(x) = v.old_title_type.clone() {
+                wanted.title_format = text_types.get(&x).cloned();
                 wanted.title_type = Some(x);
             }
             if let Some(x) = v.old_title_text.clone() {
@@ -8448,6 +8453,19 @@ impl Model {
             v.old_title_text = None;
         }
         self.viewport_types = types;
+    }
+
+    /// A viewport type from before title formatting was held by the type itself, naming a project text type in `title_type`,
+    /// takes a copy of that text type's formatting into `title_format`.
+    fn typed_viewport_formats(&mut self) {
+        let text_types = self.text_types.clone();
+        for t in self.viewport_types.values_mut() {
+            if t.title_format.is_none()
+                && let Some(name) = &t.title_type
+            {
+                t.title_format = text_types.get(name).cloned();
+            }
+        }
     }
 
     /// What points at an element by its id (as a command gives a reference, or a file from before GUIDs held it) points at

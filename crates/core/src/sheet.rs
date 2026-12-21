@@ -16,6 +16,7 @@ use crate::language::Language;
 use crate::model::{Element, Guid, Id, Key, Model, Schedule, TitleAlign, Viewport};
 use crate::pen::Pen;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
+use crate::text::TextType;
 use crate::viewport::TitleSource;
 use crate::{font, schedule, table, view3d};
 
@@ -233,7 +234,7 @@ pub struct TitleStyle {
     pub alignment: TitleAlign,
     pub offset: P2,
     pub margin: f64,
-    pub type_name: Option<String>,
+    pub format: Option<TextType>,
     /// What the standard title says, with `{Parameter}` fields filled from the view.
     pub text: String,
 }
@@ -250,7 +251,7 @@ impl Default for TitleStyle {
             alignment: TitleAlign::Left,
             offset: P2(0.0, 0.0),
             margin: crate::model::TITLE_MARGIN,
-            type_name: None,
+            format: None,
             text: crate::model::DEFAULT_TITLE_TEXT.into(),
         }
     }
@@ -270,7 +271,7 @@ impl TitleStyle {
             alignment: t.title_alignment,
             offset: t.title_offset,
             margin: t.title_margin,
-            type_name: t.title_type.clone(),
+            format: t.title_format.clone().or_else(|| t.title_type.as_ref().and_then(|n| m.text_types.get(n).cloned())),
             text: t.title_text.clone(),
         }
     }
@@ -561,7 +562,7 @@ fn title_plan(
         });
     }
     let name = title_text_resolved(m, view, scale, angle, detail_number, &style.text);
-    let tt = style.type_name.as_ref().and_then(|n| m.text_types.get(n).cloned());
+    let tt = style.format.clone();
     match tt {
         None => {
             // The built-in lettering, exactly as it always drew: 3 mm name, 2 mm scale.

@@ -14,6 +14,7 @@ use crate::family::Family;
 use crate::geom::P2;
 use crate::headings::HeadingFamily;
 use crate::model::{DEFAULT_TITLE_TEXT, MAX_TEXT, Model, TITLE_MARGIN, TITLE_RULE_EXTRA, TitleAlign};
+use crate::text::TextType;
 
 /// The type a viewport starts in.
 pub const DEFAULT_VIEWPORT: &str = "Title and Scale";
@@ -101,9 +102,14 @@ pub struct ViewportType {
     /// Paper mm added to the title's base place: +x right, +y up.
     #[serde(default)]
     pub title_offset: P2,
-    /// Project text type naming the standard title's lettering; none, the built-in single-stroke lettering.
+    /// Legacy project text type naming the standard title's lettering (read from older files, copied into `title_format` and
+    /// kept for references); none, the built-in lettering.
     #[serde(default)]
     pub title_type: Option<String>,
+    /// How the standard title is lettered: its own formatting (font, size, bold, italic, underline, width factor, letter
+    /// spacing, colour and border); none, the built-in single-stroke lettering. Held by the viewport type itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_format: Option<TextType>,
     /// What the standard title says, with `{Parameter}` fields filled from the view (`{View Name}` by default).
     #[serde(default = "default_text")]
     pub title_text: String,
@@ -125,6 +131,7 @@ impl Default for ViewportType {
             title_margin: TITLE_MARGIN,
             title_offset: P2(0.0, 0.0),
             title_type: None,
+            title_format: None,
             title_text: DEFAULT_TITLE_TEXT.into(),
             title_family: None,
         }
@@ -151,6 +158,9 @@ impl ViewportType {
                 "{who}: its title's text type `{name}` isn't in the project: there are {}",
                 if there.is_empty() { "none".to_string() } else { there.join(", ") }
             ));
+        }
+        if let Some(format) = &self.title_format {
+            format.check_who(&format!("{who}'s title format"))?;
         }
         if self.title_text.chars().count() > MAX_TEXT || self.title_text.chars().any(|c| c.is_control()) {
             return Err(format!("{who}: `title_text` is one line of up to {MAX_TEXT} characters, filled with `{{Parameter}}` fields"));

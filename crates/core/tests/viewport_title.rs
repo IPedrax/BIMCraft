@@ -89,6 +89,7 @@ mod tests {
         assert_eq!(ty.title_margin, 12.0);
         assert_eq!(ty.title_offset, P2(0.0, 0.0));
         assert_eq!(ty.title_type, None);
+        assert_eq!(ty.title_format, None);
         assert_eq!(ty.title_text, "{View Name}");
         assert_eq!(ty.title_source, bimcraft_core::viewport::TitleSource::Standard);
         assert_eq!(ty.title_family, None);
@@ -356,6 +357,8 @@ mod tests {
         assert_eq!(element["title_margin"], json!(0.0));
         assert_eq!(element["title_offset"], json!([-10.0, 5.0]));
         assert_eq!(element["title_type"], json!("Title Iso"));
+        assert_eq!(element["title_format"]["font"], json!("IBM Plex Sans"));
+        assert_eq!(element["title_format"]["size"], json!(3.5));
         assert_eq!(element["title_text"], json!("{View Name} — {View Scale}"));
         assert_eq!(element["title_rendered"], json!("Level 1 — 1 : 100"));
 
@@ -999,6 +1002,65 @@ mod tests {
         }
         assert_eq!(m.viewport_types["Detail"].title_offset, P2(0.0, 0.0), "the type it came from keeps its settings");
         assert!(m.library_in_step());
+    }
+
+    #[test]
+    fn title_format_is_held_by_the_viewport_type() {
+        let (mut s, id) = project();
+        let before = render::png(&drawing(&s)).unwrap();
+        let made = s
+            .execute(
+                "viewport_type",
+                &json!({"name":"Fancy","title_format":{"font":"BIMCraft Lettering","size":4.0,"bold":true,"color":[10,20,30]}}),
+            )
+            .unwrap();
+        assert_eq!(made["type"]["title_format"]["bold"], json!(true));
+        assert_eq!(made["type"]["title_format"]["size"], json!(4.0));
+        s.execute("modify", &json!({"ids":[id], "type":"Fancy"})).unwrap();
+        let ty = vtype(&s, id);
+        assert_eq!(ty.title_type, None, "the format is the type's own, no project text type is named");
+        let format = ty.title_format.as_ref().unwrap();
+        assert!(format.bold);
+        assert_eq!((format.size, format.font.as_str(), format.color), (4.0, "BIMCraft Lettering", [10, 20, 30]));
+        assert!(s.model.text_types.keys().all(|n| !n.starts_with("View Title")));
+        assert_ne!(render::png(&drawing(&s)).unwrap(), before);
+        let info = bimcraft_core::element_json(&s.model, id);
+        assert_eq!(info["title_format"]["bold"], json!(true));
+        assert_eq!(info["title_format"]["size"], json!(4.0));
+
+        // A legacy title_type copies its project text type into title_format; an explicit title_format replaces it
+        // with the type's own and drops the project reference.
+        s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_type":"Title Iso"})).unwrap();
+        let current = viewport(&s, id).type_name.clone();
+        let ty = vtype(&s, id);
+        assert_eq!(ty.title_type.as_deref(), Some("Title Iso"));
+        assert_eq!(ty.title_format.as_ref().unwrap().font, "IBM Plex Sans");
+        // A file from before title_format was stored on its type copies title_type's text type when opened.
+        let mut legacy: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        legacy["viewport_types"][current.as_str()].as_object_mut().unwrap().remove("title_format");
+        let (migrated, left_out) = Model::read(&legacy.to_string()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(migrated.viewport_types[&current].title_format.as_ref().unwrap().font, "IBM Plex Sans");
+        assert_eq!(migrated.viewport_types[&current].title_type.as_deref(), Some("Title Iso"));
+
+        s.execute("viewport_type", &json!({"name":current,"title_format":{"font":"IBM Plex Sans","size":5.0,"italic":true}})).unwrap();
+        let ty = vtype(&s, id);
+        assert_eq!(ty.title_type, None);
+        assert!(ty.title_format.as_ref().unwrap().italic);
+        assert_eq!(ty.title_format.as_ref().unwrap().size, 5.0);
+        assert_eq!(s.model.text_types["Title Iso"].size, 3.5, "the project text type is untouched");
+
+        let saved = s.model.to_json().unwrap();
+        assert!(saved.contains("\"title_format\""));
+        let (m, left_out) = Model::read(&saved).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert!(m.viewport_types[&current].title_format.as_ref().unwrap().italic);
+        assert_eq!(m.viewport_types[&current].title_type, None);
+
+        // A bad format is refused and leaves the type as it was.
+        assert!(s.execute("viewport_type", &json!({"name":current,"title_format":{"size":-1}})).is_err());
+        assert_eq!(vtype(&s, id).title_format.as_ref().unwrap().size, 5.0);
     }
 
     #[test]

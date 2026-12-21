@@ -1799,12 +1799,17 @@ pub static ALL: &[Command] = &[
         "{name?, like?, rename?, delete?: true, title_source?: standard|family, title_visible?: true|false, \
          title_scale_visible?: true|false, title_rule_visible?: true|false, title_rule_extra?: mm, \
          title_alignment?: left|center|right, title_margin?: mm, title_offset?: [dx, dy], \
-         title_type?: text type name or null, title_text?: template, title_family?: family name or \
+         title_format?: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
+         border_offset?, border_pen?} or null, title_type?: legacy text type name or null, title_text?: template, \
+         title_family?: family name or \
          {family, type?, offset?, params?, bindings?}} a viewport type of the project's: how its title, automatic scale \
          line and rule show, how wide the rule is beyond the name (`title_rule_extra`, mm, 10 by default, 0 or more), where \
          the name and scale sit on the rule (`title_alignment`, left by default, center or right), the title's margin from \
          the frame (`title_margin`, mm, 12 by default), its offset from that base place (`title_offset`, paper mm, `[0, 0]` \
-         by default), the text type of its lettering (`title_type`) and the title's text template (`title_text`). \
+         by default), its own lettering format (`title_format`: font, size, bold, italic, underline, width factor, letter \
+         spacing, colour and border; null, the built-in lettering) and the title's text template (`title_text`). A legacy \
+         `title_type` names a project text type and copies its formatting into `title_format`; an explicit `title_format` \
+         takes the type's own formatting and leaves `title_type` unset. \
          `title_source` picks the standard title (`standard`, the default) or an annotation family as the title (`family`), \
          chosen by `title_family` (a family name, or its block with `type`, paper `offset`, constant instance `params` and \
          `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`); with `family` the \
@@ -2105,7 +2110,10 @@ pub static ALL: &[Command] = &[
          scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, type?: viewport type name, \
          title_visible?: true|false, title_scale_visible?: \
          true|false, title_rule_visible?: true|false, title_rule_extra?: mm, title_alignment?: left|center|right, \
-         title_offset?: [dx, dy], title_margin?: mm, title_type?: text type name or null, title_text?: template, \
+         title_offset?: [dx, dy], title_margin?: mm, \
+         title_format?: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
+         border_offset?, border_pen?} or null, \
+         title_type?: legacy text type name or null, title_text?: template, \
          title_source?: standard|family, title_family?: family name or {family, type?, offset?, params?, bindings?}} puts the \
          view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
@@ -2122,13 +2130,14 @@ pub static ALL: &[Command] = &[
          name and its automatic scale sit at the rule's `title_alignment` (left by default: their left edges at its left \
          end; center or right: each centred on or ending at its right end), and the title sits at its base place plus \
          `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
-         more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
+         more, 12 by default), lettered in `title_format`, the type's own text formatting (null, the built-in lettering; a \
+         legacy `title_type` copies a project text type's formatting there), and \
          says `title_text` (one line; `{Parameter}` fields are filled from the view's parameters, such as `{View Name}`, \
          `{View Scale}`, `{Detail Level}` or a project parameter's name; `{View Name}` by default), as a schedule has no \
          viewport title; `title_source` picks the standard title or an annotation family (`title_family`), which draws the \
          title instead of the standard fields. Returns {id, at, scale, angle, type, title_source, title_family, title_visible, \
          title_scale_visible, title_rule_visible, title_rule_extra, \
-         title_alignment, title_offset, title_margin, title_type, title_text}, \
+         title_alignment, title_offset, title_margin, title_type, title_format, title_text}, \
          and a `warning` when the view or its visible title reaches past the paper. Told a scale of its own, the \
          viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
          scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
@@ -2908,7 +2917,7 @@ pub static ALL: &[Command] = &[
          view or its title reaches past the paper. A viewport's `type` moves it to that viewport type; its flat `title_*` \
          fields edit its type's title settings, `title_offset` included (picking the type with those settings or making one \
          for the selected viewports, never changing another viewport's type); `title_source` and `title_family` choose the \
-         standard title or an annotation family",
+         standard title or an annotation family, and `title_format` edits the standard title's own formatting",
         modify,
     ),
     edit(
@@ -5936,6 +5945,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("title_offset".into(), json!(ty.title_offset));
             extra.insert("title_margin".into(), json!(ty.title_margin));
             extra.insert("title_type".into(), json!(ty.title_type));
+            extra.insert("title_format".into(), json!(ty.title_format));
             extra.insert("title_text".into(), json!(ty.title_text));
             extra.insert("title_rendered".into(), json!(sheet::title_text(m, id)));
         }
@@ -18128,6 +18138,7 @@ fn viewport_type(s: &mut Session, p: &Value) -> R {
             "title_margin",
             "title_offset",
             "title_type",
+            "title_format",
             "title_text",
             "title_family",
         ],
@@ -22705,7 +22716,7 @@ fn title_block(s: &mut Session, p: &Value) -> R {
 }
 
 /// The title settings a viewport type holds, as commands name them.
-pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 11] = [
+pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 12] = [
     "title_source",
     "title_visible",
     "title_scale_visible",
@@ -22715,13 +22726,14 @@ pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 11] = [
     "title_margin",
     "title_offset",
     "title_type",
+    "title_format",
     "title_text",
     "title_family",
 ];
 
 /// The fields `place` and `modify` took for a viewport title before viewport types held them: they still route to the
 /// viewport type.
-pub(crate) const LEGACY_VIEWPORT_TITLE_FIELDS: [&str; 11] = VIEWPORT_TYPE_TITLE_FIELDS;
+pub(crate) const LEGACY_VIEWPORT_TITLE_FIELDS: [&str; 12] = VIEWPORT_TYPE_TITLE_FIELDS;
 
 /// Applies to viewport type `t` the title-setting fields `p` gives, validating them: absent or null keeps what `t` has
 /// (`title_offset` resets to `[0, 0]`, `title_type` and `title_text` to their defaults on null). Other keys of `p` are
@@ -22760,6 +22772,25 @@ pub(crate) fn apply_viewport_type_fields(c: &str, m: &Model, t: &mut crate::view
     }
     if let Some(v) = p.get("title_type") {
         t.title_type = title_type_param(c, m, Some(v))?;
+    }
+    if let Some(v) = p.get("title_type") {
+        let name = title_type_param(c, m, Some(v))?;
+        t.title_type = name.clone();
+        t.title_format = name.as_ref().and_then(|n| m.text_types.get(n).cloned());
+    }
+    if let Some(v) = p.get("title_format") {
+        t.title_format = match v {
+            Value::Null => None,
+            Value::Object(_) => {
+                Some(serde_json::from_value::<crate::text::TextType>(v.clone()).map_err(|e| bad(c, format!("`title_format`: {e}")))?)
+            }
+            other => {
+                return Err(bad(c, format!("`title_format` is a text format {{font, size, …}} or null, got {other}")));
+            }
+        };
+        if !p.get("title_type").is_some_and(|v| !v.is_null()) {
+            t.title_type = None;
+        }
     }
     if let Some(v) = p.get("title_text") {
         t.title_text = title_text_param(c, Some(v))?;
@@ -22853,6 +22884,7 @@ fn place(s: &mut Session, p: &Value) -> R {
     let mut resolved = m.viewport_types.get(&type_name).cloned().unwrap_or_default();
     apply_viewport_type_fields(c, m, &mut resolved, p)?;
     resolved.check(&format!("viewport type `{type_name}`"), m).map_err(|e| bad(c, e))?;
+    let title_format = resolved.title_format.clone().or_else(|| resolved.title_type.as_ref().and_then(|n| m.text_types.get(n).cloned()));
     let sheet = match p.get("sheet") {
         Some(Value::String(n)) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
         Some(v) => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
@@ -22906,7 +22938,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         alignment: resolved.title_alignment,
         offset: resolved.title_offset,
         margin: resolved.title_margin,
-        type_name: resolved.title_type.clone(),
+        format: title_format,
         text: resolved.title_text.clone(),
     };
     // The view's own scale, unless told another; an unscaled 3D view's, one that fits the paper.
@@ -22953,7 +22985,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         "title_rule_visible": resolved.title_rule_visible, "title_rule_extra": resolved.title_rule_extra,
         "title_alignment": resolved.title_alignment.word(),
         "title_offset": resolved.title_offset, "title_margin": resolved.title_margin,
-        "title_type": resolved.title_type, "title_text": resolved.title_text,
+        "title_type": resolved.title_type, "title_format": resolved.title_format, "title_text": resolved.title_text,
     });
     if let Some(w) = warning {
         out["warning"] = json!(w);
