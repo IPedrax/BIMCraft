@@ -312,3 +312,37 @@ fn dxf_layers_lists_a_drawings_layers_and_what_each_holds_bringing_nothing_in() 
         assert!(s.execute("dxf_layers", &p).is_err(), "{p}");
     }
 }
+
+/// A CAD detail's small radii (1/16" to 1/4" eased edges, a 1/8" bolt hole) make a profile that builds: an arc's chords are
+/// never cut shorter than a sketch can tell apart, so a small arc isn't refused as a polyline with points under 1 mm apart.
+#[test]
+fn a_profile_with_small_radii_and_a_small_hole_builds_and_sweeps() {
+    let mut s = Session::new();
+    let r = INCH / 16.0;
+    let (w, h) = (INCH, 2.0 * INCH);
+    // A 1" by 2" board, its top corners eased 1/16" and 1/4", and a 1/8" hole.
+    let big = INCH / 4.0;
+    let outline = json!([
+        {"start": [0, 0], "end": [w, 0]},
+        {"start": [w, 0], "end": [w, h - r]},
+        {"start": [w, h - r], "end": [w - r, h], "turn": 90},
+        {"start": [w - r, h], "end": [big, h]},
+        {"start": [big, h], "end": [0, h - big], "turn": 90},
+        {"start": [0, h - big], "end": [0, 0]},
+        {"centre": [w / 2.0, h / 2.0], "radius": INCH / 16.0},
+    ]);
+    run(&mut s, "family", json!({"name": "Eased", "category": "profile", "types": {"A": {}}, "profile": outline}));
+    let regions = s.model.families["Eased"].profile_regions("A", &Default::default()).unwrap();
+    assert_eq!(regions.len(), 1, "one board");
+    assert_eq!(regions[0].holes.len(), 1, "its hole kept");
+    let b = bounds(&s, "Eased");
+    assert!(b.iter().zip([0.0, w, 0.0, h]).all(|(a, b)| (a - b).abs() < 1e-6), "{b:?}");
+    // Every chord at least a sketch's tolerance long.
+    for ring in regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(r.holes.iter())) {
+        let shortest = ring.iter().zip(ring.iter().cycle().skip(1)).map(|(a, b)| a.dist(*b)).fold(f64::MAX, f64::min);
+        assert!(shortest > 1.0, "{shortest} mm");
+    }
+    let wall = run(&mut s, "wall", json!({"points": [[0, 0], [0, 4000]], "height": 3000}))["ids"][0].as_u64().unwrap() as Id;
+    run(&mut s, "wall_sweep", json!({"walls": [wall], "profile": "Eased", "type": "A", "height": 1000}));
+    assert_eq!(s.model.wall(wall).unwrap().sweeps.len(), 1);
+}
