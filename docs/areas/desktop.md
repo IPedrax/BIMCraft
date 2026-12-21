@@ -559,7 +559,8 @@ Type, with Duplicate… and Rename… beside it; either opens a Name row under i
 under group bars that fold, `Table::row` and its helpers for a field, a check box, a drop-down, a dragged number, a colour, a value worked out, and
 `Table::full` for what spans both columns, a type's layers or a sample), then `foot` (what stopped it, and OK, Cancel and Apply). Each dialog keeps its
 state and its commands: the project's own types and a family's in `properties.rs` (`type`, `family`, and `rename_type` for Rename), text types in
-`notes.rs` (`text_type`, with `rename`), filled region types in `fillpatterns.rs`, where Duplicate and Rename change the draft OK applies and a
+`notes.rs` (`text_type`, with `rename`), the project's list of them in `texttypes.rs` (Manage > Annotation Settings > Text Types, sharing
+`notes::text_type_fields`), filled region types in `fillpatterns.rs`, where Duplicate and Rename change the draft OK applies and a
 pattern's … opens the Patterns tab. The dialogs are one width, and the table's body one height where the window has room, known from the first frame:
 a body that fitted its rows grew over a few frames, and a click meant for one row landed on the next. A refusal is said in the dialog.
 
@@ -997,7 +998,9 @@ command; with one element selected the window remembers its type for the next on
 The user-facing format, the ЙЦУКЕН table and the migration are described in [`shortcuts.md`](shortcuts.md).
 
 Annotation dialogs and draw tools. Manage > Annotation Settings lists Line Weights, Line Styles, Line Patterns (Line Styles on its
-Patterns tab) and Fill Patterns. Fill Patterns (`fillpatterns.rs`, also Edit Type of a filled region) and Line Styles
+Patterns tab), Fill Patterns and Text Types. Text Types (`texttypes.rs`) is the project's text types list, its properties and Sample
+preview, and New…, Duplicate…, Rename…, Delete and Duplicate Standard…; its read-only, list and width behaviour is in
+[views and graphics](views-and-graphics.md). Fill Patterns (`fillpatterns.rs`, also Edit Type of a filled region) and Line Styles
 (`linestyles.rs`) edit a draft of the project's entries and send it as one transaction: what is deleted and made again under its name is changed in
 place, and renames go through `renames::plan`, which runs a chain from its end and a swap through a spare name (the core refuses a rename onto a name
 that is taken). A draft keeps the entries the project held when it opened and is refused over a project that has changed since (an agent's command),

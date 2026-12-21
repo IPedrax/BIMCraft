@@ -25,18 +25,20 @@ impl BimApp {
         picked.cloned().or_else(|| all.into_iter().find_map(|(f, types)| types.into_iter().next().map(|t| (f, t))))
     }
 
-    /// The Wall: Sweep tool's sweep at pixel `at` of the 3D view showing `base`; none while another tool is on, and none
-    /// off every wall, so a click on white space places nothing (it finishes the tool, as Revit's does).
+    /// The Wall: Sweep tool's sweep at pixel `at` of the 3D view showing `base`; none while another tool is on. Off every
+    /// wall the last one stays, so a click just off it still places it.
     pub(super) fn sweep_hover(&mut self, base: &Model, at: Option<(f64, f64)>) {
         if self.tool != Tool::WallSweep {
             self.orbit.sweep = None;
             return;
         }
-        self.orbit.sweep = at.and_then(|at| self.sweep_aim(base, at));
+        if let Some(aim) = at.and_then(|at| self.sweep_aim(base, at)) {
+            self.orbit.sweep = Some(aim);
+        }
     }
 
     /// What `wall_sweep` would be given for the wall under pixel `at`: the wall, its face on the cursor's side, the cursor's
-    /// height over the wall's base (whole millimetres); with the sweep it would make. None off every straight, upright wall.
+    /// height over the wall's base (whole millimetres); with the sweep it would make.
     fn sweep_aim(&self, base: &Model, at: (f64, f64)) -> Option<SweepAim> {
         let orbit = &self.orbit;
         let cam = orbit.camera?;
@@ -51,13 +53,14 @@ impl BimApp {
     /// What `wall_sweep` would be given for wall `id` at `at` on its exterior or interior face, with the sweep it would make.
     fn sweep_aim_on(&self, base: &Model, id: Id, at: P3, exterior: bool) -> Option<SweepAim> {
         let w = base.wall(id)?;
-        if w.arc != 0.0 || w.slant != 0.0 {
+        if w.slant != 0.0 {
             return None;
         }
         let hit = (id, at);
         let (profile, type_name) = self.sweep_profile()?;
-        let along = Axis::of(w).project(P2(at[0], at[1])).0;
-        let (vertical, along) = (self.sweep_vertical, along.round());
+        let axis = Axis::of(w);
+        let along = axis.project(P2(at[0], at[1])).0.round().min(axis.length());
+        let vertical = self.sweep_vertical;
         let height = (at[2] - base.base_z(w)).round();
         let side = if exterior { SweepFace::Exterior } else { SweepFace::Interior };
         let sweep = WallSweep {
@@ -86,14 +89,16 @@ impl BimApp {
     }
 
     /// Wall: Sweep in a section or an elevation: the sweep on the face the ray from `a` through `b` (the cursor's, into the
-    /// view) meets first; none off every wall.
+    /// view) meets first. Off every wall the last one stays.
     pub(crate) fn sweep_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>, shown: &dyn Fn(Id) -> bool) {
         if self.tool != Tool::WallSweep {
             self.orbit.sweep = None;
             return;
         }
         let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, shown));
-        self.orbit.sweep = hit.and_then(|(id, at, exterior)| self.sweep_aim_on(base, id, at, exterior));
+        if let Some(aim) = hit.and_then(|(id, at, exterior)| self.sweep_aim_on(base, id, at, exterior)) {
+            self.orbit.sweep = Some(aim);
+        }
     }
 
     /// The sweep a click would add, halftone, over the picture.
@@ -118,9 +123,13 @@ impl BimApp {
             };
             return;
         }
-        // A click on white space finishes placing, as Revit's: nothing is added and the tool goes back to Modify.
         let Some(aim) = self.orbit.sweep.take() else {
-            self.finish_placing();
+            self.status = Status {
+                text: t("Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends.")
+                    .into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         self.run("wall_sweep", aim.params);
