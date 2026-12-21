@@ -172,7 +172,7 @@ fn a_plan_of_its_level_draws_the_rafters_where_it_shows_framing_lines() {
 #[test]
 fn roofs_have_framing_and_framing_lines_subcategories_the_lines_shown_unless_hidden() {
     let subs: Vec<(&str, bool)> = crate::graphics::subcategories("roof").map(|s| (s.key, s.off)).collect();
-    assert_eq!(subs, [("roofframing", false), ("roofframingline", false)]);
+    assert_eq!(subs, [("roofframing", false), ("roofframingline", false), ("rooffascia", false)]);
 }
 
 #[test]
