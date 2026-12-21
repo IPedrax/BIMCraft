@@ -758,6 +758,9 @@ struct Rough {
     guid: Guid,
     id: Id,
     door: bool,
+    /// A door framed from the floor, cutting the bottom plates: one on it, or raised too little for a sill over them. Any
+    /// other opening has a sill and cripples under it, as a window.
+    on_floor: bool,
     left: f64,
     right: f64,
     bottom: f64,
@@ -985,13 +988,16 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
             let [rw, rh] = if door { t.door_rough } else { t.window_rough };
             let half = (dims.width + rw) / 2.0;
             let sill = own_base + op.sill;
+            let (left, right) = (op.offset - half, op.offset + half);
+            let on_floor = door && sill - f64::from(t.sill_plates) * th < highest_floor(left, right) - EPS;
             Some(Rough {
                 guid: m.guid(o),
                 id: o,
                 door,
-                left: op.offset - half,
-                right: op.offset + half,
-                bottom: if door { own_base } else { sill },
+                on_floor,
+                left,
+                right,
+                bottom: if on_floor { own_base } else { sill },
                 top: sill + dims.height + rh,
             })
         })
@@ -1004,7 +1010,7 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
     let mut plates: Vec<(u32, Member)> = Vec::new();
     let mut pieces: Vec<(String, f64, f64)> = Vec::new();
     let (mut from, mut after) = (a, "start".to_string());
-    for r in roughs.iter().filter(|r| r.door && r.right > a && r.left < b) {
+    for r in roughs.iter().filter(|r| r.on_floor && r.right > a && r.left < b) {
         if r.left - from > EPS {
             pieces.push((after.clone(), from, r.left));
         }
@@ -1125,7 +1131,7 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
             Some("it stands below the bottom plates".to_string())
         } else if r.bottom > lowest_ceiling(ends[0], ends[1]) - EPS {
             Some(format!("its rough opening is in the top plates (it starts {:.0} mm up)", r.bottom - own_base))
-        } else if !r.door && sill_under < highest_floor(r.left, r.right) - EPS {
+        } else if !r.on_floor && sill_under < highest_floor(r.left, r.right) - EPS {
             Some(format!("its sill would be under the bottom plates (its rough opening starts {:.0} mm up)", r.bottom - own_base))
         } else {
             None
@@ -1203,12 +1209,12 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
             flats(members, "top", ends, over, lowest_ceiling(ends[0], ends[1]) - over);
         }
         let under = r.bottom - f64::from(t.sill_plates) * th;
-        let bottom_flat = !r.door && under - lowest_floor(r.left, r.right) < short - EPS;
+        let bottom_flat = !r.on_floor && under - lowest_floor(r.left, r.right) < short - EPS;
         if bottom_flat {
             let on = highest_floor(r.left, r.right);
             flats(members, "bottom", [r.left, r.right], on, under - on);
         }
-        if !r.door {
+        if !r.on_floor {
             for i in 0..t.sill_plates {
                 let z = r.bottom - f64::from(i) * th;
                 members.push(Member::new(
@@ -1279,7 +1285,7 @@ pub(crate) fn unedited(m: &Model, id: Id) -> Result<Option<Framing>, String> {
                         upright(members, format!("{}/cripple/top/{i}", r.guid), Role::Cripple, c, &|_| over, &ceiling);
                     }
                 }
-                if !r.door && !bottom_flat {
+                if !r.on_floor && !bottom_flat {
                     let under = r.bottom - f64::from(t.sill_plates) * th;
                     if long(&floor, &|_| under) {
                         upright(members, format!("{}/cripple/bottom/{i}", r.guid), Role::Cripple, c, &floor, &|_| under);
