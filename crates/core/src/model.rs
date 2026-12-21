@@ -1264,8 +1264,8 @@ pub struct Mass {
     pub height: f64,
     #[serde(default)]
     pub base_offset: f64,
-    /// Its outline at the top, point for point with `boundary` at the base: the mass is lofted straight between the two. A
-    /// sloped mass is one whose top outline is its footprint moved sideways. None: it stands straight up.
+    /// Its outline at the top, running the same way round as `boundary`. Equal counts pair by index, different counts
+    /// by distance along the two outlines. A sloped mass moves its footprint sideways. None stands straight up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top: Option<Vec<P2>>,
     /// Its values of the project's parameters, by name.
@@ -1279,10 +1279,10 @@ impl Mass {
         self.top.as_ref().is_some_and(|t| *t != self.boundary)
     }
 
-    /// Its top outline, counter-clockwise like [`Mass::footprint`] and point for point with it: the footprint itself when it
-    /// stands straight up.
+    /// Its original top outline, counter-clockwise like [`Mass::footprint`], or the footprint when it stands straight up.
+    /// The extra corners used to pair a blend belong only to the intermediate sections and the mesh.
     pub fn top_ring(&self) -> Vec<P2> {
-        let mut ring = self.top.as_ref().filter(|t| t.len() == self.boundary.len()).unwrap_or(&self.boundary).clone();
+        let mut ring = self.top.as_ref().unwrap_or(&self.boundary).clone();
         if geom::area(&self.boundary) < 0.0 {
             ring.reverse();
         }
@@ -9757,8 +9757,8 @@ impl Model {
         crate::massing::ring_at(&ms.footprint(), &ms.top_ring(), t)
     }
 
-    /// The volume of mass `ms` between heights `from` and `to`, mm³. Its cross section's area is a quadratic of the height, so
-    /// Simpson's rule gives it exactly.
+    /// The volume of mass `ms` between heights `from` and `to`, mm³. Even on a blend the corner pairing stays fixed.
+    /// Each point moves linearly, so the area is quadratic in height and Simpson's rule gives the exact volume.
     pub fn mass_volume(&self, ms: &Mass, from: f64, to: f64) -> f64 {
         let area = |z: f64| geom::area(&self.mass_outline(ms, z)).abs();
         (to - from) / 6.0 * (area(from) + 4.0 * area((from + to) / 2.0) + area(to))
@@ -14089,10 +14089,7 @@ impl Model {
                     return Err(format!("{who}: its top must be above its base"));
                 }
                 if let Some(crown) = &ms.top {
-                    // Its points first: past that, the rings pair up and the cross sections can be worked out.
-                    if crown.len() == ms.boundary.len() {
-                        boundary(&format!("{who} top"), crown)?;
-                    }
+                    boundary(&format!("{who} top"), crown)?;
                     if let Some(why) = crate::massing::loft_problem(&ms.boundary, crown) {
                         return Err(format!("{who}: {why}"));
                     }

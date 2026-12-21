@@ -7061,12 +7061,13 @@ fn top_ccw() -> Value {
 }
 
 #[test]
-fn a_top_outline_pairs_up_with_the_footprint_point_for_point_and_never_collapses_the_mass() {
+fn a_top_outline_runs_the_same_way_as_the_footprint_and_never_collapses_the_mass() {
     let mut s = Session::new();
     let before = s.model.clone();
     let l2 = 2;
     for (p, says) in [
-        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0], [1, 1]]}), "points"),
+        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0]]}), "points"),
+        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0], [1, 1]]}), "area"),
         (json!({"boundary": block(), "height": 3000, "top": "x"}), "top"),
         (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1e300, 0], [1, 1], [0, 1]]}), "top"),
         // Clockwise where the footprint runs counter-clockwise, or collapsing halfway up: each corner meets the opposite one.
@@ -7087,9 +7088,9 @@ fn a_top_outline_pairs_up_with_the_footprint_point_for_point_and_never_collapses
     let e = element(&mut s, id);
     assert_eq!(e["volume_m3"].as_f64(), Some(200.0));
     assert_eq!((e["boundary"][1].clone(), e["top"][1].clone()), (json!([10000.0, 6000.0]), json!([8000.0, 4000.0])));
-    // A change to the footprint's corners alone leaves the top outline short.
-    let e = s.execute("modify", &json!({"id": id, "boundary": [[0, 0], [100, 0], [0, 100]]})).unwrap_err();
-    assert!(e.contains("points"), "{e}");
+    // Editing just the footprint can change the number of corners without rewriting the top.
+    run(&mut s, "modify", json!({"id": id, "boundary": [[10000, 0], [10000, 6000], [0, 6000]]}));
+    assert_eq!(element(&mut s, id)["top"], e["top"]);
     // The same top outline as its footprint is no loft.
     let flat = run(&mut s, "mass", json!({"boundary": block(), "height": 3000, "top": block()}))["id"].as_u64().unwrap();
     assert!(element(&mut s, flat).get("top").is_none_or(Value::is_null));
