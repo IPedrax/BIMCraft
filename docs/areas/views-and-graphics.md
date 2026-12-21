@@ -1290,11 +1290,22 @@ without `at` (`sheet::spot`) keeps the complete view and its title, rule and sca
 inside the sheet's room (`Room`): the title block's drawing area when it gives one, else the border 5 mm in, of the active
 technical standard's margins. It keeps the room's middle for the first view when it fits, then tries beside or below existing
 views and the room's corners. Long titles reserve their actual lettering width; schedules keep their title inside their table.
-A viewport's automatic scale line under its rule can be hidden for that viewport alone (`title_scale_visible`, Show Scale in
-Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or `title_bounds`. The rule itself
-can be hidden (`title_rule_visible`, Show Rule), made wider than the name by `title_rule_extra` mm (10 by default, 0 or more),
-and the name and its automatic scale each sit at its left end, centre or right end (`title_alignment`, left by default); hidden
-rule, scale and extra width all stay out of `title_bounds`.
+A viewport's title settings belong to its viewport type (`viewport_types`, a library entry `Kind::ViewportType`, listed and
+edited by `viewport_type`; a project starts with `Title and Scale`, and a type can't be deleted while a viewport is of it or
+while it is the last). A viewport names its type by `type` (`Viewport.type_name` in JSON): `place` takes `type` and `modify`
+changes it, so every viewport of a type shares its title, rule, automatic scale line, alignment, margin, text type and
+template. The type's fields are `title_visible`, `title_scale_visible`, `title_rule_visible`, `title_rule_extra` (mm, 10 by
+default, 0 or more), `title_alignment` (`left`, `center` or `right`, left by default), `title_margin` (mm, 12 by default, 0
+or more), `title_type` and `title_text`. The automatic scale line under the rule can be hidden (`title_scale_visible`, Show
+Scale in Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or `title_bounds`. The
+rule itself can be hidden (`title_rule_visible`, Show Rule), made wider than the name by `title_rule_extra` mm, and the name
+and its automatic scale each sit at its left end, centre or right end (`title_alignment`); hidden rule, scale and extra width
+all stay out of `title_bounds`. `title_offset` stays on the viewport itself, as do its sheet, view, place, scale, angle and
+detail number. `place` and `modify` still accept the old flat `title_*` fields: a change picks the type with those settings
+or makes one from the viewport's, so an old script keeps its per-viewport effect without changing another viewport's type. A
+file from before viewport types (no `viewport_types`, or a viewport without `type`) gets each viewport a type made from the
+old fields it held, sharing one where they are equal (`Viewport Title`, numbered; the defaults use `Title and Scale`), and
+never writes the old fields again.
 When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
 a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
 places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
