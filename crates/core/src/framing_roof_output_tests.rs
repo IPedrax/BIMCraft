@@ -179,7 +179,8 @@ fn roofs_have_framing_and_framing_lines_subcategories_the_lines_shown_unless_hid
             ("roofframingline", false),
             ("roofrafterline", false),
             ("roofbeamline", false),
-            ("roofblockingline", false)
+            ("roofblockingline", false),
+            ("rooffascia", false)
         ]
     );
 }

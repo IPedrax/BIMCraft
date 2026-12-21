@@ -326,6 +326,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
+/// 22 also: a mullion type may be shaped by a profile family (`MullionProfile::Family`, `{kind: "family", family, type}`). A
+/// build that reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its
+/// walls' mullions with it). A file of 21 needs no step: its mullions are all rectangles.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -341,6 +344,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Family::plants`), and a project may hold plant databases (`Model::plant_databases`). A build that reads up to 21 refuses
 /// a file of 22 as newer, and an earlier build of 22 would leave each of them out (or refuse the field), draw the ground whole,
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
+/// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
+/// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 /// 22 also: a floor's and a roof's framing members may carry marks (`Floor::framing_edits`, `Roof::framing_edits`, mark-only
 /// `MemberEdit`s), and a framing tag may say where on its member it points and whether it turns with it (`Tag::attach`,
 /// `Tag::rotate`). A build that reads up to 21 refuses a file of 22 as newer; an earlier reader of 22 lists these fields as
@@ -891,7 +896,7 @@ fn is_centre(l: &Location) -> bool {
 
 /// The line of a wall its ends lie on, as Revit's location line: its centre, its core's centre, or
 /// a face, of its finish or of its core, on its exterior or its interior side.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Location {
     #[default]
@@ -2745,6 +2750,9 @@ pub struct Tag {
     /// A framing tag's lettering lies along its member, read upright (Revit's Rotate with Component); else level.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rotate: bool,
+    /// How its lettering lies (Revit's Orientation): level or upright in its view, or along what it names.
+    #[serde(default, skip_serializing_if = "TagOrientation::is_horizontal")]
+    pub orientation: TagOrientation,
 }
 
 /// Where along its member a framing tag points: its start (the end its key's field starts from), its middle or its end.
@@ -2760,6 +2768,23 @@ pub enum Attach {
 impl Attach {
     pub fn is_middle(&self) -> bool {
         *self == Attach::Middle
+    }
+}
+
+/// How a tag's lettering lies: level in its view (the default), upright in it, or along what it names in the model (its host's
+/// direction, Revit's Model and Rotate with Component). Whichever, it reads from the bottom or the right, never upside down.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TagOrientation {
+    #[default]
+    Horizontal,
+    Vertical,
+    Model,
+}
+
+impl TagOrientation {
+    pub fn is_horizontal(&self) -> bool {
+        *self == TagOrientation::Horizontal
     }
 }
 
@@ -3396,6 +3421,9 @@ pub struct Roof {
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// Its fascias (Revit's Roof: Fascia): profile families carried along its level eaves ([`crate::fascia`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fascias: Vec<crate::fascia::Fascia>,
 }
 
 impl Element {
@@ -5878,7 +5906,7 @@ pub struct RoofType {
     pub framing: Option<String>,
 }
 
-/// A door or window type. `sill` is a window's default sill height; `operation`, how it opens, where it's said.
+/// A door or window type. `sill` is its default sill height; `operation`, how it opens, where it's said.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpeningType {
@@ -6079,6 +6107,9 @@ pub struct Types {
     /// The types of the Corner Mullion system family, what stands where two curtain walls meet.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub corner_mullion: BTreeMap<String, crate::curtain::MullionType>,
+    /// Fascia types (Revit's Fascia system family): the profile each carries along a roof's eaves, and its material.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fascia: BTreeMap<String, crate::fascia::FasciaType>,
     /// Framing types: how a framed wall's studs, plates and headers go. A new project has none; `frame` makes one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing: BTreeMap<String, crate::framing::FramingType>,
@@ -9574,6 +9605,7 @@ impl Model {
             "curtainpanel" => names(&self.types.curtain_panel),
             "mullion" => names(&self.types.mullion),
             "cornermullion" => names(&self.types.corner_mullion),
+            "fascia" => names(&self.types.fascia),
             "framing" => names(&self.types.framing),
             "framingsystem" => names(&self.types.framing_system),
             run if RUN_CATEGORIES.contains(&run) => self.types.runs.get(run).map(names).unwrap_or_default(),
@@ -10864,6 +10896,8 @@ impl Model {
         r: &Roof,
         tops: Option<Vec<(Vec<P2>, walls::Plane)>>,
     ) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
+        #[cfg(test)]
+        ROOF_PRISMS.with(|n| n.set(n.get() + 1));
         let pieces = self.roof_layer_prisms_under(r, tops);
         let cuts = self.roof_eave_cuts(r);
         if cuts.is_empty() {
@@ -11903,6 +11937,25 @@ impl Model {
             Element::Toposolid(t) => (!t.boundary.is_empty()).then(|| geom::centroid(&t.boundary)),
             _ => None,
         }
+    }
+
+    /// The way element `host` runs in plan, degrees counter-clockwise from east, for a tag that lies along it: a door's or a
+    /// window's wall at the opening, a wall's line at its middle, a run's from its start to its end, a column's or a
+    /// component's own angle. None for what has no direction (a room, a floor).
+    pub fn tag_direction(&self, host: impl Key) -> Option<f64> {
+        let of = |v: P2| (v.0.hypot(v.1) > 1e-9).then(|| v.1.atan2(v.0).to_degrees());
+        match self.elements.get(host)? {
+            Element::Door(o) | Element::Window(o) => self.wall(o.host).and_then(|w| of(walls::Axis::of(w).tangent(o.offset))),
+            Element::Wall(w) => {
+                let axis = walls::Axis::of(w);
+                of(axis.tangent(axis.length() / 2.0))
+            }
+            Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.angle),
+            Element::Component(c) => Some(c.angle),
+            run_arm!(r) => of(r.end - r.start),
+            _ => None,
+        }
+        .filter(|a| a.is_finite())
     }
 
     /// Where a new tag of door or window `host` goes from its centre: beside the wall, 400 mm
@@ -13621,6 +13674,7 @@ impl Model {
     /// Everything that must hold between commands: references resolve, geometry is finite and
     /// not degenerate, doors and windows fit their walls and don't overlap.
     pub fn check(&self) -> Result<(), String> {
+        crate::fascia::check_types(self)?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -14378,6 +14432,8 @@ impl Model {
     /// checked with the whole drawing set.
     pub fn check_changed(&self, before: &Model) -> Result<(), String> {
         let Changed::Ids(changed) = self.changed_since(before) else { return self.check_all() };
+        // Fascia types are few, and read profile families: held to them on every change.
+        crate::fascia::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.
         crate::electrical::check_circuits(self)?;
@@ -16306,6 +16362,7 @@ impl Model {
                 Self::check_rafter_cut(r).map_err(|e| format!("{who}: {e}"))?;
                 known(&who, &r.type_name, &self.types.roof)?;
                 level_ok(r.level)?;
+                crate::fascia::check(self, r, &who)?;
                 coord(&format!("{who} overhang"), r.overhang)?;
                 coord(&format!("{who} offset"), r.offset)?;
                 match &r.extrusion {
@@ -17784,4 +17841,16 @@ mod tests {
         let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
         assert_eq!(id, 100_002, "past the levels, and never under six digits");
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread has worked out a roof's prisms ([`Model::roof_prisms`]) (tests only).
+    static ROOF_PRISMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many roofs' prisms this thread has worked out so far (tests only).
+#[cfg(test)]
+pub(crate) fn roof_prisms_made() -> usize {
+    ROOF_PRISMS.with(|n| n.get())
 }
