@@ -405,6 +405,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "cadimport",
     "circuit",
     "column",
+    "curb",
     "detail",
     "detailgroup",
     "downconductor",
@@ -422,6 +423,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "array",
     "northarrow",
     "panelschedule",
+    "plantingarea",
     "planview",
     "pointcloud",
     "project",
@@ -440,6 +442,7 @@ const NOT_EDITED_AT_RANDOM: &[&str] = &[
     "structuralframing",
     "table",
     "toposolid",
+    "toposurface",
     "viewport",
     "wire",
 ];
