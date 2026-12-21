@@ -1298,10 +1298,10 @@ template. The type's fields are `title_visible`, `title_scale_visible`, `title_r
 default, 0 or more), `title_alignment` (`left`, `center` or `right`, left by default), `title_margin` (mm, 12 by default, 0
 or more), `title_offset` (paper mm from the title's base place, `[0, 0]` by default), `title_format` (the type's own
 lettering: font, size, bold, italic, underline, width factor, letter spacing, colour, border, border offset, border pen;
-none, the built-in lettering; a legacy `title_type` project text type copies its formatting there), `title_text`, `title_type`
-(legacy reference), `title_rule_visible`, `title_rule_extra` (mm, 10 by default, 0 or more), `title_alignment` (`left`,
-`center` or `right`, left by default), `title_margin` (mm, 12 by default, 0 or more), `title_visible`, `title_scale_visible`;
-or,
+none, the built-in lettering; a legacy `title_type` project text type is only an old file's/command's input, copied into
+`title_format` and never stored on the type), `title_text`, `title_rule_visible`, `title_rule_extra` (mm, 10 by default, 0
+or more), `title_alignment` (`left`, `center` or `right`, left by default), `title_margin` (mm, 12 by default, 0 or more),
+`title_visible`, `title_scale_visible`; or,
 with `title_source` = `family`, the annotation family `title_family` (its `family`, optional `type`, paper `offset`, constant
 instance `params` and `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`,
 `{Detail Level}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's parameters and the project's
@@ -1317,7 +1317,8 @@ detail number. `place` and `modify` still accept the old flat `title_*` fields: 
 or makes one from the viewport's, so an old script keeps its per-viewport effect without changing another viewport's type. A
 file from before viewport types (no `viewport_types`, or a viewport without `type`) gets each viewport a type made from the
 old fields it held, `title_offset` among them, sharing one where they are equal (`Viewport Title`, numbered; the defaults use
-`Title and Scale`), and never writes the old fields again.
+`Title and Scale`), and never writes the old fields again; that conversion happens on the file's JSON as it is read, so a
+`Viewport` holds no title fields at all and `ViewportType` holds its formatting once (no `title_type` reference).
 When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
 a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
 places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
