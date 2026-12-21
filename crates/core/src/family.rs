@@ -123,6 +123,11 @@ pub enum Category {
     PatchPanel,
     /// A rack.
     Rack,
+    /// A plant: a tree, a shrub, a bed of perennials. Its types' parameters are a plant's, from the plant database
+    /// ([`crate::plants`]).
+    Planting,
+    /// What stands on a site and is no building: a bench, a bollard, a bin, a boulder.
+    Site,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -150,7 +155,7 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them.
-    pub const PLACED: [Category; 17] = [
+    pub const PLACED: [Category; 19] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
@@ -168,6 +173,8 @@ impl Category {
         Category::VoiceOutlet,
         Category::PatchPanel,
         Category::Rack,
+        Category::Planting,
+        Category::Site,
     ];
 
     /// Whether a section cuts a family of it, poché where its plane passes through a form: what is built into the
@@ -209,6 +216,10 @@ impl Category {
             Category::Earthing => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("EarthingRod")),
             Category::InspectionBox => ("IFCBUILDINGELEMENTPROXY", ".USERDEFINED.", Some("InspectionBox")),
             Category::Lighting => ("IFCLIGHTFIXTURE", OPEN, None),
+            // IFC4 has no planting among a geographic element's types (IFC4.3 has VEGETATION): user-defined, of an object
+            // type a reader can filter on. What stands on a site is furniture of no listed kind.
+            Category::Planting => ("IFCGEOGRAPHICELEMENT", ".USERDEFINED.", Some("Planting")),
+            Category::Site => ("IFCFURNITURE", OPEN, None),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock | Category::Profile => ("", "", None),
@@ -1473,6 +1484,10 @@ pub struct Family {
     pub parameters: Vec<Parameter>,
     #[serde(default)]
     pub types: BTreeMap<String, BTreeMap<String, Value>>,
+    /// A planting family's types' plants, by the type's name: the plant of the database each is, or the values typed
+    /// for one that is in none ([`crate::plants::TypePlant`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub plants: BTreeMap<String, crate::plants::TypePlant>,
     /// Its reference planes: its three datums first ([`datums`], pinned), then its own. A family read without the datums
     /// gets them.
     #[serde(default = "datums", deserialize_with = "planes::with_datums")]
@@ -1583,6 +1598,7 @@ impl Default for Family {
             ifc: None,
             parameters: Vec::new(),
             types: BTreeMap::new(),
+            plants: BTreeMap::new(),
             planes: datums(),
             lines: Vec::new(),
             model_lines: Vec::new(),
@@ -4599,6 +4615,7 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     ));
     families.extend(hosted_library(language));
     families.extend(crate::fixtures::library(language));
+    families.extend(crate::plants::generic::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()
 }
 
