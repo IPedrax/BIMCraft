@@ -72,7 +72,9 @@ it. The text keeps what a note keeps: where it stands, what it says, its alignme
 family's types stay the family's when it is loaded, so a family letters the same in any project; the project's text
 types are never changed by it. `Family::check` refuses more than 64, a name blank, on more than one line or with spaces
 round it, and a type a note couldn't be lettered in, whatever the family's category. The `family` command's `text_types`
-replaces the whole map.
+replaces the whole map. A label that falls back to the project's type by name follows a `text_type` rename of that type, and
+deleting a project type that such a label uses is refused with the family and symbol named; a family's own type of that name
+does not follow the project's rename.
 
 A family file that holds text types opens in a build from before them with the field left out and a warning naming it, and
 its texts are lettered in the project's text types of the same names, or in the family's stroke lettering at their height,
