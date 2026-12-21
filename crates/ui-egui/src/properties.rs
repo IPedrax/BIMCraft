@@ -11,6 +11,7 @@ use bimcraft_i18n::msg;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
+use bimcraft_core::curtain::MullionPosition;
 use bimcraft_core::dims::{self, Signs};
 use bimcraft_core::element_json_with;
 use bimcraft_core::family::{Kind as Holds, Under, Val};
@@ -162,6 +163,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "slope") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
+        // A toposolid's Cut, Fill and Net Cut/Fill are a graded region's, against the ground it was graded from.
+        (_, "cut_m3" | "fill_m3" | "net_cut_fill_m3") => !e[key].is_null(),
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
@@ -186,6 +189,18 @@ const LEVEL_ROWS: [&str; 1] = ["Level"];
 fn work_plane_row(label: &str, based: bool) -> bool {
     if based { !LEVEL_ROWS.contains(&label) } else { !WORK_PLANE_ROWS.contains(&label) }
 }
+
+/// A toposolid's sub-division: its top is its toposolid's raised by its offset (Revit's Sub-Divide Offset).
+const SUBDIVISION: &[Row] = &[
+    ("Constraints", "offset", msg!("Sub-Divide Offset"), Length),
+    ("Dimensions", "thickness", "Thickness", LengthShown),
+    ("Dimensions", "area_m2", "Area", AreaShown),
+    ("Dimensions", "volume_m3", "Volume", VolumeShown),
+    ("Dimensions", "excavation_m3", msg!("Excavation"), VolumeShown),
+    ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
+    ("Identity Data", "name", "Name", Text),
+    ("Other", "host", msg!("Toposolid"), Link),
+];
 
 fn rows(category: &str) -> &'static [Row] {
     match category {
@@ -212,6 +227,7 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "door" => &[
             ("Constraints", "level", "Level", LevelName),
+            ("Constraints", "sill", "Sill Height", Length),
             ("Dimensions", "width", "Width", LengthShown),
             ("Dimensions", "height", "Height", LengthShown),
             ("Dimensions", "values.Opening Area", msg!("Opening Area"), Mm2Shown),
@@ -259,6 +275,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "openings_area_m2", msg!("Openings Area"), AreaShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Structural", "structural", "Structural", Flag),
+            ("Other", "exterior", msg!("Exterior"), Flag),
             ("Structural", "framing", "Framing", Framing),
             ("Structural", "framing_angle", msg!("Joist Direction"), NumberOr(msg!("Automatic"))),
             ("Graphics", "pattern_angle", "Pattern Angle", Angle),
@@ -266,6 +283,19 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "formwork_m2", msg!("Formwork Area"), AreaShown),
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
+        ],
+        "hardscape" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "host", msg!("Toposolid"), Shown),
+            ("Constraints", "offset_from_ground", msg!("Offset from Ground"), LengthShown),
+            ("Constraints", "offset", msg!("Height Offset From Level"), Length),
+            ("Dimensions", "width", "Width", LengthShown),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "plan_area_m2", msg!("Plan Area"), AreaShown),
+            ("Dimensions", "thickness", "Thickness", LengthShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Graphics", "pattern_angle", "Pattern Angle", Angle),
         ],
         "ceiling" => &[
             ("Constraints", "level", "Level", Level),
@@ -300,6 +330,48 @@ fn rows(category: &str) -> &'static [Row] {
             ("Extents", "scope_box", "Scope Box", ScopeBox),
             ("Extents", "start_offset", "Start Offset", Length),
             ("Extents", "end_offset", "End Offset", Length),
+        ],
+        // A sub-division's level and top are its toposolid's: `SUBDIVISION` is its own.
+        "toposolid" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", "Height Offset From Level", Length),
+            ("Constraints", "flat", msg!("Flat Bottom"), Flag),
+            ("Constraints", "flat_bottom", msg!("Bottom Elevation"), LengthIf),
+            ("Constraints", "flat_top", msg!("Level Top"), LengthIf),
+            ("Dimensions", "path_m", msg!("Path Length"), MetresShown),
+            ("Dimensions", "curb_m", msg!("Curb Length"), MetresShown),
+            ("Dimensions", "thickness", "Thickness", LengthShown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Dimensions", "cut_m3", msg!("Cut"), VolumeShown),
+            ("Dimensions", "fill_m3", msg!("Fill"), VolumeShown),
+            ("Dimensions", "net_cut_fill_m3", msg!("Net Cut/Fill"), VolumeShown),
+            ("Graphics", "interval", msg!("Contour Interval"), Length),
+            ("Graphics", "pattern_angle", "Pattern Angle", Angle),
+            ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
+            ("Identity Data", "name", "Name", Text),
+        ],
+        // Terrain kept as it came: what shows it is its own, its points never.
+        "toposurface" => &[
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "points", msg!("Points"), Shown),
+            ("Dimensions", "triangles", msg!("Triangles"), Shown),
+            ("Graphics", "interval", msg!("Contour Interval"), Length),
+            ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
+            ("Materials and Finishes", "material", msg!("Material"), Text),
+            ("Identity Data", "name", "Name", Text),
+            ("Identity Data", "source", msg!("Source"), Shown),
+        ],
+        // A planting area: its plants are worked out from these, never kept.
+        "planting" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", msg!("Offset"), Length),
+            ("Identity Data", "name", "Name", Text),
+            ("Dimensions", "boundary", msg!("Boundary"), Outline),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "density", msg!("Density"), Number),
+            ("Dimensions", "count", msg!("Count"), Shown),
+            ("Dimensions", "seed", msg!("Seed"), Number),
         ],
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
@@ -403,6 +475,12 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "tag" => &[
             ("Graphics", "leader", msg!("Leader Line"), Flag),
+            (
+                "Graphics",
+                "orientation",
+                msg!("Orientation"),
+                Choice(&[("horizontal", "Horizontal"), ("vertical", "Vertical"), ("model", "Model")]),
+            ),
             ("Other", "host", msg!("Tagged Element"), Link),
             ("Other", "offset", "Offset", Point),
         ],
@@ -733,6 +811,8 @@ fn type_json<'a>(types: &'a Value, category: &str, name: &str) -> &'a Value {
         "curtainpanel" => &types["curtain_panel"],
         "cornermullion" => &types["corner_mullion"],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &types["runs"][category],
+        // Hardscape types are kept with the floors'.
+        "hardscape" => &types["floor"],
         other => &types[other],
     };
     // A type being made: what the first of its family has, until it is made.
@@ -751,11 +831,20 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
     const C: &str = msg!("Construction");
     const D: &str = msg!("Dimensions");
     const F: &str = msg!("Finishes");
+    const K: &str = msg!("Constraints");
     match category {
         "wall" => &[(C, "thickness", msg!("Width"))],
-        "floor" => &[(C, "thickness", msg!("Default Thickness"))],
-        "door" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height"))],
-        "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
+        "floor" | "hardscape" => &[(C, "thickness", msg!("Default Thickness"))],
+        // A curb's section: how wide and how high, how far its top stands over the edge it is placed on, and its cut corner.
+        "curb" => &[
+            (D, "width", msg!("Width")),
+            (D, "depth", msg!("Height")),
+            (D, "lift", msg!("Vertical Offset")),
+            (D, "web", msg!("Splay Width")),
+            (D, "flange", msg!("Splay Height")),
+            (D, "radius", msg!("Corner Radius")),
+        ],
+        "door" | "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         "roof" => &[(C, "thickness", msg!("Thickness"))],
@@ -779,6 +868,7 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
         ],
         "curtainpanel" => &[(D, "thickness", msg!("Thickness")), (D, "offset", msg!("Offset"))],
         "mullion" => &[
+            (K, "rotation", msg!("Angle")),
             (D, "width", msg!("Width")),
             (D, "depth", msg!("Depth")),
             (D, "offset_x", msg!("X Offset")),
@@ -795,6 +885,17 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
     }
 }
 
+/// A profile family's type as a mullion type's Profile row shows it.
+fn profile_label(family: &str, type_name: &str) -> String {
+    format!("{family} : {type_name}")
+}
+
+/// The profile families' types a mullion type may take, as its Profile row lists them. Revit lists those of Profile Usage
+/// Mullion only; BimCraft's profiles have no usage, so every profile family's types.
+fn mullion_profiles(m: &Model) -> Vec<String> {
+    m.families.iter().filter(|(_, f)| f.is_profile()).flat_map(|(name, f)| f.types.keys().map(move |t| profile_label(name, t))).collect()
+}
+
 fn icon(category: &str) -> Icon {
     match category {
         "wall" => Icon::Wall,
@@ -809,6 +910,7 @@ fn icon(category: &str) -> Icon {
         "viewport" => Icon::PlaceView,
         "elevation" => Icon::Elevation,
         "tag" => Icon::Tag,
+        "fascia" => Icon::Fascia,
         "schedule" => Icon::Schedule,
         "3d view" => Icon::View3D,
         "column" | "structuralcolumn" => Icon::Column,
@@ -827,6 +929,8 @@ fn icon(category: &str) -> Icon {
         "stair" => Icon::Stair,
         "roof" => Icon::Roof,
         "floor" => Icon::Floor,
+        "hardscape" => Icon::Hardscape,
+        "curb" => Icon::Curb,
         "ceiling" | "ceiling plan" => Icon::Ceiling,
         "shaft" => Icon::Shaft,
         "mass" => Icon::Mass,
@@ -1121,6 +1225,48 @@ fn parse_slope(s: &str, f: &Format) -> Result<Value, String> {
     let degrees = typed.ends_with('°') || (!percent && f.display.slope.unwrap_or_default() == bimcraft_core::units::SlopeUnit::Degrees);
     let value = number(typed.trim_end_matches(['°', '%']).trim()).ok_or_else(|| tf("`{}` is not a slope", &[typed]))?;
     Ok(json!(if degrees { value } else { (value / 100.0).atan().to_degrees() }))
+}
+
+/// A type selector card as the palette's top shows one: `icon` in its swatch, `top` (the category) over `current`, and a list of
+/// `options` dropped down on a click; the one picked, if it changed.
+pub(crate) fn selector_card(ui: &mut Ui, icon: Icon, top: &str, current: &str, options: &[String]) -> Option<String> {
+    let enabled = !options.is_empty();
+    let (rect, r) = ui.allocate_exact_size(vec2(ui.available_width(), 50.0), if enabled { Sense::click() } else { Sense::hover() });
+    r.widget_info(|| WidgetInfo::labeled(Role::ComboBox, enabled, t("Type Selector")));
+    let p = ui.painter();
+    p.rect(rect, 3.0, pal().surface, Stroke::new(1.0, if r.hovered() && enabled { pal().hover } else { pal().border }), StrokeKind::Inside);
+    let swatch = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(40.0, 40.0));
+    p.rect_filled(swatch, 2.0, pal().bar);
+    icons::paint(p, icon, swatch.shrink(8.0), pal().icon);
+    let x = swatch.right() + 10.0;
+    p.text(egui::pos2(x, rect.top() + 16.0), Align2::LEFT_CENTER, top, FontId::proportional(13.0), pal().text);
+    p.text(egui::pos2(x, rect.top() + 34.0), Align2::LEFT_CENTER, current, FontId::proportional(12.5), pal().muted);
+    if enabled {
+        let c = egui::pos2(rect.right() - 14.0, rect.center().y);
+        p.add(Shape::convex_polygon(vec![c + vec2(-4.0, -2.0), c + vec2(4.0, -2.0), c + vec2(0.0, 3.0)], pal().icon, Stroke::NONE));
+    }
+    if r.has_focus() {
+        p.rect_stroke(rect, 3.0, crate::style::focus_ring(), StrokeKind::Inside);
+    }
+    let mut picked = None;
+    let inside = rect.width() - ui.style().spacing.menu_margin.sum().x;
+    Popup::menu(&r).width(inside).show(|ui| {
+        ui.set_max_width(inside);
+        egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
+            for o in options {
+                let row = egui::Button::selectable(o == current, (o.as_str(), egui::Atom::grow())).truncate();
+                if ui.add_sized(vec2(ui.available_width(), 22.0), row).clicked() && o != current {
+                    picked = Some(o.clone());
+                }
+            }
+        });
+    });
+    picked
+}
+
+/// A length as the palette's fields show it, in the project's units and with the unit where Settings shows units.
+pub(crate) fn length_text(m: &Model, mm: f64, show_units: bool) -> String {
+    shown(Length, &json!(mm), &Format::of(m, show_units))
 }
 
 fn shown(kind: Kind, v: &Value, f: &Format) -> String {
@@ -1447,7 +1593,7 @@ impl OriginalLength {
 }
 
 /// The categories whose types have layers: a wall's from its exterior in, the others' from the top down.
-const LAYERED: [&str; 5] = ["wall", "floor", "roof", "ceiling", "ramp"];
+const LAYERED: [&str; 7] = ["wall", "floor", "hardscape", "roof", "ceiling", "ramp", "toposolid"];
 
 /// What a layer does, as the layer editor names it.
 const FUNCTIONS: [(Function, &str); 5] = [
@@ -1623,6 +1769,13 @@ pub(crate) struct TypeDialog {
     fields: Vec<TypeField>,
     /// A corner mullion type's Auto Rotation; none for the rest.
     auto_rotation: Option<bool>,
+    /// A curb type's section shape, as `type` names it; none for the rest.
+    curb_shape: Option<&'static str>,
+    /// A mullion type's Profile, as picked and as it was: "" for the rectangle (Revit's Default), else a profile family's type
+    /// as "Family : Type" ([`mullion_profiles`]). None for the rest.
+    pub(crate) mullion_profile: Option<(String, String)>,
+    /// A mullion type's Position (Revit's), as picked and as it was. None for the rest.
+    pub(crate) mullion_position: Option<(MullionPosition, MullionPosition)>,
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
     /// What stopped OK, Apply, Duplicate or Rename.
@@ -1634,6 +1787,8 @@ pub(crate) struct TypeDialog {
     /// A run type's section: whether it is round (then it has a diameter and no depth) and what it is made of ("" for nothing).
     /// A curtain panel's or a mullion's too, which is never round.
     shape: Option<(bool, String)>,
+    /// A fascia type's profile, as `Family : Type` (Revit's Fascia type's Profile); its material is `shape`'s.
+    pub(crate) fascia_profile: Option<String>,
     /// A room type's own: its rooms' floor and ceiling, and their colour on plans.
     pub(crate) room: Option<RoomRows>,
     /// A framing type's own: its spacing, plates, openings, joins, material and stock.
@@ -2221,6 +2376,20 @@ fn header_editor(ui: &mut Ui, rows: &mut Vec<HeaderRow>, units: Units) {
 }
 
 /// The groups a room type's parameters are under.
+/// A curb's section shapes, as `type` names them and as Type Properties shows them, each with the sizes it has.
+const CURB_SHAPES: [(&str, &str, &[&str]); 4] = [
+    ("square", msg!("Square"), &[]),
+    ("splayed", msg!("Splayed"), &["web", "flange"]),
+    ("half_battered", msg!("Half Battered"), &["web", "flange"]),
+    ("bullnose", msg!("Bullnose"), &["radius"]),
+];
+
+/// Whether a curb type of `shape` has size `key`: a splay's width and height, a bullnose's radius; every other size, always.
+fn curb_has(shape: Option<&str>, key: &str) -> bool {
+    !matches!(key, "web" | "flange" | "radius")
+        || shape.is_none_or(|s| CURB_SHAPES.iter().any(|(k, _, sizes)| *k == s && sizes.contains(&key)))
+}
+
 const ROOM_FINISHES: &str = msg!("Floor and Ceiling");
 const GRAPHICS: &str = msg!("Graphics");
 
@@ -2228,6 +2397,17 @@ impl TypeDialog {
     pub(crate) fn new(m: &Model, category: &'static str, name: String, elements: Vec<Id>, show_units: bool) -> TypeDialog {
         let (fields, layers) = (TypeDialog::fields(m, category, &name, show_units), TypeDialog::layers(m, category, &name));
         let auto_rotation = (category == "cornermullion").then(|| m.types.corner_mullion.get(&name).is_some_and(|t| t.auto_rotation));
+        let mullion_profile = (category == "mullion").then(|| {
+            let now = match m.types.mullion.get(&name).map(|t| &t.profile) {
+                Some(bimcraft_core::curtain::MullionProfile::Family { family, type_name }) => profile_label(family, type_name),
+                _ => String::new(),
+            };
+            (now.clone(), now)
+        });
+        let mullion_position = (category == "mullion").then(|| {
+            let now = m.types.mullion.get(&name).map(|t| t.position).unwrap_or_default();
+            (now, now)
+        });
         let shape = bimcraft_core::model::RUN_CATEGORIES.contains(&category).then(|| {
             let t = m.types.runs.get(category).and_then(|t| t.get(&name));
             (t.is_some_and(|t| t.round), t.map(|t| t.material.clone()).unwrap_or_default())
@@ -2240,8 +2420,11 @@ impl TypeDialog {
             "cornermullion" => {
                 m.types.corner_mullion.get(&name).or_else(|| m.types.corner_mullion.values().next()).map(|t| (false, t.material.clone()))
             }
+            "fascia" => Some((false, m.types.fascia.get(&name).map(|t| t.material.clone()).unwrap_or_default())),
             _ => shape,
         };
+        let fascia_profile = (category == "fascia")
+            .then(|| m.types.fascia.get(&name).map(|t| format!("{} : {}", t.profile, t.profile_type)).unwrap_or_default());
         let curtain =
             (category == "wall").then(|| m.types.wall.get(&name)).flatten().and_then(|t| t.curtain.clone().map(|l| (l, t.thickness)));
         let railing = (category == "railing").then(|| m.types.railing.get(&name).cloned()).flatten();
@@ -2254,14 +2437,21 @@ impl TypeDialog {
             category,
             show_units,
             auto_rotation,
+            curb_shape: (category == "curb").then(|| {
+                let shape = m.types.runs.get("curb").and_then(|t| t.get(&name_of)).and_then(|t| t.profile.as_ref()).map(|p| p.shape);
+                CURB_SHAPES.iter().map(|(k, ..)| *k).find(|k| bimcraft_core::profiles::Shape::parse(k) == shape).unwrap_or("square")
+            }),
             name,
             elements,
             fields,
             naming: Naming::None,
+            mullion_profile,
+            mullion_position,
             error: None,
             layers_were: layers.clone(),
             layers,
             shape,
+            fascia_profile,
             room: (category == "room").then(|| RoomRows::new(m, &name_of)),
             framing: (category == "framing").then(|| FramingRows::new(m, &name_of)),
             framing_for: None,
@@ -2327,9 +2517,17 @@ impl TypeDialog {
             .map(|(g, k, l)| {
                 // A mullion's width and depth are its profile's; a size the file leaves out (a finish of none) is 0.
                 let t = type_json(&types, category, name);
-                let value = match (&t[k], &t["profile"][k]) {
-                    (Value::Null, Value::Null) => json!(0.0),
-                    (Value::Null, v) | (v, _) => v.clone(),
+                // A profiled mullion's width and depth are its outline's box, shown and not typed.
+                let profiled = (category == "mullion").then(|| m.types.mullion.get(name)).flatten().filter(|t| t.is_profiled());
+                let boxed = profiled.and_then(|t| t.section(m).ok()).and_then(|x| match *k {
+                    "width" => Some(json!(x.width)),
+                    "depth" => Some(json!(x.depth)),
+                    _ => None,
+                });
+                let value = match (boxed, &t[k], &t["profile"][k]) {
+                    (Some(v), ..) => v,
+                    (None, Value::Null, Value::Null) => json!(0.0),
+                    (None, Value::Null, v) | (None, v, _) => v.clone(),
                 };
                 // A rotation is an angle, in degrees whatever the project's units, and none is 0.
                 let original = OriginalLength::new(m, value.as_f64().unwrap_or(0.0));
@@ -2370,6 +2568,21 @@ impl TypeDialog {
         if let Some(on) = self.auto_rotation {
             p["auto_rotation"] = json!(on);
         }
+        // A mullion's Profile: a profile family's type in place of a width and depth, or back to the rectangle they make.
+        let profiled = self.mullion_profile.as_ref().is_some_and(|(now, _)| !now.is_empty());
+        if let Some((now, was)) = &self.mullion_profile
+            && (copy || now != was || profiled)
+        {
+            p["profile"] = match now.split_once(" : ") {
+                Some((family, type_name)) if profiled => json!({"family": family, "type": type_name}),
+                _ => Value::Null,
+            };
+        }
+        if let Some((now, was)) = self.mullion_position
+            && (copy || now != was)
+        {
+            p["position"] = json!(now);
+        }
         // A layered type's framing: a wall's needs a Framed Structure layer; a floor's or a roof's a Structure layer, or a
         // simple type whose thickness makes one.
         if let Some((now, was)) = &self.wall_framing
@@ -2403,8 +2616,19 @@ impl TypeDialog {
         }
         let round = self.shape.as_ref().is_some_and(|(round, _)| *round);
         for (_, key, label, typed, original) in self.fields.iter().filter(|(_, key, ..)| {
-            !(layered && *key == "thickness") && !(round && *key == "depth") && self.stair.as_ref().is_none_or(|s| s.used(key))
+            !(layered && *key == "thickness")
+                && !(round && *key == "depth")
+                && !(profiled && matches!(*key, "width" | "depth"))
+                && self.stair.as_ref().is_none_or(|s| s.used(key))
+                && curb_has(self.curb_shape, key)
         }) {
+            // A curb's cut corner left blank or at 0 is as its shape usually is.
+            if self.curb_shape.is_some()
+                && matches!(*key, "web" | "flange" | "radius")
+                && original.parse(units, typed).is_none_or(|v| v <= 0.0)
+            {
+                continue;
+            }
             if *key == "rotation" {
                 let angle = typed.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|a| a.is_finite());
                 p[*key] = json!(angle.ok_or_else(|| tf("`{}` is not an angle", &[typed.trim()]))?);
@@ -2413,10 +2637,18 @@ impl TypeDialog {
             p[*key] = json!(original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
         }
         if let Some((round, material)) = &self.shape {
-            if !self.curtain_part() {
+            if !self.curtain_part() && self.curb_shape.is_none() && self.category != "fascia" {
                 p["round"] = json!(round);
             }
             p["material"] = json!(material);
+        }
+        if let Some(shape) = self.curb_shape {
+            p["shape"] = json!(shape);
+        }
+        if let Some(profile) = &self.fascia_profile {
+            let (family, ty) = profile.split_once(" : ").ok_or_else(|| t("Pick the fascia's Profile").to_string())?;
+            p["profile"] = json!(family);
+            p["profile_type"] = json!(ty);
         }
         if let Some(room) = &self.room {
             room.params(&mut p, units)?;
@@ -2493,8 +2725,13 @@ impl BimApp {
 
     pub(crate) fn subject(&self) -> Subject {
         let m = &self.session.model;
-        if matches!(self.sketch.as_ref().map(|sk| sk.of), Some(crate::sketch::Of::Region { .. })) {
-            return Subject::New("region");
+        match self.sketch.as_ref().map(|sk| sk.of) {
+            Some(crate::sketch::Of::Region { .. }) => return Subject::New("region"),
+            Some(crate::sketch::Of::Toposolid(_)) => return Subject::New("toposolid"),
+            Some(crate::sketch::Of::HardscapeCentreline(_) | crate::sketch::Of::HardscapeArea(_) | crate::sketch::Of::Hardscape(_)) => {
+                return Subject::New("hardscape");
+            }
+            _ => {}
         }
         let ids = self.palette_ids();
         match (ids.as_slice(), &self.tool, self.sheet) {
@@ -2523,11 +2760,13 @@ impl BimApp {
             ([], Tool::Camera(_), _) => Subject::View3D,
             ([], Tool::Column, _) => Subject::New("column"),
             ([], Tool::Run(category, _) | Tool::Stand(category), _) => Subject::New(category),
+            ([], Tool::CurbEdges(false), _) => Subject::New("curb"),
             ([], Tool::Component | Tool::Fixture(_), _) => Subject::New("component"),
             ([], Tool::Stair(_), _) => Subject::New("stair"),
             ([], Tool::Ramp(_), _) => Subject::New("ramp"),
             ([], Tool::Railing(_), _) => Subject::New("railing"),
             ([], Tool::Roof | Tool::ExtrusionRoof(_), _) => Subject::New("roof"),
+            ([], Tool::Fascia, _) => Subject::New("fascia"),
             ([], Tool::Dormer, _) => Subject::New("wall"),
             ([], Tool::Floor, _) => Subject::New("floor"),
             ([], Tool::Ceiling, _) => Subject::New("ceiling"),
@@ -2586,6 +2825,11 @@ impl BimApp {
                 }
                 _ => {}
             }
+        }
+        // A fascia picked: its fascia type, its roof's never.
+        if let Some((roof, n)) = self.fascia_in_hand() {
+            let Some(Element::Roof(r)) = m.elements.get(roof) else { return None };
+            return r.fascias.get(n).map(|f| ("fascia", f.type_name.clone(), Vec::new()));
         }
         let category = match self.subject() {
             Subject::Element(id) => m.elements.get(id)?.category(),
@@ -2720,7 +2964,16 @@ impl BimApp {
             self.roof_edge_properties(ui);
             return;
         }
+        // A fascia picked (Modify | Fascias): its own Properties, not its roof's.
+        if let Some((roof, n)) = self.fascia_in_hand() {
+            self.fascia_properties(ui, roof, n);
+            return;
+        }
         if self.roof_edge_launcher(ui) {
+            return;
+        }
+        // A wall's sweep picked: its own Properties, as Revit's Wall Sweeps, not its wall's.
+        if self.sweep_properties(ui) {
             return;
         }
         if self.editing_roof_profile() {
@@ -2784,7 +3037,11 @@ impl BimApp {
                 Some(e) => (
                     format!("{} (1)", lang::category(shown_category(&model, e), true)),
                     vec![id],
-                    if camera_view { &[][..] } else { rows(e.category()) },
+                    match e {
+                        _ if camera_view => &[][..],
+                        Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
+                        _ => rows(e.category()),
+                    },
                 ),
                 None => return,
             },
@@ -2858,6 +3115,7 @@ impl BimApp {
             self.floor_slope(ui, &model);
             self.sketch_slope(ui);
             self.sketch_pick(ui);
+            self.subdivide_offset_field(ui);
             if !ids.is_empty() {
                 self.parameters(ui, &model, &ids, rows);
                 if let Subject::Element(id) = subject {
@@ -2868,6 +3126,7 @@ impl BimApp {
                 }
                 self.component_parameters(ui, &model, &ids);
                 self.panel_parameters(ui, &model, &ids);
+                self.planting_mix(ui, &model, &ids);
                 self.circuit_parameters(ui, &model, &ids);
             }
         });
@@ -3608,7 +3867,8 @@ impl BimApp {
                     }
                     let kind = match kind {
                         Height if !v["top_level"].is_null() => LengthShown,
-                        Length if key == "offset" && !v["host"].is_null() => LengthShown,
+                        // A hosted element's offset is its host's to set, but a sub-division's is its own (Sub-Divide Offset).
+                        Length if key == "offset" && !v["host"].is_null() && first["category"] != "toposolid" => LengthShown,
                         Point if paper => PaperPoint,
                         Length if followed && key == "offset" => LengthShown,
                         kind => kind,
@@ -3959,6 +4219,15 @@ impl BimApp {
         }
         match change {
             Some((key, Ok(val))) => {
+                // A toposolid's Flat Bottom: ticked, its bottom is level where its lowest point's is now; unticked, it
+                // follows its top again.
+                let (key, val) = match (key, val.as_bool()) {
+                    ("flat", Some(on)) => {
+                        let lowest = ids.first().map(|id| bimcraft_core::element_json(model, *id)["bottom"][0].clone());
+                        ("flat_bottom", if on { lowest.unwrap_or(Value::Null) } else { Value::Null })
+                    }
+                    (key, _) => (key, val),
+                };
                 let mut p = nested(key, val);
                 if let Some((k, v)) = also {
                     p[k] = v;
@@ -5246,6 +5515,7 @@ impl BimApp {
             _ => t("Type Properties"),
         };
         let mut edit_railing = false;
+        let mut contour_display = false;
         let r = Modal::new(UiId::unique("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
@@ -5255,10 +5525,19 @@ impl BimApp {
                 let layered = LAYERED.contains(&d.category) && d.curtain.is_none();
                 let round = d.shape.as_ref().is_some_and(|(round, _)| *round);
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
-                let mut groups: Vec<&str> = Vec::new();
+                // A mullion's Construction (its Profile) comes first, as in Revit.
+                let mut groups: Vec<&str> = if d.mullion_profile.is_some() { vec!["Constraints", "Construction"] } else { Vec::new() };
                 let extra = [
-                    (layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some(), "Construction"),
-                    (d.shape.is_some(), "Dimensions"),
+                    (
+                        layered
+                            || d.curtain.is_some()
+                            || d.system.is_some()
+                            || d.railing.is_some()
+                            || d.category == "toposolid"
+                            || d.fascia_profile.is_some(),
+                        "Construction",
+                    ),
+                    (d.shape.is_some() && d.fascia_profile.is_none(), "Dimensions"),
                     (d.shape.is_some(), msg!("Materials and Finishes")),
                     (d.room.is_some(), ROOM_FINISHES),
                     (d.room.is_some(), GRAPHICS),
@@ -5278,7 +5557,11 @@ impl BimApp {
                 let monolithic = d.category == "stair"
                     && d.fields.iter().find(|f| f.1 == "waist").and_then(|f| model.units.parse(&f.3)).is_some_and(|w| w > 0.0);
                 let slanted = d.stair.as_ref().is_some_and(|s| s.slanted());
+                let profiled = d.mullion_profile.as_ref().is_some_and(|(now, _)| !now.is_empty());
                 let unused = |key: &str| -> Option<&'static str> {
+                    if profiled && matches!(key, "width" | "depth") {
+                        return Some(msg!("Set by the profile: the box round its outline"));
+                    }
                     if d.category != "stair" {
                         return None;
                     }
@@ -5311,8 +5594,8 @@ impl BimApp {
                     for g in groups {
                         tb.group(g);
                         for (_, key, label, typed, original) in d.fields.iter_mut().filter(|f| f.0 == g) {
-                            // A round section has a diameter and no depth.
-                            if round && *key == "depth" {
+                            // A round section has a diameter and no depth; a curb, the sizes of its shape.
+                            if (round && *key == "depth") || !curb_has(d.curb_shape, key) {
                                 continue;
                             }
                             let label = t(if round && *key == "width" { "Diameter" } else { label });
@@ -5327,18 +5610,76 @@ impl BimApp {
                                 None => original.edited |= tb.text_changed(label, typed, if *key == "rotation" { "°" } else { model.units.name() }, ""),
                             }
                         }
+                        // A mullion type's Profile, under Construction as Revit has it: Default (a rectangle) or a profile
+                        // family's type.
+                        if g == "Construction"
+                            && let Some((now, _)) = &mut d.mullion_profile
+                        {
+                            let default = t(msg!("Default (Rectangular)")).to_string();
+                            let options: Vec<String> = std::iter::once(default.clone()).chain(mullion_profiles(&model)).collect();
+                            let shown = if now.is_empty() { default.clone() } else { now.clone() };
+                            tb.row(t("Profile"), |ui, l| {
+                                if let Some(n) = combo(ui, (0, "mullion-profile"), l, &shown, &options) {
+                                    *now = if n == default { String::new() } else { n };
+                                }
+                            });
+                        }
+                        // Its Position, as Revit's: square to the face, or a horizontal one level on a sloped face.
+                        if g == "Construction"
+                            && let Some((now, _)) = &mut d.mullion_position
+                        {
+                            let options = [
+                                (MullionPosition::PerpendicularToFace, t(msg!("Perpendicular to Face")).to_string()),
+                                (MullionPosition::ParallelToGround, t(msg!("Parallel to Ground")).to_string()),
+                            ];
+                            let names: Vec<String> = options.iter().map(|(_, n)| n.clone()).collect();
+                            let shown = options.iter().find(|(p, _)| p == now).map(|(_, n)| n.clone()).unwrap_or_default();
+                            tb.row(t("Position"), |ui, l| {
+                                if let Some(n) = combo(ui, (0, "mullion-position"), l, &shown, &names)
+                                    && let Some((p, _)) = options.iter().find(|(_, o)| *o == n)
+                                {
+                                    *now = *p;
+                                }
+                            });
+                        }
                         if g == "Dimensions"
                             && let Some(on) = &mut d.auto_rotation
                         {
                             tb.check(t(msg!("Auto Rotation")), on);
                         }
+                        if g == "Dimensions"
+                            && let Some(shape) = &mut d.curb_shape
+                        {
+                            tb.row(t(msg!("Shape")), |ui, l| {
+                                let shown = CURB_SHAPES.iter().find(|(k, ..)| k == shape).map_or("", |(_, n, _)| *n);
+                                egui::ComboBox::from_id_salt("curb-type-shape")
+                                    .selected_text(t(shown))
+                                    .width(ui.available_width())
+                                    .show_ui(ui, |ui| {
+                                        for (k, n, _) in CURB_SHAPES {
+                                            ui.selectable_value(shape, k, t(n));
+                                        }
+                                    })
+                                    .response
+                                    .labelled_by(l)
+                            });
+                        }
                         match (g, &mut d.shape) {
-                            ("Dimensions", Some((round, _))) if !part => tb.check(t("Round"), round),
+                            ("Dimensions", Some((round, _))) if !part && d.curb_shape.is_none() => tb.check(t("Round"), round),
                             ("Materials and Finishes", Some((_, material))) => tb.pick(t("Material"), material, &materials),
                             _ => {}
                         }
                         if let Some(room) = &mut d.room {
                             room.rows(tb, g, &model);
+                        }
+                        if g == "Construction"
+                            && let Some(profile) = &mut d.fascia_profile
+                        {
+                            let profiles: Vec<String> = bimcraft_core::walls::sweeps::profiles(&model)
+                                .into_iter()
+                                .flat_map(|(f, types)| types.into_iter().map(move |ty| format!("{f} : {ty}")))
+                                .collect();
+                            tb.pick(t("Profile"), profile, &profiles);
                         }
                         if g == "Construction"
                             && let Some((_, thickness)) = &d.curtain
@@ -5349,6 +5690,14 @@ impl BimApp {
                                 }
                             });
                             tb.shown(t("Thickness"), &model.length(*thickness));
+                        }
+                        // A toposolid type's Contour Display: where its toposolids draw contour lines.
+                        if g == "Construction" && d.category == "toposolid" {
+                            tb.row(t(msg!("Contour Display")), |ui, _| {
+                                if wide_button(ui, t("Edit…")).clicked() {
+                                    contour_display = true;
+                                }
+                            });
                         }
                         if g == "Construction"
                             && let Some(height) = d.railing.as_ref().map(bimcraft_core::railings::height)
@@ -5416,7 +5765,7 @@ impl BimApp {
                         }
                         if g == "Construction" && layered {
                             let (out, inward) = if d.category == "wall" { (msg!("Out"), msg!("In")) } else { ("Up", "Down") };
-                            let variable = matches!(d.category, "floor" | "roof");
+                            let variable = matches!(d.category, "floor" | "roof" | "toposolid");
                             let framed = matches!(d.category, "wall" | "floor" | "roof");
                             // A framed wall type's framed layer is as thick as its framing type's depth.
                             let lock = d
@@ -5471,6 +5820,10 @@ impl BimApp {
         if edit_railing {
             let name = d.name.clone();
             self.open_railing_editor(&name);
+        }
+        if contour_display {
+            let name = d.name.clone();
+            self.open_contour_display(&name);
         }
         let switch = match &asked {
             Some(Head::Switch(n)) => Some(n.clone()),
@@ -5782,9 +6135,11 @@ pub(crate) struct FamilyDialog {
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
     /// What stopped OK, Apply, Duplicate or Rename.
-    error: Option<String>,
+    pub(crate) error: Option<String>,
     /// The type's values of the project's type parameters, as typed.
     project: Vec<TypeValue>,
+    /// A planting type's plant values that are typed, not its database's: each key, its text as shown, and as typed.
+    plant_typed: Vec<(&'static str, String, String)>,
 }
 
 impl FamilyDialog {
@@ -5833,7 +6188,17 @@ impl FamilyDialog {
         let guid = m.library.guid(&LibKind::FamilyType, &format!("{family}: {name}"));
         let own = |n: &str| m.families.get(&family).is_some_and(|f| f.parameters.iter().any(|q| q.name == n));
         let project = type_values(m, category, guid, show_units).into_iter().filter(|v| !own(&v.name)).collect();
-        FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project }
+        // A plant's values the type types: all of them with no plant, else those its plant's database leaves empty.
+        let plant_typed = m
+            .families
+            .get(&family)
+            .and_then(|f| bimcraft_core::plants::params::parameters(m, f, &name))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| !p.linked && !matches!(p.key, "plant" | "source"))
+            .map(|p| (p.key, plant_value(&p.value), plant_value(&p.value)))
+            .collect();
+        FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project, plant_typed }
     }
 
     /// The dialog showing type `name` as the model has it now.
@@ -5869,6 +6234,16 @@ impl FamilyDialog {
     }
 }
 
+/// A plant parameter's value as Type Properties shows it: text as it is, a list as its words in a row, none empty.
+fn plant_value(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Array(list) => list.iter().map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string)).collect::<Vec<_>>().join(", "),
+        v => v.to_string(),
+    }
+}
+
 impl BimApp {
     /// Type Properties for a family's type, while it's open.
     pub(crate) fn family_type_properties(&mut self, ctx: &Context) {
@@ -5877,19 +6252,36 @@ impl BimApp {
         let names: Vec<String> = model.families.get(&d.family).map(|f| f.types.keys().cloned().collect()).unwrap_or_default();
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
+        let (mut plant_link, mut plant_unlink, mut plant_model) = (false, false, None::<(&str, &str)>);
         let r = Modal::new(UiId::unique("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 // Each parameter under its group: its own, else the one its kind goes under.
                 let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
+                // A plant type's look is picked from lists with pictures, and its line style from the project's.
+                let plant = model.families.get(&d.family).is_some_and(bimcraft_core::plants::generic::draws);
+                let by_category = t("<By Category>").to_string();
+                let styles: Vec<String> = std::iter::once(by_category.clone()).chain(model.line_styles.keys().cloned()).collect();
                 typeprops::table(ui, "family-type", below, |tb| {
                     for g in groups {
                         tb.group(g.label());
                         for (key, kind, typed, computed, _, original) in d.fields.iter_mut().filter(|f| f.4 == g) {
+                            use bimcraft_core::plants::generic::{MODEL, PLAN_LINE_STYLE, PLAN_SYMBOL};
                             match kind {
                                 // What a formula works out, shown as Revit greys it.
                                 _ if *computed => tb.shown(key, typed),
+                                _ if plant && key == MODEL => {
+                                    tb.row(t("3D Model"), |ui, l| crate::plant_pick::model_combo(ui, "type", l, typed));
+                                }
+                                _ if plant && key == PLAN_SYMBOL => {
+                                    tb.row(key, |ui, l| crate::plant_pick::symbol_combo(ui, "type", l, typed));
+                                }
+                                _ if plant && key == PLAN_LINE_STYLE => {
+                                    let mut shown = if typed.trim().is_empty() { by_category.clone() } else { typed.clone() };
+                                    tb.pick(key, &mut shown, &styles);
+                                    *typed = if shown == by_category { String::new() } else { shown };
+                                }
                                 Holds::YesNo => {
                                     let mut on = typed == "1";
                                     tb.check(key, &mut on);
@@ -5912,6 +6304,56 @@ impl BimApp {
                     }
                     let fmt = Format::of(&model, d.show_units);
                     type_value_rows(tb, &mut d.project, &fmt);
+                    // A plant type's look as it is drawn, its plan symbol and its 3D model.
+                    let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
+                    if plant {
+                        let (shape, symbol) =
+                            (said(bimcraft_core::plants::generic::MODEL), said(bimcraft_core::plants::generic::PLAN_SYMBOL));
+                        tb.full(|ui| crate::plant_pick::previews(ui, &shape, &symbol));
+                    }
+                    // A planting type's plant: its values of the database (or those typed for it), and its link.
+                    let family = model.families.get(&d.family);
+                    if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
+                        tb.group(t("Plant"));
+                        // The database's values shown, greyed: they change in the Plant Database. The rest are typed.
+                        for p in params.iter().filter(|p| p.key != "plant") {
+                            match d.plant_typed.iter_mut().find(|(k, _, _)| *k == p.key) {
+                                Some((_, _, typed)) => tb.text(t(p.name), typed, ""),
+                                None => tb.shown(t(p.name), &plant_value(&p.value)),
+                            }
+                        }
+                        let linked = params.first().is_some_and(|p| p.linked);
+                        // A plant type draws one 3D model: where its plant grows as another, that model is offered.
+                        let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
+                        let now = said(bimcraft_core::plants::generic::MODEL);
+                        let symbol = said(bimcraft_core::plants::generic::PLAN_SYMBOL);
+                        let other = entry
+                            .filter(|_| plant)
+                            .map(|(e, _)| bimcraft_core::plants::generic::model_of(&e.habit))
+                            .filter(|g| g.name != now || g.symbol != symbol);
+                        tb.full(|ui| {
+                            ui.horizontal(|ui| {
+                                plant_link = ui
+                                    .button(t("Link Plant…"))
+                                    .on_hover_text(t("Pick a plant in the Plant Database; its values fill these rows"))
+                                    .clicked();
+                                plant_unlink = ui
+                                    .add_enabled(linked, Button::new(t("Unlink")))
+                                    .on_hover_text(t("The rows empty, to be typed"))
+                                    .clicked();
+                            });
+                            if let Some(g) = other {
+                                ui.label(RichText::new(tf("This plant grows as a {}.", &[t(g.name)])).color(pal().muted));
+                                if ui
+                                    .button(tf("Use {}", &[t(g.name)]))
+                                    .on_hover_text(t("Its 3D model and plan symbol; OK or Apply keeps them"))
+                                    .clicked()
+                                {
+                                    plant_model = Some((g.name, g.symbol));
+                                }
+                            }
+                        });
+                    }
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
@@ -5919,6 +6361,27 @@ impl BimApp {
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
+        // The type's plant: picked in the Plant Database, taken off, or placed with the family that draws it.
+        if plant_link {
+            self.open_plant_database_for(&d.family, &d.name);
+            return;
+        }
+        // The model its plant grows as, typed into the type's rows: OK or Apply keeps it.
+        if let Some((shape, symbol)) = plant_model {
+            for f in &mut d.fields {
+                if f.0 == bimcraft_core::plants::generic::MODEL {
+                    f.2 = shape.to_string();
+                } else if f.0 == bimcraft_core::plants::generic::PLAN_SYMBOL {
+                    f.2 = symbol.to_string();
+                }
+            }
+        }
+        if plant_unlink
+            && self.run_for_type("type", json!({"category": "planting", "family": d.family, "name": d.name, "plant": null}), &mut d.error)
+        {
+            let name = d.name.clone();
+            d.show(&Arc::clone(&self.session.model), name);
+        }
         match asked {
             Some(Head::Switch(n)) => d.show(&model, n),
             Some(Head::Duplicate(new)) => {
@@ -5947,6 +6410,32 @@ impl BimApp {
             }
             Some(Head::Rename(_)) => {}
             None => {}
+        }
+        // A plant's values typed: `type`'s `values`, before the rest, which shows the type again.
+        if apply || ok {
+            let typed: Result<serde_json::Map<String, Value>, String> = d
+                .plant_typed
+                .iter()
+                .filter(|(_, was, now)| was.trim() != now.trim())
+                .map(|(k, _, now)| {
+                    let name = bimcraft_core::plants::params::PARAMS.iter().find(|p| p.2 == *k).map_or(*k, |p| p.1);
+                    bimcraft_core::plants::params::typed_value(k, now).map(|v| (k.to_string(), v)).map_err(|e| format!("{}: {e}", t(name)))
+                })
+                .collect();
+            let done = match typed {
+                Ok(values) if values.is_empty() => true,
+                Ok(values) => {
+                    let p = json!({"category": "planting", "family": d.family, "name": d.name, "values": values});
+                    self.run_for_type("type", p, &mut d.error)
+                }
+                Err(e) => {
+                    d.error = Some(e);
+                    false
+                }
+            };
+            if !done {
+                (ok, apply) = (false, false);
+            }
         }
         if apply || ok {
             let values = type_value_changes(&d.project, model.units);

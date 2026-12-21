@@ -860,11 +860,11 @@ impl FamilyEditor {
         }
         let mut extra: Vec<(String, Family, Override)> = Vec::new();
         if let Some(g) = apart_family(&shown, &values, 1, |i| ghost[i]) {
-            extra.push((format!("{} {GHOST}", self.name.trim()), g, Override { halftone: true, ..Default::default() }));
+            extra.push((format!("{} {GHOST}", self.name.trim()), super::placeable(g), Override { halftone: true, ..Default::default() }));
         }
         for (i, o) in &apart {
             if let Some(g) = apart_family(&shown, &values, extra.len() as u64 + 1, |k| k == *i) {
-                extra.push((format!("{} (form {})", self.name.trim(), i + 1), g, o.clone()));
+                extra.push((format!("{} (form {})", self.name.trim(), i + 1), super::placeable(g), o.clone()));
             }
         }
         for (i, form) in shown.forms.iter_mut().enumerate() {
@@ -3518,7 +3518,7 @@ impl FamilyEditor {
             super::drag_move::carry_lines(&mut self.lines, &mut self.model_lines, g, std::array::from_fn(|i| n[i] * along));
         }
         if let Some((draft, true)) = kept
-            && let Err(e) = self.family().and_then(|f| f.check(&|_| true))
+            && let Err(e) = self.family().and_then(|f| super::checked(&f))
         {
             self.put_back(draft);
             problem = Some(e);

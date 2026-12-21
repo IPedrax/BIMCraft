@@ -37,7 +37,7 @@ pub struct Triangulation {
 /// The constrained Delaunay triangulation of the region inside `outline` and outside each of `holes` (either way round),
 /// with a corner at each of `points` and every one of `lines` along triangles' edges. Corners within `TOL` of each other
 /// are one, the first in order of x and then y; a point or a line's end within `TOL` of an edge cuts it there. Refused,
-/// saying why: more than `MAX_CORNERS` corners, one not finite or past `MAX_COORD`, a region more than `MAX_ACROSS`
+/// saying why: more than `MAX_CORNERS` corners once merged (or more than four times that given, line ends included), one not finite or past `MAX_COORD`, a region more than `MAX_ACROSS`
 /// across, an outline or a hole with no area, a hole outside the outline or over another, a point or a line outside the
 /// region or in a hole, a line shorter than `TOL`, and edges that cross.
 pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P2, P2)]) -> Result<Triangulation, String> {
@@ -48,8 +48,10 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
         .chain(lines.iter().flat_map(|(a, b)| [a, b]))
         .copied()
         .collect();
-    if given.len() > MAX_CORNERS {
-        return Err(format!("it has {} corners, more than the {MAX_CORNERS} a triangulation takes", given.len()));
+    // Lines that meet give their shared corner once for each: what is given may be several times the corners it makes,
+    // within a bound, so sorting it stays quick.
+    if given.len() > 4 * MAX_CORNERS {
+        return Err(format!("it gives {} corners and line ends, more than the {} a triangulation reads", given.len(), 4 * MAX_CORNERS));
     }
     if let Some(p) = given.iter().find(|p| !(p.is_finite() && p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD)) {
         return Err(format!("{} is not a finite point within {MAX_COORD} mm of the origin", at(*p)));
@@ -59,6 +61,9 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
     let mut corners = Corners::default();
     for p in sorted {
         corners.add(p);
+    }
+    if corners.points.len() > MAX_CORNERS {
+        return Err(format!("it has {} corners, more than the {MAX_CORNERS} a triangulation takes", corners.points.len()));
     }
     let pts = corners.points.clone();
     let (lo, hi) = pts.iter().fold((P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY)), |(lo, hi), p| {
@@ -172,6 +177,7 @@ pub fn constrained(outline: &[P2], holes: &[Vec<P2>], points: &[P2], lines: &[(P
     }
     let all = mesh.interior();
     mesh.legalize(all)?;
+    mesh.settle()?;
     let rims: HashSet<(usize, usize)> = pieces.iter().filter(|(_, (ring, _))| *ring).map(|(k, _)| *k).collect();
     let keep = mesh.inside(&rims);
     let mut triangles: Vec<[usize; 3]> = mesh
@@ -558,6 +564,30 @@ impl Mesh {
         Ok(())
     }
 
+    /// Where four corners lie on one circle either diagonal is Delaunay, and which one the flips left depends on what
+    /// else was triangulated. Here the choice is made the four's own: the diagonal that does not hold the last of them
+    /// (corners are in order, so the last is the greatest), which is the one the sweep gives four corners alone. A
+    /// triangulation is then the same wherever its corners are the same: a point added far off turns no diagonal here,
+    /// so two grounds that differ in one place differ nowhere else. Each flip lowers the last corner of one of the two
+    /// triangles and raises none, so it ends.
+    fn settle(&mut self) -> Result<(), String> {
+        let mut stack = self.interior();
+        while let Some((a, b)) = stack.pop() {
+            if self.fixed.contains(&key(a, b)) {
+                continue;
+            }
+            let (Some((_, c)), Some((_, d))) = (self.apex(a, b), self.apex(b, a)) else { continue };
+            if incircle(self.pt(a), self.pt(b), self.pt(c), self.pt(d)) != 0 {
+                continue;
+            }
+            let last = a.max(b).max(c).max(d);
+            if (last == a || last == b) && self.flip(a, b)? {
+                stack.extend([(a, d), (d, b), (b, c), (c, a)]);
+            }
+        }
+        Ok(())
+    }
+
     /// The edge from `u` to `v` made one of the triangulation's, and fixed. Sloan's way: the edges it crosses, found by
     /// walking from `u` to `v`, are flipped one at a time; one that can't be yet (its quadrilateral isn't convex) waits
     /// its turn again, and a flipped one that still crosses goes back in line.
@@ -740,6 +770,22 @@ mod tests {
     }
 
     #[test]
+    fn shared_line_ends_count_once() {
+        // A polyline of 15 001 corners is 15 000 lines whose ends meet: 30 000 ends as given, but 15 001 corners, which a
+        // triangulation takes.
+        let n = 15_000;
+        let pts: Vec<P2> = (0..=n).map(|i| P2(1_000.0 + 10.0 * i as f64, 500.0 + if i % 2 == 0 { 0.0 } else { 3.0 })).collect();
+        let lines: Vec<(P2, P2)> = pts.windows(2).map(|w| (w[0], w[1])).collect();
+        let outline = [P2(0.0, 0.0), P2(152_000.0, 0.0), P2(152_000.0, 1_000.0), P2(0.0, 1_000.0)];
+        let t = constrained(&outline, &[], &[], &lines).unwrap();
+        assert_eq!(t.points.len(), n + 1 + 4);
+        // Past the limit in corners, it is still refused, saying how many.
+        let many: Vec<P2> = (0..=MAX_CORNERS).map(|i| P2(1_000.0 + 7.0 * i as f64, 200.0)).collect();
+        let e = constrained(&[P2(0.0, 0.0), P2(200_000.0, 0.0), P2(200_000.0, 1_000.0), P2(0.0, 1_000.0)], &[], &many, &[]).unwrap_err();
+        assert!(e.contains("corners"), "{e}");
+    }
+
+    #[test]
     fn a_square_with_a_centre_point_makes_four_triangles() {
         let outline = rect(0.0, 0.0, 10000.0, 10000.0);
         let t = constrained(&outline, &[], &[P2(5000.0, 5000.0)], &[]).unwrap();
@@ -855,6 +901,49 @@ mod tests {
             rng.shuffle(&mut grid);
             assert_eq!(constrained(&outline, &[], &grid, &[]).unwrap(), t);
         }
+    }
+
+    #[test]
+    fn a_point_added_far_off_turns_no_diagonal_elsewhere() {
+        // A 1 m grid over a 10 m square: every cell's four corners lie on one circle, so either diagonal would do. A
+        // point dropped into one cell changes that cell's triangles and no other's.
+        let outline = rect(0.0, 0.0, 10000.0, 10000.0);
+        let grid: Vec<P2> = (0..=10).flat_map(|i| (0..=10).map(move |j| P2(1000.0 * f64::from(i), 1000.0 * f64::from(j)))).collect();
+        let before = constrained(&outline, &[], &grid, &[]).unwrap();
+        let cell = |q: P2| (2000.0..=3000.0).contains(&q.0) && (7000.0..=8000.0).contains(&q.1);
+        let elsewhere = |t: &Triangulation| -> std::collections::BTreeSet<[(i64, i64); 3]> {
+            t.triangles
+                .iter()
+                .map(|k| corners(t, k))
+                .filter(|c| !c.iter().all(|q| cell(*q)))
+                .map(|c| {
+                    let mut c = c.map(|q| (q.0 as i64, q.1 as i64));
+                    c.sort_unstable();
+                    c
+                })
+                .collect()
+        };
+        for extra in [P2(2300.0, 7600.0), P2(2500.0, 7500.0), P2(2990.0, 7010.0)] {
+            let mut with = grid.clone();
+            with.push(extra);
+            let after = constrained(&outline, &[], &with, &[]).unwrap();
+            assert_eq!(elsewhere(&after), elsewhere(&before), "a point at {extra:?} turned a diagonal outside its cell");
+        }
+        // Every cell takes the diagonal that does not hold its last corner (the greatest x, then y): from its top left
+        // to its bottom right.
+        assert!(before.triangles.iter().all(|k| {
+            let c = corners(&before, k);
+            let (lo, hi) = (
+                P2(c.iter().map(|q| q.0).fold(f64::INFINITY, f64::min), c.iter().map(|q| q.1).fold(f64::INFINITY, f64::min)),
+                P2(c.iter().map(|q| q.0).fold(f64::NEG_INFINITY, f64::max), c.iter().map(|q| q.1).fold(f64::NEG_INFINITY, f64::max)),
+            );
+            c.contains(&P2(lo.0, hi.1)) && c.contains(&P2(hi.0, lo.1))
+        }));
+        // A line across a cell is kept, whichever diagonal it is.
+        let line = [(P2(4000.0, 4000.0), P2(5000.0, 5000.0))];
+        let t = constrained(&outline, &[], &grid, &line).unwrap();
+        assert!(!crossed(&t, line[0].0, line[0].1));
+        delaunay(&t, &line);
     }
 
     #[test]

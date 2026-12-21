@@ -11,7 +11,33 @@
 
 use super::*;
 use crate::geom::Region;
+use crate::ids::Guid;
 use crate::model::TOL;
+
+/// What a profile family's dimensions name its outline by, the same in every profile family, as a datum's GUID is: a line of
+/// the outline is `DimRef::Sketch(PROFILE_SKETCH, line)` (`{"profile": line}` in JSON), a point of one
+/// `DimRef::Point(PROFILE_SKETCH, line, spot)`. Its lines are dimensioned, aligned and locked to the family's reference planes
+/// and labelled with its parameters as a form's sketch is ([`Family::profile_twin`]).
+pub const PROFILE_SKETCH: Guid = Guid::from_u128(0x9e3c_0a10_1f0b_4d8c_8a5e_0000_0000_00b1);
+
+#[cfg(test)]
+thread_local! {
+    static EVALS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times a profile's outline has been worked out on this thread: what a test reads to see it is kept.
+#[cfg(test)]
+pub(crate) fn evals() -> usize {
+    EVALS.with(|n| n.get())
+}
+
+impl crate::model::Model {
+    /// The outline of profile family `family`'s type `type_name`, with no host's values: kept until the families change
+    /// ([`crate::derived::Derived::profile`]). None when there is no family of that name.
+    pub(crate) fn profile_outline(&self, family: &str, type_name: &str) -> Option<crate::derived::Outline> {
+        self.derived.profile(&self.families, family, type_name)
+    }
+}
 
 /// A sweep's profile taken from a profile family the host nests (`sweep.family`): its type, its parameters (numbers, or
 /// formulas over the host's), and where its origin goes on the profile plane: moved `offset` (x across, y up the plane), turned
@@ -96,17 +122,52 @@ impl Family {
         self.category == Category::Profile
     }
 
+    /// A profile family with an outline, as its dimensions are solved: the same family with its outline the sketch of one
+    /// form, an extrusion on Ref. Level of GUID [`PROFILE_SKETCH`], so the profile's x and y are the plan's and every tool a
+    /// form's sketch has (aligned, locked and labelled dimensions, EQ, Align) reaches its lines. Never stored or built; none
+    /// for any other family, or a profile not drawn yet.
+    pub fn profile_twin(&self) -> Option<Family> {
+        if !self.is_profile() || self.profile.is_empty() {
+            return None;
+        }
+        let mut f = self.clone();
+        let sketch = std::mem::take(&mut f.profile);
+        f.forms = vec![Form {
+            guid: PROFILE_SKETCH,
+            host: PlaneRef::Plane(REF_LEVEL),
+            sketch,
+            from: Expr::Number(0.0),
+            to: Expr::Number(1.0),
+            ..Form::default()
+        }];
+        Some(f)
+    }
+
+    /// A [`Family::profile_twin`] back as the profile family it stands for: its outline's form (GUID [`PROFILE_SKETCH`])
+    /// its outline again, any other form left where it is (for `Family::check` to refuse).
+    pub fn from_profile_twin(mut twin: Family) -> Family {
+        if let Some(i) = twin.forms.iter().position(|f| f.guid == PROFILE_SKETCH) {
+            twin.profile = twin.forms.remove(i).sketch;
+        }
+        twin
+    }
+
     /// Its profile's loops for its type `type_name`, its parameters seeded by `seeds`: each outline counter-clockwise with
     /// its holes clockwise. Refused, saying why, where it isn't a profile family, the type isn't its, or the lines don't close
     /// into loops with area.
-    pub fn profile_regions<'a>(&'a self, type_name: &str, seeds: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
+    pub fn profile_regions(&self, type_name: &str, seeds: &BTreeMap<String, Val>) -> Result<Vec<Region>, String> {
         if !self.is_profile() {
             return Err("it isn't a profile family (`category: profile`)".into());
         }
+        #[cfg(test)]
+        EVALS.with(|n| n.set(n.get() + 1));
         let values = self.values_seeded(type_name, &BTreeMap::new(), DEFAULT_WALL, seeds)?;
+        // Its dimensions solved for the type: its lines where they hold them (`profile_twin`).
+        let flexed = self.flexed(&values).map_err(|e| e.to_string())?;
         let mut read = HashMap::new();
-        let mut num = |e: &'a Expr| number(e, &values, &mut read);
-        let (regions, _) = forms::profile_loops(&self.profile, "profile", &mut num)?;
+        let lines: &[sketch::FormLine] = &flexed.profile;
+        let mut num = |e| number(e, &values, &mut read);
+        let (regions, _) = forms::profile_loops(lines, "profile", &mut num)?;
         let area: f64 = regions.iter().map(Region::area).sum();
         if !area.is_finite() || area.abs() <= TOL * TOL {
             return Err("its profile has no area".into());
