@@ -22,7 +22,7 @@ use crate::contour::{ContourDraft, ContourTarget};
 use crate::icons::Icon;
 use crate::lang::{t, tf};
 use crate::style::{canvas_pal, pal};
-use crate::{BimApp, Sheet, Status, Tool, big_button, draw, panel, ribbon, small_button};
+use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, ribbon, small_button};
 
 pub(crate) mod transform;
 
@@ -1631,11 +1631,11 @@ impl BimApp {
             panel(ui, "Mode", |ui| {
                 if points {
                     let tip = msg!("Finish Edit Mode: make the toposolid of the points clicked, at their heights");
-                    if crate::inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
+                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
                         self.finish_toposolid_points();
                     }
                     let tip = "Cancel Edit Mode: drop the points, make nothing";
-                    if crate::inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
+                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
                         self.cancel_toposolid_points();
                     }
                 } else if sketching {
