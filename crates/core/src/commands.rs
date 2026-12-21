@@ -27124,7 +27124,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         "soffit" => {
             let (thickness, layers) =
                 layered(c, p, m.types.soffit.get(&name).map(|t| (t.thickness, t.layers.as_slice())), thickness, &need)?;
-            let t = FloorType { thickness, layers, framing: None };
+            let t = FloorType { thickness, layers, framing: None, ..Default::default() };
             m.types.soffit.insert(name.clone(), t.clone());
             json!(t)
         }
