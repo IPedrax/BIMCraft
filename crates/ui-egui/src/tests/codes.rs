@@ -619,21 +619,21 @@ fn a_table_is_edited_and_rows_are_pasted_from_a_spreadsheet() {
     press(&mut h, "Building Codes");
     h.state_mut().codes_dialog.as_mut().unwrap().tab = 5;
     h.run();
-    press(&mut h, "Cold Water");
+    press(&mut h, "Sanitary Drainage and Vents");
     {
         let d = h.state_mut().codes_dialog.as_mut().unwrap();
-        d.table = Some(("cold_water".into(), "pipes".into()));
-        d.pasted = "20\t1.5\n25\t1.7\n32\t2.1".into();
+        d.table = Some(("drainage".into(), "trap_to_vent".into()));
+        d.pasted = "40\t1000\n50\t1200\n75\t1800\n100\t2500".into();
     }
     h.run();
     // Below the rules, where the dialog scrolls: clicked as an assistive tool clicks it.
     h.get_by_label("Use Pasted Rows").click_accesskit();
     h.run();
     let d = h.state_mut().codes_dialog.as_mut().unwrap();
-    assert_eq!(d.tab_mut(Discipline::Plumbing).rules["cold_water"]["pipes"], json!([[20, 1.5], [25, 1.7], [32, 2.1]]));
+    assert_eq!(d.tab_mut(Discipline::Plumbing).rules["drainage"]["trap_to_vent"][3], json!([100, 2500]));
     press(&mut h, "OK");
     let m = &h.state().session.model;
-    assert_eq!(m.rules::<bimcraft_core::water::WaterRules>().pipes.len(), 3, "three pipes, as pasted");
+    assert_eq!(m.rules::<bimcraft_core::drainage::DrainageRules>().trap_to_vent[3], [100.0, 2500.0], "as pasted");
 }
 
 #[test]
