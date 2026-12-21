@@ -2170,6 +2170,22 @@ impl PartOwner {
     }
 }
 
+impl crate::family::Family {
+    /// Give a copy of the definition stable part identities for comparison across libraries.
+    /// Use the same remapping as a library copy so cuts, paint and dimensions still refer to the right parts.
+    pub(crate) fn canonicalize_part_ids(&mut self) {
+        let mut next = 0;
+        assign_family_parts(self, &mut |id, guid| {
+            next += 1;
+            *id = 0;
+            *guid = Guid::seeded(0, next);
+        });
+        for child in &mut self.nested {
+            child.family.canonicalize_part_ids();
+        }
+    }
+}
+
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
     let lines_were: Vec<Guid> = f.sketch_lines().map(|l| l.guid).collect();
