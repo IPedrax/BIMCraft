@@ -1931,6 +1931,12 @@ impl Model {
         {
             f(&Kind::Type("framing".into()), framing);
         }
+        // A mullion type's profile family and its type of it.
+        for x in t.mullion.values_mut().chain(t.corner_mullion.values_mut()) {
+            if let crate::curtain::MullionProfile::Family { family, type_name } = &mut x.profile {
+                family_and_type(family, type_name, f);
+            }
+        }
         let mullions = t.mullion.values_mut().chain(t.corner_mullion.values_mut()).map(|x| &mut x.material);
         for material in t.curtain_panel.values_mut().map(|x| &mut x.material).chain(mullions) {
             if !material.is_empty() {

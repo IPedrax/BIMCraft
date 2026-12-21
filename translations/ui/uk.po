@@ -35697,3 +35697,19 @@ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
 #~ msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5515
+msgid "Default (Rectangular)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5530
+msgid "Parallel to Ground"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5529
+msgid "Perpendicular to Face"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5460
+msgid "Set by the profile: the box round its outline"
+msgstr ""
