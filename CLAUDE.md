@@ -46,14 +46,14 @@ and MCP server, and milestone 2, the egui desktop app, are done. What works: [do
   HTTPS feed and archive of a plugin the user allowed to update, at start and when asked. [`crates/assistant`](crates/assistant/CLAUDE.md):
   the AI provider the user chose, once they have given a key and sent a message; what it reads of the open project goes with
   it. [`crates/cowork`](crates/cowork/CLAUDE.md): the host or guests the user chose, by a code or an address, never a server;
-  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings and map tiles when
+  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings, map tiles and a plant's picture when
   asked for, never by a plugin or a Co-Work guest. Only the updater, the assistant and geofetch use `ureq`. The core, the CLI
   and the MCP server depend on none of the four (they link the updater through the sandbox, with no network), and a test reads
   every manifest. What comes from the network is hostile, and no test reaches it.
 - **Test first.** Write the failing test, watch it fail, then write the code. Drawings and IFC are tested through their output:
   pixels of the PNG, entity references in the STEP file.
 - **Keep the agent docs layered.** This file stays short: the rules, the checks, the conventions and a map of the modules. A
-  feature's detail lives in `docs/areas/<area>.md` or the nearest crate's `CLAUDE.md`, never here (see the end of this file).
+  feature's detail lives in `docs/areas/<area>.md` or the nearest crate's `CLAUDE.md`, never here.
 
 ## Before you finish
 
@@ -102,8 +102,8 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 - `memory.rs`: what reading a file may take of memory, a budget from what's free, checked as the reader goes;
   whether the machine swaps (`SwapWatch`). `progress.rs`: a long command's progress and Cancel. `bimc.rs`: a project's zip.
 - `scope_box.rs`: [scope boxes](docs/areas/scope-boxes.md), and the grids, levels and views that follow them.
-- `site.rs`: property boundary bearings and validation ([property boundaries](docs/areas/property-boundaries.md)); toposolids are in
-  `model.rs` ([site](docs/areas/site.md)).
+- `site.rs`: property boundary bearings and validation ([property boundaries](docs/areas/property-boundaries.md)); toposolids:
+  `model.rs`, `site/*.rs` ([site](docs/areas/site.md), [planting](docs/areas/planting.md), [LandXML](docs/areas/landxml.md)).
 - `background_grid.rs`: view-owned canvas lattices, rotated drawing and grid snapping. `drawing_plane.rs`: a section's or an elevation's drawing plane, its points and the references dimensions measure there ([the desktop](docs/areas/desktop.md)).
 - `handles.rs`: the handles a selected wall or column has in a 3D view: where they stand, the command a drag makes, how it would stand meanwhile ([the desktop](docs/areas/desktop.md)).
 - `workplane.rs`: what the 3D view draws on: its work plane (a level, a reference plane, a surface or three points, at any angle) and the face under the cursor. `triad.rs`: the 3D view's axis triad, its picks and turns. `hosting.rs`: hosted components, reference planes ([families](docs/areas/families.md#where-the-code-lives)).
@@ -157,7 +157,7 @@ PyAddins, the user's scripts: [notes](crates/pyaddins/CLAUDE.md), [area](docs/ar
 
 `crates/ui-rune` (Rune, not shipped yet): [notes](crates/ui-rune/CLAUDE.md), [area](docs/areas/rune-ui.md), [tools](docs/areas/rune-ui-tools.md), [dialogs](docs/areas/rune-ui-dialogs.md), [properties](docs/areas/rune-ui-properties.md), [views](docs/areas/rune-ui-views.md), [families](docs/areas/rune-family-editor.md).
 
-`apps/bimcraft` (the desktop: `main.rs`, `startup.rs`: the log and graphics fallback) and `apps/bimcraft-cli` (`main.rs`; `mcp.rs` the MCP server; `pyaddins.rs` PyAddins; `window.rs`: `mcp --connect`; `revit.rs`); notes: [apps/CLAUDE.md](apps/CLAUDE.md). More: `packaging/` (installers: [packaging](docs/areas/packaging.md)), `docs/` (design notes), `.github/workflows/` (CI on every pull request, and the release).
+`apps/bimcraft` (the desktop: `main.rs`, `startup.rs`: the log and graphics fallback) and `apps/bimcraft-cli` (`main.rs`; `mcp.rs` the MCP server; `pyaddins.rs` PyAddins; `window.rs`: `mcp --connect`; `revit.rs`); notes: [apps/CLAUDE.md](apps/CLAUDE.md). More: `packaging/` (installers: [packaging](docs/areas/packaging.md)), `docs/` (design notes), `.github/workflows/` (CI on every pull request, the release).
 
 ## Keep the agent docs layered
 

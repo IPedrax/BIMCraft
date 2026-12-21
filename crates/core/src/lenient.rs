@@ -36,11 +36,11 @@ pub fn element(category: &str, v: &Value) -> Vec<String> {
     }
     kinds! {
         "level" => Level, "grid" => Grid, "refplane" => ReferencePlane, "wall" => Wall, "floor" => Floor, "ceiling" => Ceiling, "shaft" => Shaft,
-        "mass" => Mass, "toposolid" => Toposolid, "door" => Opening, "window" => Opening, "room" => Room, "roomseparator" => RoomSeparator, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag,
+        "mass" => Mass, "toposolid" => Toposolid, "toposurface" => crate::site::toposurface::Toposurface, "door" => Opening, "window" => Opening, "room" => Room, "roomseparator" => RoomSeparator, "plantingarea" => crate::model::PlantingArea, "propertyline" => PropertyLine, "dimension" => Dimension, "dimension3d" => Dimension3D, "tag" => Tag,
         "section" => Section, "elevation" => Section, "sheet" => Sheet, "viewport" => Viewport, "column" => Column,
         "structuralcolumn" => Column, "footing" => Column, "beam" => Run, "stripfooting" => Run, "pipe" => Run, "duct" => Run,
         "conduit" => Run, "cabletray" => Run, "wire" => Run, "downconductor" => Run, "groundconductor" => Run,
-        "cable" => Run, "rebar" => Rebar, "component" => Component, "nested" => crate::nested_elements::NestedElement, "stair" => Stair, "ramp" => Ramp, "railing" => Railing, "roof" => Roof,
+        "cable" => Run, "curb" => Run, "rebar" => Rebar, "component" => Component, "nested" => crate::nested_elements::NestedElement, "stair" => Stair, "ramp" => Ramp, "railing" => Railing, "roof" => Roof,
         "text" => Note, "table" => crate::table::Table, "line" => DetailLine, "region" => FilledRegion, "detailgroup" => DetailGroup, "modelgroup" => ModelGroup, "array" => crate::array::Array, "repeatingdetail" => RepeatingDetail, "spot" => Spot, "schedule" => Schedule, "view3d" => View3D,
         "annotation" => Annotation,
         "planview" => PlanView, "detail" => DetailView, "link" => Link, "pointcloud" => PointCloud, "cadimport" => CadImport, "image" => PlacedImage, "northarrow" => NorthArrow, "scopebox" => crate::scope_box::ScopeBox,
