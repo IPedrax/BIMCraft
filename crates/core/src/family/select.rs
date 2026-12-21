@@ -50,7 +50,7 @@ pub enum Kind {
 
 impl Kind {
     /// Where Filter lists it, the same in every language: the forms first, each kind solid then void as the Create tab
-    /// has them (Extrusion, Blend, Revolve, Sweep, Swept Blend), and a file's meshes; then the datums (reference planes,
+    /// has them (Extrusion, Blend, Revolve, Sweep, Swept Blend, Model by Code), and a file's meshes; then the datums (reference planes,
     /// then lines), dimensions, symbols, connectors and nested instances, in the order a family's lists hold them.
     pub fn rank(self) -> u8 {
         let form = |k: FormKind| match k {
@@ -59,17 +59,18 @@ impl Kind {
             FormKind::Revolve => 2,
             FormKind::Sweep => 3,
             FormKind::SweptBlend => 4,
+            FormKind::Code => 5,
         };
         match self {
             Kind::Form(k) => form(k),
-            Kind::Void(k) => 5 + form(k),
-            Kind::Mesh => 10,
-            Kind::ReferencePlane => 11,
-            Kind::ReferenceLine => 12,
-            Kind::Dimension => 13,
-            Kind::Symbol => 14,
-            Kind::Connector => 15,
-            Kind::Nested => 16,
+            Kind::Void(k) => 6 + form(k),
+            Kind::Mesh => 12,
+            Kind::ReferencePlane => 13,
+            Kind::ReferenceLine => 14,
+            Kind::Dimension => 15,
+            Kind::Symbol => 16,
+            Kind::Connector => 17,
+            Kind::Nested => 18,
         }
     }
 
@@ -81,11 +82,13 @@ impl Kind {
             Kind::Form(FormKind::Revolve) => ui_msg!("Revolves"),
             Kind::Form(FormKind::Sweep) => ui_msg!("Sweeps"),
             Kind::Form(FormKind::SweptBlend) => ui_msg!("Swept Blends"),
+            Kind::Form(FormKind::Code) => ui_msg!("Models by Code"),
             Kind::Void(FormKind::Extrusion) => ui_msg!("Void Extrusions"),
             Kind::Void(FormKind::Blend) => ui_msg!("Void Blends"),
             Kind::Void(FormKind::Revolve) => ui_msg!("Void Revolves"),
             Kind::Void(FormKind::Sweep) => ui_msg!("Void Sweeps"),
             Kind::Void(FormKind::SweptBlend) => ui_msg!("Void Swept Blends"),
+            Kind::Void(FormKind::Code) => ui_msg!("Void Models by Code"),
             Kind::Mesh => ui_msg!("Meshes"),
             Kind::ReferencePlane => ui_msg!("Reference Planes"),
             Kind::ReferenceLine => ui_msg!("Reference Lines"),
