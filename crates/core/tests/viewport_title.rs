@@ -88,7 +88,6 @@ mod tests {
         assert_eq!(ty.title_offset, P2(0.0, 0.0));
         assert_eq!(ty.title_margin, 12.0);
         assert_eq!(ty.title_offset, P2(0.0, 0.0));
-        assert_eq!(ty.title_type, None);
         assert_eq!(ty.title_format, None);
         assert_eq!(ty.title_text, "{View Name}");
         assert_eq!(ty.title_source, bimcraft_core::viewport::TitleSource::Standard);
@@ -317,20 +316,21 @@ mod tests {
     }
 
     #[test]
-    fn rename_and_delete_consider_viewport_title_references() {
+    fn legacy_title_type_copies_formatting_without_a_reference() {
         let (mut s, id) = project();
         s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
         s.execute("modify", &json!({"ids":[id], "title_type":"Title Iso"})).unwrap();
+        let ty = vtype(&s, id);
+        assert_eq!(ty.title_format.as_ref().map(|t| (t.font.as_str(), t.size)), Some(("IBM Plex Sans", 3.5)));
+        // Renaming or deleting the project text type leaves the copied formatting untouched: no reference is held.
         s.execute("text_type", &json!({"name":"Title Iso","rename":"Title A3"})).unwrap();
-        assert_eq!(vtype(&s, id).title_type.as_deref(), Some("Title A3"));
-        assert!(s.model.text_types.contains_key("Title A3") && !s.model.text_types.contains_key("Title Iso"));
-        let err = s.execute("text_type", &json!({"name":"Title A3","delete":true})).unwrap_err();
-        assert!(err.contains("viewport"), "{err}");
-        assert!(s.model.text_types.contains_key("Title A3"), "a refused delete leaves the type and its reference");
-        assert_eq!(vtype(&s, id).title_type.as_deref(), Some("Title A3"));
-        s.execute("modify", &json!({"ids":[id], "title_type": null})).unwrap();
+        assert_eq!(vtype(&s, id).title_format.as_ref().unwrap().font, "IBM Plex Sans");
         s.execute("text_type", &json!({"name":"Title A3","delete":true})).unwrap();
         assert!(!s.model.text_types.contains_key("Title A3"));
+        assert_eq!(vtype(&s, id).title_format.as_ref().unwrap().font, "IBM Plex Sans");
+        // The legacy alias with null resets the title format to the built-in lettering.
+        s.execute("modify", &json!({"ids":[id], "title_type": null})).unwrap();
+        assert_eq!(vtype(&s, id).title_format, None);
     }
 
     #[test]
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(element["title_alignment"], json!("right"));
         assert_eq!(element["title_margin"], json!(0.0));
         assert_eq!(element["title_offset"], json!([-10.0, 5.0]));
-        assert_eq!(element["title_type"], json!("Title Iso"));
+        assert!(element.get("title_type").is_none(), "no legacy text type key is reported");
         assert_eq!(element["title_format"]["font"], json!("IBM Plex Sans"));
         assert_eq!(element["title_format"]["size"], json!(3.5));
         assert_eq!(element["title_text"], json!("{View Name} — {View Scale}"));
@@ -379,7 +379,7 @@ mod tests {
                 ty.title_alignment,
                 ty.title_offset,
                 ty.title_margin,
-                ty.title_type.as_deref(),
+                ty.title_format.as_ref().map(|t| (t.font.as_str(), t.size)),
                 ty.title_text.as_str()
             ),
             (
@@ -391,7 +391,7 @@ mod tests {
                 TitleAlign::Right,
                 P2(-10.0, 5.0),
                 0.0,
-                Some("Title Iso"),
+                Some(("IBM Plex Sans", 3.5)),
                 "{View Name} — {View Scale}"
             )
         );
@@ -492,7 +492,11 @@ mod tests {
             hidden_bounds[0].1 > shown_bounds[0].1 + 0.5,
             "the scale text and its border no longer reach below the name: {hidden_bounds:?} vs {shown_bounds:?}"
         );
-        assert_eq!(vtype(&s, id).title_type.as_deref(), Some("Title Boxed"), "the text type stays");
+        assert_eq!(
+            vtype(&s, id).title_format.as_ref().map(|t| (t.font.as_str(), t.border)),
+            Some(("IBM Plex Sans", true)),
+            "the format stays"
+        );
 
         s.execute("modify", &json!({"ids":[id], "title_scale_visible": true})).unwrap();
         assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), shown_bounds), "showing it again restores the typed scale");
@@ -731,7 +735,8 @@ mod tests {
         assert_eq!(info["title_scale_visible"], json!(false));
         assert_eq!(info["title_alignment"], json!("right"));
         assert_eq!(info["title_offset"], json!([-5.0, 6.0]), "the offset is the type's too");
-        assert_eq!(info["title_type"], json!("Title Iso"));
+        assert_eq!(info["title_format"]["font"], json!("IBM Plex Sans"));
+        assert_eq!(info["title_format"]["size"], json!(3.5));
         assert_eq!(info["title_rendered"], json!("Level 1 (1 : 100)"));
 
         // Editing the type changes every viewport of it.
@@ -766,8 +771,10 @@ mod tests {
         let err = s.execute("viewport_type", &json!({"name":"Detail A","delete":true})).unwrap_err();
         assert!(err.contains("is of viewport type `Detail A`"), "{err}");
         assert!(s.model.viewport_types.contains_key("Detail A"));
-        let err = s.execute("text_type", &json!({"name":"Title Iso","delete":true})).unwrap_err();
-        assert!(err.contains("viewport type `Detail A`"), "{err}");
+        // The title formatting is the type's own, so the project text type is free to be deleted.
+        s.execute("text_type", &json!({"name":"Title Iso","delete":true})).unwrap();
+        assert!(!s.model.text_types.contains_key("Title Iso"));
+        assert_eq!(vtype(&s, id).title_format.as_ref().unwrap().font, "IBM Plex Sans");
 
         // Moving the viewports off it lets it be deleted; an unknown name says there is none.
         s.execute("modify", &json!({"ids":[id, vp2], "type":DEFAULT_VIEWPORT})).unwrap();
@@ -886,10 +893,7 @@ mod tests {
         assert_eq!(plain_model.viewport_types.len(), 1);
         assert!(plain_model.viewport_types.contains_key(DEFAULT_VIEWPORT));
         match plain_model.elements.get(id) {
-            Some(Element::Viewport(v)) => {
-                assert_eq!(v.type_name, DEFAULT_VIEWPORT);
-                assert_eq!(v.old_title_visible, None);
-            }
+            Some(Element::Viewport(v)) => assert_eq!(v.type_name, DEFAULT_VIEWPORT),
             _ => panic!(),
         }
         assert!(plain_model.library_in_step(), "the default type is a library entry");
@@ -931,25 +935,14 @@ mod tests {
         assert!(!ty.title_visible && !ty.title_scale_visible && !ty.title_rule_visible);
         assert_eq!(ty.title_rule_extra, 14.5);
         assert_eq!(ty.title_alignment, TitleAlign::Right);
-        assert_eq!((ty.title_margin, ty.title_type.as_deref(), ty.title_text.as_str()), (0.0, None, "{View Name} — {View Scale}"));
+        assert_eq!((ty.title_margin, ty.title_format.is_none(), ty.title_text.as_str()), (0.0, true, "{View Name} — {View Scale}"));
         let ty2 = &m.viewport_types["Viewport Title 2"];
         assert_eq!(ty2.title_margin, 5.0);
         assert_eq!(ty2.title_offset, P2(7.0, -3.0));
         assert_eq!((ty2.title_visible, ty2.title_alignment), (false, TitleAlign::Right));
         for (vp_id, want) in [(id, "Viewport Title"), (vp2, "Viewport Title"), (vp3, "Viewport Title 2")] {
             match m.elements.get(vp_id) {
-                Some(Element::Viewport(v)) => {
-                    assert_eq!(v.type_name, want);
-                    assert_eq!(v.old_title_visible, None);
-                    assert_eq!(v.old_title_scale_visible, None);
-                    assert_eq!(v.old_title_rule_visible, None);
-                    assert_eq!(v.old_title_rule_extra, None);
-                    assert_eq!(v.old_title_alignment, None);
-                    assert_eq!(v.old_title_margin, None);
-                    assert_eq!(v.old_title_offset, None);
-                    assert_eq!(v.old_title_type, None);
-                    assert_eq!(v.old_title_text, None);
-                }
+                Some(Element::Viewport(v)) => assert_eq!(v.type_name, want),
                 _ => panic!(),
             }
         }
@@ -996,7 +989,6 @@ mod tests {
                 let ty = &m.viewport_types[&v.type_name];
                 assert_eq!(ty.title_margin, 4.0, "the old type's other title settings stay");
                 assert_eq!(ty.title_offset, P2(2.0, 3.0));
-                assert_eq!(v.old_title_offset, None);
             }
             _ => panic!(),
         }
@@ -1018,8 +1010,7 @@ mod tests {
         assert_eq!(made["type"]["title_format"]["size"], json!(4.0));
         s.execute("modify", &json!({"ids":[id], "type":"Fancy"})).unwrap();
         let ty = vtype(&s, id);
-        assert_eq!(ty.title_type, None, "the format is the type's own, no project text type is named");
-        let format = ty.title_format.as_ref().unwrap();
+        let format = ty.title_format.as_ref().expect("the title format is the type's own");
         assert!(format.bold);
         assert_eq!((format.size, format.font.as_str(), format.color), (4.0, "BIMCraft Lettering", [10, 20, 30]));
         assert!(s.model.text_types.keys().all(|n| !n.starts_with("View Title")));
@@ -1028,25 +1019,25 @@ mod tests {
         assert_eq!(info["title_format"]["bold"], json!(true));
         assert_eq!(info["title_format"]["size"], json!(4.0));
 
-        // A legacy title_type copies its project text type into title_format; an explicit title_format replaces it
-        // with the type's own and drops the project reference.
+        // A legacy title_type copies its project text type into title_format.
         s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
         s.execute("modify", &json!({"ids":[id], "title_type":"Title Iso"})).unwrap();
         let current = viewport(&s, id).type_name.clone();
         let ty = vtype(&s, id);
-        assert_eq!(ty.title_type.as_deref(), Some("Title Iso"));
         assert_eq!(ty.title_format.as_ref().unwrap().font, "IBM Plex Sans");
-        // A file from before title_format was stored on its type copies title_type's text type when opened.
+        // A file from before title_format was stored on its type, naming a project text type in title_type, copies it on read.
         let mut legacy: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-        legacy["viewport_types"][current.as_str()].as_object_mut().unwrap().remove("title_format");
+        let legacy_ty = legacy["viewport_types"][current.as_str()].as_object_mut().unwrap();
+        legacy_ty.remove("title_format");
+        legacy_ty.insert("title_type".into(), json!("Title Iso"));
         let (migrated, left_out) = Model::read(&legacy.to_string()).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         assert_eq!(migrated.viewport_types[&current].title_format.as_ref().unwrap().font, "IBM Plex Sans");
-        assert_eq!(migrated.viewport_types[&current].title_type.as_deref(), Some("Title Iso"));
+        let saved_ty = serde_json::to_value(&migrated.viewport_types[&current]).unwrap();
+        assert!(saved_ty.get("title_type").is_none(), "the legacy field is not kept in the type: {saved_ty}");
 
         s.execute("viewport_type", &json!({"name":current,"title_format":{"font":"IBM Plex Sans","size":5.0,"italic":true}})).unwrap();
         let ty = vtype(&s, id);
-        assert_eq!(ty.title_type, None);
         assert!(ty.title_format.as_ref().unwrap().italic);
         assert_eq!(ty.title_format.as_ref().unwrap().size, 5.0);
         assert_eq!(s.model.text_types["Title Iso"].size, 3.5, "the project text type is untouched");
@@ -1056,7 +1047,7 @@ mod tests {
         let (m, left_out) = Model::read(&saved).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         assert!(m.viewport_types[&current].title_format.as_ref().unwrap().italic);
-        assert_eq!(m.viewport_types[&current].title_type, None);
+        assert!(serde_json::to_value(&m.viewport_types[&current]).unwrap().get("title_type").is_none());
 
         // A bad format is refused and leaves the type as it was.
         assert!(s.execute("viewport_type", &json!({"name":current,"title_format":{"size":-1}})).is_err());

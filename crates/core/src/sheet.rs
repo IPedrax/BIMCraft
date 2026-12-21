@@ -271,7 +271,7 @@ impl TitleStyle {
             alignment: t.title_alignment,
             offset: t.title_offset,
             margin: t.title_margin,
-            format: t.title_format.clone().or_else(|| t.title_type.as_ref().and_then(|n| m.text_types.get(n).cloned())),
+            format: t.title_format.clone(),
             text: t.title_text.clone(),
         }
     }

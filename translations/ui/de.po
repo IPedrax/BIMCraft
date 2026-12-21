@@ -2392,14 +2392,14 @@ msgid "At the wall centre line"
 msgstr ""
 
 #: crates/core/src/codes/checks.rs:259
-#: crates/core/src/model.rs:5936
-#: crates/core/src/model.rs:5973
+#: crates/core/src/model.rs:5916
+#: crates/core/src/model.rs:5953
 msgid "At wall centre line"
 msgstr "An Wandmittellinie"
 
 #: crates/core/src/codes/checks.rs:260
-#: crates/core/src/model.rs:5937
-#: crates/core/src/model.rs:5974
+#: crates/core/src/model.rs:5917
+#: crates/core/src/model.rs:5954
 msgid "At wall finish"
 msgstr "An Wandoberfläche"
 
@@ -3089,7 +3089,7 @@ msgstr ""
 msgid "Break"
 msgstr ""
 
-#: crates/core/src/model.rs:6912
+#: crates/core/src/model.rs:7030
 msgid "Brick"
 msgstr "Ziegel"
 
@@ -3105,7 +3105,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:7809
+#: crates/core/src/model.rs:7941
 msgid "Bringing the project up to date"
 msgstr ""
 
@@ -3285,7 +3285,7 @@ msgstr ""
 msgid "By View"
 msgstr "Nach Ansicht"
 
-#: crates/core/src/model.rs:5938
+#: crates/core/src/model.rs:5918
 msgid "By Wall"
 msgstr ""
 
@@ -3860,7 +3860,7 @@ msgstr ""
 msgid "Centreline"
 msgstr ""
 
-#: crates/core/src/model.rs:6920
+#: crates/core/src/model.rs:7038
 msgid "Ceramic tile"
 msgstr "Keramikfliese"
 
@@ -4088,7 +4088,7 @@ msgstr ""
 msgid "Checking for updates…"
 msgstr "Aktualisierungen werden gesucht…"
 
-#: crates/core/src/commands.rs:6547
+#: crates/core/src/commands.rs:6546
 #: crates/core/src/import.rs:5589
 msgid "Checking the model"
 msgstr ""
@@ -5625,7 +5625,7 @@ msgstr "Konzeptioneller Volumenkörper"
 msgid "Concrete"
 msgstr "Beton"
 
-#: crates/core/src/model.rs:6914
+#: crates/core/src/model.rs:7032
 msgid "Concrete block"
 msgstr "Betonblock"
 
@@ -5960,7 +5960,7 @@ msgstr ""
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr ""
 
-#: crates/core/src/model.rs:6928
+#: crates/core/src/model.rs:7046
 msgid "Copper"
 msgstr "Kupfer"
 
@@ -7242,7 +7242,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:22074
+#: crates/core/src/commands.rs:22070
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -7348,7 +7348,7 @@ msgstr "Oberkante/Unterkante lösen"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:21867
+#: crates/core/src/commands.rs:21863
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:885
 #: crates/ui-egui/src/editor/document.rs:930
@@ -7871,11 +7871,11 @@ msgstr "Gepunktet"
 msgid "Double Door"
 msgstr "Zweiflügelige Tür"
 
-#: crates/core/src/model.rs:5589
+#: crates/core/src/model.rs:5569
 msgid "Double Sliding"
 msgstr "Doppelt schiebend"
 
-#: crates/core/src/model.rs:5587
+#: crates/core/src/model.rs:5567
 msgid "Double Swing"
 msgstr "Doppelt aufschlagend"
 
@@ -9991,7 +9991,7 @@ msgstr ""
 msgid "Fit to page"
 msgstr ""
 
-#: crates/core/src/model.rs:5591
+#: crates/core/src/model.rs:5571
 msgid "Fixed"
 msgstr "Fest"
 
@@ -10280,7 +10280,7 @@ msgstr ""
 msgid "Folder: open the scripts folder in your file manager"
 msgstr ""
 
-#: crates/core/src/model.rs:5590
+#: crates/core/src/model.rs:5570
 msgid "Folding"
 msgstr "Falt-"
 
@@ -10885,11 +10885,11 @@ msgstr "Grafikkarte"
 msgid "Graphics follow parent view {}"
 msgstr "Die Grafik folgt der übergeordneten Ansicht {}"
 
-#: crates/core/src/model.rs:6951
+#: crates/core/src/model.rs:7069
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:6953
+#: crates/core/src/model.rs:7071
 msgid "Gravel"
 msgstr ""
 
@@ -11080,10 +11080,10 @@ msgstr ""
 msgid "Guides from the whole model"
 msgstr ""
 
-#: crates/core/src/model.rs:6919
-#: crates/core/src/model.rs:7038
-#: crates/core/src/model.rs:7040
-#: crates/core/src/model.rs:7051
+#: crates/core/src/model.rs:7037
+#: crates/core/src/model.rs:7156
+#: crates/core/src/model.rs:7158
+#: crates/core/src/model.rs:7169
 msgid "Gypsum board"
 msgstr "Gipskartonplatte"
 
@@ -13685,7 +13685,7 @@ msgstr "Sitzungen in diesem Netzwerk werden gesucht…"
 msgid "Low"
 msgstr ""
 
-#: crates/core/src/model.rs:6973
+#: crates/core/src/model.rs:7091
 msgid "MDF"
 msgstr ""
 
@@ -13922,7 +13922,7 @@ msgstr ""
 msgid "Map {}"
 msgstr ""
 
-#: crates/core/src/model.rs:6984
+#: crates/core/src/model.rs:7102
 msgid "Marble"
 msgstr ""
 
@@ -16180,8 +16180,8 @@ msgstr ""
 msgid "OK"
 msgstr "OK"
 
-#: crates/core/src/model.rs:6972
-#: crates/core/src/model.rs:7049
+#: crates/core/src/model.rs:7090
+#: crates/core/src/model.rs:7167
 msgid "OSB"
 msgstr ""
 
@@ -17338,7 +17338,7 @@ msgstr "Muster erscheinen in Grundrissen, Deckenplänen, Schnitten und gefüllte
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Muster aus einer PAT-Datei, von AutoCAD und Revit"
 
-#: crates/core/src/model.rs:6962
+#: crates/core/src/model.rs:7080
 msgid "Paving"
 msgstr ""
 
@@ -17987,10 +17987,10 @@ msgstr ""
 msgid "Pin"
 msgstr ""
 
-#: crates/core/src/model.rs:6971
-#: crates/core/src/model.rs:7032
-#: crates/core/src/model.rs:7039
-#: crates/core/src/model.rs:7050
+#: crates/core/src/model.rs:7089
+#: crates/core/src/model.rs:7150
+#: crates/core/src/model.rs:7157
+#: crates/core/src/model.rs:7168
 msgid "Pine"
 msgstr ""
 
@@ -19116,7 +19116,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1000
-#: crates/core/src/commands.rs:13565
+#: crates/core/src/commands.rs:13564
 #: crates/ui-egui/src/lib.rs:6507
 msgid "Property Line"
 msgstr ""
@@ -19462,7 +19462,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:7777
+#: crates/core/src/model.rs:7909
 msgid "Reading elements"
 msgstr ""
 
@@ -19502,8 +19502,8 @@ msgstr ""
 msgid "Reading the IFC file"
 msgstr ""
 
-#: crates/core/src/commands.rs:6479
-#: crates/core/src/commands.rs:6504
+#: crates/core/src/commands.rs:6478
+#: crates/core/src/commands.rs:6503
 msgid "Reading the file"
 msgstr ""
 
@@ -19512,7 +19512,7 @@ msgstr ""
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:7821
+#: crates/core/src/model.rs:7953
 msgid "Reading the project"
 msgstr ""
 
@@ -20691,7 +20691,7 @@ msgstr ""
 msgid "Roll back"
 msgstr ""
 
-#: crates/core/src/model.rs:5593
+#: crates/core/src/model.rs:5573
 msgid "Roller"
 msgstr ""
 
@@ -20737,7 +20737,7 @@ msgstr ""
 msgid "Roof slope change"
 msgstr ""
 
-#: crates/core/src/model.rs:6921
+#: crates/core/src/model.rs:7039
 msgid "Roof tiles"
 msgstr "Dachziegel"
 
@@ -21446,7 +21446,7 @@ msgstr ""
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr ""
 
-#: crates/core/src/model.rs:6917
+#: crates/core/src/model.rs:7035
 msgid "Screed"
 msgstr "Estrich"
 
@@ -21605,7 +21605,7 @@ msgstr ""
 msgid "Section: {}"
 msgstr "Schnitt: {}"
 
-#: crates/core/src/model.rs:5592
+#: crates/core/src/model.rs:5572
 msgid "Sectional"
 msgstr ""
 
@@ -22507,9 +22507,9 @@ msgstr "Seiten"
 msgid "Sides:"
 msgstr "Seiten:"
 
-#: crates/core/src/model.rs:6976
-#: crates/core/src/model.rs:7037
-#: crates/core/src/model.rs:7047
+#: crates/core/src/model.rs:7094
+#: crates/core/src/model.rs:7155
+#: crates/core/src/model.rs:7165
 msgid "Siding"
 msgstr ""
 
@@ -22718,7 +22718,7 @@ msgstr ""
 msgid "Slanted with Wall"
 msgstr ""
 
-#: crates/core/src/model.rs:5588
+#: crates/core/src/model.rs:5568
 msgid "Sliding"
 msgstr "Schiebe-"
 
@@ -23842,7 +23842,7 @@ msgstr "Sweep-Verschmelzung: ein Pfad aus einer Linie oder einem Bogen und ein P
 msgid "Swept Blends"
 msgstr ""
 
-#: crates/core/src/model.rs:5586
+#: crates/core/src/model.rs:5566
 msgid "Swing"
 msgstr "Aufschlagrichtung"
 
@@ -26501,7 +26501,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1050
-#: crates/core/src/commands.rs:13607
+#: crates/core/src/commands.rs:13606
 msgid "Toposolid"
 msgstr ""
 
@@ -27241,11 +27241,11 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Ausrichtung entsperren"
 
-#: crates/core/src/commands.rs:22447
+#: crates/core/src/commands.rs:22443
 msgid "Unnamed"
 msgstr "Unbenannt"
 
-#: crates/core/src/commands.rs:6521
+#: crates/core/src/commands.rs:6520
 msgid "Unpacking the project"
 msgstr ""
 
@@ -28102,7 +28102,7 @@ msgstr ""
 msgid "Waste:"
 msgstr ""
 
-#: crates/core/src/model.rs:6969
+#: crates/core/src/model.rs:7087
 msgid "Water"
 msgstr ""
 
@@ -28558,7 +28558,7 @@ msgstr "Maßhilfslinienlücke zum Element"
 msgid "Witness Line Length"
 msgstr "Maßhilfslinienlänge"
 
-#: crates/core/src/model.rs:6960
+#: crates/core/src/model.rs:7078
 msgid "Wood"
 msgstr ""
 

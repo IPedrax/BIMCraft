@@ -419,7 +419,10 @@ fn a_viewports_title_shows_edits_visibility_type_place_and_formatting_in_propert
     pick(&mut h, Role::CheckBox, "Bold");
     let ty = &h.state().session.model.viewport_types[&name];
     assert!(ty.title_format.as_ref().is_some_and(|t| t.bold));
-    assert_eq!(ty.title_type, None, "the formatting lives in the viewport type, not a project text type");
+    assert!(
+        h.state().session.model.text_types.keys().all(|n| !n.starts_with("View Title")),
+        "the formatting lives in the viewport type, not a project text type"
+    );
     h.state_mut().run("undo", json!({}));
     assert!(!h.state().session.model.viewport_types[&name].title_format.as_ref().is_some_and(|t| t.bold));
 }
@@ -472,8 +475,7 @@ fn formatting_a_builtin_title_changes_the_viewport_types_title_format_in_one_und
     let tt = ty.title_format.clone().expect("bold title has its formatting inside its viewport type");
     assert!(tt.bold);
     assert_eq!((tt.size, tt.font.as_str()), (3.0, "BIMCraft Lettering"));
-    assert_eq!(ty.title_type, None, "no project text type is made or referenced");
-    assert!(!h.state().session.model.text_types.contains_key("View Title"));
+    assert!(!h.state().session.model.text_types.contains_key("View Title"), "no project text type is made or referenced");
     assert_eq!(h.state().session.history().len(), steps + 1, "the formatting change is one undo step");
     h.state_mut().run("undo", json!({}));
     assert_eq!(field(&h, vp, "title_format"), Value::Null);
@@ -539,7 +541,7 @@ fn edit_type_on_a_viewport_opens_viewport_type_properties_and_changes_the_type()
     let ty = &h.state().session.model.viewport_types[&name];
     assert!(!ty.title_rule_visible);
     assert!(ty.title_format.as_ref().is_some_and(|t| t.bold), "the dialog edits the type's own title format");
-    assert_eq!(ty.title_type, None);
+    assert!(h.state().session.model.text_types.keys().all(|n| !n.starts_with("View Title")));
 }
 
 #[test]

@@ -302,7 +302,7 @@ impl TextType {
     }
 }
 
-/// The look of a viewport title whose `title_type` is none: the built-in single-stroke lettering as it always was, with
+/// The look of a viewport title whose `title_format` is none: the built-in single-stroke lettering as it always was, with
 /// its name 3 mm tall (and its scale 2/3 of that). Editing its formatting in Properties makes a project type of it.
 pub fn builtin_title() -> TextType {
     TextType { font: LETTERING.into(), size: 3.0, ..TextType::default() }

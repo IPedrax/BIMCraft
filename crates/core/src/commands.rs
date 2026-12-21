@@ -1808,8 +1808,8 @@ pub static ALL: &[Command] = &[
          the frame (`title_margin`, mm, 12 by default), its offset from that base place (`title_offset`, paper mm, `[0, 0]` \
          by default), its own lettering format (`title_format`: font, size, bold, italic, underline, width factor, letter \
          spacing, colour and border; null, the built-in lettering) and the title's text template (`title_text`). A legacy \
-         `title_type` names a project text type and copies its formatting into `title_format`; an explicit `title_format` \
-         takes the type's own formatting and leaves `title_type` unset. \
+         `title_type` names a project text type and copies its formatting into `title_format`; it is not stored on the \
+         type. \
          `title_source` picks the standard title (`standard`, the default) or an annotation family as the title (`family`), \
          chosen by `title_family` (a family name, or its block with `type`, paper `offset`, constant instance `params` and \
          `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`); with `family` the \
@@ -2137,7 +2137,7 @@ pub static ALL: &[Command] = &[
          viewport title; `title_source` picks the standard title or an annotation family (`title_family`), which draws the \
          title instead of the standard fields. Returns {id, at, scale, angle, type, title_source, title_family, title_visible, \
          title_scale_visible, title_rule_visible, title_rule_extra, \
-         title_alignment, title_offset, title_margin, title_type, title_format, title_text}, \
+         title_alignment, title_offset, title_margin, title_format, title_text}, \
          and a `warning` when the view or its visible title reaches past the paper. Told a scale of its own, the \
          viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
          scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
@@ -5944,7 +5944,6 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("title_alignment".into(), json!(ty.title_alignment.word()));
             extra.insert("title_offset".into(), json!(ty.title_offset));
             extra.insert("title_margin".into(), json!(ty.title_margin));
-            extra.insert("title_type".into(), json!(ty.title_type));
             extra.insert("title_format".into(), json!(ty.title_format));
             extra.insert("title_text".into(), json!(ty.title_text));
             extra.insert("title_rendered".into(), json!(sheet::title_text(m, id)));
@@ -18233,9 +18232,6 @@ fn text_type(s: &mut Session, p: &Value) -> R {
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Text(n) if n.type_name == name)) {
             return Err(bad(c, format!("note {id} is of `{name}`; give it another type first")));
         }
-        if let Some((vt, _)) = m.viewport_types.iter().find(|(_, t)| t.title_type.as_deref() == Some(name.as_str())) {
-            return Err(bad(c, format!("viewport type `{vt}` uses text type `{name}`; give it another text type first")));
-        }
         m.text_types.remove(&name);
         m.standard_text_type_changed(&name, None);
         return Ok(json!({"deleted": name}));
@@ -22736,8 +22732,8 @@ pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 12] = [
 pub(crate) const LEGACY_VIEWPORT_TITLE_FIELDS: [&str; 12] = VIEWPORT_TYPE_TITLE_FIELDS;
 
 /// Applies to viewport type `t` the title-setting fields `p` gives, validating them: absent or null keeps what `t` has
-/// (`title_offset` resets to `[0, 0]`, `title_type` and `title_text` to their defaults on null). Other keys of `p` are
-/// ignored.
+/// (`title_offset` resets to `[0, 0]`, `title_format` and `title_text` to their defaults on null); `title_type` is a legacy
+/// way to copy a project text type's formatting into `title_format`. Other keys of `p` are ignored.
 pub(crate) fn apply_viewport_type_fields(c: &str, m: &Model, t: &mut crate::viewport::ViewportType, p: &Value) -> Result<(), String> {
     for (key, slot) in [
         ("title_visible", &mut t.title_visible),
@@ -22771,11 +22767,7 @@ pub(crate) fn apply_viewport_type_fields(c: &str, m: &Model, t: &mut crate::view
         t.title_alignment = title_alignment_param(c, Some(v))?;
     }
     if let Some(v) = p.get("title_type") {
-        t.title_type = title_type_param(c, m, Some(v))?;
-    }
-    if let Some(v) = p.get("title_type") {
         let name = title_type_param(c, m, Some(v))?;
-        t.title_type = name.clone();
         t.title_format = name.as_ref().and_then(|n| m.text_types.get(n).cloned());
     }
     if let Some(v) = p.get("title_format") {
@@ -22788,9 +22780,6 @@ pub(crate) fn apply_viewport_type_fields(c: &str, m: &Model, t: &mut crate::view
                 return Err(bad(c, format!("`title_format` is a text format {{font, size, …}} or null, got {other}")));
             }
         };
-        if !p.get("title_type").is_some_and(|v| !v.is_null()) {
-            t.title_type = None;
-        }
     }
     if let Some(v) = p.get("title_text") {
         t.title_text = title_text_param(c, Some(v))?;
@@ -22884,7 +22873,7 @@ fn place(s: &mut Session, p: &Value) -> R {
     let mut resolved = m.viewport_types.get(&type_name).cloned().unwrap_or_default();
     apply_viewport_type_fields(c, m, &mut resolved, p)?;
     resolved.check(&format!("viewport type `{type_name}`"), m).map_err(|e| bad(c, e))?;
-    let title_format = resolved.title_format.clone().or_else(|| resolved.title_type.as_ref().and_then(|n| m.text_types.get(n).cloned()));
+    let title_format = resolved.title_format.clone();
     let sheet = match p.get("sheet") {
         Some(Value::String(n)) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
         Some(v) => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
@@ -22968,15 +22957,6 @@ fn place(s: &mut Session, p: &Value) -> R {
         angle,
         follow_scale: own,
         detail_number,
-        old_title_visible: None,
-        old_title_scale_visible: None,
-        old_title_rule_visible: None,
-        old_title_rule_extra: None,
-        old_title_alignment: None,
-        old_title_margin: None,
-        old_title_offset: None,
-        old_title_type: None,
-        old_title_text: None,
     }));
     let mut out = json!({
         "id": id, "at": at, "scale": scale, "angle": angle, "type": type_name,
@@ -22985,7 +22965,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         "title_rule_visible": resolved.title_rule_visible, "title_rule_extra": resolved.title_rule_extra,
         "title_alignment": resolved.title_alignment.word(),
         "title_offset": resolved.title_offset, "title_margin": resolved.title_margin,
-        "title_type": resolved.title_type, "title_format": resolved.title_format, "title_text": resolved.title_text,
+        "title_format": resolved.title_format, "title_text": resolved.title_text,
     });
     if let Some(w) = warning {
         out["warning"] = json!(w);

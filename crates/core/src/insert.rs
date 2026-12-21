@@ -327,15 +327,10 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                     here(&Kind::LinePattern, p);
                 }
             }
-            // A viewport type's title text type and title family follow as this project names them.
+            // A viewport type's title family follows as this project names it.
             Kind::ViewportType => {
-                if let Some(t) = to.viewport_types.get_mut(&name) {
-                    if let Some(name) = t.title_type.as_mut() {
-                        here(&Kind::TextType, name);
-                    }
-                    if let Some(hf) = t.title_family.as_mut() {
-                        here(&Kind::Family, &mut hf.family);
-                    }
+                if let Some(hf) = to.viewport_types.get_mut(&name).and_then(|t| t.title_family.as_mut()) {
+                    here(&Kind::Family, &mut hf.family);
                 }
             }
             k @ (Kind::DetailGroup | Kind::ModelGroup) => {

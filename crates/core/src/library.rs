@@ -1872,9 +1872,6 @@ impl Model {
             }
         }
         for t in self.viewport_types.values_mut() {
-            if let Some(name) = t.title_type.as_mut().filter(|n| !n.is_empty()) {
-                f(&Kind::TextType, name);
-            }
             if let Some(hf) = t.title_family.as_mut() {
                 f(&Kind::Family, &mut hf.family);
             }

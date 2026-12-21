@@ -311,11 +311,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// See `family::cutting` for validation and cutter order.
 /// 22 also: a viewport's title settings belong to its viewport type (`viewport_types`, library entries of kind
 /// `viewport-type`, a project starting with `Title and Scale`): `title_visible`, `title_scale_visible`, `title_rule_visible`,
-/// `title_rule_extra`, `title_alignment`, `title_margin`, `title_offset`, `title_type`, `title_format`, `title_text`; hidden, its automatic
+/// `title_rule_extra`, `title_alignment`, `title_margin`, `title_offset`, `title_format`, `title_text`; hidden, its automatic
 /// scale line hidden on its own, its rule line hidden or made wider than the name, the name and its scale placed at the
 /// rule's left end, centre or right end, moved from its base place, spaced, lettered in its own title format
-/// (`title_format`; a file before it copies the project text type `title_type` named) or built-in lettering and written as a
-/// template of `{Parameter}` values of its view (`{View Name}` by default). A type's `title_source` picks the
+/// (`title_format`; a file naming a project text type in `title_type` copies that type into it when read) or built-in
+/// lettering and written as a template of `{Parameter}` values of its view (`{View Name}` by default). A type's `title_source` picks the
 /// standard title or an annotation family (`title_family`: its family, type, paper offset and parameter bindings to the
 /// view's title values). A viewport names its type (`type`). A file from before viewport types held those fields on each viewport; `Model::migrate` moves them into types made from
 /// them (sharing one where equal, `Viewport Title` or the default) and never writes them on a viewport again. An earlier
@@ -3490,26 +3490,6 @@ pub struct Viewport {
     /// A section's number on this sheet, if given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_number: Option<u64>,
-    /// A file from before viewport types held the title's settings on each viewport (FORMAT 22's old fields, `title_offset`
-    /// among them); they are read and moved into [`Model::viewport_types`] by [`Model::migrate`], and never written.
-    #[serde(default, rename = "title_visible", skip_serializing)]
-    pub old_title_visible: Option<bool>,
-    #[serde(default, rename = "title_scale_visible", skip_serializing)]
-    pub old_title_scale_visible: Option<bool>,
-    #[serde(default, rename = "title_rule_visible", skip_serializing)]
-    pub old_title_rule_visible: Option<bool>,
-    #[serde(default, rename = "title_rule_extra", skip_serializing)]
-    pub old_title_rule_extra: Option<f64>,
-    #[serde(default, rename = "title_alignment", skip_serializing)]
-    pub old_title_alignment: Option<TitleAlign>,
-    #[serde(default, rename = "title_margin", skip_serializing)]
-    pub old_title_margin: Option<f64>,
-    #[serde(default, rename = "title_offset", skip_serializing)]
-    pub old_title_offset: Option<P2>,
-    #[serde(default, rename = "title_type", skip_serializing)]
-    pub old_title_type: Option<String>,
-    #[serde(default, rename = "title_text", skip_serializing)]
-    pub old_title_text: Option<String>,
 }
 
 /// `degrees` brought into `[0, 360)`, counter-clockwise: what a viewport's `angle` is kept as. A number that isn't
@@ -6305,6 +6285,144 @@ pub struct Model {
     pub code_cache: crate::codes::Cache,
 }
 
+/// The title fields a viewport had before viewport types, and a viewport type had as a project text type's name in
+/// `title_type`: read and moved into `ViewportType` when the file is read, never held by the viewport or the type as such.
+const LEGACY_VIEWPORT_TITLE_KEYS: [&str; 9] = [
+    "title_visible",
+    "title_scale_visible",
+    "title_rule_visible",
+    "title_rule_extra",
+    "title_alignment",
+    "title_margin",
+    "title_offset",
+    "title_type",
+    "title_text",
+];
+
+/// Moves a project file's legacy title fields into its viewport types before it is read: per-viewport `title_visible`,
+/// `title_scale_visible`, `title_rule_visible`, `title_rule_extra`, `title_alignment`, `title_margin`, `title_offset`,
+/// `title_type` and `title_text` become a `ViewportType` the viewport names in `type` (equal settings share one, else
+/// `Viewport Title` or the starter set); a viewport type's `title_type` copies that project text type into `title_format`.
+/// A viewport without a `type` takes the default type.
+fn migrate_legacy_viewport_titles(v: &mut serde_json::Value) {
+    use serde_json::Value;
+    let Some(obj) = v.as_object_mut() else { return };
+    let text_types: BTreeMap<String, Value> = obj
+        .get("text_types")
+        .and_then(Value::as_object)
+        .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+        .unwrap_or_default();
+    let mut changed = false;
+    let mut types: BTreeMap<String, crate::viewport::ViewportType> = match obj.get("viewport_types") {
+        Some(raw) => {
+            let mut map = raw.as_object().cloned().unwrap_or_default();
+            for t in map.values_mut() {
+                let Some(to) = t.as_object_mut() else { continue };
+                if let Some(name) = to.remove("title_type") {
+                    changed = true;
+                    if to.get("title_format").is_none_or(Value::is_null) {
+                        to.remove("title_format");
+                        if let Some(tt) = name.as_str().and_then(|n| text_types.get(n)) {
+                            to.insert("title_format".into(), tt.clone());
+                        }
+                    }
+                }
+            }
+            let mut parsed = BTreeMap::new();
+            for (name, mut value) in map {
+                if value.as_object().is_some() {
+                    for p in crate::lenient::unknown::<crate::viewport::ViewportType>(&value) {
+                        crate::lenient::remove(&mut value, &p);
+                    }
+                }
+                match serde_json::from_value::<crate::viewport::ViewportType>(value) {
+                    Ok(t) => {
+                        parsed.insert(name, t);
+                    }
+                    Err(_) => return,
+                }
+            }
+            parsed
+        }
+        None => crate::viewport::default_types(),
+    };
+    if let Some(elements) = obj.get_mut("elements").and_then(Value::as_object_mut) {
+        for e in elements.values_mut() {
+            let Some(eo) = e.as_object_mut() else { continue };
+            if eo.get("category").and_then(Value::as_str) != Some("viewport") {
+                continue;
+            }
+            let has_legacy = LEGACY_VIEWPORT_TITLE_KEYS.iter().any(|k| eo.contains_key(*k));
+            let current = eo.get("type").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
+            if !has_legacy && current.is_some() {
+                continue;
+            }
+            let mut wanted = current.as_ref().and_then(|n| types.get(n).cloned()).unwrap_or_default();
+            if let Some(x) = eo.remove("title_visible")
+                && let Some(b) = x.as_bool()
+            {
+                wanted.title_visible = b;
+            }
+            if let Some(x) = eo.remove("title_scale_visible")
+                && let Some(b) = x.as_bool()
+            {
+                wanted.title_scale_visible = b;
+            }
+            if let Some(x) = eo.remove("title_rule_visible")
+                && let Some(b) = x.as_bool()
+            {
+                wanted.title_rule_visible = b;
+            }
+            if let Some(x) = eo.remove("title_rule_extra")
+                && let Some(n) = x.as_f64()
+            {
+                wanted.title_rule_extra = n;
+            }
+            if let Some(x) = eo.remove("title_alignment")
+                && let Ok(a) = serde_json::from_value::<TitleAlign>(x)
+            {
+                wanted.title_alignment = a;
+            }
+            if let Some(x) = eo.remove("title_margin")
+                && let Some(n) = x.as_f64()
+            {
+                wanted.title_margin = n;
+            }
+            if let Some(x) = eo.remove("title_offset") {
+                wanted.title_offset = if x.is_null() { P2(0.0, 0.0) } else { serde_json::from_value::<P2>(x).unwrap_or(P2(0.0, 0.0)) };
+            }
+            if let Some(x) = eo.remove("title_type") {
+                wanted.title_format = match x {
+                    Value::Null => None,
+                    Value::String(name) => {
+                        text_types.get(&name).and_then(|tt| serde_json::from_value::<crate::text::TextType>(tt.clone()).ok())
+                    }
+                    _ => None,
+                };
+            }
+            if let Some(x) = eo.remove("title_text")
+                && let Some(s) = x.as_str()
+            {
+                wanted.title_text = s.to_string();
+            }
+            let name = if let Some((n, _)) = types.iter().find(|(_, t)| **t == wanted) {
+                n.clone()
+            } else if types.len() < crate::viewport::MAX_TYPES {
+                let n = crate::viewport::fresh_name(&types, "Viewport Title");
+                types.insert(n.clone(), wanted);
+                n
+            } else {
+                crate::viewport::default_type(&types).map(String::from).unwrap_or_else(|| crate::viewport::DEFAULT_VIEWPORT.to_string())
+            };
+            eo.insert("type".into(), Value::String(name));
+            changed = true;
+        }
+    }
+    if changed && let Ok(t) = serde_json::to_value(&types) {
+        obj.insert("viewport_types".into(), t);
+    }
+}
+
 impl Model {
     /// What technical standard (NBR, ISO, ANSI, EU, JIS) drawing conventions follow: the project's own, else ISO. A project made
     /// before standards existed has none, and its sheets are not changed by guessing one from its language or units.
@@ -7746,6 +7864,12 @@ impl Model {
             return Ok(None);
         }
         let Some(raw) = elements else { return Ok(None) };
+        if let Some(raw_types) = top.get("viewport_types")
+            && let Ok(v) = serde_json::from_str::<Value>(raw_types.get())
+            && v.as_object().is_some_and(|m| m.values().any(|t| t.as_object().is_some_and(|o| o.contains_key("title_type"))))
+        {
+            return Ok(None);
+        }
         let raw: Vec<(String, &RawValue)> = raw.into_iter().collect();
         /// An element as a file holds it: its id, its GUID if it has one, it, and the fields of it left out.
         type Read = (Id, Option<Guid>, Element, Vec<String>);
@@ -7756,6 +7880,14 @@ impl Model {
                 Some(g) => Some(Guid::deserialize(g).ok()?),
                 None => None,
             };
+            if v.get("category").and_then(Value::as_str) == Some("viewport") {
+                let o = v.as_object()?;
+                let legacy = LEGACY_VIEWPORT_TITLE_KEYS.iter().any(|k| o.contains_key(*k));
+                let typed = o.get("type").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+                if legacy || !typed {
+                    return None;
+                }
+            }
             // A component's face paint this version can't read is left out on its own, by `after_read`.
             crate::paint::unread_face_paint(&mut v);
             if let Ok(e) = Element::deserialize(&v) {
@@ -7830,6 +7962,7 @@ impl Model {
         if format < 4 {
             pens_from_pixels(&mut v);
         }
+        migrate_legacy_viewport_titles(&mut v);
         let mut left_out = Vec::new();
         // An element is an internally tagged enum, which serde reads whole: each is looked into as its category's struct.
         let mut elements = v.get_mut("elements").map_or(Value::Null, Value::take);
@@ -8096,10 +8229,8 @@ impl Model {
         // A material's `transparency` (added within 8) has no step: a file without it reads as opaque, as it was.
         // 7 to 8: a note's size is its text type's. A note of a size gets a type of it.
         self.typed_notes();
-        // A file from before viewport types held their title settings on each viewport: types are made from them.
+        // A file from before viewport types held their title settings on each viewport: types are made from them on read.
         self.typed_viewports();
-        // A file from before title formatting was held by its viewport type copies the project text type it named.
-        self.typed_viewport_formats();
         // 8 to 9: freely ordered graphic line segments; existing dash/space/dot patterns need no conversion.
         // 9 to 10: a dimension may measure to a line's end (`point`) and run horizontal or vertical (`linear`), and has a
         // dimension type; one of 10 read by 9 would measure its points as lines. A dimension of 9 gets its kind's type.
@@ -8378,92 +8509,16 @@ impl Model {
         self.text_types = types;
     }
 
-    /// Each viewport from before viewport types given a type made from the title settings it held on it; a file without
-    /// viewport types gets the starter set first. The old title fields are cleared and never written again.
+    /// Each viewport with no type named takes the project's default viewport type, or a first one.
     fn typed_viewports(&mut self) {
         if self.viewport_types.is_empty() {
             self.viewport_types = crate::viewport::default_types();
         }
-        let default_name = crate::viewport::default_type(&self.viewport_types).map(String::from);
-        let mut types = std::mem::take(&mut self.viewport_types);
-        let text_types = self.text_types.clone();
+        let Some(default_name) = crate::viewport::default_type(&self.viewport_types).map(String::from) else { return };
         for e in self.elements.values_mut() {
             let Element::Viewport(v) = e else { continue };
-            let legacy = v.old_title_visible.is_some()
-                || v.old_title_scale_visible.is_some()
-                || v.old_title_rule_visible.is_some()
-                || v.old_title_rule_extra.is_some()
-                || v.old_title_alignment.is_some()
-                || v.old_title_margin.is_some()
-                || v.old_title_offset.is_some()
-                || v.old_title_type.is_some()
-                || v.old_title_text.is_some();
-            if !v.type_name.is_empty() && !legacy {
-                continue;
-            }
-            // A viewport with a type of ours keeps its type's settings and takes the old fields over them; one from before
-            // viewport types starts from the defaults.
-            let mut wanted = types.get(&v.type_name).cloned().unwrap_or_default();
-            if let Some(x) = v.old_title_visible {
-                wanted.title_visible = x;
-            }
-            if let Some(x) = v.old_title_scale_visible {
-                wanted.title_scale_visible = x;
-            }
-            if let Some(x) = v.old_title_rule_visible {
-                wanted.title_rule_visible = x;
-            }
-            if let Some(x) = v.old_title_rule_extra {
-                wanted.title_rule_extra = x;
-            }
-            if let Some(x) = v.old_title_alignment {
-                wanted.title_alignment = x;
-            }
-            if let Some(x) = v.old_title_margin {
-                wanted.title_margin = x;
-            }
-            if let Some(x) = v.old_title_offset {
-                wanted.title_offset = x;
-            }
-            if let Some(x) = v.old_title_type.clone() {
-                wanted.title_format = text_types.get(&x).cloned();
-                wanted.title_type = Some(x);
-            }
-            if let Some(x) = v.old_title_text.clone() {
-                wanted.title_text = x;
-            }
-            let name = if let Some((n, _)) = types.iter().find(|(_, t)| **t == wanted) {
-                n.clone()
-            } else if types.len() < crate::viewport::MAX_TYPES {
-                let n = crate::viewport::fresh_name(&types, "Viewport Title");
-                types.insert(n.clone(), wanted);
-                n
-            } else {
-                default_name.clone().unwrap_or_else(|| crate::viewport::DEFAULT_VIEWPORT.to_string())
-            };
-            v.type_name = name;
-            v.old_title_visible = None;
-            v.old_title_scale_visible = None;
-            v.old_title_rule_visible = None;
-            v.old_title_rule_extra = None;
-            v.old_title_alignment = None;
-            v.old_title_margin = None;
-            v.old_title_offset = None;
-            v.old_title_type = None;
-            v.old_title_text = None;
-        }
-        self.viewport_types = types;
-    }
-
-    /// A viewport type from before title formatting was held by the type itself, naming a project text type in `title_type`,
-    /// takes a copy of that text type's formatting into `title_format`.
-    fn typed_viewport_formats(&mut self) {
-        let text_types = self.text_types.clone();
-        for t in self.viewport_types.values_mut() {
-            if t.title_format.is_none()
-                && let Some(name) = &t.title_type
-            {
-                t.title_format = text_types.get(name).cloned();
+            if v.type_name.is_empty() {
+                v.type_name = default_name.clone();
             }
         }
     }

@@ -5048,8 +5048,8 @@ impl BimApp {
     /// A viewport's title: its source (the standard title or an annotation family) and the settings of that source; the
     /// standard title's own lettering format (the same formatting controls as Text Type Properties, from the shared
     /// descriptor), its margin and offset; or the annotation family, its type, offset and parameter links to the view's
-    /// title values. The formatting edits the type's own title_format; the legacy title_type is only read from older
-    /// files and legacy commands, and is copied into title_format by the migration.
+    /// title values. The formatting edits the type's own title_format; the legacy title_type is only an old file's or
+    /// command's input, copied into title_format and never stored on the type.
     fn viewport_title_properties(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
         let mut vps: Vec<(Id, &bimcraft_core::model::Viewport)> = Vec::with_capacity(ids.len());
         for &id in ids {

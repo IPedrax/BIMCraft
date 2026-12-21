@@ -102,10 +102,6 @@ pub struct ViewportType {
     /// Paper mm added to the title's base place: +x right, +y up.
     #[serde(default)]
     pub title_offset: P2,
-    /// Legacy project text type naming the standard title's lettering (read from older files, copied into `title_format` and
-    /// kept for references); none, the built-in lettering.
-    #[serde(default)]
-    pub title_type: Option<String>,
     /// How the standard title is lettered: its own formatting (font, size, bold, italic, underline, width factor, letter
     /// spacing, colour and border); none, the built-in single-stroke lettering. Held by the viewport type itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -130,7 +126,6 @@ impl Default for ViewportType {
             title_alignment: TitleAlign::Left,
             title_margin: TITLE_MARGIN,
             title_offset: P2(0.0, 0.0),
-            title_type: None,
             title_format: None,
             title_text: DEFAULT_TITLE_TEXT.into(),
             title_family: None,
@@ -149,15 +144,6 @@ impl ViewportType {
         }
         if !self.title_offset.is_finite() {
             return Err(format!("{who}: `title_offset` {:?} isn't a point [x, y] in mm", [self.title_offset.0, self.title_offset.1]));
-        }
-        if let Some(name) = &self.title_type
-            && !m.text_types.contains_key(name)
-        {
-            let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
-            return Err(format!(
-                "{who}: its title's text type `{name}` isn't in the project: there are {}",
-                if there.is_empty() { "none".to_string() } else { there.join(", ") }
-            ));
         }
         if let Some(format) = &self.title_format {
             format.check_who(&format!("{who}'s title format"))?;
