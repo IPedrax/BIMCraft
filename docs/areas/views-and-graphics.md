@@ -1308,13 +1308,15 @@ instance `params` and `bindings` of its instance text parameters to templates su
 parameters for its category) whose symbols draw the title at the title's base place plus its offset, its bounds from its
 marks; the standard title fields are then unused but kept for switching back. The
 automatic scale line under the rule can be hidden (`title_scale_visible`, Show
-Scale in Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or `title_bounds`. The
-rule itself can be hidden (`title_rule_visible`, Show Rule), made wider than the name by `title_rule_extra` mm, and the name
-and its automatic scale each sit at its left end, centre or right end (`title_alignment`); hidden rule, scale and extra width
-all stay out of `title_bounds`. `title_offset` is the type's too: typing Title Offset X/Y or dragging a title changes the
-type, so every viewport of it moves; the viewport itself keeps its sheet, view, place, scale, angle, follow-scale flag and
-detail number. `place` and `modify` still accept the old flat `title_*` fields: a change picks the type with those settings
-or makes one from the viewport's, so an old script keeps its per-viewport effect without changing another viewport's type. A
+Scale in Viewport Type Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or
+`title_bounds`. The rule itself can be hidden (`title_rule_visible`, Show Rule), made wider than the name by
+`title_rule_extra` mm, and the name and its automatic scale each sit at its left end, centre or right end
+(`title_alignment`); hidden rule, scale and extra width all stay out of `title_bounds`. `title_offset` is the type's too:
+typing Title Offset X/Y in Viewport Type Properties or dragging a title changes the type, so every viewport of it moves; the
+viewport instance's own Properties has no title parameters at all (they are reached by Edit Type, Viewport Type Properties),
+and the viewport itself keeps its sheet, view, place, scale, angle, follow-scale flag and detail number. `place` and
+`modify` still accept the old flat `title_*` fields: a change picks the type with those settings or makes one from the
+viewport's, so an old script keeps its per-viewport effect without changing another viewport's type. A
 file from before viewport types (no `viewport_types`, or a viewport without `type`) gets each viewport a type made from the
 old fields it held, `title_offset` among them, sharing one where they are equal (`Viewport Title`, numbered; the defaults use
 `Title and Scale`), and never writes the old fields again; that conversion happens on the file's JSON as it is read, so a

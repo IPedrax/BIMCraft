@@ -425,13 +425,14 @@ factor, letter spacing, colour, border, border offset and border pen, edited by 
 shows for a text note (drawn from one shared `TextType` descriptor and `textformat::text_format_controls`); none, the
 built-in single-stroke lettering. Editing the formatting changes the viewport type, so every viewport of it follows and no
 project text type is created or shared; a legacy `title_type` naming a project text type is accepted by the legacy command
-and copied from old files into `title_format` when the project is read, never stored on the type or viewport. A viewport
-type's formatting is in both Properties and Viewport Type Properties. The viewport element itself holds only what it is
-(sheet, view, type) and where/how it sits (place, scale, angle, follow-scale, detail number): every title setting, standard
-or annotation family, is edited on its viewport type. Title Offset X/Y (`title_offset`, paper mm, `[0, 0]` by default) is the type's manual shift of the title from
-its base place in both axes (+x right, +y up): typing them or dragging the title itself on the sheet in Modify changes the
-type's offset, so every viewport of the type follows, while only the title moves and the viewport stays, one Undo. Title
-Source (`title_source`, `standard` by default) picks what draws the title: Standard
+and copied from old files into `title_format` when the project is read, never stored on the type or viewport. The viewport
+element itself holds only what it is (sheet, view, type) and where/how it sits (place, scale, angle, follow-scale, detail
+number): every title setting, standard or annotation family, belongs to its viewport type and is edited only in Viewport
+Type Properties (Edit Type) — selecting a viewport's Properties shows its own parameters and no title controls or group.
+Title Offset X/Y (`title_offset`, paper mm, `[0, 0]` by default) is the type's manual shift of the title from its base
+place in both axes (+x right, +y up): typing them in Viewport Type Properties or dragging the title itself on the sheet in
+Modify changes the type's offset, so every viewport of the type follows, while only the title moves and the viewport stays,
+one Undo. Title Source (`title_source`, `standard` by default) picks what draws the title: Standard
 uses the controls above; Annotation Family hides those standard title controls and opens Title Family (`title_family`, an
 annotation family of the project), Family Type, Family Offset X/Y and a field for each of the family's instance text
 parameters. Each parameter is bound to a template of the view's title values (`{View Name}`, `{View Scale}`,
