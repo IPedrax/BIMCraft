@@ -68,9 +68,10 @@ impl Scene {
                 continue;
             }
             skins_for(after, &mut skins, &own);
-            faces.extend(own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))));
+            let codes = Faces::from_iter(own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p)))).0;
+            faces.extend_codes(&codes);
             smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-            planes.extend(own.iter().map(|t| plane_number(table.assign_over(&self.table, t))));
+            planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_over_as(&self.table, t, *f))));
             let box_ = bounds(own.iter().flat_map(|t| t.p)).unwrap_or_default();
             let start = tris.len();
             tris.extend(own);
