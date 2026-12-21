@@ -278,6 +278,7 @@ icon_names! {
     Revolve,
     Sweep,
     SweptBlend,
+    ModelByCode,
     VoidForms,
     ModelText,
     Connector,
@@ -1846,6 +1847,35 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             g.cubic([(18.0, 14.0), (13.0, 14.0), (10.0, 18.5), (3.5, 18.5)]);
             g.ellipse((3.5, 17.0), (0.0, 1.5), (0.9, 0.0), false);
         }
+        Icon::ModelByCode => {
+            // A box with code on its face: a form whose shape a script makes, braces round a hash. Bigger on its face when
+            // compact, for room between the hash's strokes.
+            if compact {
+                g.closed(&[(2.0, 7.0), (17.0, 7.0), (17.0, 22.0), (2.0, 22.0)]);
+                g.line(&[(2.0, 7.0), (6.5, 2.5), (21.5, 2.5), (17.0, 7.0)]);
+                g.line(&[(21.5, 2.5), (21.5, 17.5), (17.0, 22.0)]);
+                g.cubic([(5.8, 10.9), (4.8, 10.9), (5.8, 14.5), (4.3, 14.5)]);
+                g.cubic([(4.3, 14.5), (5.8, 14.5), (4.8, 18.1), (5.8, 18.1)]);
+                g.cubic([(13.2, 10.9), (14.2, 10.9), (13.2, 14.5), (14.7, 14.5)]);
+                g.cubic([(14.7, 14.5), (13.2, 14.5), (14.2, 18.1), (13.2, 18.1)]);
+                g.line(&[(8.3, 11.65), (7.9, 17.35)]);
+                g.line(&[(11.1, 11.65), (10.7, 17.35)]);
+                g.line(&[(7.0, 13.1), (12.0, 13.1)]);
+                g.line(&[(6.8, 15.9), (11.8, 15.9)]);
+            } else {
+                g.closed(&[(2.0, 8.5), (15.5, 8.5), (15.5, 22.0), (2.0, 22.0)]);
+                g.line(&[(2.0, 8.5), (8.0, 2.5), (21.5, 2.5), (15.5, 8.5)]);
+                g.line(&[(21.5, 2.5), (21.5, 16.0), (15.5, 22.0)]);
+                g.cubic([(5.9, 11.75), (4.9, 11.75), (5.9, 15.25), (4.4, 15.25)]);
+                g.cubic([(4.4, 15.25), (5.9, 15.25), (4.9, 18.75), (5.9, 18.75)]);
+                g.cubic([(11.6, 11.75), (12.6, 11.75), (11.6, 15.25), (13.1, 15.25)]);
+                g.cubic([(13.1, 15.25), (11.6, 15.25), (12.6, 18.75), (11.6, 18.75)]);
+                g.line(&[(7.95, 12.5), (7.55, 18.0)]);
+                g.line(&[(9.95, 12.5), (9.55, 18.0)]);
+                g.line(&[(6.65, 14.25), (10.85, 14.25)]);
+                g.line(&[(6.45, 16.25), (10.65, 16.25)]);
+            }
+        }
         Icon::VoidForms => {
             // A solid drawn in dots: a void, there only to take its volume out of the solids it meets. A dot at each corner,
             // two along each sloping edge and one along each upright one, which is shorter; one along each when compact.
@@ -2539,7 +2569,7 @@ mod tests {
 
     #[test]
     fn the_family_editors_forms_each_have_their_own_drawing() {
-        // Create > Forms had one icon for all six, Create Form's: each is its own now, and none is Create Form's or the
+        // Create > Forms had one icon for all six, Create Form's: each is its own now (and Model by Code's), and none is Create Form's or the
         // box a component is.
         let forms = [
             Icon::Extrusion,
@@ -2547,6 +2577,7 @@ mod tests {
             Icon::Revolve,
             Icon::Sweep,
             Icon::SweptBlend,
+            Icon::ModelByCode,
             Icon::VoidForms,
             Icon::CreateForm,
             Icon::Component,

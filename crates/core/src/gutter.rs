@@ -279,7 +279,7 @@ fn mesh(m: &Model, all: &Everyone<'_>, r: &Roof, g: &Gutter) -> Result<Vec<Built
         if crate::geom::area(&footprint) < 0.0 {
             footprint.reverse();
         }
-        out.push(Built { tris, material: t.material.clone(), footprint, bottom: run.z + bottom, top: run.z + top });
+        out.push(Built { tris, material: t.material.clone(), footprint, bottom: run.z + bottom, top: run.z + top, arc: None });
     }
     Ok(out)
 }
