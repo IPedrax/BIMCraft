@@ -92,7 +92,7 @@ pub(crate) fn resolve(m: &Model, v: &serde_json::Value, at: &str) -> Result<serd
 
 /// Whether line `l` lies on the face `p` names, as Pick Walls placed it: run on or cut back along it, never off it.
 pub fn lies_on_face(m: &Model, p: &Picked, l: &Curve) -> bool {
-    carrier(m, p).is_some_and(|c| lies_on(l, &c))
+    m.elements.id(p.wall).and_then(|id| walls::face_line_plan(m, id, p.face, p.offset)).is_some_and(|c| lies_on(l, &c))
 }
 
 /// Whether `c` is straight, and its ends.

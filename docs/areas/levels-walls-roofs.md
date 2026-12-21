@@ -428,7 +428,9 @@ puts the plate height where the underside meets the wall's outside face, `rafter
 the line was picked on the core (Revit's Extend into wall (to core)), else the finish's. The user checked this in Revit 2027:
 a truss crosses the base height at the exterior face, a rafter at the interior. `Model::roof_bearing(r, edge)` says how far
 in from the eave that face is, and the eave stands that run at its slope lower (`edge_plate`, the one rule `eave_height` and
-the faces share), so the moved-edge skeleton above builds it. Left out, on a line drawn by hand, a curved or skewed face, or
+the faces share), so the moved-edge skeleton above builds it. The faces are read in plan, along the wall's own run and
+not cut by its joins (`walls::face_line_plan`), since the joins need the walls' heights and a wall attached to the roof
+takes its top from the roof: walls attached to the roof picked on them stop under it, as in Revit. Left out, on a line drawn by hand, a curved or skewed face, or
 a line no longer on its face, the edge bears at the eave datum. A roof's picked lines follow their walls after each
 command, as a floor's do (`pick_walls::follow`): a wall moved, flipped or given another type moves its eave, the overhang
 kept out from the face (the user checked both in Revit 2027), and each edge's slope, plate offset and gable stay with the
