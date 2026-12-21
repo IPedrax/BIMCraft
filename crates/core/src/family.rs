@@ -62,6 +62,7 @@ pub use nested::{Keep, NestedFamily, NestedInstance};
 pub use options::{MAX_OMNICLASS, OPTION_KEYS, OmniClass};
 pub use origin::PlacedOrigin;
 pub use paint::unread_paint;
+pub use profile::PROFILE_SKETCH;
 pub use visibility::Visibility;
 
 /// A resolved model line and its project subcategory.
@@ -2849,9 +2850,10 @@ impl Family {
         (class.into(), kind.unwrap_or(predefined).into(), object.map(Cow::Borrowed))
     }
 
-    /// The IFC class it remembers, where it is a generic family: what its components go out as.
+    /// The IFC class it remembers, where it is a generic family: what its components go out as; or a profile family's
+    /// Export to IFC As: what the sweeps of it go out as.
     pub fn remembered(&self) -> Option<&IfcClass> {
-        self.ifc.as_ref().filter(|_| self.category == Category::Generic)
+        self.ifc.as_ref().filter(|_| matches!(self.category, Category::Generic | Category::Profile))
     }
 
     /// Whether it's sound: its parameters named once each, so formulas can say them, and holding
@@ -4671,7 +4673,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
         json!({
             "category": "door",
             "operation": "swing",
-            "parameters": [size(width, 900.0), size(height, 2100.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
+            "parameters": [size(width, 900.0), size(height, 2100.0), size(sill, 0.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
             "types": sizes(&[("900 x 2100", 900.0, 2100.0), ("800 x 2100", 800.0, 2100.0), ("1000 x 2100", 1000.0, 2100.0)]),
             "forms": forms,
             "symbols": [
@@ -4693,7 +4695,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
         json!({
             "category": "door",
             "operation": "double-swing",
-            "parameters": [size(width, 1500.0), size(height, 2100.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
+            "parameters": [size(width, 1500.0), size(height, 2100.0), size(sill, 0.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &timber), material(&leaf_mat, &timber)],
             "types": sizes(&[("1500 x 2100", 1500.0, 2100.0), ("1200 x 2100", 1200.0, 2100.0), ("1800 x 2100", 1800.0, 2100.0)]),
             "forms": forms,
             "symbols": [
@@ -4720,7 +4722,7 @@ fn hosted_library(language: crate::language::Language) -> Vec<(String, Value)> {
         json!({
             "category": "door",
             "operation": "sliding",
-            "parameters": [size(width, 2000.0), size(height, 2100.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &metal), material(&leaf_mat, &glass)],
+            "parameters": [size(width, 2000.0), size(height, 2100.0), size(sill, 0.0), size(&frame, 50.0), size(&leaf, 40.0), material(&frame_mat, &metal), material(&leaf_mat, &glass)],
             "types": sizes(&[("2000 x 2100", 2000.0, 2100.0), ("1500 x 2100", 1500.0, 2100.0), ("2400 x 2100", 2400.0, 2100.0)]),
             "forms": forms,
             "symbols": [
