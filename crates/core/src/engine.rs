@@ -1009,6 +1009,8 @@ impl Session {
                     crate::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
+                    // A hardscape on a toposolid lies on it again where the command reshaped the ground.
+                    crate::site::hardscape::follow(self, &before)?;
                     // Tests hold that to what following every level makes.
                     #[cfg(test)]
                     {
