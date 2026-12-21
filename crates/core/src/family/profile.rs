@@ -462,7 +462,12 @@ pub fn template_notes(template: &str) -> Result<(&'static str, serde_json::Value
             note(gap, OUT, "Center of Mullion", "left", "middle"),
             note(-OUT / 2.0, OUT / 2.0, "Interior", "right", "middle"),
             note(-OUT / 2.0, -OUT / 2.0, "Exterior", "right", "middle"),
-            note(OUT / 2.0, -OUT / 2.0, "Curtain panels stop where the outline crosses Center (Front/Back).", "left", "middle"),
+            // In short lines beside the others, so the view fitted to the notes shows them as large as the other templates'
+            // (one long line ran far out to the right and shrank them all).
+            note(2.0 * NOTE, -OUT / 2.0, "Curtain panels stop", "left", "middle"),
+            note(2.0 * NOTE, -OUT / 2.0 - 1.6 * NOTE, "where the outline", "left", "middle"),
+            note(2.0 * NOTE, -OUT / 2.0 - 3.2 * NOTE, "crosses Center", "left", "middle"),
+            note(2.0 * NOTE, -OUT / 2.0 - 4.8 * NOTE, "(Front/Back).", "left", "middle"),
         ],
         "Profile - Rail" => vec![note(gap, OUT, "Rail Centerline", "left", "middle"), note(OUT / 2.0, NOTE, "Rail Top", "left", "bottom")],
         // The stair below the tread and behind the riser; the nosing in front of the riser, under the tread.
