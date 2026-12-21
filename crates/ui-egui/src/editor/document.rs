@@ -789,6 +789,12 @@ impl BimApp {
             // sweep builds) or its symbolic lines (drawn where a sweep is cut square), by the Subcategory chosen.
             DocTab::Create if ed.category == bimcraft_core::family::Category::Profile => profile_detail_panel(ui, ed),
             DocTab::Create => ribbon::panel(ui, msg!("Forms"), |ui| {
+                if ed.category == bimcraft_core::family::Category::Profile {
+                    ui.label(t(
+                        "A profile is its outline alone: select it and Edit Extrusion to draw it again, and dimension, align and lock its lines to reference planes.",
+                    ));
+                    return;
+                }
                 if ed.category.is_paper() {
                     ui.label(if ed.category == bimcraft_core::family::Category::TitleBlock {
                         t("A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region.")
