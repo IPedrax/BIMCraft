@@ -565,3 +565,154 @@ fn which_finds_the_fascia_a_pick_is_on() {
     assert_eq!(crate::fascia::which(&s.model, id, [f64::NAN, 0.0, 0.0], 10.0), None);
     assert_eq!(crate::fascia::which(&s.model, 999_999, mid, 10.0), None);
 }
+
+#[test]
+fn two_roofs_sharing_an_edge_or_a_corner_each_keep_their_fascias_and_mitres() {
+    // Side by side, the same fascia on every eave of both (as `fascia` with no edges gives): each keeps its four runs, and a
+    // run never mitres with the other roof's run going back along the edge they share.
+    let mut s = Session::new();
+    cornice(&mut s);
+    let roof_on = |s: &mut Session, b: Value| run(s, "roof", json!({"boundary": b, "slope": 30}))["id"].as_u64().unwrap() as Id;
+    let a = roof_on(&mut s, json!([[0, 0], [4000, 0], [4000, 4000], [0, 4000]]));
+    let b = roof_on(&mut s, json!([[4000, 0], [8000, 0], [8000, 4000], [4000, 4000]]));
+    run(&mut s, "fascia", json!({"roof": b, "type": "Small"}));
+    let alone: Vec<f64> = fascias(&s.model, b).iter().map(|t| volume(t)).collect();
+    run(&mut s, "fascia", json!({"roof": a, "type": "Small"}));
+    assert_eq!(fascias(&s.model, a).len(), 4);
+    let both: Vec<f64> = fascias(&s.model, b).iter().map(|t| volume(t)).collect();
+    assert_eq!(both.len(), 4, "the second roof's fascia is still built");
+    for (x, y) in alone.iter().zip(&both) {
+        assert!((x - y).abs() < 1.0, "its own corners mitre as before: {alone:?} {both:?}");
+    }
+    // Corner to corner: the second roof's corner there mitres with its own run, as it did alone.
+    let mut s = Session::new();
+    cornice(&mut s);
+    let a = roof_on(&mut s, json!([[0, 0], [4000, 0], [4000, 4000], [0, 4000]]));
+    let b = roof_on(&mut s, json!([[4000, 4000], [8000, 4000], [8000, 8000], [4000, 8000]]));
+    run(&mut s, "fascia", json!({"roof": b, "type": "Small"}));
+    let alone: Vec<f64> = fascias(&s.model, b).iter().map(|t| volume(t)).collect();
+    run(&mut s, "fascia", json!({"roof": a, "type": "Small"}));
+    let both: Vec<f64> = fascias(&s.model, b).iter().map(|t| volume(t)).collect();
+    assert_eq!(both.len(), 4);
+    for (x, y) in alone.iter().zip(&both) {
+        assert!((x - y).abs() < 1.0, "{alone:?} {both:?}");
+    }
+}
+
+#[test]
+fn a_footprint_given_again_in_another_order_keeps_its_fascia_on_the_same_eave() {
+    // On the south eave; the same square given again from its east line: the fascia stays on the south.
+    let (mut s, id) = hip();
+    run(&mut s, "fascia", json!({"roof": id, "edges": [0], "type": "Small"}));
+    let lines = json!([[[4000, 0], [4000, 4000]], [[4000, 4000], [0, 4000]], [[0, 4000], [0, 0]], [[0, 0], [4000, 0]]]);
+    run(&mut s, "edit_boundary", json!({"id": id, "sketch": lines}));
+    let r = roof(&s.model, id);
+    let south: Vec<usize> = r.edges().enumerate().filter(|(_, (a, b))| a.1.abs() < 1e-6 && b.1.abs() < 1e-6).map(|(k, _)| k).collect();
+    assert_eq!(r.fascias[0].edges, south, "{:?}", r.boundary);
+    assert!(all(&s.model, id).iter().flatten().all(|q| q[1] <= 1e-6), "built along the south");
+    // An L given again as another L with as many edges: the fascia keeps to the part of its edge that is left.
+    let mut s = Session::new();
+    cornice(&mut s);
+    let l = run(&mut s, "roof", json!({"boundary": [[0, 0], [8000, 0], [8000, 4000], [4000, 4000], [4000, 8000], [0, 8000]], "slope": 30}))
+        ["id"]
+        .as_u64()
+        .unwrap() as Id;
+    run(&mut s, "fascia", json!({"roof": l, "edges": [0], "type": "Small"}));
+    let lines = json!([
+        [[4000, 0], [8000, 0]],
+        [[8000, 0], [8000, 8000]],
+        [[8000, 8000], [0, 8000]],
+        [[0, 8000], [0, 4000]],
+        [[0, 4000], [4000, 4000]],
+        [[4000, 4000], [4000, 0]]
+    ]);
+    run(&mut s, "edit_boundary", json!({"id": l, "sketch": lines}));
+    assert!(all(&s.model, l).iter().flatten().all(|q| q[1] <= 1e-6 && q[0] >= 4000.0 - 1e-6), "on what is left of the south edge");
+}
+
+#[test]
+fn a_fascia_travels_with_its_edge_when_its_roof_is_moved_turned_or_mirrored() {
+    // Each lands its edge on a line another edge had: the fascia goes with its own edge, not to the one now on its old line.
+    let on = |boundary: Value, edge: usize, cmd: &str, p: Value| {
+        let mut s = Session::new();
+        cornice(&mut s);
+        let id = run(&mut s, "roof", json!({"boundary": boundary, "slope": 30}))["id"].as_u64().unwrap() as Id;
+        run(&mut s, "fascia", json!({"roof": id, "edges": [edge], "type": "Small"}));
+        let mut p = p;
+        p["ids"] = json!([id]);
+        run(&mut s, cmd, p);
+        let pts: Vec<P3> = all(&s.model, id).into_iter().flatten().collect();
+        assert!(!pts.is_empty());
+        (roof(&s.model, id).fascias[0].edges.clone(), pts)
+    };
+    let rect = json!([[0, 0], [6000, 0], [6000, 4000], [0, 4000]]);
+    // Moved 4 m north: the north eave's fascia goes north with it.
+    let (_, pts) = on(rect.clone(), 2, "move", json!({"by": [0, 4000]}));
+    assert!(pts.iter().all(|q| q[1] >= 8000.0 - 1e-6), "{pts:?}");
+    // An L moved: the same edge.
+    let l = json!([[0, 0], [2000, 0], [2000, 2000], [4000, 2000], [4000, 6000], [0, 6000]]);
+    let (edges, pts) = on(l, 2, "move", json!({"by": [2000, 2000]}));
+    assert_eq!(edges, vec![2]);
+    assert!(pts.iter().all(|q| q[0] >= 4000.0 - 1e-6 && q[0] <= 6100.0 && q[1] >= 3800.0 && q[1] <= 4000.0 + 1e-6), "{pts:?}");
+    // Turned half round: the south eave's fascia is on the north now.
+    let (_, pts) = on(rect.clone(), 0, "rotate", json!({"about": [3000, 2000], "angle": 180}));
+    assert!(pts.iter().all(|q| q[1] >= 4000.0 - 1e-6), "{pts:?}");
+    // Mirrored: the west eave's fascia is on the east.
+    let (_, pts) = on(rect, 3, "mirror", json!({"axis": [[3000, 0], [3000, 1000]]}));
+    assert!(pts.iter().all(|q| q[0] >= 6000.0 - 1e-6), "{pts:?}");
+    // A square turned a quarter: the south eave's fascia is on the east.
+    let square = json!([[0, 0], [4000, 0], [4000, 4000], [0, 4000]]);
+    let (_, pts) = on(square, 0, "rotate", json!({"about": [2000, 2000], "angle": 90}));
+    assert!(pts.iter().all(|q| q[0] >= 4000.0 - 1e-6), "{pts:?}");
+}
+
+#[test]
+fn a_section_cuts_a_fascia_in_its_own_fill_never_banded_with_its_roofs_layers() {
+    // A roof of three layers with the cornice round its eaves, cut across its south eave: the roof's cut is banded by its
+    // layers, the fascia's (y -100 to 0, under the eave) is one region with nothing of the roof's drawn across it.
+    use crate::render::{self, Part, Prim};
+    let mut s = Session::new();
+    cornice(&mut s);
+    run(
+        &mut s,
+        "type",
+        json!({"category": "roof", "name": "Slate on rafters", "layers": [
+            {"material": "Ceramic tile", "thickness": 20, "function": "finish"},
+            {"material": "Plaster", "thickness": 19, "function": "substrate"},
+            {"material": "Concrete", "thickness": 200, "function": "structure"}]}),
+    );
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30, "type": "Slate on rafters"}))
+        ["id"]
+        .as_u64()
+        .unwrap() as Id;
+    run(&mut s, "fascia", json!({"roof": id, "type": "Small"}));
+    let z = eave(&s.model, id);
+    let sec = run(&mut s, "section", json!({"start": [2000, -1000], "end": [2000, 5000]}))["id"].as_u64().unwrap() as Id;
+    run(&mut s, "detail", json!({"view": sec, "detail": "fine"}));
+    let view = render::section_fit(&s.model, sec, 1200, 800);
+    let d = render::section(&s.model, sec, view);
+    // Along the section is y + 1000: the fascia is 900 to 1000 along, z - 200 to z.
+    let inside = |p: P2| p.0 > 905.0 && p.0 < 995.0 && p.1 > z - 195.0 && p.1 < z - 5.0;
+    let mut roofs = 0;
+    let mut across = Vec::new();
+    for ((p, o), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
+        if *part == Part::Text || *o != Some(id) {
+            continue;
+        }
+        let rings: Vec<(Vec<(f32, f32)>, bool)> = match p {
+            Prim::Line { pts, closed, .. } => vec![(pts.clone(), *closed)],
+            Prim::Fill { rings, .. } => rings.iter().map(|r| (r.clone(), true)).collect(),
+            _ => continue,
+        };
+        for (pts, closed) in rings {
+            let mut pts: Vec<P2> = pts.iter().map(|q| view.mm(*q)).collect();
+            if closed {
+                pts.extend(pts.first().copied());
+            }
+            roofs += 1;
+            across.extend(pts.windows(2).map(|w| P2((w[0].0 + w[1].0) / 2.0, (w[0].1 + w[1].1) / 2.0)).filter(|m| inside(*m)));
+        }
+    }
+    assert!(roofs > 0, "the roof is cut");
+    assert!(across.is_empty(), "nothing of the roof's layers drawn across the fascia: {across:?}");
+}
