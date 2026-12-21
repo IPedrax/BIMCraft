@@ -291,6 +291,12 @@ impl Form {
         }
     }
 
+    /// Whether its shape is its sketch's: neither a file's triangles nor made by its code, which stand where they are made
+    /// and have no sketch, ends or plane to move, measure or lock.
+    pub fn sketched(&self) -> bool {
+        self.mesh.is_empty() && self.code.is_empty()
+    }
+
     /// Whether it is a revolve: its sketch has an axis.
     pub fn revolves(&self) -> bool {
         self.axis_line().is_some()
