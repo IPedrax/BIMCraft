@@ -471,9 +471,10 @@ pub fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Optio
                 let Some(path) = path::finish(m, *id, w, side, None) else { continue };
                 for t in path.intersections(from, delta) {
                     let z = a[2] + (b[2] - a[2]) * t;
-                    if t >= -behind && (m.base_z(w)..=m.top_z(w)).contains(&z) && best.as_ref().is_none_or(|(bt, ..)| t < *bt) {
+                    if t >= -behind && (m.base_z(w)..=m.top_z(w)).contains(&z) {
+                        // A curved face's path is the face itself: no run to check, so NaN for how far along it.
                         let p = from + delta * t;
-                        best = Some((t, *id, [p.0, p.1, z], side == SweepFace::Exterior));
+                        crossed.push((t, *id, [p.0, p.1, z], side == SweepFace::Exterior, f64::NAN));
                     }
                 }
             }
@@ -503,6 +504,9 @@ pub fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Optio
     // line, through the joins at its ends) is worked out only for those nearer than it.
     crossed.sort_by(|p, q| p.0.total_cmp(&q.0));
     crossed.into_iter().find_map(|(_, id, at, exterior, along)| {
+        if along.is_nan() {
+            return Some((id, at, exterior));
+        }
         let w = m.wall(id)?;
         let u = (w.end - w.start).unit();
         let face = if exterior { Face::ExteriorFinish } else { Face::InteriorFinish };
