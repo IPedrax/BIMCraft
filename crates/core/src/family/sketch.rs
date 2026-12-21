@@ -524,23 +524,23 @@ pub enum Finish {
     CrossesAxis,
 }
 
-/// A line or an arc as straight pieces, an arc's [`SEGMENTS`] to a whole turn (at least one), or as many as the build's
-/// [`super::Fineness`] needs, a circle's all round: what a
-/// form is built of, and what its loops are found from. It keeps its id and GUID.
+/// A line or an arc as straight pieces, none shorter than [`MIN_CHORD`] where the curve allows: an arc's [`SEGMENTS`] to a
+/// whole turn (at least one), or as many as the build's [`super::Fineness`] needs, a circle's all round: what a form is
+/// built of, and what its loops are found from. It keeps its id and GUID.
 pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
     use crate::curves::Curve;
     let curve = match &l.curve {
         Curve::Poly { points, arcs, closed: false } if points.len() == 2 && arcs.first().is_some_and(|t| *t != 0.0) => {
             let ax = Axis::new(points[0], points[1], arcs[0]);
-            let n = super::fineness::steps(arcs[0], ax.radius().unwrap_or(0.0));
             let len = ax.length();
+            let n = super::fineness::steps(arcs[0], ax.radius().unwrap_or(0.0)).min(most_chords(len, 1));
             let mut pts: Vec<P2> = (0..n).map(|k| ax.at(len * k as f64 / n as f64, 0.0)).collect();
             pts[0] = points[0];
             pts.push(points[1]);
             Curve::Poly { points: pts, arcs: Vec::new(), closed: false }
         }
         Curve::Circle { centre, radius } => {
-            let n = super::fineness::ring(*radius);
+            let n = super::fineness::ring(*radius).min(most_chords(std::f64::consts::TAU * radius, 3));
             let ring = (0..n)
                 .map(|k| (k as f64 * std::f64::consts::TAU / n as f64).sin_cos())
                 .map(|(s, c)| P2(centre.0 + radius * c, centre.1 + radius * s))
@@ -550,6 +550,15 @@ pub(crate) fn chorded(l: &SketchLine) -> SketchLine {
         other => other.clone(),
     };
     SketchLine { curve, ..l.clone() }
+}
+
+/// The shortest chord a curve is cut into, mm: past a sketch's tolerance (`crate::sketch::TOL`, 1 mm), so a small arc or circle
+/// (a CAD detail's 1/16" eased edge, a 1/8" hole) isn't refused as a polyline with points too close to tell apart.
+const MIN_CHORD: f64 = 1.5;
+
+/// The most chords a curve `length` mm long is cut into, none shorter than [`MIN_CHORD`], and never fewer than `least`.
+fn most_chords(length: f64, least: usize) -> usize {
+    if length.is_finite() && length > 0.0 { ((length / MIN_CHORD).floor() as usize).max(least) } else { least }
 }
 
 /// The most edges of other forms a sketch snaps to and picks.

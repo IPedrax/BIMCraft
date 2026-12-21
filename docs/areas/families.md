@@ -1518,7 +1518,8 @@ loops round its origin. The orientation is fixed for every user: the host's face
 toward +x, away from the host, +y up. It carries no material (whatever sweeps it names one), and `Family::check`
 (`check_profiles`) refuses forms, connectors, nested instances and the component options on it, and a type that
 sizes it into no loops or no area, naming the type. An empty profile is one being drawn and is refused only where it is
-swept. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
+swept. An arc or circle is cut into chords none shorter than 1.5 mm where it allows
+(`sketch::chorded`), so a CAD detail's 1/16" eased edge or 1/8" hole isn't refused as points too close to tell apart. Its lines are parts of the library, as a form's are (`Family::sketch_lines`); `rename_parameter` and the formula
 checks reach them. No other family has `profile` lines. The Family Editor carries them (`FamilyEditor::profile`), through its
 undo too, so a profile family opened there and loaded back keeps its outline; a project never places one as a component.
 
