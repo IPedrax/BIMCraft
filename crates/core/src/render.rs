@@ -3684,6 +3684,8 @@ fn section_base_cancellable(
     let mut cuts: std::collections::BTreeMap<Id, Vec<Vec<P2>>> = std::collections::BTreeMap::new();
     // A framed floor's or roof's members where the line cuts them: filled with the rest, patterned in their own material.
     let mut joists: std::collections::BTreeMap<Id, Vec<Vec<P2>>> = std::collections::BTreeMap::new();
+    // What a roof's fascias cut (a roof's meshes are its fascias): drawn in their own poché, never banded by the roof's layers.
+    let mut trims: std::collections::BTreeMap<Id, Vec<Vec<P2>>> = std::collections::BTreeMap::new();
     #[cfg(test)]
     let solids: Vec<&view3d::Solid> = work.shown(&look).collect();
     d.part(Part::Cut);
@@ -3747,6 +3749,9 @@ fn section_base_cancellable(
             let ring: Vec<P2> = ring.into_iter().map(|q| P2(q.0 + first, q.1)).collect();
             if joist {
                 joists.entry(s.owner()).or_default().push(ring.clone());
+            }
+            if matches!(s, view3d::Solid::Mesh { .. }) && matches!(m.elements.get(s.owner()), Some(Element::Roof(_))) {
+                trims.entry(s.owner()).or_default().push(ring.clone());
             }
             if member {
                 members.push((s.owner(), ring.clone()));
@@ -4093,8 +4098,12 @@ fn section_base_cancellable(
         // A shaped floor's or roof's over a level underside: the layers above its variable one from the top, those below it
         // from the bottom, the variable one between; any other's in proportion to their thicknesses.
         let variable = m.variable_under(owner);
+        let fascias = trims.get(&owner).map_or(&[][..], Vec::as_slice);
         d.owner = Some(owner);
         for r in rings {
+            if fascias.contains(r) {
+                continue;
+            }
             let Some([a0, b0, b1, a1]) = quad(r) else { continue };
             // Where each layer starts down from the top at each end.
             let down = |top: P2, bottom: P2| {

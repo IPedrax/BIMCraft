@@ -665,3 +665,54 @@ fn a_fascia_travels_with_its_edge_when_its_roof_is_moved_turned_or_mirrored() {
     let (_, pts) = on(square, 0, "rotate", json!({"about": [2000, 2000], "angle": 90}));
     assert!(pts.iter().all(|q| q[0] >= 4000.0 - 1e-6), "{pts:?}");
 }
+
+#[test]
+fn a_section_cuts_a_fascia_in_its_own_fill_never_banded_with_its_roofs_layers() {
+    // A roof of three layers with the cornice round its eaves, cut across its south eave: the roof's cut is banded by its
+    // layers, the fascia's (y -100 to 0, under the eave) is one region with nothing of the roof's drawn across it.
+    use crate::render::{self, Part, Prim};
+    let mut s = Session::new();
+    cornice(&mut s);
+    run(
+        &mut s,
+        "type",
+        json!({"category": "roof", "name": "Slate on rafters", "layers": [
+            {"material": "Ceramic tile", "thickness": 20, "function": "finish"},
+            {"material": "Plaster", "thickness": 19, "function": "substrate"},
+            {"material": "Concrete", "thickness": 200, "function": "structure"}]}),
+    );
+    let id = run(&mut s, "roof", json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]], "slope": 30, "type": "Slate on rafters"}))
+        ["id"]
+        .as_u64()
+        .unwrap() as Id;
+    run(&mut s, "fascia", json!({"roof": id, "type": "Small"}));
+    let z = eave(&s.model, id);
+    let sec = run(&mut s, "section", json!({"start": [2000, -1000], "end": [2000, 5000]}))["id"].as_u64().unwrap() as Id;
+    run(&mut s, "detail", json!({"view": sec, "detail": "fine"}));
+    let view = render::section_fit(&s.model, sec, 1200, 800);
+    let d = render::section(&s.model, sec, view);
+    // Along the section is y + 1000: the fascia is 900 to 1000 along, z - 200 to z.
+    let inside = |p: P2| p.0 > 905.0 && p.0 < 995.0 && p.1 > z - 195.0 && p.1 < z - 5.0;
+    let mut roofs = 0;
+    let mut across = Vec::new();
+    for ((p, o), part) in d.prims.iter().zip(&d.owners).zip(&d.parts) {
+        if *part == Part::Text || *o != Some(id) {
+            continue;
+        }
+        let rings: Vec<(Vec<(f32, f32)>, bool)> = match p {
+            Prim::Line { pts, closed, .. } => vec![(pts.clone(), *closed)],
+            Prim::Fill { rings, .. } => rings.iter().map(|r| (r.clone(), true)).collect(),
+            _ => continue,
+        };
+        for (pts, closed) in rings {
+            let mut pts: Vec<P2> = pts.iter().map(|q| view.mm(*q)).collect();
+            if closed {
+                pts.extend(pts.first().copied());
+            }
+            roofs += 1;
+            across.extend(pts.windows(2).map(|w| P2((w[0].0 + w[1].0) / 2.0, (w[0].1 + w[1].1) / 2.0)).filter(|m| inside(*m)));
+        }
+    }
+    assert!(roofs > 0, "the roof is cut");
+    assert!(across.is_empty(), "nothing of the roof's layers drawn across the fascia: {across:?}");
+}
