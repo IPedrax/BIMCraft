@@ -778,12 +778,12 @@ pub(crate) fn symbolic(m: &Model, id: Id, start: P2, u: P2, index: Option<&Index
         // Its symbolic lines as its type's locks carry them with the outline.
         let Ok(f) = f.flexed(&values) else { continue };
         let Ok(marks) = f.marks_tagged(&values) else { continue };
-        let Some((a, b)) = run(m, id, w, s, index) else { continue };
-        let length = a.dist(b);
+        let Some(path) = run(m, id, w, s, index) else { continue };
+        let length = path.length();
         if length <= TOL {
             continue;
         }
-        let d = (b - a).unit();
+        let (a, d) = (path.at(0.0), path.tangent(0.0));
         // Square to the run: the section's line runs across it, and crosses it within its length.
         if d.dot(u).abs() > 1e-6 {
             continue;
@@ -805,7 +805,7 @@ pub(crate) fn symbolic(m: &Model, id: Id, start: P2, u: P2, index: Option<&Index
         else {
             continue;
         };
-        if !pieces(m, id, w, (a, d, length), (z + bottom_top.0, z + bottom_top.1), index)
+        if !pieces(m, id, w, path, (z + bottom_top.0, z + bottom_top.1), index)
             .iter()
             .any(|(t0, t1)| (*t0 - TOL..=*t1 + TOL).contains(&along))
         {
