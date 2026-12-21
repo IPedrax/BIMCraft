@@ -8531,7 +8531,10 @@ impl BimApp {
                     })
                     .response
                     .labelled_by(l.id);
+                    // Each setting apart from the next, as the Dimension tool's Prefer and Place.
+                    ui.separator();
                     ui.checkbox(&mut self.tag_leader, t("Leader"));
+                    ui.separator();
                     let l = ui.label(t("Label:"));
                     ui.add(TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")))
                         .labelled_by(l.id);
