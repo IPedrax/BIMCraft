@@ -286,6 +286,18 @@ the part to keep. A failed trim leaves that first pick available for another tar
 Multiple Trim keeps the boundary across successive target edits while that indexed line is unchanged, and drops it if
 another edit removes, renumbers or changes it. Escape clears the first pick; Ctrl+Z takes back each trim as one draft step.
 
+The same panel has Move, Copy, Rotate, Mirror - Pick Axis and Mirror - Draw Axis (`sketch/transform.rs`), greyed until lines are
+picked (a click, a box or a Tab chain); typed (MV, CO, RO, MM, DM) with nothing picked they say so. They are the element tools
+(`Tool::Move` and the rest), with the same clicks, previews, Options Bar (Constrain, Multiple, Rotate's Angle and Place Centre,
+Copy) and an angle or a distance typed over the view; while a sketch is open `shift_selection`, `turn` and `reflect` take its
+picked lines instead of the selection, through `Curve::map`, so an arc, a circle or a spline moves, turns and mirrors as a
+curve. A moved line keeps its id; a copy is new, and the copies are picked after. Mirror - Pick Axis takes a straight sketch line,
+or a wall's, a grid's or a line's axis. Rotate turns about the middle of what is picked until Space or Place Centre moves it.
+Escape steps back a point (Move's base, Rotate's start) before it puts the tool down. Each finished operation is one step of the
+sketch's Ctrl+Z, the model untouched until Finish Edit Mode, and a line Pick Walls placed loses its wall once moved off its face.
+In the 3D view they take their points on the sketch's plane (`sketch3d.rs`, snapped as its other tools are), not the element
+tools' points on the model (`edits_3d` is off while sketching), with their marks and the picked lines' shadow drawn there.
+
 A point picked in a plan lands where `snap::snap` says, the core's so every front end agrees: on the end, middle or centre of
 what's drawn (`Scene::of`; a column, structural column or footing gives its centre, the ends of its outline's corners and the middles of its edges from `Model::column_outline`, a round one's four quadrants), a round detail line's quadrants (`rounds`: a circle's, an ellipse's or an arc's points along its axes),
 where two straight lines (walls, grids; not arcs) or a detail line's chords cross (never a line's chords with each other), where a
@@ -293,7 +305,7 @@ line from the last point touches a circle or an arc (`tangents`), else a scan's 
 ([point clouds](point-clouds.md)), the foot of the perpendicular from the last point
 to one, a guide through that point at
 a multiple of `Snaps::angle` from east or from the line before it (where the guide crosses a wall or grid it lands there, and a
-grid point lying on it beats a rounded length), a wall's own line (its exterior face, its centre line or its interior face, whichever the pointer is nearest: `Model::reference_lines`, the same three a dimension measures to), the nearest point of a detail line, the ends of a door's or a window's two jambs (the lines its dimensions measure to, each across its wall) with the middle of the opening a point of its own, else the nearest 10 mm.
+grid point lying on it beats a rounded length), a wall's own line (its exterior face, its centre line or its interior face, whichever the pointer is nearest: `Model::reference_lines`, the same three a dimension measures to), the nearest point of a detail line, the ends of a door's or a window's two jambs (the lines its dimensions measure to, each across its wall) with the middle of the opening a point of its own, else the nearest 10 mm. That step gets finer as the view zooms in (5, 2, then 1 mm, the coarsest no wider than a quarter of the snap's reach, `snap::step`), as Revit's snap increments do, so the pointer never jumps across an invisible 10 mm grid on a close view (issue 915); with Snaps Off (SO) the next point lands exactly where it is picked (`Snaps::off`, `Snaps::round`).
 The walls the cursor reaches add their outlines as the plan draws them (`outlines`: the corners and the
 faces as lines), and a stair its corners, riser ends and landing edges (`stairs::reference_edges`); while the Stair
 tool drafts one, `Snaps::stair_corners` keeps a stair to its location line's corners (`stairs::line_corners`). In a section or an
@@ -554,6 +566,15 @@ and `Model::check` refuses a tag whose host has none, or whose `label` isn't a f
 is drawn in plans only (a door's in a box, a window's in a hexagon, any other's as plain text, with a leader line when it has one), follows its host, and goes
 with it. The Tag tool picks whatever `anchor` finds a point for, and the Options Bar's Label field is the `label` the click passes on; Tag All (`tag` without `ids`)
 still takes doors and windows unless given a `category`.
+
+A tag's `orientation` is Revit's (issue 873): `horizontal`, the default and what a file without one holds; `vertical`, a quarter turn
+counter-clockwise; or `model`, along what it names (`Model::tag_direction`: a door's or window's wall at the opening, a curved one's tangent, a
+wall's or a run's line, a column's or component's angle), turning as that turns. Horizontal and Vertical are the view's, so a plan turned to true
+north reads them level and upright; Model turns with the view. `render::tag_turn` works the turn out for every caller and keeps the lettering
+readable from the bottom or the right (`upright`), never upside down; the box or hexagon turns with it, and picking hits the turned box. Revit's
+family switch Rotate with Component is the same thing here, since tags have no families. What runs no way (a room, a floor) reads level, and
+`tag`'s reply warns of it. Revit's free Angle is not built: Model and readable lettering cover the issue. The Tag tool's Options Bar has
+Orientation, Properties has it under Graphics, and Space switches Horizontal and Vertical in the Tag tool and on a selection of tags only.
 
 Type Properties (`typeprops.rs`). Every kind of type opens in one dialog, after Revit's: the shared title bar, then `head` (Family, shown and not picked, and
 Type, with Duplicate… and Rename… beside it; either opens a Name row under it, Enter or its button doing it), then `table` (Parameter and Value
@@ -1152,14 +1173,14 @@ Family** (flips a half-turn back) or **Follow Family**. `{number}` is the view's
 when the type's numbering is Automatic. `section` and `elevation` take the type and number, and `elements`/`modify` give and take both with the
 finished `heading_text`.
 
-## The Massing tab's site tools
+## The Site tab
 
-`site/` adds one panel, **Context**, to the Massing tab (Revit's Massing & Site), after Model by Face. Import from OpenStreetMap opens the
+`site/` draws the Site tab (Revit's Massing & Site): **Model Site** and **Modify Site**, the ground's tools ([the site](site.md#the-site-tab)), and **Context**. Import from OpenStreetMap opens the
 area box (a distance round the site's place, or a box of degrees; its km² against the 25 km² cap, live) for `fetch_osm` (default and level
 heights; the Overpass query it
 will ask, live, with Copy), and Build Shell (`site/shell.rs`) runs `building_shell` on the selected masses (Storey height; Outer walls,
 Floors at each storey, Roof, Doors at the entrances), a box saying what was made and the notes. The fetch runs on a thread of its own
-and comes back through the unchanged command ([geofetch](geofetch.md#the-massing-tabs-site-tools)); while it runs the window's keys
+and comes back through the unchanged command ([geofetch](geofetch.md#the-site-tabs-context-tools)); while it runs the window's keys
 wait. Where the project is on Earth is Manage > Location's ([coordinates](coordinates.md)): with no place, the area box says so and
 Fetch is off. **Pick on Map** (`site/map.rs`), in the area box's box of degrees, opens OpenStreetMap's map (`GeoSource::tile`, two loader
 threads, only the tiles in view; the credit in the corner): drag to draw the box (Move map turns a drag back into a move; the wheel pressed
@@ -1233,7 +1254,7 @@ Detail Line draws in along/up coordinates with the existing Draw shapes (Pick Li
 Filled Region's sketch) places its points through one snap, `BimApp::section_snap` over `drawing_plane::snap`: the view's own
 detail lines, regions, notes, spots and dimensions, the levels and grids across it and the lines of the element under the cursor,
 their ends, middles and crossings (a floor's top on a wall's face) and the nearest point on them, as Manage > Snaps says; else the
-background grid when grid snapping is on; else the nearest 10 mm.
+background grid when grid snapping is on; else the nearest step, as in a plan (`snap::step`).
 
 Filled Region and Masking Region (FR) sketch in a section or an elevation too: the sketch lies on the view's drawing plane
 (`sketch3d::Surface::of_view`), as Edit Profile's lies on a wall's face, and Finish makes the region in the view.
