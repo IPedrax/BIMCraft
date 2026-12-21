@@ -234,7 +234,7 @@ msgstr "Talep Faktörü"
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23480
+#: crates/core/src/commands.rs:23492
 msgid "Dependent"
 msgstr "Bağımlı"
 
@@ -252,7 +252,7 @@ msgid "Desk"
 msgstr "Çalışma Masası"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23273
+#: crates/core/src/commands.rs:23285
 msgid "Detail"
 msgstr "Detay"
 
@@ -329,9 +329,9 @@ msgstr "Aydınlatma Tesisatı"
 msgid "Electrical Power"
 msgstr "Kuvvet Tesisatı"
 
-#: crates/core/src/commands.rs:23112
-#: crates/core/src/commands.rs:23140
-#: crates/core/src/commands.rs:29677
+#: crates/core/src/commands.rs:23124
+#: crates/core/src/commands.rs:23152
+#: crates/core/src/commands.rs:29689
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Görünüş"
@@ -721,7 +721,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:6685
-#: crates/core/src/commands.rs:27726
+#: crates/core/src/commands.rs:27738
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9954
@@ -1051,8 +1051,8 @@ msgstr "Şap"
 msgid "Seat Height"
 msgstr "Oturma Yüksekliği"
 
-#: crates/core/src/commands.rs:23000
-#: crates/core/src/commands.rs:29676
+#: crates/core/src/commands.rs:23012
+#: crates/core/src/commands.rs:29688
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1512
 msgid "Section"
@@ -1344,7 +1344,7 @@ msgstr "Sınırsız Yükseklik"
 msgid "Unclassified"
 msgstr "Sınıflandırılmamış"
 
-#: crates/core/src/commands.rs:23853
+#: crates/core/src/commands.rs:23865
 msgid "Unnamed"
 msgstr "Adsız"
 
