@@ -2491,6 +2491,24 @@ fn a_mirrored_component_is_its_familys_mirror_image() {
     );
 }
 
+/// `SWEEP_SHARD=1/4`: this run does every fourth command from the second, as one of CI's four sweep jobs. Anything else is all of them.
+fn sweep_shard(v: Option<&str>) -> (usize, usize) {
+    let parsed = v.and_then(|v| {
+        let (a, b) = v.split_once('/')?;
+        Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?))
+    });
+    parsed.filter(|&(a, b)| a < b).unwrap_or((0, 1))
+}
+
+#[test]
+fn a_sweep_shard_is_read_strictly() {
+    assert_eq!(sweep_shard(Some("1/4")), (1, 4));
+    assert_eq!(sweep_shard(Some("0/1")), (0, 1));
+    for bad in [None, Some(""), Some("x"), Some("4/4"), Some("1/0"), Some("-1/4"), Some("1/4/2")] {
+        assert_eq!(sweep_shard(bad), (0, 1), "{bad:?}");
+    }
+}
+
 #[test]
 fn hostile_params_never_panic_or_break_the_model() {
     let hostile = [
@@ -3582,8 +3600,16 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A beam armed by `reinforce`, and `rebar_detail`'s payloads.
     targeted.extend(crate::rebar_detail_tests::sweep_payloads(&mut base));
     let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
-    // Each command against each value, on a copy of the same session; the commands shared out between the cores.
-    let cmds: Vec<_> = commands().iter().filter(|c| !matches!(c.id, "open" | "save")).collect();
+    // Each command against each value, on a copy of the same session; the commands shared out between the cores, and in CI between
+    // jobs too (`sweep_shard`): the first shard also runs the rest of the test, after the commands.
+    let (shard, shards) = sweep_shard(std::env::var("SWEEP_SHARD").ok().as_deref());
+    let cmds: Vec<_> = commands()
+        .iter()
+        .filter(|c| !matches!(c.id, "open" | "save"))
+        .enumerate()
+        .filter(|(i, _)| i % shards == shard)
+        .map(|(_, c)| c)
+        .collect();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     std::thread::scope(|scope| {
         for share in 0..threads {
@@ -3616,6 +3642,9 @@ fn hostile_params_never_panic_or_break_the_model() {
             });
         }
     });
+    if shard != 0 {
+        return;
+    }
     // A typed stair of two storeys, last so that no id moves, and the payloads aimed at it and at stairs along a path: made
     // after the sweep of every command, which drawing it after each would slow by a sixth.
     targeted.extend(crate::codes::tests::sweep_payloads(&mut base));
