@@ -121,7 +121,9 @@ mod command {
         assert_eq!((&r["dn"], &r["capacity"]), (&json!(100.0), &json!(500.0)));
         let r = run(&mut s, "drain_size", json!({"units": 3, "min_dn": 75}));
         assert_eq!(r["dn"], json!(75.0), "never smaller than a drain flowing into it");
-        assert_eq!(crate::engine::find("drain_size").map(|c| c.undoable), Some(false));
+        // Undoable, so `apply` on a system is one step; called with numbers it changes nothing and makes none.
+        assert_eq!(crate::engine::find("drain_size").map(|c| c.undoable), Some(true));
+        assert!(s.history().is_empty(), "sizing by numbers makes no undo step: {:?}", s.history());
     }
 
     #[test]

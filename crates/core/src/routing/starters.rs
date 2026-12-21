@@ -219,8 +219,10 @@ fn elbow(kit: &Kit, sec: &Sec, angle: &str, radius: &str, extra: Vec<Value>, typ
     let mut parameters = sec.parameters();
     parameters.push(json!({"name": angle, "kind": "angle", "instance": true, "value": 90}));
     parameters.extend(extra);
+    // A pipe's elbow turns a little past square too: a stack's foot onto a drain that falls (the solver's pitch).
+    let most = if kit.carrier == "pipe" { 90.0 + super::solve::PITCH } else { 90.0 };
     let mut routing = json!({
-        "carrier": kit.carrier, "part": "elbow", "angle": angle, "angle_range": [5, 90], "sizes": [sec.names(), sec.names()]
+        "carrier": kit.carrier, "part": "elbow", "angle": angle, "angle_range": [5.0, most], "sizes": [sec.names(), sec.names()]
     });
     if kit.carrier == "cabletray" {
         routing["orientation"] = json!(match bend {
@@ -309,6 +311,93 @@ fn wye(kit: &Kit, main: &Sec, branch: &Sec, angle: &str, types: Value) -> Value 
     parameters.push(json!({"name": angle, "kind": "angle", "instance": true, "value": 45}));
     let routing = json!({
         "carrier": kit.carrier, "part": "wye", "angle": angle, "angle_range": [15, 75],
+        "sizes": [main.names(), main.names(), branch.names()]
+    });
+    kit.family("wye", parameters, types, forms, symbols, connectors, routing)
+}
+
+/// A drain's sanitary tee: a tee whose branch sweeps into the run toward +x, the way the flow goes on (the solver sets
+/// its inlet, connector 1, on the run's higher side), so what comes down the branch turns with the flow.
+fn sanitary_tee(kit: &Kit, main: &Sec, branch: &Sec, types: Value) -> Value {
+    let (ga, gb) = ((kit.grow)(&main.across()), (kit.grow)(&branch.across()));
+    // The sweep's radius clears its own profile, so it never folds over itself; the run reaches past where it lands.
+    let r = format!("({} / 2 + {gb} + 5)", branch.across());
+    let l = format!("max({} / 2 + {}, {r} + {})", branch.across(), (kit.collar)(&branch.across()), (kit.collar)(&branch.across()));
+    let lb = format!("max({} / 2 + {}, {r} + 10)", main.across(), (kit.collar)(&main.across()));
+    let neg = |e: &str| format!("-({e})");
+    let forms = vec![
+        along_x(main, &ga, &neg(&l), &l),
+        json!({
+            "sketch": [
+                {"start": [0, lb.clone()], "end": [0, r.clone()]},
+                {"start": [0, r.clone()], "end": [r.clone(), 0], "turn": 90}
+            ],
+            "sweep": {"profile": branch.outline(&gb, false)}
+        }),
+    ];
+    let connectors = vec![
+        main.connector(kit.connector, [neg(&l), zero(), zero()], [s("-1"), zero(), zero()]),
+        main.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
+        branch.connector(kit.connector, [zero(), lb.clone(), zero()], [zero(), s("1"), zero()]),
+    ];
+    // Its single line: the run, and the branch's sweep into it.
+    let mut sweep = vec![[zero(), lb.clone()], [zero(), r.clone()]];
+    for k in 1..4 {
+        let phi = format!("({} * {k} / 4)", 90);
+        sweep.push([format!("{r} * (1 - cos({phi}))"), format!("{r} * (1 - sin({phi}))")]);
+    }
+    sweep.push([r.clone(), zero()]);
+    let symbols = vec![kit.line(vec![[neg(&l), zero()], [l.clone(), zero()]]), kit.line(sweep)];
+    let mut parameters = main.parameters();
+    parameters.extend(branch.parameters());
+    let routing = json!({"carrier": kit.carrier, "part": "tee", "sizes": [main.names(), main.names(), branch.names()]});
+    kit.family("tee", parameters, types, forms, symbols, connectors, routing)
+}
+
+/// A combination wye: a 45° wye with a bend on its branch, so the branch comes in at `angle` (90° in its usual form, a
+/// combination wye and eighth bend). The branch leaves the run at 45° upstream of the joint's point and turns on a bend
+/// of its own diameter's radius onto the line out of that point, as the convention asks of a wye's third connector.
+fn combination_wye(kit: &Kit, main: &Sec, branch: &Sec, angle: &str, types: Value) -> Value {
+    let (ga, gb) = ((kit.grow)(&main.across()), (kit.grow)(&branch.across()));
+    let a = angle;
+    let h = "0.70710678";
+    // The 45° leg, long enough to clear the run; the bend's radius; where the leg leaves the run (s0, upstream).
+    let q = format!("({} * {h} + {})", main.across(), (kit.collar)(&main.across()));
+    let r = format!("({})", branch.across());
+    let ey = format!("({q} * {h} + {r} * ({h} - cos({a})))");
+    let s0 = format!("({ey} * cos({a}) / sin({a}) - {q} * {h} - {r} * (sin({a}) - {h}))");
+    let p1 = [format!("({s0} + {q} * {h})"), format!("({q} * {h})")];
+    let ex = format!("({s0} + {q} * {h} + {r} * (sin({a}) - {h}))");
+    let e = format!("({ex} * cos({a}) + {ey} * sin({a}))");
+    let lb = format!("({e} + {})", (kit.collar)(&branch.across()));
+    let l = format!("(-{s0} + {} * {h} + {})", branch.across(), (kit.collar)(&branch.across()));
+    let out = [format!("{lb} * cos({a})"), format!("{lb} * sin({a})")];
+    let neg = |x: &str| format!("-{x}");
+    let forms = vec![
+        along_x(main, &ga, &neg(&l), &l),
+        json!({
+            "sketch": [
+                {"start": [s0.clone(), 0], "end": p1.clone()},
+                {"start": p1.clone(), "end": [ex.clone(), ey.clone()], "turn": format!("({a}) - 45")},
+                {"start": [ex.clone(), ey.clone()], "end": out.clone()}
+            ],
+            "sweep": {"profile": branch.outline(&gb, false)}
+        }),
+    ];
+    let connectors = vec![
+        main.connector(kit.connector, [neg(&l), zero(), zero()], [s("-1"), zero(), zero()]),
+        main.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
+        branch.connector(kit.connector, [out[0].clone(), out[1].clone(), zero()], [format!("cos({a})"), format!("sin({a})"), zero()]),
+    ];
+    let symbols = vec![
+        kit.line(vec![[neg(&l), zero()], [l.clone(), zero()]]),
+        kit.line(vec![[s0.clone(), zero()], p1.clone(), [ex.clone(), ey.clone()], out.clone()]),
+    ];
+    let mut parameters = main.parameters();
+    parameters.extend(branch.parameters());
+    parameters.push(json!({"name": angle, "kind": "angle", "instance": true, "value": 90}));
+    let routing = json!({
+        "carrier": kit.carrier, "part": "wye", "angle": angle, "angle_range": [50, 90],
         "sizes": [main.names(), main.names(), branch.names()]
     });
     kit.family("wye", parameters, types, forms, symbols, connectors, routing)
@@ -411,6 +500,8 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
     ));
     out.push((w(msg!("Pipe Tee")), junction(&pipe, &main, &branch, standard(), false)));
     out.push((w(msg!("Pipe Wye")), wye(&pipe, &main, &branch, &angle, standard())));
+    out.push((w(msg!("Pipe Sanitary Tee")), sanitary_tee(&pipe, &main, &branch, standard())));
+    out.push((w(msg!("Pipe Combination Wye")), combination_wye(&pipe, &main, &branch, &angle, standard())));
     out.push((w(msg!("Pipe Cross")), junction(&pipe, &main, &branch, standard(), true)));
     out.push((w(msg!("Pipe Reducer")), transition(&pipe, &main, &Sec::Round { d: nd2, value: 40.0 }, standard())));
     out.push((w(msg!("Pipe Coupling")), union(&pipe, &main, standard())));
@@ -546,6 +637,38 @@ fn mitred(kit: &Kit, sec: &Sec, angle: &str, types: Value) -> Value {
     kit.family("bend", parameters, types, forms, symbols, connectors, routing)
 }
 
+/// The segments of the starter drain: a building's PVC sewage pipe (NBR 5688) up to DN 150, and PVC-U sewer pipe
+/// (EN 1401-1) above it.
+const SEWER_SMALL: &str = "PVC esgoto (NBR 5688)";
+const SEWER_LARGE: &str = "PVC-U SN4 sewer (EN 1401-1)";
+
+/// The starter drain's preference: its two segments, where the codes define them, and its junctions as a drain takes them
+/// (the plumbing code's fittings by direction refuse what its rules don't): a 45° wye where a branch is drawn at 45°, a
+/// sanitary tee where a horizontal branch drops into a stack, a combination wye for a square branch otherwise.
+fn sewer(p: &mut super::RoutingPreference, segments: &std::collections::BTreeMap<String, super::Segment>, w: &dyn Fn(&str) -> String) {
+    use super::dwv::Orientation::{Horizontal, Vertical};
+    use super::{FittingRule, SegmentRange, When};
+    let mut ranges = Vec::new();
+    if segments.contains_key(SEWER_SMALL) {
+        ranges.push(SegmentRange { segment: SEWER_SMALL.into(), min: None, max: Some(150.0) });
+    }
+    if segments.contains_key(SEWER_LARGE) {
+        let min = if ranges.is_empty() { None } else { Some(200.0) };
+        ranges.push(SegmentRange { segment: SEWER_LARGE.into(), min, max: None });
+    }
+    if !ranges.is_empty() {
+        p.segments = ranges;
+    }
+    let rule = |name: &str, when: Option<When>| FittingRule { family: w(name), when, ..Default::default() };
+    let drop = When { domain: Vec::new(), from: Some(Horizontal), to: Some(Vertical) };
+    p.junction = vec![
+        rule(msg!("Pipe Wye"), None),
+        rule(msg!("Pipe Sanitary Tee"), Some(drop)),
+        rule(msg!("Pipe Combination Wye"), None),
+        rule(msg!("Pipe Tee"), None),
+    ];
+}
+
 /// The run types a new project starts with whose routing preferences name the built-in fittings: for each, its category,
 /// its name, its segment and its fittings by part, each family named in `language`. One whose segment the project's codes
 /// don't define is left out.
@@ -590,7 +713,7 @@ pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static s
     };
     let starters = [
         pipe("PVC Water", "PVC soldável (NBR 5648)", "PVC"),
-        pipe("PVC Sewer", "PVC-U SN4 sewer (EN 1401-1)", "PVC"),
+        pipe("PVC Sewer", SEWER_SMALL, "PVC"),
         pipe("PE Irrigation", "PE 100 SDR 11", "PVC"),
         pipe("Copper", "Copper R250", "Copper"),
         pipe("Steel EN 10255", "Steel EN 10255 M", "Metal"),
@@ -672,6 +795,10 @@ pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static s
             preferred_junction: Default::default(),
             angles: Vec::new(),
         };
+        let mut routing = routing;
+        if st.name == "PVC Sewer" {
+            sewer(&mut routing, &segments, &w);
+        }
         // Only a preference that holds with the project's families and codes.
         if routing.check(st.category, &segments, m).is_err() {
             continue;

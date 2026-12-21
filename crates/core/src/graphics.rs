@@ -229,6 +229,8 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "railingpost", parent: "railing", name: ui_msg!("Posts"), off: false },
     Sub { key: "railingbaluster", parent: "railing", name: ui_msg!("Balusters"), off: false },
     Sub { key: "railingpanel", parent: "railing", name: ui_msg!("Panels"), off: false },
+    // A sloped pipe's arrow down its fall and its slope in per cent (Revit's Spot Slope on a drain), in plans.
+    Sub { key: "pipeslope", parent: "pipe", name: ui_msg!("Slope Arrows"), off: false },
     Sub { key: "curtainpanel", parent: "wall", name: ui_msg!("Curtain Panels"), off: false },
     Sub { key: "mullion", parent: "wall", name: ui_msg!("Mullions"), off: false },
 ];

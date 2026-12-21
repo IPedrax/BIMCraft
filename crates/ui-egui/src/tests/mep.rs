@@ -152,7 +152,7 @@ const FIXTURE_TOOLS: &[FixtureTool] = &[
         key: "fitting",
         context: "Modify | Place Pipe Fitting",
         letters: "PF",
-        listed: "Tee: 50",
+        listed: "Elbow 90: 50",
         not_listed: "WC: 400 x 650",
         first: "Elbow 90",
     },

@@ -343,7 +343,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 33: a component may be a fitting placed between runs (`Component::fitting`, `routing::FittingOf`: the run each of its
 /// connectors joins), and runs end at its connectors; a build that reads up to 32 would leave that out, draw each run to its
 /// joint's point through its fitting, and lose the fittings' links on save. A file of 32 needs no step: it holds none.
-pub const FORMAT: u32 = 33;
+/// 34: a routing preference's fitting rule may say when it applies (`FittingRule::when`: the system's classification and
+/// where the flow goes from and to), so a drain's sanitary tee is chosen only where a branch drops into a stack; a build
+/// that reads up to 33 would leave `when` out and place a sanitary tee at every junction it fits. A file of 33 needs no
+/// step: it holds none.
+pub const FORMAT: u32 = 34;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
