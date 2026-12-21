@@ -11659,7 +11659,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8579
 #: crates/ui-egui/src/materials.rs:48
 #: crates/ui-egui/src/orbit/sweep_edit.rs:420
-#: crates/ui-egui/src/orbit/sweeps.rs:165
+#: crates/ui-egui/src/orbit/sweeps.rs:157
 #: crates/ui-rune/src/discipline/curtain.rs:79
 msgid "Horizontal"
 msgstr "Vodorovná"
@@ -13803,7 +13803,7 @@ msgstr ""
 msgid "Load into Project: the project takes the family as it is here, and the family stays open"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:120
+#: crates/ui-egui/src/orbit/sweeps.rs:116
 msgid "Load or make a profile family first (Family Editor, category Profile)."
 msgstr ""
 
@@ -18813,7 +18813,7 @@ msgstr ""
 msgid "Placement {} - {}"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:164
+#: crates/ui-egui/src/orbit/sweeps.rs:156
 msgid "Placement:"
 msgstr ""
 
@@ -19043,7 +19043,6 @@ msgid "Point to a wall or a line: the offset goes to the cursor's side. Click to
 msgstr "Najeďte na stěnu nebo čáru: odsazení směřuje na stranu kurzoru. Kliknutím umístěte."
 
 #: crates/ui-egui/src/lib.rs:8919
-#: crates/ui-egui/src/orbit/sweeps.rs:128
 msgid "Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends."
 msgstr ""
 
@@ -19357,7 +19356,7 @@ msgstr "Profil 2"
 msgid "Profile 2: sketch the profile at the path's end, square to it"
 msgstr "Profil 2: načrtněte profil na konci cesty, kolmo k ní"
 
-#: crates/ui-egui/src/orbit/sweeps.rs:150
+#: crates/ui-egui/src/orbit/sweeps.rs:142
 msgid "Profile:"
 msgstr ""
 
@@ -28247,7 +28246,7 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:8580
 #: crates/ui-egui/src/materials.rs:49
 #: crates/ui-egui/src/orbit/sweep_edit.rs:424
-#: crates/ui-egui/src/orbit/sweeps.rs:168
+#: crates/ui-egui/src/orbit/sweeps.rs:160
 #: crates/ui-rune/src/discipline/curtain.rs:78
 msgid "Vertical"
 msgstr "Svislá"
@@ -30402,7 +30401,7 @@ msgstr ""
 msgid "none for this code"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:151
+#: crates/ui-egui/src/orbit/sweeps.rs:143
 msgid "none in the project"
 msgstr ""
 
