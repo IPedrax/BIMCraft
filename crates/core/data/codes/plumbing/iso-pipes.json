@@ -1,0 +1,318 @@
+{
+ "code": "iso-pipes",
+ "discipline": "plumbing",
+ "name": "International pipe standards (ISO, EN)",
+ "region": "International",
+ "references": [
+  "ISO 4427-2:2019, Plastics piping systems for water supply: polyethylene (PE), Part 2: Pipes",
+  "EN 1057:2006+A1:2010, Copper and copper alloys: seamless, round copper tubes for water and gas",
+  "EN 10255:2004+A1:2007, Non-alloy steel tubes suitable for welding and threading",
+  "PPI Handbook of Polyethylene Pipe, 2nd edition (cold bend radius by dimension ratio: practice)"
+ ],
+ "note": "Pipe sizes of the international product standards: PE by ISO 4427 (EN 12201 prints the same series), copper by EN 1057, threaded steel by EN 10255's medium series. A catalogue: a project's code adds its own segments to these. The wall thicknesses are the standards' minimums as makers' tables print them, unchecked against the documents; the inside diameter is the outside less two walls.",
+ "documents": {
+  "iso4427": {
+   "title": "ISO 4427-2",
+   "edition": "2019",
+   "publisher": "ISO"
+  },
+  "en1057": {
+   "title": "EN 1057",
+   "edition": "2006+A1:2010",
+   "publisher": "CEN"
+  },
+  "en10255": {
+   "title": "EN 10255",
+   "edition": "2004+A1:2007",
+   "publisher": "CEN"
+  },
+  "ppi": {
+   "title": "PPI Handbook of Polyethylene Pipe",
+   "edition": "2nd",
+   "publisher": "Plastics Pipe Institute"
+  }
+ },
+ "sources": {
+  "pipe_segments.PE 100 SDR 11": {
+   "doc": "iso4427",
+   "item": "Table 2, minimum wall thickness by nominal outside diameter, SDR 11; bend radius 25 × OD from the PPI Handbook"
+  },
+  "pipe_segments.PE 100 SDR 17": {
+   "doc": "iso4427",
+   "item": "Table 2, minimum wall thickness by nominal outside diameter, SDR 17; bend radius 27 × OD from the PPI Handbook"
+  },
+  "pipe_segments.Copper R250": {
+   "doc": "en1057",
+   "item": "Table 3, outside diameter by wall thickness; the half-hard (R250) sizes of common building use"
+  },
+  "pipe_segments.Steel EN 10255 M": {
+   "doc": "en10255",
+   "item": "Table 2, series M (medium): outside diameter and wall thickness"
+  }
+ },
+ "kinds": {
+  "pipe_segments": "practice"
+ },
+ "sections": {
+  "pipe_segments": {
+   "PE 100 SDR 11": {
+    "material": "PE 100",
+    "class": "SDR 11",
+    "roughness_mm": 0.007,
+    "hazen_williams_c": 150,
+    "flexible": 25,
+    "sizes": [
+     {
+      "dn": 20,
+      "inner": 16.0,
+      "outer": 20
+     },
+     {
+      "dn": 25,
+      "inner": 20.4,
+      "outer": 25
+     },
+     {
+      "dn": 32,
+      "inner": 26.2,
+      "outer": 32
+     },
+     {
+      "dn": 40,
+      "inner": 32.6,
+      "outer": 40
+     },
+     {
+      "dn": 50,
+      "inner": 40.8,
+      "outer": 50
+     },
+     {
+      "dn": 63,
+      "inner": 51.4,
+      "outer": 63
+     },
+     {
+      "dn": 75,
+      "inner": 61.4,
+      "outer": 75
+     },
+     {
+      "dn": 90,
+      "inner": 73.6,
+      "outer": 90
+     },
+     {
+      "dn": 110,
+      "inner": 90.0,
+      "outer": 110
+     },
+     {
+      "dn": 125,
+      "inner": 102.2,
+      "outer": 125
+     },
+     {
+      "dn": 140,
+      "inner": 114.6,
+      "outer": 140
+     },
+     {
+      "dn": 160,
+      "inner": 130.8,
+      "outer": 160
+     }
+    ]
+   },
+   "PE 100 SDR 17": {
+    "material": "PE 100",
+    "class": "SDR 17",
+    "roughness_mm": 0.007,
+    "hazen_williams_c": 150,
+    "flexible": 27,
+    "sizes": [
+     {
+      "dn": 32,
+      "inner": 28.0,
+      "outer": 32
+     },
+     {
+      "dn": 40,
+      "inner": 35.2,
+      "outer": 40
+     },
+     {
+      "dn": 50,
+      "inner": 44.0,
+      "outer": 50
+     },
+     {
+      "dn": 63,
+      "inner": 55.4,
+      "outer": 63
+     },
+     {
+      "dn": 75,
+      "inner": 66.0,
+      "outer": 75
+     },
+     {
+      "dn": 90,
+      "inner": 79.2,
+      "outer": 90
+     },
+     {
+      "dn": 110,
+      "inner": 96.8,
+      "outer": 110
+     },
+     {
+      "dn": 125,
+      "inner": 110.2,
+      "outer": 125
+     },
+     {
+      "dn": 140,
+      "inner": 123.4,
+      "outer": 140
+     },
+     {
+      "dn": 160,
+      "inner": 141.0,
+      "outer": 160
+     }
+    ]
+   },
+   "Copper R250": {
+    "material": "Copper",
+    "class": "R250 (half-hard)",
+    "roughness_mm": 0.0015,
+    "hazen_williams_c": 140,
+    "sizes": [
+     {
+      "dn": 15,
+      "inner": 13.6,
+      "outer": 15,
+      "label": "15 × 0.7"
+     },
+     {
+      "dn": 22,
+      "inner": 20.2,
+      "outer": 22,
+      "label": "22 × 0.9"
+     },
+     {
+      "dn": 28,
+      "inner": 26.2,
+      "outer": 28,
+      "label": "28 × 0.9"
+     },
+     {
+      "dn": 35,
+      "inner": 32.6,
+      "outer": 35,
+      "label": "35 × 1.2"
+     },
+     {
+      "dn": 42,
+      "inner": 39.6,
+      "outer": 42,
+      "label": "42 × 1.2"
+     },
+     {
+      "dn": 54,
+      "inner": 51.6,
+      "outer": 54,
+      "label": "54 × 1.2"
+     },
+     {
+      "dn": 76.1,
+      "inner": 73.1,
+      "outer": 76.1,
+      "label": "76.1 × 1.5"
+     },
+     {
+      "dn": 108,
+      "inner": 105.0,
+      "outer": 108,
+      "label": "108 × 1.5"
+     }
+    ]
+   },
+   "Steel EN 10255 M": {
+    "material": "Steel, galvanised",
+    "class": "Medium",
+    "roughness_mm": 0.15,
+    "hazen_williams_c": 120,
+    "sizes": [
+     {
+      "dn": 15,
+      "inner": 16.1,
+      "outer": 21.3,
+      "label": "½\""
+     },
+     {
+      "dn": 20,
+      "inner": 21.7,
+      "outer": 26.9,
+      "label": "¾\""
+     },
+     {
+      "dn": 25,
+      "inner": 27.3,
+      "outer": 33.7,
+      "label": "1\""
+     },
+     {
+      "dn": 32,
+      "inner": 36.0,
+      "outer": 42.4,
+      "label": "1¼\""
+     },
+     {
+      "dn": 40,
+      "inner": 41.9,
+      "outer": 48.3,
+      "label": "1½\""
+     },
+     {
+      "dn": 50,
+      "inner": 53.1,
+      "outer": 60.3,
+      "label": "2\""
+     },
+     {
+      "dn": 65,
+      "inner": 68.9,
+      "outer": 76.1,
+      "label": "2½\""
+     },
+     {
+      "dn": 80,
+      "inner": 80.9,
+      "outer": 88.9,
+      "label": "3\""
+     },
+     {
+      "dn": 100,
+      "inner": 105.3,
+      "outer": 114.3,
+      "label": "4\""
+     },
+     {
+      "dn": 125,
+      "inner": 129.7,
+      "outer": 139.7,
+      "label": "5\""
+     },
+     {
+      "dn": 150,
+      "inner": 155.1,
+      "outer": 165.1,
+      "label": "6\""
+     }
+    ]
+   }
+  }
+ }
+}

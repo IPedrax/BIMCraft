@@ -426,6 +426,20 @@ impl CodesDialog {
         d
     }
 
+    /// Opened on section `key` of discipline `d`'s tab: what a discipline's settings button opens (Plumbing > Pipe Settings
+    /// shows the plumbing code's pipe segments).
+    pub(crate) fn at_section(m: &Model, d: Discipline, key: &str) -> CodesDialog {
+        let mut dialog = CodesDialog::new(m);
+        dialog.tab = Discipline::ALL.iter().position(|x| *x == d).map_or(1, |i| i + 1);
+        dialog.tab_mut(d).section = key.to_string();
+        dialog
+    }
+
+    /// Whether it shows one of `keys` of discipline `d`.
+    pub(crate) fn on_section(&self, d: Discipline, keys: &[&str]) -> bool {
+        self.shown().is_some_and(|t| t.discipline == d && keys.contains(&t.section.as_str()))
+    }
+
     /// Whether it shows the electrical settings.
     pub(crate) fn on_electrical_settings(&self) -> bool {
         self.shown().is_some_and(|t| t.discipline == Discipline::Electrical && SETTINGS.contains(&t.section.as_str()))

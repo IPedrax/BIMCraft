@@ -1,0 +1,154 @@
+{
+ "code": "en-ducts",
+ "discipline": "mechanical",
+ "name": "European duct sizes (EN 1505, EN 1506)",
+ "region": "Europe",
+ "references": [
+  "EN 1506:2007, Ventilation for buildings: sheet metal air ducts and fittings with circular cross-section, dimensions",
+  "EN 1505:1997, Ventilation for buildings: sheet metal air ducts and fittings with rectangular cross-section, dimensions"
+ ],
+ "note": "The preferred sizes of sheet metal ductwork. A catalogue: a project's code adds its own segments to these. A round duct's size is its nominal diameter; its wall is taken as 0.5 mm of sheet, an assumption. Unchecked against the documents.",
+ "documents": {
+  "en1506": {
+   "title": "EN 1506",
+   "edition": "2007",
+   "publisher": "CEN"
+  },
+  "en1505": {
+   "title": "EN 1505",
+   "edition": "1997",
+   "publisher": "CEN"
+  }
+ },
+ "sources": {
+  "duct_segments.Galvanised Steel Round": {
+   "doc": "en1506",
+   "item": "the preferred nominal diameters"
+  },
+  "duct_segments.Galvanised Steel Rectangular": {
+   "doc": "en1505",
+   "item": "the preferred sides"
+  }
+ },
+ "kinds": {
+  "duct_segments": "practice"
+ },
+ "sections": {
+  "duct_segments": {
+   "Galvanised Steel Round": {
+    "material": "Galvanised steel",
+    "roughness_mm": 0.09,
+    "sizes": [
+     {
+      "dn": 63,
+      "inner": 63,
+      "outer": 64
+     },
+     {
+      "dn": 80,
+      "inner": 80,
+      "outer": 81
+     },
+     {
+      "dn": 100,
+      "inner": 100,
+      "outer": 101
+     },
+     {
+      "dn": 125,
+      "inner": 125,
+      "outer": 126
+     },
+     {
+      "dn": 160,
+      "inner": 160,
+      "outer": 161
+     },
+     {
+      "dn": 200,
+      "inner": 200,
+      "outer": 201
+     },
+     {
+      "dn": 250,
+      "inner": 250,
+      "outer": 251
+     },
+     {
+      "dn": 315,
+      "inner": 315,
+      "outer": 316
+     },
+     {
+      "dn": 400,
+      "inner": 400,
+      "outer": 401
+     },
+     {
+      "dn": 500,
+      "inner": 500,
+      "outer": 501
+     },
+     {
+      "dn": 630,
+      "inner": 630,
+      "outer": 631
+     },
+     {
+      "dn": 800,
+      "inner": 800,
+      "outer": 801
+     },
+     {
+      "dn": 1000,
+      "inner": 1000,
+      "outer": 1001
+     },
+     {
+      "dn": 1250,
+      "inner": 1250,
+      "outer": 1251
+     }
+    ]
+   },
+   "Galvanised Steel Rectangular": {
+    "material": "Galvanised steel",
+    "roughness_mm": 0.09,
+    "widths": [
+     100,
+     150,
+     200,
+     250,
+     300,
+     400,
+     500,
+     600,
+     800,
+     1000,
+     1200,
+     1400,
+     1600,
+     1800,
+     2000
+    ],
+    "depths": [
+     100,
+     150,
+     200,
+     250,
+     300,
+     400,
+     500,
+     600,
+     800,
+     1000,
+     1200,
+     1400,
+     1600,
+     1800,
+     2000
+    ]
+   }
+  }
+ }
+}

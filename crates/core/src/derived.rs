@@ -697,6 +697,11 @@ pub struct Derived {
     index: Mutex<Option<KeptIndex>>,
     /// The index of the model this was copied from, taken to bring up to date when this one's is first asked for.
     parent_index: Mutex<Option<KeptIndex>>,
+    /// The ports of its carriers ([`crate::routing::ports::Ports`]), with the token and version of the elements and the
+    /// types and codes they were found with: what routing asks after every edit.
+    ports: Mutex<Option<KeptPorts>>,
+    /// The ports of the model this was copied from, taken to bring up to date when this one's are first asked for.
+    parent_ports: Mutex<Option<KeptPorts>>,
     /// The box round every solid ([`crate::model::Model::model_box`]), with what it was made of: making every solid again for it
     /// cost a tower's 3D view seconds a frame.
     model_box: Mutex<Option<KeptBox>>,
@@ -781,6 +786,13 @@ type KeptBox = (
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
 type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
+type KeptPorts = (
+    u64,
+    u64,
+    crate::shared::Identity<crate::model::Types>,
+    crate::shared::Identity<crate::codes::Codes>,
+    Arc<crate::routing::ports::Ports>,
+);
 type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
 /// A dimension's direction and its references' places along it, from its line's point.
@@ -893,6 +905,37 @@ impl Derived {
             _ => Arc::new(make()),
         };
         *now = Some((token, version, types.identity(), Arc::clone(&made)));
+        made
+    }
+
+    /// The ports of the carriers of `elements` with `types` and `codes`, kept until any of them changes: the ports of the
+    /// model this was copied from brought up to date by `update` with what changed, when they were found with the same types
+    /// and codes; else made by `make`.
+    pub(crate) fn ports(
+        &self,
+        elements: &Elements,
+        types: &crate::shared::Shared<crate::model::Types>,
+        codes: &crate::shared::Shared<crate::codes::Codes>,
+        make: impl FnOnce() -> crate::routing::ports::Ports,
+        update: impl FnOnce(&crate::routing::ports::Ports, &BTreeSet<Id>) -> crate::routing::ports::Ports,
+    ) -> Arc<crate::routing::ports::Ports> {
+        let (token, version) = elements.state();
+        let Ok(mut now) = self.ports.lock() else { return Arc::new(make()) };
+        if let Some((t, v, ty, co, ports)) = now.as_ref()
+            && (*t, *v) == (token, version)
+            && ty.is_of(types)
+            && co.is_of(codes)
+        {
+            return Arc::clone(ports);
+        }
+        let parent = self.parent_ports.lock().ok().and_then(|mut p| p.take());
+        let made = match (parent, elements.touched()) {
+            (Some((t, v, ty, co, parent)), Some(ids)) if (t, v) == elements.base() && ty.is_of(types) && co.is_of(codes) => {
+                Arc::new(update(&parent, &ids))
+            }
+            _ => Arc::new(make()),
+        };
+        *now = Some((token, version, types.identity(), codes.identity(), Arc::clone(&made)));
         made
     }
 
@@ -1295,6 +1338,8 @@ impl Clone for Derived {
             flows: Mutex::new(None),
             index: Mutex::new(None),
             parent_index: Mutex::new(self.index.lock().ok().and_then(|i| i.clone())),
+            ports: Mutex::new(None),
+            parent_ports: Mutex::new(self.ports.lock().ok().and_then(|i| i.clone())),
             model_box: Mutex::new(None),
             plans: Mutex::new(None),
             tables: Mutex::new(None),

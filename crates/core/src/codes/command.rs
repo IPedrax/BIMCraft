@@ -387,7 +387,8 @@ pub(crate) fn building_code(s: &mut Session, p: &Value) -> R {
         // Which rules a section has: what its layers, or the library, give it; a section of reference takes new ones.
         let known = resolve_in(&next, d, &key).value;
         let reference = section_def(d, &key).is_some_and(|def| def.read_by.is_empty())
-            || (d == Discipline::Electrical && crate::electrical::SECTIONS.contains(&key.as_str()));
+            || (d == Discipline::Electrical && crate::electrical::SECTIONS.contains(&key.as_str()))
+            || super::is_catalog(d, &key);
         let mut changed = next.choice(d).changes.get(&key).cloned().unwrap_or_default();
         for (k, v) in rules {
             if !known.contains_key(&k) && !reference {
@@ -496,6 +497,10 @@ pub(crate) fn building_code(s: &mut Session, p: &Value) -> R {
     if d == Discipline::Electrical {
         crate::electrical::settings_fit(&s.model, &unchanged, &next, &asked).map_err(|e| bad(c, e))?;
     }
+    // Routed types and sized runs keep the segments they name.
+    if next != unchanged {
+        crate::routing::preference::settings_fit(&s.model, &next).map_err(|e| bad(c, e))?;
+    }
     if next != unchanged {
         let m = s.model_mut();
         let before = std::mem::replace(&mut m.codes, Shared::new(next));
@@ -576,7 +581,7 @@ fn amend_rules(next: &mut Codes, d: Discipline, target: &str, reset: Option<Opti
         };
         let def = section_def(d, &key);
         // The electrical settings are entries by name: a new one is added, and one a code under it names is taken away as null.
-        let settings = d == Discipline::Electrical && crate::electrical::SECTIONS.contains(&key.as_str());
+        let settings = (d == Discipline::Electrical && crate::electrical::SECTIONS.contains(&key.as_str())) || super::is_catalog(d, &key);
         let reference = def.is_some_and(|def| def.read_by.is_empty()) || settings;
         let mut section = next.own[i].sections.get(&key).and_then(Value::as_object).cloned().unwrap_or_default();
         let mut set = Vec::new();
@@ -798,6 +803,7 @@ pub(crate) fn building_code_import(s: &mut Session, p: &Value) -> R {
     }
     next.check_keeping(Some(&s.model.codes)).map_err(|e| bad(c, format!("{path}: {e}")))?;
     crate::electrical::settings_fit(&s.model, &s.model.codes, &next, &[]).map_err(|e| bad(c, format!("{path}: {e}")))?;
+    crate::routing::preference::settings_fit(&s.model, &next).map_err(|e| bad(c, format!("{path}: {e}")))?;
     let first = read.first().map(|k| k.code.clone()).unwrap_or_default();
     let all: Vec<Value> = read.iter().map(|k| json!({"code": k.code, "discipline": k.discipline.key()})).collect();
     let m = s.model_mut();
