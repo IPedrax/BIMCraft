@@ -6,7 +6,7 @@
 //! Restart Wall Sweep, the height of the first sweep placed held for the walls after it until Restart.
 
 use super::*;
-use bimcraft_core::walls::sweep_ends::{self, EndKind, SweepEnd};
+use bimcraft_core::walls::sweep_ends::{self, EndKind, EndPath, SweepEnd};
 use bimcraft_core::walls::sweeps::{self, SweepFace, WallSweep};
 use serde_json::Value;
 
@@ -30,19 +30,18 @@ pub(crate) struct Hover {
 
 /// A grip on a selected sweep's end at its wall's start or end: dragged along the wall, it moves that end in or out
 /// (`wall_sweep_extent`), its return with it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub(crate) struct Grip {
     wall: Id,
     sweep: usize,
     /// `start_offset` or `end_offset`.
     key: &'static str,
-    /// Where the end stands now, and the way out of the sweep along the wall.
+    /// Where the end stands now.
     pub(super) at: P3,
-    out: P2,
     /// Its offset from the wall's end now, mm.
     offset: f64,
-    /// The length of the face it runs on, which its offsets are measured along, and the other end's offset from the other end.
-    length: f64,
+    /// The finish face where the end can move, and the other end's offset from the other end.
+    path: EndPath,
     other: f64,
 }
 
@@ -54,9 +53,8 @@ impl Grip {
     /// end: moved along the wall, out lengthening it, never past either of the wall's ends; whole millimetres. Past the other
     /// end it may go, as in Revit: the sweep then runs between the two.
     pub(super) fn offset_to(&self, q: P3) -> f64 {
-        let moved = (q[0] - self.at[0]) * self.out.0 + (q[1] - self.at[1]) * self.out.1;
-        let to = (self.offset - moved).clamp(0.0, self.length.max(0.0)).round();
-        if to.is_finite() { to } else { self.offset }
+        let to = self.path.offset(P2(q[0], q[1])).round();
+        if to.is_finite() { to.min(self.path.length()) } else { self.offset }
     }
 
     /// Both offsets the sweep would have with this end dragged to `to`, by their keys: this end's and the other's. Dragged
@@ -64,21 +62,22 @@ impl Grip {
     pub(super) fn offsets(&self, to: f64) -> Option<[(&'static str, f64); 2]> {
         let other_key = if self.key == "start_offset" { "end_offset" } else { "start_offset" };
         // The other end, as an offset from this end's wall end.
-        let far = self.length - self.other;
+        let length = self.path.length();
+        let far = length - self.other;
         if (to - far).abs() < NEAREST {
             return None;
         }
         Some(if to < far {
             [(self.key, to), (other_key, self.other)]
         } else {
-            [(self.key, far.round()), (other_key, (self.length - to).max(0.0).round())]
+            [(self.key, far.round()), (other_key, (length - to).max(0.0).round())]
         })
     }
 
     /// Where the end would stand at offset `to`.
     fn at_offset(&self, to: f64) -> P3 {
-        let by = self.offset - to;
-        [self.at[0] + self.out.0 * by, self.at[1] + self.out.1 * by, self.at[2]]
+        let p = self.path.at(to);
+        [p.0, p.1, self.at[2]]
     }
 
     /// What `wall_sweep_extent` is given to leave the end at offset `to`: none where it would meet the other end.
@@ -92,8 +91,6 @@ impl Grip {
 pub(super) fn grips(m: &Model, sel: Option<(Id, usize)>) -> Vec<Grip> {
     let Some((wall, sweep)) = sel else { return Vec::new() };
     let Some(s) = m.wall(wall).and_then(|w| w.sweeps.get(sweep)) else { return Vec::new() };
-    // Offsets are measured along the face the sweep runs on, past the location line at a corner's join.
-    let Some(length) = bimcraft_core::walls::sweeps::run_length(m, wall, sweep) else { return Vec::new() };
     sweep_ends::ends(m, wall)
         .into_iter()
         .filter(|e| e.sweep == sweep)
@@ -103,7 +100,8 @@ pub(super) fn grips(m: &Model, sel: Option<(Id, usize)>) -> Vec<Grip> {
                 EndKind::End => ("end_offset", s.end_offset, s.start_offset),
                 EndKind::Jamb => return None,
             };
-            Some(Grip { wall, sweep, key, at: e.at, out: e.out, offset, length, other })
+            let path = sweep_ends::end_path(m, wall, sweep, e.kind)?;
+            Some(Grip { wall, sweep, key, at: e.at, offset, path, other })
         })
         .collect()
 }
