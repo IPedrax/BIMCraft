@@ -1049,7 +1049,7 @@ impl Plane {
 /// or floor it's attached to, that one's plane there (each of a roof's slopes over its own part of
 /// the plan, in convex pieces), and outside it still `own`.
 #[derive(Clone)]
-struct Bound {
+pub(crate) struct Bound {
     regions: crate::derived::RoofBound,
     own: f64,
 }
@@ -1103,7 +1103,7 @@ impl Bound {
     }
 
     /// Its height over `q`.
-    fn at(&self, q: P2) -> f64 {
+    pub(crate) fn at(&self, q: P2) -> f64 {
         self.over(q).map_or(self.own, |p| p.at(q))
     }
 
@@ -1201,7 +1201,7 @@ pub fn underside(m: &Model, id: Id, q: P2) -> Option<f64> {
 }
 
 /// A wall's base and top: what it's attached to, or a level plane.
-fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
+pub(crate) fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
     (Bound::of(m, w.attach_base, true, m.own_base(w)), Bound::of(m, w.attach_top, false, m.own_top(w)))
 }
 
@@ -1304,7 +1304,7 @@ pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
 }
 
 /// A column's base and top: what it's attached to, or a level plane.
-fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
+pub(crate) fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
     (Bound::of(m, col.attach_base, true, m.column_own_base(col)), Bound::of(m, col.attach_top, false, m.column_own_top(col)))
 }
 
