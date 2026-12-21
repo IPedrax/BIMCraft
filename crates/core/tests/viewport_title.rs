@@ -602,6 +602,38 @@ mod tests {
     }
 
     #[test]
+    fn alignment_also_places_the_scale_line() {
+        let (mut s, id) = project();
+        let vp = viewport(&s, id);
+        let P2(w, _) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let x = vp.at.0 - w / 2.0 + 12.0;
+        // A short name with no extra rule width: the scale is wider, so its move shows in the title box.
+        s.execute(
+            "modify",
+            &json!({"ids":[id], "title_text":"I", "title_rule_extra":0, "title_alignment":"left",
+                    "title_scale_visible":false}),
+        )
+        .unwrap();
+        let name_box = sheet::title_bounds(&s.model, id).unwrap();
+        let name_w = name_box[1].0 - name_box[0].0;
+        s.execute("modify", &json!({"ids":[id], "title_scale_visible": true})).unwrap();
+        let left = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(left[0].0, x), "left-aligned texts start at the rule's left end: {left:?}");
+        let scale_w = left[1].0 - left[0].0;
+        assert!(scale_w > name_w + 0.5, "the scale is wider than the short name: {scale_w} vs {name_w}");
+
+        s.execute("modify", &json!({"ids":[id], "title_alignment": "center"})).unwrap();
+        let center = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(center[0].0, x + (name_w - scale_w) / 2.0), "the wide scale is centred on the rule: {center:?}");
+        assert!(close((center[0].0 + center[1].0) / 2.0, x + name_w / 2.0), "its middle is the rule's middle: {center:?}");
+
+        s.execute("modify", &json!({"ids":[id], "title_alignment": "right"})).unwrap();
+        let right = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(right[1].0, x + name_w), "the scale ends at the rule's right end: {right:?}");
+        assert!(close(right[0].0, x + name_w - scale_w), "the wider scale extends left of it: {right:?}");
+    }
+
+    #[test]
     fn place_takes_rule_fields_and_reports_them() {
         let (mut s, _id) = project();
         let bad = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","title_alignment":"diagonal"})).unwrap_err();

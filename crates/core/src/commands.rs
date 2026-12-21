@@ -2093,7 +2093,8 @@ pub static ALL: &[Command] = &[
          on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
          false, its automatic scale line under the rule unless `title_scale_visible` is false and its rule unless \
          `title_rule_visible` is false; the rule is `title_rule_extra` mm wider than the name (10 by default, 0 or more), the \
-         name sits at the rule's `title_alignment` (left by default, center or right), and the title sits at its base place plus \
+         name and its automatic scale sit at the rule's `title_alignment` (left by default: their left edges at its left \
+         end; center or right: each centred on or ending at its right end), and the title sits at its base place plus \
          `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
          more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
          says `title_text` (one line; `{Parameter}` fields are filled from the view's parameters, such as `{View Name}`, \

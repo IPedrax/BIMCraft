@@ -485,12 +485,12 @@ impl TitlePlan {
     }
 }
 
-/// How far along the rule (mm from its left end) a name sits, the rule being `extra` mm wider than the name.
-fn title_shift(alignment: TitleAlign, extra: f64) -> f64 {
+/// How far along a rule `line_len` mm long a text `width` mm wide sits, mm from the rule's left end.
+fn title_shift(alignment: TitleAlign, line_len: f64, width: f64) -> f64 {
     match alignment {
         TitleAlign::Left => 0.0,
-        TitleAlign::Center => extra / 2.0,
-        TitleAlign::Right => extra,
+        TitleAlign::Center => (line_len - width) / 2.0,
+        TitleAlign::Right => line_len - width,
     }
 }
 
@@ -525,7 +525,7 @@ fn title_plan(
             const SCALE: f64 = 2.0;
             let name_width = f64::from(font::width(&name, (NAME * DENSITY) as f32)) / DENSITY;
             let rule_len = name_width + style.rule_extra;
-            let name_at = P2(x + title_shift(style.alignment, style.rule_extra), y0 - 5.0);
+            let name_at = P2(x + title_shift(style.alignment, rule_len, name_width), y0 - 5.0);
             let rule_y = y0 - 8.0;
             let mut lo = P2(name_at.0, y0 - 6.5);
             let mut hi = P2(name_at.0 + name_width, y0 - 3.5);
@@ -536,9 +536,9 @@ fn title_plan(
             let (scale, scale_at) = if style.scale_visible {
                 let scale_text = m.units.scale(scale);
                 let scale_width = f64::from(font::width(&scale_text, (SCALE * DENSITY) as f32)) / DENSITY;
-                let scale_at = P2(x, y0 - 11.0);
-                lo = P2(lo.0.min(x), lo.1.min(y0 - 12.0));
-                hi = P2(hi.0.max(x + scale_width), hi.1.max(y0 - 10.0));
+                let scale_at = P2(x + title_shift(style.alignment, rule_len, scale_width), y0 - 11.0);
+                lo = P2(lo.0.min(scale_at.0), lo.1.min(y0 - 12.0));
+                hi = P2(hi.0.max(scale_at.0 + scale_width), hi.1.max(y0 - 10.0));
                 (Some(scale_text), Some(scale_at))
             } else {
                 (None, None)
@@ -562,9 +562,9 @@ fn title_plan(
         Some(tt) => {
             let name_layout = crate::text::layout(&tt, &name, &crate::text::styles(&tt, &name, false, &[]));
             let h_name = tt.size;
-            let name_at = P2(x + title_shift(style.alignment, style.rule_extra), y0 - 3.5);
             let rule_y = y0 - 5.0 - h_name;
             let rule_len = name_layout.width + style.rule_extra;
+            let name_at = P2(x + title_shift(style.alignment, rule_len, name_layout.width), y0 - 3.5);
             let frame_of = |tt: &crate::text::TextType, layout: &crate::text::Layout, top_left: P2| -> [P2; 2] {
                 let by = if tt.border { tt.border_offset } else { 0.0 };
                 let [l, top, r, b] = layout.frame(by);
@@ -581,7 +581,7 @@ fn title_plan(
                 let scale_text = m.units.scale(scale);
                 let scale_tt = tt.scaled(2.0 / 3.0);
                 let scale_layout = crate::text::layout(&scale_tt, &scale_text, &crate::text::styles(&scale_tt, &scale_text, false, &[]));
-                let scale_at = P2(x, rule_y - 2.0);
+                let scale_at = P2(x + title_shift(style.alignment, rule_len, scale_layout.width), rule_y - 2.0);
                 let b = frame_of(&scale_tt, &scale_layout, scale_at);
                 lo = P2(lo.0.min(b[0].0), lo.1.min(b[0].1));
                 hi = P2(hi.0.max(b[1].0), hi.1.max(b[1].1));

@@ -3450,7 +3450,7 @@ pub fn paper(size: &str) -> Option<P2> {
 
 /// A view on a sheet: a level's plan, a section, an elevation, a schedule or a 3D view, its middle
 /// `at` mm from the paper's bottom left corner, at 1 : `scale` (a schedule keeps its own size).
-/// Where a viewport title's name sits on the line under it: at its left end, centred on it or at its right end.
+/// Where a viewport title's name and automatic scale sit on the line under the name: at its left end, centred on it or at its right end.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TitleAlign {
@@ -3520,7 +3520,8 @@ pub struct Viewport {
     /// How many mm wider than its name the line under the title is. Written only when not 10, one of FORMAT 22's.
     #[serde(default = "default_title_rule_extra", skip_serializing_if = "is_title_rule_extra")]
     pub title_rule_extra: f64,
-    /// Where the title's name sits on the line under it: its left end, centre or right end. Written only when not left.
+    /// Where the title's name and automatic scale sit on the line under the name: at its left end, centred on it or at its
+    /// right end (each text aligned to that edge or centre). Written only when not left.
     #[serde(default, skip_serializing_if = "TitleAlign::is_left")]
     pub title_alignment: TitleAlign,
     /// Paper mm added to the title's base place: +x right, +y up. Written only when not zero, one of FORMAT 22's.
