@@ -557,3 +557,17 @@ fn sweeps_written_for_a_look() {
         std::fs::write(path, ifc::export_as(&s.model, Origin::default(), schema)).unwrap();
     }
 }
+
+#[test]
+fn a_sweep_on_a_curved_wall_is_a_molding_covering_of_it_too() {
+    let mut s = Session::new();
+    band(&mut s);
+    let id = run(&mut s, "wall", json!({"points": [[4000, 0], [0, 4000]], "arc": 90, "height": 3000}))["ids"][0].as_u64().unwrap();
+    run(&mut s, "wall_sweep", json!({"walls": [id], "profile": "Band", "type": "Small", "height": 1000}));
+    let f = export(&s);
+    let [c] = f.of("IFCCOVERING")[..] else { panic!("one covering") };
+    assert_eq!(f.args(c)[8], ".MOLDING.");
+    let covers = f.relating("IFCRELCOVERSBLDGELEMENTS", 5, c);
+    assert_eq!(covers.len(), 1);
+    assert_eq!(f.class(reference(&f.args(covers[0])[4])), "IFCWALL");
+}
