@@ -1940,6 +1940,12 @@ impl Model {
         {
             f(&Kind::Type("framing".into()), framing);
         }
+        // A mullion type's profile family and its type of it.
+        for x in t.mullion.values_mut().chain(t.corner_mullion.values_mut()) {
+            if let crate::curtain::MullionProfile::Family { family, type_name } = &mut x.profile {
+                family_and_type(family, type_name, f);
+            }
+        }
         // A fascia type's profile family and type, and its material.
         for x in t.fascia.values_mut() {
             family_and_type(&mut x.profile, &mut x.profile_type, f);
@@ -2300,8 +2306,7 @@ const ELEMENT_PARTS: [&str; 10] = [
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
 /// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, a roof's
-/// fascias, then a railing's parts, then a toposolid's contour labels, each with what it is, its place in its list, its id and
-/// its GUID.
+/// fascias, then a railing's parts, then a toposolid's contour labels, each with what it is, its place in its list, its id and its GUID.
 pub(crate) fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
     if let Some(lines) = e.sketch() {
