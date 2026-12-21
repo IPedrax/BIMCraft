@@ -436,6 +436,17 @@ impl BimApp {
         true
     }
 
+    /// A new project's session: empty, with what the window's sessions share, the DWG reader, the folder point clouds are
+    /// indexed in, and the network fetcher (OpenStreetMap, map tiles, a plant's picture; none where the network is not
+    /// wanted), so a project opened or started in a tab of its own reaches what the first one did.
+    pub(crate) fn fresh_session(&self) -> Session {
+        let mut s = Session::new();
+        s.dwg = self.session.dwg.clone();
+        s.index_dir = self.session.index_dir.clone();
+        s.geo = self.session.geo.clone();
+        s
+    }
+
     /// Makes a freshly opened session a new project tab beside the current one, which stays open; an untouched blank project
     /// (the window's first or New's) gives way to it instead of leaving a second empty tab. Returns its opening order.
     pub(crate) fn install_new_project(&mut self, session: Session) -> u64 {
@@ -507,9 +518,7 @@ impl BimApp {
         // Last project: the window's own blank one, which the next project opened or started takes the place of. With family
         // documents open they stay over it (as one opened from the start page is), and the start page comes back once the
         // last of them closes.
-        let mut s = Session::new();
-        s.dwg = self.session.dwg.clone();
-        s.index_dir = self.session.index_dir.clone();
+        let mut s = self.fresh_session();
         let _ = s.execute("new", &json!({"language": self.lang.project().code()}));
         let seq = self.next_open_seq;
         self.next_open_seq = self.next_open_seq.saturating_add(1);

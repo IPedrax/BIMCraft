@@ -14,7 +14,9 @@ fn the_asset_manager_lists_what_the_project_draws_with_and_where_it_is_used() {
     assert!(h.query_by_label_contains("Line Styles (").is_some());
     h.get_by_label_contains("Line Styles (").click();
     h.run();
-    press(&mut h, "Site");
+    // The line style's row, not the ribbon's Site tab of the same name.
+    h.get_all_by_label("Site").last().unwrap().click();
+    h.run();
     assert!(h.query_by_label("Used by").is_some());
     assert!(h.query_by_label_contains(&line.to_string()).is_some(), "the detail line drawn in it, by its id");
     // Import's choice for duplicates is under it, as it says.
@@ -82,9 +84,9 @@ fn delete_takes_an_unused_asset_out_and_says_why_a_used_one_stays() {
     assert!(!h.state().session.model.materials.contains_key("Spare"));
     h.get_by_label_contains("Line Styles (").click();
     h.run();
-    h.get_by_label("Site").scroll_to_me();
+    h.get_all_by_label("Site").last().unwrap().scroll_to_me();
     h.run();
-    h.get_by_label("Site").click();
+    h.get_all_by_label("Site").last().unwrap().click();
     h.run();
     press(&mut h, "Delete 1");
     assert!(h.state().session.model.line_styles.contains_key("Site"));

@@ -87,8 +87,8 @@ fn a_join_is_saved_undone_and_redone_and_the_file_is_of_format_23() {
     let text = std::fs::read_to_string(&path).unwrap();
     let file: Value = serde_json::from_str(&text).unwrap();
     // Readers through 21 refuse a project of 22 as newer. Earlier projects need no join data.
-    assert_eq!(FORMAT, 22);
-    assert_eq!(file["format"], json!(22));
+    const { assert!(FORMAT >= 22) };
+    assert_eq!(file["format"], json!(FORMAT));
     let mut older = file.clone();
     older["format"] = json!(21);
     for element in older["elements"].as_object_mut().unwrap().values_mut() {

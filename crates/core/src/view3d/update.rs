@@ -106,8 +106,9 @@ impl Scene {
             if let Some(own) = made.remove(id) {
                 let faces: Vec<&'static str> = own.iter().map(|t| rules.get(&t.owner).map_or("", |r| r.face(&t.p))).collect();
                 out.smooth.extend(corner_normals(&own).into_iter().map(|n| shared.normals(n)));
-                out.planes.extend(own.iter().map(|t| plane_number(table.assign(t))));
-                out.faces.extend(faces);
+                let codes = Faces::from_iter(faces).0;
+                out.planes.extend(own.iter().zip(&codes).map(|(t, f)| plane_number(table.assign_as(t, *f))));
+                out.faces.extend_codes(&codes);
                 let copies = copies_in(after, *id, e, &own, &mut keys, &mut shapes);
                 // Its copies held once, as a whole scene holds them.
                 let len = own.len();
@@ -444,6 +445,7 @@ pub(crate) fn draws(e: &Element) -> bool {
                 | Element::Rebar(_)
                 | Element::Mass(_)
                 | Element::Toposolid(_)
+                | Element::Toposurface(_)
                 | Element::Component(_)
                 | Element::Stair(_)
                 | Element::Ramp(_)
@@ -506,6 +508,29 @@ fn copies_of(
 ) -> Vec<(usize, ComponentInstance)> {
     if let Element::Wall(w) = e {
         return if crate::curtain::pattern(m, w).is_some() { super::curtain_copies(m, id, w, keys, shapes) } else { Vec::new() };
+    }
+    // A planting area's plants, one after another: each a copy of its type's shape at its size.
+    if let Element::PlantingArea(a) = e {
+        let plants = crate::site::planting::plants(m, a);
+        if plants.len() > crate::site::planting::MAX_SHAPES {
+            return Vec::new();
+        }
+        let mut out = Vec::with_capacity(plants.len());
+        let mut first = 0;
+        for c in &plants {
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
+            let shape = match keys.get(&key) {
+                Some(n) => *n,
+                None => {
+                    shapes.push(m.component_local_pieces(c).iter().flat_map(|p| p.tris.iter().copied()).collect());
+                    keys.insert(key, shapes.len() - 1);
+                    shapes.len() - 1
+                }
+            };
+            out.push((first, ComponentInstance::placed(id, shape, &m.component_placement(c))));
+            first += shapes.get(shape).map_or(0, Vec::len);
+        }
+        return out;
     }
     copy_of(m, id, e, keys, shapes).map(|copy| (0, copy)).into_iter().collect()
 }

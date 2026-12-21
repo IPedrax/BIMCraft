@@ -45,6 +45,15 @@ fn free_name(m: &Model, kind: Kind, base: &str) -> String {
     (1..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
 }
 
+/// A model group type's name no type has yet: `base` itself, then `base 2`, `base 3`….
+pub(crate) fn free_model_name(m: &Model, base: &str) -> String {
+    let have = types(m, Kind::Model);
+    if !have.contains_key(base) {
+        return base.to_string();
+    }
+    (2..).map(|k| format!("{base} {k}")).find(|n| !have.contains_key(n)).unwrap_or_default()
+}
+
 /// Instance `id` taken away, its members left as plain elements.
 pub(crate) fn unplace(m: &mut Model, id: Id) {
     if let Some(g) = m.elements.guid(id) {

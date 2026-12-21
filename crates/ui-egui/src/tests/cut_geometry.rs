@@ -11,7 +11,7 @@ component {"family": "Cutter", "at": [3000, 0]}"#;
 
 /// On the void's east side, clear of the wall.
 const EDGE: P2 = P2(3200.0, -300.0);
-const CUT_TARGET_PROMPT: &str = "Pick the element to cut: a wall, floor, roof, ceiling or component.";
+const CUT_TARGET_PROMPT: &str = "Pick the element to cut: a wall, floor, roof, ceiling, component or toposolid.";
 const UNCUT_TARGET_PROMPT: &str = "Pick the element to uncut.";
 
 fn cuts(h: &Harness<BimApp>) -> usize {
@@ -30,7 +30,10 @@ fn cut_geometry_takes_the_wall_then_the_cutter_and_uncut_takes_it_back() {
     click(&mut h, P2(3000.0, -1000.0));
     assert!(matches!(h.state().tool, Tool::CutGeometry { target: None, .. }));
     click(&mut h, P2(1000.0, 0.0));
-    assert_eq!(h.state().prompt(), "Pick the component whose voids cut the wall. Esc picks another wall.");
+    assert_eq!(
+        h.state().prompt(),
+        "Pick the component whose voids cut the wall, or a toposolid to cut away what lies in the ground. Esc picks another wall."
+    );
     h.hover_at(h.state().screen(EDGE));
     super::join_geometry::save_cut_join_screenshot(&mut h, "cut-wall-pick");
     // The marker the plan draws is not what the second pick takes; the void's edge is.

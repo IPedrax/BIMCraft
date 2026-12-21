@@ -1,0 +1,74 @@
+{
+  "code": "hec-22",
+  "discipline": "plumbing",
+  "name": "FHWA HEC-22 (stormwater on the site, United States)",
+  "edition": "2024",
+  "region": "United States",
+  "references": [
+    "Federal Highway Administration, Hydraulic Engineering Circular No. 22, Urban Drainage Design, Fourth Edition, Publication No. FHWA-HIF-24-006, February 2024"
+  ],
+  "note": "The runoff coefficients of the Rational Method and the least slope a paved surface is given, as HEC-22 prints them: a United States federal publication, in the public domain. It is a design manual, not a regulation: every number here is practice. Which of a project's materials is which kind of surface (`materials`, `ground`, `paving`) is BIMCraft's own reading of the materials' names, to be set for the project.",
+  "documents": {
+    "hec22": {
+      "title": "Hydraulic Engineering Circular No. 22, Urban Drainage Design",
+      "edition": "Fourth Edition, February 2024 (FHWA-HIF-24-006)",
+      "publisher": "Federal Highway Administration"
+    }
+  },
+  "sources": {
+    "runoff.surfaces": {
+      "doc": "hec22",
+      "item": "Table 4.1, Runoff coefficients for the Rational Method (ASCE 1960): the rows of Lawns, Streets, Other impervious and Unimproved areas",
+      "page": "26",
+      "note": "A lawn's three rows are its slopes: flat, 2 %; average, 2 to 7 %; steep, 7 %. The table's note: higher values for steeply sloped areas and less frequent storms."
+    },
+    "runoff.paving_min_slope": {
+      "doc": "hec22",
+      "item": "Table 5.2, Typical pavement cross slopes: the least of a high-type surface",
+      "page": "41"
+    },
+    "runoff.materials": "BIMCraft's reading of material names: no document's",
+    "runoff.ground": "BIMCraft's choice for ground whose material no word matches: no document's",
+    "runoff.paving": "BIMCraft's choice for an exterior floor whose material no word matches: no document's"
+  },
+  "kinds": {
+    "runoff.surfaces": "practice",
+    "runoff.paving_min_slope": "practice",
+    "runoff.materials": "assumption",
+    "runoff.ground": "assumption",
+    "runoff.paving": "assumption"
+  },
+  "sections": {
+    "runoff": {
+      "surfaces": [
+        {"key": "lawn_sandy_flat", "class": "lawn_sandy", "low": 0.05, "high": 0.10, "slope_to": 0.02},
+        {"key": "lawn_sandy_average", "class": "lawn_sandy", "low": 0.10, "high": 0.15, "slope_from": 0.02, "slope_to": 0.07},
+        {"key": "lawn_sandy_steep", "class": "lawn_sandy", "low": 0.15, "high": 0.20, "slope_from": 0.07},
+        {"key": "lawn_heavy_flat", "class": "lawn_heavy", "low": 0.13, "high": 0.17, "slope_to": 0.02},
+        {"key": "lawn_heavy_average", "class": "lawn_heavy", "low": 0.18, "high": 0.22, "slope_from": 0.02, "slope_to": 0.07},
+        {"key": "lawn_heavy_steep", "class": "lawn_heavy", "low": 0.25, "high": 0.35, "slope_from": 0.07},
+        {"key": "unimproved", "class": "unimproved", "low": 0.10, "high": 0.30},
+        {"key": "asphalt", "class": "asphalt", "low": 0.70, "high": 0.95, "paved": true},
+        {"key": "concrete", "class": "concrete", "low": 0.80, "high": 0.95, "paved": true},
+        {"key": "brick", "class": "brick", "low": 0.70, "high": 0.85, "paved": true},
+        {"key": "walk", "class": "walk", "low": 0.75, "high": 0.85, "paved": true},
+        {"key": "roof", "class": "roof", "low": 0.75, "high": 0.95}
+      ],
+      "materials": [
+        {"word": "Grass", "class": "lawn_heavy"},
+        {"word": "Lawn", "class": "lawn_heavy"},
+        {"word": "Sand", "class": "lawn_sandy"},
+        {"word": "Earth", "class": "unimproved"},
+        {"word": "Soil", "class": "unimproved"},
+        {"word": "Asphalt", "class": "asphalt"},
+        {"word": "Concrete", "class": "concrete"},
+        {"word": "Brick", "class": "brick"},
+        {"word": "Paving", "class": "walk"},
+        {"word": "Paver", "class": "walk"}
+      ],
+      "ground": "lawn_heavy",
+      "paving": "walk",
+      "paving_min_slope": 0.015
+    }
+  }
+}

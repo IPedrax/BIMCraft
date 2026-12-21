@@ -45,6 +45,9 @@ pub fn label(c: Category) -> &'static str {
         Category::VoiceOutlet => "Voice Outlets",
         Category::PatchPanel => "Patch Panels",
         Category::Rack => "Racks",
+        // Not offered in New Family yet: Rune has no planting tools.
+        Category::Planting => "Planting",
+        Category::Site => "Site",
         Category::Lighting => "Lighting",
         Category::Generic => "Generic",
         Category::Door => "Door",

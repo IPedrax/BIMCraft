@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>TerrainAnalysis</title>
+<g transform="translate(-0.04 0.3) scale(0.6700)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 14.8l9-4.5 9 4.5-9 4.5Z" fill="none"/>
+<circle cx="11" cy="8.6" r="4.4" fill="#ffffff"/>
+<path d="M14.3 11.9l3.6 3.6" fill="none" stroke-width="2.1"/>
+</g>
+</g>
+</svg>

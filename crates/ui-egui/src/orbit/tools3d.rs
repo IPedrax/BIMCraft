@@ -38,7 +38,9 @@ pub(crate) fn facing(cam: &Camera) -> Option<(P3, P3, Side)> {
 impl BimApp {
     /// Whether the tool is one this module takes the 3D view's clicks for.
     pub(super) fn edits_3d(&self) -> bool {
-        matches!(self.tool, Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } | Tool::Level)
+        // While sketching, Move, Copy, Rotate and Mirror take the sketch's picked lines on its plane (`sketch3d.rs`).
+        self.sketch.is_none()
+            && matches!(self.tool, Tool::Move(_) | Tool::Copy(_) | Tool::Rotate { .. } | Tool::Mirror { .. } | Tool::Level)
     }
 
     /// Whether the tool takes its points on the plane facing the camera, where there is one: Move, Copy and Level.

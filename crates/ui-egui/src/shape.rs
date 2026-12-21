@@ -237,7 +237,8 @@ pub(crate) fn arrows(p: &Painter, c: Pos2) -> [Pos2; 2] {
 impl BimApp {
     /// The floor or flat roof being shaped: the one selected, while a Shape Editing tool is on.
     pub(crate) fn shaping(&self) -> Option<Id> {
-        self.selected_shapeable().filter(|_| matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddSplitLine(_)))
+        self.selected_shapeable()
+            .filter(|_| matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_)))
     }
 
     /// The selected floor or flat roof as shape editing sees it now (`Model::shapeable`: a roof's top as a floor's).
@@ -285,6 +286,7 @@ impl BimApp {
         match self.tool {
             Tool::AddPoint if self.shape_along => Some(on_top + m.units.parse(&self.shape_offset).unwrap_or(0.0)),
             Tool::AddPoint => Some(m.units.parse(&self.shape_z).unwrap_or(on_top)),
+            Tool::AddRemovePoint => Some(m.units.parse(self.site.points_elevation.trim()).unwrap_or(0.0)),
             _ => Some(on_top),
         }
     }
@@ -463,6 +465,57 @@ impl BimApp {
         let mut shape = f.shape.clone();
         shape.lines.extend(folds.into_iter().map(|(a, b)| bimcraft_core::model::SplitLine { a, b, ..Default::default() }));
         self.edit_shape(floor, &shape);
+    }
+
+    /// Add or Remove Point's absolute elevation (project z, mm) for a click on `f`: the Options Bar's Elevation, relative
+    /// to the element's level unless Absolute Elevation is on.
+    pub(crate) fn add_remove_point_elevation(&self, m: &Model, f: &Floor) -> Result<f64, String> {
+        let typed = self.site.points_elevation.trim();
+        let value =
+            if typed.is_empty() { 0.0 } else { m.units.parse(typed).ok_or_else(|| tf("Elevation: `{}` is not a length", &[typed]))? };
+        Ok(if self.site.points_absolute { value } else { m.elevation(f.level) + value })
+    }
+
+    /// Add or Remove Point: a point on the selected floor's, roof's or toposolid's top at `at`, at the Options Bar's
+    /// Elevation (relative to its level, unless Absolute Elevation is on).
+    pub(crate) fn shape_add_point_here(&mut self, at: P2) {
+        let Some((id, f)) = self.floor_selected() else { return };
+        let z = match self.add_remove_point_elevation(&self.session.model, &f) {
+            Ok(z) => z,
+            Err(e) => {
+                self.status = Status { text: e, error: true, folders: Vec::new() };
+                return;
+            }
+        };
+        self.run("add_point", json!({"id": id, "at": point(at), "z": z, "absolute": true}));
+    }
+
+    /// Add or Remove Point at plan point `at`: the shape point there taken off, else a point added at the Options Bar's
+    /// Elevation. One command either way.
+    pub(crate) fn shape_add_or_remove_point(&mut self, at: P2) {
+        let Some((_, f)) = self.floor_selected() else { return };
+        if f.shape.points.iter().any(|p| p.at.dist(at) <= TOL) {
+            self.shape_remove_point(at);
+        } else {
+            self.shape_add_point_here(at);
+        }
+    }
+
+    /// Add or Remove Point: the shape point at `at` taken off, and the split lines ending there unless it is a corner;
+    /// the top is re-triangulated in one `edit_shape`. False when there is no point there.
+    pub(crate) fn shape_remove_point(&mut self, at: P2) -> bool {
+        let Some((id, f)) = self.floor_selected() else { return false };
+        if !f.shape.points.iter().any(|x| x.at.dist(at) <= TOL) {
+            return false;
+        }
+        let corners: Vec<P2> = f.boundary.iter().chain(f.openings.iter().flatten()).copied().collect();
+        let on_corner = corners.iter().any(|c| c.dist(at) <= TOL);
+        let mut shape = f.shape.clone();
+        shape.points.retain(|x| x.at.dist(at) > TOL);
+        if !on_corner {
+            shape.lines.retain(|l| l.a.dist(at) > TOL && l.b.dist(at) > TOL);
+        }
+        self.edit_shape(id, &shape).is_some()
     }
 
     /// Delete under Modify Sub Elements: the selected shape points and split lines taken off, and the lines that ended at a

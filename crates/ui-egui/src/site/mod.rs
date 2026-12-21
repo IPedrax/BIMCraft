@@ -1,12 +1,22 @@
-//! The site tools of the Massing tab (Revit's Massing & Site): what stands round the site (Import from OpenStreetMap, Build
-//! Shell). Where the project is on Earth is Manage > Location's (`coordinates.rs`): these fetch round the active site's place.
+//! The Site tab (Revit's Massing & Site): the ground (`toposolid.rs`) and what stands round the site (Import from
+//! OpenStreetMap, Build Shell). Where the project is on Earth is Manage > Location's (`coordinates.rs`): these fetch round the active site's place.
 //!
 //! Every button runs a command. The one that goes to the network (`fetch_osm`) does it on a thread of its own, as reading a Revit
 //! file does: the thread asks the fetcher the session holds, and what it brings is handed back to the unchanged command through
 //! [`Prefetched`], so one validation, one undo step and one report, and the window never waits on the network.
 
+mod contour_display;
+mod excavate;
+mod hardscape;
+mod in3d;
+mod landscape;
 mod map;
+mod planting;
 mod shell;
+mod stormwater;
+mod surface;
+mod toposolid;
+mod toposurface;
 
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::time::Duration;
@@ -22,6 +32,7 @@ use crate::popup::Modal;
 use crate::properties::number;
 use crate::style::pal;
 use crate::{BimApp, Icon, big_button, panel};
+use bimcraft_core::model::{Element, Id, Model};
 
 /// What a fetch brought, from its thread.
 struct Fetched {
@@ -77,6 +88,85 @@ pub(crate) struct Site {
     map: Option<map::MapBox>,
     /// The Build Shell box.
     shell: Option<shell::ShellBox>,
+    /// The Create from Import box.
+    import: Option<toposolid::ImportBox>,
+    /// The Simplify Surface box.
+    simplify: Option<toposolid::SimplifyBox>,
+    /// The Graded Region box.
+    pub(crate) graded: Option<toposolid::GradedBox>,
+    /// The Excavate box, and the steepness last typed in it, kept while the app runs.
+    pub(crate) excavate: Option<excavate::ExcavateBox>,
+    excavate_slope: String,
+    /// The Import LandXML box.
+    landxml: Option<toposurface::LandXmlBox>,
+    /// The Edit Bands box of the view's analysis colours.
+    bands: Option<surface::BandsBox>,
+    /// The stormwater boxes: Flow Spacing, Catchments and Drainage Check.
+    pub(crate) flow_spacing: Option<stormwater::SpacingBox>,
+    pub(crate) catchments: Option<stormwater::CatchmentsBox>,
+    pub(crate) drainage: Option<stormwater::DrainageBox>,
+    /// Grade Between Points' slope, percent, as typed on the Options Bar; blank, the ground's own between the two ends.
+    pub(crate) grade_slope: String,
+    /// Floor from Toposolid's offset over the ground, as typed on the Options Bar.
+    pub(crate) floor_offset: String,
+    /// Hardscape's Options Bar: its width and its offset.
+    pub(crate) hardscape: hardscape::HardscapeOptions,
+    /// What a new plant or planting area takes from the Options Bar.
+    pub(crate) planting: planting::PlantingOptions,
+    /// A toposolid type's Contour Display.
+    contours: Option<contour_display::ContourDisplay>,
+    /// Sub-Divide's offset, mm: how far a new sub-division's top stands over its toposolid's (Revit's Sub-Divide Offset),
+    /// kept for the next one.
+    subdivide_offset: f64,
+    /// The Landscape panel's boxes.
+    landscape: landscape::Landscape,
+    /// The contour label line Tab picked on the toposolid selected alone: the toposolid and the line's place in its
+    /// `labels`. Delete takes that line away, never the toposolid.
+    pub(crate) label_picked: Option<(Id, usize)>,
+    /// Toposolid By Points' Options Bar: each point's elevation, in the project's units, and whether it is absolute
+    /// (counted from the project's zero) rather than relative to the level.
+    pub(crate) points_elevation: String,
+    pub(crate) points_absolute: bool,
+    /// Toposolid By Points' outline: the convex hull (off), or a concave hull (on).
+    pub(crate) points_concave: bool,
+}
+
+/// The toposolid whose contour label lines Tab steps through: the one selected alone, when it is under the cursor; or,
+/// with nothing selected and no tool running, the one the cursor is on.
+pub(crate) fn labelled_toposolid(m: &Model, selection: &[Id], under: &[Id], on_cursor: Option<Id>, free: bool) -> Option<Id> {
+    let labelled = |id: &Id| matches!(m.elements.get(*id), Some(Element::Toposolid(t)) if !t.labels.is_empty());
+    match selection {
+        [id] if under.contains(id) && labelled(id) => Some(*id),
+        [] if free => on_cursor.filter(labelled),
+        _ => None,
+    }
+}
+
+/// The label line Tab picks next on toposolid `id`, of those under the cursor (`list`): the first, then each after the one
+/// held; none after the last, so Tab goes on to what else is there.
+pub(crate) fn next_label(now: Option<(Id, usize)>, id: Id, list: &[usize]) -> Option<(Id, usize)> {
+    let at = now.filter(|(of, _)| *of == id).and_then(|(_, i)| list.iter().position(|x| *x == i));
+    list.get(at.map_or(0, |i| i + 1)).map(|i| (id, *i))
+}
+
+/// The contour label line Tab picked (`picked`, while its toposolid alone is `selection`), marked: the line across the
+/// contours, lit, a dot at each end.
+pub(crate) fn mark_label(
+    p: &egui::Painter,
+    m: &Model,
+    picked: Option<(Id, usize)>,
+    selection: &[Id],
+    screen: impl Fn(bimcraft_core::geom::P2) -> egui::Pos2,
+) {
+    let Some((id, i)) = picked.filter(|(id, _)| selection == [*id]) else { return };
+    let Some(Element::Toposolid(t)) = m.elements.get(id) else { return };
+    let Some(l) = t.labels.get(i) else { return };
+    let color = crate::curtain::picked_part_color();
+    let (a, b) = (screen(l.a), screen(l.b));
+    p.add(egui::Shape::line(vec![a, b], egui::Stroke::new(2.5, color)));
+    for end in [a, b] {
+        p.circle_filled(end, 3.5, color);
+    }
 }
 
 /// A query shown as it goes out: monospace, selectable, with a button that copies it.
@@ -124,7 +214,7 @@ impl BimApp {
         self.site.job.is_some()
     }
 
-    /// The Massing tab's site panels: the ground and what stands round it.
+    /// The Site tab's Context panel: what stands round the site.
     pub(crate) fn site_panels(&mut self, ui: &mut Ui) {
         panel(ui, msg!("Context"), |ui| {
             let tip =
@@ -547,5 +637,11 @@ impl BimApp {
         self.said_window(ctx);
         self.map_window(ctx);
         self.shell_window(ctx);
+        self.toposolid_windows(ctx);
+        self.toposurface_windows(ctx);
+        self.surface_windows(ctx);
+        self.stormwater_windows(ctx);
+        self.contour_display_window(ctx);
+        self.landscape_windows(ctx);
     }
 }

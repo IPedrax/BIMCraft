@@ -97,7 +97,7 @@ impl Snapper {
     pub fn now(&self) -> Snaps {
         match self.once {
             Some(Once::Only(kind)) => Snaps::only(kind),
-            Some(Once::Off) => Snaps::none(),
+            Some(Once::Off) => Snaps::off(),
             None => self.snaps,
         }
     }

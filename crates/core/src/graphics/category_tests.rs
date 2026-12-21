@@ -57,7 +57,7 @@ fn model_categories_hold_each_family_category_and_no_component_row() {
     // A door's or a window's family is placed in a wall, as a door or a window: it is no component.
     assert!(super::component_category(crate::family::Category::Door).is_none());
     assert!(super::component_category(crate::family::Category::Window).is_none());
-    assert_eq!(COMPONENTS.len(), 18);
+    assert_eq!(COMPONENTS.len(), 20);
 }
 
 #[test]
@@ -147,7 +147,31 @@ fn object_styles_has_a_row_for_each_family_category_and_component_sets_them_all(
     let subs: Vec<&str> = crate::styles::model_subs().collect();
     let all: Vec<&str> = MODEL.iter().copied().chain(subs.iter().copied()).chain(crate::graphics::CURTAIN_PARTS).collect();
     assert_eq!(rows, all);
-    assert_eq!(subs, ["dooropening", "windowopening", "railingrail", "railingpost", "railingbaluster", "railingpanel"]);
+    assert_eq!(
+        subs,
+        [
+            "dooropening",
+            "windowopening",
+            "toposolidprimary",
+            "toposolidsecondary",
+            "toposolidlabel",
+            "toposolidfolding",
+            "toposolidpath",
+            "toposolidflow",
+            "toposolidvalley",
+            "toposolidsink",
+            "toposurfaceprimary",
+            "toposurfacesecondary",
+            "toposurfacefolding",
+            "plantingcanopy",
+            "plantingtrunk",
+            "plantinglabel",
+            "railingrail",
+            "railingpost",
+            "railingbaluster",
+            "railingpanel"
+        ]
+    );
     assert!(COMPONENTS.iter().all(|c| rows.contains(c)) && !rows.contains(&COMPONENT));
     let start = ObjectStyle { projection: Pen::PROJECTION, cut: Pen::CUT };
     assert_eq!(s.model.object_style("lighting"), start);

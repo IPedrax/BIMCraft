@@ -44,6 +44,7 @@ files! {
     "plumbing/generic.json",
     "plumbing/nbr.json",
     "plumbing/cbpmesp-it22.json",
+    "plumbing/hec-22.json",
 }
 
 /// Every code the files hold. One that doesn't read is left out, which a test keeps from happening.

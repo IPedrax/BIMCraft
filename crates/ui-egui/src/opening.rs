@@ -141,9 +141,7 @@ impl BimApp {
         match (answer, then) {
             (Ok((model, at, reply)), Then::Open { .. }) => {
                 // A new project tab beside the one open, with its own session.
-                let mut s = Session::new();
-                s.dwg = self.session.dwg.clone();
-                s.index_dir = self.session.index_dir.clone();
+                let mut s = self.fresh_session();
                 s.reset_shared(model, at);
                 self.status = Status::default();
                 self.install_new_project(s);

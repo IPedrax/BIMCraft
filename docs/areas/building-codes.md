@@ -88,7 +88,7 @@ held to the one there is, and `building_code` (`editions_gone`) and the dialog s
 
 **Site and Climate** (`codes::Site`) are the numbers a code's maps give for the project's place: rain, wind, snow,
 thunderstorm days, frost depth, climate zone, design temperatures. Each has the map it was read from. They are the project's
-and shared by every discipline. `storm_size` reads the rain when it isn't given.
+and shared by every discipline. `storm_size` and `catchments` read the rain when it isn't given.
 
 A module whose section is a type of its own with no form to write back (the electrical sections: `dr.rs`, `bath.rs`,
 `loads.rs`, `building_demand.rs`, `entrance.rs`, and with a check of their numbers by `codes::Valid`, `nbr5410.rs`

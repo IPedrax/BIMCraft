@@ -707,3 +707,30 @@ fn quitting_asks_about_each_project_with_changes_behind_the_one_in_front() {
     press(&mut h, "Don't Save");
     assert!(h.state().closing, "nothing else to ask: the window closes");
 }
+
+/// A project started, opened or built as the sample in a tab of its own reaches the network as the first one does: the
+/// window's fetcher (OpenStreetMap, map tiles, a plant's picture) goes with it, or the Plant Database said "no network".
+#[test]
+fn a_project_opened_or_started_in_a_tab_of_its_own_keeps_the_network() {
+    struct Offline;
+    impl bimcraft_core::geo::GeoSource for Offline {
+        fn overpass(&self, _: &bimcraft_core::geo::Bbox, _: &str) -> Result<bimcraft_core::geo::Reply, String> {
+            Err("offline".into())
+        }
+        fn attribution(&self, _: &str) -> String {
+            String::new()
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let alpha = saved_project(dir.path(), "Alpha.bimc", r#"wall {"points": [[0,0],[3000,0]]}"#);
+    let mut h = app("");
+    let fetcher: bimcraft_core::geo::Fetcher = std::sync::Arc::new(Offline);
+    h.state_mut().session.geo = Some(fetcher.clone());
+    h.run();
+    let same = |h: &Harness<BimApp>| h.state().session.geo.as_ref().is_some_and(|g| std::sync::Arc::ptr_eq(g, &fetcher));
+    new_project(&mut h);
+    assert!(same(&h), "New");
+    assert!(h.state_mut().open_path(&alpha));
+    h.run();
+    assert!(same(&h), "Open");
+}

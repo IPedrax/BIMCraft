@@ -338,7 +338,14 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         &mut cx.model.types.floor,
                         &base,
                         |k| (k.thickness - typ.thickness).abs() < 0.05 && k.layers == typ.layers,
-                        FloorType { thickness: typ.thickness, layers: typ.layers.clone(), framing: None },
+                        FloorType {
+                            hardscape: false,
+                            thickness: typ.thickness,
+                            layers: typ.layers.clone(),
+                            framing: None,
+                            contours: Vec::new(),
+                            contour_datum: Default::default(),
+                        },
                     )
                 })
                 .clone()
@@ -350,6 +357,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                 }
                 for p in &s.pieces {
                     let floor = Floor {
+                        hardscape: None,
                         imported: None,
                         type_name: s.type_name.clone(),
                         level: s.level,
@@ -359,6 +367,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                         slope: 0.0,
                         arrow: None,
                         structural: false,
+                        exterior: false,
                         params: Default::default(),
                         sketch: Vec::new(),
                         shape: shape_of(&s.vertices, s.top, p),

@@ -626,10 +626,15 @@ fn the_starter_library_has_ground_and_finishes_shown_by_a_picture() {
     let s = Session::new();
     for name in ["Grass", "Gravel", "Wood", "Paving", "Water", "Pine", "OSB", "MDF", "Marble", "Siding"] {
         let m = &s.model.materials[name];
-        let fill = m.surface_image.as_ref().unwrap_or_else(|| panic!("{name} has an image fill"));
-        let (w, h) = s.model.images[&fill.image].size();
+        let picture = m.texture.as_ref().unwrap_or_else(|| panic!("{name} has a picture in 3D"));
+        let (w, h) = s.model.images[&picture.image].size();
         assert!(w.max(h) <= 128 && w.min(h) >= 64, "{name}: {w} by {h}");
-        assert_eq!(m.texture.as_ref(), Some(fill), "{name}: the same picture in 3D");
+        // Grass is drawn in plan by its pattern of tufts; the rest by the same picture.
+        if name == "Grass" {
+            assert!(m.surface_image.is_none() && m.surface_pattern.as_deref() == Some("Grass"), "{name}");
+        } else {
+            assert_eq!(m.surface_image.as_ref(), Some(picture), "{name}: the same picture in plan");
+        }
     }
     assert_eq!(s.model.materials["Water"].transparency, 50, "water is half see-through");
     assert_eq!(s.model.materials["Grass"].transparency, 0);

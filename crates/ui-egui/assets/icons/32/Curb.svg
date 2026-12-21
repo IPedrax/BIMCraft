@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Curb</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M20.5 13H30v4.5H20.5Z" fill="#f4f4f2"/>
+<path d="M2 18.5H11V26H2" fill="#dededc" stroke="none"/>
+<path d="M2 18.5H11" fill="none"/>
+<path d="M11 7h5.5l4 4V26H11Z" fill="#b3b3b1"/>
+<path d="M23.6 13v4.5 M26.8 13v4.5" fill="none" stroke-width="1"/>
+</g>
+</svg>
