@@ -1628,7 +1628,8 @@ impl BimApp {
         // Pushed to the right end by the room the rest leaves: its width as it was last drawn.
         ribbon::push_right(ui, self.mode_width);
         let drawn = ui.scope(|ui| {
-            panel(ui, "Mode", |ui| {
+            // Kept whole while the tab makes room, as Revit's: Finish and Cancel never hand over to a list.
+            ribbon::kept(ui, "Mode", |ui| {
                 if points {
                     let tip = msg!("Finish Edit Mode: make the toposolid of the points clicked, at their heights");
                     if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
