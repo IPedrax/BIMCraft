@@ -71,7 +71,7 @@ msgstr "Категория"
 msgid "Ceiling Luminaire"
 msgstr "Потолочный светильник"
 
-#: crates/core/src/render.rs:6366
+#: crates/core/src/render.rs:6368
 msgid "Ceiling Plan"
 msgstr "План потолка"
 
@@ -158,8 +158,8 @@ msgstr "Перекрёстная штриховка"
 msgid "Cut to Clipboard"
 msgstr "Вырезать в буфер обмена"
 
-#: crates/core/src/render.rs:8134
-#: crates/core/src/render.rs:8650
+#: crates/core/src/render.rs:8136
+#: crates/core/src/render.rs:8652
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -641,7 +641,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Высота установки"
 
-#: crates/core/src/render.rs:5994
+#: crates/core/src/render.rs:5996
 msgid "NOT ENCLOSED"
 msgstr "НЕ ЗАМКНУТО"
 
@@ -813,7 +813,7 @@ msgstr "Граница участка"
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:5994
+#: crates/core/src/render.rs:5996
 msgid "REDUNDANT"
 msgstr "ИЗБЫТОЧНОЕ"
 
@@ -1142,8 +1142,8 @@ msgstr "Расцепитель"
 msgid "Type"
 msgstr "Тип"
 
-#: crates/core/src/render.rs:8134
-#: crates/core/src/render.rs:8650
+#: crates/core/src/render.rs:8136
+#: crates/core/src/render.rs:8652
 msgid "UP"
 msgstr "ВВЕРХ"
 
