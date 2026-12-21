@@ -49,15 +49,20 @@ fn every_carrier_has_segments_and_systems_from_the_codes() {
 }
 
 #[test]
-fn a_project_s_code_adds_its_segments_to_the_library_s() {
-    // A catalogue: Brazil's PVC comes with the international PE, never in place of it.
-    let mut s = Session::new();
-    run(&mut s, "building_code", json!({"discipline": "plumbing", "set": "nbr"}));
-    let pipes = s.model.segments(Carrier::Pipe);
-    assert!(pipes.contains_key("PVC soldável (NBR 5648)"), "the code's own");
-    assert!(pipes.contains_key("PE 100 SDR 11"), "and the library's");
-    let r = s.model.resolve_code(Discipline::Plumbing, "pipe_segments");
-    assert!(r.sources.contains_key("PE 100 SDR 11") && r.sources.contains_key("PVC soldável (NBR 5648)"), "each says where it is from");
+fn cold_water_s_segment_and_the_sewer_pipes_are_the_library_s_under_every_code() {
+    // A catalogue: the library's segments stand under any plumbing code, so the one Cold Water names is always there.
+    for set in ["nbr", "generic", "hec-22"] {
+        let mut s = Session::new();
+        run(&mut s, "building_code", json!({"discipline": "plumbing", "set": set}));
+        let pipes = s.model.segments(Carrier::Pipe);
+        let cold = crate::codes::library_rules::<crate::water::WaterRules>();
+        assert!(pipes.contains_key(&cold.segment), "{set}: Cold Water's {}", cold.segment);
+        assert!(pipes.contains_key("PE 100 SDR 11"), "{set}");
+        let sewer = pipes.get("PVC-U SN4 sewer (EN 1401-1)").map(|p| p.dns()).unwrap_or_default();
+        assert_eq!(sewer, [110.0, 125.0, 160.0, 200.0, 250.0, 315.0, 400.0], "{set}");
+        let r = s.model.resolve_code(Discipline::Plumbing, "pipe_segments");
+        assert!(r.sources.contains_key("PVC-U SN4 sewer (EN 1401-1)"), "{set}: it says where it is from");
+    }
 }
 
 #[test]

@@ -5101,13 +5101,14 @@ pub static ALL: &[Command] = &[
         "water_size",
         ui_msg!("Size Cold Water Pipes"),
         "{fixtures?: {wc, lav, sink, shower, laundry: count}, flow?, method?: weights|sum, dn?, length?, fittings?: {elbow90, elbow45, \
-         tee_through, tee_side, gate, globe, check: count}, pressure?, rise?} a cold water pipe of PVC soldável as NBR 5626 asks. The \
+         tee_through, tee_side, gate, globe, check: count}, pressure?, rise?} a cold water pipe as NBR 5626 asks, in the pipe segment the \
+         plumbing code's Cold Water names (PVC soldável by default): its sizes, roughness and fittings' equivalent lengths. The \
          flow is `flow` (L/s), or the design flow of the `fixtures` by the `method` the project chooses: weights (the empirical \
          method, Q = 0.3 √ΣP, never more than the fixtures' own flows; the default) or sum (every fixture at once). The fixture \
          flows and weights are Tigre's (Manual Técnico, page 198), not the standard's; `wc` is the WC with a flush tank only (a flush-valve WC \
          is not in the table here). Without `dn` it replies the smallest DN chosen by speed alone (3 m/s at most; the pressure is \
          not used to choose it); with `dn`, whether that pipe keeps the speed. The head loss is Darcy-Weisbach (Colebrook, PVC at \
-         20 °C) over `length` (mm) plus the equivalent length of the `fittings`; with `pressure` (kPa, dynamic, upstream) and `rise` \
+         20 °C, the segment's roughness) over `length` (mm) plus the equivalent length of the `fittings`; with `pressure` (kPa, dynamic, upstream) and `rise` \
          (mm, up) it replies the pressure left at the end, 10 kPa at least at a point of use, and `ok` covers both; without `pressure` \
          `ok` is the speed alone (`ok_covers` says which). It has no shortcut: Revit has no tool for it. It changes nothing",
         water_size,
@@ -12210,6 +12211,8 @@ fn water_size(s: &mut Session, p: &Value) -> R {
     let rules = s.model.rules::<water::WaterRules>();
     let library = s.model.rules::<crate::plumbing::Fixtures>();
     let o = p.as_object().ok_or_else(|| bad(c, "params must be an object"))?;
+    // The pipes it sizes in: the segment Cold Water names.
+    let segment = water::segment(&s.model, &rules).map_err(|e| bad(c, e))?;
     const KEYS: &[&str] = &["fixtures", "flow", "method", "dn", "length", "fittings", "pressure", "rise"];
     if let Some(key) = o.keys().find(|k| !KEYS.contains(&k.as_str())) {
         return Err(bad(c, format!("unknown parameter `{key}`")));
@@ -12242,34 +12245,41 @@ fn water_size(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`flow` (L/s) or `fixtures` is required"));
     }
     let dn = if absent(p.get("dn")) {
-        rules.smallest_dn(flow).ok_or_else(|| {
-            let dns = rules.dns();
+        rules.smallest_dn(&segment, flow).ok_or_else(|| {
+            let dns = segment.dns();
             let (first, last) = (dns.first().copied().unwrap_or(0.0), dns.last().copied().unwrap_or(0.0));
-            bad(c, format!("no DN of the code's pipes ({first} to {last}) keeps the speed within {} m/s at that flow", rules.max_speed))
+            bad(c, format!("no DN of `{}` ({first} to {last}) keeps the speed within {} m/s at that flow", rules.segment, rules.max_speed))
         })?
     } else {
         let dn = within(c, p, "dn", 0.0, 0.0, 1000.0)?;
-        rules.inside(dn).map(|_| dn).ok_or_else(|| {
-            let dns: Vec<String> = rules.dns().iter().map(|d| d.to_string()).collect();
-            bad(c, format!("`dn` must be one of {} (the code's pipes)", dns.join(", ")))
+        segment.inside(dn).map(|_| dn).ok_or_else(|| {
+            let dns: Vec<String> = segment.dns().iter().map(|d| d.to_string()).collect();
+            bad(c, format!("`dn` must be one of {} (the sizes of `{}`)", dns.join(", "), rules.segment))
         })?
     };
-    let inside = rules.inside(dn).ok_or_else(|| bad(c, "`dn` is not one of the code's pipes"))?;
+    let inside = segment.inside(dn).ok_or_else(|| bad(c, format!("`dn` is not a size of `{}`", rules.segment)))?;
     let mut length = within(c, p, "length", 0.0, 0.0, MAX_COORD)? / 1000.0;
     match p.get("fittings") {
         v if absent(v) => {}
         Some(Value::Object(f)) => {
             for (kind, n) in f {
-                let le = rules
-                    .equivalent_length(dn, kind)
-                    .ok_or_else(|| bad(c, format!("`fittings`: no fitting `{kind}`, use {}", rules.fittings.join(", "))))?;
+                let le = segment.equivalent_length(dn, kind).ok_or_else(|| {
+                    bad(
+                        c,
+                        format!(
+                            "`fittings`: `{}` has no equivalent length of `{kind}` in DN {dn}; it has {}",
+                            rules.segment,
+                            segment.fittings().join(", ")
+                        ),
+                    )
+                })?;
                 length += le * whole("fittings", kind, n)?;
             }
         }
         Some(v) => return Err(bad(c, format!("`fittings` must be an object {{fitting: count}}, got {v}"))),
         None => {}
     }
-    let (speed, j) = water::head_loss(flow, inside, rules.roughness);
+    let (speed, j) = water::head_loss(flow, inside, segment.roughness_mm);
     let loss = j * length * water::KPA_PER_M;
     let round = |x: f64, k: f64| (x * k).round() / k + 0.0;
     let mut ok = speed <= rules.max_speed + 1e-9;

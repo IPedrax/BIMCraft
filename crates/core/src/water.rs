@@ -8,15 +8,19 @@
 //!   are Tigre's table "Vazões de projeto e pesos relativos nos pontos de utilização" (Manual Técnico Tigre, 2021_10, page 198 of
 //!   the PDF), the reference makers' table. Only the flush-tank WC, the lavatory, the sink, the shower and the tub (`laundry`,
 //!   "Tanque", 0.25 L/s, weight 0.7) are taken from it.
-//! - Head loss by the universal (Darcy-Weisbach) equation, the friction factor by Colebrook, water at 20 °C. A fitting counts as
-//!   the equivalent length of Tigre's table "Perdas de carga localizadas - Sua equivalência em metros de tubulação de PVC rígido"
-//!   (Manual Técnico Tigre, 2021_10, Apêndices, page 199 of the PDF; DE 20 to 110 mm). `LE` takes its columns Joelho 90°, Joelho 45°,
+//! - Head loss by the universal (Darcy-Weisbach) equation, the friction factor by Colebrook, water at 20 °C. The pipe is the
+//!   segment Cold Water names (`WaterRules::segment`, Pipe Segments): its sizes, its roughness, and a fitting's equivalent length
+//!   (`Segment::equivalent_lengths`). PVC soldável's (`data/codes/plumbing/iso-pipes.json`) are Tigre's table "Perdas de carga
+//!   localizadas - Sua equivalência em metros de tubulação de PVC rígido" (Manual Técnico Tigre, 2021_10, Apêndices, page 199 of
+//!   the PDF; DE 20 to 110 mm). Its rows take the columns Joelho 90°, Joelho 45°,
 //!   Tê 90° passagem direita, Tê 90° saída de lado, Registro de gaveta aberto, Registro de globo aberto and Válvula de retenção tipo
 //!   leve; all 63 numbers were compared with the page by program, with no difference.
 //! - Speed 3 m/s at most (the standard lets a pipe go faster where water hammer and noise are shown not to matter); at least
 //!   10 kPa dynamic at a point of use.
 
 use serde::{Deserialize, Serialize};
+
+use crate::routing::Segment;
 
 /// The rules cold water is sized by: the Plumbing tab's Cold Water section (`data/codes/plumbing/nbr.json`).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -30,14 +34,9 @@ pub struct WaterRules {
     pub max_speed: f64,
     /// The least dynamic pressure at a point of use, kPa.
     pub min_use_kpa: f64,
-    /// The pipes' roughness, mm.
-    pub roughness: f64,
-    /// The pipes: (DN, the outside diameter, and wall) in mm.
-    pub pipes: Vec<[f64; 2]>,
-    /// The fittings `water_size` counts, in the order of `equivalent_lengths`' columns after the DN.
-    pub fittings: Vec<String>,
-    /// Equivalent lengths (m) by DN: `[DN, one for each fitting…]`.
-    pub equivalent_lengths: Vec<Vec<f64>>,
+    /// The pipe segment cold water is sized in (Pipe Segments, `pipe_segments`): its sizes' inside diameters, its roughness
+    /// and its fittings' equivalent lengths.
+    pub segment: String,
 }
 
 impl crate::codes::Section for WaterRules {
@@ -45,7 +44,7 @@ impl crate::codes::Section for WaterRules {
     const KEY: &'static str = "cold_water";
     fn check(&self) -> Result<(), String> {
         let positive = |v: f64| v.is_finite() && v > 0.0;
-        for (k, v) in [("flow_coefficient", self.flow_coefficient), ("max_speed", self.max_speed), ("roughness", self.roughness)] {
+        for (k, v) in [("flow_coefficient", self.flow_coefficient), ("max_speed", self.max_speed)] {
             if !positive(v) || v > 1000.0 {
                 return Err(format!("cold water: `{k}` is a positive number, not {v}"));
             }
@@ -56,22 +55,8 @@ impl crate::codes::Section for WaterRules {
         if Method::parse(&self.flow_method).is_none() {
             return Err(format!("cold water: `flow_method` is weights or sum, not `{}`", self.flow_method));
         }
-        if self.pipes.is_empty()
-            || self.pipes.len() > 200
-            || self.pipes.iter().any(|[dn, wall]| !positive(*dn) || !positive(*wall) || 2.0 * wall >= *dn)
-        {
-            return Err("cold water: `pipes` are [DN, wall] in mm, the wall under half the DN, 200 at most".into());
-        }
-        if self.pipes.windows(2).any(|w| w[0][0] >= w[1][0]) {
-            return Err("cold water: `pipes` go from the smallest DN up".into());
-        }
-        if self.fittings.len() > 50 || self.equivalent_lengths.len() > 200 {
-            return Err("cold water: 50 fittings and 200 rows of equivalent lengths at most".into());
-        }
-        for row in &self.equivalent_lengths {
-            if row.len() != self.fittings.len() + 1 || row.iter().any(|v| !v.is_finite() || *v < 0.0) {
-                return Err("cold water: each row of `equivalent_lengths` is a DN and a length for each fitting, none negative".into());
-            }
+        if self.segment.trim().is_empty() || self.segment.chars().count() > 128 {
+            return Err("cold water: `segment` names the pipe segment it sizes in, in up to 128 letters".into());
         }
         Ok(())
     }
@@ -93,26 +78,23 @@ impl WaterRules {
         }
     }
 
-    /// The inner diameter (mm) of a pipe by its DN, or `None` for a DN the table does not list.
-    pub fn inside(&self, dn: f64) -> Option<f64> {
-        self.pipes.iter().find(|p| p[0] == dn).map(|p| p[0] - 2.0 * p[1])
+    /// The smallest size of `segment` whose speed at `q` L/s is within `max_speed`, or `None` when it has none that carries it.
+    pub fn smallest_dn(&self, segment: &Segment, q: f64) -> Option<f64> {
+        segment.sizes.iter().find(|s| head_loss(q, s.inner, segment.roughness_mm).0 <= self.max_speed + 1e-9).map(|s| s.dn)
     }
+}
 
-    /// The DNs the pipes come in.
-    pub fn dns(&self) -> Vec<f64> {
-        self.pipes.iter().map(|p| p[0]).collect()
-    }
-
-    /// A fitting's equivalent length (m) in a DN, or `None` for a DN or a fitting the table does not have.
-    pub fn equivalent_length(&self, dn: f64, fitting: &str) -> Option<f64> {
-        let col = self.fittings.iter().position(|f| f == fitting)?;
-        self.equivalent_lengths.iter().find(|r| r.first() == Some(&dn)).and_then(|r| r.get(col + 1).copied())
-    }
-
-    /// The smallest DN whose speed at `q` L/s is within `max_speed`, or `None` when the table has none that carries it.
-    pub fn smallest_dn(&self, q: f64) -> Option<f64> {
-        self.dns().into_iter().find(|dn| self.inside(*dn).is_some_and(|d| head_loss(q, d, self.roughness).0 <= self.max_speed + 1e-9))
-    }
+/// The pipe segment `rules` size cold water in, among the project's (`Model::segments`), or what to do about it.
+pub fn segment(m: &crate::model::Model, rules: &WaterRules) -> Result<Segment, String> {
+    let all = m.segments(crate::routing::Carrier::Pipe);
+    all.get(&rules.segment).filter(|s| s.round()).cloned().ok_or_else(|| {
+        let names: Vec<&str> = all.iter().filter(|(_, s)| s.round()).map(|(k, _)| k.as_str()).collect();
+        format!(
+            "Cold Water sizes in pipe segment `{}`, which the project's Pipe Segments lack: add it there, or name one of {} in Cold Water",
+            rules.segment,
+            names.join(", ")
+        )
+    })
 }
 
 /// The library's cold water rules.
@@ -151,14 +133,20 @@ pub fn design_flow(method: Method, fixtures: &[(&str, f64)]) -> f64 {
     library().design_flow(method, fixtures, &crate::plumbing::fixtures())
 }
 
+/// The library's cold water segment: the one its Cold Water names, among the library's Pipe Segments.
+fn library_segment() -> Segment {
+    let segments = crate::codes::library_rules::<crate::routing::settings::PipeSegments>();
+    segments.0.get(&library().segment).cloned().flatten().unwrap_or_default()
+}
+
 /// The inner diameter (mm) of a library pipe's DN, or `None` for a DN it does not list.
 pub fn inside(dn: f64) -> Option<f64> {
-    library().inside(dn)
+    library_segment().inside(dn)
 }
 
 /// A fitting's equivalent length (m) in a DN, by the library's table.
 pub fn equivalent_length(dn: f64, fitting: &str) -> Option<f64> {
-    library().equivalent_length(dn, fitting)
+    library_segment().equivalent_length(dn, fitting)
 }
 
 /// Colebrook's friction factor for a Reynolds number and a relative roughness.
@@ -192,7 +180,7 @@ pub fn head_loss(q: f64, d: f64, eps: f64) -> (f64, f64) {
 
 /// The smallest library DN whose speed at `q` L/s is within its most speed.
 pub fn smallest_dn(q: f64) -> Option<f64> {
-    library().smallest_dn(q)
+    library().smallest_dn(&library_segment(), q)
 }
 
 #[cfg(test)]

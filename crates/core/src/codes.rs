@@ -664,7 +664,7 @@ pub fn sections() -> &'static [SectionDef] {
                 "cold_water",
                 ui_msg!("Cold Water"),
                 ui_msg!(
-                    "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+                    "The flow method, the maximum speed, the minimum pressure at a fixture, and the pipe segment cold water is sized in: its sizes, roughness and fittings are under Pipe Segments and Sizes."
                 ),
                 &["water_size"],
                 check_as::<crate::water::WaterRules>,

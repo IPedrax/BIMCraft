@@ -8240,11 +8240,28 @@ impl Model {
         }
     }
 
+    /// Cold Water's pipes, roughness and fittings, which a project could change before FORMAT 30, are its pipe segment's
+    /// now (Pipe Segments): taken out of the project's changes and its own codes, so Cold Water reads as it does now.
+    fn cold_water_from_29(&mut self) {
+        const MOVED: [&str; 4] = ["pipes", "roughness", "fittings", "equivalent_lengths"];
+        let codes = &mut *self.codes;
+        if let Some(changes) = codes.plumbing.changes.get_mut("cold_water") {
+            changes.retain(|k, _| !MOVED.contains(&k.as_str()));
+        }
+        codes.plumbing.changes.retain(|k, v| k != "cold_water" || !v.is_empty());
+        for c in codes.own.iter_mut().filter(|c| c.discipline == crate::codes::Discipline::Plumbing) {
+            if let Some(serde_json::Value::Object(o)) = c.sections.get_mut("cold_water") {
+                o.retain(|k, _| !MOVED.contains(&k.as_str()));
+            }
+        }
+    }
+
     /// Brought up to [`FORMAT`]. From before pens, see [`pens_from_pixels`]. From before GUIDs: each element was given one as it was read, what points at an element
     /// (its id, then) points at its GUID, and the ids move up to six digits, by as much as takes the first to [`FIRST_ID`]
     /// (`1` is `100000`, `7` is `100006`).
     pub fn migrate(&mut self) {
         self.codes_from_386();
+        self.cold_water_from_29();
         // A material's patterns behind its foreground and its parameters need no step: a file without them has none. A file
         // may hold a value of a parameter it doesn't have, which is left out.
         crate::materials::tidy(self);

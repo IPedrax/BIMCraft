@@ -72,6 +72,10 @@ pub struct Segment {
     pub widths: Vec<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub depths: Vec<f64>,
+    /// Its fittings' equivalent lengths, m, by nominal size: rows of `dn` and a length for each fitting
+    /// (`{"dn": 25, "elbow90": 1.2, …}`), which water sizing adds to a run's length.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub equivalent_lengths: Vec<BTreeMap<String, f64>>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
 }
@@ -85,6 +89,35 @@ impl Segment {
     /// Its size of nominal size `dn`.
     pub fn size(&self, dn: f64) -> Option<&RoundSize> {
         self.sizes.iter().find(|s| (s.dn - dn).abs() < 1e-6)
+    }
+
+    /// The inside diameter (mm) of its size `dn`.
+    pub fn inside(&self, dn: f64) -> Option<f64> {
+        self.size(dn).map(|s| s.inner)
+    }
+
+    /// The nominal sizes it comes in, smallest first.
+    pub fn dns(&self) -> Vec<f64> {
+        self.sizes.iter().map(|s| s.dn).collect()
+    }
+
+    /// The fittings its equivalent lengths name.
+    pub fn fittings(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for k in self.equivalent_lengths.iter().flat_map(|r| r.keys()).filter(|k| *k != "dn") {
+            if !out.contains(k) {
+                out.push(k.clone());
+            }
+        }
+        out
+    }
+
+    /// A fitting's equivalent length (m) in size `dn`, or `None` for a size or a fitting its table lacks.
+    pub fn equivalent_length(&self, dn: f64, fitting: &str) -> Option<f64> {
+        if fitting == "dn" {
+            return None;
+        }
+        self.equivalent_lengths.iter().find(|r| r.get("dn").is_some_and(|d| (d - dn).abs() < 1e-6))?.get(fitting).copied()
     }
 
     /// Whether it is made `width` by `depth`.
@@ -176,6 +209,18 @@ impl Segment {
                     return bad(format!("its {what} go up, each once, over 0 and up to {MAX_SIZE} mm"));
                 }
                 last = *x;
+            }
+        }
+        if self.equivalent_lengths.len() > MAX_SEGMENT_SIZES {
+            return bad(format!("it lists equivalent lengths for up to {MAX_SEGMENT_SIZES} sizes"));
+        }
+        for row in &self.equivalent_lengths {
+            let Some(dn) = row.get("dn") else { return bad("each row of its equivalent lengths names its `dn`".into()) };
+            if row.len() > 51 || row.keys().any(|k| k.len() > MAX_TEXT) {
+                return bad("a row of equivalent lengths names up to 50 fittings".into());
+            }
+            if row.values().any(|v| !v.is_finite() || *v < 0.0 || *v > MAX_SIZE) {
+                return bad(format!("size {dn}: an equivalent length is 0 or more metres"));
             }
         }
         Ok(())

@@ -312,14 +312,45 @@ fn width_of(texts: impl Iterator<Item = usize>) -> f32 {
     (texts.max().unwrap_or(4) as f32 * 7.5 + 16.0).clamp(56.0, 320.0)
 }
 
+/// A one-line field `w` wide, whatever its column was before: a grid's cell is as wide as what was drawn in it last time, so
+/// a field that asks only for the room there is would never grow past its first, squashed width.
+fn sized(ui: &mut Ui, w: f32, edit: egui::TextEdit<'_>) -> egui::Response {
+    let h = ui.spacing().interact_size.y;
+    ui.add_sized([w, h], edit)
+}
+
+/// A colour as the codes write it, `[r, g, b]` from 0 to 255, under a key named for one.
+pub(crate) fn colour_of(key: &str, v: &Value) -> Option<[u8; 3]> {
+    if !matches!(key, "colour" | "color") {
+        return None;
+    }
+    let a = v.as_array().filter(|a| a.len() == 3)?;
+    let mut out = [0u8; 3];
+    for (o, x) in out.iter_mut().zip(a) {
+        let n = x.as_u64().filter(|n| *n <= 255)?;
+        *o = u8::try_from(n).ok()?;
+    }
+    Some(out)
+}
+
+/// A colour's button, which opens a picker: never three numbers to type, one of which can be wiped out.
+pub(crate) fn colour_field(ui: &mut Ui, v: &mut Value, mut rgb: [u8; 3]) -> bool {
+    let r = ui.color_edit_button_srgb(&mut rgb).on_hover_text(format!("RGB {}, {}, {}", rgb[0], rgb[1], rgb[2]));
+    if r.changed() {
+        *v = Value::Array(rgb.iter().map(|c| Value::from(*c)).collect());
+    }
+    r.changed()
+}
+
 /// A text field as wide as its text, wrapping past the panel's width.
 fn text_field(ui: &mut Ui, s: &mut String) -> bool {
     let long = s.chars().count() > 60 || s.contains('\n');
     if long {
-        ui.add(egui::TextEdit::multiline(s).desired_width(ui.available_width().max(200.0)).desired_rows(2)).changed()
+        let w = ui.available_width().max(420.0);
+        ui.add_sized([w, 2.0 * ui.text_style_height(&egui::TextStyle::Body) + 8.0], egui::TextEdit::multiline(s)).changed()
     } else {
-        let w = width_of(std::iter::once(s.chars().count())).max(160.0);
-        ui.add(egui::TextEdit::singleline(s).desired_width(w)).changed()
+        let w = width_of(std::iter::once(s.chars().count())).max(220.0);
+        sized(ui, w, egui::TextEdit::singleline(s)).changed()
     }
 }
 
@@ -336,8 +367,8 @@ fn scalar_field_as(ui: &mut Ui, v: &mut Value, kind: Option<bimcraft_core::codes
         other => {
             // An empty field is empty to type in: its dash is a hint, not text typed after, as a table's cell.
             let mut text = if other.is_null() { String::new() } else { cell_text(other) };
-            let w = width_of(std::iter::once(text.chars().count())).max(70.0);
-            let r = ui.add(egui::TextEdit::singleline(&mut text).desired_width(w).hint_text("—"));
+            let w = width_of(std::iter::once(text.chars().count())).max(90.0);
+            let r = sized(ui, w, egui::TextEdit::singleline(&mut text).hint_text("—"));
             if r.changed() {
                 *other = match kind {
                     Some(bimcraft_core::codes::ColumnKind::Text) if !text.is_empty() => Value::String(text),
@@ -374,19 +405,46 @@ fn object(ui: &mut Ui, id: &str, o: &mut Map<String, Value>, hints: &Hints, past
     {
         hints_here.columns.extend(c.clone());
     }
-    let plain: Vec<String> = o.iter().filter(|(k, v)| scalar(v) && *k != "source").map(|(k, _)| k.clone()).collect();
+    let plain: Vec<String> =
+        o.iter().filter(|(k, v)| (scalar(v) || colour_of(k, v).is_some()) && *k != "source").map(|(k, _)| k.clone()).collect();
     if !plain.is_empty() {
-        egui::Grid::new((id, "form")).num_columns(2).spacing([12.0, 4.0]).show(ui, |ui| {
+        egui::Grid::new((id, "form")).num_columns(2).spacing([12.0, 4.0]).min_col_width(120.0).show(ui, |ui| {
             for k in &plain {
                 ui.label(RichText::new(human(k)).color(pal().muted));
                 if let Some(v) = o.get_mut(k) {
-                    scalar_field_as(ui, v, hints.field_kind(k));
+                    match colour_of(k, v) {
+                        Some(rgb) => colour_field(ui, v, rgb),
+                        None => scalar_field_as(ui, v, hints.field_kind(k)),
+                    };
                 }
                 ui.end_row();
             }
         });
     }
-    let nested: Vec<String> = o.iter().filter(|(k, v)| !scalar(v) && k.as_str() != "source").map(|(k, _)| k.clone()).collect();
+    // Lists of plain values side by side, each a column of its own (a duct's widths beside its depths), never a row that
+    // wraps.
+    let mut lists: Vec<String> =
+        o.iter().filter(|(k, v)| short_list(v) && colour_of(k, v).is_none() && k.as_str() != "source").map(|(k, _)| k.clone()).collect();
+    // A width reads before a depth, as a size is said.
+    lists.sort_by_key(|k| k != "widths");
+    if !lists.is_empty() {
+        ui.add_space(4.0);
+        ui.horizontal_top(|ui| {
+            for k in &lists {
+                let Some(Value::Array(rows)) = o.get_mut(k) else { continue };
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(format!("{} · {}", human(k), crate::lang::tf("{} rows", &[&rows.len().to_string()]))).strong());
+                    values(ui, &format!("{id}.{k}"), rows);
+                });
+                ui.add_space(18.0);
+            }
+        });
+    }
+    let nested: Vec<String> = o
+        .iter()
+        .filter(|(k, v)| !scalar(v) && !short_list(v) && colour_of(k, v).is_none() && k.as_str() != "source")
+        .map(|(k, _)| k.clone())
+        .collect();
     for k in nested {
         let Some(v) = o.get_mut(&k) else { continue };
         let what = match &*v {
@@ -408,25 +466,23 @@ fn object(ui: &mut Ui, id: &str, o: &mut Map<String, Value>, hints: &Hints, past
 /// A list of plain values: a field each, taken away by its ×, and one added.
 fn values(ui: &mut Ui, id: &str, rows: &mut Vec<Value>) {
     let mut gone = None;
-    ui.horizontal_wrapped(|ui| {
+    egui::Grid::new((id, "values")).striped(true).spacing([6.0, 3.0]).show(ui, |ui| {
         for (i, v) in rows.iter_mut().enumerate() {
-            ui.push_id((id, i), |ui| {
-                scalar_field(ui, v);
-                if ui.small_button("×").on_hover_text(t("Delete this row")).clicked() {
-                    gone = Some(i);
-                }
-            });
-            ui.add_space(6.0);
-        }
-        if ui.small_button("+").on_hover_text(t("Add Row")).clicked() {
-            let blank = match rows.last() {
-                Some(Value::Number(_)) => Value::from(0),
-                Some(Value::Bool(_)) => Value::Bool(false),
-                _ => Value::String(String::new()),
-            };
-            rows.push(blank);
+            ui.push_id((id, i), |ui| scalar_field(ui, v));
+            if ui.small_button("×").on_hover_text(t("Delete this value")).clicked() {
+                gone = Some(i);
+            }
+            ui.end_row();
         }
     });
+    if ui.small_button(t("Add Value")).clicked() {
+        let blank = match rows.last() {
+            Some(Value::Number(_)) => Value::from(0),
+            Some(Value::Bool(_)) => Value::Bool(false),
+            _ => Value::String(String::new()),
+        };
+        rows.push(blank);
+    }
     if let Some(i) = gone {
         rows.remove(i);
     }
@@ -535,14 +591,14 @@ fn plain_table(ui: &mut Ui, id: &str, key: &str, rows: &mut Vec<Value>, pasted: 
                 for (j, c) in cells.iter().enumerate() {
                     // An empty cell is empty to type in: its dash is a hint, not text typed after.
                     let mut text = if c.is_null() { String::new() } else { cell_text(c) };
-                    let w = if c.is_string() { width_of(std::iter::once(text.chars().count())) } else { 64.0 };
+                    let w = if c.is_string() { width_of(std::iter::once(text.chars().count())) } else { 72.0 };
                     // As in a table of objects: the text typed while it is typed in, under an id of its own, so its undo
                     // history goes when the rows change or the dialog closes.
                     // Under the table's own place in the window: two tables whose paths read alike (a key with a dot in it)
                     // never share a cell.
                     let typing = ui.make_persistent_id(("plain cell", i, j));
                     typed_so_far(ui, typing, &mut text);
-                    if ui.add(egui::TextEdit::singleline(&mut text).desired_width(w).hint_text("—").id(typing)).changed() {
+                    if sized(ui, w, egui::TextEdit::singleline(&mut text).hint_text("—").id(typing)).changed() {
                         ui.data_mut(|d| d.insert_temp(typing, Typing(text.clone())));
                         set_flat(row, j, cell_value(&text));
                     }
@@ -600,6 +656,14 @@ fn object_table(ui: &mut Ui, id: &str, rows: &mut Vec<Value>, hints: &Hints, pas
             for (i, row) in rows.iter_mut().enumerate() {
                 for (c, w) in cols.iter().zip(&widths) {
                     let now = get_at(row, c).cloned().unwrap_or(Value::Null);
+                    // A colour is its button.
+                    if let Some(rgb) = c.last().and_then(|k| colour_of(k, &now)) {
+                        let mut v = now;
+                        if ui.push_id(("colour", i, c), |ui| colour_field(ui, &mut v, rgb)).inner {
+                            put_at(row, c, v);
+                        }
+                        continue;
+                    }
                     // An object this row gives here is spread over the columns after it, which are the ones typed in: this
                     // cell would overwrite them all.
                     let spread = now.is_object();
@@ -611,12 +675,16 @@ fn object_table(ui: &mut Ui, id: &str, rows: &mut Vec<Value>, hints: &Hints, pas
                     typed_so_far(ui, typing, &mut text);
                     // A column inside a value this row gives whole is not one it can be typed in.
                     let open = !spread && reachable_at(row, c);
-                    let edit = if c.as_slice() == ["source"] || *w >= 300.0 {
-                        egui::TextEdit::multiline(&mut text).desired_width(*w).desired_rows(1).hint_text("—")
-                    } else {
-                        egui::TextEdit::singleline(&mut text).desired_width(*w).hint_text("—")
+                    // One line each, as wide as the column asks: a long text (a source) shows the whole of itself when
+                    // pointed at, so rows stay one line high and no column is squashed into a word a line.
+                    let long = text.chars().count() * 7 > (*w as usize);
+                    let whole = long.then(|| text.clone());
+                    let edit = egui::TextEdit::singleline(&mut text).hint_text("—").id(typing);
+                    let r = ui.add_enabled_ui(open, |ui| sized(ui, *w, edit)).inner;
+                    let r = match whole {
+                        Some(all) => r.on_hover_text(all),
+                        None => r,
                     };
-                    let r = ui.add_enabled(open, edit.id(typing));
                     let r = if spread {
                         r.on_disabled_hover_text(t("This row gives this value in the columns after it"))
                     } else {
@@ -1030,10 +1098,11 @@ mod tests {
         h.get_by_label("Add Row").click_accesskit();
         h.run();
         assert_eq!(h.state().0[2], json!({"name":null,"list":[]}));
-        let name = h
-            .get_all_by(|n| n.role() == Role::TextInput && matches!(n.value().as_deref(), None | Some("")))
-            .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()).then_with(|| b.rect().left().total_cmp(&a.rect().left())))
-            .unwrap();
+        // The new row's first empty field: the leftmost on the lowest line (cells of a line may stand a pixel apart).
+        let empty: Vec<_> = h.get_all_by(|n| n.role() == Role::TextInput && matches!(n.value().as_deref(), None | Some(""))).collect();
+        let bottom = empty.iter().map(|n| n.rect().top()).fold(f32::MIN, f32::max);
+        let name =
+            empty.into_iter().filter(|n| n.rect().top() > bottom - 4.0).min_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap();
         name.focus();
         h.run();
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
@@ -1725,10 +1794,11 @@ mod tests {
         ]));
         h.get_by_label("Add Row").click_accesskit();
         h.run();
-        let name = h
-            .get_all_by(|n| n.role() == Role::TextInput && matches!(n.value().as_deref(), None | Some("")))
-            .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()).then_with(|| b.rect().left().total_cmp(&a.rect().left())))
-            .unwrap();
+        // The new row's first empty field: the leftmost on the lowest line (cells of a line may stand a pixel apart).
+        let empty: Vec<_> = h.get_all_by(|n| n.role() == Role::TextInput && matches!(n.value().as_deref(), None | Some(""))).collect();
+        let bottom = empty.iter().map(|n| n.rect().top()).fold(f32::MIN, f32::max);
+        let name =
+            empty.into_iter().filter(|n| n.rect().top() > bottom - 4.0).min_by(|a, b| a.rect().left().total_cmp(&b.rect().left())).unwrap();
         name.focus();
         h.run();
         h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);

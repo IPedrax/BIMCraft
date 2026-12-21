@@ -33,12 +33,25 @@ window edits them like any rule, with their sources. Plumbing > **Pipe Settings*
 Settings** open the window on them. `Model::segments(carrier)` and `Model::systems(carrier)` read them, kept until the
 codes change.
 
+In the window a catalogue has its own bar: a name typed and **Add Segment** (or **Add System**) makes a new entry, blank
+for a segment (round for a pipe or conduit, else in the shape of the one picked) and of the carrier's first classification
+for a system; **Duplicate** copies the one picked under the name typed or the next free one ("PE 100 SDR 11 2"), **Rename**
+and **Delete** act on it. An entry a code holds that the project deletes is null among the project's rules, so it stays away,
+and is listed under the table with **Restore**; one only the project had is simply gone (`ui-egui/src/codes/catalog.rs`). A
+segment's row shows "9 sizes, 20–110" or "8 widths × 5 depths" and opens its table, its lists of plain values side by side
+as columns; a carrier's systems are one table of name, classification, abbreviation and a colour picker. Any rule named
+`colour` in the window is a colour picker.
+
+Cold water (`water_size`) is sized in a segment too: the plumbing code's Cold Water names it (`segment`, picked from the
+round pipe segments; PVC soldável by default), and its sizes, roughness and fittings' equivalent lengths
+(`Segment::equivalent_lengths`, a row per `dn`) are the segment's. Before FORMAT 30 Cold Water held them itself; `migrate`
+leaves a project's old changes to them behind.
+
 What BIMCraft ships, each row with its source (the numbers are data, never code):
 
 | Section | Code file | Segments |
 |---|---|---|
-| `pipe_segments` | `plumbing/iso-pipes.json` | PE 100 SDR 11 and SDR 17 (ISO 4427), copper R250 (EN 1057), steel medium series (EN 10255) |
-| `pipe_segments` | `plumbing/nbr.json` | PVC soldável (NBR 5648) |
+| `pipe_segments` | `plumbing/iso-pipes.json` | PE 100 SDR 11 and SDR 17 (ISO 4427), copper R250 (EN 1057), steel medium series (EN 10255), PVC soldável (NBR 5648, with its fittings' equivalent lengths), PVC-U SN4 sewer DN 110 to 400 (EN 1401-1) |
 | `pipe_systems` | `plumbing/generic.json` | cold and hot water, return, sanitary, vent, storm, gas, fire, irrigation, hydronic |
 | `duct_segments` | `mechanical/en-ducts.json` | galvanised steel round (EN 1506) and rectangular (EN 1505) |
 | `duct_systems` | `mechanical/generic.json` | supply, return, exhaust and outside air |
