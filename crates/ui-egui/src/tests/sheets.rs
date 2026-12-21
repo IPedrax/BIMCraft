@@ -334,6 +334,13 @@ const TITLE_SCRIPT: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,600
 sheet {"name": "Plans"}
 place {"sheet": "A101", "view": "Level 1", "at": [150, 120], "scale": 100}"#;
 
+const FAMILY_TITLE_SCRIPT: &str = r#"family {"name": "Tag", "category": "annotation",
+    "parameters": [{"name": "Name", "kind": "text", "instance": true, "value": ""}],
+    "types": {"Standard": {}}, "symbols": [{"text": {"at": [0, 0], "height": 3, "value": "{Name}"}}]}
+wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
+sheet {"name": "Plans"}
+place {"sheet": "A101", "view": "Level 1", "at": [150, 120], "scale": 100}"#;
+
 fn open_title_sheet(h: &mut Harness<BimApp>) -> (Id, Id) {
     let sheet = ids(h, "sheet")[0];
     let vp = ids(h, "viewport")[0];
@@ -491,6 +498,61 @@ fn edit_type_on_a_title_opens_the_shared_text_type_dialog_and_assigns_the_made_t
     assert!(h.state().text_type_dialog.is_none(), "{}", h.state().status.text);
     assert!(h.state().session.model.text_types["View Title"].border);
     assert_eq!(field(&h, vp, "title_type"), json!("View Title"));
+}
+
+#[test]
+fn choosing_an_annotation_family_title_in_properties_hides_the_standard_title_controls() {
+    let mut h = harness(FAMILY_TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    h.get_by_role_and_label(Role::ComboBox, "Title Source").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Source", "Annotation Family");
+    assert_eq!(field(&h, vp, "title_source"), json!("family"));
+    assert_eq!(field(&h, vp, "title_family")["family"], json!("Tag"));
+    assert_eq!(field(&h, vp, "title_family")["bindings"], json!({"Name": "{View Name}"}));
+    // Standard title controls are hidden; the family controls are shown.
+    assert!(h.query_by_label("Show Rule").is_none(), "the standard title settings hide for a family title");
+    assert!(h.query_by_label("Title Text").is_none());
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Title Family").is_some());
+    h.get_by_role_and_label(Role::ComboBox, "Title Family").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Name", "{View Name} — {View Scale}");
+    key(&mut h, Key::Enter);
+    let tf = field(&h, vp, "title_family");
+    assert_eq!(tf["bindings"]["Name"], json!("{View Name} — {View Scale}"));
+    // Back to the standard title: its controls return and the family is kept.
+    h.get_by_role_and_label(Role::ComboBox, "Title Source").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Source", "Standard");
+    assert_eq!(field(&h, vp, "title_source"), json!("standard"));
+    assert_eq!(field(&h, vp, "title_family")["family"], json!("Tag"));
+    assert!(h.query_by_label("Show Rule").is_some());
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Title Family").is_none());
+}
+
+#[test]
+fn edit_type_on_a_viewport_opens_viewport_type_properties_and_changes_the_type() {
+    let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
+    let (_sheet, vp) = open_title_sheet(&mut h);
+    h.get_by_label("Edit Type").scroll_to_me();
+    h.run();
+    press(&mut h, "Edit Type");
+    assert!(h.state().viewport_type_dialog.is_some(), "Edit Type opens Viewport Type Properties: {}", h.state().status.text);
+    // The dialog has the type's title controls, including the offset.
+    assert!(h.get_all_by_label("Title Offset X").count() >= 2, "Properties and the dialog both show it");
+    assert!(h.get_all_by_label("Title Offset Y").count() >= 2, "Properties and the dialog both show it");
+    h.get_all_by_label("Title Offset X").last().unwrap().scroll_to_me();
+    h.run();
+    h.get_all_by_role_and_label(Role::CheckBox, "Show Rule").last().expect("the dialog's Show Rule").click();
+    h.run();
+    press(&mut h, "OK");
+    assert!(h.state().viewport_type_dialog.is_none(), "{}", h.state().status.text);
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
+    let name = match h.state().session.model.elements.get(vp) {
+        Some(Element::Viewport(v)) => v.type_name.clone(),
+        _ => panic!("the viewport is gone"),
+    };
+    assert!(!h.state().session.model.viewport_types[&name].title_rule_visible);
 }
 
 #[test]

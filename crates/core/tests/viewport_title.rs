@@ -85,10 +85,13 @@ mod tests {
         assert!(ty.title_rule_visible);
         assert_eq!(ty.title_rule_extra, 10.0);
         assert_eq!(ty.title_alignment, TitleAlign::Left);
-        assert_eq!(vp.title_offset, P2(0.0, 0.0));
+        assert_eq!(ty.title_offset, P2(0.0, 0.0));
         assert_eq!(ty.title_margin, 12.0);
+        assert_eq!(ty.title_offset, P2(0.0, 0.0));
         assert_eq!(ty.title_type, None);
         assert_eq!(ty.title_text, "{View Name}");
+        assert_eq!(ty.title_source, bimcraft_core::viewport::TitleSource::Standard);
+        assert_eq!(ty.title_family, None);
         assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1"));
         let value = serde_json::to_value(&vp).unwrap();
         assert_eq!(value["type"], json!("Title and Scale"));
@@ -141,6 +144,7 @@ mod tests {
         let moved = sheet::title_bounds(&s.model, id).unwrap();
         assert!(close(moved[0].0, zero[0].0 - 30.0) && close(moved[0].1, zero[0].1 - 15.0), "offset [-30,-15]: {moved:?}");
         assert_eq!(viewport(&s, id).at, at_before, "the viewport stays while its title moves");
+        assert_eq!(vtype(&s, id).title_offset, P2(-30.0, -15.0), "the offset lives on the viewport type");
 
         // Changing the base place keeps the manual offset.
         s.execute("modify", &json!({"ids":[id], "title_margin": 30})).unwrap();
@@ -150,6 +154,8 @@ mod tests {
         s.execute("modify", &json!({"ids":[id], "title_offset": [0, 0]})).unwrap();
         s.execute("modify", &json!({"ids":[id], "title_margin": 12})).unwrap();
         assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), original), "offset [0,0] and margin 12 returns to the base place");
+        assert_eq!(viewport(&s, id).type_name, DEFAULT_VIEWPORT, "matching defaults return to the default type");
+        assert_eq!(vtype(&s, id).title_offset, P2(0.0, 0.0));
         assert_eq!(sheet::size(&s.model, viewport(&s, id).view, viewport(&s, id).scale), Some(frame_before));
 
         assert!(s.execute("modify", &json!({"ids":[id], "title_margin": -1})).is_err());
@@ -340,6 +346,8 @@ mod tests {
         let info = bimcraft_core::element_json(&s.model, id);
         let element = &info;
         assert_eq!(element["title"], json!("Level 1"), "the old title key remains the view's name");
+        assert_eq!(element["title_source"], json!("standard"));
+        assert_eq!(element["title_family"], Value::Null);
         assert_eq!(element["title_visible"], json!(false));
         assert_eq!(element["title_scale_visible"], json!(false));
         assert_eq!(element["title_rule_visible"], json!(false));
@@ -366,7 +374,7 @@ mod tests {
                 ty.title_rule_visible,
                 ty.title_rule_extra,
                 ty.title_alignment,
-                vp.title_offset,
+                ty.title_offset,
                 ty.title_margin,
                 ty.title_type.as_deref(),
                 ty.title_text.as_str()
@@ -673,14 +681,17 @@ mod tests {
             .execute(
                 "place",
                 &json!({"sheet":"A101","view":"Plan 2","at":[320,150],"scale":100,
-                        "title_rule_visible":false, "title_rule_extra":25.5, "title_alignment":"center"}),
+                        "title_rule_visible":false, "title_rule_extra":25.5, "title_alignment":"center",
+                        "title_offset":[7.5,-3.0]}),
             )
             .unwrap();
         assert_eq!(placed["title_rule_visible"], json!(false));
         assert_eq!(placed["title_rule_extra"], json!(25.5));
         assert_eq!(placed["title_alignment"], json!("center"));
+        assert_eq!(placed["title_offset"], json!([7.5, -3.0]));
         let vp = vtype(&s, placed["id"].as_u64().unwrap());
         assert!(!vp.title_rule_visible && vp.title_rule_extra == 25.5 && vp.title_alignment == TitleAlign::Center);
+        assert_eq!(vp.title_offset, P2(7.5, -3.0));
     }
 
     #[test]
@@ -699,8 +710,8 @@ mod tests {
             .execute(
                 "viewport_type",
                 &json!({"name":"Detail", "like":DEFAULT_VIEWPORT, "title_scale_visible":false, "title_rule_visible":false,
-                        "title_rule_extra":0, "title_alignment":"right", "title_margin":0, "title_type":"Title Iso",
-                        "title_text":"{View Name} ({View Scale})"}),
+                        "title_rule_extra":0, "title_alignment":"right", "title_margin":0, "title_offset":[-5, 6],
+                        "title_type":"Title Iso", "title_text":"{View Name} ({View Scale})"}),
             )
             .unwrap();
         assert_eq!(made["name"], json!("Detail"));
@@ -716,6 +727,7 @@ mod tests {
         assert_eq!(info["type"], json!("Detail"));
         assert_eq!(info["title_scale_visible"], json!(false));
         assert_eq!(info["title_alignment"], json!("right"));
+        assert_eq!(info["title_offset"], json!([-5.0, 6.0]), "the offset is the type's too");
         assert_eq!(info["title_type"], json!("Title Iso"));
         assert_eq!(info["title_rendered"], json!("Level 1 (1 : 100)"));
 
@@ -841,15 +853,19 @@ mod tests {
         assert_eq!(viewport(&s, vp2).type_name, shared);
         assert!(s.model.viewport_types.contains_key(&t1));
 
-        // An offset stays the viewport's own and changes no type.
+        // An offset is the type's too: a legacy edit picks or makes a type with that offset.
         let types = s.model.viewport_types.clone();
         s.execute("modify", &json!({"ids":[id], "title_offset":[3, 4]})).unwrap();
-        assert_eq!(viewport(&s, id).title_offset, P2(3.0, 4.0));
-        assert_eq!(s.model.viewport_types, types);
+        assert_eq!(vtype(&s, id).title_offset, P2(3.0, 4.0));
+        assert_ne!(viewport(&s, id).type_name, shared, "the viewport takes a type with that offset");
+        assert_eq!(viewport(&s, vp2).type_name, shared, "the other viewport keeps its type");
+        assert_eq!(s.model.viewport_types[&shared].title_offset, P2(0.0, 0.0));
 
         // Invalid legacy values are refused, leaving types as they were.
+        let types = s.model.viewport_types.clone();
         assert!(s.execute("modify", &json!({"ids":[id], "title_visible":"no"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_margin":-1})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_offset":[0]})).is_err());
         assert_eq!(s.model.viewport_types, types);
     }
 
@@ -886,7 +902,9 @@ mod tests {
         let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
         file.as_object_mut().unwrap().remove("viewport_types");
         file["library"].as_object_mut().unwrap().retain(|_, v| !v.to_string().contains("viewport-type"));
-        for (vp_id, visible, margin) in [(id, false, 0.0), (vp2, false, 0.0), (vp3, false, 5.0)] {
+        for (vp_id, visible, margin, margin_offset) in
+            [(id, false, 0.0, P2(0.0, 0.0)), (vp2, false, 0.0, P2(0.0, 0.0)), (vp3, false, 5.0, P2(7.0, -3.0))]
+        {
             let e = file["elements"][vp_id.to_string()].as_object_mut().unwrap();
             e.remove("type");
             e.insert("title_visible".into(), json!(visible));
@@ -895,6 +913,9 @@ mod tests {
             e.insert("title_rule_extra".into(), json!(14.5));
             e.insert("title_alignment".into(), json!("right"));
             e.insert("title_margin".into(), json!(margin));
+            if margin_offset != P2(0.0, 0.0) {
+                e.insert("title_offset".into(), json!([margin_offset.0, margin_offset.1]));
+            }
             e.insert("title_text".into(), json!("{View Name} — {View Scale}"));
         }
         let (m, left_out) = Model::read(&file.to_string()).unwrap();
@@ -910,6 +931,7 @@ mod tests {
         assert_eq!((ty.title_margin, ty.title_type.as_deref(), ty.title_text.as_str()), (0.0, None, "{View Name} — {View Scale}"));
         let ty2 = &m.viewport_types["Viewport Title 2"];
         assert_eq!(ty2.title_margin, 5.0);
+        assert_eq!(ty2.title_offset, P2(7.0, -3.0));
         assert_eq!((ty2.title_visible, ty2.title_alignment), (false, TitleAlign::Right));
         for (vp_id, want) in [(id, "Viewport Title"), (vp2, "Viewport Title"), (vp3, "Viewport Title 2")] {
             match m.elements.get(vp_id) {
@@ -921,6 +943,7 @@ mod tests {
                     assert_eq!(v.old_title_rule_extra, None);
                     assert_eq!(v.old_title_alignment, None);
                     assert_eq!(v.old_title_margin, None);
+                    assert_eq!(v.old_title_offset, None);
                     assert_eq!(v.old_title_type, None);
                     assert_eq!(v.old_title_text, None);
                 }
@@ -943,11 +966,171 @@ mod tests {
                 "title_rule_extra",
                 "title_alignment",
                 "title_margin",
+                "title_offset",
                 "title_type",
                 "title_text",
             ] {
                 assert!(e.get(key).is_none(), "the old `{key}` is not written: {e:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_viewport_offset_on_a_file_with_types_moves_into_a_type_of_its_settings() {
+        let (mut s, id) = project();
+        s.execute("viewport_type", &json!({"name":"Detail", "title_margin":4})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "type":"Detail"})).unwrap();
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        // As a file from before title_offset moved into the type: the type has no offset, the viewport holds it.
+        file["viewport_types"]["Detail"].as_object_mut().unwrap().remove("title_offset");
+        file["elements"][id.to_string()].as_object_mut().unwrap().insert("title_offset".into(), json!([2, 3]));
+        let (m, left_out) = Model::read(&file.to_string()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(m.check(), Ok(()));
+        match m.elements.get(id) {
+            Some(Element::Viewport(v)) => {
+                assert_ne!(v.type_name, "Detail");
+                let ty = &m.viewport_types[&v.type_name];
+                assert_eq!(ty.title_margin, 4.0, "the old type's other title settings stay");
+                assert_eq!(ty.title_offset, P2(2.0, 3.0));
+                assert_eq!(v.old_title_offset, None);
+            }
+            _ => panic!(),
+        }
+        assert_eq!(m.viewport_types["Detail"].title_offset, P2(0.0, 0.0), "the type it came from keeps its settings");
+        assert!(m.library_in_step());
+    }
+
+    #[test]
+    fn a_viewport_title_can_be_an_annotation_family_bound_to_view_values() {
+        let (mut s, id) = project();
+        s.execute(
+            "family",
+            &json!({
+                "name":"Title Tag","category":"annotation",
+                "parameters":[{"name":"Name","kind":"text","instance":true,"value":""},
+                              {"name":"Scale","kind":"text","instance":true,"value":""}],
+                "types":{"Standard":{}},
+                "symbols":[
+                    {"text":{"at":[0,0],"height":3,"value":"{Name}"}},
+                    {"line":[[0,-2],[40,-2]]},
+                    {"text":{"at":[0,-5],"height":2,"value":"{Scale}"}}
+                ]
+            }),
+        )
+        .unwrap();
+        let made = s.execute("viewport_type", &json!({"name":"Family Title","title_source":"family","title_family":"Title Tag"})).unwrap();
+        assert_eq!(made["type"]["title_source"], json!("family"));
+        assert_eq!(made["type"]["title_family"]["family"], json!("Title Tag"));
+        assert_eq!(made["type"]["title_family"]["bindings"], json!({"Name":"{View Name}","Scale":"{View Scale}"}));
+        s.execute("modify", &json!({"ids":[id], "type":"Family Title"})).unwrap();
+        let info = bimcraft_core::element_json(&s.model, id);
+        assert_eq!(info["title_source"], json!("family"));
+        assert_eq!(info["title_family"]["family"], json!("Title Tag"));
+
+        let vp = viewport(&s, id);
+        let P2(w, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let left = vp.at.0 - w / 2.0;
+        let bottom = vp.at.1 - h / 2.0;
+        let [lo, hi] = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(lo.0, left + 12.0), "the family is anchored at the title base place: {lo:?} {hi:?}");
+        assert!(close(lo.1, bottom - 5.0) && close(hi.1, bottom + 3.0), "the family's own marks set its box: {lo:?} {hi:?}");
+        assert!(hi.0 - lo.0 >= 39.0, "the family line sets its width: {lo:?} {hi:?}");
+        let family_png = render::png(&drawing(&s)).unwrap();
+        assert!(title_prims(&drawing(&s), id) > 0, "the family draws the title");
+
+        // A binding reads the view's values: a longer name widens the family title.
+        s.execute(
+            "viewport_type",
+            &json!({"name":"Family Title","title_family":{"family":"Title Tag","type":"Standard",
+                    "bindings":{"Name":"Name: {View Name} / Scale: {View Scale} / Detail: {Detail Level} / Style: {Visual Style}",
+                                "Scale":"{Detail Level}"}}}),
+        )
+        .unwrap();
+        let [lo2, hi2] = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(hi2.0 > hi.0 + 10.0, "the longer bound name widens the family title: {lo:?} {hi:?} -> {lo2:?} {hi2:?}");
+        assert_ne!(render::png(&drawing(&s)).unwrap(), family_png);
+        assert_eq!(vtype(&s, id).title_family.as_ref().unwrap().bindings["Scale"], "{Detail Level}");
+
+        // The family is drawn whatever the hidden standard title says; the standard title ignores the family.
+        s.execute("viewport_type", &json!({"name":"Family Title","title_visible":false})).unwrap();
+        let hidden_standard = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(bounds_close(hidden_standard, [lo2, hi2]), "the family title stays when the standard title is hidden");
+        s.execute("viewport_type", &json!({"name":"Family Title","title_source":"standard","title_text":"{View Name}"})).unwrap();
+        let info = bimcraft_core::element_json(&s.model, id);
+        assert_eq!(info["title_source"], json!("standard"));
+        assert_eq!(info["title_family"]["family"], json!("Title Tag"), "the family is kept while standard is chosen");
+        assert!(sheet::title_bounds(&s.model, id).is_none(), "the standard Show Title is still off");
+        s.execute("viewport_type", &json!({"name":"Family Title","title_visible":true})).unwrap();
+        let standard_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(
+            close(standard_bounds[0].1, bottom - 12.0) && close(standard_bounds[1].1, bottom - 3.5),
+            "the standard title is drawn: {standard_bounds:?}"
+        );
+        assert!(!bounds_close(standard_bounds, [lo2, hi2]));
+        s.execute("viewport_type", &json!({"name":"Family Title","title_source":"family"})).unwrap();
+        assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), [lo2, hi2]), "switching back draws the family again");
+
+        // `place` takes a family title inline, making a type with the family for the new viewport.
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        let p2 = s
+            .execute(
+                "place",
+                &json!({"sheet":"A101","view":"Plan 2","at":[320,150],"scale":100,
+                        "title_source":"family","title_family":"Title Tag"}),
+            )
+            .unwrap();
+        assert_eq!(p2["title_source"], json!("family"));
+        assert_eq!(p2["title_family"]["family"], json!("Title Tag"));
+        let vp2 = p2["id"].as_u64().unwrap();
+        assert_eq!(vtype(&s, vp2).title_source, bimcraft_core::viewport::TitleSource::Family);
+        assert!(sheet::title_bounds(&s.model, vp2).is_some());
+    }
+
+    #[test]
+    fn a_title_family_must_be_an_annotation_family_with_valid_bindings() {
+        let (mut s, _id) = project();
+        let err = s.execute("viewport_type", &json!({"name":"F","title_source":"family"})).unwrap_err();
+        assert!(err.contains("no annotation families"), "{err}");
+        s.execute(
+            "family",
+            &json!({"name":"Box","category":"generic","types":{"A":{}},
+                    "forms":[{"profile":[[0,0],[100,0],[100,100],[0,100]],"from":0,"to":100}]}),
+        )
+        .unwrap();
+        let err = s.execute("viewport_type", &json!({"name":"F","title_source":"family","title_family":"Box"})).unwrap_err();
+        assert!(err.contains("isn't an annotation family"), "{err}");
+        s.execute(
+            "family",
+            &json!({
+                "name":"Tag","category":"annotation",
+                "parameters":[{"name":"Name","kind":"text","instance":true,"value":""},
+                              {"name":"Width","kind":"length","instance":true,"value":10}],
+                "types":{"A":{}},
+                "symbols":[{"text":{"at":[0,0],"height":3,"value":"{Name}"}}]
+            }),
+        )
+        .unwrap();
+        let err = s.execute("viewport_type", &json!({"name":"F","title_source":"family","title_family":"Nope"})).unwrap_err();
+        assert!(err.contains("there's no family `Nope`"), "{err}");
+        s.execute(
+            "viewport_type",
+            &json!({"name":"F","title_source":"family","title_family":{"family":"Tag","bindings":{"Name":"{View Name}"}}}),
+        )
+        .unwrap();
+        let err = s.execute("viewport_type", &json!({"name":"F","title_family":{"family":"Tag","bindings":{"Nope":"x"}}})).unwrap_err();
+        assert!(err.contains("has no parameter `Nope`"), "{err}");
+        let err = s
+            .execute("viewport_type", &json!({"name":"F","title_family":{"family":"Tag","bindings":{"Width":"{View Name}"}}}))
+            .unwrap_err();
+        assert!(err.contains("not text"), "{err}");
+        let err =
+            s.execute("viewport_type", &json!({"name":"F","title_family":{"family":"Tag","bindings":{"Name":"two\nlines"}}})).unwrap_err();
+        assert!(err.contains("one line"), "{err}");
+        let err = s.execute("viewport_type", &json!({"name":"F","title_source":"diagonal"})).unwrap_err();
+        assert!(err.contains("title_source"), "{err}");
+        // A family title without one named takes the first annotation family.
+        s.execute("viewport_type", &json!({"name":"Second","title_source":"family"})).unwrap();
+        assert_eq!(s.model.viewport_types["Second"].title_family.as_ref().unwrap().family, "Tag");
     }
 }

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use bimcraft_core::model::{Element, Id, Model, TitleAlign};
-use bimcraft_core::viewport::ViewportType;
+use bimcraft_core::viewport::{TitleSource, ViewportType};
 use egui::{Context, Id as UiId};
 use serde_json::{Value, json};
 
@@ -72,38 +72,70 @@ impl BimApp {
                 let mut bad: Option<String> = None;
                 typeprops::table(ui, "viewport-type", below, |tb| {
                     tb.group("Title");
-                    tb.check(t("Show Title"), &mut draft.title_visible);
-                    tb.check(t("Show Scale"), &mut draft.title_scale_visible);
-                    tb.check(t("Show Rule"), &mut draft.title_rule_visible);
-                    let mut align = match draft.title_alignment {
-                        TitleAlign::Left => left.clone(),
-                        TitleAlign::Center => centre.clone(),
-                        TitleAlign::Right => right.clone(),
+                    let standard = t("Standard").to_string();
+                    let annotation = t("Annotation Family").to_string();
+                    let mut source = match draft.title_source {
+                        TitleSource::Standard => standard.clone(),
+                        TitleSource::Family => annotation.clone(),
                     };
-                    tb.pick(t("Title Alignment"), &mut align, &[left.clone(), centre.clone(), right.clone()]);
-                    draft.title_alignment = if align == centre {
-                        TitleAlign::Center
-                    } else if align == right {
-                        TitleAlign::Right
+                    tb.pick(t("Title Source"), &mut source, &[standard.clone(), annotation.clone()]);
+                    draft.title_source = if source == annotation { TitleSource::Family } else { TitleSource::Standard };
+                    if draft.title_source == TitleSource::Standard {
+                        tb.check(t("Show Title"), &mut draft.title_visible);
+                        tb.check(t("Show Scale"), &mut draft.title_scale_visible);
+                        tb.check(t("Show Rule"), &mut draft.title_rule_visible);
+                        let mut align = match draft.title_alignment {
+                            TitleAlign::Left => left.clone(),
+                            TitleAlign::Center => centre.clone(),
+                            TitleAlign::Right => right.clone(),
+                        };
+                        tb.pick(t("Title Alignment"), &mut align, &[left.clone(), centre.clone(), right.clone()]);
+                        draft.title_alignment = if align == centre {
+                            TitleAlign::Center
+                        } else if align == right {
+                            TitleAlign::Right
+                        } else {
+                            TitleAlign::Left
+                        };
+                        let mut text_type = draft.title_type.clone().unwrap_or_else(|| built_in.clone());
+                        let options: Vec<String> = std::iter::once(built_in.clone()).chain(model.text_types.keys().cloned()).collect();
+                        tb.pick(t("Title Text Type"), &mut text_type, &options);
+                        draft.title_type = (text_type != built_in).then_some(text_type);
+                        tb.text(t("Title Text"), &mut draft.title_text, "{View Name}");
+                        let mut margin = format!("{}", draft.title_margin);
+                        tb.text(t("Title Margin"), &mut margin, "mm");
+                        match margin.trim().parse::<f64>() {
+                            Ok(v) if v.is_finite() && v >= 0.0 => draft.title_margin = v,
+                            _ => bad = Some(tf("`{}` is not a number 0 or more", &[margin.trim()])),
+                        }
+                        let mut extra = format!("{}", draft.title_rule_extra);
+                        tb.text(t("Title Rule Extra"), &mut extra, "mm");
+                        match extra.trim().parse::<f64>() {
+                            Ok(v) if v.is_finite() && v >= 0.0 => draft.title_rule_extra = v,
+                            _ => bad = Some(tf("`{}` is not a number 0 or more", &[extra.trim()])),
+                        }
+                        let mut offset_x = format!("{}", draft.title_offset.0);
+                        tb.text(t("Title Offset X"), &mut offset_x, "mm");
+                        match offset_x.trim().parse::<f64>() {
+                            Ok(v) if v.is_finite() => draft.title_offset.0 = v,
+                            _ => bad = Some(tf("`{}` is not a number", &[offset_x.trim()])),
+                        }
+                        let mut offset_y = format!("{}", draft.title_offset.1);
+                        tb.text(t("Title Offset Y"), &mut offset_y, "mm");
+                        match offset_y.trim().parse::<f64>() {
+                            Ok(v) if v.is_finite() => draft.title_offset.1 = v,
+                            _ => bad = Some(tf("`{}` is not a number", &[offset_y.trim()])),
+                        }
                     } else {
-                        TitleAlign::Left
-                    };
-                    let mut text_type = draft.title_type.clone().unwrap_or_else(|| built_in.clone());
-                    let options: Vec<String> = std::iter::once(built_in.clone()).chain(model.text_types.keys().cloned()).collect();
-                    tb.pick(t("Title Text Type"), &mut text_type, &options);
-                    draft.title_type = (text_type != built_in).then_some(text_type);
-                    tb.text(t("Title Text"), &mut draft.title_text, "{View Name}");
-                    let mut margin = format!("{}", draft.title_margin);
-                    tb.text(t("Title Margin"), &mut margin, "mm");
-                    match margin.trim().parse::<f64>() {
-                        Ok(v) if v.is_finite() && v >= 0.0 => draft.title_margin = v,
-                        _ => bad = Some(tf("`{}` is not a number 0 or more", &[margin.trim()])),
-                    }
-                    let mut extra = format!("{}", draft.title_rule_extra);
-                    tb.text(t("Title Rule Extra"), &mut extra, "mm");
-                    match extra.trim().parse::<f64>() {
-                        Ok(v) if v.is_finite() && v >= 0.0 => draft.title_rule_extra = v,
-                        _ => bad = Some(tf("`{}` is not a number 0 or more", &[extra.trim()])),
+                        crate::headingui::family_rows(
+                            tb,
+                            &model,
+                            t("Title Family"),
+                            t("Parameter Links"),
+                            &mut draft.title_family,
+                            crate::headingui::HeadingKind::Viewport,
+                            true,
+                        );
                     }
                 });
                 if let Some(e) = bad {

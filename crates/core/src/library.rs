@@ -1875,6 +1875,9 @@ impl Model {
             if let Some(name) = t.title_type.as_mut().filter(|n| !n.is_empty()) {
                 f(&Kind::TextType, name);
             }
+            if let Some(hf) = t.title_family.as_mut() {
+                f(&Kind::Family, &mut hf.family);
+            }
         }
         for t in self.section_types.values_mut() {
             if let Some(h) = &mut t.heading.family {

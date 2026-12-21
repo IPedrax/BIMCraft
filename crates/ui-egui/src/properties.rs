@@ -5047,6 +5047,9 @@ impl BimApp {
 
     /// A viewport's title: whether it shows, its text type (with Edit Type…), all the formatting of that text type
     /// (the same controls as Text Type Properties, from the shared descriptor), and its base place's margin and offset.
+    /// A viewport's title: its source (the standard title or an annotation family) and the settings of that source; the
+    /// standard title's text type (with Edit Type…), all its formatting, margin and offset; or the annotation family, its
+    /// type, offset and parameter links to the view's title values.
     fn viewport_title_properties(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
         let mut vps: Vec<(Id, &bimcraft_core::model::Viewport)> = Vec::with_capacity(ids.len());
         for &id in ids {
@@ -5055,7 +5058,7 @@ impl BimApp {
                 _ => return,
             }
         }
-        let Some(&(first_id, first)) = vps.first() else { return };
+        let Some(&(first_id, _)) = vps.first() else { return };
         let group = "Viewport Title";
         let open = !self.collapsed.contains(group);
         if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
@@ -5068,11 +5071,13 @@ impl BimApp {
         let types: Vec<bimcraft_core::viewport::ViewportType> =
             vps.iter().map(|(_, v)| model.viewport_types.get(&v.type_name).cloned().unwrap_or_default()).collect();
         let first_ty = &types[0];
+        let all_standard = types.iter().all(|t| t.title_source == bimcraft_core::viewport::TitleSource::Standard);
+        let all_family = types.iter().all(|t| t.title_source == bimcraft_core::viewport::TitleSource::Family);
         let same_type = types.iter().all(|t| t.title_type == first_ty.title_type);
         let same_margin = types.iter().all(|t| (t.title_margin - first_ty.title_margin).abs() < 1e-9);
         let same_extra = types.iter().all(|t| (t.title_rule_extra - first_ty.title_rule_extra).abs() < 1e-9);
         let same_alignment = types.iter().all(|t| t.title_alignment == first_ty.title_alignment);
-        let same_offset = vps.iter().all(|(_, v)| v.title_offset == first.title_offset);
+        let same_offset = types.iter().all(|t| t.title_offset == first_ty.title_offset);
         let common_type: Option<Option<String>> = same_type.then(|| first_ty.title_type.clone());
         let fonts = bimcraft_core::text::families();
         let mut change: Option<(&'static str, Value)> = None;
@@ -5088,207 +5093,347 @@ impl BimApp {
             tip.push_str(&format!("\n{{{name}}} = {value}"));
         }
 
-        grid(ui, ("viewport-title-show", first_id), |ui| {
-            let l = ui.label(t("Title Text")).on_hover_text(&tip);
-            if let Some(typed) = self.field_tip(ui, first_id, "title_text", text_current, l.id, "{View Name}", &tip) {
-                change = Some(("title_text", json!(typed)));
-            }
-            ui.end_row();
-            let label = t("Show Title").to_string();
-            let l = ui.label(&label);
-            let mut on = first_ty.title_visible;
-            let r = ui.checkbox(&mut on, "");
-            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
-            if r.labelled_by(l.id).changed() {
-                change = Some(("title_visible", json!(on)));
-            }
-            ui.end_row();
-            let label = t("Show Scale").to_string();
-            let l = ui.label(&label);
-            let mut on = first_ty.title_scale_visible;
-            let r = ui.checkbox(&mut on, "");
-            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
-            if r.labelled_by(l.id).changed() {
-                change = Some(("title_scale_visible", json!(on)));
-            }
-            ui.end_row();
-            let label = t("Show Rule").to_string();
-            let l = ui.label(&label);
-            let mut on = first_ty.title_rule_visible;
-            let r = ui.checkbox(&mut on, "");
-            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
-            if r.labelled_by(l.id).changed() {
-                change = Some(("title_rule_visible", json!(on)));
-            }
-            ui.end_row();
-            let aligned = if same_alignment { Some(first_ty.title_alignment) } else { None };
-            let align_text = match aligned {
-                Some(TitleAlign::Left) => t("Left").to_string(),
-                Some(TitleAlign::Center) => t("Centre").to_string(),
-                Some(TitleAlign::Right) => t("Right").to_string(),
-                None => t("Varies").to_string(),
+        grid(ui, ("viewport-title-source", first_id), |ui| {
+            let standard = t("Standard").to_string();
+            let annotation = t("Annotation Family").to_string();
+            let current = if all_standard {
+                standard.clone()
+            } else if all_family {
+                annotation.clone()
+            } else {
+                t("Varies").to_string()
             };
-            let l = ui.label(t("Title Alignment"));
-            let mut picked_align: Option<TitleAlign> = None;
-            ComboBox::from_id_salt(("viewport-title-alignment", first_id))
-                .selected_text(align_text)
+            let l = ui.label(t("Title Source"));
+            let mut picked: Option<bimcraft_core::viewport::TitleSource> = None;
+            ComboBox::from_id_salt(("viewport-title-source-pick", first_id))
+                .selected_text(current)
                 .width(180.0)
                 .show_ui(ui, |ui| {
-                    for a in TitleAlign::ALL {
-                        let label = match a {
-                            TitleAlign::Left => t("Left"),
-                            TitleAlign::Center => t("Centre"),
-                            TitleAlign::Right => t("Right"),
-                        };
-                        if ui.selectable_label(aligned == Some(a), label).clicked() {
-                            picked_align = Some(a);
-                        }
+                    if ui.selectable_label(all_standard, &standard).clicked() {
+                        picked = Some(bimcraft_core::viewport::TitleSource::Standard);
+                    }
+                    if ui.selectable_label(all_family, &annotation).clicked() {
+                        picked = Some(bimcraft_core::viewport::TitleSource::Family);
                     }
                 })
                 .response
                 .labelled_by(l.id);
-            if let Some(a) = picked_align
-                && aligned != Some(a)
+            if let Some(a) = picked
+                && !((a == bimcraft_core::viewport::TitleSource::Standard && all_standard)
+                    || (a == bimcraft_core::viewport::TitleSource::Family && all_family))
             {
-                change = Some(("title_alignment", json!(a.word())));
+                change = Some(("title_source", json!(a.word())));
             }
             ui.end_row();
+        });
 
-            let built_in = t("Built-in").to_string();
-            let current = match common_type.as_ref() {
-                Some(Some(n)) => n.clone(),
-                Some(None) => built_in.clone(),
-                None => t("Varies").to_string(),
-            };
-            let l = ui.label(t("Title Text Type"));
-            let mut picked: Option<Option<String>> = None;
-            ui.horizontal(|ui| {
-                let wide = (ui.available_width() - 92.0).max(80.0);
-                ComboBox::from_id_salt(("viewport-title-type", first_id))
-                    .selected_text(current)
-                    .width(wide)
+        if all_standard {
+            grid(ui, ("viewport-title-show", first_id), |ui| {
+                let l = ui.label(t("Title Text")).on_hover_text(&tip);
+                if let Some(typed) = self.field_tip(ui, first_id, "title_text", text_current, l.id, "{View Name}", &tip) {
+                    change = Some(("title_text", json!(typed)));
+                }
+                ui.end_row();
+                let label = t("Show Title").to_string();
+                let l = ui.label(&label);
+                let mut on = first_ty.title_visible;
+                let r = ui.checkbox(&mut on, "");
+                r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
+                if r.labelled_by(l.id).changed() {
+                    change = Some(("title_visible", json!(on)));
+                }
+                ui.end_row();
+                let label = t("Show Scale").to_string();
+                let l = ui.label(&label);
+                let mut on = first_ty.title_scale_visible;
+                let r = ui.checkbox(&mut on, "");
+                r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
+                if r.labelled_by(l.id).changed() {
+                    change = Some(("title_scale_visible", json!(on)));
+                }
+                ui.end_row();
+                let label = t("Show Rule").to_string();
+                let l = ui.label(&label);
+                let mut on = first_ty.title_rule_visible;
+                let r = ui.checkbox(&mut on, "");
+                r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
+                if r.labelled_by(l.id).changed() {
+                    change = Some(("title_rule_visible", json!(on)));
+                }
+                ui.end_row();
+                let aligned = if same_alignment { Some(first_ty.title_alignment) } else { None };
+                let align_text = match aligned {
+                    Some(TitleAlign::Left) => t("Left").to_string(),
+                    Some(TitleAlign::Center) => t("Centre").to_string(),
+                    Some(TitleAlign::Right) => t("Right").to_string(),
+                    None => t("Varies").to_string(),
+                };
+                let l = ui.label(t("Title Alignment"));
+                let mut picked_align: Option<TitleAlign> = None;
+                ComboBox::from_id_salt(("viewport-title-alignment", first_id))
+                    .selected_text(align_text)
+                    .width(180.0)
                     .show_ui(ui, |ui| {
-                        if ui.selectable_label(matches!(common_type, Some(None)), &built_in).clicked() {
-                            picked = Some(None);
-                        }
-                        for name in model.text_types.keys() {
-                            let on = matches!(&common_type, Some(Some(n)) if n == name);
-                            if ui.selectable_label(on, name).clicked() {
-                                picked = Some(Some(name.clone()));
+                        for a in TitleAlign::ALL {
+                            let label = match a {
+                                TitleAlign::Left => t("Left"),
+                                TitleAlign::Center => t("Centre"),
+                                TitleAlign::Right => t("Right"),
+                            };
+                            if ui.selectable_label(aligned == Some(a), label).clicked() {
+                                picked_align = Some(a);
                             }
                         }
                     })
                     .response
                     .labelled_by(l.id);
-                if ui.add_enabled(same_type, Button::new(t("Edit Type…"))).clicked() {
-                    text_type_clicked = true;
+                if let Some(a) = picked_align
+                    && aligned != Some(a)
+                {
+                    change = Some(("title_alignment", json!(a.word())));
                 }
-            });
-            if let Some(p) = picked
-                && common_type.as_ref() != Some(&p)
-            {
-                change = Some(("title_type", json!(p)));
-            }
-            ui.end_row();
-        });
-        if text_type_clicked && let Some(common) = common_type.clone() {
-            edit_title = Some(common);
-        }
+                ui.end_row();
 
-        if same_type && let Some(common) = common_type.clone() {
-            let mut edited =
-                common.as_ref().and_then(|n| model.text_types.get(n).cloned()).unwrap_or_else(bimcraft_core::text::builtin_title);
-            let find_id = ui.make_persistent_id(("viewport-title-find", first_id));
-            let mut find = ui.data(|d| d.get_temp::<String>(find_id)).unwrap_or_default();
-            let locked = model.standard_locked();
-            let mut changed_format = false;
-            let mut format_error: Option<String> = None;
-            ui.add_enabled_ui(!locked, |ui| {
-                grid(ui, ("viewport-title-format", first_id), |ui| {
-                    let mut sink = TitleFormatSink { ui, changed: false, error: None };
-                    crate::textformat::text_format_controls(&mut sink, &mut edited, &fonts, &mut find);
-                    changed_format = sink.changed;
-                    format_error = sink.error;
+                let built_in = t("Built-in").to_string();
+                let current = match common_type.as_ref() {
+                    Some(Some(n)) => n.clone(),
+                    Some(None) => built_in.clone(),
+                    None => t("Varies").to_string(),
+                };
+                let l = ui.label(t("Title Text Type"));
+                let mut picked: Option<Option<String>> = None;
+                ui.horizontal(|ui| {
+                    let wide = (ui.available_width() - 92.0).max(80.0);
+                    ComboBox::from_id_salt(("viewport-title-type", first_id))
+                        .selected_text(current)
+                        .width(wide)
+                        .show_ui(ui, |ui| {
+                            if ui.selectable_label(matches!(common_type, Some(None)), &built_in).clicked() {
+                                picked = Some(None);
+                            }
+                            for name in model.text_types.keys() {
+                                let on = matches!(&common_type, Some(Some(n)) if n == name);
+                                if ui.selectable_label(on, name).clicked() {
+                                    picked = Some(Some(name.clone()));
+                                }
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id);
+                    if ui.add_enabled(same_type, Button::new(t("Edit Type…"))).clicked() {
+                        text_type_clicked = true;
+                    }
                 });
+                if let Some(p) = picked
+                    && common_type.as_ref() != Some(&p)
+                {
+                    change = Some(("title_type", json!(p)));
+                }
+                ui.end_row();
             });
-            ui.data_mut(|d| d.insert_temp(find_id, find));
-            if let Some(e) = format_error {
-                field_error = Some(e);
+            if text_type_clicked && let Some(common) = common_type.clone() {
+                edit_title = Some(common);
             }
-            if changed_format && !locked {
-                format_edited = Some(edited);
+
+            if same_type && let Some(common) = common_type.clone() {
+                let mut edited =
+                    common.as_ref().and_then(|n| model.text_types.get(n).cloned()).unwrap_or_else(bimcraft_core::text::builtin_title);
+                let find_id = ui.make_persistent_id(("viewport-title-find", first_id));
+                let mut find = ui.data(|d| d.get_temp::<String>(find_id)).unwrap_or_default();
+                let locked = model.standard_locked();
+                let mut changed_format = false;
+                let mut format_error: Option<String> = None;
+                ui.add_enabled_ui(!locked, |ui| {
+                    grid(ui, ("viewport-title-format", first_id), |ui| {
+                        let mut sink = TitleFormatSink { ui, changed: false, error: None };
+                        crate::textformat::text_format_controls(&mut sink, &mut edited, &fonts, &mut find);
+                        changed_format = sink.changed;
+                        format_error = sink.error;
+                    });
+                });
+                ui.data_mut(|d| d.insert_temp(find_id, find));
+                if let Some(e) = format_error {
+                    field_error = Some(e);
+                }
+                if changed_format && !locked {
+                    format_edited = Some(edited);
+                }
             }
+
+            grid(ui, ("viewport-title-place", first_id), |ui| {
+                let margin = if same_margin { format!("{}", first_ty.title_margin) } else { String::new() };
+                let l = ui.label(t("Title Margin"));
+                if let Some(typed) = self.field(ui, first_id, "title_margin", margin, l.id, "mm") {
+                    match typed.trim().parse::<f64>() {
+                        Ok(v) if v.is_finite() && v >= 0.0 => change = Some(("title_margin", json!(v))),
+                        _ => field_error = Some(tf("`{}` is not a number 0 or more", &[typed.trim()])),
+                    }
+                }
+                ui.end_row();
+
+                let extra = if same_extra { format!("{}", first_ty.title_rule_extra) } else { String::new() };
+                let l = ui.label(t("Title Rule Extra"));
+                if let Some(typed) = self.field(ui, first_id, "title_rule_extra", extra, l.id, "mm") {
+                    match typed.trim().parse::<f64>() {
+                        Ok(v) if v.is_finite() && v >= 0.0 => change = Some(("title_rule_extra", json!(v))),
+                        _ => field_error = Some(tf("`{}` is not a number 0 or more", &[typed.trim()])),
+                    }
+                }
+                ui.end_row();
+
+                let (x, y) = (first_ty.title_offset.0, first_ty.title_offset.1);
+                let xc = if same_offset { format!("{x}") } else { String::new() };
+                let l = ui.label(t("Title Offset X"));
+                if let Some(typed) = self.field(ui, first_id, "title_offset_x", xc, l.id, "mm") {
+                    match typed.trim().parse::<f64>() {
+                        Ok(v) if v.is_finite() => change = Some(("title_offset", json!([v, y]))),
+                        _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
+                    }
+                }
+                ui.end_row();
+
+                let yc = if same_offset { format!("{y}") } else { String::new() };
+                let l = ui.label(t("Title Offset Y"));
+                if let Some(typed) = self.field(ui, first_id, "title_offset_y", yc, l.id, "mm") {
+                    match typed.trim().parse::<f64>() {
+                        Ok(v) if v.is_finite() => change = Some(("title_offset", json!([x, v]))),
+                        _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
+                    }
+                }
+                ui.end_row();
+            });
+        } else if all_family {
+            let first_family = first_ty.title_family.clone();
+            let families: Vec<(String, &bimcraft_core::family::Family)> =
+                model.families.iter().filter(|(_, f)| f.is_annotation()).map(|(n, f)| (n.clone(), f)).collect();
+            let family_names: Vec<String> = families.iter().map(|(n, _)| n.clone()).collect();
+            let current_family = first_family.as_ref().map(|f| f.family.clone()).unwrap_or_default();
+            let fam_model = first_family.as_ref().and_then(|hf| model.families.get(&hf.family).filter(|f| f.is_annotation()));
+            grid(ui, ("viewport-title-family", first_id), |ui| {
+                let l = ui.label(t("Title Family"));
+                let mut picked: Option<String> = None;
+                ComboBox::from_id_salt(("viewport-title-family-pick", first_id))
+                    .selected_text(if current_family.is_empty() { t("Varies").to_string() } else { current_family.clone() })
+                    .width(180.0)
+                    .show_ui(ui, |ui| {
+                        for name in &family_names {
+                            if ui.selectable_label(current_family == *name, name).clicked() {
+                                picked = Some(name.clone());
+                            }
+                        }
+                    })
+                    .response
+                    .labelled_by(l.id);
+                if let Some(name) = picked
+                    && name != current_family
+                    && let Some((_, f)) = families.iter().find(|(n, _)| *n == name)
+                    && let Ok(v) = serde_json::to_value(bimcraft_core::viewport::title_family_entry(&name, f))
+                {
+                    change = Some(("title_family", v));
+                }
+                ui.end_row();
+                if let (Some(hf), Some(f)) = (&first_family, fam_model) {
+                    let ty_now = hf.type_name(f).to_string();
+                    let type_names: Vec<String> = f.types.keys().cloned().collect();
+                    let l = ui.label(t("Family Type"));
+                    let mut picked_type: Option<String> = None;
+                    ComboBox::from_id_salt(("viewport-title-family-type", first_id))
+                        .selected_text(ty_now.clone())
+                        .width(180.0)
+                        .show_ui(ui, |ui| {
+                            for name in &type_names {
+                                if ui.selectable_label(ty_now == *name, name).clicked() {
+                                    picked_type = Some(name.clone());
+                                }
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id);
+                    if let Some(name) = picked_type
+                        && name != ty_now
+                    {
+                        let mut next = hf.clone();
+                        next.type_name = Some(name);
+                        if let Ok(v) = serde_json::to_value(next) {
+                            change = Some(("title_family", v));
+                        }
+                    }
+                    ui.end_row();
+
+                    let x = format!("{}", hf.offset[0]);
+                    let l = ui.label(t("Family Offset X"));
+                    if let Some(typed) = self.field(ui, first_id, "title_family_offset_x", x, l.id, "mm") {
+                        match typed.trim().parse::<f64>() {
+                            Ok(v) if v.is_finite() => {
+                                let mut next = hf.clone();
+                                next.offset[0] = v;
+                                if let Ok(val) = serde_json::to_value(next) {
+                                    change = Some(("title_family", val));
+                                }
+                            }
+                            _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
+                        }
+                    }
+                    ui.end_row();
+                    let y = format!("{}", hf.offset[1]);
+                    let l = ui.label(t("Family Offset Y"));
+                    if let Some(typed) = self.field(ui, first_id, "title_family_offset_y", y, l.id, "mm") {
+                        match typed.trim().parse::<f64>() {
+                            Ok(v) if v.is_finite() => {
+                                let mut next = hf.clone();
+                                next.offset[1] = v;
+                                if let Ok(val) = serde_json::to_value(next) {
+                                    change = Some(("title_family", val));
+                                }
+                            }
+                            _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
+                        }
+                    }
+                    ui.end_row();
+
+                    for p in f.parameters.iter().filter(|p| p.instance && p.kind.text()) {
+                        let current = hf.bindings.get(&p.name).cloned().unwrap_or_default();
+                        let l = ui.label(p.name.as_str());
+                        let key = format!("title_family_binding_{}", p.name);
+                        if let Some(typed) = self.field(ui, first_id, &key, current, l.id, bimcraft_core::viewport::TITLE_FIELDS) {
+                            let mut next = hf.clone();
+                            let value = typed.trim();
+                            if value.is_empty() {
+                                next.bindings.remove(&p.name);
+                            } else {
+                                next.bindings.insert(p.name.clone(), value.to_string());
+                            }
+                            if let Ok(v) = serde_json::to_value(next) {
+                                change = Some(("title_family", v));
+                            }
+                        }
+                        ui.end_row();
+                    }
+                }
+            });
+            ui.add(egui::Label::new(RichText::new(bimcraft_core::viewport::TITLE_FIELDS).color(pal().muted).small()).wrap());
         }
-
-        grid(ui, ("viewport-title-place", first_id), |ui| {
-            let margin = if same_margin { format!("{}", first_ty.title_margin) } else { String::new() };
-            let l = ui.label(t("Title Margin"));
-            if let Some(typed) = self.field(ui, first_id, "title_margin", margin, l.id, "mm") {
-                match typed.trim().parse::<f64>() {
-                    Ok(v) if v.is_finite() && v >= 0.0 => change = Some(("title_margin", json!(v))),
-                    _ => field_error = Some(tf("`{}` is not a number 0 or more", &[typed.trim()])),
-                }
-            }
-            ui.end_row();
-
-            let extra = if same_extra { format!("{}", first_ty.title_rule_extra) } else { String::new() };
-            let l = ui.label(t("Title Rule Extra"));
-            if let Some(typed) = self.field(ui, first_id, "title_rule_extra", extra, l.id, "mm") {
-                match typed.trim().parse::<f64>() {
-                    Ok(v) if v.is_finite() && v >= 0.0 => change = Some(("title_rule_extra", json!(v))),
-                    _ => field_error = Some(tf("`{}` is not a number 0 or more", &[typed.trim()])),
-                }
-            }
-            ui.end_row();
-
-            let (x, y) = (first.title_offset.0, first.title_offset.1);
-            let xc = if same_offset { format!("{x}") } else { String::new() };
-            let l = ui.label(t("Title Offset X"));
-            if let Some(typed) = self.field(ui, first_id, "title_offset_x", xc, l.id, "mm") {
-                match typed.trim().parse::<f64>() {
-                    Ok(v) if v.is_finite() => change = Some(("title_offset", json!([v, y]))),
-                    _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
-                }
-            }
-            ui.end_row();
-
-            let yc = if same_offset { format!("{y}") } else { String::new() };
-            let l = ui.label(t("Title Offset Y"));
-            if let Some(typed) = self.field(ui, first_id, "title_offset_y", yc, l.id, "mm") {
-                match typed.trim().parse::<f64>() {
-                    Ok(v) if v.is_finite() => change = Some(("title_offset", json!([x, v]))),
-                    _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
-                }
-            }
-            ui.end_row();
-        });
 
         if let Some(e) = field_error {
             self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if let Some((key, val)) = change {
-            if key == "title_offset" {
-                let mut p = json!({"ids": view_ids});
-                p[key] = val;
-                self.run("modify", p);
-            } else {
-                let type_names: BTreeSet<String> = vps.iter().map(|(_, v)| v.type_name.clone()).collect();
-                let cmds: Vec<(&str, Value)> = type_names
-                    .into_iter()
-                    .map(|name| {
-                        let mut p = json!({"name": name});
-                        p[key] = val.clone();
-                        ("viewport_type", p)
-                    })
-                    .collect();
-                match cmds.as_slice() {
-                    [] => {}
-                    [(id, params)] => {
-                        self.run(id, params.clone());
-                    }
-                    many => {
-                        if let Err(e) = self.exec_batch("Viewport Title", many) {
-                            self.status = Status { text: e, error: true, folders: Vec::new() };
-                        }
+            let type_names: BTreeSet<String> = vps.iter().map(|(_, v)| v.type_name.clone()).collect();
+            let cmds: Vec<(&str, Value)> = type_names
+                .into_iter()
+                .map(|name| {
+                    let mut p = json!({"name": name});
+                    p[key] = val.clone();
+                    ("viewport_type", p)
+                })
+                .collect();
+            match cmds.as_slice() {
+                [] => {}
+                [(id, params)] => {
+                    self.run(id, params.clone());
+                }
+                many => {
+                    if let Err(e) = self.exec_batch("Viewport Title", many) {
+                        self.status = Status { text: e, error: true, folders: Vec::new() };
                     }
                 }
             }

@@ -311,12 +311,14 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// See `family::cutting` for validation and cutter order.
 /// 22 also: a viewport's title settings belong to its viewport type (`viewport_types`, library entries of kind
 /// `viewport-type`, a project starting with `Title and Scale`): `title_visible`, `title_scale_visible`, `title_rule_visible`,
-/// `title_rule_extra`, `title_alignment`, `title_margin`, `title_type`, `title_text`; hidden, its automatic scale line hidden
-/// on its own, its rule line hidden or made wider than the name, the name and its scale placed at the rule's left end, centre
-/// or right end, spaced, lettered in one of the project's text types and written as a template of `{Parameter}` values of its
-/// view (`{View Name}` by default). A viewport names its type (`type`) and keeps `title_offset` on itself. A file from
-/// before viewport types held those fields on each viewport; `Model::migrate` moves them into types made from them (sharing
-/// one where equal, `Viewport Title` or the default) and never writes them on a viewport again. An earlier build of 22 would
+/// `title_rule_extra`, `title_alignment`, `title_margin`, `title_offset`, `title_type`, `title_text`; hidden, its automatic
+/// scale line hidden on its own, its rule line hidden or made wider than the name, the name and its scale placed at the
+/// rule's left end, centre or right end, moved from its base place, spaced, lettered in one of the project's text types and
+/// written as a template of `{Parameter}` values of its view (`{View Name}` by default). A type's `title_source` picks the
+/// standard title or an annotation family (`title_family`: its family, type, paper offset and parameter bindings to the
+/// view's title values). A viewport names its type (`type`). A file from before viewport types held those fields on each viewport; `Model::migrate` moves them into types made from
+/// them (sharing one where equal, `Viewport Title` or the default) and never writes them on a viewport again. An earlier
+/// build of 22 would
 /// refuse a file with `viewport_types` or a viewport's `type` (unknown fields) and draw older viewports as before. No file
 /// of 21 needs a step.
 /// 22 also: a text type may have letter spacing (`letter_spacing`, mm on paper); a file of 21 needs no step: without it a
@@ -3487,11 +3489,8 @@ pub struct Viewport {
     /// A section's number on this sheet, if given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail_number: Option<u64>,
-    /// Paper mm added to the title's base place: +x right, +y up. Written only when not zero, one of FORMAT 22's.
-    #[serde(default, skip_serializing_if = "is_origin")]
-    pub title_offset: P2,
-    /// A file from before viewport types held the title's settings on each viewport (FORMAT 22's old fields); they are
-    /// read and moved into [`Model::viewport_types`] by [`Model::migrate`], and never written.
+    /// A file from before viewport types held the title's settings on each viewport (FORMAT 22's old fields, `title_offset`
+    /// among them); they are read and moved into [`Model::viewport_types`] by [`Model::migrate`], and never written.
     #[serde(default, rename = "title_visible", skip_serializing)]
     pub old_title_visible: Option<bool>,
     #[serde(default, rename = "title_scale_visible", skip_serializing)]
@@ -3504,6 +3503,8 @@ pub struct Viewport {
     pub old_title_alignment: Option<TitleAlign>,
     #[serde(default, rename = "title_margin", skip_serializing)]
     pub old_title_margin: Option<f64>,
+    #[serde(default, rename = "title_offset", skip_serializing)]
+    pub old_title_offset: Option<P2>,
     #[serde(default, rename = "title_type", skip_serializing)]
     pub old_title_type: Option<String>,
     #[serde(default, rename = "title_text", skip_serializing)]
@@ -8390,21 +8391,42 @@ impl Model {
                 || v.old_title_rule_extra.is_some()
                 || v.old_title_alignment.is_some()
                 || v.old_title_margin.is_some()
+                || v.old_title_offset.is_some()
                 || v.old_title_type.is_some()
                 || v.old_title_text.is_some();
             if !v.type_name.is_empty() && !legacy {
                 continue;
             }
-            let wanted = crate::viewport::ViewportType {
-                title_visible: v.old_title_visible.unwrap_or(true),
-                title_scale_visible: v.old_title_scale_visible.unwrap_or(true),
-                title_rule_visible: v.old_title_rule_visible.unwrap_or(true),
-                title_rule_extra: v.old_title_rule_extra.unwrap_or(TITLE_RULE_EXTRA),
-                title_alignment: v.old_title_alignment.unwrap_or_default(),
-                title_margin: v.old_title_margin.unwrap_or(TITLE_MARGIN),
-                title_type: v.old_title_type.clone(),
-                title_text: v.old_title_text.clone().unwrap_or_else(|| DEFAULT_TITLE_TEXT.into()),
-            };
+            // A viewport with a type of ours keeps its type's settings and takes the old fields over them; one from before
+            // viewport types starts from the defaults.
+            let mut wanted = types.get(&v.type_name).cloned().unwrap_or_default();
+            if let Some(x) = v.old_title_visible {
+                wanted.title_visible = x;
+            }
+            if let Some(x) = v.old_title_scale_visible {
+                wanted.title_scale_visible = x;
+            }
+            if let Some(x) = v.old_title_rule_visible {
+                wanted.title_rule_visible = x;
+            }
+            if let Some(x) = v.old_title_rule_extra {
+                wanted.title_rule_extra = x;
+            }
+            if let Some(x) = v.old_title_alignment {
+                wanted.title_alignment = x;
+            }
+            if let Some(x) = v.old_title_margin {
+                wanted.title_margin = x;
+            }
+            if let Some(x) = v.old_title_offset {
+                wanted.title_offset = x;
+            }
+            if let Some(x) = v.old_title_type.clone() {
+                wanted.title_type = Some(x);
+            }
+            if let Some(x) = v.old_title_text.clone() {
+                wanted.title_text = x;
+            }
             let name = if let Some((n, _)) = types.iter().find(|(_, t)| **t == wanted) {
                 n.clone()
             } else if types.len() < crate::viewport::MAX_TYPES {
@@ -8421,6 +8443,7 @@ impl Model {
             v.old_title_rule_extra = None;
             v.old_title_alignment = None;
             v.old_title_margin = None;
+            v.old_title_offset = None;
             v.old_title_type = None;
             v.old_title_text = None;
         }
@@ -12957,7 +12980,7 @@ impl Model {
             ));
         }
         for (n, t) in &self.viewport_types {
-            t.check(&format!("viewport type `{n}`"), &self.text_types)?;
+            t.check(&format!("viewport type `{n}`"), self)?;
         }
         if self.reinforcement.len() > crate::reinforce::MAX_PRESETS {
             return Err(format!(
@@ -15440,13 +15463,6 @@ impl Model {
                         v.type_name,
                         if there.is_empty() { "none".to_string() } else { there.join(", ") }
                     ));
-                }
-                if !v.title_offset.is_finite() {
-                    return Err(format!("{who}: `title_offset` {:?} isn't a point [x, y] in mm", [v.title_offset.0, v.title_offset.1]));
-                }
-                let untitled = matches!(self.elements.get(v.view), Some(Element::Schedule(_) | Element::PanelSchedule(_)));
-                if untitled && v.title_offset != P2(0.0, 0.0) {
-                    return Err(format!("{who}: a schedule's title is its first row; it has no viewport title to set"));
                 }
                 if let Some(other) = placed.insert(v.view, v.sheet) {
                     let number = self.sheet(other).map_or("", |s| s.number.as_str());

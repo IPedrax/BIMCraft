@@ -11,10 +11,12 @@ use bimcraft_i18n::msg;
 
 use crate::geom::P2;
 use crate::graphics::{self, Look};
+use crate::headings::HeadingFamily;
 use crate::language::Language;
 use crate::model::{Element, Guid, Id, Key, Model, Schedule, TitleAlign, Viewport};
 use crate::pen::Pen;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
+use crate::viewport::TitleSource;
 use crate::{font, schedule, table, view3d};
 
 pub(crate) mod detail;
@@ -216,11 +218,14 @@ fn frame_in(m: &Model, work: &Work, id: impl Key) -> Option<(View, (f32, f32))> 
 /// Clearance between automatically placed views and the title block, mm.
 const GAP: f64 = 10.0;
 
-/// How a viewport's title is set: whether it shows, whether its automatic scale line and its rule show, how far it
-/// moves from its base place, its margin from the frame, how much wider than the name its rule is, where the name sits
-/// on the rule and the text type (none for the built-in single-stroke lettering).
+/// How a viewport's title is set: whether its standard title shows, whether its automatic scale line and its rule show,
+/// how far it moves from its base place, its margin from the frame, how much wider than the name its rule is, where the
+/// name sits on the rule and the text type (none for the built-in single-stroke lettering); or an annotation family as
+/// the title, with its type, offset and parameter links.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TitleStyle {
+    pub source: TitleSource,
+    pub family: Option<HeadingFamily>,
     pub visible: bool,
     pub scale_visible: bool,
     pub rule_visible: bool,
@@ -229,13 +234,15 @@ pub struct TitleStyle {
     pub offset: P2,
     pub margin: f64,
     pub type_name: Option<String>,
-    /// What the title says, with `{Parameter}` fields filled from the view.
+    /// What the standard title says, with `{Parameter}` fields filled from the view.
     pub text: String,
 }
 
 impl Default for TitleStyle {
     fn default() -> TitleStyle {
         TitleStyle {
+            source: TitleSource::Standard,
+            family: None,
             visible: true,
             scale_visible: true,
             rule_visible: true,
@@ -250,16 +257,18 @@ impl Default for TitleStyle {
 }
 
 impl TitleStyle {
-    /// The title settings a viewport has: its type's title settings and its own offset.
+    /// The title settings a viewport has: all from its viewport type.
     pub fn of(m: &Model, vp: &Viewport) -> TitleStyle {
         let t = m.viewport_types.get(&vp.type_name).cloned().unwrap_or_default();
         TitleStyle {
+            source: t.title_source,
+            family: t.title_family.clone(),
             visible: t.title_visible,
             scale_visible: t.title_scale_visible,
             rule_visible: t.title_rule_visible,
             rule_extra: t.title_rule_extra,
             alignment: t.title_alignment,
-            offset: vp.title_offset,
+            offset: t.title_offset,
             margin: t.title_margin,
             type_name: t.title_type.clone(),
             text: t.title_text.clone(),
@@ -457,8 +466,16 @@ pub fn has_view_title(m: &Model, view: impl Key) -> bool {
     matches!(m.elements.get(view), Some(e) if m.view_name(view).is_some() && !matches!(e, Element::Schedule(_) | Element::PanelSchedule(_)))
 }
 
+/// An annotation family drawn as a viewport title: its family, its resolved parameter values and its paper anchor.
+struct FamilyTitle {
+    name: String,
+    values: BTreeMap<String, crate::family::Val>,
+    at: P2,
+}
+
 /// Where a viewport's title stands, and what it is lettered with: its name, rule and scale on paper in mm, and the box
-/// they take. Computed once for drawing, bounds, automatic placement and the mouse.
+/// they take; or its annotation family's values and anchor. Computed once for drawing, bounds, automatic placement and
+/// the mouse.
 struct TitlePlan {
     name: String,
     /// None when the automatic scale line is hidden (`title_scale_visible` off): no scale text, layout, place or bounds.
@@ -479,6 +496,8 @@ struct TitlePlan {
     scale_at: Option<P2>,
     /// Paper mm, the least and greatest corners of the title as drawn (including its border when its type has one).
     bounds: [P2; 2],
+    /// The annotation family drawing the title when its source is a family; none for the standard title.
+    family: Option<FamilyTitle>,
 }
 
 impl TitlePlan {
@@ -507,7 +526,7 @@ fn title_plan(
     detail_number: Option<u64>,
     style: &TitleStyle,
 ) -> Option<TitlePlan> {
-    if !style.visible || !has_view_title(m, view) {
+    if !has_view_title(m, view) || (style.source == TitleSource::Standard && !style.visible) {
         return None;
     }
     let P2(w, h) = size(m, view, scale)?;
@@ -518,6 +537,29 @@ fn title_plan(
     let bottom = at.1 - up;
     let x = left + style.margin + style.offset.0;
     let y0 = bottom + style.offset.1;
+    if style.source == TitleSource::Family {
+        let hf = style.family.as_ref()?;
+        let family = m.families.get(&hf.family).filter(|f| f.is_annotation())?;
+        let values = title_family_values(m, hf, family, view, scale, angle, detail_number).ok()?;
+        let [lo, hi] = crate::family::annotation::bounds(family, &values).ok()??;
+        let at = P2(x + hf.offset[0], y0 + hf.offset[1]);
+        return Some(TitlePlan {
+            name: String::new(),
+            scale: None,
+            tt: None,
+            scale_tt: None,
+            name_layout: None,
+            scale_layout: None,
+            x: at.0,
+            rule_y: at.1,
+            rule_len: 0.0,
+            rule_visible: false,
+            name_at: at,
+            scale_at: None,
+            bounds: [P2(at.0 + lo.0, at.1 + lo.1), P2(at.0 + hi.0, at.1 + hi.1)],
+            family: Some(FamilyTitle { name: hf.family.clone(), values, at }),
+        });
+    }
     let name = title_text_resolved(m, view, scale, angle, detail_number, &style.text);
     let tt = style.type_name.as_ref().and_then(|n| m.text_types.get(n).cloned());
     match tt {
@@ -559,6 +601,7 @@ fn title_plan(
                 name_at,
                 scale_at,
                 bounds: [lo, hi],
+                family: None,
             })
         }
         Some(tt) => {
@@ -605,9 +648,52 @@ fn title_plan(
                 name_at,
                 scale_at,
                 bounds: [lo, hi],
+                family: None,
             })
         }
     }
+}
+
+/// The values an annotation family set as a viewport title reads: its constants, its parameter bindings resolved from the
+/// view's title values (`{View Name}`, `{View Scale}`…), and the view's title values themselves as text.
+fn title_family_values(
+    m: &Model,
+    hf: &HeadingFamily,
+    family: &crate::family::Family,
+    view: impl Key,
+    scale: f64,
+    angle: f64,
+    detail_number: Option<u64>,
+) -> Result<BTreeMap<String, crate::family::Val>, String> {
+    let parameters = title_parameter_list(m, view, scale, angle, detail_number);
+    let fields: BTreeMap<String, String> = parameters.iter().map(|(n, v)| (n.to_lowercase(), v.clone())).collect();
+    let value = |name: &str, text: &str| -> serde_json::Value {
+        let kind = family.parameters.iter().find(|p| p.name == name).map(|p| p.kind);
+        match kind {
+            Some(k) if k.text() => serde_json::Value::String(text.to_string()),
+            Some(crate::family::Kind::YesNo) => {
+                serde_json::Value::Bool(matches!(text.trim().to_ascii_lowercase().as_str(), "yes" | "true" | "1"))
+            }
+            Some(_) => {
+                text.trim().parse::<f64>().ok().map(serde_json::Value::from).unwrap_or_else(|| serde_json::Value::String(text.to_string()))
+            }
+            None => serde_json::Value::String(text.to_string()),
+        }
+    };
+    let mut instance = BTreeMap::new();
+    for (name, text) in &hf.params {
+        instance.insert(name.clone(), value(name, text));
+    }
+    for (name, template) in &hf.bindings {
+        let text = fill_title_template(template, &fields).replace(['\n', '\r'], " ");
+        instance.insert(name.clone(), value(name, &text));
+    }
+    let type_name = hf.type_name(family);
+    let mut values = family.values(type_name, &instance)?;
+    for (name, text) in parameters {
+        values.insert(name, crate::family::Val::Text(text));
+    }
+    Ok(values)
 }
 
 /// The box viewport `viewport`'s title takes on its paper, mm: `[least, greatest]`, including its border when its text
@@ -1173,25 +1259,31 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
             continue;
         };
         d.part(Part::Projection);
-        // The title, under the turned frame's bounds: the view's name over a line, its scale under that when shown.
-        match (&plan.tt, &plan.name_layout) {
-            (Some(tt), Some(name_layout)) => {
-                render::formatted_text(&mut d, tt, name_layout, plan.name_at);
-                let color = plan.color();
-                if plan.rule_visible {
-                    d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, color, false);
-                }
-                if let (Some(scale_tt), Some(scale_layout), Some(scale_at)) = (&plan.scale_tt, &plan.scale_layout, plan.scale_at) {
-                    render::formatted_text(&mut d, scale_tt, scale_layout, scale_at);
-                }
+        // The title: an annotation family's marks, or the name over a line and its scale under that when shown.
+        if let Some(ft) = &plan.family {
+            if let Some(family) = m.families.get(&ft.name) {
+                render::annotation_marks(&mut d, m, &ft.name, family, &ft.values, ft.at, 0.0, false, 1.0);
             }
-            _ => {
-                left(&mut d, &plan.name, plan.name_at, 3.0);
-                if plan.rule_visible {
-                    d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, INK, false);
+        } else {
+            match (&plan.tt, &plan.name_layout) {
+                (Some(tt), Some(name_layout)) => {
+                    render::formatted_text(&mut d, tt, name_layout, plan.name_at);
+                    let color = plan.color();
+                    if plan.rule_visible {
+                        d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, color, false);
+                    }
+                    if let (Some(scale_tt), Some(scale_layout), Some(scale_at)) = (&plan.scale_tt, &plan.scale_layout, plan.scale_at) {
+                        render::formatted_text(&mut d, scale_tt, scale_layout, scale_at);
+                    }
                 }
-                if let (Some(scale), Some(scale_at)) = (&plan.scale, plan.scale_at) {
-                    left(&mut d, scale, scale_at, 2.0);
+                _ => {
+                    left(&mut d, &plan.name, plan.name_at, 3.0);
+                    if plan.rule_visible {
+                        d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, INK, false);
+                    }
+                    if let (Some(scale), Some(scale_at)) = (&plan.scale, plan.scale_at) {
+                        left(&mut d, scale, scale_at, 2.0);
+                    }
                 }
             }
         }
