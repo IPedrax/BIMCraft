@@ -5179,7 +5179,8 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 36);
+    assert_eq!(categories.len(), 37);
+    assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
@@ -7742,6 +7743,7 @@ mod status_links;
 mod steel;
 mod tag_orientation;
 mod templates;
+mod texttypes;
 mod themes;
 mod title_block_sheets;
 mod titlebar;
@@ -7774,11 +7776,15 @@ fn a_mass_edits_its_levels_and_its_top_outline_in_its_properties_which_lofts_it(
     key(&mut h, Key::Enter);
     assert_eq!(field(&h, mass, "top"), json!([[2000.0, 2000.0], [8000.0, 2000.0], [8000.0, 4000.0], [2000.0, 4000.0]]));
     assert_eq!(field(&h, mass, "volume_m3"), json!(200.0));
-    // The wrong number of corners is refused, and the mass is as it was.
+    // Three corners blend into the four at the base. An incomplete outline still leaves the last good one in place.
+    let triangle = json!([[2000.0, 2000.0], [8000.0, 2000.0], [8000.0, 4000.0]]);
     type_into(&mut h, "Top Outline", "2000, 2000; 8000, 2000; 8000, 4000");
     key(&mut h, Key::Enter);
+    assert_eq!(field(&h, mass, "top"), triangle);
+    type_into(&mut h, "Top Outline", "2000, 2000; 8000, 2000");
+    key(&mut h, Key::Enter);
     assert!(h.state().status.error, "{}", h.state().status.text);
-    assert_eq!(field(&h, mass, "volume_m3"), json!(200.0));
+    assert_eq!(field(&h, mass, "top"), triangle);
     // Blank takes the loft away.
     h.get_by_label("Top Outline").focus();
     h.run();
@@ -8857,6 +8863,7 @@ mod family_box_select;
 mod family_canvas_clear;
 mod family_category_dialog;
 mod family_clipboard;
+mod family_code;
 mod family_cut_join;
 mod family_dimensions;
 mod family_document;

@@ -304,6 +304,28 @@ pub fn subtract_tagged(
     Ok(a.polygons().iter().flat_map(|p| p.triangles().map(move |t| (t, p.tag))).unzip())
 }
 
+/// The volume either of two closed, outward-facing meshes fills, as one surface: what they share counted once. Two apart
+/// are both, as they are.
+pub fn union(a: &[[P3; 3]], b: &[[P3; 3]], meter: &mut Meter) -> Result<Vec<[P3; 3]>, String> {
+    for (what, n) in [("the first solid", a.len()), ("the second solid", b.len())] {
+        if n > MAX_TRIANGLES {
+            return Err(format!("{what} has {n} triangles; it can't have more than {MAX_TRIANGLES} to join"));
+        }
+    }
+    let ((lo_a, hi_a), (lo_b, hi_b)) = (bounds(a), bounds(b));
+    if (0..3).any(|k| lo_b[k] > hi_a[k] + EPS || hi_b[k] < lo_a[k] - EPS) {
+        return Ok(a.iter().chain(b).copied().collect());
+    }
+    let (mut a, mut b) = (Bsp::of(a, &[], meter)?, Bsp::of(b, &[], meter)?);
+    a.clip_to(&b, meter)?;
+    b.clip_to(&a, meter)?;
+    b.invert();
+    b.clip_to(&a, meter)?;
+    b.invert();
+    a.build(b.polygons(), meter)?;
+    Ok(a.polygons().iter().flat_map(Poly::triangles).collect())
+}
+
 /// The common volume of two closed, outward-facing meshes, as a surface. Coordinates are translated
 /// close to the origin by the caller for stable plane arithmetic.
 pub(crate) fn intersect(a: &[[P3; 3]], b: &[[P3; 3]], meter: &mut Meter) -> Result<Vec<[P3; 3]>, String> {
@@ -377,6 +399,22 @@ mod tests {
             let got = cut(&slab, &cuboid(lo, hi));
             assert!((volume(&got) - left).abs() < 1e-3, "{what}: {} left, not {left}", volume(&got));
             assert!((area(&got) - surface).abs() < 1e-3, "{what}: {} of surface, not {surface}", area(&got));
+        }
+    }
+
+    #[test]
+    fn a_union_counts_what_two_solids_share_once() {
+        let a = cuboid([0.0; 3], [100.0; 3]);
+        let join = |b: &[[P3; 3]]| union(&a, b, &mut Meter::default()).unwrap();
+        // Overlapping by half, side by side, apart, and one inside the other.
+        for (what, lo, hi, both) in [
+            ("overlapping", [50.0, 0.0, 0.0], [150.0, 100.0, 100.0], 1.5e6),
+            ("touching", [100.0, 0.0, 0.0], [200.0, 100.0, 100.0], 2e6),
+            ("apart", [300.0, 0.0, 0.0], [400.0, 100.0, 100.0], 2e6),
+            ("inside", [10.0, 10.0, 10.0], [20.0, 20.0, 20.0], 1e6),
+        ] {
+            let got = join(&cuboid(lo, hi));
+            assert!((volume(&got) - both).abs() < 1e-3, "{what}: {} not {both}", volume(&got));
         }
     }
 

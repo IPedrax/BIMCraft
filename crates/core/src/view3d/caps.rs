@@ -6,7 +6,8 @@
 use std::sync::{Arc, Mutex};
 
 use super::{
-    Camera, EDGE, Image, P3, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable, sub, unit, weighed,
+    Camera, EDGE, Image, P3, Solid, VisualStyle, add, cross, dot, layered_with, mix, mul, outline, solids_cancellable_for_view, sub, unit,
+    weighed,
 };
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look};
@@ -131,13 +132,23 @@ fn cut(p: &Piece, axis: usize, at: f64) -> Vec<Vec<P2>> {
 impl CapSource {
     /// The solids of `m` a section box may cut.
     pub fn new(m: &Model) -> CapSource {
-        Self::new_cancellable(m, &|| false).unwrap_or(CapSource { pieces: Vec::new(), faces: Mutex::new(Vec::new()) })
+        Self::new_for_view(m, m.default_3d())
+    }
+
+    /// The solids a section box may cut in 3D view `view` (none: the default `{3D}`).
+    pub fn new_for_view(m: &Model, view: Option<Id>) -> CapSource {
+        Self::new_for_view_cancellable(m, view, &|| false).unwrap_or(CapSource { pieces: Vec::new(), faces: Mutex::new(Vec::new()) })
     }
 
     /// [`CapSource::new`], given up when `cancelled` says so.
     pub fn new_cancellable(m: &Model, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
+        Self::new_for_view_cancellable(m, m.default_3d(), cancelled)
+    }
+
+    /// [`CapSource::new_for_view`], given up when `cancelled` says so.
+    pub fn new_for_view_cancellable(m: &Model, view: Option<Id>, cancelled: &(dyn Fn() -> bool + Sync)) -> Option<CapSource> {
         let mut pieces = Vec::new();
-        for solid in solids_cancellable(m, cancelled)? {
+        for solid in solids_cancellable_for_view(m, view, cancelled)? {
             if cancelled() {
                 return None;
             }
