@@ -2770,7 +2770,8 @@ fn solids_in_with(
                             });
                         }
                     } else if g.round {
-                        let (tris, caps) = g.tube();
+                        // Cut back to the fittings at its ends, where it has them (#603: a fitting fills the joint).
+                        let (tris, caps) = crate::routing::fitting::drawn(m, id, &g).0.tube();
                         let cuts: Vec<_> = [false, true]
                             .into_iter()
                             .filter_map(|at_end| crate::runs::end_cuts(m, id, at_end, &g, index))

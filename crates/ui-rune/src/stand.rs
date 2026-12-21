@@ -85,6 +85,7 @@ pub fn element(m: &Model, s: &Settings, tool: &str, level: Id, at: P2, near: f64
                 panel: None,
                 void_cuts: Vec::new(),
                 face_paint: Vec::new(),
+                fitting: None,
             }))
         }
     }

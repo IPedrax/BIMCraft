@@ -340,7 +340,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 32: a fitting family may carry its contract with the solver (`Family::routing`), and new projects start with the
 /// built-in fittings that keep it; a build that reads up to 31 would drop the contract on save, and the solver would never
 /// choose that family again. A file of 31 needs no step: it holds none.
-pub const FORMAT: u32 = 32;
+/// 33: a component may be a fitting placed between runs (`Component::fitting`, `routing::FittingOf`: the run each of its
+/// connectors joins), and runs end at its connectors; a build that reads up to 32 would leave that out, draw each run to its
+/// joint's point through its fitting, and lose the fittings' links on save. A file of 32 needs no step: it holds none.
+pub const FORMAT: u32 = 33;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2752,6 +2755,10 @@ pub struct Component {
     /// ([`crate::paint::FacePaint`]); over its `params`' `Paint` `all`, its family's paint and its forms' materials.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub face_paint: Vec<crate::paint::FacePaint>,
+    /// A fitting's runs: the run each of its connectors joins, in order, and whether the solver placed it
+    /// (`routing::FittingOf`). None for a component that is no fitting, or a fitting nothing joins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitting: Option<crate::routing::FittingOf>,
 }
 
 /// A stair from `level` up to `top_level` (or `height` mm), climbing from the middle of its first
@@ -3712,6 +3719,9 @@ macro_rules! visit_refs {
                     && let Some(g) = & $($m)? p.supply_from
                 {
                     f(g)
+                }
+                if let Some(fit) = & $($m)? c.fitting {
+                    for slot in & $($m)? fit.joins { if let Some(g) = slot { f(g) } }
                 }
             }
             Element::Railing(r) => {
@@ -7360,6 +7370,10 @@ impl Model {
         m.types.stair = stair_types();
         m.types.ramp = ramp_types();
         crate::curtain::starter_types(&mut m);
+        // The routed pipes, ducts, trays and conduits: types whose routing preferences name the built-in fittings.
+        for (category, name, t) in crate::routing::starters::run_types(&m, language) {
+            m.types.runs.entry(category.to_string()).or_default().insert(name.to_string(), t);
+        }
         let level = language.word("Level");
         m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
         m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));
@@ -12764,6 +12778,8 @@ impl Model {
                 if k == 1 { "s" } else { "" }
             )
         }));
+        // A joint that wants a fitting and has none (a run too short for its take-off, no rule for the size): left mitred.
+        out.extend(crate::routing::solve::warnings(self));
         // A face-hosted component its face no longer reaches (Revit's lost association): it keeps to the face's plane.
         out.extend(self.off_their_faces().into_iter().map(|(id, on)| {
             format!(
@@ -15167,6 +15183,7 @@ impl Model {
                 crate::electrical::check_panel(self, id, c)?;
                 crate::paint::check_faces(self, &who, c, f)?;
                 crate::plants::generic::check_component(&who, f, c)?;
+                crate::routing::fitting::check(self, &who, c, f)?;
                 if f.category.hosted() {
                     return Err(format!(
                         "{who}: family `{}` is a door's or a window's: it stands in a wall, placed with `door` or `window`",

@@ -116,6 +116,12 @@ The core caches what it works out from the model and keeps the whole computation
 - `routing/contract.rs`: the fitting contract (`Family::routing`), which `Family::check` holds a fitting family to by working it
   out at two sizes and two angles. `routing/starters.rs`: the built-in fittings for the four carriers, which keep it
   ([routing](../../docs/areas/routing.md#the-fitting-contract)).
+- `routing/solve.rs`: the solver: each joint classified, its fitting selected by the preference and placed (tilted where its
+  frame isn't level), runs split at tees, what doesn't fit warned of; `solve::keep` after every undoable command (engine,
+  after `groups::keep`) over the dirty joints and their runs' far ends, held in tests to `solve_all` (nothing more to do).
+  `routing/fitting.rs`: `Component::fitting` (`FittingOf`: the run each connector joins, `auto`, `kept_type`) and the cut
+  ends a run is drawn, scheduled and exported between (`fitting::cuts`, `drawn`, `cut_length`), found through the lookup's
+  referrers ([routing](../../docs/areas/routing.md#the-solver)). `commands/fittings.rs`: `fittings`, `fitting`, `cap_open_ends`.
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:

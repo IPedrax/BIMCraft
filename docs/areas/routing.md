@@ -209,3 +209,77 @@ extrusions and blends driven by its parameters.
 
 `Category::AirTerminal` is the lightning protection air terminal. HVAC diffusers, when they come, are
 `Category::Diffuser` (IFC `IfcAirTerminal`): don't reuse the name.
+
+## The solver
+
+`routing/solve.rs` places fittings at joints; `routing/fitting.rs` is what a placed fitting holds. A fitting is a
+component (A1): `Component::fitting` (`routing::FittingOf`) names the run each of its connectors joins (`joins`, by GUID,
+none where a connector is open), whether the solver placed it (`auto`) and whether its family and type were chosen by
+hand (`kept_type`). A run stores nothing new. FORMAT 33.
+
+**Classify.** At each joint, by the directions out of it and the runs' sections:
+
+- one end: open, nothing; a cap `cap_open_ends` put there is kept until another run meets it;
+- two ends in line (under 0.5°): nothing when they are one size, a transition when not; at an angle, an elbow set to the
+  turn, unless the segment is `flexible` and bends round that angle over the shorter run (on its least radius: `flexible`
+  × its outside diameter);
+- three ends, two in line: a tee where the third is square to them, else a wye whose angle range holds it; with none in
+  line, a warning;
+- four ends in two lines square to each other: a cross; anything else, a warning;
+- a run's end on another run's side: that run is split there (A11), it keeps its start and a new run of the same type,
+  size, system and values goes on from the branch; then it is a tee's joint. Where the main's type prefers taps
+  (`preferred_junction: tap`), a tap on the main's side and the main stays whole.
+
+**Select.** The routing preference of the type of the joint's largest run (then its lowest GUID). Its rules of the part's
+group are tried in order: the first whose size range holds the largest nominal size, whose family keeps the contract of
+the carrier and the part, whose connectors' shapes are the runs' (round or not), whose angle range holds the angle, and
+whose orientation (a tray's horizontal, inside or outside bend) is the bend's. A type without a preference, or a group
+with no rule, keeps the mitre, as before; a group whose rules none fit warns. A preference's `angles` (none: any) warns of
+a turn its elbows don't come in. A turn past every elbow's range (over 90° for the built-ins) warns rather than taking two
+elbows.
+
+**Place.** The family's origin at the joint, its connector 1 facing back along its inlet run (x = −d₀), its y toward the
+bend or the branch, its z = x × y. The size parameters the contract names are set to the runs' sections (a round run's
+outside diameter, so the body wraps it), the angle parameter to the turn. Where z is up the component stands upright,
+turned by `angle`; where z is down it is mirrored; else it is tilted (`Component::tilt`). A rectangular duct turning up
+or down lies on its side, its width parameter its duct's depth, so the duct's width stays level. A tray's bend off its
+level run: up is a vertical inside bend, down a vertical outside one. The type is the rule's, else the family's first:
+the sizes are instance values, so no type is made per size (Revit's are type values).
+
+**Trim.** A run's line still runs to its joints (A2): `fitting::cuts(m, id)` is how far its start and end are cut back,
+its fitting's connector there taken onto its line, found through the lookup's referrers. The plan outline, the 3D tube and
+prism, IFC's swept body and `element_json`'s `length` read the cut ends (`fitting::drawn`, `cut_length`; `centre_line_length`
+is the line's where they differ); a fitted end ends square at its connector and joins nothing as a run, so the fitting's
+body fills the joint (#603). Schedules and quantities still measure the line (the plan display package changes them).
+
+**Doesn't fit.** A fitting whose take-off leaves less than 1 mm of a run, alone or with the fitting the run's other end
+wants (the joint whose sorted ends come later gives way), isn't placed: the joint keeps its mitre and warns, "the elbow at
+(2000, 150, 0) needs 230 mm of pipe 100003; 0 mm are left past the elbow at its other end".
+
+**After every command** (`solve::keep`, in the engine after `groups::keep`, for undoable commands): only when some run
+type's preference names fittings. A fitting the command moved takes its runs' ends with it; a run moved takes the ends of
+the runs its fittings joined it to, so they stretch to stay joined. Runs are split where branches end on them. Then the
+joints the command touched are solved (the ports index's dirty joints, the joints at the far ends of their runs, whose fit
+they decide, and the joints of the fittings it changed), within `MAX_JOINTS_PER_STEP`; a change of types, codes or
+families solves them all. Under `cfg(test)` every command's result is held to `solve_all`: solving every joint again
+changes nothing. The command's reply carries `fittings` (`placed`, `updated`, `removed`, `split`, `moved`, `warnings`)
+when it did anything. A fitting deleted by hand comes back at the next solve of its joint: a run whose `join` is off takes
+no fittings at its ends. Undo takes a command and its fittings back as one step.
+
+**Left alone.** A joint where an imported run ends (a Revit or IFC run with its `ImportedShape`, A13), or where a fitting
+not placed by the solver (`auto` false) or another component's connector (a fixture's) stands. Opening a project never
+places fittings: `open` is no undoable command.
+
+**Commands.**
+- `fittings {carrier?, level?, system?, ids?, prune?, reapply?, imported?}` solves every joint in scope; twice changes
+  nothing. `imported` drops the imported shape of the runs in scope so they are solved. Auto fittings at no joint are
+  `stale`, taken away with `prune`. `reapply` is what every solve does.
+- `fitting {id, upgrade | downgrade | type}`: Revit's + and −, an elbow to a tee open on the straight through its first run
+  and a tee to a cross, back only from an open connector; `type` one of the family's types. Each sets `kept_type`.
+- `cap_open_ends {carrier?, ids?}`: a cap on each open end in scope, once.
+
+`Model::warnings` (so `inspect`) lists every joint that wants a fitting and has none, with why.
+
+The starter run types of a new project carry preferences naming the built-in fittings: PVC Water, PVC Sewer, PE
+Irrigation, Copper and Steel EN 10255 (pipes), Round Duct and Rectangular Duct, Ladder Tray, and PVC Conduit where the
+codes define its segment. The older starter types (PVC 50 and so on) have none and keep their mitres.

@@ -7664,6 +7664,7 @@ impl BimApp {
                         panel: None,
                         void_cuts: Vec::new(),
                         face_paint: Vec::new(),
+                        fitting: None,
                     };
                     let e = Element::Component(c);
                     sketched(&e);

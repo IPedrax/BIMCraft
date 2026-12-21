@@ -460,15 +460,26 @@ pub fn outline(m: &Model, id: Id) -> Vec<P2> {
 pub(crate) fn outline_in(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<P2> {
     let Some(e) = m.elements.get(id) else { return Vec::new() };
     let Some(g) = m.run_geom(e) else { return Vec::new() };
-    if !joinable(&g) {
-        return g.footprint();
+    // A routed run ends square at the connectors of the fittings at its ends (`routing::fitting`): only its other ends
+    // join as runs do.
+    let (drawn, fitted) = crate::routing::fitting::drawn(m, id, &g);
+    if !joinable(&drawn) {
+        return drawn.footprint();
     }
     // Its faces are straight, so the caps alone carry the corners, as a straight wall's caps do: each cap's last
     // point lies on the face the next cap's first lies on, and the ring closes along the other face.
-    let (start, end) = (cap(m, id, false, &g, index), cap(m, id, true, &g, index));
+    let end_cap = |at_end: bool| {
+        if fitted[usize::from(at_end)] {
+            let square = run_arm(&drawn, at_end, true);
+            vec![square.cw, square.ccw]
+        } else {
+            cap(m, id, at_end, &g, index)
+        }
+    };
+    let (start, end) = (end_cap(false), end_cap(true));
     // Nothing joins it at either end: the plain rectangle, exactly as it was drawn before it could join.
-    if plain(&g, false, &start) && plain(&g, true, &end) {
-        return g.footprint();
+    if plain(&drawn, false, &start) && plain(&drawn, true, &end) {
+        return drawn.footprint();
     }
     let mut ring = start;
     ring.extend(end);
@@ -503,6 +514,10 @@ pub(crate) fn joined_cap(m: &Model, id: Id, at_end: bool, g: &Geom, index: Optio
 /// shares between round runs of a material. The same plane twice (a mitre of equal widths, whose cap is one
 /// straight line through the node) is taken once.
 pub(crate) fn end_cuts(m: &Model, id: Id, at_end: bool, g: &Geom, index: Option<&walls::Index>) -> Option<Vec<(P2, P2, P2)>> {
+    // An end a fitting joins ends square at its connector: the tube is cut short there, not by planes.
+    if crate::routing::fitting::cut_ends(m, id)[usize::from(at_end)].is_some() {
+        return None;
+    }
     let cap = joined_cap(m, id, at_end, g, index)?;
     let inside = if at_end { P2(g.a[0], g.a[1]) } else { P2(g.b[0], g.b[1]) };
     let cuts = cap_cuts(&cap, inside);

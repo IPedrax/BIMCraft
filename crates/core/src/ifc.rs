@@ -2451,6 +2451,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 else {
                     continue;
                 };
+                // A routed run's body runs between its fittings' connectors (`routing::fitting`), as it is drawn.
+                let g = crate::routing::fitting::drawn(m, id, &g).0;
                 // Placed at the start of its centre line; its section's x across it, level, its y up.
                 let at = w.place(Some(storey), (g.a[0], g.a[1], g.a[2] - m.elevation(r.level)), None);
                 // A beam's section is its type's, which the type's material profile set holds too.

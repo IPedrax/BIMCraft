@@ -542,7 +542,7 @@ fn copy_of(
                     shapes.len() - 1
                 }
             };
-            Some(g.tube_place(id, shape)).filter(ComponentInstance::solid)
+            Some(crate::routing::fitting::drawn(m, id, &g).0.tube_place(id, shape)).filter(ComponentInstance::solid)
         }
     }
 }

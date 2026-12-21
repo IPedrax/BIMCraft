@@ -545,3 +545,148 @@ fn mitred(kit: &Kit, sec: &Sec, angle: &str, types: Value) -> Value {
     });
     kit.family("bend", parameters, types, forms, symbols, connectors, routing)
 }
+
+/// The run types a new project starts with whose routing preferences name the built-in fittings: for each, its category,
+/// its name, its segment and its fittings by part, each family named in `language`. One whose segment the project's codes
+/// don't define is left out.
+pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static str, &'static str, crate::model::RunType)> {
+    use super::{Carrier, FittingRule, RoutingPreference, SegmentRange};
+    let w = |e: &str| language.word(e).to_string();
+    let rules = |names: &[&str]| -> Vec<FittingRule> { names.iter().map(|n| FittingRule { family: w(n), ..Default::default() }).collect() };
+    struct Starter {
+        category: &'static str,
+        name: &'static str,
+        segment: &'static str,
+        material: &'static str,
+        elbow: &'static [&'static str],
+        junction: &'static [&'static str],
+        cross: &'static [&'static str],
+        transition: &'static [&'static str],
+        union: &'static [&'static str],
+        cap: &'static [&'static str],
+        tap: &'static [&'static str],
+    }
+    const PIPE: [&[&str]; 7] = [
+        &["Pipe Elbow"],
+        &["Pipe Tee", "Pipe Wye"],
+        &["Pipe Cross"],
+        &["Pipe Reducer"],
+        &["Pipe Coupling"],
+        &["Pipe Cap"],
+        &["Pipe Saddle Tap"],
+    ];
+    let pipe = |name, segment, material| Starter {
+        category: "pipe",
+        name,
+        segment,
+        material,
+        elbow: PIPE[0],
+        junction: PIPE[1],
+        cross: PIPE[2],
+        transition: PIPE[3],
+        union: PIPE[4],
+        cap: PIPE[5],
+        tap: PIPE[6],
+    };
+    let starters = [
+        pipe("PVC Water", "PVC soldável (NBR 5648)", "PVC"),
+        pipe("PVC Sewer", "PVC-U SN4 sewer (EN 1401-1)", "PVC"),
+        pipe("PE Irrigation", "PE 100 SDR 11", "PVC"),
+        pipe("Copper", "Copper R250", "Copper"),
+        pipe("Steel EN 10255", "Steel EN 10255 M", "Metal"),
+        Starter {
+            category: "duct",
+            name: "Round Duct",
+            segment: "Galvanised Steel Round",
+            material: "Metal",
+            elbow: &["Round Duct Elbow"],
+            junction: &["Round Duct Tee", "Round Duct Wye"],
+            cross: &["Round Duct Cross"],
+            transition: &["Round Duct Reducer"],
+            union: &[],
+            cap: &["Round Duct Cap"],
+            tap: &["Round Duct Tap"],
+        },
+        Starter {
+            category: "duct",
+            name: "Rectangular Duct",
+            segment: "Galvanised Steel Rectangular",
+            material: "Metal",
+            elbow: &["Rectangular Duct Elbow", "Rectangular Duct Mitred Elbow"],
+            junction: &["Rectangular Duct Tee"],
+            cross: &["Rectangular Duct Cross"],
+            transition: &["Rectangular Duct Transition", "Rectangular to Round Transition"],
+            union: &[],
+            cap: &["Rectangular Duct Cap"],
+            tap: &["Rectangular Duct Tap"],
+        },
+        Starter {
+            category: "cabletray",
+            name: "Ladder Tray",
+            segment: "Ladder Tray",
+            material: "Metal",
+            elbow: &["Cable Tray Horizontal Bend", "Cable Tray Vertical Inside Bend", "Cable Tray Vertical Outside Bend"],
+            junction: &["Cable Tray Tee"],
+            cross: &["Cable Tray Cross"],
+            transition: &["Cable Tray Reducer"],
+            union: &[],
+            cap: &[],
+            tap: &[],
+        },
+        Starter {
+            category: "conduit",
+            name: "PVC Conduit",
+            segment: "PVC Rígido Roscável",
+            material: "PVC",
+            elbow: &["Conduit Elbow"],
+            junction: &[],
+            cross: &[],
+            transition: &[],
+            union: &["Conduit Coupling"],
+            cap: &[],
+            tap: &[],
+        },
+    ];
+    let mut out = Vec::new();
+    for st in starters {
+        let Some(carrier) = Carrier::of(st.category) else { continue };
+        let segments = m.segments(carrier);
+        let Some(seg) = segments.get(st.segment) else { continue };
+        let (width, depth, round) = match seg.sizes.first() {
+            Some(z) => (z.outer, z.outer, true),
+            None => match (seg.widths.first(), seg.depths.first()) {
+                (Some(w), Some(d)) => (*w, *d, false),
+                _ => continue,
+            },
+        };
+        let routing = RoutingPreference {
+            carrier,
+            segments: vec![SegmentRange { segment: st.segment.to_string(), min: None, max: None }],
+            elbow: rules(st.elbow),
+            junction: rules(st.junction),
+            cross: rules(st.cross),
+            transition: rules(st.transition),
+            union: rules(st.union),
+            cap: rules(st.cap),
+            tap: rules(st.tap),
+            preferred_junction: Default::default(),
+            angles: Vec::new(),
+        };
+        // Only a preference that holds with the project's families and codes.
+        if routing.check(st.category, &segments, m).is_err() {
+            continue;
+        }
+        let t = crate::model::RunType {
+            routing: Some(routing),
+            width,
+            depth,
+            round,
+            material: language.word(st.material).into(),
+            profile: None,
+            clear_section: None,
+            lift: 0.0,
+        };
+        out.push((st.category, st.name, t));
+    }
+    out
+}
