@@ -1607,11 +1607,65 @@ fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter],
     }
 }
 
+/// The text types and rule line styles a schedule's appearance names, given to `f`.
+pub(crate) fn appearance_refs(a: &mut crate::schedule::Appearance, f: &mut dyn FnMut(&Kind, &mut String)) {
+    for zone in [&mut a.title, &mut a.heading, &mut a.cell, &mut a.total] {
+        if let Some(t) = &mut zone.text_type {
+            f(&Kind::TextType, t);
+        }
+    }
+    for rule in [&mut a.rules.frame, &mut a.rules.title, &mut a.rules.header, &mut a.rules.rows, &mut a.rules.columns, &mut a.rules.totals]
+    {
+        if let Some(s) = &mut rule.line_style {
+            f(&Kind::LineStyle, s);
+        }
+    }
+}
+
+/// The text types and border line styles a named schedule style's field formatting names, given to `f`.
+fn style_field_refs(x: &mut crate::schedule::FieldStyle, f: &mut dyn FnMut(&Kind, &mut String)) {
+    for t in [&mut x.text_type, &mut x.heading_text_type, &mut x.cell_text_type].into_iter().flatten() {
+        f(&Kind::TextType, t);
+    }
+    for s in [&mut x.border_line_style, &mut x.heading_border_line_style, &mut x.cell_border_line_style].into_iter().flatten() {
+        f(&Kind::LineStyle, s);
+    }
+}
+
+/// The text types and line styles a named schedule style's appearance and fields name, given to `f`.
+pub(crate) fn schedule_style_refs(style: &mut crate::schedule::ScheduleStyle, f: &mut dyn FnMut(&Kind, &mut String)) {
+    appearance_refs(&mut style.appearance, f);
+    for x in style.fields.values_mut() {
+        style_field_refs(x, f);
+    }
+}
+
+/// The text types, line styles, parameter fields and rule values a schedule names, given to `f`.
+fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut String)) {
+    if let Some(t) = &mut sc.text_type {
+        f(&Kind::TextType, t);
+    }
+    if let Some(s) = &mut sc.border_line_style {
+        f(&Kind::LineStyle, s);
+    }
+    appearance_refs(&mut sc.appearance, f);
+    for x in &mut sc.fields {
+        for t in [&mut x.text_type, &mut x.heading_text_type, &mut x.cell_text_type].into_iter().flatten() {
+            f(&Kind::TextType, t);
+        }
+        for s in [&mut x.border_line_style, &mut x.heading_border_line_style, &mut x.cell_border_line_style].into_iter().flatten() {
+            f(&Kind::LineStyle, s);
+        }
+    }
+    let mut fields: Vec<&mut String> = sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
+    rules_refs(&mut fields, &mut sc.filters, f);
+}
+
 impl crate::model::Element {
     /// Each name it holds of a library entry, given to `f` with what it names, which may put another in its place: its
     /// type, its family, the phases, the design option and the materials painted its `params` hold, a view's template,
-    /// filters, phases and options, a schedule's parameter fields and the phases its filters compare, and the materials its imported
-    /// shape is drawn in. (A family's types
+    /// filters, phases and options, a schedule's parameter fields, its text types, line styles and the phases its filters
+    /// compare, and the materials its imported shape is drawn in. (A family's types
     /// are its own: a component's or a family door's type is the family's.)
     pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
         use crate::model::{Element, run_arm};
@@ -1746,11 +1800,7 @@ impl crate::model::Element {
                     f(&Kind::LevelType, t);
                 }
             }
-            Element::Schedule(sc) => {
-                let mut fields: Vec<&mut String> =
-                    sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
-                rules_refs(&mut fields, &mut sc.filters, f);
-            }
+            Element::Schedule(sc) => schedule_refs(sc, f),
             _ => {}
         }
         if let Some(g) = crate::graphics::graphics_mut(self) {
@@ -1798,8 +1848,9 @@ fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(
 impl Model {
     /// Each name the model holds of a library entry, given to `f` with what it names, which may put another in its place:
     /// its elements' ([`Element::lib_refs_mut`](crate::model::Element::lib_refs_mut)), its types' layers' and runs'
-    /// materials, its materials' pictures, its view filters' rules, its view templates' graphics, its option sets'
-    /// primaries, its distribution systems' voltages. (A family's forms name their materials themselves.)
+    /// materials, its pictures, its view filters' rules, its view templates' graphics, its named schedule styles' text
+    /// types and line styles, its option sets' primaries and its distribution systems' voltages. (A family's forms name
+    /// their materials themselves.)
     pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
         for e in self.elements.values_mut() {
             e.lib_refs_mut(f);
@@ -1924,6 +1975,9 @@ impl Model {
         }
         for vt in self.view_templates.values_mut() {
             graphics_refs(&mut vt.graphics, f);
+        }
+        for style in self.schedule_styles.values_mut() {
+            schedule_style_refs(style, f);
         }
         for o in self.phase_overrides.values_mut() {
             for name in o.patterns_mut() {
@@ -2129,6 +2183,22 @@ impl PartOwner {
         }
         debug_assert_eq!(index, assigned.len());
         Some(())
+    }
+}
+
+impl crate::family::Family {
+    /// Give a copy of the definition stable part identities for comparison across libraries.
+    /// Use the same remapping as a library copy so cuts, paint and dimensions still refer to the right parts.
+    pub(crate) fn canonicalize_part_ids(&mut self) {
+        let mut next = 0;
+        assign_family_parts(self, &mut |id, guid| {
+            next += 1;
+            *id = 0;
+            *guid = Guid::seeded(0, next);
+        });
+        for child in &mut self.nested {
+            child.family.canonicalize_part_ids();
+        }
     }
 }
 
