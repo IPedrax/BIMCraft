@@ -205,7 +205,7 @@ impl BimApp {
                 let mut status = said(&report, &job.folder);
                 // What wasn't made stays said, under it.
                 let failed = status.text.split_once('\n').map(|(_, rest)| format!("\n{rest}")).unwrap_or_default();
-                status.text = tf(msg!("Sent to {}."), &[&printer]) + &failed;
+                status.text = tf(msg!("Sent to {}."), &[&printer]) + &*failed;
                 // The files were written in a temporary folder that is removed after printing: no link to it stays.
                 status.folders.clear();
                 status

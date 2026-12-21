@@ -152,6 +152,7 @@ mod templates;
 #[cfg(test)]
 mod tests;
 mod textformat;
+mod texttypes;
 mod titlebar;
 mod triad;
 mod typeprops;
@@ -1144,6 +1145,8 @@ pub struct BimApp {
     table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
+    /// Manage > Annotation Settings > Text Types, while it's open.
+    text_types_dialog: Option<texttypes::TextTypesDialog>,
     dimension_type_dialog: Option<dimtypes::DimensionTypeDialog>,
     /// Spot Coordinate Type Properties, while it's open.
     spot_type_dialog: Option<spots::SpotTypeDialog>,
@@ -2465,6 +2468,7 @@ impl BimApp {
             note_edit: None,
             table_edit: None,
             text_type_dialog: None,
+            text_types_dialog: None,
             dimension_type_dialog: None,
             spot_type_dialog: None,
             spot_elevation_type_dialog: None,
@@ -2806,6 +2810,7 @@ impl BimApp {
             (self.line_weights_dialog.is_some(), "Line Weights"),
             (self.line_styles_dialog.is_some(), "Line Styles"),
             (self.fill_patterns_dialog.is_some(), "Fill Patterns"),
+            (self.text_types_dialog.is_some(), "Text Types"),
             (self.materials_dialog.is_some(), "Materials"),
             (self.parameter_manager.is_some(), "Project Parameters"),
             (self.phasing_dialog.is_some(), "Phasing"),
@@ -3513,6 +3518,7 @@ impl BimApp {
     pub(crate) fn keys_taken(&self, ctx: &Context) -> bool {
         self.type_dialog.is_some()
             || self.text_type_dialog.is_some()
+            || self.text_types_dialog.is_some()
             || self.dimension_type_dialog.is_some()
             || self.spot_type_dialog.is_some()
             || self.spot_elevation_type_dialog.is_some()
@@ -3586,6 +3592,7 @@ impl BimApp {
     fn keys(&mut self, ctx: &Context) {
         // A family's text being written on its canvas takes the keys as a note does (`editor/writing.rs`).
         if self.text_type_dialog.is_none()
+            && self.text_types_dialog.is_none()
             && !ctx.egui_wants_keyboard_input()
             && self.active_family().is_some_and(|ed| ed.writing.is_some() && !ed.modal())
         {
@@ -3599,7 +3606,7 @@ impl BimApp {
         if self.note_edit.is_some() {
             if !matches!(self.tool, Tool::Text | Tool::Modify) {
                 self.finish_note();
-            } else if !ctx.egui_wants_keyboard_input() && self.text_type_dialog.is_none() {
+            } else if !ctx.egui_wants_keyboard_input() && self.text_type_dialog.is_none() && self.text_types_dialog.is_none() {
                 self.note_keys(ctx);
                 return;
             }
@@ -7196,14 +7203,16 @@ impl BimApp {
                     self.open_purge();
                 }
             });
-            // What annotation draws with: pens, line styles and patterns, fill patterns; one button that lists them.
+            // What annotation draws with: pens, line styles and patterns, fill patterns, text types; one button that lists them.
             let open = self.line_weights_dialog.is_some()
                 || self.line_styles_dialog.is_some()
                 || self.fill_patterns_dialog.is_some()
+                || self.text_types_dialog.is_some()
                 || self.asset_manager.is_some()
                 || self.halftone_dialog.is_some();
-            let tip =
-                msg!("Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager");
+            let tip = msg!(
+                "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
+            );
             let r = big_button(ui, Icon::AnnotationSettings, "Annotation Settings", open, tip);
             ribbon::choices(ui, &r, false, |ui| {
                 // As wide as its longest name, not the window.
@@ -7224,6 +7233,12 @@ impl BimApp {
                 let tip = msg!("Fill Patterns: the patterns filled regions and materials fill with, simple or made from lines drawn");
                 if list_row(ui, Icon::FillPatterns, "Fill Patterns", false, tip).clicked() {
                     self.fill_patterns_dialog = Some(fillpatterns::FillPatternsDialog::new(&self.session.model));
+                }
+                let tip = msg!(
+                    "Text Types: the project's fonts and text types — family, size, bold/italic/underline, width factor, colour and border; used by notes and annotation family labels"
+                );
+                if list_row(ui, Icon::Text, "Text Types", false, tip).clicked() {
+                    self.text_types_dialog = Some(texttypes::TextTypesDialog::new(&self.session.model, None));
                 }
                 let tip = msg!(
                     "Halftone/Underlay: how far toward the paper halftone draws, and so a plan's underlay between its bottom and its view depth"
@@ -9387,7 +9402,8 @@ impl BimApp {
         }
     }
 
-    /// The schedule on screen as a table: its headings, its rows, its totals under a rule.
+    /// The schedule on screen as a plain, readable table: headings, rows and totals as data. The sheet, PDF and exports
+    /// carry the appearance, field formatting, conditional looks and rules; a click on a row picks the elements it lists.
     fn schedule(&mut self, ui: &mut Ui) {
         if let Some(id) = self.showing_panel_schedule() {
             return self.panel_schedule_view(ui, id);
@@ -9396,7 +9412,6 @@ impl BimApp {
             return self.rebar_detail_view(ui, id);
         }
         let Some((id, sc)) = self.shown_schedule() else { return };
-        // The right-click menu, on the schedule and on each of its cells.
         let groups = self.context_items();
         let levels = self.level_choices();
         let mut chosen = None;
@@ -9415,71 +9430,92 @@ impl BimApp {
                     ui.label(RichText::new(tf("No rows yet: the {} is empty.", &[&name.to_lowercase()])).color(pal().muted));
                 }
                 Ok(table) => {
-                    let (units, decimals, signs) =
-                        (self.session.model.units, self.session.model.decimals, self.session.model.signs.clone());
+                    let model = Arc::clone(&self.session.model);
+                    let (units, decimals, signs) = (model.units, model.decimals, model.signs.clone());
                     let show_units = self.show_units;
-                    let said = |c: &schedule::Column, v: &Value| {
-                        let text = schedule::shown_style(
+                    let suppress = sc.suppress_zero;
+                    let said_with = |c: &schedule::Column, format: Option<&schedule::FieldFormat>, v: &Value| -> String {
+                        // As on the sheet: a cell whose value is zero is left empty when the schedule says so.
+                        if suppress && v.as_f64() == Some(0.0) {
+                            return String::new();
+                        }
+                        let text = schedule::shown_formatted(
                             schedule::Show {
                                 units,
-                                display: &self.session.model.display,
+                                display: &model.display,
                                 decimals,
                                 show_units,
                                 signs: signs.clone(),
-                                rounding: self.session.model.rounding,
+                                rounding: model.rounding,
                             },
                             c.kind,
+                            format,
                             v,
                         );
                         if v.is_boolean() { t(&text).to_string() } else { text }
                     };
-                    // A row is highlighted while what it lists is selected; a click on it picks that.
-                    let selected: Vec<bool> = table.ids.iter().map(|ids| ids.iter().any(|id| self.selection.contains(id))).collect();
-                    // Striped, as a grid is; the heading is row 0.
-                    let shaded = selected.clone();
-                    let row_color = move |row: usize, style: &egui::Style| match row.checked_sub(1).and_then(|r| shaded.get(r)) {
-                        Some(true) => Some(style.visuals.selection.bg_fill.gamma_multiply(0.5)),
-                        _ => (row % 2 == 1).then_some(style.visuals.faint_bg_color),
+                    let said = |c: &schedule::Column, v: &Value| {
+                        schedule::affixed(c.prefix.as_deref(), c.suffix.as_deref(), said_with(c, c.format.as_ref(), v))
                     };
-                    // One click target for a whole visible row, laid over its cells once the table's width is known:
-                    // text, a blank cell, a gap between columns and the strip past the last column all pick the row.
+                    let said_total = |c: &schedule::Column, v: &Value| {
+                        schedule::affixed(
+                            c.total_prefix.as_deref(),
+                            c.total_suffix.as_deref(),
+                            said_with(c, c.total_format.as_ref().or(c.format.as_ref()), v),
+                        )
+                    };
+                    let selected: Vec<bool> = table.ids.iter().map(|ids| ids.iter().any(|id| self.selection.contains(id))).collect();
                     let mut rows: Vec<(Rect, Vec<Id>)> = Vec::new();
                     let mut table_rect = Rect::NOTHING;
                     ScrollArea::both().show(ui, |ui| {
-                        let grid = Grid::new(("schedule", &sc.name)).with_row_color(row_color).spacing(vec2(28.0, 6.0)).show(ui, |ui| {
-                            for c in &table.columns {
-                                let heading = schedule::Column { heading: t(&c.heading).to_string(), kind: c.kind };
-                                ui.label(
-                                    RichText::new(schedule::heading_shown(units, &self.session.model.display, show_units, &heading))
-                                        .strong(),
-                                );
-                            }
-                            ui.end_row();
-                            for ((row, ids), &selected) in table.rows.iter().zip(&table.ids).zip(&selected) {
-                                let mut cells = Rect::NOTHING;
-                                for (v, c) in row.iter().zip(&table.columns) {
-                                    let said = said(c, v);
-                                    let text = RichText::new(&said);
-                                    let text = if v.is_number() { text.monospace() } else { text };
-                                    let r = ui.add(egui::Label::new(text));
-                                    // Selected or not, for screen readers, as a selectable label says.
-                                    r.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &said));
-                                    cells = cells.union(r.rect);
+                        let shaded = selected.clone();
+                        let row_color = move |row: usize, style: &egui::Style| match row.checked_sub(1).and_then(|r| shaded.get(r)) {
+                            Some(true) => Some(style.visuals.selection.bg_fill.gamma_multiply(0.35)),
+                            _ => None,
+                        };
+                        let grid = Grid::new(("schedule", &sc.name))
+                            .striped(false)
+                            .with_row_color(row_color)
+                            .spacing(vec2(18.0, 6.0))
+                            .show(ui, |ui| {
+                                for c in &table.columns {
+                                    let heading_col = schedule::Column { heading: t(&c.heading).to_string(), ..c.clone() };
+                                    let show = schedule::unit_show(&model.display, show_units, c.kind, c.format.as_ref());
+                                    let text =
+                                        schedule::heading_shown(units, &model.display, show, schedule::TextCase::AsTyped, &heading_col);
+                                    ui.label(RichText::new(text).strong());
                                 }
                                 ui.end_row();
-                                // A row's empty list is no target: a click there does nothing, as it did before.
-                                rows.push((cells, ids.clone()));
-                            }
-                            if let Some(totals) = &table.totals {
-                                for (i, (v, c)) in totals.iter().zip(&table.columns).enumerate() {
-                                    match v {
-                                        Value::Null if i == 0 => ui.label(RichText::new(t("Total")).strong()),
-                                        v => ui.monospace(RichText::new(said(c, v)).strong()),
-                                    };
+                                for ((row, ids), &selected) in table.rows.iter().zip(&table.ids).zip(&selected) {
+                                    let mut bounds = Rect::NOTHING;
+                                    for (v, c) in row.iter().zip(&table.columns) {
+                                        let text = said(c, v);
+                                        let mut rich = RichText::new(&text);
+                                        if selected {
+                                            rich = rich.strong();
+                                        }
+                                        let r = ui.add(egui::Label::new(rich));
+                                        r.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &text));
+                                        bounds = if bounds.is_finite() { bounds.union(r.rect) } else { r.rect };
+                                    }
+                                    ui.end_row();
+                                    if bounds.is_finite() {
+                                        rows.push((bounds, ids.clone()));
+                                    }
                                 }
-                                ui.end_row();
-                            }
-                        });
+                                if let Some(totals) = &table.totals {
+                                    for (i, (v, c)) in totals.iter().zip(&table.columns).enumerate() {
+                                        let text = match v {
+                                            Value::Null if i == 0 => {
+                                                sc.total_label.clone().unwrap_or_else(|| t(schedule::summary_word(&sc)).to_string())
+                                            }
+                                            v => said_total(c, v),
+                                        };
+                                        ui.label(RichText::new(text).strong());
+                                    }
+                                    ui.end_row();
+                                }
+                            });
                         table_rect = grid.response.rect;
                         let table_right = table_rect.right();
                         for (index, (cells, ids)) in rows.into_iter().enumerate() {
@@ -9580,6 +9616,7 @@ impl BimApp {
         self.select_title_block_window(ctx);
         self.fill_patterns_window(ctx);
         self.text_type_window(ctx);
+        self.text_types_window(ctx);
         self.table_editor_window(ctx);
         self.dimension_type_window(ctx);
         self.spot_type_window(ctx);
