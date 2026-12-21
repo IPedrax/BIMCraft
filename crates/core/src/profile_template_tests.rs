@@ -51,6 +51,8 @@ fn each_template_starts_a_profile_family_with_no_outline_and_its_own_notes() {
         assert!(mullion.iter().any(|m| m == n), "{n} in {mullion:?}");
     }
     assert!(mullion.iter().any(|m| m.contains("panels")), "{mullion:?}");
+    // No note so long that the view fitted to them shrinks them: the others' notes are short.
+    assert!(mullion.iter().all(|m| m.chars().count() <= 20), "{mullion:?}");
     let rail = notes(&s.model.families["P3"]);
     assert_eq!(rail, ["Rail Centerline", "Rail Top"]);
     let reveal = notes(&s.model.families["P4"]);

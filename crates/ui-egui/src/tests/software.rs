@@ -390,10 +390,10 @@ fn profile_lines_shots() {
     dxf.push_str("0\nTEXT\n8\nA-ANNO\n10\n0\n20\n3\n40\n0.125\n1\nBOARD\n0\nENDSEC\n0\nEOF\n");
     let path = std::env::temp_dir().join(format!("bimcraft-shot-cornice-{}.dxf", std::process::id()));
     std::fs::write(&path, dxf).unwrap();
-    for dark in [false, true] {
-        let look = if dark { "dark" } else { "light" };
+    // Dark with a light canvas too: the editor's canvas takes its colours from the canvas, its ribbon from the window.
+    for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-light-canvas", true, true)] {
         for shot in ["create", "modify-lines", "one-line", "import-cad"] {
-            let mut h = drawn(script, crate::style::Profile::Rev, dark, false);
+            let mut h = drawn(script, crate::style::Profile::Rev, dark, light_canvas);
             h.state_mut().edit_family("Trim");
             for _ in 0..4 {
                 h.run();
