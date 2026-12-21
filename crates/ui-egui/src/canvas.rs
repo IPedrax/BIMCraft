@@ -4061,6 +4061,7 @@ impl BimApp {
     pub(crate) fn pick_up(&mut self, found: Vec<Id>, mods: Modifiers) {
         // A wall sweep is picked only in the 3D view, after this (`orbit/sweep_edit.rs`).
         self.sweep_sel = None;
+        self.fascia_sel = None;
         // Edit Hosts' Add or Remove: the stair, ramp or floor picked joins the railing's hosts or leaves them.
         if self.railing_host_pick_up(&found) {
             return;
@@ -4184,9 +4185,19 @@ impl BimApp {
                     folders: Vec::new(),
                 };
             }
+            Tool::Fascia => {
+                self.status = Status {
+                    text: t("Roof: Fascia places in a 3D view: open one and click a roof's eave.").into(),
+                    error: true,
+                    folders: Vec::new(),
+                };
+            }
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => {
                 self.status =
                     Status { text: t("Modify Returns and Add/Remove Walls work in a 3D view.").into(), error: true, folders: Vec::new() };
+            }
+            Tool::FasciaSegments { .. } => {
+                self.status = Status { text: t("Add/Remove Segments works in a 3D view.").into(), error: true, folders: Vec::new() };
             }
             &Tool::Vertex { delete } if self.sketch.is_some() => self.vertex_click(None, v.mm(at), f64::from(PICK) / v.scale, delete),
             Tool::Split | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Offset if self.sketch.is_some() => {
@@ -4685,7 +4696,7 @@ impl BimApp {
             Tool::Tag => {
                 if let Some(id) = hovered {
                     let label = self.tag_label.trim();
-                    let p = json!({"ids": [id], "level": key, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label)});
+                    let p = json!({"ids": [id], "level": key, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label), "orientation": self.tag_orientation});
                     self.run("tag", p);
                 }
             }
@@ -7591,6 +7602,7 @@ impl BimApp {
                         offset: m.tag_offset(id),
                         leader: self.tag_leader,
                         label,
+                        orientation: self.tag_orientation,
                     }));
                 }
                 return;
