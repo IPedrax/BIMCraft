@@ -20,6 +20,25 @@ use crate::model::TOL;
 /// and labelled with its parameters as a form's sketch is ([`Family::profile_twin`]).
 pub const PROFILE_SKETCH: Guid = Guid::from_u128(0x9e3c_0a10_1f0b_4d8c_8a5e_0000_0000_00b1);
 
+#[cfg(test)]
+thread_local! {
+    static EVALS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many times a profile's outline has been worked out on this thread: what a test reads to see it is kept.
+#[cfg(test)]
+pub(crate) fn evals() -> usize {
+    EVALS.with(|n| n.get())
+}
+
+impl crate::model::Model {
+    /// The outline of profile family `family`'s type `type_name`, with no host's values: kept until the families change
+    /// ([`crate::derived::Derived::profile`]). None when there is no family of that name.
+    pub(crate) fn profile_outline(&self, family: &str, type_name: &str) -> Option<crate::derived::Outline> {
+        self.derived.profile(&self.families, family, type_name)
+    }
+}
+
 /// A sweep's profile taken from a profile family the host nests (`sweep.family`): its type, its parameters (numbers, or
 /// formulas over the host's), and where its origin goes on the profile plane: moved `offset` (x across, y up the plane), turned
 /// `angle` degrees counter-clockwise about its origin and, when `flip`, mirrored across its y axis before both.
@@ -131,6 +150,8 @@ impl Family {
         if !self.is_profile() {
             return Err("it isn't a profile family (`category: profile`)".into());
         }
+        #[cfg(test)]
+        EVALS.with(|n| n.set(n.get() + 1));
         let values = self.values_seeded(type_name, &BTreeMap::new(), DEFAULT_WALL, seeds)?;
         // Its dimensions solved for the type: its lines where they hold them (`profile_twin`).
         let flexed = self.flexed(&values).map_err(|e| e.to_string())?;

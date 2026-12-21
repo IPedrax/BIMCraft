@@ -239,7 +239,7 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
             let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
             return Err(format!("{what}: profile `{}` has no type `{}` (there are: {})", s.profile, s.type_name, names.join(", ")));
         }
-        match f.profile_regions(&s.type_name, &Default::default()) {
+        match m.profile_outline(&s.profile, &s.type_name).unwrap_or_else(|| Err("no profile".into())) {
             Ok(r) if !r.is_empty() => {
                 if !s.vertical
                     && let Some((_, radius, _, turn)) = super::Axis::of(w).arc()
@@ -248,7 +248,7 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
                     let (ext, int) = super::faces(m, w);
                     let offset = if exterior { ext } else { int };
                     let sign = if exterior { 1.0 } else { -1.0 };
-                    let regions = crate::family::profile::placed(r, P2(s.offset, 0.0), 0.0, s.flip);
+                    let regions = crate::family::profile::placed(r.to_vec(), P2(s.offset, 0.0), 0.0, s.flip);
                     if regions.iter().flat_map(|reg| &reg.outer).any(|p| radius - turn.signum() * (offset + sign * p.0) <= TOL) {
                         return Err(format!(
                             "{what}: the profile reaches the centre of the arc, reduce its depth or offset or increase the wall radius"
@@ -339,8 +339,8 @@ pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_her
 
 /// How far sweep `s`'s profile reaches out from its face (`lo`, `hi`) and below and above its origin (`bottom`, `top`).
 fn extents(m: &Model, s: &WallSweep) -> Option<(f64, f64, f64, f64)> {
-    let regions = m.families.get(&s.profile)?.profile_regions(&s.type_name, &Default::default()).ok()?;
-    let regions = crate::family::profile::placed(regions, P2(s.offset, 0.0), 0.0, s.flip);
+    let regions = m.profile_outline(&s.profile, &s.type_name)?.ok()?;
+    let regions = crate::family::profile::placed(regions.to_vec(), P2(s.offset, 0.0), 0.0, s.flip);
     let e = regions
         .iter()
         .flat_map(|r| r.outer.iter())
@@ -501,9 +501,8 @@ pub fn profiles(m: &Model) -> Vec<(String, Vec<String>)> {
 }
 
 fn profile(m: &Model, s: &WallSweep) -> Result<Vec<Region>, String> {
-    let f = m.families.get(&s.profile).ok_or("no profile")?;
-    let regions = f.profile_regions(&s.type_name, &Default::default())?;
-    Ok(crate::family::profile::placed(regions, P2(s.offset, 0.0), 0.0, s.flip))
+    let regions = m.profile_outline(&s.profile, &s.type_name).ok_or("no profile")??;
+    Ok(crate::family::profile::placed(regions.to_vec(), P2(s.offset, 0.0), 0.0, s.flip))
 }
 
 /// Carry a profile along the finish face between openings and cut its ends at joins or returns.

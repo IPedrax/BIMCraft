@@ -78,9 +78,8 @@ pub fn end_path(m: &Model, id: Id, i: usize, kind: EndKind) -> Option<EndPath> {
 /// The profile of sweep `s`, placed by its offset and flip: its regions, and its extent out from the face (`lo`, `hi`) and
 /// below and above its origin (`bottom`, `top`).
 fn profile(m: &Model, s: &WallSweep) -> Option<(Vec<Region>, [f64; 4])> {
-    let f = m.families.get(&s.profile)?;
-    let regions = f.profile_regions(&s.type_name, &Default::default()).ok()?;
-    let regions = crate::family::profile::placed(regions, P2(s.offset, 0.0), 0.0, s.flip);
+    let regions = m.profile_outline(&s.profile, &s.type_name)?.ok()?;
+    let regions = crate::family::profile::placed(regions.to_vec(), P2(s.offset, 0.0), 0.0, s.flip);
     let corners = regions.iter().flat_map(|r| r.outer.iter());
     let e = corners.fold([f64::MAX, f64::MIN, f64::MAX, f64::MIN], |[lo, hi, b, t], q| [lo.min(q.0), hi.max(q.0), b.min(q.1), t.max(q.1)]);
     (e[0] <= e[1] && e[2] <= e[3]).then_some((regions, e))
