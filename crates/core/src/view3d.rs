@@ -2093,15 +2093,16 @@ fn framed_roof(m: &Model, id: Id, body: Vec<Solid>) -> Vec<Solid> {
 
 /// A lofted curved wall's piece, its triangles on the wall's faces (cones round its arc, leaning as it leans) put last and
 /// `shared`, so its strips' faces are one smooth surface, shaded across and drawn with no edge between them, as an upright
-/// curved wall's are, though each strip is a piece of its own. A straight wall's, which are flat and one plane already, and any
-/// other solid, as they are.
+/// curved wall's are, though each strip is a piece of its own. A straight wall's pieces are `shared` too, so their flat faces are
+/// numbered by plane, as an upright wall's prisms are: one face along the wall, with no line where one piece meets the next
+/// beside or under an opening (#794). Any other solid as it is.
 fn shared_faces(m: &Model, solid: Solid) -> Solid {
     let Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, details: _, flat_top: _ } = solid else { return solid };
     let as_it_was = |tris| Solid::Mesh { owner, color, tex, tris, caps, round, shared, cut, vis, part, flat_top: false, details: None };
     let Some(w) = m.wall(owner) else { return as_it_was(tris) };
     let axis = Axis::of(w);
     if axis.centre().is_none() {
-        return as_it_was(tris);
+        return Solid::Mesh { owner, color, tex, tris, caps, round, shared: true, cut, vis, part, details: None };
     }
     let base = m.own_base(w);
     let rate = walls::lean(m, w, base + 1.0) - walls::lean(m, w, base);
@@ -9393,6 +9394,47 @@ mod tests {
         // Two elements: both their pixels.
         let both = img.silhouette(&[south, 100006]).unwrap_or_default();
         assert!(both.iter().filter(|m| **m != 0).count() > inside + edge, "the door's pixels too");
+    }
+
+    #[test]
+    fn a_straight_slanted_walls_faces_are_one_plane_each_round_its_openings() {
+        // Lofted in pieces up its jambs, under and over each opening: each face is still one plane, which the 3D view draws no
+        // edge across, as an upright wall's (#794: lines ran from the openings' corners down to its foot and up to its top).
+        for script in [
+            r#"wall {"points": [[0, 0], [6000, 0]], "height": 3000, "slant": 10}
+               window {"wall": 100002, "offset": 3000}"#,
+            r#"wall {"points": [[0, 0], [6000, 0]], "height": 3000, "slant": -20}
+               window {"wall": 100002, "offset": 1500}
+               door {"wall": 100002, "offset": 4500}"#,
+        ] {
+            let mut s = Session::new();
+            s.script(script).unwrap();
+            let scene = Scene::new(&s.model);
+            // The wall's triangles on each side it shows (its exterior, its interior and its top), by the plane the scene
+            // numbers them in.
+            let mut planes: [BTreeSet<u32>; 3] = Default::default();
+            let mut counts = [0; 3];
+            for (t, plane) in scene.tris.iter().zip(&scene.planes) {
+                if t.owner != 100002 {
+                    continue;
+                }
+                let n = unit(cross(sub(t.p[1], t.p[0]), sub(t.p[2], t.p[0])));
+                // Its top, not an opening's sill.
+                let side = if n[2] > 0.9 && t.p.iter().all(|p| (p[2] - 3000.0).abs() < 1e-6) {
+                    2
+                } else if n[1].abs() > 0.9 {
+                    usize::from(n[1] > 0.0)
+                } else {
+                    continue;
+                };
+                counts[side] += 1;
+                planes[side].insert(*plane);
+            }
+            for (side, name) in ["exterior", "interior", "top"].iter().enumerate() {
+                assert!(counts[side] >= 4, "{} {name} triangles in {script}", counts[side]);
+                assert_eq!(planes[side].len(), 1, "one {name} face, not one per piece: {:?} in {script}", planes[side]);
+            }
+        }
     }
 
     #[test]
