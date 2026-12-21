@@ -2491,6 +2491,24 @@ fn a_mirrored_component_is_its_familys_mirror_image() {
     );
 }
 
+/// `SWEEP_SHARD=1/4`: this run does every fourth command from the second, as one of CI's four sweep jobs. Anything else is all of them.
+fn sweep_shard(v: Option<&str>) -> (usize, usize) {
+    let parsed = v.and_then(|v| {
+        let (a, b) = v.split_once('/')?;
+        Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?))
+    });
+    parsed.filter(|&(a, b)| a < b).unwrap_or((0, 1))
+}
+
+#[test]
+fn a_sweep_shard_is_read_strictly() {
+    assert_eq!(sweep_shard(Some("1/4")), (1, 4));
+    assert_eq!(sweep_shard(Some("0/1")), (0, 1));
+    for bad in [None, Some(""), Some("x"), Some("4/4"), Some("1/0"), Some("-1/4"), Some("1/4/2")] {
+        assert_eq!(sweep_shard(bad), (0, 1), "{bad:?}");
+    }
+}
+
 #[test]
 fn hostile_params_never_panic_or_break_the_model() {
     let hostile = [
@@ -3166,6 +3184,34 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A section and an elevation of it, after those, so that no id the payloads name moves: their views are drawn too.
     let section = base.execute("section", &json!({"start": [-1000, 3000], "end": [9000, 3000]})).map_or(Value::Null, |r| r["id"].clone());
     let elevation = base.execute("elevation", &json!({"facing": "south"})).map_or(Value::Null, |r| r["id"].clone());
+    // Model by Code: a family with a form of code, and the code an agent may get wrong or write to do harm. Each runs for
+    // every type, cheaply: the limits that take seconds to reach are `family_code_tests`'.
+    let _ = base.execute(
+        "family",
+        &json!({"name": "Coded", "parameters": [{"name": "W", "value": 500}], "types": {"A": {}, "B": {"W": 900}},
+                "forms": [{"code": "box(p.W, 100, 200)"}]}),
+    );
+    targeted.extend([
+        ("model_by_code", json!({"family": "Coded", "code": "box(1e300, 1, 1)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "[box(1, 1, 1), surface(rect(1, 1))]", "void": true})),
+        ("model_by_code", json!({"family": "Coded", "code": "surface(rect(p.W, 1))", "void": true})),
+        ("model_by_code", json!({"family": "Coded", "form": 999999, "code": 5})),
+        ("model_by_code", json!({"family": "Coded", "form": "x", "material": [], "dry_run": "x"})),
+        ("model_by_code", json!({"family": "Coded", "code": "let a = [1]; for i in 0..40 { a += a; } a"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(p.Nope, 1, 1)", "dry_run": true})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(100, 100, 100).material(\"Nowhere\")"})),
+        ("model_by_code", json!({"family": "Coded", "code": "\u{0}\u{202e}box(1, 1, 1)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "fn f(x) { f(x + 1) } f(0)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(1, 1, 1).move(9e8, 0, 0).scale(1e9)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "mesh([[0, 0, 0]], [[0, 0, 0]])"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(p.W, 10, 10) - box(p.W, 10, 10)"})),
+        ("model_by_code", json!({"family": "Coded", "code": "sweep(circle(5), [[0, 0, 0], [0, 0, 0]])", "material": "Concrete"})),
+        ("model_by_code", json!({"family": "Coded", "code": "box(1, 1, 1)", "void": true, "material": "Concrete"})),
+        ("family", json!({"name": "Coded", "forms": [{"code": "box(1, 1, 1)", "sketch": [], "mesh": [], "paint": {}}]})),
+        ("family", json!({"name": "Coded", "forms": [{"code": "a".repeat(300_000)}]})),
+        ("family", json!({"name": "Coded", "parameter": {"name": "W", "rename": "Width \"x\""}})),
+        ("family", json!({"name": "Coded", "delete_parameter": ["W"]})),
+    ]);
     // Orient to View, to each kind of view and to what isn't one, with its box and without.
     targeted.extend([
         ("orient_to_view", json!({"to": section.clone()})),
@@ -3554,8 +3600,16 @@ fn hostile_params_never_panic_or_break_the_model() {
     // A beam armed by `reinforce`, and `rebar_detail`'s payloads.
     targeted.extend(crate::rebar_detail_tests::sweep_payloads(&mut base));
     let hostile: Vec<Value> = hostile.into_iter().chain(finishes).collect();
-    // Each command against each value, on a copy of the same session; the commands shared out between the cores.
-    let cmds: Vec<_> = commands().iter().filter(|c| !matches!(c.id, "open" | "save")).collect();
+    // Each command against each value, on a copy of the same session; the commands shared out between the cores, and in CI between
+    // jobs too (`sweep_shard`): the first shard also runs the rest of the test, after the commands.
+    let (shard, shards) = sweep_shard(std::env::var("SWEEP_SHARD").ok().as_deref());
+    let cmds: Vec<_> = commands()
+        .iter()
+        .filter(|c| !matches!(c.id, "open" | "save"))
+        .enumerate()
+        .filter(|(i, _)| i % shards == shard)
+        .map(|(_, c)| c)
+        .collect();
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     std::thread::scope(|scope| {
         for share in 0..threads {
@@ -3588,6 +3642,9 @@ fn hostile_params_never_panic_or_break_the_model() {
             });
         }
     });
+    if shard != 0 {
+        return;
+    }
     // A typed stair of two storeys, last so that no id moves, and the payloads aimed at it and at stairs along a path: made
     // after the sweep of every command, which drawing it after each would slow by a sixth.
     targeted.extend(crate::codes::tests::sweep_payloads(&mut base));
@@ -7033,12 +7090,13 @@ fn top_ccw() -> Value {
 }
 
 #[test]
-fn a_top_outline_pairs_up_with_the_footprint_point_for_point_and_never_collapses_the_mass() {
+fn a_top_outline_runs_the_same_way_as_the_footprint_and_never_collapses_the_mass() {
     let mut s = Session::new();
     let before = s.model.clone();
     let l2 = 2;
     for (p, says) in [
-        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0], [1, 1]]}), "points"),
+        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0]]}), "points"),
+        (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1, 0], [1, 1]]}), "area"),
         (json!({"boundary": block(), "height": 3000, "top": "x"}), "top"),
         (json!({"boundary": block(), "height": 3000, "top": [[0, 0], [1e300, 0], [1, 1], [0, 1]]}), "top"),
         // Clockwise where the footprint runs counter-clockwise, or collapsing halfway up: each corner meets the opposite one.
@@ -7059,9 +7117,9 @@ fn a_top_outline_pairs_up_with_the_footprint_point_for_point_and_never_collapses
     let e = element(&mut s, id);
     assert_eq!(e["volume_m3"].as_f64(), Some(200.0));
     assert_eq!((e["boundary"][1].clone(), e["top"][1].clone()), (json!([10000.0, 6000.0]), json!([8000.0, 4000.0])));
-    // A change to the footprint's corners alone leaves the top outline short.
-    let e = s.execute("modify", &json!({"id": id, "boundary": [[0, 0], [100, 0], [0, 100]]})).unwrap_err();
-    assert!(e.contains("points"), "{e}");
+    // Editing just the footprint can change the number of corners without rewriting the top.
+    run(&mut s, "modify", json!({"id": id, "boundary": [[10000, 0], [10000, 6000], [0, 6000]]}));
+    assert_eq!(element(&mut s, id)["top"], e["top"]);
     // The same top outline as its footprint is no loft.
     let flat = run(&mut s, "mass", json!({"boundary": block(), "height": 3000, "top": block()}))["id"].as_u64().unwrap();
     assert!(element(&mut s, flat).get("top").is_none_or(Value::is_null));
