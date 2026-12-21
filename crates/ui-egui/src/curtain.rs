@@ -281,8 +281,9 @@ impl CurtainEditor {
             }
         }
         // The edges over the cells: a click near a line is the line's. The module's far sides are its first lines again, faint.
-        let bar =
-            |pick: Option<&MullionPick>| pick.and_then(|q| m.types.mullion.get(&q.type_name)).map(|t| ((t.width() * k) as f32).max(2.0));
+        let bar = |pick: Option<&MullionPick>| {
+            pick.and_then(|q| m.types.mullion.get(&q.type_name)).map(|t| ((t.section(m).map_or(0.0, |x| x.width) * k) as f32).max(2.0))
+        };
         for (r, (v0, v1)) in rows.iter().enumerate() {
             for (c, (u0, _)) in cols.iter().enumerate() {
                 let piece = Piece::Vertical(r, c);
