@@ -1,11 +1,11 @@
 //! The ports of a model's carriers, indexed where they stand, and the joints an edit touched.
 //!
-//! A port is where a carrier may join another: a pipe's, duct's, tray's or conduit's end (and, from R-2, a fitting's or an
-//! accessory's connector), with the direction out of what it ends. Ports within [`TOL`] of each other meet at a joint. The
+//! A port is where a carrier may join another: a pipe's, duct's, tray's or conduit's end, or a component's connector of one
+//! of them (a fitting's, an accessory's, a fixture's), with the direction out of what it ends. Ports within [`TOL`] of each other meet at a joint. The
 //! index ([`Ports`]) holds them by cell of a millimetre grid, in buckets behind `Arc`s, and each element's own, by chunk of
 //! ids, so a model's copy shares all but what an edit touched. It is kept with the model (`Model::ports`) and brought up
 //! to date from the model it was copied from by the ids a command touched, never made again of every element unless the
-//! levels, the types or the codes changed (tests hold the two equal).
+//! levels, the types, the codes or the families changed (tests hold the two equal).
 //!
 //! [`dirty`] is what an edit asks of it: the joints at the ports, before and after, of what changed. Nothing here walks
 //! the model: the cost of an edit is what is near it (`docs/areas/building-codes.md`, "Every check is fast").
@@ -64,8 +64,22 @@ fn bucket(c: Cell) -> Cell {
     c.map(|x| x >> BUCKET)
 }
 
-/// The ports of element `e`: a routed run's two ends. One whose geometry can't be worked out has none.
+/// The ports of element `e`: a routed run's two ends, or a component's connectors of a carrier, each with its place and
+/// the way it faces. One whose geometry can't be worked out has none.
 pub fn ports_of(m: &Model, id: Id, e: &Element) -> Vec<Port> {
+    if let Element::Component(c) = e {
+        if m.families.get(&c.family).is_none_or(|f| f.connectors.iter().all(|k| k.kind.carrier().is_none())) {
+            return Vec::new();
+        }
+        return m
+            .component_connectors(c)
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, (k, at, dir))| {
+                Some(Port { id, end: End::Connector(u16::try_from(i).ok()?), at: at?, dir: dir?, carrier: k.kind.carrier()? })
+            })
+            .collect();
+    }
     let Some((carrier, _)) = super::preference::routed(e) else { return Vec::new() };
     let Some(g) = m.run_geom(e) else { return Vec::new() };
     let d = [g.b[0] - g.a[0], g.b[1] - g.a[1], g.b[2] - g.a[2]];
@@ -207,11 +221,14 @@ pub struct Joint {
 }
 
 /// The joints the edit from `before` to `after` touched: those at the ports, before and after, of the elements it changed,
-/// each once, with the ports `after` has there. None when it can't say (the edit changed the types, the codes or the
-/// levels, or more than [`MAX_DIRTY`] joints): what reads it then works over everything.
+/// each once, with the ports `after` has there. None when it can't say (the edit changed the types, the codes, the families
+/// or the levels, or more than [`MAX_DIRTY`] joints): what reads it then works over everything.
 pub fn dirty(before: &Model, after: &Model) -> Option<Vec<Joint>> {
     let Changed::Ids(ids) = after.changed_since(before) else { return None };
-    if !before.types.same_allocation(&after.types) || !before.codes.same_allocation(&after.codes) {
+    if !before.types.same_allocation(&after.types)
+        || !before.codes.same_allocation(&after.codes)
+        || !before.families.same_allocation(&after.families)
+    {
         return None;
     }
     let level = |m: &Model, id: &Id| matches!(m.elements.get(*id), Some(Element::Level(_)));
@@ -279,7 +296,7 @@ impl Model {
             WORK.with(|w| w.set((w.get().0, w.get().1 + ids.len())));
             parent.updated(self, ids)
         };
-        let ports = self.derived.ports(&self.elements, &self.types, &self.codes, make, update);
+        let ports = self.derived.ports(&self.elements, (&self.types, &self.codes, &self.families), make, update);
         // Its twin, which tests hold it to: the ports of every element.
         #[cfg(test)]
         assert!(ports.same(&Ports::new(self)), "the ports brought up to date aren't the ones made of every element");

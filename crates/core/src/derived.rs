@@ -791,8 +791,10 @@ type KeptPorts = (
     u64,
     crate::shared::Identity<crate::model::Types>,
     crate::shared::Identity<crate::codes::Codes>,
+    crate::shared::Identity<Families>,
     Arc<crate::routing::ports::Ports>,
 );
+type Families = BTreeMap<String, crate::family::Family>;
 type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
 /// A dimension's direction and its references' places along it, from its line's point.
@@ -908,34 +910,40 @@ impl Derived {
         made
     }
 
-    /// The ports of the carriers of `elements` with `types` and `codes`, kept until any of them changes: the ports of the
-    /// model this was copied from brought up to date by `update` with what changed, when they were found with the same types
-    /// and codes; else made by `make`.
+    /// The ports of the carriers of `elements` with `types`, `codes` and `families` (whose connectors a fitting's ports
+    /// are), kept until any of them changes: the ports of the model this was copied from brought up to date by `update`
+    /// with what changed, when they were found with the same types, codes and families; else made by `make`.
     pub(crate) fn ports(
         &self,
         elements: &Elements,
-        types: &crate::shared::Shared<crate::model::Types>,
-        codes: &crate::shared::Shared<crate::codes::Codes>,
+        (types, codes, families): (
+            &crate::shared::Shared<crate::model::Types>,
+            &crate::shared::Shared<crate::codes::Codes>,
+            &crate::shared::Shared<Families>,
+        ),
         make: impl FnOnce() -> crate::routing::ports::Ports,
         update: impl FnOnce(&crate::routing::ports::Ports, &BTreeSet<Id>) -> crate::routing::ports::Ports,
     ) -> Arc<crate::routing::ports::Ports> {
         let (token, version) = elements.state();
         let Ok(mut now) = self.ports.lock() else { return Arc::new(make()) };
-        if let Some((t, v, ty, co, ports)) = now.as_ref()
+        if let Some((t, v, ty, co, fa, ports)) = now.as_ref()
             && (*t, *v) == (token, version)
             && ty.is_of(types)
             && co.is_of(codes)
+            && fa.is_of(families)
         {
             return Arc::clone(ports);
         }
         let parent = self.parent_ports.lock().ok().and_then(|mut p| p.take());
         let made = match (parent, elements.touched()) {
-            (Some((t, v, ty, co, parent)), Some(ids)) if (t, v) == elements.base() && ty.is_of(types) && co.is_of(codes) => {
+            (Some((t, v, ty, co, fa, parent)), Some(ids))
+                if (t, v) == elements.base() && ty.is_of(types) && co.is_of(codes) && fa.is_of(families) =>
+            {
                 Arc::new(update(&parent, &ids))
             }
             _ => Arc::new(make()),
         };
-        *now = Some((token, version, types.identity(), codes.identity(), Arc::clone(&made)));
+        *now = Some((token, version, types.identity(), codes.identity(), families.identity(), Arc::clone(&made)));
         made
     }
 

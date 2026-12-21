@@ -7381,7 +7381,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 24 a toposolid's holes, excavation and grading; 25 toposurfaces.
     // 26 paths, curbs and terraces; 27 exterior floors and a view's stormwater flow; 28 planting and plant databases.
     // 29 excavations dug open and filled under, curbs as elements and hardscape.
-    assert_eq!(FORMAT, 30);
+    // 30 a run's own size and a run type's routing preference; 31 duct, tray and conduit connectors and fittings.
+    assert_eq!(FORMAT, 31);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

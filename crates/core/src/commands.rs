@@ -4923,8 +4923,10 @@ pub static ALL: &[Command] = &[
     other(
         "network",
         ui_msg!("Pipe Network"),
-        "{system?, level?, tolerance?} the pipe network, worked out from the model and never stored: where pipes' ends and the \
-         pipe connectors of fixtures, fittings and valves meet. Points within `tolerance` mm (1 by default, 50 at most) are one node; a \
+        "{carrier?: pipe|duct|cabletray|conduit, system?, level?, tolerance?} the network of one carrier's runs (pipes unless \
+         `carrier` names another: the words below say pipe for any), worked out from the model and never stored: where pipes' ends and the \
+         pipe connectors of fixtures, fittings and valves meet; one carrier never joins another. A connector says its section: a round one's `size`, a \
+         rectangular or an oval one's `shape`, `width` and `depth`; a run's end and piece are named by its category (`pipe`, `duct`, …). Points within `tolerance` mm (1 by default, 50 at most) are one node; a \
          pipe's end or a connector on another pipe's length is a node too, splitting that pipe into two edges (the element stays \
          whole); a fitting's or a valve's connectors are joined through it, a fixture's are not (its waste and its water are \
          networks of their own). `system` keeps the networks that pipe system's pipes are in; `level` (a name, id or GUID) only \
@@ -5578,6 +5580,7 @@ pub(crate) fn category(s: &str) -> String {
         "mass" | "masses" => "mass".into(),
         "switch" | "switches" => "switch".into(),
         "pipeaccessory" | "pipeaccessories" => "pipeaccessory".into(),
+        "ductaccessory" | "ductaccessories" => "ductaccessory".into(),
         "scopebox" | "scopeboxes" => "scopebox".into(),
         _ => s.trim_end_matches('s').to_string(),
     }
@@ -11724,18 +11727,37 @@ fn network(s: &mut Session, p: &Value) -> R {
     if !p.is_object() {
         return Err(bad(c, "params must be an object"));
     }
-    only(c, p, &["system", "level", "tolerance"])?;
+    only(c, p, &["carrier", "system", "level", "tolerance"])?;
     let m = &s.model;
+    let carrier = match string(c, p, "carrier")? {
+        None => crate::routing::Carrier::Pipe,
+        Some(name) => crate::routing::Carrier::of(&category(&name)).ok_or_else(|| {
+            let all: Vec<&str> = crate::routing::Carrier::ALL.iter().map(|k| k.category()).collect();
+            bad(c, format!("`carrier` is one of {}, not {name}", all.join(", ")))
+        })?,
+    };
+    let run = carrier.category();
     let system = string(c, p, "system")?;
     let level = if absent(p.get("level")) { None } else { Some(level_param(c, m, p, "level")?) };
     let tolerance = within(c, p, "tolerance", crate::network::TOLERANCE, 0.01, crate::network::MAX_TOLERANCE)?;
-    let n = crate::network::network(m, system.as_deref(), level, tolerance).map_err(|e| bad(c, e))?;
+    let n = crate::network::network(m, carrier, system.as_deref(), level, tolerance).map_err(|e| bad(c, e))?;
     let round = |p: [f64; 3]| p.map(|x| (x * 100.0).round() / 100.0 + 0.0);
     use crate::network::Joint;
     let joint = |j: &Joint| match j {
-        Joint::RunEnd { run, end } => json!({"pipe": run, "end": if *end { "end" } else { "start" }}),
-        Joint::RunSide { run } => json!({"pipe": run, "along": true}),
-        Joint::Connector { element, index, domain } => json!({"component": element, "connector": index, "domain": domain}),
+        Joint::RunEnd { run: id, end } => json!({run: id, "end": if *end { "end" } else { "start" }}),
+        Joint::RunSide { run: id } => json!({run: id, "along": true}),
+        Joint::Connector { element, index, domain, shape, size, width, depth } => {
+            let mut o = json!({"component": element, "connector": index, "domain": domain});
+            match shape {
+                crate::family::ConnectorShape::Round => o["size"] = json!(size),
+                _ => {
+                    o["shape"] = json!(shape);
+                    o["width"] = json!(width);
+                    o["depth"] = json!(depth);
+                }
+            }
+            o
+        }
     };
     let nodes: Vec<Value> =
         n.nodes.iter().map(|x| json!({"at": round(x.at), "joins": x.joints.iter().map(joint).collect::<Vec<_>>()})).collect();
@@ -11743,7 +11765,7 @@ fn network(s: &mut Session, p: &Value) -> R {
         .edges
         .iter()
         .map(|e| match e.length {
-            Some(l) => json!({"pipe": e.element, "from": e.from, "to": e.to, "length": (l * 100.0).round() / 100.0}),
+            Some(l) => json!({run: e.element, "from": e.from, "to": e.to, "length": (l * 100.0).round() / 100.0}),
             None => json!({"through": e.element, "from": e.from, "to": e.to}),
         })
         .collect();
@@ -25816,11 +25838,17 @@ fn connector_json((c, at, direction): &crate::family::PlacedConnector) -> Value 
     if let Some(d) = c.domain {
         o["domain"] = json!(d);
     }
-    if c.kind == crate::family::ConnectorKind::Pipe || c.flow != crate::family::Flow::Both {
+    if c.kind.carrier().is_some() || c.flow != crate::family::Flow::Both {
         o["flow"] = json!(c.flow);
     }
     if let Some(x) = c.size {
         o["size"] = json!(x);
+    }
+    // A duct's or a tray's section, where it isn't round.
+    if c.shape != crate::family::ConnectorShape::Round {
+        o["shape"] = json!(c.shape);
+        o["width"] = json!(c.width);
+        o["depth"] = json!(c.depth);
     }
     if let Some(p) = at {
         o["at"] = json!(p);

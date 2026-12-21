@@ -1345,13 +1345,17 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 24] = [
+pub(crate) const CATEGORIES: [Category; 28] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
     Category::Drain,
     Category::PipeFitting,
     Category::PipeAccessory,
+    Category::DuctFitting,
+    Category::DuctAccessory,
+    Category::CableTrayFitting,
+    Category::ConduitFitting,
     Category::Equipment,
     Category::Outlet,
     Category::Switch,
@@ -1385,6 +1389,10 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Drain => "Drains",
         Category::PipeFitting => "Pipe Fittings",
         Category::PipeAccessory => "Pipe Accessories",
+        Category::DuctFitting => msg!("Duct Fittings"),
+        Category::DuctAccessory => msg!("Duct Accessories"),
+        Category::CableTrayFitting => msg!("Cable Tray Fittings"),
+        Category::ConduitFitting => msg!("Conduit Fittings"),
         Category::Equipment => msg!("Electrical Equipment"),
         Category::Outlet => msg!("Outlets"),
         Category::Switch => msg!("Switches"),
@@ -2027,20 +2035,26 @@ impl BimApp {
     pub(crate) fn new_family_window(&mut self, ctx: &Context) {
         let Some(mut picked) = self.new_family_dialog else { return };
         let (mut ok, mut close) = (false, false);
-        let r = Modal::new(UiId::new("new-family"), t("New Family")).width(360.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::new("new-family"), t("New Family")).width(460.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t("Category:"));
-                // The body scrolls past the window's height: the list needs no scrolling of its own.
-                for c in CATEGORIES {
-                    let row = ui.selectable_label(picked == c, category_label(c));
-                    if row.clicked() {
-                        picked = c;
+                // Two columns, read down the first and then the second, so the whole list shows without scrolling.
+                let rows = CATEGORIES.len().div_ceil(2);
+                egui::Grid::new("new-family-categories").num_columns(2).min_col_width(210.0).show(ui, |ui| {
+                    for r in 0..rows {
+                        for c in [CATEGORIES.get(r), CATEGORIES.get(r + rows)].into_iter().flatten() {
+                            let row = ui.selectable_label(picked == *c, category_label(*c));
+                            if row.clicked() {
+                                picked = *c;
+                            }
+                            if row.double_clicked() {
+                                ok = true;
+                            }
+                        }
+                        ui.end_row();
                     }
-                    if row.double_clicked() {
-                        ok = true;
-                    }
-                }
+                });
             });
             crate::popup::footer(ui, |ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {

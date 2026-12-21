@@ -295,3 +295,43 @@ fn a_change_of_types_or_codes_says_everything_changed() {
     assert!(super::ports::dirty(&before, &s.model).is_none());
     assert_eq!(super::ports::all_joints(&s.model).len(), 4, "three pipes in a line: two open ends and two joints");
 }
+
+/// A duct elbow of `reach` mm from its middle to each end: rectangular, 400 by 200.
+fn elbow(reach: f64) -> Value {
+    json!({
+        "name": "Rect Elbow", "category": "ductfitting", "kind": "bend", "types": {"A": {}},
+        "connectors": [
+            {"kind": "duct", "shape": "rect", "width": 400, "depth": 200, "at": [-reach, 0, 0], "direction": [-1, 0, 0]},
+            {"kind": "duct", "shape": "rect", "width": 400, "depth": 200, "at": [0, reach, 0], "direction": [0, 1, 0]}
+        ]
+    })
+}
+
+#[test]
+fn a_fittings_connectors_are_ports_and_a_family_edit_brings_them_up_to_date() {
+    let mut s = Session::new();
+    run(&mut s, "family", elbow(300.0));
+    let id = run(&mut s, "component", json!({"family": "Rect Elbow", "at": [1000, 0], "offset": 2700}))["id"].as_u64().unwrap();
+    let ports = s.model.ports();
+    let mine = ports.of(id);
+    assert_eq!(mine.len(), 2, "{mine:?}");
+    assert!(mine.iter().all(|p| p.carrier == Carrier::Duct));
+    assert_eq!(mine[0].end, super::ports::End::Connector(0));
+    let at = mine[0].at;
+    assert!((at[0] - 700.0).abs() < 1e-6 && at[1].abs() < 1e-6 && (at[2] - 2700.0).abs() < 1e-6, "{at:?}");
+    // The way out of the fitting, as a run's end's is the way out of the run.
+    assert!((mine[0].dir[0] + 1.0).abs() < 1e-9, "{:?}", mine[0].dir);
+    // A duct drawn to it meets it there: one joint of two ports.
+    run(&mut s, "duct", json!({"points": [[-2000, 0], [700, 0]], "offset": 2700}));
+    let joint = s.model.ports().near([700.0, 0.0, 2700.0]);
+    assert_eq!(joint.len(), 2, "{joint:?}");
+    // The family's ends moved out: its component's ports move with them (the index is held to its twin after each command).
+    let bigger = elbow(500.0);
+    run(&mut s, "family", bigger);
+    let mine = s.model.ports().of(id).to_vec();
+    assert!((mine[0].at[0] - 500.0).abs() < 1e-6, "{mine:?}");
+    assert_eq!(s.model.ports().near([700.0, 0.0, 2700.0]).len(), 1, "the duct's end alone now");
+    // A component with no routed connectors has no ports.
+    let wc = run(&mut s, "component", json!({"family": "Outlet", "at": [0, 0]}))["id"].as_u64().unwrap();
+    assert!(s.model.ports().of(wc).is_empty());
+}

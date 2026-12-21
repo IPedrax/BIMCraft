@@ -2,10 +2,12 @@
 //! sizes of a segment and belong to a system ([`settings`]: sections of the building codes, so the Building Codes window
 //! defines them), whose type may carry a routing preference ([`preference`]: the segments it takes sizes from and, from
 //! R-3, the fittings it joins with), and whose ends and connectors are kept in an index brought up to date by what each
-//! command changed ([`ports`]), so whatever is worked out at a joint costs what is near the edit, never the building.
+//! command changed ([`ports`]), so whatever is worked out at a joint costs what is near the edit, never the building. The
+//! graph of one carrier's runs and connectors ([`graph`]) is what the `network` command answers with.
 //!
 //! The area: `docs/areas/routing.md`.
 
+pub mod graph;
 pub mod ports;
 pub mod preference;
 pub mod settings;
@@ -37,6 +39,16 @@ impl Carrier {
     /// The carrier of run category `category` (`pipe`, `duct`, `cabletray`, `conduit`); none for another.
     pub fn of(category: &str) -> Option<Carrier> {
         Carrier::ALL.into_iter().find(|c| c.category() == category)
+    }
+
+    /// What one of its runs is called in a message: `pipe`, `duct`, `cable tray`, `conduit`.
+    pub fn noun(self) -> &'static str {
+        match self {
+            Carrier::Pipe => "pipe",
+            Carrier::Duct => "duct",
+            Carrier::CableTray => "cable tray",
+            Carrier::Conduit => "conduit",
+        }
     }
 
     /// Its run category, as `Element::category` names it.

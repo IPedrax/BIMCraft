@@ -83,17 +83,60 @@ reads the same.
 
 Routing runs after every command (R-4 places fittings there), so it never walks the model:
 
-- `Model::ports()` (`routing::ports::Ports`) holds every port, a routed run's end with the direction out of it (and from
-  R-2 a fitting's connectors), by cell of a millimetre grid in buckets behind `Arc`s, and each element's own by chunk of ids.
-  It is kept with the model in `derived.rs`, keyed by the elements' state and the identities of the types and codes, and a
-  command's copy brings its parent's up to date by the ids it touched (`Ports::updated`). A level among them, or other
-  types or codes, makes it again. Under `cfg(test)` every one is held to the ports made of every element.
+- `Model::ports()` (`routing::ports::Ports`) holds every port, a routed run's end with the direction out of it and a
+  component's connector of a carrier (a fitting's, an accessory's, a fixture's: `End::Connector(i)`, the way it faces),
+  by cell of a millimetre grid in buckets behind `Arc`s, and each element's own by chunk of ids. It is kept with the model
+  in `derived.rs`, keyed by the elements' state and the identities of the types, the codes and the families (a family's
+  connectors are its components' ports), and a command's copy brings its parent's up to date by the ids it touched
+  (`Ports::updated`). A level among them, or other types, codes or families, makes it again. Under `cfg(test)` every one
+  is held to the ports made of every element.
 - `routing::ports::dirty(before, after)` is the joints an edit touched: those at the ports, before and after, of what it
   changed, each once, with the ports there now. None when it can't say (types, codes or levels changed, or more than
   `MAX_DIRTY` joints), and what reads it then works over everything. `all_joints(m)` is the whole model's, what a whole
   solve starts from and what tests hold `dirty` to.
 - `dirty_joints_cost_the_same_however_big_the_building` counts the work of moving one pipe among 100 and among 2,000: the
   same, and the ports are never made again.
+
+## Shaped connectors and the fitting categories
+
+A family's connector (`family::Connector`) may be a `duct`'s, a `tray`'s (a cable tray's) or a `conduit`'s as well as a
+`pipe`'s; `ConnectorKind::carrier` says whose run it joins. A duct's or a tray's has a `shape`: `round` (the default,
+sized by `size`, its diameter), `rect` or `oval` (sized by `width` and `depth`, numbers or formulas as `size` is); a
+pipe's and a conduit's are round and take no shape. Each needs `at` and `direction`, as a pipe's does.
+
+A connector's `domain` must suit its kind (`Domain::of`): a pipe's `cold`, `hot`, `waste`, `vent`, `storm`, `gas`,
+`irrigation`, `fire` or `recirculation`; a duct's `supply_air`, `return_air`, `exhaust_air` or `outside_air`; a tray's or
+a conduit's `power`, `data` or `control`; any of them `other`. A pipe's and a duct's needs one, unless it is a fitting's
+or an accessory's of that carrier (`Category::fitting_of`), which takes its run's; a tray's and a conduit's may go
+without, since a tray carries power and data side by side.
+
+The categories are `pipefitting`, `pipeaccessory`, `ductfitting`, `ductaccessory`, `cabletrayfitting` and
+`conduitfitting`. Each is a row of Object Styles and Visibility/Graphics, and a category in the Family Editor. They go to
+IFC4 as:
+
+| Category | IFC class | Kinds and their predefined types |
+|---|---|---|
+| Pipe fitting, duct fitting | `IfcPipeFitting`, `IfcDuctFitting` | `bend` BEND, `tee` `wye` `cross` `tap` JUNCTION, `transition` TRANSITION, `coupling` CONNECTOR, `cap` EXIT |
+| Duct accessory | `IfcDamper` | (none) |
+| Cable tray fitting | `IfcCableCarrierFitting` | `bend` BEND, `tee` `wye` TEE, `cross` CROSS, `transition` REDUCER |
+| Conduit fitting | `IfcCableCarrierFitting`, object type `ConduitFitting` | as a tray's; USERDEFINED without a kind |
+
+IFC4 has no class of its own for a conduit's fittings, so the object type tells them from a tray's on the way back. Where
+two kinds share a predefined type, reading it back gives the first (a wye comes back a tee). Revit's Duct Fittings, Duct
+Accessories, Cable Tray Fittings and Conduit Fittings come in as these categories (`crates/rvt/src/generic.rs`). File
+format 31 holds them; a build that reads up to 30 refuses such a file as newer.
+
+## The routing graph
+
+`routing::graph::graph(m, carrier, system, level, tolerance)` is one carrier's network: its runs' ends and the
+connectors of that carrier on components within `tolerance` are one node; a node on a run's length splits it into two
+edges, not two elements; a fitting's or an accessory's connectors of the carrier are joined through it; a fixture's are
+not. A node holds what meets there: a run's end or side, a connector with its domain and its section (a round one's
+`size`, a rectangular or oval one's `width` and `depth`). One carrier never joins another, even at the same point. The
+`network` command (`network.rs`) answers with it, pipes' unless `carrier` names another; a run's end and piece are named
+by its category (`pipe`, `duct`, `cabletray`, `conduit`) in the reply. Its caps (`MAX_POINTS`, `MAX_CELLS`) are the
+pipe network's, as before. The graph is worked out on request and never stored; the solver (R-4) works from the ports
+index at the joints an edit touched, never from the whole graph.
 
 ## Names kept apart
 

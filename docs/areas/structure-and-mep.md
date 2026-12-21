@@ -238,7 +238,11 @@ pipe connectors is no electrical device; IFC ports (`IfcDistributionPort`) come 
 from before reads as it did; file format 18 is the one that has these connectors, so a build that reads up to 17 refuses a
 project saved by this one, saying it is from a newer BIMCraft, instead of failing on a `pipe` connector it doesn't know.
 
-**The pipe network** (`network.rs`, the `network` command; piece 3 of #169) is worked out from the model each time it is asked
+Ducts', cable trays' and conduits' connectors (`duct`, `tray`, `conduit`), round, rectangular or oval, and the domains
+each carries, are in [routing](routing.md#shaped-connectors-and-the-fitting-categories).
+
+**The pipe network** (the `network` command; piece 3 of #169; its graph is `routing/graph.rs`, the same for every carrier,
+[routing](routing.md#the-routing-graph)) is worked out from the model each time it is asked
 for and never stored, as wall joins are, so it can't go stale and changes no file. Pipes' centre-line ends and the components'
 pipe connectors within `tolerance` (1 mm by default) are one node; a node on another pipe's length, away from its ends, splits
 that pipe into two edges without splitting the element. A pipe fitting's or accessory's connectors are joined through it (as a
@@ -252,8 +256,8 @@ pipes through the plan's metre squares each lies across, 4,000,000 of them for a
 of pipes kilometres long on the diagonal would fill billions, so past it the query is refused, naming the pipe across the most and
 saying to ask for one `level`. It has no shortcut, since Revit has no tool for it. IFC's ports say the same with
 `IfcRelConnectsPorts` between two `IfcDistributionPort`s; writing them is piece 8. A pipe's `width` is its outside diameter and a
-connector's `size` its DN, so they aren't compared. Conduits and the other electrical runs are not in it yet: their routes are
-piece 6.
+connector's `size` its DN, so they aren't compared. `carrier` (`duct`, `cabletray`, `conduit`) asks for another carrier's
+network instead, conduits' among them (piece 6); wires and the other electrical runs are not in any.
 
 **The fixtures library** (`plumbing.rs`, the Plumbing tab's Fixtures section of the project's [building code](building-codes.md), `data/codes/plumbing/nbr.json` in BIMCraft's library) holds what the sizing commands know of each kind of fixture: its design flows in L/s (cold, and hot where a source gives one; `hot_flow` is `null` until one does, never guessed), its weight (the method of weights of `water_size`), its units of contribution and the smallest DN of its drain (`drain_size`), each with the source it comes from (`water_source`, `drain_source`). `plumbing::validate` refuses a row with no source, an empty or repeated kind, or a number that is not positive and finite, and a project's change that fails it is refused, saying what to fix. `water_size` and `drain_size` read the project's fixtures, and list their kinds in their errors; a project adds a fixture of its own (a bidet, a washing machine) or changes a flow in Manage > Building Codes, or with `building_code {discipline: plumbing, rules: {fixtures: …}}`.
 
