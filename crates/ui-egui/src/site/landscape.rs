@@ -762,10 +762,10 @@ impl BimApp {
                     ui.label("");
                     ui.checkbox(&mut b.railing, t("A railing along each top"));
                     ui.end_row();
-                    let l = ui.label(t("Bottom"));
+                    ui.label(t("Bottom"));
                     ui.vertical(|ui| {
-                        ui.radio_value(&mut b.straight, false, t("Stepped with the top")).labelled_by(l.id);
-                        ui.radio_value(&mut b.straight, true, t("Straight, under the lowest ground")).labelled_by(l.id);
+                        ui.radio_value(&mut b.straight, false, t("Stepped with the top"));
+                        ui.radio_value(&mut b.straight, true, t("Straight, under the lowest ground"));
                     });
                     ui.end_row();
                     field(ui, msg!("Base under the ground"), &mut b.embed);
