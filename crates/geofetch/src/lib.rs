@@ -9,6 +9,7 @@
 pub mod cache;
 pub mod net;
 pub mod overpass;
+pub mod pictures;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
 pub mod tiles;
@@ -16,11 +17,12 @@ pub mod tiles;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use bimcraft_core::geo::{Bbox, Fetcher, GeoSource, Reply, Tile};
+use bimcraft_core::geo::{Bbox, Fetcher, GeoSource, Picture, Reply, Tile};
 
 use crate::cache::Cache;
 use crate::net::{Allow, Net, OVERPASS, Ureq};
 use crate::overpass::Overpass;
+use crate::pictures::Pictures;
 use crate::tiles::OsmTiles;
 
 /// What OpenStreetMap's licence asks to be said where its data is used.
@@ -31,11 +33,16 @@ pub const OSM_ATTRIBUTION: &str =
 pub struct Geofetch {
     overpass: Overpass,
     tiles: OsmTiles,
+    pictures: Pictures,
 }
 
 impl Geofetch {
     pub fn new(net: Arc<dyn Net>, cache: Arc<Cache>, endpoint: &str) -> Geofetch {
-        Geofetch { overpass: Overpass::new(net.clone(), cache.clone(), endpoint), tiles: OsmTiles::new(net, cache) }
+        Geofetch {
+            overpass: Overpass::new(net.clone(), cache.clone(), endpoint),
+            tiles: OsmTiles::new(net.clone(), cache.clone()),
+            pictures: Pictures::new(net, cache),
+        }
     }
 
     /// The fetcher the desktop app attaches, or none where it is not wanted: `BIMCRAFT_NO_NETWORK` set, or a Flatpak, which is not
@@ -77,6 +84,10 @@ impl GeoSource for Geofetch {
 
     fn tile(&self, zoom: u8, x: u32, y: u32) -> Result<Tile, String> {
         self.tiles.tile(zoom, x, y)
+    }
+
+    fn plant_picture(&self, botanical: &str) -> Result<Option<Picture>, String> {
+        self.pictures.plant(botanical)
     }
 
     fn attribution(&self, what: &str) -> String {
