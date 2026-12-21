@@ -231,6 +231,7 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "door" => &[
             ("Constraints", "level", "Level", LevelName),
+            ("Constraints", "sill", "Sill Height", Length),
             ("Dimensions", "width", "Width", LengthShown),
             ("Dimensions", "height", "Height", LengthShown),
             ("Dimensions", "values.Opening Area", msg!("Opening Area"), Mm2Shown),
@@ -834,8 +835,7 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
             (D, "flange", msg!("Splay Height")),
             (D, "radius", msg!("Corner Radius")),
         ],
-        "door" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height"))],
-        "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
+        "door" | "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
         "roof" => &[(C, "thickness", msg!("Thickness"))],

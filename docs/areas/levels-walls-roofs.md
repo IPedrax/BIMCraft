@@ -291,7 +291,9 @@ own geometry again. A tag or a dimension on it, or a value of a project paramete
 which cut the 3D scene, draw the shape too, cut in one piece (`view3d::layered_with` gives it no layers); plans and IFC draw the
 element from its own geometry always. `Model::check` holds a shape to its caps, its corners finite within `MAX_COORD`, and its
 materials to the library's (a rename carries through, and a material a shape is drawn in is in use).
-A door or a window stands in its wall from its `sill` up its type's height (issue #215): `Model::check` keeps its width within the
+A door or a window stands in its wall from its `sill` up its type's height (issue #215). Edit Type sets the default for new
+instances (a family's `Sill Height`, or `Default Sill Height` for a project type); already placed instances keep their own height.
+A door whose type does not specify a sill defaults to 0. `Model::check` keeps its width within the
 wall's length, its sill at or over the wall's base and under its top all across it (`walls::top_at`, which a roof the wall is
 attached to may raise; within `TOL` of the top is at it), and the openings in one wall apart; its head may rise past the top, as
 Revit lets it. The wall is then cut up to its top, a notch open there: `walls::prisms` leaves no part over the opening, so 3D,

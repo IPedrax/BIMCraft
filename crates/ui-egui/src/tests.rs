@@ -1024,6 +1024,18 @@ fn properties_edit_through_modify_and_undo_puts_them_back() {
 }
 
 #[test]
+fn a_doors_sill_height_raises_it_off_the_floor_from_properties() {
+    let mut h = app(r#"wall {"points": [[0, 0], [5000, 0]], "height": 3000}
+           door {"wall": 100002, "offset": 2500}"#);
+    let door = find(&h, |e| matches!(e, Element::Door(_)));
+    h.state_mut().selection = vec![door];
+    h.run();
+    type_into(&mut h, "Sill Height", "400");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, door, "sill"), json!(400.0), "{}", h.state().status.text);
+}
+
+#[test]
 fn a_selection_of_several_categories_is_narrowed_to_one_in_properties_and_its_edits_reach_only_that_one() {
     let mut h = app(&format!("{BOX}\ndoor {{\"at\": [2000, 0]}}"));
     let (walls, doors) = (ids(&h, "wall"), ids(&h, "door"));
