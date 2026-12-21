@@ -1050,3 +1050,92 @@ fn curved_sweep_rejects_a_profile_crossing_the_axis_centre() {
     let e = err(&mut s, "wall_sweep", json!({"walls":[id],"profile":"Band","type":"Small","height":150,"offset":4000}));
     assert!(e.contains("radius"), "{e}");
 }
+
+/// A profile family `name` of one type `A`: a 100 deep rectangle out from the face, from `lo` to `hi` along its y.
+fn slab_profile(s: &mut Session, name: &str, lo: f64, hi: f64) {
+    run(
+        s,
+        "family",
+        json!({"name": name, "category": "profile", "types": {"A": {}},
+               "profile": [{"start": [0, lo], "end": [100, lo]}, {"start": [100, lo], "end": [100, hi]},
+                           {"start": [100, hi], "end": [0, hi]}, {"start": [0, hi], "end": [0, lo]}]}),
+    );
+}
+
+/// The hole of door `door` in wall `w`.
+fn hole_of(s: &Session, w: Id, door: u64) -> crate::walls::Hole {
+    use crate::model::Element;
+    let m = &s.model;
+    let (Some(e @ (Element::Door(o) | Element::Window(o))), Some(wall)) = (m.elements.get(door), m.wall(w)) else { panic!("no door") };
+    crate::walls::hole(m, wall, e, o).unwrap()
+}
+
+#[test]
+fn an_opening_cuts_a_sweep_only_where_its_origin_runs_through_it() {
+    let (mut s, w) = one_wall();
+    let door = run(&mut s, "door", json!({"wall": w, "offset": 2000}))["id"].as_u64().unwrap();
+    let h = hole_of(&s, w, door);
+    // Hanging 300 under an origin 100 over the head: the profile reaches into the door, its origin doesn't, so it runs on.
+    slab_profile(&mut s, "Drop", -300.0, 0.0);
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Drop", "type": "A", "height": h.top + 100.0}));
+    assert_eq!(crate::walls::sweeps::built(&s.model, w, None).len(), 1, "one piece over the door");
+    run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+    // Standing 200 to 400 over an origin 100 under the head: the profile clears the door, its origin runs through it.
+    slab_profile(&mut s, "Raised", 200.0, 400.0);
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Raised", "type": "A", "height": h.top - 100.0}));
+    let pieces = crate::walls::sweeps::built(&s.model, w, None);
+    assert_eq!(pieces.len(), 2, "a piece each side of the door");
+    assert!(!pieces.iter().flat_map(|b| b.tris.iter().flatten()).any(|p| p[0] > h.s0 + 1e-6 && p[0] < h.s1 - 1e-6));
+    run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+    // An origin on the head: cut when the profile hangs into the door from it, never when it stands up from it.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Drop", "type": "A", "height": h.top}));
+    assert_eq!(crate::walls::sweeps::built(&s.model, w, None).len(), 2);
+    run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": h.top}));
+    assert_eq!(crate::walls::sweeps::built(&s.model, w, None).len(), 1);
+}
+
+#[test]
+fn a_cornice_and_a_separate_piece_below_it_run_over_a_window_its_origin_misses() {
+    let (mut s, w) = one_wall();
+    // A 200 deep cornice over its origin and a 40 by 50 piece of its own 400 under it.
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Cornice", "category": "profile", "types": {"A": {}},
+               "profile": [{"start": [0, 0], "end": [200, 0]}, {"start": [200, 0], "end": [200, 220]},
+                           {"start": [200, 220], "end": [0, 220]}, {"start": [0, 220], "end": [0, 0]},
+                           {"start": [0, -400], "end": [0, -450]}, {"start": [0, -450], "end": [40, -450]},
+                           {"start": [40, -450], "end": [40, -400]}, {"start": [40, -400], "end": [0, -400]}]}),
+    );
+    let window = run(&mut s, "window", json!({"wall": w, "offset": 2500, "sill": 900}))["id"].as_u64().unwrap();
+    let h = hole_of(&s, w, window);
+    // The lower piece crosses the window, the origin stands 200 over its head: one run, both pieces over the window.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Cornice", "type": "A", "height": h.top + 200.0}));
+    let built = crate::walls::sweeps::built(&s.model, w, None);
+    assert_eq!(built.len(), 1, "one run over the window");
+    let all: Vec<[P3; 3]> = built.iter().flat_map(|b| b.tris.iter().copied()).collect();
+    for z in [h.top + 200.0, h.top - 250.0] {
+        assert!(has(&all, [0.0, face(&s.model, w), z]) && has(&all, [5000.0, face(&s.model, w), z]), "both pieces end to end at {z}");
+    }
+    // Lowered so the origin runs through the window: both pieces stop at its jambs and return.
+    run(&mut s, "wall_sweep_returns", json!({"wall": w, "sweep": 0, "openings": true}));
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "height": h.top - 50.0}));
+    let built = crate::walls::sweeps::built(&s.model, w, None);
+    assert!(built.len() > 2, "{} pieces", built.len());
+    assert!(!built.iter().flat_map(|b| b.tris.iter().flatten()).any(|p| p[0] > h.s0 + 1e-6 && p[0] < h.s1 - 1e-6));
+}
+
+#[test]
+fn a_vertical_sweep_is_cut_where_its_origin_line_crosses_a_door() {
+    let (mut s, w) = one_wall();
+    let door = run(&mut s, "door", json!({"wall": w, "offset": 2000}))["id"].as_u64().unwrap();
+    let h = hole_of(&s, w, door);
+    // Its origin 50 short of the jamb, the band reaching 200 the wall's way over the door: base to top.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": h.s0 - 50.0}));
+    assert!(corners(&s.model, w).iter().any(|p| p[2].abs() < 1e-6), "down to the base");
+    run(&mut s, "wall_sweep_remove", json!({"wall": w, "sweep": 0}));
+    // Its origin 50 inside the jamb: only over the head.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": h.s0 + 50.0}));
+    assert!(corners(&s.model, w).iter().all(|p| p[2] >= h.top - 1e-6));
+}
