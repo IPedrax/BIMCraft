@@ -1956,6 +1956,18 @@ mod tests {
     }
 
     #[test]
+    fn points_snap_to_a_blend_corner_introduced_by_the_top_outline() {
+        let m = model(
+            r#"mass {"boundary": [[0,0],[8000,0],[8000,8000],[0,8000]], "height": 6000, "top": [[0,0],[3000,-4000],[6000,0],[6000,6000],[0,6000]]}"#,
+        );
+        // A 28 m perimeter on top. Its second corner pairs with the point 5/28 along the 32 m footprint.
+        let x = 0.8 * 32000.0 * 5.0 / 28.0 + 0.2 * 3000.0;
+        let f = at(&m, P2(x + 30.0, -780.0), &[], &Snaps::default());
+        assert_eq!(f.kind, Kind::Endpoint);
+        assert!(f.at.dist(P2(x, -800.0)) < 1e-6);
+    }
+
+    #[test]
     fn points_snap_to_the_ends_middles_and_centres_of_walls() {
         let m = model(
             r#"wall {"points": [[0,0],[6000,0]]}
