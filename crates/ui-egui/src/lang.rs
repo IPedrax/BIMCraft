@@ -326,6 +326,7 @@ fn fold_latin(c: char) -> char {
 pub fn category(category: &str, several: bool) -> String {
     let (one, many) = match category {
         "wall" => (msg!("category", "Wall"), msg!("category-plural", "Walls")),
+        "wallsweep" => return t(if several { "Wall Sweeps" } else { "Wall Sweep" }).to_string(),
         "door" => (msg!("category", "Door"), msg!("category-plural", "Doors")),
         "window" => (msg!("category", "Window"), msg!("category-plural", "Windows")),
         "floor" => (msg!("category", "Floor"), msg!("category-plural", "Floors")),

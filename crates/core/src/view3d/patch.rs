@@ -36,6 +36,12 @@ impl Scene {
         if self.table.next > u32::MAX as usize / 4 {
             return Patched::Whole;
         }
+        // A phase change alters which elements the view omits, and with them joins and hosted openings
+        // beyond what the edit touched: the whole scene, as `update_for_view_cancellable` has it.
+        let own = self.geometry_view.and_then(|id| crate::graphics::graphics_of(after, id)).cloned().unwrap_or_default();
+        if crate::graphics::omitted_by_phase(after, &own) != self.omitted_by_phase {
+            return Patched::Whole;
+        }
         let made = match made_again(self, before, after, cancelled) {
             MadeAgain::Whole => return Patched::Whole,
             MadeAgain::Cancelled => return Patched::Cancelled,
@@ -90,6 +96,8 @@ impl Scene {
             }
         }
         let scene = Scene {
+            geometry_view: self.geometry_view,
+            omitted_by_phase: self.omitted_by_phase.clone(),
             tris,
             planes,
             smooth,

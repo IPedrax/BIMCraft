@@ -101,6 +101,81 @@ fn a_project_starts_with_text_types_that_are_library_entries_and_text_type_makes
 }
 
 #[test]
+fn text_type_usage_counts_notes_and_family_fallback_labels_and_rename_follows_them() {
+    let mut s = Session::new();
+    let note_id = id_of(&run(&mut s, "text", json!({"text": "Note", "at": [0, 0], "type": "2.5mm"})));
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Tag", "category": "annotation", "types": {"Standard": {}},
+               "symbols": [{"text": {"at": [0, 0], "height": 2.5, "value": "A", "text_type": "2.5mm"}}]}),
+    );
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Own", "category": "annotation", "types": {"Standard": {}},
+               "text_types": {"3.5mm": {"size": 4.0}},
+               "symbols": [{"text": {"at": [0, 0], "height": 4, "value": "B", "text_type": "3.5mm"}}]}),
+    );
+    let listed = run(&mut s, "text_type", json!({}));
+    assert_eq!(listed["usage"]["2.5mm"]["notes"], json!([note_id]));
+    assert_eq!(listed["usage"]["2.5mm"]["families"], json!([{"family": "Tag", "symbol": 0}]));
+    assert_eq!(listed["usage"]["5mm"], json!({"notes": [], "views": [], "families": []}));
+    assert_eq!(listed["usage"]["3.5mm"]["families"], json!([]), "a family's own type is not the project's");
+    run(&mut s, "text_type", json!({"name": "2.5mm", "rename": "Small"}));
+    assert_eq!(note(&s, note_id).type_name, "Small");
+    assert_eq!(s.model.families["Tag"].symbols[0].text.as_ref().and_then(|l| l.text_type.as_deref()), Some("Small"));
+    assert_eq!(s.model.families["Own"].symbols[0].text.as_ref().and_then(|l| l.text_type.as_deref()), Some("3.5mm"));
+    assert!(!s.model.text_types.contains_key("2.5mm"));
+    assert_eq!(s.model.check(), Ok(()));
+}
+
+#[test]
+fn text_type_delete_refuses_notes_and_family_labels_without_changing_the_model_and_unused_ones_undo() {
+    let mut s = Session::new();
+    let note_id = id_of(&run(&mut s, "text", json!({"text": "Note", "at": [0, 0], "type": "2.5mm"})));
+    let e = err(&mut s, "text_type", json!({"name": "2.5mm", "delete": true}));
+    assert!(e.contains(&note_id.to_string()) && e.contains("note"), "{e}");
+    assert!(s.model.text_types.contains_key("2.5mm"));
+    assert_eq!(note(&s, note_id).type_name, "2.5mm");
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Tag", "category": "annotation", "types": {"Standard": {}},
+               "symbols": [{"text": {"at": [0, 0], "height": 2.5, "value": "A", "text_type": "3.5mm"}}]}),
+    );
+    let e = err(&mut s, "text_type", json!({"name": "3.5mm", "delete": true}));
+    assert!(e.contains("Tag") && e.contains("symbol 0"), "{e}");
+    assert!(s.model.text_types.contains_key("3.5mm"));
+    run(&mut s, "text_type", json!({"name": "Spare", "like": "5mm", "size": 7.0}));
+    assert_eq!(run(&mut s, "text_type", json!({"name": "Spare", "delete": true}))["deleted"], "Spare");
+    assert!(!s.model.text_types.contains_key("Spare"));
+    run(&mut s, "undo", json!({}));
+    assert!(s.model.text_types.get("Spare").is_some_and(|t| t.size == 7.0));
+}
+
+#[test]
+fn text_type_checks_names_and_refuses_writes_under_a_built_in_standard() {
+    let mut s = Session::new();
+    let before = s.model.text_types.clone();
+    for (p, why) in [
+        (json!({"name": "2.5mm", "rename": "   "}), "needs a name"),
+        (json!({"name": "2.5mm", "rename": "bad\nname"}), "one line"),
+        (json!({"name": "bad\tname"}), "one line"),
+    ] {
+        let e = err(&mut s, "text_type", p.clone());
+        assert!(e.contains(why), "{p}: {e}");
+        assert_eq!(s.model.text_types, before);
+    }
+    run(&mut s, "standard", json!({"set": "nbr"}));
+    assert!(s.model.standard_locked());
+    for p in [json!({"name": "2.5mm", "size": 3.0}), json!({"name": "2.5mm", "delete": true}), json!({"name": "New", "like": "2.5mm"})] {
+        let e = err(&mut s, "text_type", p.clone());
+        assert!(e.contains("read-only"), "{p}: {e}");
+    }
+}
+
+#[test]
 fn a_note_is_of_a_type_and_its_runs_override_its_formatting_where_it_lets_them() {
     let mut s = Session::new();
     let n = id_of(&run(&mut s, "text", json!({"text": "Bold and plain", "at": [0, 0]})));

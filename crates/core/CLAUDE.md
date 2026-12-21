@@ -89,6 +89,11 @@ changes. A copy is a new element: a new id and a new GUID. IFC writes the GUID a
 - Drawings and IFC are tested through their output (pixels of the PNG, entity references in the STEP file), not through the
   structures that make them.
 
+## A trap: `String + &String`
+
+Model by Code's Rhai brings `smartstring`, whose `impl Add<SmartString> for String` leaves `a + &b` (two `String`s) without
+the one impl it inferred before, in this crate and every crate that links it: write `a + &*b` or `a + b.as_str()`.
+
 ## Working in the big files
 
 `commands.rs`, `model.rs`, `import.rs` and the two `tests.rs` files are thousands of lines: find what you need with a search

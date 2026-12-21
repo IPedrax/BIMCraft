@@ -257,6 +257,9 @@ impl Family {
             if !form.mesh.is_empty() {
                 return stays(Stays::Mesh(said));
             }
+            if !form.code.is_empty() {
+                return stays(Stays::Code(said));
+            }
             if turning(&form.host) {
                 return stays(Stays::Pivot(said));
             }
