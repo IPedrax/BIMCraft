@@ -412,3 +412,33 @@ feature:
 
 Its own dependencies are byteorder (Unlicense OR MIT) and num-traits (MIT OR
 Apache-2.0). The Apache License 2.0's text is in LICENSE-APACHE.
+
+==============================================================================
+The plant library
+==============================================================================
+
+The core (bimcraft-core) holds a library of plants, crates/core/data/plants/
+library.json.gz, made by tools/plants/collect.py from these sources. Each value
+of each plant names the source it is from; crates/core/data/plants/SOURCES.md
+says what was taken from each and what its licence says.
+
+  The World Checklist of Vascular Plants (WCVP), version 16, Royal Botanic
+    Gardens, Kew: life form and native range.
+    Licensed under CC BY 3.0, http://creativecommons.org/licenses/by/3.0
+    https://powo.science.kew.org/about-wcvp
+    Changed: read for the plants of the library only, the regions turned into
+    the library's lists.
+
+  GBIF Secretariat (2023). GBIF Backbone Taxonomy. Checklist dataset
+    https://doi.org/10.15468/39omei accessed via GBIF.org: accepted names and
+    families.
+    Licensed under CC BY 4.0, http://creativecommons.org/licenses/by/4.0/legalcode
+
+  USDA, NRCS. The PLANTS Database (http://plants.usda.gov). National Plant
+    Data Team, Greensboro, NC 27401-4901 USA: the plants' characteristics.
+    Not copyrighted; cited as it asks.
+
+  Wikidata (https://www.wikidata.org): common names and uses.
+    Dedicated to the public domain under CC0 1.0,
+    https://creativecommons.org/publicdomain/zero/1.0/; credited here as a
+    courtesy.
