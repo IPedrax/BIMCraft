@@ -3855,7 +3855,16 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             types,
             &base,
             same,
-            RunType { width: w, depth: d, round, material: material.clone(), profile: profile.clone(), clear_section: None, lift: 0.0 },
+            RunType {
+                routing: None,
+                width: w,
+                depth: d,
+                round,
+                material: material.clone(),
+                profile: profile.clone(),
+                clear_section: None,
+                lift: 0.0,
+            },
         );
         let height = |z: f64| ((z - elevation(level)) * 1000.0).round() / 1000.0 + 0.0;
         // The body is the centre line; the justification BIMCraft wrote puts the heights back on the line they were typed at.
@@ -3876,6 +3885,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             .map(clip)
             .unwrap_or_default();
         let run = Run {
+            size: None,
             imported: None,
             type_name,
             level,

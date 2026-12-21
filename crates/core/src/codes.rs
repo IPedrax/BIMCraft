@@ -406,6 +406,20 @@ fn reference(v: &Value) -> Result<Value, String> {
     if v.is_object() { Ok(v.clone()) } else { Err("a section is an object of rules, by name".into()) }
 }
 
+/// The read of routing's section `key`: a plain function, as the registry holds it.
+fn routing_read(key: &str) -> fn(&Value) -> Result<Value, String> {
+    match key {
+        "pipe_segments" => |v| crate::routing::settings::read_section("pipe_segments", v),
+        "pipe_systems" => |v| crate::routing::settings::read_section("pipe_systems", v),
+        "duct_segments" => |v| crate::routing::settings::read_section("duct_segments", v),
+        "duct_systems" => |v| crate::routing::settings::read_section("duct_systems", v),
+        "cable_tray_segments" => |v| crate::routing::settings::read_section("cable_tray_segments", v),
+        "cable_tray_systems" => |v| crate::routing::settings::read_section("cable_tray_systems", v),
+        "conduit_segments" => |v| crate::routing::settings::read_section("conduit_segments", v),
+        _ => |v| crate::routing::settings::read_section("conduit_systems", v),
+    }
+}
+
 /// Every section there is, in the order the window lists them.
 pub fn sections() -> &'static [SectionDef] {
     use Discipline::*;
@@ -704,6 +718,33 @@ pub fn sections() -> &'static [SectionDef] {
                 reference,
             ),
         ];
+        // Routing's segments and systems (`routing::settings`): first in their tab, after the electrical settings in theirs.
+        let routing = [
+            (Plumbing, "pipe_segments", ui_msg!("Pipe Segments and Sizes"), ui_msg!("Each pipe material and class, with its nominal sizes and their inside and outside diameters, and how rough or flexible it is.")),
+            (Plumbing, "pipe_systems", ui_msg!("Pipe Systems"), ui_msg!("The pipe systems a pipe may belong to: what each carries, its abbreviation and its colour.")),
+            (Mechanical, "duct_segments", ui_msg!("Duct Segments and Sizes"), ui_msg!("Each duct material, round with its sizes or rectangular with its widths and depths.")),
+            (Mechanical, "duct_systems", ui_msg!("Duct Systems"), ui_msg!("The duct systems a duct may belong to: what air each carries, its abbreviation and its colour.")),
+            (Electrical, "cable_tray_segments", ui_msg!("Cable Tray Sizes"), ui_msg!("Each kind of cable tray, with the widths and depths it is made in.")),
+            (Electrical, "cable_tray_systems", ui_msg!("Cable Tray Systems"), ui_msg!("The services a cable tray may carry: power, lighting, data, control.")),
+            (Electrical, "conduit_segments", ui_msg!("Conduit Sizes"), ui_msg!("Each kind of conduit, with its sizes and their inside and outside diameters.")),
+            (Electrical, "conduit_systems", ui_msg!("Conduit Systems"), ui_msg!("The services a conduit may carry: power, lighting, data, control.")),
+        ];
+        for (discipline, key, label, about) in routing.into_iter().rev() {
+            let def = SectionDef {
+                discipline,
+                key,
+                label,
+                about,
+                read_by: &["pipe", "duct", "cable_tray", "conduit", "type"],
+                read: routing_read(key),
+                columns: crate::routing::settings::columns,
+            };
+            let at = match discipline {
+                Electrical => all.iter().position(|d| d.discipline == Electrical && d.key == "wire_types").map(|i| i + 1),
+                _ => all.iter().position(|d| d.discipline == discipline),
+            };
+            all.insert(at.unwrap_or(all.len()), def);
+        }
         // The sections that say what their tables' columns hold.
         for def in all.iter_mut() {
             match (def.discipline, def.key) {
@@ -1708,6 +1749,12 @@ pub fn resolve_in(codes: &Codes, d: Discipline, key: &str) -> Resolved {
 pub const WHOLE: [(Discipline, &str); 3] =
     [(Discipline::Electrical, "unit_demand"), (Discipline::Electrical, "building_demand"), (Discipline::Electrical, "entrance")];
 
+/// Whether section `key` of discipline `d` is a catalogue of entries by name (routing's segments and systems), which a
+/// code adds to and never replaces.
+pub fn is_catalog(d: Discipline, key: &str) -> bool {
+    crate::routing::section_keys().any(|(cd, k)| cd == d && k == key)
+}
+
 /// Whether section `key` of discipline `d` is a method whole (`WHOLE`).
 pub fn is_whole(d: Discipline, key: &str) -> bool {
     WHOLE.iter().any(|(wd, k)| *wd == d && *k == key)
@@ -1764,6 +1811,15 @@ pub fn layered(codes: &Codes, d: Discipline, key: &str) -> Resolved {
             take(c, layer, out);
         }
     };
+    // A catalogue (routing's segments and systems) is the library's entries with the layers' laid over them, name by name:
+    // a code adds its own to what BIMCraft has, and takes one away only by setting it to null.
+    if is_catalog(d, key) {
+        if let Some(lib) = library(d, key).filter(|lib| !layers.iter().any(|c| c.code == lib.code)) {
+            take(lib, Layer::Library(lib.code.clone()), &mut out);
+        }
+        lay(&mut out);
+        return out;
+    }
     lay(&mut out);
     // A section none of the layers has is the library's; one only amendments have, and that isn't whole without the
     // rules they leave out, is the library's under what they change of it.
@@ -1812,6 +1868,11 @@ impl std::fmt::Debug for Cache {
 
 impl Cache {
     fn get<S: Section>(&self, codes: &crate::shared::Shared<Codes>, make: impl FnOnce() -> S) -> Arc<S> {
+        self.keep(codes, make)
+    }
+
+    /// What `make` works out of the codes, kept as a section is, by its type, until they change.
+    pub(crate) fn keep<S: Any + Send + Sync>(&self, codes: &crate::shared::Shared<Codes>, make: impl FnOnce() -> S) -> Arc<S> {
         let id = TypeId::of::<S>();
         if let Ok(kept) = self.kept.lock()
             && let Some((of, map)) = kept.as_ref()

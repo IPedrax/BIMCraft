@@ -26,14 +26,156 @@
     "l_g": "230 V",
     "ground": "TN-S"
    }
+  },
+  "cable_tray_systems": {
+   "Power": {
+    "classification": "power",
+    "abbreviation": "P",
+    "colour": [
+     192,
+     0,
+     0
+    ]
+   },
+   "Lighting": {
+    "classification": "lighting",
+    "abbreviation": "L",
+    "colour": [
+     255,
+     192,
+     0
+    ]
+   },
+   "Data": {
+    "classification": "data",
+    "abbreviation": "D",
+    "colour": [
+     0,
+     112,
+     192
+    ]
+   },
+   "Control": {
+    "classification": "control",
+    "abbreviation": "C",
+    "colour": [
+     112,
+     48,
+     160
+    ]
+   },
+   "Emergency": {
+    "classification": "emergency",
+    "abbreviation": "E",
+    "colour": [
+     255,
+     0,
+     0
+    ]
+   }
+  },
+  "conduit_systems": {
+   "Power": {
+    "classification": "power",
+    "abbreviation": "P",
+    "colour": [
+     192,
+     0,
+     0
+    ]
+   },
+   "Lighting": {
+    "classification": "lighting",
+    "abbreviation": "L",
+    "colour": [
+     255,
+     192,
+     0
+    ]
+   },
+   "Data": {
+    "classification": "data",
+    "abbreviation": "D",
+    "colour": [
+     0,
+     112,
+     192
+    ]
+   },
+   "Control": {
+    "classification": "control",
+    "abbreviation": "C",
+    "colour": [
+     112,
+     48,
+     160
+    ]
+   },
+   "Emergency": {
+    "classification": "emergency",
+    "abbreviation": "E",
+    "colour": [
+     255,
+     0,
+     0
+    ]
+   }
+  },
+  "cable_tray_segments": {
+   "Ladder Tray": {
+    "material": "Galvanised steel",
+    "widths": [
+     100,
+     150,
+     200,
+     300,
+     400,
+     500,
+     600,
+     800
+    ],
+    "depths": [
+     50,
+     75,
+     100,
+     125,
+     150
+    ]
+   },
+   "Perforated Tray": {
+    "material": "Galvanised steel",
+    "widths": [
+     50,
+     100,
+     150,
+     200,
+     300,
+     400,
+     500,
+     600
+    ],
+    "depths": [
+     35,
+     50,
+     60,
+     75,
+     100
+    ]
+   }
   }
  },
  "sources": {
   "voltages": "IEC 60038, the 230/400 V system of Europe and most of the world; a band of 10 % either way",
-  "distribution_systems": "IEC 60038, the 230/400 V system of Europe and most of the world; a band of 10 % either way"
+  "distribution_systems": "IEC 60038, the 230/400 V system of Europe and most of the world; a band of 10 % either way",
+  "cable_tray_systems": "Common practice: the services cable carriers are usually drawn for",
+  "conduit_systems": "Common practice: the services cable carriers are usually drawn for",
+  "cable_tray_segments": "Common practice: widths and side heights makers commonly make trays in (IEC 61537 sets none); forgiving"
  },
  "kinds": {
   "voltages": "practice",
-  "distribution_systems": "practice"
+  "distribution_systems": "practice",
+  "cable_tray_systems": "practice",
+  "conduit_systems": "practice",
+  "cable_tray_segments": "forgiving"
  }
 }

@@ -4,5 +4,50 @@
  "name": "No building code",
  "default": true,
  "note": "No code's numbers. The sections a module reads come from the first of BIMCraft's codes that has them, and say so.",
- "sections": {}
+ "sections": {
+  "duct_systems": {
+   "Supply Air": {
+    "classification": "supply_air",
+    "abbreviation": "SA",
+    "colour": [
+     0,
+     112,
+     192
+    ]
+   },
+   "Return Air": {
+    "classification": "return_air",
+    "abbreviation": "RA",
+    "colour": [
+     255,
+     0,
+     255
+    ]
+   },
+   "Exhaust Air": {
+    "classification": "exhaust_air",
+    "abbreviation": "EA",
+    "colour": [
+     153,
+     102,
+     0
+    ]
+   },
+   "Outside Air": {
+    "classification": "outside_air",
+    "abbreviation": "OA",
+    "colour": [
+     0,
+     176,
+     80
+    ]
+   }
+  }
+ },
+ "sources": {
+  "duct_systems": "Common practice: the systems ductwork is usually drawn in"
+ },
+ "kinds": {
+  "duct_systems": "practice"
+ }
 }

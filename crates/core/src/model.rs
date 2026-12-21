@@ -330,7 +330,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 28: families may be of the planting and site categories, a planting family's type may link a plant
 /// (`Family::plants`), and a project may hold plant databases (`Model::plant_databases`); a build that reads up to 27
 /// would leave those families and databases out and lose them on save. A file of 27 needs no step: it holds none.
-pub const FORMAT: u32 = 29;
+/// 30: a pipe, duct, cable tray or conduit may have a size of its own (`Run::size`), from the segments its type's routing
+/// preference (`RunType::routing`) takes sizes from; a build that reads up to 29 would leave both out and draw every run of
+/// the type at the type's one size. A file of 29 needs no step: it holds neither.
+pub const FORMAT: u32 = 30;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2686,6 +2689,9 @@ pub struct Run {
     pub join: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system: String,
+    /// Its size, where its type has a routing preference: one its segments list (`routing::Size`). None, the type's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<crate::routing::preference::Size>,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -5599,6 +5605,10 @@ pub struct RunType {
     /// (0, flush with it; under 0, sunk). No other run's type has one.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub lift: f64,
+    /// A pipe, duct, cable tray or conduit type's routing preference: the segments its runs take their sizes from, and the
+    /// fittings that join them (`routing::preference`). None, the type is one size, `width` by `depth`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<crate::routing::RoutingPreference>,
 }
 
 /// The categories whose elements are runs, as `Element::run` returns them.
@@ -7222,6 +7232,7 @@ impl Model {
             m.types.footing.insert(n.into(), ColumnType { width: w, depth: w, round: false, profile: None });
         }
         let run = |width, depth, round, material: &str| RunType {
+            routing: None,
             width,
             depth,
             round,

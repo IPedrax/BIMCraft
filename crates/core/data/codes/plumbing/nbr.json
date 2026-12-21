@@ -158,6 +158,10 @@
    "doc": "nbr10844",
    "item": "Figure 3 (a) and (b), digitised by this project: H lines D = m Q + b, L curves ln Q = c0 + c1 ln D + c2 (ln D)²",
    "page": "8"
+  },
+  "pipe_segments": {
+   "doc": "nbr5648",
+   "item": "outside diameter and wall thickness of the solvent-weld series, as the makers' tables print them (Plastubos, Amanco Wavin)"
   }
  },
  "kinds": {
@@ -167,7 +171,8 @@
   "cold_water.roughness": "practice",
   "cold_water.flow_coefficient": "historical",
   "reservoir.usual_lower_percent": "practice",
-  "storm.downpipe_curves": "practice"
+  "storm.downpipe_curves": "practice",
+  "pipe_segments": "practice"
  },
  "sections": {
   "fixtures": {
@@ -1291,6 +1296,70 @@
       }
      ]
     }
+   }
+  },
+  "pipe_segments": {
+   "PVC soldável (NBR 5648)": {
+    "material": "PVC",
+    "class": "Soldável, água fria",
+    "roughness_mm": 0.0015,
+    "hazen_williams_c": 150,
+    "sizes": [
+     {
+      "dn": 20,
+      "inner": 17.0,
+      "outer": 20,
+      "label": "½\""
+     },
+     {
+      "dn": 25,
+      "inner": 21.6,
+      "outer": 25,
+      "label": "¾\""
+     },
+     {
+      "dn": 32,
+      "inner": 27.8,
+      "outer": 32,
+      "label": "1\""
+     },
+     {
+      "dn": 40,
+      "inner": 35.2,
+      "outer": 40,
+      "label": "1¼\""
+     },
+     {
+      "dn": 50,
+      "inner": 44.0,
+      "outer": 50,
+      "label": "1½\""
+     },
+     {
+      "dn": 60,
+      "inner": 53.4,
+      "outer": 60,
+      "label": "2\""
+     },
+     {
+      "dn": 75,
+      "inner": 66.6,
+      "outer": 75,
+      "label": "2½\""
+     },
+     {
+      "dn": 85,
+      "inner": 75.6,
+      "outer": 85,
+      "label": "3\""
+     },
+     {
+      "dn": 110,
+      "inner": 97.8,
+      "outer": 110,
+      "label": "4\""
+     }
+    ]
    }
   }
  }

@@ -358,6 +358,7 @@ mod room_height_tests;
 #[cfg(test)]
 mod room_of_tests;
 pub mod rooms;
+pub mod routing;
 #[cfg(test)]
 mod run_join_tests;
 pub mod runs;

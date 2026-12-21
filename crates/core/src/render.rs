@@ -1350,7 +1350,7 @@ fn plan_candidates<'a>(
             (crate::derived::Group::Column { .. }, _) => continue,
             (crate::derived::Group::Run { .. }, Some(e)) => match m.run_type(e) {
                 Some(t) => {
-                    let grow = 2.0 * t.width.abs().max(t.depth.abs()) + 1.0;
+                    let grow = 2.0 * m.run_type_reach(t) + 1.0;
                     lookup.group_between(group, lo - grow, hi + grow)
                 }
                 None => lookup.group_between(group, f64::NAN, f64::NAN),
