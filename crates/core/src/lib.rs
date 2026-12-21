@@ -79,6 +79,8 @@ mod curtain_grid_tests;
 #[cfg(test)]
 mod curtain_panel_opening_tests;
 #[cfg(test)]
+mod curtain_profile_tests;
+#[cfg(test)]
 mod curtain_shape_tests;
 #[cfg(test)]
 mod curtain_tests;
@@ -172,6 +174,9 @@ mod family_transform_tests;
 mod family_type_param_tests;
 #[cfg(test)]
 mod family_visibility_tests;
+pub mod fascia;
+#[cfg(test)]
+mod fascia_tests;
 pub mod favorites;
 #[cfg(test)]
 mod file_extension_tests;
@@ -243,6 +248,8 @@ mod ifc_generic_tests;
 mod ifc_geometry_tests;
 #[cfg(test)]
 mod ifc_member_tests;
+#[cfg(test)]
+mod ifc_sweep_tests;
 #[cfg(test)]
 mod image_tests;
 pub mod import;
@@ -515,6 +522,8 @@ mod structure_tests;
 pub mod survey;
 #[cfg(test)]
 mod survey_tests;
+#[cfg(test)]
+mod tag_orientation_tests;
 #[cfg(test)]
 mod takeoff_tests;
 #[cfg(test)]
