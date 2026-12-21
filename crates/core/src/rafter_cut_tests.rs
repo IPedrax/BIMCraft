@@ -273,3 +273,75 @@ fn a_two_cut_cuts_the_eaves_of_a_roof_whose_slopes_are_mitred() {
         assert!(near(a.0, b.0) && near(a.1, b.1), "away from the eaves it is the mitred roof at ({x}, {y}): {a:?} vs {b:?}");
     }
 }
+
+/// A roof of three layers, each a material whose cut is one solid colour: a finish 13 mm, a substrate 100 mm and a structure
+/// 154 mm, square to the slope.
+fn layered(s: &mut Session) -> [[u8; 3]; 3] {
+    let colours = [[0, 0, 255], [0, 255, 0], [255, 0, 0]];
+    for (name, c) in ["Blue", "Green", "Red"].iter().zip(colours) {
+        let hex = format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+        run(s, "material", json!({"name": name, "color": hex, "cut_background": "solid", "cut_background_color": hex}));
+    }
+    run(
+        s,
+        "type",
+        json!({"category": "roof", "name": "Three", "layers": [
+            {"function": "finish", "material": "Blue", "thickness": 13},
+            {"function": "substrate", "material": "Green", "thickness": 100},
+            {"function": "structure", "material": "Red", "thickness": 154}]}),
+    );
+    colours
+}
+
+#[test]
+fn a_two_cuts_eave_keeps_its_layers_parallel_to_the_slope_in_3d_and_in_a_section() {
+    let mut s = Session::default();
+    let [blue, green, red] = layered(&mut s);
+    let plumb = 267.0 / SLOPE.to_radians().cos();
+    let scale = plumb / 267.0;
+    let depth = (0.4 * plumb).round();
+    let id = gabled(&mut s, json!({"type": "Three", "rafter_cut": "two_cut_plumb", "fascia_depth": depth}));
+    let eave = under_top(&s, id, 4000.0, 0.0).1;
+    let (y, q) = (20.0, P2(4000.0, 20.0));
+    let top = eave + y * SLOPE.to_radians().tan();
+    // 3D: every piece of it in a layer's colour; over the cut, the structure stands on the level cut and the finish under the top.
+    let key = s.model.elements.id(id).unwrap();
+    let solids: Vec<crate::view3d::Solid> = crate::view3d::shaded(&s.model).into_iter().filter(|x| x.owner() == key).collect();
+    let rgb = |c: [u8; 3]| crate::render::Rgb(c[0], c[1], c[2]);
+    let mut seen = Vec::new();
+    for x in &solids {
+        let crate::view3d::Solid::Prism { color, ring, bottom, top: t, .. } = x else { continue };
+        assert!([blue, green, red].iter().any(|c| rgb(*c) == *color), "a piece not in a layer's colour: {color:?}");
+        if crate::geom::contains(ring, q) {
+            seen.push((*color, bottom.at(q), t.at(q)));
+        }
+    }
+    let at = |c: [u8; 3]| {
+        seen.iter().find(|(x, ..)| *x == rgb(c)).map(|(_, b, t)| (*b, *t)).unwrap_or_else(|| panic!("no {c:?} over {q:?}: {seen:?}"))
+    };
+    assert!(near(at(red).0, eave - depth), "the structure stands on the level cut: {:?}", at(red));
+    assert!(
+        near(at(blue).1, top) && near(at(blue).0, top - 13.0 * scale),
+        "the finish lies under the top as thick as ever: {:?}",
+        at(blue)
+    );
+    assert!(near(at(green).0, top - 113.0 * scale), "the substrate as thick as ever: {:?}", at(green));
+    // A section through it: the substrate where it lies, parallel to the slope, not squeezed into what the cut leaves.
+    let v = run(&mut s, "section", json!({"start": [4000, -1000], "end": [4000, 7000]}))["id"].as_u64().unwrap();
+    let view = crate::render::section_fit(&s.model, v, 4000, 3000);
+    let png = tiny_skia::Pixmap::decode_png(&crate::render::section_png(&s.model, v, view).unwrap()).unwrap();
+    let colour_at = |along: f64, z: f64| {
+        let (x, y) = view.px(P2(1000.0 + along, z));
+        let p = png.pixel(x as u32, y as u32).unwrap().demultiply();
+        rgb([p.red(), p.green(), p.blue()])
+    };
+    // The structure 300 mm in, still over the level cut: midway between the cut and the substrate, off the outline's ink.
+    let inside = 300.0;
+    let top_inside = eave + inside * SLOPE.to_radians().tan();
+    let structure = (eave - depth + top_inside - 113.0 * scale) / 2.0;
+    let samples = [(y, top - 93.0 * scale, green, "substrate"), (inside, structure, red, "structure")];
+    for (along, z, want, what) in samples {
+        let got = colour_at(along, z);
+        assert_eq!(got, rgb(want), "the {what} at {z}");
+    }
+}
