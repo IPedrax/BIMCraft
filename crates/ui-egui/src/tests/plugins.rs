@@ -321,6 +321,7 @@ fn apply_dialog(h: &mut Harness<'static, BimApp>, dialog: serde_json::Value) {
 #[test]
 fn a_toned_dialog_link_opens_only_on_the_link_click_and_closes_the_window() {
     let dir = tempfile::tempdir().unwrap();
+    folder(dir.path());
     let Some(mut h) = window_with_plugins(dir.path()) else { return };
     let url = "https://bimcraft-scripts.pages.dev/pricing";
     let dialog = json!({
@@ -351,6 +352,7 @@ fn a_toned_dialog_link_opens_only_on_the_link_click_and_closes_the_window() {
 #[test]
 fn close_and_escape_close_a_dialog_with_a_link_without_opening_it() {
     let dir = tempfile::tempdir().unwrap();
+    folder(dir.path());
     let Some(mut h) = window_with_plugins(dir.path()) else { return };
     let url = "https://bimcraft-scripts.pages.dev/pricing";
     let dialog = json!({
@@ -374,6 +376,7 @@ fn close_and_escape_close_a_dialog_with_a_link_without_opening_it() {
 #[test]
 fn dialog_tones_show_their_own_label_and_old_dialogs_keep_their_list() {
     let dir = tempfile::tempdir().unwrap();
+    folder(dir.path());
     let Some(mut h) = window_with_plugins(dir.path()) else { return };
     for (tone, label) in [("warning", "Warning"), ("error", "Error"), ("success", "Success")] {
         apply_dialog(&mut h, json!({"title": "Notice", "message": "Tone body", "tone": tone, "rows": []}));
@@ -402,6 +405,7 @@ fn dialog_tones_show_their_own_label_and_old_dialogs_keep_their_list() {
 #[test]
 fn a_broken_dialog_link_is_refused_and_logged_without_opening_a_window() {
     let dir = tempfile::tempdir().unwrap();
+    folder(dir.path());
     let Some(mut h) = window_with_plugins(dir.path()) else { return };
     apply_dialog(&mut h, json!({"title": "Bad link", "message": "not shown", "rows": [], "link": {"url": "javascript:alert(1)"}}));
     assert!(h.state().plugin_dialog.is_none(), "a refused dialog opens no window");
