@@ -670,6 +670,14 @@ impl<'a> Scene<'a> {
                     s.points.extend(ring(&c.boundary));
                     c.openings.iter().for_each(|o| s.points.extend(ring(o)));
                 }
+                // The ground: its outline's and its holes' corners, its shape's points (a survey's), and its split lines
+                // to run along, as a floor's.
+                Element::Toposolid(t) if t.level == level => {
+                    s.points.extend(ring(&t.boundary));
+                    t.openings.iter().for_each(|o| s.points.extend(ring(o)));
+                    s.points.extend(t.shape.points.iter().filter(|x| near(&[x.at])).map(|x| (x.at, Kind::Endpoint, of)));
+                    s.lines.extend(t.shape.lines.iter().map(|l| (l.a, l.b, of)));
+                }
                 Element::Roof(r) if r.level == level || Some(r.level) == above => {
                     s.points.extend(ring(&r.boundary));
                     r.courtyards.iter().chain(&r.openings).for_each(|o| s.points.extend(ring(o)));
@@ -695,6 +703,7 @@ impl<'a> Scene<'a> {
                 Element::Ramp(r) if r.level == level && near(&[r.start]) => s.points.push((r.start, Kind::Endpoint, of)),
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
+                Element::PlantingArea(a) if a.level == level => s.polyline(&a.boundary, true, of),
                 // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
                 Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
