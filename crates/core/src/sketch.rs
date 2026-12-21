@@ -2259,9 +2259,14 @@ mod hostile_tests {
     fn a_sketch_kept_with_too_many_pieces_is_refused_by_the_model_as_the_command_refuses_it() {
         let mut s = Session::new();
         let f = s.execute("floor", &json!({"boundary": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]]})).unwrap()["id"].clone();
+        // A test holds the incremental check to the whole model's after each command, which solves the library's families'
+        // sketches (a fitting's swept path): what that takes is not the refusal's.
+        let before = super::SPENT.with(std::cell::Cell::get);
+        assert_eq!(s.model.check(), Ok(()));
+        let whole = super::SPENT.with(std::cell::Cell::get) - before;
         let (r, steps) = timed(&mut s, "modify", &json!({"id": f, "sketch": circles(100, 1.0e6, 1000.0)}));
         assert!(r.unwrap_err().contains("straight pieces"));
-        assert!(steps <= 1_000, "{steps} steps");
+        assert!(steps <= 1_000 + whole, "{steps} steps, {whole} of them the whole model's check");
     }
 
     #[test]

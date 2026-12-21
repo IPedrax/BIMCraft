@@ -1078,6 +1078,8 @@ fn a_file_from_before_connectors_opens_and_its_devices_place() {
     let mut v: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     assert_eq!(v["format"], json!(crate::model::FORMAT));
     v["format"] = json!(11);
+    // A file of 11 had none of the built-in fittings, which are nothing without their connectors.
+    v["families"].as_object_mut().unwrap().retain(|_, f| f.get("routing").is_none());
     for f in v["families"].as_object_mut().unwrap().values_mut() {
         f.as_object_mut().unwrap().remove("connectors");
     }

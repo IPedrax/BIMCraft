@@ -145,6 +145,66 @@ by its category (`pipe`, `duct`, `cabletray`, `conduit`) in the reply. Its caps 
 pipe network's, as before. The graph is worked out on request and never stored; the solver (R-4) works from the ports
 index at the joints an edit touched, never from the whole graph.
 
+## The fitting contract
+
+A fitting family promises the solver what it is with `Family::routing`, a `routing::FittingRole` (`routing/contract.rs`).
+It names:
+- `carrier`: `pipe`, `duct`, `cabletray` or `conduit`;
+- `part`: `elbow`, `tee`, `wye`, `cross`, `transition`, `union`, `cap` or `tap`;
+- `orientation`: on a cable tray's elbow only, `horizontal`, `vertical_inside` or `vertical_outside`;
+- `angle` and `angle_range`: on an elbow and a wye, the parameter the bend or the branch is set by, and the angles it takes;
+- `sizes`: for each connector, the parameters its run's size is set into (`[diameter]`, or `[width, depth]`).
+
+The `family` command takes it as `routing` (null takes it away). FORMAT 32.
+
+The connector convention:
+- The family's origin is the joint's point, where its runs' lines meet.
+- Each connector stands on the line out of that point the way it faces. Its distance along that line is the fitting's
+  take-off for that run.
+- Connector 1 is the inlet, facing −x.
+- An elbow's connector 2 turns from +x toward +y by its angle. A tray's vertical bend turns toward +z (inside) or −z
+  (outside).
+- A tee's connectors face −x, +x and +y. A wye's third turns from +x toward +y by its angle.
+- A cross's face −x, +x, +y and −y. A transition's and a union's face −x and +x. A cap has the one, facing −x.
+- A tap has one, facing +y, with its origin on the side of the run it is cut into.
+
+`Family::check` holds a family to its contract by working it out at two sizes and two angles (`connector_values_seeded`
+sets the parameters). A family that breaks it is refused, saying what to fix. For example: "connector 2 of an elbow should
+turn by `Angle` from +x toward +y; at 26.25° it turns 90°: make its direction depend on `Angle`".
+
+What the check requires:
+- the family's category is the carrier's fitting category;
+- its `kind` is the part's (`bend` for an elbow, `coupling` for a union);
+- it has as many connectors as the part, each of the carrier's kind;
+- each named parameter is an instance length (or an angle) that no formula or dimension drives;
+- each connector faces within 0.5° of the convention, stands within 0.5 mm of its line, and comes to the size set.
+
+A routing preference's rule names only a family that keeps the contract, of its carrier, in its part's group (`junction`
+for tees and wyes).
+
+## The built-in fittings
+
+`routing/starters.rs` generates them, and a new project starts with them in its language (`family::library`). Each keeps
+the contract, which `every_built_in_fitting_keeps_the_contract` checks. Every fitting is BIMCraft's own drawing: sweeps,
+extrusions and blends driven by its parameters.
+
+| Carrier | Families | Sizes |
+|---|---|---|
+| Pipe (PVC) | Elbow (`Radius Ratio` 1.5), Tee, Wye, Cross, Reducer, Coupling, Cap, Saddle Tap | `Nominal Diameter`, `Branch Diameter`, `Nominal Diameter 2` |
+| Round duct | Elbow (`Radius Ratio` 1.5), Tee, Wye, Cross, Reducer, Cap, Tap | `Diameter`, `Branch Diameter`, `Diameter 2` |
+| Rectangular duct | Elbow (types 1.0 W and 1.5 W), Mitred Elbow, Tee, Cross, Transition, Rectangular to Round Transition, Cap, Tap | `Width`, `Depth`, `Branch Width`, `Branch Depth`, `Width 2`, `Depth 2` |
+| Cable tray | Horizontal, Vertical Inside and Vertical Outside Bends (types R300, R600, R900), Tee, Cross, Reducer | `Width`, `Depth`, … |
+| Conduit (PVC) | Elbow (`Radius Ratio` 6), Coupling | `Nominal Diameter` |
+
+- An elbow's centre line turns by `Angle` on an arc of radius R, so it takes off R·tan(Angle / 2) along each run. A pipe's
+  elbow adds a socket past each end.
+- A pipe's and a conduit's body is a socket's wall bigger than its run. A duct's and a tray's is its run's section.
+- Each fitting draws a single-line symbol in plan: an elbow's centre-line arc, a tee's centre lines with a tick across the
+  branch, a transition's little triangle, a cap's or a coupling's bar. The symbol shows at Coarse, and at Medium for pipe
+  and conduit. The body shows at every detail level, so a coarse 3D view keeps it. Hiding the body in a coarse plan comes
+  with the plan display package.
+- A cable tray or conduit coupling's kind is `coupling`, which IFC4's cable carrier fittings write as NOTDEFINED.
+
 ## Names kept apart
 
 `Category::AirTerminal` is the lightning protection air terminal. HVAC diffusers, when they come, are

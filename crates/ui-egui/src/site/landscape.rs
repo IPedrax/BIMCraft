@@ -170,7 +170,9 @@ impl BimApp {
                     let kept =
                         self.site.landscape.scattered.clone().filter(|(f, t)| families.get(f).is_some_and(|f| f.types.contains_key(t)));
                     let (family, type_name) = kept.unwrap_or_else(|| {
-                        let family = families.keys().next().cloned().unwrap_or_default();
+                        // A pipe's, a duct's, a tray's or a conduit's fitting or accessory is never scattered over the ground.
+                        let family =
+                            families.iter().find(|(_, f)| f.category.fitting_of().is_none()).map(|(n, _)| n.clone()).unwrap_or_default();
                         let type_name = families.get(&family).and_then(|f| f.types.keys().next().cloned()).unwrap_or_default();
                         (family, type_name)
                     });
@@ -550,7 +552,8 @@ impl BimApp {
     fn scatter_window(&mut self, ctx: &Context) {
         let units = self.session.model.units;
         let families: Vec<(String, Vec<String>)> =
-            self.session.model.families.iter().map(|(n, f)| (n.clone(), f.types.keys().cloned().collect())).collect();
+            // A run's fittings and accessories are placed on runs, never scattered over the ground.
+            self.session.model.families.iter().filter(|(_, f)| f.category.fitting_of().is_none()).map(|(n, f)| (n.clone(), f.types.keys().cloned().collect())).collect();
         let Some(b) = self.site.landscape.scatter.as_mut() else { return };
         let (mut ok, mut close) = (false, false);
         let r = Modal::new(UiId::new("site-scatter"), t("Scatter")).width(420.0).show(ctx, |ui| {

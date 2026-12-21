@@ -3223,9 +3223,15 @@ pub static ALL: &[Command] = &[
          drain: floor_drain|floor_waste|roof_drain; pipefitting: bend|tee|cross|transition|coupling; \"\" clears it), \
          ifc?: {class, predefined?, object_type?} | null (the IFC class a generic family's components go out as, which one \
          opened from IFC remembers: `IFCPLATE`, `CURTAIN_PANEL`; one IFC4 lacks goes out as a proxy that names it), \
-         connectors?: [{kind: power|switch|pipe|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
-         domain?: cold|hot|waste|vent|storm|gas, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, poles?: 1-3, \
-         voltage?, load_va?, power_factor?, classification?}], adaptive?: {nodes, preview?} | null, options?: {work_plane_based?, always_vertical?, cut_with_voids_when_loaded?, \
+         connectors?: [{kind: power|switch|pipe|duct|tray|conduit|data|earthing, name?, system?: power-balanced|power-unbalanced|switch, \
+         domain?: cold|hot|waste|vent|storm|gas|irrigation|fire|recirculation|supply_air|return_air|exhaust_air|outside_air|\
+         power|data|control|other, flow?: in|out|both, at?: [x, y, z], direction?: [x, y, z], size?, shape?: round|rect|oval, \
+         width?, depth?, poles?: 1-3, voltage?, load_va?, power_factor?, classification?}], routing?: {carrier: \
+         pipe|duct|cabletray|conduit, part: elbow|tee|wye|cross|transition|union|cap|tap, orientation?: \
+         horizontal|vertical_inside|vertical_outside, angle?: parameter, angle_range?: [min, max], sizes: [[parameter, …] per \
+         connector]} | null (a fitting's contract with the solver: connector 1 at −x facing −x, the rest where the part puts them, \
+         each on the line out of the origin it faces along, sized by instance parameters; refused, saying what to fix, where \
+         the family breaks it), adaptive?: {nodes, preview?} | null, options?: {work_plane_based?, always_vertical?, cut_with_voids_when_loaded?, \
          shared?, room_calculation_point?: [x, y, z] | null, cut_in_views?: true|false|null, omniclass?: {number, title?} | \
          null} (Revit's Family Category and Parameters: each given merged over what it has, `null` back to its default; \
          `room_calculation_point` is a point in its own axes, mm, numbers or formulas over its length parameters, whose room a \
@@ -24488,6 +24494,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             "symbols",
             "operation",
             "connectors",
+            "routing",
             "adaptive",
             "planes",
             "lines",
@@ -24620,6 +24627,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         "symbols",
         "operation",
         "connectors",
+        "routing",
         "adaptive",
         "types",
         "rename",
@@ -24996,6 +25004,10 @@ fn family(s: &mut Session, p: &Value) -> R {
         let mut connectors: Vec<crate::family::Connector> = serde_json::from_value(v.clone()).map_err(|e| field("connectors", e))?;
         crate::library::keep_parts(&mut f.connectors, &mut connectors);
         f.connectors = connectors;
+    }
+    // A fitting's contract with the solver (`routing::contract`); null takes it away. `Family::check` holds it to it.
+    if let Some(v) = p.get("routing") {
+        f.routing = if v.is_null() { None } else { Some(serde_json::from_value(v.clone()).map_err(|e| field("routing", e))?) };
     }
     if let Some(op) = string(c, &p, "operation")? {
         f.operation = operation(c, &op)?;

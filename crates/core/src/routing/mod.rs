@@ -7,16 +7,23 @@
 //!
 //! The area: `docs/areas/routing.md`.
 
+pub mod contract;
 pub mod graph;
 pub mod ports;
 pub mod preference;
 pub mod settings;
+pub mod starters;
 
+#[cfg(test)]
+mod contract_tests;
+#[cfg(test)]
+mod starter_tests;
 #[cfg(test)]
 mod tests;
 
 use serde::{Deserialize, Serialize};
 
+pub use contract::{FittingRole, Part, TrayOrientation};
 pub use preference::{FittingRule, Junction, RoutingPreference, RunSection, SegmentRange, Size};
 pub use settings::{RoundSize, Segment, SystemDef};
 

@@ -113,6 +113,9 @@ The core caches what it works out from the model and keeps the whole computation
   tests held to the ports made of every element. `routing::ports::dirty` is the joints an edit touched: what routing solves
   after a command, never a scan of the model ([routing](../../docs/areas/routing.md)). `routing/graph.rs`: one carrier's
   network (nodes, edges through fittings, groups, open ends, warnings), worked out on request; `network.rs` answers with it.
+- `routing/contract.rs`: the fitting contract (`Family::routing`), which `Family::check` holds a fitting family to by working it
+  out at two sizes and two angles. `routing/starters.rs`: the built-in fittings for the four carriers, which keep it
+  ([routing](../../docs/areas/routing.md#the-fitting-contract)).
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:
