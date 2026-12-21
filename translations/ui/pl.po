@@ -15769,7 +15769,7 @@ msgstr "Szerokość następnego biegu"
 msgid "Next Unclassified"
 msgstr "Następny nieklasyfikowany"
 
-#: crates/core/src/schedule.rs:2888
+#: crates/core/src/schedule.rs:2893
 #: crates/ui-egui/src/properties.rs:1485
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -29396,7 +29396,7 @@ msgstr "Przesunięcie Y"
 msgid "Y axis"
 msgstr "Oś Y"
 
-#: crates/core/src/schedule.rs:2888
+#: crates/core/src/schedule.rs:2893
 #: crates/ui-egui/src/properties.rs:1484
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -30906,9 +30906,9 @@ msgstr "{} (planowane)"
 msgid "{} (primary)"
 msgstr "{} (główne)"
 
-#: crates/core/src/schedule.rs:2763
-#: crates/core/src/schedule.rs:2764
-#: crates/core/src/schedule.rs:2803
+#: crates/core/src/schedule.rs:2768
+#: crates/core/src/schedule.rs:2769
+#: crates/core/src/schedule.rs:2808
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282
