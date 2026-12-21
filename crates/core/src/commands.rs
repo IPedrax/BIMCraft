@@ -18952,7 +18952,19 @@ fn framing_tag(c: &str, m: &Model, p: &Value, view: Option<Guid>, ceiling: bool,
     if span.is_some() && (rotate || !attach.is_middle()) {
         return Err(bad(c, "`attach` and `rotate` place a member's tag (`member`); a callout lies on its line"));
     }
-    Ok(Tag { host: m.guid(host), view, ceiling, offset, leader: leader && span.is_none(), label, member, span, attach, rotate, orientation: Default::default() })
+    Ok(Tag {
+        host: m.guid(host),
+        view,
+        ceiling,
+        offset,
+        leader: leader && span.is_none(),
+        label,
+        member,
+        span,
+        attach,
+        rotate,
+        orientation: Default::default(),
+    })
 }
 
 /// A warning for the mark-labelled framing tags in `tags` whose member has no mark yet, so they read `?` (the first 16).
