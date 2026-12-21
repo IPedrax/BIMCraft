@@ -37,6 +37,515 @@ pub enum Kind {
     YesNo,
 }
 
+/// How a column's heading and cells line up in their cells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Alignment {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
+impl Alignment {
+    pub fn is_left(&self) -> bool {
+        *self == Alignment::Left
+    }
+}
+
+/// Whether a column's heading is written across its cell or turned on its side.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HeadingOrientation {
+    #[default]
+    Horizontal,
+    Vertical,
+}
+
+impl HeadingOrientation {
+    pub fn is_horizontal(&self) -> bool {
+        *self == HeadingOrientation::Horizontal
+    }
+}
+
+/// How a heading's or title's letters are cased, as typed unless it says.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TextCase {
+    #[default]
+    AsTyped,
+    Upper,
+    Lower,
+}
+
+/// Where text sits up and down inside a row taller than it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VerticalAlignment {
+    Top,
+    #[default]
+    Middle,
+    Bottom,
+}
+
+/// One zone's own lettering and fill: the text type it is lettered in (its font, size, bold/italic/underline, width
+/// factor and colour) and the non-font styling it overrides. Direct font fields kept for old files are ignored.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextStyle {
+    /// The text type of the project this zone is lettered in; none follows the schedule's `text_type`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
+    /// Legacy direct font family; ignored in favour of `text_type`. Kept to read old files.
+    #[serde(default, skip_serializing)]
+    pub font: Option<String>,
+    /// Legacy direct size, mm; ignored in favour of `text_type`.
+    #[serde(default, skip_serializing)]
+    pub size: Option<f64>,
+    #[serde(default, skip_serializing)]
+    pub bold: Option<bool>,
+    #[serde(default, skip_serializing)]
+    pub italic: Option<bool>,
+    #[serde(default, skip_serializing)]
+    pub underline: Option<bool>,
+    #[serde(default, skip_serializing)]
+    pub width_factor: Option<f64>,
+    /// Legacy direct text colour; ignored in favour of `text_type`.
+    #[serde(default, skip_serializing)]
+    pub color: Option<[u8; 3]>,
+    /// The fill behind the zone, on paper; none leaves the paper white.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<[u8; 3]>,
+    /// The zone's horizontal alignment; the zone's default when unset (left, or center for the title).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<Alignment>,
+    /// The zone's text orientation; horizontal when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orientation: Option<HeadingOrientation>,
+    /// The zone's vertical alignment within a row taller than its text; middle when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertical_alignment: Option<VerticalAlignment>,
+    /// The zone's letter case; as typed when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub case: Option<TextCase>,
+}
+
+impl TextStyle {
+    pub fn is_empty(&self) -> bool {
+        self.text_type.is_none()
+            && self.background.is_none()
+            && self.alignment.is_none()
+            && self.orientation.is_none()
+            && self.vertical_alignment.is_none()
+            && self.case.is_none()
+    }
+}
+
+/// One kind of line of a schedule's table: whether it shows, its pen, its exact width on paper and its colour.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible: Option<bool>,
+    /// A line style of the project's: its pen, colour and pattern draw the rule; none falls back to `pen`/`color`, then the
+    /// schedule's fallback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_style: Option<String>,
+    /// Legacy pen, used when no line style is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pen: Option<crate::pen::Pen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight_mm: Option<f64>,
+    /// Legacy colour, used when no line style is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<[u8; 3]>,
+}
+
+impl Rule {
+    pub fn is_empty(&self) -> bool {
+        self == &Rule::default()
+    }
+
+    /// Whether the rule draws, the default being yes except where `default` says otherwise.
+    pub fn shown(&self, default: bool) -> bool {
+        self.visible.unwrap_or(default)
+    }
+}
+
+/// Whether the title's top, left and right contour lines draw. None keeps the line, true shows it and false leaves
+/// it out; the title's contour is independent of the frame below it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TitleEdges {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<bool>,
+}
+
+impl TitleEdges {
+    pub fn is_empty(&self) -> bool {
+        self.top.is_none() && self.left.is_none() && self.right.is_none()
+    }
+
+    pub fn top_shown(&self) -> bool {
+        self.top.unwrap_or(true)
+    }
+
+    pub fn left_shown(&self) -> bool {
+        self.left.unwrap_or(true)
+    }
+
+    pub fn right_shown(&self) -> bool {
+        self.right.unwrap_or(true)
+    }
+}
+
+/// Whether each of the body frame's sides draws. None follows `rules.frame.visible`; true shows the side and false
+/// leaves it out. The frame's top side is the title's bottom line (`rules.title`), so it has no switch of its own; a
+/// legacy `top` is read and ignored.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FrameEdges {
+    /// Legacy top side switch; ignored: the frame's top side is the title's bottom line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<bool>,
+}
+
+impl FrameEdges {
+    pub fn is_empty(&self) -> bool {
+        self.top.is_none() && self.right.is_none() && self.bottom.is_none() && self.left.is_none()
+    }
+
+    pub fn right_shown(&self, default: bool) -> bool {
+        self.right.unwrap_or(default)
+    }
+
+    pub fn bottom_shown(&self, default: bool) -> bool {
+        self.bottom.unwrap_or(default)
+    }
+
+    pub fn left_shown(&self, default: bool) -> bool {
+        self.left.unwrap_or(default)
+    }
+}
+
+/// The six kinds of line of a schedule's table.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rules {
+    /// Its outer frame.
+    #[serde(default, skip_serializing_if = "Rule::is_empty")]
+    pub frame: Rule,
+    /// The line under its title.
+    #[serde(default, skip_serializing_if = "Rule::is_empty")]
+    pub title: Rule,
+    /// The line under its headings.
+    #[serde(default, skip_serializing_if = "Rule::is_empty")]
+    pub header: Rule,
+    /// The lines between its body rows.
+    #[serde(default, skip_serializing_if = "Rule::is_empty")]
+    pub rows: Rule,
+    /// The lines between its columns.
+    #[serde(default, skip_serializing_if = "Rule::is_empty")]
+    pub columns: Rule,
+    /// The line above its totals row.
+    #[serde(default, skip_serializing_if = "Rule::is_empty")]
+    pub totals: Rule,
+    /// Top, left and right lines of the title's contour, styled by `rules.title`.
+    #[serde(default, skip_serializing_if = "TitleEdges::is_empty")]
+    pub title_edges: TitleEdges,
+    /// Right, bottom and left sides of the frame contour around the heading, cells and totals below the title, styled by
+    /// `rules.frame` (each overrides `frame.visible`); its top side is the title's bottom line (`title`).
+    #[serde(default, skip_serializing_if = "FrameEdges::is_empty")]
+    pub frame_edges: FrameEdges,
+}
+
+impl Rules {
+    pub fn is_empty(&self) -> bool {
+        self.frame.is_empty()
+            && self.title.is_empty()
+            && self.header.is_empty()
+            && self.rows.is_empty()
+            && self.columns.is_empty()
+            && self.totals.is_empty()
+            && self.title_edges.is_empty()
+            && self.frame_edges.is_empty()
+    }
+}
+
+/// How a schedule's table is dressed: its four zones' lettering and fills, its title, row heights, padding, striping and
+/// lines. Every setting left out keeps the default or follows the schedule's text type.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Appearance {
+    #[serde(default, skip_serializing_if = "TextStyle::is_empty")]
+    pub title: TextStyle,
+    #[serde(default, skip_serializing_if = "TextStyle::is_empty")]
+    pub heading: TextStyle,
+    #[serde(default, skip_serializing_if = "TextStyle::is_empty")]
+    pub cell: TextStyle,
+    #[serde(default, skip_serializing_if = "TextStyle::is_empty")]
+    pub total: TextStyle,
+    /// Column headings' letter case.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_case: Option<TextCase>,
+    /// The default orientation of column headings; a field's own heading orientation takes precedence. Horizontal without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_orientation: Option<HeadingOrientation>,
+    /// Where a cell's text sits in a row taller than it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertical_alignment: Option<VerticalAlignment>,
+    /// Wrap heading and cell text to the column's width when the column has its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<bool>,
+    /// Fill of every other body row (the second, fourth…), on paper.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stripe: Option<[u8; 3]>,
+    /// Whether the schedule's title is drawn above its table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_visible: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_alignment: Option<Alignment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_height_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_height_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub row_height_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_height_mm: Option<f64>,
+    /// Room either side of a cell's text, and above and below it, mm.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_padding_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Rules::is_empty")]
+    pub rules: Rules,
+}
+
+impl Appearance {
+    pub fn is_empty(&self) -> bool {
+        self == &Appearance::default()
+    }
+
+    /// Its zone style for `zone`: title, heading, cell or total.
+    pub fn zone(&self, zone: Zone) -> &TextStyle {
+        match zone {
+            Zone::Title => &self.title,
+            Zone::Heading => &self.heading,
+            Zone::Cell => &self.cell,
+            Zone::Total => &self.total,
+        }
+    }
+
+    pub fn zone_mut(&mut self, zone: Zone) -> &mut TextStyle {
+        match zone {
+            Zone::Title => &mut self.title,
+            Zone::Heading => &mut self.heading,
+            Zone::Cell => &mut self.cell,
+            Zone::Total => &mut self.total,
+        }
+    }
+
+    /// The letter case `zone` is drawn in: its own, else the legacy `heading_case` for headings, else as typed.
+    pub fn zone_case(&self, zone: Zone) -> TextCase {
+        match zone {
+            Zone::Title => self.title.case.unwrap_or_default(),
+            Zone::Heading => self.heading.case.or(self.heading_case).unwrap_or_default(),
+            Zone::Cell => self.cell.case.unwrap_or_default(),
+            Zone::Total => self.total.case.or(self.cell.case).unwrap_or_default(),
+        }
+    }
+
+    /// Whether one of its zones names text type `name`.
+    pub fn uses_text_type(&self, name: &str) -> bool {
+        [&self.title, &self.heading, &self.cell, &self.total].into_iter().any(|zone| zone.text_type.as_deref() == Some(name))
+    }
+
+    /// Whether one of its six rules names line style `name`.
+    pub fn uses_line_style(&self, name: &str) -> bool {
+        [&self.rules.frame, &self.rules.title, &self.rules.header, &self.rules.rows, &self.rules.columns, &self.rules.totals]
+            .into_iter()
+            .any(|rule| rule.line_style.as_deref() == Some(name))
+    }
+}
+
+/// One of the four parts of a schedule's table that have lettering of their own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Zone {
+    Title,
+    Heading,
+    Cell,
+    Total,
+}
+
+/// A conditional format: a field whose cells hold a value `op` compares with `value` takes these looks. Colours are RGB,
+/// and `bold` emboldens the cell's text.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConditionalFormat {
+    pub field: String,
+    pub op: Op,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub value: Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_color: Option<[u8; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<[u8; 3]>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
+}
+
+/// A field's visual formatting, as a named schedule style keeps it: copied between schedules by field name.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldStyle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<Alignment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_alignment: Option<Alignment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_orientation: Option<HeadingOrientation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_orientation: Option<HeadingOrientation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertical_alignment: Option<VerticalAlignment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_vertical_alignment: Option<VerticalAlignment>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_text_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_text_type: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub heading_font: Option<String>,
+    #[serde(default, skip_serializing)]
+    pub cell_font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_case: Option<TextCase>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_case: Option<TextCase>,
+    /// A line style of the project's drawing this column's heading borders use; falls back to `border_line_style`, then
+    /// the table's rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_border_line_style: Option<String>,
+    /// A line style of the project's drawing this column's cell (and totals) borders use; falls back to
+    /// `border_line_style`, then the table's rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_border_line_style: Option<String>,
+    /// Legacy line style for the whole column's borders (both its heading and its cells): used for either whose own style
+    /// is unsaid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_line_style: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_pen: Option<crate::pen::Pen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_weight_mm: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<FieldFormat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_format: Option<FieldFormat>,
+}
+
+impl FieldStyle {
+    pub fn is_empty(&self) -> bool {
+        self == &FieldStyle::default()
+    }
+
+    /// Whether it names text type `name`.
+    pub fn uses_text_type(&self, name: &str) -> bool {
+        [self.text_type.as_deref(), self.heading_text_type.as_deref(), self.cell_text_type.as_deref()].contains(&Some(name))
+    }
+
+    /// Whether it names line style `name`.
+    pub fn uses_line_style(&self, name: &str) -> bool {
+        [self.border_line_style.as_deref(), self.heading_border_line_style.as_deref(), self.cell_border_line_style.as_deref()]
+            .contains(&Some(name))
+    }
+}
+
+/// A named schedule style: a table's appearance, its conditional formats and its fields' visual formatting, kept by the
+/// project to dress another schedule alike.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleStyle {
+    #[serde(default, skip_serializing_if = "Appearance::is_empty")]
+    pub appearance: Appearance,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditional: Vec<ConditionalFormat>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, FieldStyle>,
+}
+
+impl ScheduleStyle {
+    pub fn is_empty(&self) -> bool {
+        self.appearance.is_empty() && self.conditional.is_empty() && self.fields.is_empty()
+    }
+
+    /// Whether its appearance or a field's formatting names text type `name`.
+    pub fn uses_text_type(&self, name: &str) -> bool {
+        self.appearance.uses_text_type(name) || self.fields.values().any(|f| f.uses_text_type(name))
+    }
+
+    /// Whether its appearance or a field's formatting names line style `name`.
+    pub fn uses_line_style(&self, name: &str) -> bool {
+        self.appearance.uses_line_style(name) || self.fields.values().any(|f| f.uses_line_style(name))
+    }
+}
+
+/// The most conditional format rules a schedule has.
+pub const MAX_CONDITIONAL: usize = 32;
+
+/// A field's own format: its decimals, whether its cells carry their unit, a thousands separator, and a prefix and suffix
+/// around each value. Each left out follows the project's settings (or, for units, the schedule's).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldFormat {
+    /// Decimal places: 0 to 6, for numbers, lengths, areas and volumes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decimals: Option<u8>,
+    /// Whether the cell shows its unit; none follows the project's setting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_units: Option<bool>,
+    /// Whether numbers show a comma every three places before the point.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thousands: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+}
+
+impl FieldFormat {
+    pub fn is_empty(&self) -> bool {
+        self == &FieldFormat::default()
+    }
+}
+
+/// What a grouped schedule shows in a cell whose rows hold several values.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Varies {
+    /// The word `<varies>`.
+    Varies,
+    /// Text of its own.
+    Custom(String),
+}
+
 /// A schedule's column: one of its category's fields, or, with `formula`, a calculated one of its
 /// own.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -55,6 +564,117 @@ pub struct Field {
     /// Summed in a totals row under the rows, and over each group.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub total: bool,
+    /// Averaged (arithmetic mean) in a totals row under the rows, and over each group. Exclusive with `total`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub middle: bool,
+    /// Its cells' alignment; follows the appearance's Cells alignment when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alignment: Option<Alignment>,
+    /// Its heading's alignment, where it differs from the cells'; follows the appearance's Heading alignment, then the
+    /// cells' alignment, without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_alignment: Option<Alignment>,
+    /// Its heading's orientation; the appearance's Heading orientation without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_orientation: Option<HeadingOrientation>,
+    /// Its cells' orientation; the appearance's Cells orientation without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_orientation: Option<HeadingOrientation>,
+    /// Its cells' vertical alignment; follows the appearance's Cells vertical alignment, then the schedule's vertical
+    /// alignment, without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vertical_alignment: Option<VerticalAlignment>,
+    /// Its heading's vertical alignment; follows the appearance's Heading then Cells vertical alignment without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_vertical_alignment: Option<VerticalAlignment>,
+    /// Its column's width on paper, mm; fitted to its contents when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width_mm: Option<f64>,
+    /// The text type the whole column is lettered in (legacy): its heading and its cells use it unless their own
+    /// `heading_text_type`/`cell_text_type` says otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
+    /// The text type this column's heading alone is lettered in; follows `text_type`, then the schedule's text type.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_text_type: Option<String>,
+    /// The text type this column's cells (and totals) alone are lettered in; follows `text_type`, then the schedule's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_text_type: Option<String>,
+    /// Legacy direct font family override; ignored, fonts come from text types only.
+    #[serde(default, skip_serializing)]
+    pub heading_font: Option<String>,
+    /// Legacy direct font family override; ignored, fonts come from text types only.
+    #[serde(default, skip_serializing)]
+    pub cell_font: Option<String>,
+    /// Its heading's letter case; follows the appearance's Heading case when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_case: Option<TextCase>,
+    /// Its cells' letter case; follows the appearance's Cells case when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_case: Option<TextCase>,
+    /// A line style of the project's drawing this column's heading borders use; falls back to `border_line_style`, then
+    /// the table's rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub heading_border_line_style: Option<String>,
+    /// A line style of the project's drawing this column's cell (and totals) borders use; falls back to
+    /// `border_line_style`, then the table's rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cell_border_line_style: Option<String>,
+    /// Legacy line style for the whole column's borders (both its heading and its cells): used for either whose own style
+    /// is unsaid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_line_style: Option<String>,
+    /// Legacy pen for this column's own borders, used when no border line style is named.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_pen: Option<crate::pen::Pen>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_weight_mm: Option<f64>,
+    /// Text put before and after each non-empty cell of this field (text, numbers and all); none adds nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub suffix: Option<String>,
+    /// Left out of the table on sheets and in its view, while it still filters and sorts it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+    /// Its own decimals, units and prefix and suffix; none keeps the project's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<FieldFormat>,
+    /// Its totals' own format, where they differ from its cells'; the cells' without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_format: Option<FieldFormat>,
+    /// What its grouped cells say when the rows' values differ; none leaves them empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub varies: Option<Varies>,
+}
+
+impl Field {
+    /// Whether the column's heading or cells name text type `name`.
+    pub fn uses_text_type(&self, name: &str) -> bool {
+        [self.text_type.as_deref(), self.heading_text_type.as_deref(), self.cell_text_type.as_deref()].contains(&Some(name))
+    }
+
+    /// Whether one of the column's border settings names line style `name`.
+    pub fn uses_line_style(&self, name: &str) -> bool {
+        [self.border_line_style.as_deref(), self.heading_border_line_style.as_deref(), self.cell_border_line_style.as_deref()]
+            .contains(&Some(name))
+    }
+}
+
+impl crate::model::Schedule {
+    /// Whether its lettering, appearance or a field names text type `name`.
+    pub fn uses_text_type(&self, name: &str) -> bool {
+        self.text_type.as_deref() == Some(name)
+            || self.appearance.uses_text_type(name)
+            || self.fields.iter().any(|f| f.uses_text_type(name))
+    }
+
+    /// Whether its borders, a rule or a field names line style `name`.
+    pub fn uses_line_style(&self, name: &str) -> bool {
+        self.border_line_style.as_deref() == Some(name)
+            || self.appearance.uses_line_style(name)
+            || self.fields.iter().any(|f| f.uses_line_style(name))
+    }
 }
 
 /// How a filter holds a field's value up to its own.
@@ -98,13 +718,51 @@ pub struct Sort {
 /// The most fields, filters or sort fields a schedule has.
 pub const MAX_FIELDS: usize = 64;
 
-/// A column of a table: its heading, and what its cells hold.
-#[derive(Clone, Debug, PartialEq)]
+/// The most decimal places a field's own format may ask for.
+pub const MAX_DECIMALS: u8 = 6;
+
+/// A column of a table: its heading, what its cells hold, and how they are shown.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Column {
+    /// The field's name (not its heading), for conditional formats and named styles.
+    pub field: String,
     pub heading: String,
     pub kind: Kind,
+    pub alignment: Alignment,
+    pub cell_orientation: HeadingOrientation,
+    pub vertical_alignment: VerticalAlignment,
+    pub heading_alignment: Alignment,
+    pub heading_orientation: HeadingOrientation,
+    pub heading_vertical_alignment: VerticalAlignment,
+    pub total_alignment: Alignment,
+    pub total_orientation: HeadingOrientation,
+    pub total_vertical_alignment: VerticalAlignment,
+    pub middle: bool,
+    pub format: Option<FieldFormat>,
+    pub total_format: Option<FieldFormat>,
+    pub prefix: Option<String>,
+    pub suffix: Option<String>,
+    pub total_prefix: Option<String>,
+    pub total_suffix: Option<String>,
+    pub width_mm: Option<f64>,
+    pub heading_text_type: Option<String>,
+    pub cell_text_type: Option<String>,
+    /// The heading's letter case, already resolved against the appearance.
+    pub heading_case: TextCase,
+    /// The cells' letter case, already resolved against the appearance.
+    pub cell_case: TextCase,
+    /// The totals row's letter case for this column, already resolved against the appearance.
+    pub total_case: TextCase,
+    /// The heading's own border line style, already fallen back to the legacy `border_line_style`.
+    pub heading_border_line_style: Option<String>,
+    /// The cells' (and totals') own border line style, already fallen back to the legacy `border_line_style`.
+    pub cell_border_line_style: Option<String>,
+    pub border_line_style: Option<String>,
+    pub border_pen: Option<crate::pen::Pen>,
+    pub border_weight_mm: Option<f64>,
 }
 
+#[derive(Clone, Debug)]
 pub struct Table {
     pub columns: Vec<Column>,
     pub rows: Vec<Vec<Value>>,
@@ -251,6 +909,10 @@ const WEIGHT: Own = (msg!("Weight"), Kind::Number, From::Key("weight_kg"));
 const ROOM_NUMBER: Own = (msg!("Room Number"), Kind::Text, From::Key("room_number"));
 const ROOM_NAME: Own = (msg!("Room Name"), Kind::Text, From::Key("room_name"));
 const VOLUME: Own = (msg!("Volume"), Kind::Volume, From::Key("volume_m3"));
+/// A graded toposolid's earthworks against the ground it was graded from (`site::cutfill`).
+const CUT: Own = (msg!("Cut"), Kind::Volume, From::Key("cut_m3"));
+const FILL: Own = (msg!("Fill"), Kind::Volume, From::Key("fill_m3"));
+const NET_CUT_FILL: Own = (msg!("Net Cut/Fill"), Kind::Volume, From::Key("net_cut_fill_m3"));
 /// The formwork a member needs (`quantities`), in m², the weight of the bars it hosts, kg, and that over its volume, kg/m³.
 const FORMWORK: Own = (msg!("Formwork Area"), Kind::Area, From::Key("formwork_m2"));
 const REBAR_WEIGHT: Own = (msg!("Rebar Weight"), Kind::Number, From::Key("rebar_kg"));
@@ -345,11 +1007,37 @@ const OWN: &[(&str, usize, &[Own])] = &[
         6,
         &[ID, TYPE, LEVEL, LENGTH, HEIGHT, THICKNESS, AREA, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
+    ("wallsweep", 6, &[HOST_WALL, PROFILE, TYPE, LEVEL, LENGTH, VOLUME, ID, COUNT]),
     // A curtain wall's parts have no ids of their own: `host` is its wall, what picking a row selects.
     ("curtainpanel", 5, &[TYPE, WIDTH, HEIGHT, AREA, HOST_WALL, THICKNESS, COUNT]),
     ("mullion", 3, &[TYPE, LENGTH, HOST_WALL, COUNT]),
+    // A roof's fascias (Revit's Roofs > Fascias), a row each.
+    ("fascia", 4, &[TYPE, LENGTH, MARK, ("Roof", Kind::Number, From::Key("roof")), LEVEL, COUNT]),
     (
         "floor",
+        5,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            AREA,
+            THICKNESS,
+            PLAN_AREA,
+            OPENINGS_AREA,
+            OFFSET,
+            COUNT,
+            (ui_msg!("Structural"), Kind::YesNo, From::Flag("structural")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            VOLUME,
+            FORMWORK,
+            REBAR_WEIGHT,
+            REBAR_RATIO,
+        ],
+    ),
+    (
+        "hardscape",
         5,
         &[
             ID,
@@ -376,7 +1064,31 @@ const OWN: &[(&str, usize, &[Own])] = &[
         5,
         &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
-    ("toposolid", 5, &[NAME, LEVEL, AREA, VOLUME, THICKNESS, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    (
+        "toposolid",
+        5,
+        &[
+            NAME,
+            LEVEL,
+            AREA,
+            VOLUME,
+            THICKNESS,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            CUT,
+            FILL,
+            NET_CUT_FILL,
+            (msg!("Path Length"), Kind::Length, From::Metres("path_m")),
+            (msg!("Curb Length"), Kind::Length, From::Metres("curb_m")),
+        ],
+    ),
+    (
+        "toposurface",
+        4,
+        &[NAME, AREA, (msg!("Points"), Kind::Number, From::Key("points")), (msg!("Source"), Kind::Text, From::Key("source")), COUNT],
+    ),
     (
         "roof",
         4,
@@ -586,6 +1298,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ),
     ("downconductor", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     ("groundconductor", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    ("curb", 7, &[ID, TYPE, LEVEL, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "wire",
         6,
@@ -617,6 +1330,56 @@ const OWN: &[(&str, usize, &[Own])] = &[
             ("Voltage", Kind::Number, From::Key("voltage_v")),
             ("Classification", Kind::Text, From::Key("classification")),
             COUNT,
+        ],
+    ),
+    // What is planted (`crate::plants::schedule`): a placed plant, or the plants of one type of a planting area, with
+    // the plant's values of the database beside its own.
+    (
+        "planting",
+        6,
+        &[
+            (msg!("Botanical Name"), Kind::Text, From::Key("plant_botanical")),
+            (msg!("Common Name"), Kind::Text, From::Key("plant_common")),
+            COUNT,
+            (msg!("Shown Height"), Kind::Length, From::Key("shown_height")),
+            (msg!("Shown Spread"), Kind::Length, From::Key("shown_spread")),
+            (msg!("Age"), Kind::Number, From::Key("age")),
+            (msg!("Planted Height"), Kind::Length, From::Key("planted_height")),
+            FAMILY,
+            TYPE,
+            LEVEL,
+            (msg!("Plant Family"), Kind::Text, From::Key("plant_family")),
+            (msg!("Habit"), Kind::Text, From::Key("plant_habit")),
+            (msg!("Leaf Retention"), Kind::Text, From::Key("plant_leaf")),
+            (msg!("Mature Height"), Kind::Length, From::Key("mature_height")),
+            (msg!("Mature Spread"), Kind::Length, From::Key("mature_spread")),
+            (msg!("Years to Maturity"), Kind::Number, From::Key("years_to_mature")),
+            (msg!("Growth Rate"), Kind::Text, From::Key("plant_growth_rate")),
+            (msg!("Water Need"), Kind::Text, From::Key("plant_water_need")),
+            (msg!("Water per Week"), Kind::Number, From::Key("plant_water_mm_week")),
+            // Litres a week: its plant's millimetres a week over its canopy, or over its share of a planting area.
+            (msg!("Water Need Total"), Kind::Number, From::Key("water_l_week")),
+            (msg!("Hardiness Zones"), Kind::Text, From::Key("plant_hardiness_zone")),
+            (msg!("Minimum Temperature"), Kind::Number, From::Key("plant_min_temp_c")),
+            (msg!("Light"), Kind::Text, From::Key("plant_light")),
+            (msg!("Soil"), Kind::Text, From::Key("plant_soil")),
+            (msg!("Soil pH"), Kind::Text, From::Key("plant_ph")),
+            (msg!("Foliage Colour"), Kind::Text, From::Key("plant_foliage_color")),
+            (msg!("Flower Colour"), Kind::Text, From::Key("plant_flower_color")),
+            (msg!("Bloom Months"), Kind::Text, From::Key("plant_bloom")),
+            (msg!("Uses"), Kind::Text, From::Key("plant_uses")),
+            (msg!("Native Regions"), Kind::Text, From::Key("plant_native")),
+            (msg!("Toxic to Pets"), Kind::Text, From::Key("plant_toxic_pets")),
+            (msg!("Invasive In"), Kind::Text, From::Key("plant_invasive")),
+            (msg!("Database Source"), Kind::Text, From::Key("plant_source")),
+            // A planting area's: the ground its plants of this type take, their share of its plants, and how thick they stand.
+            AREA,
+            (msg!("Share"), Kind::Number, From::Key("share")),
+            (msg!("Density"), Kind::Number, From::Key("density")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            ("Host", Kind::Number, From::Ref("host_element")),
         ],
     ),
     (
@@ -781,7 +1544,12 @@ pub fn all_categories() -> Vec<&'static str> {
 pub fn built() -> Vec<&'static str> {
     categories()
         .into_iter()
-        .filter(|c| !matches!(*c, "room" | "level" | "mass" | "massfloor" | "framingmember" | "propertyline" | "sheet"))
+        .filter(|c| {
+            !matches!(
+                *c,
+                "room" | "level" | "mass" | "massfloor" | "framingmember" | "wallsweep" | "fascia" | "propertyline" | "planting" | "sheet"
+            )
+        })
         .collect()
 }
 
@@ -899,8 +1667,24 @@ pub(crate) fn holding(k: Kind) -> &'static str {
 
 /// Whether schedule `sc` is sound: of a category there are schedules of; its fields its category's
 /// or calculated from them (each once, formulas reading numbers, none coming back to itself), its
-/// totals of numbers; filtering and sorting by its fields, filters comparing what the field holds.
+/// totals of numbers; filtering and sorting by its fields, filters comparing what the field holds;
+/// its formatting a text type the project has and a border pen or width it draws with.
 pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
+    if let Some(name) = &sc.text_type
+        && !m.text_types.contains_key(name)
+    {
+        let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
+        return Err(format!("there's no text type `{name}` (there are: {})", there.join(", ")));
+    }
+    if sc.border_pen.is_some_and(|p| !p.is_valid()) {
+        return Err(format!("`border_pen`: a line weight is a pen, a whole number from 0 (a hairline) to {}", crate::pen::MAX_PEN));
+    }
+    if let Some(w) = sc.border_weight_mm {
+        let (lo, hi) = (crate::pen::WIDTH_RANGE.start(), crate::pen::WIDTH_RANGE.end());
+        if !(w.is_finite() && crate::pen::WIDTH_RANGE.contains(&w)) {
+            return Err(format!("`border_weight_mm`: {w} isn't a width on paper from {lo} to {hi} mm"));
+        }
+    }
     if let Some(t) = &sc.takeoff {
         if category(&sc.of) != "takeoff" {
             return Err(format!("a takeoff's `of` is `takeoff`, not `{}`", sc.of));
@@ -920,13 +1704,12 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     if sc.categories.len() > MAX_FIELDS {
         return Err(format!("it lists {} categories; a schedule lists up to {MAX_FIELDS}", sc.categories.len()));
     }
-    if let Some(c) = sc
-        .categories
-        .iter()
-        .find(|c| !categories().contains(&category(c).as_str()) || matches!(category(c).as_str(), "massfloor" | "framingmember" | "sheet"))
-    {
-        let there: Vec<&str> = categories().into_iter().filter(|c| !matches!(*c, "massfloor" | "framingmember" | "sheet")).collect();
-        return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
+    if !sc.categories.is_empty() {
+        let there: Vec<&str> =
+            categories().into_iter().filter(|c| !matches!(*c, "massfloor" | "framingmember" | "wallsweep" | "fascia" | "sheet")).collect();
+        if let Some(c) = sc.categories.iter().find(|c| !there.contains(&category(c).as_str())) {
+            return Err(format!("`{c}` isn't a category a multi-category schedule lists; there are: {}", there.join(", ")));
+        }
     }
     if let Some((of, name)) = builtin(Some(&sc.name), None).filter(|(of, _)| *of != cat) {
         return Err(format!("`{}` is the {of}s' {name} every project has; call a schedule of {cat}s something else", sc.name));
@@ -980,22 +1763,359 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
     for f in fields.iter().filter(|f| f.formula.is_some()) {
         kinds.insert(&f.name, f.kind.unwrap_or_default());
     }
+    if !fields.is_empty() && fields.iter().all(|f| f.hidden) {
+        return Err("every field is hidden; a schedule shows at least one".to_string());
+    }
+    for f in &fields {
+        let kind = kinds.get(f.name.as_str()).copied().unwrap_or_default();
+        let who = format!("field `{}`", f.name);
+        if let Some(fmt) = &f.format {
+            check_format(&who, fmt, Some(kind))?;
+        }
+        if let Some(fmt) = &f.total_format {
+            if !matches!(kind, Kind::Number | Kind::Length | Kind::Area | Kind::Volume) {
+                return Err(format!("{who} holds {}; only numbers, lengths, areas and volumes have a format", holding(kind)));
+            }
+            check_format(&who, fmt, Some(kind))?;
+        }
+        if let Some(w) = f.width_mm
+            && !(w.is_finite() && COLUMN_WIDTH_MM.contains(&w))
+        {
+            return Err(format!("{who}: a column width is {} to {} mm on paper, not {w}", COLUMN_WIDTH_MM.start(), COLUMN_WIDTH_MM.end()));
+        }
+        for (what, name) in
+            [("text_type", &f.text_type), ("heading_text_type", &f.heading_text_type), ("cell_text_type", &f.cell_text_type)]
+        {
+            if let Some(name) = name
+                && !m.text_types.contains_key(name)
+            {
+                let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
+                return Err(format!("{who}: {what}: there's no text type `{name}` (there are: {})", there.join(", ")));
+            }
+        }
+        for (what, name) in [
+            ("border_line_style", &f.border_line_style),
+            ("heading_border_line_style", &f.heading_border_line_style),
+            ("cell_border_line_style", &f.cell_border_line_style),
+        ] {
+            if let Some(name) = name
+                && !m.line_styles.contains_key(name)
+            {
+                let there: Vec<&str> = m.line_styles.keys().map(String::as_str).collect();
+                return Err(format!("{who}: {what}: there's no line style `{name}` (there are: {})", there.join(", ")));
+            }
+        }
+        if f.border_pen.is_some_and(|p| !p.is_valid()) {
+            return Err(format!("{who}: border_pen is a pen, a whole number from 0 to {}", crate::pen::MAX_PEN));
+        }
+        if let Some(w) = f.border_weight_mm {
+            let (lo, hi) = (crate::pen::WIDTH_RANGE.start(), crate::pen::WIDTH_RANGE.end());
+            if !(w.is_finite() && crate::pen::WIDTH_RANGE.contains(&w)) {
+                return Err(format!("{who}: border_weight_mm is a width on paper from {lo} to {hi} mm, not {w}"));
+            }
+        }
+        for (what, text) in [("prefix", f.prefix.as_deref()), ("suffix", f.suffix.as_deref())] {
+            if let Some(text) = text
+                && (text.chars().count() > MAX_TEXT || text.contains(['\n', '\r']))
+            {
+                return Err(format!("{who}: `{what}` is one line of up to {MAX_TEXT} characters"));
+            }
+        }
+        if let Some(Varies::Custom(text)) = &f.varies
+            && (text.chars().count() > MAX_TEXT || text.contains(['\n', '\r']))
+        {
+            return Err(format!("{who}: a custom varies text is one line of up to {MAX_TEXT} characters"));
+        }
+    }
+    if let Some(label) = &sc.total_label
+        && (label.chars().count() > MAX_TEXT || label.contains(['\n', '\r']))
+    {
+        return Err(format!("`total_label` is one line of up to {MAX_TEXT} characters"));
+    }
+    if let Some(name) = &sc.border_line_style
+        && !m.line_styles.contains_key(name)
+    {
+        let there: Vec<&str> = m.line_styles.keys().map(String::as_str).collect();
+        return Err(format!("`border_line_style`: there's no line style `{name}` (there are: {})", there.join(", ")));
+    }
+    for (what, style) in [
+        ("title", &sc.appearance.title),
+        ("heading", &sc.appearance.heading),
+        ("cell", &sc.appearance.cell),
+        ("total", &sc.appearance.total),
+    ] {
+        if let Some(name) = &style.text_type
+            && !m.text_types.contains_key(name)
+        {
+            let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
+            return Err(format!("appearance.{what}: there's no text type `{name}` (there are: {})", there.join(", ")));
+        }
+    }
+    check_appearance(&sc.appearance)?;
+    for (what, rule) in [
+        ("frame", &sc.appearance.rules.frame),
+        ("title", &sc.appearance.rules.title),
+        ("header", &sc.appearance.rules.header),
+        ("rows", &sc.appearance.rules.rows),
+        ("columns", &sc.appearance.rules.columns),
+        ("totals", &sc.appearance.rules.totals),
+    ] {
+        if let Some(name) = &rule.line_style
+            && !m.line_styles.contains_key(name)
+        {
+            let there: Vec<&str> = m.line_styles.keys().map(String::as_str).collect();
+            return Err(format!("appearance.rules.{what}: there's no line style `{name}` (there are: {})", there.join(", ")));
+        }
+    }
+    check_conditional(&sc.conditional, &fields, &kinds)?;
     let mut depths = BTreeMap::new();
     for name in formulas.keys() {
         follow(name, &formulas, &kinds, &unknown, &mut Vec::new(), &mut depths)?;
     }
-    if let Some(f) = fields
-        .iter()
-        .find(|f| f.total && !matches!(kinds.get(f.name.as_str()), Some(Kind::Number | Kind::Length | Kind::Area | Kind::Volume)))
-    {
+    if let Some(f) = fields.iter().find(|f| {
+        (f.total || f.middle) && !matches!(kinds.get(f.name.as_str()), Some(Kind::Number | Kind::Length | Kind::Area | Kind::Volume))
+    }) {
         let k = kinds.get(f.name.as_str()).copied().unwrap_or_default();
-        return Err(format!("field `{}` holds {}; only numbers, lengths and areas total", f.name, holding(k)));
+        return Err(format!("field `{}` holds {}; only numbers, lengths and areas total or average", f.name, holding(k)));
+    }
+    if let Some(f) = fields.iter().find(|f| f.total && f.middle) {
+        return Err(format!("field `{}`: calculation is either total or middle, not both", f.name));
     }
     for flt in &sc.filters {
         check_filter(flt, &kinds, &unknown)?;
     }
     if let Some(s) = sc.sort.iter().find(|s| !kinds.contains_key(s.field.as_str())) {
         return Err(format!("sorting: {}", unknown(&s.field)));
+    }
+    Ok(())
+}
+
+/// The bounds of a column's width on paper, mm.
+pub const COLUMN_WIDTH_MM: std::ops::RangeInclusive<f64> = 1.0..=2000.0;
+/// The bounds of a title's, heading's, row's or total's height on paper, mm.
+pub const ROW_HEIGHT_MM: std::ops::RangeInclusive<f64> = 0.5..=500.0;
+/// The bounds of the room either side of a cell's text, and above and below it, mm.
+pub const CELL_PADDING_MM: std::ops::RangeInclusive<f64> = 0.0..=50.0;
+
+/// Whether `fmt` is a sound field format for a field holding `kind` (none when unknown, as in a named schedule style).
+fn check_format(who: &str, fmt: &FieldFormat, kind: Option<Kind>) -> Result<(), String> {
+    if let Some(kind) = kind
+        && !matches!(kind, Kind::Number | Kind::Length | Kind::Area | Kind::Volume)
+    {
+        return Err(format!("{who} holds {}; only numbers, lengths, areas and volumes have a format", holding(kind)));
+    }
+    if let Some(d) = fmt.decimals
+        && d > MAX_DECIMALS
+    {
+        return Err(format!("{who}: decimals is 0 to {MAX_DECIMALS}, not {d}"));
+    }
+    for (what, text) in [("prefix", fmt.prefix.as_deref()), ("suffix", fmt.suffix.as_deref())] {
+        if let Some(text) = text
+            && (text.chars().count() > MAX_TEXT || text.contains(['\n', '\r']))
+        {
+            return Err(format!("{who}: `{what}` is one line of up to {MAX_TEXT} characters"));
+        }
+    }
+    Ok(())
+}
+
+/// Whether one kind of line's settings are sound: its pen 0 to 16, its exact width 0.01 to 20 mm.
+fn check_rule(who: &str, r: &Rule) -> Result<(), String> {
+    if r.pen.is_some_and(|p| !p.is_valid()) {
+        return Err(format!("{who}: a line weight is a pen, a whole number from 0 (a hairline) to {}", crate::pen::MAX_PEN));
+    }
+    if let Some(w) = r.weight_mm {
+        let (lo, hi) = (crate::pen::WIDTH_RANGE.start(), crate::pen::WIDTH_RANGE.end());
+        if !(w.is_finite() && crate::pen::WIDTH_RANGE.contains(&w)) {
+            return Err(format!("{who}: weight_mm is a width on paper from {lo} to {hi} mm, not {w}"));
+        }
+    }
+    Ok(())
+}
+
+/// Whether a schedule's table appearance is sound: heights and padding in range, each rule's pen and weight, and the
+/// legacy direct text-style fields ignored (fonts come from text types).
+pub fn check_appearance(app: &Appearance) -> Result<(), String> {
+    for (name, height) in [
+        ("title_height_mm", app.title_height_mm),
+        ("heading_height_mm", app.heading_height_mm),
+        ("row_height_mm", app.row_height_mm),
+        ("total_height_mm", app.total_height_mm),
+    ] {
+        if let Some(h) = height
+            && !(h.is_finite() && ROW_HEIGHT_MM.contains(&h))
+        {
+            return Err(format!(
+                "appearance.{name}: a height is {} to {} mm on paper, not {h}",
+                ROW_HEIGHT_MM.start(),
+                ROW_HEIGHT_MM.end()
+            ));
+        }
+    }
+    if let Some(p) = app.cell_padding_mm
+        && !(p.is_finite() && CELL_PADDING_MM.contains(&p))
+    {
+        return Err(format!("appearance.cell_padding_mm: padding is {} to {} mm, not {p}", CELL_PADDING_MM.start(), CELL_PADDING_MM.end()));
+    }
+    for (name, rule) in [
+        ("frame", &app.rules.frame),
+        ("title", &app.rules.title),
+        ("header", &app.rules.header),
+        ("rows", &app.rules.rows),
+        ("columns", &app.rules.columns),
+        ("totals", &app.rules.totals),
+    ] {
+        check_rule(&format!("appearance.rules.{name}"), rule)?;
+    }
+    Ok(())
+}
+
+/// Whether a field's visual formatting (a named style's or a schedule's) is sound where its kind isn't known.
+pub fn check_field_style(who: &str, f: &FieldStyle) -> Result<(), String> {
+    if let Some(w) = f.width_mm
+        && !(w.is_finite() && COLUMN_WIDTH_MM.contains(&w))
+    {
+        return Err(format!("{who}: a column width is {} to {} mm on paper, not {w}", COLUMN_WIDTH_MM.start(), COLUMN_WIDTH_MM.end()));
+    }
+    if f.border_pen.is_some_and(|p| !p.is_valid()) {
+        return Err(format!("{who}: border_pen is a pen, a whole number from 0 to {}", crate::pen::MAX_PEN));
+    }
+    if let Some(w) = f.border_weight_mm {
+        let (lo, hi) = (crate::pen::WIDTH_RANGE.start(), crate::pen::WIDTH_RANGE.end());
+        if !(w.is_finite() && crate::pen::WIDTH_RANGE.contains(&w)) {
+            return Err(format!("{who}: border_weight_mm is a width on paper from {lo} to {hi} mm, not {w}"));
+        }
+    }
+    for (what, text) in [("prefix", f.prefix.as_deref()), ("suffix", f.suffix.as_deref())] {
+        if let Some(text) = text
+            && (text.chars().count() > MAX_TEXT || text.contains(['\n', '\r']))
+        {
+            return Err(format!("{who}: `{what}` is one line of up to {MAX_TEXT} characters"));
+        }
+    }
+    if let Some(fmt) = &f.format {
+        check_format(who, fmt, None)?;
+    }
+    if let Some(fmt) = &f.total_format {
+        check_format(who, fmt, None)?;
+    }
+    Ok(())
+}
+
+/// Whether a named schedule style is sound, and every text type and line style its appearance and fields name is in `m`.
+pub fn check_style(m: &Model, name: &str, style: &ScheduleStyle) -> Result<(), String> {
+    let who = format!("schedule style `{name}`");
+    if name.trim().is_empty() || name.chars().count() > MAX_TEXT || name.chars().any(char::is_control) {
+        return Err(format!("a schedule style's name is 1 to {MAX_TEXT} characters"));
+    }
+    check_appearance(&style.appearance).map_err(|e| format!("{who}: {e}"))?;
+    for (what, zone) in [
+        ("title", &style.appearance.title),
+        ("heading", &style.appearance.heading),
+        ("cell", &style.appearance.cell),
+        ("total", &style.appearance.total),
+    ] {
+        if let Some(t) = &zone.text_type
+            && !m.text_types.contains_key(t)
+        {
+            let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
+            return Err(format!("{who}: appearance.{what}: there's no text type `{t}` (there are: {})", there.join(", ")));
+        }
+    }
+    for (what, rule) in [
+        ("frame", &style.appearance.rules.frame),
+        ("title", &style.appearance.rules.title),
+        ("header", &style.appearance.rules.header),
+        ("rows", &style.appearance.rules.rows),
+        ("columns", &style.appearance.rules.columns),
+        ("totals", &style.appearance.rules.totals),
+    ] {
+        if let Some(s) = &rule.line_style
+            && !m.line_styles.contains_key(s)
+        {
+            let there: Vec<&str> = m.line_styles.keys().map(String::as_str).collect();
+            return Err(format!("{who}: appearance.rules.{what}: there's no line style `{s}` (there are: {})", there.join(", ")));
+        }
+    }
+    if style.conditional.len() > MAX_CONDITIONAL {
+        return Err(format!("{who}: it has {} conditional rules; up to {MAX_CONDITIONAL}", style.conditional.len()));
+    }
+    for r in &style.conditional {
+        if r.field.trim().is_empty() {
+            return Err(format!("{who}: a conditional rule needs a field"));
+        }
+        if r.text_color.is_none() && r.background.is_none() && !r.bold {
+            return Err(format!("{who}: a conditional rule on `{}` sets no colour or bold", r.field));
+        }
+    }
+    for (field, f) in &style.fields {
+        let field_who = format!("{who}, field `{field}`");
+        check_field_style(&field_who, f)?;
+        for (what, t) in [("text_type", &f.text_type), ("heading_text_type", &f.heading_text_type), ("cell_text_type", &f.cell_text_type)] {
+            if let Some(t) = t
+                && !m.text_types.contains_key(t)
+            {
+                let there: Vec<&str> = m.text_types.keys().map(String::as_str).collect();
+                return Err(format!("{field_who}: {what}: there's no text type `{t}` (there are: {})", there.join(", ")));
+            }
+        }
+        for (what, s) in [
+            ("border_line_style", &f.border_line_style),
+            ("heading_border_line_style", &f.heading_border_line_style),
+            ("cell_border_line_style", &f.cell_border_line_style),
+        ] {
+            if let Some(s) = s
+                && !m.line_styles.contains_key(s)
+            {
+                let there: Vec<&str> = m.line_styles.keys().map(String::as_str).collect();
+                return Err(format!("{field_who}: {what}: there's no line style `{s}` (there are: {})", there.join(", ")));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Whether `rules` are sound for the schedule's `fields` of these `kinds`: each names a shown field and compares a value
+/// of its kind, setting a colour or bold.
+fn check_conditional(rules: &[ConditionalFormat], fields: &[Field], kinds: &BTreeMap<&str, Kind>) -> Result<(), String> {
+    if rules.len() > MAX_CONDITIONAL {
+        return Err(format!("it has {} conditional rules; a schedule has up to {MAX_CONDITIONAL}", rules.len()));
+    }
+    for (i, r) in rules.iter().enumerate() {
+        let who = format!("conditional format {}", i + 1);
+        let Some(f) = fields.iter().find(|f| f.name == r.field) else {
+            return Err(format!("{who}: `{}` isn't a field it shows", r.field));
+        };
+        if f.hidden {
+            return Err(format!("{who}: `{}` is hidden, so has no cells to colour", r.field));
+        }
+        if r.text_color.is_none() && r.background.is_none() && !r.bold {
+            return Err(format!("{who}: it sets no colour or bold"));
+        }
+        let k = kinds.get(r.field.as_str()).copied().unwrap_or_default();
+        let text_op = matches!(r.op, Op::Contains | Op::NotContains | Op::BeginsWith | Op::NotBeginsWith | Op::EndsWith | Op::NotEndsWith);
+        if text_op && k != Kind::Text {
+            return Err(format!("{who}: `{}` holds {}, and only text contains, begins or ends", r.field, holding(k)));
+        }
+        if k == Kind::YesNo && !matches!(r.op, Op::Equals | Op::NotEquals | Op::HasValue | Op::HasNoValue) {
+            return Err(format!("{who}: yes or no only equals or doesn't"));
+        }
+        let fits = match (&r.op, k, &r.value) {
+            (Op::HasValue | Op::HasNoValue, _, v) => match v {
+                Value::Null | Value::Bool(_) => true,
+                Value::String(s) => s.chars().count() <= MAX_TEXT,
+                v => v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD),
+            },
+            (_, Kind::Text, Value::String(s)) => s.chars().count() <= MAX_TEXT,
+            (_, Kind::YesNo, Value::Bool(_)) => true,
+            (_, Kind::Number | Kind::Length | Kind::Area | Kind::Volume, v) => {
+                v.as_f64().is_some_and(|x| x.is_finite() && x.abs() <= MAX_COORD)
+            }
+            _ => false,
+        };
+        if !fits {
+            return Err(format!("{who}: it compares {} to {}", holding(k), r.value));
+        }
     }
     Ok(())
 }
@@ -1191,7 +2311,8 @@ impl Row<'_> {
                     let path: Vec<crate::geom::P2> = j.get("path").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
                     serde_json::json!(fine(path.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>()))
                 }
-                From::Count => serde_json::json!(1.0),
+                // One, but for a row that stands for more: a planting area's plants of one type.
+                From::Count => serde_json::json!(j.get(crate::plants::schedule::ROW_COUNT).and_then(Value::as_f64).unwrap_or(1.0)),
                 From::Flag(k) => Value::Bool(j.get(k).and_then(Value::as_bool).unwrap_or(false)),
                 From::Operation => j
                     .get("operation")
@@ -1273,7 +2394,7 @@ impl Row<'_> {
         let ty = self.json.get("type").and_then(Value::as_str).unwrap_or_default();
         let layers = match e.category() {
             "wall" => m.types.wall.get(ty).map(|t| &t.layers),
-            "floor" => m.types.floor.get(ty).map(|t| &t.layers),
+            "floor" | "hardscape" => m.types.floor.get(ty).map(|t| &t.layers),
             "roof" => m.types.roof.get(ty).map(|t| &t.layers),
             "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
             "toposolid" => m.types.toposolid.get(ty).map(|t| &t.layers),
@@ -1315,6 +2436,12 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     if matches!(cat, "curtainpanel" | "mullion") {
         return curtain_parts(m, cat);
     }
+    if cat == "fascia" {
+        return fascias(m);
+    }
+    if cat == "wallsweep" {
+        return wall_sweeps(m);
+    }
     if cat == MULTI {
         let cats = listed(sc);
         let rooms = Rooms::new(m);
@@ -1327,6 +2454,9 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     }
     if cat == "framingmember" {
         return framing_members(m);
+    }
+    if cat == "planting" {
+        return crate::plants::schedule::rows(m);
     }
     if cat != "massfloor" {
         let rooms = Rooms::new(m);
@@ -1346,6 +2476,22 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
                     "perimeter_m": (perimeter / 10.0).round() / 100.0, "volume_m3": (m.mass_volume(ms, z, z + up) / 1e7).round() / 100.0,
                 }),
             ));
+        }
+    }
+    out
+}
+
+/// A row for each fascia of the project's roofs: its type, length along its origin, mark and roof.
+fn fascias(m: &Model) -> Vec<(Id, &Element, Value)> {
+    let mut out = Vec::new();
+    for id in m.rare("roof") {
+        let Some(e @ Element::Roof(r)) = m.elements.get(id) else { continue };
+        for (n, f) in r.fascias.iter().enumerate() {
+            let json = serde_json::json!({
+                "id": f.id, "type": f.type_name, "length": crate::fascia::length(m, id, n), "mark": f.mark, "roof": id,
+                "level": r.level,
+            });
+            out.push((id, e, json));
         }
     }
     out
@@ -1381,6 +2527,29 @@ fn curtain_parts<'a>(m: &'a Model, cat: &str) -> Vec<(Id, &'a Element, Value)> {
     out
 }
 
+/// A row for each measured sweep, picked through its host wall.
+fn wall_sweeps(m: &Model) -> Vec<(Id, &Element, Value)> {
+    use crate::walls::sweeps::quantity;
+
+    let index = m.wall_index();
+    let mut out = Vec::new();
+    for (&id, e) in &m.elements {
+        let Element::Wall(w) = e else { continue };
+        for sweep in &w.sweeps {
+            let Some(q) = quantity::measure(m, id, w, sweep, Some(&index)) else { continue };
+            out.push((
+                id,
+                e,
+                serde_json::json!({
+                    "id": sweep.id, "host": id, "profile": sweep.profile, "type": sweep.type_name, "level": w.level,
+                    "length": fine(q.length), "volume_m3": fine(q.volume / 1e9),
+                }),
+            ));
+        }
+    }
+    out
+}
+
 /// [`table`], kept with the model for the state its elements are in: what a view asks of it on every repaint. `view` names
 /// the schedule `sc` is: the element's id, or `None` for a schedule every project has. A command's copy of the model makes
 /// the table again.
@@ -1389,6 +2558,11 @@ pub fn table_kept(m: &Model, view: Option<Id>, sc: &Schedule) -> Result<Arc<Tabl
     // elements' state the cache is kept by: it is worked out each time.
     if let Some(t) = &sc.takeoff {
         return crate::takeoff::table(m, t).map(Arc::new);
+    }
+    // The sweep's profile family and its wall type, a fascia's profile family and type, can change without an element
+    // revision.
+    if matches!(category(&sc.of).as_str(), "wallsweep" | "fascia") {
+        return table(m, sc).map(Arc::new);
     }
     let key = match view {
         Some(id) => TableKey::Element(m.guid(id)),
@@ -1448,14 +2622,64 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     let fields = chosen(sc, &cat);
     let formulas: BTreeMap<&str, (&str, Kind)> =
         fields.iter().filter_map(|f| Some((f.name.as_str(), (f.formula.as_deref()?, f.kind.unwrap_or_default())))).collect();
+    let app = &sc.appearance;
+    let default_heading_orientation = app.heading.orientation.or(app.heading_orientation).unwrap_or_default();
+    let default_total_orientation = app.total.orientation.or(app.cell.orientation).unwrap_or_default();
+    let legacy_vertical = app.vertical_alignment;
+    let default_cell_vertical = app.cell.vertical_alignment.or(legacy_vertical).unwrap_or_default();
+    let default_total_vertical = app.total.vertical_alignment.or(app.cell.vertical_alignment).or(legacy_vertical).unwrap_or_default();
     let columns: Vec<Column> = fields
         .iter()
-        .map(|f| Column {
-            heading: f.heading.clone().unwrap_or_else(|| f.name.clone()),
-            kind: match f.formula {
-                Some(_) => f.kind.unwrap_or_default(),
-                None => available.iter().find(|(n, _)| *n == f.name).map_or(Kind::Text, |(_, k)| *k),
-            },
+        .map(|f| {
+            let cell_alignment = f.alignment.or(app.cell.alignment).unwrap_or_default();
+            let cell_orientation = f.cell_orientation.or(app.cell.orientation).unwrap_or_default();
+            let heading_vertical = f
+                .heading_vertical_alignment
+                .or(app.heading.vertical_alignment)
+                .or(app.cell.vertical_alignment)
+                .or(legacy_vertical)
+                .unwrap_or_default();
+            let mut format = f.format.clone();
+            let mut total_format = f.total_format.clone();
+            let (old_fp, old_fs) = format.as_mut().map_or((None, None), |fmt| (fmt.prefix.take(), fmt.suffix.take()));
+            let (old_tp, old_ts) = total_format.as_mut().map_or((None, None), |fmt| (fmt.prefix.take(), fmt.suffix.take()));
+            let format = format.filter(|fmt| !fmt.is_empty());
+            let total_format = total_format.filter(|fmt| !fmt.is_empty());
+            Column {
+                field: f.name.clone(),
+                heading: f.heading.clone().unwrap_or_else(|| f.name.clone()),
+                kind: match f.formula {
+                    Some(_) => f.kind.unwrap_or_default(),
+                    None => available.iter().find(|(n, _)| *n == f.name).map_or(Kind::Text, |(_, k)| *k),
+                },
+                alignment: cell_alignment,
+                cell_orientation,
+                vertical_alignment: f.vertical_alignment.unwrap_or(default_cell_vertical),
+                heading_alignment: f.heading_alignment.or(app.heading.alignment).unwrap_or(cell_alignment),
+                heading_orientation: f.heading_orientation.unwrap_or(default_heading_orientation),
+                heading_vertical_alignment: heading_vertical,
+                total_alignment: app.total.alignment.unwrap_or(cell_alignment),
+                total_orientation: default_total_orientation,
+                total_vertical_alignment: default_total_vertical,
+                middle: f.middle,
+                format,
+                total_format,
+                prefix: f.prefix.clone().or(old_fp.clone()),
+                suffix: f.suffix.clone().or(old_fs.clone()),
+                total_prefix: f.prefix.clone().or(old_tp).or(old_fp),
+                total_suffix: f.suffix.clone().or(old_ts).or(old_fs),
+                width_mm: f.width_mm,
+                heading_text_type: f.heading_text_type.clone().or_else(|| f.text_type.clone()),
+                cell_text_type: f.cell_text_type.clone().or_else(|| f.text_type.clone()),
+                heading_case: f.heading_case.unwrap_or_else(|| app.zone_case(Zone::Heading)),
+                cell_case: f.cell_case.unwrap_or_else(|| app.zone_case(Zone::Cell)),
+                total_case: app.total.case.unwrap_or_else(|| f.cell_case.unwrap_or_else(|| app.zone_case(Zone::Cell))),
+                heading_border_line_style: f.heading_border_line_style.clone().or_else(|| f.border_line_style.clone()),
+                cell_border_line_style: f.cell_border_line_style.clone().or_else(|| f.border_line_style.clone()),
+                border_line_style: f.border_line_style.clone(),
+                border_pen: f.border_pen,
+                border_weight_mm: f.border_weight_mm,
+            }
         })
         .collect();
     let kind_of = |n: &str| formulas.get(n).map(|(_, k)| *k).or_else(|| available.iter().find(|(a, _)| a == n).map(|(_, k)| *k));
@@ -1486,8 +2710,20 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
         Ordering::Equal
     });
     let summed = |f: &Field| f.total || (f.formula.is_none() && f.name == "Count");
-    let totals = fields.iter().any(|f| f.total).then(|| {
-        fields.iter().enumerate().map(|(i, f)| if f.total { sum(rows.iter().map(|(cells, ..)| &cells[i])) } else { Value::Null }).collect()
+    let totals = fields.iter().any(|f| f.total || f.middle).then(|| {
+        fields
+            .iter()
+            .enumerate()
+            .map(|(i, f)| {
+                if f.total {
+                    sum(rows.iter().map(|(cells, ..)| &cells[i]))
+                } else if f.middle {
+                    average(rows.iter().map(|(cells, ..)| &cells[i]))
+                } else {
+                    Value::Null
+                }
+            })
+            .collect()
     });
     let (rows, ids) = if sc.grouped {
         let mut groups: Vec<(Vec<Vec<Value>>, Vec<Id>)> = Vec::new();
@@ -1503,7 +2739,7 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
             last = Some(keys);
         }
         let ids = groups.iter().map(|(_, ids)| ids.clone()).collect();
-        let rows = groups
+        let rows: Vec<Vec<Value>> = groups
             .into_iter()
             .map(|(g, _)| {
                 fields
@@ -1511,12 +2747,23 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
                     .enumerate()
                     .map(|(i, f)| {
                         let column = g.iter().filter_map(|cells| cells.get(i));
-                        if summed(f) {
+                        if f.middle {
+                            average(column)
+                        } else if summed(f) {
                             sum(column)
                         } else {
                             let mut column = column;
                             let first = column.next().cloned().unwrap_or(Value::Null);
-                            if column.all(|v| natural(v, &first) == Ordering::Equal) { first } else { Value::Null }
+                            if column.all(|v| natural(v, &first) == Ordering::Equal) {
+                                first
+                            } else {
+                                f.varies.as_ref().map_or(Value::Null, |v| {
+                                    Value::String(match v {
+                                        Varies::Varies => "<varies>".to_string(),
+                                        Varies::Custom(text) => text.clone(),
+                                    })
+                                })
+                            }
                         }
                     })
                     .collect()
@@ -1526,6 +2773,14 @@ pub fn table(m: &Model, sc: &Schedule) -> Result<Table, String> {
     } else {
         rows.into_iter().map(|(cells, _, id)| (cells, vec![id])).unzip()
     };
+    let shown: Vec<usize> = fields.iter().enumerate().filter(|(_, f)| !f.hidden).map(|(i, _)| i).collect();
+    let (mut columns, mut rows) = (columns, rows);
+    let mut totals: Option<Vec<Value>> = totals;
+    if shown.len() < fields.len() {
+        columns = shown.iter().map(|&i| columns[i].clone()).collect();
+        rows = rows.iter().map(|row| shown.iter().map(|&i| row.get(i).cloned().unwrap_or(Value::Null)).collect()).collect();
+        totals = totals.map(|totals| shown.iter().map(|&i| totals.get(i).cloned().unwrap_or(Value::Null)).collect());
+    }
     Ok(Table { columns, rows, ids, totals })
 }
 
@@ -1543,14 +2798,25 @@ fn sum<'a>(values: impl Iterator<Item = &'a Value>) -> Value {
     serde_json::json!(fine(values.filter_map(Value::as_f64).sum::<f64>()))
 }
 
+/// The arithmetic mean of the numbers among `values`; null when there are none.
+fn average<'a>(values: impl Iterator<Item = &'a Value>) -> Value {
+    let numbers: Vec<f64> = values.filter_map(Value::as_f64).collect();
+    if numbers.is_empty() { Value::Null } else { serde_json::json!(fine(numbers.iter().sum::<f64>() / numbers.len() as f64)) }
+}
+
 /// Whether filter `f` keeps a value `v` of a field holding `kind`: text in any case; numbers as the
 /// schedule shows them in `units` (two that show the same are equal); no value only for
 /// `has-no-value` and the filters saying "not".
 fn keeps(f: &Filter, v: &Value, kind: Option<Kind>, units: Units) -> bool {
+    holds(f.op, &f.value, v, kind, units)
+}
+
+/// Whether `v` of a field holding `kind` holds `op` to `value`, as the schedule shows them in `units`.
+fn holds(op: Op, value: &Value, v: &Value, kind: Option<Kind>, units: Units) -> bool {
     let empty = v.is_null() || v.as_str() == Some("");
     let text = |v: &Value| cell(v).to_lowercase();
-    let (a, b) = (text(v), text(&f.value));
-    let numbers = (v.as_f64(), f.value.as_f64(), kind.filter(|k| *k != Kind::Text));
+    let (a, b) = (text(v), text(value));
+    let numbers = (v.as_f64(), value.as_f64(), kind.filter(|k| *k != Kind::Text));
     let order = || match numbers {
         (Some(x), Some(y), Some(k)) if shown(units, k, &serde_json::json!(x)) == shown(units, k, &serde_json::json!(y)) => Ordering::Equal,
         (Some(x), Some(y), Some(_)) => x.total_cmp(&y),
@@ -1560,7 +2826,7 @@ fn keeps(f: &Filter, v: &Value, kind: Option<Kind>, units: Units) -> bool {
         (Some(_), Some(_), Some(_)) => order() == Ordering::Equal,
         _ => a == b,
     };
-    match f.op {
+    match op {
         Op::HasValue => !empty,
         Op::HasNoValue => empty,
         Op::NotEquals => empty || !same(),
@@ -1588,16 +2854,42 @@ pub fn heading(units: Units, column: &Column) -> String {
     }
 }
 
-/// A column's heading as a schedule shows it when its cells carry their units: no unit in the heading, so no unit twice.
-pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show_units: bool, column: &Column) -> String {
-    if show_units {
-        column.heading.clone()
-    } else {
-        match column.kind {
-            Kind::Area => format!(ui_msg!("{} ({})"), column.heading, display.area(units, 0.0).1),
-            Kind::Volume => format!(ui_msg!("{} ({})"), column.heading, display.volume(units, 0.0).1),
-            _ => column.heading.clone(),
-        }
+/// Where a column shows its unit: in its cells, in its heading (an explicit Hide units in its field format), or nowhere
+/// (the project's Show units in values is off for its quantity and the field follows the project).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnitShow {
+    Cells,
+    Heading,
+    Hidden,
+}
+
+/// Where a column holding `kind` shows its unit, in `format`'s own choice or, when it leaves it to the project, the
+/// project's Show units in values for that quantity (`fallback` when the project leaves that unset too).
+pub fn unit_show(display: &crate::units::DisplayUnits, fallback: bool, kind: Kind, format: Option<&FieldFormat>) -> UnitShow {
+    match format.and_then(|f| f.show_units) {
+        Some(true) => UnitShow::Cells,
+        Some(false) => UnitShow::Heading,
+        None if units_shown(display, fallback, kind) => UnitShow::Cells,
+        None => UnitShow::Hidden,
+    }
+}
+
+/// A column's heading as a schedule shows it in `case`: its heading cased, and its unit in parentheses only where
+/// `UnitShow::Heading` puts it there (the unit symbol keeps the project's own lettering, never the heading's case).
+pub fn heading_shown(units: Units, display: &crate::units::DisplayUnits, show: UnitShow, case: TextCase, column: &Column) -> String {
+    let heading = in_case(&column.heading, case);
+    let unit = match show {
+        UnitShow::Heading => match column.kind {
+            Kind::Length if !units.imperial() => Some(units.name()),
+            Kind::Area => Some(display.area(units, 0.0).1),
+            Kind::Volume => Some(display.volume(units, 0.0).1),
+            _ => None,
+        },
+        _ => None,
+    };
+    match unit {
+        Some(unit) => format!(ui_msg!("{} ({})"), heading, unit),
+        None => heading,
     }
 }
 
@@ -1625,35 +2917,247 @@ pub struct Show<'a> {
     pub rounding: Option<u8>,
 }
 
+/// Whether `kind`'s unit is shown by the project's own format options (Project Units → Format → Show units in values),
+/// else by `fallback` (the user's or the view's setting).
+pub fn units_shown(display: &crate::units::DisplayUnits, fallback: bool, kind: Kind) -> bool {
+    let quantity = match kind {
+        Kind::Length => Some(crate::units::Quantity::Length),
+        Kind::Area => Some(crate::units::Quantity::Area),
+        Kind::Volume => Some(crate::units::Quantity::Volume),
+        _ => None,
+    };
+    quantity.and_then(|q| display.options(q).show_units).unwrap_or(fallback)
+}
+
+/// `show` with `show_units` taking the project's setting for `kind` where it has one, else the given default.
+fn resolved(show: Show<'_>, kind: Kind) -> Show<'_> {
+    let show_units = units_shown(show.display, show.show_units, kind);
+    Show { show_units, ..show }
+}
+
 /// [`shown_to`] as the user's setting and the project's signs have it: with the unit beside the number, and lengths signed.
 pub fn shown_style(show: Show<'_>, kind: Kind, v: &Value) -> String {
+    shown_places(resolved(show, kind), kind, None, false, v)
+}
+
+/// [`shown_style`] in a field's own format: its decimals, whether its cells carry their unit, a thousands separator, and a
+/// prefix and suffix around each value. What the format leaves out follows `show`.
+pub fn shown_formatted(show: Show<'_>, kind: Kind, format: Option<&FieldFormat>, v: &Value) -> String {
+    let mut show = resolved(show, kind);
+    let Some(format) = format else { return shown_places(show, kind, None, false, v) };
+    if let Some(decimals) = format.decimals {
+        show.decimals = Some(decimals);
+    }
+    if let Some(show_units) = format.show_units {
+        show.show_units = show_units;
+    }
+    let text = shown_places(show, kind, format.decimals, format.thousands.unwrap_or(false), v);
+    if text.is_empty() || !v.is_number() {
+        return text;
+    }
+    format!("{}{}{}", format.prefix.as_deref().unwrap_or(""), text, format.suffix.as_deref().unwrap_or(""))
+}
+
+/// [`shown_style`], with `places` decimal places on numbers, areas and volumes when a field's format asks for them, and a
+/// comma every three places before the point when `thousands`.
+fn shown_places(show: Show<'_>, kind: Kind, places: Option<u8>, thousands: bool, v: &Value) -> String {
     let Show { units, display, decimals, show_units, signs, rounding } = show;
     let signed = |x: f64| {
         let x = rounding.map_or(x, |digits| units.round_before(x, digits));
-        match &signs {
+        let s = match &signs {
             Some(signs) if show_units => crate::dims::signed(units, decimals, signs, x),
             _ => units.length_to(x, decimals),
-        }
+        };
+        let s = if thousands { group_thousands(&s) } else { s };
+        // Show units puts the length's unit beside the number in metric units; inches and feet read their marks already.
+        if show_units && !units.imperial() { format!("{s} {}", units.name()) } else { s }
     };
     match (v, kind) {
         (Value::Bool(b), _) => (if *b { msg!("Yes") } else { msg!("No") }).into(),
         (v, Kind::Length) if v.is_number() => signed(v.as_f64().unwrap_or(0.0)),
         (v, Kind::Area) if v.is_number() => {
             let (area, unit) = display.area(units, v.as_f64().unwrap_or(0.0) * 1e6);
-            with_unit(format!("{area:.2}"), unit, show_units)
+            let number = group(format!("{:.*}", usize::from(places.unwrap_or(2)), area), thousands);
+            with_unit(number, unit, show_units)
         }
         (v, Kind::Volume) if v.is_number() => {
             let (volume, unit) = display.volume(units, v.as_f64().unwrap_or(0.0) * 1e9);
-            with_unit(format!("{volume:.3}"), unit, show_units)
+            let number = group(format!("{:.*}", usize::from(places.unwrap_or(3)), volume), thousands);
+            with_unit(number, unit, show_units)
         }
-        (Value::Number(x), _) => format!("{}", (x.as_f64().unwrap_or(0.0) * 100.0).round() / 100.0 + 0.0),
+        (Value::Number(x), _) => match places {
+            Some(d) => {
+                let scale = 10f64.powi(i32::from(d));
+                let rounded = (x.as_f64().unwrap_or(0.0) * scale).round() / scale + 0.0;
+                group(format!("{:.*}", usize::from(d), rounded), thousands)
+            }
+            None => group(format!("{}", (x.as_f64().unwrap_or(0.0) * 100.0).round() / 100.0 + 0.0), thousands),
+        },
         (v, _) => cell(v),
     }
+}
+
+fn group(number: String, thousands: bool) -> String {
+    if thousands { group_thousands(&number) } else { number }
+}
+
+/// `text` with a comma every three digits of its integer part, when it is a plain decimal number: `1234.5` → `1,234.5`.
+/// Anything else (a fraction, feet and inches, a unit beside it) is left as it is.
+fn group_thousands(text: &str) -> String {
+    let (sign, digits) = match text.strip_prefix('-') {
+        Some(rest) => ("-", rest),
+        None => ("", text),
+    };
+    let (whole, fraction) = match digits.split_once('.') {
+        Some((w, f)) => (w, Some(f)),
+        None => (digits, None),
+    };
+    if whole.is_empty() || !whole.bytes().all(|b| b.is_ascii_digit()) || fraction.is_some_and(|f| !f.bytes().all(|b| b.is_ascii_digit())) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len() + whole.len() / 3);
+    out.push_str(sign);
+    for (i, ch) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    if let Some(fraction) = fraction {
+        out.push('.');
+        out.push_str(fraction);
+    }
+    out
+}
+
+/// `text` in heading/title letter case.
+pub fn in_case(text: &str, case: TextCase) -> String {
+    match case {
+        TextCase::AsTyped => text.to_string(),
+        TextCase::Upper => text.to_uppercase(),
+        TextCase::Lower => text.to_lowercase(),
+    }
+}
+
+/// What a matching conditional format does to a cell: its text's colour and bold, and the fill behind it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CellLook {
+    pub text_color: Option<[u8; 3]>,
+    pub background: Option<[u8; 3]>,
+    pub bold: bool,
+}
+
+/// The look conditional formats `rules` give a cell of `field` holding `v` of `kind`: each matching rule in turn, later ones
+/// over earlier ones.
+pub fn cell_look(rules: &[ConditionalFormat], field: &str, kind: Kind, v: &Value, units: Units) -> CellLook {
+    let mut look = CellLook::default();
+    for r in rules.iter().filter(|r| r.field == field) {
+        if holds(r.op, &r.value, v, Some(kind), units) {
+            if let Some(color) = r.text_color {
+                look.text_color = Some(color);
+            }
+            if let Some(color) = r.background {
+                look.background = Some(color);
+            }
+            look.bold |= r.bold;
+        }
+    }
+    look
 }
 
 /// `number` with its unit, when the setting shows units in values.
 fn with_unit(number: String, unit: &str, show_units: bool) -> String {
     if show_units { format!("{number} {unit}") } else { number }
+}
+
+/// Dresses `sc` like `style`: its table's appearance and conditional formats, and the visual formatting of each field the
+/// style names. Fields the style doesn't name keep theirs.
+pub fn apply_style(sc: &mut Schedule, style: &ScheduleStyle) {
+    sc.appearance = style.appearance.clone();
+    sc.conditional = style.conditional.clone();
+    if !style.fields.is_empty() {
+        let cat = crate::commands::category(&sc.of);
+        if own(&cat).1.is_empty() {
+            return;
+        }
+        if sc.fields.is_empty() {
+            sc.fields = chosen(sc, &cat);
+        }
+        for f in &mut sc.fields {
+            if let Some(fs) = style.fields.get(&f.name) {
+                f.alignment = fs.alignment;
+                f.heading_alignment = fs.heading_alignment;
+                f.heading_orientation = fs.heading_orientation;
+                f.cell_orientation = fs.cell_orientation;
+                f.vertical_alignment = fs.vertical_alignment;
+                f.heading_vertical_alignment = fs.heading_vertical_alignment;
+                f.width_mm = fs.width_mm;
+                f.text_type = fs.text_type.clone();
+                f.heading_text_type = fs.heading_text_type.clone();
+                f.cell_text_type = fs.cell_text_type.clone();
+                f.heading_case = fs.heading_case;
+                f.cell_case = fs.cell_case;
+                f.heading_border_line_style = fs.heading_border_line_style.clone();
+                f.cell_border_line_style = fs.cell_border_line_style.clone();
+                f.border_line_style = fs.border_line_style.clone();
+                f.border_pen = fs.border_pen;
+                f.border_weight_mm = fs.border_weight_mm;
+                f.prefix = fs.prefix.clone();
+                f.suffix = fs.suffix.clone();
+                f.format = fs.format.clone();
+                f.total_format = fs.total_format.clone();
+            }
+        }
+    }
+}
+
+/// The visual formatting of `sc`'s fields, by name, as a named schedule style keeps it.
+pub fn field_styles(sc: &Schedule) -> BTreeMap<String, FieldStyle> {
+    let cat = crate::commands::category(&sc.of);
+    let fields = if sc.fields.is_empty() && !own(&cat).1.is_empty() { chosen(sc, &cat) } else { sc.fields.clone() };
+    fields
+        .into_iter()
+        .map(|f| {
+            (
+                f.name.clone(),
+                FieldStyle {
+                    alignment: f.alignment,
+                    heading_alignment: f.heading_alignment,
+                    heading_orientation: f.heading_orientation,
+                    cell_orientation: f.cell_orientation,
+                    vertical_alignment: f.vertical_alignment,
+                    heading_vertical_alignment: f.heading_vertical_alignment,
+                    width_mm: f.width_mm,
+                    text_type: f.text_type.clone(),
+                    heading_text_type: f.heading_text_type.clone(),
+                    cell_text_type: f.cell_text_type.clone(),
+                    heading_font: None,
+                    cell_font: None,
+                    heading_case: f.heading_case,
+                    cell_case: f.cell_case,
+                    heading_border_line_style: f.heading_border_line_style.clone(),
+                    cell_border_line_style: f.cell_border_line_style.clone(),
+                    border_line_style: f.border_line_style.clone(),
+                    border_pen: f.border_pen,
+                    border_weight_mm: f.border_weight_mm,
+                    prefix: f.prefix.clone(),
+                    suffix: f.suffix.clone(),
+                    format: f.format,
+                    total_format: f.total_format,
+                },
+            )
+        })
+        .collect()
+}
+
+/// The default word in a summary row's first empty cell: `Total` when a field sums, else `Middle` when a field averages.
+pub fn summary_word(sc: &Schedule) -> &'static str {
+    if sc.fields.iter().any(|f| f.middle) && !sc.fields.iter().any(|f| f.total) { "Middle" } else { "Total" }
+}
+
+/// `text` with a field's prefix and suffix around it, when it isn't empty.
+pub fn affixed(prefix: Option<&str>, suffix: Option<&str>, text: String) -> String {
+    if text.is_empty() { text } else { format!("{}{}{}", prefix.unwrap_or(""), text, suffix.unwrap_or("")) }
 }
 
 /// Two texts in the order `natural` puts them.
@@ -1732,6 +3236,9 @@ fn cells(t: &Table) -> (Vec<String>, Vec<Vec<crate::xlsx::Cell>>) {
         .collect();
     (headings, rows)
 }
+
+#[cfg(test)]
+mod sweep_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1868,7 +3375,7 @@ mod tests {
     #[test]
     fn schedules_show_lengths_and_areas_in_the_project_units() {
         let (ft, m) = (Units::FeetInches, Units::Metres);
-        let area = Column { heading: "Area".into(), kind: Kind::Area };
+        let area = Column { heading: "Area".into(), kind: Kind::Area, ..Column::default() };
         assert_eq!((heading(ft, &area), shown(ft, Kind::Area, &json!(18.0))), ("Area (ft²)".into(), "193.75".into()));
         assert_eq!((heading(m, &area), shown(m, Kind::Area, &json!(18.0))), ("Area (m²)".into(), "18.00".into()));
         assert_eq!([shown(m, Kind::Length, &json!(900.0)), shown(ft, Kind::Length, &json!(900.0))], ["0.90", "2'-11 7/16\""]);
@@ -1891,7 +3398,10 @@ mod tests {
     #[test]
     fn csv_leaves_no_text_a_spreadsheet_would_take_for_a_formula() {
         let t = Table {
-            columns: vec![Column { heading: "Name".into(), kind: Kind::Text }, Column { heading: "Offset".into(), kind: Kind::Length }],
+            columns: vec![
+                Column { heading: "Name".into(), kind: Kind::Text, ..Column::default() },
+                Column { heading: "Offset".into(), kind: Kind::Length, ..Column::default() },
+            ],
             rows: vec![vec![json!("=1+1"), json!(-5.0)], vec![json!("@SUM(A1)"), json!(5.0)]],
             ids: Vec::new(),
             totals: None,
@@ -1991,7 +3501,7 @@ mod tests {
 
     #[test]
     fn csv_quotes_the_cells_that_need_it_and_ends_with_the_totals() {
-        let column = |h: &str, kind| Column { heading: h.into(), kind };
+        let column = |h: &str, kind| Column { heading: h.into(), kind, ..Column::default() };
         let t = Table {
             columns: vec![column("Name", Kind::Text), column("Area", Kind::Area)],
             rows: vec![vec![json!("A, B"), json!(1.5)], vec![json!("say \"hi\""), Value::Null]],
@@ -1999,5 +3509,259 @@ mod tests {
             totals: Some(vec![Value::Null, json!(1.5)]),
         };
         assert_eq!(to_csv(&t), "Name,Area (m²)\n\"A, B\",1.5\n\"say \"\"hi\"\"\",\n,1.5\n");
+    }
+
+    #[test]
+    fn schedule_formatting_is_set_by_the_command_and_show_zero_is_the_opposite_of_suppress_zero() {
+        let mut s = house();
+        s.execute(
+            "schedule",
+            &json!({"name": "Rooms", "category": "rooms", "text_type": "2.5mm", "border_pen": 6, "border_weight_mm": 0.5, "suppress_zero": true}),
+        )
+        .unwrap();
+        let sc = |s: &Session| -> Schedule {
+            s.model
+                .elements
+                .iter()
+                .find_map(|(_, e)| match e {
+                    Element::Schedule(sc) => Some(sc.clone()),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let got = sc(&s);
+        assert_eq!(got.text_type.as_deref(), Some("2.5mm"));
+        assert_eq!(got.border_pen, Some(crate::pen::Pen(6)));
+        assert_eq!(got.border_weight_mm, Some(0.5));
+        assert!(got.suppress_zero);
+        s.execute("schedule", &json!({"name": "Rooms", "show_zero": true})).unwrap();
+        assert!(!sc(&s).suppress_zero, "show_zero shows zeros again");
+        s.execute("schedule", &json!({"name": "Rooms", "show_zero": false})).unwrap();
+        assert!(sc(&s).suppress_zero, "show_zero: false suppresses them");
+        s.execute("schedule", &json!({"name": "Rooms", "suppress_zero": false, "show_zero": true})).unwrap();
+        assert!(!sc(&s).suppress_zero, "show_zero wins where both are given");
+        s.execute("schedule", &json!({"name": "Rooms", "text_type": null, "border_pen": null, "border_weight_mm": null})).unwrap();
+        let got = sc(&s);
+        assert_eq!((got.text_type, got.border_pen, got.border_weight_mm), (None, None, None));
+    }
+
+    #[test]
+    fn schedule_formatting_is_checked_by_the_command_and_the_model() {
+        let mut s = house();
+        let e = s.execute("schedule", &json!({"name": "X", "category": "rooms", "text_type": "Nonexistent"})).unwrap_err();
+        assert!(e.contains("Nonexistent") && e.contains("2.5mm"), "{e}");
+        let e = s.execute("schedule", &json!({"name": "X", "category": "rooms", "border_pen": 17})).unwrap_err();
+        assert!(e.contains("border_pen"), "{e}");
+        let e = s.execute("schedule", &json!({"name": "X", "category": "rooms", "border_pen": -1})).unwrap_err();
+        assert!(e.contains("border_pen"), "{e}");
+        for w in [0.0, 0.001, 20.5] {
+            let e = s.execute("schedule", &json!({"name": "X", "category": "rooms", "border_weight_mm": w})).unwrap_err();
+            assert!(e.contains("border_weight_mm"), "{w}: {e}");
+        }
+        assert!(s.model.elements.values().all(|e| !matches!(e, Element::Schedule(_))), "a refused schedule isn't kept");
+        let m = house().model;
+        let e = check(&m, &Schedule { text_type: Some("Nonexistent".into()), ..of("rooms") }).unwrap_err();
+        assert!(e.contains("Nonexistent"), "{e}");
+        let e = check(&m, &Schedule { border_pen: Some(crate::pen::Pen(17)), ..of("rooms") }).unwrap_err();
+        assert!(e.contains("border_pen"), "{e}");
+        let e = check(&m, &Schedule { border_weight_mm: Some(0.001), ..of("rooms") }).unwrap_err();
+        assert!(e.contains("border_weight_mm"), "{e}");
+        let good = Schedule {
+            text_type: Some("2.5mm".into()),
+            border_pen: Some(crate::pen::Pen(16)),
+            border_weight_mm: Some(20.0),
+            suppress_zero: true,
+            ..of("rooms")
+        };
+        check(&m, &good).unwrap();
+        // The takeoff branch doesn't skip the formatting checks.
+        let e = check(&m, &Schedule { of: "takeoff".into(), text_type: Some("Nonexistent".into()), ..Schedule::default() }).unwrap_err();
+        assert!(e.contains("Nonexistent"), "{e}");
+    }
+
+    #[test]
+    fn schedule_formatting_is_kept_in_the_file_and_left_out_when_default() {
+        let old: Schedule = serde_json::from_value(json!({"name": "S", "of": "rooms"})).unwrap();
+        assert_eq!((old.text_type.as_deref(), old.border_pen, old.border_weight_mm, old.suppress_zero), (None, None, None, false));
+        let v = serde_json::to_value(&old).unwrap();
+        for key in ["text_type", "border_pen", "border_weight_mm", "suppress_zero"] {
+            assert!(v.get(key).is_none(), "`{key}` is left out when default: {v}");
+        }
+        let fmt = Schedule {
+            text_type: Some("2.5mm".into()),
+            border_pen: Some(crate::pen::Pen(6)),
+            border_weight_mm: Some(0.5),
+            suppress_zero: true,
+            ..of("rooms")
+        };
+        let back: Schedule = serde_json::from_value(serde_json::to_value(&fmt).unwrap()).unwrap();
+        assert_eq!(back, fmt);
+        let e = serde_json::from_value::<Schedule>(json!({"name": "S", "of": "rooms", "bogus": 1})).unwrap_err();
+        assert!(e.to_string().contains("bogus"), "{e}");
+    }
+
+    #[test]
+    fn fields_carry_their_own_alignment_hidden_format_and_varies() {
+        let mut s = house();
+        s.execute(
+            "schedule",
+            &json!({
+                "name": "Rooms",
+                "category": "rooms",
+                "grouped": true,
+                "sort": [{"field": "Level"}],
+                "fields": [
+                    {"name": "Level", "hidden": true},
+                    {"name": "Name", "heading": "Room", "alignment": "right", "heading_orientation": "vertical", "varies": {"custom": "several"}},
+                    {"name": "Area", "total": true, "format": {"decimals": 1, "show_units": false, "prefix": "~", "suffix": "!"}},
+                ],
+            }),
+        )
+        .unwrap();
+        let sc = s
+            .model
+            .elements
+            .iter()
+            .find_map(|(_, e)| match e {
+                Element::Schedule(sc) => Some(sc.clone()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(sc.fields[1].heading_orientation, Some(HeadingOrientation::Vertical));
+        assert_eq!(sc.fields[1].alignment, Some(Alignment::Right));
+        assert_eq!(sc.fields[1].varies, Some(Varies::Custom("several".into())));
+        assert_eq!(sc.fields[2].format.as_ref().and_then(|f| f.decimals), Some(1));
+        // A hidden field is out of the table (columns, rows and totals), while it still sorts and groups.
+        let t = table(&s.model, &sc).unwrap();
+        assert_eq!(t.columns.iter().map(|c| c.heading.as_str()).collect::<Vec<_>>(), ["Room", "Area"]);
+        assert_eq!((t.columns[0].alignment, t.columns[0].heading_orientation), (Alignment::Right, HeadingOrientation::Vertical));
+        assert_eq!(t.rows.len(), 1, "the two rooms share Level 1");
+        assert_eq!(t.rows[0][0], json!("several"), "Name differs in the group: its custom varies text");
+        assert_eq!(t.rows[0][1], json!(48.0), "the group's Area is summed");
+        assert_eq!(t.totals, Some(vec![Value::Null, json!(48.0)]));
+        let c = &t.columns[1];
+        let shown = affixed(
+            c.prefix.as_deref(),
+            c.suffix.as_deref(),
+            shown_formatted(
+                Show { units: s.model.units, display: &s.model.display, decimals: None, show_units: true, signs: None, rounding: None },
+                c.kind,
+                c.format.as_ref(),
+                &t.rows[0][1],
+            ),
+        );
+        assert_eq!(shown, "~48.0!", "one decimal, no unit, prefix and suffix");
+        // The same format on a value that varies is left off: the text is not a number.
+        assert_eq!(
+            shown_formatted(
+                Show { units: s.model.units, display: &s.model.display, decimals: None, show_units: true, signs: None, rounding: None },
+                Kind::Text,
+                Some(&FieldFormat { prefix: Some("~".into()), ..FieldFormat::default() }),
+                &json!("several"),
+            ),
+            "several"
+        );
+
+        // What is refused: a format on a text field, too many decimals, every field hidden, and a long custom text.
+        let mut with =
+            |fields: Value| s.execute("schedule", &json!({"name": "Bad Rooms", "category": "rooms", "fields": fields})).unwrap_err();
+        let e = with(json!([{"name": "Name", "format": {"decimals": 2}}]));
+        assert!(e.contains("format") && e.contains("Name"), "{e}");
+        let e = with(json!([{"name": "Area", "format": {"decimals": 7}}]));
+        assert!(e.contains("decimals"), "{e}");
+        let e = with(json!([{"name": "Name", "hidden": true}, {"name": "Area", "hidden": true}]));
+        assert!(e.contains("hidden"), "{e}");
+        let e = with(json!([{"name": "Name", "varies": {"custom": "x".repeat(MAX_TEXT + 1)}}]));
+        assert!(e.contains("varies"), "{e}");
+    }
+
+    #[test]
+    fn appearance_conditional_formats_and_named_styles_are_checked_and_copied() {
+        let mut s = house();
+        s.execute(
+            "schedule",
+            &json!({
+                "name": "Styled",
+                "category": "rooms",
+                "fields": [
+                    {"name": "Name", "alignment": "right", "width_mm": 35.0},
+                    {"name": "Area", "total": true, "format": {"decimals": 1, "thousands": true}},
+                ],
+                "appearance": {
+                    "heading": {"bold": true, "color": [10, 20, 30], "background": [240, 240, 250]},
+                    "heading_case": "upper",
+                    "row_height_mm": 8.0,
+                    "cell_padding_mm": 1.5,
+                    "rules": {"frame": {"pen": 8}, "rows": {"visible": false}, "totals": {"weight_mm": 0.5, "color": [1, 2, 3]}}
+                },
+                "conditional": [{"field": "Area", "op": "greater", "value": 0, "background": [255, 255, 0], "bold": true}],
+                "total_label": "Sum",
+                "save_style": "Std",
+            }),
+        )
+        .unwrap();
+        assert!(s.model.schedule_styles.contains_key("Std"));
+        // A second schedule takes the style: appearance, conditional rules, and matching fields' visual formatting.
+        s.execute("schedule", &json!({"name": "Copied", "category": "rooms", "fields": ["Name", "Area"], "style": "Std"})).unwrap();
+        let copied = s
+            .model
+            .elements
+            .iter()
+            .find_map(|(_, e)| match e {
+                Element::Schedule(sc) if sc.name == "Copied" => Some(sc.clone()),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(copied.fields[0].alignment, Some(Alignment::Right));
+        assert_eq!(copied.fields[0].width_mm, Some(35.0));
+        assert_eq!(copied.fields[1].format.as_ref().and_then(|f| f.decimals), Some(1));
+        assert_eq!(copied.appearance.heading_case, Some(TextCase::Upper));
+        assert_eq!(copied.appearance.rules.frame.pen, Some(crate::pen::Pen(8)));
+        assert_eq!(copied.conditional.len(), 1);
+        assert_eq!(
+            copied.total_label, None,
+            "a named style keeps appearance, conditional formats and fields' formatting, not the totals label"
+        );
+        // The model checks the named styles too.
+        assert!(crate::model::Model::new("T").check().is_ok());
+
+        // Thousands, conditional looks, and what validation refuses.
+        let show = Show { units: s.model.units, display: &s.model.display, decimals: None, show_units: true, signs: None, rounding: None };
+        let fmt = FieldFormat { thousands: Some(true), decimals: Some(0), ..FieldFormat::default() };
+        assert_eq!(shown_formatted(show, Kind::Number, Some(&fmt), &json!(1234567.0)), "1,234,567");
+        let rules = vec![ConditionalFormat {
+            field: "Area".into(),
+            op: Op::Greater,
+            value: json!(10.0),
+            text_color: Some([1, 2, 3]),
+            background: None,
+            bold: true,
+        }];
+        let look = cell_look(&rules, "Area", Kind::Area, &json!(18.0), s.model.units);
+        assert_eq!((look.text_color, look.bold), (Some([1, 2, 3]), true));
+        assert_eq!(cell_look(&rules, "Area", Kind::Area, &json!(2.0), s.model.units), CellLook::default());
+        let mut err = |config: Value| -> String {
+            let mut q = config.as_object().cloned().unwrap_or_default();
+            q.insert("name".into(), json!("Bad Styled"));
+            q.insert("category".into(), json!("rooms"));
+            q.entry("fields").or_insert_with(|| json!(["Name", "Area"]));
+            s.execute("schedule", &Value::Object(q)).unwrap_err()
+        };
+        let e = err(json!({"appearance": {"row_height_mm": 1000.0}}));
+        assert!(e.contains("height"), "{e}");
+        let e = err(json!({"appearance": {"rules": {"frame": {"pen": 99}}}}));
+        assert!(e.contains("a line weight is a pen"), "{e}");
+        let e = err(json!({"appearance": {"rules": {"frame": {"weight_mm": 99.0}}}}));
+        assert!(e.contains("frame"), "{e}");
+        let e = err(json!({"fields": [{"name": "Name", "width_mm": 5000.0}, "Area"]}));
+        assert!(e.contains("width"), "{e}");
+        let e = err(json!({"fields": ["Name", "Area"], "conditional": [{"field": "Area", "op": "greater", "value": 0}]}));
+        assert!(e.contains("colour") && e.contains("bold"), "{e}");
+        let e = err(
+            json!({"fields": [{"name": "Area", "hidden": true}, "Name"], "conditional": [{"field": "Area", "op": "greater", "value": 0, "bold": true}]}),
+        );
+        assert!(e.contains("hidden"), "{e}");
+        let e = err(json!({"style": "NoSuchStyle"}));
+        assert!(e.contains("NoSuchStyle"), "{e}");
     }
 }

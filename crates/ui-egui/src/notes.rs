@@ -597,8 +597,8 @@ impl BimApp {
             },
             None => model.text_types.keys().cloned().collect(),
         };
-        let fonts = text::families();
         let locked = family.is_none() && model.standard_locked();
+        let fonts = text::families();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
         let mut duplicate = false;
         let r = Modal::new(UiId::unique("text-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {

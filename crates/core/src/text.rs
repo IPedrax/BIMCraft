@@ -521,6 +521,66 @@ pub fn type_for_size(types: &mut BTreeMap<String, TextType>, size: f64) -> Strin
     name
 }
 
+/// One project text type's use by an annotation family's label, where the family has no type of that name of its own
+/// (`Family::text_type`): the family and the symbol's index in its `symbols`.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct FamilyTextTypeUse {
+    pub family: String,
+    pub symbol: usize,
+}
+
+/// What uses one project text type in the model: notes (top-level kinds and member notes held in detail or model group
+/// types), and annotation family labels that resolve to the project's type by name. Viewport titles keep their own
+/// formatting in their viewport type, so `views` stays empty for compatibility with the usage reply.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
+pub struct TextTypeUsage {
+    pub notes: Vec<crate::ids::Id>,
+    pub views: Vec<crate::ids::Id>,
+    pub families: Vec<FamilyTextTypeUse>,
+}
+
+/// Every project text type's usage in `m`, keyed by type name, including unused types with empty lists.
+pub fn text_type_usage(m: &crate::model::Model) -> BTreeMap<String, TextTypeUsage> {
+    let mut usage: BTreeMap<String, TextTypeUsage> = m.text_types.keys().map(|name| (name.clone(), TextTypeUsage::default())).collect();
+    fn add_note(usage: &mut BTreeMap<String, TextTypeUsage>, id: crate::ids::Id, kind: &str) {
+        if let Some(item) = usage.get_mut(kind) {
+            item.notes.push(id);
+        }
+    }
+    for (id, e) in m.elements.iter() {
+        if let crate::model::Element::Text(n) = e {
+            add_note(&mut usage, *id, &n.type_name);
+        }
+    }
+    for group in m.detail_groups.values().chain(m.model_groups.values()) {
+        for member in &group.members {
+            if let crate::model::Element::Text(n) = &member.element {
+                add_note(&mut usage, member.id, &n.type_name);
+            }
+        }
+    }
+    for (family_name, family) in m.families.iter() {
+        for (symbol, sym) in family.symbols.iter().enumerate() {
+            let Some(label) = &sym.text else { continue };
+            let Some(kind) = label.text_type.as_deref() else { continue };
+            if family.text_types.contains_key(kind) {
+                continue;
+            }
+            if let Some(item) = usage.get_mut(kind) {
+                item.families.push(FamilyTextTypeUse { family: family_name.clone(), symbol });
+            }
+        }
+    }
+    for item in usage.values_mut() {
+        for list in [&mut item.notes, &mut item.views] {
+            list.sort_unstable();
+            list.dedup();
+        }
+        item.families.sort_by(|a, b| a.family.cmp(&b.family).then_with(|| a.symbol.cmp(&b.symbol)));
+    }
+    usage
+}
+
 /// How a character is lettered.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Style {

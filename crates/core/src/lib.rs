@@ -79,6 +79,8 @@ mod curtain_grid_tests;
 #[cfg(test)]
 mod curtain_panel_opening_tests;
 #[cfg(test)]
+mod curtain_profile_tests;
+#[cfg(test)]
 mod curtain_shape_tests;
 #[cfg(test)]
 mod curtain_tests;
@@ -121,6 +123,8 @@ mod family_blend_tests;
 #[cfg(test)]
 mod family_clipboard_tests;
 #[cfg(test)]
+mod family_code_tests;
+#[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
 mod family_cutting_tests;
@@ -147,6 +151,8 @@ mod family_pivot_tests;
 #[cfg(test)]
 mod family_plane_tests;
 #[cfg(test)]
+mod family_profile_constraints_tests;
+#[cfg(test)]
 mod family_profile_tests;
 #[cfg(test)]
 mod family_purge_tests;
@@ -168,6 +174,9 @@ mod family_transform_tests;
 mod family_type_param_tests;
 #[cfg(test)]
 mod family_visibility_tests;
+pub mod fascia;
+#[cfg(test)]
+mod fascia_tests;
 pub mod favorites;
 #[cfg(test)]
 mod file_extension_tests;
@@ -178,6 +187,8 @@ pub mod fills;
 mod fixtures;
 #[cfg(test)]
 mod flip_tests;
+#[cfg(test)]
+mod flow_tests;
 mod font;
 #[cfg(test)]
 mod formula_visibility_tests;
@@ -218,6 +229,8 @@ pub mod graphics;
 pub mod grids;
 pub mod groups;
 pub mod handles;
+#[cfg(test)]
+mod hardscape_tests;
 pub mod headings;
 #[cfg(test)]
 mod host_void_tests;
@@ -236,6 +249,8 @@ mod ifc_geometry_tests;
 #[cfg(test)]
 mod ifc_member_tests;
 #[cfg(test)]
+mod ifc_sweep_tests;
+#[cfg(test)]
 mod image_tests;
 pub mod import;
 pub mod imported;
@@ -247,6 +262,10 @@ pub mod insert;
 mod join_cleanup_tests;
 #[cfg(test)]
 mod join_geometry_tests;
+#[cfg(test)]
+mod landscape_tests;
+#[cfg(test)]
+mod landxml_tests;
 pub mod language;
 pub mod lenient;
 pub mod library;
@@ -262,6 +281,10 @@ pub mod loads;
 #[cfg(test)]
 mod macro_files_tests;
 pub mod map;
+#[cfg(test)]
+mod mass_blend_ifc_tests;
+#[cfg(test)]
+mod mass_blend_tests;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;
@@ -298,6 +321,13 @@ pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
 pub mod places;
+#[cfg(test)]
+mod plant_family_tests;
+#[cfg(test)]
+mod planting_area_tests;
+#[cfg(test)]
+mod planting_tests;
+pub mod plants;
 pub mod plumbing;
 pub mod printset;
 pub mod progress;
@@ -385,6 +415,8 @@ pub mod shell;
 mod shell_tests;
 pub mod shortcuts;
 pub mod site;
+#[cfg(test)]
+mod site_tests;
 pub mod skeleton;
 pub mod sketch;
 pub mod snap;
@@ -415,6 +447,8 @@ mod title_block_family_tests;
 mod title_block_sheet_tests;
 pub mod title_starters;
 pub mod titleblock;
+#[cfg(test)]
+mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
 pub mod underlay;
@@ -485,6 +519,8 @@ mod structure_tests;
 pub mod survey;
 #[cfg(test)]
 mod survey_tests;
+#[cfg(test)]
+mod tag_orientation_tests;
 #[cfg(test)]
 mod takeoff_tests;
 #[cfg(test)]

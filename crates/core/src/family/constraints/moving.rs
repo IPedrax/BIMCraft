@@ -43,6 +43,8 @@ pub enum Stays {
     Hosted(Named),
     /// A form of a file's triangles, which has no sketch to move.
     Mesh(Named),
+    /// A Model by Code form, which stands where its code puts it.
+    Code(Named),
 }
 
 /// Why a move is refused: what stays, or the constraints.
@@ -238,6 +240,9 @@ impl Family {
             }
             if !form.mesh.is_empty() {
                 return stays(Stays::Mesh(said));
+            }
+            if !form.code.is_empty() {
+                return stays(Stays::Code(said));
             }
             if turning(&form.host) {
                 return stays(Stays::Pivot(said));
