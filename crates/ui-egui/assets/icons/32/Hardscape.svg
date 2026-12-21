@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Hardscape</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11.5 3 L14.1 5 L16 7 L17 9 L16.6 11 L15.1 13 L12.8 15 L10.2 17 L7.9 19 L6.4 21 L6 23 L7 25 L8.9 27 L11.5 29 L20.5 29 L17.9 27 L16 25 L15 23 L15.4 21 L16.9 19 L19.2 17 L21.8 15 L24.1 13 L25.6 11 L26 9 L25 7 L23.1 5 L20.5 3Z" fill="#dededc" stroke="none"/>
+<path d="M11.5 3 L14.1 5 L16 7 L17 9 L16.6 11 L15.1 13 L12.8 15 L10.2 17 L7.9 19 L6.4 21 L6 23 L7 25 L8.9 27 L11.5 29" fill="none"/>
+<path d="M20.5 3 L23.1 5 L25 7 L26 9 L25.6 11 L24.1 13 L21.8 15 L19.2 17 L16.9 19 L15.4 21 L15 23 L16 25 L17.9 27 L20.5 29" fill="none"/>
+<path d="M16 7H25 M16 12H25 M11.5 16H20.5 M7 20H16 M7 25H16" fill="none" stroke-width="1"/>
+</g>
+</svg>

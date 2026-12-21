@@ -939,7 +939,10 @@ fn dim_ref(scene: &Scene, cam: &Camera, at: (f64, f64), under: Option<Surface>, 
 
 /// Whether Attach Top/Base takes element `id`: a roof or a floor.
 fn attach_target(m: &Model, id: Id) -> bool {
-    matches!(m.elements.get(id), Some(bimcraft_core::model::Element::Roof(_) | bimcraft_core::model::Element::Floor(_)))
+    use bimcraft_core::model::Element;
+    // A roof or a floor; or the ground, a toposolid of its own, which a wall's base stands on.
+    matches!(m.elements.get(id), Some(Element::Roof(_) | Element::Floor(_)))
+        || matches!(m.elements.get(id), Some(Element::Toposolid(t)) if t.host.is_none())
 }
 
 /// A handle of the wall or column selected, as a section box's are drawn: an arrow up or down the screen for its top or base, a
@@ -2480,6 +2483,14 @@ impl BimApp {
         let (modify, demolish, selection) = (self.tool == Tool::Modify, self.tool == Tool::Demolish, self.selection.clone());
         let (paint, unpaint) = (self.tool == Tool::Paint, self.tool == Tool::Unpaint);
         let attaching = self.tool == Tool::Attach;
+        // Excavate picks what digs the ground in the 3D view as in a plan.
+        let digging = match &self.tool {
+            Tool::Excavate(ground, _) => Some(*ground),
+            _ => None,
+        };
+        // A Site tool that takes points of the ground takes them here too; the points it holds are marked.
+        let site_tool = self.site_tool_3d() && sketch_z.is_none();
+        let site_marks = if site_tool { self.site_marks_3d() } else { Vec::new() };
         // Trim/Extend in the 3D view takes walls as a plan does, at the point of the face clicked.
         let trimming = matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. }) && self.sketch.is_none();
         let trim_first = match self.tool {
@@ -2494,9 +2505,11 @@ impl BimApp {
             Tool::AddSplitLine(start) => start,
             _ => None,
         };
-        let adding = shaping.is_some() && matches!(self.tool, Tool::AddPoint | Tool::AddSplitLine(_));
+        let adding = shaping.is_some() && matches!(self.tool, Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         // How high above the level a click would land: Add Point's point as the Options Bar says, a split line's end on the top.
         let (point_tool, along) = (self.tool == Tool::AddPoint, self.shape_along);
+        let (add_remove, add_remove_z) =
+            (self.tool == Tool::AddRemovePoint, model.units.parse(self.site.points_elevation.trim()).unwrap_or(0.0));
         let offset = model.units.parse(&self.shape_offset).unwrap_or(0.0);
         let typed_z = model.units.parse(&self.shape_z);
         let handles = shaping.as_ref().map(|f| shape_handles(&model, f).0).unwrap_or_default();
@@ -2971,7 +2984,7 @@ impl BimApp {
             .and_then(|at| point_at(at).next().or_else(|| dim_at(at)));
         let hovered = hover
             .filter(|_| {
-                (modify || demolish || paint || unpaint || attaching || trimming)
+                (modify || demolish || paint || unpaint || attaching || trimming || digging.is_some())
                     && o.drag.is_none()
                     && o.hot_grip.is_none()
                     && o.hot_handle.is_none()
@@ -2981,6 +2994,9 @@ impl BimApp {
             .and_then(|at| pick(&o.picker, at))
             .map(|h| h.id)
             .filter(|id| !attaching || attach_target(&model, *id))
+            .filter(|id| {
+                digging.is_none_or(|ground| bimcraft_core::site::excavate::refusal(&model, ground, model.guid(ground), *id).is_none())
+            })
             .filter(|id| !trimming || model.wall(*id).is_some());
         let hovered = overlay.or(hovered);
         // On the selected curtain wall under the cursor, Tab goes through its parts there; on the selected railing, through
@@ -3629,10 +3645,14 @@ impl BimApp {
                 if let Some(at) = on_top(q) {
                     let to = screen(at);
                     let surface = at[2] - base.at(&model, f, q);
-                    let z = match (point_tool, along) {
-                        (true, true) => surface + offset,
-                        (true, false) => typed_z.unwrap_or(surface),
-                        _ => surface,
+                    let z = if add_remove {
+                        add_remove_z
+                    } else {
+                        match (point_tool, along) {
+                            (true, true) => surface + offset,
+                            (true, false) => typed_z.unwrap_or(surface),
+                            _ => surface,
+                        }
                     };
                     crate::canvas::tag(&p, to + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, model.length(z));
                     match split_start.and_then(on_top) {
@@ -3684,6 +3704,26 @@ impl BimApp {
             }
         });
 
+        // A Site tool's click: the plan point of what the picture shows there, or of the lowest level's plane where it
+        // shows nothing, and how many mm a few pixels are there.
+        let site_point = |at: Pos2| -> Option<P2> {
+            let on = surface(&o.picker, &cam, at).map(|s| s.at).or_else(|| {
+                let ground = model.levels().first().map(|(_, l)| l.elevation)?;
+                cam.on_plane(px(at), ground)
+            })?;
+            Some(P2(on[0], on[1]))
+        };
+        let site_click = click.filter(|_| site_tool).map(|at| {
+            let q = site_point(at);
+            let reach = q.zip(site_point(at + vec2(12.0, 0.0))).map_or(500.0, |(a, b)| a.dist(b).clamp(1.0, 5000.0));
+            (q, reach)
+        });
+        // The points a Site tool holds, marked where they are.
+        for q in site_marks {
+            let c = on_screen(&cam, rect, ppp, q);
+            p.circle_filled(c, 4.0, crate::style::pal().accent);
+            p.circle_stroke(c, 5.0, egui::Stroke::new(1.0, Color32::WHITE));
+        }
         let dim_click = click.filter(|_| dimming).map(|at| (px(at), dim_pick(at)));
         let measure_click = click.filter(|_| measuring).map(measure_pick);
         // Where on the face a Trim click is: the side of the wall it keeps.
@@ -3751,12 +3791,19 @@ impl BimApp {
             },
             Some(_) if dimming || measuring || specifying || pasting => {}
             Some(Some(id)) if attaching && attach_target(&model, id) => self.attach_to(id),
+            Some(Some(id)) if digging.is_some() => self.excavate_pick(id),
+            Some(_) if digging.is_some() => {}
             Some(Some(id)) if trimming && model.wall(id).is_some() => {
                 let on = trim_at.map_or_else(|| model.wall(id).map_or(P2(0.0, 0.0), |w| (w.start + w.end) * 0.5), |q| P2(q[0], q[1]));
                 self.trim_click(Some(id), on);
             }
             Some(_) if trimming => {}
             Some(_) if attaching => {}
+            Some(_) if site_tool => {
+                if let Some((q, reach)) = site_click {
+                    self.site_click_3d(q, reach);
+                }
+            }
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
             Some(_) if self.tool == Tool::Fascia => self.place_fascia_3d(),
@@ -3912,6 +3959,7 @@ impl BimApp {
                     self.shape_select(|f| shape_pick_3d(&model, f, &cam, at, shape_reach), mods.shift || mods.command);
                 }
                 (Tool::AddPoint, Some(q)) => self.shape_add_point(q),
+                (Tool::AddRemovePoint, Some(q)) => self.shape_add_or_remove_point(q),
                 (Tool::AddSplitLine(_), Some(q)) => self.shape_split(q),
                 _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true, folders: Vec::new() },
             }

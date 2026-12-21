@@ -495,7 +495,7 @@ pub const DEFAULT_TYPE: &str = "Soffit - 19mm";
 
 /// [`DEFAULT_TYPE`]: one layer, 19 mm thick.
 pub fn default_type() -> crate::model::FloorType {
-    crate::model::FloorType { thickness: 19.0, layers: Vec::new(), framing: None }
+    crate::model::FloorType { thickness: 19.0, layers: Vec::new(), ..Default::default() }
 }
 
 /// One item of a loop of picks: a roof's edge, a wall's face, or a line drawn, each standing for the line it lies on.

@@ -1082,6 +1082,8 @@ impl Bound {
                 let plane = Plane { z: face.z - if top { 0.0 } else { m.floor_depth(f) }, ..face };
                 convex_pieces(&f.boundary).into_iter().map(|c| (c, plane)).collect()
             }
+            // The ground a base stands on: a toposolid's top and its sub-divisions', each piece its plane.
+            Some(Element::Toposolid(t)) if top => crate::site::cutfill::ground(m, t),
             _ => Vec::new(),
         };
         Bound { regions, own }

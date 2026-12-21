@@ -179,6 +179,14 @@ fn hover_named(h: &mut Harness<BimApp>, label: &str) {
     h.run();
 }
 
+/// The Terrain Analysis box, opened from the tab on screen unless it is open already: what colours the ground and shows
+/// the rain water in the view is in it, and stays open while its switches are flipped.
+fn terrain(h: &mut Harness<BimApp>) {
+    if !h.state().terrain_analysis_open() {
+        press(h, "Terrain Analysis");
+    }
+}
+
 /// File > `menu` > `item`, as Revit's New and Open each have a project and a family; `item` as it reads out, its shortcut too.
 fn file_menu(h: &mut Harness<BimApp>, menu: &str, item: &str) {
     // egui 0.38 paints the submenu's arrow; its accessible label is the name alone. An accessibility click opens
@@ -1577,6 +1585,7 @@ fn ks_lists_every_shortcut_and_every_one_it_lists_works() {
         "Run Script",
         "New Script",
         "Underlay Settings",
+        "Plant Database",
     ];
     for (_, name) in crate::shortcuts().into_iter().filter(|(_, name)| !awaiting.contains(name)) {
         for l in [Lang::Portuguese, Lang::Spanish] {
@@ -5187,7 +5196,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 40, "with Fascias, Gutters, Soffits and Wall Sweeps");
+    assert_eq!(categories.len(), 44, "with Fascias, Gutters, Soffits and Wall Sweeps");
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
@@ -7427,7 +7436,8 @@ fn the_materials_window_gives_a_material_a_texture_and_keeps_it_in_the_favorites
     h.state_mut().favorites_path = Some(file.clone());
     press(&mut h, "Manage");
     press(&mut h, "Materials");
-    // Brick comes first, with its pattern; give it a tile's, of its own size and turned.
+    // Brick, with its pattern; give it a tile's, of its own size and turned.
+    press(&mut h, "Brick");
     let texture = |h: &Harness<BimApp>| h.state().session.model.materials["Brick"].texture.clone();
     assert_eq!(texture(&h).map(|t| t.kind.name()), Some("brick"));
     pick(&mut h, Role::ComboBox, "Texture");
@@ -7687,9 +7697,11 @@ mod graphics;
 mod groups;
 mod guides;
 mod gutter;
+mod hardscape;
 mod inspector;
 mod korean;
 mod labels;
+mod landscape;
 mod light_canvas;
 mod lines;
 mod lineweights;
@@ -7710,6 +7722,8 @@ mod parameters;
 mod patterns;
 mod perspective;
 mod plan_fineness;
+mod planting;
+mod plants;
 mod planviews;
 mod plugins;
 mod popup;
@@ -7742,6 +7756,7 @@ mod shortcuts_kept;
 mod site;
 mod sketch;
 mod sketch3d;
+mod sketch_modify;
 mod smallest;
 mod soffit;
 mod software;
@@ -7752,12 +7767,16 @@ mod start;
 mod starting_view;
 mod status_links;
 mod steel;
+mod stormwater;
+mod surface_tools;
 mod templates;
 mod texttypes;
 mod themes;
 mod title_block_sheets;
 mod titlebar;
 mod tools;
+mod toposolid;
+mod toposurface;
 mod triad;
 mod trim;
 mod typed;

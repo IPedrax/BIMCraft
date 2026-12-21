@@ -58,21 +58,70 @@ impl Path {
     }
 }
 
-/// Where a request may go: a host, exactly as named, and the paths it may take. A request carries no query.
+/// What may follow the path of a request.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Query {
+    /// Nothing.
+    None,
+    /// A question to DuckDuckGo's answer service about one name, and nothing else: [`answer_query`].
+    Answer,
+}
+
+/// Where a request may go: a host, exactly as named, and the paths it may take. A request carries no query, but the one kind an
+/// entry names; a path has no escapes, but where an entry's files are named with them.
 #[derive(Clone, Debug, PartialEq)]
 struct Entry {
     host: String,
     path: Path,
+    /// Its paths may hold escapes (`%28`), though never one of a dot, a slash, a backslash, a percent or a control character.
+    escapes: bool,
+    query: Query,
+}
+
+/// The query a question to DuckDuckGo's answer service about `name` has: the name's letters, with `+` for its spaces, and the
+/// fixed rest. None for a name that is not letters, spaces, dots and hyphens.
+pub fn answer_query(name: &str) -> Option<String> {
+    let plain = !name.is_empty() && name.len() <= 120 && name.bytes().all(|b| b.is_ascii_alphabetic() || matches!(b, b' ' | b'.' | b'-'));
+    plain.then(|| format!("q={}&format=json&no_html=1&skip_disambig=1&t=bimcraft", name.replace(' ', "+")))
+}
+
+/// Whether the escapes of a path are whole and none of them hides a dot, a slash, a backslash, a percent or a control character.
+fn escapes_are_plain(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = |b: Option<&u8>| b.and_then(|b| (*b as char).to_digit(16));
+            let (Some(hi), Some(lo)) = (hex(bytes.get(i + 1)), hex(bytes.get(i + 2))) else { return false };
+            let byte = hi * 16 + lo;
+            if byte < 0x20 || byte == 0x7f || matches!(byte, 0x2e | 0x2f | 0x5c | 0x25) {
+                return false;
+            }
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    true
 }
 
 impl Entry {
     fn prefix(host: &str, prefix: &str) -> Entry {
-        Entry { host: host.into(), path: Path::Prefix(prefix.into()) }
+        Entry { host: host.into(), path: Path::Prefix(prefix.into()), escapes: false, query: Query::None }
     }
 
     /// Whether a request to `path` on `host` is one this entry names.
     fn allows(&self, host: &str, path: &str, query: Option<&str>) -> bool {
-        query.is_none() && self.host == host && self.path.matches(path)
+        let query_ok = match (self.query, query) {
+            (Query::None, None) => true,
+            (Query::None, Some(_)) | (Query::Answer, None) => false,
+            (Query::Answer, Some(q)) => {
+                let name = q.strip_prefix("q=").and_then(|rest| rest.split('&').next()).map(|n| n.replace('+', " "));
+                name.and_then(|n| answer_query(&n)).is_some_and(|whole| whole == q)
+            }
+        };
+        let path_ok = if path.contains('%') { self.escapes && escapes_are_plain(path) } else { true };
+        query_ok && path_ok && self.host == host && self.path.matches(path)
     }
 }
 
@@ -89,6 +138,13 @@ impl Allow {
             Entry::prefix("overpass-api.de", "/api/"),
             // The map the picker draws: one host, tiles only.
             Entry::prefix("tile.openstreetmap.org", "/"),
+            // A plant's picture, when the user asks for pictures: Wikipedia's summary of the page of that name, the picture it
+            // names on Wikimedia's file servers, and, where Wikipedia has none, DuckDuckGo's answer about the name and its picture.
+            Entry::prefix("en.wikipedia.org", "/api/rest_v1/page/summary/"),
+            Entry { escapes: true, ..Entry::prefix("thumb.wikimedia.org", "/wikipedia/") },
+            Entry { escapes: true, ..Entry::prefix("upload.wikimedia.org", "/wikipedia/") },
+            Entry { host: "api.duckduckgo.com".into(), path: Path::Exact("/".into()), escapes: false, query: Query::Answer },
+            Entry::prefix("duckduckgo.com", "/i/"),
         ];
         Allow(entries)
     }
@@ -106,7 +162,7 @@ impl Allow {
             return false;
         }
         let (host, path) = (authority.host().to_ascii_lowercase(), uri.path());
-        if path.contains("..") || path.contains('%') {
+        if path.contains("..") {
             return false;
         }
         self.0.iter().any(|e| e.allows(&host, path, uri.query()))
@@ -137,7 +193,7 @@ impl Allow {
         {
             return Err(wrong());
         }
-        self.0.push(Entry { host, path: Path::Exact(path.to_string()) });
+        self.0.push(Entry { host, path: Path::Exact(path.to_string()), escapes: false, query: Query::None });
         Ok(self)
     }
 }
@@ -377,6 +433,42 @@ mod tests {
             "https://TILE.openstreetmap.org/0/0/0.png",
         ] {
             assert!(a.allows(url), "{url}");
+        }
+        // A plant's picture: Wikipedia's summary of a name, a file of Wikimedia's with its escapes, DuckDuckGo's answer and its file.
+        for url in [
+            "https://en.wikipedia.org/api/rest_v1/page/summary/Acer_saccharum",
+            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Acer_%285098070608%29.jpg/330px-Acer_%285098070608%29.jpg",
+            "https://upload.wikimedia.org/wikipedia/commons/a/af/Quercus_robur.jpg",
+            "https://api.duckduckgo.com/?q=Acer+saccharum&format=json&no_html=1&skip_disambig=1&t=bimcraft",
+            "https://duckduckgo.com/i/a7c7628d7437e57f.jpg",
+        ] {
+            assert!(a.allows(url), "{url}");
+        }
+        for url in [
+            "https://en.wikipedia.org/w/index.php",
+            "https://en.wikipedia.org/api/rest_v1/page/summary/Acer_saccharum?redirect=false",
+            "https://en.wikipedia.org/api/rest_v1/page/summary/Acer%20saccharum",
+            "https://de.wikipedia.org/api/rest_v1/page/summary/Acer_saccharum",
+            "https://thumb.wikimedia.org/wikipedia/commons/%2e%2e/x.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/a%2Fb.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/a%5cb.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/a%2528b.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/a%0ab.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/a%2.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/a%zzb.jpg",
+            "https://thumb.wikimedia.org/wikipedia/commons/a.jpg?utm_source=x",
+            "https://upload.wikimedia.org/other/a.jpg",
+            "https://api.duckduckgo.com/",
+            "https://api.duckduckgo.com/?q=Acer+saccharum",
+            "https://api.duckduckgo.com/?q=Acer+saccharum&format=json&no_html=1&skip_disambig=1&t=bimcraft&x=1",
+            "https://api.duckduckgo.com/?q=a%26b&format=json&no_html=1&skip_disambig=1&t=bimcraft",
+            "https://api.duckduckgo.com/?q=&format=json&no_html=1&skip_disambig=1&t=bimcraft",
+            "https://api.duckduckgo.com/html?q=Acer&format=json&no_html=1&skip_disambig=1&t=bimcraft",
+            "https://duckduckgo.com/?q=Acer",
+            "https://duckduckgo.com/i/%2e%2e/x",
+            "https://duckduckgo.com/l/?uddg=https://evil.com",
+        ] {
+            assert!(!a.allows(url), "{url}");
         }
         for url in [
             "http://overpass-api.de/api/interpreter",

@@ -75,6 +75,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::Mass(ms) => path(&ms.boundary, true),
         Element::Toposolid(t) => path(&t.boundary, true),
         Element::Soffit(so) => std::iter::once(&so.boundary).chain(&so.openings).flat_map(|r| path(r, true)).collect(),
+        Element::Toposurface(t) => t.edges().iter().flat_map(|r| path(r, true)).collect(),
         Element::DetailLine(l) => curve_lines(&l.curve),
         Element::FilledRegion(r) => r.sketch.iter().filter(|l| !l.invisible).flat_map(|l| curve_lines(&l.curve)).collect(),
         // A group's members are elements of their own, with their own lines.
@@ -86,6 +87,7 @@ pub(crate) fn element_lines(m: &Model, e: &Element) -> Vec<Line> {
         Element::Railing(r) => path(&crate::stairs::railing(m, r).iter().map(|(p, _)| *p).collect::<Vec<_>>(), false),
         Element::RoomSeparator(r) => vec![(r.start, r.end)],
         Element::PropertyLine(pl) => geom::ring_edges(&pl.points).collect(),
+        Element::PlantingArea(a) => geom::ring_edges(&a.boundary).collect(),
         // Its outline's edges, which another element lines up with and which line up with another.
         Element::ScopeBox(b) => geom::ring_edges(&b.outline).collect(),
         Element::Section(s) | Element::Elevation(s) => vec![(s.start, s.end)],

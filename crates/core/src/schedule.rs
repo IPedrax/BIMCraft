@@ -909,6 +909,10 @@ const WEIGHT: Own = (msg!("Weight"), Kind::Number, From::Key("weight_kg"));
 const ROOM_NUMBER: Own = (msg!("Room Number"), Kind::Text, From::Key("room_number"));
 const ROOM_NAME: Own = (msg!("Room Name"), Kind::Text, From::Key("room_name"));
 const VOLUME: Own = (msg!("Volume"), Kind::Volume, From::Key("volume_m3"));
+/// A graded toposolid's earthworks against the ground it was graded from (`site::cutfill`).
+const CUT: Own = (msg!("Cut"), Kind::Volume, From::Key("cut_m3"));
+const FILL: Own = (msg!("Fill"), Kind::Volume, From::Key("fill_m3"));
+const NET_CUT_FILL: Own = (msg!("Net Cut/Fill"), Kind::Volume, From::Key("net_cut_fill_m3"));
 /// The formwork a member needs (`quantities`), in m², the weight of the bars it hosts, kg, and that over its volume, kg/m³.
 const FORMWORK: Own = (msg!("Formwork Area"), Kind::Area, From::Key("formwork_m2"));
 const REBAR_WEIGHT: Own = (msg!("Rebar Weight"), Kind::Number, From::Key("rebar_kg"));
@@ -1035,6 +1039,29 @@ const OWN: &[(&str, usize, &[Own])] = &[
         ],
     ),
     (
+        "hardscape",
+        5,
+        &[
+            ID,
+            TYPE,
+            LEVEL,
+            AREA,
+            THICKNESS,
+            PLAN_AREA,
+            OPENINGS_AREA,
+            OFFSET,
+            COUNT,
+            (ui_msg!("Structural"), Kind::YesNo, From::Flag("structural")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            VOLUME,
+            FORMWORK,
+            REBAR_WEIGHT,
+            REBAR_RATIO,
+        ],
+    ),
+    (
         "ceiling",
         5,
         &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
@@ -1044,7 +1071,31 @@ const OWN: &[(&str, usize, &[Own])] = &[
         5,
         &[ID, TYPE, LEVEL, OFFSET, AREA, THICKNESS, OPENINGS_AREA, VOLUME, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION],
     ),
-    ("toposolid", 5, &[NAME, LEVEL, AREA, VOLUME, THICKNESS, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    (
+        "toposolid",
+        5,
+        &[
+            NAME,
+            LEVEL,
+            AREA,
+            VOLUME,
+            THICKNESS,
+            COUNT,
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            CUT,
+            FILL,
+            NET_CUT_FILL,
+            (msg!("Path Length"), Kind::Length, From::Metres("path_m")),
+            (msg!("Curb Length"), Kind::Length, From::Metres("curb_m")),
+        ],
+    ),
+    (
+        "toposurface",
+        4,
+        &[NAME, AREA, (msg!("Points"), Kind::Number, From::Key("points")), (msg!("Source"), Kind::Text, From::Key("source")), COUNT],
+    ),
     (
         "roof",
         4,
@@ -1254,6 +1305,7 @@ const OWN: &[(&str, usize, &[Own])] = &[
     ),
     ("downconductor", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     ("groundconductor", 7, &[ID, TYPE, LEVEL, SYSTEM, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
+    ("curb", 7, &[ID, TYPE, LEVEL, LENGTH, WIDTH, DEPTH, COUNT, PHASE_CREATED, PHASE_DEMOLISHED, DESIGN_OPTION]),
     (
         "wire",
         6,
@@ -1285,6 +1337,56 @@ const OWN: &[(&str, usize, &[Own])] = &[
             ("Voltage", Kind::Number, From::Key("voltage_v")),
             ("Classification", Kind::Text, From::Key("classification")),
             COUNT,
+        ],
+    ),
+    // What is planted (`crate::plants::schedule`): a placed plant, or the plants of one type of a planting area, with
+    // the plant's values of the database beside its own.
+    (
+        "planting",
+        6,
+        &[
+            (msg!("Botanical Name"), Kind::Text, From::Key("plant_botanical")),
+            (msg!("Common Name"), Kind::Text, From::Key("plant_common")),
+            COUNT,
+            (msg!("Shown Height"), Kind::Length, From::Key("shown_height")),
+            (msg!("Shown Spread"), Kind::Length, From::Key("shown_spread")),
+            (msg!("Age"), Kind::Number, From::Key("age")),
+            (msg!("Planted Height"), Kind::Length, From::Key("planted_height")),
+            FAMILY,
+            TYPE,
+            LEVEL,
+            (msg!("Plant Family"), Kind::Text, From::Key("plant_family")),
+            (msg!("Habit"), Kind::Text, From::Key("plant_habit")),
+            (msg!("Leaf Retention"), Kind::Text, From::Key("plant_leaf")),
+            (msg!("Mature Height"), Kind::Length, From::Key("mature_height")),
+            (msg!("Mature Spread"), Kind::Length, From::Key("mature_spread")),
+            (msg!("Years to Maturity"), Kind::Number, From::Key("years_to_mature")),
+            (msg!("Growth Rate"), Kind::Text, From::Key("plant_growth_rate")),
+            (msg!("Water Need"), Kind::Text, From::Key("plant_water_need")),
+            (msg!("Water per Week"), Kind::Number, From::Key("plant_water_mm_week")),
+            // Litres a week: its plant's millimetres a week over its canopy, or over its share of a planting area.
+            (msg!("Water Need Total"), Kind::Number, From::Key("water_l_week")),
+            (msg!("Hardiness Zones"), Kind::Text, From::Key("plant_hardiness_zone")),
+            (msg!("Minimum Temperature"), Kind::Number, From::Key("plant_min_temp_c")),
+            (msg!("Light"), Kind::Text, From::Key("plant_light")),
+            (msg!("Soil"), Kind::Text, From::Key("plant_soil")),
+            (msg!("Soil pH"), Kind::Text, From::Key("plant_ph")),
+            (msg!("Foliage Colour"), Kind::Text, From::Key("plant_foliage_color")),
+            (msg!("Flower Colour"), Kind::Text, From::Key("plant_flower_color")),
+            (msg!("Bloom Months"), Kind::Text, From::Key("plant_bloom")),
+            (msg!("Uses"), Kind::Text, From::Key("plant_uses")),
+            (msg!("Native Regions"), Kind::Text, From::Key("plant_native")),
+            (msg!("Toxic to Pets"), Kind::Text, From::Key("plant_toxic_pets")),
+            (msg!("Invasive In"), Kind::Text, From::Key("plant_invasive")),
+            (msg!("Database Source"), Kind::Text, From::Key("plant_source")),
+            // A planting area's: the ground its plants of this type take, their share of its plants, and how thick they stand.
+            AREA,
+            (msg!("Share"), Kind::Number, From::Key("share")),
+            (msg!("Density"), Kind::Number, From::Key("density")),
+            PHASE_CREATED,
+            PHASE_DEMOLISHED,
+            DESIGN_OPTION,
+            ("Host", Kind::Number, From::Ref("host_element")),
         ],
     ),
     (
@@ -1452,7 +1554,17 @@ pub fn built() -> Vec<&'static str> {
         .filter(|c| {
             !matches!(
                 *c,
-                "room" | "level" | "mass" | "massfloor" | "framingmember" | "wallsweep" | "fascia" | "gutter" | "propertyline" | "sheet"
+                "room"
+                    | "level"
+                    | "mass"
+                    | "massfloor"
+                    | "framingmember"
+                    | "wallsweep"
+                    | "fascia"
+                    | "gutter"
+                    | "propertyline"
+                    | "planting"
+                    | "sheet"
             )
         })
         .collect()
@@ -2218,7 +2330,8 @@ impl Row<'_> {
                     let path: Vec<crate::geom::P2> = j.get("path").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
                     serde_json::json!(fine(path.windows(2).map(|w| w[0].dist(w[1])).sum::<f64>()))
                 }
-                From::Count => serde_json::json!(1.0),
+                // One, but for a row that stands for more: a planting area's plants of one type.
+                From::Count => serde_json::json!(j.get(crate::plants::schedule::ROW_COUNT).and_then(Value::as_f64).unwrap_or(1.0)),
                 From::Flag(k) => Value::Bool(j.get(k).and_then(Value::as_bool).unwrap_or(false)),
                 From::Operation => j
                     .get("operation")
@@ -2300,7 +2413,7 @@ impl Row<'_> {
         let ty = self.json.get("type").and_then(Value::as_str).unwrap_or_default();
         let layers = match e.category() {
             "wall" => m.types.wall.get(ty).map(|t| &t.layers),
-            "floor" => m.types.floor.get(ty).map(|t| &t.layers),
+            "floor" | "hardscape" => m.types.floor.get(ty).map(|t| &t.layers),
             "roof" => m.types.roof.get(ty).map(|t| &t.layers),
             "ceiling" => m.types.ceiling.get(ty).map(|t| &t.layers),
             "soffit" => m.types.soffit.get(ty).map(|t| &t.layers),
@@ -2364,6 +2477,9 @@ fn sources<'a>(m: &'a Model, sc: &Schedule, cat: &str) -> Vec<(Id, &'a Element, 
     }
     if cat == "framingmember" {
         return framing_members(m);
+    }
+    if cat == "planting" {
+        return crate::plants::schedule::rows(m);
     }
     if cat != "massfloor" {
         let rooms = Rooms::new(m);
