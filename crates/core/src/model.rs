@@ -326,6 +326,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
+/// 22 also: a mullion type may be shaped by a profile family (`MullionProfile::Family`, `{kind: "family", family, type}`). A
+/// build that reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its
+/// walls' mullions with it). A file of 21 needs no step: its mullions are all rectangles.
 /// 22 also: a railing type's rail may be shaped by a profile family (`RailPart.profile`, `{family, type}`). A build that
 /// reads up to 21 refuses a file of 22 as newer, and an earlier build of 22 lists such a type as left out (and its railings
 /// with it). A file of 21 needs no step: its rails are all rectangles and circles.
@@ -344,6 +347,8 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// (`Family::plants`), and a project may hold plant databases (`Model::plant_databases`). A build that reads up to 21 refuses
 /// a file of 22 as newer, and an earlier build of 22 would leave each of them out (or refuse the field), draw the ground whole,
 /// uncut and without its plants, and lose them on save; a file of 21 holds none of them and needs no step.
+/// 22 also: a tag may lie vertical or along what it names (`Tag.orientation`, issue 873). An earlier build of 22 refuses a tag
+/// with the field (tags deny unknown fields); a file without it holds level tags, as before, and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -883,7 +888,7 @@ fn is_centre(l: &Location) -> bool {
 
 /// The line of a wall its ends lie on, as Revit's location line: its centre, its core's centre, or
 /// a face, of its finish or of its core, on its exterior or its interior side.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Location {
     #[default]
@@ -2720,6 +2725,26 @@ pub struct Tag {
     /// none for the category's usual one (`Tag::usual`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    /// How its lettering lies (Revit's Orientation): level or upright in its view, or along what it names.
+    #[serde(default, skip_serializing_if = "TagOrientation::is_horizontal")]
+    pub orientation: TagOrientation,
+}
+
+/// How a tag's lettering lies: level in its view (the default), upright in it, or along what it names in the model (its host's
+/// direction, Revit's Model and Rotate with Component). Whichever, it reads from the bottom or the right, never upside down.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TagOrientation {
+    #[default]
+    Horizontal,
+    Vertical,
+    Model,
+}
+
+impl TagOrientation {
+    pub fn is_horizontal(&self) -> bool {
+        *self == TagOrientation::Horizontal
+    }
 }
 
 impl Tag {
@@ -3340,6 +3365,9 @@ pub struct Roof {
     /// while it is the element it was drawn for; once it is edited, it is drawn from its own geometry again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub imported: Option<ImportedShape>,
+    /// Its fascias (Revit's Roof: Fascia): profile families carried along its level eaves ([`crate::fascia`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fascias: Vec<crate::fascia::Fascia>,
 }
 
 impl Element {
@@ -3443,6 +3471,15 @@ pub const MAX_ROOF_POINTS: usize = 256;
 /// One of a roof's slopes: the loops round it in plan (its outline counter-clockwise, then any
 /// holes in it, clockwise), and the plane its underside lies in.
 pub type Slope = (Vec<Vec<P2>>, walls::Plane);
+
+/// A pitched footprint as its straight skeleton takes it (`Model::roof_footprint_skeleton`): its rings, the roof to the left
+/// of every edge, and for each edge in turn its number in `Roof::edges`, tan of its slope and how fast it moves in.
+struct Footprint {
+    rings: Vec<Vec<P2>>,
+    numbers: Vec<usize>,
+    tans: Vec<f64>,
+    speeds: Vec<f64>,
+}
 
 /// The way `angle` degrees (counter-clockwise from east) points.
 pub fn heading(angle: f64) -> P2 {
@@ -5797,7 +5834,7 @@ pub struct RoofType {
     pub framing: Option<String>,
 }
 
-/// A door or window type. `sill` is a window's default sill height; `operation`, how it opens, where it's said.
+/// A door or window type. `sill` is its default sill height; `operation`, how it opens, where it's said.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OpeningType {
@@ -5998,6 +6035,9 @@ pub struct Types {
     /// The types of the Corner Mullion system family, what stands where two curtain walls meet.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub corner_mullion: BTreeMap<String, crate::curtain::MullionType>,
+    /// Fascia types (Revit's Fascia system family): the profile each carries along a roof's eaves, and its material.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fascia: BTreeMap<String, crate::fascia::FasciaType>,
     /// Framing types: how a framed wall's studs, plates and headers go. A new project has none; `frame` makes one.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub framing: BTreeMap<String, crate::framing::FramingType>,
@@ -9493,6 +9533,7 @@ impl Model {
             "curtainpanel" => names(&self.types.curtain_panel),
             "mullion" => names(&self.types.mullion),
             "cornermullion" => names(&self.types.corner_mullion),
+            "fascia" => names(&self.types.fascia),
             "framing" => names(&self.types.framing),
             "framingsystem" => names(&self.types.framing_system),
             run if RUN_CATEGORIES.contains(&run) => self.types.runs.get(run).map(names).unwrap_or_default(),
@@ -10390,44 +10431,7 @@ impl Model {
                 vec![(None, (std::iter::once(ccw(&r.boundary)).chain(courtyards).collect(), walls::Plane::flat(base)))]
             }
             None => {
-                // Its outline counter-clockwise and its courtyards clockwise, the roof to the left of
-                // every edge; its edges left upright, counted the other way round on a ring turned round.
-                let up = self.roof_uprights(r)?;
-                let own = r.edge_slopes();
-                // Each edge's number as the footprint gives it, and how steeply it rises: tan of its slope.
-                let (mut rings, mut numbers) = (Vec::new(), Vec::new());
-                for (k, given) in std::iter::once(&r.boundary).chain(&r.courtyards).enumerate() {
-                    let (n, first) = (given.len(), numbers.len());
-                    let turn = (geom::area(given) < 0.0) == (k == 0);
-                    rings.push(if turn { given.iter().rev().copied().collect() } else { given.clone() });
-                    numbers.extend((0..n).map(|i| first + if turn { (2 * n - 2 - i) % n } else { i }));
-                }
-                if !(3..=MAX_ROOF_POINTS).contains(&numbers.len()) {
-                    let n = numbers.len();
-                    return Err(format!("a pitched roof's footprint has 3 to {MAX_ROOF_POINTS} points, courtyards and all, not {n}"));
-                }
-                let tans: Vec<f64> = numbers.iter().map(|k| own.get(*k).copied().unwrap_or(r.slope).to_radians().tan()).collect();
-                // An edge moves in as fast as its slope is shallow, run over rise, scaled so the shallowest is 1: each moves as far
-                // as it takes to rise as high as the others, and the eaves are level. Edges all at the roof's slope move at 1.
-                let runs: Vec<f64> = tans.iter().map(|t| 1.0 / t).collect();
-                let peak = runs.iter().copied().fold(0.0, f64::max);
-                let alike = r.slopes.iter().all(|s| *s <= 0.0);
-                if !alike && !(peak.is_finite() && peak > 0.0) {
-                    return Err("a slope of an edge is too shallow to work out where the slopes meet".into());
-                }
-                let speeds: Vec<f64> = numbers
-                    .iter()
-                    .zip(&runs)
-                    .map(|(k, run)| {
-                        if up.get(*k) == Some(&true) {
-                            0.0
-                        } else if alike {
-                            1.0
-                        } else {
-                            run / peak
-                        }
-                    })
-                    .collect();
+                let Footprint { rings, numbers, tans, speeds } = self.roof_footprint_skeleton(r)?;
                 let eave = self.roof_eave_height(r);
                 let skeleton = crate::skeleton::faces(&rings, &speeds)?;
                 rings
@@ -10486,6 +10490,146 @@ impl Model {
     /// change the planes' gradients, not this datum; changing the default can move them vertically.
     pub fn roof_eave_height(&self, r: &Roof) -> f64 {
         self.elevation(r.level) + r.offset - r.overhang * r.slope.to_radians().tan()
+    }
+
+    /// A pitched footprint's rings as its skeleton takes them, and each edge's number, slope and speed. Its outline
+    /// counter-clockwise and its courtyards clockwise, the roof to the left of every edge; its edges left upright, counted
+    /// the other way round on a ring turned round.
+    fn roof_footprint_skeleton(&self, r: &Roof) -> Result<Footprint, String> {
+        let up = self.roof_uprights(r)?;
+        let own = r.edge_slopes();
+        // Each edge's number as the footprint gives it, and how steeply it rises: tan of its slope.
+        let (mut rings, mut numbers) = (Vec::new(), Vec::new());
+        for (k, given) in std::iter::once(&r.boundary).chain(&r.courtyards).enumerate() {
+            let (n, first) = (given.len(), numbers.len());
+            let turn = (geom::area(given) < 0.0) == (k == 0);
+            rings.push(if turn { given.iter().rev().copied().collect() } else { given.clone() });
+            numbers.extend((0..n).map(|i| first + if turn { (2 * n - 2 - i) % n } else { i }));
+        }
+        if !(3..=MAX_ROOF_POINTS).contains(&numbers.len()) {
+            let n = numbers.len();
+            return Err(format!("a pitched roof's footprint has 3 to {MAX_ROOF_POINTS} points, courtyards and all, not {n}"));
+        }
+        let tans: Vec<f64> = numbers.iter().map(|k| own.get(*k).copied().unwrap_or(r.slope).to_radians().tan()).collect();
+        // An edge moves in as fast as its slope is shallow, run over rise, scaled so the shallowest is 1: each moves as far
+        // as it takes to rise as high as the others, and the eaves are level. Edges all at the roof's slope move at 1.
+        let runs: Vec<f64> = tans.iter().map(|t| 1.0 / t).collect();
+        let peak = runs.iter().copied().fold(0.0, f64::max);
+        let alike = r.slopes.iter().all(|s| *s <= 0.0);
+        if !alike && !(peak.is_finite() && peak > 0.0) {
+            return Err("a slope of an edge is too shallow to work out where the slopes meet".into());
+        }
+        let speeds: Vec<f64> = numbers
+            .iter()
+            .zip(&runs)
+            .map(|(k, run)| {
+                if up.get(*k) == Some(&true) {
+                    0.0
+                } else if alike {
+                    1.0
+                } else {
+                    run / peak
+                }
+            })
+            .collect();
+        Ok(Footprint { rings, numbers, tans, speeds })
+    }
+
+    /// A pitched footprint roof's top where its faces aren't all one plumb thickness, in convex pieces each on its plane: as
+    /// its undersides meet where its skeleton's lines are, its tops meet where they cross, a skeleton of their own (issue 918).
+    /// Each face's top is its underside raised by its rise (`roof_rise`), which is its underside's plane over the eave line
+    /// moved out by rise over slope: the tops are a roof of the same slopes over the footprint with each edge moved out so.
+    /// None where they all rise alike (their tops meet over their undersides' lines), for any other roof, and where the
+    /// moved footprint has no skeleton: its faces are then cut plumb, as before.
+    pub(crate) fn roof_tops(&self, r: &Roof) -> Option<Vec<(Vec<P2>, walls::Plane)>> {
+        if r.extrusion.is_some() || r.slope == 0.0 || !r.shape.is_empty() {
+            return None;
+        }
+        let Footprint { rings, tans, speeds, .. } = self.roof_footprint_skeleton(r).ok()?;
+        let thickness = self.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
+        // How far out each edge moves: its rise over its slope; an upright one, none.
+        let rises: Vec<f64> = tans.iter().map(|t| thickness * t.hypot(1.0)).collect();
+        let sloped = || rises.iter().zip(&speeds).filter(|(_, v)| **v > 0.0).map(|(d, _)| *d);
+        let (lo, hi) = sloped().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), d| (lo.min(d), hi.max(d)));
+        let spread = hi - lo;
+        if spread.is_nan() || spread <= 1e-9 || tans.iter().zip(&speeds).any(|(t, v)| *v > 0.0 && (!t.is_finite() || *t <= 1e-9)) {
+            return None;
+        }
+        let outs: Vec<f64> = rises.iter().zip(&tans).zip(&speeds).map(|((d, t), v)| if *v > 0.0 { d / t } else { 0.0 }).collect();
+        let (mut moved, mut first) = (Vec::with_capacity(rings.len()), 0);
+        for ring in &rings {
+            let n = ring.len();
+            let line = |i: usize| {
+                let (a, b) = (ring[i % n], ring[(i + 1) % n]);
+                let out = outs.get(first + i % n).copied().unwrap_or(0.0);
+                (a - (b - a).unit().perp() * out, (b - a).unit(), out)
+            };
+            let mut points = Vec::with_capacity(n);
+            for i in 0..n {
+                // Corner `i` where the lines of the edges either side of it, each moved out, cross.
+                let ((a, u, s), (b, w, t)) = (line(i + n - 1), line(i));
+                let across = u.cross(w);
+                if across.abs() < 1e-9 {
+                    // Edges in line: only alike can they go on in one line.
+                    if (s - t).abs() > 1e-9 {
+                        return None;
+                    }
+                    points.push(b);
+                } else {
+                    points.push(a + u * ((b - a).cross(w) / across));
+                }
+            }
+            moved.push(points);
+            first += n;
+        }
+        // Moved out past a short edge beside a reflex corner, or a small courtyard moved into itself, a ring can fold over
+        // itself (a swallowtail), which the skeleton doesn't see: such a roof is cut plumb, as before.
+        if !Self::moved_rings_hold(&rings, &moved) {
+            return None;
+        }
+        let faces = crate::skeleton::faces(&moved, &speeds).ok()?;
+        let eave = self.roof_eave_height(r);
+        let edges = rings.iter().flat_map(|ring| geom::ring_edges(ring));
+        Some(
+            edges
+                .zip(faces)
+                .zip(tans.iter().zip(&rises))
+                .flat_map(|(((a, b), face), (tan, rise))| {
+                    let inward = (b - a).unit().perp();
+                    let top = walls::Plane { z: eave - tan * a.dot(inward) + rise, g: inward * *tan };
+                    let loops: Vec<Vec<P2>> = face.into_iter().map(|l| l.into_iter().map(|(p, _)| p).collect()).collect();
+                    let pieces = if loops.first().is_some_and(|l| l.len() >= 3) { solid(&loops, &[]) } else { Vec::new() };
+                    pieces.into_iter().flat_map(|p| walls::convex_pieces(&p)).map(move |p| (p, top))
+                })
+                .collect(),
+        )
+    }
+
+    /// Whether rings moved out (`roof_tops`) are still what they were: each finite, wound as it was, every edge still
+    /// running the way it ran (an edge turned round is a fold: the edges either side of it overlap), and crossing neither
+    /// itself nor another.
+    fn moved_rings_hold(rings: &[Vec<P2>], moved: &[Vec<P2>]) -> bool {
+        let finite = moved.iter().flatten().all(|p| p.0.is_finite() && p.1.is_finite());
+        let wound = rings.iter().zip(moved).all(|(a, b)| geom::area(a).signum() == geom::area(b).signum() && geom::area(b).abs() > 1.0);
+        let onward = rings
+            .iter()
+            .zip(moved)
+            .all(|(a, b)| geom::ring_edges(a).zip(geom::ring_edges(b)).all(|((p, q), (u, v))| (q - p).dot(v - u) > 1e-9));
+        if !finite || !wound || !onward {
+            return false;
+        }
+        // Every edge, with its ring and its place round it; two edges that share a corner can't cross properly.
+        let edges: Vec<(usize, usize, usize, P2, P2)> = moved
+            .iter()
+            .enumerate()
+            .flat_map(|(k, ring)| geom::ring_edges(ring).enumerate().map(move |(i, (a, b))| (k, i, ring.len(), a, b)))
+            .collect();
+        edges.iter().enumerate().all(|(x, &(k, i, n, a, b))| {
+            edges.iter().skip(x + 1).all(|&(l, j, _, c, d)| {
+                let neighbours = k == l && (j == i + 1 || (i == 0 && j + 1 == n));
+                neighbours || geom::crossing(a, b, c, d).is_none()
+            })
+        })
     }
 
     pub fn roof_pitch_summary(&self, r: &Roof) -> Result<RoofPitchSummary, String> {
@@ -10588,15 +10732,45 @@ impl Model {
     /// A roof's slabs as prisms: each of its pieces (`roof_pieces`) in plan, from its underside's plane up to its top's,
     /// `roof_rise` over it; a shaped one's underside level at its base under a variable layer (`roof_under`).
     pub fn roof_prisms(&self, r: &Roof) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
+        self.roof_prisms_under(r, self.roof_tops(r))
+    }
+
+    /// [`Model::roof_prisms`] under `tops`, the roof's top where its slopes are mitred (`roof_tops`, worked out once by a
+    /// caller that needs it twice).
+    pub(crate) fn roof_prisms_under(
+        &self,
+        r: &Roof,
+        tops: Option<Vec<(Vec<P2>, walls::Plane)>>,
+    ) -> Vec<(Vec<P2>, walls::Plane, walls::Plane)> {
+        #[cfg(test)]
+        ROOF_PRISMS.with(|n| n.set(n.get() + 1));
         let under = self.roof_under(r).map(|(p, _)| p);
-        self.roof_pieces(r)
-            .unwrap_or_default()
-            .into_iter()
-            .map(|(ring, p)| {
-                let top = walls::Plane { z: p.z + self.roof_rise(r, &p), ..p };
-                (ring, under.unwrap_or(p), top)
-            })
-            .collect()
+        let tops: Vec<_> = tops.unwrap_or_default().into_iter().map(|(p, top)| (geom::ring_box(&p, 1e-6), p, top)).collect();
+        let mut out = Vec::new();
+        for (ring, p) in self.roof_pieces(r).unwrap_or_default() {
+            let own = walls::Plane { z: p.z + self.roof_rise(r, &p), ..p };
+            // Faces of different slopes mitred: each piece under the roof's top where it is (`roof_tops`), piece by piece.
+            let mut rest = vec![ring];
+            for ([x0, y0, x1, y1], piece, top) in &tops {
+                if rest.is_empty() {
+                    break;
+                }
+                let mut outside = Vec::new();
+                for part in rest {
+                    let [a0, b0, a1, b1] = geom::ring_box(&part, 0.0);
+                    if a0 > *x1 || b0 > *y1 || a1 < *x0 || b1 < *y0 {
+                        outside.push(part);
+                        continue;
+                    }
+                    let (inside, others) = walls::split(part, piece);
+                    out.extend(inside.map(|cell| (cell, under.unwrap_or(p), *top)));
+                    outside.extend(others);
+                }
+                rest = outside;
+            }
+            out.extend(rest.into_iter().map(|ring| (ring, under.unwrap_or(p), own)));
+        }
+        out
     }
 
     /// What a wall, a floor, a ceiling or a roof measures, worked out from its geometry, mm² and
@@ -10681,13 +10855,20 @@ impl Model {
     /// its openings filled for what they take from it. None where its faces can't be found.
     fn roof_quantities(&self, r: &Roof) -> Option<Quantities> {
         self.roof_pieces(r).ok()?;
+        // A slope's area by its underside's pitch, a mitred piece's top on its neighbour's (`roof_tops`); a shaped roof's by its
+        // top's, its underside level.
+        let shaped = self.roof_under(r).is_some();
+        let pitch = |bottom: &walls::Plane, top: &walls::Plane| if shaped { top.g } else { bottom.g };
+        // Its openings don't move its top.
+        let tops = self.roof_tops(r);
         let (mut net, mut plan, mut volume) = (0.0, 0.0, 0.0);
-        for (ring, bottom, top) in self.roof_prisms(r) {
+        for (ring, bottom, top) in self.roof_prisms_under(r, tops.clone()) {
             let rise = ring.iter().map(|q| top.at(*q) - bottom.at(*q)).fold(0.0, f64::max);
             let pieces = self.less_shafts(&bottom.lift(&ring), rise).0;
             let area: f64 = pieces.iter().map(|p| geom::area(p).abs()).sum();
             plan += area;
-            net += area * (1.0 + top.g.dot(top.g)).sqrt();
+            let g = pitch(&bottom, &top);
+            net += area * (1.0 + g.dot(g)).sqrt();
             volume += pieces
                 .iter()
                 .map(|p| {
@@ -10698,8 +10879,14 @@ impl Model {
         }
         let mut whole = r.clone();
         whole.openings.clear();
-        let gross: f64 =
-            self.roof_prisms(&whole).into_iter().map(|(ring, _, top)| geom::area(&ring).abs() * (1.0 + top.g.dot(top.g)).sqrt()).sum();
+        let gross: f64 = self
+            .roof_prisms_under(&whole, tops)
+            .into_iter()
+            .map(|(ring, bottom, top)| {
+                let g = pitch(&bottom, &top);
+                geom::area(&ring).abs() * (1.0 + g.dot(g)).sqrt()
+            })
+            .sum();
         Some(Quantities { areas: Areas { net, openings: (gross - net).max(0.0) }, plan: Some(plan), volume })
     }
 
@@ -11517,6 +11704,25 @@ impl Model {
             Element::Toposolid(t) => (!t.boundary.is_empty()).then(|| geom::centroid(&t.boundary)),
             _ => None,
         }
+    }
+
+    /// The way element `host` runs in plan, degrees counter-clockwise from east, for a tag that lies along it: a door's or a
+    /// window's wall at the opening, a wall's line at its middle, a run's from its start to its end, a column's or a
+    /// component's own angle. None for what has no direction (a room, a floor).
+    pub fn tag_direction(&self, host: impl Key) -> Option<f64> {
+        let of = |v: P2| (v.0.hypot(v.1) > 1e-9).then(|| v.1.atan2(v.0).to_degrees());
+        match self.elements.get(host)? {
+            Element::Door(o) | Element::Window(o) => self.wall(o.host).and_then(|w| of(walls::Axis::of(w).tangent(o.offset))),
+            Element::Wall(w) => {
+                let axis = walls::Axis::of(w);
+                of(axis.tangent(axis.length() / 2.0))
+            }
+            Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => Some(c.angle),
+            Element::Component(c) => Some(c.angle),
+            run_arm!(r) => of(r.end - r.start),
+            _ => None,
+        }
+        .filter(|a| a.is_finite())
     }
 
     /// Where a new tag of door or window `host` goes from its centre: beside the wall, 400 mm
@@ -13189,6 +13395,7 @@ impl Model {
     /// Everything that must hold between commands: references resolve, geometry is finite and
     /// not degenerate, doors and windows fit their walls and don't overlap.
     pub fn check(&self) -> Result<(), String> {
+        crate::fascia::check_types(self)?;
         if let Some(g) = self.pinned.iter().find(|g| self.elements.id(**g).is_none()) {
             return Err(format!("`pinned` names an element that is gone ({g})"));
         }
@@ -13946,6 +14153,8 @@ impl Model {
     /// checked with the whole drawing set.
     pub fn check_changed(&self, before: &Model) -> Result<(), String> {
         let Changed::Ids(changed) = self.changed_since(before) else { return self.check_all() };
+        // Fascia types are few, and read profile families: held to them on every change.
+        crate::fascia::check_types(self)?;
         // Circuits are held to each other, their boards and their devices, so all of them are checked, as `check` does before
         // the elements.
         crate::electrical::check_circuits(self)?;
@@ -15871,6 +16080,7 @@ impl Model {
             Element::Roof(r) => {
                 known(&who, &r.type_name, &self.types.roof)?;
                 level_ok(r.level)?;
+                crate::fascia::check(self, r, &who)?;
                 coord(&format!("{who} overhang"), r.overhang)?;
                 coord(&format!("{who} offset"), r.offset)?;
                 match &r.extrusion {
@@ -17298,4 +17508,16 @@ mod tests {
         let id = m.insert(wall(m.guid(100000), P2(0.0, 0.0), P2(5000.0, 0.0)));
         assert_eq!(id, 100_002, "past the levels, and never under six digits");
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many times this thread has worked out a roof's prisms ([`Model::roof_prisms`]) (tests only).
+    static ROOF_PRISMS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many roofs' prisms this thread has worked out so far (tests only).
+#[cfg(test)]
+pub(crate) fn roof_prisms_made() -> usize {
+    ROOF_PRISMS.with(|n| n.get())
 }
