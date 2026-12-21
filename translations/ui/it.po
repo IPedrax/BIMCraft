@@ -41124,6 +41124,6 @@ msgstr "Sopra"
 #: crates/ui-egui/src/site/excavate.rs:140
 #~ msgid "Take the ground away where an element sits in it, from its underside up to the open air."
 #~ msgstr ""
-#: crates/ui-egui/src/lib.rs:9108
+#: crates/ui-egui/src/lib.rs:9090
 #~ msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
 #~ msgstr "Scegli una faccia, l'asse o l'estremità di un muro, una porta, una finestra, una griglia o un punto finale da cui misurare."
