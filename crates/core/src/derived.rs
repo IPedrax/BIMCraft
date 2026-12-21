@@ -100,6 +100,7 @@ fn found_otherwise(e: &Element) -> bool {
             | Element::Room(_)
             | Element::RoomSeparator(_)
             | Element::PropertyLine(_)
+            | Element::PlantingArea(_)
             | Element::Ceiling(_)
             | Element::Text(_)
             | Element::DetailLine(_)
@@ -173,6 +174,7 @@ const MAX_BANDS: i64 = 64;
 /// thousandth of a million elements.
 pub const RARE: &[&str] = &[
     "refplane",
+    "toposolid",
     "pointcloud",
     "cadimport",
     "image",
@@ -691,6 +693,8 @@ pub struct Derived {
     parent: Option<(u64, u64, Arc<Lookup>)>,
     /// What a slab asks of each shaft, with the token and version of the elements it is of.
     shafts: Mutex<Option<KeptShafts>>,
+    /// The surfaces stormwater is followed over ([`crate::site::flow::Net`]), by what they are made of.
+    flows: Mutex<Option<KeptFlows>>,
     /// The walls' and runs' tile index ([`crate::walls::Index`]), with the token and version of the elements and the types it
     /// was made of: what a run's joins ask of its neighbours, kept so a plan of thousands of runs never scans every element.
     index: Mutex<Option<KeptIndex>>,
@@ -724,7 +728,23 @@ pub struct Derived {
     /// Each framed wall's members ([`crate::framing::wall`]), with the token and version of the elements and the types they were
     /// worked out from: a plan redrawn as it pans asks every framed wall on its level again.
     framing: Mutex<Option<KeptFraming>>,
+    /// Toposolids' whole tops ([`crate::site::topo::whole_top`]) by what they are made of: shared by the model's copies, so a
+    /// survey of thousands of points is triangulated once, not at each draw.
+    tops: Arc<Mutex<HashMap<u64, Arc<Vec<crate::site::topo::Piece>>>>>,
+    /// Shaped tops' triangulations in plan ([`Model::triangulated`]) by what they are made of there: an outline, its
+    /// holes, its points' places and its split lines, never a height. Shared by the model's copies, so the check after a
+    /// command and the drawing after it triangulate once between them, and a point moved up or down not at all.
+    top_plans: Arc<Mutex<HashMap<u64, KeptPlan>>>,
+    /// What is kept of toposurfaces ([`crate::site::toposurface::Kept`]) by what they are made of: shared by the model's
+    /// copies, so a survey's pieces and edges are made once.
+    surfaces: Arc<Mutex<HashMap<u64, Arc<crate::site::toposurface::Kept>>>>,
 }
+
+/// A shaped top's triangulation in plan, or why it has none, shared by whoever asks.
+pub(crate) type KeptPlan = Arc<Result<crate::triangulation::Triangulation, String>>;
+
+/// The most toposolid tops kept; past that they are let go, all at once.
+const TOPS_KEPT: usize = 64;
 
 /// Component shapes' pieces kept ([`Derived::shape`]), of one state of the families, within [`SHAPES_BYTES`].
 #[derive(Default)]
@@ -762,6 +782,7 @@ type KeptBox = (
 );
 
 type KeptShafts = (u64, u64, Arc<Vec<ShaftReach>>);
+type KeptFlows = (u64, u64, HashMap<u64, Arc<crate::site::flow::Net>>);
 type KeptIndex = (u64, u64, crate::shared::Identity<crate::model::Types>, Arc<crate::walls::Index>);
 type KeptPlans = (u64, u64, HashMap<(Guid, crate::model::RoomArea, crate::model::WallArea), Arc<crate::rooms::Plan>>);
 type KeptTables = (u64, u64, HashMap<crate::schedule::TableKey, Arc<crate::schedule::Table>>);
@@ -821,6 +842,33 @@ impl Derived {
             *now = Some((token, version, Arc::clone(&made)));
         }
         made
+    }
+
+    /// The surface stormwater is followed over for `stamp` (what it is made of), kept until the elements change.
+    pub(crate) fn flow(
+        &self,
+        elements: &Elements,
+        stamp: u64,
+        make: impl FnOnce() -> Result<Arc<crate::site::flow::Net>, String>,
+    ) -> Result<Arc<crate::site::flow::Net>, String> {
+        let state = elements.state();
+        if let Ok(now) = self.flows.lock()
+            && let Some((t, v, kept)) = now.as_ref()
+            && (*t, *v) == state
+            && let Some(net) = kept.get(&stamp)
+        {
+            return Ok(Arc::clone(net));
+        }
+        let made = make()?;
+        if let Ok(mut now) = self.flows.lock() {
+            match now.as_mut() {
+                Some((t, v, kept)) if (*t, *v) == state && kept.len() < 8 => {
+                    kept.insert(stamp, Arc::clone(&made));
+                }
+                _ => *now = Some((state.0, state.1, HashMap::from([(stamp, Arc::clone(&made))]))),
+            }
+        }
+        Ok(made)
     }
 
     /// The tile index of the walls and runs of `elements` with `types`, kept until either changes: the index of the model
@@ -1103,6 +1151,57 @@ impl Derived {
         made
     }
 
+    /// A toposolid's whole top, kept by `key` (what it is made of), or made by `make` and kept.
+    pub(crate) fn top(&self, key: u64, make: impl FnOnce() -> Vec<crate::site::topo::Piece>) -> Arc<Vec<crate::site::topo::Piece>> {
+        if let Ok(kept) = self.tops.lock()
+            && let Some(top) = kept.get(&key)
+        {
+            return Arc::clone(top);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.tops.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
+    /// What is kept of the toposurface of stamp `key`, or made by `make` and kept. Few are kept: each may be large.
+    pub(crate) fn surface(&self, key: u64, make: impl FnOnce() -> crate::site::toposurface::Kept) -> Arc<crate::site::toposurface::Kept> {
+        if let Ok(kept) = self.surfaces.lock()
+            && let Some(surface) = kept.get(&key)
+        {
+            return Arc::clone(surface);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.surfaces.lock() {
+            if kept.len() >= 8 {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
+    /// A shaped top's triangulation in plan, kept by `key` (what it is made of there), or made by `make` and kept.
+    pub(crate) fn top_plan(&self, key: u64, make: impl FnOnce() -> Result<crate::triangulation::Triangulation, String>) -> KeptPlan {
+        if let Ok(kept) = self.top_plans.lock()
+            && let Some(plan) = kept.get(&key)
+        {
+            return Arc::clone(plan);
+        }
+        let made = Arc::new(make());
+        if let Ok(mut kept) = self.top_plans.lock() {
+            if kept.len() >= TOPS_KEPT {
+                kept.clear();
+            }
+            kept.insert(key, Arc::clone(&made));
+        }
+        made
+    }
+
     /// The model lines of shape `key` in its own axes, of families `families`: kept with the shapes' pieces, or made by `make`
     /// (a solve of its family's constraints) and kept.
     pub(crate) fn model_lines(
@@ -1197,6 +1296,7 @@ impl Clone for Derived {
             now: Mutex::new(None),
             parent: self.current(),
             shafts: Mutex::new(None),
+            flows: Mutex::new(None),
             index: Mutex::new(None),
             parent_index: Mutex::new(self.index.lock().ok().and_then(|i| i.clone())),
             model_box: Mutex::new(None),
@@ -1209,6 +1309,9 @@ impl Clone for Derived {
             parent_looks: self.looks.lock().map(|l| l.clone()).unwrap_or_default(),
             shapes: Arc::clone(&self.shapes),
             framing: Mutex::new(None),
+            tops: Arc::clone(&self.tops),
+            top_plans: Arc::clone(&self.top_plans),
+            surfaces: Arc::clone(&self.surfaces),
         }
     }
 }
