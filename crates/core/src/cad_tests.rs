@@ -27,7 +27,7 @@ fn dir(test: &str) -> PathBuf {
 }
 
 /// A file in this test's folder, written.
-fn file(test: &str, name: &str, text: &str) -> String {
+pub(crate) fn file(test: &str, name: &str, text: &str) -> String {
     let path = dir(test).join(name);
     std::fs::write(&path, text).unwrap();
     path.to_string_lossy().into_owned()
@@ -626,7 +626,7 @@ fn lwpolyline(layer: &str, z: Option<&str>, pts: &[(f64, f64)]) -> String {
 }
 
 /// A survey in metres: three contours on TOPO (2881, 2882 and 2885 m), a 3D polyline on TOPO3D, and a note on TEXT.
-fn survey(with_z: bool) -> String {
+pub(crate) fn survey(with_z: bool) -> String {
     let z = |v: &'static str| with_z.then_some(v);
     let mut ents = lwpolyline("TOPO", z("2881"), &[(0.0, 0.0), (10.0, 0.0)])
         + &*lwpolyline("TOPO", z("2882"), &[(0.0, 1.0), (10.0, 1.0)])
