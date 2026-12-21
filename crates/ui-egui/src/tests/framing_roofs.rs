@@ -307,6 +307,37 @@ fn a_roofs_rafter_cut_and_fascia_depth_are_properties_and_the_depth_is_grey_on_a
     assert!(h.query_all(By::new().role(Role::TextInput).label("Fascia Depth")).next().is_none());
 }
 
+#[test]
+fn a_choice_too_long_for_its_drop_down_shows_whole_when_pointed_at() {
+    // Properties' value column is half the palette: "Two Cut - Plumb" is cut short there, so pointing at it says it whole.
+    // The window of the screenshots, 1280 wide, where the column is at its narrowest.
+    let script = "wall {\"points\": [[0,0],[8000,0],[8000,6000],[0,6000]], \"closed\": true}\nroof {\"slope\": 30, \"overhang\": 500}";
+    let mut h = super::software::drawn(script, crate::style::Profile::Rev, false, false);
+    let roof = ids(&h, "roof")[0];
+    h.state_mut().selection = vec![roof];
+    h.run();
+    // How often the words stand in the window as a label: a drop-down's own value is none, a tip is one.
+    let said = |h: &Harness<BimApp>, text: &str| h.query_all_by_label(text).count();
+    // A short one fits, and has no tip.
+    h.get_by_role_and_label(Role::ComboBox, "Rafter Cut").scroll_to_me();
+    h.run();
+    let at = h.get_by_role_and_label(Role::ComboBox, "Rafter Cut").rect().center();
+    for _ in 0..8 {
+        h.hover_at(at);
+        h.run();
+    }
+    assert_eq!(said(&h, "Plumb Cut"), 0);
+    choose(&mut h, "Rafter Cut", "Two Cut - Plumb");
+    h.get_by_role_and_label(Role::ComboBox, "Rafter Cut").scroll_to_me();
+    h.run();
+    let at = h.get_by_role_and_label(Role::ComboBox, "Rafter Cut").rect().center();
+    for _ in 0..8 {
+        h.hover_at(at);
+        h.run();
+    }
+    assert_eq!(said(&h, "Two Cut - Plumb"), 1);
+}
+
 /// For a look (not a check): `BIMCRAFT_SHOTS=/dir cargo test -p bimcraft-ui-egui framing_props_shots -- --ignored`.
 #[test]
 #[ignore]
