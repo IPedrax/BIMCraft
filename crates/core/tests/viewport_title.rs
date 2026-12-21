@@ -3,7 +3,7 @@
 mod tests {
     use bimcraft_core::engine::Session;
     use bimcraft_core::geom::P2;
-    use bimcraft_core::model::{Element, Id, Viewport};
+    use bimcraft_core::model::{Element, Id, TitleAlign, Viewport};
     use bimcraft_core::render::{self, Drawing, Prim};
     use bimcraft_core::sheet;
     use bimcraft_core::text::{self, TEXT_TYPE_FIELDS, TextType};
@@ -73,13 +73,26 @@ mod tests {
         let vp = viewport(&s, id);
         assert!(vp.title_visible);
         assert!(vp.title_scale_visible);
+        assert!(vp.title_rule_visible);
+        assert_eq!(vp.title_rule_extra, 10.0);
+        assert_eq!(vp.title_alignment, TitleAlign::Left);
         assert_eq!(vp.title_offset, P2(0.0, 0.0));
         assert_eq!(vp.title_margin, 12.0);
         assert_eq!(vp.title_type, None);
         assert_eq!(vp.title_text, "{View Name}");
         assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1"));
         let value = serde_json::to_value(&vp).unwrap();
-        for key in ["title_visible", "title_scale_visible", "title_offset", "title_margin", "title_type", "title_text"] {
+        for key in [
+            "title_visible",
+            "title_scale_visible",
+            "title_rule_visible",
+            "title_rule_extra",
+            "title_alignment",
+            "title_offset",
+            "title_margin",
+            "title_type",
+            "title_text",
+        ] {
             assert!(value.get(key).is_none(), "default `{key}` is left out: {value}");
         }
         let b = sheet::title_bounds(&s.model, id).unwrap();
@@ -157,14 +170,29 @@ mod tests {
         let (mut s, id) = project();
         assert!(s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","title_visible":false})).is_err());
         assert!(s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","title_scale_visible":false})).is_err());
+        assert!(s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","title_rule_visible":false})).is_err());
+        assert!(s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","title_rule_extra":0})).is_err());
+        assert!(s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","title_alignment":"right"})).is_err());
         let schedule = s.execute("place", &json!({"sheet":"A101","view":"Room Schedule","at":[10,10]})).unwrap()["id"].as_u64().unwrap();
         assert!(s.execute("modify", &json!({"ids":[schedule], "title_visible": false})).is_err());
         assert!(s.execute("modify", &json!({"ids":[schedule], "title_scale_visible": false})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[schedule], "title_rule_visible": false})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[schedule], "title_rule_extra": 0})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[schedule], "title_alignment": "right"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[schedule], "title_type": "2.5mm"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[schedule], "title_text": "{View Name}"})).is_err());
         // A plan accepts every title field.
-        s.execute("modify", &json!({"ids":[id], "title_type": null, "title_margin": 0, "title_scale_visible": false})).unwrap();
-        assert!(!viewport(&s, id).title_scale_visible);
+        s.execute(
+            "modify",
+            &json!({"ids":[id], "title_type": null, "title_margin": 0, "title_scale_visible": false,
+                    "title_rule_visible": false, "title_rule_extra": 0, "title_alignment": "right"}),
+        )
+        .unwrap();
+        let vp = viewport(&s, id);
+        assert!(!vp.title_scale_visible);
+        assert!(!vp.title_rule_visible);
+        assert_eq!(vp.title_rule_extra, 0.0);
+        assert_eq!(vp.title_alignment, TitleAlign::Right);
     }
 
     #[test]
@@ -294,7 +322,8 @@ mod tests {
         s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
         s.execute(
             "modify",
-            &json!({"ids":[id], "title_visible":false, "title_scale_visible":false, "title_margin":0, "title_offset":[-10,5],
+            &json!({"ids":[id], "title_visible":false, "title_scale_visible":false, "title_rule_visible":false,
+                    "title_rule_extra":14.5, "title_alignment":"right", "title_margin":0, "title_offset":[-10,5],
                     "title_type":"Title Iso", "title_text":"{View Name} — {View Scale}"}),
         )
         .unwrap();
@@ -303,6 +332,9 @@ mod tests {
         assert_eq!(element["title"], json!("Level 1"), "the old title key remains the view's name");
         assert_eq!(element["title_visible"], json!(false));
         assert_eq!(element["title_scale_visible"], json!(false));
+        assert_eq!(element["title_rule_visible"], json!(false));
+        assert_eq!(element["title_rule_extra"], json!(14.5));
+        assert_eq!(element["title_alignment"], json!("right"));
         assert_eq!(element["title_margin"], json!(0.0));
         assert_eq!(element["title_offset"], json!([-10.0, 5.0]));
         assert_eq!(element["title_type"], json!("Title Iso"));
@@ -316,8 +348,18 @@ mod tests {
         opened.execute("open", &json!({"path": path})).unwrap();
         let vp = viewport(&opened, id);
         assert_eq!(
-            (vp.title_visible, vp.title_scale_visible, vp.title_margin, vp.title_offset, vp.title_type.as_deref(), vp.title_text.as_str()),
-            (false, false, 0.0, P2(-10.0, 5.0), Some("Title Iso"), "{View Name} — {View Scale}")
+            (
+                vp.title_visible,
+                vp.title_scale_visible,
+                vp.title_rule_visible,
+                vp.title_rule_extra,
+                vp.title_alignment,
+                vp.title_margin,
+                vp.title_offset,
+                vp.title_type.as_deref(),
+                vp.title_text.as_str()
+            ),
+            (false, false, false, 14.5, TitleAlign::Right, 0.0, P2(-10.0, 5.0), Some("Title Iso"), "{View Name} — {View Scale}")
         );
         assert_eq!(
             render::png(&drawing(&opened)).unwrap(),
@@ -463,5 +505,121 @@ mod tests {
         assert!(s.execute("modify", &json!({"ids":[id], "title_scale_visible": "no"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_scale_visible": 1})).is_err());
         assert!(!viewport(&s, id).title_scale_visible);
+    }
+
+    fn horizontal_rule(d: &Drawing, id: Id, rule_y: f64, paper_h: f64) -> Option<(f32, f32)> {
+        let rule_px_y = ((paper_h - rule_y) * sheet::DENSITY) as f32;
+        owner_prims(d, id).iter().find_map(|p| match p {
+            Prim::Line { pts, .. } if pts.len() == 2 && (pts[0].1 - pts[1].1).abs() < 0.5 && (pts[0].1 - rule_px_y).abs() < 1.0 => {
+                Some((pts[0].0, pts[1].0))
+            }
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn rule_visibility_extra_and_alignment_place_the_name_and_line() {
+        let (mut s, id) = project();
+        let vp = viewport(&s, id);
+        let P2(w, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
+        let left = vp.at.0 - w / 2.0;
+        let bottom = vp.at.1 - h / 2.0;
+        let x = left + 12.0;
+        let paper = s.model.sheet(sheet_id(&s)).unwrap().paper().unwrap();
+        let rule_y = bottom - 8.0;
+
+        // Baseline: hide only the scale, so the box is the name and the rule; box width is rule_len.
+        s.execute("modify", &json!({"ids":[id], "title_scale_visible": false})).unwrap();
+        let rule_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        let rule_len = rule_bounds[1].0 - rule_bounds[0].0;
+        assert!(close(rule_bounds[0].0, x) && close(rule_bounds[0].1, rule_y), "rule box left/bottom: {rule_bounds:?}");
+        assert!(close(rule_bounds[1].1, bottom - 3.5), "name top: {rule_bounds:?}");
+        let rule_d = drawing(&s);
+        let (l, r) = horizontal_rule(&rule_d, id, rule_y, paper.1).expect("the rule is drawn");
+        assert!(((r - l) as f64 - rule_len * sheet::DENSITY).abs() <= 1.5, "rule length follows the box: {l}..{r} vs {rule_len}");
+
+        // A wider extra lengthens the rule by the same amount and keeps its left end.
+        s.execute("modify", &json!({"ids":[id], "title_rule_extra": 30})).unwrap();
+        let wide_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(wide_bounds[0].0, x), "the rule still starts at the margin");
+        assert!(close(wide_bounds[1].0, rule_bounds[1].0 + 20.0), "20 mm more rule: {wide_bounds:?} vs {rule_bounds:?}");
+        let wide_rule_len = rule_len + 20.0;
+        let (l, r) = horizontal_rule(&drawing(&s), id, rule_y, paper.1).expect("the wider rule is drawn");
+        assert!(((r - l) as f64 - wide_rule_len * sheet::DENSITY).abs() <= 1.5, "the drawn rule is 30 mm wider than the name");
+
+        // Without the rule and the scale, the box is the name alone; the alignment shifts it inside the rule's length.
+        s.execute("modify", &json!({"ids":[id], "title_rule_visible": false})).unwrap();
+        let no_rule_d = drawing(&s);
+        assert!(horizontal_rule(&no_rule_d, id, rule_y, paper.1).is_none(), "a hidden rule is not drawn");
+        assert!(owner_prims(&no_rule_d, id).iter().any(|p| matches!(p, Prim::Line { .. })), "the name is still drawn");
+        let left_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(left_bounds[0].0, x), "left aligned name starts at the rule's left end: {left_bounds:?}");
+        assert!(close(left_bounds[0].1, bottom - 6.5) && close(left_bounds[1].1, bottom - 3.5), "the name's own height: {left_bounds:?}");
+        let name_w = left_bounds[1].0 - left_bounds[0].0;
+
+        s.execute("modify", &json!({"ids":[id], "title_alignment": "center"})).unwrap();
+        let center_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(center_bounds[0].0, x + 15.0), "centred in the 30 mm wider rule: {center_bounds:?}");
+        assert!(close(center_bounds[1].0 - center_bounds[0].0, name_w), "same name width");
+
+        s.execute("modify", &json!({"ids":[id], "title_alignment": "right"})).unwrap();
+        let right_bounds = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(close(right_bounds[0].0, x + 30.0), "right aligned name ends at the rule's right end: {right_bounds:?}");
+        assert!(close(right_bounds[1].0 - right_bounds[0].0, name_w), "same name width");
+
+        // Showing the rule again restores the full box at the rule's span; the name keeps its right alignment.
+        s.execute("modify", &json!({"ids":[id], "title_rule_visible": true})).unwrap();
+        assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), wide_bounds), "rule on restores its box");
+        let (l, r) = horizontal_rule(&drawing(&s), id, rule_y, paper.1).expect("the rule returns");
+        assert!(((r - l) as f64 - wide_rule_len * sheet::DENSITY).abs() <= 1.5);
+
+        // A project text type shifts the same way (width from its measured layout, not the rule).
+        s.execute("text_type", &json!({"name":"Align Type","font":"IBM Plex Sans","size":3.5})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_type":"Align Type", "title_rule_visible": false, "title_alignment":"left"}))
+            .unwrap();
+        let typed_left = sheet::title_bounds(&s.model, id).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_alignment":"center"})).unwrap();
+        let typed_center = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(
+            close(typed_center[0].0 - typed_left[0].0, 15.0),
+            "typed centred shifts by half the extra: {typed_center:?} vs {typed_left:?}"
+        );
+        s.execute("modify", &json!({"ids":[id], "title_alignment":"right"})).unwrap();
+        let typed_right = sheet::title_bounds(&s.model, id).unwrap();
+        assert!(
+            close(typed_right[0].0 - typed_left[0].0, 30.0),
+            "typed right shifts by the whole extra: {typed_right:?} vs {typed_left:?}"
+        );
+        assert!(close(typed_right[1].0 - typed_right[0].0, typed_left[1].0 - typed_left[0].0), "same typed name width");
+
+        // Values are refused with meaningful errors and leave the model unchanged.
+        assert!(s.execute("modify", &json!({"ids":[id], "title_rule_extra": -1})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_rule_extra": "wide"})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_alignment": "diagonal"})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_rule_visible": "no"})).is_err());
+        let vp = viewport(&s, id);
+        assert!(!vp.title_rule_visible && vp.title_rule_extra == 30.0 && vp.title_alignment == TitleAlign::Right);
+    }
+
+    #[test]
+    fn place_takes_rule_fields_and_reports_them() {
+        let (mut s, _id) = project();
+        let bad = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","title_alignment":"diagonal"})).unwrap_err();
+        assert!(bad.contains("title_alignment"), "{bad}");
+        let bad = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","title_rule_extra": -2})).unwrap_err();
+        assert!(bad.contains("title_rule_extra"), "{bad}");
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        let placed = s
+            .execute(
+                "place",
+                &json!({"sheet":"A101","view":"Plan 2","at":[320,150],"scale":100,
+                        "title_rule_visible":false, "title_rule_extra":25.5, "title_alignment":"center"}),
+            )
+            .unwrap();
+        assert_eq!(placed["title_rule_visible"], json!(false));
+        assert_eq!(placed["title_rule_extra"], json!(25.5));
+        assert_eq!(placed["title_alignment"], json!("center"));
+        let vp = viewport(&s, placed["id"].as_u64().unwrap());
+        assert!(!vp.title_rule_visible && vp.title_rule_extra == 25.5 && vp.title_alignment == TitleAlign::Center);
     }
 }

@@ -309,11 +309,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// Readers through 21 refuse a file of 22 as newer. Earlier project readers of 22 list these fields as
 /// left out and apply only the order rule. Saving in those builds loses the explicit relationships.
 /// See `family::cutting` for validation and cutter order.
-/// 22 also: a viewport's title is on its own (`title_visible`, `title_scale_visible`, `title_offset`, `title_margin`, `title_type`, `title_text`): hidden,
-/// its automatic scale line hidden on its own (`title_scale_visible`), moved from its base place, spaced, lettered in one of
-/// the project's text types and written as a template of `{Parameter}` values of its view (`{View Name}` by default); an
-/// earlier build of 22 would refuse one with those fields (unknown fields of `Viewport`) and draw older viewports as before.
-/// No file of 21 needs a step.
+/// 22 also: a viewport's title is on its own (`title_visible`, `title_scale_visible`, `title_rule_visible`, `title_rule_extra`,
+/// `title_alignment`, `title_offset`, `title_margin`, `title_type`, `title_text`): hidden, its automatic scale line hidden on its own,
+/// its rule line hidden or made wider than the name, the name placed at the rule's left end, centre or right end, moved from its
+/// base place, spaced, lettered in one of the project's text types and written as a template of `{Parameter}` values of its view
+/// (`{View Name}` by default); an earlier build of 22 would refuse one with those fields (unknown fields of `Viewport`) and draw
+/// older viewports as before. No file of 21 needs a step.
 /// 22 also: a text type may have letter spacing (`letter_spacing`, mm on paper); a file of 21 needs no step: without it a
 /// text type draws as it always did, and `Model::migrate` has no step for it. An earlier build of 22 would refuse the
 /// field ("unknown field `letter_spacing`") rather than say "saved by a newer BIMCraft".
@@ -685,6 +686,9 @@ fn is_zero(x: &f64) -> bool {
 /// The default gap between a viewport's turned frame and its title, mm on paper.
 pub const TITLE_MARGIN: f64 = 12.0;
 
+/// How many mm wider than its name the line under a viewport's title is by default.
+pub const TITLE_RULE_EXTRA: f64 = 10.0;
+
 /// What a viewport title says until it is given a template of its own: its view's name.
 pub const DEFAULT_TITLE_TEXT: &str = "{View Name}";
 
@@ -694,6 +698,14 @@ fn default_title_margin() -> f64 {
 
 fn is_title_margin(x: &f64) -> bool {
     *x == TITLE_MARGIN
+}
+
+fn default_title_rule_extra() -> f64 {
+    TITLE_RULE_EXTRA
+}
+
+fn is_title_rule_extra(x: &f64) -> bool {
+    *x == TITLE_RULE_EXTRA
 }
 
 fn default_title_text() -> String {
@@ -3438,6 +3450,44 @@ pub fn paper(size: &str) -> Option<P2> {
 
 /// A view on a sheet: a level's plan, a section, an elevation, a schedule or a 3D view, its middle
 /// `at` mm from the paper's bottom left corner, at 1 : `scale` (a schedule keeps its own size).
+/// Where a viewport title's name sits on the line under it: at its left end, centred on it or at its right end.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TitleAlign {
+    #[default]
+    Left,
+    #[serde(alias = "centre")]
+    Center,
+    Right,
+}
+
+impl TitleAlign {
+    pub const ALL: [TitleAlign; 3] = [TitleAlign::Left, TitleAlign::Center, TitleAlign::Right];
+
+    /// Its name, as a project file and a command write it.
+    pub fn word(self) -> &'static str {
+        match self {
+            TitleAlign::Left => "left",
+            TitleAlign::Center => "center",
+            TitleAlign::Right => "right",
+        }
+    }
+
+    /// The one `word` names; `centre` is accepted too.
+    pub fn parse(s: &str) -> Option<TitleAlign> {
+        match s {
+            "left" => Some(TitleAlign::Left),
+            "center" | "centre" => Some(TitleAlign::Center),
+            "right" => Some(TitleAlign::Right),
+            _ => None,
+        }
+    }
+
+    fn is_left(&self) -> bool {
+        *self == TitleAlign::Left
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Viewport {
@@ -3464,6 +3514,15 @@ pub struct Viewport {
     /// FORMAT 22's.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub title_scale_visible: bool,
+    /// Whether the line under the title is drawn on its sheet. Written only when off, one of FORMAT 22's.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub title_rule_visible: bool,
+    /// How many mm wider than its name the line under the title is. Written only when not 10, one of FORMAT 22's.
+    #[serde(default = "default_title_rule_extra", skip_serializing_if = "is_title_rule_extra")]
+    pub title_rule_extra: f64,
+    /// Where the title's name sits on the line under it: its left end, centre or right end. Written only when not left.
+    #[serde(default, skip_serializing_if = "TitleAlign::is_left")]
+    pub title_alignment: TitleAlign,
     /// Paper mm added to the title's base place: +x right, +y up. Written only when not zero, one of FORMAT 22's.
     #[serde(default, skip_serializing_if = "is_origin")]
     pub title_offset: P2,
@@ -15334,6 +15393,9 @@ impl Model {
                 if !(v.title_margin.is_finite() && v.title_margin >= 0.0) {
                     return Err(format!("{who}: `title_margin` {} isn't a number 0 mm or more", v.title_margin));
                 }
+                if !(v.title_rule_extra.is_finite() && v.title_rule_extra >= 0.0) {
+                    return Err(format!("{who}: `title_rule_extra` {} isn't a number 0 mm or more", v.title_rule_extra));
+                }
                 if !v.title_offset.is_finite() {
                     return Err(format!("{who}: `title_offset` {:?} isn't a point [x, y] in mm", [v.title_offset.0, v.title_offset.1]));
                 }
@@ -15356,6 +15418,9 @@ impl Model {
                     && (v.title_type.is_some()
                         || !v.title_visible
                         || !v.title_scale_visible
+                        || !v.title_rule_visible
+                        || v.title_rule_extra != TITLE_RULE_EXTRA
+                        || v.title_alignment != TitleAlign::Left
                         || v.title_offset != P2(0.0, 0.0)
                         || v.title_margin != TITLE_MARGIN
                         || v.title_text != DEFAULT_TITLE_TEXT)

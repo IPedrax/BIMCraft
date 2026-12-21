@@ -12,7 +12,7 @@ use bimcraft_i18n::msg;
 use crate::geom::P2;
 use crate::graphics::{self, Look};
 use crate::language::Language;
-use crate::model::{Element, Guid, Id, Key, Model, Schedule, Viewport};
+use crate::model::{Element, Guid, Id, Key, Model, Schedule, TitleAlign, Viewport};
 use crate::pen::Pen;
 use crate::render::{self, Drawing, PAPER, Part, Prim, Rgb, View};
 use crate::{font, schedule, table, view3d};
@@ -216,12 +216,16 @@ fn frame_in(m: &Model, work: &Work, id: impl Key) -> Option<(View, (f32, f32))> 
 /// Clearance between automatically placed views and the title block, mm.
 const GAP: f64 = 10.0;
 
-/// How a viewport's title is set: whether it shows, whether its automatic scale line shows, how far it moves from its
-/// base place, its margin from the frame and the text type (none for the built-in single-stroke lettering).
+/// How a viewport's title is set: whether it shows, whether its automatic scale line and its rule show, how far it
+/// moves from its base place, its margin from the frame, how much wider than the name its rule is, where the name sits
+/// on the rule and the text type (none for the built-in single-stroke lettering).
 #[derive(Clone, Debug, PartialEq)]
 pub struct TitleStyle {
     pub visible: bool,
     pub scale_visible: bool,
+    pub rule_visible: bool,
+    pub rule_extra: f64,
+    pub alignment: TitleAlign,
     pub offset: P2,
     pub margin: f64,
     pub type_name: Option<String>,
@@ -234,6 +238,9 @@ impl Default for TitleStyle {
         TitleStyle {
             visible: true,
             scale_visible: true,
+            rule_visible: true,
+            rule_extra: crate::model::TITLE_RULE_EXTRA,
+            alignment: TitleAlign::Left,
             offset: P2(0.0, 0.0),
             margin: crate::model::TITLE_MARGIN,
             type_name: None,
@@ -248,6 +255,9 @@ impl TitleStyle {
         TitleStyle {
             visible: vp.title_visible,
             scale_visible: vp.title_scale_visible,
+            rule_visible: vp.title_rule_visible,
+            rule_extra: vp.title_rule_extra,
+            alignment: vp.title_alignment,
             offset: vp.title_offset,
             margin: vp.title_margin,
             type_name: vp.title_type.clone(),
@@ -456,12 +466,13 @@ struct TitlePlan {
     scale_tt: Option<crate::text::TextType>,
     name_layout: Option<crate::text::Layout>,
     scale_layout: Option<crate::text::Layout>,
-    /// Paper mm: the line's left end and height, and the line's length.
+    /// Paper mm: the line's left end and height, and the line's length (name width plus `rule_extra`).
     x: f64,
     rule_y: f64,
     rule_len: f64,
+    rule_visible: bool,
     /// Paper mm, top left of the name's and the scale's layout (for a project text type); for the built-in lettering,
-    /// where the legacy drawing puts their centres.
+    /// where the legacy drawing puts their left ends.
     name_at: P2,
     scale_at: Option<P2>,
     /// Paper mm, the least and greatest corners of the title as drawn (including its border when its type has one).
@@ -471,6 +482,15 @@ struct TitlePlan {
 impl TitlePlan {
     fn color(&self) -> Rgb {
         self.tt.as_ref().map_or(INK, |t| Rgb(t.color[0], t.color[1], t.color[2]))
+    }
+}
+
+/// How far along the rule (mm from its left end) a name sits, the rule being `extra` mm wider than the name.
+fn title_shift(alignment: TitleAlign, extra: f64) -> f64 {
+    match alignment {
+        TitleAlign::Left => 0.0,
+        TitleAlign::Center => extra / 2.0,
+        TitleAlign::Right => extra,
     }
 }
 
@@ -503,18 +523,25 @@ fn title_plan(
             // The built-in lettering, exactly as it always drew: 3 mm name, 2 mm scale.
             const NAME: f64 = 3.0;
             const SCALE: f64 = 2.0;
-            let name_width = f64::from(font::width(&name.to_uppercase(), (NAME * DENSITY) as f32)) / DENSITY;
-            let rule_len = f64::from(font::width(&name, (NAME * DENSITY) as f32)) / DENSITY + 10.0;
-            let name_at = P2(x, y0 - 5.0);
+            let name_width = f64::from(font::width(&name, (NAME * DENSITY) as f32)) / DENSITY;
+            let rule_len = name_width + style.rule_extra;
+            let name_at = P2(x + title_shift(style.alignment, style.rule_extra), y0 - 5.0);
             let rule_y = y0 - 8.0;
-            let (scale, scale_at, bounds) = if style.scale_visible {
+            let mut lo = P2(name_at.0, y0 - 6.5);
+            let mut hi = P2(name_at.0 + name_width, y0 - 3.5);
+            if style.rule_visible {
+                lo = P2(lo.0.min(x), lo.1.min(rule_y));
+                hi = P2(hi.0.max(x + rule_len), hi.1.max(rule_y));
+            }
+            let (scale, scale_at) = if style.scale_visible {
                 let scale_text = m.units.scale(scale);
                 let scale_width = f64::from(font::width(&scale_text, (SCALE * DENSITY) as f32)) / DENSITY;
                 let scale_at = P2(x, y0 - 11.0);
-                let bounds = [P2(x, y0 - 12.0), P2(x + name_width.max(rule_len).max(scale_width), y0 - 3.5)];
-                (Some(scale_text), Some(scale_at), bounds)
+                lo = P2(lo.0.min(x), lo.1.min(y0 - 12.0));
+                hi = P2(hi.0.max(x + scale_width), hi.1.max(y0 - 10.0));
+                (Some(scale_text), Some(scale_at))
             } else {
-                (None, None, [P2(x, rule_y), P2(x + name_width.max(rule_len), y0 - 3.5)])
+                (None, None)
             };
             Some(TitlePlan {
                 name,
@@ -526,63 +553,57 @@ fn title_plan(
                 x,
                 rule_y,
                 rule_len,
+                rule_visible: style.rule_visible,
                 name_at,
                 scale_at,
-                bounds,
+                bounds: [lo, hi],
             })
         }
         Some(tt) => {
             let name_layout = crate::text::layout(&tt, &name, &crate::text::styles(&tt, &name, false, &[]));
             let h_name = tt.size;
-            let name_at = P2(x, y0 - 3.5);
+            let name_at = P2(x + title_shift(style.alignment, style.rule_extra), y0 - 3.5);
             let rule_y = y0 - 5.0 - h_name;
-            let rule_len = name_layout.width + 10.0;
+            let rule_len = name_layout.width + style.rule_extra;
             let frame_of = |tt: &crate::text::TextType, layout: &crate::text::Layout, top_left: P2| -> [P2; 2] {
                 let by = if tt.border { tt.border_offset } else { 0.0 };
                 let [l, top, r, b] = layout.frame(by);
                 [P2(top_left.0 + l, top_left.1 - b), P2(top_left.0 + r, top_left.1 - top)]
             };
             let a = frame_of(&tt, &name_layout, name_at);
-            if style.scale_visible {
+            let mut lo = a[0];
+            let mut hi = a[1];
+            if style.rule_visible {
+                lo = P2(lo.0.min(x), lo.1.min(rule_y));
+                hi = P2(hi.0.max(x + rule_len), hi.1.max(rule_y));
+            }
+            let (scale, scale_tt, scale_layout, scale_at) = if style.scale_visible {
                 let scale_text = m.units.scale(scale);
                 let scale_tt = tt.scaled(2.0 / 3.0);
                 let scale_layout = crate::text::layout(&scale_tt, &scale_text, &crate::text::styles(&scale_tt, &scale_text, false, &[]));
                 let scale_at = P2(x, rule_y - 2.0);
                 let b = frame_of(&scale_tt, &scale_layout, scale_at);
-                let lo = P2(a[0].0.min(b[0].0).min(x), a[0].1.min(b[0].1).min(rule_y));
-                let hi = P2(a[1].0.max(b[1].0).max(x + rule_len), a[1].1.max(b[1].1).max(rule_y));
-                Some(TitlePlan {
-                    name,
-                    scale: Some(scale_text),
-                    tt: Some(tt),
-                    scale_tt: Some(scale_tt),
-                    name_layout: Some(name_layout),
-                    scale_layout: Some(scale_layout),
-                    x,
-                    rule_y,
-                    rule_len,
-                    name_at,
-                    scale_at: Some(scale_at),
-                    bounds: [lo, hi],
-                })
+                lo = P2(lo.0.min(b[0].0), lo.1.min(b[0].1));
+                hi = P2(hi.0.max(b[1].0), hi.1.max(b[1].1));
+                (Some(scale_text), Some(scale_tt), Some(scale_layout), Some(scale_at))
             } else {
-                let lo = P2(a[0].0.min(x), a[0].1.min(rule_y));
-                let hi = P2(a[1].0.max(x + rule_len), a[1].1.max(rule_y));
-                Some(TitlePlan {
-                    name,
-                    scale: None,
-                    tt: Some(tt),
-                    scale_tt: None,
-                    name_layout: Some(name_layout),
-                    scale_layout: None,
-                    x,
-                    rule_y,
-                    rule_len,
-                    name_at,
-                    scale_at: None,
-                    bounds: [lo, hi],
-                })
-            }
+                (None, None, None, None)
+            };
+            Some(TitlePlan {
+                name,
+                scale,
+                tt: Some(tt),
+                scale_tt,
+                name_layout: Some(name_layout),
+                scale_layout,
+                x,
+                rule_y,
+                rule_len,
+                rule_visible: style.rule_visible,
+                name_at,
+                scale_at,
+                bounds: [lo, hi],
+            })
         }
     }
 }
@@ -1155,14 +1176,18 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
             (Some(tt), Some(name_layout)) => {
                 render::formatted_text(&mut d, tt, name_layout, plan.name_at);
                 let color = plan.color();
-                d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, color, false);
+                if plan.rule_visible {
+                    d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, color, false);
+                }
                 if let (Some(scale_tt), Some(scale_layout), Some(scale_at)) = (&plan.scale_tt, &plan.scale_layout, plan.scale_at) {
                     render::formatted_text(&mut d, scale_tt, scale_layout, scale_at);
                 }
             }
             _ => {
                 left(&mut d, &plan.name, plan.name_at, 3.0);
-                d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, INK, false);
+                if plan.rule_visible {
+                    d.line(&[P2(plan.x, plan.rule_y), P2(plan.x + plan.rule_len, plan.rule_y)], Pen::MEDIUM, INK, false);
+                }
                 if let (Some(scale), Some(scale_at)) = (&plan.scale, plan.scale_at) {
                     left(&mut d, scale, scale_at, 2.0);
                 }
