@@ -424,10 +424,20 @@ the title. Title Text Type (`title_type`) picks the lettering; the formatting co
 Properties opens for a text note (colour, border, font, size, bold, italic, underline, width factor and any setting added
 to a text type), drawn from one shared `TextType` descriptor and `textformat::text_format_controls`. Editing a project type
 changes it for every note and title on it; editing the Built-in title makes a free "View Title" text type from the built-in
-look and puts the viewport types on it, one Undo step. Title Offset X/Y (`title_offset`) stays on each viewport: it moves
-the title by hand from its base place (or drag the title itself on the sheet in Modify; only the title moves, the viewport
-stays, one Undo). Old projects' per-viewport `title_*` fields are moved into viewport types when the file is opened, and
-the old flat `place`/`modify` title fields still work: they pick the type with those settings or make one for the viewports
+look and puts the viewport types on it, one Undo step. Title Offset X/Y (`title_offset`, paper mm, `[0, 0]` by default) is
+the type's manual shift of the title from its base place in both axes (+x right, +y up): typing them or dragging the title
+itself on the sheet in Modify changes the type's offset, so every viewport of the type follows, while only the title moves
+and the viewport stays, one Undo. Title Source (`title_source`, `standard` by default) picks what draws the title: Standard
+uses the controls above; Annotation Family hides those standard title controls and opens Title Family (`title_family`, an
+annotation family of the project), Family Type, Family Offset X/Y and a field for each of the family's instance text
+parameters. Each parameter is bound to a template of the view's title values (`{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Visual Style}`, `{Rotation}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's own
+parameters and the project's parameters for its category; a parameter named like Name or Title, Scale, Number or Type is
+bound by default). The annotation family is drawn as the title at the title's base place plus its offset, horizontal on the
+sheet, its labels reading the bound values (and `{View Name}`… directly); switching back to Standard keeps the family and
+shows the standard title again. A viewport itself keeps its sheet, view, place (`at`), scale, angle, follow-scale flag and
+detail number. Old projects' per-viewport `title_*` fields are moved into viewport types when the file is opened, and the
+old flat `place`/`modify` title fields still work: they pick the type with those settings or make one for the viewports
 edited, never changing another viewport's type. The core's `sheet::title_plan`/`title_bounds` (and
 `TitleStyle::of(&model, vp)`, `sheet::title_text`, `sheet::title_parameters`) measure, fill and place the title for
 drawing, automatic placement, off-sheet warnings, picking and dragging alike. A section viewport with a `detail_number` keeps
