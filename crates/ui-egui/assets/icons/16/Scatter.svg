@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>Scatter</title>
+<g transform="translate(-0.04 0.0) scale(0.6700)">
+<g fill="none" stroke="#353535" stroke-width="1.91" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.4 12l8.6-4.5 8.6 4.5-8.6 4.5Z" fill="none" stroke-width="1.6"/>
+<circle cx="12" cy="9.9" r="1.6" fill="#353535" stroke="none"/><circle cx="8.6" cy="12.6" r="1.6" fill="#353535" stroke="none"/><circle cx="14.9" cy="13.2" r="1.6" fill="#353535" stroke="none"/>
+</g>
+</g>
+</svg>

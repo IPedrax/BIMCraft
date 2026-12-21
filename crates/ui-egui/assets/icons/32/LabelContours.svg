@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>LabelContours</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M2.2 16h3.6 M24.77 16H29.8" fill="none"/>
+<path d="M8.6 13.31L10.67 11.2V20.8 M12.17 16a2.3 4.8 0 1 1 4.6 0a2.3 4.8 0 1 1 -4.6 0Z M18.27 16a2.3 4.8 0 1 1 4.6 0a2.3 4.8 0 1 1 -4.6 0Z" fill="none" stroke-width="1.45"/>
+</g>
+</svg>
