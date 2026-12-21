@@ -330,6 +330,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
 /// and needs no step.
+/// 22 also: a section or an elevation may move its label in plan (`label_offset`, mm on paper, x right and y up), and a
+/// dimension may keep a narrow number between its witness lines (`auto_text_outside`, false; on by default) or let a
+/// segment's number stand at a place of its own (`SegmentText::offset`, model mm in its view's plane). A build that
+/// reads up to 21 refuses a file of 22 as newer; an earlier build of 22 would leave the fields out as fields it doesn't
+/// know, drawing the label where it was and the number between its witness lines or on its line. A file of 21 needs no
+/// step: it holds none.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1678,7 +1684,7 @@ fn nearest(lines: &[(Reference, Line)], at: P2, toward: P2) -> Option<Clearance>
 /// side of `at`, its arc through `at`. Radial: a round element's radius, its line toward `at`; diameter, across it through
 /// its centre. Arc length: how long an arc is along it, its line an arc through `at` round the same centre. It
 /// measures the model as it is, so it follows what it measures.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dimension {
     pub level: Guid,
@@ -1727,6 +1733,35 @@ pub struct Dimension {
     /// they meet and never on paper.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub alignment: bool,
+    /// Whether a number too wide for its segment moves past the outer witness line; on unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub auto_text_outside: bool,
+}
+
+impl Default for Dimension {
+    fn default() -> Dimension {
+        Dimension {
+            level: Guid::default(),
+            view: None,
+            ceiling: false,
+            kind: DimKind::default(),
+            orient: None,
+            refs: Vec::new(),
+            at: P2::default(),
+            type_name: String::new(),
+            prefix: String::new(),
+            suffix: String::new(),
+            above: String::new(),
+            below: String::new(),
+            replace: String::new(),
+            equality: false,
+            texts: Vec::new(),
+            equal: false,
+            locked: Vec::new(),
+            alignment: false,
+            auto_text_outside: true,
+        }
+    }
 }
 
 /// A dimension in a 3D view, as Revit's aligned dimension there: the distance between two points of the model, or square
@@ -1779,6 +1814,10 @@ pub struct SegmentText {
     pub below: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub replace: String,
+    /// How far its number stands from its natural place, model mm in its view's plane: x along the view's x (or a
+    /// section's line) and y up; none, where the dimension lays it automatically.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset: Option<[f64; 2]>,
 }
 
 impl SegmentText {
@@ -1788,7 +1827,7 @@ impl SegmentText {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.fields().iter().all(|(_, t)| t.is_empty())
+        self.offset.is_none() && self.fields().iter().all(|(_, t)| t.is_empty())
     }
 }
 
@@ -1805,6 +1844,11 @@ impl Dimension {
             _ => &self.replace,
         };
         own.filter(|t| !t.is_empty()).unwrap_or(whole)
+    }
+
+    /// Segment `i`'s own place, if it was dragged away from its natural one: model mm in its view's plane.
+    pub fn text_offset(&self, i: usize) -> Option<[f64; 2]> {
+        self.texts.iter().find(|t| t.segment == i).and_then(|t| t.offset)
     }
 }
 
@@ -3298,6 +3342,9 @@ pub struct Section {
     /// The scope box it is cropped to: its line as far as the box spans, its crop the box's heights ([`crate::scope_box`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope_box: Option<Guid>,
+    /// How far its label moves from its place in plan, mm on paper: x right, y up.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub label_offset: [f64; 2],
 }
 
 impl Section {
@@ -14303,6 +14350,11 @@ impl Model {
                     for (what, t) in st.fields() {
                         crate::dims::dim_text(&format!("{who} segment {}", st.segment), what, t)?;
                     }
+                    if let Some([x, y]) = st.offset
+                        && !(x.is_finite() && y.is_finite() && x.abs() <= MAX_COORD && y.abs() <= MAX_COORD)
+                    {
+                        return Err(format!("{who} segment {}: its offset is not a point [x, y] in mm", st.segment));
+                    }
                 }
                 match (d.kind, d.refs.len()) {
                     (DimKind::Aligned | DimKind::Linear, 2..=MAX_POINTS)
@@ -14831,6 +14883,9 @@ impl Model {
                 for (what, q) in v.mark.iter().map(|q| ("mark", q)).chain(v.reference.iter().flatten().map(|q| ("reference", q))) {
                     coord(&format!("{who} {what}"), q.0)?;
                     coord(&format!("{who} {what}"), q.1)?;
+                }
+                if !v.label_offset.iter().all(|x| x.is_finite() && x.abs() <= crate::headings::MAX_OFFSET) {
+                    return Err(format!("{who}: its label offset is not two finite millimetres within {}", crate::headings::MAX_OFFSET));
                 }
                 if let Some([bottom, top]) = v.crop {
                     coord(&format!("{who} crop"), bottom)?;
