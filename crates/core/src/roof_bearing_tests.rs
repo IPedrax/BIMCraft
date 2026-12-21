@@ -184,3 +184,24 @@ fn bearings_that_cannot_be_built_are_left_out_and_never_refuse_a_wall_edit() {
     let note = said["elements"][0]["bearing_note"].as_str().unwrap_or_default().to_string();
     assert!(note.contains("Rafter or Truss"), "{said}");
 }
+
+#[test]
+fn walls_attached_to_the_roof_picked_on_them_stop_under_it_as_revit_draws_a_pick_walls_roof() {
+    // The roof bears on its walls' faces and the walls' tops follow the roof: where a face lies is read in plan, so the
+    // two don't ask each other round in a circle.
+    let mut s = Session::new();
+    let w = house(&mut s);
+    let rafter = picked_roof(&mut s, &w, "exterior-core", 450.0, Some("rafter"));
+    run(&mut s, "modify", json!({"ids": w, "attach_top": rafter}));
+    let r = roof_of(&s, rafter);
+    let south = edge_at(&s, rafter, -500.0);
+    assert_eq!(s.model.roof_bearing(&r, south), Some(550.0), "still at the core's inside face");
+    let z = plate(&s, rafter);
+    assert!(near(under(&s, rafter, 4000.0, 50.0), z), "the plate height at the core's inside face");
+    // The walls stand under it, and the 3D view builds them.
+    let Some(Element::Wall(south_wall)) = s.model.elements.get(w[0]) else { panic!("no wall") };
+    let (base, top) = crate::walls::heights(&s.model, south_wall);
+    assert!(base.is_finite() && top.is_finite() && top > base, "a wall of a height: {base}..{top}");
+    let key = s.model.elements.id(w[0]).unwrap();
+    assert!(crate::view3d::shaded(&s.model).iter().any(|x| x.owner() == key), "the wall drawn in 3D");
+}

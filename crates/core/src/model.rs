@@ -10250,7 +10250,7 @@ impl Model {
                 let core = p.face.is_core();
                 let mut faces = [(P2(0.0, 0.0), P2(0.0, 0.0)); 2];
                 for (k, face) in [crate::walls::Face::ExteriorFinish, crate::walls::Face::InteriorFinish].into_iter().enumerate() {
-                    let line = crate::walls::face_line(self, wall, face.with_core(core), 0.0)?;
+                    let line = crate::walls::face_line_plan(self, wall, face.with_core(core), 0.0)?;
                     if line.kind() != "line" {
                         return None;
                     }
