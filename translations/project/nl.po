@@ -640,7 +640,7 @@ msgstr "Naam"
 msgid "New Construction"
 msgstr "Nieuwbouw"
 
-#: crates/core/src/schedule.rs:2888
+#: crates/core/src/schedule.rs:2893
 msgid "No"
 msgstr "Nee"
 
@@ -1228,7 +1228,7 @@ msgstr "Hout"
 msgid "Worktop"
 msgstr "Werkblad"
 
-#: crates/core/src/schedule.rs:2888
+#: crates/core/src/schedule.rs:2893
 msgid "Yes"
 msgstr "Ja"
 

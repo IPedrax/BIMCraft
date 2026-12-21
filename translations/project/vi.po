@@ -640,7 +640,7 @@ msgstr "Tên"
 msgid "New Construction"
 msgstr "Xây mới"
 
-#: crates/core/src/schedule.rs:2888
+#: crates/core/src/schedule.rs:2893
 msgid "No"
 msgstr "Không"
 
@@ -1228,7 +1228,7 @@ msgstr "Gỗ"
 msgid "Worktop"
 msgstr "Mặt bàn bếp"
 
-#: crates/core/src/schedule.rs:2888
+#: crates/core/src/schedule.rs:2893
 msgid "Yes"
 msgstr "Có"
 
