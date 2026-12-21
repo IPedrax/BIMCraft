@@ -22,6 +22,7 @@ use crate::view3d::{P3, add, cross, dot, mul};
 pub mod annotation;
 mod bounds;
 pub mod clipboard;
+pub mod connector_section;
 pub mod constraints;
 pub mod cutting;
 pub mod faces;
