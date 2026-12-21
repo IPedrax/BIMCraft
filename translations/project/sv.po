@@ -287,7 +287,7 @@ msgstr "Elkraft"
 
 #: crates/core/src/commands.rs:22162
 #: crates/core/src/commands.rs:22190
-#: crates/core/src/commands.rs:28450
+#: crates/core/src/commands.rs:28495
 msgid "Elevation"
 msgstr "Fasad"
 
@@ -907,7 +907,7 @@ msgid "Seat Height"
 msgstr "Sitthöjd"
 
 #: crates/core/src/commands.rs:22050
-#: crates/core/src/commands.rs:28449
+#: crates/core/src/commands.rs:28494
 #: crates/core/src/schedule.rs:1380
 #: crates/core/src/schedule.rs:1408
 msgid "Section"
