@@ -293,6 +293,8 @@ pub fn face_run(m: &Model, id: Id, face: SweepFace) -> Option<(P2, P2)> {
         offset: 0.0,
         flip: false,
         material: String::new(),
+        comments: String::new(),
+        mark: String::new(),
         returns: SweepReturns::default(),
         vertical: false,
         along: 0.0,

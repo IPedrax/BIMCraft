@@ -58,6 +58,8 @@ fn sweep(face: SweepFace, height: f64, offset: f64, flip: bool, (start_offset, e
         offset,
         flip,
         material: String::new(),
+        comments: String::new(),
+        mark: String::new(),
         returns: SweepReturns::default(),
         vertical: false,
         along: 0.0,
