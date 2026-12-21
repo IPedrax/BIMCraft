@@ -71,7 +71,7 @@ msgstr ""
 msgid "Ceiling Luminaire"
 msgstr "Takarmatur"
 
-#: crates/core/src/render.rs:6366
+#: crates/core/src/render.rs:6368
 msgid "Ceiling Plan"
 msgstr "Undertaksplan"
 
@@ -158,8 +158,8 @@ msgstr "Korsskraffering"
 msgid "Cut to Clipboard"
 msgstr ""
 
-#: crates/core/src/render.rs:8134
-#: crates/core/src/render.rs:8650
+#: crates/core/src/render.rs:8136
+#: crates/core/src/render.rs:8652
 msgid "DN"
 msgstr "NED"
 
@@ -641,7 +641,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montagehöjd"
 
-#: crates/core/src/render.rs:5994
+#: crates/core/src/render.rs:5996
 msgid "NOT ENCLOSED"
 msgstr "EJ OMSLUTET"
 
@@ -813,7 +813,7 @@ msgstr ""
 msgid "RAFTERS"
 msgstr ""
 
-#: crates/core/src/render.rs:5994
+#: crates/core/src/render.rs:5996
 msgid "REDUNDANT"
 msgstr "ÖVERFLÖDIGT"
 
@@ -1142,8 +1142,8 @@ msgstr ""
 msgid "Type"
 msgstr "Typ"
 
-#: crates/core/src/render.rs:8134
-#: crates/core/src/render.rs:8650
+#: crates/core/src/render.rs:8136
+#: crates/core/src/render.rs:8652
 msgid "UP"
 msgstr "UPP"
 
