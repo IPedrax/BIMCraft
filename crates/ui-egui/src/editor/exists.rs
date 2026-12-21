@@ -260,7 +260,7 @@ impl BimApp {
             (ed.source, ed.replay) = (None, None);
         }
         let prepared = ed.command(&base).and_then(|legacy| {
-            let family = ed.family()?;
+            let family = ed.stored()?;
             let definition = serde_json::to_value(&family).map_err(|e| e.to_string())?;
             Ok((legacy, family, definition))
         });
@@ -275,7 +275,7 @@ impl BimApp {
         // Renamed in the document, it renames the project's family: nothing of that name is overwritten.
         let renamed = ed.original.as_deref().is_some_and(|was| was != name);
         // The family as the document would open it from the project: the same draft, so loading it changes nothing.
-        let same = base.families.get(&name).and_then(|f| FamilyEditor::of(&name, f).family().ok()).is_some_and(|f| f == family);
+        let same = base.families.get(&name).and_then(|f| FamilyEditor::of(&name, f).stored().ok()).is_some_and(|f| f == family);
         let mut loading = if renamed {
             let questions = self.shared_conflicts(&legacy, true).into_iter().map(Question::SharedNested).collect();
             Loading {

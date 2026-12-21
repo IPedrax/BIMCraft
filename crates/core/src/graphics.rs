@@ -177,8 +177,6 @@ pub const SUBCATEGORIES: &[Sub] = &[
     // `roofframingline`, shown unless a view hides them.
     Sub { key: "roofframing", parent: "roof", name: ui_msg!("Framing"), off: false },
     Sub { key: "roofframingline", parent: "roof", name: ui_msg!("Framing Lines"), off: false },
-    Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
-    Sub { key: "roofgutter", parent: "roof", name: ui_msg!("Gutters"), off: false },
     // A toposolid's contour lines, by the subcategory its type's Contour Display puts them in, its labels, and the edges of
     // its top's facets: Revit's Folding Lines, hidden unless a view shows them.
     Sub { key: "toposolidprimary", parent: "toposolid", name: ui_msg!("Primary Contours"), off: false },
@@ -200,6 +198,8 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "plantingcanopy", parent: "planting", name: ui_msg!("Canopy"), off: false },
     Sub { key: "plantingtrunk", parent: "planting", name: ui_msg!("Trunk"), off: false },
     Sub { key: "plantinglabel", parent: "planting", name: ui_msg!("Plant Labels"), off: false },
+    Sub { key: "rooffascia", parent: "roof", name: ui_msg!("Fascias"), off: false },
+    Sub { key: "roofgutter", parent: "roof", name: ui_msg!("Gutters"), off: false },
     // The three origins, as Revit's Site has them: hidden unless a view shows them.
     Sub { key: "internalorigin", parent: "site", name: ui_msg!("Internal Origin"), off: true },
     Sub { key: "projectbasepoint", parent: "site", name: ui_msg!("Project Base Point"), off: true },
@@ -1370,13 +1370,13 @@ pub struct Look {
     unframed_floors: bool,
     /// Roofs > Framing hidden: a framed roof's structure layer is drawn in place of its members.
     unframed_roofs: bool,
+    /// The subcategories it hides, those off unless shown among them (Toposolids > Folding Lines): a 3D view's lines in one
+    /// aren't drawn, as a plan's aren't.
+    hidden_subs: Arc<BTreeSet<&'static str>>,
     /// Roofs > Fascias hidden: no roof's fascias drawn.
     fascias_hidden: bool,
     /// Roofs > Gutters hidden: no roof's gutters drawn.
     gutters_hidden: bool,
-    /// The subcategories it hides, those off unless shown among them (Toposolids > Folding Lines): a 3D view's lines in one
-    /// aren't drawn, as a plan's aren't.
-    hidden_subs: Arc<BTreeSet<&'static str>>,
 }
 
 /// The bits of the stair parts graphics `g` hides; with none, those off unless shown.
@@ -1652,9 +1652,9 @@ impl Look {
             hidden_functions: WALL_LAYERS.iter().enumerate().filter(|(_, (_, key))| g.hides(key)).fold(0, |bits, (k, _)| bits | 1 << k),
             unframed_floors: g.hides("floorframing"),
             unframed_roofs: g.hides("roofframing"),
+            hidden_subs: Arc::new(SUBCATEGORIES.iter().map(|s| s.key).filter(|k| g.hides(k)).collect()),
             fascias_hidden: g.hides("rooffascia"),
             gutters_hidden: g.hides("roofgutter"),
-            hidden_subs: Arc::new(SUBCATEGORIES.iter().map(|s| s.key).filter(|k| g.hides(k)).collect()),
             ..Look::default()
         };
         look.parts = CURTAIN_PARTS.map(|c| g.categories.get(c).cloned().unwrap_or_default());
