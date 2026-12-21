@@ -294,8 +294,11 @@ at most `MAX_LINEWORK` (2,000) edges, ends within `MAX_COORD`, and a line style 
 lines along all its edges in one pass (`render::linework`: the cost is the prims plus the edges, not a pass over every prim for
 each edge). A line style a view's linework uses can't be deleted, and an element's entries go with it.
 
-Drawing labels (for example grid heads) use `font.rs`'s single-stroke capitals: Latin with its accents, Russian and
-Ukrainian Cyrillic (Ґ, Є, І, Ї), digits, leaning prime and double-prime marks and the ellipsis. A character it has no
+Drawing labels (for example grid heads) use `font.rs`'s single-stroke lettering: capitals and lower case (at x-height,
+ascenders to the capitals' height and descenders below the baseline), Latin with its accents, Russian and Ukrainian
+Cyrillic (Ґ, Є, І, Ї), digits, leaning prime and double-prime marks and the ellipsis. Lower case is its own glyph, not
+the capital shrunk, so letter case settings (`heading_case`, `cell_case`, Title case) and mixed-case names read as
+typed. A character it has no
 glyph for retains the question-mark fallback; `Drawing::notes` and the `render` reply's `notes` name the character and
 the label it stands in (up to 40 characters), once per drawing each, up to the drawing's 32 diagnostic entries. Text
 notes use the separate font fallback below, so a character outside the drawing lettering does not by itself warn for a
@@ -311,7 +314,7 @@ there, in two segments (a shoulder level with the note, its lettering's height l
 that shoulder's corner (`LeaderKind`, the note's `leader_kind`; straight unless told). A project starts
 with 2.5mm, 3.5mm and 5mm in Arial; `text_type` makes, renames and deletes them, and lists what uses each type (`usage`: notes and annotation-family labels that fall back to it, `text::text_type_usage`). Deleting a type in use is refused with the note ids or family and symbol named, and a rename follows notes and fallback labels of annotation families; a family's own type of the same name is left alone. A type's font is a name:
 any font the system has, or one we carry (IBM Plex Sans, IBM Plex Mono, BIMCraft Lettering: `font.rs`'s single-stroke
-capitals). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
+lettering, capitals and lower case). `text/system.rs` lists the system's fonts once (`system::index`): it looks through the folders Linux, Windows
 and macOS keep them in and reads each file only as far as its OpenType table directory and its `name`, `OS/2` and `head`
 tables (family, weight, width, italic, whether it varies its weight), from the public specification, every offset checked; a face
 is read whole (`system::load`, kept, up to `MAX_FONT`) only when a note is lettered in it. `text::resolve` turns a type's font

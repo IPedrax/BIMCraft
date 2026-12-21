@@ -662,8 +662,8 @@ impl Drawing {
         let width = self.width(pen);
         self.push_pen(Prim::Line { pts, width, color, dash, closed }, Some(pen));
     }
-    /// One shared path for detail lines and region boundaries, in paper units.
-    fn styled(&mut self, m: &Model, st: &crate::lines::LineStyle, mut pts: Vec<(f32, f32)>, closed: bool) {
+    /// One shared path for detail lines, region boundaries and table rules, in paper units.
+    pub(crate) fn styled(&mut self, m: &Model, st: &crate::lines::LineStyle, mut pts: Vec<(f32, f32)>, closed: bool) {
         let k = sheet::DENSITY as f32 * self.paper;
         let pattern = st.pattern.as_ref().and_then(|n| m.line_patterns.get(n));
         let color = Rgb(st.color[0], st.color[1], st.color[2]);
@@ -9736,7 +9736,7 @@ fn spot_mark(d: &mut Drawing, m: &Model, sp: &crate::model::Spot, (x, y): (f32, 
 }
 
 /// The width, px, `text` takes in `layout` at `k` pixels a paper millimetre: our lettering's own strokes, else its advance.
-fn label_width(layout: &crate::text::Layout, text: &str, k: f32) -> f32 {
+pub(crate) fn label_width(layout: &crate::text::Layout, text: &str, k: f32) -> f32 {
     if layout.font.eq_ignore_ascii_case(crate::text::LETTERING) {
         font::width(text, layout.size as f32 * k)
     } else {
@@ -9746,17 +9746,28 @@ fn label_width(layout: &crate::text::Layout, text: &str, k: f32) -> f32 {
 
 /// `layout` centred on pixel `center`, in its own lettering and colour, laid out at k = 1: the mark that calls it grows it
 /// once with the view.
-fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, text: &str, center: (f32, f32), color: [u8; 3], k: f32) {
+pub(crate) fn draw_label(d: &mut Drawing, layout: &crate::text::Layout, text: &str, center: (f32, f32), color: [u8; 3], k: f32) {
     let ink = Rgb(color[0], color[1], color[2]);
-    if layout.font.eq_ignore_ascii_case(crate::text::LETTERING) {
-        // Our single-stroke lettering is `Drawing::text`'s own: exact, and what every drawing drew before types.
-        d.text(text, center, layout.size as f32 * k, ink);
-        return;
-    }
-    // Its capitals' height, as `Drawing::text` centres a label: not the line's descender and leading.
     let (w, h) = (layout.width as f32, layout.size as f32);
     let origin = (center.0 - w * k / 2.0, center.1 - h * k / 2.0);
     let at = |(x, y): (f32, f32)| (origin.0 + x * k, origin.1 + y * k);
+    if layout.font.eq_ignore_ascii_case(crate::text::LETTERING) {
+        // Our single-stroke lettering is `Drawing::text`'s own: exact, and what every drawing drew before types. Its
+        // underline is still drawn from the layout, as the outline fonts' is below.
+        d.text(text, center, layout.size as f32 * k, ink);
+        let drawn = layout.drawn();
+        for (a, b) in &drawn.underlines {
+            d.push(Prim::Line {
+                pts: vec![at((a.0 as f32, a.1 as f32)), at((b.0 as f32, b.1 as f32))],
+                width: (drawn.underline_width * k).max(1.0),
+                color: ink,
+                dash: None,
+                closed: false,
+            });
+        }
+        return;
+    }
+    // Its capitals' height, as `Drawing::text` centres a label: not the line's descender and leading.
     // `Part::Text` is what tells the canvas to fill these rings by the non-zero rule, holes and all; an ordinary fill
     // triangulates each ring on its own and would blacken a `0`.
     let part = std::mem::replace(&mut d.part, Part::Text);

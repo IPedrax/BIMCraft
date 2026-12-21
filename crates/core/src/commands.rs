@@ -3985,7 +3985,7 @@ pub static ALL: &[Command] = &[
         "schedule",
         ui_msg!("Schedule"),
         &[],
-        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, template?, host?, level?, show?, path?} a schedule view, as Revit's View > Schedules makes one, \
+        "{name?, category?, categories?, fields?, filters?, sort?, grouped?, text_type?, border_pen?, border_line_style?, border_weight_mm?, suppress_zero?, show_zero?, appearance?, conditional?, total_label?, style?, save_style?, template?, host?, level?, show?, path?} a schedule view, as Revit's View > Schedules makes one, \
          and its table: columns, rows, the `elements` each row lists, and totals (and a .csv file with a path, or an .xlsx workbook for a path ending .xlsx). A new one needs `name` and `category`: rooms, \
          doors, windows, walls, floors, ceilings, roofs, columns, structural columns, footings, beams, strip footings, components, \
          stairs, ramps, railings, levels or sheets; `structuralframing`, a row for each framing member a plugin materialized \
@@ -4000,14 +4000,78 @@ pub static ALL: &[Command] = &[
          alone reads its own (Room Schedule, Door Schedule, Window Schedule, Wall Schedule, Floor Schedule, Level Schedule, \
          Sheet List, each the project's once changed). `fields`: its columns, in order, each a field's name (`available` lists them: its \
          category's own, Count, project parameters, a component's family's parameters) or {name, formula?, kind?: \
-         number|length|area|yesno, heading?, total?}; with a formula, a calculated field worked out from the row's other \
-         fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); `total` sums it in a totals row. \
+         number|length|area|yesno, heading?, total?, middle? (total sums, middle averages; exclusive), alignment?: left|center|right \
+         (none follows the appearance's Cells alignment), \
+         heading_alignment?: left|center|right (none follows Heading alignment, then the cells'), \
+         heading_orientation?: horizontal|vertical (none follows the appearance's Heading orientation), \
+         cell_orientation?: horizontal|vertical (none follows the appearance's Cells orientation), vertical_alignment?: top|middle|bottom \
+         (cells; none follows the appearance's Cells vertical alignment), heading_vertical_alignment?: top|middle|bottom (none follows \
+         Heading, then Cells), width_mm?: mm on paper, \
+         text_type?: legacy text type for the whole column, heading_text_type?: a text type the heading alone uses, \
+         cell_text_type?: a text type the cells and totals alone use (each falls back to text_type, then the appearance \
+         zone's text type, then the schedule's), \
+         heading_case?: as-typed|upper|lower (none follows the \
+         appearance's Heading case), cell_case?: the same for the cells (none follows the appearance's Cells case), \
+         border_line_style?: legacy line style for the whole column's borders, heading_border_line_style?: a line style \
+         of the project drawing the column's heading borders alone (falls back to border_line_style), \
+         cell_border_line_style?: a line style of the project drawing the column's cell and total borders alone (falls back \
+         to border_line_style), border_pen?: 0..16 (legacy when no style), \
+         border_weight_mm?: 0.01..20 (this column's own border width on paper, over the style's pen), prefix?: text before \
+         every non-empty cell of the field, suffix?: text after it (text columns included), \
+         hidden?, format?: {decimals?: 0..6, show_units?, \
+         thousands?, prefix?, suffix?}, total_format?: the same, varies?: \"varies\"|{custom: text}}; with a formula, a \
+         calculated field worked out from the row's other fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); \
+         `total` sums it in a totals row and `middle` averages it there and in grouped rows (the two are exclusive); \
+         `alignment` lines its cells up in their column and `heading_alignment` its heading (the \
+         default without one); `heading_orientation` and `cell_orientation` turn its heading or cell text up its column and take \
+         precedence over the appearance's defaults; `width_mm` gives its column a width on \
+         paper (1 to 2000 mm; fitted to its contents without one); `text_type` letters just that column's heading, cells and \
+         totals in a text type the project has (none follows the schedule's text_type); fonts, sizes, bold/italic/underline, \
+         width factors and text colours come only from text types, and `heading_case`/`cell_case` set their letter case; \
+         `border_pen`/`border_weight_mm` draw \
+         that column's own cell borders over the table rules; `prefix`/`suffix` wrap each non-empty cell of the field, text \
+         included; `hidden` leaves its column out of the table and the sheet while \
+         it still filters, sorts and supplies formulas (a schedule shows at least one field); `format` gives a number, length, \
+         area or volume its own decimals, whether cells show their unit, a thousands separator and a prefix and suffix around each \
+         value; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
+         several values shows (the word `<varies>`, custom text, or nothing without it). \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value}, …], the elements all of them \
          keep (text in any case, numbers as the schedule shows them, an unset yes or no as no). `sort`: [field or {field, descending?}, …], in turn (its first column unless it says; Phase Created \
          and Phase Demolished in the project's order of phases, a phase never demolished after the last); \
          `grouped`, a row for each set of the sort fields' values: Count and totals summed, and a field whose values differ \
-         left empty. Each one given replaces the last; `fields: []` goes back to its category's. `template` \"steel_list\" (the bars by host and \
+         left empty unless its `varies` says `<varies>` or custom text. Each one given replaces the last; `fields: []` goes back to its category's. Its formatting: `text_type` letters its title, \
+         headings and cells in a text type the project has (the built-in single-stroke lettering without one; null goes back to it); \
+         `border_line_style` names a line style of the project drawing its frame, rules and borders (its pen, colour and dash \
+         pattern; null clears it), with `border_pen` (0 to 16) and `border_weight_mm` (0.01 to 20 mm on paper) as legacy/fallback \
+         pen and exact width; a rule's own `line_style` wins, then the legacy `border_pen`/standard rule pens; \
+         `suppress_zero` (true or false) leaves cells whose value is zero empty, and `show_zero` is its opposite (true shows zeros \
+         again) and wins where both are given. `total_label` words the totals row's first cell (the language's \"Total\" without \
+         one). `appearance`: {title?, heading?, cell?, total?: {text_type?: a text type of the project this zone is lettered \
+         in (none follows the schedule's text_type), background?: [r,g,b], alignment?: left|center|right, \
+         orientation?: horizontal|vertical, vertical_alignment?: top|middle|bottom, \
+         case?: as-typed|upper|lower}, \
+         heading_case?: as-typed|upper|lower (old default for headings, heading.case wins), heading_orientation?: horizontal|vertical (old default, heading.orientation wins), \
+         vertical_alignment?: top|middle|bottom, \
+         wrap?, stripe?: [r,g,b], title_visible?, title_alignment?: left|center|right, title_height_mm?, heading_height_mm?, \
+         row_height_mm?, total_height_mm?, cell_padding_mm?, rules?: {frame?, title?, header?, rows?, columns?, totals?: {visible?, \
+         line_style?: a line style of the project, pen?, \
+         weight_mm?, color?: [r,g,b]}, title_edges?: {top?, left?, right? (lines of the title's contour)}, \
+         frame_edges?: {right?, bottom?, left? (sides of the body frame below the title; none follows frame.visible; its top is the title's bottom line, and a legacy top is read and ignored)}}} dresses the table: \
+         each zone's style names the text type it is lettered in (its font, size, bold/italic/underline, width factor and \
+         colour) and gives the zone its own alignment, orientation, vertical alignment and letter case (Horizontal/Vertical, \
+         Title and Totals included); legacy direct fields font/size/bold/italic/underline/width_factor/color are read from \
+         old files but ignored, fonts come only from text types; \
+         `heading_orientation` names every column heading's default (a field's own takes precedence); \
+         `stripe` fills every other body row; `title_visible` false leaves the title out; `wrap` wraps cell \
+         and heading text to a column's own width; heights (0.5 to 500 mm), padding (0 to 50 mm) and each line's line style, pen, width \
+         (0.01 to 20 mm) and colour; `border_line_style`/`border_pen`/`border_weight_mm` remain each line's fallback. `conditional`: [{field, op, \
+         value, text_color?: [r,g,b], background?: [r,g,b], bold?}] colours or emboldens a shown field's cells whose value meets \
+         the rule (ops as filters; up to 32 rules). `style` names a schedule style the project keeps and applies its appearance, \
+         conditional formats and named fields' visual formatting; `save_style` keeps this schedule's look under that name \
+         (model `schedule_styles`). `appearance`, `conditional` and `fields` each replace the last; null or [] clears. The sheet \
+         and the PDF drawn from it take the lettering, weights and looks; the on-screen schedule table stays a plain table for \
+         reading and picking rows. `template` \"steel_list\" (the bars by host and \
          mark, with shape, count, length, total length and weight) or \"steel_summary\" (by level, grade and diameter) makes a schedule of \
          the project's bars, grouped, named in the project's language (`name` says otherwise): `host` (an element's id) and `level` (a name \
          or id) keep one host's or one level's bars, and put the host's id or the level's name in the default name; `show` is \
@@ -7796,6 +7860,88 @@ fn schedule(s: &mut Session, p: &Value) -> R {
     if let Some(v) = p.get("grouped").filter(|v| !v.is_null()) {
         (sc.grouped, changed) = (v.as_bool().ok_or_else(|| bad(c, format!("`grouped` is true or false, not {v}")))?, true);
     }
+    // Its formatting: a text type the project has (none, the built-in single-stroke lettering), the border's pen or
+    // exact width on paper in mm (none, the standard rule pens), and whether zero cells are left empty. `show_zero`
+    // is the opposite of `suppress_zero` and wins where both are given.
+    match p.get("text_type") {
+        None => {}
+        Some(Value::Null) => (sc.text_type, changed) = (None, true),
+        Some(Value::String(name)) => (sc.text_type, changed) = (Some(name.trim().to_string()), true),
+        Some(v) => return Err(bad(c, format!("`text_type` is a text type's name, not {v}"))),
+    }
+    match p.get("border_line_style") {
+        None => {}
+        Some(Value::Null) => (sc.border_line_style, changed) = (None, true),
+        Some(Value::String(name)) => (sc.border_line_style, changed) = (Some(name.trim().to_string()), true),
+        Some(v) => return Err(bad(c, format!("`border_line_style` is a line style's name, not {v}"))),
+    }
+    match p.get("border_pen") {
+        None => {}
+        Some(Value::Null) => (sc.border_pen, changed) = (None, true),
+        Some(v) => {
+            let pen: crate::pen::Pen = serde_json::from_value(v.clone()).map_err(|e| bad(c, format!("`border_pen`: {e}")))?;
+            (sc.border_pen, changed) = (Some(pen), true);
+        }
+    }
+    match p.get("border_weight_mm") {
+        None => {}
+        Some(Value::Null) => (sc.border_weight_mm, changed) = (None, true),
+        Some(v) => {
+            let w = v
+                .as_f64()
+                .filter(|x| x.is_finite())
+                .ok_or_else(|| bad(c, format!("`border_weight_mm` is a number of millimetres, not {v}")))?;
+            (sc.border_weight_mm, changed) = (Some(w), true);
+        }
+    }
+    if let Some(on) = optional_flag(c, p, "suppress_zero")? {
+        (sc.suppress_zero, changed) = (on, true);
+    }
+    if let Some(on) = optional_flag(c, p, "show_zero")? {
+        (sc.suppress_zero, changed) = (!on, true);
+    }
+    // Its table's appearance: zone lettering and fills, title, row heights, padding, striping and lines. Given, it
+    // replaces the last; null goes back to the defaults.
+    match p.get("appearance") {
+        None => {}
+        Some(Value::Null) => (sc.appearance, changed) = (schedule::Appearance::default(), true),
+        Some(v) => (sc.appearance, changed) = (read("appearance", v.clone())?, true),
+    }
+    // Conditional cell formats: each a field, comparison and value, and the colours or bold they take; null or [] clears.
+    match p.get("conditional") {
+        None => {}
+        Some(Value::Null) => (sc.conditional, changed) = (Vec::new(), true),
+        Some(v) => (sc.conditional, changed) = (read("conditional", v.clone())?, true),
+    }
+    match p.get("total_label") {
+        None => {}
+        Some(Value::Null) => (sc.total_label, changed) = (None, true),
+        Some(Value::String(label)) => {
+            let label = label.trim().to_string();
+            (sc.total_label, changed) = ((!label.is_empty()).then_some(label), true);
+        }
+        Some(v) => return Err(bad(c, format!("`total_label` is a word, not {v}"))),
+    }
+    // A named style dresses the schedule: its appearance, conditional formats and the visual formatting of the fields it
+    // names.
+    if let Some(name) = string(c, p, "style")? {
+        let style = m.schedule_styles.get(name.trim()).cloned().ok_or_else(|| {
+            let there: Vec<&str> = m.schedule_styles.keys().map(String::as_str).collect();
+            bad(c, format!("there's no schedule style `{name}` (there are: {})", there.join(", ")))
+        })?;
+        schedule::apply_style(&mut sc, &style);
+        changed = true;
+    }
+    let save_style = match string(c, p, "save_style")? {
+        Some(name) => {
+            let name = name.trim().to_string();
+            if name.is_empty() {
+                return Err(bad(c, "`save_style` needs a name"));
+            }
+            Some(name)
+        }
+        None => None,
+    };
     // A new one is made whatever it's given.
     let changed = changed || (found.is_none() && builtin.is_none());
     let id = match (found, changed) {
@@ -7807,6 +7953,16 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         (None, true) => None,
         (id, false) => id,
     };
+    // A named style keeps this schedule's look for others: its appearance, conditional formats and fields' visual formatting.
+    if let Some(name) = save_style {
+        let style = schedule::ScheduleStyle {
+            appearance: sc.appearance.clone(),
+            conditional: sc.conditional.clone(),
+            fields: schedule::field_styles(&sc),
+        };
+        schedule::check_style(&s.model, &name, &style).map_err(|e| bad(c, e))?;
+        s.model_mut().schedule_styles.insert(name, style);
+    }
     let m = &s.model;
     // Sound before its table is made; and a file only for one the model keeps.
     crate::schedule::check(m, &sc).map_err(|e| bad(c, e))?;
@@ -7815,12 +7971,23 @@ fn schedule(s: &mut Session, p: &Value) -> R {
         if changed {
             m.check().map_err(|e| bad(c, e))?;
         }
+        // As its sheet draws them: with `suppress_zero`, cells holding zero are left empty.
+        let mut file = t.clone();
+        if sc.suppress_zero {
+            for row in file.rows.iter_mut().chain(file.totals.iter_mut()) {
+                for v in row {
+                    if v.as_f64() == Some(0.0) {
+                        *v = Value::Null;
+                    }
+                }
+            }
+        }
         // A workbook for a path ending .xlsx, else CSV.
         let bytes = if path.to_lowercase().ends_with(".xlsx") {
             let sheet = if sc.name.is_empty() { category(&sc.of) } else { sc.name.clone() };
-            crate::schedule::to_xlsx(&t, &sheet)
+            crate::schedule::to_xlsx(&file, &sheet)
         } else {
-            crate::schedule::to_csv(&t).into_bytes()
+            crate::schedule::to_csv(&file).into_bytes()
         };
         std::fs::write(&path, bytes).map_err(|e| bad(c, format!("{path}: {e}")))?;
     }
@@ -18121,6 +18288,20 @@ fn text_type(s: &mut Session, p: &Value) -> R {
             said.extend(uses.families.iter().map(|u| format!("annotation family `{}` symbol {} uses `{name}`", u.family, u.symbol)));
             let tail = if count == 1 { "give it another type first" } else { "give them another type first" };
             return Err(bad(c, format!("{}; {tail}", said.join("; "))));
+        }
+        if let Some((id, _)) =
+            m.elements.iter().find(|(_, e)| matches!(e, Element::Schedule(sc) if sc.text_type.as_deref() == Some(name.as_str())))
+        {
+            return Err(bad(c, format!("schedule {id} is lettered in `{name}`; give it another text type first")));
+        }
+        if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Schedule(sc) if sc.uses_text_type(&name))) {
+            return Err(bad(
+                c,
+                format!("schedule {id} uses text type `{name}` in its appearance or fields; give it another text type first"),
+            ));
+        }
+        if let Some((style, _)) = m.schedule_styles.iter().find(|(_, s)| s.uses_text_type(&name)) {
+            return Err(bad(c, format!("schedule style `{style}` uses text type `{name}`; give it another first")));
         }
         m.text_types.remove(&name);
         m.standard_text_type_changed(&name, None);
@@ -31908,7 +32089,7 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
     };
     let m = s.model_mut();
     if flag(c, p, "delete")? {
-        if m.line_patterns.remove(&name).is_none() {
+        if !m.line_patterns.contains_key(&name) {
             return Err(bad(c, format!("there's no line pattern `{name}`")));
         }
         if let Some((user, _)) = m.line_styles.iter().find(|(_, st)| st.pattern.as_deref() == Some(&*name)) {
@@ -31917,6 +32098,7 @@ fn line_pattern(s: &mut Session, p: &Value) -> R {
         if let Some((user, _)) = m.grid_types.iter().find(|(_, t)| t.line_pattern.as_deref() == Some(&*name)) {
             return Err(bad(c, format!("`{name}` is grid type `{user}`'s pattern; give it another first")));
         }
+        m.line_patterns.remove(&name);
         return Ok(json!({"deleted": name}));
     }
     let pattern = match (p.get("segments"), m.line_patterns.get(&name)) {
@@ -31957,7 +32139,7 @@ fn line_style(s: &mut Session, p: &Value) -> R {
     };
     let m = s.model_mut();
     if flag(c, p, "delete")? {
-        if m.line_styles.remove(&name).is_none() {
+        if !m.line_styles.contains_key(&name) {
             return Err(bad(c, format!("there's no line style `{name}`")));
         }
         if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::DetailLine(l) if l.style == name)) {
@@ -31983,6 +32165,16 @@ fn line_style(s: &mut Session, p: &Value) -> R {
         if let Some((group, _)) = m.detail_groups.iter().find(|(_, g)| g.members.iter().any(|x| uses(&x.element))) {
             return Err(bad(c, format!("detail group `{group}` has a member drawn in `{name}`; ungroup it and change that member first")));
         }
+        if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Schedule(sc) if sc.uses_line_style(&name))) {
+            return Err(bad(
+                c,
+                format!("schedule {id} uses line style `{name}` in its borders, appearance or fields; give it another line style first"),
+            ));
+        }
+        if let Some((style, _)) = m.schedule_styles.iter().find(|(_, s)| s.uses_line_style(&name)) {
+            return Err(bad(c, format!("schedule style `{style}` uses line style `{name}`; give it another first")));
+        }
+        m.line_styles.remove(&name);
         return Ok(json!({"deleted": name}));
     }
     let mut style = match (m.line_styles.get(&name), p.get("pen")) {

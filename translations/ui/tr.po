@@ -32749,3 +32749,642 @@ msgstr ""
 #: crates/ui-egui/src/lib.rs:7200
 #~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
 #~ msgstr "Not Ayarları: çizgi kalınlıkları, çizgi stilleri, çizgi desenleri ve tarama desenleri, yarı ton ve Varlık Yöneticisi"
+
+#: crates/ui-egui/src/properties.rs:8252
+msgid "A line style of the project draws this rule in: its pen, colour and dash pattern. Use all-lines style follows the Border Line Style above."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7671
+msgid "Add Rule"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7213
+#: crates/ui-egui/src/properties.rs:7858
+msgid "Alignment"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6293
+msgid "Appearance"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7753
+msgid "Apply style"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8152
+msgid "Border Line Style"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8182
+msgid "Border Width"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7368
+msgid "Border Width (mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8300
+#: crates/ui-egui/src/properties.rs:8326
+msgid "Bottom line"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7764
+msgid "Built-in lettering"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7396
+msgid "Calculation"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6927
+#: crates/ui-egui/src/properties.rs:7950
+msgid "Case"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7037
+msgid "Cell orientation"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7111
+msgid "Cells Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7183
+msgid "Cells case"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7709
+msgid "Cells whose value is 0 are left empty."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7336
+msgid "Column width (mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7606
+msgid "Conditional Formatting…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7614
+msgid "Conditional formats for {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7548
+msgid "Copy formatting to all fields"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7472
+msgid "Custom text"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6498
+msgid "Decimal places"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7767
+msgid "Default Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8058
+msgid "Field"
+msgstr "Alan"
+
+#: crates/ui-egui/src/properties.rs:7530
+msgid "Field Formatting"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7515
+msgid "Field formatting…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6967
+msgid "Fields:"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6293
+msgid "Formatting"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8296
+msgid "Frame border lines"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7071
+msgid "Heading Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7273
+msgid "Heading alignment"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7151
+msgid "Heading case"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7009
+msgid "Heading orientation"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7301
+msgid "Heading vertical alignment"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7385
+#: crates/ui-egui/src/properties.rs:7388
+msgid "Hidden field"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6525
+msgid "Hide units"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7828
+msgid "Horizontal writes the text across; Vertical turns it a quarter turn counter-clockwise, reading bottom to top."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8305
+#: crates/ui-egui/src/properties.rs:8331
+msgid "Left line"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7214
+msgid "Left, centre or right for this column's cells. Use schedule setting follows the Cells alignment in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7184
+msgid "Letters this column's cells as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Cells > Case in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7152
+msgid "Letters this column's heading as typed, in capitals or in lowercase on the sheet. Use schedule setting follows Heading > Case in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7951
+msgid "Letters this zone as typed, in capitals or in lowercase. It applies to the sheet and PDF; a unit symbol keeps the project's own lettering."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7433
+msgid "Multiple values indication"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7398
+msgid "No calculation shows each row's value. Calculate totals sums this numeric field over each group and in the totals row. Calculate middle shows the arithmetic mean (average) there instead."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8109
+msgid "Only number, length, area and volume fields calculate totals."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7369
+msgid "Opaque width on paper overriding the line style's pen (or the table rules without one) for this column's own cell borders only."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7589
+msgid "Reset field"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7591
+msgid "Resets the selected field to its defaults: heading, text, formatting, orientation, alignment, width, text type, borders, visibility, calculation and multiple values. Formula and result type are kept."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8310
+#: crates/ui-egui/src/properties.rs:8336
+msgid "Right line"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8008
+msgid "Row stripe"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7758
+msgid "Save style"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8088
+msgid "Separate format for totals"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7993
+msgid "Show title"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6524
+msgid "Show units"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6559
+msgid "Show units puts the unit in the cell and removes it from the heading; Hide units puts it in the heading (its symbol as in the project); Use project settings follows Show units in values in Manage > Project Units for the quantity, hiding units in cells and heading alike when that is off."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6520
+msgid "Show units writes the unit in the cell and removes it from the heading; Hide units writes it in the heading (its symbol as in the project); Use project settings follows Show units in values in Manage > Project Units for the quantity, hiding units in cells and heading alike when that is off."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7486
+msgid "Shown only in grouped schedules where the group's values differ (turn off Itemize every instance in Sorting/Grouping)."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7699
+msgid "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8151
+#: crates/ui-egui/src/properties.rs:8160
+msgid "Standard rule pens"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7697
+msgid "Suppress zero"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6895
+#: crates/ui-egui/src/properties.rs:7917
+msgid "Text Type"
+msgstr "Metin Tipi"
+
+#: crates/ui-egui/src/properties.rs:7504
+msgid "Text put after each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7494
+msgid "Text put before each non-empty cell of this field, whatever it holds (text, numbers, yes/no); total rows included."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7473
+msgid "Text shown in grouped cells whose values differ, when Display custom text is chosen."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7803
+msgid "The Totals style formats the totals row, which appears only when a field has Calculation set to Calculate totals."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8153
+msgid "The line style (pen, colour and dash pattern) every table line draws in when it has no style of its own. Each line can set its own Line Style below."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6896
+msgid "The project text type the schedule title is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7918
+msgid "The project text type this zone is lettered in: its font, size, bold/italic/underline, width factor and colour. Use schedule text type follows the schedule's Default Text Type."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7768
+msgid "The text type every column is lettered in unless the field sets its own Text Type in Formatting."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7112
+msgid "The text type this column's cells and totals alone are lettered in. Use schedule text type follows the Cells zone Text Type in Appearance, then the schedule's Default Text Type."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7072
+msgid "The text type this column's heading alone is lettered in. Use schedule text type follows the Heading zone Text Type in Appearance, then the schedule's Default Text Type."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8028
+msgid "The totals row appears when a field's Calculation is Calculate totals or Calculate middle (Formatting)."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8183
+msgid "The width on paper every table line draws at when it has no width of its own. Each line can set its own width below."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6959
+msgid "This schedule has no fields."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6549
+msgid "Thousands separator"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8318
+msgid "Title border lines"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8321
+msgid "Top line"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7244
+msgid "Top, middle or bottom placement of this column's cell text. Use schedule setting follows the Cells vertical alignment in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7302
+msgid "Top, middle or bottom placement of this column's heading. Use schedule setting follows Heading, then Cells, vertical alignment in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8042
+msgid "Total label"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8018
+msgid "Totals formatting"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8257
+#: crates/ui-egui/src/properties.rs:8263
+msgid "Use all-lines style"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6499
+#: crates/ui-egui/src/properties.rs:6504
+#: crates/ui-egui/src/properties.rs:6523
+msgid "Use project settings"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6902
+#: crates/ui-egui/src/properties.rs:6908
+#: crates/ui-egui/src/properties.rs:7076
+#: crates/ui-egui/src/properties.rs:7082
+#: crates/ui-egui/src/properties.rs:7116
+#: crates/ui-egui/src/properties.rs:7122
+#: crates/ui-egui/src/properties.rs:7923
+#: crates/ui-egui/src/properties.rs:7929
+msgid "Use schedule text type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:6412
+#: crates/ui-egui/src/properties.rs:6415
+msgid "Use table lines"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7243
+#: crates/ui-egui/src/properties.rs:7890
+msgid "Vertical alignment"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7038
+msgid "Vertical turns this column's cell text on its side. Use schedule setting follows the Cells orientation in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7010
+msgid "Vertical turns this column's heading on its side. Use schedule setting follows the Heading orientation in Appearance."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8287
+msgid "Weight (mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7434
+msgid "What a grouped row shows when its cells hold different values. It affects grouped schedules only: when Itemize every instance is on in Sorting/Grouping, every row is one element."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7621
+msgid "When"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8090
+msgid "When on, the totals/middle row uses its own format instead of the cells' format. The row is shown when Calculation is Calculate totals or Calculate middle."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8040
+msgid "Words the first empty cell of the totals row. The row appears because a field's Calculation is set to Calculate totals."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:8002
+msgid "Wrap text"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:7531
+msgid "for {}"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6378
+#~ msgid "A new sheet, with a title block"
+#~ msgstr "Antetli yeni bir pafta"
+#: crates/ui-egui/src/titleblocks.rs:395
+#~ msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+#~ msgstr "Antete, çizgilerinin ve yazılarının altına yerleştirilen bir resim (PNG veya JPEG): sol alt köşesi ve genişliği, antetin sol alt köşesinden mm cinsinden. Proje her resmi bir kez saklar."
+#: crates/ui-egui/src/titleblocks.rs:360
+#~ msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+#~ msgstr "Antet adı vermeyen bir pafta, kâğıdını listeleyen ilk antetle (ada göre) çizilir."
+#: crates/ui-egui/src/titleblocks.rs:148
+#~ msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+#~ msgstr "Bir metin bir alanı {KEY} biçiminde adlandırır. Proje alanının her pafta için tek bir değeri vardır; pafta alanı ise her paftanın kendi değeridir ve Özellikler altında doldurulur. Otomatik alanlar tanım gerektirmez:"
+#: crates/ui-egui/src/titleblocks.rs:187
+#~ msgid "Add Field"
+#~ msgstr "Alan Ekle"
+#: crates/ui-egui/src/titleblocks.rs:397
+#~ msgid "Add Logo…"
+#~ msgstr "Logo Ekle…"
+#: crates/ui-egui/src/titleblocks.rs:326
+#~ msgid "Add Rectangle"
+#~ msgstr "Dikdörtgen Ekle"
+#: crates/ui-egui/src/titleblocks.rs:273
+#~ msgid "Add Text"
+#~ msgstr "Metin Ekle"
+#: crates/ui-egui/src/titleblocks.rs:195
+#~ msgid "Add the Fields the Texts Name"
+#~ msgstr "Metinlerin Adlandırdığı Alanları Ekle"
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+#~ msgid "Angle (°)"
+#~ msgstr "Açı (°)"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Kenarlık Çizgi Kalınlığı"
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+#~ msgid "Center"
+#~ msgstr "Orta"
+#: crates/ui-egui/src/titleblocks.rs:528
+#~ msgid "Click a text on the title block to move it, change it or make it a field."
+#~ msgstr "Taşımak, değiştirmek veya alana dönüştürmek için antetteki bir metne tıklayın."
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click a text to pick it"
+#~ msgstr "Seçmek için bir metne tıklayın"
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click to pick the text, drag to move it"
+#~ msgstr "Metni seçmek için tıklayın, taşımak için sürükleyin"
+#: crates/ui-egui/src/lib.rs:8680
+#~ msgid "Close family document {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8641
+#~ msgid "Close project {}"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Closed polyline, {} points"
+#~ msgstr "Kapalı çoklu çizgi, {} nokta"
+#: crates/ui-egui/src/editor/document.rs:983
+#: crates/ui-egui/src/lib.rs:6823
+#~ msgid "Colorized Tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:981
+#: crates/ui-egui/src/lib.rs:6821
+#~ msgid "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+#~ msgstr ""
+#: crates/ui-egui/src/tabcolors.rs:114
+#~ msgid "Colorized tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:4881
+#~ msgid "Edit Title Blocks…"
+#~ msgstr "Antetleri Düzenle…"
+#: crates/ui-egui/src/notes.rs:658
+#~ msgid "Extra space after each letter, mm on paper; negative tightens it."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:559
+#~ msgid "Field key"
+#~ msgstr "Alan anahtarı"
+#: crates/ui-egui/src/titleblocks.rs:370
+#~ msgid "Font"
+#~ msgstr "Yazı Tipi"
+#: crates/ui-egui/src/graphics.rs:735
+#~ msgid "How stairs show in this view. By Type follows each stair type's Floor Plan Display."
+#~ msgstr "Merdivenlerin bu görünümde nasıl göründüğü. Tipe Göre, her merdiven tipinin Kat Planı Gösterimi'ni izler."
+#: crates/ui-egui/src/titleblocks.rs:689
+#~ msgid "Import DXF…"
+#~ msgstr "DXF İçe Aktar…"
+#: crates/ui-egui/src/titleblocks.rs:224
+#~ msgid "It says this again, as plain text, and the field goes when no other text names it"
+#~ msgstr "Bunu yeniden düz metin olarak söyler ve hiçbir metin onu adlandırmadığında alan kaldırılır"
+#: crates/ui-egui/src/titleblocks.rs:675
+#~ msgid "Keep it in your Favorites, with its logos, for every project"
+#~ msgstr "Logolarıyla birlikte her proje için Sık Kullanılanlarınızda tutun"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Çıkma Çizgisi/Kenarlık Ötelemesi"
+#: crates/ui-egui/src/notes.rs:652
+#~ msgid "Letter Spacing"
+#~ msgstr ""
+#: crates/ui-egui/src/mep.rs:209
+#: crates/ui-rune/src/messages.rs:205
+#~ msgid "Load AREI Symbols"
+#~ msgstr "AREI Simgelerini Yükle"
+#: crates/ui-egui/src/mep.rs:207
+#~ msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+#~ msgstr "AREI Simgelerini Yükle: Belçika AREI/RGIE plan simgeleri (Tablo 2.23), projenin dilinde adlandırılmış aileler olarak; yeniden yüklemek hiçbir şeyi değiştirmez"
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Logos"
+#~ msgstr "Logolar"
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+#~ msgid "Make Field"
+#~ msgstr "Alan Yap"
+#: crates/ui-egui/src/titleblocks.rs:225
+#~ msgid "Make Text"
+#~ msgstr "Metin Yap"
+#: crates/ui-egui/src/titleblocks.rs:696
+#~ msgid "Make one with New, or read one from a DXF with Import DXF…."
+#~ msgstr "Yeni ile bir tane oluşturun ya da DXF İçe Aktar… ile bir DXF'ten okuyun."
+#: crates/core/src/codes.rs:452
+#~ msgid "Minimum area, width, height and natural light of rooms, by the kind of room its name shows."
+#~ msgstr "Mahallerin, adının gösterdiği mahal türüne göre en küçük alanı, genişliği, yüksekliği ve doğal ışığı."
+#: crates/ui-egui/src/titleblocks.rs:679
+#~ msgid "New from starter:"
+#~ msgstr "Hazır şablondan yeni:"
+#: crates/ui-egui/src/titleblocks.rs:663
+#~ msgid "New title block's name"
+#~ msgstr "Yeni antetin adı"
+#: crates/ui-egui/src/favorites.rs:157
+#~ msgid "No favorite title blocks yet: save one from View > Title Blocks."
+#~ msgstr "Henüz sık kullanılan antet yok: Görünüm > Antetler'den bir tane kaydedin."
+#: crates/ui-egui/src/site/mod.rs:237
+#~ msgid "No site location is set. Pick on Map or enter a box of degrees to see available systems."
+#~ msgstr "Arazi konumu ayarlanmamış. Kullanılabilir sistemleri görmek için Haritada Seç'i kullanın veya derece cinsinden bir kutu girin."
+#: crates/ui-egui/src/titleblocks.rs:351
+#~ msgid "Papers"
+#~ msgstr "Kâğıtlar"
+#: crates/ui-egui/src/lib.rs:7947
+#~ msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings and unhosted components."
+#~ msgstr "Bu görünümde bir taban ve hedef seçin. Taşı; notlarını, düz duvardaki boşlukları ve taşıyıcısız bileşenleri destekler."
+#: crates/ui-egui/src/titleblocks.rs:622
+#~ msgid "Pictures (PNG, JPEG)"
+#~ msgstr "Resimler (PNG, JPEG)"
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Polyline, {} points"
+#~ msgstr "Çoklu çizgi, {} nokta"
+#: crates/ui-egui/src/titleblocks.rs:688
+#~ msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+#~ msgstr "DXF veya DWG'nin model alanında tam boyutta (kâğıtta mm) çizilmiş bir anteti okur: çizgilerini, dolu taramalarını ve metinlerini; metinlerinin adlandırdığı her {KEY} bir alan olur"
+#: crates/ui-egui/src/titleblocks.rs:423
+#~ msgid "Remove logo"
+#~ msgstr "Logoyu kaldır"
+#: crates/ui-egui/src/titleblocks.rs:177
+#~ msgid "Remove the field"
+#~ msgstr "Alanı kaldır"
+#: crates/ui-egui/src/titleblocks.rs:383
+#~ msgid "Remove the fills"
+#~ msgstr "Dolguları kaldır"
+#: crates/ui-egui/src/titleblocks.rs:313
+#~ msgid "Remove the line"
+#~ msgstr "Çizgiyi kaldır"
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+#~ msgid "Remove the text"
+#~ msgstr "Metni kaldır"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Duvarla Değiştir"
+#: crates/core/src/sheet.rs:616
+#~ msgid "SCALE"
+#~ msgstr "ÖLÇEK"
+#: crates/core/src/sheet.rs:618
+#~ msgid "SCALE AS INDICATED"
+#~ msgstr "ÖLÇEK GÖSTERİLDİĞİ GİBİ"
+#: crates/ui-egui/src/titleblocks.rs:676
+#~ msgid "Save to Favorites"
+#~ msgstr "Sık Kullanılanlara Kaydet"
+#: crates/ui-egui/src/titleblocks.rs:155
+#~ msgid "Scope"
+#~ msgstr "Kapsam"
+#: crates/ui-egui/src/site/mod.rs:242
+#~ msgid "Sets Manage > Location to this area's centre using the chosen system:"
+#~ msgstr "Yönet > Konum'u seçilen sistemle bu alanın merkezine ayarlar:"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Kenarlığı Göster"
+#: crates/ui-egui/src/editor.rs:1537
+#~ msgid "Symbol Text Type"
+#~ msgstr "Simge Metin Tipi"
+#: crates/ui-egui/src/titleblocks.rs:335
+#~ msgid "Template draws the sheet border"
+#~ msgstr "Şablon pafta kenarlığını çizer"
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Texts"
+#~ msgstr "Metinler"
+#: crates/ui-egui/src/titleblocks.rs:659
+#~ msgid "The project has no title blocks of its own; sheets draw the built-in one."
+#~ msgstr "Projenin kendine ait anteti yok; paftalar yerleşik olanı çizer."
+#: crates/ui-egui/src/site/mod.rs:102
+#~ msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first."
+#~ msgstr "Projenin arazisinin henüz Dünya üzerinde bir yeri yok: önce Yönet > Konum'da ona bir harita sistemi ve enlem ile boylam verin."
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+#~ msgid "The text becomes {KEY}, and what it said becomes the field's default"
+#~ msgstr "Metin {KEY} olur ve yazdığı şey alanın varsayılanı olur"
+#: crates/ui-egui/src/titleblocks.rs:194
+#~ msgid "The texts name {} without defining them"
+#~ msgstr "Metinler şunları tanımlamadan adlandırıyor: {}"
+#: crates/core/src/commands.rs:2011
+#~ msgid "Title Block Values"
+#~ msgstr "Antet Değerleri"
+#: crates/ui-egui/src/titleblocks.rs:811
+#~ msgid "Title Block {}"
+#~ msgstr "Antet {}"
+#: crates/ui-egui/src/lib.rs:6383
+#~ msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+#~ msgstr "Antetler (TB): kendi antetleriniz; bir DXF'ten okunur veya yazılır; alanlarını her pafta veya tüm proje doldurur"
+#: crates/ui-egui/src/titleblocks.rs:337
+#~ msgid "Use a drawing area for automatic placement"
+#~ msgstr "Otomatik yerleşim için bir çizim alanı kullan"
+#: crates/ui-egui/src/titleblocks.rs:220
+#~ msgid "What field {} says until a sheet or the project gives it a value"
+#~ msgstr "Bir pafta veya proje ona bir değer verene kadar {} alanının gösterdiği"
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "automatic"
+#~ msgstr "otomatik"
+#: crates/ui-egui/src/titleblocks.rs:175
+#~ msgid "each sheet's"
+#~ msgstr "her paftanın kendi değeri"
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "not defined"
+#~ msgstr "tanımsız"
+#: crates/ui-egui/src/properties.rs:4818
+#~ msgid "{} (by paper size)"
+#~ msgstr "{} (kâğıt boyutuna göre)"
+#: crates/ui-egui/src/site/mod.rs:403
+#~ msgid "{} are not over the terrain: they stand at the level"
+#~ msgstr "{} arazinin üzerinde değil: katta duruyorlar"
