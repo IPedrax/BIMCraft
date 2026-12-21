@@ -2039,7 +2039,7 @@ msgstr "并且："
 #: crates/ui-egui/src/adaptive_editor.rs:538
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
-#: crates/ui-egui/src/orbit/fascias.rs:326
+#: crates/ui-egui/src/orbit/fascias.rs:330
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:47
 #: crates/ui-egui/src/reinforce.rs:83
@@ -6376,6 +6376,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/pivot.rs:326
 #: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/editor.rs:1623
+#: crates/ui-egui/src/orbit/fascias.rs:326
 #: crates/ui-egui/src/properties.rs:212
 #: crates/ui-rune/src/props/table.rs:16
 #: crates/ui-rune/src/props/table.rs:102
@@ -8389,6 +8390,7 @@ msgstr ""
 #: crates/core/src/family.rs:460
 #: crates/ui-egui/src/editor/sketch_dims.rs:461
 #: crates/ui-egui/src/lang.rs:37
+#: crates/ui-egui/src/orbit/fascias.rs:338
 #: crates/ui-egui/src/properties.rs:823
 msgid "Dimensions"
 msgstr "尺寸标注"
@@ -12602,7 +12604,7 @@ msgstr ""
 msgid "Horizontal Mullions"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:325
+#: crates/ui-egui/src/orbit/fascias.rs:329
 msgid "Horizontal Profile Offset"
 msgstr ""
 
@@ -12945,6 +12947,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/extrusion.rs:268
 #: crates/ui-egui/src/editor/sketch.rs:2328
 #: crates/ui-egui/src/materials.rs:804
+#: crates/ui-egui/src/orbit/fascias.rs:333
 #: crates/ui-egui/src/projectinfo.rs:114
 #: crates/ui-egui/src/properties.rs:237
 #: crates/ui-rune/src/props/table.rs:41
@@ -14370,7 +14373,7 @@ msgstr "借出你的 AI 密钥？"
 #: crates/ui-egui/src/framing_ui.rs:914
 #: crates/ui-egui/src/linestyles/creator.rs:148
 #: crates/ui-egui/src/materials.rs:835
-#: crates/ui-egui/src/orbit/fascias.rs:338
+#: crates/ui-egui/src/orbit/fascias.rs:340
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:45
 #: crates/ui-egui/src/properties.rs:4400
@@ -15447,7 +15450,7 @@ msgstr ""
 
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:2726
-#: crates/ui-egui/src/orbit/fascias.rs:327
+#: crates/ui-egui/src/orbit/fascias.rs:333
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
 msgstr "标记"
@@ -30405,7 +30408,7 @@ msgstr ""
 msgid "Vertical Offset"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/fascias.rs:324
+#: crates/ui-egui/src/orbit/fascias.rs:328
 msgid "Vertical Profile Offset"
 msgstr ""
 
@@ -31978,7 +31981,7 @@ msgstr ""
 msgid "`{}` is not a spacing"
 msgstr "`{}` 不是间距"
 
-#: crates/ui-egui/src/orbit/fascias.rs:345
+#: crates/ui-egui/src/orbit/fascias.rs:359
 msgid "`{}` is not a value here"
 msgstr ""
 
