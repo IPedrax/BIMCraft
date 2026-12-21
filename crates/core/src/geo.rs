@@ -209,8 +209,48 @@ impl Tile {
     }
 }
 
+/// A picture from the network: `width` x `height` pixels of RGBA, row after row from the top left, and the page it is from,
+/// which is its credit.
+#[derive(Clone, Debug)]
+pub struct Picture {
+    pub rgba: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub from: String,
+    /// It was kept from an earlier fetch.
+    pub cached: bool,
+}
+
+/// The most a fetched picture may be along a side, pixels.
+pub const MAX_PICTURE_SIDE: u32 = 1024;
+
+impl Picture {
+    /// Whether it is a picture of the size it says (what an app's hook returns is hostile, as a file is).
+    pub fn check(&self) -> Result<(), String> {
+        let (w, h) = (self.width as usize, self.height as usize);
+        if w == 0 || h == 0 || self.width > MAX_PICTURE_SIDE || self.height > MAX_PICTURE_SIDE || self.rgba.len() != w * h * 4 {
+            return Err(format!(
+                "a picture is up to {MAX_PICTURE_SIDE} pixels a side, in RGBA, not {} bytes for {} x {}",
+                self.rgba.len(),
+                self.width,
+                self.height
+            ));
+        }
+        if self.from.len() > 400 || self.from.chars().any(char::is_control) {
+            return Err("a picture's source is a line of up to 400 bytes".into());
+        }
+        Ok(())
+    }
+}
+
 /// What fetches for the core: an app attaches one (the desktop's, which talks to the network); a headless build has none.
 pub trait GeoSource: Send + Sync {
+    /// A picture of the plant of this botanical name, found on the network by the name alone, or none where nothing is found.
+    /// Asked for only when the user turned pictures on. What is found is whatever the name finds: it may be of another plant.
+    fn plant_picture(&self, _botanical: &str) -> Result<Option<Picture>, String> {
+        Err("this BIMCraft has no network access".into())
+    }
+
     /// The Overpass reply to `query` for `bbox`.
     fn overpass(&self, bbox: &Bbox, query: &str) -> Result<Reply, String>;
     /// The credit that goes with the data: `osm`; `tiles` is the map's.
