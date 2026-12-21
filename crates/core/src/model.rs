@@ -326,6 +326,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `CurtainEdits.openings`, and a curtain wall type has a typical panel (`CurtainLayout.default_panel`). A build that reads up
 /// to 21 refuses a file of 22 as newer, and an earlier build of 22 would leave them out, standing the door in the curtain wall
 /// as a wall-hosted opening it cannot cut; a file of 21 holds none of them, and needs no step.
+/// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
+/// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
+/// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
+/// and needs no step.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -1260,8 +1264,8 @@ pub struct Mass {
     pub height: f64,
     #[serde(default)]
     pub base_offset: f64,
-    /// Its outline at the top, point for point with `boundary` at the base: the mass is lofted straight between the two. A
-    /// sloped mass is one whose top outline is its footprint moved sideways. None: it stands straight up.
+    /// Its outline at the top, running the same way round as `boundary`. Equal counts pair by index, different counts
+    /// by distance along the two outlines. A sloped mass moves its footprint sideways. None stands straight up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub top: Option<Vec<P2>>,
     /// Its values of the project's parameters, by name.
@@ -1275,10 +1279,10 @@ impl Mass {
         self.top.as_ref().is_some_and(|t| *t != self.boundary)
     }
 
-    /// Its top outline, counter-clockwise like [`Mass::footprint`] and point for point with it: the footprint itself when it
-    /// stands straight up.
+    /// Its original top outline, counter-clockwise like [`Mass::footprint`], or the footprint when it stands straight up.
+    /// The extra corners used to pair a blend belong only to the intermediate sections and the mesh.
     pub fn top_ring(&self) -> Vec<P2> {
-        let mut ring = self.top.as_ref().filter(|t| t.len() == self.boundary.len()).unwrap_or(&self.boundary).clone();
+        let mut ring = self.top.as_ref().unwrap_or(&self.boundary).clone();
         if geom::area(&self.boundary) < 0.0 {
             ring.reverse();
         }
@@ -2195,6 +2199,31 @@ pub struct Schedule {
     /// worked out from the model each time it is drawn (`crate::takeoff`), so an edit changes them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub takeoff: Option<crate::takeoff::Takeoff>,
+    /// The text type its title, headings and cells are lettered in; the built-in single-stroke lettering without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text_type: Option<String>,
+    /// The pen its frame, rules and borders draw in; each rule's standard pen without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_pen: Option<crate::pen::Pen>,
+    /// A line style of the project's drawing its frame, rules and borders; a rule's own `line_style` wins, and without
+    /// either the legacy `border_pen` and standard rule pens apply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_line_style: Option<String>,
+    /// How wide its frame, rules and borders draw on paper, mm; over `border_pen` and the standard pens when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border_weight_mm: Option<f64>,
+    /// Whether a cell whose value is zero is left empty, as a parameter with no value is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub suppress_zero: bool,
+    /// How its table is dressed: zone lettering and fills, title, row heights, padding, striping and lines.
+    #[serde(default, skip_serializing_if = "crate::schedule::Appearance::is_empty")]
+    pub appearance: crate::schedule::Appearance,
+    /// Conditional cell formats, in order: a rule matching a field's value colours that field's cell.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conditional: Vec<crate::schedule::ConditionalFormat>,
+    /// The word left of the summed fields in the totals row; the language's "Total" without one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_label: Option<String>,
 }
 
 impl Schedule {
@@ -4028,6 +4057,7 @@ pub struct FramingSystem {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "category", rename_all = "lowercase")]
+#[allow(clippy::large_enum_variant)]
 pub enum Element {
     Level(Level),
     Grid(Grid),
@@ -6123,6 +6153,10 @@ pub struct Model {
     /// Its view templates, by name: settings views follow.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub view_templates: BTreeMap<String, ViewTemplate>,
+    /// Its named schedule styles, by name: a table's appearance, conditional formats and fields' visual formatting, kept to
+    /// dress schedules alike.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schedule_styles: BTreeMap<String, crate::schedule::ScheduleStyle>,
     /// Its phases, in order: what an element is made in, and may be taken down in, a later one.
     #[serde(default = "phasing::default_phases", skip_serializing_if = "phasing::is_default_phases")]
     pub phases: Vec<String>,
@@ -6827,6 +6861,7 @@ impl Model {
             parameter_map: BTreeMap::new(),
             view_filters: BTreeMap::new(),
             view_templates: graphics::starter_templates(language),
+            schedule_styles: BTreeMap::new(),
             phases: phasing::phases(language),
             phase_filters: phasing::filters(language),
             phase_overrides: phasing::overrides(),
@@ -9731,8 +9766,8 @@ impl Model {
         crate::massing::ring_at(&ms.footprint(), &ms.top_ring(), t)
     }
 
-    /// The volume of mass `ms` between heights `from` and `to`, mm³. Its cross section's area is a quadratic of the height, so
-    /// Simpson's rule gives it exactly.
+    /// The volume of mass `ms` between heights `from` and `to`, mm³. Even on a blend the corner pairing stays fixed.
+    /// Each point moves linearly, so the area is quadratic in height and Simpson's rule gives the exact volume.
     pub fn mass_volume(&self, ms: &Mass, from: f64, to: f64) -> f64 {
         let area = |z: f64| geom::area(&self.mass_outline(ms, z)).abs();
         (to - from) / 6.0 * (area(from) + 4.0 * area((from + to) / 2.0) + area(to))
@@ -13005,6 +13040,9 @@ impl Model {
         for (n, t) in &self.text_types {
             t.check(n)?;
         }
+        for (n, style) in &self.schedule_styles {
+            crate::schedule::check_style(self, n, style)?;
+        }
         if self.reinforcement.len() > crate::reinforce::MAX_PRESETS {
             return Err(format!(
                 "the project has {} reinforcement presets; it holds up to {}",
@@ -13535,7 +13573,17 @@ impl Model {
                     if b.start > a.end + TOL {
                         break;
                     }
-                    if a.end > b.start + TOL && a.head > b.sill + TOL && b.head > a.sill + TOL {
+                    let overlap = a.end > b.start + TOL && a.head > b.sill + TOL && b.head > a.sill + TOL;
+                    let coexist = overlap
+                        && self.phases.iter().enumerate().any(|(at, _)| {
+                            let stands = |id| {
+                                self.elements
+                                    .get(id)
+                                    .is_some_and(|e| matches!(phasing::status(self, e, at), Some(Status::New | Status::Existing)))
+                            };
+                            stands(a.id) && stands(b.id)
+                        });
+                    if coexist {
                         return Err(format!("{} {} and {} {} overlap in wall {host}", self.cat(a.id), a.id, self.cat(b.id), b.id));
                     }
                 }
@@ -14194,10 +14242,7 @@ impl Model {
                     return Err(format!("{who}: its top must be above its base"));
                 }
                 if let Some(crown) = &ms.top {
-                    // Its points first: past that, the rings pair up and the cross sections can be worked out.
-                    if crown.len() == ms.boundary.len() {
-                        boundary(&format!("{who} top"), crown)?;
-                    }
+                    boundary(&format!("{who} top"), crown)?;
                     if let Some(why) = crate::massing::loft_problem(&ms.boundary, crown) {
                         return Err(format!("{who}: {why}"));
                     }
@@ -15803,6 +15848,7 @@ impl Model {
             parameter_map,
             view_filters,
             view_templates,
+            schedule_styles,
             phases,
             phase_filters,
             phase_overrides,
@@ -15876,6 +15922,7 @@ impl Model {
             && *parameter_map == o.parameter_map
             && *view_filters == o.view_filters
             && *view_templates == o.view_templates
+            && *schedule_styles == o.schedule_styles
             && *phases == o.phases
             && *phase_filters == o.phase_filters
             && *phase_overrides == o.phase_overrides
