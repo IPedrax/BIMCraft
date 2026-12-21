@@ -3183,6 +3183,19 @@ impl BimApp {
         // selected stays as it is drawn, for the part Tab picks to be seen on it.
         let mut hover_lit: Vec<Id> =
             if modify { crate::groups::hover_lit(&model, hovered, scope.as_ref(), pick_mode) } else { hovered.into_iter().collect() };
+        // A wall's sweep under the pointer lights alone, as Revit preselects it (`sweep_edit.rs` paints it); Tab goes on to the wall.
+        let on_sweep = if modify { sweep_edit::hovered_sweep(&model, hovered, &o.sweep_edit) } else { None };
+        if tabbed && on_sweep.is_some() {
+            o.sweep_edit.passed = on_sweep;
+        }
+        if o.sweep_edit.passed != on_sweep {
+            o.sweep_edit.passed = None;
+        }
+        let hot_sweep = on_sweep.filter(|_| o.sweep_edit.passed.is_none());
+        o.sweep_edit.hot = hot_sweep;
+        if let Some((wall, _)) = hot_sweep {
+            hover_lit.retain(|id| *id != wall);
+        }
         for id in self.canvas.chain_members() {
             if !hover_lit.contains(&id) {
                 hover_lit.push(id);

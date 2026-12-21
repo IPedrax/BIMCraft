@@ -100,7 +100,8 @@ pub fn ends(m: &Model, id: Id) -> Vec<SweepEnd> {
 }
 
 fn sweep_ends(m: &Model, id: Id, w: &Wall, i_sweep: usize, s: &WallSweep) -> Vec<SweepEnd> {
-    if s.vertical {
+    // A vertical sweep has no ends to return, and one its wall doesn't reach isn't built.
+    if s.vertical || !sweeps::on_wall(m, w, s) {
         return Vec::new();
     }
     let Some((regions, [_, hi, bottom, top])) = profile(m, s) else { return Vec::new() };

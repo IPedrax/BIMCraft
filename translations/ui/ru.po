@@ -22481,10 +22481,6 @@ msgstr ""
 msgid "Return"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweep_edit.rs:456
-msgid "Return Options"
-msgstr ""
-
 #: crates/ui-egui/src/shortcuts.rs:3353
 msgid "Return every action to the starting profile?"
 msgstr "Восстановить исходные назначения для всех действий?"
@@ -35569,4 +35565,81 @@ msgstr "Верх"
 #~ msgstr ""
 #: crates/ui-egui/src/lib.rs:8794
 #~ msgid "Pick the element to cut: a wall, floor, roof, ceiling or component."
+#~ msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:603
+msgid "Distance Along Wall"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:639
+msgid "Face"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:640
+msgid "Interior"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:605
+msgid "Offset From Level"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:600
+msgid "Offset From Wall"
+msgstr ""
+
+#: crates/core/src/commands.rs:3043
+msgid "Wall Sweep Properties"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/sweep_edit.rs:567
+msgid "Wall Sweeps ({})"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Толщина линии рамки"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Отступ выноски/рамки"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Заменить стеной"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показать рамку"
+#: crates/ui-egui/src/lib.rs:7200
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+#~ msgstr "Настройки аннотаций, толщины, стилей и образцов линий, штриховок и полутонов. Доступ к диспетчеру ресурсов"
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Толщина линии рамки"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Отступ выноски/рамки"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Заменить стеной"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показать рамку"
+#: crates/ui-egui/src/editor/document.rs:810
+#~ msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+#~ msgstr "Полые формы вырезают объём из ранее созданных тел. Используйте выдавливание, переход, вращение, сдвиг или переход по траектории так же, как для тел"
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Толщина линии рамки"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Отступ выноски/рамки"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Заменить стеной"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показать рамку"
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+#~ msgid "Click a straight wall to place the sweep on it."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/sweep_edit.rs:456
+#~ msgid "Return Options"
 #~ msgstr ""

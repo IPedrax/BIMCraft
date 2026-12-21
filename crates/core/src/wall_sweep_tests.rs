@@ -259,6 +259,8 @@ fn a_free_end_returns_into_the_wall_mitred_on_itself_and_stays_within_its_end() 
         start_offset: 0.0,
         end_offset: 0.0,
         along: 0.0,
+        comments: String::new(),
+        mark: String::new(),
     };
     let shown = volume(&crate::walls::sweeps::preview(&s.model, w, &ghost));
     run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 1000, "returns": true}));
@@ -733,6 +735,12 @@ pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
         ("wall_sweep_extent", json!({"wall": a, "sweep": 0, "start_offset": 1e300, "end_offset": 3999})),
         ("wall_sweep_extent", json!({"wall": b, "sweep": 0, "start_offset": -1})),
         ("wall_sweep_extent", json!({"wall": a, "sweep": 0, "end_offset": "far"})),
+        ("wall_sweep_set", json!({"wall": a, "sweep": 0, "type": "B", "profile": "Nothing", "material": "Nothing"})),
+        ("wall_sweep_set", json!({"wall": a, "sweep": 0, "height": 1e300, "offset": f64::NAN, "flip": "yes"})),
+        ("wall_sweep_set", json!({"wall": b, "sweep": 0, "height": -1e9, "face": "up"})),
+        ("wall_sweep_set", json!({"wall": a, "sweep": 99, "along": 5, "offset": null})),
+        ("wall_sweep_set", json!({"wall": a, "sweep": 0, "offset": null})),
+        ("wall_sweep_set", json!({"wall": "x", "sweep": [], "material": 5})),
         ("wall_sweep_remove", json!({"wall": a, "sweep": 0})),
         ("wall_sweep_remove", json!({"wall": a, "sweep": 1e300})),
         ("wall_sweep_remove", json!({"wall": b, "sweep": -1})),
@@ -790,6 +798,142 @@ fn a_walls_sweeps_together_are_held_to_a_number_of_triangles() {
     assert!(e.contains("triangles"), "{e}");
     let built: usize = sweeps(&s.model, w).iter().map(Vec::len).sum();
     assert!(built <= crate::walls::sweeps::MAX_SWEEP_TRIANGLES, "{built}");
+}
+
+#[test]
+fn a_placed_sweep_changes_its_type_offsets_face_flip_and_material() {
+    let (mut s, w) = one_wall();
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 1000}));
+    let guid = s.model.wall(w).unwrap().sweeps[0].guid;
+    // Revit's Wall Sweeps properties: its type, Offset From Wall, Offset From Level; and which face, flip and material.
+    let r = run(
+        &mut s,
+        "wall_sweep_set",
+        json!({"wall": w, "sweep": 0, "type": "Large", "offset": 25, "height": 1500, "flip": true, "material": "Concrete"}),
+    );
+    assert_eq!(r["sweep"], 0);
+    let sw = &s.model.wall(w).unwrap().sweeps[0];
+    assert_eq!((sw.type_name.as_str(), sw.offset, sw.height, sw.flip, sw.material.as_str()), ("Large", 25.0, 1500.0, true, "Concrete"));
+    assert_eq!(sw.guid, guid, "the same sweep, changed");
+    assert!(corners(&s.model, w).iter().all(|q| q[2] >= 1500.0 - 1e-6 && q[2] <= 1800.0 + 1e-6), "300 high from 1500");
+    // Revit's Identity Data: Comments and Mark, saved and read again.
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "comments": "Bullnose", "mark": "WS-1"}));
+    let sw = &s.model.wall(w).unwrap().sweeps[0];
+    assert_eq!((sw.comments.as_str(), sw.mark.as_str()), ("Bullnose", "WS-1"));
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "mark": "x".repeat(300)}));
+    assert!(e.contains("mark"), "{e}");
+    // A key left out is kept; an empty material is the wall's again; the other face.
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": guid.to_string(), "material": "", "face": "interior"}));
+    let sw = &s.model.wall(w).unwrap().sweeps[0];
+    assert_eq!((sw.type_name.as_str(), sw.material.as_str(), sw.face), ("Large", "", crate::walls::sweeps::SweepFace::Interior));
+    // What can't be is refused, and the sweep stays as it was.
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "type": "Huge"}));
+    assert!(e.contains("Huge"), "{e}");
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "profile": "Crown"}));
+    assert!(e.contains("Crown"), "{e}");
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "height": "high"}));
+    assert!(!e.is_empty());
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "along": 100}));
+    assert!(e.contains("vertical"), "{e}");
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0}));
+    assert!(e.contains("change"), "{e}");
+    assert_eq!(s.model.wall(w).unwrap().sweeps[0].type_name, "Large");
+    // A vertical sweep moves along the wall, and has no height to set.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "vertical": true, "along": 1000}));
+    run(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 1, "along": 2000}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps[1].along, 2000.0);
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 1, "height": 100}));
+    assert!(e.contains("vertical"), "{e}");
+    // Undone in one step.
+    run(&mut s, "undo", json!({}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps[1].along, 1000.0);
+}
+
+#[test]
+fn a_sweep_off_its_walls_height_is_refused_and_one_a_lowered_wall_leaves_isnt_built() {
+    let (mut s, w) = one_wall();
+    // The Band runs 200 up from its origin: over the 3000 wall's top, or below its base, it would float.
+    for height in [3100.0, -300.0] {
+        let e = err(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": height}));
+        assert!(e.contains("misses the wall"), "{e}");
+    }
+    // On its top, a cornice, and just under its base, a base band, are on the wall.
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": 3000}));
+    run(&mut s, "wall_sweep", json!({"walls": [w], "profile": "Band", "type": "Small", "height": -150}));
+    assert_eq!(sweeps(&s.model, w).len(), 2);
+    let e = err(&mut s, "wall_sweep_set", json!({"wall": w, "sweep": 0, "height": 5000}));
+    assert!(e.contains("misses the wall"), "{e}");
+    // Lowered under it, the wall keeps the cornice but doesn't build it, as a wall too short for its sweep; raised again, it's back.
+    run(&mut s, "modify", json!({"id": w, "height": 2500}));
+    assert_eq!(s.model.wall(w).unwrap().sweeps.len(), 2);
+    assert_eq!(sweeps(&s.model, w).len(), 1, "no cornice in mid-air");
+    assert!(corners(&s.model, w).iter().all(|q| q[2] <= 50.0 + 1e-6));
+    run(&mut s, "modify", json!({"id": w, "height": 3000}));
+    assert_eq!(sweeps(&s.model, w).len(), 2);
+}
+
+#[test]
+fn a_sweep_its_lowered_wall_no_longer_builds_leaves_its_neighbours_end_free() {
+    let (mut s, ids) = room();
+    run(&mut s, "wall_sweep", json!({"walls": [ids[0], ids[1]], "profile": "Band", "type": "Small", "height": 2600}));
+    let t = face(&s.model, ids[0]);
+    // Mitred at the north-west corner, the west wall's sweep reaches past the room's corner.
+    assert!(has(&sweeps(&s.model, ids[0])[0], [-t - 100.0, 4000.0 + t + 100.0, 2600.0]));
+    run(&mut s, "modify", json!({"id": ids[1], "height": 2000}));
+    assert!(sweeps(&s.model, ids[1]).is_empty(), "the north wall's isn't built");
+    // The west wall's end is cut square at the corner now, mitred toward nothing no longer.
+    let west = &sweeps(&s.model, ids[0])[0];
+    assert!(!has(west, [-t - 100.0, 4000.0 + t + 100.0, 2600.0]), "no mitre");
+    assert!(crate::walls::sweep_ends::ends(&s.model, ids[1]).is_empty(), "an unbuilt sweep has no ends to pick");
+    assert!(
+        crate::walls::sweep_ends::ends(&s.model, ids[0]).iter().all(|e| e.free),
+        "{:?}",
+        crate::walls::sweep_ends::ends(&s.model, ids[0])
+    );
+}
+
+/// How long a 3D scene takes with and without sweeps, whole and brought up to date after one wall moves: a measure, not a
+/// check. `cargo test -p bimcraft-core --lib sweep_scene_timing -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn sweep_scene_timing() {
+    use std::time::Instant;
+    for swept in [false, true] {
+        let mut s = Session::new();
+        band(&mut s);
+        // 12 rooms of 4 walls, 3 bands each round every room.
+        let mut all = Vec::new();
+        for k in 0..12 {
+            let x = (k % 4) as f64 * 6000.0;
+            let y = (k / 4) as f64 * 6000.0;
+            let r = run(
+                &mut s,
+                "wall",
+                json!({"points": [[x, y], [x, y + 4000.0], [x + 4000.0, y + 4000.0], [x + 4000.0, y], [x, y]], "height": 3000}),
+            );
+            let ids: Vec<Id> = r["ids"].as_array().unwrap().iter().map(|v| v.as_u64().unwrap() as Id).collect();
+            if swept {
+                for h in [0.0, 1000.0, 2800.0] {
+                    run(&mut s, "wall_sweep", json!({"walls": ids, "profile": "Band", "type": "Small", "height": h, "returns": true}));
+                }
+            }
+            all.extend(ids);
+        }
+        let t = Instant::now();
+        let scene = crate::view3d::Scene::new(&s.model);
+        let whole = t.elapsed();
+        let before = std::sync::Arc::clone(&s.model);
+        run(&mut s, "move", json!({"ids": [all[0]], "by": [-200, 0]}));
+        let t = Instant::now();
+        let _ = scene.update(&before, &s.model);
+        let update = t.elapsed();
+        let t = Instant::now();
+        for id in &all {
+            let _ = crate::walls::sweeps::built(&s.model, *id, None);
+        }
+        let sweeps_alone = t.elapsed();
+        println!("swept {swept}: whole scene {whole:?}, update after one move {update:?}, every wall's sweeps alone {sweeps_alone:?}");
+    }
 }
 
 fn quarter_circle() -> (Session, Id) {

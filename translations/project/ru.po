@@ -1409,3 +1409,7 @@ msgstr "Да"
 #: crates/core/src/sheet/detail.rs:361
 msgid "spatial"
 msgstr "пространственный"
+
+#: crates/core/src/commands.rs:3043
+msgid "Wall Sweep Properties"
+msgstr ""
