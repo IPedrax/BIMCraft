@@ -5137,6 +5137,7 @@ impl BimApp {
             Tool::DetailView(Some(_)) => Tool::DetailView(None),
             Tool::ScopeBox(Some(_)) => Tool::ScopeBox(None),
             Tool::Measure(Some(_)) => Tool::Measure(None),
+            Tool::FramingCallout(Some(_)) => Tool::FramingCallout(None),
             Tool::LabelContours(id, Some(_)) => Tool::LabelContours(id, None),
             Tool::Grade(id, Some(_)) => Tool::Grade(id, None),
             Tool::InterpolatePoint(id, picked) if !picked.is_empty() => Tool::InterpolatePoint(id, picked[..picked.len() - 1].to_vec()),
