@@ -616,6 +616,8 @@ fn form_context(ed: &FamilyEditor, i: usize) -> &'static str {
         (FormKind::Revolve, true) => msg!("Modify | Void Revolve"),
         (FormKind::Sweep, true) => msg!("Modify | Void Sweep"),
         (FormKind::SweptBlend, true) => msg!("Modify | Void Swept Blend"),
+        (FormKind::Code, false) => msg!("Modify | Model by Code"),
+        (FormKind::Code, true) => msg!("Modify | Void Model by Code"),
     }
 }
 
@@ -813,7 +815,13 @@ impl BimApp {
                     ed.create_form(FormKind::SweptBlend, false);
                 }
                 let tip = msg!(
-                    "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+                    "Model by Code: a form written as code that reads the family's parameters, for shapes beyond a sketch, still parametric"
+                );
+                if big_button(ui, Icon::ModelByCode, msg!("Model by Code"), false, tip).clicked() {
+                    ed.create_form(FormKind::Code, false);
+                }
+                let tip = msg!(
+                    "Void Forms: a void extrusion, blend, revolve, sweep, swept blend or model by code, made as a solid one is, which cuts the solids before it"
                 );
                 let r = big_button(ui, Icon::VoidForms, msg!("Void Forms"), false, tip);
                 ribbon::choices(ui, &r, false, |ui| {
@@ -823,6 +831,7 @@ impl BimApp {
                         (msg!("Void Revolve"), FormKind::Revolve),
                         (msg!("Void Sweep"), FormKind::Sweep),
                         (msg!("Void Swept Blend"), FormKind::SweptBlend),
+                        (msg!("Void Model by Code"), FormKind::Code),
                     ] {
                         if ui.button(t(label)).clicked() {
                             ed.create_form(kind, true);
@@ -2187,7 +2196,7 @@ impl BimApp {
             if let Some(i) = ed.selected_form()
                 && let Some(f) = ed.forms.get_mut(i)
                 && !f.revolve
-                && !f.mesh()
+                && !f.fixed()
                 && !f.original.kind().swept()
             {
                 ui.separator();
@@ -2797,6 +2806,8 @@ impl BimApp {
     /// Category and Parameters (its name, category, options (`options.rs`) and, for a door or a window, how it opens). Apply keeps what is typed,
     /// Cancel puts back what was there when the dialog opened or last applied, OK keeps it and closes the dialog.
     pub(crate) fn document_dialogs(&mut self, ctx: &Context, ed: &mut FamilyEditor, materials: &[String]) {
+        // Model by Code's window, beside the view, which it leaves free.
+        ed.code_dialog(ctx);
         // Associate Family Parameter, from a row's "=": a parameter New Parameter makes goes in the family at once, as in Revit.
         ed.associate_dialog(ctx);
         // F7: Constraints are not satisfied, and Create Parameter… for a dimension's label.
