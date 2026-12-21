@@ -412,7 +412,9 @@ where `{View Name}`, `{View Scale}`, `{Detail Level}`, `{Visual Style}`, `{Rotat
 `Type`, `Parent View`, `Detail Number`…) and the project's parameters for its category are filled with the view's values (a
 `{…}` no parameter names stays as written; hovering the field lists every parameter available to that viewport and its
 current value); Show Title hides it for that viewport and Show Scale hides its automatic scale line (1 : n) under the rule
-without hiding the name or the rule (per viewport, useful for perspective 3D views); Title Text Type picks
+without hiding the name or the rule (per viewport, useful for perspective 3D views); Show Rule hides the line under the
+name; Title Alignment puts the name at the rule's left end, centre or right end; Title Rule Extra (mm, 0 or more, 10 by
+default) is how much wider than the name the rule is; Title Text Type picks
 are the same ones Text Type Properties opens for a text note (colour, border, font, size, bold, italic, underline, width
 factor and any setting added to a text type), drawn from one shared `TextType` descriptor and `textformat::text_format_controls`.
 Editing a project type changes it for every note and title on it; editing the Built-in title makes a free "View Title"

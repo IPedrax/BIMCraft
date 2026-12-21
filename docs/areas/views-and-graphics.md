@@ -1291,7 +1291,10 @@ inside the sheet's room (`Room`): the title block's drawing area when it gives o
 technical standard's margins. It keeps the room's middle for the first view when it fits, then tries beside or below existing
 views and the room's corners. Long titles reserve their actual lettering width; schedules keep their title inside their table.
 A viewport's automatic scale line under its rule can be hidden for that viewport alone (`title_scale_visible`, Show Scale in
-Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or `title_bounds`.
+Properties): the name and rule stay, and a hidden scale line takes no room in `footprint` or `title_bounds`. The rule itself
+can be hidden (`title_rule_visible`, Show Rule), made wider than the name by `title_rule_extra` mm (10 by default, 0 or more),
+and the name sits at its left end, centre or right end (`title_alignment`, left by default); hidden
+rule, scale and extra width all stay out of `title_bounds`.
 When no candidate fits, placement continues right of the other views, off the paper without stacking them. Give `at` to choose
 a position yourself; existing viewports are not rearranged. Whenever a view or its title reaches past the paper, `place` still
 places it and says so in its reply's `warning` (`sheet::off_paper`). A schedule dragged on a sheet snaps to the corners of the
