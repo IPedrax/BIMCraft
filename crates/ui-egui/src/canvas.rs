@@ -4669,7 +4669,7 @@ impl BimApp {
             Tool::Tag => {
                 if let Some(id) = hovered {
                     let label = self.tag_label.trim();
-                    let p = json!({"ids": [id], "level": key, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label)});
+                    let p = json!({"ids": [id], "level": key, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label), "orientation": self.tag_orientation});
                     self.run("tag", p);
                 }
             }
@@ -7572,6 +7572,7 @@ impl BimApp {
                         offset: m.tag_offset(id),
                         leader: self.tag_leader,
                         label,
+                        orientation: self.tag_orientation,
                     }));
                 }
                 return;

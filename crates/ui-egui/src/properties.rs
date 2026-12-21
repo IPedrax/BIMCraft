@@ -480,6 +480,12 @@ fn rows(category: &str) -> &'static [Row] {
         ],
         "tag" => &[
             ("Graphics", "leader", msg!("Leader Line"), Flag),
+            (
+                "Graphics",
+                "orientation",
+                msg!("Orientation"),
+                Choice(&[("horizontal", "Horizontal"), ("vertical", "Vertical"), ("model", "Model")]),
+            ),
             ("Other", "host", msg!("Tagged Element"), Link),
             ("Other", "offset", "Offset", Point),
         ],

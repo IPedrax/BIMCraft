@@ -45373,3 +45373,7 @@ msgstr ""
 #: crates/ui-egui/src/properties.rs:5460
 msgid "Set by the profile: the box round its outline"
 msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8337
+msgid "Orientation:"
+msgstr ""

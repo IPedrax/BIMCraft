@@ -29,8 +29,8 @@ use crate::model::{
     MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES,
     ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
     RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
-    SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, Toposolid, Unbound, View3D, Viewport, Wall,
-    WallArea, WallType, heading,
+    SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, Toposolid, Unbound, View3D,
+    Viewport, Wall, WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -2618,12 +2618,16 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?} tags elements with a field of theirs: a door's or \
          window's mark, a room's name, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs and stairs. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
          on the level not tagged yet, or of `category`. `level` is the plan it is in: a level's, a plan view or a detail of a \
-         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan",
+         plan; `ceiling: true`, that plan's reflected ceiling plan rather than its floor plan. `orientation` (Revit's): \
+         `horizontal` (the default) or `vertical` in the view, whichever way the view is turned, or `model`, along what it \
+         names as it turns (a door's or window's wall, a wall's or a run's line, a column's or component's angle; what has no \
+         direction, a room or a floor, reads level, and the reply's `warnings` say so); it reads from the bottom or the right, \
+         never upside down. `modify` changes it",
         tag,
     ),
     edit(
@@ -6775,6 +6779,11 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("at".into(), json!(m.anchor(t.host).map(|a| a + t.offset)));
+            // The way its lettering lies, and a Model tag's turn in the model: its own, else its host's direction.
+            extra.insert("orientation".into(), json!(t.orientation));
+            if t.orientation == TagOrientation::Model {
+                extra.insert("turn".into(), json!(m.tag_direction(t.host).map(hundredth)));
+            }
         }
         // Areas less the openings and shafts through them.
         Element::Floor(f) => {
@@ -18715,10 +18724,16 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
+    only(c, p, &["ids", "id", "label", "level", "ceiling", "category", "offset", "leader", "orientation"])?;
     let m = &s.model;
     let offset = point_opt(c, p, "offset")?;
     let leader = flag(c, p, "leader")?;
     let label = string(c, p, "label")?.filter(|l| !l.trim().is_empty());
+    let orientation = match string(c, p, "orientation")? {
+        None => TagOrientation::Horizontal,
+        Some(n) => serde_json::from_value(Value::String(n.trim().to_string()))
+            .map_err(|_| bad(c, format!("`orientation` is horizontal, vertical or model, not `{n}`")))?,
+    };
     let (level, view) = annotation_plan_param(c, m, p, "level")?;
     let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
     let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
@@ -18763,11 +18778,28 @@ fn tag(s: &mut Session, p: &Value) -> R {
             offset: offset.unwrap_or_else(|| m.tag_offset(host)),
             leader,
             label: label.clone(),
+            orientation,
         })
         .collect();
+    // A Model tag of what runs no way (a room, a floor) reads level: say so, as Revit leaves such tags to be turned by hand.
+    let level_ones: Vec<Id> = if orientation == TagOrientation::Model {
+        hosts.iter().copied().filter(|h| m.tag_direction(*h).is_none()).collect()
+    } else {
+        Vec::new()
+    };
     let m = s.model_mut();
     let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
-    Ok(json!({"ids": ids}))
+    if level_ones.is_empty() {
+        return Ok(json!({"ids": ids}));
+    }
+    let shown: Vec<String> = level_ones.iter().map(|h| h.to_string()).collect();
+    Ok(json!({"ids": ids, "warnings": [format!(
+        "{} {} no direction to lie along, so {} Model tag reads level: {}",
+        if shown.len() == 1 { "element" } else { "elements" },
+        if shown.len() == 1 { "has" } else { "have" },
+        if shown.len() == 1 { "its" } else { "their" },
+        shown.join(", ")
+    )]}))
 }
 
 fn text_note(s: &mut Session, p: &Value) -> R {

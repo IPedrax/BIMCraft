@@ -25,7 +25,8 @@ use crate::graphics::{Detail, Look, scale_of};
 use crate::model::Guid;
 use crate::model::{
     Annotation, CEILING_CUT, Ceiling, DetailLine, DimKind, Dimension, Element, FilledRegion, Floor, Function, Grid, Id, Key, Layer,
-    LeaderKind, Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, View3D, Wall,
+    LeaderKind, Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, TagOrientation,
+    View3D, Wall,
 };
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, ObjectStyle};
@@ -10475,6 +10476,29 @@ fn level_marker(d: &mut Drawing, (x, y): (f32, f32), t: &crate::elevation_types:
 /// text over a paper fill; with a leader, a line to the point it names.
 fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     let Some(anchor) = m.anchor(t.host) else { return };
+    let turn = tag_turn(m, t, d.view.angle);
+    tag_at(d, m, t, rooms, anchor, turn);
+}
+
+/// How far a tag's lettering is turned on its view, degrees counter-clockwise: none when it is Horizontal, a right angle when
+/// Vertical, and for Model its host's direction ([`Model::tag_direction`]; level in the model without one), as the view turns
+/// the model. Read from the bottom or the
+/// right, it is never upside down ([`upright`]).
+pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
+    let turn = match t.orientation {
+        TagOrientation::Horizontal => 0.0,
+        TagOrientation::Vertical => 90.0,
+        TagOrientation::Model => {
+            let along = m.tag_direction(t.host).unwrap_or(0.0);
+            along + if view_angle.is_finite() { view_angle } else { 0.0 }
+        }
+    };
+    if turn.is_finite() { upright(turn) } else { 0.0 }
+}
+
+/// Tag `t`, pointing at `anchor` (a point of the drawing's view), its head at `anchor` and its offset, its lettering turned
+/// `turn` degrees counter-clockwise on the view, its box or hexagon with it.
+fn tag_at(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms, anchor: P2, turn: f64) {
     let head = anchor + t.offset;
     if t.leader {
         d.line(&[anchor, head], Pen::PROJECTION, INK, false);
@@ -10483,17 +10507,20 @@ fn tag(d: &mut Drawing, m: &Model, t: &Tag, rooms: &crate::rooms::Rooms) {
     let (x, y) = d.view.px(head);
     let from = d.prims.len();
     let (w, h) = ((font::width(&text, 10.0) / 2.0 + 5.0).max(8.0), 8.0);
-    let ring = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
-        vec![(x - w - 4.0, y), (x - w, y - h), (x + w, y - h), (x + w + 4.0, y), (x + w, y + h), (x - w, y + h)]
+    let local = if matches!(m.elements.get(t.host), Some(Element::Window(_))) {
+        vec![(-w - 4.0, 0.0), (-w, -h), (w, -h), (w + 4.0, 0.0), (w, h), (-w, h)]
     } else {
-        vec![(x - w, y - h), (x + w, y - h), (x + w, y + h), (x - w, y + h)]
+        vec![(-w, -h), (w, -h), (w, h), (-w, h)]
     };
+    // Counter-clockwise on a screen whose y runs down.
+    let (s, c) = sin_cos_degrees(turn);
+    let ring: Vec<(f32, f32)> = local.into_iter().map(|(a, b)| (x + a * c + b * s, y - a * s + b * c)).collect();
     d.push(Prim::Fill { rings: vec![ring.clone()], color: PAPER });
     // Openings' marks sit in a box or a hexagon; anything else's label is plain text.
     if matches!(m.elements.get(t.host), Some(Element::Door(_) | Element::Window(_))) {
         d.stroke(ring, Pen::PROJECTION, INK, None, true);
     }
-    d.text(&text, (x, y), 10.0, INK);
+    d.text_turned(&text, (x, y), 10.0, -(turn.to_radians() as f32), INK);
     d.grow(from, (x, y));
 }
 
