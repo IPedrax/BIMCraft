@@ -65,7 +65,7 @@ fn plan() -> String {
         .collect();
     let furn = line("FURN", (1.0, 1.0), (2.0, 1.0));
     let note = pairs(&[(0, "TEXT"), (8, "TEXT"), (10, "1"), (20, "5"), (40, "0.25"), (1, "Kitchen")]);
-    dxf("6", &[("WALLS", "1", false), ("FURN", "3", true), ("TEXT", "7", false)], &(walls + &furn + &note))
+    dxf("6", &[("WALLS", "1", false), ("FURN", "3", true), ("TEXT", "7", false)], &(walls + &*furn + &*note))
 }
 
 fn one(s: &mut Session) -> Value {
@@ -525,7 +525,7 @@ fn a_hatch_fills_text_is_aligned_and_a_dashed_layer_draws_dashed() {
         pairs(&[(0, "TEXT"), (8, "0"), (10, "0"), (20, "0"), (11, "3000"), (21, "500"), (40, "200"), (72, "1"), (73, "2"), (1, "MID")]);
     let dashed = pairs(&[(0, "LINE"), (8, "0"), (6, "DASHED"), (10, "0"), (20, "-2000"), (11, "4000"), (21, "-2000")]);
     let ltype = pairs(&[(0, "TABLE"), (2, "LTYPE"), (0, "LTYPE"), (2, "DASHED"), (49, "200"), (49, "-100"), (0, "ENDTAB")]);
-    let text = dxf("4", &[], &(solid + &note + &dashed)).replace("0\nSECTION\n2\nTABLES\n", &format!("0\nSECTION\n2\nTABLES\n{ltype}"));
+    let text = dxf("4", &[], &(solid + &*note + &*dashed)).replace("0\nSECTION\n2\nTABLES\n", &format!("0\nSECTION\n2\nTABLES\n{ltype}"));
     let mut s = Session::new();
     let id = run(&mut s, "import_cad", json!({"path": file("hatch", "detail.dxf", &text), "position": "origin"}))["id"].as_u64().unwrap();
     let (one, _) = levels(&s);
@@ -564,7 +564,7 @@ fn a_hatch_fills_text_is_aligned_and_a_dashed_layer_draws_dashed() {
 fn a_plan_snaps_to_an_imports_ends_middles_crossings_and_centres_so_walls_can_be_traced() {
     let mut s = Session::new();
     let circle = pairs(&[(0, "CIRCLE"), (8, "WALLS"), (10, "20"), (20, "3"), (40, "0.5")]);
-    let text = plan().replace("0\nENDSEC\n0\nEOF", &(circle + &line("WALLS", (2.0, -1.0), (2.0, 7.0)) + "0\nENDSEC\n0\nEOF"));
+    let text = plan().replace("0\nENDSEC\n0\nEOF", &(circle + &*line("WALLS", (2.0, -1.0), (2.0, 7.0)) + "0\nENDSEC\n0\nEOF"));
     run(&mut s, "import_cad", json!({"path": file("snap", "plan.dxf", &text), "position": "origin", "at": [1000, 1000]}));
     let (one, two) = levels(&s);
     let reach = Reach { point: 100.0, line: 100.0 };
@@ -629,8 +629,8 @@ fn lwpolyline(layer: &str, z: Option<&str>, pts: &[(f64, f64)]) -> String {
 fn survey(with_z: bool) -> String {
     let z = |v: &'static str| with_z.then_some(v);
     let mut ents = lwpolyline("TOPO", z("2881"), &[(0.0, 0.0), (10.0, 0.0)])
-        + &lwpolyline("TOPO", z("2882"), &[(0.0, 1.0), (10.0, 1.0)])
-        + &lwpolyline("TOPO", z("2885"), &[(0.0, 4.0), (10.0, 4.0)]);
+        + &*lwpolyline("TOPO", z("2882"), &[(0.0, 1.0), (10.0, 1.0)])
+        + &*lwpolyline("TOPO", z("2885"), &[(0.0, 4.0), (10.0, 4.0)]);
     if with_z {
         ents += &pairs(&[
             (0, "POLYLINE"),
@@ -678,7 +678,7 @@ fn a_flat_drawing_reports_no_elevations_or_a_flat_zero() {
         pairs(&[(0, "LINE"), (8, "WALLS"), (10, a.0), (20, a.1), (30, "0"), (11, b.0), (21, b.1), (31, "0")])
     };
     let walls =
-        zero(("0", "0"), ("10", "0")) + &zero(("10", "0"), ("10", "6")) + &zero(("10", "6"), ("0", "6")) + &zero(("0", "6"), ("0", "0"));
+        zero(("0", "0"), ("10", "0")) + &*zero(("10", "0"), ("10", "6")) + &*zero(("10", "6"), ("0", "6")) + &*zero(("0", "6"), ("0", "0"));
     let mut t = Session::new();
     let path = file("flat", "zero.dxf", &dxf("6", &[("WALLS", "1", false)], &walls));
     let r = run(&mut t, "import_cad", json!({"path": path}));

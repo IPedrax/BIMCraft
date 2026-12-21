@@ -126,6 +126,9 @@ impl App {
                     let form = bimcraft_core::family::views::form_at(family, values, st, which, q).and_then(|i| family.forms.get(i));
                     Act::Say(
                         match form {
+                            Some(f) if !f.code.is_empty() => {
+                                t("A Model by Code form stands where its code puts it: Align neither takes nor moves it.")
+                            }
                             Some(f) if !f.mesh.is_empty() => t(
                                 "A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form.",
                             ),
