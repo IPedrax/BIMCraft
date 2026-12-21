@@ -46,6 +46,7 @@ mod bars;
 mod carrier;
 mod catalogue;
 mod cut_geometry;
+mod fittings;
 mod join_geometry;
 mod quantities;
 mod rebar_detail;
@@ -4926,6 +4927,45 @@ pub static ALL: &[Command] = &[
          São Paulo rule, and no other state's. It has no shortcut: Revit has no tool for it. It changes nothing",
         hydrant_size,
     ),
+    edit(
+        "fittings",
+        ui_msg!("Fittings"),
+        &[],
+        "{carrier?: pipe|duct|cabletray|conduit, level?, system?, ids?, prune?: bool, reapply?: bool, imported?: bool} solves \
+         every joint in scope, as the step after each command solves those it touched: at each joint where runs of one carrier \
+         meet, the fitting the routing preference of the type of its largest run picks (an elbow at a turn, a tee or a wye where a \
+         branch meets a run, which splits that run at it unless the type prefers taps, a cross, a transition where the size \
+         changes in line), sized to its runs, turned to meet them and placed at the joint, the runs drawn, scheduled and exported \
+         to its connectors. A run whose type has no preference, or whose preference names no fitting of the part, keeps its mitre; \
+         one too short for its fittings' take-off keeps it too, and `warnings` says how much it lacks. `level` (name, id or GUID), \
+         `system` and `ids` (runs) narrow it. `imported` takes over runs from another program (their imported shape is dropped); \
+         they are otherwise never solved. Fittings the solver placed that stand at no joint in scope are `stale`, taken away with \
+         `prune`. `reapply` is what it always does: every fitting is chosen by the preferences as they are now, but one whose \
+         family or type was chosen by hand. Running it twice changes nothing. It replies `placed`, `updated`, `removed`, `split` \
+         (the new runs of runs split at a tee), `stale` and `warnings`",
+        fittings::fittings,
+    ),
+    edit(
+        "fitting",
+        ui_msg!("Fitting"),
+        &[],
+        "{id, upgrade?: true, downgrade?: true, type?} changes one fitting the solver placed: `upgrade` makes an elbow a tee, \
+         open on the straight through its first run, and a tee a cross (Revit's +); `downgrade` makes a tee with an open \
+         connector an elbow and a cross with one a tee (Revit's −), refused while every connector joins a run; `type` sets one of \
+         its family's types. Either way its family and type are kept as chosen, and the solver only sizes it from then on. It \
+         replies the fitting's `id` and its new `part` or `type`",
+        fittings::fitting,
+    ),
+    edit(
+        "cap_open_ends",
+        ui_msg!("Cap Open Ends"),
+        &[],
+        "{carrier?: pipe|duct|cabletray|conduit, ids?} puts a cap on each open end of the runs in scope (every routed run, or \
+         `ids`): an end no run, fitting or component meets, of a type whose routing preference has a cap rule that fits it. The \
+         solver keeps the caps until another run meets the end. It replies `placed` and, for an end whose type has no cap that \
+         fits, `warnings`",
+        fittings::cap_open_ends,
+    ),
     other(
         "network",
         ui_msg!("Pipe Network"),
@@ -6397,7 +6437,13 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 extra.insert("width".into(), json!(t.width));
                 extra.insert("depth".into(), json!(t.depth));
                 extra.insert("round".into(), json!(t.round));
-                extra.insert("length".into(), json!(hundredth(g.length())));
+                // A routed run's length is between the connectors of the fittings at its ends; its centre line's runs to
+                // the joints' points (`routing::fitting`).
+                let cut = crate::routing::fitting::cut_length(m, id).unwrap_or_else(|| g.length());
+                extra.insert("length".into(), json!(hundredth(cut)));
+                if (cut - g.length()).abs() > 1e-9 {
+                    extra.insert("centre_line_length".into(), json!(hundredth(g.length())));
+                }
                 extra.insert("axis".into(), json!([g.a, g.b].map(|p| p.map(hundredth))));
                 if let Some(pr) = &t.profile {
                     // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
@@ -13452,6 +13498,7 @@ fn import_mesh(s: &mut Session, p: &Value) -> R {
             panel: None,
             void_cuts: Vec::new(),
             face_paint: Vec::new(),
+            fitting: None,
         }));
         families.push(name);
         components.push(id);

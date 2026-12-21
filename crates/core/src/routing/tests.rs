@@ -73,8 +73,8 @@ fn a_project_adds_a_segment_through_building_code() {
     assert!(s.model.segments(Carrier::Pipe).contains_key("PEX"));
     assert!(s.model.segments(Carrier::Pipe).contains_key("PE 100 SDR 11"), "the rest stay");
     // And takes one away.
-    run(&mut s, "building_code", json!({"discipline": "plumbing", "rules": {"pipe_segments": {"Copper R250": null}}}));
-    assert!(!s.model.segments(Carrier::Pipe).contains_key("Copper R250"));
+    run(&mut s, "building_code", json!({"discipline": "plumbing", "rules": {"pipe_segments": {"PE 100 SDR 17": null}}}));
+    assert!(!s.model.segments(Carrier::Pipe).contains_key("PE 100 SDR 17"));
 }
 
 #[test]

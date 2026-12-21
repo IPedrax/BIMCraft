@@ -1013,6 +1013,26 @@ impl Session {
                     if crate::groups::keep(self, &before, first_new)? && !self.model.library_in_step() {
                         self.model_mut().sync_library();
                     }
+                    // Fittings at the joints the command touched (`routing::solve`): placed, changed or taken away, and the
+                    // runs a branch ends on split at its tee.
+                    let fitted = crate::routing::solve::keep(self, &before)?;
+                    if (!fitted.is_empty() || !fitted.warnings.is_empty())
+                        && let Some(o) = v.as_object_mut()
+                        && !o.contains_key("fittings")
+                    {
+                        o.insert("fittings".into(), fitted.json());
+                    }
+                    // Tests hold that to what solving every joint makes: nothing more to do.
+                    #[cfg(test)]
+                    if crate::routing::solve::active(&self.model) && crate::routing::solve::any_routed(&self.model) {
+                        let mut whole = (*self.model).clone();
+                        let more = crate::routing::solve::solve_all(&mut whole);
+                        assert!(
+                            more.is_empty(),
+                            "the fittings solved where `{}` reached aren't as solving every joint makes them: {more:?}",
+                            cmd.id
+                        );
+                    }
                 }
                 // Paint on a face a family's form no longer has (its line or cutter gone) goes with the edit that took the face
                 // away, in its step: a file never holds a key that names nothing. The reply says what went, as it does a

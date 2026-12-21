@@ -53,10 +53,10 @@ fn a_project_adds_copies_renames_and_deletes_pipe_segments_and_systems() {
     assert_eq!(rules(&mut h, "pipe_segments")["PEX-AL"], pex);
     assert!(rules(&mut h, "pipe_segments").get("PEX 2").is_none(), "only the project had it: gone");
     // One of the library's, deleted: listed below with the way back until OK.
-    h.state_mut().codes_dialog.as_mut().unwrap().card = Some(("pipe_segments".into(), "Copper R250".into()));
+    h.state_mut().codes_dialog.as_mut().unwrap().card = Some(("pipe_segments".into(), "PE 100 SDR 17".into()));
     h.run();
     press(&mut h, "Delete");
-    assert_eq!(rules(&mut h, "pipe_segments")["Copper R250"], Value::Null);
+    assert_eq!(rules(&mut h, "pipe_segments")["PE 100 SDR 17"], Value::Null);
     assert!(h.query_by_label("Deleted in this project").is_some());
     // A system, picked from the carrier's classifications.
     h.state_mut().codes_dialog.as_mut().unwrap().tab_mut(Discipline::Plumbing).section = "pipe_systems".into();
@@ -67,7 +67,7 @@ fn a_project_adds_copies_renames_and_deletes_pipe_segments_and_systems() {
     let m = &h.state().session.model;
     let pipes = m.segments(Carrier::Pipe);
     assert!(pipes.contains_key("PEX") && pipes.contains_key("PEX-AL"), "{:?}", pipes.keys());
-    assert!(!pipes.contains_key("Copper R250"));
+    assert!(!pipes.contains_key("PE 100 SDR 17"));
     let systems = m.systems(Carrier::Pipe);
     assert_eq!(systems.get("Grey Water Reuse").map(|s| s.classification.as_str()), Some(Carrier::Pipe.classifications()[0]));
 }
@@ -130,7 +130,7 @@ fn codes_window_gallery() {
         h.state_mut().codes_dialog.as_mut().unwrap().entry = "PEX".into();
         h.run();
         press(&mut h, "Add Segment");
-        h.state_mut().codes_dialog.as_mut().unwrap().card = Some(("pipe_segments".into(), "Copper R250".into()));
+        h.state_mut().codes_dialog.as_mut().unwrap().card = Some(("pipe_segments".into(), "PE 100 SDR 17".into()));
         h.run();
         press(&mut h, "Delete");
         h.state_mut().codes_dialog.as_mut().unwrap().table = Some(("pipe_segments".into(), "PEX".into()));
