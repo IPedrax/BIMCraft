@@ -108,10 +108,11 @@ The core caches what it works out from the model and keeps the whole computation
   again). The lookup is brought up to date by what changed (`Model::lookup`).
 - `walls/index.rs`: the walls and runs by plan tile and height, kept with the model (`Model::wall_index`) and brought up to
   date from the one before by what a command changed (`Index::updated`); in tests held to the index made of every element.
-- `routing/ports.rs`: the ports of pipes, ducts, trays and conduits by millimetre cell, kept with the model (`Model::ports`,
-  keyed by the elements, the types and the codes) and brought up to date by what a command changed (`Ports::updated`); in
+- `routing/ports.rs`: the ports of pipes, ducts, trays and conduits (runs' ends and components' connectors) by millimetre
+  cell, kept with the model (`Model::ports`, keyed by the elements, the types, the codes and the families) and brought up to date by what a command changed (`Ports::updated`); in
   tests held to the ports made of every element. `routing::ports::dirty` is the joints an edit touched: what routing solves
-  after a command, never a scan of the model ([routing](../../docs/areas/routing.md)).
+  after a command, never a scan of the model ([routing](../../docs/areas/routing.md)). `routing/graph.rs`: one carrier's
+  network (nodes, edges through fittings, groups, open ends, warnings), worked out on request; `network.rs` answers with it.
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:

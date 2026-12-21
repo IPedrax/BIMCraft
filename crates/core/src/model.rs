@@ -333,7 +333,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 30: a pipe, duct, cable tray or conduit may have a size of its own (`Run::size`), from the segments its type's routing
 /// preference (`RunType::routing`) takes sizes from; a build that reads up to 29 would leave both out and draw every run of
 /// the type at the type's one size. A file of 29 needs no step: it holds neither.
-pub const FORMAT: u32 = 30;
+/// 31: a family's connector may be a duct's, a cable tray's or a conduit's (`ConnectorKind`), shaped round, rectangular or
+/// oval (`Connector::shape`, `width`, `depth`), of the new domains (`Domain`: air, irrigation, fire, power, data …), and a
+/// family may be of the duct fitting, duct accessory, cable tray fitting and conduit fitting categories; a build that reads
+/// up to 30 would leave those connectors and families out and lose them on save. A file of 30 needs no step: it holds none.
+pub const FORMAT: u32 = 31;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 

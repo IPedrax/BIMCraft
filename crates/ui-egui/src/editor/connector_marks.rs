@@ -103,6 +103,25 @@ pub(crate) fn paint(
             ConnectorKind::Pipe => {
                 painter.circle(c, R, back, stroke);
             }
+            // A conduit's: a pipe's circle with a cable's dot in it.
+            ConnectorKind::Conduit => {
+                painter.circle(c, R, back, stroke);
+                painter.circle_filled(c, 2.0, colour);
+            }
+            // A duct's: a square across; a tray's: a channel, open at the top.
+            ConnectorKind::Duct => {
+                let r = Rect::from_center_size(c, vec2(2.0 * R, 2.0 * R));
+                painter.rect(r, 0.0, back, stroke, egui::StrokeKind::Middle);
+                painter.line_segment([r.left_top(), r.right_bottom()], Stroke::new(1.0, colour));
+                painter.line_segment([r.right_top(), r.left_bottom()], Stroke::new(1.0, colour));
+            }
+            ConnectorKind::Tray => {
+                let r = Rect::from_center_size(c, vec2(2.0 * R, 1.2 * R));
+                painter.rect_filled(r, 0.0, back);
+                painter.line_segment([r.left_top(), r.left_bottom()], stroke);
+                painter.line_segment([r.left_bottom(), r.right_bottom()], stroke);
+                painter.line_segment([r.right_bottom(), r.right_top()], stroke);
+            }
             ConnectorKind::Power | ConnectorKind::Switch | ConnectorKind::Data => {
                 let r = Rect::from_center_size(c, vec2(2.0 * R, 2.0 * R));
                 painter.rect(r, 0.0, back, stroke, egui::StrokeKind::Middle);

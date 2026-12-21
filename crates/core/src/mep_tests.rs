@@ -1238,3 +1238,61 @@ fn carrier_type_measurements_survive_save_and_keep_type_guids() {
         assert!(s.execute("carrier_fill", &fill).is_err());
     }
 }
+
+/// A fitting family: its name, category word, kind, category, IFC class, predefined type and object type.
+type FittingCase =
+    (&'static str, &'static str, Option<&'static str>, crate::family::Category, &'static str, &'static str, Option<&'static str>);
+
+#[test]
+fn duct_and_tray_fittings_round_trip_through_ifc_as_their_classes() {
+    use crate::family::Category;
+    let cases: [FittingCase; 7] = [
+        ("Duct Bend", "ductfitting", Some("bend"), Category::DuctFitting, "IFCDUCTFITTING", ".BEND.", None),
+        ("Duct Tee", "ductfitting", Some("tee"), Category::DuctFitting, "IFCDUCTFITTING", ".JUNCTION.", None),
+        ("Damper", "ductaccessory", None, Category::DuctAccessory, "IFCDAMPER", ".NOTDEFINED.", None),
+        ("Tray Bend", "cabletrayfitting", Some("bend"), Category::CableTrayFitting, "IFCCABLECARRIERFITTING", ".BEND.", None),
+        ("Tray Cross", "cabletrayfitting", Some("cross"), Category::CableTrayFitting, "IFCCABLECARRIERFITTING", ".CROSS.", None),
+        ("Conduit Tee", "conduitfitting", Some("tee"), Category::ConduitFitting, "IFCCABLECARRIERFITTING", ".TEE.", Some("ConduitFitting")),
+        ("Pipe Wye", "pipefitting", Some("wye"), Category::PipeFitting, "IFCPIPEFITTING", ".JUNCTION.", None),
+    ];
+    let mut s = Session::new();
+    for (name, category, kind, ..) in cases {
+        let mut f = json!({"name": name, "category": category, "types": {"A": {}}, "forms": [
+            {"profile": [[-100, -100], [100, -100], [100, 100], [-100, 100]], "to": 200}]});
+        if let Some(k) = kind {
+            f["kind"] = json!(k);
+        }
+        run(&mut s, "family", f);
+        made(&mut s, "component", json!({"family": name, "at": [1000, 1000]}));
+    }
+    // Each category's class and kinds say which it is, as the fixtures' do.
+    for (name, _, kind, category, class, predefined, object) in cases {
+        let (own, _, marked) = category.ifc();
+        assert_eq!((own, marked), (class, object), "{name}");
+        assert_eq!(Category::from_ifc(class, Some(predefined.trim_matches('.')), object), Some(category), "{name}");
+        if kind != Some("wye") {
+            assert_eq!(category.kind_of(Some(predefined.trim_matches('.'))), kind, "{name}");
+        }
+    }
+    let file = ifc(&mut s);
+    for (name, _, _, _, class, predefined, object) in cases {
+        let written: Vec<&str> = entities(&file, class).into_iter().filter(|l| l.contains(&format!("'{name}:"))).collect();
+        assert_eq!(written.len(), 1, "{name}: {file}");
+        assert!(written[0].ends_with(&format!("{predefined});")), "{name}: {}", written[0]);
+        if let Some(o) = object {
+            assert!(written[0].contains(&format!(",'{o}',")), "{name}: {}", written[0]);
+        }
+    }
+    let path = std::env::temp_dir().join(format!("bimcraft-test-{}-routing-fittings.ifc", std::process::id()));
+    run(&mut s, "save", json!({"path": path}));
+    let mut t = Session::new();
+    let r = run(&mut t, "open", json!({"path": path}));
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(r["skipped"], json!([]), "{r}");
+    for (name, _, kind, category, ..) in cases {
+        let family = t.model.families.get(name).unwrap_or_else(|| panic!("{name} came back"));
+        // A wye shares the tee's predefined type, and reads back as the tee, the first of them.
+        let kind = if kind == Some("wye") { Some("tee") } else { kind };
+        assert_eq!((family.category, family.kind.as_deref()), (category, kind), "{name}");
+    }
+}
