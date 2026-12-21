@@ -2850,9 +2850,10 @@ impl Family {
         (class.into(), kind.unwrap_or(predefined).into(), object.map(Cow::Borrowed))
     }
 
-    /// The IFC class it remembers, where it is a generic family: what its components go out as.
+    /// The IFC class it remembers, where it is a generic family: what its components go out as; or a profile family's
+    /// Export to IFC As: what the sweeps of it go out as.
     pub fn remembered(&self) -> Option<&IfcClass> {
-        self.ifc.as_ref().filter(|_| self.category == Category::Generic)
+        self.ifc.as_ref().filter(|_| matches!(self.category, Category::Generic | Category::Profile))
     }
 
     /// Whether it's sound: its parameters named once each, so formulas can say them, and holding

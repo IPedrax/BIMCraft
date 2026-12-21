@@ -12,6 +12,7 @@
 use bimcraft_i18n::ui_msg;
 
 pub mod classes;
+mod coverings;
 mod family_metadata;
 pub(crate) use family_metadata::FAMILY_PARAMETERS;
 mod v2x3;
@@ -131,6 +132,13 @@ const JOINS: u64 = 107;
 const NESTED_PSET: u64 = 108;
 const NESTED_DEFINES: u64 = 109;
 const NESTED_TYPE_PSET: u64 = 110;
+/// A wall sweep's covering of its wall, its material, and its property sets.
+const COVERS: u64 = 111;
+const COVERING_MATERIALS: u64 = 112;
+const COVERING_COMMON: u64 = 113;
+const COVERING_COMMON_DEFINES: u64 = 114;
+const COVERING_OWN: u64 = 115;
+const COVERING_OWN_DEFINES: u64 = 116;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
@@ -1669,6 +1677,44 @@ impl Step {
     }
 }
 
+/// Wall `id`'s sweeps as the writer takes them (`coverings`): a MOLDING each, its placement in its own set.
+fn wall_sweeps<'m>(m: &'m Model, id: Id, wl: &'m crate::model::Wall) -> Vec<coverings::Swept<'m>> {
+    use coverings::Value::{Bool, Label, Length};
+    walls::sweeps::built_each(m, id, None)
+        .into_iter()
+        .filter_map(|(i, pieces)| {
+            let sw = wl.sweeps.get(i)?;
+            let face = match sw.face {
+                walls::sweeps::SweepFace::Exterior => "exterior",
+                walls::sweeps::SweepFace::Interior => "interior",
+            };
+            let mut values = vec![("Face", Label(face.into()))];
+            if sw.vertical {
+                values.push(("Along", Length(sw.along)));
+            } else {
+                values.push(("Height", Length(sw.height)));
+            }
+            values.extend([
+                ("Offset", Length(sw.offset)),
+                ("Flip", Bool(sw.flip)),
+                ("Vertical", Bool(sw.vertical)),
+                ("StartOffset", Length(sw.start_offset)),
+                ("EndOffset", Length(sw.end_offset)),
+            ]);
+            Some(coverings::Swept {
+                guid: sw.guid,
+                pieces,
+                profile: &sw.profile,
+                type_name: &sw.type_name,
+                kind: coverings::Kind::Predefined("MOLDING"),
+                set: "BIMCraft_WallSweep",
+                values,
+                tag: sw.id.to_string(),
+            })
+        })
+        .collect()
+}
+
 /// The `Pset_*Common` an element's IFC entity carries; none for what has none BIMCraft writes.
 fn common_pset(e: &Element) -> Option<&'static str> {
     Some(match e {
@@ -2178,6 +2224,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 w.define(ent, WALL, &props, (WALLED, WALLED_DEFINES), id);
                 products.insert(id, ent);
                 placed.insert(id, (ent, at));
+                // Its sweeps, each a product of its own covering it.
+                let swept = wall_sweeps(m, id, wl);
+                if !swept.is_empty() {
+                    let (standing, parts) = w.sweeps(m, id, ent, storey, m.elevation(wl.level), swept);
+                    contained.entry(wl.level).or_default().extend(standing);
+                    if !parts.is_empty() {
+                        framed.push((id, parts));
+                    }
+                }
                 w.typed("IFCWALLTYPE", ".STANDARD.", &wl.type_name, ent);
                 let values = wall_quantities(m, id, wl);
                 w.quantities(ent, "Qto_WallBaseQuantities", &values, id);
@@ -3139,7 +3194,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     }
     // A bar is a part of the element it reinforces; one with none, or whose host isn't written, is in its level. A framed
     // wall's, floor's or roof's members are its parts with them.
-    let mut reinforced: BTreeMap<Id, Vec<u64>> = framed.into_iter().collect();
+    let mut reinforced: BTreeMap<Id, Vec<u64>> = BTreeMap::new();
+    for (host, parts) in framed {
+        reinforced.entry(host).or_default().extend(parts);
+    }
     for (host, parts) in nested_parts {
         reinforced.entry(host).or_default().extend(parts);
     }

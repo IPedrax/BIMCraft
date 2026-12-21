@@ -158,7 +158,7 @@ sweeps after it in a file that holds more. A profile family is never placed as a
 Component tool and its type selector leave profiles out). A wall's sweeps name their profile family and material as library names (`Element::lib_refs_mut`),
 so a rename follows. The [wall sweep schedule](schedules.md) reports developed length and nominal volume.
 Selecting returns jamb by jamb, continuing through openings, reveals and sweeps on slanted walls remain open.
-IFC exports omit sweeps on both straight and curved walls.
+In IFC each sweep, on a straight or a curved wall, is a product of its own covering its wall ([IFC exchange](ifc-exchange.md#wall-sweeps)).
 The desktop's Wall: Sweep tool in the Build panel places
 one in a 3D view (`orbit/sweeps.rs`): the wall under the cursor shows the sweep a click adds, halftone, at the cursor's
 height on the face it is on (`sweeps::preview`, the same mesh the wall will draw), with the profile and type picked in the
