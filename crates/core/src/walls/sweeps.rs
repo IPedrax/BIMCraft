@@ -416,13 +416,14 @@ pub fn preview(m: &Model, id: Id, s: &WallSweep) -> Vec<[P3; 3]> {
 /// section looks: the wall, where on it, and whether it is the wall's exterior face. What Wall: Sweep places on there. Only
 /// walls `shown` says the view shows are met, and each face as far as it runs, past the location line at a corner's join.
 pub fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Option<(Id, P3, bool)> {
-    let mut best: Option<(f64, Id, P3, bool)> = None;
     // `t` counts the ray's own length: what is behind its start by more than a model tolerance is behind the eye.
     let ray = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
     if ray <= 1e-9 {
         return None;
     }
     let behind = TOL / ray;
+    // Each face's plane the ray crosses within its wall's height, from the cheap tests alone: how far along it and where.
+    let mut crossed: Vec<(f64, Id, P3, bool, f64)> = Vec::new();
     for (id, e) in m.elements.iter() {
         let Element::Wall(w) = e else { continue };
         if w.slant != 0.0 || w.start.dist(w.end) <= TOL || crate::curtain::pattern(m, w).is_some() || !shown(*id) {
@@ -448,33 +449,50 @@ pub fn wall_on_ray(m: &Model, a: P3, b: P3, shown: &dyn Fn(Id) -> bool) -> Optio
         let left = P2(-u.1, u.0);
         let (sa, la) = ((P2(a[0], a[1]) - w.start).dot(u), (P2(a[0], a[1]) - w.start).dot(left));
         let (sb, lb) = ((P2(b[0], b[1]) - w.start).dot(u), (P2(b[0], b[1]) - w.start).dot(left));
+        if (lb - la).abs() <= 1e-12 {
+            continue;
+        }
         let (z0, z1) = (m.base_z(w), m.top_z(w));
         let (ext, int) = super::faces(m, w);
         for (left, exterior) in [(ext, true), (int, false)] {
-            if (lb - la).abs() <= 1e-12 {
-                continue;
-            }
-            // How far the face runs along the wall: its face line's ends, else the location line's.
-            let face = if exterior { Face::ExteriorFinish } else { Face::InteriorFinish };
-            let span = match super::face_line_in(m, *id, face, 0.0, None) {
-                Some(crate::curves::Curve::Poly { points, .. }) if points.len() >= 2 => {
-                    points.iter().map(|p| (*p - w.start).dot(u)).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
-                }
-                _ => (0.0, w.start.dist(w.end)),
-            };
             let t = (left - la) / (lb - la);
             let z = a[2] + (b[2] - a[2]) * t;
-            let along = sa + (sb - sa) * t;
-            if t < -behind || !(z0..=z1).contains(&z) || !(span.0 - TOL..=span.1 + TOL).contains(&along) {
+            if t < -behind || !(z0..=z1).contains(&z) {
                 continue;
             }
-            if best.as_ref().is_none_or(|(bt, ..)| t < *bt) {
-                let at = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z];
-                best = Some((t, *id, at, exterior));
-            }
+            let at = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z];
+            crossed.push((t, *id, at, exterior, sa + (sb - sa) * t));
         }
     }
-    best.map(|(_, id, at, exterior)| (id, at, exterior))
+    // Nearest first, the first whose face runs as far as where the ray crosses it is the one met: how far a face runs (its face
+    // line, through the joins at its ends) is worked out only for those nearer than it.
+    crossed.sort_by(|p, q| p.0.total_cmp(&q.0));
+    crossed.into_iter().find_map(|(_, id, at, exterior, along)| {
+        let w = m.wall(id)?;
+        let u = (w.end - w.start).unit();
+        let face = if exterior { Face::ExteriorFinish } else { Face::InteriorFinish };
+        #[cfg(test)]
+        SPANS.with(|n| n.set(n.get() + 1));
+        // How far the face runs along the wall: its face line's ends, else the location line's.
+        let span = match super::face_line_in(m, id, face, 0.0, None) {
+            Some(crate::curves::Curve::Poly { points, .. }) if points.len() >= 2 => {
+                points.iter().map(|p| (*p - w.start).dot(u)).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
+            }
+            _ => (0.0, w.start.dist(w.end)),
+        };
+        (span.0 - TOL..=span.1 + TOL).contains(&along).then_some((id, at, exterior))
+    })
+}
+
+#[cfg(test)]
+thread_local! {
+    static SPANS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many faces' runs [`wall_on_ray`] has worked out on this thread: what a test reads to see it works out only those it needs.
+#[cfg(test)]
+pub(crate) fn spans_measured() -> usize {
+    SPANS.with(|n| n.get())
 }
 
 /// The project's profile families and their types, by name: what a sweep may name.

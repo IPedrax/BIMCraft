@@ -394,6 +394,22 @@ fn an_elevation_looks_at_the_face_it_meets_first() {
 }
 
 #[test]
+fn an_elevation_works_out_how_far_a_face_runs_only_for_the_walls_nearest_its_ray() {
+    let mut s = Session::new();
+    // Forty walls one behind the other, each 3 m north of the last: the ray from the south crosses every one's line.
+    for i in 0..40 {
+        let y = i * 3000;
+        run(&mut s, "wall", json!({"points": [[0, y], [5000, y]], "height": 3000}));
+    }
+    let before = crate::walls::sweeps::spans_measured();
+    let hit = crate::walls::sweeps::wall_on_ray(&s.model, [2000.0, -9000.0, 1200.0], [2000.0, -8000.0, 1200.0], &|_| true);
+    assert!(hit.is_some_and(|(_, at, exterior)| !exterior && at[1] < 1000.0), "{hit:?}");
+    // The nearest face is met and taken: no face farther along the ray is worked out.
+    let spans = crate::walls::sweeps::spans_measured() - before;
+    assert!(spans <= 2, "{spans} faces' runs worked out for one ray");
+}
+
+#[test]
 fn a_vertical_sweep_runs_up_the_face_from_base_to_top_where_it_stands_along_the_wall() {
     use crate::geom::P2;
     let mut s = Session::new();
