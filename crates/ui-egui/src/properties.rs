@@ -167,6 +167,8 @@ fn relevant(e: &Value, key: &str) -> bool {
         (_, "slope" | "rafter_cut" | "fascia_depth") => e["extrusion"].is_null(),
         // A floor's joists run some way only once it's framed.
         (_, "framing_angle") => !e["framing"].is_null(),
+        // A toposolid's Cut, Fill and Net Cut/Fill are a graded region's, against the ground it was graded from.
+        (_, "cut_m3" | "fill_m3" | "net_cut_fill_m3") => !e[key].is_null(),
         // A datum's offsets are from its scope box's boundary: none without one.
         // (A beam's and a run's offsets of the same names are from their levels.)
         (_, "start_offset" | "end_offset") if matches!(e["category"].as_str(), Some("grid" | "level")) => !e["scope_box"].is_null(),
@@ -191,6 +193,18 @@ const LEVEL_ROWS: [&str; 1] = ["Level"];
 fn work_plane_row(label: &str, based: bool) -> bool {
     if based { !LEVEL_ROWS.contains(&label) } else { !WORK_PLANE_ROWS.contains(&label) }
 }
+
+/// A toposolid's sub-division: its top is its toposolid's raised by its offset (Revit's Sub-Divide Offset).
+const SUBDIVISION: &[Row] = &[
+    ("Constraints", "offset", msg!("Sub-Divide Offset"), Length),
+    ("Dimensions", "thickness", "Thickness", LengthShown),
+    ("Dimensions", "area_m2", "Area", AreaShown),
+    ("Dimensions", "volume_m3", "Volume", VolumeShown),
+    ("Dimensions", "excavation_m3", msg!("Excavation"), VolumeShown),
+    ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
+    ("Identity Data", "name", "Name", Text),
+    ("Other", "host", msg!("Toposolid"), Link),
+];
 
 fn rows(category: &str) -> &'static [Row] {
     match category {
@@ -264,6 +278,7 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "openings_area_m2", msg!("Openings Area"), AreaShown),
             ("Dimensions", "thickness", "Thickness", LengthShown),
             ("Structural", "structural", "Structural", Flag),
+            ("Other", "exterior", msg!("Exterior"), Flag),
             ("Structural", "framing", "Framing", Framing),
             ("Structural", "framing_angle", msg!("Joist Direction"), NumberOr(msg!("Automatic"))),
             ("Graphics", "pattern_angle", "Pattern Angle", Angle),
@@ -271,6 +286,19 @@ fn rows(category: &str) -> &'static [Row] {
             ("Dimensions", "formwork_m2", msg!("Formwork Area"), AreaShown),
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
+        ],
+        "hardscape" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "host", msg!("Toposolid"), Shown),
+            ("Constraints", "offset_from_ground", msg!("Offset from Ground"), LengthShown),
+            ("Constraints", "offset", msg!("Height Offset From Level"), Length),
+            ("Dimensions", "width", "Width", LengthShown),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "plan_area_m2", msg!("Plan Area"), AreaShown),
+            ("Dimensions", "thickness", "Thickness", LengthShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Graphics", "pattern_angle", "Pattern Angle", Angle),
         ],
         "ceiling" => &[
             ("Constraints", "level", "Level", Level),
@@ -305,6 +333,48 @@ fn rows(category: &str) -> &'static [Row] {
             ("Extents", "scope_box", "Scope Box", ScopeBox),
             ("Extents", "start_offset", "Start Offset", Length),
             ("Extents", "end_offset", "End Offset", Length),
+        ],
+        // A sub-division's level and top are its toposolid's: `SUBDIVISION` is its own.
+        "toposolid" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", "Height Offset From Level", Length),
+            ("Constraints", "flat", msg!("Flat Bottom"), Flag),
+            ("Constraints", "flat_bottom", msg!("Bottom Elevation"), LengthIf),
+            ("Constraints", "flat_top", msg!("Level Top"), LengthIf),
+            ("Dimensions", "path_m", msg!("Path Length"), MetresShown),
+            ("Dimensions", "curb_m", msg!("Curb Length"), MetresShown),
+            ("Dimensions", "thickness", "Thickness", LengthShown),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "volume_m3", "Volume", VolumeShown),
+            ("Dimensions", "cut_m3", msg!("Cut"), VolumeShown),
+            ("Dimensions", "fill_m3", msg!("Fill"), VolumeShown),
+            ("Dimensions", "net_cut_fill_m3", msg!("Net Cut/Fill"), VolumeShown),
+            ("Graphics", "interval", msg!("Contour Interval"), Length),
+            ("Graphics", "pattern_angle", "Pattern Angle", Angle),
+            ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
+            ("Identity Data", "name", "Name", Text),
+        ],
+        // Terrain kept as it came: what shows it is its own, its points never.
+        "toposurface" => &[
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "points", msg!("Points"), Shown),
+            ("Dimensions", "triangles", msg!("Triangles"), Shown),
+            ("Graphics", "interval", msg!("Contour Interval"), Length),
+            ("Graphics", "smooth", msg!("Smooth Shading"), Flag),
+            ("Materials and Finishes", "material", msg!("Material"), Text),
+            ("Identity Data", "name", "Name", Text),
+            ("Identity Data", "source", msg!("Source"), Shown),
+        ],
+        // A planting area: its plants are worked out from these, never kept.
+        "planting" => &[
+            ("Constraints", "level", "Level", Level),
+            ("Constraints", "offset", msg!("Offset"), Length),
+            ("Identity Data", "name", "Name", Text),
+            ("Dimensions", "boundary", msg!("Boundary"), Outline),
+            ("Dimensions", "area_m2", "Area", AreaShown),
+            ("Dimensions", "density", msg!("Density"), Number),
+            ("Dimensions", "count", msg!("Count"), Shown),
+            ("Dimensions", "seed", msg!("Seed"), Number),
         ],
         "propertyline" => &[
             ("Constraints", "level", "Level", Level),
@@ -743,6 +813,8 @@ fn type_json<'a>(types: &'a Value, category: &str, name: &str) -> &'a Value {
         "curtainpanel" => &types["curtain_panel"],
         "cornermullion" => &types["corner_mullion"],
         run if bimcraft_core::model::RUN_CATEGORIES.contains(&run) => &types["runs"][category],
+        // Hardscape types are kept with the floors'.
+        "hardscape" => &types["floor"],
         other => &types[other],
     };
     // A type being made: what the first of its family has, until it is made.
@@ -763,7 +835,16 @@ fn type_rows(category: &str) -> &'static [(&'static str, &'static str, &'static 
     const F: &str = msg!("Finishes");
     match category {
         "wall" => &[(C, "thickness", msg!("Width"))],
-        "floor" => &[(C, "thickness", msg!("Default Thickness"))],
+        "floor" | "hardscape" => &[(C, "thickness", msg!("Default Thickness"))],
+        // A curb's section: how wide and how high, how far its top stands over the edge it is placed on, and its cut corner.
+        "curb" => &[
+            (D, "width", msg!("Width")),
+            (D, "depth", msg!("Height")),
+            (D, "lift", msg!("Vertical Offset")),
+            (D, "web", msg!("Splay Width")),
+            (D, "flange", msg!("Splay Height")),
+            (D, "radius", msg!("Corner Radius")),
+        ],
         "door" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height"))],
         "window" => &[(D, "width", msg!("Width")), (D, "height", msg!("Height")), (C, "sill", msg!("Default Sill Height"))],
         "column" | "structuralcolumn" | "footing" => &[(D, "width", msg!("Width")), (D, "depth", msg!("Depth"))],
@@ -837,6 +918,8 @@ fn icon(category: &str) -> Icon {
         "stair" => Icon::Stair,
         "roof" => Icon::Roof,
         "floor" => Icon::Floor,
+        "hardscape" => Icon::Hardscape,
+        "curb" => Icon::Curb,
         "ceiling" | "ceiling plan" => Icon::Ceiling,
         "shaft" => Icon::Shaft,
         "mass" => Icon::Mass,
@@ -1459,7 +1542,7 @@ impl OriginalLength {
 }
 
 /// The categories whose types have layers: a wall's from its exterior in, the others' from the top down.
-const LAYERED: [&str; 5] = ["wall", "floor", "roof", "ceiling", "ramp"];
+const LAYERED: [&str; 7] = ["wall", "floor", "hardscape", "roof", "ceiling", "ramp", "toposolid"];
 
 /// What a layer does, as the layer editor names it.
 const FUNCTIONS: [(Function, &str); 5] = [
@@ -1635,6 +1718,8 @@ pub(crate) struct TypeDialog {
     fields: Vec<TypeField>,
     /// A corner mullion type's Auto Rotation; none for the rest.
     auto_rotation: Option<bool>,
+    /// A curb type's section shape, as `type` names it; none for the rest.
+    curb_shape: Option<&'static str>,
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
     /// What stopped OK, Apply, Duplicate or Rename.
@@ -2248,6 +2333,20 @@ fn header_editor(ui: &mut Ui, rows: &mut Vec<HeaderRow>, units: Units) {
 }
 
 /// The groups a room type's parameters are under.
+/// A curb's section shapes, as `type` names them and as Type Properties shows them, each with the sizes it has.
+const CURB_SHAPES: [(&str, &str, &[&str]); 4] = [
+    ("square", msg!("Square"), &[]),
+    ("splayed", msg!("Splayed"), &["web", "flange"]),
+    ("half_battered", msg!("Half Battered"), &["web", "flange"]),
+    ("bullnose", msg!("Bullnose"), &["radius"]),
+];
+
+/// Whether a curb type of `shape` has size `key`: a splay's width and height, a bullnose's radius; every other size, always.
+fn curb_has(shape: Option<&str>, key: &str) -> bool {
+    !matches!(key, "web" | "flange" | "radius")
+        || shape.is_none_or(|s| CURB_SHAPES.iter().any(|(k, _, sizes)| *k == s && sizes.contains(&key)))
+}
+
 const ROOM_FINISHES: &str = msg!("Floor and Ceiling");
 const GRAPHICS: &str = msg!("Graphics");
 
@@ -2281,6 +2380,10 @@ impl TypeDialog {
             category,
             show_units,
             auto_rotation,
+            curb_shape: (category == "curb").then(|| {
+                let shape = m.types.runs.get("curb").and_then(|t| t.get(&name_of)).and_then(|t| t.profile.as_ref()).map(|p| p.shape);
+                CURB_SHAPES.iter().map(|(k, ..)| *k).find(|k| bimcraft_core::profiles::Shape::parse(k) == shape).unwrap_or("square")
+            }),
             name,
             elements,
             fields,
@@ -2434,8 +2537,18 @@ impl TypeDialog {
         }
         let round = self.shape.as_ref().is_some_and(|(round, _)| *round);
         for (_, key, label, typed, original) in self.fields.iter().filter(|(_, key, ..)| {
-            !(layered && *key == "thickness") && !(round && *key == "depth") && self.stair.as_ref().is_none_or(|s| s.used(key))
+            !(layered && *key == "thickness")
+                && !(round && *key == "depth")
+                && self.stair.as_ref().is_none_or(|s| s.used(key))
+                && curb_has(self.curb_shape, key)
         }) {
+            // A curb's cut corner left blank or at 0 is as its shape usually is.
+            if self.curb_shape.is_some()
+                && matches!(*key, "web" | "flange" | "radius")
+                && original.parse(units, typed).is_none_or(|v| v <= 0.0)
+            {
+                continue;
+            }
             if *key == "rotation" {
                 let angle = typed.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|a| a.is_finite());
                 p[*key] = json!(angle.ok_or_else(|| tf("`{}` is not an angle", &[typed.trim()]))?);
@@ -2444,10 +2557,13 @@ impl TypeDialog {
             p[*key] = json!(original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t(label), typed]))?);
         }
         if let Some((round, material)) = &self.shape {
-            if !self.curtain_part() {
+            if !self.curtain_part() && self.curb_shape.is_none() {
                 p["round"] = json!(round);
             }
             p["material"] = json!(material);
+        }
+        if let Some(shape) = self.curb_shape {
+            p["shape"] = json!(shape);
         }
         if let Some(room) = &self.room {
             room.params(&mut p, units)?;
@@ -2524,8 +2640,13 @@ impl BimApp {
 
     pub(crate) fn subject(&self) -> Subject {
         let m = &self.session.model;
-        if matches!(self.sketch.as_ref().map(|sk| sk.of), Some(crate::sketch::Of::Region { .. })) {
-            return Subject::New("region");
+        match self.sketch.as_ref().map(|sk| sk.of) {
+            Some(crate::sketch::Of::Region { .. }) => return Subject::New("region"),
+            Some(crate::sketch::Of::Toposolid(_)) => return Subject::New("toposolid"),
+            Some(crate::sketch::Of::HardscapeCentreline(_) | crate::sketch::Of::HardscapeArea(_) | crate::sketch::Of::Hardscape(_)) => {
+                return Subject::New("hardscape");
+            }
+            _ => {}
         }
         let ids = self.palette_ids();
         match (ids.as_slice(), &self.tool, self.sheet) {
@@ -2554,6 +2675,7 @@ impl BimApp {
             ([], Tool::Camera(_), _) => Subject::View3D,
             ([], Tool::Column, _) => Subject::New("column"),
             ([], Tool::Run(category, _) | Tool::Stand(category), _) => Subject::New(category),
+            ([], Tool::CurbEdges(false), _) => Subject::New("curb"),
             ([], Tool::Component | Tool::Fixture(_), _) => Subject::New("component"),
             ([], Tool::Stair(_), _) => Subject::New("stair"),
             ([], Tool::Ramp(_), _) => Subject::New("ramp"),
@@ -2807,7 +2929,11 @@ impl BimApp {
                 Some(e) => (
                     format!("{} (1)", lang::category(model.parameter_category(e), true)),
                     vec![id],
-                    if camera_view { &[][..] } else { rows(e.category()) },
+                    match e {
+                        _ if camera_view => &[][..],
+                        Element::Toposolid(t) if t.host.is_some() => SUBDIVISION,
+                        _ => rows(e.category()),
+                    },
                 ),
                 None => return,
             },
@@ -2880,6 +3006,7 @@ impl BimApp {
             self.floor_slope(ui, &model);
             self.sketch_slope(ui);
             self.sketch_pick(ui);
+            self.subdivide_offset_field(ui);
             if !ids.is_empty() {
                 // A sheet's paper is its title block type's while it has one, as Revit's: Size and Orientation are a sheet's
                 // of none.
@@ -2894,6 +3021,7 @@ impl BimApp {
                 }
                 self.component_parameters(ui, &model, &ids);
                 self.panel_parameters(ui, &model, &ids);
+                self.planting_mix(ui, &model, &ids);
                 self.circuit_parameters(ui, &model, &ids);
             }
         });
@@ -3630,7 +3758,8 @@ impl BimApp {
                     }
                     let kind = match kind {
                         Height if !v["top_level"].is_null() => LengthShown,
-                        Length if key == "offset" && !v["host"].is_null() => LengthShown,
+                        // A hosted element's offset is its host's to set, but a sub-division's is its own (Sub-Divide Offset).
+                        Length if key == "offset" && !v["host"].is_null() && first["category"] != "toposolid" => LengthShown,
                         Point if paper => PaperPoint,
                         Length if followed && key == "offset" => LengthShown,
                         // A plumb cut has no fascia depth: grey, as Revit shows it.
@@ -4074,6 +4203,15 @@ impl BimApp {
         }
         match change {
             Some((key, Ok(val))) => {
+                // A toposolid's Flat Bottom: ticked, its bottom is level where its lowest point's is now; unticked, it
+                // follows its top again.
+                let (key, val) = match (key, val.as_bool()) {
+                    ("flat", Some(on)) => {
+                        let lowest = ids.first().map(|id| bimcraft_core::element_json(model, *id)["bottom"][0].clone());
+                        ("flat_bottom", if on { lowest.unwrap_or(Value::Null) } else { Value::Null })
+                    }
+                    (key, _) => (key, val),
+                };
                 let mut p = nested(key, val);
                 if let Some((k, v)) = also {
                     p[k] = v;
@@ -5408,6 +5546,7 @@ impl BimApp {
             _ => t("Type Properties"),
         };
         let mut edit_railing = false;
+        let mut contour_display = false;
         let r = Modal::new(UiId::unique("type-properties"), title).width(crate::typeprops::WIDTH + side).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 let family = tf("System Family: {}", &[&lang::category(d.category, true)]);
@@ -5419,7 +5558,10 @@ impl BimApp {
                 // The groups in the order their first row comes; a run's roundness is a dimension, its material its own group.
                 let mut groups: Vec<&str> = Vec::new();
                 let extra = [
-                    (layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some(), "Construction"),
+                    (
+                        layered || d.curtain.is_some() || d.system.is_some() || d.railing.is_some() || d.category == "toposolid",
+                        "Construction",
+                    ),
                     (d.shape.is_some(), "Dimensions"),
                     (d.shape.is_some(), msg!("Materials and Finishes")),
                     (d.room.is_some(), ROOM_FINISHES),
@@ -5473,8 +5615,8 @@ impl BimApp {
                     for g in groups {
                         tb.group(g);
                         for (_, key, label, typed, original) in d.fields.iter_mut().filter(|f| f.0 == g) {
-                            // A round section has a diameter and no depth.
-                            if round && *key == "depth" {
+                            // A round section has a diameter and no depth; a curb, the sizes of its shape.
+                            if (round && *key == "depth") || !curb_has(d.curb_shape, key) {
                                 continue;
                             }
                             let label = t(if round && *key == "width" { "Diameter" } else { label });
@@ -5494,8 +5636,25 @@ impl BimApp {
                         {
                             tb.check(t(msg!("Auto Rotation")), on);
                         }
+                        if g == "Dimensions"
+                            && let Some(shape) = &mut d.curb_shape
+                        {
+                            tb.row(t(msg!("Shape")), |ui, l| {
+                                let shown = CURB_SHAPES.iter().find(|(k, ..)| k == shape).map_or("", |(_, n, _)| *n);
+                                egui::ComboBox::from_id_salt("curb-type-shape")
+                                    .selected_text(t(shown))
+                                    .width(ui.available_width())
+                                    .show_ui(ui, |ui| {
+                                        for (k, n, _) in CURB_SHAPES {
+                                            ui.selectable_value(shape, k, t(n));
+                                        }
+                                    })
+                                    .response
+                                    .labelled_by(l)
+                            });
+                        }
                         match (g, &mut d.shape) {
-                            ("Dimensions", Some((round, _))) if !part => tb.check(t("Round"), round),
+                            ("Dimensions", Some((round, _))) if !part && d.curb_shape.is_none() => tb.check(t("Round"), round),
                             ("Materials and Finishes", Some((_, material))) => tb.pick(t("Material"), material, &materials),
                             _ => {}
                         }
@@ -5511,6 +5670,14 @@ impl BimApp {
                                 }
                             });
                             tb.shown(t("Thickness"), &model.length(*thickness));
+                        }
+                        // A toposolid type's Contour Display: where its toposolids draw contour lines.
+                        if g == "Construction" && d.category == "toposolid" {
+                            tb.row(t(msg!("Contour Display")), |ui, _| {
+                                if wide_button(ui, t("Edit…")).clicked() {
+                                    contour_display = true;
+                                }
+                            });
                         }
                         if g == "Construction"
                             && let Some(height) = d.railing.as_ref().map(bimcraft_core::railings::height)
@@ -5578,7 +5745,7 @@ impl BimApp {
                         }
                         if g == "Construction" && layered {
                             let (out, inward) = if d.category == "wall" { (msg!("Out"), msg!("In")) } else { ("Up", "Down") };
-                            let variable = matches!(d.category, "floor" | "roof");
+                            let variable = matches!(d.category, "floor" | "roof" | "toposolid");
                             let framed = matches!(d.category, "wall" | "floor" | "roof");
                             // A framed wall type's framed layer is as thick as its framing type's depth.
                             let lock = d
@@ -5620,6 +5787,10 @@ impl BimApp {
         if edit_railing {
             let name = d.name.clone();
             self.open_railing_editor(&name);
+        }
+        if contour_display {
+            let name = d.name.clone();
+            self.open_contour_display(&name);
         }
         let switch = match &asked {
             Some(Head::Switch(n)) => Some(n.clone()),
@@ -5934,9 +6105,11 @@ pub(crate) struct FamilyDialog {
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
     /// What stopped OK, Apply, Duplicate or Rename.
-    error: Option<String>,
+    pub(crate) error: Option<String>,
     /// The type's values of the project's type parameters, as typed.
     project: Vec<TypeValue>,
+    /// A planting type's plant values that are typed, not its database's: each key, its text as shown, and as typed.
+    plant_typed: Vec<(&'static str, String, String)>,
 }
 
 impl FamilyDialog {
@@ -5985,7 +6158,17 @@ impl FamilyDialog {
         let guid = m.library.guid(&LibKind::FamilyType, &format!("{family}: {name}"));
         let own = |n: &str| m.families.get(&family).is_some_and(|f| f.parameters.iter().any(|q| q.name == n));
         let project = type_values(m, category, guid, show_units).into_iter().filter(|v| !own(&v.name)).collect();
-        FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project }
+        // A plant's values the type types: all of them with no plant, else those its plant's database leaves empty.
+        let plant_typed = m
+            .families
+            .get(&family)
+            .and_then(|f| bimcraft_core::plants::params::parameters(m, f, &name))
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|p| !p.linked && !matches!(p.key, "plant" | "source"))
+            .map(|p| (p.key, plant_value(&p.value), plant_value(&p.value)))
+            .collect();
+        FamilyDialog { family, name, show_units, elements, fields, naming: Naming::None, error: None, project, plant_typed }
     }
 
     /// The dialog showing type `name` as the model has it now.
@@ -6021,6 +6204,16 @@ impl FamilyDialog {
     }
 }
 
+/// A plant parameter's value as Type Properties shows it: text as it is, a list as its words in a row, none empty.
+fn plant_value(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Array(list) => list.iter().map(|x| x.as_str().map_or_else(|| x.to_string(), str::to_string)).collect::<Vec<_>>().join(", "),
+        v => v.to_string(),
+    }
+}
+
 impl BimApp {
     /// Type Properties for a family's type, while it's open.
     pub(crate) fn family_type_properties(&mut self, ctx: &Context) {
@@ -6029,19 +6222,36 @@ impl BimApp {
         let names: Vec<String> = model.families.get(&d.family).map(|f| f.types.keys().cloned().collect()).unwrap_or_default();
         let materials: Vec<String> = model.materials.keys().cloned().collect();
         let (mut ok, mut cancel, mut apply, mut asked) = (false, false, false, None);
+        let (mut plant_link, mut plant_unlink, mut plant_model) = (false, false, None::<(&str, &str)>);
         let r = Modal::new(UiId::unique("family-type-properties"), t("Type Properties")).width(crate::typeprops::WIDTH).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 asked = typeprops::head(ui, "family-type", &d.family, &names, &d.name, &mut d.naming, true, true);
                 let below = typeprops::foot_height(ui, d.error.is_some());
                 // Each parameter under its group: its own, else the one its kind goes under.
                 let groups = Under::listed(d.fields.iter().map(|f| f.4.clone()));
+                // A plant type's look is picked from lists with pictures, and its line style from the project's.
+                let plant = model.families.get(&d.family).is_some_and(bimcraft_core::plants::generic::draws);
+                let by_category = t("<By Category>").to_string();
+                let styles: Vec<String> = std::iter::once(by_category.clone()).chain(model.line_styles.keys().cloned()).collect();
                 typeprops::table(ui, "family-type", below, |tb| {
                     for g in groups {
                         tb.group(g.label());
                         for (key, kind, typed, computed, _, original) in d.fields.iter_mut().filter(|f| f.4 == g) {
+                            use bimcraft_core::plants::generic::{MODEL, PLAN_LINE_STYLE, PLAN_SYMBOL};
                             match kind {
                                 // What a formula works out, shown as Revit greys it.
                                 _ if *computed => tb.shown(key, typed),
+                                _ if plant && key == MODEL => {
+                                    tb.row(t("3D Model"), |ui, l| crate::plant_pick::model_combo(ui, "type", l, typed));
+                                }
+                                _ if plant && key == PLAN_SYMBOL => {
+                                    tb.row(key, |ui, l| crate::plant_pick::symbol_combo(ui, "type", l, typed));
+                                }
+                                _ if plant && key == PLAN_LINE_STYLE => {
+                                    let mut shown = if typed.trim().is_empty() { by_category.clone() } else { typed.clone() };
+                                    tb.pick(key, &mut shown, &styles);
+                                    *typed = if shown == by_category { String::new() } else { shown };
+                                }
                                 Holds::YesNo => {
                                     let mut on = typed == "1";
                                     tb.check(key, &mut on);
@@ -6064,6 +6274,56 @@ impl BimApp {
                     }
                     let fmt = Format::of(&model, d.show_units);
                     type_value_rows(tb, &mut d.project, &fmt);
+                    // A plant type's look as it is drawn, its plan symbol and its 3D model.
+                    let said = |key: &str| d.fields.iter().find(|f| f.0 == key).map(|f| f.2.clone()).unwrap_or_default();
+                    if plant {
+                        let (shape, symbol) =
+                            (said(bimcraft_core::plants::generic::MODEL), said(bimcraft_core::plants::generic::PLAN_SYMBOL));
+                        tb.full(|ui| crate::plant_pick::previews(ui, &shape, &symbol));
+                    }
+                    // A planting type's plant: its values of the database (or those typed for it), and its link.
+                    let family = model.families.get(&d.family);
+                    if let Some(params) = family.and_then(|f| bimcraft_core::plants::params::parameters(&model, f, &d.name)) {
+                        tb.group(t("Plant"));
+                        // The database's values shown, greyed: they change in the Plant Database. The rest are typed.
+                        for p in params.iter().filter(|p| p.key != "plant") {
+                            match d.plant_typed.iter_mut().find(|(k, _, _)| *k == p.key) {
+                                Some((_, _, typed)) => tb.text(t(p.name), typed, ""),
+                                None => tb.shown(t(p.name), &plant_value(&p.value)),
+                            }
+                        }
+                        let linked = params.first().is_some_and(|p| p.linked);
+                        // A plant type draws one 3D model: where its plant grows as another, that model is offered.
+                        let entry = family.and_then(|f| f.plants.get(&d.name)).and_then(|p| p.plant).and_then(|g| model.plant(g));
+                        let now = said(bimcraft_core::plants::generic::MODEL);
+                        let symbol = said(bimcraft_core::plants::generic::PLAN_SYMBOL);
+                        let other = entry
+                            .filter(|_| plant)
+                            .map(|(e, _)| bimcraft_core::plants::generic::model_of(&e.habit))
+                            .filter(|g| g.name != now || g.symbol != symbol);
+                        tb.full(|ui| {
+                            ui.horizontal(|ui| {
+                                plant_link = ui
+                                    .button(t("Link Plant…"))
+                                    .on_hover_text(t("Pick a plant in the Plant Database; its values fill these rows"))
+                                    .clicked();
+                                plant_unlink = ui
+                                    .add_enabled(linked, Button::new(t("Unlink")))
+                                    .on_hover_text(t("The rows empty, to be typed"))
+                                    .clicked();
+                            });
+                            if let Some(g) = other {
+                                ui.label(RichText::new(tf("This plant grows as a {}.", &[t(g.name)])).color(pal().muted));
+                                if ui
+                                    .button(tf("Use {}", &[t(g.name)]))
+                                    .on_hover_text(t("Its 3D model and plan symbol; OK or Apply keeps them"))
+                                    .clicked()
+                                {
+                                    plant_model = Some((g.name, g.symbol));
+                                }
+                            }
+                        });
+                    }
                 });
                 typeprops::error(ui, d.error.as_deref());
             });
@@ -6071,6 +6331,27 @@ impl BimApp {
                 (ok, cancel, apply) = typeprops::foot(ui);
             });
         });
+        // The type's plant: picked in the Plant Database, taken off, or placed with the family that draws it.
+        if plant_link {
+            self.open_plant_database_for(&d.family, &d.name);
+            return;
+        }
+        // The model its plant grows as, typed into the type's rows: OK or Apply keeps it.
+        if let Some((shape, symbol)) = plant_model {
+            for f in &mut d.fields {
+                if f.0 == bimcraft_core::plants::generic::MODEL {
+                    f.2 = shape.to_string();
+                } else if f.0 == bimcraft_core::plants::generic::PLAN_SYMBOL {
+                    f.2 = symbol.to_string();
+                }
+            }
+        }
+        if plant_unlink
+            && self.run_for_type("type", json!({"category": "planting", "family": d.family, "name": d.name, "plant": null}), &mut d.error)
+        {
+            let name = d.name.clone();
+            d.show(&Arc::clone(&self.session.model), name);
+        }
         match asked {
             Some(Head::Switch(n)) => d.show(&model, n),
             Some(Head::Duplicate(new)) => {
@@ -6099,6 +6380,32 @@ impl BimApp {
             }
             Some(Head::Rename(_)) => {}
             None => {}
+        }
+        // A plant's values typed: `type`'s `values`, before the rest, which shows the type again.
+        if apply || ok {
+            let typed: Result<serde_json::Map<String, Value>, String> = d
+                .plant_typed
+                .iter()
+                .filter(|(_, was, now)| was.trim() != now.trim())
+                .map(|(k, _, now)| {
+                    let name = bimcraft_core::plants::params::PARAMS.iter().find(|p| p.2 == *k).map_or(*k, |p| p.1);
+                    bimcraft_core::plants::params::typed_value(k, now).map(|v| (k.to_string(), v)).map_err(|e| format!("{}: {e}", t(name)))
+                })
+                .collect();
+            let done = match typed {
+                Ok(values) if values.is_empty() => true,
+                Ok(values) => {
+                    let p = json!({"category": "planting", "family": d.family, "name": d.name, "values": values});
+                    self.run_for_type("type", p, &mut d.error)
+                }
+                Err(e) => {
+                    d.error = Some(e);
+                    false
+                }
+            };
+            if !done {
+                (ok, apply) = (false, false);
+            }
         }
         if apply || ok {
             let values = type_value_changes(&d.project, model.units);

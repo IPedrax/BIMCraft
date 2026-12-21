@@ -1936,7 +1936,10 @@ fn start_of(tool: &Tool) -> &[P2] {
         | Tool::DetailView(start)
         | Tool::ScopeBox(start)
         | Tool::Measure(start)
+        | Tool::LabelContours(_, start)
+        | Tool::Grade(_, start)
         | Tool::Run(_, start) => start.as_slice(),
+        Tool::InterpolatePoint(_, picked) => picked.as_slice(),
         Tool::Member(pl) => pl.start.as_slice(),
         _ => &[],
     }
@@ -1998,7 +2001,10 @@ fn picked(tool: &Tool) -> Vec<P2> {
         | Tool::SlopeArrow(p)
         | Tool::AddSplitLine(p)
         | Tool::Measure(p)
+        | Tool::LabelContours(_, p)
+        | Tool::Grade(_, p)
         | Tool::Run(_, p) => p.iter().copied().collect(),
+        Tool::InterpolatePoint(_, picked) => picked.last().copied().into_iter().collect(),
         Tool::Member(pl) => pl.start.iter().copied().collect(),
         Tool::Mirror { start, .. }
         | Tool::PatternCorner(start)
@@ -2638,7 +2644,11 @@ impl BimApp {
             let mut found: Vec<Id> = d
                 .pick_all(q, PICK)
                 .into_iter()
-                .filter(|id| !bimcraft_core::link::is_linked(*id) && model.elements.get(*id).and_then(Element::void_cuts).is_some())
+                .filter(|id| {
+                    // A toposolid of its own is cut too: by what digs into it.
+                    let ground = matches!(model.elements.get(*id), Some(Element::Toposolid(t)) if t.host.is_none());
+                    !bimcraft_core::link::is_linked(*id) && (ground || model.elements.get(*id).and_then(Element::void_cuts).is_some())
+                })
                 .collect();
             found.sort_by_key(|id| !uncut && model.curtain_refusal(*id).is_some());
             found
@@ -2661,6 +2671,17 @@ impl BimApp {
                 let kept: Vec<Id> = nested.into_iter().filter(|id| under.contains(id)).collect();
                 for (slot, id) in slots.into_iter().zip(kept) {
                     under[slot] = id;
+                }
+                // Select Elements by Face: with nothing else under the pointer, the ground it is over, anywhere inside its
+                // outline. Last, so a line of anything on the ground is picked before the ground.
+                if self.select_by_face
+                    && !matches!(self.sheet, Sheet::Ceiling(_))
+                    && let Some((ground, _)) = model.face_in_plan(key, view.mm(q), false)
+                    && matches!(model.elements.get(ground), Some(Element::Toposolid(_)))
+                    && !under.contains(&ground)
+                    && picks(&[ground], false).contains(&ground)
+                {
+                    under.push(ground);
                 }
                 under
             }
@@ -2845,7 +2866,19 @@ impl BimApp {
             let list = bimcraft_core::railings::parts_near(&model, rl, view.mm(q), f64::from(PICK) / view.scale);
             (!list.is_empty()).then_some((id, list))
         });
-        if let Some((id, list)) = railing_parts {
+        // On the toposolid that's selected alone (or alone under the cursor, with nothing selected), Tab goes through its
+        // contour label lines there, then on to what else is under the cursor.
+        let label_lines = local.filter(|_| tabbed && !reference_tabbed && !segment_tabbed && !sketch_tabbed).and_then(|q| {
+            let id = crate::site::labelled_toposolid(&model, &self.selection, &c.under, on_cursor, free)?;
+            let Some(Element::Toposolid(t)) = model.elements.get(id) else { return None };
+            let list = bimcraft_core::site::contours::labels_near(t, view.mm(q), f64::from(PICK) / view.scale);
+            (!list.is_empty()).then_some((id, list))
+        });
+        let label_next = label_lines.as_ref().and_then(|(id, list)| crate::site::next_label(self.site.label_picked, *id, list));
+        if let (Some((id, _)), Some(next)) = (&label_lines, label_next) {
+            self.site.label_picked = Some(next);
+            self.selection = vec![*id];
+        } else if let Some((id, list)) = railing_parts {
             self.railing_tab(id, &list);
         } else if let Some((id, list)) = parts {
             self.curtain_part = crate::curtain::next_part(self.curtain_part, id, &list);
@@ -3034,6 +3067,11 @@ impl BimApp {
                 Tool::SpotCoordinate(None) => model.spot_host(level, view.mm(q)),
                 Tool::Attach => {
                     d.pick_all(q, PICK).into_iter().find(|id| matches!(model.elements.get(id), Some(Element::Roof(_) | Element::Floor(_))))
+                }
+                // What can dig the ground: anything else under the cursor is passed over.
+                Tool::Excavate(ground, _) => {
+                    let host = model.guid(*ground);
+                    d.pick_all(q, PICK).into_iter().find(|id| bimcraft_core::site::excavate::refusal(&model, *ground, host, *id).is_none())
                 }
                 Tool::Dormer => model.roof_at(level, view.mm(q)),
                 Tool::GableEdge => model.roof_edge(level, view.mm(q), f64::from(PICK) / view.scale).map(|(id, _)| id),
@@ -3415,6 +3453,8 @@ impl BimApp {
         crate::railingtype::mark_part(&p, &model, self.railing_part.as_ref(), &self.selection, |q| {
             Some(pos(rect.min, view.px(P2(q[0], q[1]))))
         });
+        // The contour label line Tab has picked.
+        crate::site::mark_label(&p, &model, self.site.label_picked, &self.selection, |q| pos(rect.min, view.px(q)));
         // The Curtain Grid tool: where the cursor would place a line.
         if let Tool::CurtainGrid { wall, way } = self.tool {
             let aim = self.canvas.cursor.zip(model.wall(wall)).and_then(|(q, w)| {
@@ -3455,7 +3495,10 @@ impl BimApp {
         }
         if let Some(sk) = &self.sketch {
             let over = local
-                .filter(|_| matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. }) && sk.drag.is_none())
+                .filter(|_| {
+                    matches!(self.tool, Tool::Modify | Tool::Trim(_) | Tool::TrimTo { .. } | Tool::Mirror { draw: false, .. })
+                        && sk.drag.is_none()
+                })
                 .and_then(|q| sk.line_at(view.mm(q), f64::from(PICK) / view.scale));
             // A grip dragged is measured from the far end of its line, as a line drawn is from its last point.
             let anchor = match sk.drag {
@@ -4344,6 +4387,34 @@ impl BimApp {
                     }
                 };
             }
+            // A label line across a toposolid's contours: its start, then its end, which makes it.
+            &Tool::LabelContours(id, first) => {
+                let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);
+                match first {
+                    None => self.tool = Tool::LabelContours(id, Some(p)),
+                    Some(a) if a.dist(p) > TOL => {
+                        self.tool = Tool::LabelContours(id, None);
+                        self.run("label_contours", json!({"id": id, "from": [a.0, a.1], "to": [p.0, p.1]}));
+                    }
+                    Some(_) => {}
+                }
+            }
+            // The surface tools: a reading kept, a point interpolated, a grade between two clicks, a legend placed.
+            Tool::GroundHeight => self.ground_height_click(v.mm(at)),
+            Tool::InterpolatePoint(id, picked) => {
+                let (id, picked) = (*id, picked.clone());
+                let p = self.snap_point(m, level, v, at, &picked, mods.shift);
+                self.interpolate_click(id, picked, p);
+            }
+            &Tool::Grade(id, first) => {
+                let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);
+                match first {
+                    None => self.tool = Tool::Grade(id, Some(p)),
+                    Some(a) if a.dist(p) > TOL => self.grade_click(id, a, p),
+                    Some(_) => {}
+                }
+            }
+            Tool::AnalysisLegend => self.analysis_legend_click(key, v.mm(at)),
             // A ruler: its start, then its end, which stays on show until Esc or another start.
             &Tool::Measure(first) => {
                 let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);
@@ -4358,6 +4429,12 @@ impl BimApp {
                     }
                     Some(_) => {}
                 }
+            }
+            // While sketching, a straight sketch line is an axis too.
+            Tool::Mirror { draw: false, .. } if self.sketch.is_some() => {
+                let hit = self.sketch.as_ref().and_then(|sk| sk.line_at(v.mm(at), f64::from(PICK) / v.scale));
+                let axis = self.sketch_axis(m, hit, hovered, v.mm(at));
+                self.sketch_mirror_pick(axis);
             }
             Tool::Mirror { draw: false, .. } => {
                 if let Some(axis) = hovered.and_then(|id| nearest_line(m, id, v.mm(at))) {
@@ -4649,6 +4726,13 @@ impl BimApp {
                     self.attach_to(id);
                 }
             }
+            Tool::Excavate(..) => {
+                if let Some(id) = hovered {
+                    self.excavate_pick(id);
+                }
+            }
+            // Curb's edges: a curb stood along the edge clicked, or taken off it.
+            &Tool::CurbEdges(remove) => self.curb_edge_click(Some(v.mm(at)), 2.0 * f64::from(PICK) / v.scale, remove),
             Tool::Component | Tool::Fixture(_) => {
                 if self.adaptive_count().is_some() {
                     self.adaptive_click(m, level, v, at);
@@ -4926,6 +5010,31 @@ impl BimApp {
             Tool::AddPoint => {
                 let (p, _) = self.shape_landing(m, level, v, at, &[], mods.shift);
                 self.shape_add_point(p);
+            }
+            // Add or Remove Point: a click on a point of the shape takes it off; anywhere else adds one at the Options
+            // Bar's elevation, as Add Point does.
+            Tool::AddRemovePoint => {
+                let q = v.mm(at);
+                let reach = 2.0 * f64::from(PICK) / v.scale;
+                let hit = self.floor_selected().and_then(|(_, f)| {
+                    f.shape.points.iter().map(|x| x.at).filter(|x| x.dist(q) <= reach).min_by(|a, b| a.dist(q).total_cmp(&b.dist(q)))
+                });
+                if let Some(point) = hit {
+                    self.shape_remove_point(point);
+                } else {
+                    let (p, _) = self.shape_landing(m, level, v, at, &[], mods.shift);
+                    self.shape_add_point_here(p);
+                }
+            }
+            // By Points: each click adds a point at plan position and the Options Bar's elevation; a click on an existing
+            // point's spot moves its height.
+            Tool::ToposolidPoints { .. } => {
+                let from: Vec<P2> = match &self.tool {
+                    Tool::ToposolidPoints { points, .. } => points.iter().map(|[x, y, _]| P2(*x, *y)).collect(),
+                    _ => Vec::new(),
+                };
+                let p = self.snap_point(m, level, v, at, &from, mods.shift);
+                self.toposolid_point_click(level, p);
             }
             // A point of the selected floor's shape or a corner picked, or else an edge (a split line's, the outline's or an
             // opening's): selected, or with Shift or Ctrl added to the selection; the Options Bar's Elevation then reads it.
@@ -5497,6 +5606,9 @@ impl BimApp {
     /// Rotate the selection about `centre` by `angle` degrees, counter-clockwise; with Copy, a
     /// turned copy.
     pub(crate) fn turn(&mut self, centre: P2, angle: f64) {
+        if self.sketch.is_some() {
+            return self.sketch_turn(centre, angle);
+        }
         let p = json!({"ids": self.selection, "about": point(centre), "angle": angle, "copy": self.rotate_copy});
         let made = self.run("rotate", p);
         self.edited(made, self.rotate_copy);
@@ -5511,6 +5623,9 @@ impl BimApp {
     /// Mirror the selection across the line through `a` and `b`; with Copy (Revit's default), a
     /// mirrored copy.
     pub(crate) fn reflect(&mut self, (a, b): (P2, P2)) {
+        if self.sketch.is_some() {
+            return self.sketch_reflect((a, b));
+        }
         if a.dist(b) > TOL {
             let made = self.run("mirror", json!({"ids": self.selection, "axis": [point(a), point(b)], "copy": self.mirror_copy}));
             self.edited(made, self.mirror_copy);
@@ -5693,6 +5808,9 @@ impl BimApp {
     /// The Move and Copy tools' second point: the selection moved or copied by `to - from`. A copy
     /// is selected afterwards; with Multiple, the tool goes on copying from the same base point.
     pub(crate) fn shift_selection(&mut self, from: P2, to: P2) {
+        if self.sketch.is_some() {
+            return self.sketch_shift(from, to);
+        }
         if self.curtain_grid_moving().is_some() {
             self.move_grid_on_plan(from, to);
             return;
@@ -6976,7 +7094,11 @@ impl BimApp {
         let ghost_of = |ids: &[Id], f: &dyn Fn(Pos2) -> Pos2| ghost(p, sc.place, sc.d, ids, f);
         // A group selected is shown by its members, which own its lines.
         let moving = self.moving();
-        let ghost = |f: &dyn Fn(Pos2) -> Pos2| ghost_of(&moving, f);
+        // While sketching, the lines picked are what moves.
+        let ghost = |f: &dyn Fn(Pos2) -> Pos2| match &self.sketch {
+            Some(sk) => sk.paint_ghost(p, |q| f(sc.screen(q))),
+            None => ghost_of(&moving, f),
+        };
         let chain = match &self.tool {
             Tool::PickNewHost => {
                 match self.rehost_params(hovered, v.mm(q), SNAP / v.scale).and_then(|params| self.rehost_preview(&params)) {
@@ -7132,12 +7254,66 @@ impl BimApp {
             | Tool::Shaft(None)
             | Tool::PatternCorner(None)
             | Tool::SlopeArrow(None)
-            | Tool::Measure(_) => start_of(&self.tool),
+            | Tool::Measure(_)
+            | Tool::Grade(..)
+            | Tool::LabelContours(..) => start_of(&self.tool),
+            // Interpolate Point: the points picked, each with the ground's height there; the line through the two; and
+            // beside the cursor the height a click would give the new point, read where the click lies along that line.
+            Tool::InterpolatePoint(_, picked) => {
+                let ground = bimcraft_core::site::ground::Ground::read(m, None);
+                let to = self.found(sc, q, picked, shift);
+                for (i, a) in picked.iter().enumerate() {
+                    p.circle_filled(sc.screen(*a), 4.0, canvas_pal().accent);
+                    if let Some(z) = ground.height(*a) {
+                        label(sc.screen(*a), format!("{}: {}", i + 1, m.length(z)));
+                    }
+                }
+                match picked.as_slice() {
+                    [a] => dashed(sc.screen(*a), sc.screen(to)),
+                    [a, b] => {
+                        p.line_segment([sc.screen(*a), sc.screen(*b)], stroke);
+                        let along = *b - *a;
+                        if let (Some(za), Some(zb), true) = (ground.height(*a), ground.height(*b), along.dot(along) > 1e-9) {
+                            let part = (to - *a).dot(along) / along.dot(along);
+                            dashed(sc.screen(*a + along * part), sc.screen(to));
+                            p.circle_stroke(sc.screen(to), 4.0, stroke);
+                            label(cursor, tf("New point: {}", &[&m.length(za + (zb - za) * part)]));
+                        }
+                    }
+                    _ => {}
+                }
+                return;
+            }
             // A member with no start shows none; with one, the member itself, below.
             Tool::Member(pl) if pl.start.is_none() => start_of(&self.tool),
-            // The point a click would add, and its elevation.
-            // The point a click would add, and how high above the level it would be.
-            Tool::AddPoint => {
+            // Curb's edges: the edge a click would take, lit.
+            Tool::CurbEdges(_) => {
+                if let Some((_, _, a, b)) = self.curb_edge_at(sc.v.mm(q), 2.0 * f64::from(PICK) / sc.v.scale) {
+                    p.line_segment([sc.screen(a), sc.screen(b)], egui::Stroke::new(4.0, canvas_pal().accent));
+                }
+                return;
+            }
+            // Ground Height: what the ground reads under the cursor, beside it.
+            Tool::GroundHeight => {
+                if let Some(text) = self.ground_reading(sc.v.mm(q)) {
+                    label(cursor, text);
+                }
+                return;
+            }
+            // The point a click would add, and how high above the level it would be; Add or Remove Point rings one it
+            // would take off instead.
+            Tool::AddPoint | Tool::AddRemovePoint => {
+                if self.tool == Tool::AddRemovePoint {
+                    let q = sc.v.mm(q);
+                    let reach = 2.0 * f64::from(PICK) / sc.v.scale;
+                    let hit = self.floor_selected().and_then(|(_, f)| {
+                        f.shape.points.iter().map(|x| x.at).filter(|x| x.dist(q) <= reach).min_by(|a, b| a.dist(q).total_cmp(&b.dist(q)))
+                    });
+                    if let Some(at) = hit {
+                        p.circle_stroke(sc.screen(at), 6.0, stroke);
+                        return;
+                    }
+                }
                 let to = self.shape_found(sc, q, &[], shift);
                 p.circle_stroke(sc.screen(to), 4.0, stroke);
                 if let Some(z) = self.landing_height(to) {
@@ -7346,6 +7522,10 @@ impl BimApp {
             }
             &Tool::Mirror { draw, start } => {
                 let axis = match (draw, start) {
+                    (false, _) if self.sketch.is_some() => {
+                        let hit = self.sketch.as_ref().and_then(|sk| sk.line_at(v.mm(q), f64::from(PICK) / v.scale));
+                        self.sketch_axis(m, hit, hovered, v.mm(q)).map(|(a, b)| (sc.screen(a), sc.screen(b)))
+                    }
                     (false, _) => hovered.and_then(|id| nearest_line(m, id, v.mm(q))).map(|(a, b)| (sc.screen(a), sc.screen(b))),
                     (true, Some(a)) => Some((sc.screen(a), sc.screen(self.found(sc, q, &[a], shift)))),
                     (true, None) => None,
@@ -7977,6 +8157,14 @@ impl BimApp {
     /// or with Absolute above the level); under Modify Sub Elements, a grip on each, the one held at the cursor.
     pub(crate) fn shape_overlay(&mut self, ui: &mut Ui, m: &Model, view: &bimcraft_core::render::View, rect: Rect, level: Id) {
         self.shape_label_rects.clear();
+        // Toposolid By Points: the points clicked as crosses with their heights, and the outline they would make.
+        if let Tool::ToposolidPoints { points, .. } = &self.tool {
+            let points = points.clone();
+            self.shape_label_edit = None;
+            self.shape_picked.clear();
+            self.toposolid_points_overlay(ui, m, view, rect, level, &points);
+            return;
+        }
         let Some(f) = self.shaping().and_then(|id| m.shapeable(id).ok()) else {
             self.shape_label_edit = None;
             self.shape_picked.clear();
