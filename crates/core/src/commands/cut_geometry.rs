@@ -1,6 +1,11 @@
 //! Cut Geometry links a target occurrence to a placed component whose family is set to Cut with Voids When Loaded.
 //! Its host-cutting voids subtract material in plan, section, 3D and IFC while they reach the target.
 //! Uncut Geometry or deletion of either endpoint removes the link.
+//!
+//! A toposolid takes part too, either way round ([`ground`]): cut by an element, the ground loses that element's solid and
+//! keeps the earth over it, as a buried foundation's (it is among the toposolid's `excavated_by`, `excavate` without `open`);
+//! cutting a wall, a floor, a ceiling or a roof, that element loses what lies in the ground (the toposolid is among its
+//! `joined_by`, as Join Geometry's cutters are).
 
 use super::*;
 
@@ -16,6 +21,12 @@ fn pair(c: &str, m: &Model, p: &Value) -> Result<(Id, Id), String> {
         None => Err(bad(c, format!("`{key}` is required"))),
     };
     let (target, cutter) = (get("target")?, get("cutter")?);
+    if ground(m, target, cutter).is_some() {
+        if target == cutter {
+            return Err(bad(c, "a toposolid cannot cut itself"));
+        }
+        return Ok((target, cutter));
+    }
     if m.elements.get(target).and_then(Element::void_cuts).is_none() {
         return Err(bad(
             c,
@@ -38,11 +49,103 @@ fn kind(m: &Model, id: Id) -> &'static str {
     m.elements.get(id).map_or("nothing", Element::category)
 }
 
+/// Which side of a cut a toposolid is on, when one is: `Ground` the toposolid cut (`target`), `Cuts` the toposolid that cuts
+/// (`cutter`). A toposolid on both sides is the ground that is cut.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Side {
+    Ground,
+    Cuts,
+}
+
+fn ground(m: &Model, target: Id, cutter: Id) -> Option<Side> {
+    let topo = |id: Id| matches!(m.elements.get(id), Some(Element::Toposolid(_)));
+    if topo(target) {
+        Some(Side::Ground)
+    } else if topo(cutter) {
+        Some(Side::Cuts)
+    } else {
+        None
+    }
+}
+
+/// Cut or uncut with a toposolid on one side ([`ground`]); its reply.
+fn with_ground(s: &mut Session, c: &str, target: Id, cutter: Id, side: Side, uncut: bool) -> R {
+    let m = &s.model;
+    let (shown, by) = (m.shown(target), m.shown(cutter));
+    let g = m.guid(cutter);
+    match side {
+        Side::Ground => {
+            let Some(Element::Toposolid(t)) = m.elements.get(target) else { return Err(bad(c, format!("{shown} is not a toposolid"))) };
+            if t.host.is_some() {
+                return Err(bad(c, format!("{shown} is a sub-division: cut its toposolid, and what cuts that cuts it too")));
+            }
+            let cuts_now = t.excavated_by.contains(&g);
+            if uncut {
+                if !cuts_now {
+                    return Err(bad(c, format!("{by} doesn't cut {shown}: there is nothing to uncut")));
+                }
+                return crate::site::excavate::excavate(s, &json!({"id": target, "remove": [cutter]})).map(|r| reply(target, cutter, &r));
+            }
+            if cuts_now {
+                return Err(bad(c, format!("{by} already cuts {shown}")));
+            }
+            if let Some(why) = crate::site::excavate::refusal(m, target, m.guid(target), cutter) {
+                return Err(bad(c, why));
+            }
+            // The earth over it stays: a buried cut, as a foundation's.
+            crate::site::excavate::excavate(s, &json!({"id": target, "by": [cutter]})).map(|r| reply(target, cutter, &r))
+        }
+        Side::Cuts => {
+            let Some(Element::Toposolid(t)) = m.elements.get(cutter) else { return Err(bad(c, format!("{by} is not a toposolid"))) };
+            if t.host.is_some() {
+                return Err(bad(c, format!("{by} is a sub-division: cut with its toposolid, which holds it")));
+            }
+            let Some(list) = m.elements.get(target).filter(|e| e.joinable()).map(Element::joined_by) else {
+                return Err(bad(c, format!("{shown} is a {}: a toposolid cuts a wall, a floor, a ceiling or a roof", kind(m, target))));
+            };
+            let cuts_now = list.contains(&g);
+            if uncut != cuts_now {
+                return Err(bad(
+                    c,
+                    if uncut {
+                        format!("{by} doesn't cut {shown}: there is nothing to uncut")
+                    } else {
+                        format!("{by} already cuts {shown}")
+                    },
+                ));
+            }
+            if !uncut && let Some(why) = m.curtain_refusal(target) {
+                return Err(bad(c, why));
+            }
+            if let Some(list) = s.model_mut().elements.get_mut(target).and_then(Element::joined_by_mut) {
+                list.retain(|x| *x != g);
+                if !uncut {
+                    list.push(g);
+                }
+            }
+            Ok(json!({"id": target, "cutter": cutter}))
+        }
+    }
+}
+
+/// What `cut_geometry` and `uncut_geometry` say when the ground is cut: the excavation's volumes with the pair.
+fn reply(target: Id, cutter: Id, excavated: &Value) -> Value {
+    json!({
+        "id": target,
+        "cutter": cutter,
+        "excavation_m3": excavated["excavation_m3"],
+        "volume_m3": excavated["volume_m3"],
+    })
+}
+
 /// Cut Geometry: `target` is cut by component `cutter`'s voids from now on.
 pub(super) fn cut_geometry(s: &mut Session, p: &Value) -> R {
     let c = "cut_geometry";
     let m = &s.model;
     let (target, cutter) = pair(c, m, p)?;
+    if let Some(side) = ground(m, target, cutter) {
+        return with_ground(s, c, target, cutter, side, false);
+    }
     if let Some(why) = m.curtain_refusal(target) {
         return Err(bad(c, why));
     }
@@ -89,6 +192,9 @@ pub(super) fn uncut_geometry(s: &mut Session, p: &Value) -> R {
     let c = "uncut_geometry";
     let m = &s.model;
     let (target, cutter) = pair(c, m, p)?;
+    if let Some(side) = ground(m, target, cutter) {
+        return with_ground(s, c, target, cutter, side, true);
+    }
     let g = m.guid(cutter);
     if !m.elements.get(target).and_then(Element::void_cuts).is_some_and(|cuts| cuts.contains(&g)) {
         return Err(bad(c, format!("{} doesn't cut {} by Cut Geometry: there is nothing to uncut", m.shown(cutter), m.shown(target))));
