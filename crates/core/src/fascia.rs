@@ -254,7 +254,7 @@ fn mesh(m: &Model, r: &Roof, f: &Fascia) -> Result<Vec<Built>, String> {
         if crate::geom::area(&footprint) < 0.0 {
             footprint.reverse();
         }
-        out.push(Built { tris, material: t.material.clone(), footprint, bottom: run.z + bottom, top: run.z + top });
+        out.push(Built { tris, material: t.material.clone(), footprint, arc: None, bottom: run.z + bottom, top: run.z + top });
     }
     Ok(out)
 }
