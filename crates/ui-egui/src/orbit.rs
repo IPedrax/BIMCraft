@@ -287,8 +287,8 @@ fn build_scene(job: SceneJob, cancel: &crate::view_worker::Cancel) -> Option<Sce
     }
     let scene = match (job.scene, job.from) {
         (Some(scene), _) => scene,
-        (None, Some((model, scene))) => Arc::new(scene.update_cancellable(&model, &job.model, &|| cancel.cancelled())?),
-        (None, None) => Arc::new(Scene::new_cancellable(&job.model, &|| cancel.cancelled())?),
+        (None, Some((model, scene))) => Arc::new(scene.update_for_view_cancellable(&model, &job.model, job.view, &|| cancel.cancelled())?),
+        (None, None) => Arc::new(Scene::new_for_view_cancellable(&job.model, job.view, &|| cancel.cancelled())?),
     };
     if cancel.cancelled() {
         return None;
@@ -352,7 +352,7 @@ struct CapDone {
 fn build_caps(job: CapJob, cancel: &crate::view_worker::Cancel) -> Option<CapDone> {
     let source = match job.source {
         Some(source) => source,
-        None => Arc::new(CapSource::new_cancellable(&job.model, &|| cancel.cancelled())?),
+        None => Arc::new(CapSource::new_for_view_cancellable(&job.model, job.view, &|| cancel.cancelled())?),
     };
     if cancel.cancelled() {
         return None;
@@ -646,6 +646,8 @@ pub struct Orbit {
     pub(crate) ppp: f32,
     /// The scene of the model shown last, in the 3D view or a section's.
     pub(crate) scene: Option<(Arc<Model>, Arc<Scene>)>,
+    /// The view whose phase/filter produced `scene`.
+    scene_view: Option<Id>,
     scene_generation: u64,
     pending_tab: Option<(Pos2, bool)>,
     /// What the model shown needs of a machine with less memory free than that: said over the view, which shows it whole.
@@ -802,6 +804,7 @@ impl Default for Orbit {
             rect: Rect::ZERO,
             ppp: 1.0,
             scene: None,
+            scene_view: None,
             scene_generation: 0,
             pending_tab: None,
             heavy: None,
@@ -928,7 +931,10 @@ fn dim_ref(scene: &Scene, cam: &Camera, at: (f64, f64), under: Option<Surface>, 
 
 /// Whether Attach Top/Base takes element `id`: a roof or a floor.
 fn attach_target(m: &Model, id: Id) -> bool {
-    matches!(m.elements.get(id), Some(bimcraft_core::model::Element::Roof(_) | bimcraft_core::model::Element::Floor(_)))
+    use bimcraft_core::model::Element;
+    // A roof or a floor; or the ground, a toposolid of its own, which a wall's base stands on.
+    matches!(m.elements.get(id), Some(Element::Roof(_) | Element::Floor(_)))
+        || matches!(m.elements.get(id), Some(Element::Toposolid(t)) if t.host.is_none())
 }
 
 /// A handle of the wall or column selected, as a section box's are drawn: an arrow up or down the screen for its top or base, a
@@ -1478,8 +1484,10 @@ impl Orbit {
         {
             self.install(done);
         }
-        let current = self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model));
-        let needs_mesh = card && !self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model));
+        // A cached scene is reusable only for the same model and the same 3D view.
+        // Different phases/filters can change hosted-opening and wall-join geometry.
+        let current = self.scene.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model) && self.scene_view == self.view);
+        let needs_mesh = card && (!current || !self.mesh.as_ref().is_some_and(|(m, _)| Arc::ptr_eq(m, model)));
         if (!current || needs_mesh || self.camera.is_none())
             && (!self.requested.as_ref().is_some_and(|m| Arc::ptr_eq(m, model))
                 || (needs_mesh && !self.requested_card)
@@ -1495,19 +1503,45 @@ impl Orbit {
                 memory,
                 model: Arc::clone(model),
                 view: self.view,
-                scene: self.scene.as_ref().filter(|(m, _)| Arc::ptr_eq(m, model)).map(|(_, s)| Arc::clone(s)),
-                from: if current { None } else { self.base.clone().or_else(|| self.scene.clone()).or_else(|| self.last.clone()) },
-                // An edit on the card is a patch over the scene and mesh made last, while they are of one model.
-                patch_over: if current || !needs_mesh || self.camera.is_none() { None } else { self.patch_base() },
+                // Do not pass a scene from another view as an already-built scene.
+                scene: self
+                    .scene
+                    .as_ref()
+                    .filter(|(m, _)| Arc::ptr_eq(m, model) && self.scene_view == self.view)
+                    .map(|(_, s)| Arc::clone(s)),
+                // Incremental updates may reuse a scene only when it was built for this same view.
+                // A different phase/filter requires a fresh scene, not an update of the previous view.
+                from: if current {
+                    None
+                } else if self.scene_view == self.view {
+                    self.base.clone().or_else(|| self.scene.clone()).or_else(|| self.last.clone())
+                } else {
+                    None
+                },
+                // An edit on the card is a patch over the scene and mesh made last, while they are of one model
+                // and of this view.
+                patch_over: if current || !needs_mesh || self.camera.is_none() || self.scene_view != self.view {
+                    None
+                } else {
+                    self.patch_base()
+                },
                 width,
                 height,
                 lens,
                 card: needs_mesh,
                 fit: self.camera.is_none(),
             };
-            // An edit: the scene before, its mesh and its picker stay drawn, turned and picked until the worker brings the
-            // scene up to date (`install`). On a big model that takes seconds, which the view isn't held for.
             if !current {
+                if self.scene_view != self.view {
+                    // Another view's scene, mesh and picker are not this view's picture: nothing of them stays drawn.
+                    let old = self.scene.take().or_else(|| self.last.take());
+                    let_go(&mut self.last, old);
+                    let_go(&mut self.mesh, None);
+                    self.picker = None;
+                    self.shown = None;
+                }
+                // An edit in the same view: the scene before, its mesh and its picker stay drawn, turned and picked
+                // until the worker brings the scene up to date (`install`).
                 self.fit_worker = None;
                 self.fit_target = None;
                 self.fit_requested = None;
@@ -1677,6 +1711,7 @@ impl Orbit {
         }
         self.extent = scene.bounds();
         self.scene_generation = self.scene_generation.wrapping_add(1);
+        self.scene_view = done.view;
         let_go(&mut self.scene, Some((done.model, scene)));
         let_go(&mut self.last, None);
     }
@@ -2438,6 +2473,14 @@ impl BimApp {
         let (modify, demolish, selection) = (self.tool == Tool::Modify, self.tool == Tool::Demolish, self.selection.clone());
         let (paint, unpaint) = (self.tool == Tool::Paint, self.tool == Tool::Unpaint);
         let attaching = self.tool == Tool::Attach;
+        // Excavate picks what digs the ground in the 3D view as in a plan.
+        let digging = match &self.tool {
+            Tool::Excavate(ground, _) => Some(*ground),
+            _ => None,
+        };
+        // A Site tool that takes points of the ground takes them here too; the points it holds are marked.
+        let site_tool = self.site_tool_3d() && sketch_z.is_none();
+        let site_marks = if site_tool { self.site_marks_3d() } else { Vec::new() };
         // Trim/Extend in the 3D view takes walls as a plan does, at the point of the face clicked.
         let trimming = matches!(self.tool, Tool::Trim(_) | Tool::TrimTo { .. }) && self.sketch.is_none();
         let trim_first = match self.tool {
@@ -2452,9 +2495,11 @@ impl BimApp {
             Tool::AddSplitLine(start) => start,
             _ => None,
         };
-        let adding = shaping.is_some() && matches!(self.tool, Tool::AddPoint | Tool::AddSplitLine(_));
+        let adding = shaping.is_some() && matches!(self.tool, Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         // How high above the level a click would land: Add Point's point as the Options Bar says, a split line's end on the top.
         let (point_tool, along) = (self.tool == Tool::AddPoint, self.shape_along);
+        let (add_remove, add_remove_z) =
+            (self.tool == Tool::AddRemovePoint, model.units.parse(self.site.points_elevation.trim()).unwrap_or(0.0));
         let offset = model.units.parse(&self.shape_offset).unwrap_or(0.0);
         let typed_z = model.units.parse(&self.shape_z);
         let handles = shaping.as_ref().map(|f| shape_handles(&model, f).0).unwrap_or_default();
@@ -2929,7 +2974,7 @@ impl BimApp {
             .and_then(|at| point_at(at).next().or_else(|| dim_at(at)));
         let hovered = hover
             .filter(|_| {
-                (modify || demolish || paint || unpaint || attaching || trimming)
+                (modify || demolish || paint || unpaint || attaching || trimming || digging.is_some())
                     && o.drag.is_none()
                     && o.hot_grip.is_none()
                     && o.hot_handle.is_none()
@@ -2939,6 +2984,9 @@ impl BimApp {
             .and_then(|at| pick(&o.picker, at))
             .map(|h| h.id)
             .filter(|id| !attaching || attach_target(&model, *id))
+            .filter(|id| {
+                digging.is_none_or(|ground| bimcraft_core::site::excavate::refusal(&model, ground, model.guid(ground), *id).is_none())
+            })
             .filter(|id| !trimming || model.wall(*id).is_some());
         let hovered = overlay.or(hovered);
         // On the selected curtain wall under the cursor, Tab goes through its parts there; on the selected railing, through
@@ -3587,10 +3635,14 @@ impl BimApp {
                 if let Some(at) = on_top(q) {
                     let to = screen(at);
                     let surface = at[2] - base.at(&model, f, q);
-                    let z = match (point_tool, along) {
-                        (true, true) => surface + offset,
-                        (true, false) => typed_z.unwrap_or(surface),
-                        _ => surface,
+                    let z = if add_remove {
+                        add_remove_z
+                    } else {
+                        match (point_tool, along) {
+                            (true, true) => surface + offset,
+                            (true, false) => typed_z.unwrap_or(surface),
+                            _ => surface,
+                        }
                     };
                     crate::canvas::tag(&p, to + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, model.length(z));
                     match split_start.and_then(on_top) {
@@ -3642,6 +3694,26 @@ impl BimApp {
             }
         });
 
+        // A Site tool's click: the plan point of what the picture shows there, or of the lowest level's plane where it
+        // shows nothing, and how many mm a few pixels are there.
+        let site_point = |at: Pos2| -> Option<P2> {
+            let on = surface(&o.picker, &cam, at).map(|s| s.at).or_else(|| {
+                let ground = model.levels().first().map(|(_, l)| l.elevation)?;
+                cam.on_plane(px(at), ground)
+            })?;
+            Some(P2(on[0], on[1]))
+        };
+        let site_click = click.filter(|_| site_tool).map(|at| {
+            let q = site_point(at);
+            let reach = q.zip(site_point(at + vec2(12.0, 0.0))).map_or(500.0, |(a, b)| a.dist(b).clamp(1.0, 5000.0));
+            (q, reach)
+        });
+        // The points a Site tool holds, marked where they are.
+        for q in site_marks {
+            let c = on_screen(&cam, rect, ppp, q);
+            p.circle_filled(c, 4.0, crate::style::pal().accent);
+            p.circle_stroke(c, 5.0, egui::Stroke::new(1.0, Color32::WHITE));
+        }
         let dim_click = click.filter(|_| dimming).map(|at| (px(at), dim_pick(at)));
         let measure_click = click.filter(|_| measuring).map(measure_pick);
         // Where on the face a Trim click is: the side of the wall it keeps.
@@ -3708,12 +3780,19 @@ impl BimApp {
             },
             Some(_) if dimming || measuring || specifying || pasting => {}
             Some(Some(id)) if attaching && attach_target(&model, id) => self.attach_to(id),
+            Some(Some(id)) if digging.is_some() => self.excavate_pick(id),
+            Some(_) if digging.is_some() => {}
             Some(Some(id)) if trimming && model.wall(id).is_some() => {
                 let on = trim_at.map_or_else(|| model.wall(id).map_or(P2(0.0, 0.0), |w| (w.start + w.end) * 0.5), |q| P2(q[0], q[1]));
                 self.trim_click(Some(id), on);
             }
             Some(_) if trimming => {}
             Some(_) if attaching => {}
+            Some(_) if site_tool => {
+                if let Some((q, reach)) = site_click {
+                    self.site_click_3d(q, reach);
+                }
+            }
             Some(_) if matches!(self.tool, Tool::Door | Tool::Window) => self.place_opening_3d(),
             Some(_) if self.tool == Tool::WallSweep => self.place_sweep_held(),
             Some(_) if matches!(self.tool, Tool::SweepReturns { .. }) => self.sweep_return_click(),
@@ -3863,6 +3942,7 @@ impl BimApp {
                     self.shape_select(|f| shape_pick_3d(&model, f, &cam, at, shape_reach), mods.shift || mods.command);
                 }
                 (Tool::AddPoint, Some(q)) => self.shape_add_point(q),
+                (Tool::AddRemovePoint, Some(q)) => self.shape_add_or_remove_point(q),
                 (Tool::AddSplitLine(_), Some(q)) => self.shape_split(q),
                 _ => self.status = Status { text: crate::lang::t("click on the floor's top").into(), error: true, folders: Vec::new() },
             }

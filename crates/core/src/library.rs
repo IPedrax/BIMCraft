@@ -89,6 +89,9 @@ pub enum Kind {
     PrintSet,
     /// A publishing set: print sets in folders, each written as a format.
     PublishSet,
+    /// A project's plant database, and a plant of one, named `database: botanical name`.
+    PlantDatabase,
+    Plant,
     /// A classification table loaded into the project.
     Classification,
 }
@@ -137,6 +140,8 @@ impl Kind {
             Kind::CoordinatePoint => "coordinate point".into(),
             Kind::PrintSet => ui_msg!("print set").into(),
             Kind::PublishSet => ui_msg!("publishing set").into(),
+            Kind::PlantDatabase => "plant database".into(),
+            Kind::Plant => "plant".into(),
             Kind::Classification => "classification table".into(),
         }
     }
@@ -183,6 +188,8 @@ impl Kind {
             "coordinate-point" => Kind::CoordinatePoint,
             "print-set" => Kind::PrintSet,
             "publish-set" => Kind::PublishSet,
+            "plant-database" => Kind::PlantDatabase,
+            "plant" => Kind::Plant,
             _ => Kind::Type(s.strip_prefix("type:")?.to_string()),
         })
     }
@@ -231,6 +238,8 @@ impl fmt::Display for Kind {
             Kind::CoordinatePoint => f.write_str("coordinate-point"),
             Kind::PrintSet => f.write_str("print-set"),
             Kind::PublishSet => f.write_str("publish-set"),
+            Kind::PlantDatabase => f.write_str("plant-database"),
+            Kind::Plant => f.write_str("plant"),
             Kind::Classification => f.write_str("classification"),
         }
     }
@@ -331,6 +340,12 @@ impl HasPart for crate::sketch::SketchLine {
 }
 
 impl HasPart for crate::model::ShapePoint {
+    fn ident(&mut self) -> (&mut Id, &mut Guid) {
+        (&mut self.id, &mut self.guid)
+    }
+}
+
+impl HasPart for crate::model::ContourLabel {
     fn ident(&mut self) -> (&mut Id, &mut Guid) {
         (&mut self.id, &mut self.guid)
     }
@@ -748,7 +763,7 @@ impl Model {
         match kind {
             Kind::Type(category) => match category.as_str() {
                 "wall" => self.types.wall.remove(name).is_some(),
-                "floor" => self.types.floor.remove(name).is_some(),
+                "floor" | "hardscape" => self.types.floor.remove(name).is_some(),
                 "door" => self.types.door.remove(name).is_some(),
                 "window" => self.types.window.remove(name).is_some(),
                 "column" => self.types.column.remove(name).is_some(),
@@ -802,7 +817,7 @@ impl Model {
         match kind {
             Kind::Type(category) => match category.as_str() {
                 "wall" => mv(&mut self.types.wall, from, to),
-                "floor" => mv(&mut self.types.floor, from, to),
+                "floor" | "hardscape" => mv(&mut self.types.floor, from, to),
                 "door" => mv(&mut self.types.door, from, to),
                 "window" => mv(&mut self.types.window, from, to),
                 "column" => mv(&mut self.types.column, from, to),
@@ -970,6 +985,10 @@ impl Model {
         add(Kind::CoordinatePoint, &mut points.iter());
         add(Kind::PrintSet, &mut self.print_sets.keys());
         add(Kind::PublishSet, &mut self.publish_sets.keys());
+        add(Kind::PlantDatabase, &mut self.plant_databases.iter().map(|d| &d.name));
+        let plants: Vec<String> =
+            self.plant_databases.iter().flat_map(|d| d.entries.iter().map(move |e| format!("{}: {}", d.name, e.botanical))).collect();
+        add(Kind::Plant, &mut plants.iter());
         out
     }
 
@@ -1419,7 +1438,9 @@ impl Model {
         for (kind, name) in now {
             if self.library.id(&kind, &name).is_none() {
                 let id = self.fresh_library_id();
-                let mut g = guid(self, Some(&kind), &name);
+                // A plant is known by the GUID it holds itself, which its name gave it and its links point at.
+                let own = if kind == Kind::Plant { crate::plants::database::guid_named(self, &name) } else { None };
+                let mut g = own.unwrap_or_else(|| guid(self, Some(&kind), &name));
                 while self.library.by_guid(g).is_some() || self.elements.contains_key(g) || g.pending().is_some() {
                     g = self.elements.fresh();
                 }
@@ -1473,6 +1494,9 @@ impl Model {
             }
             if let crate::model::Element::Railing(rl) = e {
                 rl.parts.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
+            }
+            if let crate::model::Element::Toposolid(t) = e {
+                t.labels.iter_mut().for_each(|x| (x.id, x.guid) = (0, Guid::default()));
             }
             if let Some(lines) = e.sketch_mut() {
                 lines.iter_mut().for_each(|l| (l.id, l.guid) = (0, Guid::default()));
@@ -1601,11 +1625,65 @@ fn rules_refs(fields: &mut [&mut String], rules: &mut [crate::schedule::Filter],
     }
 }
 
+/// The text types and rule line styles a schedule's appearance names, given to `f`.
+pub(crate) fn appearance_refs(a: &mut crate::schedule::Appearance, f: &mut dyn FnMut(&Kind, &mut String)) {
+    for zone in [&mut a.title, &mut a.heading, &mut a.cell, &mut a.total] {
+        if let Some(t) = &mut zone.text_type {
+            f(&Kind::TextType, t);
+        }
+    }
+    for rule in [&mut a.rules.frame, &mut a.rules.title, &mut a.rules.header, &mut a.rules.rows, &mut a.rules.columns, &mut a.rules.totals]
+    {
+        if let Some(s) = &mut rule.line_style {
+            f(&Kind::LineStyle, s);
+        }
+    }
+}
+
+/// The text types and border line styles a named schedule style's field formatting names, given to `f`.
+fn style_field_refs(x: &mut crate::schedule::FieldStyle, f: &mut dyn FnMut(&Kind, &mut String)) {
+    for t in [&mut x.text_type, &mut x.heading_text_type, &mut x.cell_text_type].into_iter().flatten() {
+        f(&Kind::TextType, t);
+    }
+    for s in [&mut x.border_line_style, &mut x.heading_border_line_style, &mut x.cell_border_line_style].into_iter().flatten() {
+        f(&Kind::LineStyle, s);
+    }
+}
+
+/// The text types and line styles a named schedule style's appearance and fields name, given to `f`.
+pub(crate) fn schedule_style_refs(style: &mut crate::schedule::ScheduleStyle, f: &mut dyn FnMut(&Kind, &mut String)) {
+    appearance_refs(&mut style.appearance, f);
+    for x in style.fields.values_mut() {
+        style_field_refs(x, f);
+    }
+}
+
+/// The text types, line styles, parameter fields and rule values a schedule names, given to `f`.
+fn schedule_refs(sc: &mut crate::model::Schedule, f: &mut dyn FnMut(&Kind, &mut String)) {
+    if let Some(t) = &mut sc.text_type {
+        f(&Kind::TextType, t);
+    }
+    if let Some(s) = &mut sc.border_line_style {
+        f(&Kind::LineStyle, s);
+    }
+    appearance_refs(&mut sc.appearance, f);
+    for x in &mut sc.fields {
+        for t in [&mut x.text_type, &mut x.heading_text_type, &mut x.cell_text_type].into_iter().flatten() {
+            f(&Kind::TextType, t);
+        }
+        for s in [&mut x.border_line_style, &mut x.heading_border_line_style, &mut x.cell_border_line_style].into_iter().flatten() {
+            f(&Kind::LineStyle, s);
+        }
+    }
+    let mut fields: Vec<&mut String> = sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
+    rules_refs(&mut fields, &mut sc.filters, f);
+}
+
 impl crate::model::Element {
     /// Each name it holds of a library entry, given to `f` with what it names, which may put another in its place: its
     /// type, its family, the phases, the design option and the materials painted its `params` hold, a view's template,
-    /// filters, phases and options, a schedule's parameter fields and the phases its filters compare, and the materials its imported
-    /// shape is drawn in. (A family's types
+    /// filters, phases and options, a schedule's parameter fields, its text types, line styles and the phases its filters
+    /// compare, and the materials its imported shape is drawn in. (A family's types
     /// are its own: a component's or a family door's type is the family's.)
     pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
         use crate::model::{Element, run_arm};
@@ -1677,6 +1755,11 @@ impl crate::model::Element {
                 }
             }
             Element::Annotation(a) => family_and_type(&mut a.family, &mut a.type_name, f),
+            Element::PlantingArea(a) => {
+                for s in &mut a.mix {
+                    family_and_type(&mut s.family, &mut s.type_name, f);
+                }
+            }
             Element::PointCloud(pc) => f(&Kind::Cloud, &mut pc.cloud),
             Element::FramingSystem(sys) if !sys.type_name.is_empty() => f(&Kind::Type("framingsystem".into()), &mut sys.type_name),
             // A framing member's material is the library's, as a run's type's is.
@@ -1737,11 +1820,7 @@ impl crate::model::Element {
                     f(&Kind::LevelType, t);
                 }
             }
-            Element::Schedule(sc) => {
-                let mut fields: Vec<&mut String> =
-                    sc.fields.iter_mut().map(|x| &mut x.name).chain(sc.sort.iter_mut().map(|x| &mut x.field)).collect();
-                rules_refs(&mut fields, &mut sc.filters, f);
-            }
+            Element::Schedule(sc) => schedule_refs(sc, f),
             _ => {}
         }
         if let Some(g) = crate::graphics::graphics_mut(self) {
@@ -1789,8 +1868,9 @@ fn rekey_names<T>(map: &mut BTreeMap<String, T>, kind: &Kind, f: &mut dyn FnMut(
 impl Model {
     /// Each name the model holds of a library entry, given to `f` with what it names, which may put another in its place:
     /// its elements' ([`Element::lib_refs_mut`](crate::model::Element::lib_refs_mut)), its types' layers' and runs'
-    /// materials, its materials' pictures, its view filters' rules, its view templates' graphics, its option sets'
-    /// primaries, its distribution systems' voltages. (A family's forms name their materials themselves.)
+    /// materials, its pictures, its view filters' rules, its view templates' graphics, its named schedule styles' text
+    /// types and line styles, its option sets' primaries and its distribution systems' voltages. (A family's forms name
+    /// their materials themselves.)
     pub fn lib_refs_mut(&mut self, f: &mut dyn FnMut(&Kind, &mut String)) {
         for e in self.elements.values_mut() {
             e.lib_refs_mut(f);
@@ -1908,6 +1988,9 @@ impl Model {
         }
         for vt in self.view_templates.values_mut() {
             graphics_refs(&mut vt.graphics, f);
+        }
+        for style in self.schedule_styles.values_mut() {
+            schedule_style_refs(style, f);
         }
         for o in self.phase_overrides.values_mut() {
             for name in o.patterns_mut() {
@@ -2116,6 +2199,22 @@ impl PartOwner {
     }
 }
 
+impl crate::family::Family {
+    /// Give a copy of the definition stable part identities for comparison across libraries.
+    /// Use the same remapping as a library copy so cuts, paint and dimensions still refer to the right parts.
+    pub(crate) fn canonicalize_part_ids(&mut self) {
+        let mut next = 0;
+        assign_family_parts(self, &mut |id, guid| {
+            next += 1;
+            *id = 0;
+            *guid = Guid::seeded(0, next);
+        });
+        for child in &mut self.nested {
+            child.family.canonicalize_part_ids();
+        }
+    }
+}
+
 fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut Id, &mut Guid)) {
     let forms_were: Vec<Guid> = f.forms.iter().map(|x| x.guid).collect();
     let lines_were: Vec<Guid> = f.sketch_lines().map(|l| l.guid).collect();
@@ -2170,12 +2269,21 @@ fn assign_family_parts(f: &mut crate::family::Family, give: &mut dyn FnMut(&mut 
 }
 
 /// The kinds of part an element holds, as [`element_parts`] names them.
-const ELEMENT_PARTS: [&str; 8] =
-    ["sketch line", "shape point", "split line", "curtain part", "curtain grid", "framing edit", "wall sweep", "railing part"];
+const ELEMENT_PARTS: [&str; 9] = [
+    "sketch line",
+    "shape point",
+    "split line",
+    "curtain part",
+    "curtain grid",
+    "framing edit",
+    "wall sweep",
+    "railing part",
+    "contour label",
+];
 
 /// An element's own parts, in the order [`Model::parts_now`] walks them: its sketch lines, then a floor's or a roof's shape's
 /// points and its split lines, then a curtain wall's edited parts, then a wall's framing members' edits and its sweeps, then a railing's
-/// parts, each with what it is, its place in its list, its id and its GUID.
+/// parts, then a toposolid's contour labels, each with what it is, its place in its list, its id and its GUID.
 fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     let mut out: Vec<(&'static str, usize, Id, Guid)> = Vec::new();
     if let Some(lines) = e.sketch() {
@@ -2195,6 +2303,9 @@ fn element_parts(e: &Element) -> Vec<(&'static str, usize, Id, Guid)> {
     }
     if let Element::Railing(rl) = e {
         out.extend(rl.parts.iter().enumerate().map(|(k, x)| ("railing part", k, x.id, x.guid)));
+    }
+    if let Element::Toposolid(t) = e {
+        out.extend(t.labels.iter().enumerate().map(|(k, x)| ("contour label", k, x.id, x.guid)));
     }
     out
 }
@@ -2218,6 +2329,9 @@ fn element_parts_mut(e: &mut Element, f: &mut dyn FnMut(&mut Id, &mut Guid)) {
     }
     if let Element::Railing(rl) = e {
         rl.parts.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
+    }
+    if let Element::Toposolid(t) = e {
+        t.labels.iter_mut().for_each(|x| f(&mut x.id, &mut x.guid));
     }
 }
 

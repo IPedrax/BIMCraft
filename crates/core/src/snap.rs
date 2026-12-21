@@ -699,6 +699,14 @@ impl<'a> Scene<'a> {
                     s.points.extend(ring(&c.boundary));
                     c.openings.iter().for_each(|o| s.points.extend(ring(o)));
                 }
+                // The ground: its outline's and its holes' corners, its shape's points (a survey's), and its split lines
+                // to run along, as a floor's.
+                Element::Toposolid(t) if t.level == level => {
+                    s.points.extend(ring(&t.boundary));
+                    t.openings.iter().for_each(|o| s.points.extend(ring(o)));
+                    s.points.extend(t.shape.points.iter().filter(|x| near(&[x.at])).map(|x| (x.at, Kind::Endpoint, of)));
+                    s.lines.extend(t.shape.lines.iter().map(|l| (l.a, l.b, of)));
+                }
                 Element::Roof(r) if r.level == level || Some(r.level) == above => {
                     s.points.extend(ring(&r.boundary));
                     r.courtyards.iter().chain(&r.openings).for_each(|o| s.points.extend(ring(o)));
@@ -724,6 +732,7 @@ impl<'a> Scene<'a> {
                 Element::Ramp(r) if r.level == level && near(&[r.start]) => s.points.push((r.start, Kind::Endpoint, of)),
                 Element::Railing(r) if r.level == level => s.points.extend(ring(&r.path)),
                 Element::PropertyLine(pl) if pl.level == level => s.polyline(&pl.points, true, of),
+                Element::PlantingArea(a) if a.level == level => s.polyline(&a.boundary, true, of),
                 // A scope box's corners, its edges' middles and its edges, in every plan it may be drawn in.
                 Element::ScopeBox(b) if near(&b.outline) => s.ring(&b.outline, of),
                 Element::CadImport(ci) if ci.level == level => cad_scene(&mut s, m, ci, p, window, look, id),
@@ -2032,6 +2041,18 @@ mod tests {
         // Level 1's plan cuts 1200 mm up, a fifth of the way to the top outline: the corner is at 400, 400.
         let f = at(&m, P2(430.0, 380.0), &[], &Snaps::default());
         assert_eq!((f.at.0.round(), f.at.1.round(), f.kind), (400.0, 400.0, Kind::Endpoint));
+    }
+
+    #[test]
+    fn points_snap_to_a_blend_corner_introduced_by_the_top_outline() {
+        let m = model(
+            r#"mass {"boundary": [[0,0],[8000,0],[8000,8000],[0,8000]], "height": 6000, "top": [[0,0],[3000,-4000],[6000,0],[6000,6000],[0,6000]]}"#,
+        );
+        // A 28 m perimeter on top. Its second corner pairs with the point 5/28 along the 32 m footprint.
+        let x = 0.8 * 32000.0 * 5.0 / 28.0 + 0.2 * 3000.0;
+        let f = at(&m, P2(x + 30.0, -780.0), &[], &Snaps::default());
+        assert_eq!(f.kind, Kind::Endpoint);
+        assert!(f.at.dist(P2(x, -800.0)) < 1e-6);
     }
 
     #[test]

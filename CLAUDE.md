@@ -46,14 +46,14 @@ and MCP server, and milestone 2, the egui desktop app, are done. What works: [do
   HTTPS feed and archive of a plugin the user allowed to update, at start and when asked. [`crates/assistant`](crates/assistant/CLAUDE.md):
   the AI provider the user chose, once they have given a key and sent a message; what it reads of the open project goes with
   it. [`crates/cowork`](crates/cowork/CLAUDE.md): the host or guests the user chose, by a code or an address, never a server;
-  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings and map tiles when
+  discovery stays on the LAN. [`crates/geofetch`](crates/geofetch/CLAUDE.md): OpenStreetMap's buildings, map tiles and a plant's picture when
   asked for, never by a plugin or a Co-Work guest. Only the updater, the assistant and geofetch use `ureq`. The core, the CLI
   and the MCP server depend on none of the four (they link the updater through the sandbox, with no network), and a test reads
   every manifest. What comes from the network is hostile, and no test reaches it.
 - **Test first.** Write the failing test, watch it fail, then write the code. Drawings and IFC are tested through their output:
   pixels of the PNG, entity references in the STEP file.
 - **Keep the agent docs layered.** This file stays short: the rules, the checks, the conventions and a map of the modules. A
-  feature's detail lives in `docs/areas/<area>.md` or the nearest crate's `CLAUDE.md`, never here (see the end of this file).
+  feature's detail lives in `docs/areas/<area>.md` or the nearest crate's `CLAUDE.md`, never here.
 
 ## Before you finish
 
@@ -102,8 +102,8 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 - `memory.rs`: what reading a file may take of memory, a budget from what's free, checked as the reader goes;
   whether the machine swaps (`SwapWatch`). `progress.rs`: a long command's progress and Cancel. `bimc.rs`: a project's zip.
 - `scope_box.rs`: [scope boxes](docs/areas/scope-boxes.md), and the grids, levels and views that follow them.
-- `site.rs`: property boundary bearings and validation ([property boundaries](docs/areas/property-boundaries.md)); toposolids are in
-  `model.rs` ([site](docs/areas/site.md)).
+- `site.rs`: property boundary bearings and validation ([property boundaries](docs/areas/property-boundaries.md)); toposolids:
+  `model.rs`, `site/*.rs` ([site](docs/areas/site.md), [planting](docs/areas/planting.md), [LandXML](docs/areas/landxml.md)).
 - `background_grid.rs`: view-owned canvas lattices, rotated drawing and grid snapping. `drawing_plane.rs`: a section's or an elevation's drawing plane, its points and the references dimensions measure there ([the desktop](docs/areas/desktop.md)).
 - `handles.rs`: the handles a selected wall or column has in a 3D view: where they stand, the command a drag makes, how it would stand meanwhile ([the desktop](docs/areas/desktop.md)).
 - `workplane.rs`: what the 3D view draws on: its work plane (a level, a reference plane, a surface or three points, at any angle) and the face under the cursor. `triad.rs`: the 3D view's axis triad, its picks and turns. `hosting.rs`: hosted components, reference planes ([families](docs/areas/families.md#where-the-code-lives)).
@@ -113,7 +113,7 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 - `geo.rs`, `map.rs`, `osm.rs`, `shell.rs`: OpenStreetMap's buildings and their shells ([geofetch](docs/areas/geofetch.md), [OSM](docs/areas/osm-import.md)).
 - `link.rs`: linked models, other projects' built elements drawn in, never edited; `link/manage.rs`: Manage Links; `elevation.rs`: elevations looking at a picked edge; `elevation_types.rs`: spot/level label types; `headings.rs`: section/elevation types and headings; `underlay.rs`: view underlay; `view_range.rs`: a plan's view range and zones; `orient.rs`: Orient to View ([views and graphics](docs/areas/views-and-graphics.md)).
 - `dxf.rs`: DXF drawings read from the public reference. `cad.rs`: the drawings a project holds, and how an import colours, pens and dashes them ([CAD import](docs/areas/cad-import.md)). `mesh_in.rs`: OBJ and glTF read as families ([families](docs/areas/families.md#imported-3d-models)).
-- `family.rs`, `family/*.rs`, `csg.rs`, `fixtures.rs`, `favorites.rs`, `shared_parameters.rs`: families, their checks, solids cut from solids, starter fixtures, favorites, shared parameters ([modules](docs/areas/families.md#where-the-code-lives); [annotation](docs/areas/annotation-families.md)). `texture.rs`, `paint.rs`: textures and paint.
+- `family.rs`, `family/*.rs`, `csg.rs`, `fixtures.rs`, `favorites.rs`, `shared_parameters.rs`: families, their checks, solids cut from solids, starter fixtures, favorites, shared parameters ([modules](docs/areas/families.md#where-the-code-lives); [annotation](docs/areas/annotation-families.md); [code](docs/areas/model-by-code.md)). `texture.rs`, `paint.rs`: textures and paint.
 - `curtain.rs`, `curtain/surface.rs`: curtain walls, curved and slanted faces ([curtain walls](docs/areas/curtain-walls.md)).
 - `parameters.rs`, `parameters/table.rs`: project parameters' kinds, scopes and types' values, `.bimparams` dictionaries, and parameter tables read and written (CSV, .xlsx) ([parameters](docs/areas/parameters.md)). `project_info.rs`: the project's information (Revit's Project Information), which title blocks and IFC read. `classification.rs`: classification tables and the AI step's brief ([classification](docs/areas/classification.md)).
 - `adaptive/`: adaptive families ([each module](docs/areas/adaptive-families.md)).
@@ -121,7 +121,7 @@ One line per module: what it owns. Read its file and the named write-ups in `doc
 - `files.rs`: the extensions of BIMCraft's files: `.bimc` projects, `.bimb` backups, `.bimt` templates, `.bimf` families, and the older `.bimcraft` and `.json` still read ([packaging](docs/areas/packaging.md)).
 - `ifc.rs`, `import.rs`, `step.rs`: IFC export, IFC import, the STEP files they use ([grid exchange](docs/areas/ifc-exchange.md)); `import/shapes.rs`: turned and swept solids and advanced B-reps ([IFC import](docs/areas/ifc-import.md)); `ifc/classes.rs`: IFC4's element classes, which a generic family from IFC exports as ([families](docs/areas/families.md)). `lenient.rs`: what a file holds that this version doesn't know, left out. `survey.rs`: `ifc_survey`, an IFC file counted without its names ([IFC import](docs/areas/ifc-import.md#what-a-file-holds-ifc_survey)). `cloud.rs`, `cloud/`: point clouds read (PTS, XYZ, PLY, LAS, LAZ, E57) and indexed for zoom ([point clouds](docs/areas/point-clouds.md)). `insert.rs`, `inquiry.rs`: Insert from File, Select by ID and IDs of Selection. `relevel.rs`: Change Base Level. `clipboard.rs`: Copy, Cut and Paste ([copy and paste](docs/areas/copy-paste.md)). `autosave.rs`: background snapshots. `units.rs`, `language.rs`: units and a project's language. `sample.rs`, `sample/`: the sample house and the benchmark towers. `component_geometry.rs`: family geometry reused in an operation.
 - The spatial core ([plan](docs/spatial-core-plan.md); each module in [crates/core/CLAUDE.md](crates/core/CLAUDE.md)): `derived.rs`, `rooms.rs`, `shared.rs`, `bounds.rs`, `family/bounds.rs`, `ids/revisions.rs`, `view3d/update.rs`, `view3d/fragments.rs`, `oracle_tests.rs`, `crosscheck.rs`.
-- `symbol_set.rs`: symbol sets, plan symbols the `symbol_set` command loads on demand (IEC 60617's, `data/iec-60617-symbols.json`; [families](docs/areas/families.md)).
+- `symbol_set.rs`: symbol sets, plan symbols `symbol_set` loads on demand (IEC 60617's, `data/iec-60617-symbols.json`; [families](docs/areas/families.md)).
 - `materials.rs`, `ral.rs`, `standard_colors.rs`: [materials](docs/areas/materials.md).
 - The sizing and checking commands, each by its standard ([structure and MEP](docs/areas/structure-and-mep.md)): `hydrant.rs` (`hydrant_size`), `loads.rs` (`load_points`), `dr.rs` (`dr_check`), `bath.rs` (`bath_volumes`), `demand.rs` (`demand`; `entrance.rs`, other utilities' categories as data), `building_demand.rs` (`building_demand`), `dps.rs` (`dps_check`), `conduit.rs` (`conduit_fill`), `nbr5410.rs` (`circuit`), `storm.rs` (`storm_size`), `drainage.rs` (`drain_size`, `vent_size`); their rules are the project's building codes' (`data/codes/`).
 - `water.rs`, `reservoir.rs`: `water_size`, cold water by NBR 5626, and `reservoir_size`, its reservation. `plumbing.rs`: the fixtures library, a section of the plumbing code, which they and `drain_size` read.
@@ -157,7 +157,7 @@ PyAddins, the user's scripts: [notes](crates/pyaddins/CLAUDE.md), [area](docs/ar
 
 `crates/ui-rune` (Rune, not shipped yet): [notes](crates/ui-rune/CLAUDE.md), [area](docs/areas/rune-ui.md), [tools](docs/areas/rune-ui-tools.md), [dialogs](docs/areas/rune-ui-dialogs.md), [properties](docs/areas/rune-ui-properties.md), [views](docs/areas/rune-ui-views.md), [families](docs/areas/rune-family-editor.md).
 
-`apps/bimcraft` (the desktop: `main.rs`, `startup.rs`: the log and graphics fallback) and `apps/bimcraft-cli` (`main.rs`; `mcp.rs` the MCP server; `pyaddins.rs` PyAddins; `window.rs`: `mcp --connect`; `revit.rs`); notes: [apps/CLAUDE.md](apps/CLAUDE.md). More: `packaging/` (installers: [packaging](docs/areas/packaging.md)), `docs/` (design notes), `.github/workflows/` (CI on every pull request, and the release).
+`apps/bimcraft` (the desktop: `main.rs`, `startup.rs`: the log and graphics fallback) and `apps/bimcraft-cli` (`main.rs`; `mcp.rs` the MCP server; `pyaddins.rs` PyAddins; `window.rs`: `mcp --connect`; `revit.rs`); notes: [apps/CLAUDE.md](apps/CLAUDE.md). More: `packaging/` (installers: [packaging](docs/areas/packaging.md)), `docs/` (design notes), `.github/workflows/` (CI on every pull request, the release).
 
 ## Keep the agent docs layered
 
