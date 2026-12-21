@@ -27,7 +27,6 @@ use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 #[derive(Clone)]
 struct TitleDrag {
     viewport: Id,
-    type_name: String,
     start_offset: P2,
     from: P2,
 }
@@ -118,7 +117,8 @@ impl BimApp {
             }
             None
         };
-        // A title dragged moves its viewport type's title offset, not the viewport; a view dragged moves the view.
+        // A title dragged moves its own viewport's title offset, leaving other viewports of its type and the viewport
+        // frame where they are; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
@@ -126,14 +126,9 @@ impl BimApp {
             if let Some(vid) = title_at(o)
                 && let Some(Element::Viewport(v)) = model.elements.get(vid)
             {
-                let start_offset = model.viewport_types.get(&v.type_name).map_or(P2(0.0, 0.0), |t| t.title_offset);
                 papers.drag = None;
-                papers.title_drag = Some(TitleDrag {
-                    viewport: vid,
-                    type_name: v.type_name.clone(),
-                    start_offset,
-                    from: view.mm((o.x - rect.min.x, o.y - rect.min.y)),
-                });
+                papers.title_drag =
+                    Some(TitleDrag { viewport: vid, start_offset: v.title_offset, from: view.mm((o.x - rect.min.x, o.y - rect.min.y)) });
                 self.grab(vid);
             } else if let Some(vp) = pick(o).filter(|v| {
                 matches!(model.elements.get(v), Some(Element::Viewport(_) | Element::Text(_) | Element::Annotation(_) | Element::Table(_)))
@@ -228,7 +223,7 @@ impl BimApp {
             && self.finish_drag()
         {
             let new_offset = [td.start_offset.0 + by.0, td.start_offset.1 + by.1];
-            self.run("viewport_type", json!({"name": td.type_name, "title_offset": new_offset}));
+            self.run("modify", json!({"ids": [td.viewport], "title_offset": new_offset}));
         }
         if response.drag_stopped()
             && let Some(by) = std::mem::take(&mut self.paper.drag).and(by)

@@ -2765,6 +2765,7 @@ impl BimApp {
             self.project_parameters(ui, &model, &ids, held.is_some());
             ui.add_enabled_ui(held.is_none(), |ui| {
                 self.sheet_title_block(ui, &model, &ids);
+                self.viewport_title_offset_properties(ui, &model, &ids);
                 self.viewport_rotation(ui, &model, &ids);
                 self.element_phasing(ui, &model, &ids);
             });
@@ -4945,6 +4946,58 @@ impl BimApp {
                 }
             }
         });
+    }
+
+    /// A viewport title's position: Title Offset X/Y (`title_offset`, paper mm from the title's base place: +x right,
+    /// +y up), the viewport instance's own so each viewport can place its title where its sheet needs it. Every other title
+    /// setting is its viewport type's and is edited in Viewport Type Properties (Edit Type).
+    fn viewport_title_offset_properties(&mut self, ui: &mut Ui, model: &Model, ids: &[Id]) {
+        let mut vps: Vec<&bimcraft_core::model::Viewport> = Vec::with_capacity(ids.len());
+        for &id in ids {
+            match model.elements.get(id) {
+                Some(Element::Viewport(v)) if bimcraft_core::sheet::has_view_title(model, v.view) => vps.push(v),
+                _ => return,
+            }
+        }
+        let Some(first) = vps.first() else { return };
+        let (x, y) = (first.title_offset.0, first.title_offset.1);
+        let same_offset = vps.iter().all(|v| v.title_offset == first.title_offset);
+        let group = "Viewport Title";
+        let open = !self.collapsed.contains(group);
+        if group_header(ui, t(group), open) && !self.collapsed.remove(group) {
+            self.collapsed.insert(group);
+        }
+        if !open {
+            return;
+        }
+        let mut change: Option<Value> = None;
+        let mut field_error: Option<String> = None;
+        grid(ui, ("viewport-title-offset", ids[0]), |ui| {
+            let xc = if same_offset { format!("{x}") } else { String::new() };
+            let l = ui.label(t("Title Offset X"));
+            if let Some(typed) = self.field(ui, ids[0], "title_offset_x", xc, l.id, "mm") {
+                match typed.trim().parse::<f64>() {
+                    Ok(v) if v.is_finite() => change = Some(json!([v, y])),
+                    _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
+                }
+            }
+            ui.end_row();
+
+            let yc = if same_offset { format!("{y}") } else { String::new() };
+            let l = ui.label(t("Title Offset Y"));
+            if let Some(typed) = self.field(ui, ids[0], "title_offset_y", yc, l.id, "mm") {
+                match typed.trim().parse::<f64>() {
+                    Ok(v) if v.is_finite() => change = Some(json!([x, v])),
+                    _ => field_error = Some(tf("`{}` is not a number", &[typed.trim()])),
+                }
+            }
+            ui.end_row();
+        });
+        if let Some(e) = field_error {
+            self.status = Status { text: e, error: true, folders: Vec::new() };
+        } else if let Some(val) = change {
+            self.run("modify", json!({"ids": ids, "title_offset": val}));
+        }
     }
 
     /// A sheet's title block, as Revit's palette has a sheet's: the title block family's type on it, or None, picked from the

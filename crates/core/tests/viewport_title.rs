@@ -85,9 +85,8 @@ mod tests {
         assert!(ty.title_rule_visible);
         assert_eq!(ty.title_rule_extra, 10.0);
         assert_eq!(ty.title_alignment, TitleAlign::Left);
-        assert_eq!(ty.title_offset, P2(0.0, 0.0));
         assert_eq!(ty.title_margin, 12.0);
-        assert_eq!(ty.title_offset, P2(0.0, 0.0));
+        assert_eq!(vp.title_offset, P2(0.0, 0.0), "the title's position starts on the viewport");
         assert_eq!(ty.title_format, None);
         assert_eq!(ty.title_text, "{View Name}");
         assert_eq!(ty.title_source, bimcraft_core::viewport::TitleSource::Standard);
@@ -101,13 +100,13 @@ mod tests {
             "title_rule_visible",
             "title_rule_extra",
             "title_alignment",
-            "title_offset",
             "title_margin",
             "title_type",
             "title_text",
         ] {
             assert!(value.get(key).is_none(), "`{key}` is left out of the viewport: {value}");
         }
+        assert!(value.get("title_offset").is_none(), "a zero viewport title offset is left out: {value}");
         let b = sheet::title_bounds(&s.model, id).unwrap();
         let old = legacy_bounds(&s, &vp);
         assert!(close(b[0].0, old[0].0) && close(b[0].1, old[0].1), "legacy left/bottom: {b:?} vs {old:?}");
@@ -144,7 +143,7 @@ mod tests {
         let moved = sheet::title_bounds(&s.model, id).unwrap();
         assert!(close(moved[0].0, zero[0].0 - 30.0) && close(moved[0].1, zero[0].1 - 15.0), "offset [-30,-15]: {moved:?}");
         assert_eq!(viewport(&s, id).at, at_before, "the viewport stays while its title moves");
-        assert_eq!(vtype(&s, id).title_offset, P2(-30.0, -15.0), "the offset lives on the viewport type");
+        assert_eq!(viewport(&s, id).title_offset, P2(-30.0, -15.0), "the offset lives on the viewport itself");
 
         // Changing the base place keeps the manual offset.
         s.execute("modify", &json!({"ids":[id], "title_margin": 30})).unwrap();
@@ -155,13 +154,37 @@ mod tests {
         s.execute("modify", &json!({"ids":[id], "title_margin": 12})).unwrap();
         assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), original), "offset [0,0] and margin 12 returns to the base place");
         assert_eq!(viewport(&s, id).type_name, DEFAULT_VIEWPORT, "matching defaults return to the default type");
-        assert_eq!(vtype(&s, id).title_offset, P2(0.0, 0.0));
+        assert_eq!(viewport(&s, id).title_offset, P2(0.0, 0.0));
         assert_eq!(sheet::size(&s.model, viewport(&s, id).view, viewport(&s, id).scale), Some(frame_before));
 
         assert!(s.execute("modify", &json!({"ids":[id], "title_margin": -1})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_offset": [0]})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_offset": ["a", 0]})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_type": "NoSuchType"})).is_err());
+    }
+
+    #[test]
+    fn title_offset_is_each_viewports_own_and_not_its_types() {
+        let (mut s, id) = project();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        let p2 = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","at":[320,150],"scale":100})).unwrap();
+        let vp2 = p2["id"].as_u64().unwrap();
+        assert_eq!(viewport(&s, id).type_name, DEFAULT_VIEWPORT);
+        assert_eq!(viewport(&s, vp2).type_name, DEFAULT_VIEWPORT);
+        let before = sheet::title_bounds(&s.model, vp2).unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_offset":[10, -5]})).unwrap();
+        assert_eq!(viewport(&s, id).title_offset, P2(10.0, -5.0));
+        assert_eq!(viewport(&s, vp2).title_offset, P2(0.0, 0.0), "the other viewport's title stays put");
+        assert_eq!(viewport(&s, id).type_name, DEFAULT_VIEWPORT, "no type is made for a title position");
+        assert_eq!(viewport(&s, vp2).type_name, DEFAULT_VIEWPORT);
+        assert_eq!(sheet::title_bounds(&s.model, vp2).unwrap(), before);
+        assert!(
+            s.execute("viewport_type", &json!({"name":DEFAULT_VIEWPORT, "title_offset":[1, 2]})).is_err(),
+            "a viewport type has no title_offset"
+        );
+        // A legacy null resets the viewport's position to its base place.
+        s.execute("modify", &json!({"ids":[id], "title_offset":null})).unwrap();
+        assert_eq!(viewport(&s, id).title_offset, P2(0.0, 0.0));
     }
 
     #[test]
@@ -372,24 +395,24 @@ mod tests {
         assert_eq!(
             (
                 vp.type_name.as_str(),
+                vp.title_offset,
                 ty.title_visible,
                 ty.title_scale_visible,
                 ty.title_rule_visible,
                 ty.title_rule_extra,
                 ty.title_alignment,
-                ty.title_offset,
                 ty.title_margin,
                 ty.title_format.as_ref().map(|t| (t.font.as_str(), t.size)),
                 ty.title_text.as_str()
             ),
             (
                 "Viewport Title",
+                P2(-10.0, 5.0),
                 false,
                 false,
                 false,
                 14.5,
                 TitleAlign::Right,
-                P2(-10.0, 5.0),
                 0.0,
                 Some(("IBM Plex Sans", 3.5)),
                 "{View Name} — {View Scale}"
@@ -696,9 +719,10 @@ mod tests {
         assert_eq!(placed["title_rule_extra"], json!(25.5));
         assert_eq!(placed["title_alignment"], json!("center"));
         assert_eq!(placed["title_offset"], json!([7.5, -3.0]));
-        let vp = vtype(&s, placed["id"].as_u64().unwrap());
+        let vp_id = placed["id"].as_u64().unwrap();
+        let vp = vtype(&s, vp_id);
         assert!(!vp.title_rule_visible && vp.title_rule_extra == 25.5 && vp.title_alignment == TitleAlign::Center);
-        assert_eq!(vp.title_offset, P2(7.5, -3.0));
+        assert_eq!(viewport(&s, vp_id).title_offset, P2(7.5, -3.0), "the offset is the new viewport's own");
     }
 
     #[test]
@@ -717,7 +741,7 @@ mod tests {
             .execute(
                 "viewport_type",
                 &json!({"name":"Detail", "like":DEFAULT_VIEWPORT, "title_scale_visible":false, "title_rule_visible":false,
-                        "title_rule_extra":0, "title_alignment":"right", "title_margin":0, "title_offset":[-5, 6],
+                        "title_rule_extra":0, "title_alignment":"right", "title_margin":0,
                         "title_type":"Title Iso", "title_text":"{View Name} ({View Scale})"}),
             )
             .unwrap();
@@ -726,15 +750,21 @@ mod tests {
         assert_eq!(s.model.viewport_types.len(), 2);
         assert_eq!(s.model.viewport_types[DEFAULT_VIEWPORT], ViewportType::default(), "making another leaves the default alone");
         assert!(s.execute("viewport_type", &json!({"name":"Bad","like":"NoSuch"})).is_err(), "a new type needs a `like` that exists");
+        assert!(
+            s.execute("viewport_type", &json!({"name":"Detail", "title_offset":[-5, 6]})).is_err(),
+            "title_offset is not a viewport type's"
+        );
 
-        // Assigning it to a viewport and rendering read its settings.
+        // Assigning it to a viewport and rendering read its settings; the title position is the viewport's own.
         s.execute("modify", &json!({"ids":[id], "type":"Detail"})).unwrap();
         assert_eq!(viewport(&s, id).type_name, "Detail");
+        assert_eq!(viewport(&s, id).title_offset, P2(0.0, 0.0));
+        s.execute("modify", &json!({"ids":[id], "title_offset":[-5, 6]})).unwrap();
         let info = bimcraft_core::element_json(&s.model, id);
         assert_eq!(info["type"], json!("Detail"));
         assert_eq!(info["title_scale_visible"], json!(false));
         assert_eq!(info["title_alignment"], json!("right"));
-        assert_eq!(info["title_offset"], json!([-5.0, 6.0]), "the offset is the type's too");
+        assert_eq!(info["title_offset"], json!([-5.0, 6.0]), "the offset is the viewport's");
         assert_eq!(info["title_format"]["font"], json!("IBM Plex Sans"));
         assert_eq!(info["title_format"]["size"], json!(3.5));
         assert_eq!(info["title_rendered"], json!("Level 1 (1 : 100)"));
@@ -863,20 +893,25 @@ mod tests {
         assert_eq!(viewport(&s, vp2).type_name, shared);
         assert!(s.model.viewport_types.contains_key(&t1));
 
-        // An offset is the type's too: a legacy edit picks or makes a type with that offset.
+        // An offset is the viewport's own: a legacy edit moves only that viewport's title, not its type.
         let types = s.model.viewport_types.clone();
+        let type_before = viewport(&s, id).type_name.clone();
         s.execute("modify", &json!({"ids":[id], "title_offset":[3, 4]})).unwrap();
-        assert_eq!(vtype(&s, id).title_offset, P2(3.0, 4.0));
-        assert_ne!(viewport(&s, id).type_name, shared, "the viewport takes a type with that offset");
+        assert_eq!(viewport(&s, id).title_offset, P2(3.0, 4.0));
+        assert_eq!(viewport(&s, id).type_name, type_before, "the viewport keeps its type");
         assert_eq!(viewport(&s, vp2).type_name, shared, "the other viewport keeps its type");
-        assert_eq!(s.model.viewport_types[&shared].title_offset, P2(0.0, 0.0));
+        assert_eq!(viewport(&s, vp2).title_offset, P2(0.0, 0.0), "the other viewport's title stays put");
+        assert_eq!(s.model.viewport_types, types, "no type is made or changed for a title position");
 
-        // Invalid legacy values are refused, leaving types as they were.
+        // Invalid legacy values are refused, leaving types and offsets as they were.
         let types = s.model.viewport_types.clone();
+        let offsets = [id, vp2].map(|v| viewport(&s, v).title_offset);
         assert!(s.execute("modify", &json!({"ids":[id], "title_visible":"no"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_margin":-1})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_offset":[0]})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_offset":["a", 0]})).is_err());
         assert_eq!(s.model.viewport_types, types);
+        assert_eq!([id, vp2].map(|v| viewport(&s, v).title_offset), offsets, "a refused edit leaves offsets as they were");
     }
 
     #[test]
@@ -938,11 +973,15 @@ mod tests {
         assert_eq!((ty.title_margin, ty.title_format.is_none(), ty.title_text.as_str()), (0.0, true, "{View Name} — {View Scale}"));
         let ty2 = &m.viewport_types["Viewport Title 2"];
         assert_eq!(ty2.title_margin, 5.0);
-        assert_eq!(ty2.title_offset, P2(7.0, -3.0));
         assert_eq!((ty2.title_visible, ty2.title_alignment), (false, TitleAlign::Right));
-        for (vp_id, want) in [(id, "Viewport Title"), (vp2, "Viewport Title"), (vp3, "Viewport Title 2")] {
+        for (vp_id, want, offset) in
+            [(id, "Viewport Title", P2(0.0, 0.0)), (vp2, "Viewport Title", P2(0.0, 0.0)), (vp3, "Viewport Title 2", P2(7.0, -3.0))]
+        {
             match m.elements.get(vp_id) {
-                Some(Element::Viewport(v)) => assert_eq!(v.type_name, want),
+                Some(Element::Viewport(v)) => {
+                    assert_eq!(v.type_name, want);
+                    assert_eq!(v.title_offset, offset, "the old offset stays on the viewport");
+                }
                 _ => panic!(),
             }
         }
@@ -952,7 +991,9 @@ mod tests {
         let doc: Value = serde_json::from_str(&saved).unwrap();
         assert!(doc["viewport_types"]["Viewport Title"].is_object());
         assert!(doc["viewport_types"]["Viewport Title 2"].is_object());
-        for (vp_id, want) in [(id, "Viewport Title"), (vp2, "Viewport Title"), (vp3, "Viewport Title 2")] {
+        for (vp_id, want, offset) in
+            [(id, "Viewport Title", None), (vp2, "Viewport Title", None), (vp3, "Viewport Title 2", Some([7.0, -3.0]))]
+        {
             let e = doc["elements"][vp_id.to_string()].as_object().unwrap();
             assert_eq!(e.get("type").and_then(Value::as_str), Some(want));
             for key in [
@@ -962,38 +1003,63 @@ mod tests {
                 "title_rule_extra",
                 "title_alignment",
                 "title_margin",
-                "title_offset",
                 "title_type",
                 "title_text",
             ] {
                 assert!(e.get(key).is_none(), "the old `{key}` is not written: {e:?}");
             }
+            let want_offset = offset.map(|o| json!(o));
+            assert_eq!(e.get("title_offset"), want_offset.as_ref(), "only a non-zero viewport offset is written: {e:?}");
         }
     }
 
     #[test]
-    fn a_viewport_offset_on_a_file_with_types_moves_into_a_type_of_its_settings() {
+    fn a_files_title_offset_stays_on_the_viewport_and_a_types_offset_moves_to_its_viewports() {
         let (mut s, id) = project();
         s.execute("viewport_type", &json!({"name":"Detail", "title_margin":4})).unwrap();
         s.execute("modify", &json!({"ids":[id], "type":"Detail"})).unwrap();
         let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
-        // As a file from before title_offset moved into the type: the type has no offset, the viewport holds it.
-        file["viewport_types"]["Detail"].as_object_mut().unwrap().remove("title_offset");
+        // A file that held the offset on the viewport keeps it there and its type unchanged.
         file["elements"][id.to_string()].as_object_mut().unwrap().insert("title_offset".into(), json!([2, 3]));
         let (m, left_out) = Model::read(&file.to_string()).unwrap();
         assert!(left_out.is_empty(), "{left_out:?}");
         assert_eq!(m.check(), Ok(()));
         match m.elements.get(id) {
             Some(Element::Viewport(v)) => {
-                assert_ne!(v.type_name, "Detail");
-                let ty = &m.viewport_types[&v.type_name];
-                assert_eq!(ty.title_margin, 4.0, "the old type's other title settings stay");
-                assert_eq!(ty.title_offset, P2(2.0, 3.0));
+                assert_eq!(v.type_name, "Detail");
+                assert_eq!(v.title_offset, P2(2.0, 3.0));
             }
             _ => panic!(),
         }
-        assert_eq!(m.viewport_types["Detail"].title_offset, P2(0.0, 0.0), "the type it came from keeps its settings");
+        assert_eq!(m.viewport_types["Detail"].title_margin, 4.0);
         assert!(m.library_in_step());
+
+        // A type an earlier build wrote with an offset gives it to every viewport of it; the type keeps none.
+        let (mut s, id) = project();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        s.execute("viewport_type", &json!({"name":"Detail", "title_margin":4})).unwrap();
+        s.execute("modify", &json!({"ids":[id], "type":"Detail"})).unwrap();
+        let p2 = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","type":"Detail","at":[320,150],"scale":100})).unwrap();
+        let vp2 = p2["id"].as_u64().unwrap();
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        file["viewport_types"]["Detail"].as_object_mut().unwrap().insert("title_offset".into(), json!([7, -3]));
+        let (m, left_out) = Model::read(&file.to_string()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(m.check(), Ok(()));
+        for vp_id in [id, vp2] {
+            match m.elements.get(vp_id) {
+                Some(Element::Viewport(v)) => {
+                    assert_eq!(v.type_name, "Detail");
+                    assert_eq!(v.title_offset, P2(7.0, -3.0), "the type's offset moved to its viewport");
+                }
+                _ => panic!(),
+            }
+        }
+        assert_eq!(m.viewport_types["Detail"].title_margin, 4.0);
+        let saved: Value = serde_json::from_str(&m.to_json().unwrap()).unwrap();
+        assert!(saved["viewport_types"]["Detail"].get("title_offset").is_none(), "the type no longer holds an offset");
+        assert_eq!(saved["elements"][id.to_string()]["title_offset"], json!([7.0, -3.0]));
+        assert_eq!(saved["elements"][vp2.to_string()]["title_offset"], json!([7.0, -3.0]));
     }
 
     #[test]

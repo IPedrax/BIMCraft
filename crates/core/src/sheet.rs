@@ -258,7 +258,7 @@ impl Default for TitleStyle {
 }
 
 impl TitleStyle {
-    /// The title settings a viewport has: all from its viewport type.
+    /// The title settings a viewport has: styling from its viewport type, position offset from the viewport itself.
     pub fn of(m: &Model, vp: &Viewport) -> TitleStyle {
         let t = m.viewport_types.get(&vp.type_name).cloned().unwrap_or_default();
         TitleStyle {
@@ -269,7 +269,7 @@ impl TitleStyle {
             rule_visible: t.title_rule_visible,
             rule_extra: t.title_rule_extra,
             alignment: t.title_alignment,
-            offset: t.title_offset,
+            offset: vp.title_offset,
             margin: t.title_margin,
             format: t.title_format.clone(),
             text: t.title_text.clone(),

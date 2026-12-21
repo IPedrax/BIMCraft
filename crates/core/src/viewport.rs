@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::family::Family;
-use crate::geom::P2;
 use crate::headings::HeadingFamily;
 use crate::model::{DEFAULT_TITLE_TEXT, MAX_TEXT, Model, TITLE_MARGIN, TITLE_RULE_EXTRA, TitleAlign};
 use crate::text::TextType;
@@ -71,9 +70,9 @@ fn default_text() -> String {
 }
 
 /// A viewport type: whether its standard title, automatic scale line and rule show, how wide its rule is beyond the
-/// name, where the name and scale sit on the rule, the margin of the title from the frame, the title's offset from its
-/// base place, the text type of the lettering and the template of the name; or an annotation family as the title,
-/// with its type, offset and parameter links to the view's title values.
+/// name, where the name and scale sit on the rule, the margin of the title from the frame, the text type of the
+/// lettering and the template of the name; or an annotation family as the title, with its type, offset and parameter
+/// links to the view's title values. The title's own offset from its base place is the viewport instance's.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ViewportType {
@@ -99,9 +98,6 @@ pub struct ViewportType {
     /// Paper mm from the turned frame's left bound to the title's left end.
     #[serde(default = "margin")]
     pub title_margin: f64,
-    /// Paper mm added to the title's base place: +x right, +y up.
-    #[serde(default)]
-    pub title_offset: P2,
     /// How the standard title is lettered: its own formatting (font, size, bold, italic, underline, width factor, letter
     /// spacing, colour and border); none, the built-in single-stroke lettering. Held by the viewport type itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -125,7 +121,6 @@ impl Default for ViewportType {
             title_rule_extra: TITLE_RULE_EXTRA,
             title_alignment: TitleAlign::Left,
             title_margin: TITLE_MARGIN,
-            title_offset: P2(0.0, 0.0),
             title_format: None,
             title_text: DEFAULT_TITLE_TEXT.into(),
             title_family: None,
@@ -141,9 +136,6 @@ impl ViewportType {
         }
         if !(self.title_rule_extra.is_finite() && self.title_rule_extra >= 0.0) {
             return Err(format!("{who}: `title_rule_extra` {} isn't a number 0 mm or more", self.title_rule_extra));
-        }
-        if !self.title_offset.is_finite() {
-            return Err(format!("{who}: `title_offset` {:?} isn't a point [x, y] in mm", [self.title_offset.0, self.title_offset.1]));
         }
         if let Some(format) = &self.title_format {
             format.check_who(&format!("{who}'s title format"))?;

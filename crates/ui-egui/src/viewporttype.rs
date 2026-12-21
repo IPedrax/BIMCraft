@@ -1,6 +1,7 @@
-//! Viewport Type Properties: a viewport type's title, automatic scale line, rule, alignment, margin, offset, its own
-//! lettering format and title template, with Duplicate, Rename and OK/Apply, as Revit's type dialogs. Changing a type
-//! changes every viewport of it; OK also gives the viewports it opened for the type shown.
+//! Viewport Type Properties: a viewport type's title, automatic scale line, rule, alignment, margin, its own lettering
+//! format and title template, with Duplicate, Rename and OK/Apply, as Revit's type dialogs. Changing a type changes
+//! every viewport of it; the title's position (`title_offset`) is each viewport instance's, edited in Properties; OK
+//! also gives the viewports it opened for the type shown.
 
 use std::sync::Arc;
 
@@ -118,18 +119,6 @@ impl BimApp {
                         match extra.trim().parse::<f64>() {
                             Ok(v) if v.is_finite() && v >= 0.0 => draft.title_rule_extra = v,
                             _ => bad = Some(tf("`{}` is not a number 0 or more", &[extra.trim()])),
-                        }
-                        let mut offset_x = format!("{}", draft.title_offset.0);
-                        tb.text(t("Title Offset X"), &mut offset_x, "mm");
-                        match offset_x.trim().parse::<f64>() {
-                            Ok(v) if v.is_finite() => draft.title_offset.0 = v,
-                            _ => bad = Some(tf("`{}` is not a number", &[offset_x.trim()])),
-                        }
-                        let mut offset_y = format!("{}", draft.title_offset.1);
-                        tb.text(t("Title Offset Y"), &mut offset_y, "mm");
-                        match offset_y.trim().parse::<f64>() {
-                            Ok(v) if v.is_finite() => draft.title_offset.1 = v,
-                            _ => bad = Some(tf("`{}` is not a number", &[offset_y.trim()])),
                         }
                     } else {
                         crate::headingui::family_rows(

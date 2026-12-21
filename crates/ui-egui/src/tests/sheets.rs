@@ -364,25 +364,43 @@ fn open_viewport_type_properties(h: &mut Harness<BimApp>, vp: Id) -> String {
 }
 
 #[test]
-fn a_viewports_title_is_edited_only_in_its_type_properties() {
+fn a_viewports_title_settings_are_edited_on_its_type_except_the_offset_in_its_own_properties() {
     let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
     let (_sheet, vp) = open_title_sheet(&mut h);
-    // No title setting is a viewport instance parameter: they all belong to its Viewport Type Properties.
-    for label in [
-        "Title Source",
-        "Title Text",
-        "Show Title",
-        "Show Scale",
-        "Show Rule",
-        "Title Alignment",
-        "Title Margin",
-        "Title Rule Extra",
-        "Title Offset X",
-        "Title Offset Y",
-    ] {
+    // Every title setting but its position is its viewport type's, not a viewport instance parameter.
+    for label in
+        ["Title Source", "Title Text", "Show Title", "Show Scale", "Show Rule", "Title Alignment", "Title Margin", "Title Rule Extra"]
+    {
         assert!(h.query_by_label(label).is_none(), "`{label}` is not shown as a viewport instance parameter");
     }
+    // The title's position is the viewport's own: Title Offset X/Y are in its Properties and edit only it.
+    assert!(h.query_by_label("Title Offset X").is_some());
+    assert!(h.query_by_label("Title Offset Y").is_some());
+    let type_name = match h.state().session.model.elements.get(vp) {
+        Some(Element::Viewport(v)) => v.type_name.clone(),
+        e => panic!("{vp} is {e:?}"),
+    };
+    assert_eq!(field(&h, vp, "title_offset"), json!([0.0, 0.0]));
+    h.get_by_label("Title Offset X").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Offset X", "-10");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 0.0]));
+    type_into(&mut h, "Title Offset Y", "5");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 5.0]));
+    assert_eq!(
+        match h.state().session.model.elements.get(vp) {
+            Some(Element::Viewport(v)) => v.type_name.clone(),
+            _ => panic!("the viewport is gone"),
+        },
+        type_name,
+        "moving a title does not change or make a viewport type"
+    );
+    // Other title settings are edited in Viewport Type Properties (Edit Type).
     let _name = open_viewport_type_properties(&mut h, vp);
+    assert_eq!(h.get_all_by_label("Title Offset X").count(), 1, "the type dialog has no title offset");
+    assert_eq!(h.get_all_by_label("Title Offset Y").count(), 1, "the type dialog has no title offset");
     h.get_by_label("Title Text").scroll_to_me();
     h.run();
     type_into(&mut h, "Title Text", "{View Name} - {View Scale}");
@@ -407,10 +425,6 @@ fn a_viewports_title_is_edited_only_in_its_type_properties() {
     h.get_by_label("Title Margin").scroll_to_me();
     h.run();
     type_into(&mut h, "Title Margin", "0");
-    h.get_by_label("Title Offset X").scroll_to_me();
-    h.run();
-    type_into(&mut h, "Title Offset X", "-10");
-    type_into(&mut h, "Title Offset Y", "5");
     press(&mut h, "Apply");
     assert_eq!(field(&h, vp, "title_text"), json!("{View Name} - {View Scale}"));
     assert_eq!(field(&h, vp, "title_rendered"), json!("Level 1 - 1 : 100"));
@@ -420,7 +434,7 @@ fn a_viewports_title_is_edited_only_in_its_type_properties() {
     assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
     assert_eq!(field(&h, vp, "title_rule_extra"), json!(20.0));
     assert_eq!(field(&h, vp, "title_margin"), json!(0.0));
-    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 5.0]));
+    assert_eq!(field(&h, vp, "title_offset"), json!([-10.0, 5.0]), "editing the type leaves the viewport's title where it is");
     // Formatting is the type's own too, and makes no project text type.
     let text_types = h.state().session.model.text_types.len();
     h.get_by_label("Bold").scroll_to_me();
@@ -528,25 +542,21 @@ fn choosing_an_annotation_family_title_in_type_properties_hides_the_standard_tit
 fn edit_type_on_a_viewport_opens_viewport_type_properties_and_changes_the_type() {
     let mut h = harness(TITLE_SCRIPT, 0.25, crate::style::Profile::Rev);
     let (_sheet, vp) = open_title_sheet(&mut h);
-    assert!(h.query_by_label("Title Offset X").is_none(), "not a viewport instance parameter");
+    assert!(h.query_by_label("Title Offset X").is_some(), "the title's position is the viewport's own");
     let name = open_viewport_type_properties(&mut h, vp);
-    // The dialog has the type's title controls, including the offset.
-    for label in [
-        "Title Source",
-        "Title Text",
-        "Show Title",
-        "Show Scale",
-        "Show Rule",
-        "Title Alignment",
-        "Title Margin",
-        "Title Rule Extra",
-        "Title Offset X",
-        "Title Offset Y",
-    ] {
+    // The dialog has the type's title controls; the title's position stays the viewport's own.
+    for label in
+        ["Title Source", "Title Text", "Show Title", "Show Scale", "Show Rule", "Title Alignment", "Title Margin", "Title Rule Extra"]
+    {
         assert!(h.query_by_label(label).is_some(), "the dialog shows `{label}`");
     }
-    h.get_by_label("Title Offset X").scroll_to_me();
-    h.run();
+    for label in ["Title Offset X", "Title Offset Y"] {
+        assert_eq!(
+            h.get_all_by_label(label).count(),
+            1,
+            "`{label}` is in the viewport's Properties, not the Viewport Type Properties dialog"
+        );
+    }
     assert!(h.query_by_role_and_label(Role::ComboBox, "Title Text Type").is_none(), "the title formatting is the viewport type's");
     h.get_by_role_and_label(Role::CheckBox, "Show Rule").scroll_to_me();
     h.run();

@@ -1798,16 +1798,16 @@ pub static ALL: &[Command] = &[
         &[],
         "{name?, like?, rename?, delete?: true, title_source?: standard|family, title_visible?: true|false, \
          title_scale_visible?: true|false, title_rule_visible?: true|false, title_rule_extra?: mm, \
-         title_alignment?: left|center|right, title_margin?: mm, title_offset?: [dx, dy], \
+         title_alignment?: left|center|right, title_margin?: mm, \
          title_format?: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
          border_offset?, border_pen?} or null, title_type?: legacy text type name or null, title_text?: template, \
          title_family?: family name or \
          {family, type?, offset?, params?, bindings?}} a viewport type of the project's: how its title, automatic scale \
          line and rule show, how wide the rule is beyond the name (`title_rule_extra`, mm, 10 by default, 0 or more), where \
          the name and scale sit on the rule (`title_alignment`, left by default, center or right), the title's margin from \
-         the frame (`title_margin`, mm, 12 by default), its offset from that base place (`title_offset`, paper mm, `[0, 0]` \
-         by default), its own lettering format (`title_format`: font, size, bold, italic, underline, width factor, letter \
-         spacing, colour and border; null, the built-in lettering) and the title's text template (`title_text`). A legacy \
+         the frame (`title_margin`, mm, 12 by default), its own lettering format (`title_format`: font, size, bold, italic, \
+         underline, width factor, letter spacing, colour and border; null, the built-in lettering) and the title's text \
+         template (`title_text`). The title's position (`title_offset`) is the viewport instance's, not the type's. A legacy \
          `title_type` names a project text type and copies its formatting into `title_format`; it is not stored on the \
          type. \
          `title_source` picks the standard title (`standard`, the default) or an annotation family as the title (`family`), \
@@ -2128,8 +2128,8 @@ pub static ALL: &[Command] = &[
          false, its automatic scale line under the rule unless `title_scale_visible` is false and its rule unless \
          `title_rule_visible` is false; the rule is `title_rule_extra` mm wider than the name (10 by default, 0 or more), the \
          name and its automatic scale sit at the rule's `title_alignment` (left by default: their left edges at its left \
-         end; center or right: each centred on or ending at its right end), and the title sits at its base place plus \
-         `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
+         end; center or right: each centred on or ending at its right end), and the title sits at its base place plus the \
+         viewport's own `title_offset` mm (not the type's), `title_margin` mm from its turned frame's left bound (0 or \
          more, 12 by default), lettered in `title_format`, the type's own text formatting (null, the built-in lettering; a \
          legacy `title_type` copies a project text type's formatting there), and \
          says `title_text` (one line; `{Parameter}` fields are filled from the view's parameters, such as `{View Name}`, \
@@ -2915,9 +2915,10 @@ pub static ALL: &[Command] = &[
          The planes must run top ≥ cut plane ≥ bottom ≥ view depth where they are. A viewport's `angle` is its turn on the \
          sheet, absolute degrees counter-clockwise about its middle (0 to 360); with `ids`, a warning says when the turned \
          view or its title reaches past the paper. A viewport's `type` moves it to that viewport type; its flat `title_*` \
-         fields edit its type's title settings, `title_offset` included (picking the type with those settings or making one \
-         for the selected viewports, never changing another viewport's type); `title_source` and `title_family` choose the \
-         standard title or an annotation family, and `title_format` edits the standard title's own formatting",
+         fields edit its type's title settings (picking the type with those settings or making one for the selected \
+         viewports, never changing another viewport's type), except `title_offset`, which is the viewport's own position and \
+         changes only the selected viewports; `title_source` and `title_family` choose the standard title or an annotation \
+         family, and `title_format` edits the standard title's own formatting",
         modify,
     ),
     edit(
@@ -5942,7 +5943,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("title_rule_visible".into(), json!(ty.title_rule_visible));
             extra.insert("title_rule_extra".into(), json!(ty.title_rule_extra));
             extra.insert("title_alignment".into(), json!(ty.title_alignment.word()));
-            extra.insert("title_offset".into(), json!(ty.title_offset));
+            extra.insert("title_offset".into(), json!(v.title_offset));
             extra.insert("title_margin".into(), json!(ty.title_margin));
             extra.insert("title_format".into(), json!(ty.title_format));
             extra.insert("title_text".into(), json!(ty.title_text));
@@ -18135,7 +18136,6 @@ fn viewport_type(s: &mut Session, p: &Value) -> R {
             "title_rule_extra",
             "title_alignment",
             "title_margin",
-            "title_offset",
             "title_type",
             "title_format",
             "title_text",
@@ -22711,8 +22711,25 @@ fn title_block(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
-/// The title settings a viewport type holds, as commands name them.
-pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 12] = [
+/// The title settings a viewport type holds, as commands name them. The title's position (`title_offset`) is the
+/// viewport instance's, not the type's.
+pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 11] = [
+    "title_source",
+    "title_visible",
+    "title_scale_visible",
+    "title_rule_visible",
+    "title_rule_extra",
+    "title_alignment",
+    "title_margin",
+    "title_type",
+    "title_format",
+    "title_text",
+    "title_family",
+];
+
+/// The fields `place` and `modify` took for a viewport title before viewport types held them, plus the title position
+/// `title_offset` that stays on the viewport instance: those still route to the viewport type except `title_offset`.
+pub(crate) const LEGACY_VIEWPORT_TITLE_FIELDS: [&str; 12] = [
     "title_source",
     "title_visible",
     "title_scale_visible",
@@ -22727,13 +22744,17 @@ pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 12] = [
     "title_family",
 ];
 
-/// The fields `place` and `modify` took for a viewport title before viewport types held them: they still route to the
-/// viewport type.
-pub(crate) const LEGACY_VIEWPORT_TITLE_FIELDS: [&str; 12] = VIEWPORT_TYPE_TITLE_FIELDS;
+/// A viewport title's position as a command gives it: absent or null, `[0, 0]`; a point `[x, y]` of finite millimetres.
+pub(crate) fn title_offset_param(c: &str, v: Option<&Value>) -> Result<P2, String> {
+    match v {
+        None | Some(Value::Null) => Ok(P2(0.0, 0.0)),
+        Some(v) => point(v).ok_or_else(|| bad(c, format!("`title_offset` must be a point [x, y] in mm, got {v}"))),
+    }
+}
 
 /// Applies to viewport type `t` the title-setting fields `p` gives, validating them: absent or null keeps what `t` has
-/// (`title_offset` resets to `[0, 0]`, `title_format` and `title_text` to their defaults on null); `title_type` is a legacy
-/// way to copy a project text type's formatting into `title_format`. Other keys of `p` are ignored.
+/// (`title_format` and `title_text` reset to their defaults on null); `title_type` is a legacy way to copy a project text
+/// type's formatting into `title_format`. Other keys of `p` are ignored.
 pub(crate) fn apply_viewport_type_fields(c: &str, m: &Model, t: &mut crate::viewport::ViewportType, p: &Value) -> Result<(), String> {
     for (key, slot) in [
         ("title_visible", &mut t.title_visible),
@@ -22755,13 +22776,6 @@ pub(crate) fn apply_viewport_type_fields(c: &str, m: &Model, t: &mut crate::view
             .as_f64()
             .filter(|x| x.is_finite() && *x >= 0.0)
             .ok_or_else(|| bad(c, format!("`title_margin` must be a number 0 mm or more, got {v}")))?;
-    }
-    if let Some(v) = p.get("title_offset") {
-        t.title_offset = if v.is_null() {
-            P2(0.0, 0.0)
-        } else {
-            point(v).ok_or_else(|| bad(c, format!("`title_offset` must be a point [x, y] in mm, got {v}")))?
-        };
     }
     if let Some(v) = p.get("title_alignment").filter(|v| !v.is_null()) {
         t.title_alignment = title_alignment_param(c, Some(v))?;
@@ -22915,7 +22929,9 @@ fn place(s: &mut Session, p: &Value) -> R {
     if !sheet::has_view_title(&s.model, view) && LEGACY_VIEWPORT_TITLE_FIELDS.iter().any(|k| p.get(*k).is_some()) {
         return Err(bad(c, "a schedule's title is its first row; it has no viewport title"));
     }
-    // Title settings given inline keep working: they pick the viewport type with them, or make one.
+    // Title settings given inline keep working: they pick the viewport type with them, or make one. The title's offset is
+    // the new viewport's own.
+    let title_offset = if p.get("title_offset").is_some() { title_offset_param(c, p.get("title_offset"))? } else { P2(0.0, 0.0) };
     let type_name = if title_overrides { viewport_type_for(s.model_mut(), resolved.clone()).map_err(|e| bad(c, e))? } else { type_name };
     let style = sheet::TitleStyle {
         source: resolved.title_source,
@@ -22925,7 +22941,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         rule_visible: resolved.title_rule_visible,
         rule_extra: resolved.title_rule_extra,
         alignment: resolved.title_alignment,
-        offset: resolved.title_offset,
+        offset: title_offset,
         margin: resolved.title_margin,
         format: title_format,
         text: resolved.title_text.clone(),
@@ -22957,6 +22973,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         angle,
         follow_scale: own,
         detail_number,
+        title_offset,
     }));
     let mut out = json!({
         "id": id, "at": at, "scale": scale, "angle": angle, "type": type_name,
@@ -22964,7 +22981,7 @@ fn place(s: &mut Session, p: &Value) -> R {
         "title_visible": resolved.title_visible, "title_scale_visible": resolved.title_scale_visible,
         "title_rule_visible": resolved.title_rule_visible, "title_rule_extra": resolved.title_rule_extra,
         "title_alignment": resolved.title_alignment.word(),
-        "title_offset": resolved.title_offset, "title_margin": resolved.title_margin,
+        "title_offset": title_offset, "title_margin": resolved.title_margin,
         "title_format": resolved.title_format, "title_text": resolved.title_text,
     });
     if let Some(w) = warning {
@@ -26567,6 +26584,8 @@ fn modify_viewport_title(s: &mut Session, p: &Value, fields: &serde_json::Map<St
         }
         groups.entry(vp.type_name.clone()).or_default().push(id);
     }
+    // The title's position is the viewport's own; validated before any type changes so a bad point leaves the model as it was.
+    let title_offset = if p.get("title_offset").is_some() { Some(title_offset_param(c, p.get("title_offset"))?) } else { None };
     // The title settings of a viewport are its type's: a legacy per-viewport edit picks the type with them, or makes one.
     let mut types = m.viewport_types.clone();
     let mut assign: Vec<(Id, String)> = Vec::new();
@@ -26599,12 +26618,20 @@ fn modify_viewport_title(s: &mut Session, p: &Value, fields: &serde_json::Map<St
                 v.type_name = name;
             }
         }
+        if let Some(offset) = title_offset {
+            for &id in &ids {
+                if let Some(Element::Viewport(v)) = m.elements.get_mut(id) {
+                    v.title_offset = offset;
+                }
+            }
+        }
     }
     let mut rest = Value::Object(fields.clone());
     if let Some(o) = rest.as_object_mut() {
         for k in VIEWPORT_TYPE_TITLE_FIELDS {
             o.remove(k);
         }
+        o.remove("title_offset");
     }
     let has_rest = rest.as_object().is_some_and(|o| o.keys().any(|k| !matches!(k.as_str(), "id" | "ids")));
     if has_rest {
@@ -26619,7 +26646,7 @@ fn modify_viewport_title(s: &mut Session, p: &Value, fields: &serde_json::Map<St
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
-    if fields.keys().any(|k| VIEWPORT_TYPE_TITLE_FIELDS.contains(&k.as_str())) {
+    if fields.keys().any(|k| LEGACY_VIEWPORT_TITLE_FIELDS.contains(&k.as_str())) {
         return modify_viewport_title(s, p, fields);
     }
     let roof_mode = string(c, p, "roof_slope_mode")?;
