@@ -2941,6 +2941,9 @@ impl FamilyEditor {
                             Some(f) if !f.mesh.is_empty() => {
                                 t("A form made of a mesh has no faces Align can take: pick a reference plane, an extrusion's end or a line of a form.")
                             }
+                            Some(f) if !f.code.is_empty() => {
+                                t("A Model by Code form stands where its code puts it: Align neither takes nor moves it.")
+                            }
                             Some(_) => t("Align takes a form's straight edge, a side the view sees edge on, or its end: click on its outline."),
                             None => t("Pick a reference plane, an extrusion's end or a line of a form."),
                         }
