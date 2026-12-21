@@ -371,6 +371,25 @@ fn a_viewports_title_shows_edits_visibility_type_place_and_formatting_in_propert
     assert_eq!(field(&h, vp, "title_scale_visible"), json!(false));
     pick(&mut h, Role::CheckBox, "Show Scale");
     assert_eq!(field(&h, vp, "title_scale_visible"), json!(true));
+    h.get_by_label("Show Rule").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Rule");
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
+    pick(&mut h, Role::CheckBox, "Show Rule");
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(true));
+    h.get_by_role_and_label(Role::ComboBox, "Title Alignment").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Alignment", "Centre");
+    assert_eq!(field(&h, vp, "title_alignment"), json!("center"));
+    choose(&mut h, "Title Alignment", "Right");
+    assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
+    choose(&mut h, "Title Alignment", "Left");
+    assert_eq!(field(&h, vp, "title_alignment"), json!("left"));
+    h.get_by_label("Title Rule Extra").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Rule Extra", "20");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_rule_extra"), json!(20.0));
     h.get_by_role_and_label(Role::ComboBox, "Title Text Type").scroll_to_me();
     h.run();
     choose(&mut h, "Title Text Type", "3.5mm");
@@ -412,6 +431,19 @@ fn the_show_scale_checkbox_keeps_its_value_while_the_title_is_hidden() {
     pick(&mut h, Role::CheckBox, "Show Title");
     assert_eq!(field(&h, vp, "title_visible"), json!(true));
     assert_eq!(field(&h, vp, "title_scale_visible"), json!(false), "Show Scale stays off when the title comes back");
+    h.get_by_label("Show Rule").scroll_to_me();
+    h.run();
+    pick(&mut h, Role::CheckBox, "Show Rule");
+    assert_eq!(field(&h, vp, "title_rule_visible"), json!(false));
+    h.get_by_role_and_label(Role::ComboBox, "Title Alignment").scroll_to_me();
+    h.run();
+    choose(&mut h, "Title Alignment", "Right");
+    assert_eq!(field(&h, vp, "title_alignment"), json!("right"));
+    h.get_by_label("Title Rule Extra").scroll_to_me();
+    h.run();
+    type_into(&mut h, "Title Rule Extra", "18.5");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, vp, "title_rule_extra"), json!(18.5));
 }
 
 #[test]

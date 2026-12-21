@@ -17,7 +17,7 @@ use bimcraft_core::family::{Kind as Holds, Under, Val};
 use bimcraft_core::library::Kind as LibKind;
 use bimcraft_core::model::{
     Element, Function, Guid, Id, Layer, Location, MAX_PAPER, MIN_PAPER, Model, PAPER_SIZES, ParameterKind, ProjectParameter, RoomArea,
-    Scope, WallArea, named_paper, paper as paper_mm,
+    Scope, TitleAlign, WallArea, named_paper, paper as paper_mm,
 };
 use bimcraft_core::rooms::Rooms;
 use bimcraft_core::schedule::{self, Field, Filter, Op, Sort};
@@ -5063,6 +5063,8 @@ impl BimApp {
         let view_ids: Vec<Id> = vps.iter().map(|(id, _)| *id).collect();
         let same_type = vps.iter().all(|(_, v)| v.title_type == first.title_type);
         let same_margin = vps.iter().all(|(_, v)| (v.title_margin - first.title_margin).abs() < 1e-9);
+        let same_extra = vps.iter().all(|(_, v)| (v.title_rule_extra - first.title_rule_extra).abs() < 1e-9);
+        let same_alignment = vps.iter().all(|(_, v)| v.title_alignment == first.title_alignment);
         let same_offset = vps.iter().all(|(_, v)| v.title_offset == first.title_offset);
         let common_type: Option<Option<String>> = same_type.then(|| first.title_type.clone());
         let fonts = bimcraft_core::text::families();
@@ -5101,6 +5103,47 @@ impl BimApp {
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
             if r.labelled_by(l.id).changed() {
                 change = Some(("title_scale_visible", json!(on)));
+            }
+            ui.end_row();
+            let label = t("Show Rule").to_string();
+            let l = ui.label(&label);
+            let mut on = first.title_rule_visible;
+            let r = ui.checkbox(&mut on, "");
+            r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
+            if r.labelled_by(l.id).changed() {
+                change = Some(("title_rule_visible", json!(on)));
+            }
+            ui.end_row();
+            let aligned = if same_alignment { Some(first.title_alignment) } else { None };
+            let align_text = match aligned {
+                Some(TitleAlign::Left) => t("Left").to_string(),
+                Some(TitleAlign::Center) => t("Centre").to_string(),
+                Some(TitleAlign::Right) => t("Right").to_string(),
+                None => t("Varies").to_string(),
+            };
+            let l = ui.label(t("Title Alignment"));
+            let mut picked_align: Option<TitleAlign> = None;
+            ComboBox::from_id_salt(("viewport-title-alignment", first_id))
+                .selected_text(align_text)
+                .width(180.0)
+                .show_ui(ui, |ui| {
+                    for a in TitleAlign::ALL {
+                        let label = match a {
+                            TitleAlign::Left => t("Left"),
+                            TitleAlign::Center => t("Centre"),
+                            TitleAlign::Right => t("Right"),
+                        };
+                        if ui.selectable_label(aligned == Some(a), label).clicked() {
+                            picked_align = Some(a);
+                        }
+                    }
+                })
+                .response
+                .labelled_by(l.id);
+            if let Some(a) = picked_align
+                && aligned != Some(a)
+            {
+                change = Some(("title_alignment", json!(a.word())));
             }
             ui.end_row();
 
@@ -5176,6 +5219,16 @@ impl BimApp {
             if let Some(typed) = self.field(ui, first_id, "title_margin", margin, l.id, "mm") {
                 match typed.trim().parse::<f64>() {
                     Ok(v) if v.is_finite() && v >= 0.0 => change = Some(("title_margin", json!(v))),
+                    _ => field_error = Some(tf("`{}` is not a number 0 or more", &[typed.trim()])),
+                }
+            }
+            ui.end_row();
+
+            let extra = if same_extra { format!("{}", first.title_rule_extra) } else { String::new() };
+            let l = ui.label(t("Title Rule Extra"));
+            if let Some(typed) = self.field(ui, first_id, "title_rule_extra", extra, l.id, "mm") {
+                match typed.trim().parse::<f64>() {
+                    Ok(v) if v.is_finite() && v >= 0.0 => change = Some(("title_rule_extra", json!(v))),
                     _ => field_error = Some(tf("`{}` is not a number 0 or more", &[typed.trim()])),
                 }
             }
