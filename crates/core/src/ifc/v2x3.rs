@@ -49,6 +49,9 @@ const BOARD_FUNCTIONS: [&str; 11] = [
     "NOTDEFINED",
 ];
 
+/// The kinds of covering IFC4 and IFC4.3 added, which IFC2x3's `IfcCoveringTypeEnum` hasn't.
+const NEWER_COVERINGS: [&str; 4] = ["MOLDING", "SKIRTINGBOARD", "COPING", "TOPPING"];
+
 /// An entity's name and its attributes as written, split at the commas between them.
 pub(super) fn split(entity: &str) -> Option<(&str, Vec<&str>)> {
     let open = entity.find('(')?;
@@ -127,6 +130,22 @@ pub(super) fn downgrade(entity: &str, owner: u64) -> String {
             args.resize(8, "$".to_string());
             args.push(".NOTDEFINED.".into());
             "IFCSURFACESTYLERENDERING"
+        }
+        // A covering of a kind IFC4 added (a molding, a skirting board) is one of the user's there, its object type (a type
+        // object's element type) saying which, as IFC2x3 requires of USERDEFINED.
+        "IFCCOVERING" | "IFCCOVERINGTYPE" => {
+            let (kind_at, says_at) = if name == "IFCCOVERING" { (8, 4) } else { (9, 8) };
+            let kind = at(&args, kind_at);
+            if let Some(newer) = kind.strip_prefix('.').and_then(|k| k.strip_suffix('.')).filter(|k| NEWER_COVERINGS.contains(k)) {
+                args.resize(args.len().max(kind_at + 1), "$".to_string());
+                if let Some(a) = args.get_mut(kind_at) {
+                    *a = ".USERDEFINED.".into();
+                }
+                if let Some(a) = args.get_mut(says_at).filter(|a| *a == "$") {
+                    *a = format!("'{newer}'");
+                }
+            }
+            name
         }
         other => other,
     };

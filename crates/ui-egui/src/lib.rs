@@ -534,7 +534,7 @@ impl Once {
     fn snaps(self) -> Snaps {
         match self {
             Self::Only(kind) => Snaps::only(kind),
-            Self::Off => Snaps::none(),
+            Self::Off => Snaps::off(),
         }
     }
 }
@@ -1183,6 +1183,8 @@ pub struct BimApp {
     offset_copy: bool,
     /// Tags placed with a leader.
     tag_leader: bool,
+    /// How the Tag tool's tags lie: Horizontal, Vertical or Model (Revit's Orientation).
+    tag_orientation: bimcraft_core::model::TagOrientation,
     /// The field the Tag tool's tags show; blank for the category's usual one.
     tag_label: String,
     /// What the Text tool writes.
@@ -2587,6 +2589,7 @@ impl BimApp {
             offset: units.length(1000.0),
             offset_copy: true,
             tag_leader: false,
+            tag_orientation: Default::default(),
             tag_label: String::new(),
             note_text: String::new(),
             note_leader: false,
@@ -4084,6 +4087,10 @@ impl BimApp {
         {
             pressed(Modifiers::NONE, Key::Space);
         }
+        // Space on selected tags, or in the Tag tool, switches Horizontal and Vertical, as Revit's does.
+        if matches!(self.tool, Tool::Tag | Tool::Modify) && ctx.input(|i| i.events.iter().any(plain_space)) && self.tag_space() {
+            pressed(Modifiers::NONE, Key::Space);
+        }
         // Space in Modify that neither turned nor flipped the selection steps its symbols' labels round; Ctrl+Space always does.
         if self.tool == Tool::Modify && ctx.input(|i| i.events.iter().any(plain_space)) && self.flippable().is_empty() && self.label_cycle()
         {
@@ -4881,6 +4888,35 @@ impl BimApp {
                     return false;
                 }
                 self.run("flip", json!({"ids": ids, "cycle": "auto"}));
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// Space on tags: the Tag tool's next tags, or the selection when it is only tags, go from Vertical to Horizontal, and from
+    /// Horizontal or Model to Vertical. False when Space is not the tags'.
+    fn tag_space(&mut self) -> bool {
+        use bimcraft_core::model::TagOrientation::{Horizontal, Vertical};
+        let next = |o| if o == Vertical { Horizontal } else { Vertical };
+        match self.tool {
+            Tool::Tag => self.tag_orientation = next(self.tag_orientation),
+            Tool::Modify if self.sketch.is_none() => {
+                let m = &self.session.model;
+                let tags: Vec<_> = self
+                    .selection
+                    .iter()
+                    .filter_map(|id| match m.elements.get(*id) {
+                        Some(Element::Tag(t)) => Some((*id, t.orientation)),
+                        _ => None,
+                    })
+                    .collect();
+                let Some(&(_, first)) = tags.first() else { return false };
+                if tags.len() != self.selection.len() {
+                    return false;
+                }
+                let ids: Vec<Id> = tags.iter().map(|(id, _)| *id).collect();
+                self.run("modify", json!({"ids": ids, "orientation": next(first)}));
             }
             _ => return false,
         }
@@ -7178,7 +7214,7 @@ impl BimApp {
     /// Tag All: the doors and windows of the plan's level that have no tag yet.
     fn tag_all(&mut self) {
         if let Sheet::Plan(level) | Sheet::Ceiling(level) = self.sheet {
-            self.run("tag", json!({"level": level, "leader": self.tag_leader}));
+            self.run("tag", json!({"level": level, "leader": self.tag_leader, "orientation": self.tag_orientation}));
         }
     }
 
@@ -8401,7 +8437,14 @@ impl BimApp {
 
     /// Where a view's navigation bar starts: at its top right, or under the Options Bar when that reaches over it.
     pub(crate) fn nav_corner(&self, view: Rect) -> Pos2 {
-        self.under_options(view, view.right_top() + vec2(-46.0, 14.0))
+        let at = view.right_top() + vec2(-46.0, 14.0);
+        // In the 3D view the house (or the triad in its place) stands left of the bar: the two go under the Options Bar where
+        // it reaches over the house, too.
+        let house = (self.sheet == Sheet::View3D).then(|| crate::view_house::rect(view, at)).flatten();
+        match house {
+            Some(h) => pos2(at.x, self.under_options(view, pos2(h.left(), at.y)).y),
+            None => self.under_options(view, at),
+        }
     }
 
     /// `at`, near the top of `view`, or under the Options Bar where the bar would cover it there.
@@ -8445,6 +8488,7 @@ impl BimApp {
             }
             match self.tool {
                 Tool::Wall(_) => self.wall_options(ui),
+                Tool::SweepReturns { .. } => self.sweep_return_options(ui),
                 Tool::Linework => self.linework_options(ui),
                 Tool::DetailGroup => self.group_options(ui),
                 Tool::ModelGroup => self.model_group_options(ui),
@@ -8694,6 +8738,21 @@ impl BimApp {
                     }
                 }
                 Tool::Tag => {
+                    use bimcraft_core::model::TagOrientation;
+                    let names = [
+                        (TagOrientation::Horizontal, msg!("Horizontal")),
+                        (TagOrientation::Vertical, msg!("Vertical")),
+                        (TagOrientation::Model, msg!("Model")),
+                    ];
+                    let shown = names.iter().find(|(o, _)| *o == self.tag_orientation).map_or("", |(_, n)| *n);
+                    let l = ui.label(t("Orientation:"));
+                    egui::ComboBox::from_id_salt("tag-orientation").selected_text(t(shown)).show_ui(ui, |ui| {
+                        for (o, n) in names {
+                            ui.selectable_value(&mut self.tag_orientation, o, t(n));
+                        }
+                    })
+                    .response
+                    .labelled_by(l.id);
                     ui.checkbox(&mut self.tag_leader, t("Leader"));
                     let l = ui.label(t("Label:"));
                     ui.add(TextEdit::singleline(&mut self.tag_label).desired_width(160.0).hint_text(t("a field, such as Type or Height")))
