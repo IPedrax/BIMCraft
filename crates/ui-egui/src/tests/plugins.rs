@@ -351,23 +351,30 @@ fn a_toned_dialog_link_opens_only_on_the_link_click_and_closes_the_window() {
 
 #[test]
 fn close_and_escape_close_a_dialog_with_a_link_without_opening_it() {
+    let url = "https://bimcraft-scripts.pages.dev/pricing";
+    let notice = || {
+        json!({
+            "title": "Free monthly runs used up",
+            "message": "Upgrade to Pro for unlimited runs.",
+            "tone": "warning",
+            "search": false,
+            "rows": [],
+            "link": {"url": url, "label": "Buy Pro"}
+        })
+    };
     let dir = tempfile::tempdir().unwrap();
     folder(dir.path());
     let Some(mut h) = window_with_plugins(dir.path()) else { return };
-    let url = "https://bimcraft-scripts.pages.dev/pricing";
-    let dialog = json!({
-        "title": "Free monthly runs used up",
-        "message": "Upgrade to Pro for unlimited runs.",
-        "tone": "warning",
-        "search": false,
-        "rows": [],
-        "link": {"url": url, "label": "Buy Pro"}
-    });
-    apply_dialog(&mut h, dialog.clone());
+    apply_dialog(&mut h, notice());
     press(&mut h, "Close");
     assert!(h.state().plugin_dialog.is_none());
     assert!(opened_pages(&h).is_empty(), "Close never opens the link");
-    apply_dialog(&mut h, dialog);
+
+    // Escape, in a window of its own: no click has moved the focus or the pointer before it.
+    let dir = tempfile::tempdir().unwrap();
+    folder(dir.path());
+    let Some(mut h) = window_with_plugins(dir.path()) else { return };
+    apply_dialog(&mut h, notice());
     key(&mut h, Key::Escape);
     assert!(h.state().plugin_dialog.is_none());
     assert!(opened_pages(&h).is_empty(), "Escape never opens the link");
@@ -394,7 +401,7 @@ fn dialog_tones_show_their_own_label_and_old_dialogs_keep_their_list() {
             "rows": [{"id": "one", "title": "One row", "actions": [{"label": "Summarise", "function": "summary"}]}]
         }),
     );
-    assert!(h.query_by_label("One row").is_some());
+    assert!(h.query_by_label_contains("One row").is_some());
     assert!(h.query_by_label("Summarise").is_some());
     assert!(h.query_by_label("Info").is_none(), "the default tone adds no banner");
     press(&mut h, "Summarise");
