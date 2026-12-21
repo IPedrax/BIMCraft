@@ -1,7 +1,7 @@
 //! Snapping: where a point picked near the cursor lands. It snaps to what the plan has there (the
 //! ends, middles and centres of what's drawn, where two lines cross, the foot of the perpendicular
 //! from the last point picked), to a guide through the last point picked at an angle (from east,
-//! and from the line before it), to a wall's centre line, or to the nearest 10 mm. The ruler's
+//! and from the line before it), to a wall's centre line, or to the nearest 10 mm (finer zoomed in: [`step`]). The ruler's
 //! numbers and graduations are here too, so every front end reads them alike.
 
 use std::collections::BTreeSet;
@@ -17,8 +17,13 @@ use crate::walls::{self, Axis};
 /// How far off a guide, degrees, a direction may be and still snap to it (less where guides lie
 /// closer together than that).
 const TOLERANCE: f64 = 4.0;
-/// Points with nothing to snap to round to this, mm.
+/// Points with nothing to snap to round to this, mm, where it is a few pixels: [`step`].
 const STEP: f64 = 10.0;
+/// The steps a free point rounds to, mm, coarsest first: the first no wider than [`FINE`] of the reach, as Revit's snap
+/// increments get finer as a view zooms in.
+const STEPS: [f64; 4] = [STEP, 5.0, 2.0, 1.0];
+/// How much of the reach (a few pixels, in mm) a free point's step may span, so it moves by no more than a pixel or two.
+const FINE: f64 = 0.25;
 /// The most lines near the cursor that are tried against each other.
 const MAX_NEAR: usize = 64;
 /// The most walls' outlines, floors' and ceilings' edges a sketch is snapped to: the nearest. A wall's outline joins it to
@@ -116,6 +121,8 @@ pub struct Snaps {
     /// The wall face `Tab` chose under the pointer: while the pointer stays on that wall, a pick snaps to that face, whatever
     /// line is nearest. None takes the nearest of the wall's three lines.
     pub preferred_face: Option<(Id, Face)>,
+    /// Whether a free point rounds to the step ([`step`]); off (Snaps Off), it lands where it is picked, to a micron.
+    pub round: bool,
 }
 
 impl Snaps {
@@ -140,7 +147,13 @@ impl Snaps {
             mark_on_hover: false,
             guides_from_whole_model: false,
             preferred_face: None,
+            round: true,
         }
+    }
+
+    /// Snaps Off (SO): no snap, no angle steps, and a free point left where it is picked.
+    pub fn off() -> Snaps {
+        Snaps { round: false, ..Snaps::none() }
     }
 
     /// Just `kind` snapped to (a kind with no switch of its own is none), and no angle steps: what
@@ -184,6 +197,7 @@ impl Default for Snaps {
             mark_on_hover: true,
             guides_from_whole_model: false,
             preferred_face: None,
+            round: true,
         }
     }
 }
@@ -229,8 +243,23 @@ fn bearing(d: P2) -> f64 {
     if d.0 == 0.0 && d.1 == 0.0 { 0.0 } else { norm(d.1.atan2(d.0).to_degrees()) }
 }
 
-fn round(p: P2) -> P2 {
-    P2((p.0 / STEP).round() * STEP, (p.1 / STEP).round() * STEP)
+/// The step a free point rounds to with `reach`, mm: 10 where that is a few pixels, and 5, 2 or 1 zoomed in, whichever is
+/// the coarsest no wider than [`FINE`] of the reach. A reach that says nothing of the zoom keeps 10.
+pub fn step(reach: Reach) -> f64 {
+    if !(reach.point.is_finite() && reach.point > 0.0) {
+        return STEP;
+    }
+    STEPS.into_iter().find(|s| *s <= FINE * reach.point).unwrap_or(1.0)
+}
+
+/// `p` rounded to `step`, or with `o.round` off (Snaps Off) only to a micron.
+fn round(p: P2, step: f64, o: &Snaps) -> P2 {
+    if o.round { P2((p.0 / step).round() * step, (p.1 / step).round() * step) } else { micron(p) }
+}
+
+/// `x` mm along a line rounded to `step` as [`round`] rounds a point.
+fn round_along(x: f64, step: f64, o: &Snaps) -> f64 {
+    if o.round { (x / step).round() * step } else { x }
 }
 
 /// What the plan of a level has to snap to.
@@ -1538,7 +1567,7 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
     // otherwise win: a Tab that moved nothing you can see would be a Tab you cannot follow.
     if o.nearest
         && o.preferred_face.is_some()
-        && let Some(found) = wall_face_snap(&scene, o.preferred_face, p, reach.line)
+        && let Some(found) = wall_face_snap(&scene, o.preferred_face, p, reach, o)
     {
         return found;
     }
@@ -1659,7 +1688,7 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
     // A wall is three references — its exterior face, its centre line and its interior face — and the pointer takes the
     // nearest of them.
     if o.nearest
-        && let Some(found) = wall_face_snap(&scene, None, p, reach.line)
+        && let Some(found) = wall_face_snap(&scene, None, p, reach, o)
     {
         return found;
     }
@@ -1681,7 +1710,7 @@ fn solve(scene: Scene, p: P2, reach: Reach, from: &[P2], square: bool, o: &Snaps
         return found;
     }
     // Rounded, but not off the line a square step keeps to.
-    let mut at = round(p);
+    let mut at = round(p, step(reach), o);
     match pinned {
         Some((true, y)) => at.1 = y,
         Some((false, x)) => at.0 = x,
@@ -1715,21 +1744,24 @@ fn angle_step(near: &[(P2, P2, Option<Id>)], p: P2, reach: Reach, from: &[P2], o
         .filter_map(|&(a, b, of)| Some((ray_hit(l, u, a, b)?, of)))
         .filter(|(q, _)| q.dist(p) <= reach.point)
         .min_by(|x, y| x.0.dist(p).total_cmp(&y.0.dist(p)));
-    // Else the grid point that lies on it, if one does, else as long as the nearest 10 mm.
-    let grid = round(p);
+    // Else the grid point that lies on it, if one does, else as long as the nearest step.
+    let step = step(reach);
+    let grid = round(p, step, o);
     let on_grid = u.cross(grid - l).abs() <= 1e-3 && u.dot(grid - l) > 0.0;
     Some(match cross {
         Some((q, source)) if o.intersection => Found { at: micron(q), kind: Kind::Intersection, guide, source, face: None },
         _ if on_grid => Found { at: grid, kind: Kind::Angle, guide, source: None, face: None },
-        _ => Found { at: micron(l + u * ((along / STEP).round().max(1.0) * STEP)), kind: Kind::Angle, guide, source: None, face: None },
+        _ => Found { at: micron(l + u * round_along(along, step, o).max(step)), kind: Kind::Angle, guide, source: None, face: None },
     })
 }
 
 /// Where a pick lands on a wall: its exterior face, its centre line or its interior face — `chosen` when `Tab` named one,
 /// else the one nearest the pointer — with the point rounded along it as a pick is. `None` when the pointer is off every
-/// wall: `reach` is how far outside a wall's body it still takes the pick. An arc has no reference faces, so it lends only
-/// its centre line.
-fn wall_face_snap(scene: &Scene, chosen: Option<(Id, Face)>, p: P2, reach: f64) -> Option<Found> {
+/// wall: `reach.line` is how far outside a wall's body it still takes the pick, and `reach.point` says how far the view is
+/// zoomed in ([`step`]). An arc has no reference faces, so it lends only its centre line.
+fn wall_face_snap(scene: &Scene, chosen: Option<(Id, Face)>, p: P2, reach: Reach, o: &Snaps) -> Option<Found> {
+    let step = step(reach);
+    let reach = reach.line;
     let band = |w: &(Axis, f64, f64, Id)| w.0.distance(p, 0.0) - w.2 / 2.0;
     let (a, ext, t, id) = scene.walls.iter().filter(|w| band(w) <= reach).min_by(|x, y| band(x).total_cmp(&band(y)))?;
     // `Tab`'s choice holds while its wall is the one under the pointer: on the wall beside it, the nearest line wins again.
@@ -1740,7 +1772,7 @@ fn wall_face_snap(scene: &Scene, chosen: Option<(Id, Face)>, p: P2, reach: f64) 
         (Some((_, face)), None) => (face, wall_face_offset(*ext, *t, face)),
         (None, None) => nearest_face(*a, *ext, *t, p),
     };
-    let s = (a.project(p).0 / STEP).round() * STEP;
+    let s = round_along(a.project(p).0, step, o);
     Some(Found { at: micron(a.at(s, off)), kind: Kind::Nearest, guide: None, source: Some(*id), face: Some(face) })
 }
 
@@ -1811,6 +1843,53 @@ mod tests {
 
     fn at(m: &Model, p: P2, from: &[P2], o: &Snaps) -> Found {
         snap(m, 100000, p, REACH, from, false, o)
+    }
+
+    /// A free point steps 10 mm where that is a few pixels, and finer zoomed in, as Revit's snap increments do: 5, 2 and at
+    /// most 1 mm, so the pointer never jumps across an invisible 10 mm grid on a close view (#915). `reach` is a few pixels in
+    /// mm, so it says how far in the view is.
+    #[test]
+    fn a_free_point_steps_finer_as_the_view_zooms_in() {
+        let m = Model::new("Steps");
+        let free = |p: P2, point: f64| snap(&m, 100000, p, Reach { point, line: point * 0.6 }, &[], false, &Snaps::none());
+        let p = P2(1234.4, 5677.6);
+        for (point, want) in [
+            (100.0, P2(1230.0, 5680.0)),
+            (40.0, P2(1230.0, 5680.0)),
+            (20.0, P2(1235.0, 5680.0)),
+            (8.0, P2(1234.0, 5678.0)),
+            (3.0, P2(1234.0, 5678.0)),
+            (0.5, P2(1234.0, 5678.0)),
+        ] {
+            let f = free(p, point);
+            assert_eq!((f.kind, f.at), (Kind::Free, want), "reach {point} mm");
+        }
+        // A reach that says nothing of the zoom keeps the 10 mm step.
+        for point in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            assert_eq!(free(p, point).at, P2(1230.0, 5680.0), "reach {point}");
+        }
+        // Along an angle's guide, and along a wall's face, the same step.
+        let guide = snap(&m, 100000, P2(1234.4, 3.0), Reach { point: 8.0, line: 5.0 }, &[P2(0.0, 0.0)], false, &Snaps::default());
+        assert_eq!((guide.kind, guide.at), (Kind::Angle, P2(1234.0, 0.0)));
+        let w = model(r#"wall {"points": [[0, 0], [8000, 0]]}"#);
+        let face = snap(&w, 100000, P2(3456.6, 1.0), Reach { point: 8.0, line: 5.0 }, &[], false, &Snaps::only(Kind::Nearest));
+        assert_eq!((face.kind, face.at.0), (Kind::Nearest, 3456.0));
+    }
+
+    /// Snaps Off (SO) leaves the next point where it is picked, to a micron, as Revit's does: no 10 mm step, no guide, nothing
+    /// under the pointer (#915). A square step still keeps to its line.
+    #[test]
+    fn snaps_off_leaves_a_point_where_it_is_picked() {
+        let m = model(r#"wall {"points": [[0, 0], [8000, 0]]}"#);
+        let off = Snaps::off();
+        let f = at(&m, P2(1234.5678, 23.4321), &[], &off);
+        assert_eq!((f.kind, f.at), (Kind::Free, P2(1234.568, 23.432)));
+        let f = at(&m, P2(3001.0, 1.7), &[P2(0.0, 0.0)], &off);
+        assert_eq!((f.kind, f.at, f.guide), (Kind::Free, P2(3001.0, 1.7), None));
+        let f = snap(&m, 100000, P2(3001.3, 40.0), REACH, &[P2(0.0, 500.0)], true, &off);
+        assert_eq!(f.at, P2(3001.3, 500.0));
+        // Every other switch still rounds a free point.
+        assert_eq!(at(&m, P2(1234.5678, 523.4321), &[], &Snaps::none()).at, P2(1230.0, 520.0));
     }
 
     /// A snap finds what isn't in the lookup's tiles (a level's columns, floors, notes) by a box kept with the model round all
