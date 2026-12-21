@@ -1962,10 +1962,6 @@ msgstr "Not Kalemleri (kâğıtta mm)"
 msgid "Annotation Settings"
 msgstr "Not Ayarları"
 
-#: crates/ui-egui/src/lib.rs:7200
-msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
-msgstr "Not Ayarları: çizgi kalınlıkları, çizgi stilleri, çizgi desenleri ve tarama desenleri, yarı ton ve Varlık Yöneticisi"
-
 #: crates/core/src/commands.rs:1746
 msgid "Annotation Symbol"
 msgstr "Not Simgesi"
@@ -32456,6 +32452,59 @@ msgctxt "side"
 msgid "Top"
 msgstr "Üst"
 
+#: crates/ui-egui/src/texttypes.rs:385
+#: crates/ui-egui/src/texttypes.rs:417
+msgid "(standard)"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:159
+msgid "A text type's name is at most {} characters"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:162
+msgid "A text type's name is on one line, with no control characters"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7208
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:313
+msgid "Apply or Cancel your changes first."
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:381
+msgid "Drawn with: {}"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:362
+msgid "Font"
+msgstr "Yazı Tipi"
+
+#: crates/ui-egui/src/texttypes.rs:296
+msgid "New…"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:421
+msgid "Select a text type, or make one with New…."
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:363
+msgid "Size (mm)"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7232
+msgid "Text Types: the project's fonts and text types — family, size, bold/italic/underline, width factor, colour and border; used by notes and annotation family labels"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:292
+msgid "The project follows a built-in standard: make your own copy to change its text types."
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:409
+msgid "Type: {}"
+msgstr ""
+
 #: crates/ui-egui/src/lib.rs:6378
 #~ msgid "A new sheet, with a title block"
 #~ msgstr "Antetli yeni bir pafta"
@@ -32487,6 +32536,9 @@ msgstr "Üst"
 #: crates/ui-egui/src/titleblocks.rs:539
 #~ msgid "Angle (°)"
 #~ msgstr "Açı (°)"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Kenarlık Çizgi Kalınlığı"
 #: crates/ui-egui/src/titleblocks.rs:247
 #: crates/ui-egui/src/titleblocks.rs:252
 #: crates/ui-egui/src/titleblocks.rs:545
@@ -32502,21 +32554,38 @@ msgstr "Üst"
 #: crates/ui-egui/src/titleblocks.rs:521
 #~ msgid "Click to pick the text, drag to move it"
 #~ msgstr "Metni seçmek için tıklayın, taşımak için sürükleyin"
+#: crates/ui-egui/src/lib.rs:8680
+#~ msgid "Close family document {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8641
+#~ msgid "Close project {}"
+#~ msgstr ""
 #: crates/ui-egui/src/titleblocks.rs:305
 #~ msgid "Closed polyline, {} points"
 #~ msgstr "Kapalı çoklu çizgi, {} nokta"
+#: crates/ui-egui/src/editor/document.rs:983
+#: crates/ui-egui/src/lib.rs:6823
+#~ msgid "Colorized Tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:981
+#: crates/ui-egui/src/lib.rs:6821
+#~ msgid "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+#~ msgstr ""
+#: crates/ui-egui/src/tabcolors.rs:114
+#~ msgid "Colorized tabs"
+#~ msgstr ""
 #: crates/ui-egui/src/properties.rs:4881
 #~ msgid "Edit Title Blocks…"
 #~ msgstr "Antetleri Düzenle…"
+#: crates/ui-egui/src/notes.rs:658
+#~ msgid "Extra space after each letter, mm on paper; negative tightens it."
+#~ msgstr ""
 #: crates/ui-egui/src/titleblocks.rs:212
 #~ msgid "Field"
 #~ msgstr "Alan"
 #: crates/ui-egui/src/titleblocks.rs:559
 #~ msgid "Field key"
 #~ msgstr "Alan anahtarı"
-#: crates/ui-egui/src/titleblocks.rs:370
-#~ msgid "Font"
-#~ msgstr "Yazı Tipi"
 #: crates/ui-egui/src/graphics.rs:735
 #~ msgid "How stairs show in this view. By Type follows each stair type's Floor Plan Display."
 #~ msgstr "Merdivenlerin bu görünümde nasıl göründüğü. Tipe Göre, her merdiven tipinin Kat Planı Gösterimi'ni izler."
@@ -32529,6 +32598,12 @@ msgstr "Üst"
 #: crates/ui-egui/src/titleblocks.rs:675
 #~ msgid "Keep it in your Favorites, with its logos, for every project"
 #~ msgstr "Logolarıyla birlikte her proje için Sık Kullanılanlarınızda tutun"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Çıkma Çizgisi/Kenarlık Ötelemesi"
+#: crates/ui-egui/src/notes.rs:652
+#~ msgid "Letter Spacing"
+#~ msgstr ""
 #: crates/ui-egui/src/mep.rs:209
 #: crates/ui-rune/src/messages.rs:205
 #~ msgid "Load AREI Symbols"
@@ -32595,6 +32670,9 @@ msgstr "Üst"
 #: crates/ui-egui/src/titleblocks.rs:553
 #~ msgid "Remove the text"
 #~ msgstr "Metni kaldır"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Duvarla Değiştir"
 #: crates/core/src/sheet.rs:616
 #~ msgid "SCALE"
 #~ msgstr "ÖLÇEK"
@@ -32610,6 +32688,9 @@ msgstr "Üst"
 #: crates/ui-egui/src/site/mod.rs:242
 #~ msgid "Sets Manage > Location to this area's centre using the chosen system:"
 #~ msgstr "Yönet > Konum'u seçilen sistemle bu alanın merkezine ayarlar:"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Kenarlığı Göster"
 #: crates/ui-egui/src/editor.rs:1537
 #~ msgid "Symbol Text Type"
 #~ msgstr "Simge Metin Tipi"
@@ -32665,38 +32746,6 @@ msgstr "Üst"
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr "{} arazinin üzerinde değil: katta duruyorlar"
-#: crates/ui-egui/src/lib.rs:8680
-#~ msgid "Close family document {}"
-#~ msgstr ""
-#: crates/ui-egui/src/lib.rs:8641
-#~ msgid "Close project {}"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:983
-#: crates/ui-egui/src/lib.rs:6823
-#~ msgid "Colorized Tabs"
-#~ msgstr ""
-#: crates/ui-egui/src/editor/document.rs:981
-#: crates/ui-egui/src/lib.rs:6821
-#~ msgid "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
-#~ msgstr ""
-#: crates/ui-egui/src/tabcolors.rs:114
-#~ msgid "Colorized tabs"
-#~ msgstr ""
-#: crates/ui-egui/src/notes.rs:617
-#~ msgid "Border Line Weight"
-#~ msgstr "Kenarlık Çizgi Kalınlığı"
-#: crates/ui-egui/src/notes.rs:620
-#~ msgid "Leader/Border Offset"
-#~ msgstr "Çıkma Çizgisi/Kenarlık Ötelemesi"
-#: crates/ui-egui/src/notes.rs:618
-#~ msgid "Show Border"
-#~ msgstr "Kenarlığı Göster"
-#: crates/ui-egui/src/notes.rs:658
-#~ msgid "Extra space after each letter, mm on paper; negative tightens it."
-#~ msgstr ""
-#: crates/ui-egui/src/notes.rs:652
-#~ msgid "Letter Spacing"
-#~ msgstr ""
-#: crates/ui-egui/src/curtain.rs:672
-#~ msgid "Replace with Wall"
-#~ msgstr "Duvarla Değiştir"
+#: crates/ui-egui/src/lib.rs:7200
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+#~ msgstr "Not Ayarları: çizgi kalınlıkları, çizgi stilleri, çizgi desenleri ve tarama desenleri, yarı ton ve Varlık Yöneticisi"

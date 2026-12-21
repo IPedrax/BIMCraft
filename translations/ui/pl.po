@@ -1962,10 +1962,6 @@ msgstr "Pióra adnotacji (mm na papierze)"
 msgid "Annotation Settings"
 msgstr "Ustawienia adnotacji"
 
-#: crates/ui-egui/src/lib.rs:7200
-msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
-msgstr "Ustawienia adnotacji: grubości i style linii, wzory linii i wypełnienia, półtony oraz Menedżer zasobów"
-
 #: crates/core/src/commands.rs:1746
 msgid "Annotation Symbol"
 msgstr "Symbol adnotacji"
@@ -32456,6 +32452,59 @@ msgctxt "side"
 msgid "Top"
 msgstr "Góra"
 
+#: crates/ui-egui/src/texttypes.rs:385
+#: crates/ui-egui/src/texttypes.rs:417
+msgid "(standard)"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:159
+msgid "A text type's name is at most {} characters"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:162
+msgid "A text type's name is on one line, with no control characters"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7208
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, text types, halftone, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:313
+msgid "Apply or Cancel your changes first."
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:381
+msgid "Drawn with: {}"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:362
+msgid "Font"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:296
+msgid "New…"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:421
+msgid "Select a text type, or make one with New…."
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:363
+msgid "Size (mm)"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7232
+msgid "Text Types: the project's fonts and text types — family, size, bold/italic/underline, width factor, colour and border; used by notes and annotation family labels"
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:292
+msgid "The project follows a built-in standard: make your own copy to change its text types."
+msgstr ""
+
+#: crates/ui-egui/src/texttypes.rs:409
+msgid "Type: {}"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"
@@ -33926,3 +33975,6 @@ msgstr "Góra"
 #: crates/ui-egui/src/notes.rs:652
 #~ msgid "Letter Spacing"
 #~ msgstr ""
+#: crates/ui-egui/src/lib.rs:7200
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+#~ msgstr "Ustawienia adnotacji: grubości i style linii, wzory linii i wypełnienia, półtony oraz Menedżer zasobów"
