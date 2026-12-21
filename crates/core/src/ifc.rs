@@ -133,9 +133,9 @@ const NESTED_PSET: u64 = 108;
 const NESTED_DEFINES: u64 = 109;
 const NESTED_TYPE_PSET: u64 = 110;
 /// A wall sweep's covering of its wall, its material, and its property sets.
-const COVERS: u64 = 111;
-const COVERING_MATERIALS: u64 = 112;
-const COVERING_COMMON: u64 = 113;
+const COVERS: u64 = 117;
+const COVERING_MATERIALS: u64 = 118;
+const COVERING_COMMON: u64 = 119;
 const COVERING_COMMON_DEFINES: u64 = 114;
 const COVERING_OWN: u64 = 115;
 const COVERING_OWN_DEFINES: u64 = 116;
@@ -426,6 +426,37 @@ pub(crate) fn ratio(x: f64) -> String {
 /// The digits of an IFC GlobalId, in order.
 const DIGITS: &[u8; 64] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
 
+/// A profiled mullion's body: each region of its outline swept its length, up a vertical one and along a horizontal one, in
+/// the part's axes (x along the wall, y across it, z up) from its box's centre.
+fn profiled_mullion(w: &mut Step, pr: &crate::curtain::Profiled, size: [f64; 3], style: Option<u64>) -> u64 {
+    let mut items = Vec::new();
+    for r in pr.rings.iter() {
+        let solid = if pr.upright {
+            let profile = w.profile(&r.outer, &r.holes);
+            let at = w.add(format!("IFCCARTESIANPOINT((0.,0.,{}))", real(-size[1] / 2.0)));
+            let at = w.add(format!("IFCAXIS2PLACEMENT3D(#{at},$,$)"));
+            w.add(format!("IFCEXTRUDEDAREASOLID(#{profile},#{at},#{},{})", w.z, real(size[1])))
+        } else {
+            // Swept along x: the profile's x up (the placement's x is z), its y across, which with the sweep along x is the
+            // placement's -y, so the outline is mirrored to it and walked back.
+            let flip = |ring: &[P2]| -> Vec<P2> { ring.iter().rev().map(|q| P2(q.0, -q.1)).collect() };
+            let holes: Vec<Vec<P2>> = r.holes.iter().map(|h| flip(h)).collect();
+            let profile = w.profile(&flip(&r.outer), &holes);
+            let o = w.add(format!("IFCCARTESIANPOINT(({},0.,0.))", real(-size[0] / 2.0)));
+            let z = w.add("IFCDIRECTION((1.,0.,0.))");
+            let x = w.add("IFCDIRECTION((0.,0.,1.))");
+            let at = w.add(format!("IFCAXIS2PLACEMENT3D(#{o},#{z},#{x})"));
+            w.add(format!("IFCEXTRUDEDAREASOLID(#{profile},#{at},#{},{})", w.z, real(size[0])))
+        };
+        if let Some(style) = style {
+            w.add(format!("IFCSTYLEDITEM(#{solid},(#{style}),$)"));
+        }
+        items.push(solid);
+    }
+    let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','SweptSolid',({}))", w.body, refs(&items)));
+    w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"))
+}
+
 /// A curtain wall: no body of its own, the sum of its mullions (`IfcMember`) and panels (`IfcPlate`), placed from it. Parts of
 /// the same shape share one `IfcProductDefinitionShape`, so identical parts are written once. A part's GlobalId is made from
 /// the wall's GUID and its address on the pattern, so it stays through every export while the wall does. Returns the wall.
@@ -452,7 +483,9 @@ fn curtain_wall(w: &mut Step, m: &Model, id: Id, wl: &crate::model::Wall, storey
             None => {
                 let [da, dz, dc] = shape.size.map(|x| x / 2.0);
                 let style = (!material.is_empty()).then(|| w.material_style(m, &material).1).flatten();
-                let body = if shape.is_cut() {
+                let body = if let Some(pr) = &shape.profile {
+                    profiled_mullion(w, pr, shape.size, style)
+                } else if shape.is_cut() {
                     let set = w.faceset(&shape.tris());
                     if let Some(style) = style {
                         w.add(format!("IFCSTYLEDITEM(#{set},(#{style}),$)"));
