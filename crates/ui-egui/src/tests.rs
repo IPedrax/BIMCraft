@@ -5986,16 +5986,21 @@ fn a_snap_shortcut_overrides_the_snaps_for_the_next_pick_only() {
     shortcut(&mut h, "SS");
     assert_eq!(h.state().snap_once, None);
     assert_eq!(kind(&mut h, P2(4030.0, 20.0)), Some(Kind::Midpoint));
-    // One pick: the click goes where it was, unsnapped, and the snaps are back.
+    // One pick: the click goes where it was, unsnapped and not rounded to 10 mm (#915), and the snaps are back.
     shortcut(&mut h, "SO");
-    click(&mut h, P2(4030.0, 20.0));
-    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4030.0, 20.0)]));
+    click(&mut h, P2(4033.0, 21.0));
+    match &h.state().tool {
+        Tool::Wall(points) => {
+            assert!(points.len() == 1 && points[0].dist(P2(4033.0, 21.0)) < 0.5, "{points:?}");
+        }
+        other => panic!("{other:?}"),
+    }
     assert_eq!((h.state().snap_once, kind(&mut h, P2(8030.0, 20.0))), (None, Some(Kind::Endpoint)));
     // Esc takes it away first, leaving the chain; a second Esc drops that.
     shortcut(&mut h, "SO");
     key(&mut h, Key::Escape);
     assert_eq!(h.state().snap_once, None);
-    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4030.0, 20.0)]), "the chain stays");
+    assert!(matches!(&h.state().tool, Tool::Wall(points) if points.len() == 1), "the chain stays");
     key(&mut h, Key::Escape);
     assert_eq!(h.state().tool, Tool::Wall(Vec::new()));
     // Another tool takes it away too.
