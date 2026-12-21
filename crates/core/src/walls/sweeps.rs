@@ -192,7 +192,7 @@ impl WallSweep {
 
 /// Why wall `w`'s sweeps can't be, if they can't: too many, a number out of the model's limits, a wall that isn't upright,
 /// a profile that isn't a profile family of the project's or a type it hasn't, a material the library hasn't.
-pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
+pub fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
     if w.sweeps.is_empty() {
         return Ok(());
     }
@@ -276,6 +276,40 @@ pub(crate) fn check(m: &Model, w: &Wall, who: &str) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// The line of wall `id`'s `face` a sweep runs along, from its end at the wall's start to its end at the wall's end: what a
+/// sweep's height and offsets are measured from, as [`run_length`] measures it (a curved wall's: its ends). None for no such
+/// wall, or a wall with no face there.
+pub fn face_run(m: &Model, id: Id, face: SweepFace) -> Option<(P2, P2)> {
+    let w = m.wall(id)?;
+    let probe = WallSweep {
+        id: Default::default(),
+        guid: Default::default(),
+        profile: String::new(),
+        type_name: String::new(),
+        face,
+        height: 0.0,
+        offset: 0.0,
+        flip: false,
+        material: String::new(),
+        comments: String::new(),
+        mark: String::new(),
+        returns: SweepReturns::default(),
+        vertical: false,
+        along: 0.0,
+        start_offset: 0.0,
+        end_offset: 0.0,
+    };
+    let path = run(m, id, w, &probe, None)?;
+    let (a, b) = (path.at(0.0), path.at(path.length()));
+    if a.dist(b) <= TOL {
+        return None;
+    }
+    Some(match face {
+        SweepFace::Exterior => (b, a),
+        SweepFace::Interior => (a, b),
+    })
 }
 
 /// How long the face is that sweep `i` of wall `id` runs on, what its offsets are measured along: past the location line
@@ -417,6 +451,17 @@ pub(crate) fn built_each(m: &Model, id: Id, index: Option<&Index>) -> Vec<(usize
         out.push((i, b));
     }
     out
+}
+
+/// Sweep `i` of wall `id` as the model builds it, with the others: its triangles, mitred where it meets the same sweep. None (empty)
+/// where it can't be built.
+pub fn built_sweep(m: &Model, id: Id, i: usize) -> Vec<[P3; 3]> {
+    built_sweeps(m, id).into_iter().filter(|(k, _)| *k == i).flat_map(|(_, t)| t).collect()
+}
+
+/// Each of wall `id`'s sweeps as the model builds them together, by its index: what [`built_sweep`] gives each, the wall built once.
+pub fn built_sweeps(m: &Model, id: Id) -> Vec<(usize, Vec<[P3; 3]>)> {
+    built_each(m, id, None).into_iter().map(|(k, b)| (k, b.into_iter().flat_map(|b| b.tris).collect())).collect()
 }
 
 /// How many triangles wall `id`'s sweeps would make together, uncapped: what a command checks against

@@ -2651,6 +2651,17 @@ pub(crate) fn host_holes(m: &Model, host: Id, omitted: Option<&BTreeSet<Id>>, z_
     out
 }
 
+/// Where the upright plane through plan point `p`, running along unit `u`, cuts closed mesh `tris`: each loop of the cut,
+/// outlines and holes alike, as points (along `u` from `p`, up) in mm, counter-clockwise. None where the cut is open (the mesh
+/// isn't closed there). What a reader recovers a profile from: a Revit wall sweep's solid cut square to its run.
+pub fn cut_upright(tris: &[[P3; 3]], p: P2, u: P2) -> Option<Vec<Vec<P2>>> {
+    let len = u.0.hypot(u.1);
+    if !(len.is_finite() && len > 0.0 && p.0.is_finite() && p.1.is_finite()) {
+        return None;
+    }
+    slice_loops(tris, p, P2(u.0 / len, u.1 / len))
+}
+
 /// Where the level plane at height `z` cuts closed mesh `tris`, as its outlines in plan: each loop, an outline and its holes
 /// alike ([`slice_loops`] of the mesh turned on its side, so its upright plane is the level one), what the cut is drawn
 /// with; [`level_slice`]'s regions are what it covers.
