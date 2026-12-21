@@ -26,8 +26,10 @@ note. Patterns show only at Fine detail and a cut image fill only where a layer 
 fills in the picture's average colour. `Material::pictures` and `pictures_mut` are every picture a material names (its texture and
 its image fills): use them wherever a picture is kept, copied or renamed.
 
-The starter library's Grass, Gravel, Wood, Paving and Water have an image fill on their surfaces and the same picture as their
-texture. Their pictures are in `crates/core/assets/materials`, 128 px JPEGs (18 KB in all) that `Picture::bundled` keeps as they are, so a new
+The starter library's Gravel, Wood, Paving and Water have an image fill on their surfaces and the same picture as their
+texture. Grass has its picture as its texture in 3D, and in plan its surface pattern is the Grass fill pattern
+(`fills::GRASS`: tufts of two or three short strokes at 60°, `///`, in two sets on spacings that never line up, so they
+read as scattered) in dark green (`GRASS_PEN`), as a site plan draws a lawn. Their pictures are in `crates/core/assets/materials`, 128 px JPEGs (18 KB in all) that `Picture::bundled` keeps as they are, so a new
 project stays small. Water is 50% transparent (`WATER_TRANSPARENCY`). The sources and licences are in that folder's README and in NOTICE. Paving is CC BY 3.0 and must stay credited.
 
 ## Parameters
