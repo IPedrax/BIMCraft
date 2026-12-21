@@ -78,6 +78,8 @@ impl BimApp {
             start_offset: 0.0,
             end_offset: 0.0,
             along: if vertical { along } else { 0.0 },
+            comments: String::new(),
+            mark: String::new(),
         };
         let face = if exterior { "exterior" } else { "interior" };
         let params = if vertical {
