@@ -7,9 +7,10 @@
 # - A push to a pull request or a work branch cancels the run before it. main's runs are never cut off (see `concurrency`).
 # - Only main saves the build cache, and cache-cleanup.yml keeps the newest entry of each kind inside the repository's 10 GB.
 #   Rune UI's workflow has its own key prefix (`rune`) and goes first when they run short.
-# - macOS is the scarce runner: GitHub runs five macOS jobs at a time in all, and a macOS run takes two hours. Keep it one job, and
-#   think twice before another workflow starts one (rune-ui.yml starts it on main and the Rune work branches only).
-# - A test that runs for more than a few minutes on its own goes in `sweeps` and in the matrix's `--skip` list, not at the end of the
+# - macOS is the scarce runner: GitHub runs five macOS jobs at a time in all. A pull request starts one (the core's tests are left
+#   out of it, see `plan`), a push two. Think twice before another workflow starts one (rune-ui.yml starts it on main and the Rune
+#   work branches only).
+# - A test that runs for more than a few minutes on its own goes in `sweeps` or `oracles` and in `SLOW_TESTS`, not at the end of the
 #   matrix job, where the hostile sweep ran alone for 49 minutes. Each command or payload added to it makes it longer.
 # - A new job that builds the workspace restores the matrix job's cache (`shared-key: fast-check`, `save-if: false`) and saves none.
 name: CI
@@ -26,6 +27,11 @@ on:
 permissions:
   contents: read
 
+# The four tests that run longest, which the `sweeps` and `oracles` jobs run on Linux (keep their filters these four): the hostile sweep and
+# the random-edit oracles of the 3D scene, of a plan and of a section. The matrix leaves them out of the jobs that test the core.
+env:
+  SLOW_TESTS: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again'
+
 # A newer push to the same pull request or work branch makes the run before it pointless. Not on main: a run there that is cut off
 # saves no cache, and main's runs (macOS's took two hours, and nine of seventeen were cut off since 2026-12-05) are what every other
 # run restores. A push to main waits behind the one running, and only the newest waiting one is kept.
@@ -34,35 +40,51 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # What the matrix below runs. A pull request leaves out the core's tests on Windows and macOS (`part: core`): Linux runs them, and a
+  # push to main or to an IPedrax-Test/** branch runs all five, so a break that only Windows or macOS shows waits for that push and
+  # not for the pull request (the maintainer replays a contributor's pull request on such a branch before it goes in). macOS took 70
+  # minutes and Windows 84 with both halves in one job (2026-12-20), and the build is CPU-bound all the way, so two jobs on separate
+  # runners finish sooner than one.
+  #
+  # - Linux: the oldest Ubuntu runner, as the release workflow's Linux job. No debug info, as the others (ci/fast-build.toml). It leaves
+  #   out the four tests that run longest (`SLOW_TESTS`), which `sweeps` and `oracles` run beside it. Before that a run took 120 to 163
+  #   minutes. The rest of the job takes about 55 minutes, so 150 is for a runner 1.5 times slower in every step.
+  # - Windows and macOS compile slowly (Windows 32 minutes, macOS 35, Linux 13). Their timings are kept (below), so a slow run shows
+  #   what is left to cut. `core` also leaves out the four tests (they check the model's logic, not the platform); `rest` builds the
+  #   core optimised to link the desktop against it, and runs everything else. The halves have a cache each, because `-p bimcraft-core`
+  #   and `--workspace --exclude bimcraft-core` build some dependencies with other features than `--workspace` does, so one half
+  #   restoring the other's cache rebuilt 68 of them on macOS. `rest` keeps the key of the one job that came before (`fast`).
+  # - 120 minutes for Windows and macOS: a half takes 55 to 65 minutes on a cold cache. (150 and 180 were for one job doing both,
+  #   which a green run took 85 and 120 minutes at the worst.)
+  plan:
+    name: Plan
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - id: matrix
+        env:
+          PULL_REQUEST: ${{ github.event_name == 'pull_request' }}
+        run: |
+          matrix='[
+            {"name": "Linux", "runner": "ubuntu-22.04", "timeout": 150, "scope": "--workspace", "skip": true, "cache": "fast", "test_flags": "--config ci/fast-build.toml"},
+            {"name": "Windows (core)", "runner": "windows-latest", "timeout": 120, "part": "core", "scope": "-p bimcraft-core", "skip": true, "cache": "fast-core", "test_flags": "--config ci/fast-build.toml --timings"},
+            {"name": "Windows (the rest)", "runner": "windows-latest", "timeout": 120, "part": "rest", "scope": "--workspace --exclude bimcraft-core", "skip": false, "cache": "fast", "test_flags": "--config ci/fast-build.toml --timings"},
+            {"name": "macOS (core)", "runner": "macos-15", "timeout": 120, "part": "core", "scope": "-p bimcraft-core", "skip": true, "cache": "fast-core", "test_flags": "--config ci/fast-build.toml --timings"},
+            {"name": "macOS (the rest)", "runner": "macos-15", "timeout": 120, "part": "rest", "scope": "--workspace --exclude bimcraft-core", "skip": false, "cache": "fast", "test_flags": "--config ci/fast-build.toml --timings"}
+          ]'
+          echo "matrix=$(jq -c --argjson pr "$PULL_REQUEST" 'map(select(($pr | not) or .part != "core"))' <<< "$matrix")" >> "$GITHUB_OUTPUT"
+
   check:
     name: ${{ matrix.name }}
+    needs: plan
     runs-on: ${{ matrix.runner }}
-    # Windows builds and tests the slowest: about 55 minutes before its desktop tests start. Linux and macOS take 55 to 62
-    # minutes with no build cache (a new Rust, or a branch before main has saved one), which 60 left no room for.
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # The oldest Ubuntu runner, as the release workflow's Linux job. No debug info, as Windows and macOS (ci/fast-build.toml).
-          # It leaves out the four tests that run longest, as they do (below), and the `sweeps` job runs them beside it. Before that a run
-          # took 120 to 163 minutes: on 2026-12-18 the core's unit tests took 79, the last 49 of them the hostile sweep alone, and the
-          # no-LAZ tests compiled the core's tests a second time for another 18. The rest of the job takes about 85 minutes, so 150 is
-          # for a runner 1.5 times slower in every step.
-          - { name: Linux, runner: ubuntu-22.04, timeout: 150, test_flags: '--config ci/fast-build.toml', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
-          # Windows and macOS compile slowly (Windows 32 minutes, macOS 35, Linux 13) and took 74 to 92 and 64 to 86 minutes in all on
-          # main. Their crates are built without debug info and the timings are kept (below), so a slow run shows what is left to cut.
-          # They also leave out the four tests that run longest, which the `sweeps` job runs on Linux (keep its filters these four): the
-          # hostile sweep and the random-edit oracles of the 3D scene, of a plan and of a section. They check the model's logic, not the
-          # platform, and were two thirds of the core's test time on Windows (the three first alone: 1,470 of 2,220 seconds; the oracles
-          # of a plan and of a section 21 and 16 minutes, which took the job past its limit).
-          # 150 for Windows: on 2026-12-07 a green run took 85 minutes, and with 31 pull requests joined over it the next was cut
-          # off at 100 in the desktop's tests, 2,393 of 2,464 reported and none failing.
-          - { name: Windows, runner: windows-latest, timeout: 150,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
-          # 150 for macOS: on 2026-12-14 a green run took 119 minutes 45 seconds, and the next, on a runner that took 76 minutes to
-          # compile, was cut off at 120 in the desktop's tests with none failing.
-          # 180 for macOS: the first run on a new cache key compiles all of the dependencies, optimised (a cold run took 131 minutes before).
-          - { name: macOS, runner: macos-15, timeout: 180,test_flags: '--config ci/fast-build.toml --timings', test_args: '-- --skip hostile_params_never_panic_or_break_the_model --skip view3d::update::tests::random_edits --skip oracle_tests::random_edits_bring_a_section --skip oracle_tests::random_edits_draw_a_plan_again' }
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -100,7 +122,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           # `fast` is the settings of ci/fast-build.toml (a change of them does not change the key by itself).
-          key: fast
+          key: ${{ matrix.cache }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
 
@@ -113,18 +135,20 @@ jobs:
         run: cargo i18n check
 
       - name: Clippy
+        if: matrix.part != 'core'
         run: cargo clippy --workspace --all-targets -- -D warnings
 
       # The test fixture of the guest SDK is built with it for WebAssembly: the module the plugin tests load. It is
       # not in the repository, and `cargo test` fails without it here (the tests skip only outside CI). The plugin and
       # window tests run on every runner, so this step does too.
       - name: Sample plugin
+        if: matrix.part != 'core'
         run: |
           rustup target add wasm32-unknown-unknown
           cargo build --manifest-path crates/plugin/tests/sample-plugin/Cargo.toml --target wasm32-unknown-unknown --release
 
       - name: Test
-        run: cargo test --workspace --no-fail-fast ${{ matrix.test_flags }} ${{ matrix.test_args }}
+        run: cargo test ${{ matrix.scope }} --no-fail-fast ${{ matrix.test_flags }} ${{ matrix.skip && env.SLOW_TESTS || '' }}
 
       - uses: actions/upload-artifact@v4
         if: runner.os != 'Linux' && always()
@@ -140,13 +164,19 @@ jobs:
 
   # The four tests the matrix above leaves out, which only Linux runs: the hostile sweep (58 minutes on four cores on 2026-12-18,
   # every command given every hostile value, and still growing with each command and payload) and the random-edit oracles. They are
-  # in the core's unit tests, so this builds only those. Its own job, they used to be the end of the Linux job's core run, alone.
-  # shared-key is the key the matrix job above has on its own (`key: fast`, and the job's name): this job restores its cache and never
-  # saves one, so the repository's 10 GB of caches don't hold a second Linux build.
+  # in the core's unit tests, so these build only those. The sweep is shared out between four jobs (`SWEEP_SHARD`, read by the test:
+  # every fourth command each, the first also the rest of the test) and the oracles are a job of their own, so that no job runs for
+  # longer than the oracle of a plan (21 minutes on Windows), where the four tests together on one runner took 69.
+  # shared-key is the key the matrix job above has on its own (`key: fast`, and the job's name): these jobs restore its cache and never
+  # save one, so the repository's 10 GB of caches don't hold a second Linux build.
   sweeps:
-    name: Linux (long sweeps)
+    name: Linux (hostile sweep ${{ matrix.shard }} of 4)
     runs-on: ubuntu-22.04
-    timeout-minutes: 150
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
 
@@ -162,7 +192,30 @@ jobs:
           save-if: false
 
       - name: Test
-        run: cargo test --no-fail-fast --config ci/fast-build.toml -p bimcraft-core --lib -- hostile_params_never_panic_or_break_the_model view3d::update::tests::random_edits oracle_tests::random_edits_bring_a_section oracle_tests::random_edits_draw_a_plan_again
+        env:
+          SWEEP_SHARD: ${{ matrix.shard }}/4
+        run: cargo test --no-fail-fast --config ci/fast-build.toml -p bimcraft-core --lib -- hostile_params_never_panic_or_break_the_model
+
+  oracles:
+    name: Linux (random-edit oracles)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+
+      - name: Rust
+        run: rustup update stable && rustup default stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: fast-check
+          save-if: false
+
+      - name: Test
+        run: cargo test --no-fail-fast --config ci/fast-build.toml -p bimcraft-core --lib -- view3d::update::tests::random_edits oracle_tests::random_edits_bring_a_section oracle_tests::random_edits_draw_a_plan_again
 
   # The core builds and reads point clouds without LAZ, whose crate is Apache-2.0 only. Its own job: the tests are a second build of the
   # core's, which took 17 to 19 minutes of the Linux job's time (the cache is the matrix job's, as in `sweeps`).

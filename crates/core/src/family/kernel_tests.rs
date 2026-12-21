@@ -12,7 +12,9 @@ fn direct(family: &Family, values: &BTreeMap<String, Val>) -> Result<Vec<Piece>,
     let mut pieces = Vec::new();
     let mut voids = Vec::new();
     for (i, form) in family.forms.iter().enumerate() {
-        let Some(piece) = family.mesh_form(form, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))? else { continue };
+        let Some(piece) = family.mesh_form(form, values, &mut read).map_err(|e| format!("form {}: {e}", i + 1))?.into_iter().next() else {
+            continue;
+        };
         if !form.void {
             pieces.push(piece);
         } else if form.cuts().forms() {

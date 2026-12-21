@@ -121,6 +121,8 @@ mod family_blend_tests;
 #[cfg(test)]
 mod family_clipboard_tests;
 #[cfg(test)]
+mod family_code_tests;
+#[cfg(test)]
 mod family_constraint_tests;
 #[cfg(test)]
 mod family_cutting_tests;
@@ -265,6 +267,10 @@ pub mod loads;
 #[cfg(test)]
 mod macro_files_tests;
 pub mod map;
+#[cfg(test)]
+mod mass_blend_ifc_tests;
+#[cfg(test)]
+mod mass_blend_tests;
 pub mod massing;
 #[cfg(test)]
 mod material_tests;

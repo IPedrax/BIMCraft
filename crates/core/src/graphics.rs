@@ -1274,6 +1274,21 @@ pub fn graphics_of(m: &Model, view: impl Key) -> Option<&Graphics> {
     graphics_of_element(m.elements.get(m.plan_source(view))?)
 }
 
+/// Elements absent from a view's phase or phase filter. Geometry uses this set as well as the look:
+/// a hidden opening must not keep cutting its host wall.
+pub(crate) fn omitted_by_phase(m: &Model, own: &Graphics) -> BTreeSet<Id> {
+    let g = own.resolved(m);
+    let each = Each::of(m, &g);
+    m.elements
+        .iter()
+        .filter_map(|(&id, e)| match crate::phasing::status(m, e, each.at) {
+            None if e.params().is_some() => Some(id),
+            Some(status) if each.filter.is_some_and(|filter| filter.of(status) == crate::phasing::Presentation::NotDisplayed) => Some(id),
+            _ => None,
+        })
+        .collect()
+}
+
 /// What a view's graphics come to for each element of the model. Its maps are shared by its copies: a look is kept with the
 /// model ([`crate::derived::Derived::look`]) and brought up to date by what an edit changed.
 #[derive(Clone, Default, PartialEq)]
