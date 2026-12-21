@@ -772,7 +772,7 @@ needs: the size, spacing and direction of each field, written on the plan for th
 who supplies the trusses. They follow Revit's two tags. A **framing callout** (Revit's beam system span tag) is a `tag` with
 `span`: a line square to the members of a framed floor, roof or wall, with a half arrowhead at each end, lettered with the
 first main member it crosses and the framing type's spacing, as `2x10 JOISTS @ 16" O.C.` (imperial projects give the spacing
-in inches; metric ones in the project's units). `span: true` lays it across the field, at the middle of the members, from the
+in inches; metric ones in the project's units). Its lettering stands on a paper-coloured box that clears the members under it, as a framing plan masks its callouts. `span: true` lays it across the field, at the middle of the members, from the
 first to the last; a roof takes `slope` to pick a slope, else the one with the most rafters. A **framing tag** (Revit's
 structural framing tag) is a `tag` with `member`, a member's lasting key as `framing` lists it; it reads the member's section
 (`(2) ` before it for plies) and stands at the member's middle plus its offset, so it follows the member through an edit that
