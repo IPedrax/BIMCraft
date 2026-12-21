@@ -180,6 +180,8 @@ pub mod fills;
 mod fixtures;
 #[cfg(test)]
 mod flip_tests;
+#[cfg(test)]
+mod flow_tests;
 mod font;
 #[cfg(test)]
 mod formula_visibility_tests;
@@ -222,6 +224,8 @@ pub mod graphics;
 pub mod grids;
 pub mod groups;
 pub mod handles;
+#[cfg(test)]
+mod hardscape_tests;
 pub mod headings;
 #[cfg(test)]
 mod host_void_tests;
@@ -251,6 +255,10 @@ pub mod insert;
 mod join_cleanup_tests;
 #[cfg(test)]
 mod join_geometry_tests;
+#[cfg(test)]
+mod landscape_tests;
+#[cfg(test)]
+mod landxml_tests;
 pub mod language;
 pub mod lenient;
 pub mod library;
@@ -306,6 +314,13 @@ pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
 pub mod places;
+#[cfg(test)]
+mod plant_family_tests;
+#[cfg(test)]
+mod planting_area_tests;
+#[cfg(test)]
+mod planting_tests;
+pub mod plants;
 pub mod plumbing;
 pub mod printset;
 pub mod progress;
@@ -393,6 +408,8 @@ pub mod shell;
 mod shell_tests;
 pub mod shortcuts;
 pub mod site;
+#[cfg(test)]
+mod site_tests;
 pub mod skeleton;
 pub mod sketch;
 pub mod snap;
@@ -423,6 +440,8 @@ mod title_block_family_tests;
 mod title_block_sheet_tests;
 pub mod title_starters;
 pub mod titleblock;
+#[cfg(test)]
+mod toposurface_tests;
 pub mod triad;
 pub mod triangulation;
 pub mod underlay;
