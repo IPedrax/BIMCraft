@@ -233,7 +233,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23460
+#: crates/core/src/commands.rs:23472
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -251,7 +251,7 @@ msgid "Desk"
 msgstr "Schreibtisch"
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23253
+#: crates/core/src/commands.rs:23265
 msgid "Detail"
 msgstr ""
 
@@ -328,9 +328,9 @@ msgstr "Elektro Beleuchtung"
 msgid "Electrical Power"
 msgstr "Elektro Energie"
 
-#: crates/core/src/commands.rs:23092
-#: crates/core/src/commands.rs:23120
-#: crates/core/src/commands.rs:29657
+#: crates/core/src/commands.rs:23104
+#: crates/core/src/commands.rs:23132
+#: crates/core/src/commands.rs:29669
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
@@ -707,7 +707,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:6678
-#: crates/core/src/commands.rs:27706
+#: crates/core/src/commands.rs:27718
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9902
@@ -1029,8 +1029,8 @@ msgstr "Estrich"
 msgid "Seat Height"
 msgstr "Sitzhöhe"
 
-#: crates/core/src/commands.rs:22980
-#: crates/core/src/commands.rs:29656
+#: crates/core/src/commands.rs:22992
+#: crates/core/src/commands.rs:29668
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"
@@ -1314,7 +1314,7 @@ msgstr "Unbegrenzte Höhe"
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23833
+#: crates/core/src/commands.rs:23845
 msgid "Unnamed"
 msgstr "Unbenannt"
 
