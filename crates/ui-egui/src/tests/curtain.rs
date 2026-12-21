@@ -139,7 +139,7 @@ fn edit_pattern_fits_evenly_and_anchors_rows_to_levels() {
     h.state_mut().open_curtain_editor("Loose CW");
     h.run();
     choose(&mut h, "Column Fit", "Fit Evenly");
-    pick(&mut h, egui::accesskit::Role::CheckBox, "Restart pattern at levels crossing");
+    pick(&mut h, Role::CheckBox, "Restart pattern at levels crossing");
     press(&mut h, "OK");
     let l = h.state().session.model.types.wall["Loose CW"].curtain.clone().unwrap();
     assert_eq!(l.columns.fit, bimcraft_core::curtain::Fit::Evenly);
@@ -900,4 +900,87 @@ fn a_wall_on_its_centre_line_made_a_curtain_wall_asks_which_face_its_line_goes_t
     );
     h.state_mut().session.execute("undo", &json!({})).unwrap();
     assert_eq!(walls(&h)[0].1.type_name, "Generic - 200mm", "one step");
+}
+
+/// A project with the profile family "Mull" (a T, 80 by 100, type `Std`).
+const MULL: &str = r#"family {"name": "Mull", "category": "profile", "types": {"Std": {}}, "profile": [{"start": [-10, -60], "end": [30, -60]}, {"start": [30, -60], "end": [30, 20]}, {"start": [30, 20], "end": [40, 20]}, {"start": [40, 20], "end": [40, 40]}, {"start": [40, 40], "end": [-40, 40]}, {"start": [-40, 40], "end": [-40, 20]}, {"start": [-40, 20], "end": [-10, 20]}, {"start": [-10, 20], "end": [-10, -60]}]}"#;
+
+#[test]
+fn a_mullion_types_profile_is_picked_in_type_properties_and_greys_its_width_and_depth() {
+    let mut h = app(MULL);
+    let mullion = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(mullion);
+    h.run();
+    assert_eq!(combo_value(&h, "Profile"), "Default (Rectangular)");
+    choose(&mut h, "Profile", "Mull : Std");
+    press(&mut h, "OK");
+    let m = &h.state().session.model;
+    let t = &m.types.mullion["50 x 150"];
+    assert!(t.is_profiled(), "{}", h.state().status.text);
+    // Opened again: the profile shown, and its width and depth the outline's box, which can't be typed.
+    let again = crate::properties::TypeDialog::new(m, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(again);
+    h.run();
+    assert_eq!(combo_value(&h, "Profile"), "Mull : Std");
+    assert!(field_text(&h, "Width").starts_with("80"), "{}", field_text(&h, "Width"));
+    assert!(h.get_by_role_and_label(Role::TextInput, "Width").accesskit_node().is_disabled());
+    // Back to the rectangle, as wide and deep as the box.
+    choose(&mut h, "Profile", "Default (Rectangular)");
+    press(&mut h, "OK");
+    let t = &h.state().session.model.types.mullion["50 x 150"];
+    assert!(!t.is_profiled() && t.width() == 80.0 && t.depth() == 100.0, "{:?} {}", t.profile, h.state().status.text);
+}
+
+#[test]
+fn a_corner_mullion_type_has_no_profile_row() {
+    let mut h = app(MULL);
+    let corner = crate::properties::TypeDialog::new(&h.state().session.model, "cornermullion", "150 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(corner);
+    h.run();
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Profile").is_none());
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Position").is_none(), "not a corner mullion's, as in Revit");
+}
+
+#[test]
+fn a_mullion_types_angle_and_position_are_set_in_type_properties_as_in_revit() {
+    let mut h = app(MULL);
+    let mullion = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(mullion);
+    h.run();
+    assert_eq!(combo_value(&h, "Position"), "Perpendicular to Face");
+    choose(&mut h, "Position", "Parallel to Ground");
+    type_into(&mut h, "Angle", "15");
+    press(&mut h, "OK");
+    let t = &h.state().session.model.types.mullion["50 x 150"];
+    assert_eq!(t.position, bimcraft_core::curtain::MullionPosition::ParallelToGround, "{}", h.state().status.text);
+    assert_eq!(t.rotation, 15.0);
+    // Opened again, both as set.
+    let again = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+    h.state_mut().type_dialog = Some(again);
+    h.run();
+    assert_eq!(combo_value(&h, "Position"), "Parallel to Ground");
+    assert!(field_text(&h, "Angle").starts_with("15"), "{}", field_text(&h, "Angle"));
+}
+
+/// Type Properties of a mullion type with its Profile set, for a person to look at: `BIMCRAFT_MULLION_SHOTS=<folder>` writes it in
+/// both layouts, light and dark.
+#[test]
+fn mullion_profile_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_MULLION_SHOTS") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    for (prof, own) in [("bimcraft", true), ("rev", false)] {
+        for (dark, look) in [(false, "light"), (true, "dark")] {
+            let mut h = if own { bimcraft(MULL) } else { app(MULL) };
+            h.set_size(egui::vec2(1400.0, 900.0));
+            if dark {
+                h.ctx.set_theme(egui::Theme::Dark);
+            }
+            h.state_mut()
+                .run("type", serde_json::json!({"category": "mullion", "name": "50 x 150", "profile": {"family": "Mull", "type": "Std"}}));
+            let d = crate::properties::TypeDialog::new(&h.state().session.model, "mullion", "50 x 150".into(), Vec::new(), true);
+            h.state_mut().type_dialog = Some(d);
+            h.run_steps(8);
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("type-properties-{prof}-{look}.png"))).unwrap();
+        }
+    }
 }

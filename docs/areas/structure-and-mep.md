@@ -319,7 +319,9 @@ The rules, in the wall's own frame (`s` along its location line from its start, 
   the framed length's start, end or middle; a grid stud is left out where it would stand in a rough opening or nearer than its
   thickness to another upright. An upright shorter than it is thick is left out.
 - Each door and window hosted in the wall has a rough opening as wide as it plus the allowance, centred on it, from a window's sill
-  (a door's: the wall's base) up to its head plus the allowance. Jacks stand beside it from the bottom plates to its top, kings
+  (a door's: the wall's base) up to its head plus the allowance. A door raised off the floor (its `sill`) high enough for its
+  sill plates to clear the bottom plates is framed as a window, from its sill, the bottom plates running under it; one raised
+  less is framed from the wall's base as a door on the floor. Jacks stand beside it from the bottom plates to its top, kings
   outside them full height, a header on the jacks from the outer face of one to the other's (its plies side by side, centred in
   the layer; a `flat` one as wide as the layer, its plies stacked), a window's sill plates under it between the jacks, and
   cripples at the grid stations inside it, over the header up to the top plates and, under a window, from the bottom plates

@@ -1528,19 +1528,23 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
     let span = |p: &curtain::Part, size: [f64; 3]| {
         corners(p, size).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), c| (lo.min(c[2]), hi.max(c[2])))
     };
+    // A part drawn from its triangles (a shaped wall's cut part, a profiled mullion): where the cut plane passes through its
+    // own faces, or seen below it, its middle; each ring of it, a profile's holes too.
+    let slices = |p: &curtain::Part, s: &curtain::Shape| -> Vec<Vec<P2>> {
+        let [along, up, across] = p.centre;
+        let (ax, o) = (f.axes(along, p.turn), f.at(along, up, across));
+        let world = |c: [f64; 3]| std::array::from_fn(|k| o[k] + ax[0][k] * c[0] + ax[1][k] * c[1] + ax[2][k] * c[2]);
+        let tris: Vec<[[f64; 3]; 3]> = s.tris().into_iter().map(|t| t.map(world)).collect();
+        let (lo, hi) = tris.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2])));
+        let z = if lo <= range.cut && range.cut < hi { range.cut } else { (lo + hi) / 2.0 };
+        view3d::level_slice(&tris, z)
+    };
     let ring = |p: &curtain::Part, s: &curtain::Shape| -> Vec<P2> {
         if s.plan.is_some() {
             return p.corners(s).iter().map(|q| f.at(q[0], 0.0, q[1])).map(|c| P2(c[0], c[1])).collect();
         }
-        if s.face.is_some() {
-            // A shaped wall's cut part: where the cut plane passes through its own faces, or seen below it, its middle.
-            let [along, up, across] = p.centre;
-            let (ax, o) = (f.axes(along, p.turn), f.at(along, up, across));
-            let world = |c: [f64; 3]| std::array::from_fn(|k| o[k] + ax[0][k] * c[0] + ax[1][k] * c[1] + ax[2][k] * c[2]);
-            let tris: Vec<[[f64; 3]; 3]> = s.tris().into_iter().map(|t| t.map(world)).collect();
-            let (lo, hi) = tris.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), q| (lo.min(q[2]), hi.max(q[2])));
-            let z = if lo <= range.cut && range.cut < hi { range.cut } else { (lo + hi) / 2.0 };
-            return view3d::level_slice(&tris, z).into_iter().max_by_key(Vec::len).unwrap_or_default();
+        if s.face.is_some() || s.profile.is_some() {
+            return slices(p, s).into_iter().max_by_key(Vec::len).unwrap_or_default();
         }
         let c = corners(p, s.size);
         if f.leans() {
@@ -1616,17 +1620,59 @@ fn curtain_plan(d: &mut Drawing, m: &Model, look: &Look, wall: &CurtainInPlan, r
         else {
             continue;
         };
-        let r = ring(p, s);
-        if r.len() < 3 {
+        // A profiled mullion is its outline where the plan cuts it, holes and all; the rest their box's ring. An upright one on
+        // an upright face is cut square, so its cut is its own outline: filled in triangles round its holes (a fill has no
+        // holes), and its outline and holes inked, each once. One lying in the plane, or on a leaning face, is sliced.
+        let own_rings = s.profile.as_ref().filter(|q| q.upright && !f.leans()).map(|q| {
+            let [along, up, across] = p.centre;
+            let (ax, o) = (f.axes(along, p.turn), f.at(along, up, across));
+            let at = |c: &P2| P2(o[0] + ax[0][0] * c.0 + ax[1][0] * c.1, o[1] + ax[0][1] * c.0 + ax[1][1] * c.1);
+            q.rings
+                .iter()
+                .map(|r| {
+                    (
+                        r.outer.iter().map(at).collect::<Vec<P2>>(),
+                        r.holes.iter().map(|h| h.iter().map(at).collect()).collect::<Vec<Vec<P2>>>(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        });
+        let (fills, rings): (Vec<Vec<P2>>, Vec<Vec<P2>>) = match &own_rings {
+            Some(regions) => (
+                regions.iter().flat_map(|(outer, holes)| holed(outer, holes)).collect(),
+                regions.iter().flat_map(|(outer, holes)| std::iter::once(outer.clone()).chain(holes.iter().cloned())).collect(),
+            ),
+            None if s.profile.is_some() => {
+                let r: Vec<Vec<P2>> = slices(p, s).into_iter().filter(|r| r.len() >= 3).collect();
+                (r.clone(), r)
+            }
+            None => (vec![ring(p, s)], vec![ring(p, s)]),
+        };
+        if rings.iter().all(|r| r.len() < 3) {
             continue;
         }
         let own = look.part(PartKind::Mullion);
         if !own.cut.no_fill.unwrap_or_else(|| look.no_fill(id, true)) {
             let filled = own.cut.fill.map_or_else(|| look.cut_fill(id, POCHE), |[r, g, b]| Rgb(r, g, b));
-            d.fill(std::slice::from_ref(&r), if own.halftone { look.fade().apply(filled) } else { filled });
+            d.fill(&fills, if own.halftone { look.fade().apply(filled) } else { filled });
         }
-        ink(d, &r, PartKind::Mullion, true, true);
+        for r in &rings {
+            ink(d, r, PartKind::Mullion, true, true);
+        }
     }
+}
+
+/// Region `outer` less `holes` as rings a fill draws with its holes open, a fill having none: the region itself when it has
+/// no holes, else its triangles (constrained to its edges, so each front end fills them as they are). Should it not
+/// triangulate, its outline whole.
+fn holed(outer: &[P2], holes: &[Vec<P2>]) -> Vec<Vec<P2>> {
+    if holes.is_empty() {
+        return vec![outer.to_vec()];
+    }
+    crate::triangulation::constrained(outer, holes, &[], &[]).map_or_else(
+        |_| vec![outer.to_vec()],
+        |t| t.triangles.iter().map(|k| k.iter().map(|i| t.points.get(*i).copied().unwrap_or_default()).collect()).collect(),
+    )
 }
 
 /// What an object style is asked by: a primitive's owner and its subcategory.
@@ -3697,6 +3743,8 @@ fn section_base_cancellable(
     let mut cuts: std::collections::BTreeMap<Id, Vec<Vec<P2>>> = std::collections::BTreeMap::new();
     // A framed floor's or roof's members where the line cuts them: filled with the rest, patterned in their own material.
     let mut joists: std::collections::BTreeMap<Id, Vec<Vec<P2>>> = std::collections::BTreeMap::new();
+    // What a roof's fascias cut (a roof's meshes are its fascias): drawn in their own poché, never banded by the roof's layers.
+    let mut trims: std::collections::BTreeMap<Id, Vec<Vec<P2>>> = std::collections::BTreeMap::new();
     #[cfg(test)]
     let solids: Vec<&view3d::Solid> = work.shown(&look).collect();
     d.part(Part::Cut);
@@ -3764,6 +3812,9 @@ fn section_base_cancellable(
             let ring: Vec<P2> = ring.into_iter().map(|q| P2(q.0 + first, q.1)).collect();
             if joist {
                 joists.entry(s.owner()).or_default().push(ring.clone());
+            }
+            if matches!(s, view3d::Solid::Mesh { .. }) && matches!(m.elements.get(s.owner()), Some(Element::Roof(_))) {
+                trims.entry(s.owner()).or_default().push(ring.clone());
             }
             if member {
                 members.push((s.owner(), ring.clone()));
@@ -4187,8 +4238,12 @@ fn section_base_cancellable(
         // A shaped floor's or roof's over a level underside: the layers above its variable one from the top, those below it
         // from the bottom, the variable one between; any other's in proportion to their thicknesses.
         let variable = m.variable_under(owner);
+        let fascias = trims.get(&owner).map_or(&[][..], Vec::as_slice);
         d.owner = Some(owner);
         for r in rings {
+            if fascias.contains(r) {
+                continue;
+            }
             let Some([a0, b0, b1, a1]) = quad(r) else { continue };
             // Where each layer starts down from the top at each end.
             let down = |top: P2, bottom: P2| {
@@ -5914,6 +5969,30 @@ pub(crate) fn plan_raw(
     // plane, in projection, but where what is cut covers them.
     d.stage(stage::SLANT);
     for (&id, e) in all().filter(|_| !up).filter(|(id, _)| shown(**id)) {
+        // A roof's fascias ([`crate::fascia`]), as a wall's sweeps: cut, or seen from above down to the view depth.
+        if let Element::Roof(_) = e {
+            // Roofs > Fascias hidden: none drawn.
+            if resolved.hides("rooffascia") {
+                continue;
+            }
+            d.drawing(Some(id));
+            d.sub(Some("rooffascia"));
+            for b in crate::fascia::built(m, id) {
+                if b.top <= range.depth - TOL || b.bottom > range.cut {
+                    continue;
+                }
+                d.owner = Some(id);
+                if b.bottom < range.cut && b.top > range.cut {
+                    for ring in crate::family::views::plan_cut_outlines(&b.tris, range.cut) {
+                        d.line(&ring, Pen::CUT, INK, true);
+                    }
+                } else {
+                    d.line(&b.footprint, BY_CATEGORY, INK, true);
+                }
+            }
+            d.sub(None);
+            continue;
+        }
         let Element::Wall(w) = e else { continue };
         d.drawing(Some(id));
         // Its sweeps ([`walls::sweeps`]): one the cut plane crosses, its cut outline in the cut pen; one under it, down to the

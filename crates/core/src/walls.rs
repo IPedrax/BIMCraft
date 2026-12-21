@@ -1049,24 +1049,31 @@ impl Plane {
 /// or floor it's attached to, that one's plane there (each of a roof's slopes over its own part of
 /// the plan, in convex pieces), and outside it still `own`.
 #[derive(Clone)]
-struct Bound {
-    regions: Vec<(Vec<P2>, Plane)>,
+pub(crate) struct Bound {
+    regions: crate::derived::RoofBound,
     own: f64,
 }
 
 impl Bound {
     /// The roof or floor `id` from below (with `top`, from above), or `own` without one.
     fn of(m: &Model, id: Option<Guid>, top: bool, own: f64) -> Bound {
+        // From below its underside (a shaped one's level under a variable layer), from above its top: kept with the model
+        // until it changes, as a wall's height is asked again and again.
+        if let Some(rid) = id.and_then(|g| m.elements.id(g))
+            && let Some(Element::Roof(r)) = m.elements.get(rid)
+        {
+            let regions = m.derived.roof_bound(m, rid, top, || {
+                m.roof_prisms(r)
+                    .into_iter()
+                    .flat_map(|(ring, bottom, up)| {
+                        let plane = if top { up } else { bottom };
+                        convex_pieces(&ring).into_iter().map(move |c| (c, plane))
+                    })
+                    .collect()
+            });
+            return Bound { regions, own };
+        }
         let regions = match id.and_then(|id| m.elements.get(id)) {
-            // From below its underside (a shaped one's level under a variable layer), from above its top.
-            Some(Element::Roof(r)) => m
-                .roof_prisms(r)
-                .into_iter()
-                .flat_map(|(ring, bottom, up)| {
-                    let plane = if top { up } else { bottom };
-                    convex_pieces(&ring).into_iter().map(move |c| (c, plane))
-                })
-                .collect(),
             // A shaped one's underside under a variable layer: level.
             Some(Element::Floor(f)) if !top && m.floor_under(f).is_some() => {
                 let under = m.floor_under(f).map_or(Plane::flat(0.0), |(p, _)| p);
@@ -1086,7 +1093,7 @@ impl Bound {
             Some(Element::Toposolid(t)) if top => crate::site::cutfill::ground(m, t),
             _ => Vec::new(),
         };
-        Bound { regions, own }
+        Bound { regions: std::sync::Arc::new(regions), own }
     }
 
     /// The plane over `q`: of the part over it, or within a millimetre of it; of two, the lower.
@@ -1096,7 +1103,7 @@ impl Bound {
     }
 
     /// Its height over `q`.
-    fn at(&self, q: P2) -> f64 {
+    pub(crate) fn at(&self, q: P2) -> f64 {
         self.over(q).map_or(self.own, |p| p.at(q))
     }
 
@@ -1104,7 +1111,7 @@ impl Bound {
     fn parts(&self, ring: Vec<P2>) -> Vec<(Vec<P2>, Plane)> {
         let mut out = Vec::new();
         let mut rest = vec![ring];
-        for (piece, plane) in &self.regions {
+        for (piece, plane) in self.regions.iter() {
             let mut outside = Vec::new();
             for r in rest {
                 let (inn, out_) = split(r, piece);
@@ -1194,7 +1201,7 @@ pub fn underside(m: &Model, id: Id, q: P2) -> Option<f64> {
 }
 
 /// A wall's base and top: what it's attached to, or a level plane.
-fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
+pub(crate) fn bounds(m: &Model, w: &Wall) -> (Bound, Bound) {
     (Bound::of(m, w.attach_base, true, m.own_base(w)), Bound::of(m, w.attach_top, false, m.own_top(w)))
 }
 
@@ -1224,7 +1231,7 @@ pub(crate) fn profile(m: &Model, w: &Wall, top: bool, off: f64, s0: f64, s1: f64
     let axis = Axis::of(w);
     let (p, q) = (axis.at(s0, off), axis.at(s1, off));
     let mut cuts = vec![s0, s1];
-    for (ring, _) in &bound.regions {
+    for (ring, _) in bound.regions.iter() {
         cuts.extend(geom::ring_edges(ring).filter_map(|(a, b)| geom::crossing(p, q, a, b)).map(|t| s0 + t * (s1 - s0)));
     }
     cuts.sort_by(f64::total_cmp);
@@ -1255,6 +1262,14 @@ pub fn heights(m: &Model, w: &Wall) -> (f64, f64) {
     if w.attach_base.is_none() && w.attach_top.is_none() {
         return (m.own_base(w), m.own_top(w));
     }
+    // Measured against what it's attached to once for the model as it is: joins, bounds and every piece of its solid ask.
+    m.derived.wall_heights(m, w, || measured_heights(m, w))
+}
+
+/// [`heights`] of a wall attached to a roof or a floor: its faces' and centre line's lowest base and highest top along it.
+fn measured_heights(m: &Model, w: &Wall) -> (f64, f64) {
+    #[cfg(test)]
+    MEASURED.with(|n| n.set(n.get() + 1));
     let (base, top) = bounds(m, w);
     let (axis, (ext, int)) = (Axis::of(w), faces(m, w));
     let len = axis.length();
@@ -1289,7 +1304,7 @@ pub fn hole(m: &Model, w: &Wall, e: &Element, o: &Opening) -> Option<Hole> {
 }
 
 /// A column's base and top: what it's attached to, or a level plane.
-fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
+pub(crate) fn column_bounds(m: &Model, col: &crate::model::Column) -> (Bound, Bound) {
     (Bound::of(m, col.attach_base, true, m.column_own_base(col)), Bound::of(m, col.attach_top, false, m.column_own_top(col)))
 }
 
@@ -1495,7 +1510,7 @@ fn prisms_holed(m: &Model, id: Id, openings: bool, voided: bool, index: Option<&
             }
             continue;
         }
-        let flat = |z: f64| Bound { regions: Vec::new(), own: z };
+        let flat = |z: f64| Bound { regions: Default::default(), own: z };
         let mut floors: Vec<Bound> = vec![base.clone()];
         let mut ceilings: Vec<Bound> = Vec::new();
         for (g0, g1) in gaps {
@@ -1923,4 +1938,16 @@ mod tests {
         assert_eq!(at(100003), Hole { s0: 1550.0, s1: 2450.0, bottom: 500.0, top: 2600.0 });
         assert_eq!(at(100004), Hole { s0: 3900.0, s1: 5100.0, bottom: 1400.0, top: 2900.0 });
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many attached walls' heights this thread has measured against what they're attached to (tests only).
+    static MEASURED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// How many attached walls' heights this thread has measured so far (tests only).
+#[cfg(test)]
+pub(crate) fn heights_measured() -> usize {
+    MEASURED.with(|n| n.get())
 }

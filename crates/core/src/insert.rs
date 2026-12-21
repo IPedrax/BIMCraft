@@ -390,6 +390,15 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                 {
                     here(&Kind::Material, &mut x.material);
                 }
+                // A fascia type's profile family comes with it, and its material.
+                if c == "fascia"
+                    && let Some(x) = t.fascia.get_mut(&name)
+                {
+                    here(&Kind::Family, &mut x.profile);
+                    if !x.material.is_empty() {
+                        here(&Kind::Material, &mut x.material);
+                    }
+                }
             }
             _ => {}
         }
@@ -604,6 +613,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "curtainpanel" => one(&mut t.curtain_panel, Some(&f.curtain_panel), name),
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),
             "cornermullion" => one(&mut t.corner_mullion, Some(&f.corner_mullion), name),
+            "fascia" => one(&mut t.fascia, Some(&f.fascia), name),
             "framing" => one(&mut t.framing, Some(&f.framing), name),
             run => one(t.runs.entry(run.to_string()).or_default(), f.runs.get(run), name),
         },
