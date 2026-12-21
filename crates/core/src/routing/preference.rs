@@ -51,6 +51,35 @@ pub struct FittingRule {
     pub min: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
+    /// When it applies, besides its sizes (none: always).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<When>,
+}
+
+/// When a fitting rule applies: to a system of one of `domain` (a system's classification: `waste`, `vent`…), and where
+/// the flow goes `from` one way `to` another (a junction's branch into the run it joins; an elbow's runs either way
+/// round), each as the plumbing code tells horizontal from vertical ([`super::dwv`]). Each left out holds for any: a
+/// drain's preference picks a sanitary tee only where a branch drops into a stack.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct When {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub domain: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<super::dwv::Orientation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<super::dwv::Orientation>,
+}
+
+impl When {
+    /// Whether it holds at a joint of a system of `domain` (none: its runs belong to no system the codes define), whose
+    /// flow goes `from` one way `to` another; `either`, either way round (an elbow's).
+    pub fn holds(&self, domain: Option<&str>, from: super::dwv::Orientation, to: super::dwv::Orientation, either: bool) -> bool {
+        let domain_ok = self.domain.is_empty() || domain.is_some_and(|d| self.domain.iter().any(|x| x == d));
+        let way =
+            |f: super::dwv::Orientation, t: super::dwv::Orientation| self.from.is_none_or(|x| x == f) && self.to.is_none_or(|x| x == t);
+        domain_ok && (way(from, to) || (either && way(to, from)))
+    }
 }
 
 /// What a branch meeting a run's side is joined with.
@@ -210,6 +239,20 @@ impl RoutingPreference {
                     && !f.types.contains_key(t)
                 {
                     return Err(format!("the {group} rule names type `{t}`, which family `{}` hasn't", rule.family));
+                }
+                if let Some(w) = &rule.when {
+                    let classes = self.carrier.classifications();
+                    if w.domain.len() > classes.len() {
+                        return Err(format!("the {group} rule of `{}` names each domain once", rule.family));
+                    }
+                    if let Some(d) = w.domain.iter().find(|d| !classes.contains(&d.as_str())) {
+                        return Err(format!(
+                            "the {group} rule of `{}` applies to domain `{d}`, which a {} system isn't: one of {}",
+                            rule.family,
+                            self.carrier.noun(),
+                            classes.join(", ")
+                        ));
+                    }
                 }
                 let lo = rule.min.unwrap_or(0.0);
                 if [rule.min, rule.max].iter().flatten().any(|x| !x.is_finite() || *x < 0.0) || rule.max.is_some_and(|x| x < lo) {

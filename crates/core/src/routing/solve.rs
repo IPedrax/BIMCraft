@@ -30,6 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{Value, json};
 
 use super::contract::{FittingRole, Part, TrayOrientation};
+use super::dwv::{FittingsByOrientation, Orientation, Verdict};
 use super::fitting::{FittingOf, dist, dot, node_of};
 use super::ports::{End as PortEnd, Ports};
 use super::preference::{Junction, RunSection, routed};
@@ -46,6 +47,9 @@ pub const STRAIGHT: f64 = 0.5;
 pub const MIN_STUB: f64 = 1.0;
 /// The most joints one command's step solves; past it, it solves none and says to run `fittings`.
 pub const MAX_JOINTS_PER_STEP: usize = 20_000;
+/// How far off square a tee's branch may come in, degrees: a branch falling at a drain's slope into a stack is pitched
+/// by it (a sanitary tee's branch is made for it), and the fitting stands square to the run it joins.
+pub const PITCH: f64 = 3.0;
 
 const UP: P3 = [0.0, 0.0, 1.0];
 
@@ -100,6 +104,8 @@ pub(crate) struct Arm {
     pub join: bool,
     /// Its far end, where the next joint is.
     pub other: P3,
+    /// The system it belongs to, by name.
+    pub system: String,
 }
 
 /// A run whose side a joint lies on.
@@ -161,6 +167,7 @@ fn arm_of(m: &Model, id: Id, at_end: bool) -> Option<Arm> {
         imported: r.imported.is_some(),
         join: r.join,
         other,
+        system: r.system.clone(),
     })
 }
 
@@ -363,13 +370,31 @@ pub(crate) fn raw_want(m: &Model, site: &Site, existing: &[(Id, Component)]) -> 
     if group.is_empty() {
         return Want::Nothing;
     }
+    let way = way_of(m, site);
+    let table = (site.carrier == Carrier::Pipe).then(|| m.rules::<FittingsByOrientation>());
+    // What the plumbing code's table refused, and what it allows there instead.
+    let mut refused: Option<String> = None;
     for rule in group {
         if rule.min.is_some_and(|lo| lead.size < lo - 1e-6) || rule.max.is_some_and(|hi| lead.size > hi + 1e-6) {
+            continue;
+        }
+        if let Some(w) = &rule.when
+            && !w.holds(way.domain.as_deref(), way.from, way.to, way.either)
+        {
             continue;
         }
         let Some(f) = m.families.get(&rule.family) else { continue };
         let Some(role) = &f.routing else { continue };
         if role.carrier != site.carrier || !parts.contains(&role.part) {
+            continue;
+        }
+        if let (Some(table), Some(domain)) = (&table, &way.domain)
+            && matches!(role.part, Part::Elbow | Part::Tee | Part::Wye)
+            // An elbow's turn is held to the code less the pitch a drain falls at, as a tee's branch is (`PITCH`).
+            && let Verdict::Refused(instead) =
+                table.verdict(domain, way.from, way.to, role.part, way.angle.filter(|_| role.part == Part::Elbow).map(|a| a - PITCH))
+        {
+            refused = Some(instead);
             continue;
         }
         // The rule's type; else the one the fitting there has, of the same family; else the family's first.
@@ -396,6 +421,19 @@ pub(crate) fn raw_want(m: &Model, site: &Site, existing: &[(Id, Component)]) -> 
         2 if !site.arms.is_empty() => format!(" turning {:.1}°", degrees(site.arms[0].dir, scale(site.arms[1].dir, -1.0))),
         _ => String::new(),
     };
+    if let (Some(instead), Some(domain)) = (refused, &way.domain) {
+        return Want::Warn(format!(
+            "a {domain} {} going from {} to {} at {} takes {instead} by the plumbing code's fittings by direction: no {what} rule of {} \
+             type `{}` gives one for {}{angle}",
+            noun(site),
+            way.from.word(),
+            way.to.word(),
+            shown(site.at),
+            lead.category,
+            lead.type_name,
+            size_shown(&lead.sec)
+        ));
+    }
     Want::Warn(format!(
         "no {what} rule of {} type `{}` fits {}{angle} at {}",
         lead.category,
@@ -442,6 +480,33 @@ pub(crate) fn want(m: &Model, site: &Site, ports: &Ports, index: &crate::walls::
         }
     }
     raw
+}
+
+/// What a joint is to a rule's `when` and to the plumbing code's table: the classification of its runs' system, where its
+/// flow goes from and to (a junction's branch into its run; else its first two runs, either way round), and its turn.
+struct Way {
+    domain: Option<String>,
+    from: Orientation,
+    to: Orientation,
+    either: bool,
+    angle: Option<f64>,
+}
+
+fn way_of(m: &Model, site: &Site) -> Way {
+    let table = m.rules::<FittingsByOrientation>();
+    let systems = m.systems(site.carrier);
+    let lead = first(site);
+    let domain = lead.into_iter().chain(site.arms.iter()).find_map(|a| systems.get(&a.system)).map(|s| s.classification.clone());
+    let o = |a: &Arm| table.orientation(a.dir);
+    let level = lead.map_or(Orientation::Horizontal, o);
+    match site.arms.as_slice() {
+        [a, b] => Way { domain, from: o(a), to: o(b), either: true, angle: Some(degrees(a.dir, scale(b.dir, -1.0))) },
+        [_, _, _] => match inline_pair(site) {
+            Some((i, _, k)) => Way { domain, from: o(&site.arms[k]), to: o(&site.arms[i]), either: false, angle: None },
+            None => Way { domain, from: level, to: level, either: true, angle: None },
+        },
+        _ => Way { domain, from: level, to: level, either: true, angle: None },
+    }
 }
 
 fn noun(site: &Site) -> &'static str {
@@ -583,7 +648,15 @@ fn frames(site: &Site, role: &FittingRole, open: bool) -> Vec<Frame> {
         }
         Part::Tee | Part::Wye if n == 3 => {
             let Some((i, j, k)) = inline_pair(site) else { return out };
-            for (a, b) in inlet_order(site, i, j) {
+            let mut orders = inlet_order(site, i, j);
+            // On a run that falls (a drain, a stack) the flow goes on the way the fitting leads it: a sanitary tee's sweep
+            // turns toward its +x, so its connector 1 goes on the higher side; a wye's branch leans toward its −x (a
+            // combination wye's leg joins the run there), so its connector 1 goes on the lower side.
+            if (arms[i].dir[2] - arms[j].dir[2]).abs() > 1e-9 {
+                let (hi, lo) = if arms[i].dir[2] > arms[j].dir[2] { (i, j) } else { (j, i) };
+                orders = if role.part == Part::Tee { [(hi, lo), (lo, hi)] } else { [(lo, hi), (hi, lo)] };
+            }
+            for (a, b) in orders {
                 let x = scale(arms[a].dir, -1.0);
                 let phi = degrees(arms[k].dir, arms[b].dir);
                 let y = unit(sub(arms[k].dir, scale(x, dot(arms[k].dir, x))));
@@ -591,8 +664,9 @@ fn frames(site: &Site, role: &FittingRole, open: bool) -> Vec<Frame> {
                     continue;
                 }
                 match role.part {
-                    Part::Tee if (phi - 90.0).abs() < STRAIGHT => out.push(frame(x, y, vec![Some(a), Some(b), Some(k)], None)),
-                    Part::Wye if phi < 90.0 => out.push(frame(x, y, vec![Some(a), Some(b), Some(k)], Some(phi))),
+                    Part::Tee if (phi - 90.0).abs() < PITCH => out.push(frame(x, y, vec![Some(a), Some(b), Some(k)], None)),
+                    // A combination wye (a wye and an eighth bend) takes its branch square: its angle range holds 90°.
+                    Part::Wye if phi < 90.0 + STRAIGHT => out.push(frame(x, y, vec![Some(a), Some(b), Some(k)], Some(phi.min(90.0)))),
                     _ => {}
                 }
             }
@@ -752,7 +826,9 @@ fn fit(m: &Model, site: &Site, family: &str, type_name: &str, role: &FittingRole
                 ok = false;
                 break;
             };
-            if degrees(model(d), arm.dir) > 1.0 {
+            // A tee's branch may come in pitched (`PITCH`); every other connector faces along its run.
+            let give = if matches!(role.part, Part::Tee | Part::Cross) && k >= 2 { PITCH } else { 1.0 };
+            if degrees(model(d), arm.dir) > give {
                 ok = false;
                 break;
             }

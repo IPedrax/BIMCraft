@@ -48,6 +48,7 @@ mod catalogue;
 mod cut_geometry;
 mod fittings;
 mod join_geometry;
+mod pipe_layer;
 mod quantities;
 mod rebar_detail;
 mod work_plane;
@@ -2038,13 +2039,15 @@ pub static ALL: &[Command] = &[
         "pipe",
         ui_msg!("Pipe"),
         &["PI"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?} a pipe for each \
+        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?} a pipe for each \
          segment of the points: its section the type's (category pipe: round, `width` the outside diameter), its `justify` line \
          (centre by default) `offset` mm over the level at its start (0: at the level) and `end_offset` at its end (the same: level), \
          for a single segment, so a drain falls and a riser rises; the same point twice and two heights make one stand upright. \
          `system` names the system it belongs to (\"Água fria\", \"Esgoto\"). \
          `size` is a nominal size its type's routing preference's segments list (Building Codes, Pipe Segments): its section \
-         then that size's",
+         then that size's. `slope` (per cent; not with `end_offset`) draws a drain falling: each pipe starts where the last \
+         ended and falls `slope` along its plan length from `offset`, the drawing's way downhill (negative rises); a pipe falling \
+         under the plumbing code's least slope is named in the reply's `warnings`",
         pipe,
     ),
     edit(
@@ -4887,9 +4890,10 @@ pub static ALL: &[Command] = &[
          tool for it. It changes nothing",
         conduit_fill,
     ),
-    other(
+    edit(
         "drain_size",
         ui_msg!("Size a Sanitary Drain"),
+        &[],
         "{units?, fixtures?: {wc?, lav?, sink?, shower?, laundry?}, role?: branch|main|stack, slope?, floors?, min_dn?} the DN of a \
          sanitary drain as NBR 8160 asks, by the fixture units (UHC) it carries: `units`, or `fixtures` counted (Tabela 3: a water \
          closet 6 UHC and DN 100, a lavatory 1 and 40, a sink 3 and 50, a shower 2 and 40, a laundry tub 3 and 40; the drain is never \
@@ -4899,16 +4903,29 @@ pub static ALL: &[Command] = &[
          carries (`capacity`) and the `minimum_dn` the fixtures ask. A blank in the standard's table means not allowed: DN 100 and 150 \
          carry nothing in a building drain at 0.5 %, and a branch or a building drain never borrows the other's table. For a `main` \
          every fixture given counts, where item 5.1.4.2 counts only the largest fixture of each bathroom in a residential building: pass `units` already \
-         reduced to follow it. It has no shortcut: Revit has no tool for it. It changes nothing",
+         reduced to follow it. It changes nothing. \
+         Given `system` instead ({system, from?, floors?, apply?}) it sizes that system's pipes on the model: a tree from its \
+         outlet (`from`, a pipe or a component; else its lowest open end), each pipe's units those of the fixtures beyond it (each \
+         fixture family's `kind`), its role a stack where it stands, a building drain where a stack is beyond it or it leaves the \
+         outlet, else a branch, its slope its own, never smaller than what flows into it; `floors` (else the levels the system spans) \
+         for its stacks. It replies `pipes` ({id, units, role, slope, code_dn, dn}), and with `apply: true` sets each pipe's `size` \
+         to the smallest of its type's segments that holds it (`applied`, `not_applied` with why), the fittings following. A pipe \
+         falling under the plumbing code's least slope is in `warnings`. It has no shortcut: Revit has no tool for it",
         drain_size,
     ),
-    other(
+    edit(
         "vent_size",
         ui_msg!("Size a Sanitary Vent"),
+        &[],
         "{units, wc?, stack_dn?, length?, trap_dn?} the DN of a sanitary vent as NBR 8160 asks, by the units (UHC) of what it vents: a \
          branch vent (ramal de ventilação, Tabela 8; `wc` says a water closet is in the group), or, with `stack_dn` (the DN of the \
          stack or drain served) and `length` (mm, from its foot to its open end), a vent stack or header (Tabela 2). `trap_dn` adds the \
-         longest run from a trap of that DN to its vent (Tabela 1). It has no shortcut: Revit has no tool for it. It changes nothing",
+         longest run from a trap of that DN to its vent (Tabela 1). It changes nothing. \
+         Given `system` instead ({system, from?, drain?, drain_from?, floors?, apply?}) it sizes that vent system's pipes on the \
+         model: a tree from its open end (`from`; else its highest), each vent's units those passing the drain where its vents \
+         join it (`drain`, the drain system, found where only one meets it; `drain_from` its outlet), a standing vent as a vent \
+         stack (by the DN of the drain it serves and its length to the open end), a horizontal one as a branch vent. It replies \
+         `pipes` and, with `apply: true`, sets their sizes as `drain_size` does. It has no shortcut: Revit has no tool for it",
         vent_size,
     ),
     other(
@@ -4965,6 +4982,18 @@ pub static ALL: &[Command] = &[
          solver keeps the caps until another run meets the end. It replies `placed` and, for an end whose type has no cap that \
          fits, `warnings`",
         fittings::cap_open_ends,
+    ),
+    edit(
+        "slope",
+        ui_msg!("Slope"),
+        &[],
+        "{ids, percent, from?} re-grades the connected pipes `ids` (Revit's Slope on Modify | Pipes) to fall `percent` per cent \
+         toward `from` (one of them, which keeps the height of its lower end; none: the one with the lowest end): every pipe \
+         rises away from it at that slope, each starting where the one it meets ended, a standing pipe keeping its rise; a \
+         negative `percent` falls away from it instead. Pipes are connected where their ends meet; the solver then places \
+         their fittings again. It replies `graded`, the pipes `from` doesn't reach (`not_reached`), and `warnings` for a pipe \
+         that falls under the plumbing code's least slope (Least Pipe Slopes, by what its system carries and its size)",
+        pipe_layer::slope,
     ),
     other(
         "network",
@@ -5145,9 +5174,10 @@ pub static ALL: &[Command] = &[
          no tool for it. It changes nothing",
         building_demand,
     ),
-    other(
+    edit(
         "water_size",
         ui_msg!("Size Cold Water Pipes"),
+        &[],
         "{fixtures?: {wc, lav, sink, shower, laundry: count}, flow?, method?: weights|sum, dn?, length?, fittings?: {elbow90, elbow45, \
          tee_through, tee_side, gate, globe, check: count}, pressure?, rise?} a cold water pipe as NBR 5626 asks, in the pipe segment the \
          plumbing code's Cold Water names (PVC soldável by default): its sizes, roughness and fittings' equivalent lengths. The \
@@ -5158,7 +5188,14 @@ pub static ALL: &[Command] = &[
          not used to choose it); with `dn`, whether that pipe keeps the speed. The head loss is Darcy-Weisbach (Colebrook, PVC at \
          20 °C, the segment's roughness) over `length` (mm) plus the equivalent length of the `fittings`; with `pressure` (kPa, dynamic, upstream) and `rise` \
          (mm, up) it replies the pressure left at the end, 10 kPa at least at a point of use, and `ok` covers both; without `pressure` \
-         `ok` is the speed alone (`ok_covers` says which). It has no shortcut: Revit has no tool for it. It changes nothing",
+         `ok` is the speed alone (`ok_covers` says which). It changes nothing. \
+         Given `system` instead ({system, from?, method?, pressure?, apply?}) it sizes that system's pipes on the model: a tree from \
+         its source (`from`, a pipe or a component; else its highest open end), each pipe's design flow from the fixtures beyond it \
+         (each fixture family's `kind`), the smallest size of its type's segments (of Cold Water's segment for a type without a \
+         routing preference) that keeps the speed, by its inside diameter. `critical` is the way to the farthest fixture: its \
+         length, the `fittings` the solver placed along it by kind (elbow90, elbow45, tee_through, tee_side) and their equivalent \
+         lengths, the loss, and with `pressure` (kPa at the source) the pressure left. With `apply: true` it sets each pipe's \
+         `size` (`applied`, `not_applied` with why), the fittings following. It has no shortcut: Revit has no tool for it",
         water_size,
     ),
     other(
@@ -5178,9 +5215,10 @@ pub static ALL: &[Command] = &[
          leaves out the pump's head and the recalque pipe. It changes nothing",
         reservoir_size,
     ),
-    other(
+    edit(
         "storm_size",
         ui_msg!("Size a Storm Drain"),
+        &[],
         "{kind: downpipe|horizontal, area?, rainfall?, flow?, outlet?: edge|funnel, gutter?, length?, slope?, inside?} a storm drain as \
          NBR 10844 asks. The flow is `flow` (L/min), or the rain on `area` (m², as the standard counts a roof) at `rainfall` (mm/h; \
          150 by default, which the standard allows for up to 100 m² only: above that `rainfall` is required): Q = I·A/60. A `downpipe` (condutor vertical) takes the inner diameter of the \
@@ -5188,8 +5226,13 @@ pub static ALL: &[Command] = &[
          and the gutter's `outlet` (edge: sharp-edged, the default; funnel); 70 mm inside at least. A `horizontal` drain takes \
          Manning at two thirds full (n 0.011, PVC only, from the standard's Table 2) at its `slope` (a fraction, 0.005 at least): the inner \
          diameter it needs, and with `inside` (mm) whether that pipe carries the flow. Off the abacuses (more than 150 mm inside) \
-         nothing is read. A key that does not apply to the `kind`, or `flow` together with `area`, is an error. It has no shortcut: \
-         Revit has no tool for it. It changes nothing",
+         nothing is read. A key that does not apply to the `kind`, or `flow` together with `area`, is an error. It changes nothing. \
+         Given `system` instead ({system, from?, area? | flow?, rainfall?, gutter?, outlet?, material?, apply?}) it sizes that \
+         system's pipes on the model: a tree from its outlet (`from`; else its lowest open end), each pipe carrying the roof drains \
+         beyond it (components of the drain category), each `flow` L/min or the rain on `area` m²; a horizontal pipe by Manning \
+         at its own slope, a standing one as a downpipe by the charts (`gutter` mm, the lowest of the charts' depths unless given, \
+         and its own length). It replies `pipes` and, with `apply: true`, sets each pipe's `size` to the smallest of its type's \
+         segments whose inside is enough. It has no shortcut: Revit has no tool for it",
         storm_size,
     ),
     other(
@@ -10741,6 +10784,9 @@ fn conduit_fill(s: &mut Session, p: &Value) -> R {
 }
 
 fn drain_size(s: &mut Session, p: &Value) -> R {
+    if !absent(p.get("system")) {
+        return pipe_layer::drain(s, p);
+    }
     use crate::drainage::Role;
     let c = "drain_size";
     // The project's rules: its plumbing code's Sanitary Drainage and Fixtures.
@@ -10799,6 +10845,9 @@ fn drain_size(s: &mut Session, p: &Value) -> R {
 }
 
 fn vent_size(s: &mut Session, p: &Value) -> R {
+    if !absent(p.get("system")) {
+        return pipe_layer::vent(s, p);
+    }
     let c = "vent_size";
     let rules = s.model.rules::<crate::drainage::DrainageRules>();
     let o = p.as_object().ok_or_else(|| bad(c, "params must be an object"))?;
@@ -12279,6 +12328,9 @@ fn hydrant_size(s: &mut Session, p: &Value) -> R {
 }
 
 fn water_size(s: &mut Session, p: &Value) -> R {
+    if !absent(p.get("system")) {
+        return pipe_layer::water(s, p);
+    }
     use crate::water::{self, Method};
     let c = "water_size";
     // The project's rules: its plumbing code's Cold Water and Fixtures.
@@ -12491,6 +12543,9 @@ fn reservoir_size(s: &mut Session, p: &Value) -> R {
 }
 
 fn storm_size(s: &mut Session, p: &Value) -> R {
+    if !absent(p.get("system")) {
+        return pipe_layer::storm(s, p);
+    }
     use crate::storm::{self, Off, Outlet};
     let c = "storm_size";
     // The project's rules: its plumbing code's Storm Drainage, and the rain of its Site and Climate.
@@ -20660,6 +20715,10 @@ pub(crate) fn chain(s: &mut Session, p: &Value, category: &str) -> R {
     let made = runs_of(&s.model, p, category)?;
     let m = s.model_mut();
     let ids: Vec<Id> = made.into_iter().map(|e| m.insert(e)).collect();
+    if category == "pipe" && !absent(p.get("slope")) {
+        let warnings = crate::routing::slope::below_least(&s.model, &ids);
+        return Ok(json!({"ids": ids, "warnings": warnings}));
+    }
     Ok(json!({"ids": ids}))
 }
 
@@ -20756,6 +20815,18 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
     if end_offset.is_some() && pts.len() != 2 {
         return Err(bad(c, "`end_offset` is the height of one run's end: give 2 points"));
     }
+    let slope = num(c, p, "slope")?;
+    if let Some(sl) = slope {
+        if category != "pipe" {
+            return Err(bad(c, format!("a {category} takes no `slope`: only a pipe is drawn falling")));
+        }
+        if !sl.is_finite() || sl.abs() > 100.0 {
+            return Err(bad(c, "`slope` is a per cent from -100 to 100"));
+        }
+        if end_offset.is_some() {
+            return Err(bad(c, "give `slope` or `end_offset`, not both: `slope` sets each pipe's end height"));
+        }
+    }
     let justify = match string(c, p, "justify")? {
         None => crate::runs::default_justify(category),
         Some(n) => serde_json::from_value(Value::String(n.to_lowercase()))
@@ -20780,25 +20851,37 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
         }
         None => None,
     };
+    // At a slope each run starts where the last ended and falls along its plan length.
+    let mut height = offset;
     pts.windows(2)
         .map(|seg| match seg {
-            [a, b] => Element::of_run(
-                category,
-                crate::model::Run {
-                    size,
-                    imported: None,
-                    type_name: type_name.clone(),
-                    level,
-                    start: *a,
-                    end: *b,
-                    offset,
-                    end_offset,
-                    justify,
-                    join: true,
-                    system: system.clone(),
-                    params: Default::default(),
-                },
-            ),
+            [a, b] => {
+                let (from, to) = match slope {
+                    Some(sl) => {
+                        let start = height;
+                        height = ((start - sl / 100.0 * a.dist(*b)) * 1e6).round() / 1e6;
+                        (start, Some(height))
+                    }
+                    None => (offset, end_offset),
+                };
+                Element::of_run(
+                    category,
+                    crate::model::Run {
+                        size,
+                        imported: None,
+                        type_name: type_name.clone(),
+                        level,
+                        start: *a,
+                        end: *b,
+                        offset: from,
+                        end_offset: to,
+                        justify,
+                        join: true,
+                        system: system.clone(),
+                        params: Default::default(),
+                    },
+                )
+            }
             _ => None,
         })
         .collect::<Option<Vec<Element>>>()

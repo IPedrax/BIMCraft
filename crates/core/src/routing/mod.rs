@@ -8,16 +8,21 @@
 //! The area: `docs/areas/routing.md`.
 
 pub mod contract;
+pub mod dwv;
 pub mod fitting;
 pub mod graph;
 pub mod ports;
 pub mod preference;
 pub mod settings;
+pub mod sizing;
+pub mod slope;
 pub mod solve;
 pub mod starters;
 
 #[cfg(test)]
 mod contract_tests;
+#[cfg(test)]
+mod pipe_layer_tests;
 #[cfg(test)]
 mod solver_tests;
 #[cfg(test)]
@@ -29,7 +34,7 @@ use serde::{Deserialize, Serialize};
 
 pub use contract::{FittingRole, Part, TrayOrientation};
 pub use fitting::FittingOf;
-pub use preference::{FittingRule, Junction, RoutingPreference, RunSection, SegmentRange, Size};
+pub use preference::{FittingRule, Junction, RoutingPreference, RunSection, SegmentRange, Size, When};
 pub use settings::{RoundSize, Segment, SystemDef};
 
 use crate::codes::Discipline;

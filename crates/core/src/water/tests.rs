@@ -83,7 +83,9 @@ mod command {
         assert_eq!(r["ok"], json!(end >= 10.0));
         let r = run(&mut s, json!({"flow": 1.5, "dn": 20}));
         assert_eq!(r["ok"], json!(false), "too fast in DN 20");
-        assert_eq!(crate::engine::find("water_size").map(|c| c.undoable), Some(false));
+        // Undoable, so `apply` on a system is one step; called with numbers it changes nothing and makes none.
+        assert_eq!(crate::engine::find("water_size").map(|c| c.undoable), Some(true));
+        assert!(s.history().is_empty(), "sizing by numbers makes no undo step: {:?}", s.history());
     }
 
     #[test]

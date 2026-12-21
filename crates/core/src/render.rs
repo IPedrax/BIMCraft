@@ -6298,6 +6298,15 @@ pub(crate) fn plan_raw(
     if let Some(flow) = resolved.flow.filter(|f| f.any() && !up) {
         stormwater(&mut d, m, &flow, crate::graphics::scale_of(m, key), &shown, &|sub| resolved.hides(sub));
     }
+    // A sloped pipe's arrow and its slope, where the plan sees the pipe.
+    if !up && !resolved.hides("pipeslope") && !resolved.hides("pipe") {
+        let pipes: Vec<Id> = all()
+            .filter(|(id, e)| shown(**id) && e.category() == "pipe")
+            .filter(|(_, e)| m.run_geom(e).is_some_and(|g| range.depth < g.z_span().1 && g.z_span().0 <= range.cut))
+            .map(|(id, _)| *id)
+            .collect();
+        pipe_slopes(&mut d, m, &pipes, crate::graphics::scale_of(m, key));
+    }
     // A name slid in along its own trace cuts it, as an elevation's names do; one beside it leaves it whole.
     cut_traces(&mut d, &lettered.on_trace);
     // Property text waits for room bounds, independent of element creation order. Hidden,
@@ -9033,6 +9042,55 @@ fn stormwater(
         d.sub(None);
     }
     d.owner = None;
+}
+
+/// Each horizontal pipe of `pipes` that falls: an arrow beside it pointing down its fall, 10 mm on paper, and its slope in
+/// per cent, in the `pipeslope` subcategory (Revit's Spot Slope on a drain).
+fn pipe_slopes(d: &mut Drawing, m: &Model, pipes: &[Id], scale: f64) {
+    let paper = scale.max(1.0);
+    let mut any = false;
+    for &id in pipes {
+        let Some((fall, a, b)) = crate::routing::slope::of(m, id) else { continue };
+        if fall.abs() < crate::routing::slope::LEVEL || !crate::routing::slope::horizontal(m, id) {
+            continue;
+        }
+        if !any {
+            d.sub(Some("pipeslope"));
+            any = true;
+        }
+        let (pa, pb) = (P2(a[0], a[1]), P2(b[0], b[1]));
+        let len = pa.dist(pb);
+        if len <= 0.0 {
+            continue;
+        }
+        // Down the fall, beside the pipe, clear of it.
+        let way = if fall > 0.0 { (pb - pa) * (1.0 / len) } else { (pa - pb) * (1.0 / len) };
+        let side = way.perp();
+        let width = m.elements.get(id).and_then(|e| m.run_geom(e)).map_or(0.0, |g| g.width);
+        let mid = (pa + pb) * 0.5 + side * (width / 2.0 + 2.5 * paper);
+        let (long, head) = ((10.0 * paper).min(len * 0.8), 1.5 * paper);
+        let (tail, tip) = (mid - way * (long / 2.0), mid + way * (long / 2.0));
+        d.drawing(Some(id));
+        d.owner = Some(id);
+        d.line(&[tail, tip], BY_CATEGORY, INK, false);
+        d.line(&[tip - way * head + side * (head / 2.0), tip, tip - way * head - side * (head / 2.0)], BY_CATEGORY, INK, false);
+        let label = format!("{} %", (fall.abs() * 1000.0).round() / 10.0);
+        let px = (2.0 * sheet::DENSITY) as f32 * d.paper();
+        let at = d.view.px(mid + side * (2.5 * paper));
+        // Along the arrow, on screen (radians, y down), turned to read from below or from the right.
+        let (head_px, tail_px) = (d.view.px(tip), d.view.px(tail));
+        let mut angle = (head_px.1 - tail_px.1).atan2(head_px.0 - tail_px.0);
+        if angle > std::f32::consts::FRAC_PI_2 - 1e-3 {
+            angle -= std::f32::consts::PI;
+        } else if angle < -std::f32::consts::FRAC_PI_2 - 1e-3 {
+            angle += std::f32::consts::PI;
+        }
+        d.text_turned(&label, at, px, angle, INK);
+    }
+    if any {
+        d.sub(None);
+        d.owner = None;
+    }
 }
 
 /// An arrowhead at pixel `b`, pointing from `a`; the way it points, on screen.

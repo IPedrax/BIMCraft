@@ -1,0 +1,88 @@
+{
+ "code": "ipc",
+ "discipline": "plumbing",
+ "name": "ICC IPC 2018 (drainage fittings and slopes, United States)",
+ "edition": "2018",
+ "region": "United States",
+ "references": [
+  "International Code Council, 2018 International Plumbing Code: Section 202 (definitions), Table 704.1 (slope of horizontal drainage pipe), Section 706.3 and Table 706.3 (fittings for change in direction)"
+ ],
+ "note": "Two of the IPC's drainage rules, as the routing solver and the pipe slope check read them: which fittings a drain changes direction with, and the least slope of a horizontal drain. The fittings table's rows are its columns for sanitary tees, wyes and combination wyes (a combination wye and eighth bend is a wye here); its bends' size limits (quarter bends and short sweeps, notes a and b) are not modelled, so every elbow is allowed. The inch sizes are read as the nominal sizes a project's segments use (2½ in as DN 65, 3 in as DN 80, 6 in as DN 150, 8 in as DN 200).",
+ "documents": {
+  "ipc2018": {
+   "title": "International Plumbing Code",
+   "edition": "2018",
+   "publisher": "International Code Council"
+  }
+ },
+ "sources": {
+  "fittings_by_orientation.rows": {
+   "doc": "ipc2018",
+   "item": "Table 706.3, Fittings for change in direction: a sanitary tee from horizontal to vertical only; wyes and combination wyes and eighth bends in every direction"
+  },
+  "fittings_by_orientation.horizontal_under": {
+   "doc": "ipc2018",
+   "item": "Section 202, Horizontal pipe: any pipe or fitting that makes an angle of less than 45 degrees with the horizontal"
+  },
+  "pipe_slopes.rows": {
+   "doc": "ipc2018",
+   "item": "Table 704.1, Slope of horizontal drainage pipe: 2½ inches or less, ¼ inch per foot; 3 to 6 inches, ⅛ inch per foot; 8 inches or larger, 1/16 inch per foot"
+  }
+ },
+ "kinds": {},
+ "sections": {
+  "fittings_by_orientation": {
+   "horizontal_under": 45,
+   "rows": [
+    {
+     "domain": "waste",
+     "from": "horizontal",
+     "to": "vertical",
+     "allowed": [
+      "tee",
+      "wye",
+      "elbow"
+     ]
+    },
+    {
+     "domain": "waste",
+     "from": "vertical",
+     "to": "horizontal",
+     "allowed": [
+      "wye",
+      "elbow"
+     ]
+    },
+    {
+     "domain": "waste",
+     "from": "horizontal",
+     "to": "horizontal",
+     "allowed": [
+      "wye",
+      "elbow"
+     ]
+    }
+   ]
+  },
+  "pipe_slopes": {
+   "rows": [
+    {
+     "domain": "waste",
+     "up_to_dn": 65,
+     "min": 0.0208
+    },
+    {
+     "domain": "waste",
+     "from_dn": 80,
+     "up_to_dn": 150,
+     "min": 0.0104
+    },
+    {
+     "domain": "waste",
+     "from_dn": 200,
+     "min": 0.0052
+    }
+   ]
+  }
+ }
+}

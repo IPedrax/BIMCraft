@@ -235,7 +235,7 @@ group are tried in order: the first whose size range holds the largest nominal s
 the carrier and the part, whose connectors' shapes are the runs' (round or not), whose angle range holds the angle, and
 whose orientation (a tray's horizontal, inside or outside bend) is the bend's. A type without a preference, or a group
 with no rule, keeps the mitre, as before; a group whose rules none fit warns. A preference's `angles` (none: any) warns of
-a turn its elbows don't come in. A turn past every elbow's range (over 90° for the built-ins) warns rather than taking two
+a turn its elbows don't come in. A turn past every elbow's range (over 90° for the built-ins, 93° for a pipe's, which turns a little past square onto a drain that falls) warns rather than taking two
 elbows.
 
 **Place.** The family's origin at the joint, its connector 1 facing back along its inlet run (x = −d₀), its y toward the
@@ -283,3 +283,83 @@ places fittings: `open` is no undoable command.
 The starter run types of a new project carry preferences naming the built-in fittings: PVC Water, PVC Sewer, PE
 Irrigation, Copper and Steel EN 10255 (pipes), Round Duct and Rectangular Duct, Ladder Tray, and PVC Conduit where the
 codes define its segment. The older starter types (PVC 50 and so on) have none and keep their mitres.
+
+## The pipe layer: slope, drainage fittings and sizing on the model
+
+What pipes add to the shared engine (R-7): drains drawn falling, the plumbing code's rules for a drain's change of direction
+and its least slope, and the plumbing sizing commands working on the pipes drawn.
+
+**Drawing at a slope.** `pipe {points, slope, offset?}` draws each pipe falling `slope` per cent along its plan length, the
+first from `offset`, each next one starting where the last ended (`end_offset` set); the drawing's way is downhill, a
+negative slope rises. `slope` takes no `end_offset`, and only a pipe takes it. The reply names in `warnings` a pipe that
+falls under the plumbing code's least slope.
+
+**Re-grading.** `slope {ids, percent, from?}` (Revit's Slope on Modify | Pipes) re-grades connected pipes to fall
+`percent` toward `from`, the anchor (one of them; none: the one with the lowest end), which keeps the height of its lower
+end. Every pipe rises away from it at that slope, each starting where the one it meets ended (`routing/slope.rs`,
+`regrade`); a pipe standing upright keeps its rise. Pipes are connected where their ends meet, so a branch rises away from
+the drain it joins; what the anchor doesn't reach is named (`not_reached`). The solver places the fittings again after
+the command: a tee on a falling main takes its inlet on the higher side (`solve::frames`), so a sanitary tee's sweep turns
+with the flow.
+
+**The least slope** is a section of the plumbing code, Least Pipe Slopes (`pipe_slopes`, `routing::dwv::PipeSlopes`):
+rows of a system's classification, a range of nominal sizes and a least fall. NBR 8160's 2 % up to DN 75 and 1 % from
+DN 100 for sewage and NBR 10844's 0.5 % for storm drains are in `plumbing/nbr.json`; IPC Table 704.1's ¼, ⅛ and 1/16 inch
+per foot in `plumbing/ipc.json`. `slope::below_least` checks a horizontal pipe against it; `pipe {slope}`, `slope` and the
+drain sizing commands report what falls short.
+
+**Slope arrows.** A plan draws an arrow beside each horizontal pipe that falls, 10 mm on paper pointing down its fall, and
+its slope in per cent (`render::pipe_slopes`, Revit's Spot Slope on a drain), in the pipes' subcategory Slope Arrows
+(`pipeslope`), which Visibility/Graphics hides.
+
+**Horizontal or vertical.** A pipe making less than the code's angle with the horizontal (`horizontal_under`, 45°, IPC
+Section 202) is horizontal: a drain falling at 2 % is. A junction's flow goes from its branch into the run it joins; an
+elbow's either way round.
+
+**Drainage fittings by direction** (`fittings_by_orientation`, `routing::dwv::FittingsByOrientation`): rows of a
+classification, `from` and `to` (horizontal or vertical), the parts allowed and the sharpest an allowed elbow may turn.
+IPC Table 706.3 (`plumbing/ipc.json`): a sanitary tee (a `tee` on a drain) only from horizontal to vertical, wyes and
+combination wyes every way. NBR 8160 4.2.3 (`plumbing/nbr.json`, the base code's): a horizontal stretch changes direction
+with pieces of 45° at most, so a branch joins a horizontal drain by a wye and a horizontal drain turns with 45° elbows;
+from horizontal to vertical and back, 90°. The solver skips a rule whose part the table refuses where a row speaks of the
+joint; when nothing else fits it keeps the mitre and warns, naming what the code allows ("a waste pipe going from
+horizontal to horizontal at (2000, 0, 0) takes a wye or an elbow of 45° at most by the plumbing code's fittings by
+direction…"). A system without rows (cold water, a vent) is free of it.
+
+**A rule's condition.** A fitting rule may carry `when` (`routing::When`, FORMAT 34): the domains it applies to (a system's
+classification) and where the flow goes `from` and `to`. The starter "PVC Sewer" takes sizes from PVC esgoto (NBR 5688,
+DN 40 to 150) and PVC-U sewer pipe (EN 1401-1) above, and its junctions are tried in this order: the 45° Pipe Wye (a branch
+drawn at 45°), the Pipe Sanitary Tee `when: {from: horizontal, to: vertical}` (a branch dropping into a stack), the Pipe
+Combination Wye (a 45° wye with a bend on its branch, which takes a square branch: its angle runs 50° to 90°), then the
+plain tee, which the code refuses on a drain where it doesn't allow one. A tee's branch may come in up to 3° off square
+(`solve::PITCH`), the pitch of a branch falling into a stack; an elbow's turn is held to the table's sharpest less that pitch, and a pipe's built-in elbow turns up to 93°, so a stack's foot turns onto a drain that falls.
+
+**Sizing on the model** (`routing/sizing.rs`, `commands/pipe_layer.rs`). Given `system`, `water_size`, `drain_size`,
+`vent_size` and `storm_size` size that system's pipes as a tree from where it starts: `from` (a pipe's open end or a
+component's connector), else its open end that no fixture stands at, the highest for water and vents, the lowest for
+drains. The tree is the routing graph of the system's pipes and the fittings and accessories placed by hand; the solver's
+fittings are left out (they stand on the runs, whose lines already meet), and counted where the way turns through them. A
+loop is reported and cut where it closes. Fixtures are the components of the plumbing and drain categories at its nodes,
+by their family's `kind` (`wc`, `lav`…, the plumbing code's Fixtures); a kind it doesn't list is named and left out.
+
+- `water_size {system, from?, method?, pressure?}`: each pipe's design flow from the fixtures beyond it, the smallest size
+  of its type's segments (Cold Water's segment for a type without a routing preference) that keeps the speed, by its
+  inside diameter. `critical` is the way to the farthest fixture: its length, the fittings the solver placed along it by
+  kind (`elbow90`, `elbow45` by the elbow's angle; `tee_through`, `tee_side` by whether the way goes straight on; a wye or a
+  cross counts as a tee), their equivalent lengths from the segment's table at the size of the pipe before them, the loss
+  and, with `pressure`, the pressure left at the fixture after its rise.
+- `drain_size {system, from?, floors?}`: each pipe's units from the fixtures beyond it, its role (a stack where it stands;
+  a building drain where a stack is beyond it or it leaves the outlet; else a branch) and the code's DN at its own slope,
+  never smaller than the fixtures' drains or the pipes flowing into it; then the smallest size of its segments that holds
+  it. A bathroom on one branch gives the branch the units and DN `drain_size {fixtures}` gives it.
+- `vent_size {system, from?, drain?, drain_from?}`: each vent's units are those passing the drain where its vents join it
+  (the drain system named, or the only one its pipes meet); a standing vent is a vent stack (by the DN of the drain it
+  serves and its length to the open end), a horizontal one a branch vent.
+- `storm_size {system, from?, area? | flow?, rainfall?, gutter?, outlet?, material?}`: each pipe carries the roof drains
+  beyond it, each `flow` L/min or the rain on `area` m²; a horizontal pipe by Manning at its own slope, a standing one as a
+  downpipe by the charts (`gutter`, the charts' shallowest depth unless given).
+
+Each replies `pipes`, a row for each (its id, what it carries, the size found), and `warnings`. `apply: true` sets each
+pipe's `size` where its type's preference lists it (`applied`; `not_applied` with why: a type without a routing preference
+is its own size); the solver's step after the command resizes the fittings, and one undo takes both back. The sizing
+commands are undoable for that, and change nothing without `apply`.

@@ -146,7 +146,9 @@ mod command {
         assert!(r["inside_mm"].as_f64().is_some_and(|d| d > 130.0 && d < 165.0));
         let r = run(&mut s, json!({"kind": "horizontal", "flow": 1000, "slope": 0.01, "inside": 144.8}));
         assert_eq!(r["ok"], json!(false), "DN 150 (144.8 mm inside) carries about 770 L/min at 1 %: short of 1000");
-        assert_eq!(crate::engine::find("storm_size").map(|c| c.undoable), Some(false));
+        // Undoable, so `apply` on a system is one step; called with numbers it changes nothing and makes none.
+        assert_eq!(crate::engine::find("storm_size").map(|c| c.undoable), Some(true));
+        assert!(s.history().is_empty(), "sizing by numbers makes no undo step: {:?}", s.history());
     }
 
     #[test]

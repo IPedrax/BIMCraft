@@ -184,6 +184,10 @@ fn plumbing_columns(at: &[String]) -> Option<ColumnKind> {
         ["hazen_c", "[]", "c"] | ["roughness", "[]", "n"] => Some(Number),
         ["downpipe_curves", "edge" | "funnel", "lengths", "[]", "length"] => Some(Number),
         ["downpipe_curves", "edge" | "funnel", "lengths", "[]", "c"] => Some(Numbers),
+        // Drainage fittings by direction and the least slopes (`routing::dwv`).
+        ["rows", "[]", "domain" | "from" | "to"] => Some(Text),
+        ["rows", "[]", "max_angle" | "from_dn" | "up_to_dn" | "min"] => Some(Number),
+        ["rows", "[]", "allowed"] => Some(Printed),
         _ => None,
     }
 }
@@ -687,6 +691,22 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Plumbing,
+                "fittings_by_orientation",
+                ui_msg!("Drainage Fittings by Direction"),
+                ui_msg!("Which fittings a drain may change direction with, from horizontal to vertical, back, and level, and how sharp its bends may be."),
+                &["pipe", "fittings"],
+                check_as::<crate::routing::dwv::FittingsByOrientation>,
+            ),
+            s(
+                Plumbing,
+                "pipe_slopes",
+                ui_msg!("Least Pipe Slopes"),
+                ui_msg!("How steeply a horizontal drain falls at the least, by what it carries and its size."),
+                &["pipe", "slope"],
+                check_as::<crate::routing::dwv::PipeSlopes>,
+            ),
+            s(
+                Plumbing,
                 "storm",
                 ui_msg!("Storm Drainage"),
                 ui_msg!("Rainfall, slopes, roughness, the minimum downpipe and the downpipe charts."),
@@ -758,7 +778,7 @@ pub fn sections() -> &'static [SectionDef] {
                 (Electrical, "conduit_fill") => def.columns = conduit_fill_columns,
                 (Electrical, "surge") => def.columns = surge_columns,
                 (Electrical, "wire_types") => def.columns = wire_types_columns,
-                (Plumbing, "drainage" | "fixtures" | "hydrants" | "storm") => def.columns = plumbing_columns,
+                (Plumbing, "drainage" | "fixtures" | "hydrants" | "storm" | "fittings_by_orientation" | "pipe_slopes") => def.columns = plumbing_columns,
                 _ => {}
             }
         }

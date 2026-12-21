@@ -147,13 +147,23 @@
   "cold_water.segment": {
    "doc": "nbr5626",
    "item": "the pipe a building's cold water is commonly sized in: PVC soldável (NBR 5648), whose sizes, roughness and fittings' equivalent lengths are in Pipe Segments"
+  },
+  "fittings_by_orientation.rows": {
+   "doc": "nbr8160",
+   "item": "4.2.3: a change of direction in a horizontal stretch with pieces of 45° at most (so a branch joins a horizontal drain by a 45° junction, never a tee); from horizontal to vertical and back, pieces of 90° at most. The clause as design texts cite it, unchecked against the document"
+  },
+  "fittings_by_orientation.horizontal_under": "BIMCraft's reading: NBR 8160 doesn't say where horizontal ends, so IPC Section 202's 45° (a pipe making less than 45° with the horizontal is horizontal) is taken",
+  "pipe_slopes.rows": {
+   "doc": "nbr8160",
+   "item": "4.2.3.2: horizontal branches and drains fall at 2 % up to DN 75 and 1 % from DN 100, as design texts cite it, unchecked against the document; storm drains at 0.5 %, NBR 10844 5.7.1 (the storm section's least slope)"
   }
  },
  "kinds": {
   "fixtures": "practice",
   "cold_water.flow_coefficient": "historical",
   "reservoir.usual_lower_percent": "practice",
-  "storm.downpipe_curves": "practice"
+  "storm.downpipe_curves": "practice",
+  "fittings_by_orientation.horizontal_under": "assumption"
  },
  "sections": {
   "fixtures": {
@@ -1139,6 +1149,61 @@
      ]
     }
    }
+  },
+  "fittings_by_orientation": {
+   "horizontal_under": 45,
+   "rows": [
+    {
+     "domain": "waste",
+     "from": "horizontal",
+     "to": "horizontal",
+     "allowed": [
+      "wye",
+      "elbow"
+     ],
+     "max_angle": 45
+    },
+    {
+     "domain": "waste",
+     "from": "horizontal",
+     "to": "vertical",
+     "allowed": [
+      "tee",
+      "wye",
+      "elbow"
+     ],
+     "max_angle": 90
+    },
+    {
+     "domain": "waste",
+     "from": "vertical",
+     "to": "horizontal",
+     "allowed": [
+      "tee",
+      "wye",
+      "elbow"
+     ],
+     "max_angle": 90
+    }
+   ]
+  },
+  "pipe_slopes": {
+   "rows": [
+    {
+     "domain": "waste",
+     "up_to_dn": 75,
+     "min": 0.02
+    },
+    {
+     "domain": "waste",
+     "from_dn": 100,
+     "min": 0.01
+    },
+    {
+     "domain": "storm",
+     "min": 0.005
+    }
+   ]
   }
  }
 }

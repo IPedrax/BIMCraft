@@ -7383,8 +7383,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 26 paths, curbs and terraces; 27 exterior floors and a view's stormwater flow; 28 planting and plant databases.
     // 29 excavations dug open and filled under, curbs as elements and hardscape.
     // 30 a run's own size and a run type's routing preference; 31 duct, tray and conduit connectors and fittings.
-    // 32 a fitting family's contract with the solver; 33 fittings placed between runs.
-    assert_eq!(FORMAT, 33);
+    // 32 a fitting family's contract with the solver; 33 fittings placed between runs; 34 a fitting rule's `when`.
+    assert_eq!(FORMAT, 34);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
