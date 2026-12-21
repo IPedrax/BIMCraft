@@ -351,7 +351,7 @@ impl FamilyEditor {
             Some(d) if d.iter().any(|v| v.abs() > 1e-9) => self.move_picked(&moved, d, broken, &names)?,
             _ => self.builds(broken, &names)?,
         }
-        if sound && let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        if sound && let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             return Err(e);
         }
         self.selection.apply(&chosen, How::Replace);
@@ -366,7 +366,7 @@ impl FamilyEditor {
             .into_iter()
             .filter(|w| {
                 f.paste_into_view(clip, DimView::of(*w))
-                    .is_ok_and(|made| Family { dimensions: [f.dimensions.clone(), made].concat(), ..f.clone() }.check(&|_| true).is_ok())
+                    .is_ok_and(|made| super::checked(&Family { dimensions: [f.dimensions.clone(), made].concat(), ..f.clone() }).is_ok())
             })
             .collect()
     }
@@ -382,7 +382,7 @@ impl FamilyEditor {
         let kept = self.dimensions.clone();
         let picked: Vec<Picked> = made.iter().map(|d| Picked::Dimension(d.guid)).collect();
         self.dimensions.extend(made);
-        if sound && let Err(e) = self.family().and_then(|f| f.check(&|_| true)) {
+        if sound && let Err(e) = self.family().and_then(|f| super::checked(&f)) {
             self.dimensions = kept;
             return Err(tf("The dimensions can't be drawn there: {}", &[&e]));
         }
