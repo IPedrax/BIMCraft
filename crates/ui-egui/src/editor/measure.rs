@@ -97,6 +97,7 @@ impl FamilyEditor {
                 if !f.mesh.is_empty() {
                     return Err(t("A form of a file's triangles has no tool that makes another.").to_string());
                 }
+                // A Model by Code form's tool opens the code window on a new one.
                 self.create_form(f.kind(), f.void);
             }
             Picked::Plane(_) => self.reference_plane_tool(),
