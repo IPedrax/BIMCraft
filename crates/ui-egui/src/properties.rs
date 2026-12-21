@@ -1334,7 +1334,14 @@ pub(crate) fn combo(ui: &mut Ui, salt: (Id, &str), label: UiId, current: &str, o
             }
         }
     });
-    c.response.labelled_by(label);
+    // A value cut short by its column says itself whole when pointed at.
+    let font = egui::TextStyle::Button.resolve(ui.style());
+    let wide = ui.painter().layout_no_wrap(current.to_string(), font, egui::Color32::PLACEHOLDER).size().x;
+    let room = c.response.rect.width() - 2.0 * ui.spacing().button_padding.x - ui.spacing().icon_width - ui.spacing().icon_spacing;
+    let r = c.response.labelled_by(label);
+    if wide > room {
+        r.on_hover_text(current);
+    }
     picked
 }
 
