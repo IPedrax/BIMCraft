@@ -449,9 +449,9 @@ fn a_sweep_names_a_profile_family_of_the_project_and_one_of_its_types() {
     assert!(e.contains("isn't a profile family"), "{e}");
     let e = err(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Small", "height": f64::MAX}));
     assert!(!e.is_empty());
-    let arc = run(&mut s, "wall", json!({"points": [[10000, 0], [14000, 0]], "arc": 90}))["ids"][0].as_u64().unwrap();
-    let e = err(&mut s, "wall_sweep", json!({"walls": [arc], "profile": "Band", "type": "Small", "height": 0}));
-    assert!(e.contains("curved"), "{e}");
+    let leaning = run(&mut s, "wall", json!({"points": [[10000, 0], [14000, 0]], "slant": 10}))["ids"][0].as_u64().unwrap();
+    let e = err(&mut s, "wall_sweep", json!({"walls": [leaning], "profile": "Band", "type": "Small", "height": 0}));
+    assert!(e.contains("slanted"), "{e}");
     // A profile family a wall sweeps can't be emptied of the type it uses.
     run(&mut s, "wall_sweep", json!({"walls": [ids[0]], "profile": "Band", "type": "Small", "height": 0}));
     assert!(s.execute("family", &json!({"name": "Band", "types": {"Small": null}})).is_err());
@@ -811,4 +811,119 @@ fn a_profiles_symbolic_lines_draw_where_a_section_cuts_its_sweep_square_and_buil
     let text = serde_json::to_string(&s.model).unwrap();
     let back = Model::read(&text).unwrap().0;
     assert_eq!(back.families["Band"].symbols, s.model.families["Band"].symbols);
+}
+
+fn quarter_circle() -> (Session, Id) {
+    let mut s = Session::new();
+    band(&mut s);
+    let id = run(&mut s, "wall", json!({"points": [[4000,0],[0,4000]], "arc":90,"height":3000}))["ids"][0].as_u64().unwrap();
+    (s, id)
+}
+
+#[test]
+fn curved_sweep_keeps_the_finish_radius_offset_and_solid_after_reload_and_reversal() {
+    use crate::walls::sweeps::run_length;
+    let (mut s, id) = quarter_circle();
+    let radius = 4000.0 - face(&s.model, id);
+    let length = radius * std::f64::consts::FRAC_PI_2;
+    run(
+        &mut s,
+        "wall_sweep",
+        json!({"walls":[id],"profile":"Band","type":"Small","height":350,"offset":25,"start_offset":150,"end_offset":80}),
+    );
+    assert!((run_length(&s.model, id, 0).unwrap() - length).abs() < 1e-6);
+    let mesh = sweeps(&s.model, id);
+    assert_eq!(mesh.len(), 1);
+    let actual = volume(&mesh[0]);
+    let exact = (radius - 75.0) * (length - 230.0) / radius * 100.0 * 200.0;
+    assert!((actual / exact - 1.0).abs() < 0.001, "{actual} vs {exact}");
+    for p in mesh[0].iter().flatten() {
+        let r = p[0].hypot(p[1]);
+        assert!((r - radius + 25.0).abs() < 1e-6 || (r - radius + 125.0).abs() < 1e-6);
+        let at = p[1].atan2(p[0]) * radius;
+        assert!((150.0 - 1e-6..=length - 80.0 + 1e-6).contains(&at));
+    }
+    let (loaded, omitted) = Model::read(&s.model.to_json().unwrap()).unwrap();
+    assert!(omitted.is_empty());
+    assert_eq!(loaded.wall(id).unwrap().sweeps, s.model.wall(id).unwrap().sweeps);
+    assert!((volume(&sweeps(&loaded, id)[0]) - actual).abs() < 1.0);
+    run(&mut s, "flip", json!({"ids":[id]}));
+    let reversed = sweeps(&s.model, id);
+    assert!(mesh[0].iter().flatten().all(|p| has(&reversed[0], *p)));
+}
+
+#[test]
+fn curved_sweep_stops_at_radial_jambs_and_returns_into_the_face() {
+    use crate::model::Element;
+    use crate::walls;
+    let (mut s, id) = quarter_circle();
+    let door = run(&mut s, "door", json!({"wall":id,"offset":3000}))["id"].as_u64().unwrap();
+    run(&mut s, "wall_sweep", json!({"walls":[id],"profile":"Band","type":"Small","height":100}));
+    let w = s.model.wall(id).unwrap();
+    let Some(e @ Element::Door(o)) = s.model.elements.get(door) else { panic!() };
+    let h = walls::hole(&s.model, w, e, o).unwrap();
+    let axis = walls::Axis::of(w);
+    let mesh = sweeps(&s.model, id);
+    assert_eq!(mesh.len(), 2);
+    for p in mesh.iter().flatten().flatten() {
+        let at = axis.project(crate::geom::P2(p[0], p[1])).0;
+        assert!(at <= h.s0 + 1e-6 || at >= h.s1 - 1e-6, "{at} in the opening");
+    }
+    for station in [h.s0, h.s1] {
+        let p = axis.at(station, face(&s.model, id));
+        assert!(mesh.iter().any(|t| has(t, [p.0, p.1, 100.0])));
+    }
+    run(&mut s, "wall_sweep_returns", json!({"wall":id,"sweep":0,"start":true,"end":true,"openings":true}));
+    let returned = sweeps(&s.model, id);
+    assert_eq!(returned.len(), 6);
+    assert!(returned.iter().all(|tris| volume(tris) > 0.0));
+}
+
+#[test]
+fn curved_sweeps_share_both_mitre_edges_with_a_line_or_another_arc() {
+    for arc in [0, 60, -90, 90] {
+        let (mut s, id) = quarter_circle();
+        let other = run(&mut s, "wall", json!({"points":[[0,4000],[0,8000]],"arc":arc,"height":3000}))["ids"][0].as_u64().unwrap();
+        run(&mut s, "wall_sweep", json!({"walls":[id,other],"profile":"Band","type":"Small","height":700,"returns":true}));
+        let a = sweeps(&s.model, id);
+        let b = sweeps(&s.model, other);
+        if arc == 90 {
+            // At this acute corner, the finish tangents would meet beyond the wall's join limit.
+            // Both host faces stop square, so the sweeps keep their separate returns.
+            let finish = |wall| crate::walls::face_line(&s.model, wall, crate::walls::Face::ExteriorFinish, 0.0).unwrap();
+            assert!(finish(id).end().dist(finish(other).start()) > 1.0);
+            assert_eq!((a.len(), b.len()), (3, 3));
+            continue;
+        }
+        assert_eq!((a.len(), b.len()), (2, 2), "only the two free ends return, arc {arc}");
+        let mut common = Vec::new();
+        for p in a.iter().flatten().flatten() {
+            if b.iter().any(|t| has(t, *p)) && !common.contains(p) {
+                common.push(*p);
+            }
+        }
+        assert_eq!(common.len(), 4, "all four cap corners coincide, arc {arc}: {common:?}");
+    }
+}
+
+#[test]
+fn curved_sweep_vertical_uses_the_axis_and_plan_rays_hit_the_nearest_finish() {
+    use crate::walls::{Axis, sweeps::wall_on_ray};
+    let (mut s, id) = quarter_circle();
+    run(&mut s, "wall_sweep", json!({"walls":[id],"profile":"Band","type":"Small","vertical":true,"along":6000}));
+    let axis = Axis::of(s.model.wall(id).unwrap());
+    let p = axis.at(6000.0, face(&s.model, id));
+    assert!(has(&sweeps(&s.model, id)[0], [p.0, p.1, 0.0]));
+    let (picked, at, exterior) = wall_on_ray(&s.model, [0.0, 0.0, 300.0], [p.0, p.1, 300.0], &|_| true).unwrap();
+    assert_eq!(picked, id);
+    assert!(exterior && (at[0] - p.0).hypot(at[1] - p.1) < 1e-6);
+    run(&mut s, "flip", json!({"ids":[id]}));
+    assert!(has(&sweeps(&s.model, id)[0], [p.0, p.1, 0.0]));
+}
+
+#[test]
+fn curved_sweep_rejects_a_profile_crossing_the_axis_centre() {
+    let (mut s, id) = quarter_circle();
+    let e = err(&mut s, "wall_sweep", json!({"walls":[id],"profile":"Band","type":"Small","height":150,"offset":4000}));
+    assert!(e.contains("radius"), "{e}");
 }

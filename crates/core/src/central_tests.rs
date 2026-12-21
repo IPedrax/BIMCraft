@@ -358,7 +358,7 @@ fn copies_catch_up_by_the_logged_deltas() {
     c.submit(
         "Ana",
         3,
-        Batch::Script("@w = wall {\"points\": [[0, 52000], [6000, 52000]]}\ndelete {\"ids\": [".to_string() + &w2.to_string() + "]}"),
+        Batch::Script("@w = wall {\"points\": [[0, 52000], [6000, 52000]]}\ndelete {\"ids\": [".to_string() + &*w2.to_string() + "]}"),
     )
     .unwrap();
     let start = c.model_at(0).unwrap();

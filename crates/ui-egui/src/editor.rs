@@ -5,6 +5,7 @@
 mod association;
 pub(crate) mod cad_dialog;
 pub(crate) mod clipboard;
+pub(crate) mod code_window;
 pub(crate) mod connector_marks;
 pub(crate) mod connectors;
 pub(crate) mod cutting;
@@ -247,11 +248,22 @@ impl FormText {
         !self.original.mesh.is_empty()
     }
 
+    /// Whether its code makes it (Model by Code).
+    pub(crate) fn code(&self) -> bool {
+        !self.original.code.is_empty()
+    }
+
+    /// Whether it stands where what it is made of puts it, with no sketch, ends or plane to edit: a mesh or a Model by Code form.
+    pub(crate) fn fixed(&self) -> bool {
+        self.mesh() || self.code()
+    }
+
     /// What it says it is, for its heading.
     fn describe(&self) -> String {
         use bimcraft_core::family::forms::FormKind;
         let what = match (self.mesh(), self.shape, self.revolve) {
             (true, _, _) => t("Mesh"),
+            _ if self.code() => t("Model by Code"),
             _ if self.original.kind() == FormKind::Blend => t("Blend"),
             _ if self.original.kind() == FormKind::Sweep => t("Sweep"),
             _ if self.original.kind() == FormKind::SweptBlend => t("Swept Blend"),
@@ -269,6 +281,7 @@ impl FormText {
         use bimcraft_core::family::forms::FormKind;
         match (self.mesh(), self.original.kind(), self.revolve) {
             (true, ..) => Icon::CreateForm,
+            (_, FormKind::Code, _) => Icon::ModelByCode,
             (_, FormKind::Blend, _) => Icon::Blend,
             (_, FormKind::Sweep, _) => Icon::Sweep,
             (_, FormKind::SweptBlend, _) => Icon::SweptBlend,
@@ -282,7 +295,7 @@ impl FormText {
         f.material = self.material.trim().to_string();
         f.visible = (!self.visible.trim().is_empty()).then(|| text_expr(&self.visible));
         f.void = self.void;
-        if self.mesh() {
+        if self.fixed() {
             return Ok(f);
         }
         (f.host, f.from, f.to) = (self.host, text_expr(&self.from), text_expr(&self.to));
@@ -746,6 +759,8 @@ pub(crate) struct FamilyEditor {
     pub(crate) writing: Option<writing::Writing>,
     /// Edit Label, open on one of its labels (`edit_label.rs`).
     pub(crate) label_dialog: Option<edit_label::EditLabel>,
+    /// The code window of a Model by Code form (`code_window.rs`), while it is open.
+    pub(crate) code: Option<Box<code_window::CodeWindow>>,
 }
 
 /// The tabs of a family document's ribbon, as Revit's family editor has them.
@@ -939,6 +954,7 @@ impl FamilyEditor {
             text_type_open: false,
             writing: None,
             label_dialog: None,
+            code: None,
         };
         if f.category.is_paper() || f.is_profile() {
             // Its one view is the plan, drawn in its own millimetres; a profile's x and y are the plan's.
