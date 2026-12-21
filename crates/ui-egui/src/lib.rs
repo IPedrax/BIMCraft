@@ -251,6 +251,9 @@ pub enum Tool {
     Window,
     /// Wall: Sweep: the sweep a click adds to the wall under the cursor, at its height, shown halftone before (`orbit/sweeps.rs`).
     WallSweep,
+    /// Roof: Fascia: a click on a line of a roof's level eave (its underside or its top, as Revit's), lit before,
+    /// runs the profile along it; a click on one that has it takes it off (`orbit/fascias.rs`).
+    Fascia,
     /// Modify Returns on wall `wall`'s sweep `sweep`: a click returns the end under the cutter, or cuts it straight (`orbit/sweep_edit.rs`).
     SweepReturns {
         wall: Id,
@@ -260,6 +263,12 @@ pub enum Tool {
     SweepWalls {
         wall: Id,
         sweep: usize,
+    },
+    /// Add/Remove Segments for roof `roof`'s fascia `fascia`: a click on an eave of the roof adds it to the fascia, or takes it
+    /// off (`orbit/fascias.rs`).
+    FasciaSegments {
+        roof: Id,
+        fascia: usize,
     },
     Room,
     /// Room separation lines, one a click from the point before: the last point clicked, while the chain goes on.
@@ -517,7 +526,7 @@ impl Once {
     fn snaps(self) -> Snaps {
         match self {
             Self::Only(kind) => Snaps::only(kind),
-            Self::Off => Snaps::none(),
+            Self::Off => Snaps::off(),
         }
     }
 }
@@ -1545,10 +1554,14 @@ pub struct BimApp {
     window_flip_facing: bool,
     /// The profile family and type Wall: Sweep places, as picked in its Options Bar.
     sweep_pick: Option<(String, String)>,
+    /// The fascia Roof: Fascia's clicks go on with (its roof and GUID) until Restart Fascia; none, the next click starts one.
+    fascia_current: Option<(Id, bimcraft_core::ids::Guid)>,
     /// Whether Wall: Sweep places Vertical (up the wall where the cursor is) rather than Horizontal.
     sweep_vertical: bool,
     /// The wall sweep selected: its wall (the selection) and its index in the wall's sweeps (`orbit/sweep_edit.rs`).
     sweep_sel: Option<(Id, usize)>,
+    /// The fascia picked in the 3D view, as Revit's Modify | Fascias: its roof and its index in the roof's fascias.
+    fascia_sel: Option<(Id, usize)>,
     /// Modify Returns' Return Options, and the Angle as typed.
     sweep_return: orbit::ReturnOptions,
     sweep_angle_text: String,
@@ -1926,6 +1939,26 @@ pub(crate) fn small_button(ui: &mut Ui, icon: Icon, label: &str, active: bool, t
 /// A ribbon button in its panel's list: a row of its icon and its name.
 fn list_row(ui: &mut Ui, icon: Icon, label: &str, active: bool, tip: &str) -> Response {
     list_row_in(ui, icon, label, active, tip, "", None)
+}
+
+/// A row of a ribbon button's drop-down (Wall's, Roof's), as Revit's split buttons list their kinds: the tool's large icon,
+/// as the ribbon draws it, beside its name.
+fn menu_row(ui: &mut Ui, icon: Icon, label: &str, tip: &str) -> Response {
+    let (label, tip) = (t(label).to_string(), t(tip));
+    let width = ui.available_width().max(200.0);
+    let (rect, r) = ui.allocate_exact_size(vec2(width, 40.0), Sense::click());
+    let enabled = ui.is_enabled();
+    r.widget_info(|| WidgetInfo::selected(Role::Button, enabled, false, &label));
+    let p = ui.painter();
+    if r.hovered() && enabled {
+        p.rect_filled(rect, 6.0, pal().hover_fill);
+    }
+    if r.has_focus() {
+        p.rect_stroke(rect, 6.0, style::focus_ring(), StrokeKind::Inside);
+    }
+    icons::paint(p, icon, Rect::from_center_size(rect.left_center() + vec2(22.0, 0.0), vec2(30.0, 30.0)), pal().icon);
+    p.text(rect.left_center() + vec2(46.0, 0.0), Align2::LEFT_CENTER, label, FontId::proportional(13.0), pal().text);
+    r.on_hover_text(tip)
 }
 
 /// [`list_row`], its icon and name in `own` where it has an ink of its own ([`inked_button`]).
@@ -2320,6 +2353,13 @@ const CURTAIN_TOOL: &str = msg!("Curtain Wall");
 /// Wall: Sweep, which Revit keeps under the Wall button: in the Build panel's list and the palette, where the ribbon has no
 /// width to spare for it.
 const SWEEP_TOOL: &str = msg!("Wall: Sweep");
+const BY_FACE_TOOL: &str = msg!("Roof by Face");
+const BY_FACE_TIP: &str = msg!("Roof by Face (RB): a roof on the selected masses' top faces");
+const FASCIA_TOOL: &str = msg!("Roof: Fascia");
+const FASCIA_TIP: &str =
+    msg!("Roof: Fascia: in a 3D view, click a roof's level eaves to run a profile along them under the deck; corners mitre");
+const FOOTPRINT_TOOL: &str = msg!("Roof by Footprint");
+const EXTRUSION_TOOL: &str = msg!("Roof by Extrusion");
 
 impl BimApp {
     pub fn new(session: Session) -> BimApp {
@@ -2721,8 +2761,10 @@ impl BimApp {
             rehost: None,
             window_flip_facing: false,
             sweep_pick: None,
+            fascia_current: None,
             sweep_vertical: false,
             sweep_sel: None,
+            fascia_sel: None,
             sweep_return: Default::default(),
             sweep_angle_text: "90.00°".into(),
             sweep_lock: None,
@@ -2980,7 +3022,9 @@ impl BimApp {
             Tool::Door => Some(msg!("Place Door")),
             Tool::Window => Some(msg!("Place Window")),
             Tool::WallSweep => Some(msg!("Place Wall Sweep")),
+            Tool::Fascia => Some(msg!("Place Fascia")),
             Tool::SweepReturns { .. } | Tool::SweepWalls { .. } => Some(msg!("Wall Sweeps")),
+            Tool::FasciaSegments { .. } => Some(msg!("Fascias")),
             Tool::Room => Some(msg!("Place Room")),
             Tool::RoomSeparator(_) => Some(msg!("Place Room Separation")),
             Tool::Level => Some(msg!("Place Level")),
@@ -3037,6 +3081,9 @@ impl BimApp {
         }
         if self.sweep_sel.is_some() && self.tool == Tool::Modify {
             return Some(format!("{} | {}", t("Modify"), t("Wall Sweeps")));
+        }
+        if self.fascia_sel.is_some() && self.tool == Tool::Modify {
+            return Some(format!("{} | {}", t("Modify"), t("Fascias")));
         }
         let m = &self.session.model;
         // A component goes by its family's category, as Revit's Modify | Furniture.
@@ -3521,6 +3568,15 @@ impl BimApp {
         }
         // A sweep picked stays while its wall is alone selected and the sweep is still there.
         self.sweep_sel = self.sweep_sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.sweeps.len()));
+        // A fascia picked stays while its roof is alone selected and the fascia is still there.
+        let has_fascia = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.fascias.len());
+        self.fascia_sel = self.fascia_sel.filter(|(id, i)| selected == [*id] && has_fascia(*id, *i));
+        if let Tool::FasciaSegments { roof, fascia } = self.tool
+            && !has_fascia(roof, fascia)
+        {
+            self.fascia_sel = None;
+            self.tool = Tool::Modify;
+        }
         if let Tool::SweepReturns { wall, sweep } | Tool::SweepWalls { wall, sweep } = self.tool
             && !m.wall(wall).is_some_and(|w| sweep < w.sweeps.len())
         {
@@ -4564,8 +4620,14 @@ impl BimApp {
         }
         let shaping =
             matches!(tool, Tool::SlopeArrow(_) | Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
-        let placing_grid =
-            matches!(tool, Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. } | Tool::SweepReturns { .. } | Tool::SweepWalls { .. });
+        let placing_grid = matches!(
+            tool,
+            Tool::CurtainGrid { .. }
+                | Tool::CurtainSegment { .. }
+                | Tool::SweepReturns { .. }
+                | Tool::SweepWalls { .. }
+                | Tool::FasciaSegments { .. }
+        );
         let digging = matches!(tool, Tool::Excavate(..));
         if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid && !digging {
             self.selection.clear();
@@ -5043,6 +5105,14 @@ impl BimApp {
         if self.cancel_roof_edge_edit() {
             return;
         }
+        // Add/Remove Segments ends with its fascia still selected.
+        if let Tool::FasciaSegments { roof, fascia } = self.tool {
+            self.set_tool(Tool::Modify);
+            self.selection = vec![roof];
+            self.fascia_sel = Some((roof, fascia));
+            self.status = Status::default();
+            return;
+        }
         // Modify Returns and Add/Remove Walls end with their sweep still selected.
         if let Tool::SweepReturns { wall, sweep } | Tool::SweepWalls { wall, sweep } = self.tool {
             self.set_tool(Tool::Modify);
@@ -5228,6 +5298,11 @@ impl BimApp {
         // With a wall sweep picked (Modify | Wall Sweeps), that sweep, and never the wall.
         if let Some((wall, sweep)) = self.sweep_sel.take() {
             self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep}));
+            return;
+        }
+        // With a fascia picked (Modify | Fascias), that fascia, and never the roof.
+        if let Some((roof, fascia)) = self.fascia_sel.take() {
+            self.run("fascia_remove", json!({"roof": roof, "fascia": fascia}));
             return;
         }
         // With one framing member picked, it's left out, and never the wall.
@@ -6547,7 +6622,9 @@ impl BimApp {
             for (icon, label, tip, tool) in tools {
                 // In the panel's list and the palette only: the ribbon has no width to spare for it, and the Wall tool's Type
                 // Selector offers the same types.
-                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL) && !ribbon::listing() {
+                if (*label == CURTAIN_TOOL || *label == SWEEP_TOOL || *label == FASCIA_TOOL || *label == EXTRUSION_TOOL)
+                    && !ribbon::listing()
+                {
                     continue;
                 }
                 // Wall and Curtain Wall are one tool, told apart by the type it draws.
@@ -6559,6 +6636,10 @@ impl BimApp {
                 // On the ribbon, Wall drops down its kinds from its name, as Revit's Wall button does: Wall, Curtain Wall and
                 // Wall: Sweep; its icon draws a wall.
                 if wall && *label == "Wall" && !ribbon::listing() && self.wall_drop_down(ui, &r) {
+                    continue;
+                }
+                // Roof drops down its kinds the same way, as Revit's Roof button does: by Footprint, by Extrusion, and Fascia.
+                if *label == "Roof" && !ribbon::listing() && self.roof_drop_down(ui, &r) {
                     continue;
                 }
                 if r.clicked() {
@@ -6574,6 +6655,13 @@ impl BimApp {
                         }
                     }
                     self.set_tool(tool.clone());
+                }
+                // Roof by Face has no drop-down to stand in where the tools are rows: it follows Roof by Extrusion there.
+                if *label == EXTRUSION_TOOL
+                    && ribbon::listing()
+                    && small_button(ui, Icon::RoofByFace, BY_FACE_TOOL, false, BY_FACE_TIP).clicked()
+                {
+                    self.by_mass("roof_by_face");
                 }
             }
         });
@@ -6598,7 +6686,7 @@ impl BimApp {
         egui::Popup::menu(r).open_memory(None).show(|ui| {
             ui.set_min_width(170.0);
             // As narrow as its rows: a menu otherwise stretches to the window's width.
-            ui.set_max_width(200.0);
+            ui.set_max_width(220.0);
             for (icon, label, tip) in [
                 (Icon::Wall, "Wall", msg!("Wall (WA): each click builds a wall; Enter or Esc ends the chain")),
                 (Icon::CurtainWall, CURTAIN_TOOL, msg!("Curtain Wall: a wall divided by its type's pattern into panels and mullions")),
@@ -6608,7 +6696,7 @@ impl BimApp {
                     msg!("Wall: Sweep: in a 3D view, a section or an elevation, click a wall to run a profile along it at the cursor's height"),
                 ),
             ] {
-                if list_row(ui, icon, label, false, tip).clicked() {
+                if menu_row(ui, icon, label, tip).clicked() {
                     picked = Some(label);
                 }
             }
@@ -6629,6 +6717,56 @@ impl BimApp {
                 self.set_tool(Tool::Wall(Vec::new()));
             }
             None => {}
+        }
+        on_name
+    }
+
+    /// Roof's drop-down on the ribbon, as Wall's and as Revit's: a caret by its name, which a click on the name opens. Its rows
+    /// are Roof by Footprint, Roof by Extrusion and Roof by Face, a rule, then Roof: Fascia (Roof: Soffit before it and Roof:
+    /// Gutter after it, where they're built), each the tool. True when the click was the drop-down's, not the tool's.
+    fn roof_drop_down(&mut self, ui: &mut Ui, r: &Response) -> bool {
+        let caret = egui::pos2(r.rect.right() - 7.0, r.rect.bottom() - 9.0);
+        let ink = if r.hovered() { pal().accent } else { pal().muted };
+        ui.painter().add(egui::Shape::convex_polygon(
+            vec![caret + vec2(-3.5, -2.0), caret + vec2(3.5, -2.0), caret + vec2(0.0, 2.0)],
+            ink,
+            Stroke::NONE,
+        ));
+        let on_name = r.clicked() && r.interact_pointer_pos().is_some_and(|p| p.y > r.rect.center().y + r.rect.height() * 0.1);
+        if on_name {
+            egui::Popup::open_id(ui.ctx(), egui::Popup::default_response_id(r));
+        }
+        let mut picked: Option<&'static str> = None;
+        egui::Popup::menu(r).open_memory(None).show(|ui| {
+            ui.set_min_width(170.0);
+            ui.set_max_width(220.0);
+            for (icon, label, tip) in [
+                (Icon::Roof, FOOTPRINT_TOOL, msg!("Roof by Footprint: click inside the walls to roof them, on the level above")),
+                (
+                    Icon::ExtrusionRoof,
+                    EXTRUSION_TOOL,
+                    msg!(
+                        "Roof by Extrusion: click a line's start and end, then how far across it's swept; its profile rises from the line"
+                    ),
+                ),
+                (Icon::RoofByFace, BY_FACE_TOOL, BY_FACE_TIP),
+            ] {
+                if menu_row(ui, icon, label, tip).clicked() {
+                    picked = Some(label);
+                }
+            }
+            // As Revit's: the roofs' kinds, a rule, then what hangs on a roof's eaves (Soffit, Fascia, Gutter).
+            ui.separator();
+            if menu_row(ui, Icon::Fascia, FASCIA_TOOL, FASCIA_TIP).clicked() {
+                picked = Some(FASCIA_TOOL);
+            }
+        });
+        match picked {
+            Some(FOOTPRINT_TOOL) => self.set_tool(Tool::Roof),
+            Some(EXTRUSION_TOOL) => self.set_tool(Tool::ExtrusionRoof(Vec::new())),
+            Some(BY_FACE_TOOL) => self.by_mass("roof_by_face"),
+            Some(FASCIA_TOOL) => self.set_tool(Tool::Fascia),
+            _ => {}
         }
         on_name
     }
@@ -6657,7 +6795,7 @@ impl BimApp {
                         "wall_by_face",
                     ),
                     (Icon::Floor, "Floor by Face", msg!("Floor by Face (FB): a floor on the selected masses' top faces"), "floor_by_face"),
-                    (Icon::Roof, "Roof by Face", msg!("Roof by Face (RB): a roof on the selected masses' top faces"), "roof_by_face"),
+                    (Icon::RoofByFace, BY_FACE_TOOL, BY_FACE_TIP, "roof_by_face"),
                     (
                         Icon::Align,
                         "Update to Face",
@@ -6733,6 +6871,7 @@ impl BimApp {
                     ),
                     Tool::ExtrusionRoof(Vec::new()),
                 ),
+                (Icon::Fascia, FASCIA_TOOL, FASCIA_TIP, Tool::Fascia),
                 (Icon::Floor, "Floor", msg!("Floor: click inside the walls to floor them"), Tool::Floor),
                 (Icon::Ceiling, "Ceiling", msg!("Ceiling: click inside a room for a ceiling out to its walls"), Tool::Ceiling),
             ],
@@ -7954,11 +8093,12 @@ impl BimApp {
         }
         self.curtain_grid_panel(ui);
         self.sweep_panels(ui);
+        self.fascia_panels(ui);
         // Walls selected: Revit's Modify Wall panel.
         let walls = self.selected_walls();
         let attachable = self.selected_attachable();
         // A sweep picked is what's selected, as in Revit, not its wall: Modify | Wall Sweeps has no wall's panels.
-        let sweep = self.sweep_sel.is_some();
+        let sweep = self.sweep_sel.is_some() || self.fascia_sel.is_some();
         if !attachable.is_empty() && matches!(self.tool, Tool::Modify | Tool::Attach) && !sweep {
             let title = if walls.is_empty() { msg!("Modify Column") } else { msg!("Modify Wall") };
             // With one wall's Mode panel beside it, it makes room first, keeping Flip: a narrow ribbon lists Attach and Detach
@@ -8019,6 +8159,7 @@ impl BimApp {
         let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         if let Some(roof) = self.selected_roof()
             && (matches!(self.tool, Tool::Modify | Tool::GableEdge) || shaping)
+            && self.fascia_sel.is_none()
         {
             panel(ui, msg!("Shape Editing"), |ui| {
                 let tip = msg!("Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it");
@@ -8223,7 +8364,14 @@ impl BimApp {
 
     /// Where a view's navigation bar starts: at its top right, or under the Options Bar when that reaches over it.
     pub(crate) fn nav_corner(&self, view: Rect) -> Pos2 {
-        self.under_options(view, view.right_top() + vec2(-46.0, 14.0))
+        let at = view.right_top() + vec2(-46.0, 14.0);
+        // In the 3D view the house (or the triad in its place) stands left of the bar: the two go under the Options Bar where
+        // it reaches over the house, too.
+        let house = (self.sheet == Sheet::View3D).then(|| crate::view_house::rect(view, at)).flatten();
+        match house {
+            Some(h) => pos2(at.x, self.under_options(view, pos2(h.left(), at.y)).y),
+            None => self.under_options(view, at),
+        }
     }
 
     /// `at`, near the top of `view`, or under the Options Bar where the bar would cover it there.
@@ -8267,6 +8415,7 @@ impl BimApp {
             }
             match self.tool {
                 Tool::Wall(_) => self.wall_options(ui),
+                Tool::SweepReturns { .. } => self.sweep_return_options(ui),
                 Tool::Linework => self.linework_options(ui),
                 Tool::DetailGroup => self.group_options(ui),
                 Tool::ModelGroup => self.model_group_options(ui),
@@ -8941,6 +9090,12 @@ impl BimApp {
             (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
                 return msg!("Point to a wall: the sweep follows the cursor on the face it is on, halftone. Click to place it; Esc ends.");
             }
+            (Sheet::View3D, Tool::Fascia) => {
+                return msg!(
+                    "Point to a roof's eave: the edge nearest the cursor lights (its underside or its top). Click to hang a fascia from it, click one that has it to take it off; Esc ends."
+                );
+            }
+            (Sheet::Section(_), Tool::Fascia) => return msg!("Roof: Fascia works in 3D views: open one from the Project Browser."),
             (Sheet::View3D, Tool::Door | Tool::Window) => {
                 return msg!("Point at a wall: the opening shows where a click puts it. Space flips it; Esc stops.");
             }
@@ -8965,8 +9120,8 @@ impl BimApp {
             // A paste follows the cursor in these views as in a plan; a section's level lines are picked.
             (Sheet::Section(_) | Sheet::Paper(_), Tool::Paste) | (Sheet::Section(_), Tool::PickLevel) => {}
             // Modify | Wall Sweeps' tools work where a sweep shows: their prompts follow.
-            (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {}
-            (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. }) => {
+            (Sheet::View3D, Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {}
+            (Sheet::Section(_), Tool::SweepReturns { .. } | Tool::SweepWalls { .. } | Tool::FasciaSegments { .. }) => {
                 return msg!("This tool works in 3D views: open one from the Project Browser.");
             }
             (Sheet::View3D | Sheet::Section(_) | Sheet::Paper(_), _) => {
@@ -8992,6 +9147,9 @@ impl BimApp {
             Tool::SweepWalls { .. } => {
                 msg!("Click a wall to run the sweep along it at the same height, or a wall that has it to take it off. Esc ends.")
             }
+            Tool::FasciaSegments { .. } => {
+                msg!("Click an eave of the roof to add it to the fascia, or one it runs on to take it off. Esc ends.")
+            }
             Tool::Legend => msg!("Click a sheet to place a legend of a category's types."),
             Tool::NoteBlock => msg!("Click a sheet to place a numbered note block."),
             Tool::Modify if self.selection_flips() => {
@@ -9016,6 +9174,7 @@ impl BimApp {
             Tool::WallSweep => {
                 msg!("In a 3D view, point to a wall: the sweep follows the cursor's height on the face it is on. Click to place it.")
             }
+            Tool::Fascia => msg!("In a 3D view, click a roof's level eaves to run a fascia along them."),
             Tool::Room => msg!("Click inside walls to place a room; the outline shows the room you'd get."),
             Tool::RoomSeparator(None) => msg!("Click the separation line's start."),
             Tool::RoomSeparator(Some(_)) => msg!("Click the line's next point; each click places a line. Esc ends the chain."),
