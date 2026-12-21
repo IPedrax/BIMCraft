@@ -182,8 +182,17 @@ impl BimApp {
             ui.add(egui::Label::new(RichText::new(note).color(pal().muted)).wrap());
             ui.add_space(4.0);
         }
-        let (mut visible, mut void, mut edit_visibility) = (false, None, false);
+        let (mut visible, mut void, mut edit_visibility, mut edit_code) = (false, None, false, false);
         group(ui, msg!("Constraints"), |ui| {
+            if f.code() {
+                // Where its code puts it, in the family's own axes: no plane or ends of its own.
+                let l = ui.label(t("Model by Code"));
+                let lines = f.original.code.lines().count().to_string();
+                let r = ui.button(t("Edit Code…")).labelled_by(l.id).on_hover_text(tf("{} lines of code", &[&lines]));
+                edit_code = r.clicked();
+                ui.end_row();
+                return;
+            }
             if f.mesh() {
                 ui.label(t("Mesh"));
                 ui.label(RichText::new(tf("{} triangles, from a file", &[&f.original.mesh.len().to_string()])).color(pal().muted));
@@ -303,6 +312,9 @@ impl BimApp {
         if edit_visibility {
             ed.open_visibility(super::visibility::Target::Form(i));
         }
+        if edit_code {
+            ed.open_code(i);
+        }
         if let Some(v) = void {
             let base = Arc::clone(&self.session.model);
             if let Err(e) =
@@ -317,7 +329,7 @@ impl BimApp {
     /// (T12); the plane it takes runs `edit_work_plane`, so the form moves with its plane.
     pub(super) fn form_work_plane_panel(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, i: usize) {
         let Some(f) = ed.forms.get(i) else { return };
-        let mesh = f.mesh();
+        let mesh = f.fixed();
         ribbon::panel(ui, msg!("Work Plane"), |ui| {
             let tip = msg!("Edit Work Plane: the form onto another of the family's planes, moving with it (the Work Plane dialog)");
             let r = ui.add_enabled_ui(!mesh, |ui| crate::big_button(ui, Icon::WorkPlane, msg!("Edit Work Plane"), false, tip)).inner;
@@ -364,5 +376,6 @@ pub(crate) fn edit_label(kind: bimcraft_core::family::forms::FormKind) -> &'stat
         FormKind::Sweep => msg!("Edit Sweep"),
         FormKind::SweptBlend => msg!("Edit Swept Blend"),
         FormKind::Extrusion => msg!("Edit Extrusion"),
+        FormKind::Code => msg!("Edit Code"),
     }
 }
