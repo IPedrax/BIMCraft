@@ -369,7 +369,7 @@ fn work_plane_set_picks_a_plane_and_show_tints_it() {
     press(&mut h, "Open View");
     assert_eq!(editor(&h).views.shown, Some(Which::Elevation(Side::Left)));
     assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(edge), "picked, set in Left");
-    press(&mut h, "Show");
+    press_in_panel(&mut h, "Work Plane", "Show");
     assert!(editor(&h).views.show_work_plane);
     // Each view keeps its own: the plan's is still Ref. Level.
     view(&mut h, Some(Which::Plan));
@@ -399,7 +399,7 @@ fn work_plane_show_draws_the_work_plane_into_3d_hidden_by_the_forms_in_front_of_
     let (plane, front) = (preview_at(&h, &pictures, ON_PLANE), preview_at(&h, &pictures, ON_BOX));
     let low = [750.0, 300.0, 300.0];
     let box_low = preview_at(&h, &pictures, low);
-    press(&mut h, "Show");
+    press_in_panel(&mut h, "Work Plane", "Show");
     h.run();
     assert!(editor(&h).views.show_work_plane);
     assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::REF_LEVEL), "{{3D}}'s own");
@@ -414,7 +414,7 @@ fn work_plane_show_draws_the_work_plane_into_3d_hidden_by_the_forms_in_front_of_
     // The plans keep theirs.
     view(&mut h, Some(Which::Plan));
     assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::REF_LEVEL));
-    press(&mut h, "Show");
+    press_in_panel(&mut h, "Work Plane", "Show");
     view(&mut h, None);
     assert_eq!(preview_at(&h, &pictures, ON_PLANE), plane, "off");
 }
@@ -527,7 +527,7 @@ fn family_views_screenshots() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("f4-{name}.png"))).unwrap();
     }
     view(&mut h, None);
-    press(&mut h, "Show");
+    press_in_panel(&mut h, "Work Plane", "Show");
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("f4-3d-work-plane.png")).unwrap();
 }
@@ -547,7 +547,7 @@ mod gpu {
         let (on, front) = (in_3d(&h, ON_PLANE), in_3d(&h, ON_BOX));
         let pane = h.state().view_rect;
         assert!(pane.contains(on) && pane.contains(front), "{on:?} {front:?} in {pane:?}");
-        press(&mut h, "Show");
+        press_in_panel(&mut h, "Work Plane", "Show");
         h.run();
         let after = h.render().unwrap();
         let ppp = h.ctx.pixels_per_point();
