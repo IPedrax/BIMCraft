@@ -4520,10 +4520,6 @@ msgstr "Клацніть аркуш, щоб розмістити пронуме�
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "Клацніть сходи або пандус, щоб огорожа йшла з кожного боку, або початок шляху."
 
-#: crates/ui-egui/src/orbit/sweeps.rs:126
-msgid "Click a straight wall to place the sweep on it."
-msgstr ""
-
 #: crates/ui-egui/src/canvas.rs:4215
 #: crates/ui-egui/src/lib.rs:8844
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
@@ -33084,3 +33080,28 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:810
 #~ msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
 #~ msgstr "Неймовірні форми: неїдна екструзія, суміш, революція, ковтання або ковтання суміш, намальована як тверда, яка ріже тверді речовини перед нею"
+
+#: crates/ui-egui/src/notes.rs:614
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Замінити на"
+#: crates/ui-egui/src/notes.rs:615
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Вага межі"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Зміщення виноски/межі"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Показати кордон"
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+#~ msgid "Click a straight wall to place the sweep on it."
+#~ msgstr ""

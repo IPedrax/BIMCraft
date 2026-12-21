@@ -4520,10 +4520,6 @@ msgstr ""
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/sweeps.rs:126
-msgid "Click a straight wall to place the sweep on it."
-msgstr ""
-
 #: crates/ui-egui/src/canvas.rs:4215
 #: crates/ui-egui/src/lib.rs:8844
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."

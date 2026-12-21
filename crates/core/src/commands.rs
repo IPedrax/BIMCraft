@@ -3002,7 +3002,7 @@ pub static ALL: &[Command] = &[
         msg!("Wall Sweep"),
         &[],
         "{walls: [id, …], profile, type, face?: exterior|interior, height, offset?, flip?, material?} runs a profile family's \
-         type (`family {category: profile}`) along each straight, upright wall's face, as Revit's Wall Sweep: its origin on the \
+         type (`family {category: profile}`) along each upright straight or curved wall, placing its origin on the \
          face `height` mm over the wall's base, `offset` mm out from it, the profile's +x away from the wall and +y up, \
          `flip` mirrored across its y axis, in `material` (else the wall's look). It follows the wall. Where two walls' sweeps \
          are the same (profile, type, face, offset, flip) and their origins meet at a corner (the same height in the model), \
@@ -15469,7 +15469,7 @@ fn flip(s: &mut Session, p: &Value) -> R {
             std::mem::swap(&mut w.start, &mut w.end);
             w.arc = -w.arc + 0.0;
             // Its sweeps stay where they were: on the same face, as far from the same end.
-            let length = w.start.dist(w.end);
+            let length = Axis::of(w).length();
             w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, true)).collect();
         }
     }
@@ -27148,7 +27148,7 @@ pub(crate) fn transform(c: &str, m: &Model, mut e: Element, id: Id, mo: &Motion,
             (w.start, w.end) = if mo.mirror { (f(w.end), f(w.start)) } else { (f(w.start), f(w.end)) };
             // Its sweeps, the mirror image of where they were: from the other end, on the face that is the image of theirs.
             if mo.mirror {
-                let length = w.start.dist(w.end);
+                let length = Axis::of(w).length();
                 w.sweeps = w.sweeps.iter().map(|sw| sw.reversed(length, false)).collect();
             }
         }

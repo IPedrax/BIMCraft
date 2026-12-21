@@ -4520,10 +4520,6 @@ msgstr "Klik op een blad om een genummerd notablok te plaatsen."
 msgid "Click a stair or a ramp for a railing down each side, or the start of a path."
 msgstr "Klik op een trap of een hellingbaan voor een leuning langs elke zijde, of op het begin van een pad."
 
-#: crates/ui-egui/src/orbit/sweeps.rs:126
-msgid "Click a straight wall to place the sweep on it."
-msgstr ""
-
 #: crates/ui-egui/src/canvas.rs:4215
 #: crates/ui-egui/src/lib.rs:8844
 msgid "Click a straight wall, a line or a slab's edge for the elevation to look at."
@@ -36364,3 +36360,1668 @@ msgstr ""
 #: crates/ui-egui/src/editor/document.rs:810
 #~ msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
 #~ msgstr "Uitsparingsvormen: een extrusie-, overgangs-, omwentelings-, sweep- of sweep-overgangsuitsparing, geschetst zoals een massieve, die de massieve vormen ervoor uitsnijdt"
+
+#: crates/ui-egui/src/standards.rs:138
+#~ msgid "0.75 in (19.05 mm) binding margin"
+#~ msgstr "0,75 in (19,05 mm) bindmarge"
+#: crates/ui-egui/src/standards.rs:218
+#~ msgid "45° Oblique Stroke (Tick)"
+#~ msgstr "Schuine streep van 45° (tik)"
+#: crates/ui-egui/src/parameters.rs:1620
+#~ msgid "A dictionary is a file of parameter definitions to share between projects: keep it on a shared drive or in a Git repository."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1629
+#~ msgid "A name of your own for this state, such as 2026 standard. Nothing compares it."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:162
+#~ msgid "ASME / AIA: 180 mm"
+#~ msgstr "ASME / AIA: 180 mm"
+#: crates/ui-egui/src/standards.rs:93
+#~ msgid "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+#~ msgstr "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+#: crates/ui-egui/src/standards.rs:225
+#~ msgid "Above dimension line (continuous)"
+#~ msgstr "Boven de maatlijn (doorlopend)"
+#: crates/ui-egui/src/standards.rs:169
+#~ msgid "Active (NBR 17067: A4 module folding with ear)"
+#~ msgstr "Actief (NBR 17067: vouwen in A4-formaat met oor)"
+#: crates/ui-egui/src/parameters.rs:1651
+#~ msgid "Add Checked Project Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1400
+#~ msgid "Add Parameter makes one for the families checked. A type parameter's value goes on all their types; each type can then change it in Type Properties."
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
+#~ msgid "Add Shortcut"
+#~ msgstr "Sneltoets toevoegen"
+#: crates/ui-egui/src/parameters.rs:81
+#~ msgid "Aligned per group type: a grouped element's value is its group type's, the same in every group of it, and changes in Edit Group. Vary by group instance: each group's element holds its own, set in Properties with the element Tab-selected, without Edit Group."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:106
+#~ msgid "Annotation Pens (mm on paper):"
+#~ msgstr "Annotatiepennen (mm op papier):"
+#: crates/ui-egui/src/lib.rs:5727
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns"
+#~ msgstr "Annotatie-instellingen: lijndiktes, lijnstijlen, lijnpatronen en vulpatronen"
+#: crates/ui-egui/src/parameters.rs:752
+#~ msgid "Applied."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:519
+#~ msgid "Apply copies each type's value of {} to its elements."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:516
+#~ msgid "Apply wipes the values {} elements have of {}."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:872
+#~ msgid "As the project has it"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:310
+#~ msgid "Azimuth (°)"
+#~ msgstr "Azimut (°)"
+#: crates/ui-egui/src/parameters.rs:1157
+#~ msgid "Cancel Import"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1053
+#~ msgid "Categories for rows that name none"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1017
+#~ msgid "Category Mapping"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:226
+#~ msgid "Centered in dimension line break"
+#~ msgstr "Gecentreerd in onderbreking van de maatlijn"
+#: crates/ui-egui/src/parameters.rs:1715
+#~ msgid "Check All Definitions"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1858
+#~ msgid "Check parameters to give them categories."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1652
+#~ msgid "Check them on the Parameters tab first."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:1440
+#~ msgid "Click a form, a nested instance, a reference plane, a reference line or a dimension to select it; drag a selected plane to move it, a grip to turn or stretch."
+#~ msgstr "Klik op een vorm, een geneste instantie, een referentievlak, een referentielijn of een maatlijn om die te selecteren; sleep een geselecteerd vlak om het te verplaatsen, een greep om te draaien of uit te rekken."
+#: crates/ui-egui/src/lib.rs:7065
+#~ msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+#~ msgstr "Klik waar de loop eindigt: voorbij de top één loop, zo hoog als de optiebalk aangeeft; ervoor een bordes. Esc annuleert."
+#: crates/ui-egui/src/lib.rs:7069
+#~ msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+#~ msgstr "Klik naar welke kant de volgende loop gaat vanaf het bordes: rechtdoor, links, rechts of terug ernaast."
+#: crates/ui-egui/src/shortcuts.rs:442
+#~ msgid "Command / Tool:"
+#~ msgstr "Opdracht / gereedschap:"
+#: crates/ui-egui/src/standards.rs:275
+#~ msgid "Configure national and international technical drawing standards (NBR, ISO, ANSI, EU). Adapting the program applies standard line weights, sheet formats, object styles, and dimensioning conventions."
+#~ msgstr "Stel nationale en internationale normen voor technisch tekenen in (NBR, ISO, ANSI, EU). Het programma aanpassen past standaard lijndiktes, bladformaten, objectstijlen en maatvoeringsconventies toe."
+#: crates/ui-egui/src/parameters.rs:1101
+#~ msgid "Conflict"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1628
+#~ msgid "Counts up by itself each time the file is saved, so a project can tell it is behind."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6053
+#~ msgid "Decimal places"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "Decision"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:967
+#~ msgid "Delete the parameters no value, schedule, filter, tag or formula uses."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit.rs:1861
+#~ msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1581
+#~ msgid "Dictionary in use"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:216
+#~ msgid "Dimension Terminator:"
+#~ msgstr "Maatlijnbegrenzer:"
+#: crates/ui-egui/src/standards.rs:223
+#~ msgid "Dimension Text Placement:"
+#~ msgstr "Plaatsing van de maattekst:"
+#: crates/ui-egui/src/standards.rs:210
+#~ msgid "Dimension lines, witness lines, terminators, text placement, and level marker symbols."
+#~ msgstr "Maatlijnen, hulplijnen, begrenzers, plaatsing van de tekst en niveausymbolen."
+#: crates/ui-egui/src/properties.rs:311
+#~ msgid "Elevation (°)"
+#~ msgstr "Hoogte (°)"
+#: crates/ui-egui/src/shortcuts.rs:232 crates/ui-egui/src/shortcuts.rs:235
+#~ msgid "Failed to read file: {}"
+#~ msgstr "Kon het bestand niet lezen: {}"
+#: crates/ui-egui/src/standards.rs:219
+#~ msgid "Filled Arrowhead"
+#~ msgstr "Gevulde pijlpunt"
+#: crates/ui-egui/src/editor.rs:1378
+#~ msgid "Filled Region Rings"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:167
+#~ msgid "Folding Marks:"
+#~ msgstr "Vouwmarkeringen:"
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "Here"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:86
+#~ msgid "ISO 128 / EN ISO 128 Line Series:"
+#~ msgstr "ISO 128 / EN ISO 128 lijnreeks:"
+#: crates/ui-egui/src/standards.rs:137
+#~ msgid "ISO 5457: 20 mm filing margin"
+#~ msgstr "ISO 5457: 20 mm archiefmarge"
+#: crates/ui-egui/src/standards.rs:161
+#~ msgid "ISO 7200: 180 mm"
+#~ msgstr "ISO 7200: 180 mm"
+#: crates/ui-egui/src/parameters.rs:1168
+#~ msgid "Imported: {} made, {} changed."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1518
+#~ msgid "In This Project"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "In the File"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:170
+#~ msgid "Inactive (flat storage)"
+#~ msgstr "Inactief (vlak opgeborgen)"
+#: crates/ui-egui/src/standards.rs:99
+#~ msgid "JIS Z 8310 / JIS A 0150 Line Standards:"
+#~ msgstr "JIS Z 8310 / JIS A 0150 lijnnormen:"
+#: crates/ui-egui/src/parameters.rs:1117 crates/ui-egui/src/parameters.rs:1123
+#~ msgid "Keep Separate"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:131
+#~ msgid "Left Filing / Binding Margin:"
+#~ msgstr "Archief-/bindmarge links:"
+#: crates/ui-egui/src/browser.rs:341
+#~ msgid "Legends are coming in a later version."
+#~ msgstr "Legendes komen in een latere versie."
+#: crates/ui-egui/src/standards.rs:256
+#~ msgid "Level Marker Symbol:"
+#~ msgstr "Niveausymbool:"
+#: crates/ui-egui/src/shortcuts.rs:409
+#~ msgid "Load File..."
+#~ msgstr "Bestand laden..."
+#: crates/ui-egui/src/shortcuts.rs:241
+#~ msgid "Loaded {} shortcuts from file."
+#~ msgstr "{} sneltoetsen uit het bestand geladen."
+#: crates/ui-egui/src/parameters.rs:1539
+#~ msgid "Loaded; nothing taken from it yet"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1078
+#~ msgid "Make All:"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:958
+#~ msgid "Make Project Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:430
+#~ msgid "Max Slope (%)"
+#~ msgstr "Maximale helling (%)"
+#: crates/ui-egui/src/standards.rs:136
+#~ msgid "NBR 16752: 25 mm on all formats"
+#~ msgstr "NBR 16752: 25 mm op alle formaten"
+#: crates/ui-egui/src/standards.rs:160
+#~ msgid "NBR 16752: max 178 mm"
+#~ msgstr "NBR 16752: max. 178 mm"
+#: crates/ui-egui/src/standards.rs:78
+#~ msgid "NBR 16861 / NBR 6492 Architectural Line Hierarchy:"
+#~ msgstr "NBR 16861 / NBR 6492 hiërarchie van architectuurlijnen:"
+#: crates/ui-egui/src/standards.rs:177
+#~ msgid "NBR 17067 Folding Rules (Dobramento de Folha):"
+#~ msgstr "NBR 17067 vouwregels voor bouwplannen:"
+#: crates/ui-egui/src/standards.rs:246
+#~ msgid "NBR 17068: 1 to 2 mm clearance"
+#~ msgstr "NBR 17068: 1 tot 2 mm speling"
+#: crates/ui-egui/src/standards.rs:235
+#~ msgid "NBR 17068: 2 to 3 mm extension"
+#~ msgstr "NBR 17068: 2 tot 3 mm verlenging"
+#: crates/ui-egui/src/standards.rs:258
+#~ msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
+#~ msgstr "NBR 6492: doelwit in plattegrond (±0,00), gelijkzijdige driehoek in doorsnede"
+#: crates/ui-egui/src/parameters.rs:1520
+#~ msgid "No dictionary is loaded in this project yet."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:959
+#~ msgid "No longer from a dictionary. They keep their GUIDs."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:935
+#~ msgid "No project parameters yet: Add Parameter makes one, Import/Export brings them from a file."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:252
+#~ msgid "Nominal Text Height:"
+#~ msgstr "Nominale teksthoogte:"
+#: crates/ui-egui/src/templates.rs:750
+#~ msgid "Offsets from the plan's level."
+#~ msgstr "Verschuivingen vanaf het niveau van de plattegrond."
+#: crates/ui-egui/src/parameters.rs:1592
+#~ msgid "Open Dictionary..."
+#~ msgstr ""
+#: crates/ui-egui/src/opening.rs:93
+#~ msgid "Opening {} was cancelled; the project stays as it was."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:143
+#~ msgid "Other Borders (Top, Right, Bottom):"
+#~ msgstr "Andere randen (boven, rechts, onder):"
+#: crates/ui-egui/src/standards.rs:124
+#~ msgid "Paper sizes, sheet borders, filing margins, title blocks, and folding specifications."
+#~ msgstr "Papierformaten, bladranden, archiefmarges, titelblokken en vouwspecificaties."
+#: crates/ui-egui/src/properties.rs:196
+#~ msgid "Pattern Angle (°)"
+#~ msgstr "Patroonhoek (°)"
+#: crates/ui-egui/src/standards.rs:187
+#~ msgid "Pen assignments by model category: how walls, columns, doors, windows, and floors draw."
+#~ msgstr "Pentoewijzingen per modelcategorie: hoe muren, kolommen, deuren, ramen en vloeren tekenen."
+#: crates/ui-egui/src/standards.rs:73
+#~ msgid "Pen widths conforming to the selected standard: fine, medium, and heavy line hierarchies on paper."
+#~ msgstr "Pendiktes volgens de gekozen norm: fijne, gemiddelde en zware lijnhiërarchieën op papier."
+#: crates/ui-egui/src/section/tools.rs:131
+#~ msgid "Pick levels, perpendicular grids or detail lines in this view."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:3691
+#~ msgid "Picture…"
+#~ msgstr "Afbeelding…"
+#: crates/ui-egui/src/lib.rs:6332
+#~ msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
+#~ msgstr "Puntenwolk: laserscans (PTS, XYZ, PLY, LAS of E57) in het project gebracht, één bestand of de standplaatsen van een opmeting als één scan, getekend in de 3D-weergave, plattegronden en doorsneden, en waarop gesnapt wordt"
+#: crates/ui-egui/src/lib.rs:6040
+#~ msgid "Project Units (UN): how lengths show and read; now {}"
+#~ msgstr "Projecteenheden (UN): hoe lengtes getoond en gelezen worden; nu {}"
+#: crates/ui-egui/src/editor/document.rs:710
+#~ msgid "Project Units: how lengths show and read, the project's; now {}"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:47
+#~ msgid "Projection Method:"
+#~ msgstr "Projectiemethode:"
+#: crates/ui-egui/src/settings.rs:561
+#~ msgid "Properties over the Project Browser, on the left, as at first"
+#~ msgstr "Eigenschappen boven de Projectbrowser, links, zoals in het begin"
+#: crates/ui-egui/src/standards.rs:39
+#~ msgid "Region / Country:"
+#~ msgstr "Regio / land:"
+#: crates/ui-egui/src/parameters.rs:1663
+#~ msgid "Remove Checked"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:325
+#~ msgid "Reset to NBR Defaults"
+#~ msgstr "Terugzetten naar NBR-standaard"
+#: crates/ui-egui/src/shortcuts.rs:423 crates/ui-egui/src/shortcuts.rs:426
+#~ msgid "Restore Defaults"
+#~ msgstr "Standaardwaarden herstellen"
+#: crates/ui-egui/src/parameters.rs:1627
+#~ msgid "Revision {}, changed {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1376
+#~ msgid "Rings (JSON)"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:2295
+#~ msgid "Roof's slope"
+#~ msgstr "Helling van het dak"
+#: crates/ui-egui/src/properties.rs:253
+#~ msgid "Rotation (°)"
+#~ msgstr "Rotatie (°)"
+#: crates/ui-egui/src/parameters.rs:1583
+#~ msgid "Save Dictionary first: there are changes not saved."
+#~ msgstr ""
+#: crates/ui-egui/src/scale.rs:78
+#~ msgid "Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, families and model elements keep their size"
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:459
+#~ msgid "Select an action to assign."
+#~ msgstr "Kies een actie om toe te wijzen."
+#: crates/ui-egui/src/shortcuts.rs:468
+#~ msgid "Shortcut '{}' added for '{}'."
+#~ msgstr "Sneltoets '{}' toegevoegd voor '{}'."
+#: crates/ui-egui/src/shortcuts.rs:572
+#~ msgid "Shortcut '{}' updated."
+#~ msgstr "Sneltoets '{}' bijgewerkt."
+#: crates/ui-egui/src/shortcuts.rs:436
+#~ msgid "Shortcut Keys:"
+#~ msgstr "Sneltoetsen:"
+#: crates/ui-egui/src/shortcuts.rs:456 crates/ui-egui/src/shortcuts.rs:565
+#~ msgid "Shortcut keys are two characters, letters or numbers."
+#~ msgstr "Sneltoetsen bestaan uit twee tekens, letters of cijfers."
+#: crates/ui-egui/src/shortcuts.rs:401
+#~ msgid "Shortcuts are typed with Ctrl held (Cmd on a Mac): Ctrl, then W and A for Wall."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:808
+#~ msgid "Show Existing Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1550
+#~ msgid "Show what its file would change."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1705
+#~ msgid "Show what the project's copies of these parameters would change to match this dictionary, categories too."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1073
+#~ msgid "Skip rows that need a decision"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:2308
+#~ msgid "Slope: a number of degrees from 0 to {}, or blank for the roof's"
+#~ msgstr "Helling: een aantal graden van 0 tot {}, of leeg voor die van het dak"
+#: crates/ui-egui/src/standards.rs:293
+#~ msgid "Standard Preset"
+#~ msgstr "Standaardvoorinstelling"
+#: crates/ui-egui/src/standards.rs:259
+#~ msgid "Standard elevation marker triangle"
+#~ msgstr "Standaard driehoek voor hoogtepeilen"
+#: crates/ui-egui/src/standards.rs:61
+#~ msgid "Standards Included in this Preset:"
+#~ msgstr "Normen in deze voorinstelling:"
+#: crates/ui-egui/src/standards.rs:51
+#~ msgid "Suggested Units:"
+#~ msgstr "Voorgestelde eenheden:"
+#: crates/ui-egui/src/parameters.rs:1072
+#~ msgid "Take off categories the file doesn't list"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1116 crates/ui-egui/src/parameters.rs:1123
+#~ msgid "The Same Parameter"
+#~ msgstr ""
+#: crates/ui-egui/src/presets.rs:217
+#~ msgid "The palettes, the tools shown, the project scale and the layout, kept under this name"
+#~ msgstr "De paletten, de getoonde gereedschappen, de projectschaal en de opmaak, bewaard onder deze naam"
+#: crates/ui-egui/src/parameters.rs:1598
+#~ msgid "The project stops loading this dictionary. Its file stays where it is."
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:464 crates/ui-egui/src/shortcuts.rs:567
+#~ msgid "The shortcut '{}' already exists for '{}'."
+#~ msgstr "De sneltoets '{}' bestaat al voor '{}'."
+#: crates/ui-egui/src/settings.rs:559
+#~ msgid "The tools on the left, the Inspector over the Navigator on the right, as at first"
+#~ msgstr "De gereedschappen links, de Inspecteur boven de Navigator rechts, zoals in het begin"
+#: crates/ui-egui/src/parameters.rs:1048
+#~ msgid "These go on every component, the nearest category there is here: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:607
+#~ msgid "This changes the project's units now, not on Load into Project; the project's Undo takes it back."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1541
+#~ msgid "This project has {}, the file {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:4974
+#~ msgid "Tick the tools this palette shows; Find still has the others"
+#~ msgstr "Vink de gereedschappen aan die dit palet toont; Zoeken heeft de andere nog"
+#: crates/ui-egui/src/standards.rs:155
+#~ msgid "Title Block Width:"
+#~ msgstr "Breedte van het titelblok:"
+#: crates/ui-egui/src/parameters.rs:871
+#~ msgid "To be changed"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:869
+#~ msgid "To be deleted"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:870
+#~ msgid "To be made"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:838
+#~ msgid "Trim/Extend"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1703
+#~ msgid "Update Project"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:111
+#~ msgid "Width (mm)"
+#~ msgstr "Breedte (mm)"
+#: crates/ui-egui/src/standards.rs:241
+#~ msgid "Witness Line Gap:"
+#~ msgstr "Afstand van de hulplijn:"
+#: crates/ui-egui/src/standards.rs:230
+#~ msgid "Witness Line Overshoot:"
+#~ msgstr "Overschrijding van de hulplijn:"
+#: crates/ui-egui/src/parameters.rs:1007
+#~ msgid "create {} | modify {} | existing {} | conflict {} | skip {}"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:3890
+#~ msgid "ramp: `{}` is not a slope"
+#~ msgstr "helling: `{}` is geen helling"
+#: crates/ui-egui/src/scale.rs:74
+#~ msgid "select the annotation, CAD drawing, image or PDF to scale first"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:247
+#~ msgid "standard gap"
+#~ msgstr "standaardafstand"
+#: crates/ui-egui/src/standards.rs:236
+#~ msgid "standard overshoot"
+#~ msgstr "standaardoverschrijding"
+#: crates/ui-egui/src/shortcuts.rs:242
+#~ msgid "{} Skipped {}."
+#~ msgstr "{} Overgeslagen: {}."
+#: crates/ui-egui/src/parameters.rs:1192 crates/ui-egui/src/parameters.rs:1499
+#~ msgid "{} added, {} skipped: their names are taken."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1619
+#~ msgid "{} can't be read. Open Dictionary finds it again where it is now."
+#~ msgstr ""
+#: crates/ui-egui/src/opening.rs:44
+#~ msgid "{} is still being opened."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:147
+#~ msgid "{} mm for A0/A1"
+#~ msgstr "{} mm voor A0/A1"
+#: crates/ui-egui/src/standards.rs:148
+#~ msgid "{} mm for A2-A4"
+#~ msgstr "{} mm voor A2-A4"
+#: crates/ui-egui/src/parameters.rs:594 crates/ui-egui/src/parameters.rs:644
+#~ msgid "{} parameters exported."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:973
+#~ msgid "{} parameters purged."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:726
+#~ msgid "{} parameters will be created in {} families"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:742
+#~ msgid "{} parameters | create {} | modify {} | existing {} | delete {}"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:5779
+#~ msgid "{} up"
+#~ msgstr "{} omhoog"
+#: crates/ui-egui/src/properties.rs:1447
+#~ msgid "{} up to {}"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:912
+#~ msgid "{} values, {} schedules, {} filters, {} tags, {} formulas"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:1444
+#~ msgid "{}, flat"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1544
+#~ msgid "{}, up to date"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1538
+#~ msgid "{}; the file can't be read"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:180
+#~ msgid "• 25 mm left binding margin is preserved without punching through drawing contents."
+#~ msgstr "• Een bindmarge van 25 mm links blijft behouden zonder dat er door de inhoud van de tekening heen geponst wordt."
+#: crates/ui-egui/src/standards.rs:90
+#~ msgid "• Annotation and hatching: 0.18 mm (Pen 3 / 4)."
+#~ msgstr "• Annotatie en arcering: 0,18 mm (pen 3 / 4)."
+#: crates/ui-egui/src/standards.rs:88
+#~ msgid "• Cut lines: 0.50 mm (Pen 10) for main building elements."
+#~ msgstr "• Snijlijnen: 0,50 mm (pen 10) voor de belangrijkste bouwelementen."
+#: crates/ui-egui/src/standards.rs:83
+#~ msgid "• Extra fine line (0.13 mm — Pen 1): Material hatching and floor tile patterns."
+#~ msgstr "• Extra fijne lijn (0,13 mm — pen 1): arcering van materialen en vloertegelpatronen."
+#: crates/ui-egui/src/standards.rs:178
+#~ msgid "• Final folded format is A4 (210 mm x 297 mm) for vertical filing and binder archival."
+#~ msgstr "• Het uiteindelijke gevouwen formaat is A4 (210 mm x 297 mm) voor verticale archivering en opberging in een ringmap."
+#: crates/ui-egui/src/standards.rs:82
+#~ msgid "• Fine line (0.18 mm — Pen 3 / 4): Projections, dimension lines, witness lines, grid lines, and axes."
+#~ msgstr "• Fijne lijn (0,18 mm — pen 3 / 4): projecties, maatlijnen, hulplijnen, rasterlijnen en assen."
+#: crates/ui-egui/src/standards.rs:181
+#~ msgid "• Large formats (A0, A1, A2) include a 105 mm triangular ear fold on top-left."
+#~ msgstr "• Grote formaten (A0, A1, A2) hebben linksboven een driehoekige vouw (oor) van 105 mm."
+#: crates/ui-egui/src/standards.rs:95
+#~ msgid "• Medium (0.35 mm): Secondary elements, fixtures, and door swings."
+#~ msgstr "• Middeldik (0,35 mm): secundaire elementen, toestellen en draaibogen van deuren."
+#: crates/ui-egui/src/standards.rs:81
+#~ msgid "• Medium line (0.35 mm — Pen 7): Doors, windows, millwork, and stair risers."
+#~ msgstr "• Middeldikke lijn (0,35 mm — pen 7): deuren, ramen, schrijnwerk en optreden van trappen."
+#: crates/ui-egui/src/standards.rs:89
+#~ msgid "• Outlines in view: 0.25 mm (Pen 5) or 0.35 mm (Pen 7)."
+#~ msgstr "• Omtrekken in zicht: 0,25 mm (pen 5) of 0,35 mm (pen 7)."
+#: crates/ui-egui/src/standards.rs:100
+#~ msgid "• Standard line groups: 0.18, 0.25, 0.35, 0.50, 0.70 mm."
+#~ msgstr "• Standaardlijngroepen: 0,18, 0,25, 0,35, 0,50, 0,70 mm."
+#: crates/ui-egui/src/standards.rs:87
+#~ msgid "• Standard line width ratio 1 : √2 (0.18, 0.25, 0.35, 0.50, 0.70, 1.00 mm)."
+#~ msgstr "• Standaardverhouding van de lijndiktes 1 : √2 (0,18, 0,25, 0,35, 0,50, 0,70, 1,00 mm)."
+#: crates/ui-egui/src/standards.rs:79
+#~ msgid "• Thick line (0.50 mm — Pen 10): Walls and structural elements cut in plan and section."
+#~ msgstr "• Dikke lijn (0,50 mm — pen 10): muren en dragende elementen gesneden in plattegrond en doorsnede."
+#: crates/ui-egui/src/standards.rs:96
+#~ msgid "• Thin / Fine (0.18 mm — 0.25 mm): Dimension lines, witness lines, text notes, and crosshatching."
+#~ msgstr "• Dun / fijn (0,18 mm — 0,25 mm): maatlijnen, hulplijnen, tekstnotities en kruisarcering."
+#: crates/ui-egui/src/standards.rs:179
+#~ msgid "• Title block (legenda) is located at bottom right and remains visible on the folded cover."
+#~ msgstr "• Het titelblok (legenda) staat rechtsonder en blijft zichtbaar op het voorblad van de gevouwen tekening."
+#: crates/ui-egui/src/standards.rs:80
+#~ msgid "• Very thick line (0.70 mm — Pen 12): Prominent structural reinforced concrete columns and beams cut."
+#~ msgstr "• Zeer dikke lijn (0,70 mm — pen 12): opvallende gesneden dragende kolommen en balken in gewapend beton."
+#: crates/ui-egui/src/standards.rs:94
+#~ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
+#~ msgstr "• Breed / zwaar (0,50 mm — 0,70 mm): gesneden muren en dragende doorsneden."
+#: crates/ui-egui/src/editor.rs:1537
+#~ msgid "Symbol Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1536
+#~ msgid "Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/new_title_block.rs:48
+#~ msgid "New Title Block"
+#~ msgstr ""
+#: crates/core/src/family/title_block.rs:19
+#: crates/ui-egui/src/editor/new_title_block.rs:56
+#: crates/ui-egui/src/editor/new_title_block.rs:65
+#~ msgid "Sheet Size"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/new_title_block.rs:51
+#~ msgid "The paper its first type is: more sizes are types of it, made in Family Types."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6389
+#~ msgid "A new sheet, with a title block"
+#~ msgstr "Een nieuw blad, met een titelblok"
+#: crates/ui-egui/src/titleblocks.rs:395
+#~ msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:360
+#~ msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:148
+#~ msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:187
+#~ msgid "Add Field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:397
+#~ msgid "Add Logo…"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:326
+#~ msgid "Add Rectangle"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:273
+#~ msgid "Add Text"
+#~ msgstr "Tekst toevoegen"
+#: crates/ui-egui/src/titleblocks.rs:195
+#~ msgid "Add the Fields the Texts Name"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+#~ msgid "Angle (°)"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+#~ msgid "Center"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:528
+#~ msgid "Click a text on the title block to move it, change it or make it a field."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click a text to pick it"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click to pick the text, drag to move it"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Closed polyline, {} points"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:4881
+#~ msgid "Edit Title Blocks…"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:212
+#~ msgid "Field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:559
+#~ msgid "Field key"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:370
+#~ msgid "Font"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:689
+#~ msgid "Import DXF…"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:224
+#~ msgid "It says this again, as plain text, and the field goes when no other text names it"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:675
+#~ msgid "Keep it in your Favorites, with its logos, for every project"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Logos"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+#~ msgid "Make Field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:225
+#~ msgid "Make Text"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:696
+#~ msgid "Make one with New, or read one from a DXF with Import DXF…."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:679
+#~ msgid "New from starter:"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:663
+#~ msgid "New title block's name"
+#~ msgstr ""
+#: crates/ui-egui/src/favorites.rs:157
+#~ msgid "No favorite title blocks yet: save one from View > Title Blocks."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:351
+#~ msgid "Papers"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:622
+#~ msgid "Pictures (PNG, JPEG)"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Polyline, {} points"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:688
+#~ msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:423
+#~ msgid "Remove logo"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:177
+#~ msgid "Remove the field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:383
+#~ msgid "Remove the fills"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:313
+#~ msgid "Remove the line"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+#~ msgid "Remove the text"
+#~ msgstr ""
+#: crates/core/src/sheet.rs:616
+#~ msgid "SCALE"
+#~ msgstr "SCHAAL"
+#: crates/core/src/sheet.rs:618
+#~ msgid "SCALE AS INDICATED"
+#~ msgstr "SCHAAL ZOALS AANGEGEVEN"
+#: crates/ui-egui/src/titleblocks.rs:676
+#~ msgid "Save to Favorites"
+#~ msgstr "In Favorieten opslaan"
+#: crates/ui-egui/src/titleblocks.rs:155
+#~ msgid "Scope"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:335
+#~ msgid "Template draws the sheet border"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Texts"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:659
+#~ msgid "The project has no title blocks of its own; sheets draw the built-in one."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+#~ msgid "The text becomes {KEY}, and what it said becomes the field's default"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:194
+#~ msgid "The texts name {} without defining them"
+#~ msgstr ""
+#: crates/core/src/commands.rs:2011
+#~ msgid "Title Block Values"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:811
+#~ msgid "Title Block {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6394
+#~ msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:337
+#~ msgid "Use a drawing area for automatic placement"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:220
+#~ msgid "What field {} says until a sheet or the project gives it a value"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "automatic"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:175
+#~ msgid "each sheet's"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "not defined"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:4818
+#~ msgid "{} (by paper size)"
+#~ msgstr ""
+#: crates/ui-egui/src/mep.rs:209
+#: crates/ui-rune/src/messages.rs:205
+#~ msgid "Load AREI Symbols"
+#~ msgstr "AREI-symbolen laden"
+#: crates/ui-egui/src/mep.rs:207
+#~ msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+#~ msgstr "AREI-symbolen laden: de symbolen voor plattegronden van het Belgische AREI/RGIE (tabel 2.23) als families, benoemd in de taal van het project; ze opnieuw laden verandert niets"
+#: crates/ui-egui/src/titleblocks.rs:395
+#~ msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+#~ msgstr "Een afbeelding (PNG of JPEG) in het titelblok, onder de lijnen en tekst: de linkeronderhoek en de breedte, in mm vanaf de linkeronderhoek van het titelblok. Het project bewaart elke afbeelding één keer."
+#: crates/ui-egui/src/titleblocks.rs:360
+#~ msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+#~ msgstr "Een blad dat geen titelblok noemt, wordt getekend met het eerste, op naam, dat het papierformaat ervan vermeldt."
+#: crates/ui-egui/src/titleblocks.rs:148
+#~ msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+#~ msgstr "Een tekst noemt een veld als {KEY}. Een projectveld heeft één waarde voor elk blad; een bladveld heeft per blad een eigen waarde, in te vullen bij Eigenschappen. De automatische velden hebben geen definitie nodig:"
+#: crates/ui-egui/src/titleblocks.rs:187
+#~ msgid "Add Field"
+#~ msgstr "Veld toevoegen"
+#: crates/ui-egui/src/titleblocks.rs:397
+#~ msgid "Add Logo…"
+#~ msgstr "Logo toevoegen…"
+#: crates/ui-egui/src/titleblocks.rs:326
+#~ msgid "Add Rectangle"
+#~ msgstr "Rechthoek toevoegen"
+#: crates/ui-egui/src/titleblocks.rs:195
+#~ msgid "Add the Fields the Texts Name"
+#~ msgstr "Velden toevoegen die de teksten noemen"
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+#~ msgid "Angle (°)"
+#~ msgstr "Hoek (°)"
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+#~ msgid "Center"
+#~ msgstr "Midden"
+#: crates/ui-egui/src/titleblocks.rs:528
+#~ msgid "Click a text on the title block to move it, change it or make it a field."
+#~ msgstr "Klik op een tekst in de titelhoek om die te verplaatsen, te wijzigen of er een veld van te maken."
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click a text to pick it"
+#~ msgstr "Klik op een tekst om die te kiezen"
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click to pick the text, drag to move it"
+#~ msgstr "Klik om de tekst te kiezen, sleep om ze te verplaatsen"
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Closed polyline, {} points"
+#~ msgstr "Gesloten polylijn, {} punten"
+#: crates/ui-egui/src/properties.rs:4881
+#~ msgid "Edit Title Blocks…"
+#~ msgstr "Titelblokken bewerken…"
+#: crates/ui-egui/src/titleblocks.rs:212
+#~ msgid "Field"
+#~ msgstr "Veld"
+#: crates/ui-egui/src/titleblocks.rs:559
+#~ msgid "Field key"
+#~ msgstr "Veldsleutel"
+#: crates/ui-egui/src/titleblocks.rs:370
+#~ msgid "Font"
+#~ msgstr "Lettertype"
+#: crates/ui-egui/src/graphics.rs:731
+#~ msgid "How stairs show in this view. By Type follows each stair type's Floor Plan Display."
+#~ msgstr "Hoe trappen in deze weergave verschijnen. Volgens type volgt de Plattegrondweergave van elk traptype."
+#: crates/ui-egui/src/titleblocks.rs:689
+#~ msgid "Import DXF…"
+#~ msgstr "DXF importeren…"
+#: crates/ui-egui/src/titleblocks.rs:224
+#~ msgid "It says this again, as plain text, and the field goes when no other text names it"
+#~ msgstr "Het toont dit opnieuw, als gewone tekst, en het veld verdwijnt wanneer geen andere tekst ernaar verwijst"
+#: crates/ui-egui/src/titleblocks.rs:675
+#~ msgid "Keep it in your Favorites, with its logos, for every project"
+#~ msgstr "Bewaar het in je Favorieten, met de logo's, voor elk project"
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Logos"
+#~ msgstr "Logo's"
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+#~ msgid "Make Field"
+#~ msgstr "Veld maken"
+#: crates/ui-egui/src/titleblocks.rs:225
+#~ msgid "Make Text"
+#~ msgstr "Tekst maken"
+#: crates/ui-egui/src/titleblocks.rs:696
+#~ msgid "Make one with New, or read one from a DXF with Import DXF…."
+#~ msgstr "Maak er een met Nieuw, of lees er een uit een DXF met DXF importeren…."
+#: crates/core/src/codes.rs:452
+#~ msgid "Minimum area, width, height and natural light of rooms, by the kind of room its name shows."
+#~ msgstr "Minimale oppervlakte, breedte, hoogte en daglicht van ruimten, volgens de soort ruimte die de naam aangeeft."
+#: crates/ui-egui/src/titleblocks.rs:679
+#~ msgid "New from starter:"
+#~ msgstr "Nieuw vanuit startpunt:"
+#: crates/ui-egui/src/titleblocks.rs:663
+#~ msgid "New title block's name"
+#~ msgstr "Naam van het nieuwe titelblok"
+#: crates/ui-egui/src/favorites.rs:157
+#~ msgid "No favorite title blocks yet: save one from View > Title Blocks."
+#~ msgstr "Nog geen favoriete titelblokken: sla er een op via Weergave > Titelblokken."
+#: crates/ui-egui/src/site/mod.rs:237
+#~ msgid "No site location is set. Pick on Map or enter a box of degrees to see available systems."
+#~ msgstr "Er is geen locatie voor de site ingesteld. Kies op de kaart of geef een kader in graden op om de beschikbare systemen te zien."
+#: crates/ui-egui/src/titleblocks.rs:351
+#~ msgid "Papers"
+#~ msgstr "Papierformaten"
+#: crates/ui-egui/src/lib.rs:8028
+#~ msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings and unhosted components."
+#~ msgstr "Kies in deze weergave een basis- en een doelpunt. Verplaatsen werkt hier voor de annotaties van de weergave, openingen in rechte wanden en onderdelen zonder host."
+#: crates/ui-egui/src/titleblocks.rs:622
+#~ msgid "Pictures (PNG, JPEG)"
+#~ msgstr "Afbeeldingen (PNG, JPEG)"
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Polyline, {} points"
+#~ msgstr "Polylijn, {} punten"
+#: crates/ui-egui/src/titleblocks.rs:688
+#~ msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+#~ msgstr "Een titelblok inlezen dat op ware grootte (in mm op papier) in de modelruimte van een DXF of DWG getekend is: de lijnen, effen arceringen en teksten; elke {KEY} die in de teksten staat, wordt een veld"
+#: crates/ui-egui/src/titleblocks.rs:423
+#~ msgid "Remove logo"
+#~ msgstr "Logo verwijderen"
+#: crates/ui-egui/src/titleblocks.rs:177
+#~ msgid "Remove the field"
+#~ msgstr "Het veld verwijderen"
+#: crates/ui-egui/src/titleblocks.rs:383
+#~ msgid "Remove the fills"
+#~ msgstr "De vullingen verwijderen"
+#: crates/ui-egui/src/titleblocks.rs:313
+#~ msgid "Remove the line"
+#~ msgstr "De lijn verwijderen"
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+#~ msgid "Remove the text"
+#~ msgstr "De tekst verwijderen"
+#: crates/ui-egui/src/titleblocks.rs:155
+#~ msgid "Scope"
+#~ msgstr "Bereik"
+#: crates/ui-egui/src/site/mod.rs:242
+#~ msgid "Sets Manage > Location to this area's centre using the chosen system:"
+#~ msgstr "Zet Beheren > Locatie op het middelpunt van dit gebied met het gekozen systeem:"
+#: crates/ui-egui/src/editor.rs:1537
+#~ msgid "Symbol Text Type"
+#~ msgstr "Teksttype symbool"
+#: crates/ui-egui/src/titleblocks.rs:335
+#~ msgid "Template draws the sheet border"
+#~ msgstr "Sjabloon tekent de bladrand"
+#: crates/ui-egui/src/editor.rs:1536
+#~ msgid "Text Type"
+#~ msgstr "Teksttype"
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Texts"
+#~ msgstr "Teksten"
+#: crates/ui-egui/src/titleblocks.rs:659
+#~ msgid "The project has no title blocks of its own; sheets draw the built-in one."
+#~ msgstr "Het project heeft geen eigen titelblokken; bladen gebruiken het ingebouwde."
+#: crates/ui-egui/src/site/mod.rs:102
+#~ msgid "The project's site has no place on Earth yet: give it a map system and its latitude and longitude in Manage > Location first."
+#~ msgstr "Het terrein van het project heeft nog geen plaats op aarde: geef het eerst een kaartsysteem en de breedte- en lengtegraad in Beheren > Locatie."
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+#~ msgid "The text becomes {KEY}, and what it said becomes the field's default"
+#~ msgstr "De tekst wordt {KEY}, en wat er stond wordt de standaardwaarde van het veld"
+#: crates/ui-egui/src/titleblocks.rs:194
+#~ msgid "The texts name {} without defining them"
+#~ msgstr "De teksten noemen {} zonder ze te definiëren"
+#: crates/core/src/commands.rs:2011
+#~ msgid "Title Block Values"
+#~ msgstr "Waarden van het titelblok"
+#: crates/ui-egui/src/titleblocks.rs:811
+#~ msgid "Title Block {}"
+#~ msgstr "Titelblok {}"
+#: crates/ui-egui/src/lib.rs:6383
+#~ msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+#~ msgstr "Titelblokken (TB): je eigen, ingelezen uit een DXF of ingetypt, met velden die elk blad of het hele project invult"
+#: crates/ui-egui/src/titleblocks.rs:337
+#~ msgid "Use a drawing area for automatic placement"
+#~ msgstr "Een tekengebied gebruiken voor automatische plaatsing"
+#: crates/ui-egui/src/titleblocks.rs:220
+#~ msgid "What field {} says until a sheet or the project gives it a value"
+#~ msgstr "Wat veld {} toont tot een blad of het project het een waarde geeft"
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "automatic"
+#~ msgstr "automatisch"
+#: crates/ui-egui/src/titleblocks.rs:175
+#~ msgid "each sheet's"
+#~ msgstr "van elk blad"
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "not defined"
+#~ msgstr "niet gedefinieerd"
+#: crates/ui-egui/src/properties.rs:4818
+#~ msgid "{} (by paper size)"
+#~ msgstr "{} (volgens papierformaat)"
+#: crates/ui-egui/src/site/mod.rs:403
+#~ msgid "{} are not over the terrain: they stand at the level"
+#~ msgstr "{} staan niet op het terrein: ze staan op het niveau"
+#: crates/ui-egui/src/lib.rs:8680
+#~ msgid "Close family document {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:8641
+#~ msgid "Close project {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:983
+#: crates/ui-egui/src/lib.rs:6823
+#~ msgid "Colorized Tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:981
+#: crates/ui-egui/src/lib.rs:6821
+#~ msgid "Colorized Tabs: tint the tabs of open projects and families with up to 10 colours, assigned in the order they were opened"
+#~ msgstr ""
+#: crates/ui-egui/src/tabcolors.rs:114
+#~ msgid "Colorized tabs"
+#~ msgstr ""
+#: crates/ui-egui/src/notes.rs:617
+#~ msgid "Border Line Weight"
+#~ msgstr "Lijndikte van de rand"
+#: crates/ui-egui/src/notes.rs:620
+#~ msgid "Leader/Border Offset"
+#~ msgstr "Verschuiving verwijslijn/rand"
+#: crates/ui-egui/src/notes.rs:618
+#~ msgid "Show Border"
+#~ msgstr "Rand tonen"
+#: crates/ui-egui/src/standards.rs:138
+#~ msgid "0.75 in (19.05 mm) binding margin"
+#~ msgstr "0,75 in (19,05 mm) bindmarge"
+#: crates/ui-egui/src/standards.rs:218
+#~ msgid "45° Oblique Stroke (Tick)"
+#~ msgstr "Schuine streep van 45° (tik)"
+#: crates/ui-egui/src/parameters.rs:1620
+#~ msgid "A dictionary is a file of parameter definitions to share between projects: keep it on a shared drive or in a Git repository."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1629
+#~ msgid "A name of your own for this state, such as 2026 standard. Nothing compares it."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:162
+#~ msgid "ASME / AIA: 180 mm"
+#~ msgstr "ASME / AIA: 180 mm"
+#: crates/ui-egui/src/standards.rs:93
+#~ msgid "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+#~ msgstr "ASME Y14.2 & AIA CAD National CAD Standard (NCS):"
+#: crates/ui-egui/src/standards.rs:225
+#~ msgid "Above dimension line (continuous)"
+#~ msgstr "Boven de maatlijn (doorlopend)"
+#: crates/ui-egui/src/standards.rs:169
+#~ msgid "Active (NBR 17067: A4 module folding with ear)"
+#~ msgstr "Actief (NBR 17067: vouwen in A4-formaat met oor)"
+#: crates/ui-egui/src/parameters.rs:1651
+#~ msgid "Add Checked Project Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1400
+#~ msgid "Add Parameter makes one for the families checked. A type parameter's value goes on all their types; each type can then change it in Type Properties."
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:413 crates/ui-egui/src/shortcuts.rs:434
+#~ msgid "Add Shortcut"
+#~ msgstr "Sneltoets toevoegen"
+#: crates/ui-egui/src/parameters.rs:81
+#~ msgid "Aligned per group type: a grouped element's value is its group type's, the same in every group of it, and changes in Edit Group. Vary by group instance: each group's element holds its own, set in Properties with the element Tab-selected, without Edit Group."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:106
+#~ msgid "Annotation Pens (mm on paper):"
+#~ msgstr "Annotatiepennen (mm op papier):"
+#: crates/ui-egui/src/lib.rs:5727
+#~ msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns"
+#~ msgstr "Annotatie-instellingen: lijndiktes, lijnstijlen, lijnpatronen en vulpatronen"
+#: crates/ui-egui/src/parameters.rs:752
+#~ msgid "Applied."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:519
+#~ msgid "Apply copies each type's value of {} to its elements."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:516
+#~ msgid "Apply wipes the values {} elements have of {}."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:872
+#~ msgid "As the project has it"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:310
+#~ msgid "Azimuth (°)"
+#~ msgstr "Azimut (°)"
+#: crates/ui-egui/src/parameters.rs:1157
+#~ msgid "Cancel Import"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1053
+#~ msgid "Categories for rows that name none"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1017
+#~ msgid "Category Mapping"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:226
+#~ msgid "Centered in dimension line break"
+#~ msgstr "Gecentreerd in onderbreking van de maatlijn"
+#: crates/ui-egui/src/parameters.rs:1715
+#~ msgid "Check All Definitions"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1858
+#~ msgid "Check parameters to give them categories."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1652
+#~ msgid "Check them on the Parameters tab first."
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:1440
+#~ msgid "Click a form, a nested instance, a reference plane, a reference line or a dimension to select it; drag a selected plane to move it, a grip to turn or stretch."
+#~ msgstr "Klik op een vorm, een geneste instantie, een referentievlak, een referentielijn of een maatlijn om die te selecteren; sleep een geselecteerd vlak om het te verplaatsen, een greep om te draaien of uit te rekken."
+#: crates/ui-egui/src/lib.rs:7065
+#~ msgid "Click where its run ends: past its top, one run, as high as the Options Bar says; short of it, a landing. Esc cancels."
+#~ msgstr "Klik waar de loop eindigt: voorbij de top één loop, zo hoog als de optiebalk aangeeft; ervoor een bordes. Esc annuleert."
+#: crates/ui-egui/src/lib.rs:7069
+#~ msgid "Click which way the next run goes from the landing: on, left, right, or back beside it."
+#~ msgstr "Klik naar welke kant de volgende loop gaat vanaf het bordes: rechtdoor, links, rechts of terug ernaast."
+#: crates/ui-egui/src/shortcuts.rs:442
+#~ msgid "Command / Tool:"
+#~ msgstr "Opdracht / gereedschap:"
+#: crates/ui-egui/src/standards.rs:275
+#~ msgid "Configure national and international technical drawing standards (NBR, ISO, ANSI, EU). Adapting the program applies standard line weights, sheet formats, object styles, and dimensioning conventions."
+#~ msgstr "Stel nationale en internationale normen voor technisch tekenen in (NBR, ISO, ANSI, EU). Het programma aanpassen past standaard lijndiktes, bladformaten, objectstijlen en maatvoeringsconventies toe."
+#: crates/ui-egui/src/parameters.rs:1101
+#~ msgid "Conflict"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1628
+#~ msgid "Counts up by itself each time the file is saved, so a project can tell it is behind."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6053
+#~ msgid "Decimal places"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "Decision"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:967
+#~ msgid "Delete the parameters no value, schedule, filter, tag or formula uses."
+#~ msgstr ""
+#: crates/ui-egui/src/orbit.rs:1861
+#~ msgid "Detail shown from {} to {}; {} elements farther away are left out to fit the memory there is."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1581
+#~ msgid "Dictionary in use"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:216
+#~ msgid "Dimension Terminator:"
+#~ msgstr "Maatlijnbegrenzer:"
+#: crates/ui-egui/src/standards.rs:223
+#~ msgid "Dimension Text Placement:"
+#~ msgstr "Plaatsing van de maattekst:"
+#: crates/ui-egui/src/standards.rs:210
+#~ msgid "Dimension lines, witness lines, terminators, text placement, and level marker symbols."
+#~ msgstr "Maatlijnen, hulplijnen, begrenzers, plaatsing van de tekst en niveausymbolen."
+#: crates/ui-egui/src/properties.rs:311
+#~ msgid "Elevation (°)"
+#~ msgstr "Hoogte (°)"
+#: crates/ui-egui/src/shortcuts.rs:232 crates/ui-egui/src/shortcuts.rs:235
+#~ msgid "Failed to read file: {}"
+#~ msgstr "Kon het bestand niet lezen: {}"
+#: crates/ui-egui/src/standards.rs:219
+#~ msgid "Filled Arrowhead"
+#~ msgstr "Gevulde pijlpunt"
+#: crates/ui-egui/src/editor.rs:1378
+#~ msgid "Filled Region Rings"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:167
+#~ msgid "Folding Marks:"
+#~ msgstr "Vouwmarkeringen:"
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "Here"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:86
+#~ msgid "ISO 128 / EN ISO 128 Line Series:"
+#~ msgstr "ISO 128 / EN ISO 128 lijnreeks:"
+#: crates/ui-egui/src/standards.rs:137
+#~ msgid "ISO 5457: 20 mm filing margin"
+#~ msgstr "ISO 5457: 20 mm archiefmarge"
+#: crates/ui-egui/src/standards.rs:161
+#~ msgid "ISO 7200: 180 mm"
+#~ msgstr "ISO 7200: 180 mm"
+#: crates/ui-egui/src/parameters.rs:1168
+#~ msgid "Imported: {} made, {} changed."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1518
+#~ msgid "In This Project"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1090
+#~ msgid "In the File"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:170
+#~ msgid "Inactive (flat storage)"
+#~ msgstr "Inactief (vlak opgeborgen)"
+#: crates/ui-egui/src/standards.rs:99
+#~ msgid "JIS Z 8310 / JIS A 0150 Line Standards:"
+#~ msgstr "JIS Z 8310 / JIS A 0150 lijnnormen:"
+#: crates/ui-egui/src/parameters.rs:1117 crates/ui-egui/src/parameters.rs:1123
+#~ msgid "Keep Separate"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:131
+#~ msgid "Left Filing / Binding Margin:"
+#~ msgstr "Archief-/bindmarge links:"
+#: crates/ui-egui/src/browser.rs:341
+#~ msgid "Legends are coming in a later version."
+#~ msgstr "Legendes komen in een latere versie."
+#: crates/ui-egui/src/standards.rs:256
+#~ msgid "Level Marker Symbol:"
+#~ msgstr "Niveausymbool:"
+#: crates/ui-egui/src/shortcuts.rs:409
+#~ msgid "Load File..."
+#~ msgstr "Bestand laden..."
+#: crates/ui-egui/src/shortcuts.rs:241
+#~ msgid "Loaded {} shortcuts from file."
+#~ msgstr "{} sneltoetsen uit het bestand geladen."
+#: crates/ui-egui/src/parameters.rs:1539
+#~ msgid "Loaded; nothing taken from it yet"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1078
+#~ msgid "Make All:"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:958
+#~ msgid "Make Project Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:430
+#~ msgid "Max Slope (%)"
+#~ msgstr "Maximale helling (%)"
+#: crates/ui-egui/src/standards.rs:136
+#~ msgid "NBR 16752: 25 mm on all formats"
+#~ msgstr "NBR 16752: 25 mm op alle formaten"
+#: crates/ui-egui/src/standards.rs:160
+#~ msgid "NBR 16752: max 178 mm"
+#~ msgstr "NBR 16752: max. 178 mm"
+#: crates/ui-egui/src/standards.rs:78
+#~ msgid "NBR 16861 / NBR 6492 Architectural Line Hierarchy:"
+#~ msgstr "NBR 16861 / NBR 6492 hiërarchie van architectuurlijnen:"
+#: crates/ui-egui/src/standards.rs:177
+#~ msgid "NBR 17067 Folding Rules (Dobramento de Folha):"
+#~ msgstr "NBR 17067 vouwregels voor bouwplannen:"
+#: crates/ui-egui/src/standards.rs:246
+#~ msgid "NBR 17068: 1 to 2 mm clearance"
+#~ msgstr "NBR 17068: 1 tot 2 mm speling"
+#: crates/ui-egui/src/standards.rs:235
+#~ msgid "NBR 17068: 2 to 3 mm extension"
+#~ msgstr "NBR 17068: 2 tot 3 mm verlenging"
+#: crates/ui-egui/src/standards.rs:258
+#~ msgid "NBR 6492: Target in plan (±0.00), equilateral triangle in section"
+#~ msgstr "NBR 6492: doelwit in plattegrond (±0,00), gelijkzijdige driehoek in doorsnede"
+#: crates/ui-egui/src/parameters.rs:1520
+#~ msgid "No dictionary is loaded in this project yet."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:959
+#~ msgid "No longer from a dictionary. They keep their GUIDs."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:935
+#~ msgid "No project parameters yet: Add Parameter makes one, Import/Export brings them from a file."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:252
+#~ msgid "Nominal Text Height:"
+#~ msgstr "Nominale teksthoogte:"
+#: crates/ui-egui/src/templates.rs:750
+#~ msgid "Offsets from the plan's level."
+#~ msgstr "Verschuivingen vanaf het niveau van de plattegrond."
+#: crates/ui-egui/src/parameters.rs:1592
+#~ msgid "Open Dictionary..."
+#~ msgstr ""
+#: crates/ui-egui/src/opening.rs:93
+#~ msgid "Opening {} was cancelled; the project stays as it was."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:143
+#~ msgid "Other Borders (Top, Right, Bottom):"
+#~ msgstr "Andere randen (boven, rechts, onder):"
+#: crates/ui-egui/src/standards.rs:124
+#~ msgid "Paper sizes, sheet borders, filing margins, title blocks, and folding specifications."
+#~ msgstr "Papierformaten, bladranden, archiefmarges, titelblokken en vouwspecificaties."
+#: crates/ui-egui/src/properties.rs:196
+#~ msgid "Pattern Angle (°)"
+#~ msgstr "Patroonhoek (°)"
+#: crates/ui-egui/src/standards.rs:187
+#~ msgid "Pen assignments by model category: how walls, columns, doors, windows, and floors draw."
+#~ msgstr "Pentoewijzingen per modelcategorie: hoe muren, kolommen, deuren, ramen en vloeren tekenen."
+#: crates/ui-egui/src/standards.rs:73
+#~ msgid "Pen widths conforming to the selected standard: fine, medium, and heavy line hierarchies on paper."
+#~ msgstr "Pendiktes volgens de gekozen norm: fijne, gemiddelde en zware lijnhiërarchieën op papier."
+#: crates/ui-egui/src/section/tools.rs:131
+#~ msgid "Pick levels, perpendicular grids or detail lines in this view."
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:3691
+#~ msgid "Picture…"
+#~ msgstr "Afbeelding…"
+#: crates/ui-egui/src/lib.rs:6332
+#~ msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
+#~ msgstr "Puntenwolk: laserscans (PTS, XYZ, PLY, LAS of E57) in het project gebracht, één bestand of de standplaatsen van een opmeting als één scan, getekend in de 3D-weergave, plattegronden en doorsneden, en waarop gesnapt wordt"
+#: crates/ui-egui/src/lib.rs:6040
+#~ msgid "Project Units (UN): how lengths show and read; now {}"
+#~ msgstr "Projecteenheden (UN): hoe lengtes getoond en gelezen worden; nu {}"
+#: crates/ui-egui/src/editor/document.rs:710
+#~ msgid "Project Units: how lengths show and read, the project's; now {}"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:47
+#~ msgid "Projection Method:"
+#~ msgstr "Projectiemethode:"
+#: crates/ui-egui/src/settings.rs:561
+#~ msgid "Properties over the Project Browser, on the left, as at first"
+#~ msgstr "Eigenschappen boven de Projectbrowser, links, zoals in het begin"
+#: crates/ui-egui/src/standards.rs:39
+#~ msgid "Region / Country:"
+#~ msgstr "Regio / land:"
+#: crates/ui-egui/src/parameters.rs:1663
+#~ msgid "Remove Checked"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:325
+#~ msgid "Reset to NBR Defaults"
+#~ msgstr "Terugzetten naar NBR-standaard"
+#: crates/ui-egui/src/shortcuts.rs:423 crates/ui-egui/src/shortcuts.rs:426
+#~ msgid "Restore Defaults"
+#~ msgstr "Standaardwaarden herstellen"
+#: crates/ui-egui/src/parameters.rs:1627
+#~ msgid "Revision {}, changed {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1376
+#~ msgid "Rings (JSON)"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:2295
+#~ msgid "Roof's slope"
+#~ msgstr "Helling van het dak"
+#: crates/ui-egui/src/properties.rs:253
+#~ msgid "Rotation (°)"
+#~ msgstr "Rotatie (°)"
+#: crates/ui-egui/src/parameters.rs:1583
+#~ msgid "Save Dictionary first: there are changes not saved."
+#~ msgstr ""
+#: crates/ui-egui/src/scale.rs:78
+#~ msgid "Scale takes detail lines, filled regions, dimensions, CAD drawings, images and PDFs: text, families and model elements keep their size"
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:459
+#~ msgid "Select an action to assign."
+#~ msgstr "Kies een actie om toe te wijzen."
+#: crates/ui-egui/src/shortcuts.rs:468
+#~ msgid "Shortcut '{}' added for '{}'."
+#~ msgstr "Sneltoets '{}' toegevoegd voor '{}'."
+#: crates/ui-egui/src/shortcuts.rs:572
+#~ msgid "Shortcut '{}' updated."
+#~ msgstr "Sneltoets '{}' bijgewerkt."
+#: crates/ui-egui/src/shortcuts.rs:436
+#~ msgid "Shortcut Keys:"
+#~ msgstr "Sneltoetsen:"
+#: crates/ui-egui/src/shortcuts.rs:456 crates/ui-egui/src/shortcuts.rs:565
+#~ msgid "Shortcut keys are two characters, letters or numbers."
+#~ msgstr "Sneltoetsen bestaan uit twee tekens, letters of cijfers."
+#: crates/ui-egui/src/shortcuts.rs:401
+#~ msgid "Shortcuts are typed with Ctrl held (Cmd on a Mac): Ctrl, then W and A for Wall."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:808
+#~ msgid "Show Existing Parameters"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1550
+#~ msgid "Show what its file would change."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1705
+#~ msgid "Show what the project's copies of these parameters would change to match this dictionary, categories too."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1073
+#~ msgid "Skip rows that need a decision"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:2308
+#~ msgid "Slope: a number of degrees from 0 to {}, or blank for the roof's"
+#~ msgstr "Helling: een aantal graden van 0 tot {}, of leeg voor die van het dak"
+#: crates/ui-egui/src/standards.rs:293
+#~ msgid "Standard Preset"
+#~ msgstr "Standaardvoorinstelling"
+#: crates/ui-egui/src/standards.rs:259
+#~ msgid "Standard elevation marker triangle"
+#~ msgstr "Standaard driehoek voor hoogtepeilen"
+#: crates/ui-egui/src/standards.rs:61
+#~ msgid "Standards Included in this Preset:"
+#~ msgstr "Normen in deze voorinstelling:"
+#: crates/ui-egui/src/standards.rs:51
+#~ msgid "Suggested Units:"
+#~ msgstr "Voorgestelde eenheden:"
+#: crates/ui-egui/src/parameters.rs:1072
+#~ msgid "Take off categories the file doesn't list"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1116 crates/ui-egui/src/parameters.rs:1123
+#~ msgid "The Same Parameter"
+#~ msgstr ""
+#: crates/ui-egui/src/presets.rs:217
+#~ msgid "The palettes, the tools shown, the project scale and the layout, kept under this name"
+#~ msgstr "De paletten, de getoonde gereedschappen, de projectschaal en de opmaak, bewaard onder deze naam"
+#: crates/ui-egui/src/parameters.rs:1598
+#~ msgid "The project stops loading this dictionary. Its file stays where it is."
+#~ msgstr ""
+#: crates/ui-egui/src/shortcuts.rs:464 crates/ui-egui/src/shortcuts.rs:567
+#~ msgid "The shortcut '{}' already exists for '{}'."
+#~ msgstr "De sneltoets '{}' bestaat al voor '{}'."
+#: crates/ui-egui/src/settings.rs:559
+#~ msgid "The tools on the left, the Inspector over the Navigator on the right, as at first"
+#~ msgstr "De gereedschappen links, de Inspecteur boven de Navigator rechts, zoals in het begin"
+#: crates/ui-egui/src/parameters.rs:1048
+#~ msgid "These go on every component, the nearest category there is here: {}"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:607
+#~ msgid "This changes the project's units now, not on Load into Project; the project's Undo takes it back."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1541
+#~ msgid "This project has {}, the file {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:4974
+#~ msgid "Tick the tools this palette shows; Find still has the others"
+#~ msgstr "Vink de gereedschappen aan die dit palet toont; Zoeken heeft de andere nog"
+#: crates/ui-egui/src/standards.rs:155
+#~ msgid "Title Block Width:"
+#~ msgstr "Breedte van het titelblok:"
+#: crates/ui-egui/src/parameters.rs:871
+#~ msgid "To be changed"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:869
+#~ msgid "To be deleted"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:870
+#~ msgid "To be made"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/document.rs:838
+#~ msgid "Trim/Extend"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1703
+#~ msgid "Update Project"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:111
+#~ msgid "Width (mm)"
+#~ msgstr "Breedte (mm)"
+#: crates/ui-egui/src/standards.rs:241
+#~ msgid "Witness Line Gap:"
+#~ msgstr "Afstand van de hulplijn:"
+#: crates/ui-egui/src/standards.rs:230
+#~ msgid "Witness Line Overshoot:"
+#~ msgstr "Overschrijding van de hulplijn:"
+#: crates/ui-egui/src/parameters.rs:1007
+#~ msgid "create {} | modify {} | existing {} | conflict {} | skip {}"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:3890
+#~ msgid "ramp: `{}` is not a slope"
+#~ msgstr "helling: `{}` is geen helling"
+#: crates/ui-egui/src/scale.rs:74
+#~ msgid "select the annotation, CAD drawing, image or PDF to scale first"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:247
+#~ msgid "standard gap"
+#~ msgstr "standaardafstand"
+#: crates/ui-egui/src/standards.rs:236
+#~ msgid "standard overshoot"
+#~ msgstr "standaardoverschrijding"
+#: crates/ui-egui/src/shortcuts.rs:242
+#~ msgid "{} Skipped {}."
+#~ msgstr "{} Overgeslagen: {}."
+#: crates/ui-egui/src/parameters.rs:1192 crates/ui-egui/src/parameters.rs:1499
+#~ msgid "{} added, {} skipped: their names are taken."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1619
+#~ msgid "{} can't be read. Open Dictionary finds it again where it is now."
+#~ msgstr ""
+#: crates/ui-egui/src/opening.rs:44
+#~ msgid "{} is still being opened."
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:147
+#~ msgid "{} mm for A0/A1"
+#~ msgstr "{} mm voor A0/A1"
+#: crates/ui-egui/src/standards.rs:148
+#~ msgid "{} mm for A2-A4"
+#~ msgstr "{} mm voor A2-A4"
+#: crates/ui-egui/src/parameters.rs:594 crates/ui-egui/src/parameters.rs:644
+#~ msgid "{} parameters exported."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:973
+#~ msgid "{} parameters purged."
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:726
+#~ msgid "{} parameters will be created in {} families"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:742
+#~ msgid "{} parameters | create {} | modify {} | existing {} | delete {}"
+#~ msgstr ""
+#: crates/ui-egui/src/canvas.rs:5779
+#~ msgid "{} up"
+#~ msgstr "{} omhoog"
+#: crates/ui-egui/src/properties.rs:1447
+#~ msgid "{} up to {}"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:912
+#~ msgid "{} values, {} schedules, {} filters, {} tags, {} formulas"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:1444
+#~ msgid "{}, flat"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1544
+#~ msgid "{}, up to date"
+#~ msgstr ""
+#: crates/ui-egui/src/parameters.rs:1538
+#~ msgid "{}; the file can't be read"
+#~ msgstr ""
+#: crates/ui-egui/src/standards.rs:180
+#~ msgid "• 25 mm left binding margin is preserved without punching through drawing contents."
+#~ msgstr "• Een bindmarge van 25 mm links blijft behouden zonder dat er door de inhoud van de tekening heen geponst wordt."
+#: crates/ui-egui/src/standards.rs:90
+#~ msgid "• Annotation and hatching: 0.18 mm (Pen 3 / 4)."
+#~ msgstr "• Annotatie en arcering: 0,18 mm (pen 3 / 4)."
+#: crates/ui-egui/src/standards.rs:88
+#~ msgid "• Cut lines: 0.50 mm (Pen 10) for main building elements."
+#~ msgstr "• Snijlijnen: 0,50 mm (pen 10) voor de belangrijkste bouwelementen."
+#: crates/ui-egui/src/standards.rs:83
+#~ msgid "• Extra fine line (0.13 mm — Pen 1): Material hatching and floor tile patterns."
+#~ msgstr "• Extra fijne lijn (0,13 mm — pen 1): arcering van materialen en vloertegelpatronen."
+#: crates/ui-egui/src/standards.rs:178
+#~ msgid "• Final folded format is A4 (210 mm x 297 mm) for vertical filing and binder archival."
+#~ msgstr "• Het uiteindelijke gevouwen formaat is A4 (210 mm x 297 mm) voor verticale archivering en opberging in een ringmap."
+#: crates/ui-egui/src/standards.rs:82
+#~ msgid "• Fine line (0.18 mm — Pen 3 / 4): Projections, dimension lines, witness lines, grid lines, and axes."
+#~ msgstr "• Fijne lijn (0,18 mm — pen 3 / 4): projecties, maatlijnen, hulplijnen, rasterlijnen en assen."
+#: crates/ui-egui/src/standards.rs:181
+#~ msgid "• Large formats (A0, A1, A2) include a 105 mm triangular ear fold on top-left."
+#~ msgstr "• Grote formaten (A0, A1, A2) hebben linksboven een driehoekige vouw (oor) van 105 mm."
+#: crates/ui-egui/src/standards.rs:95
+#~ msgid "• Medium (0.35 mm): Secondary elements, fixtures, and door swings."
+#~ msgstr "• Middeldik (0,35 mm): secundaire elementen, toestellen en draaibogen van deuren."
+#: crates/ui-egui/src/standards.rs:81
+#~ msgid "• Medium line (0.35 mm — Pen 7): Doors, windows, millwork, and stair risers."
+#~ msgstr "• Middeldikke lijn (0,35 mm — pen 7): deuren, ramen, schrijnwerk en optreden van trappen."
+#: crates/ui-egui/src/standards.rs:89
+#~ msgid "• Outlines in view: 0.25 mm (Pen 5) or 0.35 mm (Pen 7)."
+#~ msgstr "• Omtrekken in zicht: 0,25 mm (pen 5) of 0,35 mm (pen 7)."
+#: crates/ui-egui/src/standards.rs:100
+#~ msgid "• Standard line groups: 0.18, 0.25, 0.35, 0.50, 0.70 mm."
+#~ msgstr "• Standaardlijngroepen: 0,18, 0,25, 0,35, 0,50, 0,70 mm."
+#: crates/ui-egui/src/standards.rs:87
+#~ msgid "• Standard line width ratio 1 : √2 (0.18, 0.25, 0.35, 0.50, 0.70, 1.00 mm)."
+#~ msgstr "• Standaardverhouding van de lijndiktes 1 : √2 (0,18, 0,25, 0,35, 0,50, 0,70, 1,00 mm)."
+#: crates/ui-egui/src/standards.rs:79
+#~ msgid "• Thick line (0.50 mm — Pen 10): Walls and structural elements cut in plan and section."
+#~ msgstr "• Dikke lijn (0,50 mm — pen 10): muren en dragende elementen gesneden in plattegrond en doorsnede."
+#: crates/ui-egui/src/standards.rs:96
+#~ msgid "• Thin / Fine (0.18 mm — 0.25 mm): Dimension lines, witness lines, text notes, and crosshatching."
+#~ msgstr "• Dun / fijn (0,18 mm — 0,25 mm): maatlijnen, hulplijnen, tekstnotities en kruisarcering."
+#: crates/ui-egui/src/standards.rs:179
+#~ msgid "• Title block (legenda) is located at bottom right and remains visible on the folded cover."
+#~ msgstr "• Het titelblok (legenda) staat rechtsonder en blijft zichtbaar op het voorblad van de gevouwen tekening."
+#: crates/ui-egui/src/standards.rs:80
+#~ msgid "• Very thick line (0.70 mm — Pen 12): Prominent structural reinforced concrete columns and beams cut."
+#~ msgstr "• Zeer dikke lijn (0,70 mm — pen 12): opvallende gesneden dragende kolommen en balken in gewapend beton."
+#: crates/ui-egui/src/standards.rs:94
+#~ msgid "• Wide / Heavy (0.50 mm — 0.70 mm): Cut walls and structural sections."
+#~ msgstr "• Breed / zwaar (0,50 mm — 0,70 mm): gesneden muren en dragende doorsneden."
+#: crates/ui-egui/src/editor.rs:1537
+#~ msgid "Symbol Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/editor.rs:1536
+#~ msgid "Text Type"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/new_title_block.rs:48
+#~ msgid "New Title Block"
+#~ msgstr ""
+#: crates/core/src/family/title_block.rs:19
+#: crates/ui-egui/src/editor/new_title_block.rs:56
+#: crates/ui-egui/src/editor/new_title_block.rs:65
+#~ msgid "Sheet Size"
+#~ msgstr ""
+#: crates/ui-egui/src/editor/new_title_block.rs:51
+#~ msgid "The paper its first type is: more sizes are types of it, made in Family Types."
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6389
+#~ msgid "A new sheet, with a title block"
+#~ msgstr "Een nieuw blad, met een titelblok"
+#: crates/ui-egui/src/titleblocks.rs:395
+#~ msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:360
+#~ msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:148
+#~ msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:187
+#~ msgid "Add Field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:397
+#~ msgid "Add Logo…"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:326
+#~ msgid "Add Rectangle"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:273
+#~ msgid "Add Text"
+#~ msgstr "Tekst toevoegen"
+#: crates/ui-egui/src/titleblocks.rs:195
+#~ msgid "Add the Fields the Texts Name"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+#~ msgid "Angle (°)"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+#~ msgid "Center"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:528
+#~ msgid "Click a text on the title block to move it, change it or make it a field."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click a text to pick it"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:521
+#~ msgid "Click to pick the text, drag to move it"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Closed polyline, {} points"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:4881
+#~ msgid "Edit Title Blocks…"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:212
+#~ msgid "Field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:559
+#~ msgid "Field key"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:370
+#~ msgid "Font"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:689
+#~ msgid "Import DXF…"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:224
+#~ msgid "It says this again, as plain text, and the field goes when no other text names it"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:675
+#~ msgid "Keep it in your Favorites, with its logos, for every project"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Logos"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+#~ msgid "Make Field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:225
+#~ msgid "Make Text"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:696
+#~ msgid "Make one with New, or read one from a DXF with Import DXF…."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:679
+#~ msgid "New from starter:"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:663
+#~ msgid "New title block's name"
+#~ msgstr ""
+#: crates/ui-egui/src/favorites.rs:157
+#~ msgid "No favorite title blocks yet: save one from View > Title Blocks."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:351
+#~ msgid "Papers"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:622
+#~ msgid "Pictures (PNG, JPEG)"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:305
+#~ msgid "Polyline, {} points"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:688
+#~ msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:423
+#~ msgid "Remove logo"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:177
+#~ msgid "Remove the field"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:383
+#~ msgid "Remove the fills"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:313
+#~ msgid "Remove the line"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+#~ msgid "Remove the text"
+#~ msgstr ""
+#: crates/core/src/sheet.rs:616
+#~ msgid "SCALE"
+#~ msgstr "SCHAAL"
+#: crates/core/src/sheet.rs:618
+#~ msgid "SCALE AS INDICATED"
+#~ msgstr "SCHAAL ZOALS AANGEGEVEN"
+#: crates/ui-egui/src/titleblocks.rs:676
+#~ msgid "Save to Favorites"
+#~ msgstr "In Favorieten opslaan"
+#: crates/ui-egui/src/titleblocks.rs:155
+#~ msgid "Scope"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:335
+#~ msgid "Template draws the sheet border"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:23
+#~ msgid "Texts"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:659
+#~ msgid "The project has no title blocks of its own; sheets draw the built-in one."
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+#~ msgid "The text becomes {KEY}, and what it said becomes the field's default"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:194
+#~ msgid "The texts name {} without defining them"
+#~ msgstr ""
+#: crates/core/src/commands.rs:2011
+#~ msgid "Title Block Values"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:811
+#~ msgid "Title Block {}"
+#~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6394
+#~ msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:337
+#~ msgid "Use a drawing area for automatic placement"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:220
+#~ msgid "What field {} says until a sheet or the project gives it a value"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "automatic"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:175
+#~ msgid "each sheet's"
+#~ msgstr ""
+#: crates/ui-egui/src/titleblocks.rs:234
+#~ msgid "not defined"
+#~ msgstr ""
+#: crates/ui-egui/src/properties.rs:4818
+#~ msgid "{} (by paper size)"
+#~ msgstr ""
+#: crates/ui-egui/src/mep.rs:209
+#: crates/ui-rune/src/messages.rs:205
+#~ msgid "Load AREI Symbols"
+#~ msgstr "AREI-symbolen laden"
+#: crates/ui-egui/src/mep.rs:207
+#~ msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+#~ msgstr "AREI-symbolen laden: de symbolen voor plattegronden van het Belgische AREI/RGIE (tabel 2.23) als families, benoemd in de taal van het project; ze opnieuw laden verandert niets"
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr ""
+#: crates/ui-egui/src/notes.rs:658
+#~ msgid "Extra space after each letter, mm on paper; negative tightens it."
+#~ msgstr ""
+#: crates/ui-egui/src/notes.rs:652
+#~ msgid "Letter Spacing"
+#~ msgstr ""
+#: crates/ui-egui/src/curtain.rs:672
+#~ msgid "Replace with Wall"
+#~ msgstr "Vervangen door wand"
+#: crates/ui-egui/src/orbit/sweeps.rs:126
+#~ msgid "Click a straight wall to place the sweep on it."
+#~ msgstr ""

@@ -14,6 +14,14 @@ m²), a field with no value leaving it with none (an unset yes or no is no). Fil
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
 no view draws.
+
+A wall sweep schedule (`of: "wallsweep"`) has one row per sweep with a measurable run. It lists Wall, Profile,
+Type, Level, Length and Volume by default. Id identifies the sweep itself. Selecting the row selects its wall.
+Length follows the placed profile's area centroid between the stops, including any offset and excluding interruptions
+at openings. A curved sweep uses the radius at that centroid. Vertical sweeps sum their clear heights. Volume is the
+profile area less any holes, multiplied by that length. Both quantities assume square ends, with no allowance for
+mitres or returns. The host wall's own quantities stay unchanged.
+
 New Schedule lists Multi-Category first, then the categories alphabetically by the name the interface shows; category labels are Title Case (`Cable Trays`, `Property Lines`), while the model's own order (`schedule::categories`) and lower-case keys are unchanged.
 Once one of the seven is made the project's own — renamed, or given fields, filters or a sort — its `Schedule.standard` is set
 (`#[serde(default)]`, so a file from before reads as it is), and `schedule::standard_id` finds it by its category and that flag,
