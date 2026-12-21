@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 64 64">
+<title>StepWalls</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<g transform="translate(32 32) scale(1.0000) translate(-31.17 -31)">
+<g transform="translate(15 56) scale(1.16)">
+<path d="M0 -23 L17.5 -31.4 L10.5 -34.76 L-7 -26.36 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M17.5 -21.9 L35 -30.3 L28 -33.66 L17.5 -28.62 Z" fill="#f4f4f2" stroke-width="1"/>
+<path d="M0 -0 L-7 -3.36 L-7 -26.36 L0 -23 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M0 -0 L35 -16.8 L35 -30.3 L17.5 -21.9 L17.5 -31.4 L0 -23 Z" fill="#dededc" stroke-width="1"/>
+<path d="M0 -0 L35 -16.8 L35 -30.3 L28 -33.66 L17.5 -28.62 L17.5 -31.4 L10.5 -34.76 L-7 -26.36 L-7 -3.36 Z" fill="none" stroke-width="1.8"/>
+</g>
+</g>
+</g>
+</svg>
