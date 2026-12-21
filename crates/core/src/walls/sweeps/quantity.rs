@@ -36,7 +36,7 @@ pub(crate) fn measure(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<
             SweepFace::Interior => (s.start_offset, s.end_offset),
         };
         let (first, last) = (first.max(0.0), run.length() - end_offset.max(0.0));
-        let face_length = pieces(m, id, w, run, (z + bottom, z + top), index)
+        let face_length = pieces(m, id, w, run, (z, (z + bottom, z + top)), index)
             .into_iter()
             .map(|(a, b)| b.min(last) - a.max(first))
             .filter(|&span| span > TOL)

@@ -337,7 +337,7 @@ pub(super) fn meeting(m: &Model, id: Id, s: &WallSweep, z: f64, at: P2, ends_her
                 continue;
             }
             let Some((_, _, bottom, top)) = extents(m, os) else { continue };
-            let parts = pieces(m, o, ow, path, (z + bottom, z + top), index);
+            let parts = pieces(m, o, ow, path, (z, (z + bottom, z + top)), index);
             let reaches =
                 if ends_here { parts.last().is_some_and(|p| p.1 >= length - TOL) } else { parts.first().is_some_and(|p| p.0 <= TOL) };
             if reaches {
@@ -589,7 +589,7 @@ fn mesh(m: &Model, id: Id, w: &Wall, s: &WallSweep, index: Option<&Index>) -> Re
     let (first, last) = (off_a.max(0.0), length - off_b.max(0.0));
     let mut out = Vec::new();
     let mut total = 0;
-    for (t0, t1) in pieces(m, id, w, path, (z + bottom, z + top), index) {
+    for (t0, t1) in pieces(m, id, w, path, (z, (z + bottom, z + top)), index) {
         let n = out.len();
         let (t0, t1) = (t0.max(first), t1.min(last));
         if t1 - t0 <= TOL {
@@ -727,10 +727,7 @@ fn vertical(
             Element::Door(o) | Element::Window(o) => super::hole(m, w, e, o),
             _ => None,
         })
-        .filter(|h| {
-            let (p, q) = (h.s0, h.s1);
-            p.min(q) < s.along + wide1 - TOL && p.max(q) > s.along + wide0 + TOL
-        })
+        .filter(|h| origin_crosses(h.s0.min(h.s1), h.s0.max(h.s1), s.along, (s.along + wide0, s.along + wide1)))
         .map(|h| (h.bottom, h.top))
         .collect();
     for (lo, hi) in holes {
@@ -753,9 +750,20 @@ fn vertical(
     Ok(built)
 }
 
-/// The stretches, as distances along a sweep's finish face, that the holes of wall `id`'s doors and
-/// windows leave of it, where a hole reaches up into `span` (the sweep's bottom and top): the run whole without one.
-pub(super) fn pieces(m: &Model, id: Id, w: &Wall, path: Run, span: (f64, f64), index: Option<&Index>) -> Vec<(f64, f64)> {
+/// Whether an opening spanning `lo..hi` cuts a sweep whose origin line stands at `origin` and whose profile reaches from
+/// `reach.0` to `reach.1` across it, as Revit's Cut by Inserts: only where the origin line runs through the opening, whatever
+/// else of the profile the opening meets. An origin on the opening's edge is cut when the profile reaches into it from there.
+pub(super) fn origin_crosses(lo: f64, hi: f64, origin: f64, reach: (f64, f64)) -> bool {
+    hi - lo > TOL
+        && ((lo < origin - TOL && hi > origin + TOL)
+            || ((origin - lo).abs() <= TOL && reach.1 > origin + TOL)
+            || ((origin - hi).abs() <= TOL && reach.0 < origin - TOL))
+}
+
+/// The stretches, as distances along a sweep's finish face, that the holes of wall `id`'s doors and windows leave of it,
+/// where the sweep's origin line (`span.0` its height in the model) runs through a hole ([`origin_crosses`], `span.1` the
+/// profile's bottom and top): the run whole without one.
+pub(super) fn pieces(m: &Model, id: Id, w: &Wall, path: Run, (origin, span): (f64, (f64, f64)), index: Option<&Index>) -> Vec<(f64, f64)> {
     let axis = super::Axis::of(w);
     let length = path.length();
     let mut gaps: Vec<(f64, f64)> = super::openings_of(m, id, index)
@@ -763,7 +771,7 @@ pub(super) fn pieces(m: &Model, id: Id, w: &Wall, path: Run, span: (f64, f64), i
             Element::Door(o) | Element::Window(o) => super::hole(m, w, e, o),
             _ => None,
         })
-        .filter(|h| h.bottom < span.1 - TOL && h.top > span.0 + TOL)
+        .filter(|h| origin_crosses(h.bottom, h.top, origin, span))
         .map(|h| {
             let (u, v) = (path.station(axis.at(h.s0, 0.0)), path.station(axis.at(h.s1, 0.0)));
             (u.min(v).max(0.0), u.max(v).min(length))

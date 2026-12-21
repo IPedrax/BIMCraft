@@ -117,9 +117,11 @@ from it, the profile's +x away from the wall and +y up, mirrored when `flip`. `w
 to each wall named, and `wall_sweep_remove {wall, sweep}` takes one off. A sweep's ends mitre with the same sweep on a wall
 joined there (`walls::joined`): the same profile family and type, face, offset and flip, its origin at the same place (the
 same height in the model, the two face lines meeting end to end). That is the only rule, as in Revit, and anything else is
-cut square to the wall, butting or overlapping. A door or window whose hole (`walls::hole`) reaches the sweep's height
-stops it, as Revit's Cut by Inserts: the sweep is built as a piece each side, each cut square at the jamb
-(`sweeps::pieces`), and one wholly above or below the hole runs on over it. A free end, one at the wall's start or end that
+cut square to the wall, butting or overlapping. A door or window whose hole (`walls::hole`) the sweep's origin line runs
+through stops it, as Revit's Cut by Inserts: the sweep is built as a piece each side, each cut square at the jamb
+(`sweeps::pieces`), and one whose origin passes above or below the hole runs on over it, all of its profile, even where the
+rest of the profile (a hanging piece, a second loop) crosses the hole (`sweeps::origin_crosses`). An origin on the hole's
+head or sill is cut when the profile reaches into the hole from there. A free end, one at the wall's start or end that
 mitres with no other sweep, or a jamb, may return into the wall instead, as Revit's Modify Returns (`WallSweep::returns`,
 `wall_sweep_returns`): the run stops short by the profile's depth (its greatest x) and a wedge of no length, mitred at 45°,
 turns the profile back to the face, so the return stays within the end. A return turns in at its angle (`SweepReturns::angles`, 90° unless set; `angle` on `wall_sweep_returns` sets the ends
@@ -131,8 +133,8 @@ end at the wall's own end mitres. `wall_sweep` and `wall_sweep_extent` refuse of
 shortened under them after is no error, and the sweep isn't built until it fits again. In the same way `wall_sweep` and `wall_sweep_set` refuse a horizontal sweep whose profile misses the wall's height, wholly over its top or under its base (`sweeps::on_wall`: a cornice on the top or a band hanging under the base touches it), and a wall lowered or raised after leaves it unbuilt, never floating, until it is on the wall again. `wall_sweep_set` changes a placed sweep as Revit's Wall Sweeps in Properties: its profile and type, Offset From Wall (`offset`), Offset From Level (`height`, or `along` of a vertical one), its face, flip and material, and its Comments and Mark, keeping its id and GUID. A vertical sweep (`vertical`, `along`: Revit's Vertical placement) runs up the face from the
 wall's base to its top where the location line is `along` from the wall's start, the profile's +y the wall's own way, both
 ends square (`sweeps::vertical`); it has no returns or offsets, never mitres, and isn't built while it stands past a
-shortened wall's end, rather than refusing the edit; a door's or window's hole across its width stops it at the head and
-the sill. On a wall whose profile is edited (Edit Profile) a sweep is built only where the outline covers its whole height
+shortened wall's end, rather than refusing the edit; a door's or window's hole its origin line crosses stops it at the
+head and the sill. On a wall whose profile is edited (Edit Profile) a sweep is built only where the outline covers its whole height
 (`profile::spans_at_height`, the uncovered stretches gaps as openings are), and a vertical one where the outline covers it
 up the wall (`profile::heights_at`). An end mitres only with a sweep that reaches the corner: one cut back from it, or
 stopped short of it by an opening, leaves it free. Each sweep is a part of its wall (`HasPart`, listed as "wall sweep"),
