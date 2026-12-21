@@ -104,6 +104,13 @@ A family's connector (`family::Connector`) may be a `duct`'s, a `tray`'s (a cabl
 sized by `size`, its diameter), `rect` or `oval` (sized by `width` and `depth`, numbers or formulas as `size` is); a
 pipe's and a conduit's are round and take no shape. Each needs `at` and `direction`, as a pipe's does.
 
+A routed connector's section (`ConnectorValues::section`, `family/connector_section.rs`) is the outline of what joins
+it, at its full size in the plane square to its `direction`. Its width lies level across that direction and its depth
+square to both, so it is up for a connector facing level. A connector facing straight up or down has its width along the
+family's x. An oval is a flat oval: two half circles of the smaller side, joined by straights. The Family Editor draws the
+outline with the connector's symbol and arrow in every view: a plan shows a level connector's as a line of its width across
+the arrow, and {3D} shows the whole section. The fitting solver lines a run's section up with it the same way.
+
 A connector's `domain` must suit its kind (`Domain::of`): a pipe's `cold`, `hot`, `waste`, `vent`, `storm`, `gas`,
 `irrigation`, `fire` or `recirculation`; a duct's `supply_air`, `return_air`, `exhaust_air` or `outside_air`; a tray's or
 a conduit's `power`, `data` or `control`; any of them `other`. A pipe's and a duct's needs one, unless it is a fitting's
