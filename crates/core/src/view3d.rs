@@ -1790,6 +1790,7 @@ fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
                 tris: b.tris,
                 vis: crate::family::visibility::FASCIA,
                 part: 0,
+                flat_top: false,
                 details: None,
             }
         })
@@ -2135,7 +2136,7 @@ fn shared_faces(m: &Model, solid: Solid) -> Solid {
     let Some(w) = m.wall(owner) else { return as_it_was(tris) };
     let axis = Axis::of(w);
     if axis.centre().is_none() {
-        return Solid::Mesh { owner, color, tex, tris, caps, round, shared: true, cut, vis, part, details: None };
+        return Solid::Mesh { owner, color, tex, tris, caps, round, shared: true, cut, vis, part, flat_top: false, details: None };
     }
     let base = m.own_base(w);
     let rate = walls::lean(m, w, base + 1.0) - walls::lean(m, w, base);
