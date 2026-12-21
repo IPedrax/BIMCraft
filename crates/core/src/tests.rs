@@ -3274,6 +3274,7 @@ fn hostile_params_never_panic_or_break_the_model() {
     targeted.extend(crate::rehost_tests::sweep_payloads(&mut base));
     // A profile family and two joined walls, and the payloads that sweep them.
     targeted.extend(crate::wall_sweep_tests::sweep_payloads(&mut base));
+    targeted.extend(crate::fascia_tests::sweep_payloads(&mut base));
     // A floor and a wall with a component on a face of each, and the payloads that place, move and host them.
     targeted.extend(crate::face_host_tests::sweep_payloads(&mut base));
     // A model group of walls and a door, and the payloads that place, break, edit and mend groups.
@@ -5236,6 +5237,57 @@ fn walls_attached_to_a_roof_follow_its_underside() {
 }
 
 #[test]
+fn a_wall_attached_to_a_roof_works_the_roof_out_once_until_the_model_changes() {
+    let mut s = Session::new();
+    let ids = house(&mut s);
+    let roof = run(&mut s, "roof", json!({"gable": true}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"ids": ids, "attach_top": roof}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    let w = w.clone();
+    let first = s.model.top_z(&w);
+    let before = crate::model::roof_prisms_made();
+    for _ in 0..50 {
+        assert_eq!(s.model.top_z(&w), first);
+    }
+    // Asking a wall's height again and again (joins, bounds, every piece of its solid) reads the roof's shape kept.
+    assert_eq!(crate::model::roof_prisms_made(), before, "the roof was worked out again for each height asked");
+    // Nor is the wall's height measured against the roof again: once for the model as it is.
+    let measured = crate::walls::heights_measured();
+    for _ in 0..50 {
+        assert_eq!(s.model.top_z(&w), first);
+    }
+    assert_eq!(crate::walls::heights_measured(), measured, "the wall's height was measured again for each time it was asked");
+    // The roof changed, the wall follows it.
+    run(&mut s, "modify", json!({"id": roof, "slope": 45}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    let steeper = s.model.top_z(&w.clone());
+    assert!(steeper > first + 500.0, "{first} then {steeper}");
+    // Undone, the wall is as it was under the roof as it was.
+    run(&mut s, "undo", json!({}));
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[1] as crate::model::Id) else { panic!("no wall") };
+    assert_eq!(s.model.top_z(&w.clone()), first);
+}
+
+#[test]
+fn walls_attached_to_a_roof_told_apart_only_by_their_location_line_have_their_own_heights() {
+    let mut s = Session::new();
+    let ids = house(&mut s);
+    let roof = run(&mut s, "roof", json!({"gable": true}))["id"].as_u64().unwrap();
+    run(&mut s, "modify", json!({"ids": ids, "attach_top": roof}));
+    // The south wall, under the slope: its face nearer the ridge reaches higher.
+    let Some(crate::model::Element::Wall(w)) = s.model.elements.get(ids[0] as crate::model::Id) else { panic!("no wall") };
+    let mut outer = w.clone();
+    outer.location = crate::model::Location::ExteriorFinish;
+    let mut inner = w.clone();
+    inner.location = crate::model::Location::InteriorFinish;
+    // Asked in one state of the model, as a tool asks of a wall it hasn't placed yet: each as a model of its own measures it.
+    let (a, b) = (s.model.top_z(&outer), s.model.top_z(&inner));
+    let fresh = |w: &crate::model::Wall| (*s.model).clone().top_z(w);
+    assert_eq!((a, b), (fresh(&outer), fresh(&inner)));
+    assert!((a - b).abs() > 1.0, "{a} and {b}: a location line moves the wall under the slope");
+}
+
+#[test]
 fn sloped_floors_rise_along_their_slope_arrow() {
     let mut s = Session::new();
     house(&mut s);
@@ -6108,6 +6160,19 @@ fn a_doors_family_sizes_its_opening_and_a_windows_gives_it_its_sill() {
 }
 
 #[test]
+fn a_door_takes_a_sill_raising_it_off_the_floor_as_revit_lets_it() {
+    let mut s = family_house();
+    let sill = |s: &Session, id: u64| crate::element_json(&s.model, id)["sill"].clone();
+    let raised = run(&mut s, "door", json!({"at": [5000, 0], "family": "Single Door", "sill": 300}))["id"].as_u64().unwrap();
+    assert_eq!(sill(&s, raised), json!(300.0), "placed 300 up");
+    run(&mut s, "modify", json!({"id": raised, "sill": 450}));
+    assert_eq!(sill(&s, raised), json!(450.0), "raised further in its properties");
+    assert_eq!(sill(&s, 100006), json!(0.0), "without `sill`, a door stands on the floor");
+    let e = s.execute("door", &json!({"at": [6500, 0], "family": "Single Door", "sill": 5000})).unwrap_err();
+    assert!(e.contains("sill") && e.contains("top"), "{e}");
+}
+
+#[test]
 fn a_door_familys_instance_parameters_are_its_own_and_its_type_parameters_its_types() {
     let mut s = family_house();
     run(
@@ -6408,20 +6473,21 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     house(&mut s);
     let floor = run(&mut s, "floor", json!({}))["id"].as_u64().unwrap();
     let paint = |s: &Session, id: u64| crate::element_json(&s.model, id)["params"]["Paint"].clone();
-    // A wall's faces are its exterior and its interior; paint a face, or all of them.
+    // Paint one wall face, or all six.
     run(&mut s, "paint", json!({"id": 100002, "face": "exterior", "material": "Brick"}));
     assert_eq!(paint(&s, 100002), json!({"exterior": "Brick"}));
     run(&mut s, "PT", json!({"ids": [100002, 100003], "material": "Plaster"}));
-    assert_eq!(
-        (paint(&s, 100002), paint(&s, 100003)),
-        (json!({"exterior": "Plaster", "interior": "Plaster"}), json!({"exterior": "Plaster", "interior": "Plaster"}))
-    );
+    let mut all = json!({"exterior": "Plaster", "interior": "Plaster", "top": "Plaster", "bottom": "Plaster",
+        "start": "Plaster", "end": "Plaster"});
+    assert_eq!(paint(&s, 100002), all);
+    assert_eq!(paint(&s, 100003), all);
     // A floor's: its top and its bottom.
     run(&mut s, "paint", json!({"id": floor, "face": "top", "material": "Ceramic tile"}));
     assert_eq!(paint(&s, floor), json!({"top": "Ceramic tile"}));
     // Taken off one face; off the last, the paint's gone.
     run(&mut s, "paint", json!({"id": 100002, "face": "interior", "material": null}));
-    assert_eq!(paint(&s, 100002), json!({"exterior": "Plaster"}));
+    all.as_object_mut().unwrap().remove("interior");
+    assert_eq!(paint(&s, 100002), all);
     run(&mut s, "paint", json!({"id": 100002, "material": null}));
     assert!(paint(&s, 100002).is_null() && crate::element_json(&s.model, 100002)["params"].is_null());
     // A material in use by paint can't go, and a rename follows it.
@@ -6431,7 +6497,7 @@ fn paint_gives_a_face_a_material_and_takes_it_off_and_a_material_painted_on_stay
     assert_eq!(paint(&s, floor), json!({"top": "Glazed"}));
     // What can't be painted, or painted so, is refused; so is a hand-written value that isn't a paint.
     for (p, says) in [
-        (json!({"id": 100002, "face": "top", "material": "Brick"}), "no face `top`"),
+        (json!({"id": 100002, "face": "side", "material": "Brick"}), "no face `side`"),
         (json!({"id": 100002, "material": "Nope"}), "no `Nope`"),
         (json!({"id": 100002}), "`material` is required"),
         (json!({"id": 100002, "material": 5}), "a material's name"),
