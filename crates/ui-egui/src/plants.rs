@@ -632,7 +632,7 @@ impl BimApp {
                             let small = |text: String| RichText::new(text).color(pal().muted).small();
                             match d.picture.as_ref().map(|p| &p.shown) {
                                 Some(Shown::Ready(texture, from)) => {
-                                    let size = texture.size_vec2();
+                                    let size = texture.resolution_vec2();
                                     let scale = ((right - 24.0) / size.x).min(220.0 / size.y).min(2.0);
                                     ui.add(egui::Image::new((texture.id(), size * scale)).corner_radius(3.0));
                                     ui.add(egui::Label::new(small(tf("From: {}", &[from]))).wrap());
