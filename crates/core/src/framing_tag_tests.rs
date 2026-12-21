@@ -674,3 +674,39 @@ fn a_header_reads_the_size_of_the_rule_its_openings_width_picked_not_the_first_o
     read.sort();
     assert_eq!(read, ["(2) 2x10 HDR", "(2) LVL HDR"]);
 }
+
+#[test]
+fn a_callouts_lettering_is_cleared_of_the_joists_it_lies_over_as_a_framing_plan_masks_it() {
+    let mut s = Session::new();
+    let floor = cabin(&mut s);
+    let tag = first(&run(&mut s, "tag", json!({"id": floor, "span": [[500, 1500], [5000, 1500]]})));
+    let view = render::View { angle: 0.0, scale: 0.15, cx: 2750.0, cy: 1500.0, width: 1600, height: 1000 };
+    let d = render::draw(&s.model, 100000, view);
+    let owned = |id: u64| d.prims.iter().zip(&d.owners).enumerate().filter(move |(_, (_, o))| **o == Some(id));
+    // Its lettering: the lines it owns other than the callout's own line, which is its longest.
+    let lines: Vec<(usize, Vec<(f32, f32)>)> = owned(tag)
+        .filter_map(|(i, (p, _))| match p {
+            render::Prim::Line { pts, .. } => Some((i, pts.clone())),
+            _ => None,
+        })
+        .collect();
+    let long = |pts: &[(f32, f32)]| pts.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum::<f32>() > 300.0;
+    let letters: Vec<&(usize, Vec<(f32, f32)>)> = lines.iter().filter(|(_, pts)| !long(pts)).collect();
+    assert!(!letters.is_empty(), "the callout is lettered");
+    // A paper fill under the lettering, over every joist: drawn after the floor's lines and before the first letter, round all of them.
+    let first_letter = letters.iter().map(|(i, _)| *i).min().unwrap_or(0);
+    let last_floor = owned(floor).map(|(i, _)| i).max().unwrap_or(0);
+    let inside = |ring: &[(f32, f32)], q: (f32, f32)| {
+        crate::geom::contains(
+            &ring.iter().map(|p| P2(f64::from(p.0), f64::from(p.1))).collect::<Vec<_>>(),
+            P2(f64::from(q.0), f64::from(q.1)),
+        )
+    };
+    let mask = owned(tag).find(|(i, (p, _))| {
+        *i > last_floor
+            && *i < first_letter
+            && matches!(p, render::Prim::Fill { rings, color } if *color == render::PAPER
+                && rings.iter().any(|r| letters.iter().all(|(_, pts)| pts.iter().all(|q| inside(r, *q)))))
+    });
+    assert!(mask.is_some(), "a paper fill under the callout's lettering, over the joists");
+}
