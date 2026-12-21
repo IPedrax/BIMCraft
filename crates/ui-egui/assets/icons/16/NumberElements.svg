@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+<title>NumberElements</title>
+<g transform="translate(8 8) scale(0.88) translate(-8.23 -8.71)" fill="none" stroke="#353535" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.96 9.34 1.96 7.34 6.92 2.5H12.5V4.5" fill="none"/>
+<path d="M3.96 9.34 8.92 4.5H14.5V10.08L9.54 14.92Z" fill="none"/>
+<path d="M8.6 7.9a1.35 1.35 0 1 1 2.35 0.95L8.5 11.2h2.9" fill="none" stroke-width="1.2"/>
+</g>
+</svg>

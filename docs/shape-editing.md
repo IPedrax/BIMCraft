@@ -184,7 +184,10 @@ pub struct SplitLine { pub id: Id, pub guid: Guid, pub a: P2, pub b: P2 }
 1. **Triangulate in plan:** a constrained Delaunay triangulation of the outline and its openings. The constraints are the
    outline edges, the opening edges and the split lines; the points are the inner vertices. Delaunay makes the result
    deterministic: the same points always give the same creases. Ties between cocircular points are broken by the
-   corners' order, x and then y.
+   four's own order, x and then y: of the two diagonals, the one that does not hold the last of them (`Mesh::settle`),
+   which is what the sweep gives four corners alone. The choice is local, so a point added far off turns no diagonal
+   here: two tops that differ in one place differ nowhere else, which cut and fill between an existing and a graded
+   ground rests on.
 2. **Lift:** each vertex's z is the unshaped top there plus its point's `z`.
 3. **Merge:** neighbouring triangles whose planes agree (within 0.01 mm at the shared vertices) merge into one polygon.
    A floor with points all at 0 is still one piece, and plans and IFC don't fill with needless diagonals.

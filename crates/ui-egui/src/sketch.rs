@@ -25,6 +25,8 @@ use crate::lang::{t, tf};
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Sheet, Status, Tool, big_button, draw, inked_button, panel, ribbon, small_button};
 
+pub(crate) mod transform;
+
 /// What Finish Edit Mode makes of the lines.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Of {
@@ -33,6 +35,23 @@ pub enum Of {
     Contour(ContourDraft),
     /// A new property line on the level: the site's boundary, one ring.
     PropertyLine(Id),
+    /// A new toposolid on the level (Site > Toposolid): its boundary, one ring.
+    Toposolid(Id),
+    /// A new sub-division of the toposolid (Site > Sub-Divide): its outline, one ring, inside the toposolid.
+    Subdivide(Id),
+    /// The line the toposolid is split along (Modify | Toposolids > Split): lines joined end to end across its boundary,
+    /// or closing a loop inside it.
+    SplitToposolid(Id),
+    /// A new floor lying on the toposolid's top (Site > Floor from Toposolid): its outline.
+    FloorOnGround(Id),
+    /// A new hardscape on the toposolid by its centreline (Site > Hardscape > By Centerline): lines joined end to end.
+    HardscapeCentreline(Id),
+    /// A new hardscape on the toposolid as an area (Site > Hardscape > By Area): its outline.
+    HardscapeArea(Id),
+    /// A planting area's boundary, on a level: planted with the plant Place Plant has picked.
+    PlantingArea(Id),
+    /// A new hardscape drawn free on the level (Site > Hardscape > By Sketch): its outline, as a floor's.
+    Hardscape(Id),
     /// A new filled region in the view (a plan's key), or a masking region: any number of outlines.
     Region { view: Id, masking: bool },
     /// The element's outline and holes, redrawn.
@@ -179,6 +198,13 @@ impl Sketch {
         match self.of {
             Of::Contour(draft) => draft.target.title(),
             Of::PropertyLine(_) => msg!("Create Property Line Sketch"),
+            Of::Toposolid(_) => msg!("Create Toposolid Boundary"),
+            Of::Subdivide(_) => msg!("Create Sub-Division Boundary"),
+            Of::SplitToposolid(_) => msg!("Split Toposolid"),
+            Of::FloorOnGround(_) => msg!("Create Floor from Toposolid"),
+            Of::HardscapeCentreline(_) => msg!("Create Hardscape Centerline"),
+            Of::HardscapeArea(_) | Of::Hardscape(_) => msg!("Create Hardscape Boundary"),
+            Of::PlantingArea(_) => msg!("Create Planting Area Boundary"),
             Of::Ramp(_) => msg!("Create Ramp Sketch"),
             Of::RampEdit(_) => msg!("Edit Ramp Sketch"),
             Of::Region { masking: false, .. } => msg!("Create Filled Region Boundary"),
@@ -983,7 +1009,8 @@ impl BimApp {
                     | Element::Shaft(_)
                     | Element::FilledRegion(_)
                     | Element::FramingSystem(_)
-                    | Element::Soffit(_),
+                    | Element::Soffit(_)
+                    | Element::Toposolid(_),
                 ) => true,
                 Some(Element::Roof(r)) => r.extrusion.is_none(),
                 _ => false,
@@ -1006,6 +1033,51 @@ impl BimApp {
             return;
         }
         let Some(sk) = &mut self.sketch else { return };
+        // A toposolid's split line: the lines joined end to end, a loop when they come back to their start.
+        if let Of::SplitToposolid(id) = sk.of {
+            let mut path = match solver::open_path(&sk.lines) {
+                Ok(path) => path,
+                Err(_) => {
+                    sk.wrong = (0..sk.lines.len()).collect();
+                    let text =
+                        t("Draw the split line as lines joined end to end: across the toposolid, or a closed loop inside it").to_string();
+                    self.status = Status { text, error: true, folders: Vec::new() };
+                    return;
+                }
+            };
+            let closed = path.len() > 3 && path.first().zip(path.last()).is_some_and(|(a, b)| a.dist(*b) <= bimcraft_core::model::TOL);
+            if closed {
+                path.pop();
+            }
+            if let Some(made) = self.run("split_toposolid", json!({"id": id, "sketch": path, "closed": closed})) {
+                self.sketch = None;
+                self.tool = Tool::Modify;
+                self.forget_picks();
+                self.selection =
+                    made["ids"].as_array().into_iter().flatten().filter_map(|v| serde_json::from_value::<Id>(v.clone()).ok()).collect();
+            }
+            return;
+        }
+        // A hardscape's centreline: the lines joined end to end, made paving at the Options Bar's width.
+        if let Of::HardscapeCentreline(ground) = sk.of {
+            let line = match solver::open_path(&sk.lines) {
+                Ok(line) => line,
+                Err(_) => {
+                    sk.wrong = (0..sk.lines.len()).collect();
+                    let text = t("Draw the path's centreline as lines joined end to end").to_string();
+                    self.status = Status { text, error: true, folders: Vec::new() };
+                    return;
+                }
+            };
+            let Some(p) = self.hardscape_line_params(ground, line) else { return };
+            if let Some(made) = self.run("hardscape", p) {
+                self.sketch = None;
+                self.tool = Tool::Modify;
+                self.forget_picks();
+                self.selection = made["id"].as_u64().into_iter().collect();
+            }
+            return;
+        }
         if let Of::RailingPath(id) = sk.of {
             let path = match solver::open_path(&sk.lines) {
                 Ok(path) => path,
@@ -1093,6 +1165,28 @@ impl BimApp {
         let m = &self.session.model;
         let (id, p) = match sk.of {
             Of::PropertyLine(level) => ("property_line", json!({"level": level, "sketch": lines})),
+            // The type Properties shows for a new toposolid, its level's plan's.
+            Of::Toposolid(level) => {
+                let mut p = json!({"level": level, "sketch": lines});
+                if let Some(ty) = self.types.get("toposolid") {
+                    p["type"] = json!(ty);
+                }
+                ("toposolid", p)
+            }
+            Of::Subdivide(host) => ("subdivide", self.subdivide_params(host, lines)),
+            Of::FloorOnGround(ground) => ("floor_from_toposolid", self.floor_on_ground_params(ground, lines)),
+            Of::HardscapeArea(ground) => match self.hardscape_area_params(Some(ground), None, lines) {
+                Some(p) => ("hardscape", p),
+                None => return,
+            },
+            Of::Hardscape(level) => match self.hardscape_area_params(None, Some(level), lines) {
+                Some(p) => ("hardscape", p),
+                None => return,
+            },
+            Of::PlantingArea(level) => match self.planting_area_params(level, lines) {
+                Some(p) => ("planting_area", p),
+                None => return,
+            },
             Of::Region { view, .. } => {
                 ("filled_region", json!({"view": view, "sketch": lines, "type": sk.region.0, "line_style": sk.region.1}))
             }
@@ -1113,7 +1207,14 @@ impl BimApp {
                 ("modify", json!({"id": id, "profile": if plain { json!([]) } else { json!(loops) }}))
             }
             // A contour is finished by `finish_contour` above; a family's form is the family document's (`editor/sketch.rs`).
-            Of::Contour(_) | Of::Form { .. } | Of::RoofProfile(_) | Of::RailingPath(_) | Of::Ramp(_) | Of::RampEdit(_) => return,
+            Of::Contour(_)
+            | Of::Form { .. }
+            | Of::RoofProfile(_)
+            | Of::RailingPath(_)
+            | Of::Ramp(_)
+            | Of::RampEdit(_)
+            | Of::HardscapeCentreline(_)
+            | Of::SplitToposolid(_) => return,
         };
         // Edit Profile's wall stays selected.
         let profiled = match self.sketch.as_ref().map(|sk| sk.of) {
@@ -1697,14 +1798,38 @@ impl BimApp {
 
     /// Editing tools must remain available in the sketch's contextual ribbon.
     pub(crate) fn sketch_modify_panel(&mut self, ui: &mut Ui) {
+        // Laid out as Revit's Modify panel, three rows: Move, Copy, Rotate and the Mirrors take the lines picked
+        // (`sketch/transform.rs`) and are greyed until some are.
         let tools = [
             (Icon::Align, msg!("Align"), msg!("Align (AL): pick a reference line, then what to line up with it"), Tool::Align(None)),
+            (Icon::Offset, msg!("Offset"), msg!("Offset (OF): pick a wall or a line; a copy goes to the cursor's side"), Tool::Offset),
+            (
+                Icon::MirrorPick,
+                "Mirror Pick Axis",
+                msg!("Mirror, Pick Axis (MM): pick a sketch line, a wall or a grid to mirror the picked lines across"),
+                Tool::Mirror { draw: false, start: None },
+            ),
+            (
+                Icon::MirrorDraw,
+                "Mirror Draw Axis",
+                msg!("Mirror, Draw Axis (DM): click the axis's two ends"),
+                Tool::Mirror { draw: true, start: None },
+            ),
+            (Icon::Move, "Move", msg!("Move (MV): click a base point, then where it goes"), Tool::Move(None)),
+            (Icon::Copy, "Copy", msg!("Copy (CO): click a base point, then where the copy goes"), Tool::Copy(None)),
+            (
+                Icon::Rotate,
+                "Rotate",
+                msg!("Rotate (RO): click the angle's start, then its end"),
+                Tool::Rotate { centre: P2(0.0, 0.0), start: None, place: false },
+            ),
             (
                 Icon::Trim,
                 msg!("Trim/Extend to Corner"),
                 msg!("Trim/Extend to Corner (TR): pick two walls or two lines, on the parts to keep"),
                 Tool::Trim(None),
             ),
+            (Icon::Split, msg!("Split Element"), msg!("Split Element (SL): click a wall or a line where to split it"), Tool::Split),
             (
                 Icon::TrimSingle,
                 msg!("Trim/Extend Single Element"),
@@ -1717,12 +1842,11 @@ impl BimApp {
                 msg!("Trim/Extend Multiple Elements: pick the line to trim or extend to, then each line to change, on the part to keep"),
                 Tool::TrimTo { boundary: None, many: true },
             ),
-            (Icon::Split, msg!("Split Element"), msg!("Split Element (SL): click a wall or a line where to split it"), Tool::Split),
-            (Icon::Offset, msg!("Offset"), msg!("Offset (OF): pick a wall or a line; a copy goes to the cursor's side"), Tool::Offset),
         ];
         let profile = self.editing_roof_profile();
         let tools: Vec<_> = tools.into_iter().filter(|(_, _, _, tool)| !profile || !matches!(tool, Tool::Align(_))).collect();
-        let columns = if profile && ribbon::listing() { 1 } else { 3 };
+        let picked = self.sketch.as_ref().is_some_and(|sk| !sk.picked.is_empty());
+        let columns = if profile && ribbon::listing() { 1 } else { tools.len().div_ceil(3) };
         panel(ui, "Modify", |ui| {
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
@@ -1731,9 +1855,11 @@ impl BimApp {
                         for (icon, label, tip, tool) in row {
                             let active = match (&self.tool, tool) {
                                 (Tool::TrimTo { many: a, .. }, Tool::TrimTo { many: b, .. }) => a == b,
+                                (Tool::Mirror { draw: a, .. }, Tool::Mirror { draw: b, .. }) => a == b,
                                 (a, b) => std::mem::discriminant(a) == std::mem::discriminant(b),
                             };
-                            if small_button(ui, *icon, label, active, tip).clicked() {
+                            let enabled = picked || !transform::transforms(tool);
+                            if ui.add_enabled_ui(enabled, |ui| small_button(ui, *icon, label, active, tip)).inner.clicked() {
                                 self.set_tool(tool.clone());
                             }
                         }
@@ -1749,6 +1875,7 @@ impl BimApp {
         let sketching = self.sketch.is_some();
         // A fascia picked is what's selected, as Revit's Modify | Fascias: none of its roof's tools.
         let fascia = self.fascia_in_hand().is_some();
+        let points = matches!(self.tool, Tool::ToposolidPoints { .. });
         let boundary = self.boundary_selected() && self.tool == Tool::Modify && !fascia;
         let profile = self.roof_profile_selected().is_some() && self.tool == Tool::Modify && !fascia;
         // Placing a component: Load Family and Edit Family (Modify | Place Component); a family's instance selected, Edit
@@ -1757,7 +1884,7 @@ impl BimApp {
         let family = if !sketching && (placing || self.tool == Tool::Modify) { self.family_in_hand() } else { None };
         // A shared nested instance selected whose family the project hasn't loaded on its own: Edit Family greyed, saying why.
         let unloaded = !sketching && self.tool == Tool::Modify && family.is_none() && self.nested_family_unloaded();
-        if !sketching && !boundary && !profile && !placing && family.is_none() && !unloaded {
+        if !sketching && !points && !boundary && !profile && !placing && family.is_none() && !unloaded {
             return;
         }
         // A sketch's Mode is the tab's first panel on the ribbon, as Revit's: Cancel's X over Finish's check.
@@ -1785,7 +1912,16 @@ impl BimApp {
         ribbon::push_right(ui, self.mode_width);
         let drawn = ui.scope(|ui| {
             panel(ui, "Mode", |ui| {
-                if sketching {
+                if points {
+                    let tip = msg!("Finish Edit Mode: make the toposolid of the points clicked, at their heights");
+                    if inked_button(ui, Icon::Check, "Finish Edit Mode", false, tip, Some(pal().context)).clicked() {
+                        self.finish_toposolid_points();
+                    }
+                    let tip = "Cancel Edit Mode: drop the points, make nothing";
+                    if inked_button(ui, Icon::Close, "Cancel Edit Mode", false, tip, Some(pal().error)).clicked() {
+                        self.cancel_toposolid_points();
+                    }
+                } else if sketching {
                     let tip = if self.editing_roof_profile() {
                         msg!("Finish Edit Mode: apply the open profile to the extrusion roof")
                     } else {
@@ -2057,6 +2193,10 @@ impl BimApp {
         if self.sketch.is_none() {
             return;
         }
+        // Floor from Toposolid: how far over the ground the floor lies. Hardscape: its width and its offset.
+        self.surface_options(ui);
+        self.hardscape_options(ui);
+        self.planting_options(ui);
         // Walls' Outline's own Options Bar, with its DRAW: nothing else is drawn while it is open.
         if self.outline_pending {
             let floor = match self.sketch.as_ref().map(|sk| sk.of) {
@@ -2315,6 +2455,16 @@ impl BimApp {
                 msg!("Pick Walls: a boundary line on the wall's core face under the pointer.")
             }
             Tool::SketchPick => msg!("Pick Walls: a boundary line on the wall's finish face under the pointer."),
+            // Move, Copy, Rotate and Mirror on the lines picked, as on a selection.
+            Tool::Move(None) | Tool::Copy(None) => msg!("Click a base point to measure from."),
+            Tool::Move(Some(_)) => msg!("Click where the base point goes, or type a distance and press Enter. Esc cancels."),
+            Tool::Copy(Some(_)) => msg!("Click where the copy's base point goes, or type a distance and press Enter. Esc cancels."),
+            Tool::Rotate { place: true, .. } => msg!("Click the centre of rotation."),
+            Tool::Rotate { start: None, .. } => msg!("Click the start of the angle, or type an angle and press Enter."),
+            Tool::Rotate { start: Some(_), .. } => msg!("Click the end of the angle. Esc cancels."),
+            Tool::Mirror { draw: false, .. } => msg!("Pick a straight sketch line, a wall or a grid to mirror the picked lines across."),
+            Tool::Mirror { draw: true, start: None } => msg!("Click the start of the mirror axis."),
+            Tool::Mirror { draw: true, start: Some(_) } => msg!("Click the end of the mirror axis."),
             Tool::Modify if self.editing_roof_profile() => msg!(
                 "Pick a profile line; drag its end grips or edit Along and Height in Properties. Finish applies the open profile; Cancel discards it."
             ),
