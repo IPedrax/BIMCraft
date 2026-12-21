@@ -1006,6 +1006,10 @@ impl Session {
                 let layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
+                    // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
+                    // gave the outline again, else travelling with their edges.
+                    let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
+                    crate::fascia::keep(self, &before, redrawn);
                     crate::constraints::keep(self, &before)?;
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
