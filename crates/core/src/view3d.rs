@@ -1791,6 +1791,7 @@ fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
                 tris: b.tris,
                 vis,
                 part: 0,
+                flat_top: false,
                 details: None,
             }
         })
