@@ -456,7 +456,14 @@ fn formatting_a_builtin_title_makes_a_project_text_type_in_one_undo() {
     let steps = h.state().session.history().len();
     pick(&mut h, Role::CheckBox, "Bold");
     let name = match h.state().session.model.elements.get(vp) {
-        Some(Element::Viewport(v)) => v.title_type.clone().expect("promotion assigns a project text type"),
+        Some(Element::Viewport(v)) => h
+            .state()
+            .session
+            .model
+            .viewport_types
+            .get(&v.type_name)
+            .and_then(|t| t.title_type.clone())
+            .expect("promotion assigns a project text type"),
         e => panic!("{vp} is {e:?}"),
     };
     assert_eq!(name, "View Title");

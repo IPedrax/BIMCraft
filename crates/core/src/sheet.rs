@@ -250,18 +250,19 @@ impl Default for TitleStyle {
 }
 
 impl TitleStyle {
-    /// The title settings a viewport holds.
-    pub fn of(vp: &Viewport) -> TitleStyle {
+    /// The title settings a viewport has: its type's title settings and its own offset.
+    pub fn of(m: &Model, vp: &Viewport) -> TitleStyle {
+        let t = m.viewport_types.get(&vp.type_name).cloned().unwrap_or_default();
         TitleStyle {
-            visible: vp.title_visible,
-            scale_visible: vp.title_scale_visible,
-            rule_visible: vp.title_rule_visible,
-            rule_extra: vp.title_rule_extra,
-            alignment: vp.title_alignment,
+            visible: t.title_visible,
+            scale_visible: t.title_scale_visible,
+            rule_visible: t.title_rule_visible,
+            rule_extra: t.title_rule_extra,
+            alignment: t.title_alignment,
             offset: vp.title_offset,
-            margin: vp.title_margin,
-            type_name: vp.title_type.clone(),
-            text: vp.title_text.clone(),
+            margin: t.title_margin,
+            type_name: t.title_type.clone(),
+            text: t.title_text.clone(),
         }
     }
 }
@@ -446,7 +447,8 @@ pub fn title_text_resolved(m: &Model, view: impl Key, scale: f64, angle: f64, de
 /// or its view is gone.
 pub fn title_text(m: &Model, viewport: impl Key) -> Option<String> {
     let Some(Element::Viewport(vp)) = m.elements.get(viewport) else { return None };
-    Some(title_text_resolved(m, vp.view, vp.scale, vp.angle, vp.detail_number, &vp.title_text))
+    let ty = m.viewport_types.get(&vp.type_name).cloned().unwrap_or_default();
+    Some(title_text_resolved(m, vp.view, vp.scale, vp.angle, vp.detail_number, &ty.title_text))
 }
 
 /// Whether view `view` takes a title under its frame on a sheet: every view but a schedule or a panel schedule, whose
@@ -613,7 +615,7 @@ fn title_plan(
 /// its view can't be framed.
 pub fn title_bounds(m: &Model, viewport: impl Key) -> Option<[P2; 2]> {
     let Some(Element::Viewport(vp)) = m.elements.get(viewport) else { return None };
-    title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(vp)).map(|p| p.bounds)
+    title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(m, vp)).map(|p| p.bounds)
 }
 
 /// The complete view and title on paper: left, bottom, right and top relative to the view's centre. `angle` is the
@@ -727,7 +729,7 @@ fn placed(m: &Model, sheet: Guid) -> Vec<[f64; 4]> {
         .into_iter()
         .filter_map(|id| match m.elements.get(id) {
             Some(Element::Viewport(v)) if v.sheet == sheet => {
-                Some(moved(footprint(m, v.view, v.scale, v.angle, v.detail_number, &TitleStyle::of(v))?, v.at))
+                Some(moved(footprint(m, v.view, v.scale, v.angle, v.detail_number, &TitleStyle::of(m, v))?, v.at))
             }
             _ => None,
         })
@@ -1167,7 +1169,7 @@ pub(crate) fn draw_traced(m: &Model, id: impl Key) -> Option<(Drawing, Vec<(usiz
         if titled != Some(true) {
             continue;
         }
-        let Some(plan) = title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(vp)) else {
+        let Some(plan) = title_plan(m, vp.view, vp.scale, vp.angle, vp.at, vp.detail_number, &TitleStyle::of(m, vp)) else {
             continue;
         };
         d.part(Part::Projection);

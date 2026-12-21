@@ -327,6 +327,12 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                     here(&Kind::LinePattern, p);
                 }
             }
+            // A viewport type's title text type follows as this project names it.
+            Kind::ViewportType => {
+                if let Some(name) = to.viewport_types.get_mut(&name).and_then(|t| t.title_type.as_mut()) {
+                    here(&Kind::TextType, name);
+                }
+            }
             k @ (Kind::DetailGroup | Kind::ModelGroup) => {
                 let groups = if k == Kind::DetailGroup { &mut to.detail_groups } else { &mut to.model_groups };
                 for m in groups.get_mut(&name).into_iter().flat_map(|g| g.members.iter_mut()) {
@@ -620,6 +626,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
         Kind::DetailGroup => one(&mut to.detail_groups, Some(&from.detail_groups), name),
         Kind::ModelGroup => one(&mut to.model_groups, Some(&from.model_groups), name),
         Kind::TextType => one(&mut to.text_types, Some(&from.text_types), name),
+        Kind::ViewportType => one(&mut to.viewport_types, Some(&from.viewport_types), name),
         Kind::ReinforcementPreset => one(&mut to.reinforcement, Some(&from.reinforcement), name),
         Kind::DimensionType => one(&mut to.dimension_types, Some(&from.dimension_types), name),
         Kind::SpotCoordinateType => one(&mut to.spot_coordinate_types, Some(&from.spot_coordinate_types), name),

@@ -3,11 +3,12 @@
 mod tests {
     use bimcraft_core::engine::Session;
     use bimcraft_core::geom::P2;
-    use bimcraft_core::model::{Element, Id, TitleAlign, Viewport};
+    use bimcraft_core::model::{Element, Id, Model, TitleAlign, Viewport};
     use bimcraft_core::render::{self, Drawing, Prim};
     use bimcraft_core::sheet;
     use bimcraft_core::text::{self, TEXT_TYPE_FIELDS, TextType};
-    use serde_json::json;
+    use bimcraft_core::viewport::{DEFAULT_VIEWPORT, ViewportType};
+    use serde_json::{Value, json};
 
     const WALLS: &str = r#"wall {"points":[[0,0],[6000,0],[6000,4000],[0,4000]],"closed":true}"#;
 
@@ -33,6 +34,11 @@ mod tests {
             Some(Element::Viewport(v)) => v.clone(),
             e => panic!("{id} is {e:?}"),
         }
+    }
+
+    fn vtype(s: &Session, id: Id) -> bimcraft_core::viewport::ViewportType {
+        let vp = viewport(s, id);
+        s.model.viewport_types.get(&vp.type_name).cloned().unwrap_or_default()
     }
 
     fn drawing(s: &Session) -> Drawing {
@@ -71,17 +77,21 @@ mod tests {
     fn legacy_defaults_match_the_previous_title_and_write_no_new_fields() {
         let (s, id) = project();
         let vp = viewport(&s, id);
-        assert!(vp.title_visible);
-        assert!(vp.title_scale_visible);
-        assert!(vp.title_rule_visible);
-        assert_eq!(vp.title_rule_extra, 10.0);
-        assert_eq!(vp.title_alignment, TitleAlign::Left);
+        let ty = vtype(&s, id);
+        assert_eq!(vp.type_name, bimcraft_core::viewport::DEFAULT_VIEWPORT);
+        assert_eq!(ty, bimcraft_core::viewport::ViewportType::default());
+        assert!(ty.title_visible);
+        assert!(ty.title_scale_visible);
+        assert!(ty.title_rule_visible);
+        assert_eq!(ty.title_rule_extra, 10.0);
+        assert_eq!(ty.title_alignment, TitleAlign::Left);
         assert_eq!(vp.title_offset, P2(0.0, 0.0));
-        assert_eq!(vp.title_margin, 12.0);
-        assert_eq!(vp.title_type, None);
-        assert_eq!(vp.title_text, "{View Name}");
+        assert_eq!(ty.title_margin, 12.0);
+        assert_eq!(ty.title_type, None);
+        assert_eq!(ty.title_text, "{View Name}");
         assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1"));
         let value = serde_json::to_value(&vp).unwrap();
+        assert_eq!(value["type"], json!("Title and Scale"));
         for key in [
             "title_visible",
             "title_scale_visible",
@@ -93,7 +103,7 @@ mod tests {
             "title_type",
             "title_text",
         ] {
-            assert!(value.get(key).is_none(), "default `{key}` is left out: {value}");
+            assert!(value.get(key).is_none(), "`{key}` is left out of the viewport: {value}");
         }
         let b = sheet::title_bounds(&s.model, id).unwrap();
         let old = legacy_bounds(&s, &vp);
@@ -155,7 +165,7 @@ mod tests {
         let before_prims = title_prims(&before_d, id);
         let before_bounds = sheet::title_bounds(&s.model, id).unwrap();
         s.execute("modify", &json!({"ids":[id], "title_visible": false})).unwrap();
-        assert!(!viewport(&s, id).title_visible);
+        assert!(!vtype(&s, id).title_visible);
         assert!(sheet::title_bounds(&s.model, id).is_none(), "a hidden title has no box");
         let after_d = drawing(&s);
         assert!(title_prims(&after_d, id) < before_prims, "hidden title primitives are not drawn");
@@ -188,7 +198,7 @@ mod tests {
                     "title_rule_visible": false, "title_rule_extra": 0, "title_alignment": "right"}),
         )
         .unwrap();
-        let vp = viewport(&s, id);
+        let vp = vtype(&s, id);
         assert!(!vp.title_scale_visible);
         assert!(!vp.title_rule_visible);
         assert_eq!(vp.title_rule_extra, 0.0);
@@ -214,7 +224,7 @@ mod tests {
         assert_eq!(sheet::title_text(&s.model, id).as_deref(), Some("Level 1 — 1 : 100 — Fine"));
         let long_bounds = sheet::title_bounds(&s.model, id).unwrap();
         assert!(long_bounds[1].0 > default_bounds[1].0 + 10.0, "a longer title widens the rule and bounds: {long_bounds:?}");
-        assert_eq!(viewport(&s, id).title_text, "{View Name} — {View Scale} — {Detail Level}");
+        assert_eq!(vtype(&s, id).title_text, "{View Name} — {View Scale} — {Detail Level}");
 
         // Case and spaces inside the braces do not matter; an unknown field stays as written.
         s.execute("modify", &json!({"ids":[id], "title_text": "{view name} / { VISUAL STYLE } / {Nope}"})).unwrap();
@@ -305,12 +315,12 @@ mod tests {
         s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
         s.execute("modify", &json!({"ids":[id], "title_type":"Title Iso"})).unwrap();
         s.execute("text_type", &json!({"name":"Title Iso","rename":"Title A3"})).unwrap();
-        assert_eq!(viewport(&s, id).title_type.as_deref(), Some("Title A3"));
+        assert_eq!(vtype(&s, id).title_type.as_deref(), Some("Title A3"));
         assert!(s.model.text_types.contains_key("Title A3") && !s.model.text_types.contains_key("Title Iso"));
         let err = s.execute("text_type", &json!({"name":"Title A3","delete":true})).unwrap_err();
         assert!(err.contains("viewport"), "{err}");
         assert!(s.model.text_types.contains_key("Title A3"), "a refused delete leaves the type and its reference");
-        assert_eq!(viewport(&s, id).title_type.as_deref(), Some("Title A3"));
+        assert_eq!(vtype(&s, id).title_type.as_deref(), Some("Title A3"));
         s.execute("modify", &json!({"ids":[id], "title_type": null})).unwrap();
         s.execute("text_type", &json!({"name":"Title A3","delete":true})).unwrap();
         assert!(!s.model.text_types.contains_key("Title A3"));
@@ -347,19 +357,32 @@ mod tests {
         let mut opened = Session::new();
         opened.execute("open", &json!({"path": path})).unwrap();
         let vp = viewport(&opened, id);
+        let ty = vtype(&opened, id);
         assert_eq!(
             (
-                vp.title_visible,
-                vp.title_scale_visible,
-                vp.title_rule_visible,
-                vp.title_rule_extra,
-                vp.title_alignment,
-                vp.title_margin,
+                vp.type_name.as_str(),
+                ty.title_visible,
+                ty.title_scale_visible,
+                ty.title_rule_visible,
+                ty.title_rule_extra,
+                ty.title_alignment,
                 vp.title_offset,
-                vp.title_type.as_deref(),
-                vp.title_text.as_str()
+                ty.title_margin,
+                ty.title_type.as_deref(),
+                ty.title_text.as_str()
             ),
-            (false, false, false, 14.5, TitleAlign::Right, 0.0, P2(-10.0, 5.0), Some("Title Iso"), "{View Name} — {View Scale}")
+            (
+                "Viewport Title",
+                false,
+                false,
+                false,
+                14.5,
+                TitleAlign::Right,
+                P2(-10.0, 5.0),
+                0.0,
+                Some("Title Iso"),
+                "{View Name} — {View Scale}"
+            )
         );
         assert_eq!(
             render::png(&drawing(&opened)).unwrap(),
@@ -399,7 +422,9 @@ mod tests {
 
         s.execute("modify", &json!({"ids":[id], "title_scale_visible": false})).unwrap();
         let vp_after = viewport(&s, id);
-        assert!(!vp_after.title_scale_visible);
+        let ty_after = vtype(&s, id);
+        assert!(!ty_after.title_scale_visible);
+        assert_ne!(vp_after.type_name, bimcraft_core::viewport::DEFAULT_VIEWPORT, "the edit picks a type with the scale off");
         assert_eq!((vp_after.at, vp_after.scale, vp_after.angle), (vp.at, vp.scale, vp.angle), "the viewport itself stays");
         let hidden_d = drawing(&s);
         assert!(title_prims(&hidden_d, id) < shown_prims, "the automatic scale line strokes are left out");
@@ -419,15 +444,18 @@ mod tests {
         assert_ne!(render::png(&hidden_d).unwrap(), render::png(&shown_d).unwrap(), "the sheet drawing changes");
 
         let value = serde_json::to_value(&vp_after).unwrap();
-        assert_eq!(value["title_scale_visible"], json!(false), "the off value is written");
+        assert_eq!(value["type"], json!(vp_after.type_name), "the viewport names its type");
+        assert!(value.get("title_scale_visible").is_none(), "title settings are the type's, not the viewport's: {value}");
+        assert!(!s.model.viewport_types[&vp_after.type_name].title_scale_visible, "the type holds the off value");
 
         s.execute("modify", &json!({"ids":[id], "title_scale_visible": true})).unwrap();
-        assert!(viewport(&s, id).title_scale_visible);
+        assert_eq!(viewport(&s, id).type_name, bimcraft_core::viewport::DEFAULT_VIEWPORT, "matching defaults share the default type");
+        assert!(vtype(&s, id).title_scale_visible);
         assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), shown_bounds), "showing it again restores the box");
         let back_d = drawing(&s);
         assert_eq!(render::png(&back_d).unwrap(), render::png(&shown_d).unwrap(), "showing it again restores the sheet");
         let value = serde_json::to_value(viewport(&s, id)).unwrap();
-        assert!(value.get("title_scale_visible").is_none(), "the default is left out of the JSON: {value}");
+        assert!(value.get("title_scale_visible").is_none(), "no title field is on the viewport: {value}");
     }
 
     #[test]
@@ -453,7 +481,7 @@ mod tests {
             hidden_bounds[0].1 > shown_bounds[0].1 + 0.5,
             "the scale text and its border no longer reach below the name: {hidden_bounds:?} vs {shown_bounds:?}"
         );
-        assert_eq!(viewport(&s, id).title_type.as_deref(), Some("Title Boxed"), "the text type stays");
+        assert_eq!(vtype(&s, id).title_type.as_deref(), Some("Title Boxed"), "the text type stays");
 
         s.execute("modify", &json!({"ids":[id], "title_scale_visible": true})).unwrap();
         assert!(bounds_close(sheet::title_bounds(&s.model, id).unwrap(), shown_bounds), "showing it again restores the typed scale");
@@ -477,7 +505,7 @@ mod tests {
             s.execute("place", &json!({"sheet":"A101","view":"Plan 2","at":[320,150],"scale":100,"title_scale_visible":false})).unwrap();
         assert_eq!(placed["title_scale_visible"], json!(false));
         let second = placed["id"].as_u64().unwrap();
-        assert!(!viewport(&s, second).title_scale_visible);
+        assert!(!vtype(&s, second).title_scale_visible);
         assert!(sheet::title_bounds(&s.model, second).unwrap()[0].1 > sheet::title_bounds(&s.model, id).unwrap()[0].1);
 
         // The template's {View Scale} still fills the name line while the automatic line is hidden.
@@ -496,7 +524,7 @@ mod tests {
         let hidden_d = drawing(&s);
         assert!(title_prims(&hidden_d, id) < prims_before, "the whole title is left out");
         s.execute("modify", &json!({"ids":[id], "title_visible": true})).unwrap();
-        assert!(!viewport(&s, id).title_scale_visible, "Show Scale stays off when the title comes back");
+        assert!(!vtype(&s, id).title_scale_visible, "Show Scale stays off when the title comes back");
         let back = sheet::title_bounds(&s.model, id).unwrap();
         assert!(close(back[0].1, bottom - 8.0), "the scale line stays hidden after showing the title: {back:?}");
         assert!(close(back[0].0, shown_bounds[0].0), "the left edge stays where the margin puts it");
@@ -504,7 +532,7 @@ mod tests {
         // Bad values are errors and leave the model as it was.
         assert!(s.execute("modify", &json!({"ids":[id], "title_scale_visible": "no"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_scale_visible": 1})).is_err());
-        assert!(!viewport(&s, id).title_scale_visible);
+        assert!(!vtype(&s, id).title_scale_visible);
     }
 
     fn horizontal_rule(d: &Drawing, id: Id, rule_y: f64, paper_h: f64) -> Option<(f32, f32)> {
@@ -597,7 +625,7 @@ mod tests {
         assert!(s.execute("modify", &json!({"ids":[id], "title_rule_extra": "wide"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_alignment": "diagonal"})).is_err());
         assert!(s.execute("modify", &json!({"ids":[id], "title_rule_visible": "no"})).is_err());
-        let vp = viewport(&s, id);
+        let vp = vtype(&s, id);
         assert!(!vp.title_rule_visible && vp.title_rule_extra == 30.0 && vp.title_alignment == TitleAlign::Right);
     }
 
@@ -651,7 +679,275 @@ mod tests {
         assert_eq!(placed["title_rule_visible"], json!(false));
         assert_eq!(placed["title_rule_extra"], json!(25.5));
         assert_eq!(placed["title_alignment"], json!("center"));
-        let vp = viewport(&s, placed["id"].as_u64().unwrap());
+        let vp = vtype(&s, placed["id"].as_u64().unwrap());
         assert!(!vp.title_rule_visible && vp.title_rule_extra == 25.5 && vp.title_alignment == TitleAlign::Center);
+    }
+
+    #[test]
+    fn viewport_type_command_makes_edits_renames_and_deletes_types() {
+        let (mut s, id) = project();
+        let listed = s.execute("viewport_type", &json!({})).unwrap();
+        assert_eq!(listed["types"].as_object().unwrap().len(), 1);
+        assert_eq!(
+            listed["types"][DEFAULT_VIEWPORT],
+            serde_json::to_value(ViewportType::default()).unwrap(),
+            "the project starts with its one title type"
+        );
+
+        s.execute("text_type", &json!({"name":"Title Iso","font":"IBM Plex Sans","size":3.5})).unwrap();
+        let made = s
+            .execute(
+                "viewport_type",
+                &json!({"name":"Detail", "like":DEFAULT_VIEWPORT, "title_scale_visible":false, "title_rule_visible":false,
+                        "title_rule_extra":0, "title_alignment":"right", "title_margin":0, "title_type":"Title Iso",
+                        "title_text":"{View Name} ({View Scale})"}),
+            )
+            .unwrap();
+        assert_eq!(made["name"], json!("Detail"));
+        assert_eq!(made["type"], serde_json::to_value(&s.model.viewport_types["Detail"]).unwrap());
+        assert_eq!(s.model.viewport_types.len(), 2);
+        assert_eq!(s.model.viewport_types[DEFAULT_VIEWPORT], ViewportType::default(), "making another leaves the default alone");
+        assert!(s.execute("viewport_type", &json!({"name":"Bad","like":"NoSuch"})).is_err(), "a new type needs a `like` that exists");
+
+        // Assigning it to a viewport and rendering read its settings.
+        s.execute("modify", &json!({"ids":[id], "type":"Detail"})).unwrap();
+        assert_eq!(viewport(&s, id).type_name, "Detail");
+        let info = bimcraft_core::element_json(&s.model, id);
+        assert_eq!(info["type"], json!("Detail"));
+        assert_eq!(info["title_scale_visible"], json!(false));
+        assert_eq!(info["title_alignment"], json!("right"));
+        assert_eq!(info["title_type"], json!("Title Iso"));
+        assert_eq!(info["title_rendered"], json!("Level 1 (1 : 100)"));
+
+        // Editing the type changes every viewport of it.
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        let p2 = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","type":"Detail","at":[320,150],"scale":100})).unwrap();
+        let vp2 = p2["id"].as_u64().unwrap();
+        assert_eq!(viewport(&s, vp2).type_name, "Detail");
+        s.execute("viewport_type", &json!({"name":"Detail", "title_visible":false, "title_margin":4})).unwrap();
+        assert_eq!(viewport(&s, id).type_name, "Detail");
+        assert_eq!(viewport(&s, vp2).type_name, "Detail");
+        assert!(sheet::title_bounds(&s.model, id).is_none() && sheet::title_bounds(&s.model, vp2).is_none());
+        assert_eq!(bimcraft_core::element_json(&s.model, vp2)["title_margin"], json!(4.0));
+
+        // Rename: the viewports and the library entry follow.
+        let entry = s.model.library.id(&bimcraft_core::library::Kind::ViewportType, "Detail").clone();
+        assert!(entry.is_some(), "a viewport type is a library entry");
+        s.execute("viewport_type", &json!({"name":"Detail", "rename":"Detail A"})).unwrap();
+        assert_eq!(viewport(&s, id).type_name, "Detail A");
+        assert_eq!(viewport(&s, vp2).type_name, "Detail A");
+        assert!(!s.model.viewport_types.contains_key("Detail") && s.model.viewport_types.contains_key("Detail A"));
+        assert_eq!(
+            s.model.library.id(&bimcraft_core::library::Kind::ViewportType, "Detail A").clone(),
+            entry,
+            "the rename keeps the entry's id"
+        );
+        assert!(
+            s.execute("viewport_type", &json!({"name":"Detail A","rename":DEFAULT_VIEWPORT})).is_err(),
+            "a rename onto an existing type is refused"
+        );
+
+        // A type in use, and a text type a viewport type's title uses, cannot be deleted.
+        let err = s.execute("viewport_type", &json!({"name":"Detail A","delete":true})).unwrap_err();
+        assert!(err.contains("is of viewport type `Detail A`"), "{err}");
+        assert!(s.model.viewport_types.contains_key("Detail A"));
+        let err = s.execute("text_type", &json!({"name":"Title Iso","delete":true})).unwrap_err();
+        assert!(err.contains("viewport type `Detail A`"), "{err}");
+
+        // Moving the viewports off it lets it be deleted; an unknown name says there is none.
+        s.execute("modify", &json!({"ids":[id, vp2], "type":DEFAULT_VIEWPORT})).unwrap();
+        let deleted = s.execute("viewport_type", &json!({"name":"Detail A","delete":true})).unwrap();
+        assert_eq!(deleted["deleted"], json!("Detail A"));
+        assert!(!s.model.viewport_types.contains_key("Detail A"));
+        let err = s.execute("viewport_type", &json!({"name":"Detail A","delete":true})).unwrap_err();
+        assert!(err.contains("no viewport type"), "{err}");
+
+        // The last type stays even when unused; an unused one before it can go.
+        s.execute("viewport_type", &json!({"name":"Spare","like":DEFAULT_VIEWPORT})).unwrap();
+        s.execute("modify", &json!({"ids":[id, vp2], "type":"Spare"})).unwrap();
+        s.execute("viewport_type", &json!({"name":DEFAULT_VIEWPORT,"delete":true})).unwrap();
+        s.execute("delete", &json!({"ids":[id, vp2]})).unwrap();
+        let err = s.execute("viewport_type", &json!({"name":"Spare","delete":true})).unwrap_err();
+        assert!(err.contains("last viewport type"), "{err}");
+        assert_eq!(s.model.viewport_types.len(), 1);
+    }
+
+    #[test]
+    fn place_takes_a_viewport_type_and_inline_title_settings_make_or_pick_one() {
+        let (mut s, id) = project();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 3"})).unwrap();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 4"})).unwrap();
+        s.execute("viewport_type", &json!({"name":"No Scale", "title_scale_visible":false})).unwrap();
+        let err = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","type":"Nope"})).unwrap_err();
+        assert!(err.contains("no viewport type `Nope`"), "{err}");
+        let p2 = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","type":"No Scale","at":[320,150],"scale":100})).unwrap();
+        assert_eq!(p2["type"], json!("No Scale"));
+        assert_eq!(p2["title_scale_visible"], json!(false));
+        let vp2 = p2["id"].as_u64().unwrap();
+        assert_eq!(viewport(&s, vp2).type_name, "No Scale");
+        assert!(
+            sheet::title_bounds(&s.model, vp2).unwrap()[0].1 > sheet::title_bounds(&s.model, id).unwrap()[0].1,
+            "the placed viewport has no automatic scale line"
+        );
+
+        // Title settings given to `place` make a type for that place when none has them, leaving the existing types alone.
+        let p3 = s
+            .execute("place", &json!({"sheet":"A101","view":"Plan 3","at":[150,240],"scale":100, "title_visible":false, "title_margin":30}))
+            .unwrap();
+        assert_eq!(p3["type"], json!("Viewport Title"));
+        assert_eq!(p3["title_visible"], json!(false));
+        assert_eq!(p3["title_margin"], json!(30.0));
+        let vp3 = p3["id"].as_u64().unwrap();
+        assert_eq!(viewport(&s, vp3).type_name, "Viewport Title");
+        assert!(!s.model.viewport_types["Viewport Title"].title_visible);
+        assert_eq!(s.model.viewport_types["Viewport Title"].title_margin, 30.0);
+        assert_eq!(s.model.viewport_types[DEFAULT_VIEWPORT], ViewportType::default(), "the default type is unchanged");
+        assert!(s.model.viewport_types["No Scale"].title_visible, "the other type is unchanged");
+        assert_eq!(viewport(&s, id).type_name, DEFAULT_VIEWPORT);
+        assert_eq!(viewport(&s, vp2).type_name, "No Scale");
+
+        // The same inline settings again pick the type already made.
+        let p4 = s
+            .execute("place", &json!({"sheet":"A101","view":"Plan 4","at":[330,240],"scale":100, "title_visible":false, "title_margin":30}))
+            .unwrap();
+        assert_eq!(p4["type"], json!("Viewport Title"));
+        assert_eq!(viewport(&s, p4["id"].as_u64().unwrap()).type_name, "Viewport Title");
+        assert_eq!(s.model.viewport_types.len(), 3);
+    }
+
+    #[test]
+    fn legacy_title_modify_and_place_settings_pick_types_per_viewport() {
+        let (mut s, id) = project();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        let p2 = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","type":DEFAULT_VIEWPORT,"at":[320,150],"scale":100})).unwrap();
+        let vp2 = p2["id"].as_u64().unwrap();
+        s.execute("modify", &json!({"ids":[id], "title_visible":false})).unwrap();
+        let t1 = viewport(&s, id).type_name.clone();
+        assert_ne!(t1, DEFAULT_VIEWPORT);
+        assert!(!s.model.viewport_types[&t1].title_visible);
+        assert_eq!(viewport(&s, vp2).type_name, DEFAULT_VIEWPORT, "the other viewport keeps its type");
+        assert!(s.model.viewport_types[DEFAULT_VIEWPORT].title_visible);
+
+        // One edit on viewports of different types gives both the type that has the new settings.
+        s.execute("modify", &json!({"ids":[id, vp2], "title_visible":false, "title_margin":4})).unwrap();
+        assert_eq!(viewport(&s, id).type_name, viewport(&s, vp2).type_name);
+        let shared = viewport(&s, id).type_name.clone();
+        assert!(!s.model.viewport_types[&shared].title_visible && s.model.viewport_types[&shared].title_margin == 4.0);
+
+        // Back to the defaults returns to the default type; the made types stay in the project.
+        s.execute("modify", &json!({"ids":[id], "title_visible":true, "title_margin":12})).unwrap();
+        assert_eq!(viewport(&s, id).type_name, DEFAULT_VIEWPORT);
+        assert_eq!(viewport(&s, vp2).type_name, shared);
+        assert!(s.model.viewport_types.contains_key(&t1));
+
+        // An offset stays the viewport's own and changes no type.
+        let types = s.model.viewport_types.clone();
+        s.execute("modify", &json!({"ids":[id], "title_offset":[3, 4]})).unwrap();
+        assert_eq!(viewport(&s, id).title_offset, P2(3.0, 4.0));
+        assert_eq!(s.model.viewport_types, types);
+
+        // Invalid legacy values are refused, leaving types as they were.
+        assert!(s.execute("modify", &json!({"ids":[id], "title_visible":"no"})).is_err());
+        assert!(s.execute("modify", &json!({"ids":[id], "title_margin":-1})).is_err());
+        assert_eq!(s.model.viewport_types, types);
+    }
+
+    #[test]
+    fn a_file_from_before_viewport_types_makes_them_from_its_viewports() {
+        // A file without viewport types and with no title settings gives its viewport the default type.
+        let (s, id) = project();
+        let mut plain: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        plain.as_object_mut().unwrap().remove("viewport_types");
+        plain["library"].as_object_mut().unwrap().retain(|_, v| !v.to_string().contains("viewport-type"));
+        plain["elements"][id.to_string()].as_object_mut().unwrap().remove("type");
+        let (plain_model, left_out) = Model::read(&plain.to_string()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(plain_model.check(), Ok(()));
+        assert_eq!(plain_model.viewport_types.len(), 1);
+        assert!(plain_model.viewport_types.contains_key(DEFAULT_VIEWPORT));
+        match plain_model.elements.get(id) {
+            Some(Element::Viewport(v)) => {
+                assert_eq!(v.type_name, DEFAULT_VIEWPORT);
+                assert_eq!(v.old_title_visible, None);
+            }
+            _ => panic!(),
+        }
+        assert!(plain_model.library_in_step(), "the default type is a library entry");
+
+        // Old per-viewport title fields make types: equal settings share one type; different ones make another.
+        let (mut s, id) = project();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 2"})).unwrap();
+        s.execute("duplicate_view", &json!({"view":"Level 1","name":"Plan 3"})).unwrap();
+        let p2 = s.execute("place", &json!({"sheet":"A101","view":"Plan 2","at":[320,150],"scale":100})).unwrap();
+        let vp2 = p2["id"].as_u64().unwrap();
+        let p3 = s.execute("place", &json!({"sheet":"A101","view":"Plan 3","at":[150,240],"scale":100})).unwrap();
+        let vp3 = p3["id"].as_u64().unwrap();
+        let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+        file.as_object_mut().unwrap().remove("viewport_types");
+        file["library"].as_object_mut().unwrap().retain(|_, v| !v.to_string().contains("viewport-type"));
+        for (vp_id, visible, margin) in [(id, false, 0.0), (vp2, false, 0.0), (vp3, false, 5.0)] {
+            let e = file["elements"][vp_id.to_string()].as_object_mut().unwrap();
+            e.remove("type");
+            e.insert("title_visible".into(), json!(visible));
+            e.insert("title_scale_visible".into(), json!(false));
+            e.insert("title_rule_visible".into(), json!(false));
+            e.insert("title_rule_extra".into(), json!(14.5));
+            e.insert("title_alignment".into(), json!("right"));
+            e.insert("title_margin".into(), json!(margin));
+            e.insert("title_text".into(), json!("{View Name} — {View Scale}"));
+        }
+        let (m, left_out) = Model::read(&file.to_string()).unwrap();
+        assert!(left_out.is_empty(), "{left_out:?}");
+        assert_eq!(m.check(), Ok(()));
+        let mut names: Vec<&str> = m.viewport_types.keys().map(String::as_str).collect();
+        names.sort();
+        assert_eq!(names, vec!["Title and Scale", "Viewport Title", "Viewport Title 2"]);
+        let ty = &m.viewport_types["Viewport Title"];
+        assert!(!ty.title_visible && !ty.title_scale_visible && !ty.title_rule_visible);
+        assert_eq!(ty.title_rule_extra, 14.5);
+        assert_eq!(ty.title_alignment, TitleAlign::Right);
+        assert_eq!((ty.title_margin, ty.title_type.as_deref(), ty.title_text.as_str()), (0.0, None, "{View Name} — {View Scale}"));
+        let ty2 = &m.viewport_types["Viewport Title 2"];
+        assert_eq!(ty2.title_margin, 5.0);
+        assert_eq!((ty2.title_visible, ty2.title_alignment), (false, TitleAlign::Right));
+        for (vp_id, want) in [(id, "Viewport Title"), (vp2, "Viewport Title"), (vp3, "Viewport Title 2")] {
+            match m.elements.get(vp_id) {
+                Some(Element::Viewport(v)) => {
+                    assert_eq!(v.type_name, want);
+                    assert_eq!(v.old_title_visible, None);
+                    assert_eq!(v.old_title_scale_visible, None);
+                    assert_eq!(v.old_title_rule_visible, None);
+                    assert_eq!(v.old_title_rule_extra, None);
+                    assert_eq!(v.old_title_alignment, None);
+                    assert_eq!(v.old_title_margin, None);
+                    assert_eq!(v.old_title_type, None);
+                    assert_eq!(v.old_title_text, None);
+                }
+                _ => panic!(),
+            }
+        }
+        assert!(m.library_in_step(), "the made types are library entries");
+        // Saving it again writes the types and no old title field.
+        let saved = m.to_json().unwrap();
+        let doc: Value = serde_json::from_str(&saved).unwrap();
+        assert!(doc["viewport_types"]["Viewport Title"].is_object());
+        assert!(doc["viewport_types"]["Viewport Title 2"].is_object());
+        for (vp_id, want) in [(id, "Viewport Title"), (vp2, "Viewport Title"), (vp3, "Viewport Title 2")] {
+            let e = doc["elements"][vp_id.to_string()].as_object().unwrap();
+            assert_eq!(e.get("type").and_then(Value::as_str), Some(want));
+            for key in [
+                "title_visible",
+                "title_scale_visible",
+                "title_rule_visible",
+                "title_rule_extra",
+                "title_alignment",
+                "title_margin",
+                "title_type",
+                "title_text",
+            ] {
+                assert!(e.get(key).is_none(), "the old `{key}` is not written: {e:?}");
+            }
+        }
     }
 }

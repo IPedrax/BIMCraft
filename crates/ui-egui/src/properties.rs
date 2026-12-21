@@ -2642,6 +2642,10 @@ impl BimApp {
                 self.text_type_dialog = Some(crate::notes::TextTypeDialog::new(&self.session.model, name, elements));
                 return;
             }
+            if category == "viewport" {
+                self.viewport_type_dialog = Some(crate::viewporttype::ViewportTypeDialog::new(&self.session.model, name, elements));
+                return;
+            }
             if category == "dimension" {
                 self.dimension_type_dialog = Some(crate::dimtypes::DimensionTypeDialog::new(&self.session.model, name, elements));
                 return;
@@ -5061,20 +5065,23 @@ impl BimApp {
             return;
         }
         let view_ids: Vec<Id> = vps.iter().map(|(id, _)| *id).collect();
-        let same_type = vps.iter().all(|(_, v)| v.title_type == first.title_type);
-        let same_margin = vps.iter().all(|(_, v)| (v.title_margin - first.title_margin).abs() < 1e-9);
-        let same_extra = vps.iter().all(|(_, v)| (v.title_rule_extra - first.title_rule_extra).abs() < 1e-9);
-        let same_alignment = vps.iter().all(|(_, v)| v.title_alignment == first.title_alignment);
+        let types: Vec<bimcraft_core::viewport::ViewportType> =
+            vps.iter().map(|(_, v)| model.viewport_types.get(&v.type_name).cloned().unwrap_or_default()).collect();
+        let first_ty = &types[0];
+        let same_type = types.iter().all(|t| t.title_type == first_ty.title_type);
+        let same_margin = types.iter().all(|t| (t.title_margin - first_ty.title_margin).abs() < 1e-9);
+        let same_extra = types.iter().all(|t| (t.title_rule_extra - first_ty.title_rule_extra).abs() < 1e-9);
+        let same_alignment = types.iter().all(|t| t.title_alignment == first_ty.title_alignment);
         let same_offset = vps.iter().all(|(_, v)| v.title_offset == first.title_offset);
-        let common_type: Option<Option<String>> = same_type.then(|| first.title_type.clone());
+        let common_type: Option<Option<String>> = same_type.then(|| first_ty.title_type.clone());
         let fonts = bimcraft_core::text::families();
         let mut change: Option<(&'static str, Value)> = None;
         let mut edit_title: Option<Option<String>> = None;
         let mut format_edited: Option<bimcraft_core::text::TextType> = None;
         let mut field_error: Option<String> = None;
         let mut text_type_clicked = false;
-        let same_text = vps.iter().all(|(_, v)| v.title_text == first.title_text);
-        let text_current = if same_text { first.title_text.clone() } else { String::new() };
+        let same_text = types.iter().all(|t| t.title_text == first_ty.title_text);
+        let text_current = if same_text { first_ty.title_text.clone() } else { String::new() };
         let parameters = bimcraft_core::sheet::title_parameters(model, first_id);
         let mut tip = t("Parameters you can put in braces (for example {View Name}), with this view's values:").to_string();
         for (name, value) in &parameters {
@@ -5089,7 +5096,7 @@ impl BimApp {
             ui.end_row();
             let label = t("Show Title").to_string();
             let l = ui.label(&label);
-            let mut on = first.title_visible;
+            let mut on = first_ty.title_visible;
             let r = ui.checkbox(&mut on, "");
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
             if r.labelled_by(l.id).changed() {
@@ -5098,7 +5105,7 @@ impl BimApp {
             ui.end_row();
             let label = t("Show Scale").to_string();
             let l = ui.label(&label);
-            let mut on = first.title_scale_visible;
+            let mut on = first_ty.title_scale_visible;
             let r = ui.checkbox(&mut on, "");
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
             if r.labelled_by(l.id).changed() {
@@ -5107,14 +5114,14 @@ impl BimApp {
             ui.end_row();
             let label = t("Show Rule").to_string();
             let l = ui.label(&label);
-            let mut on = first.title_rule_visible;
+            let mut on = first_ty.title_rule_visible;
             let r = ui.checkbox(&mut on, "");
             r.widget_info(|| WidgetInfo::selected(Role::CheckBox, true, on, label.as_str()));
             if r.labelled_by(l.id).changed() {
                 change = Some(("title_rule_visible", json!(on)));
             }
             ui.end_row();
-            let aligned = if same_alignment { Some(first.title_alignment) } else { None };
+            let aligned = if same_alignment { Some(first_ty.title_alignment) } else { None };
             let align_text = match aligned {
                 Some(TitleAlign::Left) => t("Left").to_string(),
                 Some(TitleAlign::Center) => t("Centre").to_string(),
@@ -5214,7 +5221,7 @@ impl BimApp {
         }
 
         grid(ui, ("viewport-title-place", first_id), |ui| {
-            let margin = if same_margin { format!("{}", first.title_margin) } else { String::new() };
+            let margin = if same_margin { format!("{}", first_ty.title_margin) } else { String::new() };
             let l = ui.label(t("Title Margin"));
             if let Some(typed) = self.field(ui, first_id, "title_margin", margin, l.id, "mm") {
                 match typed.trim().parse::<f64>() {
@@ -5224,7 +5231,7 @@ impl BimApp {
             }
             ui.end_row();
 
-            let extra = if same_extra { format!("{}", first.title_rule_extra) } else { String::new() };
+            let extra = if same_extra { format!("{}", first_ty.title_rule_extra) } else { String::new() };
             let l = ui.label(t("Title Rule Extra"));
             if let Some(typed) = self.field(ui, first_id, "title_rule_extra", extra, l.id, "mm") {
                 match typed.trim().parse::<f64>() {
@@ -5259,15 +5266,39 @@ impl BimApp {
         if let Some(e) = field_error {
             self.status = Status { text: e, error: true, folders: Vec::new() };
         } else if let Some((key, val)) = change {
-            let mut p = json!({"ids": view_ids});
-            p[key] = val;
-            self.run("modify", p);
+            if key == "title_offset" {
+                let mut p = json!({"ids": view_ids});
+                p[key] = val;
+                self.run("modify", p);
+            } else {
+                let type_names: BTreeSet<String> = vps.iter().map(|(_, v)| v.type_name.clone()).collect();
+                let cmds: Vec<(&str, Value)> = type_names
+                    .into_iter()
+                    .map(|name| {
+                        let mut p = json!({"name": name});
+                        p[key] = val.clone();
+                        ("viewport_type", p)
+                    })
+                    .collect();
+                match cmds.as_slice() {
+                    [] => {}
+                    [(id, params)] => {
+                        self.run(id, params.clone());
+                    }
+                    many => {
+                        if let Err(e) = self.exec_batch("Viewport Title", many) {
+                            self.status = Status { text: e, error: true, folders: Vec::new() };
+                        }
+                    }
+                }
+            }
         }
         if let Some(title_type) = edit_title {
             self.text_type_dialog =
                 Some(crate::notes::TextTypeDialog::for_title(&self.session.model, title_type.as_deref(), view_ids.clone()));
         }
         if let Some(edited) = format_edited {
+            let type_names: BTreeSet<String> = vps.iter().map(|(_, v)| v.type_name.clone()).collect();
             match common_type.unwrap_or(None) {
                 Some(name) => {
                     let params = crate::textformat::type_params(&name, None, &edited);
@@ -5276,7 +5307,10 @@ impl BimApp {
                 None => {
                     let name = bimcraft_core::text::title_type_name(&self.session.model.text_types);
                     let params = crate::textformat::type_params(&name, None, &edited);
-                    let cmds = [("text_type", params), ("modify", json!({"ids": view_ids, "title_type": name}))];
+                    let mut cmds: Vec<(&str, Value)> = vec![("text_type", params)];
+                    for type_name in type_names {
+                        cmds.push(("viewport_type", json!({"name": type_name, "title_type": name})));
+                    }
                     match self.exec_batch("Viewport Title", &cmds) {
                         Ok(_) => self.status = Status::default(),
                         Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },

@@ -726,15 +726,20 @@ impl BimApp {
                     }
                 }
                 TextTypeTargets::Viewports(viewports) => {
-                    let moved: Vec<Id> = viewports
+                    let moved_types: std::collections::BTreeSet<String> = viewports
                         .iter()
-                        .copied()
-                        .filter(|id| {
-                            matches!(self.session.model.elements.get(*id), Some(Element::Viewport(v)) if v.title_type.as_deref() != Some(d.name.as_str()))
+                        .filter_map(|id| match self.session.model.elements.get(*id) {
+                            Some(Element::Viewport(v))
+                                if model.viewport_types.get(&v.type_name).and_then(|t| t.title_type.as_deref())
+                                    != Some(d.name.as_str()) =>
+                            {
+                                Some(v.type_name.clone())
+                            }
+                            _ => None,
                         })
                         .collect();
-                    if !moved.is_empty() {
-                        commands.push(("modify", json!({"ids": moved, "title_type": d.name})));
+                    for type_name in moved_types {
+                        commands.push(("viewport_type", json!({"name": type_name, "title_type": d.name})));
                     }
                 }
             }
