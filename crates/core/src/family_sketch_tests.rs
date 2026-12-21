@@ -124,6 +124,10 @@ fn file_of_17() -> String {
     let s = legacy_project();
     let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
     file["format"] = json!(17);
+    // A file of 17 had none of the built-in fittings, which are swept.
+    if let Some(families) = file["families"].as_object_mut() {
+        families.retain(|_, f| f.get("routing").is_none());
+    }
     file["families"]["Legacy"]["forms"] = legacy_forms();
     file["families"]["Turned"]["forms"] = turned_forms();
     file.to_string()

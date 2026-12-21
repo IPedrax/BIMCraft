@@ -55,7 +55,9 @@ fn landscape_is_the_default_and_portrait_swaps_the_paper() {
     let sheet = session.model.sheet(id).unwrap();
     assert_eq!(sheet.orientation, SheetOrientation::Landscape);
     assert_eq!(sheet.paper(), Some(P2(297.0, 210.0)));
-    assert!(!session.model.to_json().unwrap().contains("\"orientation\""), "a landscape sheet writes no field");
+    // The sheets, that is: a cable tray's bend has an orientation of its own.
+    let file: Value = serde_json::from_str(&session.model.to_json().unwrap()).unwrap();
+    assert!(!file["elements"].to_string().contains("\"orientation\""), "a landscape sheet writes no field");
 
     session.execute("modify", &json!({"id": id, "orientation": "portrait"})).unwrap();
     let sheet = session.model.sheet(id).unwrap();

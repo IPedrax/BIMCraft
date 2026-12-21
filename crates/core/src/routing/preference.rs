@@ -1,6 +1,6 @@
 //! A run type's routing preference, as Revit keeps one on a pipe or duct type: the segments its runs take their sizes from,
-//! each over a range of sizes, and (from R-3, once fitting families have a contract) the fittings it joins them with, each
-//! group's rules tried in order, the first that fits winning.
+//! each over a range of sizes, and the fittings it joins them with (families that keep the fitting contract,
+//! [`super::contract`]), each group's rules tried in order, the first that fits winning.
 //!
 //! With one, a run of the type is any size its segments list (`Run::size`), and its section is that size's
 //! ([`Model::run_section`]); without one, a type is one size, as before.
@@ -177,6 +177,35 @@ impl RoutingPreference {
                 let Some(f) = m.families.get(&rule.family) else {
                     return Err(format!("the {group} rule names family `{}`, which the project hasn't", rule.family));
                 };
+                // Only a family that keeps the fitting contract can be placed by the solver, and only in its part's group.
+                let Some(role) = &f.routing else {
+                    return Err(format!(
+                        "the {group} rule names family `{}`, which has no fitting contract (`routing`): give it one, or name a \
+                         built-in fitting",
+                        rule.family
+                    ));
+                };
+                if role.carrier != self.carrier {
+                    return Err(format!(
+                        "the {group} rule names family `{}`, a {} fitting: a {} type's fittings are {} fittings",
+                        rule.family,
+                        role.carrier.noun(),
+                        self.carrier.noun(),
+                        self.carrier.noun()
+                    ));
+                }
+                if role.part.group() != group {
+                    return Err(format!(
+                        "the {group} rule names family `{}`, which is {}: the {group} group takes {}",
+                        rule.family,
+                        role.part.named(),
+                        match group {
+                            "junction" => "tees and wyes".to_string(),
+                            "cross" => "crosses".to_string(),
+                            g => format!("{g}s"),
+                        }
+                    ));
+                }
                 if let Some(t) = &rule.type_name
                     && !f.types.contains_key(t)
                 {

@@ -337,7 +337,10 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// oval (`Connector::shape`, `width`, `depth`), of the new domains (`Domain`: air, irrigation, fire, power, data …), and a
 /// family may be of the duct fitting, duct accessory, cable tray fitting and conduit fitting categories; a build that reads
 /// up to 30 would leave those connectors and families out and lose them on save. A file of 30 needs no step: it holds none.
-pub const FORMAT: u32 = 31;
+/// 32: a fitting family may carry its contract with the solver (`Family::routing`), and new projects start with the
+/// built-in fittings that keep it; a build that reads up to 31 would drop the contract on save, and the solver would never
+/// choose that family again. A file of 31 needs no step: it holds none.
+pub const FORMAT: u32 = 32;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 

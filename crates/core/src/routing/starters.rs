@@ -1,0 +1,547 @@
+//! The built-in fittings (WP8): elbows, tees, wyes, crosses, transitions, unions, caps and taps for pipes, round and
+//! rectangular ducts, cable trays and conduits. Each is BIMCraft's own drawing, generated here as a family definition:
+//! forms (sweeps, extrusions and blends) driven by its parameters, a single-line symbol for coarse plans, and its fitting
+//! contract ([`super::contract`]), which the starters keep as any user's family must. New projects start with them, named
+//! in the project's language; the routing preferences of the starter run types name them.
+//!
+//! Every fitting stands as the contract says: its origin at the joint's point, connector 1 at −x facing −x. Its section's
+//! width lies level and its depth up, as a connector's section does (`family::connector_section`).
+//!
+//! An elbow's centre line turns by `Angle` on an arc of radius R, so it takes off R·tan(Angle / 2) along each of its runs,
+//! plus a pipe's or a conduit's socket.
+
+use bimcraft_i18n::msg;
+use serde_json::{Value, json};
+
+use crate::language::Language;
+
+/// A fitting's section: round (its diameter's parameter) or rectangular (its width's and its depth's), and the values a
+/// new fitting takes.
+#[derive(Clone)]
+enum Sec {
+    Round { d: String, value: f64 },
+    Rect { w: String, h: String, values: [f64; 2] },
+}
+
+impl Sec {
+    /// Its size parameters, set by the solver on each fitting.
+    fn parameters(&self) -> Vec<Value> {
+        match self {
+            Sec::Round { d, value } => vec![length(d, *value)],
+            Sec::Rect { w, h, values } => vec![length(w, values[0]), length(h, values[1])],
+        }
+    }
+
+    /// Its size parameters' names, as the contract lists them for a connector.
+    fn names(&self) -> Vec<String> {
+        match self {
+            Sec::Round { d, .. } => vec![d.clone()],
+            Sec::Rect { w, h, .. } => vec![w.clone(), h.clone()],
+        }
+    }
+
+    /// How far it reaches across, level: a round one's diameter, a rectangular one's width.
+    fn across(&self) -> String {
+        match self {
+            Sec::Round { d, .. } => format!("({d})"),
+            Sec::Rect { w, .. } => format!("({w})"),
+        }
+    }
+
+    /// A connector of `kind` with this section, at `at`, facing `direction`.
+    fn connector(&self, kind: &str, at: [String; 3], direction: [String; 3]) -> Value {
+        let (at, direction) = (exprs(at), exprs(direction));
+        match self {
+            Sec::Round { d, .. } => json!({"kind": kind, "size": d, "at": at, "direction": direction}),
+            Sec::Rect { w, h, .. } => json!({"kind": kind, "shape": "rect", "width": w, "depth": h, "at": at, "direction": direction}),
+        }
+    }
+
+    /// Its outline as sketch lines about the origin of a plane, `grow` mm a side bigger: a circle, or a rectangle `first` by
+    /// `second` across (the plane's first axis and its second).
+    fn outline(&self, grow: &str, upright: bool) -> Vec<Value> {
+        match self {
+            Sec::Round { d, .. } => vec![json!({"centre": [0, 0], "radius": format!("({d}) / 2 + {grow}")})],
+            Sec::Rect { w, h, .. } => {
+                let (a, b) = if upright { (h, w) } else { (w, h) };
+                let (a, b) = (format!("({a}) / 2 + {grow}"), format!("({b}) / 2 + {grow}"));
+                rectangle(&a, &b)
+            }
+        }
+    }
+}
+
+/// A rectangle of half-sides `a` (first axis) and `b` (second), as four sketch lines.
+fn rectangle(a: &str, b: &str) -> Vec<Value> {
+    let p = |x: &str, y: &str| json!([x, y]);
+    let (na, nb) = (format!("-({a})"), format!("-({b})"));
+    vec![
+        json!({"start": p(&na, &nb), "end": p(a, &nb)}),
+        json!({"start": p(a, &nb), "end": p(a, b)}),
+        json!({"start": p(a, b), "end": p(&na, b)}),
+        json!({"start": p(&na, b), "end": p(&na, &nb)}),
+    ]
+}
+
+fn exprs(v: [String; 3]) -> Value {
+    Value::Array(v.into_iter().map(Value::String).collect())
+}
+
+fn length(name: &str, value: f64) -> Value {
+    json!({"name": name, "instance": true, "value": value})
+}
+
+/// What a carrier's fittings share: their category, their connectors' kind, their material and the room a socket or a
+/// collar takes past the body.
+struct Kit {
+    carrier: &'static str,
+    category: &'static str,
+    connector: &'static str,
+    material: (String, String),
+    /// How much bigger than its run, a side, its body is drawn: a pipe's socket, mm, as a formula of its diameter.
+    grow: fn(&str) -> String,
+    /// How far a socket or a collar reaches past where the body meets its run, as a formula of its size.
+    collar: fn(&str) -> String,
+    /// Whether its plan draws the single line at Medium too (a pipe's and a conduit's), not only at Coarse.
+    single_at_medium: bool,
+}
+
+impl Kit {
+    fn material_parameter(&self) -> Value {
+        json!({"name": self.material.0, "kind": "material", "value": self.material.1})
+    }
+
+    /// The single-line symbol's polyline, drawn at Coarse (and Medium for a pipe or a conduit).
+    fn line(&self, points: Vec<[String; 2]>) -> Value {
+        let line: Vec<Value> = points.into_iter().map(|[x, y]| json!([x, y])).collect();
+        json!({"line": line, "visibility": {"coarse": true, "medium": self.single_at_medium, "fine": false}})
+    }
+
+    /// A family of `part` (its kind `kind`) with this kit's category, `parameters`, `types`, `forms`, `symbols`,
+    /// `connectors` and contract.
+    #[allow(clippy::too_many_arguments)]
+    fn family(
+        &self,
+        kind: &str,
+        parameters: Vec<Value>,
+        types: Value,
+        forms: Vec<Value>,
+        symbols: Vec<Value>,
+        connectors: Vec<Value>,
+        routing: Value,
+    ) -> Value {
+        let mut parameters = parameters;
+        parameters.push(self.material_parameter());
+        let forms: Vec<Value> = forms
+            .into_iter()
+            .map(|mut f| {
+                if let Some(o) = f.as_object_mut() {
+                    o.insert("material".into(), json!(self.material.0));
+                }
+                f
+            })
+            .collect();
+        json!({
+            "category": self.category, "kind": kind, "parameters": parameters, "types": types, "forms": forms,
+            "symbols": symbols, "connectors": connectors, "routing": routing
+        })
+    }
+}
+
+fn s(x: impl Into<String>) -> String {
+    x.into()
+}
+
+fn zero() -> String {
+    s("0")
+}
+
+/// Which way an elbow bends: level toward +y, or up (+z) or down (−z) in the xz plane (a cable tray's vertical bends).
+#[derive(Clone, Copy, PartialEq)]
+enum Bend {
+    Level,
+    Up,
+    Down,
+}
+
+/// An elbow of `sec` turning by `angle` on a centre-line arc of radius `radius` (a formula), with `extra` parameters and
+/// `types`, and a socket of `legs` (a formula) past each end of the arc, or none.
+#[allow(clippy::too_many_arguments)]
+fn elbow(kit: &Kit, sec: &Sec, angle: &str, radius: &str, extra: Vec<Value>, types: Value, legs: Option<String>, bend: Bend) -> Value {
+    let t = format!("(({radius}) * tan(({angle}) / 2))");
+    let l = match &legs {
+        Some(g) => format!("({t} + {g})"),
+        None => t.clone(),
+    };
+    let sign = if bend == Bend::Down { "-" } else { "" };
+    let (c, sn) = (format!("cos({angle})"), format!("{sign}sin({angle})"));
+    // The path in its plane's axes: the xy plane's (x, y), or the xz plane's (x, z) for a vertical bend.
+    let along = |r: &str| [format!("{r} * {c}"), format!("{r} * {sn}")];
+    let mut path = Vec::new();
+    if legs.is_some() {
+        path.push(json!({"start": [format!("-{l}"), 0], "end": [format!("-{t}"), 0]}));
+    }
+    let turn = if bend == Bend::Down { format!("-({angle})") } else { s(angle) };
+    path.push(json!({"start": [format!("-{t}"), 0], "end": along(&t), "turn": turn}));
+    if legs.is_some() {
+        path.push(json!({"start": along(&t), "end": along(&l)}));
+    }
+    let upright = bend != Bend::Level;
+    let mut form = json!({"sketch": path, "sweep": {"profile": sec.outline(&(kit.grow)(&sec.across()), upright)}});
+    if upright && let Some(o) = form.as_object_mut() {
+        o.insert("plane".into(), json!("xz"));
+    }
+    let out = match bend {
+        Bend::Level => [format!("{l} * {c}"), format!("{l} * {sn}"), zero()],
+        _ => [format!("{l} * {c}"), zero(), format!("{l} * {sn}")],
+    };
+    let dir = match bend {
+        Bend::Level => [c.clone(), sn.clone(), zero()],
+        _ => [c.clone(), zero(), sn.clone()],
+    };
+    let connectors = vec![
+        sec.connector(kit.connector, [format!("-{l}"), zero(), zero()], [s("-1"), zero(), zero()]),
+        sec.connector(kit.connector, out, dir),
+    ];
+    // Its centre line in plan: the arc as chords, or, for a vertical bend, the straight it shows from above.
+    let symbol = if bend == Bend::Level {
+        let mut points = vec![[format!("-{l}"), zero()], [format!("-{t}"), zero()]];
+        for k in 1..8 {
+            let phi = format!("(({angle}) * {k} / 8)");
+            points.push([format!("-{t} + ({radius}) * sin({phi})"), format!("({radius}) * (1 - cos({phi}))")]);
+        }
+        points.push([format!("{t} * {c}"), format!("{t} * {sn}")]);
+        points.push([format!("{l} * {c}"), format!("{l} * {sn}")]);
+        points
+    } else {
+        vec![[format!("-{l}"), zero()], [format!("{l} * {c}"), zero()]]
+    };
+    let mut parameters = sec.parameters();
+    parameters.push(json!({"name": angle, "kind": "angle", "instance": true, "value": 90}));
+    parameters.extend(extra);
+    let mut routing = json!({
+        "carrier": kit.carrier, "part": "elbow", "angle": angle, "angle_range": [5, 90], "sizes": [sec.names(), sec.names()]
+    });
+    if kit.carrier == "cabletray" {
+        routing["orientation"] = json!(match bend {
+            Bend::Level => "horizontal",
+            Bend::Up => "vertical_inside",
+            Bend::Down => "vertical_outside",
+        });
+    }
+    kit.family("bend", parameters, types, vec![form], vec![kit.line(symbol)], connectors, routing)
+}
+
+/// A straight piece of `sec` along x from `a` to `b`, `grow` a side bigger.
+fn along_x(sec: &Sec, grow: &str, a: &str, b: &str) -> Value {
+    extrusion(sec, grow, "yz", a, b)
+}
+
+/// A straight piece of `sec` along y from `a` to `b`.
+fn along_y(sec: &Sec, grow: &str, a: &str, b: &str) -> Value {
+    extrusion(sec, grow, "xz", a, b)
+}
+
+fn extrusion(sec: &Sec, grow: &str, plane: &str, a: &str, b: &str) -> Value {
+    json!({"plane": plane, "sketch": sec.outline(grow, false), "from": a, "to": b})
+}
+
+/// A tee (`cross` false) or a cross of main `main` and branch `branch`: the branch along +y (and −y).
+fn junction(kit: &Kit, main: &Sec, branch: &Sec, types: Value, cross: bool) -> Value {
+    let (ga, gb) = ((kit.grow)(&main.across()), (kit.grow)(&branch.across()));
+    let l = format!("({} / 2 + {})", branch.across(), (kit.collar)(&branch.across()));
+    let lb = format!("({} / 2 + {})", main.across(), (kit.collar)(&main.across()));
+    let neg = |e: &str| format!("-{e}");
+    let mut forms = vec![along_x(main, &ga, &neg(&l), &l)];
+    let start = if cross { neg(&lb) } else { zero() };
+    forms.push(along_y(branch, &gb, &start, &lb));
+    let mut connectors = vec![
+        main.connector(kit.connector, [neg(&l), zero(), zero()], [s("-1"), zero(), zero()]),
+        main.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
+        branch.connector(kit.connector, [zero(), lb.clone(), zero()], [zero(), s("1"), zero()]),
+    ];
+    let tick = format!("{} / 4", branch.across());
+    let half = format!("{lb} / 2");
+    let mut symbols = vec![
+        kit.line(vec![[neg(&l), zero()], [l.clone(), zero()]]),
+        kit.line(vec![[zero(), if cross { neg(&lb) } else { zero() }], [zero(), lb.clone()]]),
+        kit.line(vec![[neg(&tick), half.clone()], [tick.clone(), half.clone()]]),
+    ];
+    let mut sizes = vec![main.names(), main.names(), branch.names()];
+    if cross {
+        connectors.push(branch.connector(kit.connector, [zero(), neg(&lb), zero()], [zero(), s("-1"), zero()]));
+        symbols.push(kit.line(vec![[neg(&tick), neg(&half)], [tick, neg(&half)]]));
+        sizes.push(branch.names());
+    }
+    let mut parameters = main.parameters();
+    parameters.extend(branch.parameters());
+    let part = if cross { "cross" } else { "tee" };
+    let routing = json!({"carrier": kit.carrier, "part": part, "sizes": sizes});
+    kit.family(part, parameters, types, forms, symbols, connectors, routing)
+}
+
+/// A wye: main `main` along x, branch `branch` turning from +x toward +y by `angle`.
+fn wye(kit: &Kit, main: &Sec, branch: &Sec, angle: &str, types: Value) -> Value {
+    let (ga, gb) = ((kit.grow)(&main.across()), (kit.grow)(&branch.across()));
+    // The main reaches past where the branch leaves it; the branch past the main's side, at any angle in its range.
+    let l = format!("({} / 2 / sin({angle}) + {})", branch.across(), (kit.collar)(&branch.across()));
+    let lb = format!("({} / 2 / sin({angle}) + {})", main.across(), (kit.collar)(&main.across()));
+    let (c, sn) = (format!("cos({angle})"), format!("sin({angle})"));
+    let neg = |e: &str| format!("-{e}");
+    let forms = vec![
+        along_x(main, &ga, &neg(&l), &l),
+        json!({
+            "sketch": [{"start": [0, 0], "end": [format!("{lb} * {c}"), format!("{lb} * {sn}")]}],
+            "sweep": {"profile": branch.outline(&gb, false)}
+        }),
+    ];
+    let connectors = vec![
+        main.connector(kit.connector, [neg(&l), zero(), zero()], [s("-1"), zero(), zero()]),
+        main.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
+        branch.connector(kit.connector, [format!("{lb} * {c}"), format!("{lb} * {sn}"), zero()], [c.clone(), sn.clone(), zero()]),
+    ];
+    let symbols = vec![
+        kit.line(vec![[neg(&l), zero()], [l.clone(), zero()]]),
+        kit.line(vec![[zero(), zero()], [format!("{lb} * {c}"), format!("{lb} * {sn}")]]),
+    ];
+    let mut parameters = main.parameters();
+    parameters.extend(branch.parameters());
+    parameters.push(json!({"name": angle, "kind": "angle", "instance": true, "value": 45}));
+    let routing = json!({
+        "carrier": kit.carrier, "part": "wye", "angle": angle, "angle_range": [15, 75],
+        "sizes": [main.names(), main.names(), branch.names()]
+    });
+    kit.family("wye", parameters, types, forms, symbols, connectors, routing)
+}
+
+/// A transition from `from` (at −x) to `to` (at +x): a blend between their sections.
+fn transition(kit: &Kit, from: &Sec, to: &Sec, types: Value) -> Value {
+    let (ga, gb) = ((kit.grow)(&from.across()), (kit.grow)(&to.across()));
+    let l = format!("(max({}, {}) * 0.5 + {})", from.across(), to.across(), (kit.collar)(&from.across()));
+    let neg = format!("-{l}");
+    let forms = vec![json!({"plane": "yz", "sketch": from.outline(&ga, false), "top": to.outline(&gb, false), "from": neg, "to": l})];
+    let connectors = vec![
+        from.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()]),
+        to.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
+    ];
+    // Its single line, and the little triangle that says it narrows.
+    let (half, side) = (format!("{l} / 2"), format!("{} / 4", from.across()));
+    let symbols = vec![
+        kit.line(vec![[neg.clone(), zero()], [l.clone(), zero()]]),
+        kit.line(vec![
+            [format!("-{half}"), side.clone()],
+            [half.clone(), zero()],
+            [format!("-{half}"), format!("-{side}")],
+            [format!("-{half}"), side],
+        ]),
+    ];
+    let mut parameters = from.parameters();
+    parameters.extend(to.parameters());
+    let routing = json!({"carrier": kit.carrier, "part": "transition", "sizes": [from.names(), to.names()]});
+    kit.family("transition", parameters, types, forms, symbols, connectors, routing)
+}
+
+/// A union (a coupling): a sleeve over the joint of two runs of `sec`.
+fn union(kit: &Kit, sec: &Sec, types: Value) -> Value {
+    let g = (kit.grow)(&sec.across());
+    let l = format!("({})", (kit.collar)(&sec.across()));
+    let neg = format!("-{l}");
+    let tick = format!("{} / 2 + {g}", sec.across());
+    let forms = vec![along_x(sec, &g, &neg, &l)];
+    let connectors = vec![
+        sec.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()]),
+        sec.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
+    ];
+    let symbols = vec![kit.line(vec![[neg, zero()], [l, zero()]]), kit.line(vec![[zero(), format!("-({tick})")], [zero(), tick]])];
+    let routing = json!({"carrier": kit.carrier, "part": "union", "sizes": [sec.names(), sec.names()]});
+    kit.family("coupling", sec.parameters(), types, forms, symbols, connectors, routing)
+}
+
+/// A cap closing a run of `sec`: its body from the connector to the joint's point.
+fn cap(kit: &Kit, sec: &Sec, types: Value) -> Value {
+    let g = (kit.grow)(&sec.across());
+    let l = format!("({})", (kit.collar)(&sec.across()));
+    let neg = format!("-{l}");
+    let tick = format!("{} / 2 + {g}", sec.across());
+    let forms = vec![along_x(sec, &g, &neg, "0")];
+    let connectors = vec![sec.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()])];
+    let symbols = vec![kit.line(vec![[neg, zero()], [zero(), zero()]]), kit.line(vec![[zero(), format!("-({tick})")], [zero(), tick]])];
+    let routing = json!({"carrier": kit.carrier, "part": "cap", "sizes": [sec.names()]});
+    kit.family("cap", sec.parameters(), types, forms, symbols, connectors, routing)
+}
+
+/// A tap: a branch of `sec` cut into a run's side, its origin on that side, a collar up +y and a flange (`flange` mm
+/// past it, a side, and `thick` thick) against the run.
+fn tap(kit: &Kit, sec: &Sec, flange: &str, thick: &str, types: Value) -> Value {
+    let g = (kit.grow)(&sec.across());
+    let l = format!("({} + 25)", (kit.collar)(&sec.across()));
+    let forms = vec![along_y(sec, &g, "0", &l), along_y(sec, flange, "0", thick)];
+    let connectors = vec![sec.connector(kit.connector, [zero(), l.clone(), zero()], [zero(), s("1"), zero()])];
+    let tick = format!("{} / 2 + {flange}", sec.across());
+    let symbols = vec![kit.line(vec![[zero(), zero()], [zero(), l]]), kit.line(vec![[format!("-({tick})"), zero()], [tick, zero()]])];
+    let routing = json!({"carrier": kit.carrier, "part": "tap", "sizes": [sec.names()]});
+    kit.family("tap", sec.parameters(), types, forms, symbols, connectors, routing)
+}
+
+/// The built-in fittings, as family definitions by name, in `language`.
+pub fn library(language: Language) -> Vec<(String, Value)> {
+    let w = |e: &str| language.word(e).to_string();
+    let standard = || json!({ w(msg!("Standard")): {} });
+    let (angle, ratio, radius) = (w(msg!("Angle")), w(msg!("Radius Ratio")), w(msg!("Radius")));
+    let ratio_of = |value: f64| json!({"name": ratio, "kind": "number", "value": value});
+    let mut out = Vec::new();
+
+    // Pipes: a PVC fitting's body a socket's wall bigger than its pipe, a socket of half its diameter past each end.
+    let pipe = Kit {
+        carrier: "pipe",
+        category: "pipefitting",
+        connector: "pipe",
+        material: (w("Material"), w(msg!("PVC"))),
+        grow: |d| format!("({d} * 0.06 + 2)"),
+        collar: |d| format!("({d} * 0.5 + 10)"),
+        single_at_medium: true,
+    };
+    let (nd, bd, nd2) = (w(msg!("Nominal Diameter")), w(msg!("Branch Diameter")), w(msg!("Nominal Diameter 2")));
+    let main = Sec::Round { d: nd.clone(), value: 50.0 };
+    let branch = Sec::Round { d: bd.clone(), value: 50.0 };
+    let socket = Some(format!("({nd} * 0.5 + 10)"));
+    out.push((
+        w(msg!("Pipe Elbow")),
+        elbow(&pipe, &main, &angle, &format!("{ratio} * {nd}"), vec![ratio_of(1.5)], standard(), socket, Bend::Level),
+    ));
+    out.push((w(msg!("Pipe Tee")), junction(&pipe, &main, &branch, standard(), false)));
+    out.push((w(msg!("Pipe Wye")), wye(&pipe, &main, &branch, &angle, standard())));
+    out.push((w(msg!("Pipe Cross")), junction(&pipe, &main, &branch, standard(), true)));
+    out.push((w(msg!("Pipe Reducer")), transition(&pipe, &main, &Sec::Round { d: nd2, value: 40.0 }, standard())));
+    out.push((w(msg!("Pipe Coupling")), union(&pipe, &main, standard())));
+    out.push((w(msg!("Pipe Cap")), cap(&pipe, &main, standard())));
+    out.push((
+        w(msg!("Pipe Saddle Tap")),
+        tap(&pipe, &Sec::Round { d: nd.clone(), value: 25.0 }, &format!("{nd} * 0.4 + 10"), "15", standard()),
+    ));
+
+    // Ducts, round and rectangular: galvanised sheet, its body its duct's size, a collar past each joint.
+    let duct = Kit {
+        carrier: "duct",
+        category: "ductfitting",
+        connector: "duct",
+        material: (w("Material"), w("Metal")),
+        grow: |_| s("0"),
+        collar: |_| s("50"),
+        single_at_medium: false,
+    };
+    let (d, bd, d2) = (w("Diameter"), w(msg!("Branch Diameter")), w(msg!("Diameter 2")));
+    let round = Sec::Round { d: d.clone(), value: 200.0 };
+    let round_branch = Sec::Round { d: bd, value: 150.0 };
+    out.push((
+        w(msg!("Round Duct Elbow")),
+        elbow(&duct, &round, &angle, &format!("{ratio} * {d}"), vec![ratio_of(1.5)], standard(), None, Bend::Level),
+    ));
+    out.push((w(msg!("Round Duct Tee")), junction(&duct, &round, &round_branch, standard(), false)));
+    out.push((w(msg!("Round Duct Wye")), wye(&duct, &round, &round_branch, &angle, standard())));
+    out.push((w(msg!("Round Duct Cross")), junction(&duct, &round, &round_branch, standard(), true)));
+    out.push((w(msg!("Round Duct Reducer")), transition(&duct, &round, &Sec::Round { d: d2, value: 160.0 }, standard())));
+    out.push((w(msg!("Round Duct Cap")), cap(&duct, &round, standard())));
+    out.push((w(msg!("Round Duct Tap")), tap(&duct, &Sec::Round { d: d.clone(), value: 150.0 }, "25", "3", standard())));
+
+    let (width, depth) = (w("Width"), w("Depth"));
+    let (bw, bh) = (w(msg!("Branch Width")), w(msg!("Branch Depth")));
+    let (w2, h2) = (w(msg!("Width 2")), w(msg!("Depth 2")));
+    let rect = Sec::Rect { w: width.clone(), h: depth.clone(), values: [400.0, 200.0] };
+    let rect_branch = Sec::Rect { w: bw, h: bh, values: [300.0, 200.0] };
+    let ratios = json!({"1.0 W": {&ratio: 1.0}, "1.5 W": {&ratio: 1.5}});
+    out.push((
+        w(msg!("Rectangular Duct Elbow")),
+        elbow(&duct, &rect, &angle, &format!("{ratio} * {width}"), vec![ratio_of(1.0)], ratios, None, Bend::Level),
+    ));
+    out.push((w(msg!("Rectangular Duct Mitred Elbow")), mitred(&duct, &rect, &angle, standard())));
+    out.push((w(msg!("Rectangular Duct Tee")), junction(&duct, &rect, &rect_branch, standard(), false)));
+    out.push((w(msg!("Rectangular Duct Cross")), junction(&duct, &rect, &rect_branch, standard(), true)));
+    out.push((
+        w(msg!("Rectangular Duct Transition")),
+        transition(&duct, &rect, &Sec::Rect { w: w2, h: h2, values: [300.0, 200.0] }, standard()),
+    ));
+    out.push((
+        w(msg!("Rectangular to Round Transition")),
+        transition(&duct, &rect, &Sec::Round { d: w(msg!("Diameter 2")), value: 250.0 }, standard()),
+    ));
+    out.push((w(msg!("Rectangular Duct Cap")), cap(&duct, &rect, standard())));
+    out.push((
+        w(msg!("Rectangular Duct Tap")),
+        tap(&duct, &Sec::Rect { w: width.clone(), h: depth.clone(), values: [300.0, 150.0] }, "25", "3", standard()),
+    ));
+
+    // Cable trays: their body their tray's section, the bends' radius their type's.
+    let tray = Kit {
+        carrier: "cabletray",
+        category: "cabletrayfitting",
+        connector: "tray",
+        material: (w("Material"), w("Metal")),
+        grow: |_| s("0"),
+        collar: |_| s("100"),
+        single_at_medium: false,
+    };
+    let tray_sec = Sec::Rect { w: width.clone(), h: depth.clone(), values: [300.0, 100.0] };
+    let tray_branch = Sec::Rect { w: w(msg!("Branch Width")), h: w(msg!("Branch Depth")), values: [300.0, 100.0] };
+    let radii = || {
+        json!({
+            "R300": {&radius: 300}, "R600": {&radius: 600}, "R900": {&radius: 900}
+        })
+    };
+    let radius_parameter = || json!({"name": radius, "value": 300});
+    for (name, bend) in [
+        (msg!("Cable Tray Horizontal Bend"), Bend::Level),
+        (msg!("Cable Tray Vertical Inside Bend"), Bend::Up),
+        (msg!("Cable Tray Vertical Outside Bend"), Bend::Down),
+    ] {
+        out.push((w(name), elbow(&tray, &tray_sec, &angle, &radius, vec![radius_parameter()], radii(), None, bend)));
+    }
+    out.push((w(msg!("Cable Tray Tee")), junction(&tray, &tray_sec, &tray_branch, standard(), false)));
+    out.push((w(msg!("Cable Tray Cross")), junction(&tray, &tray_sec, &tray_branch, standard(), true)));
+    out.push((
+        w(msg!("Cable Tray Reducer")),
+        transition(&tray, &tray_sec, &Sec::Rect { w: w(msg!("Width 2")), h: w(msg!("Depth 2")), values: [200.0, 100.0] }, standard()),
+    ));
+
+    // Conduits: a PVC elbow bent on a radius of several diameters, and the coupling that joins two lengths.
+    let conduit = Kit {
+        carrier: "conduit",
+        category: "conduitfitting",
+        connector: "conduit",
+        material: (w("Material"), w(msg!("PVC"))),
+        grow: |d| format!("({d} * 0.08 + 1)"),
+        collar: |d| format!("({d} * 0.75 + 10)"),
+        single_at_medium: true,
+    };
+    let conduit_sec = Sec::Round { d: nd.clone(), value: 25.0 };
+    out.push((
+        w(msg!("Conduit Elbow")),
+        elbow(&conduit, &conduit_sec, &angle, &format!("{ratio} * {nd}"), vec![ratio_of(6.0)], standard(), None, Bend::Level),
+    ));
+    out.push((w(msg!("Conduit Coupling")), union(&conduit, &conduit_sec, standard())));
+    out
+}
+
+/// A rectangular duct's mitred elbow: two straights meeting at the joint's point, mitred where they meet (Revit's
+/// square-throat elbow, without its vanes).
+fn mitred(kit: &Kit, sec: &Sec, angle: &str, types: Value) -> Value {
+    let l = format!("({} / 2 * tan(({angle}) / 2) + {})", sec.across(), (kit.collar)(&sec.across()));
+    let (c, sn) = (format!("cos({angle})"), format!("sin({angle})"));
+    let neg = format!("-{l}");
+    let out = [format!("{l} * {c}"), format!("{l} * {sn}")];
+    let forms = vec![json!({
+        "sketch": [{"start": [&neg, 0], "end": [0, 0]}, {"start": [0, 0], "end": out}],
+        "sweep": {"profile": sec.outline("0", false)}
+    })];
+    let connectors = vec![
+        sec.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()]),
+        sec.connector(kit.connector, [out[0].clone(), out[1].clone(), zero()], [c.clone(), sn.clone(), zero()]),
+    ];
+    let symbols = vec![kit.line(vec![[neg, zero()], [zero(), zero()], [out[0].clone(), out[1].clone()]])];
+    let mut parameters = sec.parameters();
+    parameters.push(json!({"name": angle, "kind": "angle", "instance": true, "value": 90}));
+    let routing = json!({
+        "carrier": kit.carrier, "part": "elbow", "angle": angle, "angle_range": [5, 90], "sizes": [sec.names(), sec.names()]
+    });
+    kit.family("bend", parameters, types, forms, symbols, connectors, routing)
+}
