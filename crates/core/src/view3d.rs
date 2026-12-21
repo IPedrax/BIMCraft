@@ -1790,6 +1790,7 @@ fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
                 tris: b.tris,
                 vis: crate::family::visibility::FASCIA,
                 part: 0,
+                flat_top: false,
                 details: None,
             }
         })
