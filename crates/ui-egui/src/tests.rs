@@ -238,6 +238,10 @@ fn tool(h: &mut Harness<BimApp>, label: &str) {
     h.get_by_label("Architecture").scroll_to_me();
     h.run();
     press(h, "Architecture");
+    // A kind the ribbon keeps under another's drop-down (Roof by Extrusion under Roof) is in its panel's list.
+    if h.query_by_label(label).is_none() {
+        press(h, "Build ▾");
+    }
     press(h, label);
 }
 
@@ -1021,6 +1025,18 @@ fn properties_edit_through_modify_and_undo_puts_them_back() {
     assert_eq!(field(&h, room, "name"), json!("Living"));
     press(&mut h, "Redo");
     assert_eq!(field(&h, room, "name"), json!("Lounge"));
+}
+
+#[test]
+fn a_doors_sill_height_raises_it_off_the_floor_from_properties() {
+    let mut h = app(r#"wall {"points": [[0, 0], [5000, 0]], "height": 3000}
+           door {"wall": 100002, "offset": 2500}"#);
+    let door = find(&h, |e| matches!(e, Element::Door(_)));
+    h.state_mut().selection = vec![door];
+    h.run();
+    type_into(&mut h, "Sill Height", "400");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, door, "sill"), json!(400.0), "{}", h.state().status.text);
 }
 
 #[test]
@@ -4072,6 +4088,10 @@ mass {"boundary": [[1000, 1000], [3000, 1000], [3000, 2000], [1000, 2000]], "nam
             key(&mut h, Key::Escape);
             if let Some(tool) = tool {
                 press(&mut h, tr("Architecture"));
+                // Roof by Extrusion is under Roof's drop-down on the ribbon, and in its panel's list.
+                if h.query_by_label(tr(tool)).is_none() {
+                    press(&mut h, &format!("{} ▾", tr("Build")));
+                }
                 press(&mut h, tr(tool));
             } else {
                 click(&mut h, at);
@@ -5188,7 +5208,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 41);
+    assert_eq!(categories.len(), 42, "with Fascias");
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
@@ -5986,16 +6006,21 @@ fn a_snap_shortcut_overrides_the_snaps_for_the_next_pick_only() {
     shortcut(&mut h, "SS");
     assert_eq!(h.state().snap_once, None);
     assert_eq!(kind(&mut h, P2(4030.0, 20.0)), Some(Kind::Midpoint));
-    // One pick: the click goes where it was, unsnapped, and the snaps are back.
+    // One pick: the click goes where it was, unsnapped and not rounded to 10 mm (#915), and the snaps are back.
     shortcut(&mut h, "SO");
-    click(&mut h, P2(4030.0, 20.0));
-    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4030.0, 20.0)]));
+    click(&mut h, P2(4033.0, 21.0));
+    match &h.state().tool {
+        Tool::Wall(points) => {
+            assert!(points.len() == 1 && points[0].dist(P2(4033.0, 21.0)) < 0.5, "{points:?}");
+        }
+        other => panic!("{other:?}"),
+    }
     assert_eq!((h.state().snap_once, kind(&mut h, P2(8030.0, 20.0))), (None, Some(Kind::Endpoint)));
     // Esc takes it away first, leaving the chain; a second Esc drops that.
     shortcut(&mut h, "SO");
     key(&mut h, Key::Escape);
     assert_eq!(h.state().snap_once, None);
-    assert_eq!(h.state().tool, Tool::Wall(vec![P2(4030.0, 20.0)]), "the chain stays");
+    assert!(matches!(&h.state().tool, Tool::Wall(points) if points.len() == 1), "the chain stays");
     key(&mut h, Key::Escape);
     assert_eq!(h.state().tool, Tool::Wall(Vec::new()));
     // Another tool takes it away too.
@@ -7675,6 +7700,7 @@ mod draw;
 mod electrical;
 mod export;
 mod family_formulas;
+mod fascia;
 mod file_extensions;
 mod fills;
 mod filter;
@@ -7720,6 +7746,7 @@ mod popup;
 mod presets;
 mod printsets;
 mod profile;
+mod profile_align;
 mod project_tab;
 mod project_templates;
 mod projectinfo;
@@ -7758,6 +7785,7 @@ mod status_links;
 mod steel;
 mod stormwater;
 mod surface_tools;
+mod tag_orientation;
 mod templates;
 mod texttypes;
 mod themes;
@@ -7869,6 +7897,7 @@ fn show_mass_hides_and_shows_the_masses_in_the_view_on_screen() {
     assert!(h.state().status.error, "{}", h.state().status.text);
 }
 
+mod roof_menu;
 mod structure;
 mod sweep_edit;
 
