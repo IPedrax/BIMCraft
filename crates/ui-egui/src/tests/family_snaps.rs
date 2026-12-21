@@ -97,8 +97,10 @@ fn sketch_picks_use_the_override_then_return_to_the_family_settings() {
     h.hover_at(pointer);
     h.run();
     assert!(editor(&h).sketch.as_ref().unwrap().snapped().is_none());
+    // Snaps Off: where it is picked, not rounded to 10 mm (#915).
     click_plan(&mut h, 507.0, 486.0);
-    assert_eq!(editor(&h).sketch.as_ref().unwrap().points, [P2(510.0, 490.0)]);
+    let point = editor(&h).sketch.as_ref().unwrap().points[0];
+    assert!(point.dist(P2(507.0, 486.0)) < 0.01, "{point:?}");
     assert_eq!(h.state().snap_once, None);
     key(&mut h, Key::Escape);
     click_plan(&mut h, 507.0, 486.0);
