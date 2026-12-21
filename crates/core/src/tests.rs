@@ -2354,8 +2354,8 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len(),
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, and the tabs' fixtures"
+            10 + 6 + crate::fixtures::library(language).len() + 1,
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures and the plant family"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
@@ -7437,6 +7437,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // Russian as a project language (`ru`) is 22's too.
     // Ukrainian as a project language (`uk`) is 22's too.
     // Curtain walls' panel openings and a type's typical panel are 22's too.
+    // The Site tab's toposolids (sub-divisions, contour labels, holes, excavation, grading, paths, curbs, terraces),
+    // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
     assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
@@ -8530,9 +8532,20 @@ fn plot() -> Value {
     json!([[0, 0], [10000, 0], [10000, 10000], [0, 10000]])
 }
 
+/// A new project whose ground type is one plain solid with no Contour Display, as the toposolid tests here were written
+/// for; a new project's own is grass on variable gravel, with contours every metre (`site_tests`).
+fn plain_ground() -> Session {
+    let mut s = Session::new();
+    if let Some(t) = s.model_mut().types.toposolid.get_mut("Generic - 300mm") {
+        t.layers.clear();
+        t.contours.clear();
+    }
+    s
+}
+
 #[test]
 fn a_toposolid_is_made_from_a_sketch_and_its_points_shape_its_top() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     // A 10 x 10 m plot, 300 mm thick, one corner 2 m up: its bottom follows its top, so 100 m2 x 0.3 m.
     let r = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]]}));
     assert_eq!(r["area_m2"], 100.0);
@@ -8543,13 +8556,18 @@ fn a_toposolid_is_made_from_a_sketch_and_its_points_shape_its_top() {
     let plot = json!([{"points": [[0, 0], [5000, 0], [5000, 4000], [0, 4000]], "closed": true}]);
     let r = run(&mut s, "toposolid", json!({"sketch": plot}));
     assert_eq!((r["area_m2"].clone(), r["thickness"].clone()), (json!(20.0), json!(300.0)));
-    // A loop inside the outline would be a hole, which a toposolid has none of.
+    // A loop inside the outline is a hole through it: half a square metre less.
     let mut holed = plot.clone();
     if let Some(a) = holed.as_array_mut() {
         a.push(json!({"points": [[1000, 1000], [2000, 1000], [2000, 2000]], "closed": true}));
     }
-    let e = s.execute("toposolid", &json!({"sketch": holed})).unwrap_err();
-    assert!(e.contains("one ring"), "{e}");
+    let r = run(&mut s, "toposolid", json!({"sketch": holed}));
+    assert_eq!(r["area_m2"], json!(19.5), "{r}");
+    let holes = match s.model.elements.get(r["id"].as_u64().unwrap()) {
+        Some(crate::model::Element::Toposolid(t)) => t.openings.len(),
+        _ => 0,
+    };
+    assert_eq!(holes, 1);
 }
 
 #[test]
@@ -8592,10 +8610,10 @@ fn a_toposolid_shows_its_types_surface_pattern_in_plan_and_its_texture_in_3d() {
     assert!(drawn > 1, "the paving is drawn over the shaped top, {drawn} lines");
     // The pixels put a line within a pixel's worth of millimetres of the lattice, no more.
     assert!(off_lattice.iter().all(|d| d.abs() < 60.0), "off the element's pattern lattice: {off_lattice:?}");
-    // In 3D, its top's pieces take that material's texture.
+    // In 3D, its top takes that material's texture.
     let textured = crate::view3d::shaded(&s.model)
         .iter()
-        .filter(|x| matches!(x, crate::view3d::Solid::Slab { owner, tex, .. } if *owner == t && tex & 0x00ff_ffff != 0))
+        .filter(|x| matches!(x, crate::view3d::Solid::Mesh { owner, tex, .. } if *owner == t && tex & 0x00ff_ffff != 0))
         .count();
     assert!(textured > 0, "the toposolid's pieces are textured");
 }
@@ -8661,7 +8679,7 @@ fn a_toposolid_refuses_a_boundary_that_crosses_and_a_point_outside_it() {
 
 #[test]
 fn a_toposolid_point_is_in_project_coordinates_over_its_level() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     // Level 2 is 3 m up: a survey point at 5 m is 2 m over the flat top.
     let r = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 5000]], "level": "Level 2"}));
     assert_eq!(r["top"], json!([3000.0, 5000.0]));
@@ -8670,7 +8688,7 @@ fn a_toposolid_point_is_in_project_coordinates_over_its_level() {
 
 #[test]
 fn contours_cut_a_toposolid_at_each_interval() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     let id = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}))["id"].clone();
     // Its top rises from its lowest to its highest by 2 m: a line at 500, 1000 and 1500, one cut through its one raised half.
     let c = run(&mut s, "contours", json!({"id": id}));
@@ -8681,7 +8699,7 @@ fn contours_cut_a_toposolid_at_each_interval() {
 
 #[test]
 fn a_toposolid_draws_its_boundary_and_contours_in_plan_and_its_solid_in_3d() {
-    let mut s = Session::new();
+    let mut s = plain_ground();
     let id = run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}))["id"].as_u64().unwrap();
     let view = crate::render::View { scale: 0.05, cx: 5000.0, cy: 5000.0, width: 1000, height: 1000, angle: 0.0 };
     let d = crate::render::draw(&s.model, 100000, view);
@@ -8700,20 +8718,23 @@ fn a_toposolid_draws_its_boundary_and_contours_in_plan_and_its_solid_in_3d() {
     for ([a, b], want) in segments.iter().zip([7500.0, 5000.0, 2500.0]) {
         assert!(((a.0 + a.1) - want).abs() < 1.0 && ((b.0 + b.1) - want).abs() < 1.0, "{a:?} {b:?} {want}");
     }
-    // In 3D: its top's two pieces, each a slab down to the plane under it.
+    // In 3D: one mesh of its top's two pieces, each a slab down to the plane under it, its top one face of flat facets.
     let solids = crate::view3d::shaded(&s.model);
-    assert_eq!(solids.iter().filter(|x| x.owner() == id).count(), 2);
+    let mine: Vec<&crate::view3d::Solid> = solids.iter().filter(|x| x.owner() == id).collect();
+    assert_eq!(mine.len(), 1);
+    assert!(matches!(mine[0], crate::view3d::Solid::Mesh { flat_top: true, round: false, .. }));
 }
 
 #[test]
-fn a_toposolid_goes_to_ifc_as_a_terrain_slab_and_comes_back_from_the_file() {
+fn a_toposolid_goes_to_ifc_as_terrain_and_comes_back_from_the_file() {
     let mut s = Session::new();
     run(&mut s, "toposolid", json!({"boundary": plot(), "points": [[0, 0, 2000]], "interval": 500}));
-    // IFC: one terrain slab, its top a closed Brep, its quantities under the slab's.
+    // IFC: one geographic element said to be terrain, its body a closed Brep, with its quantities.
     let ifc = crate::ifc::export(&s.model);
-    assert_eq!(ifc.lines().filter(|l| l.contains("=IFCSLAB(")).count(), 1);
-    assert!(ifc.contains(".BASESLAB.") && ifc.contains("IFCFACETEDBREP"), "a slab of a closed solid");
-    assert!(ifc.contains("Qto_SlabBaseQuantities") && ifc.contains("IFCQUANTITYVOLUME"));
+    assert_eq!(ifc.lines().filter(|l| l.contains("=IFCGEOGRAPHICELEMENT(")).count(), 1);
+    assert!(!ifc.contains("=IFCSLAB("));
+    assert!(ifc.contains(".TERRAIN.") && ifc.contains("IFCFACETEDBREP"), "terrain of a closed solid");
+    assert!(ifc.contains("'BaseQuantities'") && ifc.contains("IFCQUANTITYVOLUME"));
     // The file: the element as it was made, its shape's point too.
     let was = serde_json::to_string(&*s.model).unwrap();
     assert!(was.contains("\"toposolid\""));

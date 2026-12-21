@@ -71,6 +71,8 @@ const DEVICE: u64 = 53;
 const DEVICE_DEFINES: u64 = 54;
 const CONNECTOR: u64 = 55;
 const CONNECTOR_DEFINES: u64 = 56;
+/// A sub-division's curbs, a product of their own.
+const KERB: u64 = 108;
 const TYPE_MATERIALS: u64 = 57;
 const USAGE_MATERIALS: u64 = 58;
 const CLASSIFIES: u64 = 59;
@@ -95,6 +97,8 @@ const PLOT_NAMES: u64 = 77;
 const PLOT_NAMES_DEFINES: u64 = 78;
 const PANEL_PROPERTIES: u64 = 79;
 const PANEL_DEFINES: u64 = 80;
+const PLANT_PROPERTIES: u64 = 109;
+const PLANT_DEFINES: u64 = 110;
 const DISTRIBUTION_SERVES: u64 = 81;
 const CIRCUIT_MEMBERS: u64 = 82;
 const CLASSIFIED: u64 = 83;
@@ -130,6 +134,11 @@ const NESTED_TYPE_PSET: u64 = 110;
 
 /// Site footprint metadata in curve order: Names, Guids and Levels (native GUIDs).
 pub const PROPERTY_LINES: &str = "BIMCraft_PropertyLines";
+/// The object type terrain is written with: a toposolid's and a toposurface's `IfcGeographicElement`, and the proxy
+/// IFC2x3 has in its place, which is known as terrain by it alone.
+pub const TERRAIN: &str = "TERRAIN";
+/// The quantity set of a terrain's element: IFC names none for a geographic element.
+pub const TERRAIN_QUANTITIES: &str = "BaseQuantities";
 
 /// The property set an element's values of the project's parameters go in, less those whose parameter names another set for
 /// its category.
@@ -187,6 +196,9 @@ pub const STAIR: &str = "BIMCraft_Stair";
 /// (the GlobalId of the board that supplies it). The system is also an IfcDistributionSystem the board is assigned to, which is
 /// what another tool reads it from.
 pub const PANEL: &str = "BIMCraft_Panel";
+/// The property set a planting component's plant parameters go in: its botanical and common name, its habit, its sizes
+/// and what it asks for, as the plant database has them ([`crate::plants::params`]).
+pub const PLANTING: &str = "BIMCraft_Planting";
 
 /// The property set a circuit's own data goes in, on its `IfcDistributionCircuit`: `Number`, `Rating` (the breaker, amperes), `Poles`,
 /// `Voltage` (the name, when it names one), `Classification`, `DemandFactor`, `Panel` (the GlobalId of its board, which is the
@@ -1224,6 +1236,46 @@ impl Step {
         self.add(format!("IFCTRIANGULATEDFACESET(#{list},$,.T.,({}),$)", faces.join(",")))
     }
 
+    /// An open surface of `tris`, each corner written once: a face set that is not closed, or in IFC2x3, which has none,
+    /// a surface model of one open shell.
+    fn surface(&mut self, tris: &[[P3; 3]]) -> u64 {
+        let mut index: BTreeMap<[i64; 3], usize> = BTreeMap::new();
+        let mut pts: Vec<P3> = Vec::new();
+        let mut faces: Vec<[usize; 3]> = Vec::new();
+        for tri in tris {
+            let corners = tri.map(|p| {
+                let next = pts.len() + 1;
+                *index.entry(p.map(|v| (v * 1000.0).round() as i64)).or_insert_with(|| {
+                    pts.push(p);
+                    next
+                })
+            });
+            if corners[0] != corners[1] && corners[1] != corners[2] && corners[0] != corners[2] {
+                faces.push(corners);
+            }
+        }
+        if self.schema == Schema::Ifc2x3 {
+            let points: Vec<u64> =
+                pts.iter().map(|p| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(p[0]), real(p[1]), real(p[2])))).collect();
+            let faces: Vec<u64> = faces
+                .iter()
+                .map(|face| {
+                    let corners: Vec<u64> = face.iter().filter_map(|i| points.get(i - 1).copied()).collect();
+                    let lp = self.add(format!("IFCPOLYLOOP(({}))", refs(&corners)));
+                    let bound = self.add(format!("IFCFACEOUTERBOUND(#{lp},.T.)"));
+                    self.add(format!("IFCFACE((#{bound}))"))
+                })
+                .collect();
+            let shell = self.add(format!("IFCOPENSHELL(({}))", refs(&faces)));
+            return self.add(format!("IFCSHELLBASEDSURFACEMODEL((#{shell}))"));
+        }
+        let faces: Vec<String> = faces.iter().map(|[a, b, c]| format!("({a},{b},{c})")).collect();
+        let coords: Vec<String> = pts.iter().map(|p| format!("({},{},{})", real(p[0]), real(p[1]), real(p[2]))).collect();
+        let tags = if self.schema == Schema::Ifc4x3 { ",$" } else { "" };
+        let list = self.add(format!("IFCCARTESIANPOINTLIST3D(({}){tags})", coords.join(",")));
+        self.add(format!("IFCTRIANGULATEDFACESET(#{list},$,.F.,({}),$)", faces.join(",")))
+    }
+
     /// What a representation of `faceset`s is: a tessellation, or IFC2x3's B-reps.
     fn meshed(&self) -> &'static str {
         if self.schema == Schema::Ifc2x3 { "'Brep'" } else { "'Tessellation'" }
@@ -1321,6 +1373,12 @@ impl Step {
         let name = if name.is_empty() { "$".to_string() } else { s(name) };
         let radius = if p.radius > 0.0 { real(p.radius) } else { "$".into() };
         let (w, d) = (real(width), real(depth));
+        // A curb's section has no parameterized profile in IFC4: its outline.
+        if p.shape.curb() {
+            let ring = p.rings(width, depth).into_iter().next().unwrap_or_default();
+            let o = self.polyline(&ring);
+            return self.add(format!("IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,{name},#{o})"));
+        }
         self.add(match p.shape {
             Shape::I => {
                 format!("IFCISHAPEPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},{},{radius},$,$)", real(p.web), real(p.flange))
@@ -1334,6 +1392,8 @@ impl Step {
             }
             Shape::Rhs => format!("IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{w},{d},{},$,$)", real(p.thickness)),
             Shape::Chs => format!("IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,{name},#{at},{},{})", real(width / 2.0), real(p.thickness)),
+            // Written above, as its outline.
+            Shape::Splayed | Shape::Battered | Shape::Bullnose => String::new(),
         })
     }
 
@@ -1613,7 +1673,7 @@ impl Step {
 fn common_pset(e: &Element) -> Option<&'static str> {
     Some(match e {
         Element::Wall(_) => "Pset_WallCommon",
-        Element::Floor(_) | Element::Toposolid(_) => "Pset_SlabCommon",
+        Element::Floor(_) => "Pset_SlabCommon",
         Element::Roof(_) => "Pset_RoofCommon",
         Element::Ceiling(_) => "Pset_CoveringCommon",
         Element::Door(_) => "Pset_DoorCommon",
@@ -2146,16 +2206,15 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     let faces: Vec<Vec<P3>> = m.floor_slabs(f).into_iter().map(|(face, _)| face).collect();
                     w.breps(&faces, m.elevation(f.level), depth)
                 };
-                let ent = w.add(format!(
-                    "IFCSLAB({},$,{},$,{},#{at},#{shape},'{id}',.FLOOR.)",
-                    w.guid(ELEMENT, id),
-                    s(&f.type_name),
-                    s(&f.type_name)
-                ));
+                // Paving is a slab of its own kind: IFC4 has no PAVING among a slab's (IFC4.3 has), so it is user defined.
+                let (kind, object_type) =
+                    if f.hardscape.is_some() { (".USERDEFINED.", "'PAVING'".to_string()) } else { (".FLOOR.", s(&f.type_name)) };
+                let ent =
+                    w.add(format!("IFCSLAB({},$,{},$,{object_type},#{at},#{shape},'{id}',{kind})", w.guid(ELEMENT, id), s(&f.type_name),));
                 contained.entry(f.level).or_default().push(ent);
                 products.insert(id, ent);
                 hosts.insert(id, (ent, at, m.elevation(f.level)));
-                w.typed("IFCSLABTYPE", ".FLOOR.", &f.type_name, ent);
+                w.typed("IFCSLABTYPE", if f.hardscape.is_some() { ".NOTDEFINED." } else { ".FLOOR." }, &f.type_name, ent);
                 if f.structural {
                     w.load_bearing(ent, "Pset_SlabCommon", id);
                 }
@@ -2204,21 +2263,25 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         let brep = w.polyhedron(&solid, m.elevation(t.level));
                         w.solid(&[brep], &[])
                     }
+                    // With sub-divisions, its slabs: each its own rise, a host's thinner under a sub-division.
                     None => {
-                        let faces: Vec<Vec<P3>> = m.toposolid_slabs(t).into_iter().map(|(face, _)| face).collect();
-                        w.breps(&faces, m.elevation(t.level), thickness)
+                        let base = m.elevation(t.level);
+                        let lower = |face: Vec<[f64; 3]>| face.into_iter().map(|p| [p[0], p[1], p[2] - base]).collect::<Vec<_>>();
+                        let breps: Vec<u64> = m.toposolid_slabs(t).iter().map(|s| w.shell(&lower(s.floor()), &lower(s.roof()))).collect();
+                        w.solid(&breps, &[])
                     }
                 };
+                // Terrain: a geographic element, which IFC2x3, having none, takes as a proxy of the same object type.
                 let ent = w.add(format!(
-                    "IFCSLAB({},$,{},$,{},#{at},#{shape},'{id}',.BASESLAB.)",
+                    "IFCGEOGRAPHICELEMENT({},$,{},$,{},#{at},#{shape},'{id}',.TERRAIN.)",
                     w.guid(ELEMENT, id),
                     s(&t.name),
-                    s("Toposolid")
+                    s(TERRAIN)
                 ));
                 contained.entry(t.level).or_default().push(ent);
                 products.insert(id, ent);
                 hosts.insert(id, (ent, at, m.elevation(t.level)));
-                let gross = geom::area(&t.boundary).abs();
+                let gross = m.toposolid_area(t);
                 let volume = m.toposolid_volume(t);
                 let values = [
                     ("Width", "LENGTH", thickness),
@@ -2228,7 +2291,57 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     ("GrossVolume", "VOLUME", volume / 1e9),
                     ("NetVolume", "VOLUME", volume / 1e9),
                 ];
-                w.quantities(ent, "Qto_SlabBaseQuantities", &values, id);
+                // IFC has no quantity set of a geographic element's: these go by the name any element's may.
+                w.quantities(ent, TERRAIN_QUANTITIES, &values, id);
+                // Its curbs: one product, a kerb. IFC4.3 has `IfcKerb`; IFC4 and IFC2x3 have none, so every schema takes
+                // a proxy whose object type says what it is.
+                let stretches = crate::site::path::stretches(m, t);
+                let sets: Vec<u64> = stretches
+                    .iter()
+                    .map(|st| {
+                        crate::site::path::solid(st)
+                            .into_iter()
+                            .map(|tri| tri.map(|p| [p[0], p[1], p[2] - m.elevation(t.level)]))
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|tris| !tris.is_empty())
+                    .map(|tris| w.faceset(&tris))
+                    .collect();
+                if !sets.is_empty() {
+                    let kerb_at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                    let kerb_shape = w.tessellated(&sets);
+                    let kerb = w.add(format!(
+                        "IFCBUILDINGELEMENTPROXY({},$,{},$,'Kerb',#{kerb_at},#{kerb_shape},'{id}',.USERDEFINED.)",
+                        w.guid(KERB, id),
+                        s(&format!("{} kerb", t.name))
+                    ));
+                    contained.entry(t.level).or_default().push(kerb);
+                    let run: f64 = stretches.iter().map(|st| P2(st.a[0], st.a[1]).dist(P2(st.b[0], st.b[1]))).sum();
+                    w.quantities(kerb, TERRAIN_QUANTITIES, &[("Length", "LENGTH", run)], id + (1 << 40));
+                }
+            }
+            // A toposurface: terrain with no thickness, its triangles as they are, an open surface. It stands on no level:
+            // it goes in the lowest storey, placed from it.
+            Element::Toposurface(t) => {
+                let Some((level, &(_, storey))) = storeys.iter().min_by(|a, b| m.elevation(*a.0).total_cmp(&m.elevation(*b.0))) else {
+                    continue;
+                };
+                let base = m.elevation(*level);
+                let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
+                let tris: Vec<[P3; 3]> = t.mesh().into_iter().map(|tri| tri.map(|p| [p[0], p[1], p[2] - base])).collect();
+                let item = w.surface(&tris);
+                let kind = if w.schema == Schema::Ifc2x3 { "'SurfaceModel'" } else { "'Tessellation'" };
+                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body',{kind},(#{item}))", w.body));
+                let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
+                let ent = w.add(format!(
+                    "IFCGEOGRAPHICELEMENT({},$,{},$,{},#{at},#{shape},'{id}',.TERRAIN.)",
+                    w.guid(ELEMENT, id),
+                    s(&t.name),
+                    s(TERRAIN)
+                ));
+                contained.entry(*level).or_default().push(ent);
+                products.insert(id, ent);
+                w.quantities(ent, TERRAIN_QUANTITIES, &[("GrossArea", "AREA", t.area() / 1e6)], id);
             }
             Element::Ceiling(c) => {
                 let Some(&(_, storey)) = storeys.get(&c.level) else { continue };
@@ -2452,7 +2565,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     "{class}({},$,{},$,{},#{at},#{shape},'{id}',{kind})",
                     w.guid(ELEMENT, id),
                     s(&r.type_name),
-                    s(&r.type_name)
+                    // A curb says what it is, since IFC4 has no class for one.
+                    if matches!(e, Element::Curb(_)) { "'CURB'".to_string() } else { s(&r.type_name) }
                 ));
                 contained.entry(r.level).or_default().push(ent);
                 products.insert(id, ent);
@@ -2632,6 +2746,27 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     }
                     if !props.is_empty() {
                         w.define(ent, PANEL, &props, (PANEL_PROPERTIES, PANEL_DEFINES), id);
+                    }
+                }
+                // A plant's parameters, each that has a value: a text as it reads, a list its items joined, a range its two ends.
+                if let Some(params) = crate::plants::params::parameters(m, f, &cp.type_name) {
+                    let mut props = Vec::new();
+                    for p in params.iter().filter(|p| !p.value.is_null()) {
+                        let name = p.name.replace(' ', "");
+                        let prop = match &p.value {
+                            Value::Number(n) => w.typed_property(&name, "IFCREAL", &real(n.as_f64().unwrap_or(0.0))),
+                            Value::String(t) => w.text_property(&name, None, t),
+                            Value::Array(a) => {
+                                let items: Vec<String> =
+                                    a.iter().map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string)).collect();
+                                w.text_property(&name, None, &items.join(if a.iter().all(Value::is_number) { " " } else { ", " }))
+                            }
+                            other => w.text_property(&name, None, &other.to_string()),
+                        };
+                        props.push(prop);
+                    }
+                    if !props.is_empty() {
+                        w.define(ent, PLANTING, &props, (PLANT_PROPERTIES, PLANT_DEFINES), id);
                     }
                 }
             }
