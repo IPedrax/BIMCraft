@@ -1956,6 +1956,12 @@ impl Model {
         {
             f(&Kind::Type("framing".into()), framing);
         }
+        // A mullion type's profile family and its type of it.
+        for x in t.mullion.values_mut().chain(t.corner_mullion.values_mut()) {
+            if let crate::curtain::MullionProfile::Family { family, type_name } = &mut x.profile {
+                family_and_type(family, type_name, f);
+            }
+        }
         // A fascia type's, and a gutter type's, profile family and type, and its material.
         for x in t.gutter.values_mut() {
             family_and_type(&mut x.profile, &mut x.profile_type, f);
