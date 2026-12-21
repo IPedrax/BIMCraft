@@ -3521,6 +3521,32 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
             }
             out
         }
+        // A roof's piece a two cut ends at an eave: each layer between the planes parallel to its slope that layer lies
+        // between, as over the rest of the slope (the slab piece it is cut from), down to the piece's own underside where
+        // that lies higher.
+        Solid::Prism { owner, color, tex, ring, bottom, top, curve: None, part, vis }
+            if let Some(Element::Roof(r)) = m.elements.get(owner)
+                && let Some((under, rise)) = slope_under(m, r, &ring, &top) =>
+        {
+            let shares = crate::framing::roof::shares(m, r);
+            let mut out = Vec::new();
+            for (k, l) in layers.iter().enumerate().filter(|(_, l)| l.thickness > 1e-9) {
+                let (Some(&t), Some(&b)) = (shares.get(k), shares.get(k + 1)) else { continue };
+                let (hi, lo) = (Plane { z: under.z + rise * t, g: under.g }, Plane { z: under.z + rise * b, g: under.g });
+                // Where the layer lies over the piece's underside: on its own lower plane, or on the underside over it.
+                let above = geom::clip(&ring, |q| hi.at(q) - bottom.at(q));
+                for (piece, floor) in
+                    [(geom::clip(&above, |q| lo.at(q) - bottom.at(q)), lo), (geom::clip(&above, |q| bottom.at(q) - lo.at(q)), bottom)]
+                {
+                    if piece.len() >= 3 && geom::area(&piece).abs() > 1e-6 {
+                        let (color, tex) = (colour(l, color), over(skin(m, &l.material), tex));
+                        let prism = Solid::Prism { owner, color, tex, ring: piece, bottom: floor, top: hi, curve: None, part, vis };
+                        out.push((prism, Some(k)));
+                    }
+                }
+            }
+            out
+        }
         // Across the wall from its exterior face in, each layer between two of its boundaries; the
         // outermost and innermost reach whatever lies past them.
         Solid::Prism { owner, color, tex, ring, bottom, top, curve, part: tag, vis } => {
@@ -3561,6 +3587,20 @@ fn layers_of(m: &Model, s: Solid) -> Vec<(Solid, Option<usize>)> {
         }
         other => vec![(other, None)],
     }
+}
+
+/// The underside of the slope a piece of roof `r` a two cut ends lies on, and the roof's plumb thickness over it: from the
+/// slab piece it is cut from, the one under the same top over its middle. None for a roof with a plumb cut, whose pieces are
+/// those slabs.
+fn slope_under(m: &Model, r: &crate::model::Roof, ring: &[P2], top: &Plane) -> Option<(Plane, f64)> {
+    if r.rafter_cut.is_plumb() {
+        return None;
+    }
+    let c = geom::centroid(ring);
+    m.roof_layer_prisms(r)
+        .into_iter()
+        .find(|(p, _, t)| (t.z - top.z).abs() < 1e-6 && (t.g - top.g).length() < 1e-9 && geom::contains(p, c))
+        .map(|(_, under, t)| (under, t.at(c) - under.at(c)))
 }
 
 /// Paint laid on the faces of elements: each triangle on a painted face takes the material it's painted, its colour and its
