@@ -420,14 +420,16 @@ without hiding the name or the rule, Show Rule (`title_rule_visible`) hides the 
 (`title_alignment`) puts the name and its automatic scale at the rule's left end, centre or right end (each aligned to that
 edge or centre), Title Rule Extra (mm, 0 or more, 10 by default, `title_rule_extra`) is how much wider than the name the
 rule is, and Title Margin (mm, 0 or more, 12 by default, `title_margin`) is the gap from the turned frame's left bound to
-the title. Title Text Type (`title_type`) picks the lettering; the formatting controls are the same ones Text Type
-Properties opens for a text note (colour, border, font, size, bold, italic, underline, width factor and any setting added
-to a text type), drawn from one shared `TextType` descriptor and `textformat::text_format_controls`. Editing a project type
-changes it for every note and title on it; editing the Built-in title makes a free "View Title" text type from the built-in
-look and puts the viewport types on it, one Undo step. Title Offset X/Y (`title_offset`, paper mm, `[0, 0]` by default) is
-the type's manual shift of the title from its base place in both axes (+x right, +y up): typing them or dragging the title
-itself on the sheet in Modify changes the type's offset, so every viewport of the type follows, while only the title moves
-and the viewport stays, one Undo. Title Source (`title_source`, `standard` by default) picks what draws the title: Standard
+the title. The title's lettering formatting is the type's own `title_format`: font, size, bold, italic, underline, width
+factor, letter spacing, colour, border, border offset and border pen, edited by the same controls Text Type Properties
+shows for a text note (drawn from one shared `TextType` descriptor and `textformat::text_format_controls`); none, the
+built-in single-stroke lettering. Editing the formatting changes the viewport type, so every viewport of it follows and no
+project text type is created or shared; a legacy `title_type` naming a project text type is copied into `title_format` when
+an old file opens (or through the legacy command). A viewport type's formatting is in both Properties and Viewport Type
+Properties. Title Offset X/Y (`title_offset`, paper mm, `[0, 0]` by default) is the type's manual shift of the title from
+its base place in both axes (+x right, +y up): typing them or dragging the title itself on the sheet in Modify changes the
+type's offset, so every viewport of the type follows, while only the title moves and the viewport stays, one Undo. Title
+Source (`title_source`, `standard` by default) picks what draws the title: Standard
 uses the controls above; Annotation Family hides those standard title controls and opens Title Family (`title_family`, an
 annotation family of the project), Family Type, Family Offset X/Y and a field for each of the family's instance text
 parameters. Each parameter is bound to a template of the view's title values (`{View Name}`, `{View Scale}`,

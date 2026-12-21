@@ -1296,7 +1296,12 @@ while it is the last). A viewport names its type by `type` (`Viewport.type_name`
 changes it, so every viewport of a type shares its title, rule, automatic scale line, alignment, margin, text type and
 template. The type's fields are `title_visible`, `title_scale_visible`, `title_rule_visible`, `title_rule_extra` (mm, 10 by
 default, 0 or more), `title_alignment` (`left`, `center` or `right`, left by default), `title_margin` (mm, 12 by default, 0
-or more), `title_offset` (paper mm from the title's base place, `[0, 0]` by default), `title_type` and `title_text`; or,
+or more), `title_offset` (paper mm from the title's base place, `[0, 0]` by default), `title_format` (the type's own
+lettering: font, size, bold, italic, underline, width factor, letter spacing, colour, border, border offset, border pen;
+none, the built-in lettering; a legacy `title_type` project text type copies its formatting there), `title_text`, `title_type`
+(legacy reference), `title_rule_visible`, `title_rule_extra` (mm, 10 by default, 0 or more), `title_alignment` (`left`,
+`center` or `right`, left by default), `title_margin` (mm, 12 by default, 0 or more), `title_visible`, `title_scale_visible`;
+or,
 with `title_source` = `family`, the annotation family `title_family` (its `family`, optional `type`, paper `offset`, constant
 instance `params` and `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`,
 `{Detail Level}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's parameters and the project's
