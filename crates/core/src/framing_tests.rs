@@ -174,6 +174,32 @@ fn a_door_cuts_the_bottom_plate_and_has_no_sill_and_no_lower_cripples() {
     assert!(!ms.iter().any(|m| m["key"].as_str().is_some_and(|k| k.contains("cripple/bottom"))));
 }
 
+#[test]
+fn a_door_raised_clear_of_the_bottom_plates_is_framed_as_a_window_and_one_barely_raised_as_a_door() {
+    let mut s = Session::new();
+    let w = cabin(&mut s);
+    run(&mut s, "type", json!({"category": "door", "name": "900 x 1200", "width": 900, "height": 1200}));
+    let d = first(&run(&mut s, "door", json!({"wall": w, "offset": 3000, "type": "900 x 1200", "sill": 600})));
+    let g = s.model.guid(d).to_string();
+    let ms = members(&mut s, w);
+    // Its rough opening: 950 wide, from 2525 to 3475, from its sill at 600 up to 600 + 1200 + 41.
+    assert!(role(&ms, "bottom_plate").iter().all(|p| f(&p["s"], 1) != 2525.0 && f(&p["s"], 0) != 3475.0), "the bottom plate runs under it");
+    let sill = keyed(&ms, &format!("{g}/sill/0"));
+    close(f(&sill["z"], 2), 600.0, "sill top");
+    close(f(&sill["s"], 0), 2525.0, "sill from");
+    close(f(&keyed(&ms, &format!("{g}/header"))["z"], 0), 1841.0, "header on the jacks");
+    assert!(any_keyed(&ms, &format!("{g}/cripple/bottom/")), "cripples under its sill");
+    let warnings = run(&mut s, "framing", json!({"id": w}))["warnings"].clone();
+    assert!(!warnings.to_string().contains("isn't framed"), "{warnings}");
+    // 20 mm up, too low for a sill over the bottom plates: framed from the floor, as a door on it.
+    run(&mut s, "modify", json!({"id": d, "sill": 20}));
+    let ms = members(&mut s, w);
+    let mut plates: Vec<[f64; 2]> = role(&ms, "bottom_plate").iter().map(|p| [f(&p["s"], 0), f(&p["s"], 1)]).collect();
+    plates.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    assert_eq!(plates, [[0.0, 2525.0], [3475.0, 7320.0]]);
+    assert!(!ms.iter().any(|m| m["role"] == "sill"));
+}
+
 /// Whether a member keyed as `prefix` says is among `ms`.
 fn any_keyed(ms: &[Value], prefix: &str) -> bool {
     ms.iter().any(|m| m["key"].as_str().is_some_and(|k| k.starts_with(prefix)))

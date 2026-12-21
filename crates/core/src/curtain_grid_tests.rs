@@ -88,7 +88,9 @@ fn corner_mullion_types_take_a_rotation_and_refuse_a_bad_one() {
     assert_eq!((out["type"]["rotation"].clone(), out["type"]["offset_y"].clone()), (json!(60.0), json!(20.0)));
     let why = fails(&mut s, "type", json!({"category": "cornermullion", "name": "Skew", "rotation": 500}));
     assert!(why.contains("rotation"), "{why}");
-    let why = fails(&mut s, "type", json!({"category": "mullion", "name": "Plain", "width": 50, "depth": 50, "rotation": 45}));
+    // A plain mullion's rotation is Revit's Angle, which a rectangle takes too, from -90 to 90.
+    run(&mut s, "type", json!({"category": "mullion", "name": "Plain", "width": 50, "depth": 50, "rotation": 45}));
+    let why = fails(&mut s, "type", json!({"category": "mullion", "name": "Plain", "rotation": 135}));
     assert!(why.contains("rotation"), "{why}");
 }
 

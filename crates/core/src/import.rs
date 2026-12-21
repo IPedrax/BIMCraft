@@ -3472,6 +3472,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let (openings, courtyards): (Vec<Vec<P2>>, Vec<Vec<P2>>) =
                     holes.into_iter().map(tidy_ring).partition(|h| cut.iter().any(|c| same(h, c)));
                 let roof = Roof {
+                    fascias: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -3537,6 +3538,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 let overhang = if pitched && below > 0.0 { below / rd.slope.to_radians().tan() } else { 0.0 };
                 let offset = if pitched && below > 0.0 { 0.0 } else { -below };
                 let roof = Roof {
+                    fascias: Vec::new(),
                     imported: None,
                     params: Default::default(),
                     sketch: Vec::new(),
@@ -5315,7 +5317,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let held = if whole { wholes_of(&mut bodied.iter().chain(elements_from.keys()).copied()) } else { HashSet::new() };
         for &id in &candidates {
             let Some(x) = e(id).filter(|x| !seen.contains(&id) && candidate(x) && l.parts.contains_key(&id) == whole) else { continue };
-            if owned(id, &seen) || held.contains(&id) {
+            // A covering is never its host's body, though IFC4.3 makes it its host's part (a wall's sweep): it comes in too.
+            if (owned(id, &seen) && x.name != "IFCCOVERING") || held.contains(&id) {
                 continue;
             }
             let class = remember(id, x);
