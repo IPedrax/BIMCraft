@@ -112,7 +112,14 @@ fn downspout_shots() {
         h.hover_at(pos2(2.0, 2.0));
         h.run();
         let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("downspout-picked-{name}.png")));
+        // The gutter selected, with its Properties.
+        let roof = ids(&h, "roof")[0];
+        h.state_mut().selection = vec![roof];
+        h.state_mut().gutter_sel = Some((roof, 0));
+        h.run();
+        let _ = h.render().unwrap().save(std::path::Path::new(&folder).join(format!("gutter-picked-{name}.png")));
         h.state_mut().selection.clear();
+        h.state_mut().gutter_sel = None;
         // Close by the corner, the gutter's shape, its mitre and the elbows.
         if let Some(cam) = h.state().orbit.camera {
             h.state_mut().orbit.camera =

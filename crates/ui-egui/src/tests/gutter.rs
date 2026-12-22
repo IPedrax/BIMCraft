@@ -117,6 +117,9 @@ fn a_click_on_a_gutter_selects_it_with_its_properties_and_delete_takes_it_alone(
     // The middle of its outer face, 125 out from the eave.
     let z = h.state().session.model.roof_eave_height(&the_roof(&h));
     let at = hover(&mut h, [4000.0, -125.0, z - 50.0]);
+    // What a click would take is what lights and what the status bar names.
+    assert_eq!(h.state().gutter_hovered(), Some((id, 0)));
+    assert!(h.query_by_label(&format!("Gutter of Roof {id}")).is_some());
     click_at(&mut h, at);
     assert_eq!((h.state().selection.clone(), h.state().gutter_selected()), (vec![id], Some((id, 0))), "the gutter, not only the roof");
     assert!(!h.state().lit_in_3d().contains(&id), "the roof isn't lit");
@@ -129,9 +132,20 @@ fn a_click_on_a_gutter_selects_it_with_its_properties_and_delete_takes_it_alone(
     }
     press(&mut h, "Flip About Vertical Axis");
     assert!(the_roof(&h).gutters[0].flip);
+    // Its downspout goes with it, and a note says so.
+    h.state_mut().run("downspout", json!({"roof": id, "at": [4000, 0]}));
+    assert_eq!(ids(&h, "downspout").len(), 1);
     key(&mut h, Key::Delete);
-    assert!(the_roof(&h).gutters.is_empty());
+    assert!(the_roof(&h).gutters.is_empty() && ids(&h, "downspout").is_empty());
+    assert_eq!(h.state().status.text, "Downspouts deleted with their gutter: 1");
+    // A second Delete has nothing to take: not the roof; and Undo brings the gutter back with nothing picked.
+    assert!(h.state().selection.is_empty());
+    key(&mut h, Key::Delete);
     assert!(h.state().session.model.elements.get(id).is_some(), "the roof kept");
+    h.state_mut().run("undo", json!({}));
+    h.run();
+    assert!(h.state().selection.is_empty() && the_roof(&h).gutters.len() == 1);
+    h.state_mut().run("gutter_remove", json!({"roof": id, "gutter": 0}));
     // The roof itself picked is lit, with no gutter picked.
     h.state_mut().run("gutter", json!({"roof": id, "edges": [0], "type": "K 5 in"}));
     h.state_mut().selection = vec![id];

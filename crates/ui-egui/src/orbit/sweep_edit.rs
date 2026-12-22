@@ -515,7 +515,7 @@ impl BimApp {
 
 /// A sweep's triangles laid over the picture in `tint`, as one mesh: only those wholly on screen or near it (a corner behind the
 /// eye projects far off, or not at all), and no more than a wall's sweeps may make, so the overlay stays a small draw.
-fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
+pub(super) fn paint_tris(p: &egui::Painter, tris: &[[P3; 3]], screen: &dyn Fn(P3) -> Pos2, tint: Color32) {
     let near = p.clip_rect().expand(p.clip_rect().size().max_elem().max(1.0) * 4.0);
     let mut mesh = egui::Mesh::default();
     for t in tris.iter().take(sweeps::MAX_SWEEP_TRIANGLES) {

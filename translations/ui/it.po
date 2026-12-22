@@ -1671,7 +1671,7 @@ msgstr "Quota allineata (DI): scegli facce parallele di muri, estremità di muri
 msgid "Aligned Dimension in 3D"
 msgstr "Quota allineata in 3D"
 
-#: crates/ui-egui/src/orbit.rs:2366
+#: crates/ui-egui/src/orbit.rs:2372
 msgid "Aligned dimension: {}"
 msgstr "Quota allineata: {}"
 
@@ -2044,7 +2044,7 @@ msgstr "E:"
 #: crates/ui-egui/src/coordinates.rs:625
 #: crates/ui-egui/src/editor/nested.rs:304
 #: crates/ui-egui/src/orbit/fascias.rs:330
-#: crates/ui-egui/src/orbit/gutters.rs:199
+#: crates/ui-egui/src/orbit/gutters.rs:238
 #: crates/ui-egui/src/parameters.rs:34
 #: crates/ui-egui/src/parameters.rs:47
 #: crates/ui-egui/src/properties.rs:878
@@ -2174,7 +2174,7 @@ msgstr ""
 msgid "Annotation pen {}"
 msgstr "Penna di annotazione {}"
 
-#: crates/ui-egui/src/orbit.rs:2329
+#: crates/ui-egui/src/orbit.rs:2335
 msgid "Annotation symbols go on a sheet or a flat view: open one from the Project Browser."
 msgstr ""
 
@@ -2435,7 +2435,7 @@ msgstr ""
 msgid "Area on the slope"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:1046
+#: crates/ui-egui/src/orbit.rs:1052
 msgid "Area {}"
 msgstr "Area {}"
 
@@ -2900,11 +2900,11 @@ msgstr "SOTTO"
 msgid "Back"
 msgstr "Indietro"
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Back Height"
 msgstr ""
 
-#: crates/core/src/gutter/starters.rs:61
+#: crates/core/src/gutter/starters.rs:65
 msgid "Back Rise"
 msgstr ""
 
@@ -3138,7 +3138,7 @@ msgstr "Zone dei bagni"
 msgid "Bathtub"
 msgstr "Vasca da bagno"
 
-#: crates/core/src/gutter/starters.rs:61
+#: crates/core/src/gutter/starters.rs:65
 msgid "Bead"
 msgstr ""
 
@@ -3348,7 +3348,7 @@ msgstr ""
 msgid "Bottom Value"
 msgstr "Valore in basso"
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Bottom Width"
 msgstr ""
 
@@ -3504,7 +3504,7 @@ msgid "Build Shell: the outer walls, a floor at each storey, the roof and the do
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3244
-#: crates/ui-egui/src/orbit.rs:2625
+#: crates/ui-egui/src/orbit.rs:2631
 msgid "Building 3D view…"
 msgstr "Costruzione della vista 3D…"
 
@@ -4803,7 +4803,7 @@ msgstr "Clicca una faccia per dipingerla con il materiale indicato nella Barra d
 msgid "Click a face, an axis or a corner to add it, the same one again to take it out; Tab steps over the references of the element under the cursor. Enter or the button confirms, Esc cancels."
 msgstr "Clicca una faccia, un asse o un angolo per aggiungerlo, di nuovo lo stesso per toglierlo; Tab scorre i riferimenti dell'elemento sotto il cursore. Invio o il pulsante conferma, Esc annulla."
 
-#: crates/ui-egui/src/orbit/gutters.rs:247
+#: crates/ui-egui/src/orbit/gutters.rs:286
 msgid "Click a fascia's edge or a roof's level eave to hang the gutter on it."
 msgstr ""
 
@@ -6409,7 +6409,7 @@ msgstr "Vincolato"
 #: crates/ui-egui/src/editor/sketch.rs:2302
 #: crates/ui-egui/src/editor.rs:1644
 #: crates/ui-egui/src/orbit/fascias.rs:326
-#: crates/ui-egui/src/orbit/gutters.rs:195
+#: crates/ui-egui/src/orbit/gutters.rs:234
 #: crates/ui-egui/src/orbit/sweep_edit.rs:597
 #: crates/ui-egui/src/properties.rs:213
 #: crates/ui-egui/src/properties.rs:840
@@ -6806,7 +6806,7 @@ msgid "Cost"
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3248
-#: crates/ui-egui/src/orbit.rs:2629
+#: crates/ui-egui/src/orbit.rs:2635
 msgid "Could not fit the 3D view: {}"
 msgstr "Impossibile adattare la vista 3D: {}"
 
@@ -8431,7 +8431,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch_dims.rs:461
 #: crates/ui-egui/src/lang.rs:37
 #: crates/ui-egui/src/orbit/fascias.rs:338
-#: crates/ui-egui/src/orbit/gutters.rs:207
+#: crates/ui-egui/src/orbit/gutters.rs:246
 #: crates/ui-egui/src/orbit/sweep_edit.rs:608
 #: crates/ui-egui/src/properties.rs:838
 msgid "Dimensions"
@@ -8766,6 +8766,10 @@ msgstr "Download di BIMCraft {}…"
 #: crates/ui-egui/src/updates.rs:97
 msgid "Downloads and checks the update; BIMCraft then closes, updates and starts again."
 msgstr "Scarica e verifica l'aggiornamento; poi BIMCraft si chiude, si aggiorna e si riavvia."
+
+#: crates/ui-egui/src/orbit/gutters.rs:179
+msgid "Downspouts deleted with their gutter: {}"
+msgstr ""
 
 #: crates/ui-egui/src/fillpatterns.rs:547
 msgid "Drafting"
@@ -9490,7 +9494,7 @@ msgstr "Modifica sommità: disegna la sommità dell'unione, al suo secondo estre
 #: crates/ui-egui/src/browser.rs:1861
 #: crates/ui-egui/src/editor/text_types.rs:157
 #: crates/ui-egui/src/orbit/fascias.rs:311
-#: crates/ui-egui/src/orbit/gutters.rs:180
+#: crates/ui-egui/src/orbit/gutters.rs:219
 #: crates/ui-egui/src/orbit/sweep_edit.rs:570
 #: crates/ui-egui/src/properties.rs:3078
 #: crates/ui-rune/src/ui/properties/selector.rs:90
@@ -11133,7 +11137,7 @@ msgid "Flip (Space): the walls' exterior sides go to the other side of their loc
 msgstr "Inverti (Spazio): il lato esterno dei muri passa dall'altra parte della linea di riferimento"
 
 #: crates/ui-egui/src/orbit/fascias.rs:263
-#: crates/ui-egui/src/orbit/gutters.rs:275
+#: crates/ui-egui/src/orbit/gutters.rs:314
 msgid "Flip About Horizontal Axis"
 msgstr ""
 
@@ -11141,17 +11145,17 @@ msgstr ""
 msgid "Flip About Horizontal Axis: the profile turned upside down about the fascia's run"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:274
+#: crates/ui-egui/src/orbit/gutters.rs:313
 msgid "Flip About Horizontal Axis: the profile turned upside down about the gutter's run"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:267
-#: crates/ui-egui/src/orbit/gutters.rs:279
+#: crates/ui-egui/src/orbit/gutters.rs:318
 msgid "Flip About Vertical Axis"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:266
-#: crates/ui-egui/src/orbit/gutters.rs:278
+#: crates/ui-egui/src/orbit/gutters.rs:317
 msgid "Flip About Vertical Axis: the profile turned to face the other way, in toward the roof or out"
 msgstr ""
 
@@ -11781,7 +11785,7 @@ msgstr "Da {}"
 msgid "From: {}"
 msgstr ""
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Front Height"
 msgstr ""
 
@@ -12311,9 +12315,9 @@ msgstr "Metà"
 msgid "Half Battered"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:25
 #: crates/core/src/gutter/starters.rs:26
-#: crates/core/src/gutter/starters.rs:27
-#: crates/core/src/gutter/starters.rs:82
+#: crates/core/src/gutter/starters.rs:86
 msgid "Half Round Gutter"
 msgstr ""
 
@@ -12633,7 +12637,7 @@ msgstr "Evidenzia ciò che è sotto il cursore"
 msgid "Home"
 msgstr "Home"
 
-#: crates/ui-egui/src/orbit.rs:4153
+#: crates/ui-egui/src/orbit.rs:4171
 msgid "Home View"
 msgstr "Vista iniziale"
 
@@ -12682,7 +12686,7 @@ msgid "Horizontal Mullions"
 msgstr "Traversi"
 
 #: crates/ui-egui/src/orbit/fascias.rs:329
-#: crates/ui-egui/src/orbit/gutters.rs:198
+#: crates/ui-egui/src/orbit/gutters.rs:237
 msgid "Horizontal Profile Offset"
 msgstr ""
 
@@ -13026,7 +13030,7 @@ msgstr ""
 #: crates/ui-egui/src/editor/sketch.rs:2328
 #: crates/ui-egui/src/materials.rs:804
 #: crates/ui-egui/src/orbit/fascias.rs:333
-#: crates/ui-egui/src/orbit/gutters.rs:202
+#: crates/ui-egui/src/orbit/gutters.rs:241
 #: crates/ui-egui/src/orbit/sweep_edit.rs:616
 #: crates/ui-egui/src/projectinfo.rs:114
 #: crates/ui-egui/src/properties.rs:239
@@ -13943,9 +13947,9 @@ msgstr "Allineamento"
 msgid "Justification:"
 msgstr "Allineamento:"
 
+#: crates/core/src/gutter/starters.rs:27
 #: crates/core/src/gutter/starters.rs:28
-#: crates/core/src/gutter/starters.rs:29
-#: crates/core/src/gutter/starters.rs:124
+#: crates/core/src/gutter/starters.rs:128
 msgid "K-Style Gutter"
 msgstr ""
 
@@ -14472,7 +14476,7 @@ msgstr "Prestare la tua chiave IA?"
 #: crates/ui-egui/src/linestyles/creator.rs:148
 #: crates/ui-egui/src/materials.rs:835
 #: crates/ui-egui/src/orbit/fascias.rs:340
-#: crates/ui-egui/src/orbit/gutters.rs:209
+#: crates/ui-egui/src/orbit/gutters.rs:248
 #: crates/ui-egui/src/orbit/sweep_edit.rs:615
 #: crates/ui-egui/src/parameters.rs:31
 #: crates/ui-egui/src/parameters.rs:45
@@ -15093,7 +15097,7 @@ msgid "Loaded. Nothing imported yet."
 msgstr ""
 
 #: crates/ui-egui/src/editor/document.rs:3484
-#: crates/ui-egui/src/orbit.rs:2954
+#: crates/ui-egui/src/orbit.rs:2960
 msgid "Loading 3D view onto the card…"
 msgstr "Caricamento della vista 3D sulla scheda grafica…"
 
@@ -15428,7 +15432,7 @@ msgstr ""
 msgid "Make a fascia type first: load a profile family (category Profile), then a fascia type of it."
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:239
+#: crates/ui-egui/src/orbit/gutters.rs:278
 msgid "Make a gutter type first: load a profile family (category Profile), then a gutter type of it."
 msgstr ""
 
@@ -15556,7 +15560,7 @@ msgstr "Margine"
 #: crates/core/src/materials.rs:21
 #: crates/core/src/model.rs:2751
 #: crates/ui-egui/src/orbit/fascias.rs:333
-#: crates/ui-egui/src/orbit/gutters.rs:202
+#: crates/ui-egui/src/orbit/gutters.rs:241
 #: crates/ui-egui/src/orbit/sweep_edit.rs:618
 #: crates/ui-egui/src/steel.rs:188
 msgid "Mark"
@@ -17176,7 +17180,7 @@ msgstr "Ancora nessuna chiave API. Aggiungine una nelle impostazioni dell'assist
 msgid "No Clip"
 msgstr "Nessun taglio"
 
-#: crates/ui-egui/src/orbit.rs:1048
+#: crates/ui-egui/src/orbit.rs:1054
 msgid "No area: its points aren't in one plane"
 msgstr "Nessuna area: i suoi punti non stanno su un piano"
 
@@ -19491,11 +19495,11 @@ msgstr ""
 msgid "Pick a circle or an arc, then click where the dimension goes."
 msgstr "Scegli un cerchio o un arco, poi clicca dove va la quota."
 
-#: crates/ui-egui/src/orbit.rs:2371
+#: crates/ui-egui/src/orbit.rs:2377
 msgid "Pick a corner, an edge or a face of the model to dimension."
 msgstr "Scegli un vertice, uno spigolo o una faccia del modello da quotare."
 
-#: crates/ui-egui/src/orbit.rs:3882
+#: crates/ui-egui/src/orbit.rs:3900
 msgid "Pick a corner, an edge or a face of the model to measure."
 msgstr "Scegli un vertice, uno spigolo o una faccia del modello da misurare."
 
@@ -19503,7 +19507,7 @@ msgstr "Scegli un vertice, uno spigolo o una faccia del modello da misurare."
 msgid "Pick a curved wall or an arc."
 msgstr "Scegli un muro curvo o un arco."
 
-#: crates/ui-egui/src/orbit.rs:3804
+#: crates/ui-egui/src/orbit.rs:3822
 msgid "Pick a face of a wall, a floor, a ceiling or a roof to place it on."
 msgstr "Scegli una faccia di un muro, un solaio, un controsoffitto o una copertura su cui posizionarlo."
 
@@ -20081,12 +20085,12 @@ msgid "Place Centre"
 msgstr "Inserisci centro"
 
 #: crates/ui-egui/src/lib.rs:3082
-#: crates/ui-egui/src/orbit.rs:2389
+#: crates/ui-egui/src/orbit.rs:2395
 msgid "Place Column"
 msgstr "Inserisci pilastro"
 
 #: crates/ui-egui/src/lib.rs:3084
-#: crates/ui-egui/src/orbit.rs:2391
+#: crates/ui-egui/src/orbit.rs:2397
 msgid "Place Component"
 msgstr "Inserisci componente"
 
@@ -20308,7 +20312,7 @@ msgid "Place Voice Outlet"
 msgstr "Inserisci presa telefonica"
 
 #: crates/ui-egui/src/lib.rs:3035
-#: crates/ui-egui/src/orbit.rs:2388
+#: crates/ui-egui/src/orbit.rs:2394
 msgid "Place Wall"
 msgstr "Inserisci muro"
 
@@ -20374,7 +20378,7 @@ msgstr ""
 
 #: crates/ui-egui/src/export/mod.rs:839
 #: crates/ui-egui/src/orbit/fascias.rs:276
-#: crates/ui-egui/src/orbit/gutters.rs:288
+#: crates/ui-egui/src/orbit/gutters.rs:327
 #: crates/ui-egui/src/orbit/sweep_edit.rs:449
 msgid "Placement"
 msgstr "Posizione"
@@ -21043,7 +21047,7 @@ msgstr ""
 #: crates/core/src/schedule.rs:903
 #: crates/ui-egui/src/editor/extrusion.rs:219
 #: crates/ui-egui/src/orbit/fascias.rs:254
-#: crates/ui-egui/src/orbit/gutters.rs:273
+#: crates/ui-egui/src/orbit/gutters.rs:312
 #: crates/ui-egui/src/presets.rs:391
 #: crates/ui-egui/src/properties.rs:5766
 #: crates/ui-egui/src/properties.rs:5827
@@ -22682,11 +22686,11 @@ msgstr ""
 msgid "Restart Fascia: the next click starts a new fascia, rather than going on with the last one"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:290
+#: crates/ui-egui/src/orbit/gutters.rs:329
 msgid "Restart Gutter"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/gutters.rs:289
+#: crates/ui-egui/src/orbit/gutters.rs:328
 msgid "Restart Gutter: the next click starts a new gutter, rather than going on with the last one"
 msgstr ""
 
@@ -28525,7 +28529,7 @@ msgstr "La vista è di taglio rispetto al piano dello schizzo: ruotala per scegl
 msgid "The view isn't made yet: try again in a moment."
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2353
+#: crates/ui-egui/src/orbit.rs:2359
 msgid "The view runs along the dimension: turn it to place its line."
 msgstr "La vista è allineata alla quota: ruotala per posizionarne la linea."
 
@@ -29507,7 +29511,7 @@ msgstr ""
 msgid "Total selected items: {}"
 msgstr "Totale elementi selezionati: {}"
 
-#: crates/ui-egui/src/orbit.rs:1039
+#: crates/ui-egui/src/orbit.rs:1045
 msgid "Total {}"
 msgstr "Totale {}"
 
@@ -29793,7 +29797,7 @@ msgstr ""
 #: crates/ui-egui/src/framing_ui.rs:496
 #: crates/ui-egui/src/framing_ui.rs:844
 #: crates/ui-egui/src/orbit/fascias.rs:292
-#: crates/ui-egui/src/orbit/gutters.rs:161
+#: crates/ui-egui/src/orbit/gutters.rs:200
 #: crates/ui-egui/src/parameters.rs:59
 #: crates/ui-egui/src/parameters.rs:1767
 #: crates/ui-egui/src/properties.rs:7317
@@ -30626,7 +30630,7 @@ msgid "Vertical Offset"
 msgstr ""
 
 #: crates/ui-egui/src/orbit/fascias.rs:328
-#: crates/ui-egui/src/orbit/gutters.rs:197
+#: crates/ui-egui/src/orbit/gutters.rs:236
 msgid "Vertical Profile Offset"
 msgstr ""
 
@@ -32058,7 +32062,7 @@ msgstr ""
 #: crates/core/src/shortcuts.rs:30
 #: crates/ui-egui/src/canvas.rs:3698
 #: crates/ui-egui/src/editor/document.rs:2040
-#: crates/ui-egui/src/orbit.rs:4156
+#: crates/ui-egui/src/orbit.rs:4174
 #: crates/ui-egui/src/view_house.rs:1010
 #: crates/ui-rune/src/ui/family/window.rs:147
 #: crates/ui-rune/src/ui/topbar.rs:98
@@ -32210,7 +32214,7 @@ msgid "`{}` is not a spacing"
 msgstr "`{}` non è un interasse"
 
 #: crates/ui-egui/src/orbit/fascias.rs:359
-#: crates/ui-egui/src/orbit/gutters.rs:228
+#: crates/ui-egui/src/orbit/gutters.rs:267
 msgid "`{}` is not a value here"
 msgstr ""
 
@@ -32516,11 +32520,11 @@ msgstr "clicca una linea di griglia della facciata continua"
 msgid "click on the curtain wall"
 msgstr "clicca sulla facciata continua"
 
-#: crates/ui-egui/src/orbit.rs:3989
+#: crates/ui-egui/src/orbit.rs:4007
 msgid "click on the floor's top"
 msgstr "clicca sulla superficie superiore del solaio"
 
-#: crates/ui-egui/src/orbit.rs:3854
+#: crates/ui-egui/src/orbit.rs:3872
 msgid "click on the work plane, where the view doesn't run along it"
 msgstr "clicca sul piano di lavoro, dove la vista non gli è allineata"
 
@@ -32734,6 +32738,10 @@ msgstr ""
 
 #: crates/ui-egui/src/site/planting.rs:180
 msgid "grown"
+msgstr ""
+
+#: crates/ui-egui/src/orbit/gutters.rs:151
+msgid "gutter"
 msgstr ""
 
 #: crates/ui-egui/src/properties.rs:6859
@@ -33000,6 +33008,10 @@ msgstr ""
 msgid "requirement"
 msgstr "prescrizione"
 
+#: crates/ui-egui/src/orbit/gutters.rs:151
+msgid "roof"
+msgstr ""
+
 #: crates/ui-egui/src/canvas.rs:5037
 msgid "roof: `{}` is not a slope"
 msgstr "copertura: `{}` non è una pendenza"
@@ -33257,7 +33269,7 @@ msgstr "non c'è ancora un gruppo di dettaglio: seleziona linee di dettaglio e u
 
 #: crates/ui-egui/src/editor/paint.rs:49
 #: crates/ui-egui/src/editor/paint.rs:51
-#: crates/ui-egui/src/orbit.rs:2262
+#: crates/ui-egui/src/orbit.rs:2268
 msgid "there's no face to paint there"
 msgstr "lì non c'è una faccia da dipingere"
 
@@ -33278,7 +33290,7 @@ msgstr "questa macchina"
 msgid "this project has no level or reference plane to set"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:3840
+#: crates/ui-egui/src/orbit.rs:3858
 #: crates/ui-egui/src/paper.rs:327
 #: crates/ui-egui/src/section.rs:862
 msgid "this tool works in plan views: open one from the Project Browser"
@@ -34067,7 +34079,8 @@ msgid "{} of {} up, at {}"
 msgstr ""
 
 #: crates/ui-egui/src/canvas.rs:8236
-#: crates/ui-egui/src/orbit.rs:3565
+#: crates/ui-egui/src/orbit/gutters.rs:151
+#: crates/ui-egui/src/orbit.rs:3583
 msgid "{} of {} {}"
 msgstr "{} di {} {}"
 
@@ -34605,11 +34618,11 @@ msgstr "{}: colonna {}, riga {}"
 msgid "{}: how far over the level it is measured from"
 msgstr ""
 
-#: crates/ui-egui/src/orbit.rs:2402
+#: crates/ui-egui/src/orbit.rs:2408
 msgid "{}: in the 3D view it stands on a level face (the top of a floor, a flat roof or a level): point at one"
 msgstr "{}: nella vista 3D si appoggia su una faccia orizzontale (la superficie di un solaio, una copertura piana o un piano): puntane una"
 
-#: crates/ui-egui/src/orbit.rs:2398
+#: crates/ui-egui/src/orbit.rs:2404
 msgid "{}: in the 3D view its points go on a level face (the top of a floor, a column, a flat roof or a level): point at one"
 msgstr "{}: nella vista 3D i suoi punti vanno su una faccia orizzontale (la superficie di un solaio, un pilastro, una copertura piana o un piano): puntane una"
 

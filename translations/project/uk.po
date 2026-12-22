@@ -38,11 +38,11 @@ msgstr "Ширина підлокітника"
 msgid "Aspect"
 msgstr "Експозиція"
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Back Height"
 msgstr "Висота задньої стінки"
 
-#: crates/core/src/gutter/starters.rs:61
+#: crates/core/src/gutter/starters.rs:65
 msgid "Back Rise"
 msgstr "Підйом задньої стінки"
 
@@ -58,7 +58,7 @@ msgstr "Нижня шафа"
 msgid "Bathtub"
 msgstr "Ванна"
 
-#: crates/core/src/gutter/starters.rs:61
+#: crates/core/src/gutter/starters.rs:65
 msgid "Bead"
 msgstr "Валик"
 
@@ -78,7 +78,7 @@ msgstr "Місяці цвітіння"
 msgid "Botanical Name"
 msgstr "Ботанічна назва"
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Bottom Width"
 msgstr "Ширина дна"
 
@@ -171,7 +171,7 @@ msgid "Connected Load (VA)"
 msgstr "Підключене навантаження (ВА)"
 
 #: crates/core/src/downspout.rs:75
-#: crates/core/src/gutter/starters.rs:34
+#: crates/core/src/gutter/starters.rs:33
 #: crates/core/src/model.rs:7269
 msgid "Copper"
 msgstr "Мідь"
@@ -349,7 +349,7 @@ msgstr "Електрика: живлення"
 
 #: crates/core/src/commands.rs:22950
 #: crates/core/src/commands.rs:22978
-#: crates/core/src/commands.rs:29517
+#: crates/core/src/commands.rs:29519
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Фасад"
@@ -439,7 +439,7 @@ msgstr "Ширина рами"
 msgid "Framing Type"
 msgstr "Тип каркаса"
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Front Height"
 msgstr "Висота передньої стінки"
 
@@ -540,9 +540,9 @@ msgstr "Форма росту"
 msgid "Hairline"
 msgstr "Надтонка"
 
+#: crates/core/src/gutter/starters.rs:25
 #: crates/core/src/gutter/starters.rs:26
-#: crates/core/src/gutter/starters.rs:27
-#: crates/core/src/gutter/starters.rs:82
+#: crates/core/src/gutter/starters.rs:86
 msgid "Half Round Gutter"
 msgstr "Напівкруглий жолоб"
 
@@ -601,9 +601,9 @@ msgstr "Внутрішній"
 msgid "Invasive In"
 msgstr "Інвазивна в"
 
+#: crates/core/src/gutter/starters.rs:27
 #: crates/core/src/gutter/starters.rs:28
-#: crates/core/src/gutter/starters.rs:29
-#: crates/core/src/gutter/starters.rs:124
+#: crates/core/src/gutter/starters.rs:128
 msgid "K-Style Gutter"
 msgstr "Жолоб K-типу"
 
@@ -734,7 +734,7 @@ msgid "Membrane"
 msgstr "Мембрана"
 
 #: crates/core/src/commands.rs:6726
-#: crates/core/src/commands.rs:27598
+#: crates/core/src/commands.rs:27600
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4637
 #: crates/core/src/model.rs:9888
@@ -1061,7 +1061,7 @@ msgid "Seat Height"
 msgstr "Висота сидіння"
 
 #: crates/core/src/commands.rs:22838
-#: crates/core/src/commands.rs:29516
+#: crates/core/src/commands.rs:29518
 #: crates/core/src/schedule.rs:1487
 #: crates/core/src/schedule.rs:1506
 msgid "Section"

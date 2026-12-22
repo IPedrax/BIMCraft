@@ -294,3 +294,16 @@ fn the_downspout_tool_picks_the_place_on_the_gutter_under_the_cursor() {
     run(&mut s, "gutter_remove", json!({"roof": roof, "gutter": 0}));
     assert!(crate::downspout::preview(&s.model, roof, at, "Round 3 in").is_err());
 }
+
+#[test]
+fn a_material_renamed_is_renamed_on_the_gutters_and_downspouts_made_of_it() {
+    let mut s = Session::new();
+    run(&mut s, "material", json!({"name": "Zinc", "color": [150, 155, 160]}));
+    run(&mut s, "type", json!({"category": "gutter", "name": "Half Round 5 in", "material": "Zinc"}));
+    run(&mut s, "type", json!({"category": "downspout", "name": "Round 3 in", "material": "Zinc"}));
+    run(&mut s, "material", json!({"name": "Zinc", "rename": "Weathered Zinc"}));
+    let t = &s.model.types;
+    assert_eq!(t.gutter["Half Round 5 in"].material, "Weathered Zinc");
+    assert_eq!(t.gutter["K-Style 5 in"].material, "Copper", "the others kept");
+    assert_eq!(t.downspout["Round 3 in"].material, "Weathered Zinc");
+}

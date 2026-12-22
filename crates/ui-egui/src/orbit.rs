@@ -758,6 +758,10 @@ pub struct Orbit {
     gutter: Option<gutters::GutterAim>,
     /// The edge a click just hung a gutter on, until the cursor leaves it: it doesn't light as one to take off meanwhile.
     gutter_fresh: Option<[P3; 2]>,
+    /// The gutter under the pointer in Modify, lit in place of its roof; Tab goes on to the roof.
+    gutter_hot: Option<(Id, usize)>,
+    /// The gutter under the pointer that Tab went on from, to its roof, until the pointer leaves it.
+    gutter_passed: Option<(Id, usize)>,
     /// Where the Roof: Downspout tool would put a downspout (`downspouts.rs`).
     downspout: Option<downspouts::DownspoutAim>,
     /// What the sweep tools of Modify | Wall Sweeps have under the cursor (`sweep_edit.rs`).
@@ -874,6 +878,8 @@ impl Default for Orbit {
             fascia: None,
             gutter: None,
             gutter_fresh: None,
+            gutter_hot: None,
+            gutter_passed: None,
             sweep_edit: Default::default(),
             base3: None,
             fitted: None,
@@ -3213,6 +3219,18 @@ impl BimApp {
         o.sweep_edit.hot = hot_sweep;
         if let Some((wall, _)) = hot_sweep {
             hover_lit.retain(|id| *id != wall);
+        }
+        // A roof's gutter under the pointer too: what a click takes is what lights (`gutters.rs`).
+        let on_gutter = if modify { gutters::hovered_gutter(&model, hovered, &o.sweep_edit) } else { None };
+        if tabbed && on_gutter.is_some() {
+            o.gutter_passed = on_gutter;
+        }
+        if o.gutter_passed != on_gutter {
+            o.gutter_passed = None;
+        }
+        o.gutter_hot = on_gutter.filter(|_| o.gutter_passed.is_none());
+        if let Some((roof, _)) = o.gutter_hot {
+            hover_lit.retain(|id| *id != roof);
         }
         for id in self.canvas.chain_members() {
             if !hover_lit.contains(&id) {

@@ -11,9 +11,8 @@ use super::GutterType;
 use crate::language::Language;
 use crate::model::Model;
 
-const INCH: f64 = 25.4;
-/// The metal as drawn.
-const METAL: f64 = INCH / 16.0;
+/// The metal as drawn, in inches.
+const METAL: f64 = 1.0 / 16.0;
 
 /// The starter gutters' profile families, by name, in `language`.
 pub(crate) fn library(language: Language) -> Vec<(String, Value)> {
@@ -37,8 +36,13 @@ pub(crate) fn types(m: &mut Model, language: Language) {
     }
 }
 
+/// Inches in millimetres, to the thousandth: 0.57 in is 14.478, and not 14.477999999999998.
+fn inches(value: f64) -> f64 {
+    (value * 25_400.0).round() / 1000.0
+}
+
 fn length(name: &str, value: f64) -> Value {
-    json!({"name": name, "kind": "length", "value": value})
+    json!({"name": name, "kind": "length", "value": inches(value)})
 }
 
 /// The closed outline through `points`, each with how far the line from it to the next turns (none, straight).
@@ -75,8 +79,8 @@ fn half_round(language: Language) -> (String, Value) {
     ];
     let family = json!({
         "category": "profile",
-        "parameters": [length(&width, 5.0 * INCH), length(&rise, INCH / 4.0), length(&bead, 14.478), length(&metal, METAL)],
-        "types": {"5 in": {}, "6 in": {&width: 6.0 * INCH}},
+        "parameters": [length(&width, 5.0), length(&rise, 0.25), length(&bead, 0.57), length(&metal, METAL)],
+        "types": {"5 in": {}, "6 in": {&width: inches(6.0)}},
         "profile": outline(&points)
     });
     (w(msg!("Half Round Gutter")), family)
@@ -112,13 +116,13 @@ fn k_style(language: Language) -> (String, Value) {
     let family = json!({
         "category": "profile",
         "parameters": [
-            length(&width, 5.0 * INCH),
-            length(&back, (3.0 + 13.0 / 16.0) * INCH),
-            length(&front, (3.0 + 13.0 / 32.0) * INCH),
-            length(&bottom, 3.25 * INCH),
+            length(&width, 5.0),
+            length(&back, 3.0 + 13.0 / 16.0),
+            length(&front, 3.0 + 13.0 / 32.0),
+            length(&bottom, 3.25),
             length(&metal, METAL)
         ],
-        "types": {"5 in": {}, "6 in": {&width: 6.0 * INCH, &back: 5.0 * INCH, &front: 4.5 * INCH, &bottom: 3.875 * INCH}},
+        "types": {"5 in": {}, "6 in": {&width: inches(6.0), &back: inches(5.0), &front: inches(4.5), &bottom: inches(3.875)}},
         "profile": outline(&points)
     });
     (w(msg!("K-Style Gutter")), family)
