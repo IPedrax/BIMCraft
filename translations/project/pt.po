@@ -331,7 +331,7 @@ msgstr "Elétrica - Força"
 
 #: crates/core/src/commands.rs:22862
 #: crates/core/src/commands.rs:22890
-#: crates/core/src/commands.rs:29428
+#: crates/core/src/commands.rs:29438
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Elevação"
@@ -704,7 +704,7 @@ msgid "Membrane"
 msgstr "Manta impermeável"
 
 #: crates/core/src/commands.rs:6670
-#: crates/core/src/commands.rs:27476
+#: crates/core/src/commands.rs:27484
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9862
@@ -1015,7 +1015,7 @@ msgid "Seat Height"
 msgstr "Altura do assento"
 
 #: crates/core/src/commands.rs:22750
-#: crates/core/src/commands.rs:29427
+#: crates/core/src/commands.rs:29437
 #: crates/core/src/schedule.rs:1484
 #: crates/core/src/schedule.rs:1503
 msgid "Section"
