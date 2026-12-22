@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use bimcraft_core::geom::P2;
-use bimcraft_core::model::{Element, Id, Model};
+use bimcraft_core::model::{Element, Id, Model, Tag};
 use bimcraft_core::render::{self, Rgb, View};
 use bimcraft_core::view3d::{Image, MAX_SIDE};
 use egui::{Color32, ColorImage, Context, Rect, Sense, TextureHandle, TextureOptions, Ui, pos2};
@@ -809,6 +809,29 @@ impl BimApp {
             let r = egui::Rect::from_two_pos(screen(lo), screen(hi));
             ui.painter_at(rect).rect_stroke(r, 0.0, egui::Stroke::new(1.0, crate::style::pal().accent), egui::StrokeKind::Middle);
         }
+        // The tag a click would place on what is under the cursor, its head at the cursor, as a plan shows it.
+        if self.tool == Tool::Tag
+            && !self.passive
+            && let Some(q) = local
+            && let Some(host) = hovered.filter(|h| !matches!(model.elements.get(*h), Some(Element::Tag(_))))
+            && let Some(offset) = tag_head(&model, id, host, at(q))
+            && let Some(host) = model.elements.guid(host)
+        {
+            let label = Some(self.tag_label.trim().to_string()).filter(|l| !l.is_empty());
+            let tag = Tag {
+                host,
+                view: model.elements.guid(id),
+                ceiling: false,
+                offset,
+                leader: self.tag_leader,
+                label,
+                orientation: self.tag_orientation,
+            };
+            if let Some(sketched) = render::section_tag_sketch(&model, id, view, &tag) {
+                let owner = [model.next_id];
+                crate::canvas::ghost(&ui.painter_at(rect), crate::canvas::Place::at(rect.min), &sketched, &owner, &|pt| pt);
+            }
+        }
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
@@ -864,11 +887,8 @@ impl BimApp {
                     let label = self.tag_label.trim();
                     let mut p = json!({"ids": [host], "view": id, "leader": self.tag_leader, "label": (!label.is_empty()).then_some(label),
                         "orientation": self.tag_orientation});
-                    // Its head where the click is, as Revit's: the offset from where it points in this view.
-                    let plane = bimcraft_core::drawing_plane::DrawingPlane::of(&model, id);
-                    if let Some(anchor) = plane.zip(model.tag_point(host)).map(|(plane, p)| plane.project(p)) {
-                        let head = at(q);
-                        p["offset"] = json!([(head.0 - anchor.0).round(), (head.1 - anchor.1).round()]);
+                    if let Some(offset) = tag_head(&model, id, host, at(q)) {
+                        p["offset"] = json!(offset);
                     }
                     self.run("tag", p);
                 }
@@ -893,6 +913,12 @@ impl BimApp {
         self.context_menu(&response);
         self.nav_bar(ui, rect, id);
     }
+}
+
+/// How far `head`, a point of view `id`, is from where a tag of `host` points in it, mm: a tag's head goes where the click is.
+fn tag_head(m: &Model, id: Id, host: Id, head: P2) -> Option<P2> {
+    let anchor = bimcraft_core::drawing_plane::DrawingPlane::of(m, id)?.project(m.tag_point(host)?);
+    Some(P2((head.0 - anchor.0).round(), (head.1 - anchor.1).round()))
 }
 
 #[cfg(test)]

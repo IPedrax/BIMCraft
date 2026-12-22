@@ -27,6 +27,20 @@ fn in_view(h: &Harness<BimApp>, id: Id, view: Id, ceiling: bool, what: &str) {
     assert!(m.annotation_in(e, view, ceiling), "{what} {id} is drawn in the view it was made in");
 }
 
+/// How many lines the last frame painted in a preview's ink.
+fn sketched(h: &Harness<BimApp>) -> usize {
+    fn walk(s: &egui::Shape, n: &mut usize) {
+        match s {
+            egui::Shape::Path(p) if p.stroke.color == egui::epaint::ColorMode::Solid(crate::style::pal().accent) => *n += 1,
+            egui::Shape::Vec(v) => v.iter().for_each(|s| walk(s, n)),
+            _ => {}
+        }
+    }
+    let mut n = 0;
+    h.output().shapes.iter().for_each(|c| walk(&c.shape, &mut n));
+    n
+}
+
 fn tool(h: &mut Harness<BimApp>, t: Tool) {
     h.state_mut().set_tool(t);
     h.run();
@@ -98,6 +112,13 @@ fn annotate(h: &mut Harness<BimApp>, view: Id, ceiling: bool, plan: bool, label:
         // Its own prompt, not the plans-only one.
         let prompt = h.state().prompt();
         assert!(prompt.contains("tag it here") && !prompt.contains("plan views"), "{label}: {prompt}");
+        // Over the wall, the tag a click would place is sketched there; over empty paper, nothing is.
+        h.hover_at(h.state().screen(P2(2000.0, 1500.0)));
+        h.run();
+        let over = sketched(h);
+        h.hover_at(h.state().screen(P2(2000.0, 9000.0)));
+        h.run();
+        assert!(over > sketched(h), "{label}: a preview over the wall");
         click(h, P2(2000.0, 1500.0));
         key(h, Key::Escape);
         let tag = made(h, "tag", &before);
