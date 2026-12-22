@@ -73,6 +73,30 @@ fn a_click_on_one_of_the_walls_selected_cuts_them_all() {
 }
 
 #[test]
+fn a_selected_wall_too_low_for_the_groove_is_left_out_and_the_click_says_so() {
+    let mut h = app(&format!("{WALLS}\nwall {{\"points\": [[0,6000],[8000,6000]], \"height\": 500}}"));
+    let walls = ids(&h, "wall");
+    press(&mut h, "Default 3D View");
+    h.state_mut().selection = walls.clone();
+    h.state_mut().set_tool(Tool::WallReveal);
+    click_on(&mut h, walls[0], 4000.0, 1200.0);
+    assert_eq!(walls.iter().map(|w| reveals(&h, *w).len()).collect::<Vec<_>>(), [1, 1, 0]);
+    let said = &h.state().status;
+    assert!(!said.error && said.text.starts_with("Cut in 2 of 3 walls.") && said.text.contains(&walls[2].to_string()), "{}", said.text);
+}
+
+#[test]
+fn a_groove_lands_on_a_round_height_in_feet_and_inches() {
+    let mut h = app(&format!("units {{\"length\": \"ft-in\"}}\n{WALLS}"));
+    let front = ids(&h, "wall")[0];
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::WallReveal);
+    click_on(&mut h, front, 4000.0, 1237.0);
+    let inches = reveals(&h, front)[0].height / 25.4;
+    assert!((inches * 8.0 - (inches * 8.0).round()).abs() < 1e-6, "{inches}");
+}
+
+#[test]
 fn a_groove_lights_and_is_picked_ahead_of_its_wall_and_delete_takes_it_alone() {
     let (mut h, front, _) = walls();
     let r = h.state_mut().session.execute("wall_reveal", &json!({"walls": [front], "height": 1000, "face": "interior"}));

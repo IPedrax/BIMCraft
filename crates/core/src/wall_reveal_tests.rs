@@ -392,3 +392,93 @@ fn reveal_timing() {
     time("a section through both", &mut || drop(crate::render::section(&s.model, cut, view)));
     time("warnings", &mut || assert!(s.model.warnings().iter().all(|w| !w.contains("reveal"))));
 }
+
+/// A curved wall's cut is held to a number of faces: 120 degrees on a 6 m chord takes thirteen square grooves, and says so in
+/// the wall's words when it can take no more. The number may grow, never shrink.
+#[test]
+fn a_curved_wall_takes_thirteen_grooves_and_says_when_it_can_take_no_more() {
+    let mut s = Session::new();
+    profiles(&mut s);
+    let w = run(&mut s, "wall", json!({"points": [[0, 0], [6000, 0]], "arc": 120, "height": 3000}))["ids"][0].as_u64().unwrap();
+    for k in 0..32 {
+        let p = json!({"walls": [w], "profile": "Joint", "type": "Small", "height": 100 + 90 * k});
+        if let Err(e) = s.execute("wall_reveal", &p) {
+            assert!(k >= 13, "only {k}: {e}");
+            assert!(e.contains(&format!("curved wall {w} can take no more grooves of this profile: {k} are cut")), "{e}");
+            assert!(s.model.warnings().iter().all(|w| !w.contains("reveal")), "those cut stay cut");
+            return;
+        }
+    }
+}
+
+#[test]
+fn a_wall_split_at_an_upright_groove_keeps_it_at_the_joint() {
+    let (mut s, w) = lone();
+    run(&mut s, "wall_reveal", json!({"walls": [w], "profile": "Joint", "type": "Small", "vertical": true, "along": 2000}));
+    run(&mut s, "split", json!({"id": w, "at": [2000, 0]}));
+    let kept: Vec<f64> =
+        s.model.elements.iter().filter_map(|(id, _)| s.model.wall(*id)).flat_map(|w| &w.reveals).map(|r| r.along).collect();
+    assert_eq!(kept, [0.0]);
+    assert!(s.model.warnings().iter().all(|w| !w.contains("reveal")), "{:?}", s.model.warnings());
+}
+
+#[test]
+fn a_tool_is_told_which_walls_cant_take_a_reveal_and_steps_its_height_in_the_projects_units() {
+    use crate::walls::sweeps::reveals::{self, WallReveal};
+    let (mut s, w) = lone();
+    let low = run(&mut s, "wall", json!({"points": [[0, 5000], [5000, 5000]], "height": 500}))["ids"][0].as_u64().unwrap();
+    let r = WallReveal { height: 900.0, ..WallReveal::named("Joint", "Small") };
+    assert_eq!(reveals::refusal(&s.model, w, &r), None);
+    assert!(reveals::refusal(&s.model, low, &r).unwrap().contains("clear of the wall"));
+    run(&mut s, "wall_reveal", json!({"walls": [w], "profile": "Joint", "type": "Small", "height": 900}));
+    assert!(reveals::refusal(&s.model, w, &r).unwrap().contains("has that reveal"));
+    assert_eq!((reveals::step(&s.model, 200.0), reveals::step(&s.model, 5.0)), (10.0, 1.0));
+    run(&mut s, "units", json!({"length": "ft-in"}));
+    assert_eq!((reveals::step(&s.model, 200.0), reveals::step(&s.model, 5.0)), (25.4, 3.175));
+    // The starter groove, before it is in the project.
+    let (name, ty, _) = reveals::starter(&s.model);
+    assert_eq!(reveals::refusal(&s.model, low, &WallReveal { height: 200.0, ..WallReveal::named(&name, ty) }), None);
+}
+
+/// Payloads for the hostile sweep, with two joined walls of their own in its base project.
+pub(crate) fn sweep_payloads(base: &mut Session) -> Vec<(&'static str, Value)> {
+    run(
+        base,
+        "family",
+        json!({"name": "Sweep Joint", "category": "profile", "types": {"A": {}},
+               "profile": [{"start": [0, 0], "end": [20, 0]}, {"start": [20, 0], "end": [20, 50]}, {"start": [20, 50], "end": [0, 0]}]}),
+    );
+    let r = run(base, "wall", json!({"points": [[40000, -30000], [40000, -26000], [44000, -26000]]}));
+    let (a, b) = (r["ids"][0].clone(), r["ids"][1].clone());
+    run(base, "wall_reveal", json!({"walls": [a, b], "profile": "Sweep Joint", "type": "A", "height": 600}));
+    let of = |more: Value| {
+        let mut p = json!({"walls": [a, b], "profile": "Sweep Joint", "type": "A"});
+        p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        ("wall_reveal", p)
+    };
+    vec![
+        of(json!({"height": 900})),
+        of(json!({"height": 1e300, "start_offset": -1e300})),
+        of(json!({"height": "x", "face": "up"})),
+        of(json!({"height": 900, "walls": [a, a]})),
+        of(json!({"height": 900, "start_offset": 1e9, "end_offset": 1e9})),
+        of(json!({"height": 900, "type": "B"})),
+        of(json!({"vertical": true, "along": 500})),
+        of(json!({"vertical": true, "along": -1e300, "face": "interior"})),
+        of(json!({"vertical": "yes", "along": f64::NAN})),
+        of(json!({"vertical": true, "along": 5, "height": 5})),
+        ("wall_reveal", json!({"walls": [a], "height": 1200})),
+        ("wall_reveal", json!({"walls": "x", "profile": 5, "height": []})),
+        ("wall_reveal", json!({"walls": []})),
+        ("wall_reveal_set", json!({"wall": a, "reveal": 0, "height": 1e300})),
+        ("wall_reveal_set", json!({"wall": a, "reveal": 0, "height": 700, "face": "interior", "mark": "R1", "comments": "x"})),
+        ("wall_reveal_set", json!({"wall": a, "reveal": 0, "start_offset": f64::NAN, "end_offset": "far"})),
+        ("wall_reveal_set", json!({"wall": b, "reveal": 0, "profile": "Nothing", "type": "B"})),
+        ("wall_reveal_set", json!({"wall": b, "reveal": 99, "along": 5})),
+        ("wall_reveal_set", json!({"wall": "x", "reveal": [], "face": 5})),
+        ("wall_reveal_remove", json!({"wall": a, "reveal": 1e300})),
+        ("wall_reveal_remove", json!({"wall": b, "reveal": -1})),
+        ("wall_reveal_remove", json!({"wall": a, "reveal": 0})),
+        ("wall_reveal_remove", json!({"wall": 100000, "reveal": f64::NAN})),
+    ]
+}

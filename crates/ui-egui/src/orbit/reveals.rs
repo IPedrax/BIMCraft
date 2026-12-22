@@ -17,6 +17,11 @@ pub(crate) struct RevealAim {
     pub(crate) params: Value,
     strip: Vec<[P3; 3]>,
     z: Option<f64>,
+    /// Of the walls selected, how many can't take it, the first of them and why.
+    left: Option<(usize, Id, String)>,
+    /// Where the pointer is on the face, and the height (or the distance along the wall) shown there.
+    at: P3,
+    label: String,
 }
 
 /// What the Wall: Reveal tool and the reveal picked remember.
@@ -75,46 +80,65 @@ impl BimApp {
             // The usual pixels' reach, in mm where the pointer is.
             let (a, b) = (cam.project(hit.at), cam.project([hit.at[0], hit.at[1], hit.at[2] + 100.0]));
             let px = f64::hypot(b.0 - a.0, b.1 - a.1) / 100.0;
-            Some((hit, if px > 1e-6 { (f64::from(crate::canvas::PICK) / px).min(500.0) } else { 0.0 }))
+            Some((hit, if px > 1e-6 { (f64::from(crate::canvas::PICK) / px).min(500.0) } else { 0.0 }, crate::canvas::SNAP / px.max(1e-6)))
         });
-        self.reveal.under =
-            hit.as_ref().filter(|_| self.tool == Tool::Modify).and_then(|(h, tol)| Some((h.id, reveals::which(base, h.id, h.at, *tol)?)));
+        self.reveal.under = hit
+            .as_ref()
+            .filter(|_| self.tool == Tool::Modify)
+            .and_then(|(h, tol, _)| Some((h.id, reveals::which(base, h.id, h.at, *tol)?)));
         if self.tool != Tool::WallReveal {
             (self.reveal.aim, self.reveal.lock) = (None, None);
             return;
         }
-        self.reveal.aim = hit.and_then(|(h, _)| {
+        self.reveal.aim = hit.and_then(|(h, _, reach)| {
             let w = base.wall(h.id)?;
             let exterior = Axis::of(w).project(P2(h.at[0], h.at[1])).1 >= walls::centre(base, w);
-            self.reveal_aim_on(base, h.id, h.at, exterior)
+            self.reveal_aim_on(base, h.id, h.at, exterior, reach)
         });
     }
 
-    /// The tool in a section or an elevation: the face the ray from `a` through `b` meets first.
-    pub(crate) fn reveal_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>, shown: &dyn Fn(Id) -> bool) {
+    /// The tool in a section or an elevation: the face the ray from `a` through `b` meets first, a snap's pixels `reach` mm.
+    pub(crate) fn reveal_hover_ray(&mut self, base: &Model, ray: Option<(P3, P3)>, reach: f64, shown: &dyn Fn(Id) -> bool) {
         let hit = ray.and_then(|(a, b)| sweeps::wall_on_ray(base, a, b, shown));
-        self.reveal.aim = hit.and_then(|(id, at, exterior)| self.reveal_aim_on(base, id, at, exterior));
+        self.reveal.aim = hit.and_then(|(id, at, exterior)| self.reveal_aim_on(base, id, at, exterior, reach));
     }
 
-    /// What a click at `at` on wall `id`'s exterior or interior face would cut.
-    fn reveal_aim_on(&self, base: &Model, id: Id, at: P3, exterior: bool) -> Option<RevealAim> {
+    /// What a click at `at` on wall `id`'s exterior or interior face would cut, where a snap's pixels are `reach` mm.
+    fn reveal_aim_on(&self, base: &Model, id: Id, at: P3, exterior: bool, reach: f64) -> Option<RevealAim> {
         let w = base.wall(id)?;
         if w.slant != 0.0 || bimcraft_core::curtain::pattern(base, w).is_some() {
             return None;
         }
         let (profile, type_name) = self.reveal_profile();
         let axis = Axis::of(w);
-        let along = axis.project(P2(at[0], at[1])).0.round().clamp(0.0, axis.length());
+        let step = reveals::step(base, reach);
+        let round = |mm: f64| (mm / step).round() * step;
+        let along = round(axis.project(P2(at[0], at[1])).0).clamp(0.0, axis.length());
         let base_z = base.base_z(w);
         let vertical = self.reveal.vertical;
-        let height = self.reveal.height.unwrap_or_else(|| (self.reveal.lock.unwrap_or(at[2]) - base_z).round());
-        // With this wall one of several selected, every one of them that stands on the same base.
-        let mut on = vec![id];
+        let height = self.reveal.height.unwrap_or_else(|| self.reveal.lock.map_or_else(|| round(at[2] - base_z), |z| z - base_z));
+        let reveal = WallReveal {
+            face: if exterior { SweepFace::Exterior } else { SweepFace::Interior },
+            height: if vertical { 0.0 } else { height },
+            vertical,
+            along: if vertical { along } else { 0.0 },
+            ..WallReveal::named(&profile, &type_name)
+        };
+        // With this wall one of several selected, every one of them that can take it. This one stays, so that a click on it says
+        // why it can't.
+        let (mut on, mut left) = (vec![id], None);
         if !vertical && self.selection.contains(&id) {
-            let takes = |w: &bimcraft_core::model::Wall| {
-                w.slant == 0.0 && bimcraft_core::curtain::pattern(base, w).is_none() && (base.base_z(w) - base_z).abs() <= TOL
-            };
-            on.extend(self.selection.iter().copied().filter(|o| *o != id && base.wall(*o).is_some_and(takes)));
+            for (o, wall) in self.selection.iter().filter(|o| **o != id).filter_map(|o| Some((*o, base.wall(*o)?))) {
+                let why = if (base.base_z(wall) - base_z).abs() > TOL {
+                    Some(t("it stands on another base").to_string())
+                } else {
+                    reveals::refusal(base, o, &reveal)
+                };
+                match why {
+                    None => on.push(o),
+                    Some(why) => left = left.map_or(Some((1, o, why)), |(n, first, said)| Some((n + 1, first, said))),
+                }
+            }
         }
         let mut params = json!({"walls": on, "face": if exterior { "exterior" } else { "interior" }});
         if base.families.contains_key(&profile) {
@@ -125,16 +149,10 @@ impl BimApp {
         } else {
             params["height"] = json!(height);
         }
-        let reveal = WallReveal {
-            face: if exterior { SweepFace::Exterior } else { SweepFace::Interior },
-            height: if vertical { 0.0 } else { height },
-            vertical,
-            along: if vertical { along } else { 0.0 },
-            ..WallReveal::named(&profile, &type_name)
-        };
-        let reach = reveals::reach_of(base, &profile, &type_name);
-        let strip = reach.map_or_else(Vec::new, |r| on.iter().flat_map(|o| reveals::strip(base, *o, &reveal, r)).collect());
-        Some(RevealAim { params, strip, z: (!vertical).then_some(base_z + height) })
+        let cut = reveals::reach_of(base, &profile, &type_name).filter(|_| reveals::refusal(base, id, &reveal).is_none());
+        let strip = cut.map_or_else(Vec::new, |r| on.iter().flat_map(|o| reveals::strip(base, *o, &reveal, r)).collect());
+        let label = base.with_unit(if vertical { along } else { height });
+        Some(RevealAim { params, strip, z: (!vertical).then_some(base_z + height), left, at, label })
     }
 
     /// The strip a click would cut, or the one under the pointer and the one selected, over the picture.
@@ -143,6 +161,13 @@ impl BimApp {
         let pal = crate::style::canvas_pal();
         if let Some(aim) = &self.reveal.aim {
             paint_strip(p, &aim.strip, screen, tint(pal.hover));
+            let at = screen(aim.at);
+            if at.is_finite() && !aim.strip.is_empty() {
+                let text = p.layout_no_wrap(aim.label.clone(), egui::FontId::proportional(12.0), pal.text);
+                let place = egui::Rect::from_min_size(at + egui::vec2(18.0, 14.0), text.size()).expand2(egui::vec2(5.0, 3.0));
+                p.rect_filled(place, 4.0, pal.panel);
+                p.galley(place.min + egui::vec2(5.0, 3.0), text, pal.text);
+            }
         }
         let m = &self.session.model;
         let lit = [(self.reveal.hot.filter(|h| Some(*h) != self.reveal.sel), pal.hover), (self.reveal.sel, pal.accent)];
@@ -163,9 +188,15 @@ impl BimApp {
             return;
         };
         let before = self.session.history().len();
+        let cut = aim.params["walls"].as_array().map_or(0, Vec::len);
         self.run("wall_reveal", aim.params);
         if self.session.history().len() > before {
             self.reveal.lock = aim.z.or(self.reveal.lock);
+            if let Some((n, wall, why)) = aim.left {
+                let (cut, all, wall) = (cut.to_string(), (cut + n).to_string(), wall.to_string());
+                let text = tf("Cut in {} of {} walls. Wall {} can't take it: {}", &[&cut, &all, &wall, &why]);
+                self.status = Status { text, error: false, folders: Vec::new() };
+            }
         }
     }
 

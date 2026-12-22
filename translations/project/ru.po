@@ -939,7 +939,7 @@ msgstr "Удалить лобовую доску"
 
 #: crates/core/src/commands.rs:3718
 msgid "Remove Wall Reveal"
-msgstr ""
+msgstr "Удалить паз стены"
 
 #: crates/core/src/commands.rs:3681
 msgid "Remove Wall Sweep"
@@ -951,9 +951,9 @@ msgstr ""
 msgid "Rev."
 msgstr "Изм."
 
-#: crates/core/src/walls/sweeps/reveals.rs:378
+#: crates/core/src/walls/sweeps/reveals.rs:412
 msgid "Reveal"
-msgstr ""
+msgstr "Паз"
 
 #: crates/core/src/schedule.rs:1422
 msgid "Riser Height"
@@ -1347,11 +1347,11 @@ msgstr "Стена"
 
 #: crates/core/src/commands.rs:3690
 msgid "Wall Reveal"
-msgstr ""
+msgstr "Паз стены"
 
 #: crates/core/src/commands.rs:3708
 msgid "Wall Reveal Properties"
-msgstr ""
+msgstr "Свойства паза стены"
 
 #: crates/core/src/schedule.rs:790
 msgid "Wall Schedule"

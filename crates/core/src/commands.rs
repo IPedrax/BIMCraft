@@ -30429,8 +30429,18 @@ fn reveal_cuts(c: &str, s: &mut Session, id: Id, n: usize) -> Result<(), String>
             format!("with reveal {k} on its other face the reveal would cut wall {id} in two there; use shallower profiles or move one"),
         ));
     }
-    let takes = crate::view3d::takes_from_target(&without, id, &[tris])
-        .map_err(|why| bad(c, format!("the reveal can't be cut in wall {id}: {why}")))?;
+    let takes = crate::view3d::takes_from_target(&without, id, &[tris]).map_err(|why| {
+        if !why.contains(crate::csg::TOO_MUCH) {
+            return bad(c, format!("the reveal can't be cut in wall {id}: {why}"));
+        }
+        let (curved, cut) = (if w.arc == 0.0 { "" } else { "curved " }, w.reveals.len() - 1);
+        bad(
+            c,
+            format!(
+                "{curved}wall {id} can take no more grooves of this profile: {cut} are cut in it; use a simpler profile, or fewer of them"
+            ),
+        )
+    })?;
     if takes {
         return Ok(());
     }
@@ -31455,7 +31465,11 @@ fn split(s: &mut Session, p: &Value) -> R {
     };
     (first.sweeps, second.sweeps) = share(&first.sweeps);
     let grooves: Vec<_> = first.reveals.iter().map(WallReveal::as_sweep).collect();
-    let (before, after) = share(&grooves);
+    let (mut before, mut after) = share(&grooves);
+    // An upright groove just where the wall is split, a control joint, starts the second part.
+    let joint = |r: &crate::walls::sweeps::WallSweep| r.vertical && (r.along - along).abs() <= TOL;
+    after.extend(before.iter().filter(|r| joint(r)).map(|r| crate::walls::sweeps::WallSweep { along: 0.0, ..r.clone() }));
+    before.retain(|r| !joint(r));
     (first.reveals, second.reveals) = (before.iter().map(WallReveal::of).collect(), after.iter().map(WallReveal::of).collect());
     // Neither piece is the mass's face now.
     massing::detach(&mut first.params);

@@ -197,14 +197,14 @@ top included. A reveal never stops a sweep: trim is set over a joint, so `sweeps
 them; slanted and curtain walls don't.
 Reveals cut the wall's solid (`view3d::wall_solids`) after its openings' and niches' voids and in a step of their own, so a groove
 that can't be cut costs the wall nothing else. The command refuses one that takes nothing from the wall, and one that would cut it
-in two with a reveal on its other face (`reveals::through`). A wall changed after is never refused for its grooves: one that no
+in two with a reveal on its other face (`reveals::through`). A curved wall's cut is held to a number of faces (`csg`): 120° on a 6 m chord takes 13 square grooves, fewer with more corners in the profile, and the next is refused in the wall's words; a straight wall takes all 32 (`MAX_SWEEPS`). A wall changed after is never refused for its grooves: one that no
 longer fits stays in the model uncut, and `check` warns of it (`reveals::warnings`). A section cuts what the solid is; a plan
 shows only the vertical ones, at Medium and Fine (`render::plan_reveals`), since one along the wall would cut its outline or not
 by a hair of the view's height. Each is a part of its wall ("wall reveal") with an id and a GUID, and Flip, Mirror, Split and
 Scale carry it as they carry sweeps. Quantities stay the wall's nominal ones. In IFC each is a recess
 ([IFC exchange](ifc-exchange.md#wall-reveals)). Reveals that belong to a wall type, and an object style of their own, remain open.
 The desktop's Wall: Reveal (`orbit/reveals.rs`) shows the strip a click would cut on the face under the cursor, in a 3D view, a
-section or an elevation, and cuts it at one click; with several walls selected, standing on one base, it cuts them all at once.
+section or an elevation, and cuts it at one click; with several walls selected it cuts every one that can take it at once, and says which were left out and why (`reveals::refusal`). The height shows by the pointer and lands on a round step for the zoom, 1" to 1/8" in feet and inches (`reveals::step`).
 The Options Bar has the profile and a typed Height; Horizontal, Vertical and Restart Wall Reveal are on the ribbon. A groove in
 Modify lights and is picked ahead of its wall (Tab goes on to the wall), with its own Properties, and Delete takes it alone.
 
