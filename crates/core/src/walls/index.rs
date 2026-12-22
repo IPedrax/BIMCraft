@@ -90,6 +90,8 @@ const SHIFT: u32 = 10;
 /// behind `Arc`s with the index it came from, so an edit copies what it touched.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Index {
+    /// Elements excluded by a view's phase, which must not contribute hosted voids either.
+    omitted: Arc<std::collections::BTreeSet<Id>>,
     /// What each wall, run and opening put in it, by chunk of ids.
     placed: BTreeMap<Id, Arc<BTreeMap<Id, Placed>>>,
     /// Each wall's doors and windows, by id.
@@ -120,11 +122,24 @@ fn levels_of(m: &Model) -> Vec<(Id, u64)> {
 
 impl Index {
     pub(crate) fn new(m: &Model) -> Self {
-        let mut index = Index { levels: Arc::new(levels_of(m)), ..Index::default() };
+        Self::new_omitting(m, None)
+    }
+
+    /// Build the geometric index for a view, leaving out elements hidden by its phase.
+    pub(crate) fn new_omitting(m: &Model, omitted: Option<&std::collections::BTreeSet<Id>>) -> Self {
+        let mut index =
+            Index { omitted: Arc::new(omitted.cloned().unwrap_or_default()), levels: Arc::new(levels_of(m)), ..Index::default() };
         for (&id, e) in &m.elements {
-            index.put(m, id, e);
+            if !omitted.is_some_and(|ids| ids.contains(&id)) {
+                index.put(m, id, e);
+            }
         }
         index
+    }
+
+    /// Whether a hosted element is absent from this view's geometric index.
+    pub(crate) fn omits(&self, id: Id) -> bool {
+        self.omitted.contains(&id)
     }
 
     /// This index, of the model a command changed into `m`, brought up to date where `ids` changed: the same index as
@@ -140,7 +155,7 @@ impl Index {
         ids.extend(index.attached.iter().copied());
         for id in ids {
             index.take(id);
-            if let Some(e) = m.elements.get(id) {
+            if let Some(e) = m.elements.get(id).filter(|_| !index.omits(id)) {
                 index.put(m, id, e);
             }
         }
@@ -168,6 +183,7 @@ impl Index {
             && self.tiled == other.tiled
             && self.attached == other.attached
             && self.levels == other.levels
+            && self.omitted == other.omitted
             && self.thicknesses == other.thicknesses
     }
 

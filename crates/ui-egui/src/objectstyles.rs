@@ -19,7 +19,7 @@ use bimcraft_core::pen::{MAX_PEN, Pen};
 use bimcraft_core::styles::ObjectStyle;
 use bimcraft_core::subcategory::FamilySubcategory;
 use bimcraft_i18n::msg;
-use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{Align, ComboBox, Context, Grid, Id as UiId, Layout, RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo};
 use serde_json::{Value, json};
 
 use crate::BimApp;
@@ -135,14 +135,14 @@ fn pen_field(ui: &mut Ui, pen: &mut Pen, name: String) {
             ui.selectable_value(pen, each, pen_name(each));
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.clone()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
 }
 
 /// A colour button for a style's colour (none: black, the ink), named `name`; black picked is the ink again.
 fn colour_field(ui: &mut Ui, colour: &mut Option<[u8; 3]>, name: String) {
     let mut c = colour.unwrap_or([0, 0, 0]);
     let r = crate::colour::srgb(ui, &mut c);
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::ColorButton, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::ColorWell, true, name.clone()));
     if r.changed() {
         *colour = (c != [0, 0, 0]).then_some(c);
     }
@@ -159,7 +159,7 @@ fn pattern_field(ui: &mut Ui, pattern: &mut Option<String>, patterns: &[String],
             ui.selectable_value(pattern, Some(each.clone()), each);
         }
     });
-    c.response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, name.clone()));
+    c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, name.clone()));
 }
 
 /// One row of the grid: a project's style, or a family's own subcategory (its name typed, Delete at its end).
@@ -174,7 +174,7 @@ impl BimApp {
         let Some(mut d) = self.object_styles_dialog.take() else { return };
         let (mut ok, mut apply, mut cancel, mut duplicate) = (false, false, false, false);
         let width = if d.family.is_some() { 820.0 } else { 760.0 };
-        let r = Modal::new(UiId::new("object-styles"), t("Object Styles")).width(width).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("object-styles"), t("Object Styles")).width(width).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(6.0);
                 ui.label(t(
@@ -212,7 +212,7 @@ impl BimApp {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         let r = ui.add(TextEdit::singleline(&mut d.new_name).hint_text(t("Name")).desired_width(220.0));
-                        r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, t("Name")));
+                        r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, t("Name")));
                         let may = d.may_add(&d.new_name);
                         if ui.add_enabled(may, egui::Button::new(t("New"))).clicked() {
                             let name = std::mem::take(&mut d.new_name).trim().to_string();
@@ -323,7 +323,7 @@ fn rows(ui: &mut Ui, d: &mut ObjectStylesDialog, delete: &mut Option<usize>) {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(format!("{parent} >")).strong());
                     let r = ui.add(TextEdit::singleline(&mut o.sub.name).desired_width(140.0).font(egui::TextStyle::Body));
-                    r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, format!("{name}: {}", t("Name"))));
+                    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, format!("{name}: {}", t("Name"))));
                 });
                 let was = style.clone();
                 pen_field(ui, &mut style.projection, format!("{name}: {}", t("Projection")));

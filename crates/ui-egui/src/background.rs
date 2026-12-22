@@ -217,14 +217,18 @@ impl BimApp {
         if self.sheet == Sheet::View3D {
             self.background_dialog = Some(BackgroundDialog::of(&self.background_now()));
         } else {
-            self.status = Status { text: t("a background is a 3D view's: open one from the Project Browser").into(), error: true };
+            self.status = Status {
+                text: t("a background is a 3D view's: open one from the Project Browser").into(),
+                error: true,
+                folders: Vec::new(),
+            };
         }
     }
 
     pub(crate) fn background_window(&mut self, ctx: &Context) {
         let Some(d) = self.background_dialog.as_mut() else { return };
         let (mut ok, mut apply, mut close, mut browse) = (false, false, false, false);
-        let r = Modal::new(UiId::new("background-dialog"), t("Background")).width(420.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("background-dialog"), t("Background")).width(420.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {

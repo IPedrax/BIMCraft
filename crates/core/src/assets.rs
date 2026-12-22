@@ -52,6 +52,8 @@ pub enum User {
     /// A row of Object Styles, by its category's key.
     ObjectStyle(String),
     ViewTemplate(String),
+    /// A named schedule style's appearance or field formatting.
+    ScheduleStyle(String),
     /// A member of a group's type, detail or model.
     Group(String),
     /// What a phase filter draws a status with.
@@ -74,6 +76,7 @@ impl User {
             User::GridType(n) => json!({"kind": "grid_type", "name": n}),
             User::ObjectStyle(c) => json!({"kind": "object_style", "category": c}),
             User::ViewTemplate(n) => json!({"kind": "view_template", "name": n}),
+            User::ScheduleStyle(n) => json!({"kind": "schedule_style", "name": n}),
             User::Group(n) => json!({"kind": "group", "name": n}),
             User::PhaseOverride(n) => json!({"kind": "phase_override", "name": n}),
         }
@@ -156,6 +159,10 @@ pub fn users(m: &Model) -> BTreeMap<(Kind, String), Vec<User>> {
     }
     for (name, vt) in &m.view_templates {
         crate::library::graphics_refs(&mut vt.graphics.clone(), &mut |k, n| add(k, n, User::ViewTemplate(name.clone())));
+    }
+    for (name, style) in &m.schedule_styles {
+        let mut style = style.clone();
+        crate::library::schedule_style_refs(&mut style, &mut |k, n| add(k, n, User::ScheduleStyle(name.clone())));
     }
     for (name, g) in m.detail_groups.iter().chain(m.model_groups.iter()) {
         for member in &g.members {
@@ -293,6 +300,7 @@ fn describe(u: &User, m: &Model) -> String {
         User::GridType(n) => format!("grid type {n}"),
         User::ObjectStyle(c) => format!("object style {c}"),
         User::ViewTemplate(n) => format!("view template {n}"),
+        User::ScheduleStyle(n) => format!("schedule style {n}"),
         User::Group(n) => format!("group {n}"),
         User::PhaseOverride(n) => format!("phase override {n}"),
     }

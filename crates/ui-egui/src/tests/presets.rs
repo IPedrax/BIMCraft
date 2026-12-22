@@ -485,6 +485,7 @@ fn panel_groups_list_every_tab_once_in_ribbon_order() {
         "Insert",
         "Annotate",
         "Massing",
+        "Site",
         "Collaborate",
         "View",
         "Manage",
@@ -557,8 +558,8 @@ fn every_tabs_panels_are_under_other_tabs() {
     let mut h = app(BOX);
     press(&mut h, "View");
     right_click(&mut h, Role::Button, "Graphics ▾");
-    press(&mut h, "Other Tabs ⏵");
-    press(&mut h, "Manage ⏵");
+    press(&mut h, "Other Tabs");
+    press(&mut h, "Manage");
     h.get_by_role_and_label(Role::CheckBox, "Phasing").click();
     h.run();
     assert!(h.state().panels_hidden.contains("tab:Manage/Phasing"), "another tab's panel is hidden from this one");
@@ -610,8 +611,8 @@ fn the_menu_leaves_the_edit_tools_box_alone() {
     assert_eq!(build.accesskit_node().toggled(), Some(egui::accesskit::Toggled::True), "the box is not flipped by a right click");
     assert!(!h.state().panels_hidden.contains("tab:Architecture/Build"));
     // A panel of another tab, from the menu: the same queue and the same keys as Edit Tools' boxes.
-    press(&mut h, "Other Tabs ⏵");
-    press(&mut h, "Manage ⏵");
+    press(&mut h, "Other Tabs");
+    press(&mut h, "Manage");
     h.get_by_role_and_label(Role::CheckBox, "Phasing").click();
     h.run();
     assert!(h.state().panels_hidden.contains("tab:Manage/Phasing"));

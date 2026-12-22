@@ -21,6 +21,8 @@ pub(super) fn open(script: &str, name: &str) -> (Harness<'static, BimApp>, Pictu
     s.script(script).unwrap();
     let pictures = Pictures::default();
     let mut h = Harness::builder()
+        .with_accessibility_check(false)
+        .allow_missing_glyphs()
         .with_size([1600.0, 1200.0])
         .with_max_steps(32)
         .renderer(pictures.clone())
@@ -69,8 +71,8 @@ pub(super) fn around(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3], r: i
     for dx in -r..=r {
         for dy in -r..=r {
             let (px, py) = (x.round() as i32 + dx, y.round() as i32 + dy);
-            if px >= 0 && py >= 0 && (px as usize) < img.size[0] && (py as usize) < img.size[1] {
-                out.push(img.pixels[py as usize * img.size[0] + px as usize]);
+            if px >= 0 && py >= 0 && (px as usize) < img.resolution()[0] && (py as usize) < img.resolution()[1] {
+                out.push(img.pixels()[py as usize * img.resolution()[0] + px as usize]);
             }
         }
     }
@@ -115,6 +117,10 @@ fn plane<'a>(h: &'a Harness<'_, BimApp>, name: &str) -> &'a bimcraft_core::famil
 #[test]
 fn each_browser_entry_opens_its_view_and_the_tab_names_it() {
     let (mut h, pictures) = boxed();
+    // Wide enough for the project's tab and all six of the family's beside it in the window's one row: what doesn't fit goes
+    // behind the `•••` tab (its own test).
+    h.set_size(vec2(2200.0, 1000.0));
+    h.run();
     assert_eq!(editor(&h).views.shown, None, "{{3D}} first");
     let mut seen = Vec::new();
     for (which, title) in [
@@ -129,8 +135,8 @@ fn each_browser_entry_opens_its_view_and_the_tab_names_it() {
         assert_eq!(editor(&h).views.shown, which);
         assert!(h.query_all_by_label(&format!("Box - {title}")).count() > 0, "the tab names {title}");
         let p = picture(&h, &pictures);
-        assert!(!seen.contains(&p.pixels), "{title} is a picture of its own");
-        seen.push(p.pixels);
+        assert!(!seen.contains(&p.pixels().to_vec()), "{title} is a picture of its own");
+        seen.push(p.pixels().to_vec());
     }
     view(&mut h, None);
     assert_eq!(editor(&h).views.shown, None);
@@ -363,7 +369,7 @@ fn work_plane_set_picks_a_plane_and_show_tints_it() {
     press(&mut h, "Open View");
     assert_eq!(editor(&h).views.shown, Some(Which::Elevation(Side::Left)));
     assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(edge), "picked, set in Left");
-    press(&mut h, "Show");
+    press_in_panel(&mut h, "Work Plane", "Show");
     assert!(editor(&h).views.show_work_plane);
     // Each view keeps its own: the plan's is still Ref. Level.
     view(&mut h, Some(Which::Plan));
@@ -379,7 +385,7 @@ fn in_3d(h: &Harness<BimApp>, p: [f64; 3]) -> egui::Pos2 {
 fn preview_at(h: &Harness<BimApp>, pictures: &Pictures, p: [f64; 3]) -> Color32 {
     let img = super::preview_visibility::preview(h, pictures);
     let (x, y, _) = editor(h).drawn_3d().expect("{3D} drawn").cam.project(p);
-    img.pixels[y as usize * img.size[0] + x as usize]
+    img.pixels()[y as usize * img.resolution()[0] + x as usize]
 }
 
 /// A point of Ref. Level in front of the box, seen; and one on the box's front face, in front of Ref. Level.
@@ -393,7 +399,7 @@ fn work_plane_show_draws_the_work_plane_into_3d_hidden_by_the_forms_in_front_of_
     let (plane, front) = (preview_at(&h, &pictures, ON_PLANE), preview_at(&h, &pictures, ON_BOX));
     let low = [750.0, 300.0, 300.0];
     let box_low = preview_at(&h, &pictures, low);
-    press(&mut h, "Show");
+    press_in_panel(&mut h, "Work Plane", "Show");
     h.run();
     assert!(editor(&h).views.show_work_plane);
     assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::REF_LEVEL), "{{3D}}'s own");
@@ -408,7 +414,7 @@ fn work_plane_show_draws_the_work_plane_into_3d_hidden_by_the_forms_in_front_of_
     // The plans keep theirs.
     view(&mut h, Some(Which::Plan));
     assert_eq!(editor(&h).views.work_plane(), bimcraft_core::family::PlaneRef::Plane(bimcraft_core::family::REF_LEVEL));
-    press(&mut h, "Show");
+    press_in_panel(&mut h, "Work Plane", "Show");
     view(&mut h, None);
     assert_eq!(preview_at(&h, &pictures, ON_PLANE), plane, "off");
 }
@@ -521,7 +527,7 @@ fn family_views_screenshots() {
         h.render().unwrap().save(std::path::Path::new(&folder).join(format!("f4-{name}.png"))).unwrap();
     }
     view(&mut h, None);
-    press(&mut h, "Show");
+    press_in_panel(&mut h, "Work Plane", "Show");
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("f4-3d-work-plane.png")).unwrap();
 }
@@ -541,7 +547,7 @@ mod gpu {
         let (on, front) = (in_3d(&h, ON_PLANE), in_3d(&h, ON_BOX));
         let pane = h.state().view_rect;
         assert!(pane.contains(on) && pane.contains(front), "{on:?} {front:?} in {pane:?}");
-        press(&mut h, "Show");
+        press_in_panel(&mut h, "Work Plane", "Show");
         h.run();
         let after = h.render().unwrap();
         let ppp = h.ctx.pixels_per_point();

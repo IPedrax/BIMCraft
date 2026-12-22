@@ -75,7 +75,12 @@ fn click_in_palette(h: &mut Harness<BimApp>, label: &str) {
 }
 
 fn write(h: &mut Harness<BimApp>, text: &str) {
-    h.get_by_role(Role::MultilineTextInput).focus();
+    // A pointer click, as a user puts the caret in the box: an accesskit focus request after the Settings page
+    // closed did not reach the field in 0.38. A short stack of palettes, or a locked key's notice, may show only
+    // part of the box: scroll it in first, as a user does.
+    h.get_by_role(Role::MultilineTextInput).scroll_to_me();
+    h.run();
+    h.get_by_role(Role::MultilineTextInput).click();
     h.run();
     h.get_by_role(Role::MultilineTextInput).type_text(text);
     h.run();
@@ -134,7 +139,17 @@ fn the_first_send_is_agreed_to_and_a_message_makes_a_wall_in_one_undo_step() {
         h.get_by_label_contains("sent to Anthropic Claude");
         set_key(&mut h, KEY);
         write(&mut h, "draw a wall four metres long");
+        eprintln!("ASSIST before input={:?} chat={}", h.state().assistant.input, h.state().assistant.chat.is_some());
         click_in_palette(&mut h, "Agree and send");
+        eprintln!(
+            "ASSIST input={:?} busy={} seen={} model={:?} key={:?} log={:?}",
+            h.state().assistant.input,
+            h.state().assistant.busy(),
+            net.seen().len(),
+            h.state().assistant.model,
+            h.state().assistant.key(),
+            h.state().assistant.log()
+        );
         finish(&mut h);
         assert_eq!(ids(&h, "wall").len(), 1, "{profile}");
         assert!(h.query_by_label_contains("sent to Anthropic Claude").is_none(), "{profile}: said once, not at every send");
@@ -430,11 +445,14 @@ fn a_new_project_keeps_the_assistants_network_and_choices_and_forgets_the_conver
 /// A network that holds each request until the test lets it through, so a reply arrives exactly when the test says.
 pub(super) struct Gated {
     pub(super) open: std::sync::atomic::AtomicBool,
+    /// How many requests have reached the gate: a test that cancels waits for one, as the worker thread looks at Cancel before it posts.
+    pub(super) held: std::sync::atomic::AtomicUsize,
     pub(super) inner: Arc<Fake>,
 }
 
 impl Net for Gated {
     fn post(&self, request: &bimcraft_assistant::net::Request) -> Result<(u16, String), String> {
+        self.held.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         while !self.open.load(std::sync::atomic::Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(2));
         }
@@ -449,7 +467,7 @@ impl Net for Gated {
 #[test]
 fn a_reply_that_is_waiting_as_the_project_is_replaced_does_nothing_to_the_new_one() {
     let fake = Arc::new(wall_then_done());
-    let gate = Arc::new(Gated { open: false.into(), inner: fake.clone() });
+    let gate = Arc::new(Gated { open: false.into(), held: 0.into(), inner: fake.clone() });
     let mut h = app("");
     h.state_mut().assistant.attach(gate.clone());
     h.state_mut().assistant.env = |_| None;
