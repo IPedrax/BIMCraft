@@ -89,6 +89,24 @@ fn press_key(h: &mut Harness<BimApp>, key: Key, modifiers: Modifiers) {
 }
 
 #[test]
+fn close_levels_boxes_are_each_clear_of_the_others_and_turn_on_their_own() {
+    let (mut h, view, upper) = house();
+    let plate = find(&h, |e| matches!(e, Element::Level(l) if l.name == "Plate"));
+    h.state_mut().run("level", json!({"elevation": 3050, "name": "Between"}));
+    let between = find(&h, |e| matches!(e, Element::Level(l) if l.name == "Between"));
+    select(&mut h, &[upper, plate, between]);
+    for side in ["Head at the left of", "Head at the right of", "Jog the right end of"] {
+        let boxes = ["Upper Floor", "Plate", "Between"].map(|n| h.get_by_label(&format!("{side} {n}")).rect());
+        for (i, a) in boxes.iter().enumerate() {
+            assert!(boxes[i + 1..].iter().all(|b| !a.shrink(0.5).intersects(b.shrink(0.5))), "{side}: {boxes:?}");
+        }
+    }
+    let left = at(&h, "Head at the left of Between");
+    click_px(&mut h, left);
+    assert_eq!([upper, plate, between].map(|l| shows(&h, view, l)[0]), [false, false, true]);
+}
+
+#[test]
 fn the_button_on_the_line_jogs_the_head_and_two_points_move_it() {
     let (mut h, view, upper) = house();
     select(&mut h, &[upper]);
@@ -156,10 +174,10 @@ fn the_right_click_menu_sets_the_heads_of_every_level_selected() {
     };
     choose(&mut h, &["Show Level Head", "Left"]);
     assert_eq!([shows(&h, view, upper), shows(&h, view, plate)], [[true, false]; 2]);
-    // One of the two moves clear of the other.
+    // The two move apart, each half the way, the upper one up.
     choose(&mut h, &["Add Jog"]);
     let jogs = [upper, plate].map(|l| jog(&h, view, l, End::Left));
-    assert_eq!(jogs.iter().flatten().count(), 1, "{jogs:?}");
+    assert!(matches!(jogs, [Some(up), Some(down)] if up.up > 0.0 && down.up < 0.0), "{jogs:?}");
     choose(&mut h, &["Remove Jog"]);
     assert_eq!([upper, plate].map(|l| jog(&h, view, l, End::Left)), [None, None]);
     choose(&mut h, &["Show Level Head", "As Type"]);
@@ -222,6 +240,14 @@ fn level_head_shots() {
             save(&mut h, &format!("{look}-{layout}-1-before"));
             select(&mut h, &[upper]);
             save(&mut h, &format!("{look}-{layout}-2-selected"));
+            h.state_mut().run("level", json!({"elevation": 3080, "name": "Between"}));
+            let close: Vec<Id> = h.state().session.model.levels().iter().map(|(id, _)| *id).skip(1).collect();
+            select(&mut h, &close);
+            let left = at(&h, "Head at the left of Between");
+            h.hover_at(left);
+            save(&mut h, &format!("{look}-{layout}-6-close"));
+            h.state_mut().run("undo", json!({}));
+            select(&mut h, &[upper]);
             let button = at(&h, "Jog the right end of Upper Floor");
             click_px(&mut h, button);
             save(&mut h, &format!("{look}-{layout}-3-jogged"));

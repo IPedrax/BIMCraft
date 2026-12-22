@@ -19,6 +19,8 @@ pub const MAX_UP: f64 = 100.0;
 const KNEE: f64 = 5.0;
 /// The room a new jog leaves between two heads, mm on paper.
 const CLEAR: f64 = 0.8;
+/// A jog shorter than this isn't worth its kink, mm on paper: several placed together give a head none where they can.
+const HAIR: f64 = 0.5;
 /// How far a level's lettering stands off its line, mm on paper.
 pub(crate) const GAP: f64 = 0.6;
 
@@ -301,8 +303,8 @@ fn new_jog(up: f64) -> Jog {
 pub fn spread(m: &Model, view: impl Key, levels: &[Id], end: End, heads: &mut LevelHeads) {
     let all = standing(m, view, end, heads);
     let free = |h: &Head| h.up.is_none() && levels.contains(&h.id);
-    // How far apart a head and the next one up stand: a little over what is clear, so that rounding leaves it.
-    let pitch = |low: &Head, high: &Head| low.above + high.below + CLEAR + 0.1;
+    // How far apart a head and the next one up stand.
+    let pitch = |low: &Head, high: &Head| low.above + high.below + CLEAR;
     let at = |h: &Head| h.z + h.up.unwrap_or(0.0);
     let (mut set, mut tight): (Vec<(Guid, f64)>, Vec<&Head>) = (Vec::new(), Vec::new());
     let mut from = 0;
@@ -338,8 +340,44 @@ pub fn spread(m: &Model, view: impl Key, levels: &[Id], end: End, heads: &mut Le
             }
             groups.push(group);
         }
-        let middles = groups.iter().flat_map(|&(n, sum)| std::iter::repeat_n(sum / n as f64, n));
-        set.extend(run.iter().zip(&under).zip(middles).map(|((h, under), middle)| (h.guid, middle.clamp(lo, hi) + under - h.z)));
+        let mut middles: Vec<(usize, f64)> = groups.iter().map(|&(n, sum)| (n, (sum / n as f64).clamp(lo, hi))).collect();
+        // A head a hair off its level stays on it, the rest of its group going with it, where the next groups leave the room.
+        let mut first = 0;
+        for i in 0..middles.len() {
+            let (n, middle) = middles[i];
+            let ups = run[first..first + n].iter().zip(&under[first..]).map(|(h, under)| middle + under - h.z);
+            let least = ups.min_by(|a, b| a.abs().total_cmp(&b.abs())).unwrap_or(0.0);
+            let floor = if i == 0 { lo } else { middles[i - 1].1 };
+            let ceiling = middles.get(i + 1).map_or(hi, |next| next.1);
+            if least.abs() < HAIR && (floor..=ceiling).contains(&(middle - least)) {
+                middles[i].1 = middle - least;
+            }
+            first += n;
+        }
+        let middles = middles.into_iter().flat_map(|(n, middle)| std::iter::repeat_n(middle, n));
+        let mut ups: Vec<f64> = run.iter().zip(&under).zip(middles).map(|((h, under), middle)| middle + under - h.z).collect();
+        // One still off by a hair needs no jog either, or one long enough to see, while it, the next ones and the heads that stay
+        // keep some of the room between them.
+        for i in 0..run.len() {
+            let was = ups[i];
+            if was.abs() >= HAIR {
+                continue;
+            }
+            let near = |ups: &[f64], low: usize, high: usize| {
+                run[high].z + ups[high] - run[low].z - ups[low] < pitch(&run[low], &run[high]) - HAIR - 1e-6
+            };
+            let fits = |ups: &[f64]| {
+                let middle = run[i].z + ups[i] - under[i];
+                (lo - HAIR..=hi + HAIR).contains(&middle) && !(i > 0 && near(ups, i - 1, i)) && !(i + 1 < run.len() && near(ups, i, i + 1))
+            };
+            for up in [0.0, HAIR.copysign(was), -HAIR.copysign(was), was] {
+                ups[i] = up;
+                if fits(&ups) {
+                    break;
+                }
+            }
+        }
+        set.extend(run.iter().zip(ups).map(|(h, up)| (h.guid, up)));
     }
     for (guid, up) in set {
         let up = ((up * 10.0).round() / 10.0).clamp(-MAX_UP, MAX_UP);

@@ -1519,7 +1519,8 @@ The 3D view's level heads are not reached: they stay at the far edges' right end
 
 In the desktop (`levelheads.rs`) a level selected with Modify has, at each end, a tick box past its head for this view only, a
 button on the line that jogs it, and once jogged two round points in the button's place: one slides where the jog leaves the line,
-the other moves the head up, down and along; dragged back level with the line, the jog is taken away. The right-click menu has
+the other moves the head up, down and along; dragged back level with the line, the jog is taken away. Where several close levels
+are selected, their controls step along their own lines clear of each other, and the one under the pointer lights its line. The right-click menu has
 Show Level Head (Left, Right, Both, As Type), Add Jog and Remove Jog for every level selected, and Properties a tick box for each
 end. The type's pick is Heads, in Level Type Properties and the technical standards' editor.
 

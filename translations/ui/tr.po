@@ -1493,7 +1493,7 @@ msgstr "Adres:"
 msgid "Address: {}, port {}"
 msgstr "Adres: {}, port {}"
 
-#: crates/ui-egui/src/levelheads.rs:192
+#: crates/ui-egui/src/levelheads.rs:220
 msgid "Adds a jog: a step in the line that moves the head clear of the next one. The level stays at its height."
 msgstr ""
 
@@ -8785,7 +8785,7 @@ msgstr "Bir yüzü sürükleyerek ait olduğu şeyi taşıyın, boş bir yerden 
 msgid "Drag a selected form's arrows to move its sides and ends; click a form, a nested instance, a reference plane, a reference line or a dimension to select it, Ctrl to add, Shift to take away; drag from nothing to box."
 msgstr "Seçili bir formun oklarını sürükleyerek yanlarını ve uçlarını taşıyın; seçmek için bir forma, iç içe bir örneğe, bir referans düzlemine, bir referans çizgisine veya bir ölçüye tıklayın, Ctrl ekler, Shift çıkarır; boş bir yerden kutu çizin."
 
-#: crates/ui-egui/src/levelheads.rs:239
+#: crates/ui-egui/src/levelheads.rs:270
 msgid "Drag along the line to move where the jog starts."
 msgstr ""
 
@@ -8793,7 +8793,7 @@ msgstr ""
 msgid "Drag to change the order"
 msgstr "Sırayı değiştirmek için sürükleyin"
 
-#: crates/ui-egui/src/levelheads.rs:240
+#: crates/ui-egui/src/levelheads.rs:271
 msgid "Drag to move the jog and its head. Back level with the line, the jog is taken away."
 msgstr ""
 
@@ -12339,11 +12339,11 @@ msgstr "Omuzlu"
 msgid "Have a survey drawing or a linked model already sitting in the right place? Acquire takes its coordinates for this project, so the two agree. Choose one below, or pick it in the view. It happens straight away and can be undone; anything typed in this window and not applied yet is cleared."
 msgstr "Doğru yerde duran bir ölçüm çizimi veya bağlı bir model zaten var mı? Al, bu proje için onun koordinatlarını alır; böylece ikisi uyuşur. Aşağıdan birini seçin ya da görünümde seçin. Hemen gerçekleşir ve geri alınabilir; bu pencereye yazılıp henüz uygulanmamış her şey temizlenir."
 
-#: crates/ui-egui/src/levelheads.rs:138
+#: crates/ui-egui/src/levelheads.rs:156
 msgid "Head at the left of {}"
 msgstr ""
 
-#: crates/ui-egui/src/levelheads.rs:139
+#: crates/ui-egui/src/levelheads.rs:157
 msgid "Head at the right of {}"
 msgstr ""
 
@@ -12424,7 +12424,7 @@ msgstr "Baş Yüksekliği"
 msgid "Heads"
 msgstr ""
 
-#: crates/ui-egui/src/levelheads.rs:278
+#: crates/ui-egui/src/levelheads.rs:310
 msgid "Heads in This View"
 msgstr ""
 
@@ -13833,11 +13833,11 @@ msgstr "Lento Dikmeleri"
 msgid "Jog"
 msgstr "Kıvrım"
 
-#: crates/ui-egui/src/levelheads.rs:181
+#: crates/ui-egui/src/levelheads.rs:208
 msgid "Jog the left end of {}"
 msgstr ""
 
-#: crates/ui-egui/src/levelheads.rs:182
+#: crates/ui-egui/src/levelheads.rs:209
 msgid "Jog the right end of {}"
 msgstr ""
 
@@ -14376,7 +14376,7 @@ msgstr "Dosyanın parametresini dışarıda bırak."
 msgid "Left"
 msgstr "Sol"
 
-#: crates/ui-egui/src/levelheads.rs:293
+#: crates/ui-egui/src/levelheads.rs:325
 msgid "Left Head"
 msgstr ""
 
@@ -22829,7 +22829,7 @@ msgstr "Mahya Tahtası"
 msgid "Right"
 msgstr "Sağ"
 
-#: crates/ui-egui/src/levelheads.rs:294
+#: crates/ui-egui/src/levelheads.rs:326
 msgid "Right Head"
 msgstr ""
 
@@ -24876,7 +24876,7 @@ msgstr ""
 msgid "Shows an empty cell instead of 0 when a numeric field's value is zero (e.g. a parameter with no value); the sheet, PDF, on-screen table and CSV/XLSX exports all leave those cells empty."
 msgstr ""
 
-#: crates/ui-egui/src/levelheads.rs:151
+#: crates/ui-egui/src/levelheads.rs:176
 msgid "Shows or hides the level's head at this end, in this view only. Set as the level's type has it, it follows the type again."
 msgstr ""
 
@@ -31401,11 +31401,11 @@ msgstr "Sahanlıkların başladığı, döndüğü ve bittiği yerler"
 msgid "Where the Survey Point is on the globe, in WGS84 degrees: the active location's east and north are worked out from it."
 msgstr "Ölçüm Noktası'nın yerküre üzerindeki yeri, WGS84 derecesi olarak: etkin konumun doğu ve kuzey değerleri ondan hesaplanır."
 
-#: crates/ui-egui/src/levelheads.rs:206
+#: crates/ui-egui/src/levelheads.rs:236
 msgid "Where the jog of {} leaves its line"
 msgstr ""
 
-#: crates/ui-egui/src/levelheads.rs:207
+#: crates/ui-egui/src/levelheads.rs:237
 msgid "Where the jog of {} meets its head"
 msgstr ""
 
