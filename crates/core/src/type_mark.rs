@@ -14,6 +14,10 @@ use crate::model::{Guid, Model, ParameterKind, ProjectParameter, Scope};
 /// What it is called until the project renames it.
 pub const TYPE_MARK: &str = msg!("Type Mark");
 
+/// What it says it is, in the project's language where that has it. Its name stays as every field's is, in English, by which a
+/// tag type or a schedule may name it before the parameter is there.
+const SAYS: &str = msg!("A short name for the type, which tags and schedules show");
+
 /// The parameter's GUID in every project.
 pub const GUID: Guid = Guid::from_u128(0x6e95_08c5_5666_449c_b72c_8473_9fe8_933f);
 
@@ -105,7 +109,7 @@ pub(crate) fn declare(m: &mut Model, cat: &str) -> Result<(), String> {
     let p = ProjectParameter {
         kind: ParameterKind::Text,
         categories,
-        description: "A short name for the type, which tags and schedules show".into(),
+        description: m.language.word(SAYS).into(),
         group: crate::family::Under::read("Identity Data"),
         scope: Scope::Type,
         ..ProjectParameter::default()
