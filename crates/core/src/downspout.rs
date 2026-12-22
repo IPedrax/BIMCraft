@@ -85,8 +85,8 @@ pub(crate) struct Outlet {
     pub ends: [P2; 2],
     /// The place on that line.
     pub at: P2,
-    /// How far out from the line the trough's lowest place is, how high it is, and how low the gutter and the fascia behind
-    /// it reach.
+    /// How far out from the line the trough's lowest place is, how high it is, and how low the gutter, and the fascia and
+    /// the roof's edge behind it, reach.
     pub out: f64,
     pub z: f64,
     pub bottom: f64,
@@ -324,7 +324,7 @@ pub fn shape(m: &Model, d: &Downspout) -> Result<Shape, &'static str> {
     let kick = depth * 1.5;
     let mouth = floor + sin * depth / 2.0;
     let shoe = mouth + kick * cos;
-    // Out of the gutter, clear of it and of the fascia behind it.
+    // Out of the gutter, clear of it and of the fascia and the roof's edge behind it.
     let neck = o.bottom - depth;
     if neck < shoe + depth {
         return Err("its foot is too near the gutter for a pipe between them");

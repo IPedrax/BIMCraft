@@ -106,6 +106,26 @@ fn a_downspout_stands_against_the_wall_farthest_out_and_runs_straight_down_witho
 }
 
 #[test]
+fn a_downspout_from_a_gutter_on_the_roofs_top_edge_drops_clear_of_the_roof_before_it_turns() {
+    let (mut s, _, roof) = house();
+    run(&mut s, "gutter_remove", json!({"roof": roof, "gutter": 0}));
+    run(&mut s, "gutter", json!({"roof": roof, "type": "Half Round 5 in", "on": "top"}));
+    let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [2000, -900]})));
+    let Some(Element::Roof(r)) = s.model.elements.get(roof) else { panic!("no roof") };
+    let under = s.model.roof_eave_height(r);
+    let made = shape(&s, id);
+    assert!(made.centre()[0][2] > under + 100.0, "the gutter hangs well above the underside");
+    // Beside the roof's edge, which stands 500 out from the walls' lines, all of the pipe is outside it.
+    for z in [under + 100.0, under + 50.0, under + 1.0] {
+        assert!(reach(&s, id, z).1 < -500.0, "{z}: {:?}", reach(&s, id, z));
+    }
+    // And then it goes back to the wall, whose face is 100 out.
+    let foot = made.span().0;
+    let (near, far) = reach(&s, id, foot + 1000.0);
+    assert!(made.note.is_none() && near > -300.0 && far < -100.0, "{near} to {far}");
+}
+
+#[test]
 fn a_downspout_follows_its_roof_and_its_wall() {
     let (mut s, walls, roof) = house();
     let id = id_of(&run(&mut s, "downspout", json!({"roof": roof, "at": [7500, -500]})));
