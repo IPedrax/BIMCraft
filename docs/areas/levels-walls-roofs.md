@@ -293,7 +293,8 @@ and adds those `picked` names, and `modify {locks}` takes locks off, as Revit's 
 themselves to meet it again, so the soffit follows the roof and walls it was picked on; undo takes both back together. A
 soffit moved or redrawn by the command keeps only the locks that still hold; one the command made (a copy, a paste) keeps
 each lock that still lies along its host, takes the edge or face it lies along now (the roof copied with it), or lets go,
-and is never pulled back to the original's roof. A host deleted leaves its line where it was, unlocked, and a roof whose
+and is never pulled back to the original's roof. A wall flipped keeps the soffit on the side it was on: the lock names the
+face now there. A host deleted leaves its line where it was, unlocked, and a roof whose
 footprint is drawn again takes each lock to the edge its line still lies along (drawn from another corner, or the edge cut
 in two), else with its edge to its new number (`fascia::remap_edges`), letting go where the edge is gone. `elements` gives its `thickness`, `area_m2`, `perimeter_m` (its outline and openings) and `volume_m3`. `modify` changes its type, level,
 offset, slope and arrow; `type {category: "soffit"}` makes a type; move, rotate, mirror, scale, Change Base Level, copy and
