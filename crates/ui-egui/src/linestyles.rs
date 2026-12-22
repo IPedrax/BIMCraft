@@ -8,7 +8,7 @@ use bimcraft_i18n::msg;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bimcraft_core::lines::{LinePattern, LineStyle, SOLID, Segment};
+use bimcraft_core::lines::{LineCap, LinePattern, LineStyle, SOLID, Segment};
 use bimcraft_core::model::Model;
 use bimcraft_core::pen::{MAX_PEN, Pen};
 use egui::{Align, Button, ComboBox, Context, Grid, Id as UiId, Layout, RichText, Role, ScrollArea, Sense, TextEdit, Ui, WidgetInfo, vec2};
@@ -40,6 +40,7 @@ struct StyleRow {
     pen: Pen,
     color: [u8; 3],
     pattern: Option<usize>,
+    cap: LineCap,
 }
 
 /// The Line Styles dialog: its tab, the styles and patterns as edited, and the pattern whose segments show.
@@ -68,6 +69,7 @@ impl LineStylesDialog {
                 pen: s.pen,
                 color: s.color,
                 pattern: s.pattern.as_ref().and_then(|p| patterns.iter().position(|r| r.name == *p)),
+                cap: s.cap,
             })
             .collect();
         let gone = vec![false; patterns.len()];
@@ -180,8 +182,8 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
     let names: Vec<(usize, String)> = d.live().map(|(i, p)| (i, p.name.clone())).collect();
     let mut delete = None;
     ScrollArea::vertical().max_height(dialog_room(ui, below + dialog_row(ui))).show(ui, |ui| {
-        Grid::new("line-styles").striped(true).num_columns(5).show(ui, |ui| {
-            for h in ["Name", msg!("Line Weight"), msg!("Colour"), "Pattern", ""] {
+        Grid::new("line-styles").striped(true).num_columns(6).show(ui, |ui| {
+            for h in ["Name", msg!("Line Weight"), msg!("Colour"), "Pattern", msg!("End Cap"), ""] {
                 ui.label(RichText::new(t(h)).strong());
             }
             ui.end_row();
@@ -208,6 +210,14 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
                     }
                 });
                 c.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, label.clone()));
+                let cap_label = tf("{}: End Cap", &[&who]);
+                let cap_combo =
+                    ComboBox::from_id_salt(("line-style-cap", i)).selected_text(t(s.cap.label())).width(96.0).show_ui(ui, |ui| {
+                        for each in LineCap::ALL {
+                            ui.selectable_value(&mut s.cap, each, t(each.label()));
+                        }
+                    });
+                cap_combo.response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, cap_label.clone()));
                 if named_button(ui, t("Delete"), tf("{}: Delete", &[&who])) {
                     delete = Some(i);
                 }
@@ -221,7 +231,7 @@ fn styles_tab(ui: &mut Ui, d: &mut LineStylesDialog, below: f32) {
     if ui.button(t("New Style")).clicked() {
         let taken: Vec<&str> = d.styles.iter().map(|s| s.name.as_str()).collect();
         let name = fresh(t("Style"), &taken);
-        d.styles.push(StyleRow { was: None, name, pen: Pen::FINE, color: [0, 0, 0], pattern: None });
+        d.styles.push(StyleRow { was: None, name, pen: Pen::FINE, color: [0, 0, 0], pattern: None, cap: LineCap::Round });
     }
 }
 
@@ -300,11 +310,11 @@ impl LineStylesDialog {
         out.extend(styles.renames.iter().map(|(from, to)| ("line_style", json!({"name": from, "rename": to}))));
         for s in &self.styles {
             let pattern = s.pattern.and_then(|i| self.patterns.get(i)).map(|p| p.name.clone());
-            let mine = LineStyle { pen: s.pen, color: s.color, pattern: pattern.clone() };
+            let mine = LineStyle { pen: s.pen, color: s.color, pattern: pattern.clone(), cap: s.cap };
             // A pattern renamed renames it in the style already: what the style holds then is what to compare.
             if !s.was.as_ref().and_then(|w| m.line_styles.get(w)).is_some_and(|x| styles_match(x, &mine, self)) {
                 let pattern = pattern.map_or_else(|| json!(SOLID), |p| json!(p));
-                out.push(("line_style", json!({"name": s.name, "pen": s.pen, "color": s.color, "pattern": pattern})));
+                out.push(("line_style", json!({"name": s.name, "pen": s.pen, "color": s.color, "pattern": pattern, "cap": s.cap})));
             }
         }
         out.extend(styles.deletes.iter().map(|n| ("line_style", json!({"name": n, "delete": true}))));
@@ -316,7 +326,7 @@ impl LineStylesDialog {
 /// Whether the project's style `x` is the draft's `mine`, its pattern read through any rename the draft makes.
 fn styles_match(x: &LineStyle, mine: &LineStyle, d: &LineStylesDialog) -> bool {
     let renamed = |n: &String| d.patterns.iter().find(|r| r.was.as_ref() == Some(n)).map_or_else(|| n.clone(), |r| r.name.clone());
-    x.pen == mine.pen && x.color == mine.color && x.pattern.as_ref().map(renamed) == mine.pattern
+    x.pen == mine.pen && x.color == mine.color && x.cap == mine.cap && x.pattern.as_ref().map(renamed) == mine.pattern
 }
 
 impl BimApp {
@@ -326,7 +336,7 @@ impl BimApp {
         let (mut ok, mut apply, mut cancel) = (false, false, false);
         let editing = d.creator.is_some();
         let drawn = bimcraft_core::lines::make::from_drawn(&self.session.model, &self.selection);
-        let r = Modal::new(UiId::unique("line-styles"), t("Line Styles")).width(640.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("line-styles"), t("Line Styles")).width(740.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 if editing {
                     ui.disable();

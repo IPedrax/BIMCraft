@@ -238,7 +238,7 @@ msgstr ""
 msgid "; and {} more"
 msgstr "; і ще {}"
 
-#: crates/ui-egui/src/linestyles.rs:404
+#: crates/ui-egui/src/linestyles.rs:414
 #: crates/ui-egui/src/properties.rs:6368
 msgid "<By Category>"
 msgstr "<За категорією>"
@@ -716,7 +716,7 @@ msgstr "Імʼя параметра - це слова в одному рядку
 msgid "A part of the ramp rises too high without a landing. Add a landing."
 msgstr "Частина рампи піднімається занадто високо без посадки. Додайте посадку."
 
-#: crates/ui-egui/src/linestyles.rs:267
+#: crates/ui-egui/src/linestyles.rs:277
 msgid "A pattern made of the detail lines selected, to adjust before it is saved."
 msgstr "Візерунок, створений із вибраних ліній деталей, для коригування перед його збереженням."
 
@@ -2237,7 +2237,7 @@ msgstr "Застосовується до всіх переглядів; при�
 #: crates/ui-egui/src/editor/document.rs:2873
 #: crates/ui-egui/src/graphics.rs:513
 #: crates/ui-egui/src/halftone.rs:65
-#: crates/ui-egui/src/linestyles.rs:357
+#: crates/ui-egui/src/linestyles.rs:367
 #: crates/ui-egui/src/lineweights.rs:163
 #: crates/ui-egui/src/objectstyles.rs:121
 #: crates/ui-egui/src/parameters.rs:910
@@ -3587,6 +3587,7 @@ msgstr "Вбудований — тільки для читання"
 msgid "Bullnose"
 msgstr ""
 
+#: crates/core/src/lines.rs:168
 #: crates/ui-egui/src/curtain.rs:360
 #: crates/ui-rune/src/messages.rs:53
 msgid "Butt"
@@ -3853,7 +3854,7 @@ msgstr "Камера: клацніть там, де стоїть її око, а
 #: crates/ui-egui/src/groups.rs:575
 #: crates/ui-egui/src/halftone.rs:66
 #: crates/ui-egui/src/inquiry.rs:151
-#: crates/ui-egui/src/linestyles.rs:358
+#: crates/ui-egui/src/linestyles.rs:368
 #: crates/ui-egui/src/lineweights.rs:160
 #: crates/ui-egui/src/lineweights.rs:164
 #: crates/ui-egui/src/links.rs:112
@@ -4250,7 +4251,7 @@ msgstr ""
 msgid "Centimetres"
 msgstr "Сантиметри"
 
-#: crates/core/src/lines.rs:183
+#: crates/core/src/lines.rs:223
 #: crates/ui-egui/src/curtain.rs:416
 #: crates/ui-egui/src/editor.rs:1698
 #: crates/ui-egui/src/editor.rs:1785
@@ -4264,7 +4265,7 @@ msgstr "Центр"
 msgid "Centre Line"
 msgstr "Центральна лінія"
 
-#: crates/core/src/lines.rs:229
+#: crates/core/src/lines.rs:269
 msgid "Centre Lines"
 msgstr "Осьові лінії"
 
@@ -4298,7 +4299,7 @@ msgstr "Керамічна плитка"
 
 #: crates/ui-egui/src/editor/sketch.rs:1890
 #: crates/ui-egui/src/lib.rs:8897
-#: crates/ui-egui/src/linestyles.rs:443
+#: crates/ui-egui/src/linestyles.rs:453
 #: crates/ui-egui/src/structure.rs:294
 #: crates/ui-rune/src/ui/family/sketch.rs:207
 msgid "Chain"
@@ -6070,7 +6071,7 @@ msgstr "Кольори призначаються по черзі відкрит
 #: crates/ui-egui/src/editor.rs:1851
 #: crates/ui-egui/src/export/mod.rs:751
 #: crates/ui-egui/src/export/mod.rs:753
-#: crates/ui-egui/src/linestyles.rs:184
+#: crates/ui-egui/src/linestyles.rs:186
 #: crates/ui-egui/src/properties.rs:1876
 #: crates/ui-egui/src/site/surface.rs:313
 msgid "Colour"
@@ -7544,8 +7545,8 @@ msgstr "Циліндр"
 msgid "Cyrillic Upper"
 msgstr "Верхня кирилиця"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "DN"
 msgstr "ВНИЗ"
 
@@ -7571,11 +7572,11 @@ msgstr "Темний режим"
 msgid "Dark UI, Light Canvas"
 msgstr "Темний інтерфейс, світле полотно"
 
-#: crates/core/src/lines.rs:178
+#: crates/core/src/lines.rs:218
 msgid "Dash"
 msgstr "Штрих"
 
-#: crates/core/src/lines.rs:181
+#: crates/core/src/lines.rs:221
 msgid "Dash Dot"
 msgstr "Штрих-крапка"
 
@@ -7769,8 +7770,8 @@ msgstr "Градуси, 6:12 або 50%. Натисніть Enter, потім Ap
 #: crates/ui-egui/src/fillpatterns.rs:581
 #: crates/ui-egui/src/graphics.rs:592
 #: crates/ui-egui/src/linestyles/creator.rs:182
-#: crates/ui-egui/src/linestyles.rs:211
-#: crates/ui-egui/src/linestyles.rs:246
+#: crates/ui-egui/src/linestyles.rs:221
+#: crates/ui-egui/src/linestyles.rs:256
 #: crates/ui-egui/src/lineweights.rs:57
 #: crates/ui-egui/src/materials.rs:377
 #: crates/ui-egui/src/phasing.rs:728
@@ -8281,6 +8282,10 @@ msgstr "Розмір діаметра: виберіть круглу колон�
 msgid "Diameter Symbol"
 msgstr "Діаметр символ"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/ui-egui/src/parameters.rs:853
 msgid "Dictionaries"
 msgstr "словники"
@@ -8662,7 +8667,7 @@ msgstr "Мансардні"
 msgid "Dormer: click a roof's slope where its front wall goes; the roof opens under it"
 msgstr "Мансардне вікно: клацніть по схилу даху там, де йде його передня стінка; під ним відкривається дах"
 
-#: crates/core/src/lines.rs:180
+#: crates/core/src/lines.rs:220
 #: crates/ui-egui/src/dimtypes.rs:132
 #: crates/ui-egui/src/editor/document.rs:919
 #: crates/ui-egui/src/editor/document.rs:969
@@ -9197,7 +9202,7 @@ msgstr "край {}"
 
 #: crates/ui-egui/src/browser.rs:1679
 #: crates/ui-egui/src/browser.rs:1681
-#: crates/ui-egui/src/linestyles.rs:243
+#: crates/ui-egui/src/linestyles.rs:253
 #: crates/ui-egui/src/parameters.rs:1976
 #: crates/ui-egui/src/presets.rs:328
 #: crates/ui-egui/src/properties.rs:2230
@@ -9777,6 +9782,10 @@ msgstr "Кінець уздовж"
 msgid "End Angle"
 msgstr "Кінцевий кут"
 
+#: crates/ui-egui/src/linestyles.rs:186
+msgid "End Cap"
+msgstr ""
+
 #: crates/ui-egui/src/properties.rs:3423
 msgid "End Height"
 msgstr "Кінцева висота"
@@ -9858,7 +9867,7 @@ msgid "Enter a length in the project's units."
 msgstr "Введіть довжину в одиницях проєкту."
 
 #: crates/ui-egui/src/linestyles/creator.rs:241
-#: crates/ui-egui/src/linestyles.rs:93
+#: crates/ui-egui/src/linestyles.rs:95
 msgid "Enter a name for every style and pattern."
 msgstr "Введіть назву для кожного стилю та візерунка."
 
@@ -11706,7 +11715,7 @@ msgstr ""
 msgid "From Database…"
 msgstr ""
 
-#: crates/ui-egui/src/linestyles.rs:265
+#: crates/ui-egui/src/linestyles.rs:275
 msgid "From Drawn Lines"
 msgstr "З намальованих ліній"
 
@@ -11987,7 +11996,7 @@ msgstr "Параметри графічного відображення..."
 msgid "Graphic Overrides"
 msgstr "Графічні перевизначення"
 
-#: crates/ui-egui/src/linestyles.rs:230
+#: crates/ui-egui/src/linestyles.rs:240
 msgid "Graphic segments in mm on paper, repeating along the centerline."
 msgstr "Графічні сегменти в мм на папері, що повторюються по осьовій лінії."
 
@@ -12045,7 +12054,7 @@ msgid "Grid (GR): click its two ends"
 msgstr "Сітка (GR): клацніть її два кінці"
 
 #: crates/core/src/grids.rs:29
-#: crates/core/src/lines.rs:199
+#: crates/core/src/lines.rs:239
 msgid "Grid - ASME Chain"
 msgstr "Сітка - ASME ланцюгова"
 
@@ -12058,7 +12067,7 @@ msgid "Grid - Architectural"
 msgstr "Сітка - архітектурна"
 
 #: crates/core/src/grids.rs:30
-#: crates/core/src/lines.rs:200
+#: crates/core/src/lines.rs:240
 msgid "Grid - Architectural Chain"
 msgstr "Сітка - архітектурна ланцюгова"
 
@@ -12067,7 +12076,7 @@ msgid "Grid - Compact"
 msgstr "Сітка - компактна"
 
 #: crates/core/src/grids.rs:31
-#: crates/core/src/lines.rs:201
+#: crates/core/src/lines.rs:241
 msgid "Grid - Compact Dash Dot"
 msgstr "Сітка - компактна штрих-крапка"
 
@@ -12080,7 +12089,7 @@ msgid "Grid - DIN 1356"
 msgstr "Сітка - DIN 1356"
 
 #: crates/core/src/grids.rs:28
-#: crates/core/src/lines.rs:198
+#: crates/core/src/lines.rs:238
 msgid "Grid - DIN Dash Dot"
 msgstr "Сітка - DIN штрих-крапка"
 
@@ -12089,7 +12098,7 @@ msgid "Grid - ISO 128"
 msgstr "Сітка - ISO 128"
 
 #: crates/core/src/grids.rs:27
-#: crates/core/src/lines.rs:197
+#: crates/core/src/lines.rs:237
 msgid "Grid - ISO Dash Dot"
 msgstr "Сітка - ISO штрих-крапка"
 
@@ -12247,7 +12256,7 @@ msgstr "Гіпсокартон"
 msgid "Habit"
 msgstr ""
 
-#: crates/core/src/lines.rs:224
+#: crates/core/src/lines.rs:264
 #: crates/ui-egui/src/graphics.rs:1561
 msgid "Hairline"
 msgstr "Надтонка"
@@ -12469,7 +12478,7 @@ msgstr "Утримуючи його основною кнопкою, він по
 msgid "Help (Markdown)…"
 msgstr "Довідка (Markdown)…"
 
-#: crates/core/src/lines.rs:182
+#: crates/core/src/lines.rs:222
 msgid "Hidden"
 msgstr "Прихована"
 
@@ -12488,7 +12497,7 @@ msgstr "Стиль прихованої лінії"
 msgid "Hidden Line and Wireframe always draw their edges"
 msgstr "Hidden Line і Wireframe завжди малюють свої краї"
 
-#: crates/core/src/lines.rs:216
+#: crates/core/src/lines.rs:256
 #: crates/ui-egui/src/railingtype.rs:863
 msgid "Hidden Lines"
 msgstr "Приховані лінії"
@@ -14644,23 +14653,23 @@ msgstr "Лінійні візерунки: тире, крапки, пробіл�
 
 #: crates/ui-egui/src/editor.rs:1662
 #: crates/ui-egui/src/editor.rs:1694
-#: crates/ui-egui/src/linestyles.rs:423
-#: crates/ui-egui/src/linestyles.rs:440
+#: crates/ui-egui/src/linestyles.rs:433
+#: crates/ui-egui/src/linestyles.rs:450
 #: crates/ui-egui/src/properties.rs:8740
 #: crates/ui-egui/src/sketch.rs:1961
 #: crates/ui-rune/src/messages.rs:200
 msgid "Line Style"
 msgstr "Стиль лінії"
 
-#: crates/ui-egui/src/linestyles.rs:415
-#: crates/ui-egui/src/linestyles.rs:432
+#: crates/ui-egui/src/linestyles.rs:425
+#: crates/ui-egui/src/linestyles.rs:442
 #: crates/ui-egui/src/sketch.rs:1949
 msgid "Line Style:"
 msgstr "Стиль лінії:"
 
 #: crates/core/src/commands.rs:3925
 #: crates/ui-egui/src/asset_manager.rs:22
-#: crates/ui-egui/src/linestyles.rs:329
+#: crates/ui-egui/src/linestyles.rs:339
 msgid "Line Styles"
 msgstr "Стилі ліній"
 
@@ -14675,7 +14684,7 @@ msgstr "Наскрізна лінія"
 
 #: crates/ui-egui/src/dimtypes.rs:137
 #: crates/ui-egui/src/gridtypes.rs:106
-#: crates/ui-egui/src/linestyles.rs:184
+#: crates/ui-egui/src/linestyles.rs:186
 msgid "Line Weight"
 msgstr "Вага лінії"
 
@@ -15178,7 +15187,7 @@ msgstr "Заблокований сегмент {}"
 msgid "Log"
 msgstr "Журнал"
 
-#: crates/core/src/lines.rs:179
+#: crates/core/src/lines.rs:219
 msgid "Long Dash"
 msgstr "Довгий штрих"
 
@@ -15787,7 +15796,7 @@ msgstr "Механічний"
 msgid "Medium"
 msgstr "Середній"
 
-#: crates/core/src/lines.rs:215
+#: crates/core/src/lines.rs:255
 msgid "Medium Lines"
 msgstr "Середні лінії"
 
@@ -16672,7 +16681,7 @@ msgstr "Мої пресети"
 msgid "N/S"
 msgstr "N/S"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "NOT ENCLOSED"
 msgstr "НЕ ОГОРОДЖЕНО"
 
@@ -16917,7 +16926,7 @@ msgid "New Parameter…"
 msgstr "Новий параметр…"
 
 #: crates/ui-egui/src/fillpatterns.rs:608
-#: crates/ui-egui/src/linestyles.rs:261
+#: crates/ui-egui/src/linestyles.rs:271
 msgid "New Pattern"
 msgstr "Новий шаблон"
 
@@ -16954,7 +16963,7 @@ msgstr "Новий набір"
 msgid "New Sheet"
 msgstr "Новий аркуш"
 
-#: crates/ui-egui/src/linestyles.rs:221
+#: crates/ui-egui/src/linestyles.rs:231
 msgid "New Style"
 msgstr "Новий стиль"
 
@@ -17861,7 +17870,7 @@ msgstr "Числовий"
 #: crates/ui-egui/src/graphics.rs:1219
 #: crates/ui-egui/src/halftone.rs:67
 #: crates/ui-egui/src/inquiry.rs:152
-#: crates/ui-egui/src/linestyles.rs:359
+#: crates/ui-egui/src/linestyles.rs:369
 #: crates/ui-egui/src/lineweights.rs:165
 #: crates/ui-egui/src/links.rs:113
 #: crates/ui-egui/src/mesh.rs:197
@@ -18665,7 +18674,7 @@ msgstr ""
 msgid "Overhang:"
 msgstr "Звис:"
 
-#: crates/core/src/lines.rs:230
+#: crates/core/src/lines.rs:270
 msgid "Overhead Lines"
 msgstr "Повітряні лінії"
 
@@ -19148,7 +19157,7 @@ msgstr "Шлях до Python"
 #: crates/ui-egui/src/editor.rs:1688
 #: crates/ui-egui/src/fillpatterns.rs:263
 #: crates/ui-egui/src/fillpatterns.rs:618
-#: crates/ui-egui/src/linestyles.rs:276
+#: crates/ui-egui/src/linestyles.rs:286
 #: crates/ui-egui/src/materials.rs:571
 #: crates/ui-rune/src/discipline/patternlines.rs:134
 #: crates/ui-rune/src/discipline/patternlines.rs:189
@@ -21336,7 +21345,7 @@ msgstr "Запит"
 msgid "Query used"
 msgstr "Використаний запит"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "REDUNDANT"
 msgstr "НАДЛИШКОВИЙ"
 
@@ -23144,6 +23153,7 @@ msgstr "Обертання по Y:"
 msgid "Rotation Z"
 msgstr "Обертання по Z:"
 
+#: crates/core/src/lines.rs:166
 #: crates/ui-egui/src/properties.rs:5785
 msgid "Round"
 msgstr "Округла"
@@ -25636,6 +25646,7 @@ msgstr "Висоти плям, що належать цьому стандарт
 msgid "Spread evenly"
 msgstr "Поза «69»"
 
+#: crates/core/src/lines.rs:167
 #: crates/ui-egui/src/properties.rs:2378
 msgid "Square"
 msgstr ""
@@ -26156,7 +26167,7 @@ msgstr "Жеребець"
 msgid "Studio"
 msgstr "Студії"
 
-#: crates/ui-egui/src/linestyles.rs:223
+#: crates/ui-egui/src/linestyles.rs:233
 #: crates/ui-egui/src/sectiontypes.rs:59
 msgid "Style"
 msgstr "Стиль"
@@ -27748,7 +27759,7 @@ msgstr "Переїзд не знаходиться на відстані."
 #: crates/ui-egui/src/fillpatterns.rs:231
 #: crates/ui-egui/src/fillpatterns.rs:436
 #: crates/ui-egui/src/linestyles/creator.rs:243
-#: crates/ui-egui/src/linestyles.rs:96
+#: crates/ui-egui/src/linestyles.rs:98
 msgid "The name `{}` is already in use."
 msgstr "Імʼя `{}`'я вже в користуванні."
 
@@ -27920,7 +27931,7 @@ msgid "The project and the code both measure room areas at {}."
 msgstr "Проєкт і код, як і заміри приміщень на {}."
 
 #: crates/ui-egui/src/fillpatterns.rs:217
-#: crates/ui-egui/src/linestyles.rs:87
+#: crates/ui-egui/src/linestyles.rs:89
 msgid "The project changed while this window was open: Cancel, and open it again."
 msgstr "Проєкт змінив, поки це вікно було відкрито: Скасування, і відкрити його знову."
 
@@ -28668,7 +28679,7 @@ msgstr "Товщина"
 msgid "Thickness:"
 msgstr "Товщина:"
 
-#: crates/core/src/lines.rs:213
+#: crates/core/src/lines.rs:253
 #: crates/core/src/shortcuts.rs:31
 #: crates/ui-egui/src/editor/document.rs:1011
 #: crates/ui-egui/src/lib.rs:7176
@@ -29832,8 +29843,8 @@ msgstr "Види, відокремлені комами"
 msgid "Typical Panel"
 msgstr ""
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "UP"
 msgstr "ВГОРУ"
 
@@ -31143,7 +31154,7 @@ msgstr "Який план бачиться між низом свого вигл
 msgid "What a view leaves out stays in the model, its schedules and IFC."
 msgstr "Який вид виходить в модель, його розклад і IFC."
 
-#: crates/ui-egui/src/linestyles.rs:178
+#: crates/ui-egui/src/linestyles.rs:180
 msgid "What detail lines draw in: a pen, a colour and a line pattern."
 msgstr "Які деталі викреслюють лінії: ручка, колір і шаблон лінії."
 
@@ -31391,8 +31402,8 @@ msgstr "Про нас"
 msgid "Why"
 msgstr "Чому"
 
-#: crates/core/src/lines.rs:227
-#: crates/ui-egui/src/linestyles.rs:412
+#: crates/core/src/lines.rs:267
+#: crates/ui-egui/src/linestyles.rs:422
 msgid "Wide Lines"
 msgstr "Широкі лінії"
 
@@ -34270,17 +34281,17 @@ msgstr "{}:"
 msgid "{}: A number is expected"
 msgstr "{}: Очікується номер"
 
-#: crates/ui-egui/src/linestyles.rs:194
+#: crates/ui-egui/src/linestyles.rs:196
 msgid "{}: Colour"
 msgstr "{}: Колір"
 
 #: crates/ui-egui/src/fillpatterns.rs:581
-#: crates/ui-egui/src/linestyles.rs:211
-#: crates/ui-egui/src/linestyles.rs:246
+#: crates/ui-egui/src/linestyles.rs:221
+#: crates/ui-egui/src/linestyles.rs:256
 msgid "{}: Delete"
 msgstr "{}: Видалити"
 
-#: crates/ui-egui/src/linestyles.rs:243
+#: crates/ui-egui/src/linestyles.rs:253
 msgid "{}: Edit"
 msgstr "{}: Редагувати"
 
@@ -34296,13 +34307,17 @@ msgstr "{}: Редагувати шаблони"
 msgid "{}: End"
 msgstr "{}: Кінець"
 
-#: crates/ui-egui/src/linestyles.rs:191
+#: crates/ui-egui/src/linestyles.rs:213
+msgid "{}: End Cap"
+msgstr ""
+
+#: crates/ui-egui/src/linestyles.rs:193
 msgid "{}: Line Weight"
 msgstr "{}: Вага лінії"
 
 #: crates/ui-egui/src/fillpatterns.rs:542
-#: crates/ui-egui/src/linestyles.rs:190
-#: crates/ui-egui/src/linestyles.rs:241
+#: crates/ui-egui/src/linestyles.rs:192
+#: crates/ui-egui/src/linestyles.rs:251
 msgid "{}: Name"
 msgstr "{}: Імʼя"
 
@@ -34312,7 +34327,7 @@ msgstr "{}: Імʼя"
 msgid "{}: Out of range"
 msgstr "{}: Немає діапазону"
 
-#: crates/ui-egui/src/linestyles.rs:197
+#: crates/ui-egui/src/linestyles.rs:199
 msgid "{}: Pattern"
 msgstr "{}: Візерунок"
 

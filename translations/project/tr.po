@@ -74,6 +74,10 @@ msgstr "Tuğla"
 msgid "Brick 225 x 75"
 msgstr "Tuğla 225 × 75"
 
+#: crates/core/src/lines.rs:168
+msgid "Butt"
+msgstr ""
+
 #: crates/core/src/commands.rs:10040
 msgid "Camera"
 msgstr "Kamera"
@@ -91,15 +95,15 @@ msgstr "Kategori"
 msgid "Ceiling Luminaire"
 msgstr "Tavan Armatürü"
 
-#: crates/core/src/render.rs:6721
+#: crates/core/src/render.rs:6797
 msgid "Ceiling Plan"
 msgstr "Tavan Planı"
 
-#: crates/core/src/lines.rs:183
+#: crates/core/src/lines.rs:223
 msgid "Centre"
 msgstr "Eksen Çizgisi"
 
-#: crates/core/src/lines.rs:229
+#: crates/core/src/lines.rs:269
 msgid "Centre Lines"
 msgstr "Eksen Çizgileri"
 
@@ -194,16 +198,16 @@ msgstr ""
 msgid "Cut to Clipboard"
 msgstr "Panoya Kes"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "DN"
 msgstr "AŞAĞI"
 
-#: crates/core/src/lines.rs:178
+#: crates/core/src/lines.rs:218
 msgid "Dash"
 msgstr "Kesik Çizgi"
 
-#: crates/core/src/lines.rs:181
+#: crates/core/src/lines.rs:221
 msgid "Dash Dot"
 msgstr "Noktalı Kesik Çizgi"
 
@@ -272,6 +276,10 @@ msgstr "Çapraz Yukarı"
 msgid "Diameter"
 msgstr "Çap"
 
+#: crates/core/src/lines.rs:169
+msgid "Diamond"
+msgstr ""
+
 #: crates/core/src/fixtures.rs:298
 msgid "Distribution Board"
 msgstr "Dağıtım Panosu"
@@ -284,7 +292,7 @@ msgstr "Dağıtım Sistemi"
 msgid "Door Schedule"
 msgstr "Kapı Çizelgesi"
 
-#: crates/core/src/lines.rs:180
+#: crates/core/src/lines.rs:220
 msgid "Dot"
 msgstr "Nokta"
 
@@ -447,7 +455,7 @@ msgid "Gravel"
 msgstr "Çakıl"
 
 #: crates/core/src/grids.rs:29
-#: crates/core/src/lines.rs:199
+#: crates/core/src/lines.rs:239
 msgid "Grid - ASME Chain"
 msgstr "Aks - ASME Zincir Çizgisi"
 
@@ -460,7 +468,7 @@ msgid "Grid - Architectural"
 msgstr "Aks - Mimari"
 
 #: crates/core/src/grids.rs:30
-#: crates/core/src/lines.rs:200
+#: crates/core/src/lines.rs:240
 msgid "Grid - Architectural Chain"
 msgstr "Aks - Mimari Zincir Çizgisi"
 
@@ -469,7 +477,7 @@ msgid "Grid - Compact"
 msgstr "Aks - Sık Çizgi"
 
 #: crates/core/src/grids.rs:31
-#: crates/core/src/lines.rs:201
+#: crates/core/src/lines.rs:241
 msgid "Grid - Compact Dash Dot"
 msgstr "Aks - Sık Noktalı Kesik Çizgi"
 
@@ -482,7 +490,7 @@ msgid "Grid - DIN 1356"
 msgstr "Aks - DIN 1356"
 
 #: crates/core/src/grids.rs:28
-#: crates/core/src/lines.rs:198
+#: crates/core/src/lines.rs:238
 msgid "Grid - DIN Dash Dot"
 msgstr "Aks - DIN Noktalı Kesik Çizgi"
 
@@ -491,7 +499,7 @@ msgid "Grid - ISO 128"
 msgstr "Aks - ISO 128"
 
 #: crates/core/src/grids.rs:27
-#: crates/core/src/lines.rs:197
+#: crates/core/src/lines.rs:237
 msgid "Grid - ISO Dash Dot"
 msgstr "Aks - ISO Noktalı Kesik Çizgi"
 
@@ -514,7 +522,7 @@ msgstr "Alçı Levha"
 msgid "Habit"
 msgstr ""
 
-#: crates/core/src/lines.rs:224
+#: crates/core/src/lines.rs:264
 msgid "Hairline"
 msgstr "Kılcal Çizgi"
 
@@ -530,11 +538,11 @@ msgstr "Yatak Başlığı Yüksekliği"
 msgid "Height"
 msgstr "Yükseklik"
 
-#: crates/core/src/lines.rs:182
+#: crates/core/src/lines.rs:222
 msgid "Hidden"
 msgstr "Gizli"
 
-#: crates/core/src/lines.rs:216
+#: crates/core/src/lines.rs:256
 msgid "Hidden Lines"
 msgstr "Gizli Çizgiler"
 
@@ -637,7 +645,7 @@ msgstr "Fazlara Göre Yük Özeti"
 msgid "Location"
 msgstr "Konum"
 
-#: crates/core/src/lines.rs:179
+#: crates/core/src/lines.rs:219
 msgid "Long Dash"
 msgstr "Uzun Kesik Çizgi"
 
@@ -691,7 +699,7 @@ msgstr ""
 msgid "Mature Spread"
 msgstr ""
 
-#: crates/core/src/lines.rs:215
+#: crates/core/src/lines.rs:255
 msgid "Medium Lines"
 msgstr "Orta Kalınlıkta Çizgiler"
 
@@ -724,7 +732,7 @@ msgstr ""
 msgid "Mounting Height"
 msgstr "Montaj Yüksekliği"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "NOT ENCLOSED"
 msgstr "KAPALI DEĞİL"
 
@@ -795,7 +803,7 @@ msgstr "Kuruluş"
 msgid "Outlet"
 msgstr "Priz"
 
-#: crates/core/src/lines.rs:230
+#: crates/core/src/lines.rs:270
 msgid "Overhead Lines"
 msgstr "Kesit Üstü Çizgileri"
 
@@ -913,7 +921,7 @@ msgstr "Proje No."
 msgid "Property Line"
 msgstr "Parsel Sınırı"
 
-#: crates/core/src/render.rs:6372
+#: crates/core/src/render.rs:6448
 msgid "REDUNDANT"
 msgstr "YİNELENEN"
 
@@ -987,6 +995,10 @@ msgstr "Mahal Numarası"
 #: crates/core/src/schedule.rs:787
 msgid "Room Schedule"
 msgstr "Mahal Çizelgesi"
+
+#: crates/core/src/lines.rs:166
+msgid "Round"
+msgstr ""
 
 #: crates/core/src/fills.rs:418
 msgid "Sand"
@@ -1182,6 +1194,10 @@ msgstr "Boş Yuva"
 msgid "Spare"
 msgstr "Yedek"
 
+#: crates/core/src/lines.rs:167
+msgid "Square"
+msgstr ""
+
 #: crates/core/src/steel.rs:544
 msgid "Steel List"
 msgstr "Çelik Listesi"
@@ -1223,7 +1239,7 @@ msgstr ""
 msgid "Thickness"
 msgstr "Kalınlık"
 
-#: crates/core/src/lines.rs:213
+#: crates/core/src/lines.rs:253
 msgid "Thin Lines"
 msgstr "İnce Çizgiler"
 
@@ -1282,8 +1298,8 @@ msgstr "Açma Akımı"
 msgid "Type"
 msgstr "Tip"
 
-#: crates/core/src/render.rs:8712
-#: crates/core/src/render.rs:9228
+#: crates/core/src/render.rs:8788
+#: crates/core/src/render.rs:9304
 msgid "UP"
 msgstr "YUKARI"
 
@@ -1394,7 +1410,7 @@ msgstr "Metre Başına Ağırlık"
 msgid "West"
 msgstr "Batı"
 
-#: crates/core/src/lines.rs:227
+#: crates/core/src/lines.rs:267
 msgid "Wide Lines"
 msgstr "Kalın Çizgiler"
 
