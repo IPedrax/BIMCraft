@@ -781,17 +781,13 @@ mod tests {
         assert_eq!(bimcraft_core::element_json(&s.model, vp2)["title_margin"], json!(4.0));
 
         // Rename: the viewports and the library entry follow.
-        let entry = s.model.library.id(&bimcraft_core::library::Kind::ViewportType, "Detail").clone();
+        let entry = s.model.library.id(&bimcraft_core::library::Kind::ViewportType, "Detail");
         assert!(entry.is_some(), "a viewport type is a library entry");
         s.execute("viewport_type", &json!({"name":"Detail", "rename":"Detail A"})).unwrap();
         assert_eq!(viewport(&s, id).type_name, "Detail A");
         assert_eq!(viewport(&s, vp2).type_name, "Detail A");
         assert!(!s.model.viewport_types.contains_key("Detail") && s.model.viewport_types.contains_key("Detail A"));
-        assert_eq!(
-            s.model.library.id(&bimcraft_core::library::Kind::ViewportType, "Detail A").clone(),
-            entry,
-            "the rename keeps the entry's id"
-        );
+        assert_eq!(s.model.library.id(&bimcraft_core::library::Kind::ViewportType, "Detail A"), entry, "the rename keeps the entry's id");
         assert!(
             s.execute("viewport_type", &json!({"name":"Detail A","rename":DEFAULT_VIEWPORT})).is_err(),
             "a rename onto an existing type is refused"
