@@ -114,8 +114,18 @@ const PAST: f64 = 10.0;
 /// The profile of reveal `s` as it is cut: pressed in (its +x into the wall), and each edge that lies along the face carried
 /// [`LIP`] out of it. An outline that doesn't reach the face is left out: it would be a hollow in the wall nobody sees.
 fn pressed(m: &Model, s: &WallReveal) -> Result<Vec<Region>, String> {
-    let regions = m.profile_outline(&s.profile, &s.type_name).ok_or("its profile is gone")??;
-    let mut regions = crate::family::profile::placed(regions.to_vec(), P2(0.0, 0.0), 0.0, true);
+    let regions = match m.profile_outline(&s.profile, &s.type_name) {
+        Some(outline) => outline?.to_vec(),
+        // The starter groove before the first click has put it in the project: what that click cuts.
+        None => match starter(m) {
+            (name, type_name, size) if name == s.profile && type_name == s.type_name && !m.families.contains_key(&name) => {
+                let half = size / 2.0;
+                vec![Region { outer: vec![P2(0.0, -half), P2(size, -half), P2(size, half), P2(0.0, half)], holes: Vec::new() }]
+            }
+            _ => return Err("its profile is gone".into()),
+        },
+    };
+    let mut regions = crate::family::profile::placed(regions, P2(0.0, 0.0), 0.0, true);
     if !regions.iter().flat_map(|r| &r.outer).any(|p| p.0 < -TOL) {
         return Err(format!("profile `{}` has nothing at +x of its origin, which is the side a reveal presses into the wall", s.profile));
     }
@@ -339,9 +349,33 @@ pub(crate) fn meshes(m: &Model, id: Id, index: Option<&Index>) -> Vec<Vec<Tri>> 
     cutters(m, id, index).into_iter().map(|(_, t)| t).collect()
 }
 
-/// What reveal `s` would cut from wall `id` were it added, as the mesh that cuts it: what a tool shows before the click.
-pub fn preview(m: &Model, id: Id, s: &WallReveal) -> Vec<Tri> {
-    m.wall(id).and_then(|w| cutter(m, id, w, s, None).ok()).unwrap_or_default()
+/// Why wall `id` can't take reveal `s` were it added, if it can't: what lets a tool cut the others of several walls.
+pub fn refusal(m: &Model, id: Id, s: &WallReveal) -> Option<String> {
+    let w = m.wall(id)?;
+    let at = |r: &WallReveal| if s.vertical { r.along - s.along } else { r.height - s.height };
+    if w.reveals
+        .iter()
+        .any(|r| r.face == s.face && r.vertical == s.vertical && r.profile == s.profile && r.type_name == s.type_name && at(r).abs() <= TOL)
+    {
+        return Some("it has that reveal there".into());
+    }
+    cutter(m, id, w, s, None).err()
+}
+
+/// The step a reveal's height, or a vertical one's distance, takes from a pointer whose few pixels are `reach` mm: a snapped
+/// point's ([`crate::snap::step`]), or in a project in feet or inches the fraction of an inch near it, 1" to 1/8".
+pub fn step(m: &Model, reach: f64) -> f64 {
+    let step = crate::snap::step(crate::snap::Reach { point: reach, line: reach });
+    if !m.units.imperial() {
+        return step;
+    }
+    let part = match step {
+        s if s >= 10.0 => 1.0,
+        s if s >= 5.0 => 2.0,
+        s if s >= 2.0 => 4.0,
+        _ => 8.0,
+    };
+    25.4 / part
 }
 
 /// The reveals not cut, each in a sentence: a wall made thinner, lower or shorter than its reveal needs, and a wall whose
@@ -381,10 +415,6 @@ pub fn starter(m: &Model) -> (String, &'static str, f64) {
 /// How far under and over its origin profile `family`'s type `type_name` cuts as a reveal, mm; the starter's before it is in
 /// the project. None for a profile a reveal can't cut.
 pub fn reach_of(m: &Model, family: &str, type_name: &str) -> Option<(f64, f64)> {
-    if !m.families.contains_key(family) {
-        let (name, ty, size) = starter(m);
-        return (name == family && ty == type_name).then_some((-size / 2.0, size / 2.0));
-    }
     let (_, bottom, top) = reach(&pressed(m, &WallReveal::named(family, type_name)).ok()?);
     Some((bottom, top))
 }

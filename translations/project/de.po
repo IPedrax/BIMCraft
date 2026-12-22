@@ -950,7 +950,7 @@ msgstr ""
 msgid "Rev."
 msgstr ""
 
-#: crates/core/src/walls/sweeps/reveals.rs:378
+#: crates/core/src/walls/sweeps/reveals.rs:412
 msgid "Reveal"
 msgstr ""
 

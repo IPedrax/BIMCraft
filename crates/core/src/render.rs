@@ -8169,8 +8169,8 @@ fn wall_voids(d: &mut Drawing, axis: &Axis, (ext, int): (f64, f64), past: f64, v
 /// The reveals of wall `id` a plan's cut shows: its vertical ones, none at Coarse.
 fn plan_reveals(m: &Model, id: Id, detail: Detail, index: Option<&walls::Index>) -> Vec<Vec<[view3d::P3; 3]>> {
     let Some(w) = m.wall(id).filter(|w| detail != Detail::Coarse && !w.reveals.is_empty()) else { return Vec::new() };
-    let cut = walls::sweeps::reveals::cutters(m, id, index);
-    cut.into_iter().filter(|(i, _)| w.reveals.get(*i).is_some_and(|r| r.vertical)).map(|(_, v)| v).collect()
+    let upright = w.reveals.iter().filter(|r| r.vertical);
+    upright.filter_map(|r| walls::sweeps::reveals::cutter(m, id, w, r, index).ok()).collect()
 }
 
 /// What covers a point besides the cut, for [`below_cut`], and the edges where that cover starts and stops.

@@ -643,7 +643,7 @@ impl BimApp {
                     _ => look.shows(w),
                 };
                 if self.tool == Tool::WallReveal {
-                    self.reveal_hover_ray(&model, ray, &shown);
+                    self.reveal_hover_ray(&model, ray, crate::canvas::SNAP / view.scale, &shown);
                     self.paint_reveal(&p, &screen);
                 } else {
                     self.sweep_hover_ray(&model, ray, &shown);
