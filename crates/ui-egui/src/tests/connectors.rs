@@ -264,13 +264,54 @@ fn the_valve_tool_places_a_box_with_the_number_of_valves_asked_for() {
     let b = of_kind(&h, "valve_box")[0];
     let m = &h.state().session.model;
     assert_eq!(boxes::valves_in(m, b).len(), 5, "{}", h.state().status.text);
-    // The smallest box that holds them; and a zone valve clicked in it takes the slot left.
+    // A zone valve clicked in it is its next.
     h.state_mut().component = Some(("Zone Valve".into(), "DN 25".into()));
     h.run();
     click(&mut h, P2(4000.0, 3000.0));
     let m = &h.state().session.model;
     let seats: Vec<_> = boxes::valves_in(m, b).iter().filter_map(|v| boxes::seat(m, *v)).map(|s| s.number).collect();
-    assert_eq!(seats.len(), 6, "{}", h.state().status.text);
+    assert_eq!(seats, [1, 2, 3, 4, 5, 6], "{}", h.state().status.text);
+    // On its symbol, larger than the box at this scale, as well as in the box.
+    let n = bimcraft_core::graphics::scale_of(m, m.levels()[0].0);
+    let edge = bimcraft_core::irrigation::symbol::shown_at(m, b, 0, n).unwrap();
+    assert!(boxes::over(m, edge + P2(50.0, 0.0)).is_none(), "out of the box itself: {edge:?}");
+    click(&mut h, edge + P2(50.0, 0.0));
+    assert_eq!(boxes::valves_in(&h.state().session.model, b).len(), 7, "{}", h.state().status.text);
+}
+
+#[test]
+fn a_box_selected_has_its_valves_layout_and_depth_on_the_options_bar_and_says_its_real_size() {
+    let mut h = wide(BOXED);
+    let b = of_kind(&h, "valve_box")[0];
+    assert!(h.query_by_label("Valves:").is_none());
+    select(&mut h, b);
+    assert!(h.query_by_label("Valves:").is_some() && h.query_by_label("Layout:").is_some() && h.query_by_label("Box Depth:").is_some());
+    assert!(h.query_by_label_contains("Its symbol in plan is not to scale").is_some());
+    assert!(h.query_by_label_contains("Doesn't fit").is_none());
+    // Six typed in the bar: six in the box, each with its mark, and that they don't fit.
+    let count = |h: &Harness<BimApp>| boxes::valves_in(&h.state().session.model, b).len();
+    h.get_by_role_and_label(Role::SpinButton, "Valves:").click();
+    h.run();
+    key(&mut h, Key::Num6);
+    h.event(Event::Text("6".into()));
+    h.run();
+    key(&mut h, Key::Enter);
+    h.run();
+    assert_eq!(count(&h), 6, "{}", h.state().status.text);
+    assert_eq!(marks(&h).len(), 7, "{:?}", marks(&h));
+    assert!(h.query_by_label_contains("Doesn't fit").is_some());
+    h.state_mut().run("modify", json!({"id": b, "params": {"Branching": true}}));
+    h.run();
+    assert!(h.query_by_label_contains("Doesn't fit").is_none());
+    // The marks are at the ends of the symbol's lines, on both sides of it.
+    let level = h.state().session.model.levels()[0].0;
+    let m = &h.state().session.model;
+    let n = bimcraft_core::graphics::scale_of(m, level);
+    let laid = h.state().routing.laid.borrow().clone().unwrap().1;
+    for k in laid {
+        let shown = bimcraft_core::irrigation::symbol::shown_at(m, k.of.id, k.of.index, n).unwrap();
+        assert!(k.from.distance(h.state().screen(shown)) < 0.5, "{:?}", k.of);
+    }
 }
 
 /// A box selected, a valve with the pipe tool over it, and a box being drawn from, to look at: run with
@@ -290,6 +331,49 @@ fn the_connectors_to_look_at() {
     select(&mut h, b);
     shot(&mut h, "box-far");
     let level = h.state().session.model.levels()[0].0;
+    // As the report had it: six valves asked of a box of three, then the box 1200 long; and branching.
+    h.state_mut().run("modify", json!({"id": b, "params": {"Valves": 6}}));
+    h.state_mut().run("family", json!({"name": "Valve Box", "types": {"430 x 300": {"Length": 1200, "Width": 300}}}));
+    // Up where the plan's range shows their pipes.
+    h.state_mut().run("modify", json!({"id": b, "offset": 500}));
+    let v = boxes::valves_in(&h.state().session.model, b);
+    for (k, id) in v.iter().enumerate() {
+        let c = bimcraft_core::routing::offered::offered(&h.state().session.model, *id)[0].at;
+        let to = [2000.0 + 800.0 * k as f64, 5500.0];
+        h.state_mut().run(
+            "irrigation_pipe",
+            json!({"points": [[c[0], c[1]], [c[0], 4200.0 + 100.0 * k as f64], [to[0], 4200.0 + 100.0 * k as f64], to], "offset": c[2]}),
+        );
+    }
+    h.state_mut().run(
+        "valve",
+        json!({"at": [6300, 1500], "kind": "valve_box", "zones": 8, "branching": true, "type": "430 x 300", "host": {"level": "Level 1"}}),
+    );
+    h.state_mut().run(
+        "valve",
+        json!({"at": [1500, 1500], "kind": "valve_box", "zones": 4, "angle": 90, "type": "250 x 250", "host": {"level": "Level 1"}}),
+    );
+    for (n, name) in [(100, "six-100"), (50, "six-50"), (200, "six-200")] {
+        h.state_mut().run("scale", json!({"view": level, "scale": n}));
+        h.state_mut().canvas.show(level, P2(0.0, 0.0), P2(8000.0, 6000.0));
+        shot(&mut h, name);
+    }
+    h.state_mut().run("scale", json!({"view": level, "scale": 100}));
+    h.state_mut().selection.clear();
+    shot(&mut h, "six-unselected");
+    press(&mut h, "Irrigation");
+    press(&mut h, "Irrigation Colors");
+    press(&mut h, "By Zone");
+    shot(&mut h, "six-colours");
+    h.state_mut().start_valve();
+    h.state_mut().component = Some(("Valve Box".into(), "430 x 300".into()));
+    h.state_mut().site.irrigation.valves = 6;
+    h.state_mut().site.irrigation.branching = true;
+    let at = h.state().screen(P2(4000.0, 1200.0));
+    h.hover_at(at);
+    shot(&mut h, "placing");
+    h.state_mut().set_tool(Tool::Modify);
+    select(&mut h, b);
     h.state_mut().canvas.show(level, P2(3300.0, 2500.0), P2(4700.0, 3600.0));
     shot(&mut h, "box-near");
     let from = mark(&h, "Outlet", Some(2));

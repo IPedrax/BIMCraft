@@ -826,6 +826,9 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
         if let Some(joins) = e.joined_by_mut() {
             joins.retain(&copied);
         }
+        if let Element::Component(c) = &mut e {
+            c.in_box = c.in_box.filter(|b| copied(&b.of));
+        }
         // Whatever else it points at must be copied with it or be this project's.
         if let Some(g) = e.refs().into_iter().find(|g| !copied(g) && !to.elements.contains_key(*g)) {
             leave(

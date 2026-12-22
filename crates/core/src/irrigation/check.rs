@@ -22,11 +22,14 @@ use crate::routing::preference::Size;
 pub struct Limits {
     /// The fastest water may run in an irrigation pipe, m/s.
     pub max_velocity_m_s: f64,
+    /// The length of a valve box a DN 25 valve needs, mm; 0, none said, and no box is too short.
+    #[serde(default)]
+    pub valve_space_mm: f64,
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { max_velocity_m_s: f64::INFINITY }
+        Limits { max_velocity_m_s: f64::INFINITY, valve_space_mm: 0.0 }
     }
 }
 
@@ -36,6 +39,9 @@ impl crate::codes::Section for Limits {
     fn check(&self) -> Result<(), String> {
         if !self.max_velocity_m_s.is_finite() || !(0.1..=20.0).contains(&self.max_velocity_m_s) {
             return Err("irrigation limits: `max_velocity_m_s` is 0.1 to 20 m/s".into());
+        }
+        if !self.valve_space_mm.is_finite() || !(0.0..=1000.0).contains(&self.valve_space_mm) {
+            return Err("irrigation limits: `valve_space_mm` is 0 to 1000 mm".into());
         }
         Ok(())
     }
@@ -204,20 +210,12 @@ pub fn check(m: &Model) -> Result<(Vec<Checked>, Vec<Fault>), String> {
     fault("no_valve", loose.clone(), format!("{} sprinklers have no zone valve before them", loose.len()));
     fault("zones_joined", w.joining.clone(), "pipes join two zones after their valves: each would water the other".into());
     fault("backwards", w.backwards.clone(), "valves are fed by their outlets: turn them round".into());
-    for (id, valves) in &w.boxes {
-        let holds = capacity(m, *id);
-        if let Some(most) = holds.filter(|h| valves.len() > *h) {
-            fault("box_full", vec![*id], format!("valve box {id} holds {most} valves and has {}", valves.len()));
+    for id in w.boxes.keys() {
+        for why in super::boxes::tight(m, *id) {
+            fault("box_tight", vec![*id], format!("valve box {id}: {why}"));
         }
     }
     Ok((zones, faults))
-}
-
-/// How many valves box `id` holds.
-pub fn capacity(m: &Model, id: Id) -> Option<usize> {
-    let Some(Element::Component(c)) = m.elements.get(id) else { return None };
-    let x = crate::plants::generic::number(m.families.get(&c.family)?, c, zones::CAPACITY)?;
-    (x.is_finite() && x >= 0.0).then_some(x.min(1e6) as usize)
 }
 
 impl Checked {
