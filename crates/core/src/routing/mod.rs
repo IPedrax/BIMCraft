@@ -8,6 +8,7 @@
 //! The area: `docs/areas/routing.md`.
 
 pub mod astar;
+pub mod carriers;
 pub mod contract;
 pub mod display;
 pub mod dwv;
@@ -24,6 +25,8 @@ pub mod solve;
 pub mod starters;
 pub mod tools;
 
+#[cfg(test)]
+mod carrier_tests;
 #[cfg(test)]
 mod contract_tests;
 #[cfg(test)]

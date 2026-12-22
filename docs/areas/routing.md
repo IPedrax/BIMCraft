@@ -191,10 +191,10 @@ extrusions and blends driven by its parameters.
 | Carrier | Families | Sizes |
 |---|---|---|
 | Pipe (PVC) | Elbow (`Radius Ratio` 1.5), Tee, Wye, Cross, Reducer, Coupling, Cap, Saddle Tap | `Nominal Diameter`, `Branch Diameter`, `Nominal Diameter 2` |
-| Round duct | Elbow (`Radius Ratio` 1.5), Tee, Wye, Cross, Reducer, Cap, Tap | `Diameter`, `Branch Diameter`, `Diameter 2` |
-| Rectangular duct | Elbow (types 1.0 W and 1.5 W), Mitred Elbow, Tee, Cross, Transition, Rectangular to Round Transition, Cap, Tap | `Width`, `Depth`, `Branch Width`, `Branch Depth`, `Width 2`, `Depth 2` |
-| Cable tray | Horizontal, Vertical Inside and Vertical Outside Bends (types R300, R600, R900), Tee, Cross, Reducer | `Width`, `Depth`, … |
-| Conduit (PVC) | Elbow (`Radius Ratio` 6), Coupling | `Nominal Diameter` |
+| Round duct | Elbow (`Radius Ratio` 1.5), Tee, Wye, Cross, Reducer, Cap, Tap (its collar sunk to the main's circle) | `Diameter`, `Branch Diameter`, `Diameter 2` |
+| Rectangular duct | Elbow (types 1.5 W and 1.0 W, from the mechanical code), Square Throat Elbow (with turning vanes), Tee, Cross, Transition, Rectangular to Round Transition, Cap, Tap | `Width`, `Depth`, `Branch Width`, `Branch Depth`, `Width 2`, `Depth 2` |
+| Cable tray | Horizontal, Vertical Inside and Vertical Outside Bends (types R300, R600, R900, the electrical code's radii), Tee, Cross, Reducer | `Width`, `Depth`, … |
+| Conduit (PVC) | Elbow (its `Radius` set from the electrical code's conduit bends), Coupling | `Nominal Diameter` |
 
 - An elbow's centre line turns by `Angle` on an arc of radius R, so it takes off R·tan(Angle / 2) along each run. A pipe's
   elbow adds a socket past each end.
@@ -555,3 +555,50 @@ come from `routing::tools::layouts` (the command run on a copy); the window is `
 Left for later: Edit Layout (dragging the main), string pulling of a route's corners where 45° is allowed (its diagonals are
 the grid's), obstacles' insulation, a route's linked models' elements as obstacles, the irrigation laterals on the ground
 (S-11e).
+
+## Ducts, trays and conduits
+
+What the duct, cable tray and conduit layers add to the shared engine (R-9). Their rules are sections of the codes
+(`routing/carriers.rs` reads them), so the numbers are data with their sources:
+
+| Section | What it holds | Where the library has it |
+|---|---|---|
+| `mechanical.duct_fittings` | `elbow_ratios`, the centre-line radii over the width a rectangular duct's radius elbow is tried at, in order; `transition_angle`, the steepest a transition's side slopes from the axis | the generic mechanical code: SMACNA practice as owners' standards cite it (1.5, 1.0; 30°) |
+| `electrical.cable_tray_bends` | `radii`, the radii tray bends come in | the generic electrical code: makers' practice under NEMA VE 1 (300, 600, 900 mm) |
+| `electrical.conduit_bends` | rows of a trade size, its outside diameter and its least bend radius | the NEC, Chapter 9 Table 2 (one-shot and full-shoe benders) |
+
+- **Elbows a rectangular duct falls back through.** The starter Rectangular Duct's elbow rules are built from
+  `duct_fittings`: the radius elbow at each ratio, in order, each with `when: {fits: true}`, then the square-throat elbow
+  with turning vanes. A rule with `fits` gives way to the next where its fitting's take-off would leave a run it joins less
+  than the least stub (`MIN_STUB`), so a short leg takes a 1.0 W elbow, or a square throat, instead of a warning. The radius
+  elbow's types are the library's ratios (`1.5 W`, `1.0 W`; `carriers::ratio_name`).
+- **Transitions.** A duct's reducers and transitions (round to round, rectangular to rectangular, rectangular to round) are
+  as long as their sides need to slope at the code's angle across the widest change of width or depth, with a collar past
+  each end: their contract's `side_angle` names the parameter the solver sets from `transition_angle`. A round duct's type
+  also takes the rectangular-to-round transition, whichever of the two runs leads the joint.
+- **Taps.** With `preferred_junction: tap`, a branch on a main's side takes a tap and leaves the main whole (the solver's
+  A11). A tap's contract may name its host's size (`host`): the round duct tap's `Main Diameter` sinks its collar to the
+  main's circle, so its base lies on it with no flat flange standing off; a rectangular tap sits flat on the main's side.
+- **Roll.** `Run::roll` (0, 90, 180 or 270°; `duct {roll}`, `cable_tray {roll}`, `modify {roll}`) turns a rectangular run on
+  its side. `Model::run_section` swaps its width and depth where it lies on its side, so the plan, the 3D view, IFC and the
+  fittings (which take their sizes from the section) all turn with it; its `size` stays what it was made in. `Model::check`
+  refuses another angle, and a roll on a pipe or a conduit.
+- **Tray bends by their plane.** A tray turning in a level plane takes a horizontal bend; turning up off a level run (at any
+  slope), a vertical inside bend; down, a vertical outside one. A horizontal bend is never placed tilted (the solver's frames).
+  Its type is one of the code's radii (`R300`, `R600`, `R900`).
+- **A conduit landing on a tray.** A conduit's end on a tray's top, within its width and between its ends
+  (`carriers::landing`, found through the walls index), takes no fitting. The conduit graph gives that node an `OnTray`
+  joint and joins every conduit landing on one tray through it, so `network {carrier: conduit}` answers them as one network
+  (its nodes say `{"cabletray": id, "on_top": true}`) and Show Disconnects (`tools::open_ends`) leaves those ends alone.
+- **Conduit bends.** A conduit elbow's contract names its `radius`, which the solver sets to `conduit_bends`' radius for the
+  conduit's outside diameter: the first row as big. A conduit past the largest row keeps the family's own.
+- **Bent in the run.** A conduit type's preference with `bend_in_run: true` places no elbow: where two of its conduits meet
+  at an angle (`carriers::bends`), each conduit's straight stops the code's radius × tan(θ/2) short of the corner, and it
+  draws its half of the arc, in 3D as short tubes and in plan as its centre line (both sides where it draws two). Its
+  `length` counts its half of the arc. Where the radius doesn't fit both conduits, the joint is a mitre, as before.
+- **`carrier_fill`** reads the run's own section where its type has no clear section and nothing is measured: a conduit's
+  inside diameter its segment lists for its size, a tray's width and depth (with an `enclosure` given).
+
+Left for later: an eccentric (flat on top) transition, whose two runs' axes don't meet; a duct's roll at any angle; a
+conduit landing on a tray written to IFC (`IfcRelConnectsElements`); and a bend in the run checked against the fitting at
+its conduits' other ends.

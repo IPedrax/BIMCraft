@@ -617,6 +617,22 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Electrical,
+                "cable_tray_bends",
+                ui_msg!("Cable Tray Bends"),
+                ui_msg!("The radii cable tray bends come in."),
+                &["cable_tray", "fittings"],
+                check_as::<crate::routing::carriers::CableTrayBends>,
+            ),
+            s(
+                Electrical,
+                "conduit_bends",
+                ui_msg!("Conduit Bends"),
+                ui_msg!("The least radius a conduit bends on, by its size."),
+                &["conduit", "fittings"],
+                check_as::<crate::routing::carriers::ConduitBends>,
+            ),
+            s(
+                Electrical,
                 "lighting",
                 ui_msg!("Lighting Levels"),
                 ui_msg!("Maintained illuminance by room or task, and emergency lighting."),
@@ -630,6 +646,14 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("The clear space in front of panels and switchboards."),
                 &[],
                 reference,
+            ),
+            s(
+                Mechanical,
+                "duct_fittings",
+                ui_msg!("Duct Fittings"),
+                ui_msg!("The radii a rectangular duct's elbows are tried at before a square throat with vanes, and how steeply a transition may change a duct's size."),
+                &["duct", "fittings"],
+                check_as::<crate::routing::carriers::DuctFittings>,
             ),
             s(
                 Mechanical,

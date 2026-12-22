@@ -9,7 +9,8 @@
 //! line, with no fitting) is a node too, splitting that run in two edges without splitting the element. A fitting's or an
 //! accessory's connectors are joined through it, as a fitting's connectors are linked in Revit so a system runs through
 //! it; a fixture's are not, since its waste and its water are networks of their own. One carrier never joins another: a
-//! duct's end on a pipe's is no node of either's graph.
+//! duct's end on a pipe's is no node of either's graph, save a conduit's end on a cable tray's top, which the tray carries
+//! on (WP19).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -55,6 +56,9 @@ pub enum Joint {
         width: Option<f64>,
         depth: Option<f64>,
     },
+    /// A conduit's end landing on a cable tray's top (`routing::carriers::landing`): the tray carries its cables on, so
+    /// conduits landing on one tray are one network through it.
+    OnTray { tray: Id },
 }
 
 impl Joint {
@@ -62,6 +66,7 @@ impl Joint {
         match self {
             Joint::RunEnd { run, .. } | Joint::RunSide { run } => *run,
             Joint::Connector { element, .. } => *element,
+            Joint::OnTray { tray } => *tray,
         }
     }
 }
@@ -295,6 +300,18 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
             nodes[n].joints.push(Joint::RunSide { run: runs[k].0 });
         }
     }
+    // A conduit's open end on a tray's top: the tray, joining every conduit that lands on it.
+    let mut landed: BTreeMap<Id, Vec<usize>> = BTreeMap::new();
+    if carrier == Carrier::Conduit {
+        for (n, node) in nodes.iter_mut().enumerate() {
+            let [Joint::RunEnd { run, .. }] = node.joints.as_slice() else { continue };
+            let reach = runs.iter().find(|r| r.0 == *run).map_or(0.0, |r| r.3 / 2.0);
+            if let Some(tray) = super::carriers::landing(m, node.at, reach) {
+                node.joints.push(Joint::OnTray { tray });
+                landed.entry(tray).or_default().push(n);
+            }
+        }
+    }
     // Each pipe from its start through the nodes on it to its end; each fitting from its first connector to the others.
     let mut edges = Vec::new();
     for (k, (id, a, b, _, _, ends)) in runs.iter().enumerate() {
@@ -311,6 +328,11 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
     for group in &through {
         for &i in &group[1..] {
             edges.push(Edge { element: points[i].1.element(), from: at_point[group[0]], to: at_point[i], length: None });
+        }
+    }
+    for (tray, ns) in &landed {
+        for &n in &ns[1..] {
+            edges.push(Edge { element: *tray, from: ns[0], to: n, length: None });
         }
     }
     // The groups: nodes joined by edges.

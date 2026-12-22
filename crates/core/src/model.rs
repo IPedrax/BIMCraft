@@ -347,7 +347,11 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// where the flow goes from and to), so a drain's sanitary tee is chosen only where a branch drops into a stack; a build
 /// that reads up to 33 would leave `when` out and place a sanitary tee at every junction it fits. A file of 33 needs no
 /// step: it holds none.
-pub const FORMAT: u32 = 34;
+/// 35: a run may be turned on its side (`Run::roll`), a fitting rule may apply only where its fitting fits (`When::fits`),
+/// a conduit's preference may bend in the run (`RoutingPreference::bend_in_run`), and a fitting's contract may name its
+/// host's size and its radius (`FittingRole::host`, `radius`); a build that reads up to 34 would draw a rolled duct upright,
+/// try a radius elbow where it doesn't fit, and lose those on save. A file of 34 needs no step: it holds none.
+pub const FORMAT: u32 = 35;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2706,6 +2710,10 @@ pub struct Run {
     /// Its size, where its type has a routing preference: one its segments list (`routing::Size`). None, the type's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<crate::routing::preference::Size>,
+    /// How far it is turned about its own axis, degrees, in quarter turns: a rectangular duct or tray at 90° lies on its
+    /// side, its width standing where its depth was (`routing::carriers::on_side`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub roll: f64,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -15345,6 +15353,12 @@ impl Model {
                     coord(&format!("{who} end_offset"), o)?;
                 }
                 text(&who, "system", &r.system)?;
+                if r.roll != 0.0 {
+                    if !matches!(category, "duct" | "cabletray") {
+                        return Err(format!("{who}: only a duct or a cable tray is turned on its side (`roll`)"));
+                    }
+                    crate::routing::carriers::check_roll(r.roll).map_err(|e| format!("{who}: {e}"))?;
+                }
                 crate::runs::check(&who, category, &crate::runs::Geom::of(self, r, t))?;
             }
             Element::Stair(st) => {

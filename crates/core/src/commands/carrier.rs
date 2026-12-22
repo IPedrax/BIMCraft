@@ -7,18 +7,21 @@ pub(super) fn carrier_fill(s: &mut Session, p: &Value) -> R {
     let id = element_id(C, &s.model, &p["id"])?;
     let element = s.model.elements.get(id).ok_or_else(|| bad(C, "carrier does not exist"))?;
     let ty = s.model.run_type(element).ok_or_else(|| bad(C, "select a conduit or cable tray"))?;
+    // Its own section: its size's where it has one, else its type's; the inside a segment lists where none is given.
+    let sec = element.run().map(|r| s.model.run_section(r, ty)).ok_or_else(|| bad(C, "select a conduit or cable tray"))?;
     let profile = choice(C, p, "profile", &["nbr5410_2004", "ru_sp76_2016_max_fill"], "")?;
     let explicit = ["enclosure", "inside_width", "inside_depth", "inside_diameter"].iter().any(|key| p.get(key).is_some());
     let dimension =
         |key| -> Result<f64, String> { num(C, p, key)?.filter(|n| *n > 0.0).ok_or_else(|| bad(C, format!("give a positive {key}"))) };
-    let (profile_rule, inside) = match (profile, element.category(), ty.round) {
+    let (profile_rule, inside) = match (profile, element.category(), sec.round) {
         ("nbr5410_2004", "conduit", true) => {
             only(C, p, &["id", "profile", "areas", "inside_diameter"])?;
-            let diameter = match (explicit, ty.clear_section) {
-                (false, Some(ClearSection::Round { diameter })) => diameter,
+            let diameter = match (explicit, ty.clear_section, sec.inner) {
+                (false, Some(ClearSection::Round { diameter }), _) => diameter,
+                (false, None, Some(inner)) => inner,
                 _ => dimension("inside_diameter")?,
             };
-            if diameter > ty.width {
+            if diameter > sec.width {
                 return Err(bad(C, "inside diameter exceeds the carrier's outside diameter"));
             }
             (Profile::Nbr5410, std::f64::consts::PI * diameter * diameter / 4.0)
@@ -27,6 +30,15 @@ pub(super) fn carrier_fill(s: &mut Session, p: &Value) -> R {
             only(C, p, &["id", "profile", "areas", "enclosure", "inside_width", "inside_depth"])?;
             let (width, depth, enclosure) = match (explicit, ty.clear_section) {
                 (false, Some(ClearSection::Rectangular { width, depth, enclosure: Some(enclosure) })) => (width, depth, enclosure),
+                // No clear section on its type: the run's own section, its outside taken as its inside.
+                (_, None) if p.get("inside_width").is_none() && p.get("inside_depth").is_none() && p.get("enclosure").is_some() => {
+                    let enclosure = match choice(C, p, "enclosure", &["blind_box", "lidded_box"], "")? {
+                        "blind_box" => Enclosure::BlindBox,
+                        "lidded_box" => Enclosure::LiddedBox,
+                        _ => return Err(bad(C, "enclosure is required")),
+                    };
+                    (sec.width, sec.depth, enclosure)
+                }
                 _ => {
                     let enclosure = match choice(C, p, "enclosure", &["blind_box", "lidded_box"], "")? {
                         "blind_box" => Enclosure::BlindBox,
@@ -36,7 +48,7 @@ pub(super) fn carrier_fill(s: &mut Session, p: &Value) -> R {
                     (dimension("inside_width")?, dimension("inside_depth")?, enclosure)
                 }
             };
-            if width > ty.width || depth > ty.depth {
+            if width > sec.width || depth > sec.depth {
                 return Err(bad(C, "inside dimensions exceed the carrier's outside dimensions"));
             }
             (Profile::Sp76(enclosure), width * depth)

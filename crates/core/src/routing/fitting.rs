@@ -95,15 +95,29 @@ pub fn cut_ends(m: &Model, id: Id) -> [Option<f64>; 2] {
             out[k] = Some(out[k].map_or(cut, |c: f64| c.max(cut)));
         }
     }
+    // A conduit bent in the run stops its straight where its bend starts.
+    if matches!(e, Element::Conduit(_)) {
+        for (k, b) in super::carriers::bends(m, id).into_iter().enumerate() {
+            if let (None, Some(b)) = (out[k], b) {
+                out[k] = Some(b.cut.min(len));
+            }
+        }
+    }
     out
 }
 
-/// Run `id`'s length between its fittings' connectors: its line less the two cuts ([`cuts`]).
+/// Run `id`'s length between its fittings' connectors: its line less the two cuts ([`cuts`]). A conduit bent in the run
+/// counts its half of each bend's arc.
 pub fn cut_length(m: &Model, id: Id) -> Option<f64> {
     let e = m.elements.get(id)?;
     let g = m.run_geom(e)?;
     let [a, b] = cuts(m, id);
-    Some((g.length() - a - b).max(0.0))
+    let arcs = if matches!(e, Element::Conduit(_)) {
+        super::carriers::bends(m, id).iter().flatten().map(super::carriers::Bend::half_length).sum()
+    } else {
+        0.0
+    };
+    Some((g.length() - a - b).max(0.0) + arcs)
 }
 
 /// Run `id`'s geometry as it is drawn: its line cut back to the fittings at its ends, and which of its ends are fitted.

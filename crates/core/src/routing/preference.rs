@@ -69,6 +69,10 @@ pub struct When {
     pub from: Option<super::dwv::Orientation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub to: Option<super::dwv::Orientation>,
+    /// Only where the fitting's take-off leaves each run it joins its least stub: else the next rule is tried (a
+    /// rectangular duct's radius elbows before its square throat).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fits: bool,
 }
 
 impl When {
@@ -117,6 +121,10 @@ pub struct RoutingPreference {
     /// The angles its elbows come in, degrees; none, any.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub angles: Vec<f64>,
+    /// A conduit's: its bends are drawn as part of the conduit, on the code's radius (`electrical.conduit_bends`), not as
+    /// elbows (Revit's conduit bends).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bend_in_run: bool,
 }
 
 impl RoutingPreference {
@@ -312,15 +320,19 @@ impl Model {
     /// [`check_size`] keeps commands from making).
     pub fn run_section(&self, r: &Run, t: &RunType) -> RunSection {
         let own = RunSection { width: t.width, depth: if t.round { t.width } else { t.depth }, round: t.round, dn: None, inner: None };
-        let (Some(p), Some(size)) = (&t.routing, r.size) else { return own };
-        match size {
-            Size::Round { dn } => {
+        let sec = match (&t.routing, r.size) {
+            (Some(p), Some(Size::Round { dn })) => {
                 let segments = self.segments(p.carrier);
-                let Some(z) = p.segment_for(&segments, dn).and_then(|(_, s)| s.size(dn)) else { return own };
-                RunSection { width: z.outer, depth: z.outer, round: true, dn: Some(dn), inner: Some(z.inner) }
+                match p.segment_for(&segments, dn).and_then(|(_, s)| s.size(dn)) {
+                    Some(z) => RunSection { width: z.outer, depth: z.outer, round: true, dn: Some(dn), inner: Some(z.inner) },
+                    None => own,
+                }
             }
-            Size::Rect { width, depth } => RunSection { width, depth, round: false, dn: None, inner: None },
-        }
+            (Some(_), Some(Size::Rect { width, depth })) => RunSection { width, depth, round: false, dn: None, inner: None },
+            _ => own,
+        };
+        // On its side, its width stands where its depth was.
+        if !sec.round && super::carriers::on_side(r.roll) { RunSection { width: sec.depth, depth: sec.width, ..sec } } else { sec }
     }
 
     /// The largest section a run of type `t` may have: how far a search for its neighbours reaches round it.

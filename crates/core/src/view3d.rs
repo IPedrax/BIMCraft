@@ -2810,7 +2810,16 @@ fn solids_in_with(
                             .filter_map(|at_end| crate::runs::end_cuts(m, id, at_end, &g, index))
                             .flatten()
                             .collect();
-                        let (tris, caps) = if cuts.is_empty() { (tris, caps) } else { crate::runs::clip_tube(tris, caps, &cuts) };
+                        let (mut tris, caps) = if cuts.is_empty() { (tris, caps) } else { crate::runs::clip_tube(tris, caps, &cuts) };
+                        // A conduit bent in the run draws its half of each bend, as short tubes' sides along the arc.
+                        if matches!(e, Element::Conduit(_)) {
+                            for b in crate::routing::carriers::bends(m, id).into_iter().flatten() {
+                                for w in b.half_arc(8).windows(2) {
+                                    let (t, c) = crate::runs::Geom { a: w[0], b: w[1], ..g }.tube();
+                                    tris.extend(t.into_iter().skip(c));
+                                }
+                            }
+                        }
                         out.push(Solid::Mesh {
                             owner: id,
                             color,

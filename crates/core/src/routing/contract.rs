@@ -116,6 +116,18 @@ pub struct FittingRole {
     /// For each connector, in order, the parameters the solver sets to its run's size: a round one's `[diameter]`, a
     /// rectangular or an oval one's `[width, depth]`.
     pub sizes: Vec<Vec<String>>,
+    /// A tap's: the parameters the solver sets to the size of the run it is cut into, `[diameter]` or `[width, depth]`, so
+    /// its base can follow the run's surface.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub host: Vec<String>,
+    /// An elbow's: the parameter the solver sets to the bend radius the code gives for its run's size (a conduit's,
+    /// `electrical.conduit_bends`); none, the family's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<String>,
+    /// A duct transition's: the parameter the solver sets to the steepest its sides may slope from the duct's axis, degrees
+    /// (`mechanical.duct_fittings`); none, the family's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side_angle: Option<String>,
 }
 
 /// How far a connector may face from where the convention puts it, degrees, and stand off its line, mm.
@@ -249,6 +261,26 @@ impl Family {
                     roles.push((name.clone(), *role));
                 }
             }
+        }
+        if !r.host.is_empty() {
+            if r.part != Part::Tap || !matches!(r.host.len(), 1 | 2) {
+                return Err("only a tap names its host's size (`host`): a round run's diameter, or a width and a depth".into());
+            }
+            for name in &r.host {
+                self.settable(name, &[Kind::Length])?;
+            }
+        }
+        if let Some(name) = &r.radius {
+            if r.part != Part::Elbow {
+                return Err("only an elbow names a `radius` its code sets".into());
+            }
+            self.settable(name, &[Kind::Length])?;
+        }
+        if let Some(name) = &r.side_angle {
+            if r.part != Part::Transition {
+                return Err("only a transition names a `side_angle` its code sets".into());
+            }
+            self.settable(name, &[Kind::Angle, Kind::Number])?;
         }
         let range = match (r.part.angled(), &r.angle, r.angle_range) {
             (true, Some(a), Some([lo, hi])) => {

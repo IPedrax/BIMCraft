@@ -533,6 +533,10 @@ fn copy_of(
             if !g.round || t.profile.is_some() {
                 return None;
             }
+            // A conduit bent in the run is more than one tube: its own triangles.
+            if matches!(e, Element::Conduit(_)) && crate::routing::carriers::bends(m, id).iter().any(Option::is_some) {
+                return None;
+            }
             let key = ShapeKey::Tube(t.material.clone());
             let shape = match keys.get(&key) {
                 Some(n) => *n,

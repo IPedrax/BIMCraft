@@ -352,6 +352,7 @@ fn beam(
     let type_name = kind(types, &format!("Imported {} x {}", size(width), size(depth)), same, new);
     let run = Run {
         size: None,
+        roll: 0.0,
         imported: None,
         type_name,
         level,

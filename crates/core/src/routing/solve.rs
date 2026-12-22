@@ -346,6 +346,10 @@ pub(crate) fn raw_want(m: &Model, site: &Site, existing: &[(Id, Component)]) -> 
                     if bends(m, pref, site, theta) {
                         return Want::Nothing;
                     }
+                    // A conduit bent in the run is its own bend (`super::carriers::bend`).
+                    if pref.bend_in_run && site.carrier == Carrier::Conduit {
+                        return Want::Nothing;
+                    }
                     if !pref.angles.is_empty() && !pref.angles.iter().any(|x| (x - theta).abs() < STRAIGHT) {
                         return Want::Warn(format!(
                             "the runs at {} turn {:.1}°: their type's elbows come in {}",
@@ -409,6 +413,11 @@ pub(crate) fn raw_want(m: &Model, site: &Site, existing: &[(Id, Component)]) -> 
             },
         };
         if let Some(p) = fit(m, site, &rule.family, &type_name, role, false) {
+            // A rule that applies only where it fits gives way to the next where its take-off leaves a run too short.
+            let short = |p: &Placed| site.arms.iter().any(|a| p.cuts.iter().any(|(g, cut)| *g == a.guid && *cut > a.len - MIN_STUB));
+            if rule.when.as_ref().is_some_and(|w| w.fits) && short(&p) {
+                continue;
+            }
             return Want::Place(Box::new(p));
         }
     }
@@ -810,6 +819,34 @@ fn fit(m: &Model, site: &Site, family: &str, type_name: &str, role: &FittingRole
         }
         if let (Some(name), Some(theta)) = (&role.angle, fr.angle) {
             params.insert(name.clone(), json!((theta * 1e6).round() / 1e6));
+        }
+        // What the code sets: a conduit elbow's radius by its size, a duct transition's steepest side.
+        if let Some(name) = &role.radius
+            && site.carrier == Carrier::Conduit
+        {
+            let outer = fr.joins.iter().flatten().map(|a| site.arms[*a].sec.width).fold(0.0, f64::max);
+            if let Some(r) = m.rules::<super::carriers::ConduitBends>().radius(outer) {
+                params.insert(name.clone(), json!(r));
+            }
+        }
+        if let Some(name) = &role.side_angle
+            && site.carrier == Carrier::Duct
+        {
+            let most = m.rules::<super::carriers::DuctFittings>().transition_angle;
+            if most > 0.0 && most < 90.0 {
+                params.insert(name.clone(), json!(most));
+            }
+        }
+        // A tap's host: the size of the run it is cut into.
+        if let Some(h) = site.hosts.first() {
+            match role.host.as_slice() {
+                [d] => set(&mut params, d, h.sec.width),
+                [w, d] => {
+                    set(&mut params, w, h.sec.width);
+                    set(&mut params, d, h.sec.depth);
+                }
+                _ => {}
+            }
         }
         let Ok(values) = f.connector_values(type_name, &params) else { continue };
         if values.len() != fr.joins.len() {

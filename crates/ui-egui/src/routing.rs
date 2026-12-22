@@ -116,6 +116,7 @@ impl PrefsDialog {
             tap: Vec::new(),
             preferred_junction: Junction::Tee,
             angles: Vec::new(),
+            bend_in_run: false,
         });
         Some(PrefsDialog { category, name: name.to_string(), pref, group: "elbow", row: None, error: None })
     }
