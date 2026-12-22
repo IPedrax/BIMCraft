@@ -478,11 +478,11 @@ impl Sketch {
         Some(bimcraft_core::pick_walls::Picked { wall: m.elements.guid(p.wall)?, face: p.face, offset: p.offset })
     }
 
-    /// The lines as Finish sends them, a floor's lines placed by Pick Walls with the wall face each follows.
+    /// The lines as Finish sends them, a floor's or a roof's lines placed by Pick Walls with the wall face each follows.
     pub(crate) fn sent_lines(&self, m: &Model) -> serde_json::Value {
-        let floor = match self.of {
-            Of::Contour(draft) => matches!(draft.target, ContourTarget::Floor { .. }),
-            Of::Edit(id) => matches!(m.elements.get(id), Some(Element::Floor(_))),
+        let follows = match self.of {
+            Of::Contour(draft) => matches!(draft.target, ContourTarget::Floor { .. } | ContourTarget::Roof { .. }),
+            Of::Edit(id) => matches!(m.elements.get(id), Some(Element::Floor(_) | Element::Roof(_))),
             _ => false,
         };
         let lines: Vec<serde_json::Value> = self
@@ -491,7 +491,7 @@ impl Sketch {
             .enumerate()
             .map(|(i, l)| {
                 let mut v = sent(l);
-                if floor && let Some(p) = self.picked_of(m, i) {
+                if follows && let Some(p) = self.picked_of(m, i) {
                     v["picked"] = json!(p);
                 }
                 v
@@ -731,7 +731,7 @@ impl BimApp {
     pub(crate) fn start_sketch(&mut self, of: Of, mut lines: Vec<SketchLine>) {
         // A filled region in Solid Black and Thin Lines; a masking one in Masking, its lines unseen (or the first of each).
         let m = &self.session.model;
-        // The lines a floor's Pick Walls placed are picked again, on their walls' faces, as the Options Bar edits them.
+        // The lines a floor's or a roof's Pick Walls placed are picked again, on their walls' faces, as the Options Bar edits them.
         let mut picks: BTreeMap<usize, Pick> = BTreeMap::new();
         for (i, l) in lines.iter_mut().enumerate() {
             if let Some(p) = l.picked.take()

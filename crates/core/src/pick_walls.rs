@@ -122,9 +122,46 @@ fn oriented(l: &SketchLine, c: Curve) -> Curve {
 /// was. Two lines join where their ends were within the sketch's tolerance of each other; a free end of a picked line is its
 /// face line's. A curved line it meets keeps its end, and the picked line runs to it.
 pub fn fit(m: &Model, lines: &[SketchLine]) -> Vec<SketchLine> {
+    let carriers = lines.iter().map(|l| l.picked.as_ref().and_then(|p| carrier(m, p)).map(|c| oriented(l, c))).collect();
+    placed(lines, carriers)
+}
+
+/// The sketch `lines` of the roof outline `region`, some picked on walls, moved `by` mm out from the roof (a roof's Overhang
+/// over the lines it was drawn on): a picked line by its Offset, whichever face it is on, and a straight line drawn by
+/// hand along with them; joined as they were ([`fit`]). A curve drawn by hand stays where it is.
+pub(crate) fn push_out(m: &Model, lines: &[SketchLine], region: &geom::Region, by: f64) -> Vec<SketchLine> {
+    let inside = |p: P2| geom::contains(&region.outer, p) && !region.holes.iter().any(|h| geom::contains(h, p));
+    // Whether going way `n` from the middle of line `l` goes into the roof.
+    let into = |l: &SketchLine, n: P2| {
+        let mid = l.middle();
+        n.is_finite() && inside(mid + n * 10.0) && !inside(mid - n * 10.0)
+    };
+    let mut lines = lines.to_vec();
+    let carriers = lines
+        .iter_mut()
+        .map(|l| match l.picked {
+            Some(p) => {
+                let (at, out) = (carrier(m, &p)?, carrier(m, &Picked { offset: p.offset + 1.0, ..p })?);
+                let by = if into(l, (out.middle() - at.middle()).unit()) { -by } else { by };
+                let p = Picked { offset: p.offset + by, ..p };
+                l.picked = Some(p);
+                carrier(m, &p).map(|c| oriented(l, c))
+            }
+            None => {
+                let [a, b] = straight(&l.curve)?;
+                let n = (b - a).unit().perp();
+                let n = if into(l, n) { n * -by } else { n * by };
+                n.is_finite().then(|| Curve::line(a + n, b + n))
+            }
+        })
+        .collect();
+    placed(&lines, carriers)
+}
+
+/// `lines` each put on its carrier, where it has one, and joined at the ends they shared; a picked line without one is
+/// drawn, no longer picked.
+fn placed(lines: &[SketchLine], carriers: Vec<Option<Curve>>) -> Vec<SketchLine> {
     let mut out: Vec<SketchLine> = lines.to_vec();
-    let carriers: Vec<Option<Curve>> =
-        lines.iter().map(|l| l.picked.as_ref().and_then(|p| carrier(m, p)).map(|c| oriented(l, c))).collect();
     for (l, c) in out.iter_mut().zip(&carriers) {
         if c.is_none() {
             l.picked = None;
