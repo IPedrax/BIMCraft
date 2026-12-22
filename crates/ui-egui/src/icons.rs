@@ -284,6 +284,7 @@ icon_names! {
     TerrainAnalysis,
     Scatter,
     PlantingArea,
+    Sprinkler,
     NumberElements,
     StepWalls,
     LabelContours,
@@ -1489,6 +1490,17 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
             }
             g.circle((11.5, 7.6), 4.4);
             g.line(&[(14.7, 10.8), (18.6, 14.7)]);
+        }
+        Icon::Sprinkler => {
+            // A head popped up from the ground, throwing to both sides.
+            g.line(&[(3.0, 20.0), (21.0, 20.0)]);
+            g.closed(&[(10.4, 20.0), (10.4, 12.0), (13.6, 12.0), (13.6, 20.0)]);
+            g.line(&[(10.0, 10.0), (6.5, 6.2), (3.0, 7.6)]);
+            g.line(&[(14.0, 10.0), (17.5, 6.2), (21.0, 7.6)]);
+            if !compact {
+                g.line(&[(11.0, 9.0), (9.4, 3.6)]);
+                g.line(&[(13.0, 9.0), (14.6, 3.6)]);
+            }
         }
         Icon::PlantingArea => {
             // A bed's edge with its plants in it.

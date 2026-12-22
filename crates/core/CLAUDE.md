@@ -115,7 +115,11 @@ The core caches what it works out from the model and keeps the whole computation
   network (nodes, edges through fittings, groups, open ends, warnings), worked out on request; `network.rs` answers with it.
 - `irrigation/`: irrigation pipes, a run category of the routing carrier `Pipe`: `irrigation/follow.rs`, a run following the
   ground at a depth (`Run::follow`, its ends and 3D line worked out from the ground, the runs a ground edit moves, its
-  checks and fold warnings); `irrigation/drip.rs`, drip lines (`RunType::drip`, the code's `drip_lines`, a run's flow)
+  checks and fold warnings); `irrigation/drip.rs`, drip lines (`RunType::drip`, the code's `drip_lines`, a run's flow);
+  `irrigation/head.rs`, a sprinkler's throw, arc and flow, its `Sector` and its check; `irrigation/starters.rs`, the sprinkler
+  families, a type for each of the code's `sprinkler_heads`; `irrigation/coverage.rs`, what heads water of a piece of ground;
+  `irrigation/symbol.rs`, heads' and valves' plan symbols at a size on paper, throw and coverage; `irrigation/commands.rs`,
+  `sprinkler` and `coverage`
   ([irrigation](../../docs/areas/irrigation.md)).
 - `routing/contract.rs`: the fitting contract (`Family::routing`), which `Family::check` holds a fitting family to by working it
   out at two sizes and two angles. `routing/starters.rs`: the built-in fittings for the four carriers, which keep it

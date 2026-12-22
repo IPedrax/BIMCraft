@@ -7769,6 +7769,12 @@ impl Model {
         if let Some(marks) = self.plant_marks(c, Guid::default()) {
             return marks.into_iter().map(|(k, _, color)| (k, color)).collect();
         }
+        // An irrigation head's or valve's are drawn in code at a size on paper: here at the project's own scale, and with its
+        // throw, which says how far it reaches, but not the hatch over it.
+        if let Some(marks) = crate::irrigation::symbol::of_component(self, c, self.units.default_scale()) {
+            let hatch = Some(crate::irrigation::symbol::COVERAGE);
+            return marks.into_iter().filter(|(_, sub, _)| *sub != hatch).map(|(k, _, color)| (k, color)).collect();
+        }
         // Its own symbols, and those of the nested instances standing upright on its level planes.
         if f.symbols.is_empty() && f.nested_instances.is_empty() {
             return Vec::new();
@@ -15272,6 +15278,7 @@ impl Model {
                 crate::electrical::check_panel(self, id, c)?;
                 crate::paint::check_faces(self, &who, c, f)?;
                 crate::plants::generic::check_component(&who, f, c)?;
+                crate::irrigation::head::check_component(&who, f, c)?;
                 crate::routing::fitting::check(self, &who, c, f)?;
                 if f.category.hosted() {
                     return Err(format!(

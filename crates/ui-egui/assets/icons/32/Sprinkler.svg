@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<title>Sprinkler</title>
+<g transform="translate(0.4 0.3) scale(1.3000)">
+<g fill="none" stroke="#353535" stroke-width="0.99" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 17.5H21V21H3Z" fill="#dededc"/>
+<path d="M10.2 21V12H13.8V21Z" fill="#b3b3b1"/>
+<path d="M9.4 12H14.6V10H9.4Z" fill="#f4f4f2"/>
+<path d="M9.8 8.4Q6.4 3.4 2.8 7.6M14.2 8.4Q17.6 3.4 21.2 7.6" fill="none"/>
+<path d="M11 7.6Q9.8 3.8 7.4 3M13 7.6Q14.2 3.8 16.6 3" fill="none" stroke-width="0.8"/>
+</g>
+</g>
+</svg>
