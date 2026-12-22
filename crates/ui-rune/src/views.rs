@@ -8,7 +8,7 @@
 use std::collections::BTreeSet;
 
 mod find;
-pub use find::{MAX_FIND, spans, words};
+pub use find::{MAX_FIND, entry_shows, remaining, spans, words};
 
 use bimcraft_core::ids::Id;
 use bimcraft_core::model::{Element, Model};
@@ -21,7 +21,7 @@ use crate::status::capital;
 use crate::typeprops;
 
 /// The view on screen. A plan's key is a level or a plan view (a callout of a plan too), as `render::draw` takes it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ViewKind {
     /// A project with no level has nothing to show.
     #[default]
@@ -59,6 +59,12 @@ impl ViewKind {
     /// Whether the plan canvas draws it (the others have a canvas of their own).
     pub fn is_plan(self) -> bool {
         matches!(self, ViewKind::Plan(_) | ViewKind::Ceiling(_))
+    }
+}
+
+impl From<Id> for ViewKind {
+    fn from(id: Id) -> Self {
+        ViewKind::Sheet(id)
     }
 }
 
@@ -106,7 +112,8 @@ pub enum Pick {
     Select(Id),
 }
 
-/// A row of the browser: a view, a type or a linked model, by the name the model gives it.
+/// A row of the browser: a view, a type or a linked model, by the name the model gives it. A sheet's row holds its views,
+/// schedules and 2D elements as children.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Entry {
     pub label: String,
@@ -115,11 +122,20 @@ pub struct Entry {
     /// What a test or a screen reader finds it by.
     pub key: String,
     pub pick: Pick,
+    /// The rows nested under this one, for a sheet.
+    pub children: Vec<Entry>,
+    /// Whether the nested rows are shown; false by default.
+    pub expanded: bool,
 }
 
 impl Entry {
     fn new(label: String, kind: ViewKind) -> Entry {
-        Entry { label, key: kind.key(), kind, pick: Pick::Open }
+        Entry { label, key: kind.key(), kind, pick: Pick::Open, children: Vec::new(), expanded: false }
+    }
+
+    /// Whether this row or one of its children shows for `words` still to match (nothing for an empty search).
+    fn shows_tree(&self, words: &[String]) -> bool {
+        words.is_empty() || find::entry_shows(self, words)
     }
 }
 
@@ -148,12 +164,14 @@ pub const FRAMING_RULES: &str = "Framing Rules";
 pub const FRAMING_SYSTEM_TYPES: &str = "Framing System Types";
 pub const FRAMING_SYSTEMS: &str = "Framing Systems";
 
-/// What the browser holds: the tree, which groups are folded, the tab, the views picked together, the menu open, and the name of the
-/// view shown (the status bar's).
+/// What the browser holds: the tree, which groups are folded, which sheets are expanded, the tab, the views picked together, the
+/// menu open, and the name of the view shown (the status bar's).
 #[derive(Default)]
 pub struct Views {
     pub groups: Vec<Group>,
     pub folded: BTreeSet<&'static str>,
+    /// The sheets whose rows show their contents, by `ViewKind::Sheet(id)`; none by default.
+    pub expanded: BTreeSet<ViewKind>,
     seeded: bool,
     pub tab: Tab,
     /// The views picked together with Ctrl or Shift, for Create Print Set, and where a Shift run starts.
@@ -167,20 +185,34 @@ pub struct Views {
 }
 
 impl Views {
-    /// After the model may have changed: the tree and the title made again. The views picked that the model no longer has are let go.
+    /// After the model may have changed: the tree and the title made again. The views picked and the sheets expanded that the
+    /// model no longer has are let go.
     pub fn rebuild(&mut self, m: &Model, shown: ViewKind) {
-        let (groups, title) = (tree(m), title(m, shown));
+        let (mut groups, title) = (tree(m), title(m, shown));
         if !self.seeded {
             // The families are the longest list and start folded.
             (self.seeded, self.folded) = (true, BTreeSet::from([FAMILIES]));
         }
-        let before = (self.picked.len(), self.anchor);
+        let before = (self.picked.len(), self.anchor, self.expanded.len());
         self.picked.retain(|k| exists(m, *k));
         self.anchor = self.anchor.filter(|k| exists(m, *k));
-        if groups != self.groups || title != self.title || before != (self.picked.len(), self.anchor) {
+        self.expanded.retain(|k| exists(m, *k));
+        self.sync_expanded(&mut groups);
+        if groups != self.groups || title != self.title || before != (self.picked.len(), self.anchor, self.expanded.len()) {
             self.rev += 1;
         }
         (self.groups, self.title) = (groups, title);
+    }
+
+    /// Copies the expanded state of the sheets onto the rows just built.
+    fn sync_expanded(&self, groups: &mut [Group]) {
+        for g in groups {
+            for e in &mut g.entries {
+                if matches!(e.kind, ViewKind::Sheet(_)) {
+                    e.expanded = self.expanded.contains(&e.kind);
+                }
+            }
+        }
     }
 
     /// Folds a group, or opens it again.
@@ -191,9 +223,46 @@ impl Views {
         self.rev += 1;
     }
 
+    /// Expands a sheet's row, or folds it again, without opening anything. Takes the sheet's `ViewKind::Sheet(id)` or its id.
+    pub fn toggle_sheet(&mut self, sheet: impl Into<ViewKind>) {
+        let kind = sheet.into();
+        if !matches!(kind, ViewKind::Sheet(_)) {
+            return;
+        }
+        let open = !self.expanded.remove(&kind);
+        if open {
+            self.expanded.insert(kind);
+        }
+        for g in &mut self.groups {
+            for e in &mut g.entries {
+                if e.kind == kind {
+                    e.expanded = open;
+                }
+            }
+        }
+        self.rev += 1;
+    }
+
+    /// Whether the sheet's row is expanded.
+    pub fn sheet_expanded(&self, sheet: impl Into<ViewKind>) -> bool {
+        self.expanded.contains(&sheet.into())
+    }
+
     /// Expand All, or Collapse All.
     pub fn fold_all(&mut self, folded: bool) {
         self.folded = if folded { self.groups.iter().map(|g| g.label).collect() } else { BTreeSet::new() };
+        self.expanded = if folded {
+            BTreeSet::new()
+        } else {
+            self.groups.iter().flat_map(|g| &g.entries).filter(|e| matches!(e.kind, ViewKind::Sheet(_))).map(|e| e.kind).collect()
+        };
+        for g in &mut self.groups {
+            for e in &mut g.entries {
+                if matches!(e.kind, ViewKind::Sheet(_)) {
+                    e.expanded = !folded;
+                }
+            }
+        }
         self.rev += 1;
     }
 
@@ -205,8 +274,9 @@ impl Views {
     }
 
     /// The groups the tab keeps to, each with the rows that show for what is typed in the search (`find`, the words of it): a word
-    /// must match a row's name or its group's (the words the group's name matches are spent), as egui's browser takes them. A group
-    /// with no row left is not listed while something is typed. Folds are not applied: they are how the list is drawn.
+    /// must match a row's name or its group's (the words the group's name matches are spent), as egui's browser takes them. A sheet
+    /// shows when its own name or any nested row matches. A group with no row left is not listed while something is typed. Folds
+    /// are not applied: they are how the list is drawn.
     pub fn rows(&self, find: &str) -> Vec<(&Group, Vec<&Entry>)> {
         let words = words(find);
         self.groups
@@ -214,15 +284,37 @@ impl Views {
             .filter(|g| self.tab == Tab::All || g.tab == self.tab)
             .filter_map(|g| {
                 let name = t(g.label);
-                let shown: Vec<&Entry> = g.entries.iter().filter(|e| words.is_empty() || find::shows(name, &e.label, &words)).collect();
+                let left = find::remaining(name, &words);
+                let shown: Vec<&Entry> = g.entries.iter().filter(|e| e.shows_tree(&left)).collect();
                 (words.is_empty() || !shown.is_empty()).then_some((g, shown))
             })
             .collect()
     }
 
-    /// The views as the browser lists them now, in order: what a Shift run goes over.
+    /// The views as the browser lists them now, in order: what a Shift run goes over. With a sheet expanded, or while a search
+    /// shows a sheet's found row, its nested rows come right after it; a collapsed sheet's children are left out.
     pub fn order(&self, find: &str) -> Vec<ViewKind> {
-        self.rows(find).into_iter().flat_map(|(_, rows)| rows).filter(|e| e.pick == Pick::Open).map(|e| e.kind).collect()
+        let words = words(find);
+        let mut out = Vec::new();
+        for (g, rows) in self.rows(find) {
+            let group_left = find::remaining(t(g.label), &words);
+            for e in rows {
+                if e.pick == Pick::Open {
+                    out.push(e.kind);
+                }
+                if e.children.is_empty() {
+                    continue;
+                }
+                let left = find::remaining(&e.label, &group_left);
+                let open = e.expanded || (!words.is_empty() && !left.is_empty());
+                if !open {
+                    continue;
+                }
+                let shown = e.children.iter().filter(|c| left.is_empty() || find::entry_shows(c, &left));
+                out.extend(shown.filter(|c| c.pick == Pick::Open).map(|c| c.kind));
+            }
+        }
+        out
     }
 
     /// A press on `kind` with Ctrl or Shift held picks views together as a list of the system's does: Ctrl toggles one (the view on
@@ -444,12 +536,165 @@ fn tables(m: &Model, category: &str) -> Vec<Entry> {
     v.into_iter().map(|(id, name)| Entry::new(name, ViewKind::Table(id))).collect()
 }
 
-/// The sheets, by number, as `A101 - Name`.
+/// The sheet `id`'s view kind: a level's plan, a ceiling plan, a section or callout, a 3D view, a schedule or another table.
+fn view_kind_of(m: &Model, id: Id) -> Option<ViewKind> {
+    match m.elements.get(id)? {
+        Element::Level(_) => Some(ViewKind::Plan(id)),
+        Element::PlanView(v) => Some(if v.ceiling { ViewKind::Ceiling(id) } else { ViewKind::Plan(id) }),
+        Element::Section(_) | Element::Elevation(_) => Some(ViewKind::Section(id)),
+        Element::DetailView(_) => Some(if m.plan_level(id).is_some() { ViewKind::Plan(id) } else { ViewKind::Section(id) }),
+        Element::View3D(_) => Some(ViewKind::View3D(Some(id))),
+        Element::Schedule(_) => Some(schedule_kind_of(m, id)),
+        Element::PanelSchedule(_) | Element::RebarDetail(_) => Some(ViewKind::Table(id)),
+        _ => None,
+    }
+}
+
+/// The kind the schedules group lists a schedule element under: one of the seven every project has keeps its own category,
+/// every other schedule, panel schedule or reinforcement detail is a table view.
+fn schedule_kind_of(m: &Model, id: Id) -> ViewKind {
+    for (cat, _) in schedule::VIEWS {
+        if schedule::standard_id(m, cat) == Some(id) {
+            return ViewKind::Schedule(cat);
+        }
+    }
+    ViewKind::Table(id)
+}
+
+/// A short piece of a text note for its row: its first line, cut short.
+fn snippet(text: &str) -> String {
+    let line = text.lines().next().unwrap_or("").trim();
+    if line.chars().count() <= 40 {
+        line.to_string()
+    } else {
+        let mut out: String = line.chars().take(39).collect();
+        out.push('\u{2026}');
+        out
+    }
+}
+
+/// A table, legend or note block's short label: its kind, and its title when it has one.
+fn table_label(tb: &bimcraft_core::table::Table) -> String {
+    let kind = match tb.kind {
+        bimcraft_core::table::TableKind::Table => t("TextTable"),
+        bimcraft_core::table::TableKind::Legend => t("Legend"),
+        bimcraft_core::table::TableKind::Notes => t("Note Block"),
+    };
+    let title = tb.title.trim();
+    if title.is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, title]) }
+}
+
+/// A 2D element's short label: its type and its type's name (or a note's first words) where it has one.
+fn element_label(e: &Element) -> Option<String> {
+    let titled = |kind: &str, name: &str| {
+        if name.trim().is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, name.trim()]) }
+    };
+    Some(match e {
+        Element::Text(n) => titled(tc("category", "Text Note"), &snippet(&n.text)),
+        Element::Annotation(a) => {
+            let name = if a.type_name.trim().is_empty() { a.family.as_str() } else { a.type_name.as_str() };
+            titled(t("Annotation"), name)
+        }
+        Element::Table(tb) => table_label(tb),
+        Element::FilledRegion(r) => titled(t("Filled Region"), &r.type_name),
+        Element::DetailLine(l) => titled(t("Detail Line"), &l.style),
+        Element::RepeatingDetail(r) => titled(t("Repeating Detail"), &r.type_name),
+        _ => return None,
+    })
+}
+
+/// What sits on sheet `sheet`, in order: its viewports (in the order they are placed, by id), then schedules and tables, then the
+/// other 2D elements. Keys: `sheet-<id>-viewport-<viewport id>` and `sheet-<id>-elem-<element id>`.
+pub fn sheet_entries(m: &Model, sheet: Id) -> Vec<Entry> {
+    if m.sheet(sheet).is_none() {
+        return Vec::new();
+    }
+    let guid = m.guid(sheet);
+    let mut on = m.on_sheet(sheet);
+    on.sort_unstable();
+    let mut viewports: Vec<(Id, Id)> = Vec::new();
+    let mut scheduled: Vec<Id> = Vec::new();
+    let mut drawing: Vec<Id> = Vec::new();
+    for id in on {
+        match m.elements.get(id) {
+            Some(Element::Viewport(vp)) if vp.sheet == guid => {
+                if let Some(view) = m.elements.id(vp.view) {
+                    viewports.push((id, view));
+                }
+            }
+            Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::Table(_)) => scheduled.push(id),
+            Some(
+                Element::Text(_) | Element::Annotation(_) | Element::FilledRegion(_) | Element::DetailLine(_) | Element::RepeatingDetail(_),
+            ) => drawing.push(id),
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for (vp_id, view) in viewports {
+        let Some(kind) = view_kind_of(m, view).filter(|k| exists(m, *k)) else { continue };
+        out.push(Entry {
+            label: name(m, kind),
+            kind,
+            key: format!("sheet-{sheet}-viewport-{vp_id}"),
+            pick: Pick::Open,
+            children: Vec::new(),
+            expanded: false,
+        });
+    }
+    for id in scheduled {
+        match m.elements.get(id) {
+            Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_)) => {
+                let kind = view_kind_of(m, id).unwrap_or(ViewKind::Table(id));
+                if !exists(m, kind) {
+                    continue;
+                }
+                out.push(Entry {
+                    label: name(m, kind),
+                    kind,
+                    key: format!("sheet-{sheet}-elem-{id}"),
+                    pick: Pick::Open,
+                    children: Vec::new(),
+                    expanded: false,
+                });
+            }
+            Some(e) => {
+                if let Some(label) = element_label(e) {
+                    out.push(Entry {
+                        label,
+                        kind: ViewKind::Nothing,
+                        key: format!("sheet-{sheet}-elem-{id}"),
+                        pick: Pick::Select(id),
+                        children: Vec::new(),
+                        expanded: false,
+                    });
+                }
+            }
+            None => {}
+        }
+    }
+    for id in drawing {
+        if let Some(e) = m.elements.get(id)
+            && let Some(label) = element_label(e)
+        {
+            out.push(Entry {
+                label,
+                kind: ViewKind::Nothing,
+                key: format!("sheet-{sheet}-elem-{id}"),
+                pick: Pick::Select(id),
+                children: Vec::new(),
+                expanded: false,
+            });
+        }
+    }
+    out
+}
+
+/// The sheets, by number, as `A101 - Name`, each with its contents as nested rows.
 fn sheets(m: &Model) -> Vec<Entry> {
     let mut v: Vec<(Id, String)> =
         m.sheets().into_iter().filter_map(|id| m.sheet(id).map(|s| (id, format!("{} - {}", s.number, s.name)))).collect();
     v.sort_by(|a, b| a.1.cmp(&b.1));
-    v.into_iter().map(|(id, label)| Entry::new(label, ViewKind::Sheet(id))).collect()
+    v.into_iter().map(|(id, label)| Entry { children: sheet_entries(m, id), ..Entry::new(label, ViewKind::Sheet(id)) }).collect()
 }
 
 /// The types of the project's families (each category's), as rows `Wall: Generic - 200mm`, by category and name; a press on one opens
@@ -467,6 +712,8 @@ fn types(m: &Model) -> Vec<Entry> {
             kind: ViewKind::Nothing,
             key: format!("type-{category}-{}", name.replace('/', " ")),
             pick: Pick::Type(category, name),
+            children: Vec::new(),
+            expanded: false,
         })
         .collect()
 }
@@ -480,6 +727,8 @@ fn type_rows(m: &Model, category: &str) -> Vec<Entry> {
             kind: ViewKind::Nothing,
             key: format!("type-{category}-{}", name.replace('/', " ")),
             pick: Pick::Type(category.to_string(), name),
+            children: Vec::new(),
+            expanded: false,
         })
         .collect()
 }
@@ -496,7 +745,14 @@ fn systems(m: &Model) -> Vec<Entry> {
         .collect();
     rows.sort_by_key(|a| a.0.to_lowercase());
     rows.into_iter()
-        .map(|(label, id)| Entry { label, kind: ViewKind::Nothing, key: format!("framingsystem-{id}"), pick: Pick::Select(id) })
+        .map(|(label, id)| Entry {
+            label,
+            kind: ViewKind::Nothing,
+            key: format!("framingsystem-{id}"),
+            pick: Pick::Select(id),
+            children: Vec::new(),
+            expanded: false,
+        })
         .collect()
 }
 
@@ -507,7 +763,14 @@ fn links(m: &Model) -> Vec<Entry> {
         .filter_map(|id| match m.elements.get(id) {
             Some(Element::Link(l)) => {
                 let label = if m.loaded.contains_key(&l.path) { l.name.clone() } else { tf("{} (not loaded)", &[&l.name]) };
-                Some(Entry { label, kind: ViewKind::Nothing, key: format!("link-{id}"), pick: Pick::Select(id) })
+                Some(Entry {
+                    label,
+                    kind: ViewKind::Nothing,
+                    key: format!("link-{id}"),
+                    pick: Pick::Select(id),
+                    children: Vec::new(),
+                    expanded: false,
+                })
             }
             _ => None,
         })

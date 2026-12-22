@@ -1667,6 +1667,8 @@ pub struct BimApp {
     browser_edit: Option<browser::BrowserEdit>,
     /// Expand All or Collapse All, for the next frame's groups.
     browser_fold: Option<bool>,
+    /// The sheets whose rows in the Project Browser are open, showing their views, schedules and 2D elements.
+    browser_sheets_open: BTreeSet<Id>,
     /// The export being written, on a thread of its own.
     export_job: Option<export::worker::Running>,
     /// The format the last export was to, and each format's settings, for the next export while the window is open.
@@ -2813,6 +2815,7 @@ impl BimApp {
             browser_ren: None,
             browser_edit: None,
             browser_fold: None,
+            browser_sheets_open: BTreeSet::new(),
             browser_reveal: None,
             browser_scroll: false,
             export_job: None,

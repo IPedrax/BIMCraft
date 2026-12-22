@@ -235,6 +235,15 @@ as picked first), **Shift** picks the run from the last one picked to the one pr
 apply, folds do not), Shift and Ctrl add the run (`Views::pick`). With more than one picked, the picked rows are lit instead of the view shown.
 What is picked is let go of when the model no longer has the view.
 
+**Sheets.** Every sheet row has a disclosure marker and starts folded; `Views::expanded` keeps which sheets are open and
+`Views::toggle_sheet` flips one without opening a view. An open sheet lists its contents from `Model::on_sheet` in order: its
+viewports (the view's own `ViewKind` and name, matching the row in its group), then schedules and tables, then the other 2D
+elements (`Text`, `Annotation`, `FilledRegion`, `DetailLine`, `RepeatingDetail`) with a short type label. Nested rows are keyed
+`sheet-<id>-viewport-<viewport id>` and `sheet-<id>-elem-<element id>`; a press on a view opens it, on a 2D element selects it.
+A search matches nested rows and shows their sheet open, and an expanded sheet's views join `order` right after their sheet for
+Ctrl and Shift picking. Rebuilding the tree after a deletion drops gone rows and cleans `expanded`; egui's browser lists the
+same rows under each sheet in `browser_tree`.
+
 **The right-click menu**, by `context::browser_items` and `App::act`, the plan's menu's own mechanism: the same `Action` type, `rune_kit`'s `Menu` at the
 point the click came from, one open at a time with the plan's. Over a level's or a plan view's plan: Duplicate, Duplicate with Detailing, Duplicate as
 Dependent (`duplicate_view`, the copy opens); Delete over a plan view, a callout, a 3D view other than `{3D}`, a schedule of the project's and a reinforcement
