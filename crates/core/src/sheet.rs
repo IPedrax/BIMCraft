@@ -5,12 +5,13 @@
 //! beyond, and the 3D view's, go in as images. A schedule is a ruled table under its title, the
 //! size its lettering makes it. Text notes go on the paper itself.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bimcraft_i18n::msg;
 
 use crate::geom::P2;
 use crate::graphics::{self, Look};
+use crate::ids::Changed;
 use crate::language::Language;
 use crate::model::{Element, Guid, Id, Key, Model, Schedule, Viewport};
 use crate::pen::Pen;
@@ -164,6 +165,119 @@ pub fn follow_scale(m: &mut Model, view: impl Key, scale: f64) {
             vp.scale = scale;
         }
     }
+}
+
+/// The sections and elevations (and their callouts) on sheets, each once, with the viewports each is on.
+fn placed_sections(m: &Model) -> BTreeMap<Guid, Vec<Id>> {
+    let mut out: BTreeMap<Guid, Vec<Id>> = BTreeMap::new();
+    for id in m.lookup().rare("viewport") {
+        if let Some(Element::Viewport(vp)) = m.elements.get(id)
+            && m.section_geometry(vp.view).is_some()
+        {
+            out.entry(vp.view).or_default().push(id);
+        }
+    }
+    out
+}
+
+/// The sections and elevations on sheets whose level heads may take another room in `m` than in `before`: every one when a
+/// level, a level type, a family that draws a head or the units changed, else those that changed themselves.
+fn reheaded(before: &Model, m: &Model) -> BTreeMap<Guid, Vec<Id>> {
+    fn drawn_by(m: &Model) -> impl Iterator<Item = Option<&crate::family::Family>> {
+        m.level_types.values().map(|t| m.heading_family(&t.heading))
+    }
+    let mut views: Option<BTreeSet<Guid>> = Some(BTreeSet::new());
+    match m.elements.changed_since(&before.elements) {
+        Changed::Ids(ids) => {
+            for id in ids {
+                for e in [before.elements.get(id), m.elements.get(id)].into_iter().flatten() {
+                    match e {
+                        Element::Level(_) => views = None,
+                        Element::Section(_) | Element::Elevation(_) | Element::DetailView(_) => {
+                            if let Some(views) = &mut views {
+                                views.insert(m.guid(id));
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Changed::All => views = None,
+    }
+    if views.is_some() && (before.level_types != m.level_types || before.units != m.units || drawn_by(before).ne(drawn_by(m))) {
+        views = None;
+    }
+    if views.as_ref().is_some_and(BTreeSet::is_empty) {
+        return BTreeMap::new();
+    }
+    let mut placed = placed_sections(m);
+    placed.retain(|view, _| views.as_ref().is_none_or(|v| v.contains(view)));
+    placed
+}
+
+/// The viewports to move, each with its new `at` and `title_offset`, for the model to stay where it stood on its sheets in
+/// `before` although its level heads take another room in `m`: another type, a rename, a level deleted, a head turned on or
+/// jogged. A viewport stands by the middle of its frame, which has room for the heads, so it moves by half of what the room at
+/// one side gained over the other, and its title, which hangs from the frame's corner, moves back by as much. One placed or
+/// changed since `before` stays where it was put.
+pub(crate) fn keep_still(before: &Model, m: &Model) -> Vec<(Id, P2, P2)> {
+    let mut moved = Vec::new();
+    // Views that say nothing of their levels have the same room at the same scale.
+    let mut plain: [BTreeMap<u64, render::HeadRoom>; 2] = Default::default();
+    let mut works: [Option<render::SectionWork>; 2] = [None, None];
+    for (view, viewports) in reheaded(before, m) {
+        if before.section_geometry(view).is_none() {
+            continue;
+        }
+        let mut room = |i: usize, m: &Model| {
+            if m.elements.get(view).and_then(crate::level_heads::of_element).is_some_and(|h| h.is_empty()) {
+                let scale = graphics::scale_of(m, view).to_bits();
+                plain[i].entry(scale).or_insert_with(|| render::HeadRoom::of(m, view)).clone()
+            } else {
+                render::HeadRoom::of(m, view)
+            }
+        };
+        let rooms = [room(0, before), room(1, m)];
+        if rooms[0] == rooms[1] {
+            continue;
+        }
+        // Only a jog reaches past the view's heights, and only then is it worth the model's solids to find them.
+        let mut bare = |i: usize, m: &Model| {
+            let (lo, hi) = if rooms[i].jogs() {
+                let work = works[i].get_or_insert_with(|| render::SectionWork::new(m));
+                render::section_span_heights(m, work, view).unwrap_or_default()
+            } else {
+                (0.0, 0.0)
+            };
+            [P2(0.0, lo), P2(0.0, hi)]
+        };
+        let bare = [bare(0, before), bare(1, m)];
+        for id in viewports {
+            let Some(Element::Viewport(vp)) = m.elements.get(id) else { continue };
+            if before.elements.get(id) != m.elements.get(id) {
+                continue;
+            }
+            // How far the room goes out past the bare box, mm on paper.
+            let past = |i: usize| {
+                let [lo, hi] = rooms[i].round(bare[i], vp.scale / DENSITY);
+                [lo - bare[i][0], hi - bare[i][1]].map(|p| p * (1.0 / vp.scale))
+            };
+            let (was, now) = (past(0), past(1));
+            let by = (now[0] + now[1] - was[0] - was[1]) * 0.5;
+            let grown = (now[1] - now[0] - (was[1] - was[0])) * 0.5;
+            let (sin, cos) = crate::render::sin_cos_degrees(vp.angle);
+            let (sin, cos) = (f64::from(sin), f64::from(cos));
+            let by = P2(by.0 * cos - by.1 * sin, by.0 * sin + by.1 * cos);
+            // How far the turned frame's left and bottom go out from its middle.
+            let out = P2(grown.0 * cos.abs() + grown.1 * sin.abs(), grown.0 * sin.abs() + grown.1 * cos.abs());
+            let to = (crate::commands::micron(vp.at + by), crate::commands::micron(vp.title_offset + out - by));
+            if to != (vp.at, vp.title_offset) {
+                moved.push((id, to.0, to.1));
+            }
+        }
+    }
+    moved
 }
 
 /// A placed view's scale when none is given: its own, or, for an unscaled 3D view, the finest

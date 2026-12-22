@@ -1497,6 +1497,33 @@ and its height below. With `annotation_family`, the type's `heading.family` draw
 symbol puts the text itself in a rectangular frame on the shelf, as Ukrainian drawings mark a level. Edits of both are in Type
 Properties (`leveltypes.rs`), opened by Edit Type in Properties or the Project Browser.
 
+### Level heads: ends, and jogs
+
+`level_heads.rs` owns what stands at the ends of a level's line in a section, an elevation or a callout of one. A level type's
+`heads` (`left`, `right`, the default, or `both`) says which ends have a head. A view may turn either end's on or off for one
+level, and give it a jog; both are kept in the view (`Section::level_heads`, `DetailView::level_heads`, by the level's GUID) and
+changed by the `level_head` command, for one level, several or `all`. An end set as the type has it stores nothing, so it follows
+the type again. Left and right are as the view is seen, and a head at the left is the right one's mirror image with its lettering
+still reading left to right (`PaperMark::flipped` for an annotation family).
+
+A jog is a step in the line, in millimetres on paper so it holds at any scale: the line leaves its height `bend` in from its end,
+reaches the head's `knee` in, `up` higher or lower, and runs level to the head. **Only the head moves: the level stays where it is
+and a jogged head still reads its true height.** `start_jog` picks the least that clears the other heads at that end, in the
+levels' order where it can. Several levels asked at once are placed together (`spread`): the heads that overlap spread evenly
+about their middle, always in their levels' order, whatever order they were named in; a head jogged already or of a level not
+named stays, and the rest fit round it. Nothing jogs by itself. The view's framing makes room for the heads it shows
+(`HeadRoom`), and where that changes the box of a view on a sheet, whatever changed it (a head, a type, a rename, a level
+deleted), the engine moves its viewport after the command (`sheet::keep_still`) so the drawing and its title stay put on paper.
+The title staying where it is, a head jogged down at the left can land on it: drag either one clear.
+The 3D view's level heads are not reached: they stay at the far edges' right end, with no jogs.
+
+In the desktop (`levelheads.rs`) a level selected with Modify has, at each end, a tick box past its head for this view only, a
+button on the line that jogs it, and once jogged two round points in the button's place: one slides where the jog leaves the line,
+the other moves the head up, down and along; dragged back level with the line, the jog is taken away. Where several close levels
+are selected, their controls step along their own lines clear of each other, and the one under the pointer lights its line. The right-click menu has
+Show Level Head (Left, Right, Both, As Type), Add Jog and Remove Jog for every level selected, and Properties a tick box for each
+end. The type's pick is Heads, in Level Type Properties and the technical standards' editor.
+
 ## Section and elevation types
 
 A section and an elevation have a type too: `SectionType` and `ElevationType` (`crate::headings`, the `section_type` and

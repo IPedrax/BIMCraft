@@ -516,6 +516,8 @@ pub struct Canvas {
     /// A selected level's end being dragged in a section or an elevation: the level, and whether
     /// it's its far end.
     level_grip: Option<(Id, bool)>,
+    /// A level's jog held by one of its points (`levelheads.rs`).
+    pub(crate) level_jog: Option<crate::levelheads::Held>,
     /// A selected framing system's box grip being dragged: the system, and which grip (4 corners, then 4 sides).
     framing_grip: Option<(Id, usize)>,
     /// Where the primary button last went down on a view, and when.
@@ -596,6 +598,7 @@ impl Default for Canvas {
             stair_part: None,
             ramp_part: None,
             level_grip: None,
+            level_jog: None,
             framing_grip: None,
             press: None,
             lifted: None,
@@ -3907,9 +3910,12 @@ impl BimApp {
             return Vec::new();
         };
         let at = |along: f64| pos(rect.min, view.px(P2(along, z)));
+        // A jogged end's grip is where its head stands.
+        let lifts = self.level_lifts(id, level, (a, b), view);
+        let grip = |far: bool, along: f64| at(along) + vec2(0.0, if far { lifts.1 } else { lifts.0 });
         if response.drag_started_by(PointerButton::Primary)
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
-            && let Some(far) = [(false, a), (true, b)].into_iter().find(|(_, e)| at(*e).distance(o) <= 8.0).map(|(far, _)| far)
+            && let Some(far) = [(false, a), (true, b)].into_iter().find(|(far, e)| grip(*far, *e).distance(o) <= 8.0).map(|(far, _)| far)
         {
             self.canvas.level_grip = Some((level, far));
         }
@@ -3934,8 +3940,8 @@ impl BimApp {
         if held.is_some() {
             shapes.push(Shape::line_segment([at(ends.0), at(ends.1)], Stroke::new(1.5, pal().accent)));
         }
-        for e in [ends.0, ends.1] {
-            let r = Rect::from_center_size(at(e), vec2(9.0, 9.0));
+        for (far, e) in [(false, ends.0), (true, ends.1)] {
+            let r = Rect::from_center_size(grip(far, e), vec2(9.0, 9.0));
             shapes.push(Shape::rect_filled(r, 1.0, pal().surface));
             shapes.push(Shape::rect_stroke(r, 1.0, Stroke::new(1.5, pal().accent), StrokeKind::Middle));
         }
@@ -7305,6 +7311,7 @@ impl BimApp {
                     name: m.free_view_name("Section", true),
                     type_name: None,
                     number: None,
+                    level_heads: Default::default(),
                     start,
                     end,
                     near: None,
@@ -7332,6 +7339,7 @@ impl BimApp {
                         name,
                         type_name: None,
                         number: None,
+                        level_heads: Default::default(),
                         start,
                         end,
                         near: None,
