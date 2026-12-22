@@ -378,3 +378,15 @@ fn carrier_fill_reads_the_run_section_when_no_clear_section_is_given() {
     let r = run(&mut s, "carrier_fill", json!({"id": t, "profile": "ru_sp76_2016_max_fill", "areas": [20], "enclosure": "blind_box"}));
     assert!((r["inside_mm2"].as_f64().unwrap() - 300.0 * 100.0).abs() < 1e-6, "{r}");
 }
+
+#[test]
+fn a_tapped_branch_is_one_network_with_its_main_and_no_warning() {
+    let mut s = Session::new();
+    prefer_taps(&mut s, "Round Duct");
+    run(&mut s, "duct", json!({"points": [[0, 0], [4000, 0]], "type": "Round Duct", "size": 400, "offset": 2800}));
+    run(&mut s, "duct", json!({"points": [[2000, 0], [2000, 1500]], "type": "Round Duct", "size": 200, "offset": 2800}));
+    assert_eq!(fittings(&s).len(), 1);
+    let n = run(&mut s, "network", json!({"carrier": "duct"}));
+    assert_eq!(n["warnings"].as_array().unwrap().len(), 0, "{n}");
+    assert_eq!(n["groups"].as_array().unwrap().len(), 1, "{n}");
+}

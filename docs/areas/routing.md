@@ -139,7 +139,11 @@ format 31 holds them; a build that reads up to 30 refuses such a file as newer.
 connectors of that carrier on components within `tolerance` are one node; a node on a run's length splits it into two
 edges, not two elements; a fitting's or an accessory's connectors of the carrier are joined through it; a fixture's are
 not. A node holds what meets there: a run's end or side, a connector with its domain and its section (a round one's
-`size`, a rectangular or oval one's `width` and `depth`). One carrier never joins another, even at the same point. The
+`size`, a rectangular or oval one's `width` and `depth`). A fitting that names the runs it joins (`FittingOf::joins`)
+stands at their joint, where their lines meet (`fitting::node_of`): its connectors that join a run are that one node,
+since they sit at the runs' cut ends, part-way along their lines, and would otherwise make a second way round the joint
+and read as `joined_mid_run`; its open connectors stay nodes of their own. A tap's node is its branch's end on the main's
+side, which the fitting joins, so no warning is given there. One carrier never joins another, even at the same point. The
 `network` command (`network.rs`) answers with it, pipes' unless `carrier` names another; a run's end and piece are named
 by its category (`pipe`, `duct`, `cabletray`, `conduit`) in the reply. Its caps (`MAX_POINTS`, `MAX_CELLS`) are the
 pipe network's, as before. The graph is worked out on request and never stored; the solver (R-4) works from the ports

@@ -326,3 +326,19 @@ fn carriers_never_join_each_other() {
     carriers.dedup();
     assert_eq!(carriers.len(), 4, "{carriers:?}");
 }
+
+#[test]
+fn fittings_the_solver_placed_join_their_pipes_at_the_joint_with_no_loop_or_warning() {
+    let mut s = Session::new();
+    // An L and a branch onto its first leg: an elbow at the corner, a tee splitting the leg.
+    pipe(&mut s, json!([[0, 0], [3000, 0], [3000, 2000]]), json!({"type": "PVC Water"}));
+    pipe(&mut s, json!([[1500, 0], [1500, -1500]]), json!({"type": "PVC Water"}));
+    let n = net(&mut s, json!({}));
+    assert_eq!(kinds(&n), Vec::<String>::new(), "{n}");
+    assert_eq!(n["groups"].as_array().unwrap().len(), 1, "{n}");
+    // A tree: one edge fewer than its nodes, so no second way round a joint through a fitting's connectors.
+    let (nodes, edges) = (n["nodes"].as_array().unwrap().len(), n["edges"].as_array().unwrap().len());
+    assert_eq!(edges + 1, nodes, "{n}");
+    // The pipes' open ends are the three far ends.
+    assert_eq!(n["open"].as_array().unwrap().len(), 3, "{n}");
+}
