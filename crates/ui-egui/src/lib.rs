@@ -454,6 +454,8 @@ pub enum Tool {
     Dormer,
     /// The roof footprint edge clicked stands upright, a gable end, or slopes again.
     GableEdge,
+    /// Join Roofs: the selected roof runs into the roof clicked, ending where it meets that one's top.
+    JoinRoofs,
     /// Attach the selected walls' tops (or, as the Options Bar says, their bases) to the roof or
     /// floor picked.
     Attach,
@@ -3000,6 +3002,7 @@ impl BimApp {
             | Tool::Linework
             | Tool::Attach
             | Tool::GableEdge
+            | Tool::JoinRoofs
             | Tool::SlopeArrow(_)
             | Tool::ModifySubElements
             | Tool::AddPoint
@@ -4586,6 +4589,10 @@ impl BimApp {
                 return;
             }
         }
+        if tool == Tool::JoinRoofs && self.selected_roof().is_none() {
+            self.status = Status { text: t("Select the one roof that runs into another first.").into(), error: true, folders: Vec::new() };
+            return;
+        }
         if tool == Tool::Attach && self.selected_attachable().is_empty() {
             self.status = Status { text: t("select the walls or columns to attach first").into(), error: true, folders: Vec::new() };
             return;
@@ -4629,7 +4636,8 @@ impl BimApp {
                 | Tool::FasciaSegments { .. }
         );
         let digging = matches!(tool, Tool::Excavate(..));
-        if tool != Tool::Modify && tool != Tool::Attach && tool != Tool::GableEdge && !shaping && !edits && !placing_grid && !digging {
+        let keeps = matches!(tool, Tool::Modify | Tool::Attach | Tool::GableEdge | Tool::JoinRoofs);
+        if !keeps && !shaping && !edits && !placing_grid && !digging {
             self.selection.clear();
         }
         if tool != Tool::Modify && !picks {
@@ -4730,6 +4738,51 @@ impl BimApp {
         if self.run("modify", p).is_some() {
             self.tool = Tool::Modify;
         }
+    }
+
+    /// Join Roofs' pick, in a plan or the 3D view: the selected roof runs into roof `host`, then Modify, it still selected. What
+    /// can't be joined says what to pick instead, and the tool stays on.
+    pub(crate) fn join_roof_to(&mut self, host: Option<Id>) {
+        use bimcraft_core::model::RoofJoinRefusal as Why;
+        let Some(roof) = self.selected_roof() else { return };
+        let why = match host {
+            Some(host) => self.session.model.roof_join_refusal(roof, host),
+            None => Some(Why::NotARoof),
+        };
+        if let Some(why) = why {
+            let text = match why {
+                Why::NotARoof => t("There is no roof there to run into. Click the main roof."),
+                Why::Itself => t("That is the selected roof itself. Click the roof it runs into."),
+                Why::HostJoined => t("That roof runs into another one already. Click the main roof instead."),
+                Why::HasJoined => t("Another roof runs into the selected one, so it can't run into a third. Unjoin that one first."),
+                Why::Apart => t("The selected roof isn't over that one anywhere. Move it, or edit its footprint, so they overlap in plan."),
+            };
+            self.status = Status { text: text.to_string(), error: true, folders: Vec::new() };
+            return;
+        }
+        let Some(host) = host else { return };
+        if self.run("modify", json!({"id": roof, "join": host})).is_some() {
+            self.tool = Tool::Modify;
+            let text = tf("Joined to {}.", &[&canvas::named(&self.session.model, host)]);
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
+    }
+
+    /// Unjoin Roofs: the selected roof is whole again.
+    pub(crate) fn unjoin_roof(&mut self) {
+        let Some(roof) = self.selected_roof().filter(|id| self.roof_joined(*id)) else {
+            self.status = Status { text: t("Select one roof that is joined to another first.").into(), error: true, folders: Vec::new() };
+            return;
+        };
+        if self.run("modify", json!({"id": roof, "join": null})).is_some() {
+            self.tool = Tool::Modify;
+            self.status = Status { text: t("Unjoined: the roof is whole again.").into(), error: false, folders: Vec::new() };
+        }
+    }
+
+    /// Whether roof `id` runs into another.
+    fn roof_joined(&self, id: Id) -> bool {
+        matches!(self.session.model.elements.get(id), Some(Element::Roof(r)) if r.join.is_some())
     }
 
     /// The roof selected, when one roof is all that is.
@@ -5535,6 +5588,7 @@ impl BimApp {
             | Tool::AddRemovePoint
             | Tool::AddSplitLine(_)
             | Tool::GableEdge
+            | Tool::JoinRoofs
             | Tool::ToposolidPoints { .. } => self.tool = Tool::Modify,
             _ => {}
         }
@@ -8158,16 +8212,39 @@ impl BimApp {
         // A roof selected: which of its edges stand upright; a flat one's shape too.
         let shaping = matches!(self.tool, Tool::ModifySubElements | Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_));
         if let Some(roof) = self.selected_roof()
-            && (matches!(self.tool, Tool::Modify | Tool::GableEdge) || shaping)
+            && (matches!(self.tool, Tool::Modify | Tool::GableEdge | Tool::JoinRoofs) || shaping)
             && self.fascia_sel.is_none()
         {
-            panel(ui, msg!("Shape Editing"), |ui| {
+            // Kept whole where the ribbon is narrow, Modify Roof beside it folding under its name.
+            ribbon::kept(ui, msg!("Shape Editing"), |ui| {
                 let tip = msg!("Gable Edge: click an edge of a roof's footprint to stand it upright, a gable end; click again to slope it");
                 if big_button(ui, Icon::GableEdge, "Gable Edge", self.tool == Tool::GableEdge, tip).clicked() {
                     self.set_tool(Tool::GableEdge);
                 }
                 if self.selected_shapeable().is_some() {
                     self.shape_tools(ui, roof);
+                }
+            });
+        }
+        // Roofs selected: one of them run into another.
+        let roofs = !self.selection.is_empty()
+            && self.selection.iter().all(|id| matches!(self.session.model.elements.get(*id), Some(Element::Roof(_))));
+        if roofs && matches!(self.tool, Tool::Modify | Tool::JoinRoofs) && self.fascia_sel.is_none() {
+            let one = self.selected_roof();
+            let joined = one.is_some_and(|id| self.roof_joined(id));
+            panel(ui, msg!("Modify Roof"), |ui| {
+                let several = msg!("Select one roof: the one that runs into another");
+                let tip = msg!("Join Roofs: click the roof this one runs into; it ends where it meets that roof's top");
+                let on = self.tool == Tool::JoinRoofs;
+                let r = ui.add_enabled_ui(one.is_some(), |ui| big_button(ui, Icon::JoinRoofs, msg!("Join Roofs"), on, tip)).inner;
+                if r.on_disabled_hover_text(t(several)).clicked() {
+                    self.set_tool(Tool::JoinRoofs);
+                }
+                let tip = msg!("Unjoin Roofs: the roof is whole again, no longer ending at the other's top");
+                let r = ui.add_enabled_ui(joined, |ui| big_button(ui, Icon::UnjoinRoofs, msg!("Unjoin Roofs"), false, tip)).inner;
+                let why = if one.is_some() { msg!("This roof isn't joined to another") } else { several };
+                if r.on_disabled_hover_text(t(why)).clicked() {
+                    self.unjoin_roof();
                 }
             });
         }
@@ -9081,7 +9158,13 @@ impl BimApp {
             }
             (
                 Sheet::View3D,
-                Tool::AddPoint | Tool::AddRemovePoint | Tool::AddSplitLine(_) | Tool::Attach | Tool::Trim(_) | Tool::TrimTo { .. },
+                Tool::AddPoint
+                | Tool::AddRemovePoint
+                | Tool::AddSplitLine(_)
+                | Tool::Attach
+                | Tool::JoinRoofs
+                | Tool::Trim(_)
+                | Tool::TrimTo { .. },
             ) => {}
             (Sheet::View3D, Tool::Paste) => return msg!("Click on the work plane where the pasted elements go. Esc cancels."),
             (Sheet::View3D | Sheet::Section(_), Tool::WallSweep) => {
@@ -9159,6 +9242,7 @@ impl BimApp {
                 "Click the next point; Enter or Esc ends the chain, Shift keeps it square. Tab steps length and angle, or the wall's lines; Backspace or Ctrl+Z takes back the last point and wall; Q pins a guide."
             ),
             Tool::Attach if self.attach_base => msg!("Pick a roof or a floor: the bases of what's selected stand on it."),
+            Tool::JoinRoofs => msg!("Click the roof this one runs into. Esc cancels."),
             Tool::Attach => msg!("Pick a roof or a floor: the tops of what's selected follow its underside."),
             Tool::PickNewHost => msg!("Pick another straight wall on the same level and base. Click to place; Esc cancels."),
             Tool::Door if !self.picked_door_swings() => msg!("This door has no swing to flip. Click a wall to place it."),
