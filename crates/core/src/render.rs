@@ -22,6 +22,7 @@ use tiny_skia::{Color, FillRule, IntSize, LineCap, LineJoin, Paint, PathBuilder,
 
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
+use crate::level_heads::End;
 use crate::model::Guid;
 use crate::model::{
     Annotation, CEILING_CUT, Ceiling, DetailLine, DimKind, Dimension, Element, FilledRegion, Floor, Function, Grid, Id, Key, Layer,
@@ -3042,16 +3043,16 @@ pub fn section_fit_cancellable(
         return Some(fit(&[], width, height, m.units.default_scale()));
     }
     let [lo, hi] = section_bare(m, work, id, cancelled)?;
-    let (n, names) = (scale_of(m, id), level_names(m, id));
-    Some(fit_by(|scale| [lo, P2(hi.0 + f64::from(annotation_of(n, scale) * names) / scale, hi.1)], width, height, n))
+    let (n, room) = (scale_of(m, id), HeadRoom::of(m, id));
+    Some(fit_by(|scale| room.round([lo, hi], f64::from(annotation_of(n, scale)) / scale), width, height, n))
 }
 
 /// What section or elevation `id` shows, along its line and up, at `scale` px per mm, its annotation `k` times the size it is
-/// laid out at: from its start to its end, past its lowest and highest heights, with room past the end for the widest
-/// level name.
+/// laid out at: from its start to its end, past its lowest and highest heights, with room at each side for the widest level
+/// head there.
 pub(crate) fn section_extent(m: &Model, w: &SectionWork, id: impl Key, scale: f64, k: f32) -> Option<[P2; 2]> {
-    let [lo, hi] = section_bare(m, w, id, &|| false)?;
-    Some([lo, P2(hi.0 + f64::from(k * level_names(m, id)) / scale, hi.1)])
+    let bare = section_bare(m, w, id, &|| false)?;
+    Some(HeadRoom::of(m, id).round(bare, f64::from(k) / scale))
 }
 
 /// Section or elevation `id` along its line, past its lowest and highest heights: all it shows but the names of its levels.
@@ -3063,45 +3064,97 @@ fn section_bare(m: &Model, w: &SectionWork, id: impl Key, cancelled: &(dyn Fn() 
     Some([P2(first, lo - GRID_PAST), P2(last, hi + GRID_PAST)])
 }
 
-/// The room, px, the widest level name or height takes past the end of a section's line, drawn at the size it is laid out at.
-fn level_names(m: &Model, id: impl Key) -> f32 {
-    let scale = scale_of(m, id);
-    m.levels()
-        .iter()
-        .map(|(_, l)| {
+/// The room a section's or an elevation's level heads take round what it shows, as they are laid out at.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct HeadRoom {
+    /// Past the start of its line and past its end, px: the widest head at that side; 0 where none stands.
+    sides: [f32; 2],
+    /// The heads a jog moved: their level's height, and from there the top and the bottom of what they draw, px up.
+    jogged: Vec<(f64, f64, f64)>,
+}
+
+impl HeadRoom {
+    /// The room of the levels of view `id`, found without its solids.
+    pub(crate) fn of(m: &Model, id: impl Key) -> HeadRoom {
+        let scale = scale_of(m, id);
+        let v = m.section_geometry(id);
+        let mut room = HeadRoom { sides: [0.0; 2], jogged: Vec::new() };
+        for (level, l) in m.levels() {
             let t = m.level_type(l);
-            if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily
-                && t.heading.family.is_some()
-                && let Some(family) = m.heading_family(&t.heading)
-                && let Ok(values) = m.heading_values(&t.heading, &level_values(m, l, scale), &m.level_heading_text(l))
-                && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(family, &values)
-            {
-                let width = (hi.0 - lo.0) as f32;
-                let width = if family.scale_with_view { width } else { width / scale as f32 };
-                let offset = t.heading.family.as_ref().map_or(0.0, |f| f.offset[0].abs()) as f32;
-                return width * sheet::DENSITY as f32 + offset;
+            let ends = v.as_ref().and_then(|v| v.level_heads.get(&m.guid(level))).copied().unwrap_or_default();
+            let [left, right] = End::ALL.map(|end| ends.shows(&t, end));
+            if !left && !right {
+                continue;
             }
-            let tt = crate::elevation_types::ElevationLettering::lettering(&t);
-            let width = |text: &str| {
-                let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
-                label_width(&layout, text, sheet::DENSITY as f32)
-            };
-            let marker =
-                if matches!(t.symbol, crate::elevation_types::LevelSymbol::None | crate::elevation_types::LevelSymbol::AnnotationFamily) {
-                    0.0
-                } else {
-                    t.symbol_size as f32
-                };
-            let text = if t.heading.label.is_some() {
-                width(&m.level_heading_text(l))
-            } else {
-                let name = if t.show_name { width(&l.name) } else { 0.0 };
-                name.max(width(&m.level_elevation_text(l)))
-            };
-            text + marker + t.heading.text_offset[0].abs() as f32
-        })
-        .fold(0.0, f32::max)
-        + 12.0
+            // A little past the lettering, so that it never touches the edge.
+            let width = head_width(m, l, &t, scale) + 12.0;
+            for (side, on) in room.sides.iter_mut().zip([left, right]) {
+                if on {
+                    *side = side.max(width);
+                }
+            }
+            let cropped = v.as_ref().and_then(|v| v.crop).is_some_and(|[lo, hi]| !(lo..=hi).contains(&l.elevation));
+            for jog in End::ALL.into_iter().filter_map(|end| ends.jog(&t, end)).filter(|_| !cropped) {
+                let (above, below) = crate::level_heads::reach(m, l, &t, scale);
+                room.jogged.push((l.elevation, (jog.up + above) * sheet::DENSITY, (jog.up - below) * sheet::DENSITY));
+            }
+        }
+        room
+    }
+
+    /// The box `lo` to `hi` with this room round it, a pixel of a head being `per_px` mm of the model.
+    pub(crate) fn round(&self, [lo, hi]: [P2; 2], per_px: f64) -> [P2; 2] {
+        let [left, right] = self.sides.map(|px| f64::from(px) * per_px);
+        let (bottom, top) = self
+            .jogged
+            .iter()
+            .fold((lo.1, hi.1), |(bottom, top), (z, above, below)| (bottom.min(z + below * per_px), top.max(z + above * per_px)));
+        [P2(lo.0 - left, bottom), P2(hi.0 + right, top)]
+    }
+
+    /// Whether a jog takes a head up or down: only then may the room reach past what the view shows.
+    pub(crate) fn jogs(&self) -> bool {
+        !self.jogged.is_empty()
+    }
+}
+
+/// The heights the box round section or elevation `id` spans, before its heads' room.
+pub(crate) fn section_span_heights(m: &Model, w: &SectionWork, id: impl Key) -> Option<(f64, f64)> {
+    let v = m.section_geometry(id)?;
+    let (lo, hi) = shown_heights(m, w, &v, &Look::of(m, id), &|| false)?;
+    Some((lo - GRID_PAST, hi + GRID_PAST))
+}
+
+/// How wide level `l`'s head is past the end of its line in a view at 1 : `scale`, px as it is laid out at.
+fn head_width(m: &Model, l: &crate::model::Level, t: &crate::elevation_types::LevelType, scale: f64) -> f32 {
+    if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily
+        && t.heading.family.is_some()
+        && let Some(family) = m.heading_family(&t.heading)
+        && let Ok(values) = m.heading_values(&t.heading, &level_values(m, l, scale), &m.level_heading_text(l))
+        && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(family, &values)
+    {
+        let width = (hi.0 - lo.0) as f32;
+        let width = if family.scale_with_view { width } else { width / scale as f32 };
+        let offset = t.heading.family.as_ref().map_or(0.0, |f| f.offset[0].abs()) as f32;
+        return width * sheet::DENSITY as f32 + offset;
+    }
+    let tt = crate::elevation_types::ElevationLettering::lettering(t);
+    let width = |text: &str| {
+        let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
+        label_width(&layout, text, sheet::DENSITY as f32)
+    };
+    let marker = if matches!(t.symbol, crate::elevation_types::LevelSymbol::None | crate::elevation_types::LevelSymbol::AnnotationFamily) {
+        0.0
+    } else {
+        t.symbol_size as f32
+    };
+    let text = if t.heading.label.is_some() {
+        width(&m.level_heading_text(l))
+    } else {
+        let name = if t.show_name { width(&l.name) } else { 0.0 };
+        name.max(width(&m.level_elevation_text(l)))
+    };
+    text + marker + t.heading.text_offset[0].abs() as f32
 }
 
 /// The camera, and what it keeps, that show what section or elevation `id` sees through `view`.
@@ -4317,7 +4370,7 @@ fn section_base_cancellable(
         d.crop(a, b, |_| false);
     }
     d.model_under_regions(m.elements.id(id));
-    // Each level over as much of its extent as the view sees, named past its end.
+    // Each level over as much of its extent as the view sees, a head past each end that has one.
     for (level, from, to) in level_spans(m, work, &v, &look, cancelled)? {
         if cancelled() {
             return None;
@@ -4325,42 +4378,18 @@ fn section_base_cancellable(
         let (from, to) = (from.max(first), to.min(last));
         let Some(l) = m.level(level).filter(|l| from < to && ((lo..=hi).contains(&l.elevation) || v.crop.is_none())) else { continue };
         d.owner = Some(level);
-        let (a, b) = (d.view.px(P2(from, l.elevation)), d.view.px(P2(to, l.elevation)));
-        let dash = d.note_dash(&[12.0, 4.0]);
-        d.stroke(vec![a, b], Pen::PROJECTION, INK, dash, false);
         let t = m.level_type(l);
-        if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily && t.heading.family.is_some() {
-            let view = Some(m.guid(id));
-            let owner = level_values(m, l, scale_of(m, id));
-            if heading_family(&mut d, m, &t.heading, &owner, &m.level_heading_text(l), P2(to, l.elevation), 0.0, view, false) {
-                continue;
-            }
+        let ends = v.level_heads.get(&m.guid(level)).copied().unwrap_or_default();
+        let (a, b) = (d.view.px(P2(from, l.elevation)), d.view.px(P2(to, l.elevation)));
+        let line = level_line(level_steps(d.px(1.0), (a, b), &ends, &t));
+        let heads = End::ALL.into_iter().filter(|end| ends.shows(&t, *end));
+        let heads: Vec<(End, (f32, f32))> =
+            heads.filter_map(|end| Some((end, *if end == End::Left { line.first() } else { line.last() }?))).collect();
+        let dash = d.note_dash(&[12.0, 4.0]);
+        d.stroke(line, Pen::PROJECTION, INK, dash, false);
+        for (end, at) in heads {
+            level_head(&mut d, m, id, l, &t, end, at);
         }
-        level_marker(&mut d, b, &t);
-        let past = 8.0 + if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
-        let k = d.px(sheet::DENSITY as f32);
-        let gap = d.px(0.6 * sheet::DENSITY as f32);
-        let tt = crate::elevation_types::ElevationLettering::lettering(&t);
-        let (ox, oy) = (d.px(t.heading.text_offset[0] as f32), d.px(t.heading.text_offset[1] as f32));
-        let mut label = |text: &str, above: bool| {
-            let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
-            let w = label_width(&layout, text, k);
-            let h = layout.size as f32 * k;
-            // The lines stand clear of the level line by their own height, so a bigger type never reaches the other line.
-            let y = if above { b.1 - gap - h / 2.0 } else { b.1 + gap + h / 2.0 };
-            let at = (b.0 + d.px(past) + w / 2.0 + ox, y + oy);
-            draw_label(&mut d, &layout, text, at, tt.color, k);
-        };
-        if t.heading.label.is_some() {
-            label(&m.level_heading_text(l), false);
-        } else {
-            if t.show_name {
-                label(&l.name, true);
-            }
-            let elevation = m.level_elevation_text(l);
-            label(&elevation, false);
-        }
-        drop(label);
     }
     // Grids running into what it sees: across its line, reaching into its band (past its near clip, within its depth).
     let past = |q: P2| (q - v.start).dot(v.looking());
@@ -9898,6 +9927,25 @@ pub(crate) fn annotation_marks(
     mirrored: bool,
     k: f64,
 ) {
+    match crate::family::annotation::marks_indexed(family, values) {
+        Ok(marks) => draw_marks(d, m, name, family, &marks, at, angle, mirrored, k),
+        Err(e) => note_once(d, format!("annotation {name}: {e}")),
+    }
+}
+
+/// [`annotation_marks`], of `marks` worked out already.
+#[allow(clippy::too_many_arguments)]
+fn draw_marks(
+    d: &mut Drawing,
+    m: &Model,
+    name: &str,
+    family: &crate::family::Family,
+    marks: &[(usize, crate::family::annotation::PaperMark)],
+    at: P2,
+    angle: f64,
+    mirrored: bool,
+    k: f64,
+) {
     let text_angle = if family.text_upright {
         0.0
     } else if family.text_rotates {
@@ -9905,19 +9953,12 @@ pub(crate) fn annotation_marks(
     } else {
         angle
     };
-    let marks = match crate::family::annotation::marks_indexed(family, values) {
-        Ok(v) => v,
-        Err(e) => {
-            note_once(d, format!("annotation {name}: {e}"));
-            return;
-        }
-    };
     // The colour symbol `i` gives itself, which it draws in instead of its line style's, filled region type's or text type's.
     let own = |i: usize| family.symbols.get(i).and_then(|y| y.color);
     let place = AnnotationPlace { at, angle, mirrored, k };
     let px_per_unit = k * d.view.scale;
     // Fills first, so a mask hides the model under the rest of the symbol.
-    for (i, mark) in &marks {
+    for (i, mark) in marks {
         let crate::family::annotation::PaperMark::Fill { rings, type_name } = mark else { continue };
         let rings: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| place.point(*p)).collect()).collect();
         let Some(first) = rings.first() else { continue };
@@ -9951,7 +9992,7 @@ pub(crate) fn annotation_marks(
         }
         d.part = part;
     }
-    for (i, mark) in &marks {
+    for (i, mark) in marks {
         let ink = own(*i).map_or(INK, |[r, g, b]| Rgb(r, g, b));
         match mark {
             crate::family::annotation::PaperMark::Fill { .. } | crate::family::annotation::PaperMark::Dot { .. } => {
@@ -10159,6 +10200,23 @@ fn heading_family(
     view: Option<Guid>,
     paper: bool,
 ) -> bool {
+    heading_family_at(d, m, h, owner, default, at, angle, view, paper, false)
+}
+
+/// [`heading_family`]; with `flip`, its mirror image about the upright through `at`, its lettering still reading left to right.
+#[allow(clippy::too_many_arguments)]
+fn heading_family_at(
+    d: &mut Drawing,
+    m: &Model,
+    h: &crate::headings::Heading,
+    owner: &BTreeMap<&str, String>,
+    default: &str,
+    at: P2,
+    angle: f64,
+    view: Option<Guid>,
+    paper: bool,
+    flip: bool,
+) -> bool {
     let Some(family) = m.heading_family(h) else { return false };
     let values = match m.heading_values(h, owner, default) {
         Ok(v) => v,
@@ -10169,9 +10227,20 @@ fn heading_family(
     };
     let k = if paper || !family.scale_with_view { 1.0 } else { view.map_or(1.0, |v| scale_of(m, v)) };
     let offset = h.family.as_ref().map_or([0.0, 0.0], |h| h.offset);
-    let at = P2(at.0 + offset[0] * k, at.1 + offset[1] * k);
+    let out = if flip { -1.0 } else { 1.0 };
+    let at = P2(at.0 + out * offset[0] * k, at.1 + offset[1] * k);
     let name = h.family.as_ref().map_or("annotation", |f| f.family.as_str());
-    annotation_marks(d, m, name, family, &values, at, angle, false, k);
+    if !flip {
+        annotation_marks(d, m, name, family, &values, at, angle, false, k);
+        return true;
+    }
+    match crate::family::annotation::marks_indexed(family, &values) {
+        Ok(marks) => {
+            let marks: Vec<_> = marks.into_iter().map(|(i, mark)| (i, mark.flipped())).collect();
+            draw_marks(d, m, name, family, &marks, at, angle, false, k);
+        }
+        Err(e) => note_once(d, format!("annotation {name}: {e}")),
+    }
     true
 }
 
@@ -10479,6 +10548,128 @@ fn slope_mark(d: &mut Drawing, at: P2, read: Option<(f64, Option<P2>)>) {
         None => d.text(&text, (x + w / 2.0 + 4.0, y - 8.0), 10.0, INK),
     }
     d.grow(from, (x, y));
+}
+
+/// Each end of a level's line from pixel `a` to `b`, `k` times the size it is laid out at, its jog drawn in: a jog's lengths
+/// are paper, cut short where the line is too short for them.
+fn level_steps(
+    k: f32,
+    (a, b): ((f32, f32), (f32, f32)),
+    ends: &crate::level_heads::LevelEnds,
+    t: &crate::elevation_types::LevelType,
+) -> [LevelStep; 2] {
+    let jogs = End::ALL.map(|end| ends.jog(t, end));
+    // Two jogs share the line; one has it whole.
+    let room = if jogs.iter().all(Option::is_some) { (b.0 - a.0) / 2.0 } else { b.0 - a.0 };
+    let mm = |x: f64| (x * sheet::DENSITY) as f32 * k;
+    let step = |jog: Option<crate::level_heads::Jog>, (x, y): (f32, f32), out: f32| match jog {
+        None => LevelStep { head: (x, y), jog: None },
+        Some(j) => {
+            let (bend, knee, y1) = (mm(j.bend).min(room), mm(j.knee).min(room), y - mm(j.up));
+            LevelStep { head: (x, y1), jog: Some([(x - out * bend, y), (x - out * knee, y1)]) }
+        }
+    };
+    let [left, right] = jogs;
+    [step(left, a, -1.0), step(right, b, 1.0)]
+}
+
+/// An end of a level's line as it is drawn, px: where its head stands, and its jog's bend and knee.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LevelStep {
+    pub head: (f32, f32),
+    pub jog: Option<[(f32, f32); 2]>,
+}
+
+/// What a view draws at an end of a level's line, for a front end's controls there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LevelMark {
+    pub end: End,
+    /// Whether it has a head.
+    pub on: bool,
+    pub step: LevelStep,
+    /// How far its head reaches past `step.head`, px; 0 without one.
+    pub past: f32,
+    /// Pixels to a millimetre of paper.
+    pub mm: f32,
+}
+
+/// Both ends of level `level`'s line in section or elevation `id` through `view`, the line running from `from` to `to` along
+/// the view's own, `ends` being what the view says of them. None unless both are there.
+pub fn level_marks(
+    m: &Model,
+    id: impl Key,
+    level: impl Key,
+    (from, to): (f64, f64),
+    ends: &crate::level_heads::LevelEnds,
+    view: &View,
+) -> Option<[LevelMark; 2]> {
+    m.section_geometry(id)?;
+    let l = m.level(level)?;
+    let (t, k) = (m.level_type(l), annotation(m, id, *view));
+    let steps = level_steps(k, (view.px(P2(from, l.elevation)), view.px(P2(to, l.elevation))), ends, &t);
+    // Its lettering, and the gap it stands off the line by.
+    let past = (head_width(m, l, &t, scale_of(m, id)) + 8.0) * k;
+    let mark = |end: End, step: LevelStep| {
+        let on = ends.shows(&t, end);
+        LevelMark { end, on, step, past: if on { past } else { 0.0 }, mm: sheet::DENSITY as f32 * k }
+    };
+    let [left, right] = steps;
+    Some([mark(End::Left, left), mark(End::Right, right)])
+}
+
+/// A level's line, stepped to each head its view jogs. Its first and last points are where its heads stand.
+fn level_line([left, right]: [LevelStep; 2]) -> Vec<(f32, f32)> {
+    let mut line = vec![left.head];
+    line.extend(left.jog.into_iter().flat_map(|[bend, knee]| [knee, bend]));
+    line.extend(right.jog.into_iter().flatten());
+    line.push(right.head);
+    line.dedup();
+    line
+}
+
+/// Level `l`'s head at pixel `at`, `end` of its line in section or elevation `view`: its family, else its marker and its
+/// name over its height. At the left it is the right's mirror image, its lettering still reading left to right. It reads the
+/// level's own height wherever a jog put it.
+fn level_head(
+    d: &mut Drawing,
+    m: &Model,
+    view: impl Key,
+    l: &crate::model::Level,
+    t: &crate::elevation_types::LevelType,
+    end: End,
+    at: (f32, f32),
+) {
+    let out = end.out() as f32;
+    if t.symbol == crate::elevation_types::LevelSymbol::AnnotationFamily && t.heading.family.is_some() {
+        let owner = level_values(m, l, scale_of(m, view));
+        let place = d.view.mm(at);
+        if heading_family_at(d, m, &t.heading, &owner, &m.level_heading_text(l), place, 0.0, Some(m.guid(view)), false, end == End::Left) {
+            return;
+        }
+    }
+    level_marker(d, at, t);
+    let past = 8.0 + if t.symbol == crate::elevation_types::LevelSymbol::None { 0.0 } else { t.symbol_size as f32 };
+    let k = d.px(sheet::DENSITY as f32);
+    let gap = d.px((crate::level_heads::GAP * sheet::DENSITY) as f32);
+    let tt = crate::elevation_types::ElevationLettering::lettering(t);
+    let (ox, oy) = (d.px(t.heading.text_offset[0] as f32), d.px(t.heading.text_offset[1] as f32));
+    let mut label = |text: &str, above: bool| {
+        let layout = crate::text::layout(&tt, text, &crate::text::styles(&tt, text, false, &[]));
+        let w = label_width(&layout, text, k);
+        let h = layout.size as f32 * k;
+        // The lines stand clear of the level line by their own height, so a bigger type never reaches the other line.
+        let y = if above { at.1 - gap - h / 2.0 } else { at.1 + gap + h / 2.0 };
+        let center = (at.0 + out * (d.px(past) + w / 2.0 + ox), y + oy);
+        draw_label(d, &layout, text, center, tt.color, k);
+    };
+    if t.heading.label.is_some() {
+        label(&m.level_heading_text(l), false);
+    } else {
+        if t.show_name {
+            label(&l.name, true);
+        }
+        label(&m.level_elevation_text(l), false);
+    }
 }
 
 /// A level's label marker at the end `at` of its line: an open triangle pointing down, or a circle, as its type says.

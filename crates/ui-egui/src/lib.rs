@@ -79,6 +79,7 @@ pub mod icons;
 mod image_grips;
 mod inquiry;
 pub mod lang;
+mod levelheads;
 mod leveltypes;
 mod linestyles;
 mod lineweights;

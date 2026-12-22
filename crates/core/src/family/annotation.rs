@@ -49,6 +49,35 @@ pub enum PaperMark {
     },
 }
 
+impl PaperMark {
+    /// Its mirror image about the family's upright axis, a label still reading left to right: it runs from its point the other
+    /// way instead.
+    pub(crate) fn flipped(self) -> PaperMark {
+        let flip = |p: P2| P2(-p.0, p.1);
+        match self {
+            PaperMark::Line { pts, style } => PaperMark::Line { pts: pts.into_iter().map(flip).collect(), style },
+            PaperMark::Dot { centre, radius } => PaperMark::Dot { centre: flip(centre), radius },
+            PaperMark::Label { at, height, text, align, text_type, valign, wrap, angle } => PaperMark::Label {
+                at: flip(at),
+                height,
+                text,
+                align: match align {
+                    Align::Left => Align::Right,
+                    Align::Right => Align::Left,
+                    other => other,
+                },
+                text_type,
+                valign,
+                wrap,
+                angle: -angle,
+            },
+            PaperMark::Fill { rings, type_name } => {
+                PaperMark::Fill { rings: rings.into_iter().map(|r| r.into_iter().map(flip).collect()).collect(), type_name }
+            }
+        }
+    }
+}
+
 /// The family's symbols worked out for `values`: its fills, lines and arcs, dots and labels, each in the order it is
 /// listed. `visible` leaves one out; a detail level is the sheet's or a view's, not the family's.
 pub fn marks(family: &Family, values: &BTreeMap<String, Val>) -> Result<Vec<PaperMark>, String> {
