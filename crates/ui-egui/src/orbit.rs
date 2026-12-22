@@ -2472,9 +2472,8 @@ impl BimApp {
         // Pick in View, taking the work plane's surface or points: clicks are its, not the selection's.
         let picking = self.work_plane_picking().is_some();
         // The work plane's patch, in Modify while nothing is sketched: a click on it opens the Work Plane dialog.
-        let patch = (self.tool == Tool::Modify && self.sketch.is_none() && self.roof_edge_edit.is_none() && !picking)
-            .then(|| self.work_plane_ring(last, rect, ppp))
-            .flatten();
+        let patch =
+            (self.tool == Tool::Modify && self.sketch.is_none() && !picking).then(|| self.work_plane_ring(last, rect, ppp)).flatten();
         let (modify, demolish, selection) = (self.tool == Tool::Modify, self.tool == Tool::Demolish, self.selection.clone());
         let (paint, unpaint) = (self.tool == Tool::Paint, self.tool == Tool::Unpaint);
         let attaching = self.tool == Tool::Attach;
@@ -2899,7 +2898,6 @@ impl BimApp {
             && !placement_captured
             && !picking
             && self.sketch.is_none()
-            && self.roof_edge_edit.is_none()
             && let Some(origin) = ui.input(|i| i.pointer.press_origin())
             && !on_patch(&o.picker, &cam, origin)
             && !active.is_some_and(|v| {
@@ -2925,13 +2923,13 @@ impl BimApp {
             &input,
             cam,
             grabbed || placement_captured || o.placement_drag.is_some(),
-            modify && self.roof_edge_edit.is_none(),
+            modify,
             self.canvas.quick(),
             fresh.then_some(scene),
         );
         // A box let go: what it picks, as the picture is now.
         let boxed_ids = selected_box
-            .filter(|_| sketch_z.is_none() && self.roof_edge_edit.is_none())
+            .filter(|_| sketch_z.is_none())
             .map(|(from, to)| scene.in_box(&cam, px(from), px(to), to.x < from.x, &o.look(&model)))
             // The scene before an edit may hold what the edit removed.
             .map(|ids| ids.into_iter().filter(|id| model.elements.contains_key(*id)).collect::<Vec<_>>());
@@ -2975,7 +2973,7 @@ impl BimApp {
         let points: Vec<_> = shown_points.into_iter().map(|(pt, q)| (pt, on_screen(&cam, rect, ppp, q))).collect();
         let point_at = |at: Pos2| points.iter().filter(move |(_, p)| p.distance(at) <= 10.0).filter_map(|(pt, _)| pt.id(&model));
         let overlay = hover
-            .filter(|_| modify && o.drag.is_none() && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
+            .filter(|_| modify && o.drag.is_none() && sketch_z.is_none() && !picking)
             .and_then(|at| point_at(at).next().or_else(|| dim_at(at)));
         let hovered = hover
             .filter(|_| {
@@ -2999,7 +2997,7 @@ impl BimApp {
         let tab = ui.input(|i| i.key_pressed(egui::Key::Tab));
         let (hooked, back) =
             if self.passive { (false, false) } else { (std::mem::take(&mut self.tab_cycle), std::mem::take(&mut self.face_cycle)) };
-        let cycling = modify && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking && !self.passive;
+        let cycling = modify && sketch_z.is_none() && !picking && !self.passive;
         let pending = o.pending_tab.take().filter(|(at, _)| Some(*at) == hover);
         let reverse = pending.map_or(back || shift, |(_, reverse)| reverse);
         let mut tabbed = (hooked || back || tab || pending.is_some()) && !self.passive && hover.is_some();
@@ -3215,7 +3213,7 @@ impl BimApp {
             .chain(
                 hover_lit
                     .iter()
-                    .filter(|id| self.roof_edge_edit.is_none() && !lit_ids.contains(id))
+                    .filter(|id| !lit_ids.contains(id))
                     // Nor the wall of a sweep picked: the sweep is what's lit.
                     .filter(|id| !lit_alone.contains(&Some(**id)))
                     .map(|id| (*id, rgb(canvas_pal().hover))),
@@ -3702,7 +3700,7 @@ impl BimApp {
         }
         let chooses_owner = cycling && self.project_tab.advancing_owners();
         let point_hit = click
-            .filter(|_| modify && sketch_z.is_none() && self.roof_edge_edit.is_none() && !picking)
+            .filter(|_| modify && sketch_z.is_none() && !picking)
             .and_then(|at| point_at(at).find(|id| !chooses_owner || Some(at) != hover || hovered == Some(*id)));
         let clicked = click.filter(|_| sketch_z.is_none() && !picking && point_hit.is_none()).map(|at| {
             if chooses_owner && Some(at) == hover {
@@ -3752,15 +3750,9 @@ impl BimApp {
             under.and_then(|u| Some((u.id, model.face_role(u.id, u.at, u.normal)?, u.at)))
         });
         let target = click.filter(|_| drawing && !on_face).and_then(|at| aimed(&o.picker, at));
-        let roof_edge_hit =
-            click.and_then(|at| self.roof_edge_edit.as_ref().and_then(|edit| edit.hit(at, |q| on_screen(&cam, rect, ppp, q))));
-        if let Some(edit) = &self.roof_edge_edit {
-            edit.paint(&p, |q| on_screen(&cam, rect, ppp, q), hover);
-        }
         // What an edit tool's click is on: the element and the point of it.
         let edit_hit = click.filter(|_| editing).and_then(|at| surface(&o.picker, &cam, at)).map(|s| (s.id, s.at));
         match clicked {
-            Some(_) if self.roof_edge_edit.is_some() => self.roof_edge_pick(roof_edge_hit, click_modifiers(ui)),
             Some(_) if self.curtain_face_tool() => {
                 let on = click.and_then(face_at);
                 self.curtain_face_click(on);
