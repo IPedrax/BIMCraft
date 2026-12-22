@@ -514,7 +514,7 @@ msgstr ""
 msgid "Gypsum board"
 msgstr "Gipsplaat"
 
-#: crates/core/src/framing/tags.rs:74
+#: crates/core/src/framing/tags.rs:90
 msgid "HDR"
 msgstr ""
 
@@ -585,7 +585,7 @@ msgstr "Intern"
 msgid "Invasive In"
 msgstr ""
 
-#: crates/core/src/framing/tags.rs:147
+#: crates/core/src/framing/tags.rs:163
 msgid "JOISTS"
 msgstr ""
 
@@ -661,7 +661,7 @@ msgstr "Lange streep"
 msgid "MDF"
 msgstr "MDF"
 
-#: crates/core/src/framing/tags.rs:149
+#: crates/core/src/framing/tags.rs:165
 msgid "MEMBERS"
 msgstr ""
 
@@ -786,7 +786,7 @@ msgstr "Opmerking"
 msgid "Number"
 msgstr "Nummer"
 
-#: crates/core/src/framing/tags.rs:184
+#: crates/core/src/framing/tags.rs:200
 msgid "O.C."
 msgstr ""
 
@@ -876,7 +876,7 @@ msgstr "Fase"
 msgid "Phases"
 msgstr "Fasen"
 
-#: crates/core/src/framing.rs:1530
+#: crates/core/src/framing.rs:1541
 #: crates/core/src/model.rs:7334
 #: crates/core/src/model.rs:7400
 #: crates/core/src/model.rs:7407
@@ -946,7 +946,7 @@ msgstr "Projectnr."
 msgid "Property Line"
 msgstr "Perceelgrens"
 
-#: crates/core/src/framing/tags.rs:146
+#: crates/core/src/framing/tags.rs:162
 msgid "RAFTERS"
 msgstr ""
 
@@ -1025,7 +1025,7 @@ msgstr "Ruimtenummer"
 msgid "Room Schedule"
 msgstr "Ruimtestaat"
 
-#: crates/core/src/framing/tags.rs:148
+#: crates/core/src/framing/tags.rs:164
 msgid "STUDS"
 msgstr ""
 
