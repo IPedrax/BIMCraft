@@ -15,6 +15,13 @@ them, so two that show the same are equal. The seven schedules every project has
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
 no view draws.
 
+A door's or a window's Head Height (`schedule::HEAD_HEIGHT`, `head_height` in its JSON and in `modify`) is how high its head
+stands over its level: its wall's base offset, its sill and its height. It is worked out, never stored: Properties shows it
+under Sill Height, schedules and tags read it, and setting it moves the sill (`heads_at` in `commands.rs`). Sill Height is
+measured from the wall's base, so the two differ by more than the height where a wall starts below its floor. A project
+parameter, a family parameter or a schedule's calculated field that has the name already keeps it, so a file made before
+this opens and reads as it did.
+
 A wall sweep schedule (`of: "wallsweep"`) has one row per sweep with a measurable run. It lists Wall, Profile,
 Type, Level, Length and Volume by default. Id identifies the sweep itself. Selecting the row selects its wall.
 Length follows the placed profile's area centroid between the stops, including any offset and excluding interruptions
