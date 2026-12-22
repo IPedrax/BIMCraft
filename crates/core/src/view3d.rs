@@ -1734,9 +1734,10 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     };
     let mut voids = walls::host_voids_in(m, id, index);
     voids.extend(join_voids(m, id, index));
+    let between = walls::between_voids(m, id, &voids);
     // Lofted pieces, cut as a section cuts any mesh.
     let leaning = |voided: bool| -> Vec<Solid> {
-        let pieces = if voided { walls::slant::pieces(m, id, true, index) } else { walls::slant::pieces_rect(m, id, index) };
+        let pieces = if voided { walls::slant::pieces_apart(m, id, index, &between) } else { walls::slant::pieces_rect(m, id, index) };
         pieces
             .into_iter()
             .map(|tris| Solid::Mesh {
@@ -1761,7 +1762,7 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
         let solids = if voids.is_empty() { solids } else { cut_by_voids(m, id, WALL, solids, &voids).unwrap_or_else(|| leaning(false)) };
         return solids.into_iter().map(|s| shared_faces(m, s)).collect();
     }
-    let prisms = walls::prisms_in(m, id, true, index).into_iter().map(prism).collect();
+    let prisms = walls::prisms_apart(m, id, index, &between).into_iter().map(prism).collect();
     let body = if voids.is_empty() {
         prisms
     } else {
