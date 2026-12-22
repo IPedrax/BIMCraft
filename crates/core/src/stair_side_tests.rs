@@ -41,7 +41,7 @@ fn stair(with: Value, own: Value) -> (Session, u64) {
 }
 
 fn of(s: &Session, id: u64) -> Stair {
-    let Some(Element::Stair(st)) = s.model.elements.get(&id) else { panic!("{id} is no stair") };
+    let Some(Element::Stair(st)) = s.model.elements.get(id) else { panic!("{id} is no stair") };
     st.clone()
 }
 
@@ -245,7 +245,7 @@ fn plans_show_the_treads_past_an_open_side_and_a_stringer_on_the_closed_one() {
         let row = d.view.px(P2(0.0, y)).1;
         d.prims.iter().zip(&d.owners).filter(|(_, o)| **o == Some(id)).any(|(p, _)| {
             let crate::render::Prim::Line { pts, .. } = p else { return false };
-            pts.windows(2).any(|w| (w[0].1 - row as f32).abs() < 0.2 && (w[1].1 - row as f32).abs() < 0.2 && (w[0].0 - w[1].0).abs() > 20.0)
+            pts.windows(2).any(|w| (w[0].1 - row).abs() < 0.2 && (w[1].1 - row).abs() < 0.2 && (w[0].0 - w[1].0).abs() > 20.0)
         })
     };
     assert!(level(532.0), "the ends of the treads");
