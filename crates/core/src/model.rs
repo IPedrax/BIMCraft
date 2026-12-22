@@ -10617,7 +10617,9 @@ impl Model {
                     rest = out;
                 }
                 kept.extend(rest);
-                kept.into_iter().map(move |k| (edge, (vec![k], plane)))
+                // Cut by the other roof's pieces, and what is kept of it joined into the face again: no line lies between them.
+                let whole = geom::joined(&kept).unwrap_or_else(|| kept.into_iter().map(|k| vec![k]).collect());
+                whole.into_iter().map(move |loops| (edge, (loops, plane)))
             })
             .collect())
     }
