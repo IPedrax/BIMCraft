@@ -6681,6 +6681,22 @@ fn migrate_legacy_viewport_titles(v: &mut serde_json::Value) {
         .and_then(Value::as_object)
         .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
         .unwrap_or_default();
+    // In a file a viewport names its type by the library entry's GUID: its name is what `viewport_types` is keyed by.
+    let type_names: BTreeMap<String, String> = obj
+        .get("library")
+        .and_then(Value::as_object)
+        .map(|lib| {
+            lib.values()
+                .filter_map(|e| {
+                    let e = e.as_object()?;
+                    if e.get("kind").and_then(Value::as_str) != Some("viewport-type") {
+                        return None;
+                    }
+                    Some((e.get("guid")?.as_str()?.to_string(), e.get("name")?.as_str()?.to_string()))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
     let mut changed = false;
     let mut type_offsets: BTreeMap<String, P2> = BTreeMap::new();
     let mut types: BTreeMap<String, crate::viewport::ViewportType> = match obj.get("viewport_types") {
@@ -6728,8 +6744,9 @@ fn migrate_legacy_viewport_titles(v: &mut serde_json::Value) {
                 continue;
             }
             let current = eo.get("type").and_then(Value::as_str).filter(|s| !s.is_empty()).map(String::from);
+            let current_name = current.as_ref().map(|n| type_names.get(n).cloned().unwrap_or_else(|| n.clone()));
             // A type's offset from an earlier build becomes every viewport of that type its own, unless it has one.
-            if let Some(offset) = current.as_ref().and_then(|n| type_offsets.get(n))
+            if let Some(offset) = current_name.as_ref().and_then(|n| type_offsets.get(n))
                 && !eo.contains_key("title_offset")
                 && *offset != P2(0.0, 0.0)
             {
@@ -6740,7 +6757,7 @@ fn migrate_legacy_viewport_titles(v: &mut serde_json::Value) {
             if !has_legacy && current.is_some() {
                 continue;
             }
-            let mut wanted = current.as_ref().and_then(|n| types.get(n).cloned()).unwrap_or_default();
+            let mut wanted = current_name.as_ref().and_then(|n| types.get(n).cloned()).unwrap_or_default();
             if let Some(x) = eo.remove("title_visible")
                 && let Some(b) = x.as_bool()
             {

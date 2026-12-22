@@ -991,7 +991,9 @@ mod tests {
             [(id, "Viewport Title", None), (vp2, "Viewport Title", None), (vp3, "Viewport Title 2", Some([7.0, -3.0]))]
         {
             let e = doc["elements"][vp_id.to_string()].as_object().unwrap();
-            assert_eq!(e.get("type").and_then(Value::as_str), Some(want));
+            // A file names a library entry by its GUID.
+            let want_guid = m.library.guid(&bimcraft_core::library::Kind::ViewportType, want).map(|g| g.to_string());
+            assert_eq!(e.get("type").and_then(Value::as_str).map(String::from), want_guid);
             for key in [
                 "title_visible",
                 "title_scale_visible",

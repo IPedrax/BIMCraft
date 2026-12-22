@@ -3028,7 +3028,7 @@ msgstr ""
 msgid "Bands made for the ground as it is: six over its range"
 msgstr ""
 
-#: crates/core/src/model.rs:7431
+#: crates/core/src/model.rs:7448
 msgid "Bark"
 msgstr ""
 
@@ -3420,7 +3420,7 @@ msgstr "Quadro secondario"
 msgid "Break"
 msgstr ""
 
-#: crates/core/src/model.rs:7412
+#: crates/core/src/model.rs:7429
 msgid "Brick"
 msgstr "Mattone"
 
@@ -3436,7 +3436,7 @@ msgstr ""
 msgid "Bring in renamed"
 msgstr ""
 
-#: crates/core/src/model.rs:8431
+#: crates/core/src/model.rs:8448
 msgid "Bringing the project up to date"
 msgstr "Aggiornamento del progetto"
 
@@ -4293,7 +4293,7 @@ msgstr "Larghezza del cosciale centrale (facoltativa)"
 msgid "Centreline"
 msgstr "Asse"
 
-#: crates/core/src/model.rs:7420
+#: crates/core/src/model.rs:7437
 msgid "Ceramic tile"
 msgstr "Piastrella ceramica"
 
@@ -6232,7 +6232,7 @@ msgstr "Volume concettuale"
 msgid "Concrete"
 msgstr "Calcestruzzo"
 
-#: crates/core/src/model.rs:7414
+#: crates/core/src/model.rs:7431
 msgid "Concrete block"
 msgstr "Blocco in calcestruzzo"
 
@@ -6602,7 +6602,7 @@ msgstr "Copie"
 msgid "Copies the file into the same folder, so each project has its own. It takes {} more on the disk."
 msgstr ""
 
-#: crates/core/src/model.rs:7428
+#: crates/core/src/model.rs:7445
 msgid "Copper"
 msgstr "Rame"
 
@@ -11354,7 +11354,7 @@ msgstr ""
 msgid "Folding Marks"
 msgstr ""
 
-#: crates/core/src/model.rs:7430
+#: crates/core/src/model.rs:7447
 msgid "Foliage"
 msgstr ""
 
@@ -12018,13 +12018,13 @@ msgid "Graphics follow parent view {}"
 msgstr "La grafica segue la vista madre {}"
 
 #: crates/core/src/fills.rs:401
-#: crates/core/src/model.rs:7454
-#: crates/core/src/model.rs:7583
+#: crates/core/src/model.rs:7471
+#: crates/core/src/model.rs:7600
 msgid "Grass"
 msgstr ""
 
-#: crates/core/src/model.rs:7456
-#: crates/core/src/model.rs:7584
+#: crates/core/src/model.rs:7473
+#: crates/core/src/model.rs:7601
 msgid "Gravel"
 msgstr ""
 
@@ -12230,10 +12230,10 @@ msgstr "Guide dalle griglie"
 msgid "Guides from the whole model"
 msgstr "Guide da tutto il modello"
 
-#: crates/core/src/model.rs:7419
-#: crates/core/src/model.rs:7546
-#: crates/core/src/model.rs:7548
-#: crates/core/src/model.rs:7559
+#: crates/core/src/model.rs:7436
+#: crates/core/src/model.rs:7563
+#: crates/core/src/model.rs:7565
+#: crates/core/src/model.rs:7576
 msgid "Gypsum board"
 msgstr "Cartongesso"
 
@@ -15219,7 +15219,7 @@ msgstr ""
 msgid "Lowest"
 msgstr ""
 
-#: crates/core/src/model.rs:7476
+#: crates/core/src/model.rs:7493
 msgid "MDF"
 msgstr ""
 
@@ -15468,7 +15468,7 @@ msgstr ""
 msgid "Map {}"
 msgstr "Fai corrispondere {}"
 
-#: crates/core/src/model.rs:7487
+#: crates/core/src/model.rs:7504
 msgid "Marble"
 msgstr ""
 
@@ -17923,8 +17923,8 @@ msgstr ""
 msgid "OK"
 msgstr "OK"
 
-#: crates/core/src/model.rs:7475
-#: crates/core/src/model.rs:7557
+#: crates/core/src/model.rs:7492
+#: crates/core/src/model.rs:7574
 msgid "OSB"
 msgstr ""
 
@@ -19182,8 +19182,8 @@ msgstr "I motivi compaiono in piante, piante dei controsoffitti, sezioni e retin
 msgid "Patterns from a PAT file, AutoCAD's and Revit's"
 msgstr "Motivi da un file PAT, di AutoCAD o di Revit"
 
-#: crates/core/src/model.rs:7465
-#: crates/core/src/model.rs:7575
+#: crates/core/src/model.rs:7482
+#: crates/core/src/model.rs:7592
 msgid "Paving"
 msgstr ""
 
@@ -19885,10 +19885,10 @@ msgstr "Pezzi"
 msgid "Pin"
 msgstr "Blocca"
 
-#: crates/core/src/model.rs:7474
-#: crates/core/src/model.rs:7540
-#: crates/core/src/model.rs:7547
-#: crates/core/src/model.rs:7558
+#: crates/core/src/model.rs:7491
+#: crates/core/src/model.rs:7557
+#: crates/core/src/model.rs:7564
+#: crates/core/src/model.rs:7575
 msgid "Pine"
 msgstr ""
 
@@ -21563,7 +21563,7 @@ msgstr ""
 msgid "Reading doors and windows"
 msgstr ""
 
-#: crates/core/src/model.rs:8399
+#: crates/core/src/model.rs:8416
 msgid "Reading elements"
 msgstr "Lettura degli elementi"
 
@@ -21617,7 +21617,7 @@ msgstr "Lettura del file"
 msgid "Reading the points"
 msgstr ""
 
-#: crates/core/src/model.rs:8443
+#: crates/core/src/model.rs:8460
 msgid "Reading the project"
 msgstr "Lettura del progetto"
 
@@ -22901,7 +22901,7 @@ msgstr ""
 msgid "Roof slope change"
 msgstr ""
 
-#: crates/core/src/model.rs:7421
+#: crates/core/src/model.rs:7438
 msgid "Roof tiles"
 msgstr "Tegole"
 
@@ -23661,7 +23661,7 @@ msgstr ""
 msgid "Scope Box: click two opposite corners in a plan; put grids, levels and views on it in Properties, and they follow it"
 msgstr ""
 
-#: crates/core/src/model.rs:7417
+#: crates/core/src/model.rs:7434
 msgid "Screed"
 msgstr "Massetto"
 
@@ -24836,9 +24836,9 @@ msgstr "Lati"
 msgid "Sides:"
 msgstr "Lati:"
 
-#: crates/core/src/model.rs:7479
-#: crates/core/src/model.rs:7545
-#: crates/core/src/model.rs:7555
+#: crates/core/src/model.rs:7496
+#: crates/core/src/model.rs:7562
+#: crates/core/src/model.rs:7572
 msgid "Siding"
 msgstr ""
 
@@ -31102,7 +31102,7 @@ msgstr ""
 msgid "Waste:"
 msgstr ""
 
-#: crates/core/src/model.rs:7472
+#: crates/core/src/model.rs:7489
 #: crates/ui-egui/src/plants.rs:511
 msgid "Water"
 msgstr ""
@@ -31605,7 +31605,7 @@ msgstr "Distanza linea di richiamo dall'elemento"
 msgid "Witness Line Length"
 msgstr "Lunghezza linea di richiamo"
 
-#: crates/core/src/model.rs:7463
+#: crates/core/src/model.rs:7480
 msgid "Wood"
 msgstr ""
 
