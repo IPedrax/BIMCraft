@@ -3757,7 +3757,8 @@ impl BimApp {
     }
 
     /// The element's parameters, group by group.
-    /// The elements' parameters, group by group: what they share shows, what varies is blank.
+    /// The elements' parameters, group by group: what they share shows, what varies is blank, and cumulative
+    /// measurements (Length, Area, Volume, Perimeter, Weight) show their combined total.
     /// An edit changes all of them, in one step.
     fn parameters(&mut self, ui: &mut Ui, model: &Model, ids: &[Id], rows: &[Row]) {
         self.headed.clear();
@@ -3768,11 +3769,7 @@ impl BimApp {
             .iter()
             .map(|r| (r.1, r.3))
             .chain([("top_level", Shown), ("enclosed", Shown), ("host", Shown)])
-            .map(|(k, kind)| {
-                let one = field_of(&first, k, kind);
-                let shared = all.iter().all(|e| field_of(e, k, kind) == one);
-                (k.to_string(), if shared { one } else { Value::Null })
-            })
+            .map(|(k, kind)| (k.to_string(), combined_field(&all, k, kind)))
             .collect();
         let v = Value::Object(v);
         let levels: Vec<String> = model.levels().iter().map(|(_, l)| l.name.clone()).collect();
@@ -8999,6 +8996,60 @@ mod roof_angle_tests {
     }
 }
 
+#[cfg(test)]
+mod cumulative_measurement_tests {
+    use super::*;
+
+    #[test]
+    fn combined_field_sums_cumulative_lengths_areas_volumes_and_weights() {
+        let lines = vec![Arc::new(json!({"length": 1500.0})), Arc::new(json!({"length": 2750.0}))];
+        assert_eq!(combined_field(&lines, "length", LengthShown), json!(4250.0));
+
+        // Equal values also sum across multi-selection (two 3000 mm walls = 6000 mm total).
+        let equal_walls = vec![
+            Arc::new(json!({"length": 3000.0, "thickness": 200.0, "area_m2": 9.0, "volume_m3": 1.8})),
+            Arc::new(json!({"length": 3000.0, "thickness": 200.0, "area_m2": 9.0, "volume_m3": 1.8})),
+        ];
+        assert_eq!(combined_field(&equal_walls, "length", LengthShown), json!(6000.0));
+        assert_eq!(combined_field(&equal_walls, "area_m2", AreaShown), json!(18.0));
+        assert_eq!(combined_field(&equal_walls, "volume_m3", VolumeShown), json!(3.6));
+        // Per-element dimensions never sum: shared thickness stays 200.0, differing thickness goes blank.
+        assert_eq!(combined_field(&equal_walls, "thickness", LengthShown), json!(200.0));
+        let diff_thickness = vec![Arc::new(json!({"thickness": 200.0})), Arc::new(json!({"thickness": 300.0}))];
+        assert_eq!(combined_field(&diff_thickness, "thickness", LengthShown), Value::Null);
+
+        // Rooms: Area, Perimeter, Volume sum; if any room lacks a finite value (e.g., unenclosed), stay blank.
+        let rooms = vec![
+            Arc::new(json!({"area_m2": 12.5, "perimeter_m": 15.0, "rebar_kg": 40.0, "rebar_ratio": 100.0})),
+            Arc::new(json!({"area_m2": 18.25, "perimeter_m": 17.5, "rebar_kg": 60.0, "rebar_ratio": 120.0})),
+        ];
+        assert_eq!(combined_field(&rooms, "area_m2", AreaShown), json!(30.75));
+        assert_eq!(combined_field(&rooms, "perimeter_m", MetresShown), json!(32.5));
+        assert_eq!(combined_field(&rooms, "rebar_kg", Weight), json!(100.0));
+        assert_eq!(combined_field(&rooms, "rebar_ratio", Ratio), Value::Null);
+
+        let mixed_null = vec![Arc::new(json!({"area_m2": 12.5})), Arc::new(json!({"area_m2": null}))];
+        assert_eq!(combined_field(&mixed_null, "area_m2", AreaShown), Value::Null);
+
+        // Edge cases: empty, single element, omitted key, non-allowlisted key, Mm2Shown, path_m/curb_m, and overflow.
+        assert_eq!(combined_field(&[], "length", LengthShown), Value::Null);
+        assert_eq!(combined_field(&lines[..1], "length", LengthShown), json!(1500.0));
+        let omitted = vec![Arc::new(json!({"area_m2": 12.5})), Arc::new(json!({}))];
+        assert_eq!(combined_field(&omitted, "area_m2", AreaShown), Value::Null);
+        let non_allowlisted_metres = vec![Arc::new(json!({"other_m": 1.0})), Arc::new(json!({"other_m": 2.0}))];
+        assert_eq!(combined_field(&non_allowlisted_metres, "other_m", MetresShown), Value::Null);
+        let openings = vec![
+            Arc::new(json!({"values": {"Opening Area": 1_800_000.0}, "path_m": 10.0, "curb_m": 4.0})),
+            Arc::new(json!({"values": {"Opening Area": 2_200_000.0}, "path_m": 15.0, "curb_m": 6.0})),
+        ];
+        assert_eq!(combined_field(&openings, "values.Opening Area", Mm2Shown), json!(4_000_000.0));
+        assert_eq!(combined_field(&openings, "path_m", MetresShown), json!(25.0));
+        assert_eq!(combined_field(&openings, "curb_m", MetresShown), json!(10.0));
+        let overflow = vec![Arc::new(json!({"length": f64::MAX})), Arc::new(json!({"length": f64::MAX}))];
+        assert_eq!(combined_field(&overflow, "length", LengthShown), Value::Null);
+    }
+}
+
 /// A shared nested instance's Properties (T6b): its family, its type and the component it is part of, which it goes with.
 fn nested_instance(ui: &mut Ui, model: &bimcraft_core::model::Model, n: &bimcraft_core::nested_elements::NestedElement) {
     ui.label(egui::RichText::new(t("Shared Nested Instance")).strong());
@@ -9026,4 +9077,38 @@ fn nested_instance(ui: &mut Ui, model: &bimcraft_core::model::Model, n: &bimcraf
     });
     ui.add_space(4.0);
     ui.label(egui::RichText::new(t("It goes with its host: move the host, or change the instance in its family.")).weak());
+}
+
+/// Whether a read-only measurement row sums across a multi-selection rather than going blank when elements differ.
+/// Uses an explicit allowlist of additive lengths, areas, volumes, and weights so per-element dimensions (thickness,
+/// width, height, radius, elevation, ratios) are never summed.
+fn cumulative(key: &str, kind: Kind) -> bool {
+    match kind {
+        LengthShown => key == "length",
+        MetresShown => matches!(key, "perimeter_m" | "path_m" | "curb_m"),
+        AreaShown => matches!(key, "area_m2" | "plan_area_m2" | "openings_area_m2" | "formwork_m2" | "gross_floor_area_m2"),
+        Mm2Shown => key == "values.Opening Area",
+        VolumeShown => matches!(key, "volume_m3" | "cut_m3" | "fill_m3" | "net_cut_fill_m3" | "excavation_m3"),
+        Weight => key == "rebar_kg",
+        _ => false,
+    }
+}
+
+/// The value shown for row `(key, kind)` across `all` selected elements: cumulative measurements sum when every
+/// element carries a finite number; every other field shows the shared value or `Null` (blank) when elements differ.
+fn combined_field(all: &[Arc<Value>], key: &str, kind: Kind) -> Value {
+    let Some(first) = all.first() else { return Value::Null };
+    if all.len() > 1 && cumulative(key, kind) {
+        let mut total = 0.0;
+        for e in all {
+            match field_of(e, key, kind).as_f64() {
+                Some(n) if n.is_finite() => total += n,
+                _ => return Value::Null,
+            }
+        }
+        return if total.is_finite() { json!(total) } else { Value::Null };
+    }
+    let one = field_of(first, key, kind);
+    let shared = all.iter().skip(1).all(|e| field_of(e, key, kind) == one);
+    if shared { one } else { Value::Null }
 }
