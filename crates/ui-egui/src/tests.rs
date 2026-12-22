@@ -4339,6 +4339,23 @@ fn type_properties_build_a_wall_types_layers() {
 }
 
 #[test]
+fn a_layer_inserted_in_type_properties_leaves_the_others_their_guids_and_a_dimension_on_its_layer() {
+    let mut h = app(r#"wall {"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}"#);
+    let guids =
+        |h: &Harness<BimApp>| h.state().session.model.types.wall["Exterior - 300mm"].layers.iter().map(|l| l.guid).collect::<Vec<_>>();
+    let had = guids(&h);
+    click(&mut h, P2(4000.0, 0.0));
+    press(&mut h, "Edit Type");
+    press(&mut h, "Insert Layer");
+    press(&mut h, "OK");
+    // A finish inserted outside: each layer the type had keeps its GUID, so what measures to it stays on it; the new one has its own.
+    let now = guids(&h);
+    assert_eq!(now.len(), had.len() + 1);
+    assert_eq!(now[1..], had[..]);
+    assert!(!now[0].is_nil() && !had.contains(&now[0]));
+}
+
+#[test]
 fn duplicate_copies_a_types_layers() {
     let mut h = app(r#"wall {"points": [[0, 0], [8000, 0]], "type": "Exterior - 300mm"}"#);
     click(&mut h, P2(4000.0, 0.0));
@@ -9078,4 +9095,82 @@ fn the_window_at_a_retina_scale() {
     crate::lang::use_cjk_font(&h.ctx, crate::lang::cjk_fonts);
     h.run();
     h.render().unwrap().save(std::path::Path::new(&folder).join("retina.png")).unwrap();
+}
+
+/// A wall 1200 mm thick along y = 0, running east so its exterior is north: stone 300, sheathing 200, studs 500 (its core)
+/// and board 200; its exterior face at y 600, the studs from y 100 down to y -400. A grid along y = 3000.
+const STUD_WALL: &str = r#"type {"category": "wall", "name": "Thick studs", "layers": [{"function": "finish", "thickness": 300}, {"function": "substrate", "thickness": 200}, {"function": "structure", "thickness": 500}, {"function": "finish", "thickness": 200}]}
+wall {"points": [[0, 0], [8000, 0]], "type": "Thick studs"}
+grid {"start": [-1000, 3000], "end": [9000, 3000]}"#;
+
+#[test]
+fn a_dimension_picked_over_a_wall_measures_to_the_line_prefer_names() {
+    let mut h = app(STUD_WALL);
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    assert!(h.query_by_label("Prefer:").is_some(), "the Options Bar has Prefer");
+    assert_eq!(h.state().dim_prefer, bimcraft_core::dims::Prefer::WallCentrelines, "Revit's default");
+    // Over the wall, between its lines: its centre line, to the grid.
+    click(&mut h, P2(4000.0, 200.0));
+    click(&mut h, P2(4000.0, 3000.0));
+    click(&mut h, P2(2000.0, 1500.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!(field(&h, dims[0], "values"), json!([3000.0]));
+    // Faces of core: the studs' exterior face, the nearer of the core's two.
+    h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::CoreFaces;
+    click(&mut h, P2(4000.0, 200.0));
+    click(&mut h, P2(4000.0, 3000.0));
+    click(&mut h, P2(3000.0, 1500.0));
+    let dims = ids(&h, "dimension");
+    assert_eq!(field(&h, dims[1], "values"), json!([2900.0]));
+    assert_eq!(field(&h, dims[1], "refs")[0]["face"], json!("core-left"));
+}
+
+#[test]
+fn tab_over_a_wall_steps_through_its_core_and_layer_lines() {
+    use bimcraft_core::model::Face;
+    let mut h = app(STUD_WALL);
+    press(&mut h, "Annotate");
+    press(&mut h, "Aligned");
+    hover(&mut h, P2(4000.0, 200.0));
+    let mut seen = Vec::new();
+    for _ in 0..12 {
+        key(&mut h, Key::Tab);
+        if let Some((_, r)) = h.state().dimension_reference_hover {
+            seen.push(r.face);
+        }
+    }
+    // The one a click would take first (the centre line, as Prefer says), then the rest, the core's and layers' among them.
+    assert_eq!(seen.first(), Some(&Face::Centre), "{seen:?}");
+    for f in [Face::Left, Face::Right, Face::CoreLeft, Face::CoreRight, Face::CoreCentre] {
+        assert!(seen.contains(&f), "{f:?} in {seen:?}");
+    }
+    assert!(seen.iter().any(|f| matches!(f, Face::Layer(_))), "a layer's line in {seen:?}");
+}
+
+/// What the Dimension tool's Prefer looks like, for a person to look at: `BIMCRAFT_PREFER_DUMP=<folder>` writes the wall with
+/// the core's face Tab reached lit, and Prefer's list open, in both profiles and the three looks.
+#[test]
+fn prefer_screenshots() {
+    let Ok(folder) = std::env::var("BIMCRAFT_PREFER_DUMP") else { return };
+    std::fs::create_dir_all(&folder).unwrap();
+    type Build = fn(&str) -> Harness<'static, BimApp>;
+    let builds: [(&str, Build); 2] = [("rev", app), ("bimcraft", bimcraft)];
+    for (profile, build) in builds {
+        for (look, dark, light_canvas) in [("light", false, false), ("dark", true, false), ("dark-light-canvas", true, true)] {
+            let mut h = build(STUD_WALL);
+            h.set_size(vec2(1600.0, 900.0));
+            h.ctx.set_theme(if dark { egui::Theme::Dark } else { egui::Theme::Light });
+            h.state_mut().light_canvas = light_canvas;
+            h.state_mut().dim_prefer = bimcraft_core::dims::Prefer::CoreFaces;
+            h.state_mut().set_tool(Tool::Dimension(DimMode::Aligned, Vec::new()));
+            h.run();
+            hover(&mut h, P2(4000.0, -100.0));
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("prefer-{profile}-{look}-hover.png"))).unwrap();
+            h.get_by_role_and_label(egui::accesskit::Role::ComboBox, "Prefer:").click();
+            h.run();
+            h.render().unwrap().save(std::path::Path::new(&folder).join(format!("prefer-{profile}-{look}-list.png"))).unwrap();
+        }
+    }
 }

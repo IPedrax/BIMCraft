@@ -109,3 +109,32 @@ fn a_point_in_an_elevation_snaps_to_a_windows_corner_and_a_notes_anchor() {
     let found = drawing_plane::snap(&s.model, view, None, P2(1010.0, 2010.0), reach, &[], false, &o);
     assert_eq!((found.at, found.source), (P2(1000.0, 2000.0), Some(note)), "the note's anchor");
 }
+
+#[test]
+fn a_section_measures_to_a_walls_core_and_its_layers_and_offers_them_to_pick() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "type",
+        json!({"category": "wall", "name": "Siding on studs", "layers": [
+            {"function": "finish", "thickness": 20},
+            {"function": "substrate", "thickness": 12},
+            {"function": "structure", "thickness": 140},
+            {"function": "finish", "thickness": 13}
+        ]}),
+    );
+    let wall =
+        run(&mut s, "wall", json!({"points": [[0, 0], [8000, 0]], "type": "Siding on studs"}))["ids"][0].as_u64().unwrap_or_default();
+    let view = id(&run(&mut s, "section", json!({"start": [4000, -2000], "end": [4000, 2000]})));
+    // The studs, core face to core face, and the exterior face to the studs.
+    let studs = dim(&mut s, view, json!([{"id": wall, "face": "core-left"}, {"id": wall, "face": "core-right"}]), [1000.0, 2500.0]);
+    assert!((studs[0] - 140.0).abs() < 1e-6, "{studs:?}");
+    let sheathing = s.model.types.wall.get("Siding on studs").map(|t| t.layers[1].guid).unwrap_or_default();
+    let out = dim(&mut s, view, json!([{"id": wall, "face": "left"}, {"id": wall, "face": {"layer": sheathing}}]), [1000.0, 2000.0]);
+    assert!((out[0] - 20.0).abs() < 1e-6, "{out:?}");
+    // The view offers them to pick.
+    let offered: Vec<Face> = drawing_plane::references(&s.model, s.model.guid(view), wall).into_iter().map(|(r, _)| r.face).collect();
+    for f in [Face::CoreLeft, Face::CoreRight, Face::CoreCentre, Face::Layer(sheathing)] {
+        assert!(offered.contains(&f), "{f:?} in {offered:?}");
+    }
+}

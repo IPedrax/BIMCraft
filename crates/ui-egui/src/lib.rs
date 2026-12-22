@@ -1038,6 +1038,8 @@ pub struct BimApp {
     /// Pick Walls' Options Bar: whether a boundary line goes on a wall's core face (else its finish) and how far out
     /// from the face it lies, in the project's units. They last while the sketch is open.
     pub(crate) pick_core: bool,
+    /// Which of a wall's lines a dimension takes when the wall is picked anywhere over it: the Dimension tools' Prefer.
+    pub(crate) dim_prefer: bimcraft_core::dims::Prefer,
     pub(crate) pick_offset: String,
     /// Pick Walls' line on the other side of its wall, as Space flips it: its face mirrored across the wall.
     pub(crate) pick_flip: bool,
@@ -1307,6 +1309,8 @@ pub struct BimApp {
     dimension_segment_hover: Option<(Id, usize)>,
     /// The reference of an element Tab is stepping over while a dimension is picked or its references are edited.
     dimension_reference_hover: Option<(Id, Reference)>,
+    /// The reference a click would take now, before any Tab: lit so it is seen before it is picked, as Revit lights it.
+    dimension_reference_preview: Option<(Id, Reference)>,
     /// A selected wall's angle being typed: the wall, whether it turns about its start (else its
     /// end), the angle so far.
     angle_edit: Option<(Id, bool, String)>,
@@ -2464,6 +2468,7 @@ impl BimApp {
             column_height: units.length(3000.0),
             floor_structural: false,
             pick_core: true,
+            dim_prefer: bimcraft_core::dims::Prefer::default(),
             pick_offset: String::new(),
             pick_flip: false,
             outline_side: crate::sketch::OutlineSide::Interior,
@@ -2606,6 +2611,7 @@ impl BimApp {
             dimension_segment: None,
             dimension_segment_hover: None,
             dimension_reference_hover: None,
+            dimension_reference_preview: None,
             temporary: HashMap::new(),
             shadow: None,
             linked_3d: None,
@@ -8696,6 +8702,26 @@ impl BimApp {
                 Tool::DetailLine(_) => self.line_style_options(ui),
                 // Between endpoints: as the cursor lies, aligned, horizontal or vertical (Space steps them).
                 Tool::Dimension(mode, _) => {
+                    // Which of a wall's lines a click over it takes, as Revit's Prefer; a line right under the pointer and Tab
+                    // still reach the others.
+                    let l = ui.label(t("Prefer:"));
+                    let mut prefer = self.dim_prefer;
+                    ComboBox::from_id_salt("dimension-prefer")
+                        .selected_text(t(prefer.label()))
+                        .width(130.0)
+                        .show_ui(ui, |ui| {
+                            for p in bimcraft_core::dims::Prefer::ALL {
+                                ui.selectable_value(&mut prefer, p, t(p.label()));
+                            }
+                        })
+                        .response
+                        .labelled_by(l.id)
+                        .on_hover_text(t(
+                            "The line of a wall a click anywhere over it measures to. Tab steps to its other lines: its faces, \
+                             its core's and its layers'.",
+                        ));
+                    self.dim_prefer = prefer;
+                    ui.separator();
                     ui.label(t("Place:"));
                     for (m, label) in [
                         (DimMode::Auto, msg!("Auto")),
@@ -9297,7 +9323,7 @@ impl BimApp {
             Tool::Paint => msg!("Click a face to paint it with the material in the Options Bar; the 3D view orbits as ever."),
             Tool::Unpaint => msg!("Click a painted face to take its paint off."),
             Tool::Dimension(_, refs) if refs.is_empty() => {
-                msg!("Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from.")
+                msg!("Pick a wall line (Tab cycles its lines), a door, a window, a grid or an endpoint to measure from.")
             }
             Tool::Dimension(_, refs) if refs.len() == 1 => msg!("Pick the next reference or endpoint."),
             Tool::Dimension(..) => msg!(

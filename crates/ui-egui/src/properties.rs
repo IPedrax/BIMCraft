@@ -1570,7 +1570,9 @@ pub(crate) enum Subject {
 /// A type's layer as typed: what it does, what it's made of, how thick, whether it's variable (a floor's or a roof's),
 /// whether the framing members stand in it (a structure layer of a wall's, a floor's or a roof's), and the length its
 /// thickness opened with.
-type LayerRow = (Function, String, String, bool, bool, OriginalLength);
+/// A layer as typed: its function, material, thickness, variable, framed, the length it opened with, and the GUID of the
+/// layer it was (nil for one inserted), which the `type` command keeps it by, so what measures to it stays on it.
+type LayerRow = (Function, String, String, bool, bool, OriginalLength, bimcraft_core::ids::Guid);
 
 /// The text a length field opened with and its unrounded value. Keep both: the project's display
 /// may round, and parsing even precise text intentionally rounds newly typed input to a micron.
@@ -2541,10 +2543,19 @@ impl TypeDialog {
     /// A layered type's layers, as typed: one structure layer as thick as it, without any.
     fn layers(m: &Model, category: &str, name: &str) -> Vec<LayerRow> {
         let Some((.., thickness, layers)) = m.layered_types().find(|(c, n, ..)| *c == category && *n == name) else { return Vec::new() };
-        let typed =
-            |l: &Layer| (l.function, l.material.clone(), m.field(l.thickness), l.variable, l.framed, OriginalLength::new(m, l.thickness));
+        let typed = |l: &Layer| {
+            (l.function, l.material.clone(), m.field(l.thickness), l.variable, l.framed, OriginalLength::new(m, l.thickness), l.guid)
+        };
         match layers {
-            [] => vec![(Function::Structure, String::new(), m.field(thickness), false, false, OriginalLength::new(m, thickness))],
+            [] => vec![(
+                Function::Structure,
+                String::new(),
+                m.field(thickness),
+                false,
+                false,
+                OriginalLength::new(m, thickness),
+                bimcraft_core::ids::Guid::from_u128(0),
+            )],
             layers => layers.iter().map(typed).collect(),
         }
     }
@@ -2589,7 +2600,7 @@ impl TypeDialog {
         }
         let layered = copy || self.layers != self.layers_were;
         if layered {
-            let layers = self.layers.iter().map(|(function, material, typed, variable, framed, original)| {
+            let layers = self.layers.iter().map(|(function, material, typed, variable, framed, original, guid)| {
                 let thickness = original.parse(units, typed).ok_or_else(|| tf("{}: `{}` is not a length", &[t("Thickness"), typed]))?;
                 let mut l = json!({"function": function, "material": material.trim(), "thickness": thickness});
                 if *variable {
@@ -2597,6 +2608,10 @@ impl TypeDialog {
                 }
                 if *framed && *function == Function::Structure {
                     l["framed"] = json!(true);
+                }
+                // The layer it was, so a dimension to it stays on it; a duplicate's layers are its own.
+                if !copy && !guid.is_nil() {
+                    l["guid"] = json!(guid);
                 }
                 Ok(l)
             });
@@ -6130,7 +6145,7 @@ fn layer_editor(
         ui.label("");
         ui.end_row();
         let last = layers.len().saturating_sub(1);
-        for (k, (f, mat, typed, var, holds, original)) in layers.iter_mut().enumerate() {
+        for (k, (f, mat, typed, var, holds, original, _)) in layers.iter_mut().enumerate() {
             let c = ComboBox::from_id_salt(("layer-function", k)).selected_text(t(function_name(*f))).width(110.0).show_ui(ui, |ui| {
                 for (g, n) in FUNCTIONS {
                     if ui.selectable_label(*f == g, t(n)).clicked() {
@@ -6220,7 +6235,10 @@ fn layer_editor(
     // A finish 10 mm thick, on the exterior side.
     if ui.button(t("Insert Layer")).clicked() {
         let original = OriginalLength { text: units.length(10.0), value: 10.0, edited: false };
-        layers.insert(0, (Function::Finish, String::new(), original.text.clone(), false, false, original));
+        layers.insert(
+            0,
+            (Function::Finish, String::new(), original.text.clone(), false, false, original, bimcraft_core::ids::Guid::from_u128(0)),
+        );
     }
 }
 

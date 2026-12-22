@@ -320,6 +320,9 @@ pub mod pdf;
 pub mod pdf_in;
 pub mod pen;
 pub mod phasing;
+pub mod pick_walls;
+#[cfg(test)]
+mod pick_walls_tests;
 pub mod places;
 #[cfg(test)]
 mod plant_family_tests;
