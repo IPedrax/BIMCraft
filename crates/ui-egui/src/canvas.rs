@@ -46,6 +46,134 @@ const QUICK: f64 = 0.2;
 /// or a shaky one, which egui calls a drag once it is held past its click's time. Sketch mode's box and a family's (FE-20).
 pub(crate) const STILL: f32 = 6.0;
 
+/// Which point of the element being placed a click or an offset typed from the local origin puts where it is, as the
+/// right-click menu chooses: its start, its centre (its insertion point) or its end along its own axis. A door's or a
+/// window's axis is its wall's, from the wall's start; a wall takes it as its location line (exterior finish face,
+/// centre line, interior finish face).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Anchor {
+    Start,
+    #[default]
+    Centre,
+    End,
+}
+
+impl Anchor {
+    pub(crate) const ALL: [Anchor; 3] = [Anchor::Start, Anchor::Centre, Anchor::End];
+}
+
+pub(crate) enum FromSnap {
+    /// Snap From from the menu: the next click picks the local origin.
+    Reference,
+    /// The local origin, as Vertex BD's, with its table (`panel`), open from the start, whose coordinates place the next point;
+    /// a click places where it is, as always, or along the axes the table locks.
+    Origin { base: P2, panel: Option<OriginTable> },
+}
+
+/// The local origin's table, as Vertex BD's coordinate dialog: X, Y and Z (only those in the view's plane take a value),
+/// a length and an angle, and a tick on each axis that keeps the point on the ticked ones alone.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct OriginTable {
+    /// X, Y, Z, length, angle, as typed.
+    pub fields: [String; 5],
+    pub lock: [bool; 3],
+    /// The field the next frame gives the keys to, the caret at its end.
+    pub focus: Option<usize>,
+    /// Its X axis turned along a wall's (Align to Wall), Y square to it to the left: none for the project's east.
+    pub turned: Option<P2>,
+}
+
+impl OriginTable {
+    /// The table as the origin is set: empty, the keys in X.
+    pub(crate) fn open() -> OriginTable {
+        OriginTable { focus: Some(0), ..OriginTable::default() }
+    }
+
+    /// Whether any axis is ticked: then only the ticked ones move.
+    pub(crate) fn locked(&self) -> bool {
+        self.lock.iter().any(|l| *l)
+    }
+
+    /// Whether `axis` (0 X, 1 Y) takes a value: in the plan, unless another one is ticked.
+    pub(crate) fn free(&self, axis: usize) -> bool {
+        axis < 2 && (!self.locked() || self.lock[axis])
+    }
+
+    /// The offset typed, from the origin: a length (with its angle, degrees counter-clockwise from east) while no axis is
+    /// ticked, else X and Y, each blank one 0. None when nothing is typed, or what is typed reads as no length.
+    pub(crate) fn offset(&self, units: bimcraft_core::units::Units) -> Option<Result<P2, ()>> {
+        let typed = |i: usize| !self.fields[i].trim().is_empty();
+        let polar = !self.locked() && typed(3);
+        if !(polar || (0..2).any(|i| self.free(i) && typed(i))) {
+            return None;
+        }
+        let length = |s: &str| if s.trim().is_empty() { Some(0.0) } else { units.parse(s) };
+        let by = if polar {
+            // The angle is from the table's own X: the wall's, when turned.
+            let angle = match self.fields[4].trim().trim_end_matches('°').trim() {
+                "" => Some(0.0),
+                a => a.parse::<f64>().ok().filter(|a| a.is_finite()),
+            };
+            match (units.parse(&self.fields[3]), angle) {
+                (Some(d), Some(a)) => Some(P2(d * a.to_radians().cos(), d * a.to_radians().sin())),
+                _ => None,
+            }
+        } else {
+            let axis = |i: usize| if self.free(i) { length(&self.fields[i]) } else { Some(0.0) };
+            axis(0).zip(axis(1)).map(|(x, y)| P2(x, y))
+        };
+        let by = by.map(|b| self.world(b));
+        Some(by.map(micron).filter(|b| b.0.is_finite() && b.1.is_finite() && b.0.abs() <= MAX_COORD && b.1.abs() <= MAX_COORD).ok_or(()))
+    }
+
+    /// The table's X axis in the plan: the wall's it is turned along, else east.
+    pub(crate) fn x_axis(&self) -> P2 {
+        self.turned.unwrap_or(P2(1.0, 0.0))
+    }
+
+    /// `local`, along the table's X and Y, in the plan's.
+    fn world(&self, local: P2) -> P2 {
+        let u = self.x_axis();
+        u * local.0 + u.perp() * local.1
+    }
+
+    /// Where the pointer at `cursor` places from `base` along the ticked axes alone, the table's own.
+    pub(crate) fn along(&self, base: P2, cursor: P2) -> P2 {
+        let (d, u) = (cursor - base, self.x_axis());
+        let local = P2(d.dot(u), d.dot(u.perp()));
+        micron(base + self.world(P2(if self.free(0) { local.0 } else { 0.0 }, if self.free(1) { local.1 } else { 0.0 })))
+    }
+
+    /// Align to Wall pressed: the table turns along the next of `axes` (the walls' at the origin), and from the last
+    /// back to the project's east.
+    pub(crate) fn turn_next(&mut self, axes: &[P2]) {
+        let now = self.turned.and_then(|t| axes.iter().position(|a| a.cross(t).abs() < 1e-9 && a.dot(t) > 0.0));
+        self.turned = match now {
+            None => axes.first().copied(),
+            Some(i) => axes.get(i + 1).copied(),
+        };
+    }
+}
+
+/// The directions of the straight walls at `p` on `level`, each from its start to its end, once for walls along the same
+/// line: what Align to Wall turns a local origin's table along.
+pub(crate) fn wall_axes_at(m: &Model, level: Id, p: P2) -> Vec<P2> {
+    let thickest = m.types.wall.values().map(|t| t.thickness).filter(|t| t.is_finite()).fold(0.0, f64::max);
+    let mut out: Vec<P2> = Vec::new();
+    for id in m.lookup().walls_near([p.0, p.1, p.0, p.1], thickest + 1.0) {
+        let Some(Element::Wall(w)) = m.elements.get(id) else { continue };
+        if w.arc != 0.0 || !m.straight_at(w, level) || w.start.dist(w.end) <= TOL {
+            continue;
+        }
+        if geom::dist_to_segment(p, w.start, w.end) <= m.thickness(w) / 2.0 + 1.0 {
+            let u = (w.end - w.start).unit();
+            if !out.iter().any(|v| v.cross(u).abs() < 1e-9) {
+                out.push(u);
+            }
+        }
+    }
+    out
+}
 /// A level's view: px per mm and the model point at the canvas centre.
 #[derive(Clone, Copy, Debug)]
 struct Camera {
@@ -1638,6 +1766,55 @@ fn padlock(p: &Painter, at: Pos2, locked: bool, ink: Color32) {
     p.add(Shape::line(shackle, Stroke::new(1.5, ink)));
 }
 
+/// A button of the local origin's table that picks which point of what is placed lands where it goes: a bar for the
+/// element, and a mark at its start, its middle or its end; lit while it is the one in force.
+fn anchor_button(ui: &mut Ui, anchor: Anchor, on: bool) -> Response {
+    let label = match anchor {
+        Anchor::Start => bimcraft_i18n::msg!("Place by Start"),
+        Anchor::Centre => bimcraft_i18n::msg!("Place by Centre"),
+        Anchor::End => bimcraft_i18n::msg!("Place by End"),
+    };
+    let r = ui.add(egui::Button::new("").min_size(vec2(30.0, 22.0)).selected(on)).on_hover_text(t(label));
+    r.widget_info(|| WidgetInfo::selected(Role::Button, true, on, t(label)));
+    let ink = if on { pal().accent } else { pal().text };
+    let rect = r.rect.shrink2(vec2(6.0, 7.0));
+    ui.painter().rect_stroke(rect, 1.0, Stroke::new(1.2, ink), StrokeKind::Middle);
+    let x = match anchor {
+        Anchor::Start => rect.left(),
+        Anchor::Centre => rect.center().x,
+        Anchor::End => rect.right(),
+    };
+    ui.painter().line_segment([pos2(x, r.rect.top() + 3.0), pos2(x, r.rect.bottom() - 3.0)], Stroke::new(2.0, pal().accent));
+    ui.painter().circle_filled(pos2(x, rect.center().y), 2.5, pal().accent);
+    r
+}
+
+/// The dimension of an opening placed from a local origin: from `base` to `at`, the opening's point the menu chose, along
+/// the opening's wall, held out beside it on the side away from the middle of the view, with its number; a dashed line from
+/// its end to `at` when the origin is off the wall's line.
+fn origin_dimension(p: &Painter, m: &Model, v: &View, o: &bimcraft_core::model::Opening, base: P2, at: P2) {
+    let Some(w) = m.wall(o.host).filter(|w| w.arc == 0.0) else { return };
+    let u = (w.end - w.start).unit();
+    let along = (at - base).dot(u);
+    let end = base + u * along;
+    let origin = p.clip_rect().min;
+    let screen = |q: P2| pos(origin, v.px(q));
+    let (a, b) = (screen(base), screen(end));
+    if a.distance(b) < 2.0 {
+        return;
+    }
+    let chord = b - a;
+    let n = vec2(chord.y, -chord.x).normalized();
+    let mid = a + chord / 2.0;
+    let n = if (mid + n - p.clip_rect().center()).length() < (mid - n - p.clip_rect().center()).length() { -n } else { n };
+    let off = (m.thickness(w) / 2.0 * v.scale) as f32 + 18.0;
+    let text_at = dimension_line(p, a, b, n, off);
+    if b.distance(screen(at)) > 1.0 {
+        p.extend(Shape::dashed_line(&[b, screen(at)], Stroke::new(1.0, pal().accent), 4.0, 3.0));
+    }
+    tag(p, text_at, Align2::CENTER_CENTER, m.length(along.abs()));
+}
+
 /// An opening's temporary dimensions, drawn on `p` beside its host wall: from the face of the wall meeting its wall
 /// before it (or the wall's start) to the middle of the opening, and from there to the next face (or the wall's end)
 /// (`Model::opening_span`), each as where its number goes, its text, and its length in mm. None on a curved wall, and for
@@ -2098,6 +2275,338 @@ pub(crate) fn click_modifiers(ui: &Ui) -> Modifiers {
 }
 
 impl BimApp {
+    /// Whether the tool in hand places an element whose start, centre or end the right-click menu may choose.
+    pub(crate) fn anchors(&self) -> bool {
+        matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
+            && self.sketch.is_none()
+            && match self.tool {
+                Tool::Door | Tool::Window | Tool::Column => true,
+                Tool::Wall(_) => self.shape() == draw::Shape::Line,
+                Tool::Component | Tool::Fixture(_) => self.adaptive_count().is_none() && self.placing_annotation().is_none(),
+                _ => false,
+            }
+    }
+
+    /// The point the menu has chosen: a wall's from its location line, none when that is another than the three.
+    pub(crate) fn anchor_now(&self) -> Option<Anchor> {
+        use bimcraft_core::model::Location;
+        match self.tool {
+            Tool::Wall(_) => match self.wall_location {
+                Location::ExteriorFinish => Some(Anchor::Start),
+                Location::Centre => Some(Anchor::Centre),
+                Location::InteriorFinish => Some(Anchor::End),
+                _ => None,
+            },
+            _ => Some(self.place_anchor),
+        }
+    }
+
+    pub(crate) fn set_anchor(&mut self, anchor: Anchor) {
+        use bimcraft_core::model::Location;
+        match self.tool {
+            Tool::Wall(_) => {
+                self.wall_location = match anchor {
+                    Anchor::Start => Location::ExteriorFinish,
+                    Anchor::Centre => Location::Centre,
+                    Anchor::End => Location::InteriorFinish,
+                }
+            }
+            _ => self.place_anchor = anchor,
+        }
+    }
+
+    /// The column or component a click at `at` would place, as the command makes it.
+    fn placed_sketch(&self, m: &Model, level: Id, at: P2) -> Option<Element> {
+        match self.tool {
+            Tool::Column => {
+                let type_name =
+                    self.types.get("column").cloned().or_else(|| m.default_type("column").map(String::from)).unwrap_or_default();
+                Some(Element::Column(Column {
+                    imported: None,
+                    room_bounding: true,
+                    params: Default::default(),
+                    type_name,
+                    level: m.guid(level),
+                    at,
+                    angle: 0.0,
+                    top_level: None,
+                    height: 0.0,
+                    base_offset: 0.0,
+                    top_offset: 0.0,
+                    attach_top: None,
+                    attach_base: None,
+                }))
+            }
+            Tool::Component | Tool::Fixture(_) => {
+                let (family, type_name) = self.placing()?;
+                Some(Element::Component(Component {
+                    tilt: None,
+                    adaptive: None,
+                    family,
+                    type_name,
+                    level: m.guid(level),
+                    at,
+                    angle: self.component_angle,
+                    offset: 0.0,
+                    mirrored: false,
+                    params: Default::default(),
+                    host: None,
+                    panel: None,
+                    void_cuts: Vec::new(),
+                    face_paint: Vec::new(),
+                }))
+            }
+            _ => None,
+        }
+    }
+
+    /// Where a column or a component goes for the point the menu chose to stand at `pt`: its start or end is the extent
+    /// of its outline along its own axis, its centre its insertion point.
+    pub(crate) fn anchored(&self, m: &Model, level: Id, pt: P2) -> P2 {
+        if self.place_anchor == Anchor::Centre {
+            return pt;
+        }
+        let Some(e) = self.placed_sketch(m, level, pt) else { return pt };
+        let (outline, angle): (Vec<P2>, f64) = match &e {
+            Element::Column(c) => (m.column_outline(&e), c.angle),
+            Element::Component(c) => (m.component_pieces(c).into_iter().flat_map(|piece| piece.outline).collect(), c.angle),
+            _ => return pt,
+        };
+        let u = bimcraft_core::model::heading(angle);
+        let (lo, hi) = outline.iter().map(|q| (*q - pt).dot(u)).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), s| (a.min(s), b.max(s)));
+        let s = if self.place_anchor == Anchor::Start { lo } else { hi };
+        if s.is_finite() { micron(pt - u * s) } else { pt }
+    }
+
+    /// The tool's next point placed at `pt`, as a click there would place it: a typed point from the local origin.
+    fn place_typed_point(&mut self, level: Id, pt: P2) {
+        let m = Arc::clone(&self.session.model);
+        match self.tool {
+            Tool::Measure(_) => self.measure_plan_point(pt),
+            Tool::Door | Tool::Window => {
+                let door = matches!(self.tool, Tool::Door);
+                let p = self.opening_params_at(&m, None, level, pt, door);
+                if self.run(if door { "door" } else { "window" }, p).is_some() {
+                    self.door_flip_hand = false;
+                    self.window_flip_facing = false;
+                }
+            }
+            Tool::Column => {
+                let at = self.anchored(&m, level, pt);
+                self.place_column(level, at, 0.0);
+            }
+            Tool::Component | Tool::Fixture(_) => {
+                if let Some((family, ty)) = self.placing() {
+                    let at = self.anchored(&m, level, pt);
+                    self.place_component(
+                        json!({"family": family, "type": ty, "at": point(at), "level": level, "angle": self.component_angle}),
+                        m.elevation(level),
+                    );
+                }
+            }
+            _ => self.place(level, pt),
+        }
+    }
+
+    pub(crate) fn can_snap_from(&self) -> bool {
+        matches!(self.sheet, Sheet::Plan(_) | Sheet::Ceiling(_))
+            && self.sketch.is_none()
+            && (matches!(self.tool, Tool::Measure(_))
+                || (matches!(self.tool, Tool::DetailLine(_)) && self.shape() == draw::Shape::Line)
+                || self.anchors())
+    }
+
+    pub(crate) fn start_snap_from(&mut self) {
+        if self.can_snap_from() {
+            self.clear_typed();
+            self.from_snap = Some(FromSnap::Reference);
+        }
+    }
+
+    /// `O`: the snapped point under the pointer becomes the local origin; nothing is placed. Whether it was set.
+    pub(crate) fn set_local_origin(&mut self) -> bool {
+        if !self.can_snap_from() {
+            return false;
+        }
+        let Some(key) = self.plan_key() else { return false };
+        let Some(v) = self.canvas.view(key) else { return false };
+        let Some(cursor) = self.canvas.cursor else { return false };
+        let m = Arc::clone(&self.session.model);
+        let level = m.plan_level(key).unwrap_or(key);
+        let base = self.snap_point(&m, level, &v, v.px(cursor), &[], false);
+        self.clear_typed();
+        self.snap_once = None;
+        self.from_snap = Some(FromSnap::Origin { base, panel: Some(OriginTable::open()) });
+        true
+    }
+
+    /// Whether the local origin's table is open: it has the keys.
+    pub(crate) fn origin_typing(&self) -> bool {
+        matches!(&self.from_snap, Some(FromSnap::Origin { panel: Some(_), .. }))
+    }
+
+    /// Where the next point goes: the local origin's table's target when it says one, else `snapped`, the pointer's.
+    fn origin_point_or(&self, cursor: P2, snapped: P2) -> P2 {
+        self.origin_target(Some(cursor)).and_then(Result::ok).unwrap_or(snapped)
+    }
+
+    /// The point of opening `e` the menu chose, on its wall's line: its jamb toward the wall's start, its middle, or the
+    /// other jamb. None on a curved wall.
+    fn anchor_point(&self, m: &Model, e: &Element) -> Option<P2> {
+        let (Element::Door(o) | Element::Window(o)) = e else { return None };
+        let w = m.wall(o.host).filter(|w| w.arc == 0.0)?;
+        let half = m.opening_dims(e).ok()?.width / 2.0;
+        let u = (w.end - w.start).unit();
+        let c = Axis::of(w).at(o.offset, 0.0);
+        Some(match self.place_anchor {
+            Anchor::Start => c - u * half,
+            Anchor::Centre => c,
+            Anchor::End => c + u * half,
+        })
+    }
+
+    /// Where the next point goes from the local origin: the offset typed, else the pointer along the ticked axes. None
+    /// with nothing typed and nothing ticked (a click places where it is); an error when what is typed is no length.
+    pub(crate) fn origin_target(&self, cursor: Option<P2>) -> Option<Result<P2, ()>> {
+        let Some(FromSnap::Origin { base, panel: Some(table) }) = &self.from_snap else { return None };
+        match table.offset(self.session.model.units) {
+            Some(by) => {
+                Some(by.map(|by| *base + by).and_then(|p| (p.0.abs() <= MAX_COORD && p.1.abs() <= MAX_COORD).then_some(p).ok_or(())))
+            }
+            None => table.locked().then_some(()).and(cursor).map(|c| Ok(table.along(*base, c))),
+        }
+    }
+
+    /// The tool's next point at the local origin's target, and the origin let go; an error said when the table reads as
+    /// no point.
+    pub(crate) fn place_from_origin(&mut self) {
+        let at = self.origin_target(self.canvas.cursor);
+        let (Some(Ok(pt)), Some(level)) = (at, self.plan_level()) else {
+            if at.is_some() {
+                self.status =
+                    Status { text: t("Type a length in each field, or a length and an angle.").into(), error: true, folders: Vec::new() };
+            }
+            return;
+        };
+        self.from_snap = None;
+        self.clear_typed();
+        self.status = Status::default();
+        self.place_typed_point(level, pt);
+    }
+
+    /// The local origin's table, a panel of its own: first at `corner` (the drawing area's top right), then wherever it is
+    /// dragged by its title, kept clear of the preview: X, Y and Z (Z, out of the plan's plane, greyed), a length and an
+    /// angle, and a tick on each axis. Enter places the point, Escape lets the origin go.
+    pub(crate) fn origin_table(&mut self, ctx: &egui::Context, corner: Pos2) {
+        let Some(FromSnap::Origin { base, panel: Some(table) }) = &mut self.from_snap else { return };
+        let base = *base;
+        let mut table = std::mem::take(table);
+        // The walls at the origin, which Align to Wall turns the table along in turn.
+        let axes = self.plan_level().map(|level| wall_axes_at(&self.session.model, level, base)).unwrap_or_default();
+        let units = self.session.model.units;
+        let hint = units.name();
+        let labels = [
+            bimcraft_i18n::msg!("X"),
+            bimcraft_i18n::msg!("Y"),
+            bimcraft_i18n::msg!("Z"),
+            bimcraft_i18n::msg!("Length"),
+            bimcraft_i18n::msg!("Angle"),
+        ];
+        let mut close = false;
+        // The point of what is placed that lands there, as the right-click menu's Place by Start, Centre or End.
+        let anchors = self.anchors();
+        let now = self.anchor_now();
+        let mut picked = None;
+        egui::Area::new(egui::Id::unique("origin-table"))
+            .order(egui::Order::Foreground)
+            .movable(true)
+            .pivot(Align2::RIGHT_TOP)
+            .default_pos(corner)
+            .constrain(true)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    // Its title, by which (as by any bare part of it) a drag moves the table.
+                    ui.add(egui::Label::new(egui::RichText::new(t(bimcraft_i18n::msg!("Local Origin"))).strong()).selectable(false))
+                        .on_hover_cursor(egui::CursorIcon::Grab);
+                    ui.horizontal(|ui| {
+                        if anchors {
+                            for a in Anchor::ALL {
+                                if anchor_button(ui, a, now == Some(a)).clicked() {
+                                    picked = Some(a);
+                                }
+                            }
+                        }
+                        let align = egui::Button::new(t(bimcraft_i18n::msg!("Align to Wall"))).selected(table.turned.is_some());
+                        let tip = if axes.len() > 1 {
+                            t("Turn X along the wall at the origin; again for the next wall there, then back to east")
+                        } else {
+                            t("Turn X along the wall at the origin; again for east")
+                        };
+                        if ui.add_enabled(!axes.is_empty(), align).on_hover_text(tip).clicked() {
+                            table.turn_next(&axes);
+                        }
+                    });
+                    ui.separator();
+                    egui::Grid::new("origin-table-grid").num_columns(2).spacing(vec2(6.0, 4.0)).show(ui, |ui| {
+                        for (i, label) in labels.iter().enumerate() {
+                            let (enabled, name) = match i {
+                                0..=2 => {
+                                    // Only an axis in the view's plane is ticked or typed: Z is not, in a plan.
+                                    let on = i < 2;
+                                    let tick = ui.add_enabled(on, egui::Checkbox::new(&mut table.lock[i], t(label)));
+                                    let tick = tick.on_hover_text(t("Tick to move along this axis alone"));
+                                    (on && table.free(i), tick.id)
+                                }
+                                _ => (!table.locked(), ui.label(t(label)).id),
+                            };
+                            let edit = TextEdit::singleline(&mut table.fields[i]).desired_width(80.0).char_limit(32);
+                            let edit = if i == 4 { edit.hint_text("°") } else { edit.hint_text(hint) };
+                            let r = ui.add_enabled(enabled, edit).labelled_by(name);
+                            if table.focus == Some(i) && enabled {
+                                r.request_focus();
+                                let end = egui::text::CCursor::new(table.fields[i].chars().count());
+                                if let Some(mut state) = egui::text_edit::TextEditState::load(ui.ctx(), r.id) {
+                                    state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+                                    state.store(ui.ctx(), r.id);
+                                }
+                                table.focus = None;
+                            }
+                            ui.end_row();
+                        }
+                    });
+                });
+            });
+        let (enter, escape) = ctx.input(|i| (i.key_pressed(Key::Enter), i.key_pressed(Key::Escape)));
+        if escape {
+            close = true;
+        }
+        if let Some(FromSnap::Origin { panel: Some(slot), .. }) = &mut self.from_snap {
+            *slot = table;
+        }
+        if let Some(a) = picked {
+            self.set_anchor(a);
+        }
+        if close {
+            self.from_snap = None;
+            self.clear_typed();
+        } else if enter {
+            self.place_from_origin();
+        }
+    }
+    fn measure_plan_point(&mut self, p: P2) {
+        match self.tool {
+            Tool::Measure(None) => {
+                self.measured = None;
+                self.tool = Tool::Measure(Some(p));
+            }
+            Tool::Measure(Some(a)) if a.dist(p) > TOL => {
+                self.measured = Some((a, p));
+                self.tool = Tool::Measure(None);
+            }
+            _ => {}
+        }
+    }
+
     /// Where `response` was clicked this frame: a press and release a few points apart, as egui has
     /// it. A press that travels further before the button comes up is no click to egui (a drag if
     /// the frames let it be, which Modify moves or boxes with); it is a click where it began for
@@ -3170,28 +3679,24 @@ impl BimApp {
                 }
             }
         }
+        let from_reference = !self.passive && matches!(self.from_snap, Some(FromSnap::Reference)) && self.can_snap_from();
+        let double_clicked = !from_reference && response.double_clicked();
         // A double click on a section's or an elevation's mark opens its view, as in Revit; on a note, writes in it.
-        if response.double_clicked()
-            && let Some(id) = hovered.filter(|id| model.section(*id).is_some())
-        {
+        if double_clicked && let Some(id) = hovered.filter(|id| model.section(*id).is_some()) {
             self.open_sheet(Sheet::Section(id));
             return;
         }
         // A double click on a detail's callout opens the detail.
-        if response.double_clicked()
-            && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_))))
-        {
+        if double_clicked && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::DetailView(_)))) {
             self.open_sheet(if model.plan_level(id).is_some() { Sheet::Plan(id) } else { Sheet::Section(id) });
             return;
         }
         // A double click on a camera's mark opens its 3D view.
-        if response.double_clicked()
-            && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::View3D(_))))
-        {
+        if double_clicked && let Some(id) = hovered.filter(|id| matches!(model.elements.get(*id), Some(Element::View3D(_)))) {
             self.open_3d(Some(id));
             return;
         }
-        if response.double_clicked()
+        if double_clicked
             && !writing
             && let Some(id) = hovered.filter(|id| crate::notes::is_note(&model, *id))
         {
@@ -3199,7 +3704,7 @@ impl BimApp {
             return;
         }
         // On a dimension, its text: the number under the cursor's, as Revit's Dimension Text.
-        if response.double_clicked()
+        if double_clicked
             && !writing
             && let (Some(q), Some(Element::Dimension(dim))) = (local, hovered.and_then(|id| model.elements.get(id)))
             && let Some(id) = hovered
@@ -3209,7 +3714,7 @@ impl BimApp {
             return;
         }
         // A double click on a boundary line Pick Walls placed flips it to the other side of its wall.
-        if response.double_clicked()
+        if double_clicked
             && !writing
             && matches!(self.tool, Tool::Modify)
             && let Some(q) = local
@@ -3229,7 +3734,11 @@ impl BimApp {
             // What lay under the press, which the hand may have left by the time the button came up. Walls' Outline's
             // Ctrl click always looks again: its hover was taken without Ctrl, when a wall was not what it sought.
             let found = if Some(q) == local && !outline_walls { hovered } else { under_at(q) };
-            if self.roof_edge_edit.is_some() {
+            if from_reference {
+                let base = self.snap_point(&model, level, &view, q, &[], false);
+                self.from_snap = Some(FromSnap::Origin { base, panel: Some(OriginTable::open()) });
+                self.snap_once = None;
+            } else if self.roof_edge_edit.is_some() {
                 let hit = self.roof_edge_edit.as_ref().and_then(|edit| edit.hit(at, |q| pos(rect.min, view.px(P2(q[0], q[1])))));
                 self.roof_edge_pick(hit, click_modifiers(ui));
             } else if self.outline_pending && (mods.ctrl || mods.command) {
@@ -3271,7 +3780,17 @@ impl BimApp {
                     } else {
                         self.dimension_segment = None;
                         self.dimension_segment_hover = None;
-                        self.click(&model, (level, key), &view, q, found, click_modifiers(ui));
+                        // With the local origin's table open, a click places what it says: the point typed, or the
+                        // pointer along the ticked axes.
+                        if let Some(Ok(pt)) = self.origin_target(Some(view.mm(q))) {
+                            self.from_snap = None;
+                            self.clear_typed();
+                            self.place_typed_point(level, pt);
+                        } else {
+                            self.click(&model, (level, key), &view, q, found, click_modifiers(ui));
+                        }
+                        // A click places where it is: the local origin was for a typed point.
+                        self.from_snap = None;
                     }
                     // A snap override typed was for that point.
                     self.snap_once = None;
@@ -3279,15 +3798,15 @@ impl BimApp {
             }
         }
         // A double click ends a spline or a polyline at the point clicked, as Enter does.
-        if response.double_clicked() && !dragged && !writing && self.finishable() {
+        if double_clicked && !dragged && !writing && self.finishable() {
             self.finish_open_shape();
         }
         // And a ramp drawn along a line.
-        if response.double_clicked() && !dragged && !writing && matches!(&self.tool, Tool::Ramp(pts) if pts.len() >= 2) {
+        if double_clicked && !dragged && !writing && matches!(&self.tool, Tool::Ramp(pts) if pts.len() >= 2) {
             self.finish_ramp_path(level);
         }
         // And a stair drawn along a line: the stair of what is drawn so far.
-        if response.double_clicked()
+        if double_clicked
             && !dragged
             && !writing
             && matches!(self.stair_shape, crate::StairShape::Straight | crate::StairShape::Arc)
@@ -3564,15 +4083,50 @@ impl BimApp {
             (Some(Drag::Box(from)), Some(q)) => p.extend(box_shapes(rect, from, q)),
             _ => {}
         }
-        if let Some(q) = local {
+        // With the local origin's table saying where, the preview stands there even while the pointer is on the table, off
+        // the drawing.
+        let typed_at = match &self.from_snap {
+            Some(FromSnap::Origin { panel: Some(_), .. }) => match self.origin_target(local.map(|q| view.mm(q))) {
+                Some(Ok(target)) if local.is_none() => Some(view.px(target)),
+                _ => None,
+            },
+            _ => None,
+        };
+        if let Some(q) = local.or(typed_at) {
             let scene = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
-            self.preview(&scene, q, hovered, mods.shift);
+            if from_reference {
+                self.found(&scene, q, &[], false);
+            } else {
+                self.preview(&scene, q, hovered, mods.shift);
+            }
         } else {
             // The pointer is off the plan: no dwell ring, and no half-filled rest left for when it returns.
             self.canvas.dwell.set(None);
             self.canvas.dwell_view.set(None);
         }
-        // The Measure tool's ruler, as laid.
+        // The local origin: a cross in a ring, where the next point would land from it, and its table once typing begins.
+        if let Some(FromSnap::Origin { base, panel }) = &self.from_snap {
+            let (base, open) = (*base, panel.is_some());
+            let x_axis = panel.as_ref().map_or(P2(1.0, 0.0), OriginTable::x_axis);
+            let scene = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
+            let (o, ink) = (scene.screen(base), canvas_pal().accent);
+            p.circle_stroke(o, 6.0, Stroke::new(1.5, ink));
+            // Its cross along the table's axes, turned with a wall's; X the longer, with a tick at its end.
+            let ux = (scene.screen(base + x_axis * (14.0 / view.scale)) - o).normalized();
+            let uy = vec2(ux.y, -ux.x);
+            p.line_segment([o - ux * 10.0, o + ux * 16.0], Stroke::new(1.0, ink));
+            p.line_segment([o + ux * 16.0, o + ux * 12.0 + uy * 3.0], Stroke::new(1.0, ink));
+            p.line_segment([o - uy * 10.0, o + uy * 10.0], Stroke::new(1.0, ink));
+            if let Some(Ok(target)) = self.origin_target(local.map(|q| view.mm(q))) {
+                let q = scene.screen(target);
+                p.extend(Shape::dashed_line(&[o, q], Stroke::new(1.0, ink), 4.0, 3.0));
+                p.circle_filled(q, 3.5, ink);
+            }
+
+            if open {
+                self.origin_table(ui.ctx(), rect.right_top() + vec2(-12.0, 48.0));
+            }
+        } // The Measure tool's ruler, as laid.
         if let (Tool::Measure(_), Some((a, b))) = (&self.tool, self.measured) {
             let scene = Scene { p: &p, m: &model, d: &d, place: d.place, level, key, v: &view };
             p.extend(ruler_shapes(&scene, a, b, GuideLook::of(&p, false)));
@@ -4088,10 +4642,33 @@ impl BimApp {
     /// The opening both the ghost and the next click place. Measure facing from the physical centre
     /// of the resolved host, even for an arc or a wall drawn on a face rather than its centre line.
     fn opening_params(&self, m: &Model, v: &View, level: Id, at: (f32, f32), door: bool) -> Value {
-        let cursor = v.mm(at);
-        let mut params = self.typed(if door { "door" } else { "window" }, json!({"at": point(round(cursor)), "level": level}));
+        // Placed by a jamb, the click lands on what the snaps find (a wall's end, a crossing); by its middle, where it is.
+        let cursor = if self.place_anchor == Anchor::Centre { v.mm(at) } else { self.snap_point(m, level, v, at, &[], false) };
+        self.opening_params_at(m, Some(SNAP / v.scale), level, cursor, door)
+    }
+
+    /// A door's or a window's params for the point the menu chose (its jamb toward the wall's start, its middle, the other
+    /// jamb) at `cursor`. Its middle comes to the middle of its stretch of wall within `near` mm, a click's; a typed point
+    /// has none.
+    fn opening_params_at(&self, m: &Model, near: Option<f64>, level: Id, cursor: P2, door: bool) -> Value {
+        let cat = if door { "door" } else { "window" };
+        let mut params = self.typed(cat, json!({"at": point(round(cursor)), "level": level}));
+        let anchored = |e: &Element| {
+            let (Element::Door(o) | Element::Window(o)) = e else { return None };
+            let w = m.wall(o.host).filter(|w| w.arc == 0.0)?;
+            let half = m.opening_dims(e).ok()?.width / 2.0;
+            let u = (w.end - w.start).unit();
+            match self.place_anchor {
+                Anchor::Start => Some(cursor + u * half),
+                Anchor::End => Some(cursor - u * half),
+                Anchor::Centre => None,
+            }
+        };
+        if let Some(at) = opening_of(m, &params, door).ok().as_ref().and_then(anchored) {
+            params["at"] = point(micron(at));
+        }
         if let Ok(Element::Door(o) | Element::Window(o)) = opening_of(m, &params, door) {
-            if let Some(middle) = m.centred(&o, SNAP / v.scale) {
+            if let Some(middle) = near.filter(|_| self.place_anchor == Anchor::Centre).and_then(|near| m.centred(&o, near)) {
                 params["offset"] = json!(middle);
             }
             if let Some(w) = m.wall(o.host) {
@@ -4406,17 +4983,7 @@ impl BimApp {
             // A ruler: its start, then its end, which stays on show until Esc or another start.
             &Tool::Measure(first) => {
                 let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);
-                match first {
-                    None => {
-                        self.measured = None;
-                        self.tool = Tool::Measure(Some(p));
-                    }
-                    Some(a) if a.dist(p) > TOL => {
-                        self.measured = Some((a, p));
-                        self.tool = Tool::Measure(None);
-                    }
-                    Some(_) => {}
-                }
+                self.measure_plan_point(p);
             }
             // While sketching, a straight sketch line is an axis too.
             Tool::Mirror { draw: false, .. } if self.sketch.is_some() => {
@@ -4714,6 +5281,7 @@ impl BimApp {
                     }
                 } else if let Some((family, ty)) = self.placing() {
                     let at = self.snap_point(m, level, v, at, &[], false);
+                    let at = self.anchored(m, level, at);
                     let z = m.elevation(level);
                     self.place_component(
                         json!({"family": family, "type": ty, "at": point(at), "level": level, "angle": self.component_angle}),
@@ -4727,6 +5295,7 @@ impl BimApp {
             }
             Tool::Column => {
                 let at = self.snap_point(m, level, v, at, &[], false);
+                let at = self.anchored(m, level, at);
                 self.place_column(level, at, 0.0);
             }
             // Its start, where its first run ends, and which way the next turns: done when it climbs all
@@ -7676,12 +8245,30 @@ impl BimApp {
             // the wall's ends.
             Tool::Door | Tool::Window => {
                 let door = matches!(self.tool, Tool::Door);
-                let params = self.opening_params(m, v, level, q, door);
+                // The point O would take for the local origin, as the wall tool shows it: a wall's end, two walls'
+                // crossing, a face.
+                self.found(sc, q, &[], false);
+                // With a local origin's table saying where, the opening stands there, redrawn as the numbers change.
+                let params = match self.origin_target(Some(v.mm(q))).and_then(Result::ok) {
+                    Some(pt) => self.opening_params_at(m, None, level, pt, door),
+                    None => self.opening_params(m, v, level, q, door),
+                };
                 if let Ok(e) = opening_of(m, &params, door) {
                     sketched(&e);
                     if let Element::Door(o) | Element::Window(o) = &e {
-                        for (at, text, _) in opening_dimensions(p, m, v, o) {
-                            tag(p, at, Align2::CENTER_CENTER, text);
+                        // From a local origin, the dimension runs from it to the point the menu chose; else from the
+                        // wall's ends to the middle.
+                        let from_origin = match &self.from_snap {
+                            Some(FromSnap::Origin { base, .. }) => self.anchor_point(m, &e).map(|at| (*base, at)),
+                            _ => None,
+                        };
+                        match from_origin {
+                            Some((base, at)) => origin_dimension(p, m, v, o, base, at),
+                            None => {
+                                for (at, text, _) in opening_dimensions(p, m, v, o) {
+                                    tag(p, at, Align2::CENTER_CENTER, text);
+                                }
+                            }
                         }
                     }
                 }
@@ -7690,27 +8277,9 @@ impl BimApp {
             Tool::Component | Tool::Fixture(_) => {
                 // An adaptive instance shows only the points clicked for it (`adaptive_overlay`), until its last places it.
                 if self.adaptive_count().is_none()
-                    && let Some((family, type_name)) = self.placing()
+                    && let Some(at) = self.placing().map(|_| self.found(sc, q, &[], false))
+                    && let Some(e) = self.placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at)))
                 {
-                    let at = self.found(sc, q, &[], false);
-                    let angle = self.component_angle;
-                    let c = Component {
-                        tilt: None,
-                        adaptive: None,
-                        family,
-                        type_name,
-                        level: m.guid(level),
-                        at,
-                        angle,
-                        offset: 0.0,
-                        mirrored: false,
-                        params: Default::default(),
-                        host: None,
-                        panel: None,
-                        void_cuts: Vec::new(),
-                        face_paint: Vec::new(),
-                    };
-                    let e = Element::Component(c);
                     sketched(&e);
                     for (_, at, text, _) in standing_dimensions(p, m, v, &e) {
                         tag(p, at, Align2::CENTER_CENTER, text);
@@ -7749,23 +8318,7 @@ impl BimApp {
             }
             Tool::Column => {
                 let at = self.found(sc, q, &[], false);
-                let type_name =
-                    self.types.get("column").cloned().or_else(|| m.default_type("column").map(String::from)).unwrap_or_default();
-                let e = Element::Column(Column {
-                    imported: None,
-                    room_bounding: true,
-                    params: Default::default(),
-                    type_name,
-                    level: m.guid(level),
-                    at,
-                    angle: 0.0,
-                    top_level: None,
-                    height: 0.0,
-                    base_offset: 0.0,
-                    top_offset: 0.0,
-                    attach_top: None,
-                    attach_base: None,
-                });
+                let Some(e) = self.placed_sketch(m, level, self.anchored(m, level, self.origin_point_or(v.mm(q), at))) else { return };
                 sketched(&e);
                 for (_, at, text, _) in standing_dimensions(p, m, v, &e) {
                     tag(p, at, Align2::CENTER_CENTER, text);

@@ -238,6 +238,7 @@ impl BimApp {
         self.drawing.fillet.clear();
         // What was typed was for the shape that's gone: its fields and its length.
         self.clear_typed();
+        self.from_snap = None;
         let keep = if was.chains() && shape.chains() { self.points().and_then(|p| p.last().copied()) } else { None };
         if let Some(points) = self.points_mut() {
             *points = keep.into_iter().collect();
