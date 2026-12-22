@@ -1576,7 +1576,25 @@ const OWN: &[(&str, usize, &[Own])] = &[
         ],
     ),
     ("level", 2, &[("Elevation", Kind::Length, From::Key("elevation_shown")), NAME, COUNT]),
-    ("sheet", 2, &[("Number", Kind::Text, From::Key("number")), NAME]),
+    // A sheet's built-in parameters (`model::SHEET_FIELDS`), its Scale its views' or its override, and its sheet type's title
+    // block.
+    (
+        "sheet",
+        2,
+        &[
+            ("Number", Kind::Text, From::Key("number")),
+            NAME,
+            TYPE,
+            (msg!("Scale"), Kind::Text, From::Key("scale")),
+            (msg!("Created By"), Kind::Text, From::Key("created_by")),
+            (msg!("Approved By"), Kind::Text, From::Key("approved_by")),
+            (msg!("Revision"), Kind::Text, From::Key("revision")),
+            (msg!("Date"), Kind::Text, From::Key("date")),
+            (msg!("Scale Override"), Kind::Text, From::Key("scale_override")),
+            // Its sheet type's, read only: `Family: Type`, or nothing.
+            (msg!("Title Block"), Kind::Text, From::Key("title_block")),
+        ],
+    ),
 ];
 
 /// The fields of what schedules aren't of: annotation and views, what Filter on a selection goes by

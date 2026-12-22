@@ -380,6 +380,7 @@ impl BimApp {
                 | Tool::Dimension(..)
                 | Tool::Move(_)
                 | Tool::Copy(_)
+                | Tool::Array(_)
                 | Tool::Level
                 | Tool::DetailLine(_)
                 | Tool::Trim(_)
@@ -724,6 +725,8 @@ impl BimApp {
         }
         p.extend(crop);
         p.extend(callout);
+        let item = self.detail_item_grips(ui, &p, &response, rect, view, id);
+        p.extend(item);
         // A drag draws a selection box: it takes what the drawing over the picture has in it, and
         // what the picture shows.
         let held = self.cut.image.take();
@@ -812,7 +815,7 @@ impl BimApp {
         // Only edit through the model generation being displayed. A stale picture must never
         // lend a reference to geometry from a newer snapshot.
         let fresh = self.cut.shown.as_ref().is_some_and(|(m, v, ..)| *v == id && Arc::ptr_eq(m, &model));
-        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered) {
+        if self.vertical_tools(ui, &p, rect, view, id, local, clicked.filter(|_| fresh), hovered, (&d, place)) {
             self.context_menu(&response);
             self.nav_bar(ui, rect, id);
             return;

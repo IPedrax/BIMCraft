@@ -1498,6 +1498,62 @@ msgstr ""
 msgid "Species"
 msgstr ""
 
+#: crates/core/src/family/title_block.rs:174
+#: crates/core/src/model.rs:3679
+#: crates/core/src/schedule.rs:1524
+msgid "Approved By"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:173
+#: crates/core/src/model.rs:3678
+#: crates/core/src/schedule.rs:1523
+msgid "Created By"
+msgstr ""
+
+#: crates/core/src/model.rs:3726
+msgid "No Title Block"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:189
+msgid "Project Name"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:175
+#: crates/core/src/model.rs:3680
+#: crates/core/src/schedule.rs:1525
+msgid "Revision"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:177
+#: crates/core/src/model.rs:3682
+#: crates/core/src/schedule.rs:1527
+msgid "Scale Override"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:179
+#: crates/core/src/family/title_block.rs:233
+msgid "Sheet Count"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:178
+#: crates/core/src/family/title_block.rs:232
+msgid "Sheet Index"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:171
+#: crates/core/src/model.rs:3676
+msgid "Sheet Name"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:170
+#: crates/core/src/model.rs:3675
+msgid "Sheet Number"
+msgstr ""
+
+#: crates/core/src/schedule.rs:1529
+msgid "Title Block"
+msgstr ""
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "Łazienka"

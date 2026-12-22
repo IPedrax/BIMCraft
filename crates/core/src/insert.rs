@@ -315,12 +315,6 @@ fn bring_library(to: &mut Model, from: &Model, bring: bool, out: &mut Inserted) 
                     here(&Kind::LinePattern, p);
                 }
             }
-            // A title block's logos name pictures as this project does.
-            Kind::TitleBlock => {
-                for l in to.title_blocks.get_mut(&name).into_iter().flat_map(|t| t.logos.iter_mut()) {
-                    here(&Kind::Picture, &mut l.image);
-                }
-            }
             // A grid type's pattern follows too: a project may hold one of the same name with another GUID, or none.
             Kind::GridType => {
                 if let Some(p) = to.grid_types.get_mut(&name).and_then(|t| t.line_pattern.as_mut()) {
@@ -615,6 +609,7 @@ fn copy_definition(to: &mut Model, from: &Model, kind: &Kind, name: &str, as_nam
             "footing" => one(&mut t.footing, Some(&f.footing), name),
             "railing" => one(&mut t.railing, Some(&f.railing), name),
             "room" => one(&mut t.room, Some(&f.room), name),
+            "sheet" => one(&mut t.sheet, Some(&f.sheet), name),
             "stair" => one(&mut t.stair, Some(&f.stair), name),
             "curtainpanel" => one(&mut t.curtain_panel, Some(&f.curtain_panel), name),
             "mullion" => one(&mut t.mullion, Some(&f.mullion), name),

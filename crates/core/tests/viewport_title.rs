@@ -15,7 +15,7 @@ mod tests {
     fn project() -> (Session, Id) {
         let mut s = Session::new();
         s.script(&format!(
-            "{WALLS}\nsheet {{\"number\":\"A101\",\"name\":\"Titles\",\"size\":\"A3\",\"title_block\":\"none\"}}\nplace {{\"sheet\":\"A101\",\"view\":\"Level 1\",\"at\":[150,150],\"scale\":100}}"
+            "{WALLS}\nsheet {{\"number\":\"A101\",\"name\":\"Titles\",\"title_block\":\"none\"}}\nplace {{\"sheet\":\"A101\",\"view\":\"Level 1\",\"at\":[150,150],\"scale\":100}}"
         ))
         .unwrap();
         let id = match s.model.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(_))) {
@@ -116,7 +116,7 @@ mod tests {
         // The rule is a horizontal line on the old place: bottom - 8 mm.
         let P2(_, h) = sheet::size(&s.model, vp.view, vp.scale).unwrap();
         let bottom = vp.at.1 - h / 2.0;
-        let paper = s.model.sheet(sheet_id(&s)).unwrap().paper().unwrap();
+        let paper = s.model.sheet_paper(sheet_id(&s)).unwrap();
         let rule_px_y = ((paper.1 - (bottom - 8.0)) * sheet::DENSITY) as f32;
         assert!(
             owner_prims(&d, id).iter().any(|p| matches!(p, Prim::Line { pts, .. } if pts.len() == 2 && (pts[0].1 - pts[1].1).abs() < 0.5 && (pts[0].1 - rule_px_y).abs() < 1.0)),

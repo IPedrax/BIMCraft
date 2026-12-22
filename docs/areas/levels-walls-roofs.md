@@ -750,7 +750,11 @@ called `category`, the tag every element carries.
 Sketches (`sketch.rs`) are how an outline is drawn, the one solver everything with an outline and holes uses: floors,
 ceilings, roofs by footprint, shafts and filled regions now, topography next. A sketch is `SketchLine`s, straight or
 arcs (a point `through`), in any order, either way round; `sketch::solve` cuts arcs into chords no more than 5° round,
-welds ends within `TOL`, then names every problem at once with the lines it's about, what to fix first first
+welds ends within `sketch::JOIN` (0.001 mm, the shortest line there is), and closes a corner a hand left open: two ends of
+different lines within `sketch::CLOSE` (1 mm) of each other, with no other end that near either, meet where their lines
+would, run on (half way between, where they run the same way or would meet further off); three or more ends that near
+are left as they are, which to join to which not guessed. The lines keep what was drawn; only the loop closes. Then it
+names every problem at once with the lines it's about, what to fix first first
 (`Problem::rank`: a line too short or out of range; two lines crossing, or one ending part way along another; two along
 each other; three or more at a point; an end no other meets; a loop with no area), and otherwise walks the loops and nests
 them by how many others each is inside: even, an outline (counter-clockwise), odd, a hole (clockwise) of the innermost loop

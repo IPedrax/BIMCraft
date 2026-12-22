@@ -105,7 +105,7 @@ fn adopt(s: &mut Session, first_new: Id) {
         .elements
         .iter()
         .filter(|(id, _)| **id >= first_new)
-        .filter(|(_, e)| super::kind_of(e).is_ok_and(|k| k == inst.kind))
+        .filter(|(_, e)| super::kind_of(m, e).is_ok_and(|k| k == inst.kind))
         .filter(|(_, e)| inst.kind == Kind::Model || m.annotation_plan(e) == Some(inst.on))
         .map(|(id, _)| m.guid(*id))
         .collect();

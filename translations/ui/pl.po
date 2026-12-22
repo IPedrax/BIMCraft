@@ -37722,6 +37722,728 @@ msgstr ""
 msgid "Rows with Delete are this family's own subcategories: they change the family, and are added to the project's when it is loaded."
 msgstr ""
 
+#: crates/ui-egui/src/array.rs:1015
+#: crates/ui-egui/src/editor/groups.rs:407
+msgid "2nd"
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1085
+msgid "A filled region of a family is drawn with lines, arcs and circles: draw this one with them."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1080
+msgid "A filled region takes up to {} lines: draw fewer."
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:147
+msgid "A line-based detail item is drawn at the model's size, its Length the distance between its points."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:134
+msgid "A symbol selected is in a group already: Ungroup it first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1036
+msgid "Additional Settings"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1034
+msgid "Additional Settings: the family's own line styles, line patterns and fill patterns, which it carries into a project"
+msgstr ""
+
+#: crates/ui-egui/src/editor/text_box.rs:150
+msgid "Align can't find that text's box."
+msgstr ""
+
+#: crates/ui-egui/src/editor/text_box.rs:155
+msgid "Align stretches a side of a text's box onto a line parallel to it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:3379
+msgid "Align stretches a side of a text's box onto a straight line."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:46
+#: crates/ui-egui/src/array.rs:913
+msgid "Along Path"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:776
+msgid "Along Path follows a line in plan: pick it in a plan or in the 3D view"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:954
+msgid "Angle Between"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:286
+msgid "Angle between:"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:287
+msgid "Angle in all:"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:174
+#: crates/core/src/model.rs:3679
+#: crates/core/src/schedule.rs:1524
+#: crates/ui-egui/src/properties.rs:491
+#: crates/ui-rune/src/props/table.rs:244
+msgid "Approved By"
+msgstr ""
+
+#: crates/core/src/commands.rs:2387
+#: crates/ui-egui/src/lib.rs:8311
+msgid "Arrange"
+msgstr ""
+
+#: crates/core/src/commands.rs:3831
+#: crates/ui-egui/src/array.rs:490
+#: crates/ui-egui/src/array.rs:898
+#: crates/ui-egui/src/editor/document.rs:1163
+#: crates/ui-egui/src/editor/groups.rs:384
+#: crates/ui-egui/src/editor/groups.rs:612
+msgid "Array"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7901
+msgid "Array (AR): copies in a row, round a centre, in rows and columns, along a path or stacked up, kept as an array"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1160
+msgid "Array (AR): copies of the selected symbols in a row, round a centre or in rows and columns, kept as an array of their group"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:365
+msgid "Array Group"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:1190
+msgid "Array count {}"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:1195
+msgid "Array rows {}"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:443
+msgid "Array works in plans, ceiling plans, sections, elevations and the 3D view"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:818
+msgid "Array: choose the layout and the method, then OK."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:217
+msgid "Array: select the symbols to array first."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:223
+msgid "At most {} items in all."
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:139
+#: crates/ui-egui/src/lib.rs:8321
+msgid "Bring Forward"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:138
+#: crates/ui-egui/src/lib.rs:8313
+#: crates/ui-egui/src/lib.rs:8318
+msgid "Bring to Front"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8312
+msgid "Bring to Front: draw the selected detail elements over every other one in the view"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:790
+msgid "Click a wall, a grid, a reference plane, a line (a polyline, an arc or a spline) or a run to follow"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:829
+msgid "Click a wall, a grid, a reference plane, a line (a polyline, an arc or a spline) or a run to follow. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:141
+msgid "Click along the line, not at its end."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:822
+msgid "Click along the rows: how far apart they are. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:825
+msgid "Click how far the items reach: as many go as fit. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:819
+msgid "Click the centre the items turn round. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:821
+msgid "Click the end of the angle: the items turn that far. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:827
+msgid "Click the next point. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:820
+msgid "Click the start of the angle. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:823
+msgid "Click the start point. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9150
+#: crates/ui-egui/src/lib.rs:9461
+msgid "Click where the detail item ends: it stretches from its start to here."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9156
+msgid "Click where the detail item goes: it is drawn at its size in the building."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9152
+#: crates/ui-egui/src/lib.rs:9463
+msgid "Click where the detail item starts, then where it ends."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:826
+msgid "Click where the last item goes. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:831
+msgid "Click where the second item goes along the path. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:824
+msgid "Click where the second item goes. Esc cancels."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:63
+msgid "Copies along a line: click a start point, then the second item or the last."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:66
+msgid "Copies along a wall, a grid, a line or a run: click it, each copy turned with it if you like."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:65
+msgid "Copies in rows and columns: click a start, then along the columns, then along the rows."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:64
+msgid "Copies round a centre: click the centre, then the angle's start and end."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:67
+msgid "Copies stacked straight up, each the rise higher: no clicks."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:654
+msgid "Create Group (GP): the selected symbols made one group"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:131
+msgid "Create Group: select the lines, arcs, regions, texts and dots to group first."
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:173
+#: crates/core/src/model.rs:3678
+#: crates/core/src/schedule.rs:1523
+#: crates/ui-egui/src/properties.rs:490
+#: crates/ui-rune/src/props/table.rs:243
+msgid "Created By"
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:754
+msgid "Detail Component: a detail item's type, drawn at its size in the building, where you click; Space turns it"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:2248
+msgid "Detail Item line based"
+msgstr ""
+
+#: crates/ui-egui/src/browser.rs:1899
+#: crates/ui-egui/src/editor.rs:2247
+#: crates/ui-egui/src/lib.rs:3122
+msgid "Detail Items"
+msgstr ""
+
+#: crates/ui-egui/src/orbit.rs:2324
+msgid "Detail items go in a plan, a section, an elevation or a callout: open one from the Project Browser."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:999
+#: crates/ui-egui/src/editor/groups.rs:431
+msgid "Dissolve Array"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:430
+msgid "Dissolve Array: the array let go, each item another group of this one's name where it stands"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:92
+msgid "Distribute"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:93
+msgid "Distribute −1"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:297
+msgid "Each item a group of one type, kept as an array: select one to change the count on the plan, Edit Group changes them all. A door or a window is kept along its wall, a change to one a change to all."
+msgstr ""
+
+#: crates/core/src/commands.rs:3851
+msgid "Edit Array"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:665
+msgid "Edit Group: change its symbols; Finish changes every group of its type"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:47
+msgid "Elevate"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1056
+msgid "Fill Patterns: the family's own, which its fills are hatched with"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1582
+msgid "Filled Region: sketch its outline and holes as closed loops, then Finish"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:296
+msgid "Group and Associate"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:387
+msgid "How many items, the group among them: a number, or a parameter's name or formula"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:91
+msgid "Increment"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:1016
+#: crates/ui-egui/src/editor/groups.rs:408
+msgid "Last"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:1017
+#: crates/ui-egui/src/editor/groups.rs:409
+msgid "Last −1"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:29
+msgid "Line Based"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1050
+msgid "Line Patterns: the family's own dashes, dots and spaces"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1044
+msgid "Line Styles: the family's own, the pen, colour and line pattern its lines draw in"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1565
+msgid "Line: lines and arcs drawn with the Draw panel's shapes, in the Line Style chosen"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1588
+msgid "Masking Region: a region that hides what is under it, sketched as closed loops"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:45
+#: crates/ui-egui/src/array.rs:912
+#: crates/ui-egui/src/editor/groups.rs:557
+msgid "Matrix"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:246
+msgid "Method"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:550
+msgid "Modify | Array"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:569
+msgid "Modify | Groups"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:553
+msgid "Modify | Place Symbolic Lines"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:930
+#: crates/ui-egui/src/editor/groups.rs:405
+#: crates/ui-egui/src/editor/groups.rs:417
+msgid "Move To"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:100
+msgid "Move to 2nd"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:101
+msgid "Move to Last"
+msgstr ""
+
+#: crates/core/src/model.rs:3726
+msgid "No Title Block"
+msgstr ""
+
+#: crates/ui-egui/src/draw.rs:809
+msgid "No detail item family is loaded: make one with File > New > Family > Detail Items, or load one."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:95
+#: crates/ui-egui/src/editor/symbol_edit.rs:115
+msgid "Nothing of the line would be left."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:304
+msgid "OK makes the copies at once, each the rise above the one before."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:189
+msgid "Offset takes a symbol's lines and arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:145
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model, a detail item."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:102
+msgid "One space past"
+msgstr ""
+
+#: crates/ui-egui/src/editor/line_tool.rs:166
+msgid "Pick Lines: click a reference plane, a reference line or a line drawn, to draw along it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1540
+msgid "Pick a reference plane, a reference line or a symbol's line to offset."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:106
+#: crates/ui-egui/src/editor/views.rs:1393
+msgid "Pick a second line."
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:126
+msgid "Pick a sheet type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1595
+msgid "Pick a symbol's line to split, where to split it."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1573
+msgid "Pick a symbol's line to trim or extend, on the part to keep."
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:2906
+msgid "Pick a symbol's line, on the part to keep."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1585
+msgid "Pick the line to trim or extend to."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:3087
+msgid "Place Detail Component"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:174
+msgid "Placed by two points, its Length the distance between them: the template it was made from decides."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:742
+msgid "Point at the work plane: Array takes its points on it"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:875
+msgid "Point the cursor the way the items go, then press Enter"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:274
+msgid "Rise:"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:300
+#: crates/ui-egui/src/array.rs:987
+msgid "Rotate with Path"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:924
+msgid "Rows"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:177
+#: crates/core/src/model.rs:3682
+#: crates/core/src/schedule.rs:1527
+#: crates/ui-egui/src/properties.rs:495
+#: crates/ui-rune/src/props/table.rs:248
+msgid "Scale Override"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:995
+#: crates/ui-egui/src/editor/groups.rs:425
+msgid "Select All Items"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:424
+msgid "Select All Items: the group, every item of the array lit with it; a click on any item selects them too"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:94
+msgid "Select a sheet type:"
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:347
+msgid "Select an arrayed group first."
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:141
+#: crates/ui-egui/src/lib.rs:8334
+msgid "Send Backward"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:140
+#: crates/ui-egui/src/lib.rs:8326
+#: crates/ui-egui/src/lib.rs:8331
+msgid "Send to Back"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8325
+msgid "Send to Back: draw the selected detail elements under every other one in the view, still over the model"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:179
+#: crates/core/src/family/title_block.rs:233
+msgid "Sheet Count"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:178
+#: crates/core/src/family/title_block.rs:232
+msgid "Sheet Index"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:103
+msgid "Spacing fixed"
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:137
+msgid "Split Element takes a line."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:129
+msgid "Split Element takes a line: an arc, a text or a region stays whole."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:94
+msgid "Spread"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:933
+msgid "Symbolic Line: lines and arcs the family's plans draw, not part of its forms (a door's swing), drawn with the Draw panel's shapes"
+msgstr ""
+
+#: crates/ui-egui/src/editor/line_tool.rs:191
+msgid "Tangent End Arc: click the end of a line or an arc first."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:222
+msgid "That group is arrayed already: change its Number in Properties."
+msgstr ""
+
+#: crates/ui-egui/src/editor/line_tool.rs:171
+msgid "That line can't be offset so far."
+msgstr ""
+
+#: crates/ui-egui/src/editor/sketch.rs:1043
+#: crates/ui-egui/src/editor/symbol_edit.rs:59
+msgid "That symbol is no longer there."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:180
+msgid "The arc is no longer there."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:184
+msgid "The arc would have no radius left: offset it outward, or by less."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:1000
+msgid "The array goes: its groups stay where they are, each on its own."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:175
+msgid "The line has no length."
+msgstr ""
+
+#: crates/ui-egui/src/fillpatterns.rs:661
+#: crates/ui-egui/src/linestyles.rs:367
+msgid "The lines are picked in a project's plan: make the pattern there."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:193
+#: crates/ui-egui/src/editor/groups.rs:352
+msgid "The number is 2 to {}, the original among them."
+msgstr ""
+
+#: crates/ui-egui/src/editor/edit_label.rs:358
+msgid "The project has no shared parameters: bring them in with Manage > Project Parameters > Import/Export."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:196
+msgid "The rows are a whole number, 1 or more."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:310
+msgid "Then click a start point, a point along the columns, and one along the rows."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:313
+msgid "Then click a start point, and where the spacing reaches."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:305
+msgid "Then click the centre, the angle's start and how far the items reach."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:309
+msgid "Then click the centre, the angle's start and its end."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:307
+msgid "Then click the centre: the angle typed turns the items from where they are."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:311
+msgid "Then click the line to follow, and where the second item goes on it."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:312
+msgid "Then click the line to follow: the items go along it from its end nearest the selection."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:91
+#: crates/ui-egui/src/editor/symbol_edit.rs:111
+msgid "They run the same way: they never meet."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:306
+msgid "Those points make no array: click again."
+msgstr ""
+
+#: crates/ui-egui/src/editor/line_tool.rs:195
+msgid "Those points make nothing: click them apart."
+msgstr ""
+
+#: crates/ui-egui/src/editor/symbol_edit.rs:73
+msgid "Trim/Extend takes a straight line of two points: an arc, a region or a line of more points stays as it is."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1169
+msgid "Trim/Extend to Corner works on a sketch's lines or a plan's symbols: open the plan, or edit a form's sketch."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2435
+msgid "Trim/Extend to Corner: click a line, on the part to keep."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:2436
+msgid "Trim/Extend to Corner: click the other line, on the part to keep."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:216
+msgid "Type the angle between the items."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:112
+msgid "Type the number; the click is one space past the last, so the items divide the distance into equal spaces."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:110
+msgid "Type the number; the click is where the last goes, the rest spread between."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:109
+msgid "Type the number; the click is where the second item goes, and each next one as far on."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:215
+msgid "Type the rise: how much higher each copy is."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:218
+msgid "Type the spacing between the items."
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:114
+msgid "Type the spacing; the click says how far they reach, and as many go as fit."
+msgstr ""
+
+#: crates/ui-egui/src/editor/groups.rs:669
+msgid "Ungroup (UG): its symbols as plain symbols, where they are"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:1207
+msgid "`{}` is not a whole number"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:211
+msgid "`{}` is not an angle from -360 to 360"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:446
+msgid "select what to array first"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:762
+msgid "{} of the {} asked for fit: the rest would run past the end"
+msgstr ""
+
+#: crates/ui-egui/src/array.rs:421
+msgid "{} of {} fit"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1328
+msgid "{} takes forms, reference planes, reference lines and symbols, and none selected is shown in this view."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:688
+#: crates/ui-egui/src/editor/modify.rs:1319
+msgid "{} takes forms, reference planes, reference lines, symbols and dimensions: take connectors and nested instances out of the selection, or move them."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:1336
+msgid "{} takes symbols in a plan, where they are drawn."
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:665
+msgid "{} works on a sketch's lines or a plan's symbols: edit a form's sketch (double-click the form), or open the plan."
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:408
+msgctxt "category"
+msgid "Detail Item"
+msgstr ""
+
+#: crates/ui-egui/src/lang.rs:408
+msgctxt "category-plural"
+msgid "Detail Items"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

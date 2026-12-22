@@ -1810,7 +1810,7 @@ fn annotates(m: &Model, owner: Option<Id>) -> bool {
     // An annotation family that doesn't grow with the view is drawn in the model's line weights, as its size is the
     // model's too; on a sheet every symbol is annotation, which the sheet's own draw says.
     if let Some(Element::Annotation(a)) = owner.and_then(|id| m.elements.get(id)) {
-        return m.families.get(&a.family).is_none_or(|f| f.scale_with_view);
+        return m.families.get(&a.family).is_none_or(|f| f.paper_scale());
     }
     matches!(
         owner.and_then(|id| m.elements.get(id)),
@@ -3195,7 +3195,7 @@ fn level_names(m: &Model, id: impl Key) -> f32 {
                 && let Ok(Some([lo, hi])) = crate::family::annotation::bounds(family, &values)
             {
                 let width = (hi.0 - lo.0) as f32;
-                let width = if family.scale_with_view { width } else { width / scale as f32 };
+                let width = if family.paper_scale() { width } else { width / scale as f32 };
                 let offset = t.heading.family.as_ref().map_or(0.0, |f| f.offset[0].abs()) as f32;
                 return width * sheet::DENSITY as f32 + offset;
             }
@@ -4885,21 +4885,37 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
         lookup.referrers(&m.guid(id)).filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))).collect();
     // The rooms its tags name, found once and only when one does.
     let mut rooms = None;
-    // Filled regions over the model, under the annotation.
-    for &(nid, e) in &own {
+    // Filled regions over the model, under the annotation; or, in a view whose detail elements were arranged
+    // (`draw_order.rs`), all of those, bottom first.
+    let arranged = crate::draw_order::arranged(m, own.iter().copied());
+    let stack: Vec<(Id, &Element)> = if arranged {
+        crate::draw_order::sort(m, own.iter().copied())
+            .into_iter()
+            .flat_map(|(id, e)| crate::draw_order::drawn(m, id, e))
+            .filter(|(id, _)| look.shows(*id))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    for &(nid, e) in if arranged { &stack } else { &own } {
         if cancelled() {
             return None;
         }
-        if let Element::FilledRegion(r) = e
-            && m.same(r.view, id)
-        {
-            d.owner = Some(nid);
-            filled_region(&mut d, m, r);
+        d.owner = Some(nid);
+        match e {
+            Element::FilledRegion(r) if m.same(r.view, id) => filled_region(&mut d, m, r),
+            Element::DetailLine(l) if arranged && m.same(l.view, id) => detail_line(&mut d, m, l),
+            Element::RepeatingDetail(r) if arranged && m.same(r.view, id) => detail_members(&mut d, m, &r.members(m)),
+            Element::Annotation(a) if arranged && m.same(a.view, id) => annotation_symbol(&mut d, m, a, false),
+            _ => {}
         }
     }
     for &(nid, e) in &own {
         if cancelled() {
             return None;
+        }
+        if arranged && crate::draw_order::stacked(m, e).is_some() {
+            continue;
         }
         d.owner = Some(nid);
         match e {
@@ -6787,13 +6803,34 @@ pub(crate) fn plan_raw(
     d.model_under_regions(None);
     // Regions replace model backgrounds; non-masking ones retain the visible model foreground.
     d.stage(stage::REGION);
-    for (&id, e) in all().filter(|(id, _)| shown(**id)) {
-        if let Element::FilledRegion(r) = e
-            && m.annotation_in(e, key, up)
-        {
+    // A view whose detail elements were arranged (`draw_order.rs`) draws them all here, bottom first, each over those below
+    // it; one never arranged draws its regions here and the rest with the annotation, as it always has.
+    let mine_here = || all().filter(|(id, _)| shown(**id)).filter(|(_, e)| m.annotation_in(e, key, up)).map(|(id, e)| (*id, e));
+    let arranged = crate::draw_order::arranged(m, mine_here());
+    if arranged {
+        // What an edit reaches through the order isn't a box near it: the plan is drawn again whole.
+        whole = true;
+        let stack = crate::draw_order::sort(m, mine_here());
+        for (id, e) in stack.iter().flat_map(|(id, e)| crate::draw_order::drawn(m, *id, e)).filter(|(id, _)| shown(*id)) {
             d.drawing(Some(id));
             d.owner = Some(id);
-            filled_region(&mut d, m, r);
+            match e {
+                Element::FilledRegion(r) => filled_region(&mut d, m, r),
+                Element::DetailLine(l) => detail_line(&mut d, m, l),
+                Element::RepeatingDetail(r) => detail_members(&mut d, m, &r.members(m)),
+                Element::Annotation(a) if inside(a.at) => annotation_symbol(&mut d, m, a, false),
+                _ => {}
+            }
+        }
+    } else {
+        for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+            if let Element::FilledRegion(r) = e
+                && m.annotation_in(e, key, up)
+            {
+                d.drawing(Some(id));
+                d.owner = Some(id);
+                filled_region(&mut d, m, r);
+            }
         }
     }
     // Site's three origins, where the view shows them.
@@ -6803,6 +6840,9 @@ pub(crate) fn plan_raw(
     // and its ceiling plan's is the ceiling plan's.
     d.stage(stage::ANNOTATION);
     for (&id, e) in all().filter(|(id, _)| shown(**id)) {
+        if arranged && crate::draw_order::stacked(m, e).is_some() && m.annotation_in(e, key, up) {
+            continue;
+        }
         d.drawing(Some(id));
         d.owner = Some(id);
         match e {
@@ -6978,8 +7018,9 @@ fn marks(d: &mut Drawing, m: &Model, marks: &[(crate::family::Mark, Option<[u8; 
     use crate::family::Mark;
     let ink = |c: &Option<[u8; 3]>| c.map_or(INK, |[r, g, b]| Rgb(r, g, b));
     for (mark, color) in marks {
-        if let Mark::Fill { rings, pattern, origin, x } = mark {
-            fill_mark(d, m, rings, pattern.as_deref(), (*origin, *x), ink(color));
+        if let Mark::Fill { shape, type_name, pattern, style, origin, x } = mark {
+            let look = (type_name.as_deref(), pattern.as_deref(), style.as_deref());
+            fill_mark(d, m, shape, look, (*origin, *x), *color);
         }
     }
     for (mark, color) in marks {
@@ -7087,36 +7128,44 @@ fn planting_area(d: &mut Drawing, m: &Model, id: Id, a: &crate::model::PlantingA
     }
 }
 
-/// A component family's fill symbol: its rings nested as a drafting filled region's sketch is (`family::fill_profile`), each
-/// outline less its holes filled with fill pattern `pattern` of the project (none, or one it doesn't have, solid) in `color`,
-/// the pattern from `placed`'s origin along its x. A fill takes the view's fill colour override, a pattern's lines its line
-/// colour, as a symbol's lines do; rings that don't solve draw nothing.
-fn fill_mark(d: &mut Drawing, m: &Model, rings: &[Vec<P2>], pattern: Option<&str>, placed: (P2, P2), color: Rgb) {
-    let Ok(profile) = crate::family::fill_profile(rings) else { return };
+/// A component's Filled or Masking Region, as a drafting filled region is filled ([`paint_regions`]): with its type, its
+/// symbol's colour over the type's; or, an older symbol's, with the single pattern it names (none, solid) in its colour.
+/// Its boundary is drawn as its symbol's lines are, in the category's pen, where it names a line style.
+fn fill_mark(
+    d: &mut Drawing,
+    m: &Model,
+    shape: &crate::family::FillShape,
+    (type_name, pattern, style): (Option<&str>, Option<&str>, Option<&str>),
+    (origin, x): (P2, P2),
+    color: Option<[u8; 3]>,
+) {
     let solid = crate::fills::FillPattern::default();
-    let p = match pattern {
-        None => &solid,
-        Some(name) => m.fill_patterns.get(name).unwrap_or_else(|| {
-            let note = format!("a family's fill names fill pattern `{name}`, which the project doesn't have, so it is filled solid");
-            if d.notes.len() < 32 && !d.notes.contains(&note) {
-                d.notes.push(note);
-            }
-            &solid
-        }),
+    let ink = color.map_or(INK, |[r, g, b]| Rgb(r, g, b));
+    let t = type_name.and_then(|name| m.region_types.get(name));
+    let layers = match t {
+        Some(t) => region_layers(m, t, color, None),
+        None => {
+            let p = pattern.map_or(&solid, |name| {
+                m.fill_patterns.get(name).unwrap_or_else(|| {
+                    note_once(
+                        d,
+                        format!("a family's fill names fill pattern `{name}`, which the project doesn't have, so it is filled solid"),
+                    );
+                    &solid
+                })
+            });
+            vec![(p, ink)]
+        }
     };
-    let (origin, x) = placed;
+    let masking = t.is_some_and(|t| t.masking);
     let angle = (x.1 - origin.1).atan2(x.0 - origin.0).to_degrees();
-    let part = std::mem::replace(&mut d.part, Part::Projection);
-    for region in &profile.regions {
-        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
-        let pieces = region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole));
-        if p.is_solid() {
-            d.fill(&pieces, color);
-        } else {
-            fill_pattern(d, p, &rings, &pieces, color, (origin, angle));
+    let part = if masking { Part::Pattern } else { Part::Projection };
+    paint_regions(d, m, &shape.regions, &RegionFill { layers, masking, placed: (origin, angle), part, foreground: false });
+    if style.is_some() {
+        for l in shape.lines.iter().filter(|l| !l.invisible) {
+            d.line(&l.points(), BY_CATEGORY, ink, false);
         }
     }
-    d.part = part;
 }
 
 /// Whether a plan at `detail` cutting at height `cut` draws `p`, as its form's Visibility Settings say (F8): where it has
@@ -9643,54 +9692,104 @@ fn override_patterns(d: &mut Drawing, m: &Model, pieces: &[Vec<P2>], cut: bool, 
     s.foreground.is_some()
 }
 
+/// How a region is filled, whoever's it is (a drafting filled region, a family's Filled or Masking Region in a plan or on a
+/// sheet): its layers (pattern and colour, background first), whether it masks what lies under it, where its patterns start
+/// and how far they're turned (degrees), the part a solid layer is drawn in, and whether the model's ink is kept above it.
+pub(crate) struct RegionFill<'a> {
+    pub layers: Vec<(&'a crate::fills::FillPattern, Rgb)>,
+    pub masking: bool,
+    pub placed: (P2, f64),
+    pub part: Part,
+    pub foreground: bool,
+}
+
+/// Filled region type `t`'s layers, background first, each in its colour unless `colour` gives another; a view's override of
+/// the element's patterns (`over`) replaces a layer's pattern and colour.
+fn region_layers<'a>(
+    m: &'a Model,
+    t: &crate::fills::FilledRegionType,
+    colour: Option<[u8; 3]>,
+    over: Option<&crate::graphics::Style>,
+) -> Vec<(&'a crate::fills::FillPattern, Rgb)> {
+    [
+        (&t.background, t.background_color, over.and_then(|s| s.background.as_ref())),
+        (&t.foreground, t.foreground_color, over.and_then(|s| s.foreground.as_ref())),
+    ]
+    .into_iter()
+    .filter_map(|(name, color, layer)| {
+        let (name, rgb) = layer.map_or((name, colour.unwrap_or(color)), |p| (&p.pattern, p.color));
+        Some((name.as_ref().and_then(|n| m.fill_patterns.get(n))?, Rgb(rgb[0], rgb[1], rgb[2])))
+    })
+    .collect()
+}
+
+/// Regions filled as `fill` says: over the paper where it masks, then each layer (a solid one filled, a drafting one's lengths
+/// mm on the view's paper, a model one's mm), then the model's ink kept above where it asks. What every filled region draws
+/// with: a drafting filled region's and a family's alike.
+pub(crate) fn paint_regions(d: &mut Drawing, m: &Model, regions: &[crate::geom::Region], fill: &RegionFill) {
+    let part = std::mem::replace(&mut d.part, fill.part);
+    for region in regions {
+        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
+        // Its outline less its holes, as triangles corner to corner (`triangulation::pieces`, as a floor's): a solid fill and
+        // a mask need them, and they cost more than a pattern's lines do, which run through the rings as they are.
+        let pieces = if fill.masking || fill.layers.iter().any(|(p, _)| p.is_solid()) {
+            crate::triangulation::pieces(&region.outer, &region.holes)
+        } else {
+            Vec::new()
+        };
+        if fill.masking {
+            d.fill(&pieces, PAPER);
+            regions::mask(d, &pieces);
+        }
+        let before_patterns = d.prims.len();
+        for &(p, color) in &fill.layers {
+            if p.is_solid() {
+                d.fill(&pieces, color);
+            } else {
+                fill_pattern(d, p, &rings, &pieces, color, fill.placed);
+            }
+        }
+        if fill.foreground && !fill.masking && d.prims.len() > before_patterns {
+            regions::foreground(d, m, &rings);
+        }
+    }
+    d.part = part;
+}
+
+/// A filled region's boundary: each line (in the drawing's axes through `at`) in its own style, else in `style`; an
+/// invisible one, or one with no style of its own where `style` is none (Invisible lines), not at all. `colour` gives every
+/// line a colour of its own.
+fn region_boundary(
+    d: &mut Drawing,
+    m: &Model,
+    lines: &[crate::sketch::SketchLine],
+    style: Option<&str>,
+    colour: Option<[u8; 3]>,
+    at: impl Fn(P2) -> P2,
+) {
+    for l in lines.iter().filter(|l| !l.invisible) {
+        let Some(st) = l.style.as_deref().or(style).and_then(|n| m.line_styles.get(n)) else { continue };
+        let pts = l.points().into_iter().map(|p| d.view.px(at(p))).collect();
+        match colour {
+            Some(c) => d.styled(m, &crate::lines::LineStyle { color: c, ..st.clone() }, pts, false),
+            None => d.styled(m, st, pts, false),
+        }
+    }
+}
+
 /// A filled region: over the paper where its type masks, its background pattern, then its foreground, each in its colour
 /// (a solid one filled, a drafting one's lengths mm on the view's paper, a model one's mm), then its boundary's lines in
 /// their style, unless it has none. A sketch that doesn't close draws nothing.
 pub(crate) fn filled_region(d: &mut Drawing, m: &Model, r: &FilledRegion) {
     let Some(t) = m.region_types.get(&r.type_name) else { return };
     let Ok(profile) = crate::sketch::solve(&r.sketch) else { return };
-    let part = std::mem::replace(&mut d.part, Part::Pattern);
     // A view's override of the type's foreground or background replaces that layer's pattern and colour.
     let over = pattern_style(d, false);
-    let layers: Vec<(&crate::fills::FillPattern, Rgb)> = [
-        (&t.background, t.background_color, over.as_ref().and_then(|s| s.background.as_ref())),
-        (&t.foreground, t.foreground_color, over.as_ref().and_then(|s| s.foreground.as_ref())),
-    ]
-    .into_iter()
-    .filter_map(|(name, color, layer)| {
-        let (name, [cr, cg, cb]) = layer.map_or((name, color), |p| (&p.pattern, p.color));
-        Some((name.as_ref().and_then(|n| m.fill_patterns.get(n))?, Rgb(cr, cg, cb)))
-    })
-    .collect();
-    for region in &profile.regions {
-        let rings: Vec<Vec<P2>> = std::iter::once(region.outer.clone()).chain(region.holes.iter().cloned()).collect();
-        // Its outline less its holes, as convex pieces: a solid fill and a mask need them, and they cost more than a
-        // pattern's lines do, which run through the rings as they are.
-        let pieces = if t.masking || layers.iter().any(|(p, _)| p.is_solid()) {
-            region.holes.iter().fold(vec![region.outer.clone()], |ps, hole| walls::minus(&ps, hole))
-        } else {
-            Vec::new()
-        };
-        if t.masking {
-            d.fill(&pieces, PAPER);
-            regions::mask(d, &pieces);
-        }
-        let before_patterns = d.prims.len();
-        for (p, color) in &layers {
-            fill_pattern(d, p, &rings, &pieces, *color, (r.pattern_origin, r.pattern_angle));
-        }
-        if !t.masking && d.prims.len() > before_patterns {
-            regions::foreground(d, m, &rings);
-        }
-    }
-    d.part = part;
-    // Each boundary line in its own style, else the region's; an invisible one, or one of a region with invisible lines
-    // and no style of its own, not at all.
-    for l in r.sketch.iter().filter(|l| !l.invisible) {
-        let Some(st) = l.style.as_ref().or(r.line_style.as_ref()).and_then(|n| m.line_styles.get(n)) else { continue };
-        let pts = l.points().into_iter().map(|p| d.view.px(p)).collect();
-        d.styled(m, st, pts, false);
-    }
+    let layers = region_layers(m, t, None, over.as_ref());
+    let fill =
+        RegionFill { layers, masking: t.masking, placed: (r.pattern_origin, r.pattern_angle), part: Part::Pattern, foreground: true };
+    paint_regions(d, m, &profile.regions, &fill);
+    region_boundary(d, m, &r.sketch, r.line_style.as_deref(), None, |p| p);
 }
 
 /// A detail line, in its style's pen, colour and pattern: its dashes as long on the paper the view stands for as the
@@ -10100,7 +10199,7 @@ pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, shee
         return;
     }
     // A title block's labels read its sheet and the project ([`crate::family::title_block::values_on`]).
-    let values = if f.is_title_block() { crate::family::title_block::values_on(m, a, f) } else { f.values(&a.type_name, &a.params) };
+    let values = if f.is_title_block() { crate::family::title_block::values_on(m, a, f) } else { f.values(&a.type_name, &a.given()) };
     let values = match values {
         Ok(v) => v,
         Err(e) => {
@@ -10108,8 +10207,8 @@ pub(crate) fn annotation_symbol(d: &mut Drawing, m: &Model, a: &Annotation, shee
             return;
         }
     };
-    let k = if sheet || !f.scale_with_view { 1.0 } else { scale_of(m, a.view) };
-    annotation_marks(d, m, &a.family, f, &values, a.at, a.angle, a.mirrored, k);
+    let k = if sheet || !f.paper_scale() { 1.0 } else { scale_of(m, a.view) };
+    annotation_marks(d, m, &a.family, f, &values, a.at, a.turn(), a.mirrored, k);
 }
 
 /// The paper marks of `family` at `at`, turned by `angle` degrees, in `k` model millimetres a family
@@ -10147,38 +10246,30 @@ pub(crate) fn annotation_marks(
     let px_per_unit = k * d.view.scale;
     // Fills first, so a mask hides the model under the rest of the symbol.
     for (i, mark) in &marks {
-        let crate::family::annotation::PaperMark::Fill { rings, type_name } = mark else { continue };
-        let rings: Vec<Vec<P2>> = rings.iter().map(|r| r.iter().map(|p| place.point(*p)).collect()).collect();
-        let Some(first) = rings.first() else { continue };
-        let mut pieces = vec![first.clone()];
-        for hole in rings.iter().skip(1) {
-            pieces = walls::minus(&pieces, hole);
-        }
-        let part = std::mem::replace(&mut d.part, Part::Pattern);
+        let crate::family::annotation::PaperMark::Fill { shape, type_name, style } = mark else { continue };
+        let shape = shape.map(|p| place.point(p));
+        // Filled as a drafting filled region is, by its type (none, Solid Black), in its symbol's colour where it gives one.
         let t = m.region_types.get(type_name.as_deref().unwrap_or(crate::fills::SOLID_BLACK));
         let masking =
             t.is_some_and(|t| t.masking) || type_name.as_deref().is_some_and(|n| n.trim().eq_ignore_ascii_case(crate::fills::MASKING));
-        if masking {
-            d.fill(&pieces, PAPER);
-            regions::mask(d, &pieces);
-        }
-        let mut layers: Vec<(&crate::fills::FillPattern, Rgb)> = Vec::new();
-        if let Some(t) = t {
-            for (name, color) in [(&t.background, t.background_color), (&t.foreground, t.foreground_color)] {
-                if let Some(p) = name.as_ref().and_then(|n| m.fill_patterns.get(n)) {
-                    let color = own(*i).unwrap_or(color);
-                    layers.push((p, Rgb(color[0], color[1], color[2])));
-                }
-            }
-        }
+        let solid = crate::fills::FillPattern::default();
+        let mut layers = t.map(|t| region_layers(m, t, own(*i), None)).unwrap_or_default();
         if layers.is_empty() && !masking {
             let [r, g, b] = own(*i).unwrap_or_default();
-            d.fill(&pieces, Rgb(r, g, b));
+            layers.push((&solid, Rgb(r, g, b)));
         }
-        for (p, color) in layers {
-            fill_pattern(d, p, &rings, &pieces, color, (P2(0.0, 0.0), 0.0));
+        paint_regions(
+            d,
+            m,
+            &shape.regions,
+            &RegionFill { layers, masking, placed: (P2(0.0, 0.0), 0.0), part: Part::Pattern, foreground: false },
+        );
+        region_boundary(d, m, &shape.lines, style.as_deref(), own(*i), |p| p);
+        if let Some(n) = style
+            && !m.line_styles.contains_key(n)
+        {
+            note_once(d, format!("annotation `{name}`: there's no line style `{n}`; its boundary is drawn in none"));
         }
-        d.part = part;
     }
     for (i, mark) in &marks {
         let ink = own(*i).map_or(INK, |[r, g, b]| Rgb(r, g, b));
@@ -10221,6 +10312,7 @@ pub(crate) fn annotation_marks(
                 valign,
                 wrap,
                 angle: own_angle,
+                ..
             } => {
                 let anchor = place.text(*label_at);
                 let turned = text_angle + own_angle;
@@ -10318,6 +10410,29 @@ pub fn annotation_label_corners(m: &Model, family: &crate::family::Family, mark:
     }
 }
 
+/// The four corners of label `mark`'s box, standing at the family's origin unturned, in its millimetres (y up): bottom left,
+/// bottom right, top right and top left as it stands unturned. As wide as its wrap, else its lettering, and as tall as its
+/// box's height, else its lettering, standing on its point as its Align and Vertical Align say
+/// (`family::annotation::text_box`). What the Family Editor resizes by its grips, snaps to and picks a text by. None for a
+/// mark that isn't a label, or one whose lettering can't be laid out.
+pub fn annotation_label_box(m: &Model, family: &crate::family::Family, mark: &crate::family::annotation::PaperMark) -> Option<[P2; 4]> {
+    let crate::family::annotation::PaperMark::Label { at, align, valign, wrap, box_height, angle, .. } = mark else {
+        return None;
+    };
+    let size = || {
+        let c = annotation_label_corners(m, family, mark)?;
+        Some((c[0].dist(c[1]), c[1].dist(c[2])))
+    };
+    let (width, height) = match (wrap, box_height) {
+        (Some(w), Some(h)) => (*w, *h),
+        (w, h) => {
+            let (lw, lh) = size()?;
+            (w.unwrap_or(lw), h.unwrap_or(lh))
+        }
+    };
+    Some(crate::family::annotation::text_box(*at, *align, *valign, width, height, *angle))
+}
+
 /// Label `mark` of annotation family `family` as its text type lays it out, standing at the family's origin unturned: its
 /// layout, and the frame that puts the layout's millimetres (x right, y down from its top left) in the family's with their y
 /// turned over (the frame's `(x, y)` is the family's `P2(x, -y)`). None for a mark that isn't a label in a text type. What the
@@ -10396,7 +10511,7 @@ fn heading_family(
             return false;
         }
     };
-    let k = if paper || !family.scale_with_view { 1.0 } else { view.map_or(1.0, |v| scale_of(m, v)) };
+    let k = if paper || !family.paper_scale() { 1.0 } else { view.map_or(1.0, |v| scale_of(m, v)) };
     let offset = h.family.as_ref().map_or([0.0, 0.0], |h| h.offset);
     let at = P2(at.0 + offset[0] * k, at.1 + offset[1] * k);
     let name = h.family.as_ref().map_or("annotation", |f| f.family.as_str());
@@ -10453,10 +10568,10 @@ fn spot_values(m: &Model, sp: &crate::model::Spot, scale: f64) -> BTreeMap<&'sta
 /// The corners of an annotation instance's box, in the view's own terms: what its plan's extent and its picking need.
 fn annotation_corners(m: &Model, a: &Annotation) -> Vec<P2> {
     let Some(f) = m.families.get(&a.family).filter(|f| f.is_paper()) else { return Vec::new() };
-    let Ok(values) = f.values(&a.type_name, &a.params) else { return Vec::new() };
+    let Ok(values) = f.values(&a.type_name, &a.given()) else { return Vec::new() };
     let Ok(Some([lo, hi])) = crate::family::annotation::bounds(f, &values) else { return Vec::new() };
-    let k = if f.scale_with_view { scale_of(m, a.view) } else { 1.0 };
-    let place = AnnotationPlace { at: a.at, angle: a.angle, mirrored: a.mirrored, k };
+    let k = if f.paper_scale() { scale_of(m, a.view) } else { 1.0 };
+    let place = AnnotationPlace { at: a.at, angle: a.turn(), mirrored: a.mirrored, k };
     [P2(lo.0, lo.1), P2(hi.0, lo.1), P2(hi.0, hi.1), P2(lo.0, hi.1)].into_iter().map(|p| place.point(p)).collect()
 }
 
