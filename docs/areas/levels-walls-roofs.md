@@ -206,7 +206,9 @@ Scale carry it as they carry sweeps. Quantities stay the wall's nominal ones. In
 The desktop's Wall: Reveal (`orbit/reveals.rs`) shows the strip a click would cut on the face under the cursor, in a 3D view, a
 section or an elevation, and cuts it at one click; with several walls selected it cuts every one that can take it at once, and says which were left out and why (`reveals::refusal`). The height shows by the pointer and lands on a round step for the zoom, 1" to 1/8" in feet and inches (`reveals::step`).
 The Options Bar has the profile and a typed Height; Horizontal, Vertical and Restart Wall Reveal are on the ribbon. A groove in
-Modify lights and is picked ahead of its wall (Tab goes on to the wall), with its own Properties, and Delete takes it alone.
+Modify lights and is picked ahead of its wall in the same views (Tab goes on to the wall), with its own Properties; Delete takes
+it alone and leaves nothing selected, so that Delete again doesn't take the wall. The height the last one was cut at, which the
+next ones keep, and one typed in the Options Bar end with the tool or at Restart (`RevealUi::finish`).
 
 A roof by footprint can carry fascias along its level eaves (Revit's Roof: Fascia; `fascia.rs`). As in Revit, a fascia is of
 a fascia type (`types.fascia`, `fascia::FasciaType`: `type {category: fascia, name, profile, profile_type, material?}`), which

@@ -112,6 +112,15 @@ fn a_groove_lights_and_is_picked_ahead_of_its_wall_and_delete_takes_it_alone() {
     let _ = h.get_by_label("Offset From Level");
     let said = h.state().reveal_label().unwrap();
     assert!(said.starts_with("Wall Reveal") && said.ends_with(&format!("in Wall {front}")), "{said}");
+    // Tab goes on to the groove's own wall, ahead of the wall behind it.
+    let off = on_face(&h, front, 4000.0, 2200.0);
+    hover(&mut h, off);
+    let at = hover(&mut h, q);
+    h.key_press(egui::Key::Tab);
+    h.run();
+    assert_eq!(h.state().reveal_lit(), None);
+    click_at(&mut h, at);
+    assert_eq!((h.state().selection.clone(), h.state().reveal.sel), (vec![front], None));
     // Off the groove the wall alone is picked.
     click_on(&mut h, front, 4000.0, 2200.0);
     assert_eq!((h.state().selection.clone(), h.state().reveal.sel), (vec![front], None));
@@ -119,7 +128,108 @@ fn a_groove_lights_and_is_picked_ahead_of_its_wall_and_delete_takes_it_alone() {
     h.key_press(egui::Key::Delete);
     h.run();
     assert!(reveals(&h, front).is_empty());
+    // Nothing is left selected: Delete again doesn't take the wall.
+    assert!(h.state().selection.is_empty());
+    h.key_press(egui::Key::Delete);
+    h.run();
     assert!(h.state().session.model.wall(front).is_some(), "the wall stays");
+}
+
+/// The app on [`WALLS`] in a section that looks at both, the front wall, and the view.
+fn in_section() -> (Harness<'static, BimApp>, Id, Id) {
+    let mut h = app(&format!("{WALLS}\nsection {{\"start\": [-1000, -2000], \"end\": [9000, -2000]}}"));
+    let front = ids(&h, "wall")[0];
+    let view = h.state().session.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Section(_)).then_some(*id)).unwrap();
+    h.state_mut().open_sheet(Sheet::Section(view));
+    h.run();
+    (h, front, view)
+}
+
+/// Where the point `x` along wall `id`'s near face and `z` up it is on screen in section `view`.
+fn in_view(h: &Harness<BimApp>, view: Id, id: Id, x: f64, z: f64) -> egui::Pos2 {
+    let q = on_face(h, id, x, z);
+    let shown = h.state().canvas.view(view).unwrap();
+    let (cam, _) = bimcraft_core::render::section_camera(&h.state().session.model, view, shown).unwrap();
+    let (x, y, _) = cam.project(q);
+    h.state().canvas.rect.min + egui::vec2(x as f32, y as f32)
+}
+
+fn hover_px(h: &mut Harness<BimApp>, at: egui::Pos2) {
+    for _ in 0..3 {
+        h.hover_at(at);
+        h.run();
+    }
+}
+
+#[test]
+fn in_a_section_a_groove_lights_and_is_picked_ahead_of_its_wall_and_delete_never_takes_the_wall() {
+    let (mut h, front, view) = in_section();
+    h.state_mut().set_tool(Tool::WallReveal);
+    h.run();
+    let q = in_view(&h, view, front, 4000.0, 1000.0);
+    hover_px(&mut h, q);
+    click_at(&mut h, q);
+    assert_eq!(reveals(&h, front).len(), 1, "{}", h.state().status.text);
+    h.state_mut().set_tool(Tool::Modify);
+    h.run();
+    let q = in_view(&h, view, front, 5000.0, reveals(&h, front)[0].height);
+    hover_px(&mut h, q);
+    assert_eq!(h.state().reveal_lit(), Some((front, 0)));
+    // Tab goes on to the wall, and a click then takes the wall alone.
+    h.key_press(egui::Key::Tab);
+    h.run();
+    assert_eq!(h.state().reveal_lit(), None);
+    click_at(&mut h, q);
+    assert_eq!((h.state().selection.clone(), h.state().reveal.sel), (vec![front], None));
+    let off = in_view(&h, view, front, 5000.0, 2200.0);
+    hover_px(&mut h, off);
+    assert_eq!(h.state().reveal_lit(), None);
+    hover_px(&mut h, q);
+    click_at(&mut h, q);
+    assert_eq!((h.state().selection.clone(), h.state().reveal.sel), (vec![front], Some((front, 0))));
+    for _ in 0..2 {
+        h.key_press(egui::Key::Delete);
+        h.run();
+    }
+    assert!(reveals(&h, front).is_empty());
+    assert!(h.state().session.model.wall(front).is_some(), "the wall stays");
+}
+
+#[test]
+fn a_height_held_or_typed_ends_with_the_tool_and_restart_drops_it() {
+    let (mut h, front, view) = in_section();
+    let place = |h: &mut Harness<BimApp>, z: f64| {
+        let q = in_view(h, view, front, 4000.0, z);
+        hover_px(h, q);
+        click_at(h, q);
+        reveals(h, front).last().map_or(0.0, |r| r.height)
+    };
+    let near = |a: f64, b: f64| (a - b).abs() < 60.0;
+    h.state_mut().set_tool(Tool::WallReveal);
+    h.run();
+    let z = place(&mut h, 700.0);
+    assert!(near(z, 700.0), "{z}");
+    // Esc, then the tool again: at the cursor, not where the last run stood.
+    h.key_press(egui::Key::Escape);
+    h.run();
+    assert_eq!(h.state().tool, Tool::Modify);
+    h.state_mut().set_tool(Tool::WallReveal);
+    h.run();
+    let z = place(&mut h, 1200.0);
+    assert!(near(z, 1200.0), "{z}");
+    press(&mut h, "Restart Wall Reveal");
+    type_into(&mut h, "Height:", "1600");
+    let z = place(&mut h, 2400.0);
+    assert!(near(z, 1600.0), "the height typed, wherever the pointer is: {z}");
+    press(&mut h, "Restart Wall Reveal");
+    let z = place(&mut h, 2000.0);
+    assert!(near(z, 2000.0), "{z}");
+    type_into(&mut h, "Height:", "300");
+    h.state_mut().set_tool(Tool::Modify);
+    h.state_mut().set_tool(Tool::WallReveal);
+    h.run();
+    let z = place(&mut h, 2500.0);
+    assert!(near(z, 2500.0), "{z}");
 }
 
 /// Screenshots of Wall: Reveal for a look (not a check), in the ribbon and the palette, light, dark and dark with a light
@@ -168,6 +278,10 @@ family {"name": "Channel", "category": "profile", "types": {"2 in": {}}, "profil
             let p = Axis::of(w).at(4700.0, bimcraft_core::walls::faces(m, w).0);
             [p.0, p.1, z]
         };
+        // In the palette with the walls selected, whose tint the strip must stand out from.
+        if matches!(profile, Profile::BimCraft) {
+            h.state_mut().selection = walls.clone();
+        }
         h.state_mut().set_tool(Tool::WallReveal);
         let at = q(&h, 2600.0);
         hover(&mut h, at);

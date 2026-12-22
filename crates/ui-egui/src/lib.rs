@@ -3581,6 +3581,9 @@ impl BimApp {
         // A sweep picked stays while its wall is alone selected and the sweep is still there.
         self.sweep_sel = self.sweep_sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.sweeps.len()));
         self.reveal.sel = self.reveal.sel.filter(|(id, i)| selected == [*id] && m.wall(*id).is_some_and(|w| *i < w.reveals.len()));
+        if self.tool != Tool::WallReveal {
+            self.reveal.finish();
+        }
         // A fascia picked stays while its roof is alone selected and the fascia is still there.
         let has_fascia = |id: Id, i: usize| matches!(m.elements.get(id), Some(Element::Roof(r)) if i < r.fascias.len());
         self.fascia_sel = self.fascia_sel.filter(|(id, i)| selected == [*id] && has_fascia(*id, *i));
@@ -4657,6 +4660,7 @@ impl BimApp {
         // leaves its cloud/insulation behind; its own button sets them again after this.
         (self.drawing.insulation, self.drawing.cloud) = (None, None);
         self.forget_picks();
+        self.reveal.finish();
         // The Floor tool makes structural floors only when the Structure tab asks (`structural_floor`).
         self.floor_structural = false;
         if let Tool::Run(category, _) = &tool {
@@ -5317,7 +5321,10 @@ impl BimApp {
         }
         // With a wall reveal picked, that reveal, and never the wall.
         if let Some((wall, reveal)) = self.reveal.sel.take() {
-            self.run("wall_reveal_remove", json!({"wall": wall, "reveal": reveal}));
+            // Nothing stays selected, so that Delete again doesn't take the wall.
+            if self.run("wall_reveal_remove", json!({"wall": wall, "reveal": reveal})).is_some() {
+                self.selection.clear();
+            }
             return;
         }
         // With a fascia picked (Modify | Fascias), that fascia, and never the roof.
