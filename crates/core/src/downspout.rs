@@ -22,8 +22,10 @@ pub const DEFAULT_TYPE: &str = "Round 3 in";
 pub const GAP: f64 = 25.0;
 /// How far an elbow turns the pipe from plumb, degrees.
 pub const ELBOW: f64 = 60.0;
+/// How near an eave's end the tool puts a downspout, mm.
+const CORNER: f64 = 50.0;
 /// How far behind its gutter a wall may stand for a downspout to go back to it, mm.
-pub const REACH: f64 = 3000.0;
+const REACH: f64 = 3000.0;
 /// The least and the most a downspout measures across, mm.
 pub const SIZES: (f64, f64) = (10.0, 1000.0);
 /// How many flat sides a round downspout is drawn with.
@@ -304,9 +306,15 @@ fn bent(points: &[P2], r: f64) -> Vec<P2> {
     out
 }
 
+/// Downspout type `name`: in a project from before downspouts, which has none yet, the one its first brings.
+fn type_of(m: &Model, name: &str) -> Option<DownspoutType> {
+    let first = || (m.types.downspout.is_empty() && name == DEFAULT_TYPE).then(|| default_type(m));
+    m.types.downspout.get(name).cloned().or_else(first)
+}
+
 /// Downspout `d` worked out as the model is now; why it can't be, if it can't.
 pub fn shape(m: &Model, d: &Downspout) -> Result<Shape, &'static str> {
-    let t = m.types.downspout.get(&d.type_name).ok_or("it has no type")?;
+    let t = type_of(m, &d.type_name).ok_or("it has no type")?;
     let Some(Element::Roof(r)) = m.elements.id(d.roof).and_then(|id| m.elements.get(id)) else { return Err("its roof is gone") };
     let o = crate::gutter::outlet(m, r, d.at, None).ok_or("its roof has no gutter there")?;
     let (width, depth) = (t.width, if t.round { t.width } else { t.depth });
@@ -352,6 +360,16 @@ pub(crate) fn place(
     let Some(Element::Roof(r)) = m.elements.get(id) else { return Err(format!("{id} isn't a roof")) };
     let o = crate::gutter::outlet(m, r, at, None)
         .ok_or_else(|| format!("roof {id} has no gutter for a downspout to drain; add one with `gutter` first"))?;
+    // Two in one place: a second click where the first was.
+    let width = |name: &str| type_of(m, name).map_or(0.0, |t| t.width);
+    for other in m.rare("downspout") {
+        if let Some(Element::Downspout(d)) = m.elements.get(other)
+            && d.roof == m.guid(id)
+            && d.at.dist(o.at) < (width(&d.type_name) + width(&type_name)) / 2.0
+        {
+            return Err(format!("downspout {other} is already there; put this one farther along the gutter"));
+        }
+    }
     let level = match level {
         Some(l) => l,
         None => ground(m, o.bottom).map(|l| m.guid(l)).ok_or("there's no level under the gutter for its foot; give `level`")?,
@@ -445,6 +463,11 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool
             None => crate::gutter::outlet(m, now, d.at, None).map(|o| o.at),
         };
         let Some(at) = at else {
+            // Pinned: it stays, and is drawn again when its gutter is back.
+            if m.is_pinned(id) {
+                notes.push(serde_json::json!({"id": id, "note": "its gutter is gone; it is pinned, so it stays, not drawn"}));
+                continue;
+            }
             notes.push(serde_json::json!({"id": id, "note": "deleted: its gutter is gone"}));
             changes.push((id, None));
             continue;
@@ -478,7 +501,6 @@ pub(crate) fn keep(s: &mut crate::engine::Session, before: &Model, redrawn: bool
     if !gone.is_empty()
         && let Err(e) = crate::commands::delete_ids(s, &gone)
     {
-        // Pinned: it stays, and is drawn again when its gutter is back.
         notes.push(serde_json::json!({"note": e}));
     }
     notes
@@ -515,7 +537,9 @@ pub fn pick(m: &Model, cam: &crate::view3d::Camera, at: (f64, f64), within: f64,
             }
             // Nearness runs straight across the picture of a line, so this is the place under that pixel.
             let [x, y, _] = cam.point_at(on, near);
-            let along = (P2(x, y) - a).dot(o.along()).round().clamp(0.0, a.dist(b));
+            // Clear of its ends, where two eaves are as near and the pipe would hang from the mitre.
+            let clear = CORNER.min(a.dist(b) / 2.0);
+            let along = (P2(x, y) - a).dot(o.along()).round().clamp(clear, a.dist(b) - clear);
             best = Some((gap, near, id, a + o.along() * along));
         }
     }
