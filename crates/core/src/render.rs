@@ -10618,7 +10618,7 @@ pub fn level_marks(
 }
 
 /// A level's line, stepped to each head its view jogs. Its first and last points are where its heads stand.
-fn level_line([left, right]: [LevelStep; 2]) -> Vec<(f32, f32)> {
+pub fn level_line([left, right]: [LevelStep; 2]) -> Vec<(f32, f32)> {
     let mut line = vec![left.head];
     line.extend(left.jog.into_iter().flat_map(|[bend, knee]| [knee, bend]));
     line.extend(right.jog.into_iter().flatten());

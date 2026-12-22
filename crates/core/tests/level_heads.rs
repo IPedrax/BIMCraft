@@ -252,6 +252,25 @@ mod tests {
     }
 
     #[test]
+    fn several_jogged_at_once_leave_no_jog_too_short_to_see() {
+        // Three levels, from well on each other to clear, by quarters of a millimetre on paper.
+        for step in (100..700).step_by(25) {
+            let mut h = house();
+            run(&mut h.s, "scale", json!({"view": h.section, "scale": 100}));
+            run(&mut h.s, "delete", json!({"ids": [h.levels[2]]}));
+            let mut levels = vec![h.levels[1]];
+            for z in [3000 + step, 3100 + 2 * step] {
+                levels.push(run(&mut h.s, "level", json!({"elevation": z}))["id"].as_u64().unwrap());
+            }
+            run(&mut h.s, "level_head", json!({"view": h.section, "levels": levels, "end": "right", "jog": true}));
+            let ups: Vec<f64> =
+                levels.iter().filter_map(|l| level_heads::ends_of(&h.s.model, h.section, l).end(End::Right).jog.map(|j| j.up)).collect();
+            assert!(ups.iter().all(|up| up.abs() >= 0.5), "{step}: {ups:?}");
+            assert!(step < 600 || ups.is_empty(), "{step}: clear already: {ups:?}");
+        }
+    }
+
+    #[test]
     fn heads_not_named_or_jogged_already_stay_and_the_rest_fit_round_them() {
         let mut h = house();
         let [_, plate, upper] = h.levels;
