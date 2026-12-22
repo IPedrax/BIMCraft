@@ -39070,6 +39070,22 @@ msgctxt "category-plural"
 msgid "Roof Soffits"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:2822
+msgid "Chain of walls or lines: {} walls. Click to pick them all."
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:144
+msgid "Recent Commands"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:143
+msgid "Repeat"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:216
+msgid "Repeat [{}]"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pulg (19,05 mm) margen de encuadernación"

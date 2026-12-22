@@ -37883,6 +37883,22 @@ msgctxt "category-plural"
 msgid "Roof Soffits"
 msgstr ""
 
+#: crates/ui-egui/src/canvas.rs:2822
+msgid "Chain of walls or lines: {} walls. Click to pick them all."
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:144
+msgid "Recent Commands"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:143
+msgid "Repeat"
+msgstr ""
+
+#: crates/ui-egui/src/context.rs:216
+msgid "Repeat [{}]"
+msgstr ""
+
 #: crates/ui-egui/src/notes.rs:614
 #~ msgid "Border Line Weight"
 #~ msgstr "Толщина линии рамки"

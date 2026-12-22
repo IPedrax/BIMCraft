@@ -401,7 +401,11 @@ and the status bar says `Chain: 4 lines`, with the keys that step and take it. A
 a candidate too: when one is nearest, `Tab` steps to the next element beneath it as before and the hovered one closes the
 cycle, so `Tab` reaches both the chain and what lies beneath it, and the old order of the elements underneath is kept. A chain cut at the cap (`CHAIN_MAX`, 512
 lines) says so rather than looking whole. A click or Enter takes the whole chain (Ctrl adds, Shift removes); `Esc`, a click
-or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
+or the pointer leaving it lets the light go, the selection untouched. Without `Tab` a click still takes one line. In a sketch's
+Pick Walls, `Tab` lights the chain of walls joined end to end with the wall under the pointer, at any angle, as Revit's
+"Chain of walls or lines" (`bimcraft_core::chain::wall_chain`, `Sketch::pick_chain`): it stops where three or more walls meet and goes
+round once when they close. A click takes a line on every wall in it, joined at the corners, each on the side of the chain
+the click was on (inside or outside a room); a second `Tab`, `Esc` or the pointer leaving it goes back to one wall. A marked wall is that same line: `Q` and a rest mark exactly what the tag names, and one
 wall lends one edge pin — marking another of its faces moves the pin (`Marked::Moved`) rather than spending a second of
 the three — while a point marked at a corner is a reference of its own. A marked edge lends its own line (a `Collinear`
 guide, "On Line"), its direction parallel or square, and its middle; a marked point lends its X and Y and the directions
@@ -1554,3 +1558,16 @@ whose file is gone marked "(not found)", and Add… (at the end), Remove (the en
 File > Save As is a submenu, as Revit's: **Project…** (Ctrl+Shift+S, as before) and **Template…**, which asks for a `.bimt` and
 lists it. A `.bimt` typed in the project's dialog saves a template the same way, and what waited on the save (closing, New)
 waits on, the project still being unsaved.
+
+## Finishing and repeating tools
+
+Place Wall Sweep, Place Fascia and Place Gutter end as Revit's do (checked in Revit 2027,
+`bimcraft-contribution/interactions/gap-list.md`): a click on nothing pickable places nothing and goes back to Modify
+(`BimApp::finish_placing`), and the sweep's aim is dropped as soon as the pointer leaves every wall, so it never lands on the
+last wall hovered. The first `Esc` ends the run being placed (`fascia_current`, `gutter_current`, the sweep's held height)
+and keeps the tool; the next one leaves it.
+
+A placing tool started (one with a `Place …` or `Create …` contextual tab, `BimApp::place_title`) goes first in
+`recent_tools`, once, at most five. The view's right-click menu offers `Repeat [Place Wall]` and `Recent Commands`, its list
+newest first, and `Enter` in Modify with nothing selected, Tab-lit or typed starts the last tool again, as Revit's Repeat.
+Inside a sketch neither is offered.

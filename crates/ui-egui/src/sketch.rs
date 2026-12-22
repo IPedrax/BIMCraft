@@ -178,6 +178,9 @@ pub struct Sketch {
     pub(crate) chain_candidates: Vec<crate::chain::Candidate<usize>>,
     pub(crate) chain_index: usize,
     pub(crate) chain_active: bool,
+    /// Pick Walls' Tab: the chain of walls lit under the pointer, in order, each with whether the chain runs along it from
+    /// its start to its end. A click takes every wall in it.
+    pub(crate) pick_chain: Vec<(Id, bool)>,
 }
 
 /// How many changes of a sketch Ctrl+Z can take back.
@@ -248,6 +251,7 @@ impl Sketch {
             chain_candidates: Vec::new(),
             chain_index: 0,
             chain_active: false,
+            pick_chain: Vec::new(),
         }
     }
 
@@ -904,6 +908,7 @@ impl BimApp {
             chain_candidates: Vec::new(),
             chain_index: 0,
             chain_active: false,
+            pick_chain: Vec::new(),
         });
         self.forget_picks();
         self.selection.clear();
@@ -1479,8 +1484,8 @@ impl BimApp {
             }
             // A line on the wall's face under the cursor: its core or its finish, out by the Options Bar's offset.
             Tool::SketchPick => {
-                let Some(id) = wall else { return };
-                let Some(w) = m.wall(id) else { return };
+                let Some(clicked) = wall else { return };
+                let Some(cw) = m.wall(clicked) else { return };
                 let offset = match pick_offset.trim() {
                     "" => Some(0.0),
                     text => m.units.parse(text),
@@ -1489,42 +1494,67 @@ impl BimApp {
                     self.status = Status { text: tf("Offset: a number in {}", &[m.units.name()]), error: true, folders: Vec::new() };
                     return;
                 };
-                let mut face = picked_face(m, id, w, raw, &sk.picks, pick_core, pick_flip);
-                let no_core = face.is_core() && walls::core_faces(m, w).is_none();
-                if no_core {
-                    face = face.with_core(false);
-                }
-                if let Some(curve) = walls::face_line(m, id, face, offset) {
-                    let mut line = SketchLine::from(curve);
-                    // A roof footprint's line picked with Define Slope off is a gable's edge.
-                    if flat {
-                        line.defines_slope = Some(false);
+                // A click on a chain Tab lit takes every wall in it, each on the side of the chain the click was on.
+                let chain = std::mem::take(&mut sk.pick_chain);
+                let targets: Vec<(Id, P2)> = match chain.iter().find(|(id, _)| *id == clicked) {
+                    Some(&(_, clicked_forward)) => {
+                        let side = Axis::of(cw).project(raw).1 - walls::centre(m, cw);
+                        let left = if side < -TOL { -1.0 } else { 1.0 };
+                        let along = if clicked_forward { left } else { -left };
+                        chain
+                            .iter()
+                            .filter_map(|&(id, forward)| {
+                                if id == clicked {
+                                    return Some((id, raw));
+                                }
+                                let w = m.wall(id)?;
+                                let axis = Axis::of(w);
+                                let own = if forward { along } else { -along };
+                                Some((id, axis.at(axis.length() / 2.0, walls::centre(m, w) + own * 10.0)))
+                            })
+                            .collect()
                     }
-                    if let Some(i) = sk.add(line) {
-                        sk.picks.insert(i, Pick { wall: id, face, offset });
-                        // A soffit's picked line is locked as it comes in, unless the Options Bar's Lock is off, to the face
-                        // it was picked on (when it lies on it, with no offset).
-                        if let Some(l) = sk.lines.get(i) {
-                            if offset == 0.0
-                                && let Some(host) = m.elements.guid(id)
-                            {
-                                sk.hosts.insert(l.guid, Lock { line: i, host, edge: None, face: Some(face.named().to_string()) });
-                            }
-                            if self.pick_lock {
-                                sk.locked.insert(l.guid);
-                            }
-                        }
-                        sk.join_picked_corners(m);
+                    None => vec![(clicked, raw)],
+                };
+                for (id, raw) in targets {
+                    let Some(w) = m.wall(id) else { continue };
+                    let mut face = picked_face(m, id, w, raw, &sk.picks, pick_core, pick_flip);
+                    let no_core = face.is_core() && walls::core_faces(m, w).is_none();
+                    if no_core {
+                        face = face.with_core(false);
                     }
-                    self.status = if no_core {
-                        Status {
-                            text: msg!("This wall has no core: its faces are its finish faces.").into(),
-                            error: false,
-                            folders: Vec::new(),
+                    if let Some(curve) = walls::face_line(m, id, face, offset) {
+                        let mut line = SketchLine::from(curve);
+                        // A roof footprint's line picked with Define Slope off is a gable's edge.
+                        if flat {
+                            line.defines_slope = Some(false);
                         }
-                    } else {
-                        Status::default()
-                    };
+                        if let Some(i) = sk.add(line) {
+                            sk.picks.insert(i, Pick { wall: id, face, offset });
+                            // A soffit's picked line is locked as it comes in, unless the Options Bar's Lock is off, to the
+                            // face it was picked on (when it lies on it, with no offset).
+                            if let Some(l) = sk.lines.get(i) {
+                                if offset == 0.0
+                                    && let Some(host) = m.elements.guid(id)
+                                {
+                                    sk.hosts.insert(l.guid, Lock { line: i, host, edge: None, face: Some(face.named().to_string()) });
+                                }
+                                if self.pick_lock {
+                                    sk.locked.insert(l.guid);
+                                }
+                            }
+                            sk.join_picked_corners(m);
+                        }
+                        self.status = if no_core {
+                            Status {
+                                text: msg!("This wall has no core: its faces are its finish faces.").into(),
+                                error: false,
+                                folders: Vec::new(),
+                            }
+                        } else {
+                            Status::default()
+                        };
+                    }
                 }
             }
             _ => {}
