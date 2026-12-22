@@ -437,6 +437,7 @@ pub mod symbol_set;
 pub mod table;
 #[cfg(test)]
 mod table_tests;
+mod tag_sight;
 pub mod takeoff;
 pub mod text;
 pub mod texture;
