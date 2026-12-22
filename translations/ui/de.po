@@ -47289,7 +47289,6 @@ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
 #~ msgstr ""
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 Zoll (19,05 mm) Binderand"
@@ -48029,7 +48028,6 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr ""
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 Zoll (19,05 mm) Binderand"

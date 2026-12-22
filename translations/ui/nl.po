@@ -10678,9 +10678,9 @@ msgstr "Ophalen"
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr "Gebouwen ophalen uit OpenStreetMap…"
 
-#: crates/ui-egui/src/properties.rs:8341
+#: crates/ui-egui/src/properties.rs:8400
 msgid "Field"
-msgstr ""
+msgstr "Veld"
 
 #: crates/ui-egui/src/properties.rs:7813
 msgid "Field Formatting"
@@ -11531,7 +11531,7 @@ msgstr "Gevolgd door"
 
 #: crates/ui-egui/src/texttypes.rs:362
 msgid "Font"
-msgstr ""
+msgstr "Lettertype"
 
 #: crates/ui-egui/src/properties.rs:688
 #: crates/ui-rune/src/props/table.rs:427
@@ -27178,10 +27178,10 @@ msgstr "Tekstrotatie"
 msgid "Text Size"
 msgstr "Tekstgrootte"
 
-#: crates/ui-egui/src/properties.rs:7178
-#: crates/ui-egui/src/properties.rs:8200
+#: crates/ui-egui/src/properties.rs:7237
+#: crates/ui-egui/src/properties.rs:8259
 msgid "Text Type"
-msgstr ""
+msgstr "Teksttype"
 
 #: crates/core/src/commands.rs:2439
 #: crates/ui-egui/src/standards.rs:731
@@ -48473,7 +48473,6 @@ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
 #~ msgstr ""
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"
@@ -49379,7 +49378,6 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr "{} staan niet op het terrein: ze staan op het niveau"
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"

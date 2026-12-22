@@ -47290,7 +47290,6 @@ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
 #~ msgstr ""
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"
@@ -48030,7 +48029,6 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr "{} ne sont pas au-dessus du terrain : ils restent au niveau"
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Marge de reliure de 0,75 po (19,05 mm)"

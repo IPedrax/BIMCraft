@@ -7719,9 +7719,9 @@ msgstr "Giorni di riserva d'acqua, tempo di riempimento, comparti e pompe."
 msgid "Decimal Places"
 msgstr "Cifre decimali"
 
-#: crates/ui-egui/src/properties.rs:6781
+#: crates/ui-egui/src/properties.rs:6840
 msgid "Decimal places"
-msgstr ""
+msgstr "Cifre decimali"
 
 #: crates/ui-egui/src/project_units.rs:303
 msgid "Decimal symbol/digit grouping:"
@@ -10678,9 +10678,9 @@ msgstr ""
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:8341
+#: crates/ui-egui/src/properties.rs:8400
 msgid "Field"
-msgstr ""
+msgstr "Campo"
 
 #: crates/ui-egui/src/properties.rs:7813
 msgid "Field Formatting"
@@ -11531,7 +11531,7 @@ msgstr ""
 
 #: crates/ui-egui/src/texttypes.rs:362
 msgid "Font"
-msgstr ""
+msgstr "Carattere"
 
 #: crates/ui-egui/src/properties.rs:688
 #: crates/ui-rune/src/props/table.rs:427
@@ -47290,7 +47290,6 @@ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
 #~ msgstr ""
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
@@ -48030,7 +48029,6 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr ""
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"

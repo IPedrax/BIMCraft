@@ -10678,9 +10678,9 @@ msgstr "Buscando"
 msgid "Fetching buildings from OpenStreetMap…"
 msgstr "Buscando edifícios do OpenStreetMap…"
 
-#: crates/ui-egui/src/properties.rs:8341
+#: crates/ui-egui/src/properties.rs:8400
 msgid "Field"
-msgstr ""
+msgstr "Campo"
 
 #: crates/ui-egui/src/properties.rs:7813
 msgid "Field Formatting"
@@ -11531,7 +11531,7 @@ msgstr ""
 
 #: crates/ui-egui/src/texttypes.rs:362
 msgid "Font"
-msgstr ""
+msgstr "Fonte"
 
 #: crates/ui-egui/src/properties.rs:688
 #: crates/ui-rune/src/props/table.rs:427
@@ -47290,7 +47290,6 @@ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
 #~ msgstr ""
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"
@@ -48030,7 +48029,6 @@ msgstr ""
 #: crates/ui-egui/src/site/mod.rs:403
 #~ msgid "{} are not over the terrain: they stand at the level"
 #~ msgstr "{} não estão sobre o terreno: ficam no nível"
-
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"
