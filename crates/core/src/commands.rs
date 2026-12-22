@@ -29,8 +29,8 @@ use crate::model::{
     MAX_POINTS, MAX_SLOPE, MAX_TEXT, Mass, MemberSection, Model, Note, Oblique, Opening, OpeningType, Orient, PARAMETER_CATEGORIES,
     ParameterKind, Pattern, PatternLayer, Perspective, PlanView, PliesAxis, PointCloud, ProjectParameter, PropertyLine, Railing,
     RailingType, Ramp, Rebar, Ref3, Reference, Roof, RoofType, Room, RoomArea, RoomSeparator, STAIR_WIDTH, Schedule, Scope, Section,
-    SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, Toposolid, Unbound, View3D,
-    Viewport, Wall, WallArea, WallType, heading,
+    SectionBox, Shaft, Sheet, SheetOrientation, Side, Spot, Stair, SystemKind, TOL, Tag, TagOrientation, TitleAlign, Toposolid, Unbound,
+    View3D, Viewport, Wall, WallArea, WallType, heading,
 };
 use crate::paint;
 use crate::phasing;
@@ -2404,6 +2404,32 @@ pub static ALL: &[Command] = &[
         refresh_table,
     ),
     edit(
+        "viewport_type",
+        ui_msg!("Viewport Types"),
+        &[],
+        "{name?, like?, rename?, delete?: true, title_source?: standard|family, title_visible?: true|false, \
+         title_scale_visible?: true|false, title_rule_visible?: true|false, title_rule_extra?: mm, \
+         title_alignment?: left|center|right, title_margin?: mm, \
+         title_format?: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
+         border_offset?, border_pen?} or null, title_type?: legacy text type name or null, title_text?: template, \
+         title_family?: family name or \
+         {family, type?, offset?, params?, bindings?}} a viewport type of the project's: how its title, automatic scale \
+         line and rule show, how wide the rule is beyond the name (`title_rule_extra`, mm, 10 by default, 0 or more), where \
+         the name and scale sit on the rule (`title_alignment`, left by default, center or right), the title's margin from \
+         the frame (`title_margin`, mm, 12 by default), its own lettering format (`title_format`: font, size, bold, italic, \
+         underline, width factor, letter spacing, colour and border; null, the built-in lettering) and the title's text \
+         template (`title_text`). The title's position (`title_offset`) is the viewport instance's, not the type's. A legacy \
+         `title_type` names a project text type and copies its formatting into `title_format`; it is not stored on the \
+         type. \
+         `title_source` picks the standard title (`standard`, the default) or an annotation family as the title (`family`), \
+         chosen by `title_family` (a family name, or its block with `type`, paper `offset`, constant instance `params` and \
+         `bindings` of its instance text parameters to templates such as `{View Name}`, `{View Scale}`); with `family` the \
+         standard title fields are kept but not drawn. A new one starts as `like` says, else as `Title and Scale`. `rename` \
+         renames it, its viewports following; `delete` takes it away while no viewport is of it. Without `name`, it lists \
+         every type",
+        viewport_type,
+    ),
+    edit(
         "text_type",
         ui_msg!("Text Types"),
         &[],
@@ -2417,10 +2443,10 @@ pub static ALL: &[Command] = &[
          line except the last; 0, from -2 to 20, negative tightens), its colour (\"#rrggbb\" or [r, g, b], black unless \
          told), and whether a border is drawn round its notes, `border_offset` mm on paper out from their text (where a \
          leader starts too; 1), in pen `border_pen` (0 to 16; 1). A new one starts as `like` says, or as 2.5mm Arial. A \
-         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes, viewport titles and annotation-family \
-         labels that fall back to it following; `delete` takes it away while no note, viewport title or annotation-family \
-         label uses it. Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
-         (`drawn_with`), the types the standard owns (`owned`) and what uses each type (`usage`: notes, viewport titles and \
+         project starts with 2.5mm, 3.5mm and 5mm. `rename` renames it, its notes and annotation-family labels that fall \
+         back to it following; `delete` takes it away while no note, schedule, style or annotation-family label uses it. \
+         Without `name`, it lists every type, the fonts this system has, the font that letters each type here \
+         (`drawn_with`), the types the standard owns (`owned`) and what uses each type (`usage`: notes and \
          annotation-family labels). Under a built-in technical standard its text types are read-only: `custom_standard` makes a copy",
         text_type,
     ),
@@ -2699,20 +2725,37 @@ pub static ALL: &[Command] = &[
         ui_msg!("Place View"),
         &[],
         "{sheet: number or id, view: a level's, section's, elevation's, schedule's or 3D view's name or id, at?: [x, y], \
-         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, title_visible?: true|false, title_offset?: \
-         [dx, dy], title_margin?: mm, title_type?: text type name or null, title_text?: template} puts the view on the sheet at 1 : `scale` (by \
-         default the view's own, see `scale`; an \
+         scale?, angle?, azimuth?, elevation?, detail_number?: positive integer, type?: viewport type name, \
+         title_visible?: true|false, title_scale_visible?: \
+         true|false, title_rule_visible?: true|false, title_rule_extra?: mm, title_alignment?: left|center|right, \
+         title_offset?: [dx, dy], title_margin?: mm, \
+         title_format?: {font?, size?, bold?, italic?, underline?, width_factor?, letter_spacing?, color?, border?, \
+         border_offset?, border_pen?} or null, \
+         title_type?: legacy text type name or null, title_text?: template, \
+         title_source?: standard|family, title_family?: family name or {family, type?, offset?, params?, bindings?}} puts the \
+         view on the sheet at 1 : `scale` (by default the view's own, see `scale`; an \
          unscaled 3D view uses the finest offered project scale from the default up that fits the sheet's room, or the coarsest \
          if none fits; a schedule keeps its size), its middle `at` mm from the paper's bottom left corner (by default in a free \
          spot clear of the other views, their titles and the title block, or in the title block's drawing area; right of all \
          views when full); `angle` turns it counter-clockwise about its middle, degrees, 0 by default, and the free spot and \
          the paper test use its turned bounds; a view goes on one sheet. `detail_number` is only for a section and is unique \
-         on the sheet; `modify` can renumber it or clear it with null. A viewport's title is shown unless `title_visible` is \
-         false, sits at its base place plus `title_offset` mm, `title_margin` mm from its turned frame's left bound (0 or \
-         more, 12 by default), lettered in `title_type`, one of the project's text types (null, the built-in lettering), and \
+         on the sheet; `modify` can renumber it or clear it with null. A viewport's title settings belong to its viewport type \
+         (`type`, the project's default `Title and Scale` unless named; `viewport_type` lists and edits them); the flat \
+         `title_*` fields here pick the type with those settings or make one for this new viewport, leaving other viewports \
+         alone. The title is shown unless `title_visible` is \
+         false, its automatic scale line under the rule unless `title_scale_visible` is false and its rule unless \
+         `title_rule_visible` is false; the rule is `title_rule_extra` mm wider than the name (10 by default, 0 or more), the \
+         name and its automatic scale sit at the rule's `title_alignment` (left by default: their left edges at its left \
+         end; center or right: each centred on or ending at its right end), and the title sits at its base place plus the \
+         viewport's own `title_offset` mm (not the type's), `title_margin` mm from its turned frame's left bound (0 or \
+         more, 12 by default), lettered in `title_format`, the type's own text formatting (null, the built-in lettering; a \
+         legacy `title_type` copies a project text type's formatting there), and \
          says `title_text` (one line; `{Parameter}` fields are filled from the view's parameters, such as `{View Name}`, \
          `{View Scale}`, `{Detail Level}` or a project parameter's name; `{View Name}` by default), as a schedule has no \
-         viewport title. Returns {id, at, scale, angle, title_visible, title_offset, title_margin, title_type, title_text}, \
+         viewport title; `title_source` picks the standard title or an annotation family (`title_family`), which draws the \
+         title instead of the standard fields. Returns {id, at, scale, angle, type, title_source, title_family, title_visible, \
+         title_scale_visible, title_rule_visible, title_rule_extra, \
+         title_alignment, title_offset, title_margin, title_format, title_text}, \
          and a `warning` when the view or its visible title reaches past the paper. Told a scale of its own, the \
          viewport keeps it whatever the view's later changes, until `modify {follow_scale: true}`, which gives it the view's \
          scale again, whatever `scale` comes with it. A schedule (Room Schedule, Door Schedule…) or the 3D view ({3D}, seen from \
@@ -3539,7 +3582,11 @@ pub static ALL: &[Command] = &[
          named, or no limit); the cut plane is the plan's own level's, and a top of null from its own level is the level above. \
          The planes must run top ≥ cut plane ≥ bottom ≥ view depth where they are. A viewport's `angle` is its turn on the \
          sheet, absolute degrees counter-clockwise about its middle (0 to 360); with `ids`, a warning says when the turned \
-         view or its title reaches past the paper",
+         view or its title reaches past the paper. A viewport's `type` moves it to that viewport type; its flat `title_*` \
+         fields edit its type's title settings (picking the type with those settings or making one for the selected \
+         viewports, never changing another viewport's type), except `title_offset`, which is the viewport's own position and \
+         changes only the selected viewports; `title_source` and `title_family` choose the standard title or an annotation \
+         family, and `title_format` edits the standard title's own formatting",
         modify,
     ),
     edit(
@@ -6769,14 +6816,22 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("viewports".into(), json!(on));
         }
         Element::Viewport(v) => {
+            let ty = m.viewport_types.get(&v.type_name).cloned().unwrap_or_default();
             extra.insert("title".into(), json!(m.view_name(v.view)));
             extra.insert("size".into(), json!(sheet::size(m, v.view, v.scale)));
             extra.insert("follow_scale".into(), json!(v.follow_scale));
-            extra.insert("title_visible".into(), json!(v.title_visible));
+            extra.insert("type".into(), json!(v.type_name));
+            extra.insert("title_source".into(), json!(ty.title_source.word()));
+            extra.insert("title_family".into(), json!(ty.title_family));
+            extra.insert("title_visible".into(), json!(ty.title_visible));
+            extra.insert("title_scale_visible".into(), json!(ty.title_scale_visible));
+            extra.insert("title_rule_visible".into(), json!(ty.title_rule_visible));
+            extra.insert("title_rule_extra".into(), json!(ty.title_rule_extra));
+            extra.insert("title_alignment".into(), json!(ty.title_alignment.word()));
             extra.insert("title_offset".into(), json!(v.title_offset));
-            extra.insert("title_margin".into(), json!(v.title_margin));
-            extra.insert("title_type".into(), json!(v.title_type));
-            extra.insert("title_text".into(), json!(v.title_text));
+            extra.insert("title_margin".into(), json!(ty.title_margin));
+            extra.insert("title_format".into(), json!(ty.title_format));
+            extra.insert("title_text".into(), json!(ty.title_text));
             extra.insert("title_rendered".into(), json!(sheet::title_text(m, id)));
         }
         Element::Section(v) => {
@@ -7466,7 +7521,7 @@ fn select_instances(s: &mut Session, p: &Value) -> R {
             return Err(bad(c, "give selected ids or a library type, not both"));
         }
         let entry = entry_of(c, m, p)?;
-        if !matches!(entry.0, LibKind::Type(_) | LibKind::FamilyType | LibKind::GridType) {
+        if !matches!(entry.0, LibKind::Type(_) | LibKind::FamilyType | LibKind::GridType | LibKind::ViewportType) {
             return Err(bad(c, "give a type as well as its family"));
         }
         BTreeSet::from([entry])
@@ -19303,6 +19358,91 @@ fn refresh_table(s: &mut Session, p: &Value) -> R {
     Ok(json!({"tables": out}))
 }
 
+fn viewport_type(s: &mut Session, p: &Value) -> R {
+    let c = "viewport_type";
+    only(
+        c,
+        p,
+        &[
+            "name",
+            "like",
+            "rename",
+            "delete",
+            "title_source",
+            "title_visible",
+            "title_scale_visible",
+            "title_rule_visible",
+            "title_rule_extra",
+            "title_alignment",
+            "title_margin",
+            "title_type",
+            "title_format",
+            "title_text",
+            "title_family",
+        ],
+    )?;
+    let Some(name) = name_param(c, p, "name")? else {
+        return Ok(json!({"types": s.model.viewport_types}));
+    };
+    if flag(c, p, "delete")? {
+        let m = &s.model;
+        if !m.viewport_types.contains_key(&name) {
+            return Err(bad(c, format!("there's no viewport type `{name}`")));
+        }
+        if let Some((id, _)) = m.elements.iter().find(|(_, e)| matches!(e, Element::Viewport(v) if v.type_name == name)) {
+            return Err(bad(c, format!("viewport {id} is of viewport type `{name}`; give it another type first")));
+        }
+        if m.viewport_types.len() <= 1 {
+            return Err(bad(c, format!("`{name}` is the last viewport type: a viewport needs one; make another first")));
+        }
+        s.model_mut().viewport_types.remove(&name);
+        return Ok(json!({"deleted": name}));
+    }
+    let exists = s.model.viewport_types.contains_key(&name);
+    let mut t = match (s.model.viewport_types.get(&name), name_param(c, p, "like")?) {
+        (Some(t), _) => t.clone(),
+        (None, Some(like)) => {
+            s.model.viewport_types.get(&like).cloned().ok_or_else(|| bad(c, format!("there's no viewport type `{like}` to start from")))?
+        }
+        (None, None) => crate::viewport::ViewportType::default(),
+    };
+    if !exists && s.model.viewport_types.len() >= crate::viewport::MAX_TYPES {
+        return Err(bad(
+            c,
+            format!(
+                "the project already has {} viewport types; it holds up to {}",
+                s.model.viewport_types.len(),
+                crate::viewport::MAX_TYPES
+            ),
+        ));
+    }
+    apply_viewport_type_fields(c, &s.model, &mut t, p)?;
+    let to = match name_param(c, p, "rename")? {
+        Some(to) if to != name => {
+            if s.model.viewport_types.contains_key(&to) {
+                return Err(bad(c, format!("there's already a viewport type `{to}`")));
+            }
+            Some(to)
+        }
+        _ => None,
+    };
+    let shown = to.as_deref().unwrap_or(&name);
+    t.check(&format!("viewport type `{shown}`"), &s.model).map_err(|e| bad(c, e))?;
+    let m = s.model_mut();
+    let name = match to {
+        Some(to) => {
+            m.viewport_types.remove(&name);
+            rename_entry(m, &LibKind::ViewportType, &name, &to);
+            to
+        }
+        None => name,
+    };
+    if m.viewport_types.get(&name) != Some(&t) {
+        m.viewport_types.insert(name.clone(), t.clone());
+    }
+    Ok(json!({"name": name, "type": t}))
+}
+
 /// A text type's name: trimmed, not empty, at most `MAX_TEXT` characters on one line.
 fn check_text_type_name(c: &str, raw: &str) -> Result<String, String> {
     let name = raw.trim();
@@ -23868,29 +24008,183 @@ fn title_block(s: &mut Session, p: &Value) -> R {
     Ok(out)
 }
 
+/// The title settings a viewport type holds, as commands name them. The title's position (`title_offset`) is the
+/// viewport instance's, not the type's.
+pub(crate) const VIEWPORT_TYPE_TITLE_FIELDS: [&str; 11] = [
+    "title_source",
+    "title_visible",
+    "title_scale_visible",
+    "title_rule_visible",
+    "title_rule_extra",
+    "title_alignment",
+    "title_margin",
+    "title_type",
+    "title_format",
+    "title_text",
+    "title_family",
+];
+
+/// The fields `place` and `modify` took for a viewport title before viewport types held them, plus the title position
+/// `title_offset` that stays on the viewport instance: those still route to the viewport type except `title_offset`.
+pub(crate) const LEGACY_VIEWPORT_TITLE_FIELDS: [&str; 12] = [
+    "title_source",
+    "title_visible",
+    "title_scale_visible",
+    "title_rule_visible",
+    "title_rule_extra",
+    "title_alignment",
+    "title_margin",
+    "title_offset",
+    "title_type",
+    "title_format",
+    "title_text",
+    "title_family",
+];
+
+/// A viewport title's position as a command gives it: absent or null, `[0, 0]`; a point `[x, y]` of finite millimetres.
+pub(crate) fn title_offset_param(c: &str, v: Option<&Value>) -> Result<P2, String> {
+    match v {
+        None | Some(Value::Null) => Ok(P2(0.0, 0.0)),
+        Some(v) => point(v).ok_or_else(|| bad(c, format!("`title_offset` must be a point [x, y] in mm, got {v}"))),
+    }
+}
+
+/// Applies to viewport type `t` the title-setting fields `p` gives, validating them: absent or null keeps what `t` has
+/// (`title_format` and `title_text` reset to their defaults on null); `title_type` is a legacy way to copy a project text
+/// type's formatting into `title_format`. Other keys of `p` are ignored.
+pub(crate) fn apply_viewport_type_fields(c: &str, m: &Model, t: &mut crate::viewport::ViewportType, p: &Value) -> Result<(), String> {
+    for (key, slot) in [
+        ("title_visible", &mut t.title_visible),
+        ("title_scale_visible", &mut t.title_scale_visible),
+        ("title_rule_visible", &mut t.title_rule_visible),
+    ] {
+        if p.get(key).is_some_and(|v| !v.is_null()) {
+            *slot = flag(c, p, key)?;
+        }
+    }
+    if let Some(v) = p.get("title_rule_extra").filter(|v| !v.is_null()) {
+        t.title_rule_extra = v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x >= 0.0)
+            .ok_or_else(|| bad(c, format!("`title_rule_extra` must be a number 0 mm or more, got {v}")))?;
+    }
+    if let Some(v) = p.get("title_margin").filter(|v| !v.is_null()) {
+        t.title_margin = v
+            .as_f64()
+            .filter(|x| x.is_finite() && *x >= 0.0)
+            .ok_or_else(|| bad(c, format!("`title_margin` must be a number 0 mm or more, got {v}")))?;
+    }
+    if let Some(v) = p.get("title_alignment").filter(|v| !v.is_null()) {
+        t.title_alignment = title_alignment_param(c, Some(v))?;
+    }
+    if let Some(v) = p.get("title_type") {
+        let name = title_type_param(c, m, Some(v))?;
+        t.title_format = name.as_ref().and_then(|n| m.text_types.get(n).cloned());
+    }
+    if let Some(v) = p.get("title_format") {
+        t.title_format = match v {
+            Value::Null => None,
+            Value::Object(_) => {
+                Some(serde_json::from_value::<crate::text::TextType>(v.clone()).map_err(|e| bad(c, format!("`title_format`: {e}")))?)
+            }
+            other => {
+                return Err(bad(c, format!("`title_format` is a text format {{font, size, …}} or null, got {other}")));
+            }
+        };
+    }
+    if let Some(v) = p.get("title_text") {
+        t.title_text = title_text_param(c, Some(v))?;
+    }
+    if let Some(v) = p.get("title_source") {
+        t.title_source = match v {
+            Value::Null => crate::viewport::TitleSource::Standard,
+            Value::String(s) => crate::viewport::TitleSource::parse(s)
+                .ok_or_else(|| bad(c, format!("`title_source` is `standard` or `family`, got {s:?}")))?,
+            other => return Err(bad(c, format!("`title_source` is `standard` or `family`, got {other}"))),
+        };
+    }
+    if let Some(v) = p.get("title_family") {
+        t.title_family = match v {
+            Value::Null => None,
+            Value::String(s) => {
+                let name = s.trim();
+                if name.is_empty() {
+                    return Err(bad(c, "`title_family` is an annotation family's name"));
+                }
+                let family = m.families.get(name).ok_or_else(|| {
+                    let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
+                    bad(c, format!("`title_family`: there's no family `{name}` (there are: {})", names.join(", ")))
+                })?;
+                if !family.is_annotation() {
+                    return Err(bad(c, format!("`title_family`: family `{name}` isn't an annotation family")));
+                }
+                Some(crate::viewport::title_family_entry(name, family))
+            }
+            Value::Object(_) => Some(
+                serde_json::from_value::<crate::headings::HeadingFamily>(v.clone()).map_err(|e| bad(c, format!("`title_family`: {e}")))?,
+            ),
+            other => {
+                return Err(bad(
+                    c,
+                    format!("`title_family` is an annotation family's name or {{family, type?, offset?, params?, bindings?}}, got {other}"),
+                ));
+            }
+        };
+    }
+    if t.title_source == crate::viewport::TitleSource::Family {
+        let given = p.get("title_family").is_some_and(|v| !v.is_null());
+        let usable = t.title_family.as_ref().is_some_and(|hf| m.families.get(&hf.family).is_some_and(|f| f.is_annotation()));
+        if !usable && !given {
+            t.title_family = Some(crate::viewport::default_title_family(m).ok_or_else(|| {
+                bad(c, "`title_source` is family but the project has no annotation families; make one with `family {category: \"annotation\"}`")
+            })?);
+        }
+    }
+    Ok(())
+}
+
+/// The name of an existing viewport type equal to `wanted`, or a new one named for it (`Viewport Title`, numbered when
+/// taken).
+pub(crate) fn viewport_type_for(m: &mut Model, wanted: crate::viewport::ViewportType) -> Result<String, String> {
+    if let Some((name, _)) = m.viewport_types.iter().find(|(_, t)| **t == wanted) {
+        return Ok(name.clone());
+    }
+    if m.viewport_types.len() >= crate::viewport::MAX_TYPES {
+        return Err(format!(
+            "the project already has {} viewport types; it holds up to {}",
+            m.viewport_types.len(),
+            crate::viewport::MAX_TYPES
+        ));
+    }
+    let name = crate::viewport::fresh_name(&m.viewport_types, "Viewport Title");
+    m.viewport_types.insert(name.clone(), wanted);
+    Ok(name)
+}
+
 fn place(s: &mut Session, p: &Value) -> R {
     let c = "place";
     let detail_number = p
         .get("detail_number")
         .map(|v| v.as_u64().filter(|n| *n > 0).ok_or_else(|| bad(c, "`detail_number` must be a positive integer")))
         .transpose()?;
-    let title_visible = optional_flag(c, p, "title_visible")?.unwrap_or(true);
-    let title_offset = match p.get("title_offset") {
-        None => P2(0.0, 0.0),
-        Some(v) if v.is_null() => P2(0.0, 0.0),
-        Some(v) => point(v).ok_or_else(|| bad(c, format!("`title_offset` must be a point [x, y] in mm, got {v}")))?,
-    };
-    let title_margin = match p.get("title_margin") {
-        None => crate::model::TITLE_MARGIN,
-        Some(v) if v.is_null() => crate::model::TITLE_MARGIN,
-        Some(v) => v
-            .as_f64()
-            .filter(|x| x.is_finite() && *x >= 0.0)
-            .ok_or_else(|| bad(c, format!("`title_margin` must be a number 0 mm or more, got {v}")))?,
-    };
-    let title_type = title_type_param(c, &s.model, p.get("title_type"))?;
-    let title_text = title_text_param(c, p.get("title_text"))?;
+    let type_requested = string(c, p, "type")?;
+    let title_overrides = VIEWPORT_TYPE_TITLE_FIELDS.iter().any(|k| p.get(*k).is_some());
     let m = &s.model;
+    let type_name = match type_requested {
+        Some(n) if m.viewport_types.contains_key(&n) => n,
+        Some(n) => {
+            let there: Vec<&str> = m.viewport_types.keys().map(String::as_str).collect();
+            return Err(bad(c, format!("there's no viewport type `{n}`; there are {}", there.join(", "))));
+        }
+        None => m
+            .default_type("viewport")
+            .map(String::from)
+            .ok_or_else(|| bad(c, "the project has no viewport types; make one with `viewport_type`"))?,
+    };
+    let mut resolved = m.viewport_types.get(&type_name).cloned().unwrap_or_default();
+    apply_viewport_type_fields(c, m, &mut resolved, p)?;
+    resolved.check(&format!("viewport type `{type_name}`"), m).map_err(|e| bad(c, e))?;
+    let title_format = resolved.title_format.clone();
     let sheet = match p.get("sheet") {
         Some(Value::String(n)) => m.sheet_numbered(n).ok_or_else(|| bad(c, format!("no sheet numbered `{n}`")))?,
         Some(v) => v.as_u64().filter(|id| m.sheet(*id).is_some()).ok_or_else(|| bad(c, format!("`sheet`: {v} is not a sheet")))?,
@@ -23929,17 +24223,25 @@ fn place(s: &mut Session, p: &Value) -> R {
             .ok_or_else(|| bad(c, format!("`view`: {v} is not a plan, a section, an elevation, a schedule or a 3D view")))?,
         None => return Err(bad(c, "`view`, a level's, section's, elevation's, schedule's or 3D view's name or id, is required")),
     };
-    if !sheet::has_view_title(&s.model, view)
-        && ["title_visible", "title_offset", "title_margin", "title_type", "title_text"].iter().any(|k| p.get(*k).is_some())
-    {
+    if !sheet::has_view_title(&s.model, view) && LEGACY_VIEWPORT_TITLE_FIELDS.iter().any(|k| p.get(*k).is_some()) {
         return Err(bad(c, "a schedule's title is its first row; it has no viewport title"));
     }
+    // Title settings given inline keep working: they pick the viewport type with them, or make one. The title's offset is
+    // the new viewport's own.
+    let title_offset = if p.get("title_offset").is_some() { title_offset_param(c, p.get("title_offset"))? } else { P2(0.0, 0.0) };
+    let type_name = if title_overrides { viewport_type_for(s.model_mut(), resolved.clone()).map_err(|e| bad(c, e))? } else { type_name };
     let style = sheet::TitleStyle {
-        visible: title_visible,
+        source: resolved.title_source,
+        family: resolved.title_family.clone(),
+        visible: resolved.title_visible,
+        scale_visible: resolved.title_scale_visible,
+        rule_visible: resolved.title_rule_visible,
+        rule_extra: resolved.title_rule_extra,
+        alignment: resolved.title_alignment,
         offset: title_offset,
-        margin: title_margin,
-        type_name: title_type.clone(),
-        text: title_text.clone(),
+        margin: resolved.title_margin,
+        format: title_format,
+        text: resolved.title_text.clone(),
     };
     // The view's own scale, unless told another; an unscaled 3D view's, one that fits the paper.
     let own = scale.is_none();
@@ -23959,30 +24261,41 @@ fn place(s: &mut Session, p: &Value) -> R {
     let warning = own_detail.or_else(|| sheet::off_paper(&s.model, sheet, view, scale, at, angle, detail_number, &style));
     let (sheet, view) = (s.model.guid(sheet), s.model.guid(view));
     // Told another, it keeps that one: only a viewport at its view's scale follows the view.
-    let title_type_out = title_type.clone();
     let id = s.model_mut().insert(Element::Viewport(Viewport {
         sheet,
         view,
+        type_name: type_name.clone(),
         at,
         scale,
         angle,
         follow_scale: own,
         detail_number,
-        title_visible,
         title_offset,
-        title_margin,
-        title_type,
-        title_text: title_text.clone(),
     }));
     let mut out = json!({
-        "id": id, "at": at, "scale": scale, "angle": angle,
-        "title_visible": title_visible, "title_offset": title_offset, "title_margin": title_margin,
-        "title_type": title_type_out, "title_text": title_text,
+        "id": id, "at": at, "scale": scale, "angle": angle, "type": type_name,
+        "title_source": resolved.title_source.word(), "title_family": resolved.title_family,
+        "title_visible": resolved.title_visible, "title_scale_visible": resolved.title_scale_visible,
+        "title_rule_visible": resolved.title_rule_visible, "title_rule_extra": resolved.title_rule_extra,
+        "title_alignment": resolved.title_alignment.word(),
+        "title_offset": title_offset, "title_margin": resolved.title_margin,
+        "title_format": resolved.title_format, "title_text": resolved.title_text,
     });
     if let Some(w) = warning {
         out["warning"] = json!(w);
     }
     Ok(out)
+}
+
+/// A viewport title's name alignment as a command gives it: absent or null, left; a string, left, center or right.
+pub(crate) fn title_alignment_param(c: &str, v: Option<&Value>) -> Result<TitleAlign, String> {
+    match v {
+        None | Some(Value::Null) => Ok(TitleAlign::Left),
+        Some(v @ Value::String(s)) => {
+            TitleAlign::parse(s.trim()).ok_or_else(|| bad(c, format!("`title_alignment` is left, center or right, got {v}")))
+        }
+        Some(v) => Err(bad(c, format!("`title_alignment` is left, center or right, got {v}"))),
+    }
 }
 
 /// A viewport title's text type as a command gives it: absent or null, the built-in lettering; a string, a text type
@@ -27760,6 +28073,82 @@ fn pick_new_host(s: &mut Session, p: &Value) -> R {
     modify(s, &json!({"id": id, "host": host, "offset": offset}))
 }
 
+/// `modify` of a viewport's title fields from before viewport types: applies them to the viewport type(s) the selected
+/// viewports are of, then hands any other fields to `modify` as before.
+fn modify_viewport_title(s: &mut Session, p: &Value, fields: &serde_json::Map<String, Value>) -> R {
+    let c = "modify";
+    let ids = ids_param(c, &s.model, p)?;
+    let m = &s.model;
+    let mut groups: BTreeMap<String, Vec<Id>> = BTreeMap::new();
+    for &id in &ids {
+        let Some(e) = m.elements.get(id) else { return Err(bad(c, format!("no element {id}"))) };
+        let Element::Viewport(vp) = e else {
+            return Err(bad(c, format!("{} {id}: `title_*` fields are a viewport's", e.category())));
+        };
+        if !sheet::has_view_title(m, vp.view) {
+            return Err(bad(c, format!("viewport {id}: a schedule's title is its first row; it has no viewport title")));
+        }
+        groups.entry(vp.type_name.clone()).or_default().push(id);
+    }
+    // The title's position is the viewport's own; validated before any type changes so a bad point leaves the model as it was.
+    let title_offset = if p.get("title_offset").is_some() { Some(title_offset_param(c, p.get("title_offset"))?) } else { None };
+    // The title settings of a viewport are its type's: a legacy per-viewport edit picks the type with them, or makes one.
+    let mut types = m.viewport_types.clone();
+    let mut assign: Vec<(Id, String)> = Vec::new();
+    for (old, group) in groups {
+        let mut wanted = types.get(&old).cloned().unwrap_or_default();
+        apply_viewport_type_fields(c, m, &mut wanted, p).map_err(|e| format!("{e} (viewport type `{old}`)"))?;
+        wanted.check(&format!("viewport type `{old}`"), m).map_err(|e| bad(c, e))?;
+        let name = if let Some((n, _)) = types.iter().find(|(_, t)| **t == wanted) {
+            n.clone()
+        } else {
+            if types.len() >= crate::viewport::MAX_TYPES {
+                return Err(bad(
+                    c,
+                    format!("the project already has {} viewport types; it holds up to {}", types.len(), crate::viewport::MAX_TYPES),
+                ));
+            }
+            let n = crate::viewport::fresh_name(&types, "Viewport Title");
+            types.insert(n.clone(), wanted);
+            n
+        };
+        for id in group {
+            assign.push((id, name.clone()));
+        }
+    }
+    {
+        let m = s.model_mut();
+        m.viewport_types = types;
+        for (id, name) in assign {
+            if let Some(Element::Viewport(v)) = m.elements.get_mut(id) {
+                v.type_name = name;
+            }
+        }
+        if let Some(offset) = title_offset {
+            for &id in &ids {
+                if let Some(Element::Viewport(v)) = m.elements.get_mut(id) {
+                    v.title_offset = offset;
+                }
+            }
+        }
+    }
+    let mut rest = Value::Object(fields.clone());
+    if let Some(o) = rest.as_object_mut() {
+        for k in VIEWPORT_TYPE_TITLE_FIELDS {
+            o.remove(k);
+        }
+        o.remove("title_offset");
+    }
+    let has_rest = rest.as_object().is_some_and(|o| o.keys().any(|k| !matches!(k.as_str(), "id" | "ids")));
+    if has_rest {
+        modify(s, &rest)
+    } else if let [one] = ids.as_slice() {
+        Ok(element_json(&s.model, *one))
+    } else {
+        Ok(json!({"modified": ids}))
+    }
+}
+
 fn modify(s: &mut Session, p: &Value) -> R {
     let c = "modify";
     // A path's own (`path`): laid over what it has, and its outline worked out again from its centreline; the rest of
@@ -27796,6 +28185,9 @@ fn modify(s: &mut Session, p: &Value) -> R {
         return modify(s, &rest);
     }
     let fields = p.as_object().ok_or_else(|| bad(c, "params must be {id | ids, …fields}"))?;
+    if fields.keys().any(|k| LEGACY_VIEWPORT_TITLE_FIELDS.contains(&k.as_str())) {
+        return modify_viewport_title(s, p, fields);
+    }
     let roof_mode = string(c, p, "roof_slope_mode")?;
     if roof_mode.as_deref().is_some_and(|mode| !matches!(mode, "inherited" | "all")) {
         return Err(bad(c, "`roof_slope_mode` must be `inherited` or `all`"));
@@ -27856,43 +28248,11 @@ fn modify(s: &mut Session, p: &Value) -> R {
         {
             return Err(bad(c, format!("toposurface {id}: its `{k}` stay as they came. {}", crate::site::toposurface::KEPT)));
         }
-        let title_fields = ["title_visible", "title_offset", "title_margin", "title_type", "title_text"];
-        if fields.keys().any(|k| title_fields.contains(&k.as_str())) {
-            let Element::Viewport(vp) = e else {
-                return Err(bad(c, format!("{} {id}: `title_*` fields are a viewport's", e.category())));
-            };
-            if !sheet::has_view_title(m, vp.view) {
-                return Err(bad(c, format!("viewport {id}: a schedule's title is its first row; it has no viewport title")));
-            }
-        }
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         for (k, val) in fields {
             let val = match k.as_str() {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
-                k if title_fields.contains(&k) => {
-                    let checked = match k {
-                        "title_visible" => val
-                            .as_bool()
-                            .map(|b| json!(b))
-                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_visible` must be true or false, got {val}")))?,
-                        "title_offset" => {
-                            let p = point(val)
-                                .ok_or_else(|| bad(c, format!("viewport {id}: `title_offset` must be a point [x, y] in mm, got {val}")))?;
-                            json!([p.0, p.1])
-                        }
-                        "title_margin" => val
-                            .as_f64()
-                            .filter(|x| x.is_finite() && *x >= 0.0)
-                            .map(|x| json!(x))
-                            .ok_or_else(|| bad(c, format!("viewport {id}: `title_margin` must be a number 0 mm or more, got {val}")))?,
-                        "title_type" => json!(title_type_param(c, m, Some(val)).map_err(|e| format!("{e} (viewport {id})"))?),
-                        "title_text" => json!(title_text_param(c, Some(val)).map_err(|e| format!("{e} (viewport {id})"))?),
-                        _ => return Err(bad(c, format!("viewport {id}: `{k}` isn't a viewport title field"))),
-                    };
-                    obj.insert(k.to_string(), checked);
-                    continue;
-                }
                 // A wall put on another of its lines: what stays where it is ([`modify`]'s notes).
                 "keep" if matches!(e, Element::Wall(_)) => match val.as_str() {
                     Some("line" | "body") => continue,
@@ -28099,7 +28459,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
     // A turned viewport may reach past the paper, as `place` says; report the first that does.
     let warning = edited.iter().find_map(|(_, e)| match e {
         Element::Viewport(v) => {
-            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(v))
+            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(&s.model, v))
         }
         _ => None,
     });
@@ -30973,7 +31333,7 @@ fn rotate(s: &mut Session, p: &Value) -> R {
     relocate(c, s, &crate::groups::with_members(&s.model, &ids), &mo, None)?;
     let warning = ids.iter().find_map(|id| match s.model.elements.get(*id) {
         Some(Element::Viewport(v)) => {
-            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(v))
+            sheet::off_paper(&s.model, v.sheet, v.view, v.scale, v.at, v.angle, v.detail_number, &sheet::TitleStyle::of(&s.model, v))
         }
         _ => None,
     });
@@ -31545,8 +31905,14 @@ fn entry_of(c: &str, m: &Model, p: &Value) -> Result<(LibKind, String), String> 
             if !names.contains(&ty.as_str()) {
                 return Err(bad(c, format!("there is no {cat} type `{ty}`{}", known_names(&names))));
             }
-            // A grid's type is a library entry of its own, not a `type:grid` of the model's types.
-            let kind = if cat == "grid" { LibKind::GridType } else { LibKind::Type(cat) };
+            // A grid's type and a viewport's are library entries of their own, not `type:<cat>` of the model's types.
+            let kind = if cat == "grid" {
+                LibKind::GridType
+            } else if cat == "viewport" {
+                LibKind::ViewportType
+            } else {
+                LibKind::Type(cat)
+            };
             Ok((kind, ty))
         }
         (None, Some(f), None) => {
@@ -31873,6 +32239,9 @@ fn delete_type(s: &mut Session, p: &Value) -> R {
         }
         LibKind::GridType if m.grid_types.len() <= 1 => {
             return Err(bad(c, format!("`{name}` is the last {label}: a grid needs one; make another first")));
+        }
+        LibKind::ViewportType if m.viewport_types.len() <= 1 => {
+            return Err(bad(c, format!("`{name}` is the last {label}: a viewport needs one; make another first")));
         }
         LibKind::FamilyType if name.split_once(": ").and_then(|(f, _)| m.families.get(f)).is_some_and(|f| f.types.len() <= 1) => {
             return Err(bad(c, format!("`{name}` is its family's last type: delete the family")));

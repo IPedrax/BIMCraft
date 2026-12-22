@@ -66,6 +66,7 @@ mod rehost;
 mod stairdisplay;
 mod stairgrips;
 mod stairtype;
+mod viewporttype;
 mod viewrange;
 pub use gpu::{features_for, limits_for, points_drawn_by};
 mod asset_manager;
@@ -1186,6 +1187,8 @@ pub struct BimApp {
     table_edit: Option<table_edit::TableEditor>,
     /// Text Type Properties, while it's open.
     text_type_dialog: Option<notes::TextTypeDialog>,
+    /// Viewport Type Properties, while it's open.
+    viewport_type_dialog: Option<viewporttype::ViewportTypeDialog>,
     /// Manage > Annotation Settings > Text Types, while it's open.
     text_types_dialog: Option<texttypes::TextTypesDialog>,
     dimension_type_dialog: Option<dimtypes::DimensionTypeDialog>,
@@ -2553,6 +2556,7 @@ impl BimApp {
             note_edit: None,
             table_edit: None,
             text_type_dialog: None,
+            viewport_type_dialog: None,
             text_types_dialog: None,
             dimension_type_dialog: None,
             spot_type_dialog: None,
@@ -3637,6 +3641,7 @@ impl BimApp {
     pub(crate) fn keys_taken(&self, ctx: &Context) -> bool {
         self.type_dialog.is_some()
             || self.text_type_dialog.is_some()
+            || self.viewport_type_dialog.is_some()
             || self.text_types_dialog.is_some()
             || self.dimension_type_dialog.is_some()
             || self.spot_type_dialog.is_some()
@@ -10095,6 +10100,7 @@ impl BimApp {
         self.select_title_block_window(ctx);
         self.fill_patterns_window(ctx);
         self.text_type_window(ctx);
+        self.viewport_type_window(ctx);
         self.text_types_window(ctx);
         self.table_editor_window(ctx);
         self.dimension_type_window(ctx);

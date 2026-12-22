@@ -419,21 +419,48 @@ On a sheet, Rotate (RO) turns the selected viewports and sheet notes about the m
 Shift+Space turn ±90° and keep the tool. Properties shows a viewport's Rotation as a number and as 0°, 90°, 180° and
 270°.
 
-A viewport's title is set in Properties under Viewport Title: Title Text is its one-line template, `{View Name}` by default,
-where `{View Name}`, `{View Scale}`, `{Detail Level}`, `{Visual Style}`, `{Rotation}`, the view's own parameters (`Number`,
-`Type`, `Parent View`, `Detail Number`…) and the project's parameters for its category are filled with the view's values (a
-`{…}` no parameter names stays as written; hovering the field lists every parameter available to that viewport and its
-current value); Show Title hides it for that viewport; Title Text Type picks
-are the same ones Text Type Properties opens for a text note (colour, border, font, size, bold, italic, underline, width
-factor and any setting added to a text type), drawn from one shared `TextType` descriptor and `textformat::text_format_controls`.
-Editing a project type changes it for every note and title on it; editing the Built-in title makes a free "View Title"
-text type from the built-in look and puts the viewports on it, one Undo step. Edit Type… opens the same Text Type Properties
-dialog. Title Margin (mm, 0 or more, 12 by default) is the gap from the turned frame's left bound to the title, and Title
-Offset X/Y move the title by hand from its base place (or drag the title itself on the sheet in Modify; only the title
-moves, the viewport stays, one Undo). The core's `sheet::title_plan`/`title_bounds` (and `TitleStyle`, `sheet::title_text`,
-`sheet::title_parameters`) measure, fill and place the title for drawing, automatic placement, off-sheet warnings, picking
-and dragging alike. A section viewport with a `detail_number` keeps its old number prefix while its template is still
-`{View Name}`; an explicit template uses `{Detail Number}` or `{Number}`.
+A viewport's title settings belong to its viewport type (`viewport_types`, `ViewportType`; a project starts with
+`Title and Scale`, and the `viewport_type` command lists, creates, changes, renames and deletes types as library entries of
+`Kind::ViewportType`): a viewport's `type` picks one, the Type Selector moves the selection to another, and Edit Type… opens
+Viewport Type Properties (Duplicate, Rename, OK, Apply, one Undo per dialog action), where a change reaches every viewport
+of the type. Title Text is the type's one-line template, `{View Name}` by default, where `{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Visual Style}`, `{Rotation}`, the view's own parameters (`Number`, `Type`, `Parent View`, `Detail
+Number`…) and the project's parameters for its category are filled with the view's values (a `{…}` no parameter names stays
+as written; hovering the field lists every parameter available to that viewport and its current value); Show Title
+(`title_visible`) hides it, Show Scale (`title_scale_visible`) hides its automatic scale line (1 : n) under the rule
+without hiding the name or the rule, Show Rule (`title_rule_visible`) hides the line under the name, Title Alignment
+(`title_alignment`) puts the name and its automatic scale at the rule's left end, centre or right end (each aligned to that
+edge or centre), Title Rule Extra (mm, 0 or more, 10 by default, `title_rule_extra`) is how much wider than the name the
+rule is, and Title Margin (mm, 0 or more, 12 by default, `title_margin`) is the gap from the turned frame's left bound to
+the title. The title's lettering formatting is the type's own `title_format`: font, size, bold, italic, underline, width
+factor, letter spacing, colour, border, border offset and border pen, edited by the same controls Text Type Properties
+shows for a text note (drawn from one shared `TextType` descriptor and `textformat::text_format_controls`); none, the
+built-in single-stroke lettering. Editing the formatting changes the viewport type, so every viewport of it follows and no
+project text type is created or shared; a legacy `title_type` naming a project text type is accepted by the legacy command
+and copied from old files into `title_format` when the project is read, never stored on the type or viewport. The title's
+position is the viewport instance's: Title Offset X/Y (`title_offset`, paper mm, `[0, 0]` by default) is its manual shift
+of the title from the base place in both axes (+x right, +y up), shown in the selected viewport's Properties under
+Viewport Title. Typing them there or dragging the title itself on the sheet in Modify changes only that viewport's
+`title_offset`, so the viewport stays and the other viewports of its type keep their titles, one Undo. Every other title
+setting, standard or annotation family, belongs to its viewport type and is edited only in Viewport Type Properties (Edit
+Type) — the viewport's Properties has no other title controls, only Title Offset X/Y. Title Source (`title_source`, `standard`
+by default) picks what draws the title: Standard
+uses the controls above; Annotation Family hides those standard title controls and opens Title Family (`title_family`, an
+annotation family of the project), Family Type, Family Offset X/Y and a field for each of the family's instance text
+parameters. Each parameter is bound to a template of the view's title values (`{View Name}`, `{View Scale}`,
+`{Detail Level}`, `{Visual Style}`, `{Rotation}`, `{Detail Number}`, `{Number}`, `{Type}`, `{Parent View}`, the view's own
+parameters and the project's parameters for its category; a parameter named like Name or Title, Scale, Number or Type is
+bound by default). The annotation family is drawn as the title at the title's base place plus its offset, horizontal on the
+sheet, its labels reading the bound values (and `{View Name}`… directly); switching back to Standard keeps the family and
+shows the standard title again. A viewport itself keeps its sheet, view, place (`at`), scale, angle, follow-scale flag,
+detail number and title offset. Old projects' per-viewport styling `title_*` fields are moved into viewport types when the
+file is opened while each viewport's `title_offset` stays its own (a type-level offset written by a brief earlier build is
+given to its viewports on read); the old flat `place`/`modify` title fields still work: they pick the type with those
+settings or make one for the viewports edited, never changing another viewport's type, while `title_offset` edits only the
+selected viewports' own positions. The core's `sheet::title_plan`/`title_bounds` (and
+`TitleStyle::of(&model, vp)`, `sheet::title_text`, `sheet::title_parameters`) measure, fill and place the title for
+drawing, automatic placement, off-sheet warnings, picking and dragging alike. A section viewport with a `detail_number` keeps
+its old number prefix while its template is still `{View Name}`; an explicit template uses `{Detail Number}` or `{Number}`.
 
 In Modify the arrow keys nudge the selection, as Revit's do (`BimApp::nudge_keys`, issue 529): right, left, up or down on screen in a
 plan or a ceiling plan however it is turned, along its line or up in a section or an elevation (`move` with its `view`). A step is

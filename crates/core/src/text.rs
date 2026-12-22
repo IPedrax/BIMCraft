@@ -302,7 +302,7 @@ impl TextType {
     }
 }
 
-/// The look of a viewport title whose `title_type` is none: the built-in single-stroke lettering as it always was, with
+/// The look of a viewport title whose `title_format` is none: the built-in single-stroke lettering as it always was, with
 /// its name 3 mm tall (and its scale 2/3 of that). Editing its formatting in Properties makes a project type of it.
 pub fn builtin_title() -> TextType {
     TextType { font: LETTERING.into(), size: 3.0, ..TextType::default() }
@@ -530,7 +530,8 @@ pub struct FamilyTextTypeUse {
 }
 
 /// What uses one project text type in the model: notes (top-level kinds and member notes held in detail or model group
-/// types), viewport titles on sheets, and annotation family labels that resolve to the project's type by name.
+/// types), and annotation family labels that resolve to the project's type by name. Viewport titles keep their own
+/// formatting in their viewport type, so `views` stays empty for compatibility with the usage reply.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct TextTypeUsage {
     pub notes: Vec<crate::ids::Id>,
@@ -547,17 +548,8 @@ pub fn text_type_usage(m: &crate::model::Model) -> BTreeMap<String, TextTypeUsag
         }
     }
     for (id, e) in m.elements.iter() {
-        match e {
-            crate::model::Element::Text(n) => add_note(&mut usage, *id, &n.type_name),
-            // A viewport's title on a sheet, where it is lettered in a project text type.
-            crate::model::Element::Viewport(v) => {
-                if let Some(kind) = v.title_type.as_deref()
-                    && let Some(item) = usage.get_mut(kind)
-                {
-                    item.views.push(*id);
-                }
-            }
-            _ => {}
+        if let crate::model::Element::Text(n) = e {
+            add_note(&mut usage, *id, &n.type_name);
         }
     }
     for group in m.detail_groups.values().chain(m.model_groups.values()) {
