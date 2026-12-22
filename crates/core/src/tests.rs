@@ -7385,7 +7385,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 30 a run's own size and a run type's routing preference; 31 duct, tray and conduit connectors and fittings.
     // 32 a fitting family's contract with the solver; 33 fittings placed between runs; 34 a fitting rule's `when`.
     // 35 a run's roll, a rule's `fits`, conduits bent in the run and a fitting contract's host and radius.
-    assert_eq!(FORMAT, 35);
+    // 36 a run type's system and insulation, a pipe's slope arrow and a tray segment's rungs.
+    assert_eq!(FORMAT, 36);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

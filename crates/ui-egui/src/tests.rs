@@ -7599,6 +7599,7 @@ mod renovation;
 mod revit;
 mod ribbon_fit;
 mod rooms;
+mod route_draw;
 mod routing;
 mod run_script_shortcut;
 mod scale;

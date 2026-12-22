@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="32" height="32" viewBox="0 0 64 64">
+<title>Duct</title>
+<g fill="none" stroke="#353535" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 26 L32 10 H57 L33 26 Z" fill="#f4f4f2" />
+<path d="M33 26 L57 10 V37 L33 53 Z" fill="#b3b3b1" />
+<path d="M8 26 H33 V53 H8 Z" fill="#dededc" />
+<path d="M11.5 29.5 H29.5 V49.5 H11.5 Z" fill="#858583" stroke-width="1"/>
+<path d="M11.5 49.5 L19 44.5 H29.5 V49.5 Z" fill="#dededc" stroke-width="1"/>
+<path d="M11.5 29.5 L19 33 V44.5 L11.5 49.5 Z" fill="#b3b3b1" stroke-width="1"/>
+<path d="M8 26 H33 V53 H8 Z" fill="none" stroke-width="1.8"/>
+<path d="M8 26 L32 10 H57 V37 L33 53 M33 26 L57 10" fill="none" stroke-width="1.8"/>
+</g>
+</svg>

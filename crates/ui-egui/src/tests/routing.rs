@@ -406,7 +406,7 @@ pipe {"points": [[1000, 1000], [4000, 1000], [4000, 3000]], "type": "PVC Water",
 #[test]
 fn duct_settings_opens_the_building_codes_mechanical_tab_at_the_duct_segments_and_duct_draws_ducts() {
     let mut h = app(BOX);
-    press(&mut h, "Plumbing");
+    press(&mut h, "HVAC");
     press(&mut h, "Duct Settings");
     let d = h.state().codes_dialog.as_ref().expect("the Building Codes window opens");
     assert!(d.on_section(Discipline::Mechanical, &["duct_segments"]));

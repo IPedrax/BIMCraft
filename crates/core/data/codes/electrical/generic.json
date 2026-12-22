@@ -124,6 +124,7 @@
   "cable_tray_segments": {
    "Ladder Tray": {
     "material": "Galvanised steel",
+    "rungs": 300,
     "widths": [
      100,
      150,
@@ -176,7 +177,7 @@
   "distribution_systems": "IEC 60038, the 230/400 V system of Europe and most of the world; a band of 10 % either way",
   "cable_tray_systems": "Common practice: the services cable carriers are usually drawn for",
   "conduit_systems": "Common practice: the services cable carriers are usually drawn for",
-  "cable_tray_segments": "Common practice: widths and side heights makers commonly make trays in (IEC 61537 sets none); forgiving",
+  "cable_tray_segments": "Common practice: widths and side heights makers commonly make trays in, and a ladder's rungs 300 mm apart (IEC 61537 sets none); forgiving",
   "cable_tray_bends": "Makers' practice under NEMA VE 1: bends with radii of 12, 24 and 36 inches (300, 600 and 900 mm), as in ABB/Thomas & Betts' one-piece tray catalogue and Legrand's vertical fittings. Unchecked against the documents."
  },
  "kinds": {

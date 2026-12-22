@@ -122,6 +122,7 @@ mod retained;
 pub mod revit;
 mod ribbon;
 mod roof_edges;
+mod route_draw;
 mod routing;
 mod scale;
 mod scope_box;
@@ -517,6 +518,7 @@ enum Tab {
     Architecture,
     Structure,
     Plumbing,
+    Hvac,
     Electrical,
     Lightning,
     Data,
@@ -554,6 +556,7 @@ fn tab_key(tab: Tab) -> u64 {
         Tab::Collaborate => 13,
         Tab::PyAddins => 14,
         Tab::Site => 15,
+        Tab::Hvac => 16,
         Tab::Plugin(i) => 100 + i as u64,
     }
 }
@@ -2214,10 +2217,11 @@ const FAMILY_BAR: f32 = 42.0;
 const OPTIONS_CARD: f32 = 32.0;
 
 /// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 15] = [
+const TABS: [(Tab, &str, Icon); 16] = [
     (Tab::Architecture, msg!("Architecture"), Icon::Wall),
     (Tab::Structure, msg!("Structure"), Icon::Beam),
     (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
+    (Tab::Hvac, msg!("HVAC"), Icon::Duct),
     (Tab::Electrical, msg!("Electrical"), Icon::Luminaire),
     (Tab::Lightning, msg!("Lightning Protection"), Icon::DownConductor),
     (Tab::Data, msg!("Data"), Icon::DataOutlet),
@@ -2235,10 +2239,11 @@ const TABS: [(Tab, &str, Icon); 15] = [
 /// The panels each built-in tab draws, for the preset editor: a panel's key is `tab:<tab>/<panel>` (`ТЗ-019`). `ribbon::panel`
 /// keeps what it draws, and these make the list complete before a tab is opened. A panel a tool, a script or a plugin adds still
 /// comes from the drawing; `Tab::Modify` lists the panels it always draws, the tool in hand adding the rest.
-const PANELS: [(Tab, &[&str]); 15] = [
+const PANELS: [(Tab, &[&str]); 16] = [
     (Tab::Architecture, &["Select", "Build", "Circulation", "Room & Area", "Opening", "Datum"]),
     (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Framing", "Foundation"]),
     (Tab::Plumbing, &["Select", "Plumbing & Piping"]),
+    (Tab::Hvac, &["Select", "Ducts"]),
     (Tab::Electrical, &["Select", "Electrical", "Symbols", "Conduit & Wire"]),
     (Tab::Lightning, &["Select", "Capture & Descent", "Earthing"]),
     (Tab::Data, &["Select", "Outlets & Equipment", "Cabling"]),
@@ -5298,6 +5303,8 @@ impl BimApp {
         // Elevation in sections, Demolish in sections and 3D); any other view takes clicks to select.
         let works = match sheet {
             Sheet::Plan(_) | Sheet::Ceiling(_) => true,
+            // Pipes, ducts, cable trays and conduits are drawn in every view.
+            Sheet::Section(_) | Sheet::View3D if route_draw::routes(&self.tool) => true,
             Sheet::Section(_) => {
                 matches!(self.tool, Tool::Text | Tool::Spot | Tool::Demolish | Tool::CurtainGrid { .. } | Tool::CurtainSegment { .. })
             }
@@ -6150,6 +6157,7 @@ impl BimApp {
             Tab::Architecture => self.architecture_tab(ui),
             Tab::Structure => self.structure_tab(ui),
             Tab::Plumbing => self.plumbing_tab(ui),
+            Tab::Hvac => self.hvac_tab(ui),
             Tab::Electrical => self.electrical_tab(ui),
             Tab::Lightning => self.lightning_tab(ui),
             Tab::Data => self.data_tab(ui),
@@ -8000,7 +8008,11 @@ impl BimApp {
             return;
         }
         // Nothing to set: Modify, and a paste being placed.
-        if self.context().is_none() && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel) && self.note_edit.is_none() {
+        if self.context().is_none()
+            && self.pipes_to_slope().is_empty()
+            && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel)
+            && self.note_edit.is_none()
+        {
             self.options_rect = Rect::NOTHING;
             return;
         }
@@ -8093,6 +8105,7 @@ impl BimApp {
                 }
                 Tool::Run("curb", _) | Tool::CurbEdges(_) => self.curb_options(ui),
                 Tool::Run(category, _) => self.run_options(ui, category),
+                Tool::Modify => self.slope_options(ui),
                 Tool::Member(_) => self.member_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
                 Tool::Shaft(_) => {
@@ -8704,6 +8717,9 @@ impl BimApp {
                 );
             }
             (Sheet::Section(_), Tool::DetailLine(_) | Tool::Trim(_) | Tool::TrimTo { .. }) => {}
+            // Pipes, ducts, cable trays and conduits are drawn in every view; the 3D view takes the other runs too.
+            (Sheet::Section(_), tool) if route_draw::routes(tool) => {}
+            (Sheet::View3D, Tool::Run(..)) => {}
             // Demolish picks in these views as it does in a plan; Paint in the 3D view alone.
             (Sheet::View3D | Sheet::Section(_), Tool::Demolish) | (Sheet::View3D, Tool::Paint | Tool::Unpaint) => {}
             // Shape Editing works on the floor's top in the 3D view too.

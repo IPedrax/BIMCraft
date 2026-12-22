@@ -28,6 +28,8 @@ pub const FLEXIBLE: (f64, f64) = (5.0, 500.0);
 pub const HAZEN_WILLIAMS: (f64, f64) = (50.0, 160.0);
 /// The roughest wall, mm: a corrugated one.
 pub const MAX_ROUGHNESS: f64 = 50.0;
+/// How near and how far apart a ladder tray's rungs may be, mm.
+pub const RUNGS: std::ops::RangeInclusive<f64> = 20.0..=2000.0;
 /// The longest text of an entry.
 const MAX_TEXT: usize = 256;
 
@@ -72,6 +74,9 @@ pub struct Segment {
     pub widths: Vec<f64>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub depths: Vec<f64>,
+    /// A ladder tray's: how far apart its rungs are, mm; none, its bottom is a plate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rungs: Option<f64>,
     /// Its fittings' equivalent lengths, m, by nominal size: rows of `dn` and a length for each fitting
     /// (`{"dn": 25, "elbow90": 1.2, …}`), which water sizing adds to a run's length.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -174,6 +179,11 @@ impl Segment {
         }
         if rect && (carrier == Carrier::Pipe || carrier == Carrier::Conduit) {
             return bad(format!("a {} is round: it lists sizes", carrier.category()));
+        }
+        if let Some(r) = self.rungs
+            && (carrier != Carrier::CableTray || !r.is_finite() || !RUNGS.contains(&r))
+        {
+            return bad(format!("only a cable tray has rungs, {} to {} mm apart", RUNGS.start(), RUNGS.end()));
         }
         if self.flexible.is_some() && !round {
             return bad("only a round one is flexible".into());
@@ -379,7 +389,7 @@ pub(crate) fn columns(at: &[String]) -> Option<crate::codes::ColumnKind> {
     let at: Vec<&str> = at.iter().map(String::as_str).collect();
     match at.as_slice() {
         [_, "material" | "class" | "note" | "classification" | "abbreviation"] | [_, "sizes", "[]", "label"] => Some(Text),
-        [_, "roughness_mm" | "hazen_williams_c" | "flexible"] | [_, "sizes", "[]", "dn" | "inner" | "outer"] => Some(Number),
+        [_, "roughness_mm" | "hazen_williams_c" | "flexible" | "rungs"] | [_, "sizes", "[]", "dn" | "inner" | "outer"] => Some(Number),
         [_, "widths" | "depths" | "colour"] => Some(Numbers),
         _ => None,
     }

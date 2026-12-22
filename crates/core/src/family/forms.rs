@@ -193,6 +193,9 @@ pub struct Path {
     pub way: P2,
     /// The way it runs at its last point: a Swept Blend's end profile plane.
     pub end_way: P2,
+    /// The way an open path runs at its two ends: along its line, or square to its arc's radius there, not along the arc's
+    /// first chord. None, a closed one.
+    pub ends: Option<[P2; 2]>,
     /// The place in the sketch of the line each segment (from each point to the next) is of.
     pub lines: Vec<usize>,
 }
@@ -220,7 +223,7 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
             .collect();
         let way = (points[1] - points[0]).unit();
         let lines = vec![0; points.len()];
-        let path = Path { at: (points[0] + points[1]) * 0.5, way, end_way: way, points, closed: true, lines };
+        let path = Path { at: (points[0] + points[1]) * 0.5, way, end_way: way, points, closed: true, ends: None, lines };
         return checked(path);
     }
     if curves.iter().any(|c| matches!(c.curve, crate::curves::Curve::Circle { .. })) {
@@ -311,7 +314,28 @@ pub fn path<'a>(lines: &'a [FormLine], num: &mut dyn FnMut(&'a Expr) -> Result<f
     let (at, way) = first.unwrap_or((points[0], P2(1.0, 0.0)));
     let n = points.len();
     let end_way = if closed { (points[1] - points[0]).unit() } else { (points[n - 1] - points[n - 2]).unit() };
-    checked(Path { points, closed, at, way, end_way, lines: of })
+    // An arc's own tangent where the path starts or ends on one.
+    let tangent = |k: usize, p: P2, chord: P2| match curves.get(k).map(|c| &c.curve) {
+        // The arc's own way at an end is its chord turned by half its sweep.
+        Some(crate::curves::Curve::Poly { points: ends, arcs, closed: false }) => match (ends.as_slice(), arcs.first()) {
+            ([a, b], Some(turn)) if *turn != 0.0 => {
+                let half = if p.dist(*a) <= p.dist(*b) { -turn / 2.0 } else { turn / 2.0 };
+                let (sin, cos) = half.to_radians().sin_cos();
+                let d = (*b - *a).unit();
+                let t = P2(d.0 * cos - d.1 * sin, d.0 * sin + d.1 * cos);
+                if t.dot(chord) < 0.0 { t * -1.0 } else { t }
+            }
+            _ => chord,
+        },
+        _ => chord,
+    };
+    let ends = match (closed, order.first(), order.last()) {
+        (false, Some((a, _)), Some((b, _))) => {
+            Some([tangent(*a, points[0], (points[1] - points[0]).unit()), tangent(*b, points[n - 1], end_way)])
+        }
+        _ => None,
+    };
+    checked(Path { points, closed, at, way, end_way, ends, lines: of })
 }
 
 /// The point `d` along polyline `p` and the way it runs there.
@@ -620,6 +644,16 @@ fn stations(path: &Path, host: &Frame, reach: (f64, f64)) -> Result<Vec<Station>
             (false, k) if k == n - 1 => (way(k - 1), way(k - 1)),
             (false, k) => (way(k - 1), way(k)),
         };
+        // An end is square to the path there: to an arc itself, its profile true to size, so it meets what it joins flush.
+        if let Some([first, last]) = path.ends
+            && (k == 0 || k == n - 1)
+        {
+            let x = right(if k == 0 { first } else { last });
+            setback[k] =
+                (if (k == 0) == (first.cross(d_out) > 0.0) { reach.0 } else { reach.1 }) * x.dot(right(d_in)).clamp(-1.0, 1.0).acos().tan();
+            out.push(Station { at: host.point(p[k], 0.0), x: host.dir(x), y: host.z });
+            continue;
+        }
         let (r_in, r_out) = (right(d_in), right(d_out));
         let m = (r_in + r_out).unit();
         let c = m.dot(r_in);

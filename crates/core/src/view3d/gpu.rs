@@ -703,7 +703,7 @@ impl Mesh {
             .strokes
             .iter()
             .filter(|st| (plain || look.shows(st.owner)) && look.forms_show(st.vis, false))
-            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, EDGE)?)))
+            .filter_map(|st| Some((st.owner, st.ends, look.line_edge(st.owner, st.sub, st.color)?)))
             .collect();
         let boxes: Vec<_> = scene.boxes.iter().filter(|(id, _)| !wireframe && (plain || look.shows(*id))).cloned().collect();
         // The box round what is shown (the box round its elements' boxes), the levels and the model lines.
@@ -780,7 +780,7 @@ impl Mesh {
             n
         };
         // Each triangle's owner, as `owner_of` is asked: what it is asked is worked out on the render threads.
-        let edge_of = |&i: &u32| scene.tris.get(i as usize).map(|t| (t.owner, alpha_at(i as usize), t.edge(look, EDGE)));
+        let edge_of = |&i: &u32| scene.tris.get(i as usize).map(|t| (t.owner, alpha_at(i as usize), t.edge(look, lines || wireframe)));
         // The owners numbered in the order they are met, a copy's among them; and what is drawn of its own, with its owner.
         let mut own: Vec<(u32, u32)> = Vec::new();
         own.try_reserve_exact(drawn).map_err(room)?;
@@ -885,7 +885,7 @@ impl Mesh {
             let index = mesh.shapes.len();
             let first_instance = mesh.instances.len();
             for &&(first, place) in &copies {
-                let edge = scene.tris.get(first).map_or(EDGE, |t| t.edge(look, EDGE));
+                let edge = scene.tris.get(first).map_or(EDGE, |t| t.edge(look, lines || wireframe));
                 let owner = owner_of(&mut mesh, place.owner, 0, edge);
                 let clear_owner = clear_alpha.map_or(0, |a| owner_of(&mut mesh, place.owner, a, edge));
                 let planes = u32::try_from(mesh.instance_planes.len()).map_err(|_| too_many())?;
@@ -920,7 +920,7 @@ impl Mesh {
                     return Ok(None);
                 }
                 let Some(t) = scene.tris.get(i).filter(|t| t.seen_in(look) && look.forms_show(t.vis, false)) else { continue };
-                let owner = owner_of(&mut mesh, t.owner, 0, t.edge(look, EDGE));
+                let owner = owner_of(&mut mesh, t.owner, 0, t.edge(look, lines || wireframe));
                 mesh.wires.push(Wire { ends, owner, face: face_at(i) });
             }
         }
@@ -2255,7 +2255,7 @@ mod tests {
 
     #[test]
     fn round_runs_are_one_tube_placed_stretched_and_turned() {
-        let s = with_runs();
+        let mut s = with_runs();
         let (scene, look) = (Scene::new(&s.model), Look::of_3d(&s.model));
         let (mesh, flat) = (Mesh::new(&scene, &look).unwrap(), Mesh::flat(&scene, &look).unwrap());
         let copy_of = |id: Id| mesh.instances.iter().any(|i| mesh.owners[i.owner as usize - 1].id == id);
@@ -2264,7 +2264,18 @@ mod tests {
         assert_eq!(runs.len(), 5);
         assert!(runs.iter().all(|id| copy_of(*id)), "every round run a copy");
         let tube = 3 * 4 * crate::runs::SIDES;
-        assert!(mesh.shapes.iter().any(|sh| sh.vertices.len() == tube && sh.instances.len() == 5), "one tube: {:?}", mesh.shapes);
+        // The view is at Fine: one hollow tube for the three pipes, and one for the two conduits, of another system and wall.
+        let of_runs = |n: usize| mesh.shapes.iter().filter(|sh| sh.vertices.len() == n).map(|sh| sh.instances.len()).collect::<Vec<_>>();
+        let mut hollow = of_runs(2 * tube);
+        hollow.sort_unstable();
+        assert_eq!((hollow, of_runs(tube)), (vec![2, 3], vec![]), "{:?}", mesh.shapes);
+        // At Medium they are solid: one tube each.
+        s.execute("detail", &json!({"view": "{3D}", "detail": "medium"})).unwrap();
+        let medium = Mesh::new(&Scene::new(&s.model), &Look::of_3d(&s.model)).unwrap();
+        let mut solid: Vec<usize> = medium.shapes.iter().filter(|sh| sh.vertices.len() == tube).map(|sh| sh.instances.len()).collect();
+        solid.sort_unstable();
+        assert_eq!(solid, [2, 3], "{:?}", medium.shapes);
+        assert!(medium.shapes.iter().all(|sh| sh.vertices.len() != 2 * tube), "no hollow one: {:?}", medium.shapes);
         copies_hold_the_flat_triangles(&mesh, &flat);
         picks_as_the_picture(&s);
     }

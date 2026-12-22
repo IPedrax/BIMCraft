@@ -269,7 +269,7 @@ impl Placement {
 
     /// A piece of the family's (mirrored already, if it is) where the component stands. Upright, its outline is placed and
     /// its bottom and top are its own over the origin's height; tilted, its outline is what its triangles cover seen from
-    /// above (their hull) and its bottom and top theirs.
+    /// above ([`Placement::tilted_outline`]) and its bottom and top theirs.
     pub fn piece(&self, pc: &Piece) -> Piece {
         let tris: Vec<[P3; 3]> = pc.tris.iter().map(|t| t.map(|p| self.place(p))).collect();
         if self.upright {
@@ -285,9 +285,85 @@ impl Placement {
         }
         let all = tris.iter().flatten();
         let (bottom, top) = all.clone().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p[2]), hi.max(p[2])));
-        let outline = crate::geom::hull(all.filter(|p| p.iter().all(|v| v.is_finite())).map(|p| P2(p[0], p[1])).collect());
+        let outline = self.tilted_outline(pc);
         Piece { tris, outline, holes: Vec::new(), bottom, top, ..pc.clone() }
     }
+
+    /// What piece `pc` of the family's covers seen from above where the component stands tilted. One whose own outline is
+    /// hollowed (an elbow's, round its bend) keeps the hollow: leant a little, as an elbow before a falling pipe is, its own
+    /// outline halfway up it, leant with it; leant more, what its triangles cover together. Any other, and one stood on
+    /// its side, the hull of its corners.
+    pub(crate) fn tilted_outline(&self, pc: &Piece) -> Vec<P2> {
+        /// The least of its axis' height a piece leant a little, and one leant at all, keeps.
+        const LEANT: (f64, f64) = (0.985, 0.5);
+        /// The most triangles taken together.
+        const MOST: usize = 2000;
+        let flat = |p: P3| {
+            let q = self.place(p);
+            P2(q[0], q[1])
+        };
+        let finite = |p: &P2| p.0.is_finite() && p.1.is_finite();
+        let hull = || crate::geom::hull(pc.tris.iter().flatten().map(|p| flat(*p)).filter(finite).collect());
+        // Either way up: an elbow that turns the other way may be placed turned over.
+        let up = self.axes[2][2].abs();
+        let own = crate::geom::area(&pc.outline).abs();
+        if up < LEANT.1 || !pc.holes.is_empty() || own >= 0.98 * crate::geom::area(&crate::geom::hull(pc.outline.clone())).abs() {
+            return hull();
+        }
+        if up >= LEANT.0 {
+            let z = (pc.bottom + pc.top) / 2.0;
+            let mut ring: Vec<P2> = pc.outline.iter().map(|q| flat([q.0, q.1, z])).collect();
+            if crate::geom::area(&ring) < 0.0 {
+                ring.reverse();
+            }
+            return if ring.iter().all(finite) { ring } else { hull() };
+        }
+        if pc.tris.len() > MOST {
+            return hull();
+        }
+        silhouette(pc.tris.iter().map(|t| (t.map(|p| p.map(f64::to_bits)), t.map(flat)))).unwrap_or_else(hull)
+    }
+}
+
+/// The outline seen from above of a closed body, its triangles given as their corners' keys and where those fall in plan: the
+/// longest way round between what faces up and what doesn't, counter-clockwise. None where that makes no loop.
+fn silhouette(tris: impl Iterator<Item = ([[u64; 3]; 3], [P2; 3])>) -> Option<Vec<P2>> {
+    use std::collections::BTreeMap;
+    let mut at: BTreeMap<[u64; 3], P2> = BTreeMap::new();
+    let mut edges: std::collections::BTreeSet<([u64; 3], [u64; 3])> = Default::default();
+    for (keys, plan) in tris {
+        if !plan.iter().all(|p| p.0.is_finite() && p.1.is_finite()) || crate::geom::area(&plan) <= 1e-3 {
+            continue;
+        }
+        at.extend(keys.into_iter().zip(plan));
+        for (i, j) in [(0, 1), (1, 2), (2, 0)] {
+            // An edge between two that face up is walked both ways, and is no rim.
+            if !edges.remove(&(keys[j], keys[i])) {
+                edges.insert((keys[i], keys[j]));
+            }
+        }
+    }
+    let mut next: BTreeMap<[u64; 3], Vec<[u64; 3]>> = BTreeMap::new();
+    for (a, b) in edges {
+        next.entry(a).or_default().push(b);
+    }
+    let mut best: Option<(f64, Vec<P2>)> = None;
+    while let Some(start) = next.iter().find(|(_, to)| !to.is_empty()).map(|(k, _)| *k) {
+        let mut ring = Vec::new();
+        let mut here = start;
+        while let Some(to) = next.get_mut(&here).and_then(Vec::pop) {
+            ring.extend(at.get(&here).copied());
+            here = to;
+            if here == start {
+                break;
+            }
+        }
+        let area = crate::geom::area(&ring);
+        if here == start && ring.len() >= 3 && best.as_ref().is_none_or(|(most, _)| area > *most) {
+            best = Some((area, ring));
+        }
+    }
+    best.filter(|(area, _)| *area > 0.0).map(|(_, ring)| ring)
 }
 
 /// `v` turned by the least turn that takes the vertical to `n`, a unit vector (Rodrigues' formula about up × n).

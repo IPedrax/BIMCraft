@@ -131,6 +131,9 @@ pub(crate) struct Site {
     /// A component's connector of the carrier is there (a fixture's, a valve's, a fitting placed by hand): it serves the
     /// joint, which takes no fitting.
     pub blocked: bool,
+    /// The runs the fitting standing there joins, in its connectors' order: of two ways round as good as each other, the way
+    /// it stands is kept. Copies have GUIDs of their own, which would turn half of them round.
+    pub kept: Vec<Guid>,
 }
 
 impl Site {
@@ -167,7 +170,7 @@ fn arm_of(m: &Model, id: Id, at_end: bool) -> Option<Arm> {
         imported: r.imported.is_some(),
         join: r.join,
         other,
-        system: r.system.clone(),
+        system: m.run_system(e.category(), r).to_string(),
     })
 }
 
@@ -176,7 +179,7 @@ fn arm_of(m: &Model, id: Id, at_end: bool) -> Option<Arm> {
 pub(crate) fn sites(m: &Model, at: P3, ports: &Ports, index: &crate::walls::Index) -> Vec<Site> {
     let mut out: BTreeMap<Carrier, Site> = BTreeMap::new();
     fn site(out: &mut BTreeMap<Carrier, Site>, at: P3, c: Carrier) -> &mut Site {
-        out.entry(c).or_insert_with(|| Site { at, carrier: c, arms: Vec::new(), hosts: Vec::new(), blocked: false })
+        out.entry(c).or_insert_with(|| Site { at, carrier: c, arms: Vec::new(), hosts: Vec::new(), blocked: false, kept: Vec::new() })
     }
     for p in ports.near(at) {
         match p.end {
@@ -306,6 +309,9 @@ pub(crate) fn raw_want(m: &Model, site: &Site, existing: &[(Id, Component)]) -> 
     if site.blocked || site.arms.iter().any(|a| !a.join) {
         return Want::Nothing;
     }
+    let kept: Vec<Guid> = existing.iter().filter_map(|(_, c)| c.fitting.as_ref()).flat_map(|f| f.joins.iter().flatten().copied()).collect();
+    let standing = Site { kept, ..site.clone() };
+    let site = &standing;
     let Some(lead) = first(site) else { return Want::Nothing };
     let Some(pref) = preference(m, lead) else { return Want::Nothing };
     // A family and type chosen by hand: kept, and sized. One that no longer fits its runs gives way to what the rules pick.
@@ -577,15 +583,16 @@ struct Frame {
     swap: bool,
 }
 
-/// Which of two arms comes first as an inlet: the larger, then the lower GUID.
+/// Which of two arms comes first as an inlet: the larger, then the one the fitting there has first, then the lower GUID.
 fn inlet_order(site: &Site, a: usize, b: usize) -> [(usize, usize); 2] {
     let (x, y) = (&site.arms[a], &site.arms[b]);
     let bigger = |p: &Arm| p.sec.width.max(p.sec.depth);
-    if bigger(y) > bigger(x) + 1e-9 || ((bigger(y) - bigger(x)).abs() <= 1e-9 && y.guid < x.guid) {
-        [(b, a), (a, b)]
-    } else {
-        [(a, b), (b, a)]
-    }
+    let stands = |p: &Arm| site.kept.iter().position(|g| *g == p.guid);
+    let second = match (stands(x), stands(y)) {
+        (Some(i), Some(j)) if i != j => j < i,
+        _ => y.guid < x.guid,
+    };
+    if bigger(y) > bigger(x) + 1e-9 || ((bigger(y) - bigger(x)).abs() <= 1e-9 && second) { [(b, a), (a, b)] } else { [(a, b), (b, a)] }
 }
 
 /// The frames `role`'s part can stand in at `site`, the likeliest first. `open` lets a fitting chosen by hand keep
@@ -1299,7 +1306,7 @@ fn solve_points(m: &mut Model, points: Vec<P3>, extra: &BTreeSet<Guid>, reach: b
         // A joint with no run left: a fitting there that names a run the model hasn't goes; one whose runs are all there,
         // moved off it, is stale and stays until `fittings {prune}`.
         if sites(m, p, &ports, &index).is_empty() {
-            let empty = Site { at: p, carrier: Carrier::Pipe, arms: Vec::new(), hosts: Vec::new(), blocked: false };
+            let empty = Site { at: p, carrier: Carrier::Pipe, arms: Vec::new(), hosts: Vec::new(), blocked: false, kept: Vec::new() };
             for carrier in Carrier::ALL {
                 let site = Site { carrier, ..empty.clone() };
                 for (id, c) in existing(m, &site, extra) {
@@ -1431,7 +1438,7 @@ impl Scope {
         site.arms.iter().any(|a| {
             let r = m.elements.get(a.id).and_then(Element::run);
             self.level.is_none_or(|l| a.level == l)
-                && self.system.as_ref().is_none_or(|s| r.is_some_and(|r| &r.system == s))
+                && self.system.as_ref().is_none_or(|s| r.is_some_and(|r| m.run_system(site.carrier.category(), r) == s))
                 && self.ids.as_ref().is_none_or(|ids| ids.contains(&a.id))
         })
     }
@@ -1442,7 +1449,7 @@ impl Scope {
         let Some((carrier, r)) = routed(e) else { return false };
         self.carrier.is_none_or(|c| c == carrier)
             && self.level.is_none_or(|l| r.level == l)
-            && self.system.as_ref().is_none_or(|s| &r.system == s)
+            && self.system.as_ref().is_none_or(|s| m.run_system(carrier.category(), r) == s)
             && self.ids.as_ref().is_none_or(|ids| ids.contains(&id))
     }
 }

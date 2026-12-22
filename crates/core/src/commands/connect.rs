@@ -33,8 +33,9 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
         return Err(bad(C, format!("{target} is no pipe, duct, cable tray or conduit: `to` names the run to join into")));
     };
     let run = run.clone();
+    let system = m.run_system(carrier.category(), &run).to_string();
     let placed = m.component_connectors(c);
-    let domain = (!run.system.is_empty()).then(|| m.systems(carrier).get(&run.system).map(|s| s.classification.clone())).flatten();
+    let domain = (!system.is_empty()).then(|| m.systems(carrier).get(&system).map(|s| s.classification.clone())).flatten();
     // Its connectors of the run's carrier, by their place among the family's.
     let mine: Vec<(usize, &crate::family::PlacedConnector)> =
         placed.iter().enumerate().filter(|(_, (v, at, d))| v.kind.carrier() == Some(carrier) && at.is_some() && d.is_some()).collect();
@@ -119,6 +120,7 @@ pub(super) fn connect(s: &mut Session, p: &Value) -> R {
                 Run {
                     size,
                     roll: 0.0,
+                    slope_arrow: true,
                     imported: None,
                     type_name: run.type_name.clone(),
                     level: run.level,

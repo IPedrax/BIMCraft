@@ -1156,9 +1156,12 @@ marked. With no fetcher or no tile, the map is its lines of latitude and longitu
 
 Their tools draw with fittings shown before the click: the elbow, tee or reducer the click would place is worked out by
 the click's own command on a copy of the model (`routing::tools::preview`) and drawn as the run is. The Options Bar adds Size
-(the type's routing preference's sizes), Slope (pipes), Inherit Elevation, Inherit Size and Tag on Placement; a component's
+(the type's routing preference's sizes), Slope (pipes), Inherit Elevation, Inherit Size and Tag on Placement. They draw in
+plans, sections, elevations and the 3D view, on its active work plane (`route_draw.rs`;
+[routing](routing.md#drawing-in-every-view)); ducts have the HVAC tab. A component's
 connectors snap as connectors. A selected fitting shows Revit's `+` and `−`; Show Disconnects marks open ends; the Routing
-panel of a selection holds Connect Into, Cap Open Ends, Reapply Type, Change Slope and Routing Preferences. The window's part
+panel of a selection holds Connect Into, Cap Open Ends, Reapply Type, Change Slope (its slope typed in the Options Bar) and
+Routing Preferences; Type Properties has the type's System Type and insulation, Properties a pipe's Slope Arrow. The window's part
 is `routing.rs`; what it does is in [routing](routing.md#the-desktop-drawing-with-fittings). Components selected with connectors offer Generate Layout,
 a panel of its own that pages through the core's solutions over the plan and builds the one shown (`generate_layout.rs`;
 [routing](routing.md#auto-routing-route-and-generate-layout)).

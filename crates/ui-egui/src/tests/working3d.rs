@@ -219,11 +219,13 @@ fn a_brace_from_a_floors_top_to_a_walls_top_climbs_from_one_face_to_the_other() 
 }
 
 #[test]
-fn pipes_conduits_and_trays_run_on_a_floors_top_in_the_3d_view() {
+fn pipes_conduits_and_trays_run_on_the_work_plane_at_their_offset_over_a_floor_in_the_3d_view() {
     let script = format!("{BOX}\nfloor {{\"offset\": 500}}");
     for (name, mut h) in views(&script) {
         for (k, category) in ["pipe", "conduit", "cabletray"].into_iter().enumerate() {
             h.state_mut().set_tool(Tool::Run(category, None));
+            // On the active work plane, the first level, at the Options Bar's offset: not on the face under the cursor.
+            h.state_mut().beam_offset = "500".into();
             let y = 4000.0 + 500.0 * k as f64;
             for p in [[1000.0, y, 500.0], [3500.0, y, 500.0]] {
                 let at = h.state().screen3(p);
@@ -313,9 +315,6 @@ fn over_empty_space_each_tool_says_what_it_needs_in_the_3d_view() {
     for (tool, says) in [
         (Tool::Wall(Vec::new()), "Place Wall"),
         (Tool::Run("beam", None), "Place Beam"),
-        (Tool::Run("pipe", None), "Place Pipe"),
-        (Tool::Run("conduit", None), "Place Conduit"),
-        (Tool::Run("cabletray", None), "Place Cable Tray"),
         (Tool::Column, "Place Column"),
         (Tool::Stand("structuralcolumn"), "Place Structural Column"),
         (Tool::Stand("footing"), "Place Isolated Footing"),
@@ -326,6 +325,14 @@ fn over_empty_space_each_tool_says_what_it_needs_in_the_3d_view() {
         click_at(&mut h, empty);
         let s = &h.state().status;
         assert!(s.error && s.text.contains(says) && s.text.contains("level face"), "{tool:?}: {}", s.text);
+    }
+    // A pipe, a conduit and a cable tray go on the work plane, which a level view sees edge-on.
+    for (tool, says) in [("pipe", "Place Pipe"), ("conduit", "Place Conduit"), ("cabletray", "Place Cable Tray")] {
+        h.state_mut().set_tool(Tool::Run(tool, None));
+        h.state_mut().status = crate::Status::default();
+        click_at(&mut h, empty);
+        let s = &h.state().status;
+        assert!(s.error && s.text.contains(says) && s.text.contains("edge-on"), "{tool}: {}", s.text);
     }
     // Floors and ceilings sketch on the work plane, which a level view sees edge-on.
     for name in ["Floor", "Ceiling"] {

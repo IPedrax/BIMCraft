@@ -286,7 +286,7 @@ impl Category {
                 ("tap", ".JUNCTION."),
             ],
             // A cable carrier fitting's: IFC4 has a tee and a cross of its own, and calls a transition a reducer; it has no
-            // coupling, which goes out as NOTDEFINED (the only kind that does, so it reads back).
+            // coupling and no cap, which go out as NOTDEFINED (read back as the first of them, a coupling).
             Category::CableTrayFitting | Category::ConduitFitting => &[
                 ("bend", ".BEND."),
                 ("tee", ".TEE."),
@@ -294,6 +294,7 @@ impl Category {
                 ("cross", ".CROSS."),
                 ("transition", ".REDUCER."),
                 ("coupling", ".NOTDEFINED."),
+                ("cap", ".NOTDEFINED."),
             ],
             _ => &[],
         }

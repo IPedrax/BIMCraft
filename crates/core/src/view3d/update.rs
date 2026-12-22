@@ -143,7 +143,7 @@ impl Scene {
         for st in &self.strokes {
             kept.entry(st.owner).or_default().push(st.clone());
         }
-        if kept.is_empty() && after.families.values().all(|f| f.model_lines.is_empty()) {
+        if kept.is_empty() && after.families.values().all(|f| f.model_lines.is_empty()) && !crate::routing::shape::any_lines(after) {
             return Vec::new();
         }
         let mut out = Vec::new();
@@ -488,7 +488,7 @@ fn copies_of(
         let mut out = Vec::with_capacity(plants.len());
         let mut first = 0;
         for c in &plants {
-            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c), None);
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
@@ -502,7 +502,41 @@ fn copies_of(
         }
         return out;
     }
+    if crate::routing::preference::routed(e).is_some() {
+        return tubes_of(m, id, e, keys, shapes);
+    }
     copy_of(m, id, e, keys, shapes).map(|copy| (0, copy)).into_iter().collect()
+}
+
+/// The two copies a round routed run is, one after the other as its solids are: its hollow tube, seen at Fine, and its solid
+/// one, seen at the other levels. A conduit bent in the run is more than one tube, and a mitred end is its own: their own
+/// triangles, as [`copies_in`] finds.
+fn tubes_of(
+    m: &Model,
+    id: Id,
+    e: &Element,
+    keys: &mut HashMap<ShapeKey, usize>,
+    shapes: &mut Vec<Vec<[P3; 3]>>,
+) -> Vec<(usize, ComponentInstance)> {
+    let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) else { return Vec::new() };
+    if !g.round || (matches!(e, Element::Conduit(_)) && crate::routing::carriers::bends(m, id).iter().any(Option::is_some)) {
+        return Vec::new();
+    }
+    let colour = m.system_colour(e).or_else(|| m.materials.get(&t.material).map(|x| x.color)).unwrap_or_default();
+    let k = crate::routing::shape::bore(m, e, g.width);
+    let place = crate::routing::fitting::drawn(m, id, &g).0;
+    let mut out = Vec::with_capacity(2);
+    let mut first = 0;
+    for bore in [(k * 1000.0).round() as u32, 0] {
+        let shape = *keys.entry(ShapeKey::Tube(t.material.clone(), bore, colour)).or_insert_with(|| {
+            shapes.push(if bore == 0 { crate::runs::unit_tube().0 } else { crate::routing::shape::unit_hollow(k).0 });
+            shapes.len() - 1
+        });
+        out.push((first, place.tube_place(id, shape)));
+        first += shapes.get(shape).map_or(0, Vec::len);
+    }
+    out.retain(|(_, c)| c.solid());
+    out
 }
 
 /// The one copy a component or a round run is.
@@ -517,7 +551,11 @@ fn copy_of(
         // A placed cut depends on the cutter as well as the component. Keep the actual triangles on an edit.
         Element::Component(c) if !c.void_cuts.is_empty() => None,
         Element::Component(c) => {
-            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c));
+            // Its forms at each detail level (a tray's fitting's) are more than one shape, seen one at a time.
+            if m.families.get(&c.family).and_then(|f| f.routing.as_ref()).is_some_and(|r| r.carrier == crate::routing::Carrier::CableTray) {
+                return None;
+            }
+            let key = ShapeKey::Family(crate::component_geometry::SharedComponents::key(m, c), m.system_colour(e));
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
@@ -533,11 +571,7 @@ fn copy_of(
             if !g.round || t.profile.is_some() {
                 return None;
             }
-            // A conduit bent in the run is more than one tube: its own triangles.
-            if matches!(e, Element::Conduit(_)) && crate::routing::carriers::bends(m, id).iter().any(Option::is_some) {
-                return None;
-            }
-            let key = ShapeKey::Tube(t.material.clone());
+            let key = ShapeKey::Tube(t.material.clone(), 0, m.materials.get(&t.material).map(|x| x.color).unwrap_or_default());
             let shape = match keys.get(&key) {
                 Some(n) => *n,
                 None => {
@@ -546,7 +580,7 @@ fn copy_of(
                     shapes.len() - 1
                 }
             };
-            Some(crate::routing::fitting::drawn(m, id, &g).0.tube_place(id, shape)).filter(ComponentInstance::solid)
+            Some(g.tube_place(id, shape)).filter(ComponentInstance::solid)
         }
     }
 }

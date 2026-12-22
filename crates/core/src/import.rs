@@ -3863,6 +3863,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 material: material.clone(),
                 profile: profile.clone(),
                 clear_section: None,
+                system: String::new(),
+                insulation: None,
                 lift: 0.0,
             },
         );
@@ -3887,6 +3889,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
         let run = Run {
             size: None,
             roll: 0.0,
+            slope_arrow: true,
             imported: None,
             type_name,
             level,

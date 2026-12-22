@@ -191,6 +191,11 @@ impl Ports {
         self.of.is_empty()
     }
 
+    /// Every port, an element's together.
+    pub fn iter(&self) -> impl Iterator<Item = &Port> {
+        self.of.values().flat_map(|c| c.values().flatten())
+    }
+
     /// The same as `other`, numbers to the bit: what the index brought up to date is held to.
     pub fn same(&self, other: &Ports) -> bool {
         let flat = |p: &Ports| -> Vec<(Cell, Vec<Port>)> {

@@ -34,7 +34,7 @@ pub fn of(m: &Model, id: Id) -> Option<(f64, P3, P3)> {
 /// The classification of pipe `id`'s system (`waste`, `storm`…), where the codes define it.
 pub fn domain(m: &Model, id: Id) -> Option<String> {
     let r = m.elements.get(id)?.run()?;
-    m.systems(Carrier::Pipe).get(&r.system).map(|s| s.classification.clone())
+    m.systems(Carrier::Pipe).get(m.run_system("pipe", r)).map(|s| s.classification.clone())
 }
 
 /// Whether pipe `id` runs horizontal, as the plumbing code tells (a drain at 2 % is).

@@ -83,7 +83,8 @@ fn is_auto_fitting(m: &Model, id: Id) -> bool {
 }
 
 fn system_of(m: &Model, id: Id) -> Option<&str> {
-    m.elements.get(id)?.run().map(|r| r.system.as_str())
+    let e = m.elements.get(id)?;
+    e.run().map(|r| m.run_system(e.category(), r))
 }
 
 /// The fixture a joint is, if it is one: a component of a fixture's or a drain's category, not a fitting.

@@ -351,7 +351,12 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// a conduit's preference may bend in the run (`RoutingPreference::bend_in_run`), and a fitting's contract may name its
 /// host's size and its radius (`FittingRole::host`, `radius`); a build that reads up to 34 would draw a rolled duct upright,
 /// try a radius elbow where it doesn't fit, and lose those on save. A file of 34 needs no step: it holds none.
-pub const FORMAT: u32 = 35;
+/// 36: a pipe, duct, cable tray or conduit type names the system its runs are of (`RunType::system`), which a run without
+/// one of its own takes, and a pipe's or a duct's type its insulation (`RunType::insulation`); a pipe may hide its slope
+/// arrow (`Run::slope_arrow`); a routing preference may name no segments, its type then one size; a tray's segment may say how
+/// far apart its rungs are (`Segment::rungs`). A build that reads up to 35 would lose the systems, and what is worked
+/// out by them, on save. A file of 35 needs no step: its runs keep the systems they name.
+pub const FORMAT: u32 = 36;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
 
@@ -2705,6 +2710,8 @@ pub struct Run {
     /// the runs and walls they meet; an unjoined run's ends stay square and follow no one.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub join: bool,
+    /// The system it is of, where it isn't its type's ([`Model::run_system`]): what an imported run or a command names. The type's
+    /// (`RunType::system`) is where a project sets it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system: String,
     /// Its size, where its type has a routing preference: one its segments list (`routing::Size`). None, the type's.
@@ -2714,6 +2721,9 @@ pub struct Run {
     /// side, its width standing where its depth was (`routing::carriers::on_side`).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub roll: f64,
+    /// A pipe's: whether plans draw its slope arrow where it falls (an instance parameter, Slope Arrow): on unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub slope_arrow: bool,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -5638,6 +5648,13 @@ pub struct RunType {
     /// fittings that join them (`routing::preference`). None, the type is one size, `width` by `depth`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routing: Option<crate::routing::RoutingPreference>,
+    /// The system the runs of a pipe, duct, cable tray or conduit type are of, by name (the building codes' `pipe_systems` and
+    /// so on): its colour is what they are drawn in ([`Model::run_colour`]). Empty, none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub system: String,
+    /// A pipe or duct type's insulation, round every run of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insulation: Option<crate::routing::Insulation>,
 }
 
 /// The categories whose elements are runs, as `Element::run` returns them.
@@ -7273,6 +7290,8 @@ impl Model {
             profile: None,
             clear_section: None,
             lift: 0.0,
+            system: String::new(),
+            insulation: None,
         };
         let beams = [
             ("Beam 200 x 500", run(200.0, 500.0, false, "Concrete")),
@@ -7390,6 +7409,7 @@ impl Model {
         for (category, name, t) in crate::routing::starters::run_types(&m, language) {
             m.types.runs.entry(category.to_string()).or_default().insert(name.to_string(), t);
         }
+        crate::routing::starters::complete(&mut m);
         let level = language.word("Level");
         m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
         m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));
@@ -13553,6 +13573,8 @@ impl Model {
                 if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
                     return Err(format!("{who}: material `{}` isn't in the library; add it with `material`", t.material));
                 }
+                text(&who, "system", &t.system)?;
+                crate::routing::system::check_type(&who, cat, t, self)?;
             }
         }
         for (n, t) in &self.types.stair {
@@ -15353,6 +15375,9 @@ impl Model {
                     coord(&format!("{who} end_offset"), o)?;
                 }
                 text(&who, "system", &r.system)?;
+                if !r.slope_arrow && category != "pipe" {
+                    return Err(format!("{who}: only a pipe has a slope arrow to hide (`slope_arrow`)"));
+                }
                 if r.roll != 0.0 {
                     if !matches!(category, "duct" | "cabletray") {
                         return Err(format!("{who}: only a duct or a cable tray is turned on its side (`roll`)"));

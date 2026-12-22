@@ -121,8 +121,9 @@ fn drain_meeting(s: &Session, vent: &Tree, system: &str) -> Result<String, Strin
                 _ => continue,
             };
             let Some(r) = m.elements.get(run).and_then(|e| e.run()) else { continue };
-            if r.system != system && systems.get(&r.system).is_some_and(|d| d.classification == "waste") {
-                found.insert(r.system.clone());
+            let own = m.run_system("pipe", r);
+            if own != system && systems.get(own).is_some_and(|d| d.classification == "waste") {
+                found.insert(own.to_string());
             }
         }
     }

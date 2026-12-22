@@ -327,10 +327,14 @@ impl BimApp {
             self.settings_button(ui, Icon::Pipe, "Pipe Settings", tip, Discipline::Plumbing, &["pipe_segments", "pipe_systems"]);
             self.show_disconnects_button(ui);
         });
-        // Ducts, until HVAC has a tab of its own (#444): the duct tool (DU) and its settings, the mechanical code's sections.
-        panel(ui, msg!("HVAC"), |ui| {
+    }
+
+    /// The HVAC tab: the duct tool (DU) and its settings, the mechanical code's sections.
+    pub(crate) fn hvac_tab(&mut self, ui: &mut Ui) {
+        self.tools(ui, "Select", &[(Icon::Modify, "Modify", "Modify (MD): select elements", Tool::Modify)]);
+        panel(ui, msg!("Ducts"), |ui| {
             let duct = (
-                Icon::CableTray,
+                Icon::Duct,
                 "Duct",
                 msg!(
                     "Duct (DU): click its start and its end; a chain of clicks makes a duct for each step, its fittings shown before the click"
@@ -341,7 +345,8 @@ impl BimApp {
             let tip = msg!(
                 "Duct Settings: the duct segments (round and rectangular sizes) and the duct systems, in the mechanical code of Manage > Building Codes"
             );
-            self.settings_button(ui, Icon::Settings, "Duct Settings", tip, Discipline::Mechanical, &["duct_segments", "duct_systems"]);
+            self.settings_button(ui, Icon::Duct, "Duct Settings", tip, Discipline::Mechanical, &["duct_segments", "duct_systems"]);
+            self.show_disconnects_button(ui);
         });
     }
 }

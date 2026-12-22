@@ -2042,7 +2042,7 @@ pub static ALL: &[Command] = &[
         "pipe",
         ui_msg!("Pipe"),
         &["PI"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?} a pipe for each \
+        "{points: [[x,y],…] | [[x,y,z],…], closed?, type?, level?, offset?, end_offset?, slope?, justify?: top|centre|bottom, system?, size?, slope_arrow?} a pipe for each \
          segment of the points: its section the type's (category pipe: round, `width` the outside diameter), its `justify` line \
          (centre by default) `offset` mm over the level at its start (0: at the level) and `end_offset` at its end (the same: level), \
          for a single segment, so a drain falls and a riser rises; the same point twice and two heights make one stand upright. \
@@ -2050,40 +2050,43 @@ pub static ALL: &[Command] = &[
          `size` is a nominal size its type's routing preference's segments list (Building Codes, Pipe Segments): its section \
          then that size's. `slope` (per cent; not with `end_offset`) draws a drain falling: each pipe starts where the last \
          ended and falls `slope` along its plan length from `offset`, the drawing's way downhill (negative rises); a pipe falling \
-         under the plumbing code's least slope is named in the reply's `warnings`",
+         under the plumbing code's least slope is named in the reply's `warnings`. `slope_arrow: false` hides the arrow a plan \
+         draws beside it where it falls. Points [x,y,z] (the model's heights, with no `offset`, `end_offset` or `slope`) draw \
+         it in space, a riser and the runs either side of it in one; every run command takes them. Without `system` it is of its type's",
         pipe,
     ),
     edit(
         "duct",
         ui_msg!("Duct"),
         &["DU"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?, roll?} a duct for each \
+        "{points: [[x,y],…] | [[x,y,z],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?, roll?} a duct for each \
          segment of the points: its section the type's (category duct: `width` across by `depth` deep, or round, `width` the \
          diameter), its `justify` line (centre by default) `offset` mm over the level at its start (0: at the level) and \
          `end_offset` at its end (the same: level), for a single segment; the same point twice and two heights make one stand \
          upright. `system` names the system it belongs to (\"Supply air\", \"Exhaust\"). \
          `size` is a nominal size or {width, depth} its type's routing preference's segments list. `roll` (0, 90, 180 or 270 \
          degrees about its axis) turns a rectangular duct on its side: at 90 its width stands where its depth was, and its \
-         fittings turn with it",
+         fittings turn with it. Points [x,y,z] draw it in space, as `pipe`'s do. Without `system` it is of its type's",
         duct,
     ),
     edit(
         "conduit",
         ui_msg!("Conduit"),
         &["CN"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?} a conduit (eletroduto) \
-         for each segment of the points, as `pipe` lays them: round, `width` its outside diameter; `system` names its circuit. \
-         `size` is a nominal size its type's routing preference's segments list",
+        "{points: [[x,y],…] | [[x,y,z],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?} a conduit (eletroduto) \
+         for each segment of the points, as `pipe` lays them: round, `width` its outside diameter; `system` names its circuit, its \
+         type's without. `size` is a nominal size its type's routing preference's segments list. Points [x,y,z] draw it in space, \
+         as `pipe`'s do",
         conduit,
     ),
     edit(
         "cable_tray",
         ui_msg!("Cable Tray"),
         &["CT"],
-        "{points: [[x,y],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?, roll?} a cable tray (eletrocalha) \
+        "{points: [[x,y],…] | [[x,y,z],…], closed?, type?, level?, offset?, end_offset?, justify?: top|centre|bottom, system?, size?, roll?} a cable tray (eletrocalha) \
          for each segment of the points, as `pipe` lays them: its section the type's `width` across by `depth` deep, \
          or `size` {width, depth}, one its type's routing preference's segments list; `roll` (0, 90, 180 or 270) turns it on its \
-         side, as a duct's",
+         side, as a duct's. Points [x,y,z] draw it in space, as `pipe`'s do. Without `system` it is of its type's",
         cable_tray,
     ),
     edit(
@@ -2810,14 +2813,19 @@ pub static ALL: &[Command] = &[
         &[],
         "{category: wall|floor|ceiling|door|window|column|structuralcolumn|footing|roof|railing|room|toposolid|framing|beam|stripfooting|pipe|duct|conduit|\
          cabletray|wire|downconductor|groundconductor|cable|curtainpanel|mullion|cornermullion, name, thickness? | width?, height?, sill?, operation? | width?, depth?, round?, \
-         material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
+         material?, profile?, shape?, web?, flange?, radius?, clear_section?, routing?, system?, insulation? | height?, spacing?, rails?, posts?, panel?, transition?, extra?, extension?, plan?, line_visible?, line_hidden? | floor?, floor_offset?, ceiling?, ceiling_offset?, colour?\
          | spacing?, layout?, thickness?, depth?, material?, bottom_plates?, top_plates?, kings?, jacks?, window_rough?, door_rough?, headers?, \
          sill_plates?, corner?, tee?, blocking?, stock?, rim?, lap?, bridging?, trimmers?, under_partitions?, ridge?} creates the type, or \
          changes it everywhere it's used. \
          A pipe, duct, cable tray or conduit type's `routing` ({segments: [{segment, min?, max?}], elbow?, junction?, cross?, \
          transition?, union?, cap?, tap?: [{family, type?, min?, max?}], preferred_junction?: tee|wye|tap, angles?}, or null) is its \
          routing preference: its runs then take a `size` of their own from those segments (Building Codes: pipe segments in \
-         plumbing, duct segments in mechanical, tray and conduit segments in electrical), each range over nominal sizes. \
+         plumbing, duct segments in mechanical, tray and conduit segments in electrical), each range over nominal sizes; with no \
+         segments the type is one size, joined with the fittings it names. `routing: \"standard\"` puts the built-in fittings of \
+         every part in place of its own, loading those the project lacks; a new type that says nothing of `routing` has them. \
+         Its `system` (one the codes define: pipe, duct, cable tray and conduit systems; null for none) is the system every run \
+         of it is of, whose colour they are drawn in. A pipe or duct type's `insulation` ({thickness, material?}, or null) is \
+         round every run of it. \
          A wall type's `framing` (a framing type's name, null for none) frames every wall of it: one of its structure layers \
          must be marked `framed` (its layers' `framed: true`, one at most), and that layer is kept as thick as the framing \
          type's `depth`. A framing type (see `frame`; all mm, every field optional, a new one starting from 2x4 at 16\" for a bearing wall) has \
@@ -6569,6 +6577,20 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
                 // A duct's or a tray's turn about its axis (`Run::roll`), which Properties edits.
                 if matches!(e, Element::Duct(_) | Element::CableTray(_)) {
                     extra.insert("roll".into(), json!(e.run().map_or(0.0, |r| r.roll)));
+                }
+                // The system it is of, its own or its type's, and its insulation, its type's.
+                if let Some(r) = e.run().filter(|_| crate::routing::Carrier::of(e.category()).is_some()) {
+                    let system = m.run_system(e.category(), r);
+                    if !system.is_empty() {
+                        extra.insert("system".into(), json!(system));
+                    }
+                    if e.category() == "pipe" {
+                        extra.insert("slope_arrow".into(), json!(r.slope_arrow));
+                    }
+                }
+                if let Some(i) = m.run_insulation(e) {
+                    extra.insert("insulation_thickness".into(), json!(i.thickness));
+                    extra.insert("insulation_material".into(), json!(i.material));
                 }
                 if let Some(pr) = &t.profile {
                     // shortcut: a beam of no material is weighed as steel too, until materials carry a density.
@@ -20866,6 +20888,8 @@ fn from_catalogue(s: &mut Session, p: &Value, category: &str) {
             material,
             profile: Some(profile),
             clear_section: None,
+            system: String::new(),
+            insulation: None,
             lift: 0.0,
         };
         m.types.runs.entry("beam".into()).or_default().insert(name.to_string(), t);
@@ -20903,7 +20927,20 @@ pub fn command_of(category: &str) -> &'static str {
 /// makes them, not yet in the model: a tool previews what a click would make.
 pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, String> {
     let c = command_of(category);
-    let mut pts = points(c, p, "points")?;
+    // Points in space, [x, y, z] in the model: each run goes from one's height to the next's, so a riser and the run on from
+    // it are one command.
+    let spatial = p.get("points").and_then(Value::as_array).and_then(|a| a.first()?.as_array()).is_some_and(|q| q.len() == 3);
+    let mut heights: Option<Vec<f64>> = None;
+    let mut pts = if spatial {
+        if let Some(k) = ["offset", "end_offset", "slope"].into_iter().find(|k| !absent(p.get(*k))) {
+            return Err(bad(c, format!("`points` [x, y, z] say each point's height: they take no `{k}`")));
+        }
+        let q = points3(c, p, "points")?;
+        heights = Some(q.iter().map(|q| q[2]).collect());
+        q.iter().map(|q| P2(q[0], q[1])).collect()
+    } else {
+        points(c, p, "points")?
+    };
     if pts.len() < 2 {
         return Err(bad(c, "`points` needs at least 2 points"));
     }
@@ -20911,8 +20948,15 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
         && let Some(&first) = pts.first()
     {
         pts.push(first);
+        if let Some(z) = heights.as_mut()
+            && let Some(&first) = z.first()
+        {
+            z.push(first);
+        }
     }
     let level = level_param(c, m, p, "level")?;
+    let base = m.elevation(level);
+    let heights = heights.map(|z| z.into_iter().map(|z| ((z - base) * 1e6).round() / 1e6 + 0.0).collect::<Vec<f64>>());
     let type_name = type_param(c, p, m, category)?;
     let offset = num(c, p, "offset")?.unwrap_or(0.0);
     let end_offset = num(c, p, "end_offset")?;
@@ -20936,7 +20980,12 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
         Some(n) => serde_json::from_value(Value::String(n.to_lowercase()))
             .map_err(|_| bad(c, format!("`justify` is top, centre or bottom, not `{n}`")))?,
     };
-    let system = string(c, p, "system")?.unwrap_or_default();
+    // Its own only where it isn't its type's, which it follows else.
+    let system = m.own_system(category, &type_name, &string(c, p, "system")?.unwrap_or_default());
+    let slope_arrow = optional_flag(c, p, "slope_arrow")?.unwrap_or(true);
+    if !slope_arrow && category != "pipe" {
+        return Err(bad(c, format!("a {category} has no `slope_arrow`: only a pipe does")));
+    }
     let roll = num(c, p, "roll")?.unwrap_or(0.0);
     if roll != 0.0 {
         if !matches!(category, "duct" | "cabletray") {
@@ -20962,12 +21011,28 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
         }
         None => None,
     };
+    // What stands upright takes its section's turn from the run it carries on, unless it is told one.
+    let told = !absent(p.get("roll"));
+    let risers: Vec<f64> = match &heights {
+        Some(z) if !told && matches!(category, "duct" | "cabletray") => {
+            let base = m.elevation(level);
+            let path: Vec<[f64; 3]> = pts.iter().zip(z).map(|(q, z)| [q.0, q.1, base + z]).collect();
+            crate::routing::carriers::riser_rolls(m, category, &path)
+        }
+        _ => Vec::new(),
+    };
     // At a slope each run starts where the last ended and falls along its plan length.
     let mut height = offset;
     pts.windows(2)
-        .map(|seg| match seg {
+        .enumerate()
+        .map(|(k, seg)| match seg {
             [a, b] => {
+                let between = heights.as_ref().and_then(|z| Some((*z.get(k)?, *z.get(k + 1)?)));
                 let (from, to) = match slope {
+                    _ if between.is_some() => {
+                        let (z0, z1) = between.unwrap_or_default();
+                        (z0, ((z1 - z0).abs() > 1e-6).then_some(z1))
+                    }
                     Some(sl) => {
                         let start = height;
                         height = ((start - sl / 100.0 * a.dist(*b)) * 1e6).round() / 1e6;
@@ -20990,7 +21055,8 @@ pub fn runs_of(m: &Model, p: &Value, category: &str) -> Result<Vec<Element>, Str
                         join: true,
                         system: system.clone(),
                         params: Default::default(),
-                        roll,
+                        roll: risers.get(k).copied().unwrap_or(roll),
+                        slope_arrow,
                     },
                 )
             }
@@ -26185,12 +26251,16 @@ fn routing_param(
     let carrier = crate::routing::Carrier::of(category).ok_or_else(|| {
         bad(c, format!("a {category} type has no routing preference: only a pipe, duct, cable tray or conduit type does"))
     })?;
+    // The standard fittings, put in place of its own once its section is known: its segments stay.
+    if v.as_str() == Some("standard") {
+        return Ok(old);
+    }
     let mut v = v.clone();
     match v.as_object_mut() {
         Some(o) => {
             o.entry("carrier").or_insert_with(|| json!(carrier));
         }
-        None => return Err(bad(c, "`routing` is {segments: [{segment, min?, max?}], elbow?, junction?, …} or null")),
+        None => return Err(bad(c, "`routing` is {segments: [{segment, min?, max?}], elbow?, junction?, …}, \"standard\" or null")),
     }
     let r: crate::routing::RoutingPreference = serde_json::from_value(v).map_err(|e| bad(c, format!("`routing`: {e}")))?;
     r.check(category, &m.segments(carrier), m).map_err(|e| bad(c, format!("`routing`: {e}")))?;
@@ -26466,7 +26536,18 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 }
             };
             let material = string(c, p, "material")?.or(old.as_ref().map(|t| t.material.clone())).unwrap_or_default();
-            let t = crate::model::RunType { routing: None, width, depth, round: false, material, profile, clear_section: None, lift };
+            let t = crate::model::RunType {
+                routing: None,
+                width,
+                depth,
+                round: false,
+                material,
+                profile,
+                clear_section: None,
+                lift,
+                system: String::new(),
+                insulation: None,
+            };
             // Its curbs stand as much higher or lower as its Vertical Offset changed.
             let rise = lift - old.as_ref().map_or(lift, |t| t.lift);
             if rise != 0.0 {
@@ -26484,7 +26565,8 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         }
         run if crate::model::RUN_CATEGORIES.contains(&run) => {
             let old = m.types.runs.get(&cat).and_then(|ts| ts.get(&name)).cloned();
-            let routing = routing_param(c, p, m, &cat, old.as_ref().and_then(|t| t.routing.clone()))?;
+            let mut routing = routing_param(c, p, m, &cat, old.as_ref().and_then(|t| t.routing.clone()))?;
+            let (old_system, old_insulation) = old.as_ref().map_or_else(Default::default, |t| (t.system.clone(), t.insulation.clone()));
             // A routed type's own size, where none is given: its first segment's smallest.
             let first = routing.as_ref().and_then(|r| {
                 let segments = m.segments(r.carrier);
@@ -26494,7 +26576,6 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     None => Some((*s.widths.first()?, *s.depths.first()?, false)),
                 }
             });
-            let types = m.types.runs.entry(cat.clone()).or_default();
             let section = steel(c, p, &cat, old.as_ref().and_then(|t| t.profile.as_ref()))?;
             let (width, depth) = section.size(width, num(c, p, "depth")?);
             let width = width.or(old.as_ref().map(|t| t.width)).or(first.map(|f| f.0)).ok_or_else(|| need("width"))?;
@@ -26507,6 +26588,17 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
             };
             let depth =
                 if round { width } else { depth.or(old.as_ref().map(|t| t.depth)).or(first.map(|f| f.1)).ok_or_else(|| need("depth"))? };
+            // The standard fittings, asked for (`routing: "standard"`) or for a new type that says nothing of its fittings.
+            if let Some(carrier) = crate::routing::Carrier::of(&cat) {
+                let asked = p.get("routing").and_then(Value::as_str) == Some("standard");
+                if asked || (old.is_none() && p.get("routing").is_none()) {
+                    if asked {
+                        crate::routing::starters::load(m, carrier);
+                    }
+                    let segments = routing.map(|r| r.segments).unwrap_or_default();
+                    routing = Some(crate::routing::starters::standard(m, carrier, round, segments));
+                }
+            }
             // A section from the catalogue is steel unless it says.
             let steel_by_default = matches!(section, Steel::Catalogue(..)).then(|| steel_material(&m.language, &m.materials));
             let profile = section.profile(old.as_ref().map(|t| (t.width, t.depth)), (width, depth));
@@ -26515,8 +26607,46 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 None => old.as_ref().and_then(|t| t.clear_section),
             };
             let material = string(c, p, "material")?.or(old.map(|t| t.material)).or(steel_by_default.flatten()).unwrap_or_default();
-            let t = crate::model::RunType { routing, width, depth, round, material, profile, clear_section, lift: 0.0 };
-            types.insert(name.clone(), t.clone());
+            // The system its runs are of, one the codes define; set, its runs take it, whatever they were of.
+            let system = match p.get("system") {
+                None => old_system,
+                Some(Value::Null) => String::new(),
+                Some(v) => {
+                    let v = v.as_str().map(str::trim).ok_or_else(|| bad(c, "`system` is a system's name, or null for none"))?;
+                    let carrier = crate::routing::Carrier::of(&cat).ok_or_else(|| {
+                        bad(c, format!("a {cat} type has no `system`: only a pipe, duct, cable tray or conduit type does"))
+                    })?;
+                    let systems = m.systems(carrier);
+                    if !v.is_empty() && !systems.contains_key(v) {
+                        let have: Vec<&str> = systems.keys().map(String::as_str).collect();
+                        return Err(bad(c, format!("no {} system `{v}`: the codes define {}", carrier.noun(), have.join(", "))));
+                    }
+                    v.to_string()
+                }
+            };
+            let insulation: Option<crate::routing::Insulation> = match p.get("insulation") {
+                None => old_insulation,
+                Some(v) => {
+                    let i: Option<crate::routing::Insulation> = serde_json::from_value(v.clone())
+                        .map_err(|e| bad(c, format!("`insulation` is {{thickness, material?}} or null: {e}")))?;
+                    // None thick is none.
+                    i.filter(|i| i.thickness != 0.0)
+                }
+            };
+            if let Some(i) = &insulation {
+                i.check(&cat, m).map_err(|e| bad(c, format!("{cat} type `{name}`: {e}")))?;
+            }
+            if p.get("system").is_some() {
+                for e in m.elements.values_mut() {
+                    if e.category() == cat
+                        && let Some(r) = e.run_mut().filter(|r| r.type_name == name)
+                    {
+                        r.system.clear();
+                    }
+                }
+            }
+            let t = crate::model::RunType { routing, width, depth, round, material, profile, clear_section, lift: 0.0, system, insulation };
+            m.types.runs.entry(cat.clone()).or_default().insert(name.clone(), t.clone());
             // Its runs' sizes are still ones it comes in.
             if let Some(Some(t)) = m.types.runs.get(&cat).map(|ts| ts.get(&name)) {
                 for (id, e) in m.elements.iter() {
@@ -27350,6 +27480,18 @@ fn modify(s: &mut Session, p: &Value) -> R {
             }
         }
         let mut e2 = serde_json::from_value::<Element>(v).map_err(|e| bad(c, format!("element {id}: {e}")))?;
+        // A run put on another type is of that type's system, where it has one and the command names none; and the system it
+        // is told is its own only where it isn't its type's.
+        let of = e2.category();
+        if crate::routing::Carrier::of(of).is_some()
+            && let Some(r) = e2.run_mut()
+        {
+            let types = m.types.runs.get(of).and_then(|ts| ts.get(&r.type_name)).map_or("", |t| t.system.as_str());
+            let moved = e.run().is_some_and(|was| was.type_name != r.type_name) && !fields.contains_key("system");
+            if r.system == types || (moved && !types.is_empty()) {
+                r.system.clear();
+            }
+        }
         // A Framing System put on another of its types takes the type's kind and rule; its contour and members stay.
         if let (Element::FramingSystem(old), Element::FramingSystem(new)) = (e, &mut e2)
             && (old.type_name != new.type_name || fields.contains_key("type"))
@@ -28814,6 +28956,17 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         // Copied with what cuts it, a copy is cut by that one's copy; copied alone, by nothing.
         if let Some(list) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
             list.retain_mut(|g| hosts.get(g).map(|to| *g = *to).is_some());
+        }
+        // A copied fitting joins the copies of its runs; copied without them, nothing.
+        if let Some(Element::Component(cp)) = m.elements.get_mut(id)
+            && let Some(f) = &mut cp.fitting
+        {
+            for g in &mut f.joins {
+                *g = g.and_then(|g| hosts.get(&g).copied());
+            }
+            if f.joins.iter().all(Option::is_none) {
+                cp.fitting = None;
+            }
         }
         let ties = match m.elements.get_mut(id) {
             Some(Element::Wall(w)) => vec![&mut w.attach_top, &mut w.attach_base],

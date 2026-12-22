@@ -381,11 +381,7 @@ impl BimApp {
                 if climbs {
                     params["end_offset"] = json!(offset + lift.1);
                 }
-                if let Some(made) = self.run(command(category), params) {
-                    // Tag on Placement: the runs just made tagged in this plan.
-                    if self.routing.tag && bimcraft_core::routing::Carrier::of(category).is_some() {
-                        self.run("tag", json!({"ids": made["ids"], "level": level}));
-                    }
+                if self.run(command(category), params).is_some() {
                     self.tool = Tool::Run(category, self.chain.then_some(p));
                 }
             }

@@ -133,6 +133,17 @@ fn fails(s: &mut Session, id: &str, p: Value) -> String {
     e
 }
 
+/// A session whose run types join with no fittings and are of no system: what a run is by itself.
+fn bare() -> Session {
+    let mut s = Session::new();
+    for c in CASES {
+        if crate::routing::Carrier::of(c.category).is_some() {
+            run(&mut s, "type", json!({"category": c.category, "name": c.default_type, "routing": null, "system": null}));
+        }
+    }
+    s
+}
+
 fn made(s: &mut Session, id: &str, p: Value) -> u64 {
     let r = run(s, id, p);
     r["id"].as_u64().or_else(|| ids(&r).first().copied()).unwrap()
@@ -153,7 +164,7 @@ fn columns(c: &Case) -> Value {
 #[test]
 fn a_run_of_the_mep_is_made_between_points_one_for_each_segment_centred_on_its_height() {
     for c in CASES {
-        let mut s = Session::new();
+        let mut s = bare();
         let r = run(&mut s, c.command, json!({"points": [[0, 0], [6000, 0], [6000, 4000]]}));
         let made = ids(&r);
         assert_eq!(made.len(), 2, "{}", c.category);
@@ -230,7 +241,7 @@ fn types_of_a_run_are_made_and_changed_with_type_round_or_not_and_in_a_material(
         let made = run(
             &mut s,
             "type",
-            json!({"category": c.category, "name": "Mine", "width": 75, "depth": 75, "round": c.round, "material": "Metal"}),
+            json!({"category": c.category, "name": "Mine", "width": 75, "depth": 75, "round": c.round, "material": "Metal", "routing": null}),
         );
         assert_eq!(made["type"], json!({"width": 75.0, "depth": 75.0, "round": c.round, "material": "Metal"}), "{}", c.category);
         let id = ids(&run(&mut s, c.command, json!({"points": [[0, 0], [3000, 0]], "type": "Mine"})))[0];
@@ -367,9 +378,17 @@ fn the_3d_view_has_a_solid_for_a_run() {
         let mine: Vec<_> = solids.iter().filter(|x| x.owner() == a).collect();
         let w = element_json(&s.model, a)["width"].as_f64().unwrap();
         let depth = element_json(&s.model, a)["depth"].as_f64().unwrap();
-        let (lo, hi) = mine[0].heights();
+        let (lo, hi) = (
+            mine.iter().map(|x| x.heights().0).fold(f64::INFINITY, f64::min),
+            mine.iter().map(|x| x.heights().1).fold(f64::NEG_INFINITY, f64::max),
+        );
         assert!((lo - (2400.0 - depth / 2.0)).abs() < 1e-6 && (hi - (2400.0 + depth / 2.0)).abs() < 1e-6, "{}: {lo} {hi} {w}", c.category);
-        assert_eq!(matches!(mine.as_slice(), [crate::view3d::Solid::Mesh { round: true, .. }]), c.round, "{}", c.category);
+        let round = !mine.is_empty() && mine.iter().all(|x| matches!(x, crate::view3d::Solid::Mesh { round: true, .. }));
+        assert_eq!(round, c.round, "{}", c.category);
+        // A pipe, a duct, a tray and a conduit are hollow at Fine and solid at Medium: one of the two is seen.
+        let routed = crate::routing::Carrier::of(c.category).is_some();
+        let fine = mine.iter().filter(|x| matches!(x, crate::view3d::Solid::Mesh { vis, .. } | crate::view3d::Solid::Prism { vis, .. } if *vis == crate::routing::shape::fine())).count();
+        assert_eq!(fine > 0 && fine < mine.len(), routed, "{}", c.category);
     }
 }
 
@@ -438,7 +457,7 @@ fn entities<'a>(file: &'a str, name: &str) -> Vec<&'a str> {
 #[test]
 fn a_run_of_the_mep_is_written_as_its_ifc_class_swept_along_its_axis_in_a_system() {
     for c in CASES {
-        let mut s = Session::new();
+        let mut s = bare();
         made(&mut s, c.command, json!({"points": [[0, 0], [3000, 0]], "offset": 0, "end_offset": 4000, "system": "Cold water"}));
         made(&mut s, c.command, json!({"points": [[0, 1000], [3000, 1000]], "system": "Cold water"}));
         made(&mut s, c.command, json!({"points": [[0, 2000], [3000, 2000]], "system": "Esgoto"}));

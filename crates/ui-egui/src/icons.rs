@@ -99,6 +99,7 @@ icon_names! {
     Footing,
     WallFooting,
     Pipe,
+    Duct,
     Fixture,
     Fitting,
     Accessory,
@@ -1023,6 +1024,16 @@ pub fn outlines(icon: Icon, compact: bool) -> Vec<Outline> {
                 g.line(&[(15.0, 4.0), (20.0, 9.0)]);
             } else {
                 g.ellipse((17.5, 6.5), (2.5, 2.5), (-1.0, 1.0), false);
+            }
+        }
+        Icon::Duct => {
+            // A length of rectangular duct seen from its open end: the mouth with the thickness of its sheet, hollow, and the
+            // three long edges that show, back to the far end.
+            g.closed(&[(3.0, 9.0), (13.0, 9.0), (13.0, 20.0), (3.0, 20.0)]);
+            g.line(&[(3.0, 9.0), (11.0, 4.0), (21.0, 4.0), (21.0, 15.0), (13.0, 20.0)]);
+            g.line(&[(13.0, 9.0), (21.0, 4.0)]);
+            if !compact {
+                g.closed(&[(5.5, 11.5), (10.5, 11.5), (10.5, 17.5), (5.5, 17.5)]);
             }
         }
         Icon::Fixture => {

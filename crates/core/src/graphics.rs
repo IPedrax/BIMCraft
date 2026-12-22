@@ -242,6 +242,9 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "cabletrayrisedrop", parent: "cabletray", name: ui_msg!("Rise / Drop"), off: false },
     Sub { key: "conduitcenterline", parent: "conduit", name: ui_msg!("Center Line"), off: true },
     Sub { key: "conduitrisedrop", parent: "conduit", name: ui_msg!("Rise / Drop"), off: false },
+    // The insulation round a pipe or a duct: its lines beside the run in plan, its shell in 3D and in section.
+    Sub { key: "pipeinsulation", parent: "pipe", name: ui_msg!("Insulation"), off: false },
+    Sub { key: "ductinsulation", parent: "duct", name: ui_msg!("Insulation"), off: false },
     Sub { key: "pipefittingsymbol", parent: "pipefitting", name: ui_msg!("Single-Line Symbols"), off: false },
     Sub { key: "ductfittingsymbol", parent: "ductfitting", name: ui_msg!("Single-Line Symbols"), off: false },
     Sub { key: "cabletrayfittingsymbol", parent: "cabletrayfitting", name: ui_msg!("Single-Line Symbols"), off: false },
@@ -1551,6 +1554,9 @@ impl Look {
     pub fn forms_show(&self, vis: u32, cut: bool) -> bool {
         if crate::family::visibility::layer(vis).is_some_and(|f| self.hides_layer(f)) {
             return false;
+        }
+        if let Some(sub) = crate::family::visibility::insulation(vis) {
+            return !self.hidden_subs.contains(sub);
         }
         match crate::family::visibility::framing(vis) {
             Some(member) if vis & crate::family::visibility::FLOOR != 0 => member != self.unframed_floors,
