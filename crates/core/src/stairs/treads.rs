@@ -3,7 +3,7 @@
 //!
 //! A tread is its outline in plan at each height of its edge's profile ([`moulded`]), so its corners mitre by themselves.
 
-use super::{PartKind, Run, Shape, Solid};
+use super::{PartKind, Role, Run, Shape, Solid, trim};
 use crate::geom::{self, P2};
 use crate::model::{Construction, FinishProfile, Model, Stair, StairType, StringerSide};
 use crate::view3d::P3;
@@ -39,7 +39,15 @@ pub fn sides(t: &StairType, st: &Stair) -> [StringerSide; 2] {
 pub fn made(t: &StairType, st: &Stair) -> bool {
     let run_out = t.built() == Construction::Stringers && sides(t, st).iter().any(|s| !s.is_closed());
     let shaped = t.tread_cover <= 0.0 && !t.finish_profile.is_square();
-    !t.monolithic() && (run_out || shaped || t.nosing_cove > 0.0 || t.nosing_return > 0.0)
+    let coved = t.nosing_cove > 0.0 || t.cove_profile.is_some();
+    !t.monolithic() && (run_out || shaped || coved || t.nosing_return > 0.0 || trim::apart(t))
+}
+
+/// Whether what the last riser of each of `st`'s flights climbs onto has its nosing as a moulding ([`trim::fronts`]): one of
+/// its own, or one that goes on round a landing's open side.
+pub fn trimmed(t: &StairType, st: &Stair) -> bool {
+    let returned = t.nosing_return > 0.0 && t.built() == Construction::Stringers && sides(t, st).iter().any(|s| !s.is_closed());
+    trim::apart(t) || (returned && !t.monolithic())
 }
 
 /// The left side of a flight `width` wide, looking up it, and the right, its stringers as `sides` says.
@@ -115,7 +123,7 @@ fn moulded(outline: &[P2], free: &[bool], steps: &[(f64, f64)]) -> Vec<[P3; 3]> 
 
 /// The heights of an edge `thick` high from `bottom` shaped as `profile`, each with how far in it is there: less than `most`,
 /// the profile flatter where it would be more, so an edge isn't cut away past what it stands out from.
-fn profile_steps(profile: FinishProfile, bottom: f64, thick: f64, most: f64) -> Vec<(f64, f64)> {
+pub(super) fn profile_steps(profile: FinishProfile, bottom: f64, thick: f64, most: f64) -> Vec<(f64, f64)> {
     let across = thick.min(most * 1.8);
     if profile.is_square() || across <= 1e-6 {
         return vec![(bottom, 0.0), (bottom + thick, 0.0)];
@@ -139,7 +147,7 @@ fn profile_steps(profile: FinishProfile, bottom: f64, thick: f64, most: f64) -> 
 }
 
 /// The heights of a cove `size` high and wide under `top`: a lip at its foot and its head, a quarter round hollow between.
-fn cove_steps(size: f64, top: f64) -> Vec<(f64, f64)> {
+pub(super) fn cove_steps(size: f64, top: f64) -> Vec<(f64, f64)> {
     let lip = size / 6.0;
     let r = size - lip;
     let mut out = vec![(top - size, r)];
@@ -294,6 +302,78 @@ fn notched(run: &Run, t: &StairType, at: &Flight, deep: f64) -> Vec<(f64, f64)> 
     side
 }
 
+/// The line a tread's nosing or its cove goes along, from the riser's `face`: across the front, and back to `back` along each
+/// end that is returned. Where an end only stands out over its side, the nosing (`over`) goes as far as the tread does.
+fn line(f: &Frame, face: f64, back: f64, [left, right]: [Edge; 2], over: bool) -> trim::Path {
+    let to = |e: &Edge| e.to + if over && e.past <= 0.0 { e.out } else { 0.0 };
+    let mut points = Vec::new();
+    if right.past > 0.0 {
+        points.push(f.plan((back, -right.to)));
+    }
+    points.extend([f.plan((face, -to(&right))), f.plan((face, to(&left)))]);
+    if left.past > 0.0 {
+        points.push(f.plan((back, left.to)));
+    }
+    trim::Path { points, returned: [right.past > 0.0, left.past > 0.0], closed: false }
+}
+
+/// The nosing and the cove, as mouldings, of what the last riser of each of `st`'s flights climbs onto: along its front, and
+/// on round a landing's edge at an open side; and, of pieces of their own, along each riser no flight has (round an arc, a
+/// spiral's, winders'), cut square at its ends.
+fn landings(m: &Model, st: &Stair, t: &StairType, l: &super::Layout) -> Vec<Solid> {
+    let mut out = Vec::new();
+    let fin = t.tread_cover.max(0.0);
+    let risers = t.riser_thickness > 0.0;
+    let rc = if risers { t.riser_cover.max(0.0) } else { 0.0 };
+    let deep = if fin > 0.0 { fin } else { t.tread() };
+    let cove = if risers { trim::cove(m, t) } else { trim::Section::default() };
+    let finished = |kind: PartKind| if fin > 0.0 { PartKind::Finishes } else { kind };
+    let mut put = |kind: PartKind, role: Role, shapes: Vec<Shape>| {
+        out.extend(shapes.into_iter().map(|shape| Solid { kind, role, shape }));
+    };
+    if trimmed(t, st) {
+        let nosing = trim::nosing(m, t);
+        let face = if fin > 0.0 { rc.max(t.nosing) } else { 0.0 };
+        for run in l.runs.iter().filter(|r| r.risers > 0 && r.length >= 0.0) {
+            let ends = edges(t, sides(t, st), run.width);
+            let (to, open) = (ends.map(|e| e.to), ends.map(|e| e.past > 0.0));
+            let lines = trim::fronts(l, run, to, open, face);
+            for line in &lines {
+                put(finished(PartKind::Landings), Role::Nosing, trim::along(line, &nosing, run.z.1));
+            }
+            // The finish from the riser's line out to its face, which the nosing starts at.
+            if face > 0.0 {
+                let f = Frame(run);
+                let ring = f.ring(&[(run.length - face, -to[1]), (run.length, -to[1]), (run.length, to[0]), (run.length - face, to[0])]);
+                put(PartKind::Finishes, Role::Body, vec![Shape::Prism(ring, Plane::flat(run.z.1 - fin), Plane::flat(run.z.1))]);
+            }
+            // The cove goes on round where there is a stringer under the landing's edge for it to stand against.
+            let coved = if t.landing_stringers { lines } else { trim::fronts(l, run, to, [false; 2], face) };
+            for line in &coved {
+                put(PartKind::Risers, Role::Cove, trim::along(line, &cove, run.z.1 - deep));
+            }
+        }
+    }
+    let (own_nosing, own_cove) = (trim::apart(t), t.cove_profile.is_some());
+    if own_nosing || own_cove {
+        let nosing = if own_nosing { trim::nosing(m, t) } else { trim::Section::default() };
+        for s in super::all_nosings(m, st, l) {
+            // Its outside to the left.
+            let (a, b) = if (s.b - s.a).perp().dot(s.out) > 0.0 { (s.a, s.b) } else { (s.b, s.a) };
+            let line = trim::Path { points: vec![a + s.out * rc, b + s.out * rc], ..Default::default() };
+            put(finished(PartKind::Runs), Role::Nosing, trim::along(&line, &nosing, s.z));
+            if own_nosing && fin > 0.0 && rc > 0.0 {
+                let ring = super::ccw(vec![a, b, b + s.out * rc, a + s.out * rc]);
+                put(PartKind::Finishes, Role::Body, vec![Shape::Prism(ring, Plane::flat(s.z - fin), Plane::flat(s.z))]);
+            }
+            if own_cove {
+                put(PartKind::Risers, Role::Cove, trim::along(&line, &cove, s.z - deep));
+            }
+        }
+    }
+    out
+}
+
 /// What of stair `st`'s type its treads don't have, in words: the winders and the curved flights of one open at a side end flush
 /// there. None where every tread is as the type says.
 pub fn left_out(m: &Model, st: &Stair) -> Option<String> {
@@ -314,6 +394,11 @@ pub fn shaped(m: &Model, st: &Stair) -> Vec<Solid> {
     let risers = t.riser_thickness > 0.0;
     let rc = if risers { t.riser_cover.max(0.0) } else { 0.0 };
     let mut out = Vec::new();
+    // A nosing or a cove drawn as a piece of its own.
+    let nosing = if trim::apart(t) { trim::nosing(m, t) } else { trim::Section::default() };
+    let own_cove = t.cove_profile.as_ref().map(|_| trim::cove(m, t)).unwrap_or_default();
+    // How far out from the line of the risers the finished face of one is.
+    let face = if fin > 0.0 { rc.max(t.nosing) } else { 0.0 };
     for run in l.runs.iter().filter(|r| r.risers > 1 && r.length > 0.0) {
         let f = Frame(run);
         let going = run.going();
@@ -328,40 +413,61 @@ pub fn shaped(m: &Model, st: &Stair) -> Vec<Solid> {
             continue;
         }
         let flush = ends.map(|e| Edge { out: 0.0, past: 0.0, ..e });
-        let mut add = |kind: PartKind, (pts, free): (Vec<(f64, f64)>, Vec<bool>), steps: &[(f64, f64)]| {
+        let mut add = |kind: PartKind, role: Role, (pts, free): (Vec<(f64, f64)>, Vec<bool>), steps: &[(f64, f64)]| {
             let ring = f.ring(&pts);
             let tris = moulded(&ring, &free, steps);
             if let (false, Some(low), Some(high)) = (tris.is_empty(), steps.first(), steps.last()) {
-                out.push(Solid { kind, shape: Shape::Mesh { tris, plain: (ring, Plane::flat(low.0), Plane::flat(high.0)) } });
+                let plain = (ring, Plane::flat(low.0), Plane::flat(high.0));
+                out.push(Solid { kind, role, shape: Shape::Mesh { tris, plain } });
             }
         };
         // How far in the shaped edge may go: no farther than it stands out, at its front and round its ends.
         let front = if fin > 0.0 { super::reach(t) } else { t.nosing };
+        let mut mouldings: Vec<(PartKind, Role, Shape)> = Vec::new();
         let most = ends.iter().filter(|e| e.out > 0.0).fold(front, |a, e| a.min(e.out));
         for k in 1..=run.risers {
             let (a, b) = (f64::from(k - 1) * going, f64::from(k) * going);
             let top = run.z.0 + f64::from(k) * each;
-            // What the last riser climbs onto has the front of a step only, up to its riser; a cover's is with the covers.
+            // What the last riser climbs onto has the front of a step only, up to its riser; a cover's is with the covers, and
+            // one that is a moulding is with the landings.
             let last = k == run.risers;
-            if last && front <= 0.0 {
+            if last && (front <= 0.0 || trimmed(t, st)) {
                 break;
             }
-            let (over, ends) = if last { ((a - front, a), flush) } else { ((a - front, b), ends) };
+            // The tread's body stops at the riser's face where its nosing is a piece of its own, and that goes round its ends.
+            let own = trim::apart(t);
+            let (nose, body) =
+                if own { (face, ends.map(|e| if e.past > 0.0 { Edge { out: 0.0, past: 0.0, ..e } } else { e })) } else { (front, ends) };
+            let (over, body) = if last { ((a - front, a), flush) } else { ((a - nose, b), body) };
+            let shape = if own { FinishProfile::Square } else { t.finish_profile };
             if fin <= 0.0 {
                 let kind = if last { PartKind::Landings } else { PartKind::Runs };
-                add(kind, outline(over, ends), &profile_steps(t.finish_profile, top - t.tread(), t.tread(), most));
+                add(kind, Role::Body, outline(over, body), &profile_steps(shape, top - t.tread(), t.tread(), most));
             } else if !last {
                 // The structure's tread flush under the cover, which has the shaped edge.
                 let square = [(top - fin - t.tread(), 0.0), (top - fin, 0.0)];
-                add(PartKind::Runs, outline((a - t.nosing, b), flush), &square);
-                add(PartKind::Finishes, outline(over, ends), &profile_steps(t.finish_profile, top - fin, fin, most));
+                add(PartKind::Runs, Role::Body, outline((a - t.nosing, b), flush), &square);
+                add(PartKind::Finishes, Role::Body, outline(over, body), &profile_steps(shape, top - fin, fin, most));
             }
             // The cove, under what stands out, against what is under that: the riser's, as a trim is.
-            if t.nosing_cove > 0.0 && risers {
-                let (face, z) = if fin > 0.0 { (a - rc.max(t.nosing), top - fin) } else { (a, top - t.tread()) };
-                add(PartKind::Risers, cove_outline(face, b, ends, t.nosing_cove), &cove_steps(t.nosing_cove, z));
+            let under = if fin > 0.0 { top - fin } else { top - t.tread() };
+            if t.nosing_cove > 0.0 && t.cove_profile.is_none() && risers {
+                let ends = if last { flush } else { ends };
+                let steps = cove_steps(t.nosing_cove, under);
+                add(PartKind::Risers, Role::Cove, cove_outline(a - face, b, ends, t.nosing_cove), &steps);
+            }
+            if last {
+                continue;
+            }
+            // The mouldings, along the front and back along each open end, returned there past the riser over the tread.
+            let kind = if fin > 0.0 { PartKind::Finishes } else { PartKind::Runs };
+            mouldings.extend(trim::along(&line(&f, a - face, b, ends, true), &nosing, top).into_iter().map(|s| (kind, Role::Nosing, s)));
+            if risers {
+                let coves = trim::along(&line(&f, a - face, b, ends, false), &own_cove, under);
+                mouldings.extend(coves.into_iter().map(|s| (PartKind::Risers, Role::Cove, s)));
             }
         }
+        out.extend(mouldings.into_iter().map(|(kind, role, shape)| Solid { kind, role, shape }));
         for (e, left) in ends.iter().zip([true, false]) {
             if let Some((w, d, true)) = e.stringer {
                 let (y0, y1) = if left { (e.to - w, e.to) } else { (-e.to, w - e.to) };
@@ -373,9 +479,10 @@ pub fn shaped(m: &Model, st: &Stair) -> Vec<Solid> {
                 let ring = f.ring(&[(0.0, y0), (run.length, y0), (run.length, y1), (0.0, y1)]);
                 let (low, high) = side.iter().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)));
                 let plain = (ring, Plane::flat(low), Plane::flat(high));
-                out.push(Solid { kind: PartKind::Supports, shape: Shape::Mesh { tris, plain } });
+                out.push(Solid { kind: PartKind::Supports, role: Role::Body, shape: Shape::Mesh { tris, plain } });
             }
         }
     }
+    out.extend(landings(m, st, t, &l));
     out
 }

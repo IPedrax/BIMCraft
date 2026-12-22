@@ -665,7 +665,15 @@ stair's `swap_stringers` has them the other way round, so one type does for both
 sets it, so the side that was open stays open. Past an open side a tread stands out `nosing_return`, its nosing (in its
 `finish_profile`) carried round that end and run back as far past the riser over it, with the `nosing_cove` under it
 (`stairs/treads.rs`). Winders and curved flights have the open side but no returns yet: their treads end flush. A landing over
-an open side has its stringer under it. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
+an open side has its stringer under it, and the nosing and the cove go on round its edge there in one piece with the front the
+flight climbs onto, as far as the next flight (`stairs/trim.rs`, `fronts`; the cove where `landing_stringers` gives it a board
+to stand against). The nosing and the cove may each be drawn by a profile family (`nosing_profile`, `cove_profile`), carried along the
+same lines with their corners mitred (`trim::along`): both origins are on the riser's finished face, the nosing's at the tread's
+top and the cove's at its underside, and both are drawn to the right. A drawn nosing is everything past that face, a solid of its
+own, and its family's `Thickness` parameter, where it has one, is set to the tread's (or its cover's), so one profile does for
+every type. How far they reach sets the sizes the rules, the plans and the railings read (`trim::sized`, after any command that
+changed a family or a type). `nosing_material` and `cove_material` are theirs, the tread's and the riser's with none
+(`Solid::material`); a nosing with a material is a piece of its own with no profile drawn too. A solid's part (`graphics::StairPart`: runs, risers, landings, supports, finishes, headroom), which a view's stair subcategories hide and
 override (Visibility/Graphics, `graphics::STAIR_SUBS`; Headroom, `stairs::clearance`, off until shown). A finish's front edge
 takes the type's `finish_profile` (`stairs::profiled`); its plan symbol, its `arrow`, `walk_start`, `cut_mark` and
 `walk_rounded`; a plan view may show every stair its own way (`stair_display`, `Graphics::stairs`): in the desktop, one Stair

@@ -2909,24 +2909,43 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                         let mut members = Vec::new();
                         // One shape can't mix solids and face sets: with any mesh among them, all are face sets.
                         let meshed = solids.iter().any(|s| matches!(s.shape, stairs::Shape::Mesh { .. }));
-                        let bodies: Vec<(K, P2, u64)> = solids
+                        let bodies: Vec<(K, P2, f64, u64)> = solids
                             .iter()
-                            .map(|s| (s.kind, geom::centroid(s.shape.plain().0), w.stair_body(&s.shape, meshed, base)))
+                            .map(|s| {
+                                let (ring, _, high) = s.shape.plain();
+                                let c = geom::centroid(ring);
+                                (s.kind, c, high.at(c), w.stair_body(&s.shape, meshed, base))
+                            })
                             .collect();
                         let solid = |w: &mut Step, bodies: &[u64]| if meshed { w.tessellated(bodies) } else { w.solid(bodies, &[]) };
-                        for (k, c, brep) in &bodies {
-                            let (c, brep) = (*c, *brep);
+                        for (k, c, top, brep) in &bodies {
+                            let (c, top, brep) = (*c, *top, *brep);
                             if *k == K::Supports {
                                 members.push(brep);
                                 continue;
                             }
-                            // Its flight: the run it lies over (a nosing reaches a little past it), else the landing or tread under it.
-                            let run = l.runs.iter().position(|r| {
+                            // Its flight: the run it lies over (a nosing reaches a little past it, and its last riser stands
+                            // behind its end), of those over each other the one that climbs there; else the landing or tread under it.
+                            let over = |r: &&stairs::Run| {
                                 let along = (c - r.start).dot(r.u);
                                 let across = (c - r.start).dot(r.u.perp()).abs();
-                                (-r.going() * 0.5..=r.length + 1.0).contains(&along) && across <= r.width / 2.0 + 1.0 && *k != K::Landings
-                            });
-                            let pad = l.pads.iter().position(|p| inside(&p.ring, c));
+                                let past = if *k == K::Risers { r.going() * 0.5 } else { 1.0 };
+                                (-r.going() * 0.5..=r.length + past).contains(&along) && across <= r.width / 2.0 + 1.0 && *k != K::Landings
+                            };
+                            let run = l
+                                .runs
+                                .iter()
+                                .position(|r| over(&r) && top > r.z.0 && top <= r.z.1 + 1.0)
+                                .or_else(|| l.runs.iter().position(|r| over(&r)));
+                            // A landing's nosing is just outside it: the nearest landing's.
+                            let beside = || {
+                                let far = |p: &stairs::Pad| {
+                                    geom::ring_edges(&p.ring).map(|(a, b)| geom::dist_to_segment(c, a, b)).fold(f64::MAX, f64::min)
+                                };
+                                let landings = l.pads.iter().enumerate().filter(|(_, p)| !p.tread && *k == K::Landings);
+                                landings.min_by(|(_, a), (_, b)| far(a).total_cmp(&far(b))).map(|(i, _)| i)
+                            };
+                            let pad = l.pads.iter().position(|p| inside(&p.ring, c)).or_else(beside);
                             match (run, pad) {
                                 (Some(i), _) => of_run.get_mut(i).map(|v| v.push(brep)),
                                 (None, Some(j)) => of_pad.get_mut(j).map(|v| v.push(brep)),

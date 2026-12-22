@@ -2167,7 +2167,10 @@ pub static ALL: &[Command] = &[
          `finish_profile` \"square\", \"rounded\", \"chamfered\" or \"bullnose\", the front edge of the tread finish; `left_stringer` and \
          `right_stringer`, looking up the stair, \"closed\" (as they are), \"open\", cut under the treads, or \"none\" (a stair with `swap_stringers` true has them the other way round); on a side not closed \
          the treads stand out `nosing_return`, their nosing returned round the end, and `nosing_cove` is a cove that size under the \
-         nosing, returned with it; `arrow` \
+         nosing, returned with it; `nosing_profile` and `cove_profile`, each {family, type} of a profile family (null: the shape the sizes give), \
+         draw them instead: the nosing's origin at the tread's top on the riser's finished face, its family's `Thickness` parameter set to the tread's, \
+         the cove's origin under the tread on that face, both drawn to the right; how far they reach sets `nosing` (`cover_nosing` over a cover), `nosing_return` where it is over 0 and \
+         `nosing_cove`; `nosing_material` and `cove_material` theirs, \"\" for the tread's and the riser's; `arrow` \
          \"open\", \"filled\", \"hollow\", \"tick\" or \"none\", the head of the walk line in plan; `walk_start` \"none\", \"dot\" or \
          \"circle\", the mark at its foot; `cut_mark` \"zigzag\", \"double\", \"straight\" or \"wave\", the break mark; `walk_rounded` true to round the \
          walk line's corners at a landing); with none it is solid down to its level. \
@@ -24237,6 +24240,7 @@ fn material(s: &mut Session, p: &Value) -> R {
             m.library.renamed(&LibKind::Material, &name, &to);
             m.layers_mut().filter(|l| l.material == name).for_each(|l| l.material.clone_from(&to));
             m.rename_material_in_families(&name, &to);
+            m.types.stair.values_mut().flat_map(|t| t.materials_mut()).filter(|n| **n == name).for_each(|n| n.clone_from(&to));
             to
         }
         None => name,
@@ -26014,7 +26018,13 @@ fn family(s: &mut Session, p: &Value) -> R {
         for t in m.types.fascia.values_mut().filter(|t| t.profile == name) {
             t.profile.clone_from(&to);
         }
-        // So do a railing type's rails, posts and balusters shaped by it.
+        // So do a stair type's nosing and cove.
+        for t in m.types.stair.values_mut() {
+            for p in [&mut t.nosing_profile, &mut t.cove_profile].into_iter().flatten().filter(|p| p.family == name) {
+                p.family.clone_from(&to);
+            }
+        }
+        // And a railing type's rails, posts and balusters shaped by it.
         for t in m.types.railing.values_mut() {
             let posts = t.posts.iter_mut().flat_map(|p| p.families_mut());
             for p in t.rails.iter_mut().filter_map(|r| r.profile.as_mut()).chain(posts).filter(|p| p.family == name) {
@@ -27178,7 +27188,14 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
         "stair" => {
             let old = m.types.stair.get(&name).cloned().unwrap_or_default();
             let part = |key: &str, was: f64| num(c, p, key).map(|v| v.unwrap_or(was));
-            let t = crate::model::StairType {
+            let drawn = |key: &str, was: Option<crate::model::RailProfile>| match p.get(key) {
+                None => Ok(was),
+                Some(Value::Null) => Ok(None),
+                Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|_| {
+                    bad(c, format!("`{key}` is a profile family and its type, {{family, type}}, or null for the shape its sizes give"))
+                }),
+            };
+            let mut t = crate::model::StairType {
                 waist: part("waist", old.waist)?,
                 tread_thickness: part("tread_thickness", old.tread_thickness)?,
                 riser_thickness: part("riser_thickness", old.riser_thickness)?,
@@ -27263,6 +27280,10 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 },
                 nosing_return: part("nosing_return", old.nosing_return)?,
                 nosing_cove: part("nosing_cove", old.nosing_cove)?,
+                nosing_profile: drawn("nosing_profile", old.nosing_profile)?,
+                nosing_material: string(c, p, "nosing_material")?.unwrap_or(old.nosing_material),
+                cove_profile: drawn("cove_profile", old.cove_profile)?,
+                cove_material: string(c, p, "cove_material")?.unwrap_or(old.cove_material),
                 arrow: match p.get("arrow") {
                     v if absent(v) => old.arrow,
                     Some(v) => serde_json::from_value(v.clone())
@@ -27287,6 +27308,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                     None => old.cut_mark,
                 },
             };
+            crate::stairs::trim::sized(m, &mut t);
             m.types.stair.insert(name.clone(), t.clone());
             json!(t)
         }
