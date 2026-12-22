@@ -376,7 +376,7 @@ fn copy_takes_the_source_markdown_not_the_rendered_text() {
 }
 
 /// The report dialog's button named `label`: the lowest one on screen (the ribbon may have one of the same name).
-fn report_button<'a>(h: &'a Harness<BimApp>, label: &str) -> egui_kittest::Node<'a> {
+fn report_button<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<'a> {
     h.get_all_by_label(label)
         .max_by(|a, b| a.rect().top().total_cmp(&b.rect().top()))
         .unwrap_or_else(|| panic!("no `{label}` button in the report"))
