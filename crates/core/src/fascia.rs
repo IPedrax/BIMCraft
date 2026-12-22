@@ -444,6 +444,48 @@ pub fn eave_at(
     best.map(|(.., id, k, line)| (id, k, line))
 }
 
+/// How near an edge, in pixels, the cursor is right on it: it is the edge meant, whichever the run is on.
+const RIGHT_ON: f64 = 3.0;
+
+/// Whether a click at pixel `at`, which found the edge `found`, goes to the edge `same` of that eave instead, the one the run
+/// is on: not where the cursor is right on `found`, nor where `same` is far off (three times the reach `within`).
+pub(crate) fn keeps_to(cam: &crate::view3d::Camera, at: (f64, f64), within: f64, found: [P3; 2], same: [P3; 2]) -> bool {
+    let gap = |line: [P3; 2]| {
+        let [p, q] = line.map(|p| cam.project(p));
+        crate::geom::dist_to_segment(P2(at.0, at.1), P2(p.0, p.1), P2(q.0, q.1))
+    };
+    // A line that doesn't project (NaN) is on neither side.
+    gap(found) > RIGHT_ON && gap(same) <= 3.0 * within
+}
+
+/// What a click at pixel `at` hangs a fascia of type `type_name` from: the eave [`eave_at`] finds, but on the line of it the
+/// fascia `current` the clicks go on with is on, and with none on its underside, so that the fascias of neighbouring eaves
+/// meet at the corner. Right on its other line, or where that line has a fascia of the type already, which the click takes
+/// off, it is the line found.
+pub fn eave_for(
+    m: &Model,
+    cam: &crate::view3d::Camera,
+    at: (f64, f64),
+    within: f64,
+    shown: &dyn Fn(Id) -> bool,
+    type_name: &str,
+    current: Option<(Id, crate::ids::Guid)>,
+) -> Option<(Id, usize, FasciaAt)> {
+    let (id, k, line) = eave_at(m, cam, at, within, shown)?;
+    let found = Some((id, k, line));
+    let Some(Element::Roof(r)) = m.elements.get(id) else { return found };
+    let run = current.filter(|(roof, _)| *roof == id).and_then(|(_, guid)| r.fascias.iter().find(|f| f.guid == guid));
+    let same = run.filter(|f| f.type_name == type_name).map_or(FasciaAt::Bottom, |f| f.at);
+    let has = r.fascias.iter().any(|f| f.type_name == type_name && f.at == line && f.edges.contains(&k));
+    if same == line || has {
+        return found;
+    }
+    match (eave_line(m, id, k, line), eave_line(m, id, k, same)) {
+        (Some(a), Some(b)) if keeps_to(cam, at, within, a, b) => Some((id, k, same)),
+        _ => found,
+    }
+}
+
 /// Edges `edges` of roof `old`, numbered again for `new`, the same roof after a command changed its footprint. Where the
 /// footprint has as many edges as it had and the command moved it (moved, turned, mirrored, a point dragged), the same
 /// numbers, so a fascia travels with its edge. Where the command gave the outline again (`redrawn`: Edit Boundary, a

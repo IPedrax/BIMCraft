@@ -1,6 +1,6 @@
 //! Roof: Fascia in the 3D view, as Revit's Place Fascia: the line of a level eave under the cursor lights along the whole
-//! eave in the pre-selection colour, the line being the roof's underside or its top (Revit's two edges of an eave),
-//! whichever is nearest; a click hangs a fascia from it, and a click on an eave that has it already takes it off
+//! eave in the pre-selection colour, the line being the roof's underside or its top (Revit's two edges of an eave):
+//! the one the fascia going on is on, unless the cursor is right on the other; a click hangs a fascia from it, and a click on an eave that has it already takes it off
 //! (Revit's Add/Remove Segments), lit in the error colour. The first click starts a fascia and the clicks after it go on with it on that
 //! roof, until Restart Fascia (the Placement panel) starts another; fascias mitre with any other of the same profile whose
 //! origin meets theirs (`fascia.rs`, in the core). The Type Selector picks the fascia type, which holds the profile and the
@@ -168,8 +168,9 @@ impl BimApp {
             return;
         }
         let cam = self.orbit.camera;
+        let type_name = self.fascia_type().unwrap_or_default();
         self.orbit.fascia = at.zip(cam).and_then(|(at, cam)| {
-            let (roof, edge, line) = fascia::eave_at(base, &cam, at, REACH, &|_| true)?;
+            let (roof, edge, line) = fascia::eave_for(base, &cam, at, REACH, &|_| true, &type_name, self.fascia_current)?;
             self.fascia_aim(base, roof, edge, line)
         });
     }

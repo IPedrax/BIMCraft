@@ -803,3 +803,36 @@ fn a_fascia_with_no_type_named_takes_the_projects_first_and_says_what_to_do_wher
         assert!(e.contains("fascia_starters") && e.contains("category: fascia") && !e.contains("there are: )"), "{e}");
     }
 }
+
+#[test]
+fn the_fascia_tool_keeps_to_the_edge_the_run_is_on_unless_right_on_the_other() {
+    use crate::fascia::{FasciaAt, eave_at, eave_for, eave_line};
+    use crate::view3d::{Camera, Scene};
+    let (mut s, id) = hip();
+    // Seen from the south-east with the roof's top and bottom edges some 20 pixels apart.
+    let fit = Scene::new(&s.model).fit(-60.0, 20.0, 1200, 800);
+    let edge = |m: &Model, cam: &Camera, k, on| {
+        let [a, b] = eave_line(m, id, k, on).unwrap().map(|p| cam.project(p));
+        ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0)
+    };
+    let apart = |cam: &Camera| (edge(&s.model, cam, 0, FasciaAt::Bottom).1 - edge(&s.model, cam, 0, FasciaAt::Top).1).abs();
+    let cam = Camera { scale: fit.scale * 20.0 / apart(&fit), ..fit };
+    assert!((apart(&cam) - 20.0).abs() < 1.0, "{}", apart(&cam));
+    let found = |s: &Session, k, on, off: f64, current| {
+        let (x, y) = edge(&s.model, &cam, k, on);
+        eave_for(&s.model, &cam, (x, y + off), 10.0, &|_| true, "Small", current).map(|(_, k, on)| (k, on))
+    };
+    // The nearest line alone is the top one here, and the next eave's fascia would miss at the corner.
+    let (x, y) = edge(&s.model, &cam, 0, FasciaAt::Top);
+    assert_eq!(eave_at(&s.model, &cam, (x, y + 5.0), 10.0, &|_| true), Some((id, 0, FasciaAt::Top)));
+    // No fascia started: near the top, the underside; right on the top, the top.
+    assert_eq!(found(&s, 0, FasciaAt::Top, 5.0, None), Some((0, FasciaAt::Bottom)));
+    assert_eq!(found(&s, 0, FasciaAt::Top, 0.0, None), Some((0, FasciaAt::Top)));
+    // Going on with a fascia on the top: near the next eave's underside, its top; right on the underside, that.
+    run(&mut s, "fascia", json!({"roof": id, "type": "Small", "edges": [0], "at": "top"}));
+    let current = Some((id, roof(&s.model, id).fascias[0].guid));
+    assert_eq!(found(&s, 1, FasciaAt::Bottom, -5.0, current), Some((1, FasciaAt::Top)));
+    assert_eq!(found(&s, 1, FasciaAt::Bottom, 0.0, current), Some((1, FasciaAt::Bottom)));
+    // Near a fascia already there, that one, to be taken off, though no run is going on.
+    assert_eq!(found(&s, 0, FasciaAt::Top, 5.0, None), Some((0, FasciaAt::Top)));
+}
