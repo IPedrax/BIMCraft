@@ -204,11 +204,23 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
                 continue;
             }
             let mut mine = Vec::new();
+            // A fitting that names the runs it joins stands at their joint, where their lines meet: its connectors that
+            // join a run are that one point (they sit at the runs' cut ends, part-way along their lines, which would make
+            // a second way round the joint and read as meeting the runs along their length); its open ones stay its own.
+            let joins = c.fitting.as_ref().map(|f| f.joins.as_slice());
+            let mut anchored = false;
             for (index, (k, at, _)) in m.component_connectors(c).into_iter().enumerate() {
                 if k.kind.carrier() != Some(carrier) {
                     continue;
                 }
-                let Some(at) = at else { continue };
+                let Some(mut at) = at else { continue };
+                if joins.is_some_and(|j| j.get(index).is_some_and(Option::is_some)) {
+                    if anchored {
+                        continue;
+                    }
+                    anchored = true;
+                    at = super::fitting::node_of(m, c);
+                }
                 mine.push(points.len());
                 let (shape, size, width, depth) = (k.shape, k.size, k.width, k.depth);
                 points.push((at, Joint::Connector { element: id, index, domain: k.domain, shape, size, width, depth }));
@@ -393,7 +405,12 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
             continue;
         }
         let on: Vec<Id> = node.joints.iter().filter_map(|j| if let Joint::RunSide { run } = j { Some(*run) } else { None }).collect();
-        if !on.is_empty() {
+        // A fitting standing there (a tap on its main) is the fitting that joins them.
+        let fitted = node.joints.iter().any(|j| {
+            matches!(j, Joint::Connector { element, .. }
+                if matches!(m.elements.get(*element), Some(Element::Component(c)) if c.fitting.is_some()))
+        });
+        if !on.is_empty() && !fitted {
             let mut elements: Vec<Id> = node.joints.iter().map(Joint::element).collect();
             elements.dedup();
             warnings.push(Warning {
