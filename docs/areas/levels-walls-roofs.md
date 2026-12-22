@@ -582,7 +582,8 @@ its corner), on each flight's first and last step with `flight_ends`, and with `
 starting again after each post; between, off the steps it lines up with, at most `spacing` apart. A panel's bottom follows
 the nosing line, not the rail's (which runs higher where it joins two heights). A type has one kind of post; balusters are
 spread evenly in each bay, or their spacing apart from its start, centre or end (`justify`), moved by `shift`, or one only
-(`single`). A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
+(`single`), or `per_tread` to a tread. Edit Railing asks which as one choice, Space by (Distance, Number per tread, One in each bay;
+`SpaceBy`), and shows only the rows of the one picked. A railing's `flip` mirrors every offset. In plan each part is drawn as it covers the floor, those under the cut
 plane in the type's visible line style; over it only the rails, in its hidden one, and each rail filled white over what
 is under it, as its `plan` says on the level below, its own
 and the level above (the stair's ways). Each rail is solved, then swept (`railings/path.rs`): the solver keeps the points where the line

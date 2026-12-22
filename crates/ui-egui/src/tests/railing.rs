@@ -24,9 +24,9 @@ fn edit_railing_adds_parts_in_three_columns_and_keeps_its_size() {
     assert!(h.query_by_label("Top Rail").is_some() && h.query_by_label("Baluster").is_some());
     press(&mut h, "+ Post");
     assert!(h.query_by_label("Line up with steps").is_some(), "a post's parameters");
-    assert!(h.query_by_label("On each tread").is_none(), "for balusters only");
+    assert!(h.query_by_label("Space by").is_none(), "for balusters only");
     press(&mut h, "Baluster");
-    assert!(h.query_by_label("On each tread").is_some());
+    assert!(h.query_by_label("Space by").is_some());
     press(&mut h, "+ Panel");
     assert!(h.query_by_label("Gap at the posts").is_some(), "the panel's parameters");
     press(&mut h, "Top Rail");
@@ -35,6 +35,41 @@ fn edit_railing_adds_parts_in_three_columns_and_keeps_its_size() {
     press(&mut h, "OK");
     let t = h.state().session.model.types.railing.get("Railing - 1000mm").cloned().unwrap();
     assert_eq!((t.rails.len(), t.posts.len(), t.panel.is_some()), (1, 2, true));
+}
+
+#[test]
+fn balusters_are_spaced_by_one_choice_that_shows_its_own_rows() {
+    let mut h = app(BOX);
+    edit_railing(&mut h);
+    press(&mut h, "Baluster");
+    let choose = |h: &mut Harness<BimApp>, from: &str, to: &str| {
+        h.get_all_by_role(Role::ComboBox).find(|c| c.value().as_deref() == Some(from)).unwrap().click_accesskit();
+        h.run();
+        press(h, to);
+        h.run();
+    };
+    let shown = |h: &Harness<BimApp>| {
+        ["Space between", "Placing", "Balusters per tread", "Space between on landings", "Pattern offset"]
+            .map(|l| h.query_by_label(l).is_some())
+    };
+    assert_eq!(shown(&h), [true, true, false, false, false]);
+    choose(&mut h, "Distance", "Number per tread");
+    assert_eq!(shown(&h), [false, false, true, true, false]);
+    press(&mut h, "Apply");
+    let baluster = |h: &Harness<BimApp>| {
+        let t = &h.state().session.model.types.railing["Railing - 1000mm"];
+        let p = t.posts.iter().find(|p| p.name == "Baluster").unwrap();
+        (p.per_tread, p.single)
+    };
+    assert_eq!(baluster(&h), (2, false));
+    // One or the other, never both, which the engine refuses.
+    choose(&mut h, "Number per tread", "One in each bay");
+    assert_eq!(shown(&h), [false, true, false, false, true]);
+    press(&mut h, "Apply");
+    assert_eq!(baluster(&h), (0, true));
+    choose(&mut h, "One in each bay", "Distance");
+    press(&mut h, "Apply");
+    assert_eq!(baluster(&h), (0, false));
 }
 
 /// What Edit Railing looks like: `BIMCRAFT_RAILING_DUMP=<folder>` writes it with a rail, a post and a baluster picked, in
