@@ -211,3 +211,29 @@ fn undo_in_edit_path_takes_back_the_last_change_to_the_path_not_the_model() {
     assert_eq!(h.state().session.history().len(), steps, "and the model is as it was");
     assert!(h.state().sketch.is_some(), "still editing the path");
 }
+
+#[test]
+fn edit_railing_shapes_a_baluster_by_a_family() {
+    let mut h = app(BOX);
+    // A new family of the category starts as a turned baluster a railing can use.
+    let family = crate::editor::FamilyEditor::blank(bimcraft_core::family::Category::Baluster);
+    let mut json = serde_json::to_value(family.family().unwrap()).unwrap();
+    json["name"] = serde_json::json!("Spindle");
+    h.state_mut().session.execute("family", &json).unwrap();
+    edit_railing(&mut h);
+    press(&mut h, "Baluster");
+    assert!(h.query_by_label("Width (across)").is_some());
+    h.get_all_by_role(Role::ComboBox).find(|c| c.value().as_deref() == Some("Rectangle")).unwrap().click_accesskit();
+    h.run();
+    assert!(h.query_by_label("Circle").is_some(), "the plain shapes stay in the list");
+    press(&mut h, "Spindle : 45");
+    assert!(h.query_by_label("Width (across)").is_none(), "its family sizes it");
+    if let Ok(folder) = std::env::var("BIMCRAFT_RAILING_DUMP") {
+        std::fs::create_dir_all(&folder).unwrap();
+        h.run_steps(6);
+        h.render().unwrap().save(std::path::Path::new(&folder).join("railing-family.png")).unwrap();
+    }
+    press(&mut h, "OK");
+    let t = h.state().session.model.types.railing.get("Railing - 1000mm").cloned().unwrap();
+    assert_eq!(t.posts[0].family.as_ref().map(|f| (f.family.as_str(), f.type_name.as_str())), Some(("Spindle", "45")));
+}

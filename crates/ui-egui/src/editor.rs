@@ -1146,6 +1146,23 @@ impl FamilyEditor {
                    "forms": [block(["-Width / 2", "-Width / 2 + 50"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["Width / 2 - 50", "Width / 2"], ["-Wall Thickness / 2", "Wall Thickness / 2"], ["0", "Height"]),
                              block(["-Width / 2 + 50", "Width / 2 - 50"], ["-20", "20"], ["0", "Height - 50"])]})
+        } else if category == Category::Baluster {
+            // A square base, a turning of its own length, and a square top that takes up what is left of the Height a railing
+            // gives it.
+            let points = [
+                ["0", "Base"],
+                ["Width * 0.45", "Base"],
+                ["Width * 0.25", "Base + Turning / 2"],
+                ["Width * 0.45", "Base + Turning"],
+                ["0", "Base + Turning"],
+            ];
+            let ends = points.iter().zip(points.iter().cycle().skip(1));
+            let mut turning: Vec<Value> = ends.map(|(a, b)| json!({"start": a, "end": b})).collect();
+            turning.push(json!({"start": ["0", "Base"], "end": ["0", "Base + Turning"], "axis": true}));
+            let square = |from: &str, to: &str| block(["-Width / 2", "Width / 2"], ["-Width / 2", "Width / 2"], [from, to]);
+            json!({"category": category, "parameters": [length("Width", 45.0), length("Base", 200.0), length("Turning", 450.0), length("Height", 860.0)],
+                   "types": {"45": {}},
+                   "forms": [square("0", "Base"), {"plane": "xz", "sketch": turning, "from": 0, "to": 360}, square("Base + Turning", "Height")]})
         } else {
             json!({"category": category, "parameters": [length("Width", 1000.0), length("Depth", 600.0), length("Height", 750.0)],
                    "types": {"1000 x 600": {}},
@@ -1165,7 +1182,7 @@ impl FamilyEditor {
     }
 
     /// The family as typed, or the first thing that isn't what it should be.
-    fn family(&self) -> Result<Family, String> {
+    pub(crate) fn family(&self) -> Result<Family, String> {
         let parameters: Vec<Parameter> = self.params.iter().filter(|p| !p.derived).map(ParamText::parameter).collect::<Result<_, _>>()?;
         let own: BTreeMap<&str, Holds> =
             parameters.iter().filter(|p| !p.instance && p.formula.is_none()).map(|p| (p.name.as_str(), p.kind)).collect();
@@ -1386,7 +1403,7 @@ pub(super) fn ghosted(f: &Family, values: &BTreeMap<String, bimcraft_core::famil
 }
 
 /// The categories a family may be of, in the order they're offered.
-pub(crate) const CATEGORIES: [Category; 24] = [
+pub(crate) const CATEGORIES: [Category; 25] = [
     Category::Furniture,
     Category::Casework,
     Category::Plumbing,
@@ -1409,6 +1426,7 @@ pub(crate) const CATEGORIES: [Category; 24] = [
     Category::Generic,
     Category::Door,
     Category::Window,
+    Category::Baluster,
     Category::Annotation,
     Category::TitleBlock,
 ];
@@ -1445,6 +1463,7 @@ pub(crate) fn category_label(c: Category) -> String {
         Category::Annotation => msg!("Generic Annotation"),
         Category::TitleBlock => msg!("Title Blocks"),
         Category::Profile => msg!("Profiles"),
+        Category::Baluster => msg!("Balusters and Newels"),
     })
     .to_string()
 }

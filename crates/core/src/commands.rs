@@ -2892,7 +2892,9 @@ pub static ALL: &[Command] = &[
          rail over what it runs along) and `spacing` (its balusters' centres, 0 for none), or `rails`, `posts` and `panel`; a \
          rail may be shaped by a profile family (`profile`: {family, type}, Revit's rail Profile): its x across, to the left of \
          the railing's line, its y up, its origin at the rail's `height` on the rail's line (as Revit's, drawn hanging from the \
-         origin so its top is the height). Floor, roof, ceiling and toposolid \
+         origin so its top is the height); a post or a baluster may be shaped by a family of category `baluster` (`family`: \
+         {family, type}), standing on its origin with its x along the railing, its `Height` parameter set to the height each \
+         one has there. Floor, roof, ceiling and toposolid \
          types may have `layers` too, from the top down; a layer's `material` is one of the library's (see `material`). A \
          toposolid type's `thickness` is how thick its toposolids are (Revit's Default Thickness), and its `contours` its \
          Contour Display: rows {start, stop, interval?, single?, sub?: \"primary\"|\"secondary\", on?} (mm in the project's \
@@ -6732,6 +6734,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             extra.insert("path".into(), json!(path));
             extra.insert("level".into(), json!(m.level_of(e)));
             extra.insert("height".into(), json!(m.types.railing.get(&rl.type_name).map(|t| crate::railings::built_height(m, t))));
+            let warnings = railing_warnings(m, &[id]);
+            if !warnings.is_empty() {
+                extra.insert("warnings".into(), json!(warnings));
+            }
             extra.insert(
                 "followed".into(),
                 json!(crate::railings::hosts(rl).into_iter().filter_map(|g| m.elements.id(g)).collect::<Vec<_>>()),
@@ -21697,7 +21703,23 @@ fn railing(s: &mut Session, p: &Value) -> R {
     };
     let m = s.model_mut();
     let ids: Vec<Id> = made.into_iter().map(|r| m.insert(Element::Railing(r))).collect();
-    Ok(json!({"ids": ids}))
+    let mut reply = json!({"ids": ids});
+    let warnings = railing_warnings(m, &ids);
+    if !warnings.is_empty() {
+        reply["warnings"] = json!(warnings);
+    }
+    Ok(reply)
+}
+
+/// How the families shaping the posts and balusters of railings `ids` don't fit them, a line for each.
+fn railing_warnings(m: &Model, ids: &[Id]) -> Vec<String> {
+    ids.iter()
+        .filter_map(|id| match m.elements.get(*id) {
+            Some(Element::Railing(rl)) => Some((id, crate::railings::fit(m, rl))),
+            _ => None,
+        })
+        .flat_map(|(id, fit)| fit.notes().into_iter().map(move |n| format!("railing {id}: {n}")))
+        .collect()
 }
 
 fn railing_hosts(s: &mut Session, p: &Value) -> R {
@@ -25979,9 +26001,10 @@ fn family(s: &mut Session, p: &Value) -> R {
         for t in m.types.fascia.values_mut().filter(|t| t.profile == name) {
             t.profile.clone_from(&to);
         }
-        // So does a railing type's rail shaped by it.
-        for p in m.types.railing.values_mut().flat_map(|t| t.rails.iter_mut()).filter_map(|r| r.profile.as_mut()) {
-            if p.family == name {
+        // So do a railing type's rails, posts and balusters shaped by it.
+        for t in m.types.railing.values_mut() {
+            let posts = t.posts.iter_mut().flat_map(|p| p.families_mut());
+            for p in t.rails.iter_mut().filter_map(|r| r.profile.as_mut()).chain(posts).filter(|p| p.family == name) {
                 p.family.clone_from(&to);
             }
         }
@@ -27265,7 +27288,7 @@ fn edit_type(s: &mut Session, p: &Value) -> R {
                 p,
                 "posts",
                 old.posts,
-                "[{name, kind?: post|baluster, shape?, width, depth?, spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, bottom?: rail, bottom_offset?, top?: rail, top_offset?, offset?, material?, params?}, …]",
+                "[{name, kind?: post|baluster, shape?, width, depth?, family?: {family, type} (a baluster family's type, in place of shape, width and depth), start_family?, end_family? (a post's at the railing's start and end, where they differ), spacing, steps?, skip_ends?, skip_landings?, flight_ends?, justify?, shift?, single?, bottom?: rail, bottom_offset?, top?: rail, top_offset?, offset?, material?, params?}, …]",
             )?;
             let panel =
                 part(c, p, "panel", old.panel, "{thickness, offset?, bottom?, top?: rail, top_gap?, side_gap?, material?, params?}")?;
