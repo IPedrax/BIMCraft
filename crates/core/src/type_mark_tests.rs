@@ -106,14 +106,14 @@ fn a_component_family_with_a_type_mark_of_its_own_keeps_it() {
             "parameters": [{"name": "Type Mark", "kind": "text", "value": ""}],
             "forms": [{"profile": [[-200, -200], [200, -200], [200, 200], [-200, 200]], "from": 0, "to": 400, "material": ""}]}),
     );
-    let chair = id(&run(&mut s, "component", json!({"family": "Chair", "at": [2000, 2000]})));
+    let chair = id(&run(&mut s, "component", json!({"family": "Chair", "type": "A", "at": [2000, 2000]})));
     assert_eq!((read(&s, chair, TYPE_MARK).as_deref(), read(&s, a, TYPE_MARK).as_deref()), (Some("C7"), Some("W1")));
 }
 
 #[test]
 fn a_tag_of_what_has_no_type_says_something_without_being_told_what() {
     let mut s = Session::new();
-    let stair = id(&run(&mut s, "stair", json!({"at": [0, 0]})));
+    let stair = id(&run(&mut s, "stair", json!({"start": [1000, 1000], "end": [1000, 2000]})));
     let tag = id(&run(&mut s, "tag", json!({"ids": [stair]})));
     let risers = read(&s, stair, "Risers").unwrap();
     let all = run(&mut s, "elements", json!({"category": "tag"}));
