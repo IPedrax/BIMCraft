@@ -430,7 +430,7 @@ msgstr "Absperrventil"
 
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:5579
-#: crates/core/src/view3d.rs:3352
+#: crates/core/src/view3d.rs:3358
 msgid "Glass"
 msgstr "Glas"
 

@@ -32,6 +32,13 @@ fn join_roofs_runs_the_selected_roof_into_the_one_clicked_and_unjoin_makes_it_wh
     assert!(h.state_mut().run("undo", json!({})).is_some());
     h.run();
     assert_eq!(field(&h, cricket, "join"), json!(main));
+    // The main roof is joined too, to the eye: Unjoin names the roof to select, and Join is not on offer.
+    h.state_mut().selection = vec![main];
+    h.run();
+    press_in_panel(&mut h, "Modify Roof", "Join Roofs");
+    assert_eq!(h.state().tool, Tool::Modify);
+    assert!(h.state().join_refused().is_some_and(|why| why.contains("Unjoin that one first")));
+    assert_eq!(h.state().unjoin_refused(), Some(format!("Roof {cricket} runs into this one: select that roof to unjoin it")));
     // With several selected, neither is on offer.
     h.state_mut().selection = vec![cricket, far];
     h.run();
