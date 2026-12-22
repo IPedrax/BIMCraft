@@ -11686,6 +11686,85 @@ impl Model {
         }
     }
 
+    /// Whether `view` is a section, an elevation or a detail (callout) of one: a vertical drawing, whose annotation stands in
+    /// its drawing plane ([`crate::drawing_plane::DrawingPlane`]), x along its line and y up.
+    pub fn vertical_view(&self, view: impl Key) -> bool {
+        match self.elements.get(view) {
+            Some(Element::Section(_) | Element::Elevation(_)) => true,
+            Some(Element::DetailView(d)) => matches!(self.elements.get(d.parent), Some(Element::Section(_) | Element::Elevation(_))),
+            _ => false,
+        }
+    }
+
+    /// Where a tag points at element `host` in the model, x, y and z: a door's or window's middle, half way up its opening; a
+    /// wall's middle, half way up it; a column's, half way up; a run's middle; a component's box's middle; anything else at
+    /// [`Model::anchor`] on its level. What a section or an elevation sees of a tag's host.
+    pub fn tag_point(&self, host: impl Key) -> Option<[f64; 3]> {
+        let id = self.elements.id(host)?;
+        let e = self.elements.get(id)?;
+        let mid = |lo: f64, hi: f64| lo + (hi - lo) / 2.0;
+        let p = match e {
+            Element::Door(o) | Element::Window(o) => {
+                let placed = self.opening_placement(o)?;
+                let height = self.opening_type(e).map_or(0.0, |t| t.height);
+                [placed.origin[0], placed.origin[1], placed.origin[2] + height / 2.0]
+            }
+            Element::Wall(w) => {
+                let axis = walls::Axis::of(w);
+                let at = axis.at(axis.length() / 2.0, 0.0);
+                [at.0, at.1, mid(self.base_z(w), self.top_z(w))]
+            }
+            Element::Column(c) | Element::StructuralColumn(c) | Element::Footing(c) => {
+                let (lo, hi) = self.column_span(e);
+                [c.at.0, c.at.1, mid(lo, hi)]
+            }
+            run_arm!(_) => {
+                let g = self.run_geom(e)?;
+                std::array::from_fn(|i| mid(g.a[i], g.b[i]))
+            }
+            Element::Component(_) => match crate::bounds::primitive(self, id) {
+                crate::bounds::Bounds::Box([lo, hi]) => std::array::from_fn(|i| mid(lo[i], hi[i])),
+                _ => {
+                    let at = self.anchor(id)?;
+                    [at.0, at.1, self.level_of(e).map_or(0.0, |l| self.elevation(l))]
+                }
+            },
+            _ => {
+                let at = self.anchor(id)?;
+                [at.0, at.1, self.level_of(e).map_or(0.0, |l| self.elevation(l))]
+            }
+        };
+        p.iter().all(|v| v.is_finite()).then_some(p)
+    }
+
+    /// Where tag `t` points, in its view: in a plan, its host's [`Model::anchor`]; in a section, an elevation or a detail of
+    /// one, its host's [`Model::tag_point`] in that view's drawing plane (along its line, and up).
+    pub fn tag_anchor(&self, t: &Tag) -> Option<P2> {
+        match t.view.filter(|v| self.vertical_view(*v)) {
+            Some(v) => Some(crate::drawing_plane::DrawingPlane::of(self, v)?.project(self.tag_point(t.host)?)),
+            None => self.anchor(t.host),
+        }
+    }
+
+    /// Whether section or elevation `view` (or a detail of one) sees `host`'s [`Model::tag_point`]: along its line, between
+    /// its near and far clips, inside its crop's heights, and shown by its graphics. What may be tagged there.
+    pub fn tag_seen_in(&self, view: impl Key, host: impl Key) -> bool {
+        let (Some(s), Some(id)) = (self.section_geometry(view), self.elements.id(host)) else { return false };
+        let Some([x, y, z]) = self.tag_point(id) else { return false };
+        let length = s.start.dist(s.end);
+        if length <= TOL {
+            return false;
+        }
+        let (u, d) = (P2(x, y) - s.start, (s.end - s.start).unit());
+        let (along, past) = (u.dot(d), u.dot(s.looking()));
+        let near = s.near.unwrap_or(0.0);
+        (-TOL..=length + TOL).contains(&along)
+            && past >= near - TOL
+            && s.depth.is_none_or(|far| past <= far + TOL)
+            && s.crop.is_none_or(|[lo, hi]| (lo - TOL..=hi + TOL).contains(&z))
+            && crate::graphics::Look::of(self, view).shows(id)
+    }
+
     /// The way element `host` runs in plan, degrees counter-clockwise from east, for a tag that lies along it: a door's or a
     /// window's wall at the opening, a wall's line at its middle, a run's from its start to its end, a column's or a
     /// component's own angle. None for what has no direction (a room, a floor).
@@ -16388,7 +16467,15 @@ impl Model {
                 let Some(host) = self.elements.get(t.host) else {
                     return Err(format!("{who}: element {} doesn't exist", t.host));
                 };
-                if let Some(v) = t.view {
+                if let Some(v) = t.view.filter(|v| self.vertical_view(*v)) {
+                    // A section, an elevation or a detail of one: in its drawing plane, never a ceiling plan's.
+                    if t.ceiling {
+                        return Err(format!("{who}: view {} is a section or an elevation, which has no ceiling plan", self.shown(v)));
+                    }
+                    if self.tag_point(t.host).is_none() {
+                        return Err(format!("{who}: {} {} has no place in view {} to point at", host.category(), t.host, self.shown(v)));
+                    }
+                } else if let Some(v) = t.view {
                     // A plan view of its host's level, or a detail (callout) of one of that level's plans.
                     let level = self.level_of(e);
                     let detail = matches!(self.elements.get(v), Some(Element::DetailView(_)))
