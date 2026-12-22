@@ -298,10 +298,12 @@ fn a_roofs_rafter_cut_and_fascia_depth_are_properties_and_the_depth_is_grey_on_a
     assert!(h.query_all(By::new().role(Role::TextInput).label("Fascia Depth")).next().is_none(), "a plumb cut: no depth to type");
     choose(&mut h, "Rafter Cut", "Two Cut - Plumb");
     assert_eq!(field(&h, roof, "rafter_cut"), json!("two_cut_plumb"), "{}", h.state().status.text);
-    assert_eq!(field(&h, roof, "fascia_depth").as_f64().unwrap_or(0.0), 0.0, "the depth as it stood: 0, a knife-edge eave, as Revit's");
-    type_into(&mut h, "Fascia Depth", "150");
+    assert_eq!(field(&h, roof, "fascia_depth"), json!(150.0), "half the 300 mm roof's thickness to start with, not a knife edge");
+    type_into(&mut h, "Fascia Depth", "120");
     key(&mut h, Key::Enter);
-    assert_eq!(field(&h, roof, "fascia_depth"), json!(150.0), "{}", h.state().status.text);
+    assert_eq!(field(&h, roof, "fascia_depth"), json!(120.0), "{}", h.state().status.text);
+    choose(&mut h, "Rafter Cut", "Two Cut - Square");
+    assert_eq!(field(&h, roof, "fascia_depth"), json!(120.0), "a depth given is kept");
     choose(&mut h, "Rafter Cut", "Plumb Cut");
     assert!(field(&h, roof, "rafter_cut").is_null(), "plumb is the roof as it comes");
     assert!(h.query_all(By::new().role(Role::TextInput).label("Fascia Depth")).next().is_none());

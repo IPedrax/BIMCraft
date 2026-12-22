@@ -822,6 +822,49 @@ fn unchanged_roof_angle_text_keeps_exact_pitches_and_history_in_all_three_editor
 }
 
 #[test]
+fn a_raised_eave_is_typed_beside_its_pitch_and_picked_by_its_row_or_its_name() {
+    let mut h = app(r#"roof {"boundary":[[0,0],[8000,0],[8000,6000],[0,6000]], "slope":30, "gables":[1,3]}"#);
+    let roof = ids(&h, "roof")[0];
+    h.state_mut().selection = vec![roof];
+    h.run();
+    press(&mut h, "Edit roof pitches");
+    press(&mut h, "Edge 1");
+    assert!(h.query_by_label("Roof edges: 1 selected").is_some(), "its row picks it");
+    type_into(&mut h, "Selected plate offset", "450");
+    key(&mut h, Key::Enter);
+    assert!(h.query_by_label("Pending plate offsets: edges 1").is_some());
+    roof_edge_capture(&mut h, true, "raised");
+    press(&mut h, "Apply pitches");
+    assert_eq!(field(&h, roof, "plate_offsets"), json!([450.0, 0.0, 0.0, 0.0]), "{}", h.state().status.text);
+    assert!(field(&h, roof, "slopes").as_array().is_none_or(|s| s.iter().all(|x| x.as_f64() == Some(0.0))), "no pitch of its own");
+    // By its name on the canvas, over the eave.
+    press(&mut h, "Edit roof pitches");
+    let at = h.state().screen(P2(4000.0, 6000.0)) + egui::vec2(15.0, -14.0);
+    click_at(&mut h, at);
+    assert!(h.query_by_label("Roof edges: 1 selected").is_some());
+}
+
+#[test]
+fn a_feet_projects_roof_takes_and_shows_its_slope_as_a_pitch() {
+    let mut h = app(r#"units {"length":"ft-in"}"#);
+    press(&mut h, "Roof");
+    h.state_mut().roof_slope = "8/12".into();
+    h.state_mut().roof_overhang = "1'-7 11/16\"".into();
+    press(&mut h, "Rectangle");
+    click(&mut h, P2(1000.0, 1000.0));
+    click(&mut h, P2(7000.0, 5000.0));
+    press(&mut h, "Finish Edit Mode");
+    let roofs = ids(&h, "roof");
+    assert_eq!(roofs.len(), 1, "{}", h.state().status.text);
+    assert!((field(&h, roofs[0], "slope").as_f64().unwrap() - 8f64.atan2(12.0).to_degrees()).abs() < 1e-9);
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Slope").value(), Some("8:12".into()));
+    // One that is no such pitch stays in degrees.
+    type_into(&mut h, "Slope", "35");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Slope").value(), Some("35°".into()));
+}
+
+#[test]
 fn roof_edge_edits_keep_pending_scope_and_cancel_without_touching_project_history() {
     let mut h = app(r#"roof {"boundary":[[0,0],[8000,0],[8000,6000],[0,6000]], "slope":30, "gables":[1,3]}"#);
     let roof = ids(&h, "roof")[0];
