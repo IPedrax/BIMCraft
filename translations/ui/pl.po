@@ -38061,6 +38061,282 @@ msgstr "{} działa na liniach szkicu: najpierw edytuj szkic formy (kliknij dwukr
 msgid "{}: the view sees its work plane edge-on: turn the view, or set another work plane (Set)"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:6223
+msgid "A new sheet, with a title block"
+msgstr "Nowy arkusz, z ramką tytułową"
+
+#: crates/ui-egui/src/titleblocks.rs:395
+msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+msgstr "Obraz (PNG lub JPEG) umieszczony w tabliczce rysunkowej, pod jej liniami i opisem: lewy dolny narożnik i szerokość podane w mm względem lewego dolnego narożnika tabliczki. Każdy obraz jest przechowywany w projekcie tylko raz."
+
+#: crates/ui-egui/src/titleblocks.rs:360
+msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+msgstr "Arkusz bez wskazanej tabliczki rysunkowej jest rysowany z pierwszą tabliczką, której nazwa określa jego format papieru."
+
+#: crates/ui-egui/src/titleblocks.rs:148
+msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+msgstr "Tekst wskazuje pole w formacie {KEY}. Pole projektu ma jedną wartość dla wszystkich arkuszy; pole arkusza ma własną wartość dla każdego arkusza, określaną we właściwościach. Pola automatyczne nie wymagają definicji:"
+
+#: crates/ui-egui/src/titleblocks.rs:187
+msgid "Add Field"
+msgstr "Dodaj pole"
+
+#: crates/ui-egui/src/titleblocks.rs:397
+msgid "Add Logo…"
+msgstr "Dodaj logo…"
+
+#: crates/ui-egui/src/titleblocks.rs:326
+msgid "Add Rectangle"
+msgstr "Dodaj prostokąt"
+
+#: crates/ui-egui/src/titleblocks.rs:273
+msgid "Add Text"
+msgstr "Dodaj tekst"
+
+#: crates/ui-egui/src/titleblocks.rs:195
+msgid "Add the Fields the Texts Name"
+msgstr "Dodaj pola wskazane w nazwach tekstów"
+
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+msgid "Angle (°)"
+msgstr "Kąt (°)"
+
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+msgid "Center"
+msgstr "Środek"
+
+#: crates/ui-egui/src/titleblocks.rs:528
+msgid "Click a text on the title block to move it, change it or make it a field."
+msgstr "Kliknij tekst na tabliczce rysunkowej, aby go przesunąć, zmienić lub przekształcić w pole."
+
+#: crates/ui-egui/src/titleblocks.rs:521
+msgid "Click a text to pick it"
+msgstr "Kliknij tekst, aby go wybrać"
+
+#: crates/ui-egui/src/titleblocks.rs:521
+msgid "Click to pick the text, drag to move it"
+msgstr "Kliknij tekst, aby go wybrać, a następnie przeciągnij, aby go przesunąć"
+
+#: crates/ui-egui/src/titleblocks.rs:305
+msgid "Closed polyline, {} points"
+msgstr "Zamknięta polilinia, {} punktów"
+
+#: crates/ui-egui/src/properties.rs:4881
+msgid "Edit Title Blocks…"
+msgstr "Edytuj bloki tytułowe…"
+
+#: crates/ui-egui/src/titleblocks.rs:559
+msgid "Field key"
+msgstr "Klucz pola"
+
+#: crates/ui-egui/src/editor.rs:1378
+msgid "Filled Region Rings"
+msgstr ""
+
+#: crates/ui-egui/src/graphics.rs:731
+msgid "How stairs show in this view. By Type follows each stair type's Floor Plan Display."
+msgstr "Sposób wyświetlania schodów w tym widoku. Opcja Według typu stosuje ustawienie Wyświetlanie na rzucie kondygnacji danego typu schodów."
+
+#: crates/ui-egui/src/titleblocks.rs:689
+msgid "Import DXF…"
+msgstr "Importuj DXF…"
+
+#: crates/ui-egui/src/titleblocks.rs:224
+msgid "It says this again, as plain text, and the field goes when no other text names it"
+msgstr "Ponownie wyświetla tę treść jako zwykły tekst, a pole znika, jeśli nie odwołuje się do niego żaden inny tekst"
+
+#: crates/ui-egui/src/titleblocks.rs:675
+msgid "Keep it in your Favorites, with its logos, for every project"
+msgstr "Zachowaj w ulubionych razem z logo, aby były dostępne w każdym projekcie"
+
+#: crates/ui-egui/src/mep.rs:209
+#: crates/ui-rune/src/messages.rs:205
+msgid "Load AREI Symbols"
+msgstr "Wczytaj symbole AREI"
+
+#: crates/ui-egui/src/mep.rs:207
+msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+msgstr "Wczytaj symbole planów belgijskich norm AREI/RGIE (tabela 2.23) jako rodziny nazwane w języku projektu; ponowne wczytanie niczego nie zmieni"
+
+#: crates/ui-egui/src/titleblocks.rs:23
+msgid "Logos"
+msgstr "Logotypy"
+
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+msgid "Make Field"
+msgstr "Utwórz pole"
+
+#: crates/ui-egui/src/titleblocks.rs:225
+msgid "Make Text"
+msgstr "Utwórz tekst"
+
+#: crates/ui-egui/src/titleblocks.rs:696
+msgid "Make one with New, or read one from a DXF with Import DXF…."
+msgstr "Utwórz nowy za pomocą polecenia Nowy lub wczytaj z pliku DXF za pomocą Importuj DXF…."
+
+#: crates/core/src/codes.rs:452
+msgid "Minimum area, width, height and natural light of rooms, by the kind of room its name shows."
+msgstr "Minimalna powierzchnia, szerokość, wysokość i ilość światła dziennego w pomieszczeniach, według rodzaju pomieszczenia wskazanego przez jego nazwę."
+
+#: crates/ui-egui/src/titleblocks.rs:679
+msgid "New from starter:"
+msgstr "Nowy z szablonu początkowego:"
+
+#: crates/ui-egui/src/titleblocks.rs:663
+msgid "New title block's name"
+msgstr "Nazwa nowego bloku tytułowego"
+
+#: crates/ui-egui/src/favorites.rs:157
+msgid "No favorite title blocks yet: save one from View > Title Blocks."
+msgstr "Brak ulubionych bloków tytułowych: zapisz blok w menu Widok > Bloki tytułowe."
+
+#: crates/ui-egui/src/lib.rs:6002
+msgid "Open a plan to sketch a property line in."
+msgstr "Otwórz rzut, aby naszkicować linię granicy działki."
+
+#: crates/ui-egui/src/titleblocks.rs:351
+msgid "Papers"
+msgstr "Papiery"
+
+#: crates/ui-egui/src/lib.rs:8028
+msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings and unhosted components."
+msgstr "Wskaż bazę i miejsce docelowe w tym widoku. Przesuwanie obsługuje opisy, otwory w prostych ścianach i niehostowane komponenty."
+
+#: crates/ui-egui/src/titleblocks.rs:622
+msgid "Pictures (PNG, JPEG)"
+msgstr "Obrazy (PNG, JPEG)"
+
+#: crates/ui-egui/src/lib.rs:6313
+msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:305
+msgid "Polyline, {} points"
+msgstr "Polilinia, {} punktów"
+
+#: crates/ui-egui/src/titleblocks.rs:688
+msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+msgstr "Odczytaj tabelkę rysunkową narysowaną w skali 1:1 (w mm na papierze) w przestrzeni modelu pliku DXF lub DWG: linie, wypełnienia pełne i teksty; teksty każdego {KEY} staną się polami o tej nazwie"
+
+#: crates/ui-egui/src/titleblocks.rs:423
+msgid "Remove logo"
+msgstr "Usuń logo"
+
+#: crates/ui-egui/src/titleblocks.rs:177
+msgid "Remove the field"
+msgstr "Usuń pole"
+
+#: crates/ui-egui/src/titleblocks.rs:383
+msgid "Remove the fills"
+msgstr "Usuń wypełnienia"
+
+#: crates/ui-egui/src/titleblocks.rs:313
+msgid "Remove the line"
+msgstr "Usuń linię"
+
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+msgid "Remove the text"
+msgstr "Usuń tekst"
+
+#: crates/ui-egui/src/editor.rs:1376
+msgid "Rings (JSON)"
+msgstr ""
+
+#: crates/core/src/sheet.rs:616
+msgid "SCALE"
+msgstr "SKALA"
+
+#: crates/core/src/sheet.rs:618
+msgid "SCALE AS INDICATED"
+msgstr "SKALA ZGODNA Z OZNACZENIEM"
+
+#: crates/ui-egui/src/titleblocks.rs:676
+msgid "Save to Favorites"
+msgstr "Zapisz w ulubionych"
+
+#: crates/ui-egui/src/titleblocks.rs:155
+msgid "Scope"
+msgstr "Zakres"
+
+#: crates/ui-egui/src/editor.rs:1537
+msgid "Symbol Text Type"
+msgstr "Typ tekstu symbolu"
+
+#: crates/ui-egui/src/titleblocks.rs:335
+msgid "Template draws the sheet border"
+msgstr "Szablon rysuje obramowanie arkusza"
+
+#: crates/ui-egui/src/titleblocks.rs:23
+msgid "Texts"
+msgstr "Teksty"
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr "Metoda przepływu, maksymalna prędkość, minimalne ciśnienie przy urządzeniu oraz długości równoważne rur i kształtek."
+
+#: crates/ui-egui/src/titleblocks.rs:659
+msgid "The project has no title blocks of its own; sheets draw the built-in one."
+msgstr "Projekt nie zawiera własnych tabliczek rysunkowych; arkusze używają wbudowanej tabliczki."
+
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+msgid "The text becomes {KEY}, and what it said becomes the field's default"
+msgstr "Tekst zostanie zastąpiony przez {KEY}, a jego treść stanie się wartością domyślną pola"
+
+#: crates/ui-egui/src/titleblocks.rs:194
+msgid "The texts name {} without defining them"
+msgstr "Teksty nazywają {} bez ich definiowania"
+
+#: crates/core/src/commands.rs:2011
+msgid "Title Block Values"
+msgstr "Wartości tabliczki rysunkowej"
+
+#: crates/ui-egui/src/titleblocks.rs:811
+msgid "Title Block {}"
+msgstr "Tabliczka rysunkowa {}"
+
+#: crates/ui-egui/src/lib.rs:6383
+msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+msgstr "Tabliczki rysunkowe (TB): własne, wczytane z pliku DXF lub wpisane, z polami uzupełnianymi dla arkusza lub całego projektu"
+
+#: crates/ui-egui/src/export/mod.rs:641
+msgid "Trace projected edges of sections and elevations placed on sheets"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:337
+msgid "Use a drawing area for automatic placement"
+msgstr "Użyj obszaru rysunku do automatycznego rozmieszczania"
+
+#: crates/ui-egui/src/export/mod.rs:640
+msgid "Vector projected edges"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:220
+msgid "What field {} says until a sheet or the project gives it a value"
+msgstr "Wartość pola {}, dopóki arkusz lub projekt jej nie określi"
+
+#: crates/ui-egui/src/titleblocks.rs:234
+msgid "automatic"
+msgstr "automatycznie"
+
+#: crates/ui-egui/src/titleblocks.rs:175
+msgid "each sheet's"
+msgstr "każdego arkusza"
+
+#: crates/ui-egui/src/titleblocks.rs:234
+msgid "not defined"
+msgstr "nie zdefiniowano"
+
+#: crates/ui-egui/src/properties.rs:4818
+msgid "{} (by paper size)"
+msgstr "{} (według rozmiaru papieru)"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

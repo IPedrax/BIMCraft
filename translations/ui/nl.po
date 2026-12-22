@@ -38061,6 +38061,282 @@ msgstr "{} werkt op de lijnen van een schets: bewerk eerst de schets van een vor
 msgid "{}: the view sees its work plane edge-on: turn the view, or set another work plane (Set)"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:6223
+msgid "A new sheet, with a title block"
+msgstr "Een nieuw blad, met een titelblok"
+
+#: crates/ui-egui/src/titleblocks.rs:395
+msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+msgstr "Een afbeelding (PNG of JPEG) in het titelblok, onder de lijnen en tekst: de linkeronderhoek en de breedte, in mm vanaf de linkeronderhoek van het titelblok. Het project bewaart elke afbeelding één keer."
+
+#: crates/ui-egui/src/titleblocks.rs:360
+msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+msgstr "Een blad dat geen titelblok noemt, wordt getekend met het eerste, op naam, dat het papierformaat ervan vermeldt."
+
+#: crates/ui-egui/src/titleblocks.rs:148
+msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+msgstr "Een tekst noemt een veld als {KEY}. Een projectveld heeft één waarde voor elk blad; een bladveld heeft per blad een eigen waarde, in te vullen bij Eigenschappen. De automatische velden hebben geen definitie nodig:"
+
+#: crates/ui-egui/src/titleblocks.rs:187
+msgid "Add Field"
+msgstr "Veld toevoegen"
+
+#: crates/ui-egui/src/titleblocks.rs:397
+msgid "Add Logo…"
+msgstr "Logo toevoegen…"
+
+#: crates/ui-egui/src/titleblocks.rs:326
+msgid "Add Rectangle"
+msgstr "Rechthoek toevoegen"
+
+#: crates/ui-egui/src/titleblocks.rs:273
+msgid "Add Text"
+msgstr "Tekst toevoegen"
+
+#: crates/ui-egui/src/titleblocks.rs:195
+msgid "Add the Fields the Texts Name"
+msgstr "Velden toevoegen die de teksten noemen"
+
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+msgid "Angle (°)"
+msgstr "Hoek (°)"
+
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+msgid "Center"
+msgstr "Midden"
+
+#: crates/ui-egui/src/titleblocks.rs:528
+msgid "Click a text on the title block to move it, change it or make it a field."
+msgstr "Klik op een tekst in de titelhoek om die te verplaatsen, te wijzigen of er een veld van te maken."
+
+#: crates/ui-egui/src/titleblocks.rs:521
+msgid "Click a text to pick it"
+msgstr "Klik op een tekst om die te kiezen"
+
+#: crates/ui-egui/src/titleblocks.rs:521
+msgid "Click to pick the text, drag to move it"
+msgstr "Klik om de tekst te kiezen, sleep om ze te verplaatsen"
+
+#: crates/ui-egui/src/titleblocks.rs:305
+msgid "Closed polyline, {} points"
+msgstr "Gesloten polylijn, {} punten"
+
+#: crates/ui-egui/src/properties.rs:4881
+msgid "Edit Title Blocks…"
+msgstr "Titelblokken bewerken…"
+
+#: crates/ui-egui/src/titleblocks.rs:559
+msgid "Field key"
+msgstr "Veldsleutel"
+
+#: crates/ui-egui/src/editor.rs:1378
+msgid "Filled Region Rings"
+msgstr ""
+
+#: crates/ui-egui/src/graphics.rs:731
+msgid "How stairs show in this view. By Type follows each stair type's Floor Plan Display."
+msgstr "Hoe trappen in deze weergave verschijnen. Volgens type volgt de Plattegrondweergave van elk traptype."
+
+#: crates/ui-egui/src/titleblocks.rs:689
+msgid "Import DXF…"
+msgstr "DXF importeren…"
+
+#: crates/ui-egui/src/titleblocks.rs:224
+msgid "It says this again, as plain text, and the field goes when no other text names it"
+msgstr "Het toont dit opnieuw, als gewone tekst, en het veld verdwijnt wanneer geen andere tekst ernaar verwijst"
+
+#: crates/ui-egui/src/titleblocks.rs:675
+msgid "Keep it in your Favorites, with its logos, for every project"
+msgstr "Bewaar het in je Favorieten, met de logo's, voor elk project"
+
+#: crates/ui-egui/src/mep.rs:209
+#: crates/ui-rune/src/messages.rs:205
+msgid "Load AREI Symbols"
+msgstr "AREI-symbolen laden"
+
+#: crates/ui-egui/src/mep.rs:207
+msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+msgstr "AREI-symbolen laden: de symbolen voor plattegronden van het Belgische AREI/RGIE (tabel 2.23) als families, benoemd in de taal van het project; ze opnieuw laden verandert niets"
+
+#: crates/ui-egui/src/titleblocks.rs:23
+msgid "Logos"
+msgstr "Logo's"
+
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+msgid "Make Field"
+msgstr "Veld maken"
+
+#: crates/ui-egui/src/titleblocks.rs:225
+msgid "Make Text"
+msgstr "Tekst maken"
+
+#: crates/ui-egui/src/titleblocks.rs:696
+msgid "Make one with New, or read one from a DXF with Import DXF…."
+msgstr "Maak er een met Nieuw, of lees er een uit een DXF met DXF importeren…."
+
+#: crates/core/src/codes.rs:452
+msgid "Minimum area, width, height and natural light of rooms, by the kind of room its name shows."
+msgstr "Minimale oppervlakte, breedte, hoogte en daglicht van ruimten, volgens de soort ruimte die de naam aangeeft."
+
+#: crates/ui-egui/src/titleblocks.rs:679
+msgid "New from starter:"
+msgstr "Nieuw vanuit startpunt:"
+
+#: crates/ui-egui/src/titleblocks.rs:663
+msgid "New title block's name"
+msgstr "Naam van het nieuwe titelblok"
+
+#: crates/ui-egui/src/favorites.rs:157
+msgid "No favorite title blocks yet: save one from View > Title Blocks."
+msgstr "Nog geen favoriete titelblokken: sla er een op via Weergave > Titelblokken."
+
+#: crates/ui-egui/src/lib.rs:6002
+msgid "Open a plan to sketch a property line in."
+msgstr "Open een plattegrond om er een perceelgrens in te schetsen."
+
+#: crates/ui-egui/src/titleblocks.rs:351
+msgid "Papers"
+msgstr "Papierformaten"
+
+#: crates/ui-egui/src/lib.rs:8028
+msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings and unhosted components."
+msgstr "Kies in deze weergave een basis- en een doelpunt. Verplaatsen werkt hier voor de annotaties van de weergave, openingen in rechte wanden en onderdelen zonder host."
+
+#: crates/ui-egui/src/titleblocks.rs:622
+msgid "Pictures (PNG, JPEG)"
+msgstr "Afbeeldingen (PNG, JPEG)"
+
+#: crates/ui-egui/src/lib.rs:6313
+msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
+msgstr "Puntenwolk: laserscans (PTS, XYZ, PLY, LAS of E57) in het project gebracht, één bestand of de standplaatsen van een opmeting als één scan, getekend in de 3D-weergave, plattegronden en doorsneden, en waarop gesnapt wordt"
+
+#: crates/ui-egui/src/titleblocks.rs:305
+msgid "Polyline, {} points"
+msgstr "Polylijn, {} punten"
+
+#: crates/ui-egui/src/titleblocks.rs:688
+msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+msgstr "Een titelblok inlezen dat op ware grootte (in mm op papier) in de modelruimte van een DXF of DWG getekend is: de lijnen, effen arceringen en teksten; elke {KEY} die in de teksten staat, wordt een veld"
+
+#: crates/ui-egui/src/titleblocks.rs:423
+msgid "Remove logo"
+msgstr "Logo verwijderen"
+
+#: crates/ui-egui/src/titleblocks.rs:177
+msgid "Remove the field"
+msgstr "Het veld verwijderen"
+
+#: crates/ui-egui/src/titleblocks.rs:383
+msgid "Remove the fills"
+msgstr "De vullingen verwijderen"
+
+#: crates/ui-egui/src/titleblocks.rs:313
+msgid "Remove the line"
+msgstr "De lijn verwijderen"
+
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+msgid "Remove the text"
+msgstr "De tekst verwijderen"
+
+#: crates/ui-egui/src/editor.rs:1376
+msgid "Rings (JSON)"
+msgstr ""
+
+#: crates/core/src/sheet.rs:616
+msgid "SCALE"
+msgstr "SCHAAL"
+
+#: crates/core/src/sheet.rs:618
+msgid "SCALE AS INDICATED"
+msgstr "SCHAAL ZOALS AANGEGEVEN"
+
+#: crates/ui-egui/src/titleblocks.rs:676
+msgid "Save to Favorites"
+msgstr "In Favorieten opslaan"
+
+#: crates/ui-egui/src/titleblocks.rs:155
+msgid "Scope"
+msgstr "Bereik"
+
+#: crates/ui-egui/src/editor.rs:1537
+msgid "Symbol Text Type"
+msgstr "Teksttype symbool"
+
+#: crates/ui-egui/src/titleblocks.rs:335
+msgid "Template draws the sheet border"
+msgstr "Sjabloon tekent de bladrand"
+
+#: crates/ui-egui/src/titleblocks.rs:23
+msgid "Texts"
+msgstr "Teksten"
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr "De stromingsmethode, de maximale snelheid, de minimale druk aan een toestel en de equivalente lengtes van leidingen en fittingen."
+
+#: crates/ui-egui/src/titleblocks.rs:659
+msgid "The project has no title blocks of its own; sheets draw the built-in one."
+msgstr "Het project heeft geen eigen titelblokken; bladen gebruiken het ingebouwde."
+
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+msgid "The text becomes {KEY}, and what it said becomes the field's default"
+msgstr "De tekst wordt {KEY}, en wat er stond wordt de standaardwaarde van het veld"
+
+#: crates/ui-egui/src/titleblocks.rs:194
+msgid "The texts name {} without defining them"
+msgstr "De teksten noemen {} zonder ze te definiëren"
+
+#: crates/core/src/commands.rs:2011
+msgid "Title Block Values"
+msgstr "Waarden van het titelblok"
+
+#: crates/ui-egui/src/titleblocks.rs:811
+msgid "Title Block {}"
+msgstr "Titelblok {}"
+
+#: crates/ui-egui/src/lib.rs:6383
+msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+msgstr "Titelblokken (TB): je eigen, ingelezen uit een DXF of ingetypt, met velden die elk blad of het hele project invult"
+
+#: crates/ui-egui/src/export/mod.rs:641
+msgid "Trace projected edges of sections and elevations placed on sheets"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:337
+msgid "Use a drawing area for automatic placement"
+msgstr "Een tekengebied gebruiken voor automatische plaatsing"
+
+#: crates/ui-egui/src/export/mod.rs:640
+msgid "Vector projected edges"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:220
+msgid "What field {} says until a sheet or the project gives it a value"
+msgstr "Wat veld {} toont tot een blad of het project het een waarde geeft"
+
+#: crates/ui-egui/src/titleblocks.rs:234
+msgid "automatic"
+msgstr "automatisch"
+
+#: crates/ui-egui/src/titleblocks.rs:175
+msgid "each sheet's"
+msgstr "van elk blad"
+
+#: crates/ui-egui/src/titleblocks.rs:234
+msgid "not defined"
+msgstr "niet gedefinieerd"
+
+#: crates/ui-egui/src/properties.rs:4818
+msgid "{} (by paper size)"
+msgstr "{} (volgens papierformaat)"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 in (19,05 mm) bindmarge"
@@ -50585,3 +50861,15 @@ msgstr ""
 #: crates/ui-egui/src/routing.rs:455
 #~ msgid "Change Slope: type the slope in per cent beside it first"
 #~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6669
+#~ msgid "Click to build the wall to the next point. Enter or Esc ends the chain, Shift keeps it square."
+#~ msgstr "Klik om de muur tot het volgende punt te bouwen. Enter of Esc beëindigt de keten, Shift houdt ze haaks."
+#: crates/ui-egui/src/lib.rs:6668
+#~ msgid "Click to enter the wall's start point."
+#~ msgstr "Klik om het beginpunt van de muur in te voeren."
+#: crates/ui-egui/src/lib.rs:6826
+#~ msgid "Click where the detail line starts."
+#~ msgstr "Klik waar de detaillijn begint."
+#: crates/ui-egui/src/lib.rs:4827
+#~ msgid "Save As…"
+#~ msgstr "Opslaan als…"

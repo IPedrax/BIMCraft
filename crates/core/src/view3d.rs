@@ -979,9 +979,12 @@ impl Solid {
     }
 
     pub(crate) fn tris(&self, out: &mut Vec<Tri>) {
+        self.tris_with_round_sides(out, false);
+    }
+    fn tris_with_round_sides(&self, out: &mut Vec<Tri>, round: bool) {
         match self {
             Solid::Box { owner, color, tex, frame, a, c, z } => frame.cuboid(out, *owner, (*color, *tex), *a, *c, *z),
-            Solid::Slab { owner, color, tex, face, rise } => prism(out, *owner, (*color, *tex), face, *rise),
+            Solid::Slab { owner, color, tex, face, rise } => prism(out, *owner, (*color, *tex), face, *rise, round),
             Solid::Prism { owner, color, tex, ring, bottom, top, curve, part, vis } => {
                 let (owner, color, tex, part, vis) = (*owner, *color, *tex, *part, *vis);
                 // Counter-clockwise, so every face is turned out: a wall's ring runs the other way round.
@@ -1030,10 +1033,12 @@ impl Solid {
                         continue;
                     }
                     let (a0, b0, a1, b1) = (at(a, bottom), at(b, bottom), at(a, top), at(b, top));
-                    // Along a curved wall's face (not across it, where it's cut), which face.
-                    let curve = curve
-                        .filter(|(c, _)| (b - a).unit().cross((a - *c).unit()).abs() > 0.5)
-                        .map(|(c, r)| (owner, usize::from(((a + b) * 0.5).dist(c) > r)));
+                    // Group a round column's attached sides for tracing; otherwise use the curved wall face, if any.
+                    let curve = round.then_some((owner, 0)).or_else(|| {
+                        curve
+                            .filter(|(c, _)| (b - a).unit().cross((a - *c).unit()).abs() > 0.5)
+                            .map(|(c, r)| (owner, usize::from(((a + b) * 0.5).dist(c) > r)))
+                    });
                     out.push(Tri { p: [a0, b0, b1], owner, color, tex, curve, face: None, vis, part, paint: 0 });
                     out.push(Tri { p: [a0, b1, a1], owner, color, tex, curve, face: None, vis, part, paint: 0 });
                 }
@@ -3565,7 +3570,7 @@ fn solids_in_with(
 }
 
 /// A slab: `face`, its copy `rise` above, and the sides between them.
-fn prism(out: &mut Vec<Tri>, owner: Id, (color, tex): (Rgb, u32), face: &[P3], rise: f64) {
+fn prism(out: &mut Vec<Tri>, owner: Id, (color, tex): (Rgb, u32), face: &[P3], rise: f64, round: bool) {
     // Counter-clockwise seen from above, so every face is turned out.
     let turned: Vec<P3>;
     let face = if geom::area(&plan(face)) < 0.0 {
@@ -3580,9 +3585,10 @@ fn prism(out: &mut Vec<Tri>, owner: Id, (color, tex): (Rgb, u32), face: &[P3], r
         out.push(Tri { p: [up(pt(a)), up(pt(b)), up(pt(c))], owner, color, tex, curve: None, face: None, vis: 0, part: 0, paint: 0 });
         out.push(Tri { p: [pt(a), pt(c), pt(b)], owner, color, tex, curve: None, face: None, vis: 0, part: 0, paint: 0 });
     }
+    let curve = round.then_some((owner, 0));
     for (a, b) in face.iter().zip(face.iter().cycle().skip(1)) {
-        out.push(Tri { p: [*a, *b, up(*b)], owner, color, tex, curve: None, face: None, vis: 0, part: 0, paint: 0 });
-        out.push(Tri { p: [*a, up(*b), up(*a)], owner, color, tex, curve: None, face: None, vis: 0, part: 0, paint: 0 });
+        out.push(Tri { p: [*a, *b, up(*b)], owner, color, tex, curve, face: None, vis: 0, part: 0, paint: 0 });
+        out.push(Tri { p: [*a, up(*b), up(*a)], owner, color, tex, curve, face: None, vis: 0, part: 0, paint: 0 });
     }
 }
 
@@ -4487,6 +4493,8 @@ fn by_elements(solids: Vec<Solid>, n: usize) -> Vec<Vec<Solid>> {
     out
 }
 
+type ProjectedKey = (Id, Option<&'static str>);
+
 /// The model as triangles, each with its plane, and its corner normals where it's a curve's: what
 /// every picture of it is drawn from.
 pub struct Scene {
@@ -5322,6 +5330,13 @@ impl Scene {
         Self::section_cancellable(m, work, view, look, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
     }
 
+    /// A trace groups the sides of each stock round column without changing legacy picture planes.
+    pub(crate) fn traced_section(m: &Model, work: Work<'_>, view: SectionView<'_>, look: &Look) -> Scene {
+        Self::section_tris(m, work, view, look, None, true, &|| false)
+            .and_then(|tris| Self::section_of(m, tris, &|| false))
+            .unwrap_or_else(|| Self::bare(Vec::new()))
+    }
+
     pub(crate) fn section_cancellable(
         m: &Model,
         work: Work<'_>,
@@ -5329,7 +5344,7 @@ impl Scene {
         look: &Look,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Scene> {
-        let tris = Self::section_tris(m, work, view, look, None, cancelled)?;
+        let tris = Self::section_tris(m, work, view, look, None, false, cancelled)?;
         Self::section_of(m, tris, cancelled)
     }
 
@@ -5344,6 +5359,7 @@ impl Scene {
         (cam, clip, fine): SectionView<'_>,
         look: &Look,
         again: Option<SectionAgain<'_>>,
+        round_sides: bool,
         cancelled: &(dyn Fn() -> bool + Sync),
     ) -> Option<Vec<Tri>> {
         if cancelled() {
@@ -5365,7 +5381,7 @@ impl Scene {
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let project = cam.projector();
         let make = |(id, _, at): &Boxed3, components: &mut crate::component_geometry::Components, tris: &mut Vec<Tri>| {
-            section_object(m, *id, at.clone(), solids, look, components, tris);
+            section_object(m, *id, at.clone(), (solids, round_sides), look, components, tris);
         };
         if let Some(again) = again {
             // Only those that may lie where the edit is on the screen.
@@ -5477,7 +5493,7 @@ impl Scene {
         let mut tris = Vec::new();
         for (id, _) in placed {
             if look.shows(*id) && !matches!(m.elements.get(*id), Some(Element::Mass(_))) {
-                section_object(m, *id, ranges.get(id).cloned().unwrap_or(0..0), solids, look, &mut components, &mut tris);
+                section_object(m, *id, ranges.get(id).cloned().unwrap_or(0..0), (solids, false), look, &mut components, &mut tris);
             }
         }
         Self::section_of(m, tris, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
@@ -5865,7 +5881,7 @@ fn section_object(
     m: &Model,
     id: Id,
     at: std::ops::Range<usize>,
-    solids: &PreparedSolids,
+    (solids, round_sides): (&PreparedSolids, bool),
     look: &Look,
     components: &mut crate::component_geometry::Components,
     tris: &mut Vec<Tri>,
@@ -5875,8 +5891,13 @@ fn section_object(
         Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, id, e, components),
         _ => solids.painted(at).filter(|s| s.owner() == id && s.seen_in(look)).collect(),
     };
+    let round = round_sides
+        && m.elements.get(id).is_some_and(|e| {
+            matches!(e, Element::Column(_) | Element::StructuralColumn(_))
+                && m.column_type(e).is_some_and(|t| t.round && t.profile.is_none())
+        });
     for solid in made.into_iter().flat_map(|s| layered(m, s)) {
-        solid.tris(tris);
+        solid.tris_with_round_sides(tris, round);
     }
 }
 
@@ -6672,6 +6693,35 @@ impl Scene {
         detail: &Detail,
     ) -> Image {
         self.picture_with(cam, Some(clip), tints, look, cancelled, &detail.scans)
+    }
+
+    /// Trace this CPU cut's winning surfaces and leave only paper and scan pixels in its background.
+    pub(crate) fn trace_cut(&self, image: &mut Image) -> Result<Vec<projected_edges::Path<Option<ProjectedKey>>>, TraceError> {
+        use projected_edges::Sample;
+        let first_scan = self.tris.len();
+        let scan = |t: u32| t != u32::MAX && t as usize >= first_scan;
+        let paths = projected_edges::trace(
+            (image.width, image.height),
+            |k| match image.hit[k] {
+                u32::MAX => Sample::Empty,
+                t if scan(t) => Sample::Scan,
+                triangle => Sample::Surface { plane: self.planes[triangle as usize], triangle, depth: f64::from(image.depth[k]) },
+            },
+            |t| {
+                self.tris.get(t as usize).map(|t| {
+                    use crate::graphics::{RAILING_SUBS, STAIR_SUBS, StairPart, part_row};
+                    let railing = || RAILING_SUBS.get(usize::from(t.part).checked_sub(STAIR_SUBS.len() + 1)?).copied();
+                    let sub = t.curtain_part().map(part_row).or(StairPart::of_tag(t.part).map(StairPart::key)).or_else(railing);
+                    (t.owner, sub)
+                })
+            },
+        )?;
+        for (pixel, &hit) in image.rgba.as_chunks_mut::<4>().0.iter_mut().zip(image.hit.iter()) {
+            if !scan(hit) {
+                pixel.copy_from_slice(&[PAPER.0, PAPER.1, PAPER.2, 255]);
+            }
+        }
+        Ok(paths)
     }
 
     /// The triangles `keep` takes, drawn into `into`'s depths and hits: the nearest at each pixel of a
@@ -11424,6 +11474,5 @@ mod tests {
     }
 }
 
-// Not wired up yet: the sheet export uses it next (#731).
-#[cfg(test)]
 mod projected_edges;
+pub(crate) use projected_edges::TraceError;

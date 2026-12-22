@@ -1844,6 +1844,14 @@ msgstr ""
 msgid "Width 2"
 msgstr ""
 
+#: crates/core/src/sheet.rs:616
+msgid "SCALE"
+msgstr "ESCALA"
+
+#: crates/core/src/sheet.rs:618
+msgid "SCALE AS INDICATED"
+msgstr "ESCALA SEGÚN SE INDICA"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "baño"

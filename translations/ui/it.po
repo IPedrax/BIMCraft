@@ -38061,6 +38061,282 @@ msgstr ""
 msgid "{}: the view sees its work plane edge-on: turn the view, or set another work plane (Set)"
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:6223
+msgid "A new sheet, with a title block"
+msgstr "Un nuovo layout, con cartiglio"
+
+#: crates/ui-egui/src/titleblocks.rs:395
+msgid "A picture (PNG or JPEG) placed in the title block, under its lines and lettering: its bottom left corner and its width, in mm from the title block's bottom left corner. The project keeps each picture once."
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:360
+msgid "A sheet that names no title block is drawn with the first one, by name, that lists its paper."
+msgstr "Un layout che non indica un cartiglio si disegna con il primo, in ordine di nome, che prevede il suo formato."
+
+#: crates/ui-egui/src/titleblocks.rs:148
+msgid "A text names a field as {KEY}. A project field has one value for every sheet; a sheet field, each sheet's own, filled in under Properties. The automatic fields need no definition:"
+msgstr "Un testo indica un campo come {KEY}. Un campo di progetto ha un solo valore per tutti i layout; un campo di layout, uno per ogni layout, compilato nelle Proprietà. I campi automatici non hanno bisogno di definizione:"
+
+#: crates/ui-egui/src/titleblocks.rs:187
+msgid "Add Field"
+msgstr "Aggiungi campo"
+
+#: crates/ui-egui/src/titleblocks.rs:397
+msgid "Add Logo…"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:326
+msgid "Add Rectangle"
+msgstr "Aggiungi rettangolo"
+
+#: crates/ui-egui/src/titleblocks.rs:273
+msgid "Add Text"
+msgstr "Aggiungi testo"
+
+#: crates/ui-egui/src/titleblocks.rs:195
+msgid "Add the Fields the Texts Name"
+msgstr "Aggiungi i campi indicati dai testi"
+
+#: crates/ui-egui/src/titleblocks.rs:212
+#: crates/ui-egui/src/titleblocks.rs:539
+msgid "Angle (°)"
+msgstr "Angolo (°)"
+
+#: crates/ui-egui/src/titleblocks.rs:247
+#: crates/ui-egui/src/titleblocks.rs:252
+#: crates/ui-egui/src/titleblocks.rs:545
+#: crates/ui-egui/src/titleblocks.rs:550
+msgid "Center"
+msgstr "Centro"
+
+#: crates/ui-egui/src/titleblocks.rs:528
+msgid "Click a text on the title block to move it, change it or make it a field."
+msgstr "Clicca un testo sul cartiglio per spostarlo, cambiarlo o farne un campo."
+
+#: crates/ui-egui/src/titleblocks.rs:521
+msgid "Click a text to pick it"
+msgstr "Clicca un testo per sceglierlo"
+
+#: crates/ui-egui/src/titleblocks.rs:521
+msgid "Click to pick the text, drag to move it"
+msgstr "Clicca per scegliere il testo, trascina per spostarlo"
+
+#: crates/ui-egui/src/titleblocks.rs:305
+msgid "Closed polyline, {} points"
+msgstr "Polilinea chiusa, {} punti"
+
+#: crates/ui-egui/src/properties.rs:4750
+msgid "Edit Title Blocks…"
+msgstr "Modifica cartigli…"
+
+#: crates/ui-egui/src/titleblocks.rs:559
+msgid "Field key"
+msgstr "Chiave del campo"
+
+#: crates/ui-egui/src/editor.rs:1378
+msgid "Filled Region Rings"
+msgstr ""
+
+#: crates/ui-egui/src/graphics.rs:690
+msgid "How stairs show in this view. By Type follows each stair type's Floor Plan Display."
+msgstr "Come appaiono le scale in questa vista. Per tipo segue la visualizzazione in pianta di ogni tipo di scala."
+
+#: crates/ui-egui/src/titleblocks.rs:689
+msgid "Import DXF…"
+msgstr "Importa DXF…"
+
+#: crates/ui-egui/src/titleblocks.rs:224
+msgid "It says this again, as plain text, and the field goes when no other text names it"
+msgstr "Torna a dire questo, come testo semplice, e il campo sparisce quando nessun altro testo lo indica"
+
+#: crates/ui-egui/src/titleblocks.rs:675
+msgid "Keep it in your Favorites, with its logos, for every project"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:209
+#: crates/ui-rune/src/messages.rs:205
+msgid "Load AREI Symbols"
+msgstr "Carica i simboli AREI"
+
+#: crates/ui-egui/src/mep.rs:207
+msgid "Load AREI Symbols: the Belgian AREI/RGIE's plan symbols (Table 2.23) as families, named in the project's language; loading them again changes nothing"
+msgstr "Carica i simboli AREI: i simboli in pianta dell'AREI/RGIE belga (tabella 2.23) come famiglie, con i nomi nella lingua del progetto; caricarli di nuovo non cambia niente"
+
+#: crates/ui-egui/src/titleblocks.rs:23
+msgid "Logos"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:236
+#: crates/ui-egui/src/titleblocks.rs:569
+msgid "Make Field"
+msgstr "Crea campo"
+
+#: crates/ui-egui/src/titleblocks.rs:225
+msgid "Make Text"
+msgstr "Crea testo"
+
+#: crates/ui-egui/src/titleblocks.rs:696
+msgid "Make one with New, or read one from a DXF with Import DXF…."
+msgstr "Creane uno con Nuovo, o leggilo da un DXF con Importa DXF…."
+
+#: crates/core/src/codes.rs:452
+msgid "Minimum area, width, height and natural light of rooms, by the kind of room its name shows."
+msgstr "Superficie, larghezza, altezza e illuminazione naturale minime dei locali, secondo il tipo di locale indicato dal nome."
+
+#: crates/ui-egui/src/titleblocks.rs:679
+msgid "New from starter:"
+msgstr "Nuovo da modello:"
+
+#: crates/ui-egui/src/titleblocks.rs:663
+msgid "New title block's name"
+msgstr "Nome del nuovo cartiglio"
+
+#: crates/ui-egui/src/favorites.rs:157
+msgid "No favorite title blocks yet: save one from View > Title Blocks."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:5769
+msgid "Open a plan to sketch a property line in."
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:351
+msgid "Papers"
+msgstr "Formati"
+
+#: crates/ui-egui/src/lib.rs:7784
+msgid "Pick a base and destination in this view. Move supports its annotations, straight-wall openings and unhosted components."
+msgstr "Scegli un punto base e una destinazione in questa vista. Sposta vale per le annotazioni, le aperture nei muri rettilinei e i componenti non ospitati."
+
+#: crates/ui-egui/src/titleblocks.rs:622
+msgid "Pictures (PNG, JPEG)"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:6313
+msgid "Point Cloud: laser scans (PTS, XYZ, PLY, LAS or E57) brought into the project, one file or a survey's stations as one scan, drawn in the 3D view, plans and sections and snapped to"
+msgstr "Nuvola di punti: scansioni laser (PTS, XYZ, PLY, LAS o E57) portate nel progetto, un file o le stazioni di un rilievo come un'unica scansione, disegnate in vista 3D, piante e sezioni, e con agganci"
+
+#: crates/ui-egui/src/titleblocks.rs:305
+msgid "Polyline, {} points"
+msgstr "Polilinea, {} punti"
+
+#: crates/ui-egui/src/titleblocks.rs:688
+msgid "Read a title block drawn at full size (in mm on paper) in the model space of a DXF or DWG: its lines, solid hatches and texts; each {KEY} its texts name becomes a field"
+msgstr "Leggi un cartiglio disegnato al vero (in mm sulla carta) nello spazio modello di un DXF o DWG: le sue linee, i retini pieni e i testi; ogni {KEY} indicato dai testi diventa un campo"
+
+#: crates/ui-egui/src/titleblocks.rs:423
+msgid "Remove logo"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:177
+msgid "Remove the field"
+msgstr "Rimuovi il campo"
+
+#: crates/ui-egui/src/titleblocks.rs:383
+msgid "Remove the fills"
+msgstr "Rimuovi le campiture"
+
+#: crates/ui-egui/src/titleblocks.rs:313
+msgid "Remove the line"
+msgstr "Rimuovi la linea"
+
+#: crates/ui-egui/src/titleblocks.rs:255
+#: crates/ui-egui/src/titleblocks.rs:553
+msgid "Remove the text"
+msgstr "Rimuovi il testo"
+
+#: crates/ui-egui/src/editor.rs:1376
+msgid "Rings (JSON)"
+msgstr ""
+
+#: crates/core/src/sheet.rs:616
+msgid "SCALE"
+msgstr "SCALA"
+
+#: crates/core/src/sheet.rs:618
+msgid "SCALE AS INDICATED"
+msgstr "SCALA COME INDICATO"
+
+#: crates/ui-egui/src/titleblocks.rs:676
+msgid "Save to Favorites"
+msgstr "Salva nei preferiti"
+
+#: crates/ui-egui/src/titleblocks.rs:155
+msgid "Scope"
+msgstr "Ambito"
+
+#: crates/ui-egui/src/editor.rs:1467
+msgid "Symbol Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:335
+msgid "Template draws the sheet border"
+msgstr "Il modello disegna la cornice del layout"
+
+#: crates/ui-egui/src/titleblocks.rs:23
+msgid "Texts"
+msgstr "Testi"
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr "Il metodo delle portate, la velocità massima, la pressione minima a un apparecchio, e le lunghezze equivalenti di tubi e raccordi."
+
+#: crates/ui-egui/src/titleblocks.rs:659
+msgid "The project has no title blocks of its own; sheets draw the built-in one."
+msgstr "Il progetto non ha cartigli propri; i layout disegnano quello predefinito."
+
+#: crates/ui-egui/src/titleblocks.rs:232
+#: crates/ui-egui/src/titleblocks.rs:568
+msgid "The text becomes {KEY}, and what it said becomes the field's default"
+msgstr "Il testo diventa {KEY}, e ciò che diceva diventa il valore predefinito del campo"
+
+#: crates/ui-egui/src/titleblocks.rs:194
+msgid "The texts name {} without defining them"
+msgstr "I testi indicano {} senza definirli"
+
+#: crates/core/src/commands.rs:1905
+msgid "Title Block Values"
+msgstr "Valori del cartiglio"
+
+#: crates/ui-egui/src/titleblocks.rs:811
+msgid "Title Block {}"
+msgstr "Cartiglio {}"
+
+#: crates/ui-egui/src/lib.rs:6228
+msgid "Title Blocks (TB): your own, read from a DXF or typed, with fields each sheet or the whole project fills in"
+msgstr "Cartigli (TB): i tuoi, letti da un DXF o scritti, con campi compilati da ogni layout o dall'intero progetto"
+
+#: crates/ui-egui/src/export/mod.rs:641
+msgid "Trace projected edges of sections and elevations placed on sheets"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:337
+msgid "Use a drawing area for automatic placement"
+msgstr "Usa un'area di disegno per la disposizione automatica"
+
+#: crates/ui-egui/src/export/mod.rs:640
+msgid "Vector projected edges"
+msgstr ""
+
+#: crates/ui-egui/src/titleblocks.rs:220
+msgid "What field {} says until a sheet or the project gives it a value"
+msgstr "Ciò che il campo {} dice finché un layout o il progetto non gli dà un valore"
+
+#: crates/ui-egui/src/titleblocks.rs:234
+msgid "automatic"
+msgstr "automatico"
+
+#: crates/ui-egui/src/titleblocks.rs:175
+msgid "each sheet's"
+msgstr "di ogni layout"
+
+#: crates/ui-egui/src/titleblocks.rs:234
+msgid "not defined"
+msgstr "non definito"
+
+#: crates/ui-egui/src/properties.rs:4687
+msgid "{} (by paper size)"
+msgstr "{} (secondo il formato del foglio)"
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "Margine di rilegatura 0,75 in (19,05 mm)"
@@ -49233,3 +49509,15 @@ msgstr ""
 #: crates/ui-egui/src/routing.rs:455
 #~ msgid "Change Slope: type the slope in per cent beside it first"
 #~ msgstr ""
+#: crates/ui-egui/src/lib.rs:6669
+#~ msgid "Click to build the wall to the next point. Enter or Esc ends the chain, Shift keeps it square."
+#~ msgstr "Clicca per costruire il muro fino al punto successivo. Invio o Esc chiude la catena, Maiusc lo tiene ortogonale."
+#: crates/ui-egui/src/lib.rs:6668
+#~ msgid "Click to enter the wall's start point."
+#~ msgstr "Clicca per inserire il punto iniziale del muro."
+#: crates/ui-egui/src/lib.rs:6826
+#~ msgid "Click where the detail line starts."
+#~ msgstr "Clicca dove inizia la linea di dettaglio."
+#: crates/ui-egui/src/lib.rs:4827
+#~ msgid "Save As…"
+#~ msgstr "Salva con nome…"

@@ -22,12 +22,12 @@ use tiny_skia::{Color, FillRule, IntSize, LineCap, LineJoin, Paint, PathBuilder,
 
 use crate::geom::{self, P2};
 use crate::graphics::{Detail, Look, scale_of};
-use crate::model::Guid;
 use crate::model::{
     Annotation, CEILING_CUT, Ceiling, DetailLine, DimKind, Dimension, Element, FilledRegion, Floor, Function, Grid, Id, Key, Layer,
     LeaderKind, Material, Model, Note, Opening, Pattern, PlanRange, Railing, Ramp, Roof, Section, Shaft, Stair, TOL, Tag, TagOrientation,
     View3D, Wall,
 };
+use crate::model::{Guid, Viewport};
 use crate::pen::{Pen, Weights};
 use crate::styles::{BY_CATEGORY, BY_CATEGORY_OWN_COLOUR, ObjectStyle};
 use crate::texture::Sampler;
@@ -3580,12 +3580,12 @@ fn section_scene_kept(
             match work.along(&edit.regions, back, room) {
                 Some(candidates) => {
                     let again = view3d::SectionAgain { old: k.tris, regions: &edit.regions, made: &edit.made, candidates: &candidates };
-                    (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, Some(again), cancelled)?, true)
+                    (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, Some(again), false, cancelled)?, true)
                 }
-                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled)?, false),
+                None => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, false, cancelled)?, false),
             }
         }
-        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, cancelled)?, false),
+        _ => (Scene::section_tris(m, solids, (&cam, &clip, fine), &look, None, false, cancelled)?, false),
     };
     let scene = Scene::section_of(m, tris, cancelled)?;
     Some(SceneKept { scene, cam, clip, look, again })
@@ -3717,6 +3717,42 @@ fn section_picture_of_in(m: &Model, w: &SectionWork, id: impl Key, view: View, p
     }
     painted_fronts(m, &scene, &cam, &mut picture);
     Some(picture)
+}
+
+/// The scan background, styled projection, and cut overlay of a placed section or elevation.
+pub(crate) fn section_trace(m: &Model, w: &SectionWork, vp: &Viewport, view: View) -> Result<Option<(Prim, Drawing)>, view3d::TraceError> {
+    let Some(id) = m.elements.id(vp.view) else { return Ok(None) };
+    let fine = section_fine_of(m, id, view);
+    let Some((cam, clip)) = section_camera(m, id, view) else { return Ok(None) };
+    let look = Look::of(m, id);
+    let scene = Scene::traced_section(m, (&w.solids, &w.ranges, &w.placed, &w.boxes), (&cam, &clip, fine), &look);
+    let detail = scan_detail_for(m, &cam, &look);
+    let mut image = scene.cut_detailed(&cam, &clip, &[], &look, &detail);
+    let mut projection = Drawing::new(view);
+    projection.weights = m.line_weights().at(vp.scale);
+    for path in scene.trace_cut(&mut image)? {
+        let Some((owner, sub)) = path.key else { continue };
+        projection.own(Some(owner));
+        projection.sub(sub);
+        let styled = sub.filter(|s| crate::styles::model_sub(s).is_some() || crate::graphics::CURTAIN_PARTS.contains(s));
+        let pen = style_of(m, Some(owner), styled).projection;
+        projection.stroke(path.points.into_iter().map(|[x, y]| (x as f32, y as f32)).collect(), pen, view3d::EDGE, None, path.closed);
+    }
+    look.dress(&mut projection);
+    projection.weigh(|_| false);
+    let mut over = section_base(m, w, id, view, 1.0, vp.scale);
+    if regions::wanted(m, id) {
+        over.regions.projected(&image, view, &projection.prims);
+    }
+    let over = section_finish(m, id, over);
+    let (subs, caps) = (over.subs, over.caps);
+    for (i, ((prim, owner), part)) in over.prims.into_iter().zip(over.owners).zip(over.parts).enumerate() {
+        projection.sub(subs.get(i).copied().flatten());
+        keep(&mut projection, prim, owner, part, None, caps.get(i).copied().unwrap_or(crate::lines::LineCap::Round));
+    }
+    projection.notes = over.notes;
+    let bg = Prim::Image { at: (0.0, 0.0), width: image.width, height: image.height, rgba: image.rgba, ink: false, angle: 0.0 };
+    Ok(Some((bg, projection)))
 }
 
 /// What section or elevation `id` draws over its picture through `view`: where its line cuts
@@ -4982,6 +5018,9 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     d.by_category(&m.line_patterns, |o, sub| style_of(m, o, sub));
     system_colours(&mut d, m);
     look.dress(&mut d);
+    for (i, owner) in d.regions.picture_owners.take().into_iter().flatten() {
+        d.owners[i] = owner;
+    }
     d.weigh(|o| annotates(m, o));
     let at = (24.0 + font::width(&v.name, 16.0) / 2.0, view.height as f32 - 26.0);
     d.text_turned(&v.name, at, 16.0, 0.0, INK);
