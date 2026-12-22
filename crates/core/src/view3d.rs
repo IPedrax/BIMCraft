@@ -1772,12 +1772,13 @@ fn wall_solids(m: &Model, id: Id, index: Option<&walls::Index>) -> Vec<Solid> {
     out
 }
 
-/// Roof `id`'s fascias ([`crate::fascia`]), each run a mesh of the roof's, in its material's colour (none, the roof's); a
+/// Roof `id`'s fascias and gutters ([`crate::fascia`], [`crate::gutter`]), each run a mesh of the roof's, in its material's colour (none, the roof's); a
 /// section cuts them as it cuts any mesh.
 fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
-    crate::fascia::built(m, id)
-        .into_iter()
-        .map(|b| {
+    let fascias = crate::fascia::built(m, id).into_iter().map(|b| (b, crate::family::visibility::FASCIA));
+    fascias
+        .chain(crate::gutter::built(m, id).into_iter().map(|b| (b, crate::family::visibility::GUTTER)))
+        .map(|(b, vis)| {
             let color = m.materials.get(&b.material).map_or(ROOF, |x| Rgb(x.color[0], x.color[1], x.color[2]));
             Solid::Mesh {
                 owner: id,
@@ -1788,7 +1789,7 @@ fn fascia_solids(m: &Model, id: Id) -> Vec<Solid> {
                 shared: false,
                 cut: true,
                 tris: b.tris,
-                vis: crate::family::visibility::FASCIA,
+                vis,
                 part: 0,
                 flat_top: false,
                 details: None,

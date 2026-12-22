@@ -228,6 +228,9 @@ mod glue_tests;
 pub mod graphics;
 pub mod grids;
 pub mod groups;
+pub mod gutter;
+#[cfg(test)]
+mod gutter_tests;
 pub mod handles;
 #[cfg(test)]
 mod hardscape_tests;

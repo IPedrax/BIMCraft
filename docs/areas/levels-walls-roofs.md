@@ -235,9 +235,42 @@ are its own (the fascia type, picked there, Edit Type, Vertical and Horizontal P
 only), Delete takes the fascia and not the roof, the Profile panel's Flip About Horizontal Axis and Flip About Vertical
 Axis turn it (Revit flips with arrows on the canvas, which BIMCraft doesn't draw yet), and Add/Remove Segments lights each
 eave of its roof on the fascia's own line, a click adding the eave to it or taking it off (its last taken off, the fascia
-goes); Esc ends it with the fascia still selected. Left out: gutters, soffits, rake fascias and their cornice returns, a
+goes); Esc ends it with the fascia still selected. Left out: soffits, rake fascias and their cornice returns, a
 fascia's end cuts (Vertical, Horizontal, Perpendicular), fascias on roofs by extrusion and on shaped roofs, segments on
 another roof than the fascia's, and IFC.
+
+Gutters (Revit's Roof: Gutter; `gutter.rs`) run along a roof's level eaves as fascias do, from the same profile families.
+As in Revit, a gutter is of a gutter type (`types.gutter`, `gutter::GutterType`: `type {category: gutter, name, profile,
+profile_type, material?}`), which holds the profile family's type it carries and its material. A gutter hangs on the
+horizontal edge given, as Revit hangs one on the edge clicked: `on: bottom` (the default), the roof's edge at the underside
+of its build-up, the user's practice of fascia and gutter fixed under the deck; `top`, its edge at the top of its build-up;
+or `fascia`, an edge of the fascia that runs along that eave, `corner` naming a corner of its placed outline
+(`fascia::corners`; each corner is an edge along the eave), its outermost (the highest of those) when none. A gutter on a
+fascia moves with the fascia's type, offsets, angle and flips. A command that sets `on`, `corner` or `edges` refuses a
+fascia that isn't there or a corner it hasn't (`gutter::unhung`); a fascia edited later under a corner it no longer has
+hangs the gutter on its outermost. As in Revit, a gutter on a fascia goes with it: `gutter::keep` takes it off each eave
+a command left with no fascia (the fascia removed, or its segments) and deletes it when it is left on none, which
+`fascia_remove` warns of. Offsets are
+held to `gutter::MAX_OFFSET` (10 m) either way, and the same gutter twice along one eave is refused (it would lie in
+itself). `Roof::gutters` holds each as `{type, edges, on?, corner?, horizontal?, vertical?, angle?, flip?, upside_down?,
+mark?}`: `angle` from -360° to 360°, `flip` and `upside_down` Revit's flips about the vertical and horizontal axes, as a
+fascia's. `gutter`, `gutter_modify` and `gutter_remove` work as the fascia's three (each gutter a part, "gutter", named by
+its index, id or GUID); the first two return its `length` (`gutter::length`, along its eaves), and `elements` shows it on
+each gutter. After every command `gutter::keep` numbers a changed footprint's edges again with `fascia::remap_edges`, as
+`fascia::keep` does a fascia's, and a gutter left on none goes. Two gutter runs mitre only when they are the same gutter
+(type, `on`, `corner`, offsets, angle and flips) and their origins meet at the same x, y and z (`gutter::meeting`, over
+every roof's gutters worked out once a build): a gutter never mitres with a fascia or a wall sweep, and there is no join
+switch, as in Revit. They draw, cut and are checked as fascias are (`gutter::check`, `gutter::check_types`, `MAX_GUTTERS`,
+`MAX_GUTTER_TRIANGLES`). Gutters are Roofs > Gutters (`roofgutter`), a subcategory a view shows or hides as Revit's
+(`Look::gutters_hidden`, the pieces packed as `visibility::GUTTER`), and `schedule {category: gutter}` lists them, a row for
+each (type, length, mark, roof, level). In the desktop, Roof: Gutter is the row after Fascia under Roof
+(`orbit/gutters.rs`): the edge nearest the cursor (`gutter::host_at`), a roof's eave at its underside or top or any edge of
+a fascia, lights along its whole length in the pre-selection colour, as Fascia's does, with no halftone. The Type Selector
+picks the gutter type and Edit Type sets its Profile and Material (Gutter Type Properties); the Options Bar has nothing of
+its own, as Revit's. The first click starts a gutter of that type on that edge and the clicks after add their eaves to it,
+until Restart Gutter (the Placement panel); a click on an eave that a gutter of that type and edge has already lights it in
+the error colour and takes it off. Left out: downspouts (to be sized by `storm_size`), end caps, gutters on model lines,
+soffits and sloped edges, a placed gutter picked on its own (its Properties), and IFC.
 
 At a square corner of two compound walls, one core runs through and the other stops on it (`walls/compound.rs`). It takes
 two walls and nothing else joined there, ending at the same point square to each other, straight, on their centre lines,
