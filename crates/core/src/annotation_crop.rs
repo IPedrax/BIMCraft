@@ -156,8 +156,8 @@ fn point(m: &Model, plan: bool, e: &Element) -> Option<P2> {
 }
 
 /// How far past each side of view `key`'s crop region (left, bottom, right, top) annotation of its own that shows was placed, mm
-/// in the view: 0 on a side with none past it.
-pub(crate) fn reach(m: &Model, key: impl Key) -> [f64; 4] {
+/// in the view: 0 on a side with none past it. What stands more than `most` out is a stray, and left out.
+pub(crate) fn reach(m: &Model, key: impl Key, most: f64) -> [f64; 4] {
     let key = m.guid(key);
     let shown = Shown::of(m, key);
     let mut far = [0.0; 4];
@@ -171,7 +171,9 @@ pub(crate) fn reach(m: &Model, key: impl Key) -> [f64; 4] {
         for e in lookup.referrers(&view).filter_map(|id| m.elements.get(id)).filter(|e| m.annotation_in(e, key, false)) {
             if let Some(p) = point(m, plan, e).filter(|p| shown.shows(m, plan, e, *p)).map(|p| crop.framed(p)) {
                 for (side, past) in far.iter_mut().zip([crop.lo.0 - p.0, crop.lo.1 - p.1, p.0 - crop.hi.0, p.1 - crop.hi.1]) {
-                    *side = f64::max(*side, past);
+                    if past <= most {
+                        *side = f64::max(*side, past);
+                    }
                 }
             }
         }

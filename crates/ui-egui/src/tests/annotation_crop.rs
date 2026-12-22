@@ -119,15 +119,41 @@ fn a_note_placed_where_it_hides_is_said_to_be_hidden() {
     };
     assert_eq!(write([1000.0, -1000.0]), "");
     assert!(write([1000.0, -9000.0]).contains("annotation crop hides"));
-    // Written on the canvas and finished by the click that opens the next one: the news outlasts that note's own line.
-    let s = h.state_mut();
-    s.start_note(100000, P2(1000.0, -9000.0));
-    s.note_edit.as_mut().unwrap().insert("Far");
-    s.start_note(100000, P2(1000.0, 1000.0));
-    assert!(s.status.text.contains("annotation crop hides"), "{}", s.status.text);
-    s.note_edit.as_mut().unwrap().insert("Near");
-    s.start_note(100000, P2(2000.0, 1000.0));
-    assert!(s.status.text.contains("Type the note"), "{}", s.status.text);
+}
+
+/// A press and a release a frame apart, as a hand makes them: the press finishes the note being written, the release starts the next.
+fn hand_click(h: &mut Harness<BimApp>, p: P2) {
+    let pos = h.state().screen(p);
+    h.hover_at(pos);
+    h.run();
+    for pressed in [true, false] {
+        h.event(Event::PointerButton { pos, button: PointerButton::Primary, pressed, modifiers: Modifiers::NONE });
+        h.run();
+    }
+}
+
+#[test]
+fn a_hidden_note_is_still_said_to_be_when_a_click_finishes_it() {
+    let mut h = cropped();
+    h.state_mut().tool = Tool::Text;
+    h.run();
+    let write = |h: &mut Harness<BimApp>, at: P2, next: P2| {
+        hand_click(h, at);
+        assert!(h.state().note_edit.is_some());
+        h.event(Event::Text("Far".into()));
+        h.run();
+        hand_click(h, next);
+        assert!(h.state().note_edit.is_some(), "the click starts the next note");
+        h.state().status.text.clone()
+    };
+    // Under the outline, whose bottom is at -3 m, finished by a click in the house.
+    let said = write(&mut h, P2(1000.0, -3300.0), P2(1000.0, 3000.0));
+    assert!(said.contains("annotation crop hides"), "{said}");
+    // The next is typed in the house, and finishing that says nothing of it.
+    h.event(Event::Text("Near".into()));
+    h.run();
+    hand_click(&mut h, P2(2000.0, 5000.0));
+    assert!(h.state().status.text.contains("Type the note"), "{}", h.state().status.text);
 }
 
 /// The drag a section takes: its top margin, over a crop region of the storey's heights.

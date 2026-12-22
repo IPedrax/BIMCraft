@@ -3,7 +3,7 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nLanguage: pt\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
-#: crates/core/src/sheet.rs:1857
+#: crates/core/src/sheet.rs:1858
 msgid "AS INDICATED"
 msgstr "INDICADA"
 
@@ -616,8 +616,8 @@ msgstr "Tabela de níveis"
 msgid "Light"
 msgstr ""
 
-#: crates/core/src/sheet.rs:406
-#: crates/core/src/sheet.rs:420
+#: crates/core/src/sheet.rs:407
+#: crates/core/src/sheet.rs:421
 msgid "Line"
 msgstr ""
 
@@ -748,8 +748,8 @@ msgstr "Nova construção"
 msgid "No"
 msgstr "Não"
 
-#: crates/core/src/sheet.rs:407
-#: crates/core/src/sheet.rs:421
+#: crates/core/src/sheet.rs:408
+#: crates/core/src/sheet.rs:422
 msgid "No Clip"
 msgstr ""
 
