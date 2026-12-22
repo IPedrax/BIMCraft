@@ -4785,6 +4785,8 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
     // What is drawn in it, from what points at it: its regions, notes, details and spot elevations.
     let own: Vec<(Id, &Element)> =
         lookup.referrers(&m.guid(id)).filter(|id| look.shows(*id)).filter_map(|id| Some((id, m.elements.get(id)?))).collect();
+    // The rooms its tags name, found once and only when one does.
+    let mut rooms = None;
     // Filled regions over the model, under the annotation.
     for &(nid, e) in &own {
         if cancelled() {
@@ -4813,6 +4815,13 @@ fn section_finish_cancellable(m: &Model, id: Id, mut d: Drawing, cancelled: &(dy
             Element::DetailView(dv) if m.same(dv.parent, id) => {
                 detail_boundary(&mut d, dv);
                 detail_mark(&mut d, dv);
+            }
+            // A tag of what the view sees, pointing at it in the view's drawing plane.
+            Element::Tag(t) if t.view.is_some_and(|v| m.same(v, id)) && m.elements.id(t.host).is_some_and(|h| m.tag_seen_in(id, h)) => {
+                if let Some(anchor) = m.tag_anchor(t) {
+                    let rooms = rooms.get_or_insert_with(|| crate::rooms::Rooms::new(m));
+                    tag_at(&mut d, m, t, rooms, anchor, tag_turn_in(m, t, &v));
+                }
             }
             // A spot slope reads a plan's floor or roof; a section has none to show.
             Element::Spot(sp) if m.same(sp.view, id) && !sp.slope => {
@@ -4979,6 +4988,7 @@ fn plan_box(m: &Model, id: Id, e: &Element) -> Option<[f64; 4]> {
         Element::Ceiling(c) => of_ring(&c.boundary),
         Element::Roof(r) => of_ring(&r.boundary),
         // A tag stands at its host's anchor and its own offset from it; its lettering past that is the slack's.
+        Element::Tag(t) if t.view.is_some_and(|v| m.vertical_view(v)) => None,
         Element::Tag(t) => m.anchor(t.host).map(|at| {
             let to = at + t.offset;
             [at.0.min(to.0), at.1.min(to.1), at.0.max(to.0), at.1.max(to.1)]
@@ -10610,6 +10620,24 @@ pub fn tag_turn(m: &Model, t: &Tag, view_angle: f64) -> f64 {
             along + if view_angle.is_finite() { view_angle } else { 0.0 }
         }
     };
+    if turn.is_finite() { upright(turn) } else { 0.0 }
+}
+
+/// [`tag_turn`] in section or elevation `v`: Horizontal level and Vertical upright, as in a plan; Model along its host as the
+/// view sees it, which for a run (a raked beam, a sloped pipe) is its slope and for anything that runs level is level.
+fn tag_turn_in(m: &Model, t: &Tag, v: &Section) -> f64 {
+    if t.orientation != TagOrientation::Model {
+        return tag_turn(m, t, 0.0);
+    }
+    let along = (v.end - v.start).unit();
+    let turn = m
+        .elements
+        .get(t.host)
+        .and_then(|e| m.run_geom(e))
+        .map(|g| (g.b[0] - g.a[0], g.b[1] - g.a[1], g.b[2] - g.a[2]))
+        .map(|(dx, dy, dz)| (P2(dx, dy).dot(along), dz))
+        .filter(|(x, z)| x.hypot(*z) > TOL)
+        .map_or(0.0, |(x, z)| z.atan2(x).to_degrees());
     if turn.is_finite() { upright(turn) } else { 0.0 }
 }
 

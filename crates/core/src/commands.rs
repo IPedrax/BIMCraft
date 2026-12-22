@@ -2650,7 +2650,7 @@ pub static ALL: &[Command] = &[
         "tag",
         ui_msg!("Tag by Category"),
         &["TG"],
-        "{ids?: [id,…], label?, level?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?} tags elements with a field of theirs: a door's or \
+        "{ids?: [id,…], label?, level?, view?, ceiling?, category?, offset?: [dx, dy], leader?, orientation?} tags elements with a field of theirs: a door's or \
          window's mark, a room's name, else the type, or `label`, any field its category's schedule has (`Height`, `Area`, a \
          project parameter); doors, windows, walls, columns, components, floors, ceilings, roofs, toposolids, rooms, runs and stairs. `offset` \
          mm from the point it names (beside the wall for a door or window, else up and right); without ids, every door and window \
@@ -2659,7 +2659,11 @@ pub static ALL: &[Command] = &[
          `horizontal` (the default) or `vertical` in the view, whichever way the view is turned, or `model`, along what it \
          names as it turns (a door's or window's wall, a wall's or a run's line, a column's or component's angle; what has no \
          direction, a room or a floor, reads level, and the reply's `warnings` say so); it reads from the bottom or the right, \
-         never upside down. `modify` changes it",
+         never upside down. `modify` changes it. `view` names a section, an elevation or a detail of one instead of a plan: the \
+         tag is drawn there alone, pointing at its element's middle as the view sees it (a door's or window's half way up it), \
+         `offset` along the view's line and up, mm (none: on a door or window, else up and right); it goes with its element, \
+         and only what the view sees (along its line, between its clips, in its crop) is tagged; without ids, every door and \
+         window it sees not tagged in it yet, or of `category`, but none hidden behind something or edge-on (`ids` tags those)",
         tag,
     ),
     edit(
@@ -6923,7 +6927,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Tag(t) => {
             extra.insert("text".into(), json!(m.tag_text_with(t, rooms)));
             extra.insert("level".into(), json!(m.level_of(e)));
-            extra.insert("at".into(), json!(m.anchor(t.host).map(|a| a + t.offset)));
+            extra.insert("at".into(), json!(m.tag_anchor(t).map(|a| a + t.offset)));
             // The way its lettering lies, and a Model tag's turn in the model: its own, else its host's direction.
             extra.insert("orientation".into(), json!(t.orientation));
             if t.orientation == TagOrientation::Model {
@@ -18900,7 +18904,7 @@ fn dimension_edit(s: &mut Session, p: &Value, g: Guid) -> R {
 
 fn tag(s: &mut Session, p: &Value) -> R {
     let c = "tag";
-    only(c, p, &["ids", "id", "label", "level", "ceiling", "category", "offset", "leader", "orientation"])?;
+    only(c, p, &["ids", "id", "label", "level", "view", "ceiling", "category", "offset", "leader", "orientation"])?;
     let m = &s.model;
     let offset = point_opt(c, p, "offset")?;
     let leader = flag(c, p, "leader")?;
@@ -18910,6 +18914,74 @@ fn tag(s: &mut Session, p: &Value) -> R {
         Some(n) => serde_json::from_value(Value::String(n.trim().to_string()))
             .map_err(|_| bad(c, format!("`orientation` is horizontal, vertical or model, not `{n}`")))?,
     };
+    // In a section, an elevation or a detail of one: tags in its drawing plane, of what it sees.
+    if !absent(p.get("view")) {
+        let v = view_param(c, m, p, false)?;
+        if !m.vertical_view(v) {
+            return Err(bad(c, "`view` is a section, an elevation or a detail of one; a plan's tags go by `level`"));
+        }
+        if !absent(p.get("level")) {
+            return Err(bad(c, "give `view` (a section or an elevation) or `level` (a plan), not both"));
+        }
+        if flag(c, p, "ceiling")? {
+            return Err(bad(c, "`ceiling`: only a level's plan or a plan view has a ceiling plan to put it in"));
+        }
+        let name = m.view_name(v).unwrap_or_default().to_string();
+        let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
+            // Tag All: what the view sees of its category (doors and windows by default) that has no tag in it.
+            let of = string(c, p, "category")?.map(|s| category(&s));
+            let kind = of.clone().unwrap_or_else(|| "door and window".into());
+            let tagged: BTreeSet<Guid> = m
+                .elements
+                .values()
+                .filter_map(|e| match e {
+                    Element::Tag(t) if t.view.is_some_and(|tv| m.same(tv, v)) => Some(t.host),
+                    _ => None,
+                })
+                .collect();
+            let open: Vec<Id> = m
+                .elements
+                .iter()
+                .filter(|(id, e)| {
+                    of.as_deref().map_or(matches!(e, Element::Door(_) | Element::Window(_)), |cat| e.category() == cat)
+                        && !tagged.contains(&m.guid(*id))
+                        && m.tag_seen_in(v, **id)
+                })
+                .map(|(id, _)| *id)
+                .collect();
+            // What stands behind something, or edge-on, isn't tagged: its tag would sit on what hides it.
+            let open = crate::tag_sight::in_sight(m, v, &open);
+            if open.is_empty() {
+                return Err(bad(c, format!("nothing to tag: {name} sees no {kind} without a tag (give `ids` to tag one it hides)")));
+            }
+            open
+        } else {
+            let ids = ids_param(c, m, p)?;
+            if let Some(unseen) = ids.iter().find(|id| !m.tag_seen_in(v, **id)) {
+                return Err(bad(c, format!("{name} doesn't see element {unseen}: tag what lies inside its line, depth and crop")));
+            }
+            ids
+        };
+        // A door's or window's tag sits on it, as an elevation's window marks do; anything else's a little up and right.
+        let tags: Vec<Tag> = hosts
+            .iter()
+            .map(|&host| Tag {
+                host: m.guid(host),
+                view: Some(m.guid(v)),
+                ceiling: false,
+                offset: offset.unwrap_or(match m.elements.get(host) {
+                    Some(Element::Door(_) | Element::Window(_)) => P2(0.0, 0.0),
+                    _ => P2(400.0, 400.0),
+                }),
+                leader,
+                label: label.clone(),
+                orientation,
+            })
+            .collect();
+        let m = s.model_mut();
+        let ids: Vec<Id> = tags.into_iter().map(|t| m.insert(Element::Tag(t))).collect();
+        return Ok(json!({"ids": ids}));
+    }
     let (level, view) = annotation_plan_param(c, m, p, "level")?;
     let ceiling = ceiling_param(c, m, p, view.unwrap_or(level))?;
     let hosts = if absent(p.get("ids")) && absent(p.get("id")) {
@@ -29297,7 +29369,7 @@ fn turned(f: &dyn Fn(P2) -> P2, at: P2, angle: f64) -> (P2, f64) {
 fn tag_heads(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, P2)> {
     ids.iter()
         .filter_map(|id| match m.elements.get(id) {
-            Some(Element::Tag(t)) => Some((*id, (mo.map)(m.anchor(t.host)? + t.offset))),
+            Some(Element::Tag(t)) => Some((*id, (mo.map)(m.tag_anchor(t)? + t.offset))),
             _ => None,
         })
         .collect()
@@ -29306,7 +29378,7 @@ fn tag_heads(m: &Model, ids: &[Id], mo: &Motion) -> Vec<(Id, P2)> {
 /// Tag `id`, its head put at `head` whatever its door or window did.
 fn place_tag(m: &mut Model, id: Id, head: P2) {
     let Some(Element::Tag(t)) = m.elements.get(id) else { return };
-    let Some(a) = m.anchor(t.host) else { return };
+    let Some(a) = m.tag_anchor(t) else { return };
     if let Some(Element::Tag(t)) = m.elements.get_mut(id) {
         t.offset = micron(head - a);
     }

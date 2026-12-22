@@ -36109,6 +36109,10 @@ msgstr ""
 msgid "A profile shapes the rail: its origin at the rail's height on the rail's line, drawn as if looking along the railing."
 msgstr ""
 
+#: crates/ui-egui/src/lib.rs:9064
+msgid "Click an element the view sees to tag it here, its tag where you click, with the field in Label."
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "0,75 pol (19,05 mm) margem de fixação"

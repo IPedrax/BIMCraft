@@ -442,6 +442,7 @@ pub mod symbol_set;
 pub mod table;
 #[cfg(test)]
 mod table_tests;
+mod tag_sight;
 pub mod takeoff;
 pub mod text;
 pub mod texture;
@@ -526,6 +527,8 @@ pub mod survey;
 mod survey_tests;
 #[cfg(test)]
 mod tag_orientation_tests;
+#[cfg(test)]
+mod tag_section_tests;
 #[cfg(test)]
 mod takeoff_tests;
 #[cfg(test)]

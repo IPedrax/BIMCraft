@@ -8646,6 +8646,17 @@ impl Image {
         )
     }
 
+    /// The project's own elements that it shows somewhere.
+    pub(crate) fn elements_shown(&self) -> BTreeSet<Id> {
+        let mut seen = vec![false; self.owners.len()];
+        for &t in self.hit.iter() {
+            if let Some(s) = seen.get_mut(t as usize) {
+                *s = true;
+            }
+        }
+        self.owners.iter().zip(seen).filter(|(id, s)| *s && !crate::link::is_linked(**id)).map(|(id, _)| *id).collect()
+    }
+
     /// The triangles of `scene` (the scene it was drawn of) that it shows somewhere, each once, of the elements `among`, with
     /// their elements.
     pub(crate) fn shown_of(&self, scene: &Scene, among: &BTreeSet<Id>) -> BTreeMap<u32, Id> {
