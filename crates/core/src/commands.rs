@@ -3707,6 +3707,14 @@ pub static ALL: &[Command] = &[
         fascia,
     ),
     edit(
+        "fascia_starters",
+        msg!("Add Starter Fascias"),
+        &[],
+        "{} gives the project the fascia types a new one starts with, those it hasn't: 1x6 and 1x8 boards (3/4 in thick, \
+         5 1/2 and 7 1/4 in deep), with their profile family. One it has by the name stays as it is. Returns {types: the ones added}",
+        fascia_starters,
+    ),
+    edit(
         "fascia_modify",
         msg!("Modify Fascia"),
         &[],
@@ -30358,6 +30366,28 @@ fn fascia_triangles(c: &str, m: &Model, id: Id) -> Result<(), String> {
         ));
     }
     Ok(())
+}
+
+/// Add Starter Fascias: the board fascia types a new project has, for one without them.
+fn fascia_starters(s: &mut Session, p: &Value) -> R {
+    let c = "fascia_starters";
+    only(c, p, &[])?;
+    let language = s.model.language;
+    if crate::fascia::starters::missing(&s.model).is_empty() {
+        return Ok(json!({"types": []}));
+    }
+    let (name, family) = crate::fascia::starters::family(language);
+    match s.model.families.get(&name) {
+        Some(f) if !f.is_profile() || !crate::fascia::starters::SIZES.iter().all(|(t, _)| f.types.contains_key(*t)) => {
+            return Err(bad(c, format!("the project has another family named `{name}`; rename it first (`rename`)")));
+        }
+        Some(_) => {}
+        None => {
+            let family: crate::family::Family = serde_json::from_value(family).map_err(|e| bad(c, format!("the starter profile: {e}")))?;
+            s.model_mut().families.insert(name, family);
+        }
+    }
+    Ok(json!({"types": crate::fascia::starters::types(s.model_mut(), language)}))
 }
 
 /// Roof: Fascia: a profile family's type run along a roof's level eaves, its ends mitred with the same fascia wherever

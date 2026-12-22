@@ -23,6 +23,7 @@
 //! `BimApp::view3d`, between them.
 
 mod fascias;
+pub(crate) use fascias::FROM_PROFILES;
 mod openings;
 mod placement;
 mod sweep_edit;
