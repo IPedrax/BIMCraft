@@ -195,6 +195,8 @@ fn kind(c: &str, m: &Model, p: &Value, ends: &[&End], carrier: Carrier) -> Resul
         join: true,
         system: system.clone(),
         params: Default::default(),
+        start_extension: 0.0,
+        end_extension: 0.0,
     };
     let s = m.run_section(&probe, t);
     let outer = s.width.max(s.depth);
@@ -372,6 +374,8 @@ pub(crate) fn build_runs(m: &Model, k: &Kind, level: crate::ids::Guid, pts: &[P3
                     join: true,
                     system: own.clone(),
                     params: Default::default(),
+                    start_extension: 0.0,
+                    end_extension: 0.0,
                 },
             )
         })

@@ -2892,7 +2892,7 @@ fn routed_solids(
         vis,
         part: 0,
         flat_top: false,
-        skins: None,
+        details: None,
     };
     let (drawn, fitted) = crate::routing::fitting::drawn(m, id, g);
     let own = (color, tex);
@@ -3269,7 +3269,7 @@ fn solids_in_with(
                             vis,
                             part: 0,
                             flat_top: false,
-                            skins: None,
+                            details: None,
                         });
                     }
                     out.push(Solid::Mesh {

@@ -6168,7 +6168,7 @@ pub(crate) fn plan_raw(
                 let sub = crate::graphics::SUBCATEGORIES.iter().find(|s| s.parent == category && s.key.ends_with("symbol")).map(|s| s.key);
                 if !sub.is_some_and(|k| resolved.hides(k)) {
                     d.sub(sub);
-                    let shown = m.component_marks_in(c, d.detail);
+                    let shown: Vec<_> = m.component_marks_in(c, d.detail).into_iter().map(|(mark, _, color)| (mark, color)).collect();
                     marks(&mut d, m, &shown);
                     d.sub(None);
                 }

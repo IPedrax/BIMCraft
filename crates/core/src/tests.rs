@@ -7563,7 +7563,7 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
     // A run's own size and a run type's routing preference, and duct, tray and conduit connectors and fittings are 22's too.
     // So are sheet types (a sheet's title block is its type's) and a family's region as a sketch.
-        // Fitting contracts, placed fittings, rolls, bends in the run and run types' systems and insulation are 22's too.
+    // Fitting contracts, placed fittings, rolls, bends in the run and run types' systems and insulation are 22's too.
     assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);

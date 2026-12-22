@@ -1618,7 +1618,7 @@ impl Look {
         }
         if vis & crate::family::visibility::FASCIA == crate::family::visibility::FASCIA {
             return !self.fascias_hidden;
-            }
+        }
         if let Some(sub) = crate::family::visibility::insulation(vis) {
             return !self.hidden_subs.contains(sub);
         }
