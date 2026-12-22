@@ -168,3 +168,27 @@ fn a_menu_at_a_place_that_is_no_number_opens_nothing_and_an_item_with_no_menu_do
     app.open_browser_menu(Target::Group("Floor Plans"), 5.0, 5.0);
     assert!(app.tooling.menu.is_none() && app.views.menu.is_some());
 }
+
+#[test]
+fn a_nested_sheet_row_opens_its_view_or_selects_its_element_and_the_sheet_stays_open() {
+    let mut app = App::sample();
+    let sheet =
+        app.session.model.sheets().into_iter().find(|id| app.session.model.sheet(*id).is_some_and(|s| s.number == "A101")).expect("A101");
+    let kind = ViewKind::Sheet(sheet);
+    app.views.toggle_sheet(kind);
+    let children = group(&app, "Sheets (all)").entries.iter().find(|e| e.kind == kind).expect("the sheet's row").children.clone();
+    let view = children.iter().find(|c| c.pick == Pick::Open && matches!(c.kind, ViewKind::Plan(_))).expect("a view on the sheet");
+    app.press_row(&view.pick, view.kind, false, false);
+    assert_eq!(app.view, view.kind, "the nested row opens its view");
+    assert!(app.views.sheet_expanded(kind), "and leaves the sheet as it was");
+
+    let element = children.iter().find(|c| matches!(c.pick, Pick::Select(_))).expect("a 2D element on the sheet");
+    let id = match &element.pick {
+        Pick::Select(id) => *id,
+        _ => panic!("a Select row"),
+    };
+    app.press_row(&element.pick, element.kind, false, false);
+    assert_eq!(app.selection, [id], "a 2D row selects its element");
+    assert_eq!(app.view, view.kind, "and opens nothing");
+    assert!(app.views.sheet_expanded(kind));
+}

@@ -585,6 +585,8 @@ impl BimApp {
     /// The tree: what the tab keeps to, as far as it matches the search.
     fn browser(&mut self, ui: &mut Ui) {
         let tree = self.browser_tree();
+        let existing: std::collections::BTreeSet<Id> = self.session.model.sheets().into_iter().collect();
+        self.browser_sheets_open.retain(|id| existing.contains(id));
         let words = words(&self.browser_find);
         // A target that undo, a delete or closing the project took away is no longer picked or edited.
         if self.browser_ren.as_ref().is_some_and(|r| !self.ren_exists(r)) {
@@ -701,7 +703,11 @@ impl BimApp {
                     self.name_set = Some(crate::printsets::NameSet { name: self.free_set_name(), views, error: None });
                 }
             }
-            Some(Act::Fold(open)) => self.browser_fold = Some(open),
+            Some(Act::Fold(open)) => {
+                self.browser_fold = Some(open);
+                self.browser_sheets_open =
+                    if open { self.sheets().into_iter().map(|(id, _)| id).collect() } else { std::collections::BTreeSet::new() };
+            }
             Some(Act::StartingView(pick)) => self.make_starting_view(pick),
             Some(Act::Publisher) => self.open_publisher(),
             Some(Act::Place(family, ty)) => {
@@ -837,26 +843,39 @@ impl BimApp {
             if editing {
                 return;
             }
-            let r = if let Some(drag) = node.drag.clone() {
-                // The row senses the drag from the start: one widget with one id and one
-                // accessibility node, so a press and release still picks the schedule.
-                let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
-                r.dnd_set_drag_payload(drag);
-                if ui.ctx().is_being_dragged(r.id)
-                    && let Some(pointer) = ui.ctx().pointer_interact_pos()
-                {
-                    let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
-                    let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
-                    let pad = vec2(6.0, 3.0);
-                    let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
-                    p.rect_filled(frame, 3.0, pal().surface);
-                    p.rect_stroke(frame, 3.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
-                    p.galley(frame.min + pad, galley, pal().text);
-                }
+            let sheet = match node.act {
+                Act::Open(Sheet::Paper(id)) => Some(id),
+                _ => None,
+            };
+            let open = sheet.is_some_and(|id| self.browser_sheets_open.contains(&id) || !self.browser_find.trim().is_empty());
+            let mut toggle = false;
+            let r = if sheet.is_some() {
+                let mut widget = None;
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    let size = vec2(ui.spacing().indent, ui.spacing().interact_size.y);
+                    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+                    if resp.clicked() {
+                        toggle = true;
+                    }
+                    resp.widget_info(|| WidgetInfo::labeled(Role::DisclosureTriangle, true, if open { "\u{25be}" } else { "\u{25b8}" }));
+                    ui.ctx().accesskit_node_builder(resp.id, |node| node.set_expanded(open));
+                    if ui.is_rect_visible(rect) {
+                        let (mut icon_rect, _) = ui.spacing().icon_rectangles(rect);
+                        icon_rect.set_center(egui::pos2(rect.left() + ui.spacing().indent / 2.0, rect.center().y));
+                        let icon = resp.clone().with_new_rect(icon_rect);
+                        egui::collapsing_header::paint_default_icon(ui, if open { 1.0 } else { 0.0 }, &icon);
+                    }
+                    widget = Some(leaf_widget(ui, node, on, text));
+                });
+                let Some(r) = widget else { return };
                 r
             } else {
-                ui.selectable_label(on, text)
+                leaf_widget(ui, node, on, text)
             };
+            if sheet.is_some() {
+                ui.ctx().accesskit_node_builder(r.id, |node| node.set_expanded(open));
+            }
             // A drag's release can still report a click on the row. Remember that a drag is in
             // progress and ignore the click; the flag is cleared on the next frame after release.
             let (row_clicked, row_double) = if node.drag.is_some() {
@@ -950,6 +969,23 @@ impl BimApp {
             };
             let delete = node.delete.as_ref().map(|_| sel.as_ref().map_or(msg!("Delete"), BrowserSel::delete_label));
             r.context_menu(|ui| menu(ui, act, picks, delete));
+            if let Some(id) = sheet {
+                if toggle {
+                    if !self.browser_sheets_open.remove(&id) {
+                        self.browser_sheets_open.insert(id);
+                    }
+                    ui.ctx().request_repaint();
+                    return;
+                }
+                if open {
+                    let child_path = format!("{path}/{}", node.label);
+                    ui.indent(("browser-sheet", id), |ui| {
+                        for kid in node.kids.iter().filter(|k| k.shows(&left)) {
+                            self.browser_node(ui, kid, &left, &child_path, act, click);
+                        }
+                    });
+                }
+            }
             return;
         }
         let path = format!("{path}/{}", node.label);
@@ -1421,8 +1457,15 @@ impl BimApp {
             out.push(self.schedules_node());
         }
         if wants(Tab::Sheets) && (tab == Tab::Sheets || !self.sheets().is_empty()) {
-            let sheets =
-                self.sheets().into_iter().map(|(id, name)| self.view_leaf(&name, Sheet::Paper(id)).renamed(Ren::Sheet(id))).collect();
+            let sheets = self
+                .sheets()
+                .into_iter()
+                .map(|(id, name)| {
+                    let mut node = self.view_leaf(&name, Sheet::Paper(id)).renamed(Ren::Sheet(id));
+                    node.kids = self.sheet_kids(id);
+                    node
+                })
+                .collect();
             out.push(Node::group(t("Sheets (all)"), true, sheets));
         }
         if wants(Tab::Families) {
@@ -1803,6 +1846,118 @@ impl BimApp {
         sheets
     }
 
+    /// What sits on sheet `sheet`, as browser rows: its viewports (in the order they are placed, by id), then schedules and
+    /// tables, then the other 2D elements.
+    fn sheet_kids(&self, sheet: Id) -> Vec<Node> {
+        let m = &self.session.model;
+        if m.sheet(sheet).is_none() {
+            return Vec::new();
+        }
+        let guid = m.guid(sheet);
+        let mut on = m.on_sheet(sheet);
+        on.sort_unstable();
+        let mut viewports: Vec<Id> = Vec::new();
+        let mut scheduled: Vec<Id> = Vec::new();
+        let mut drawing: Vec<Id> = Vec::new();
+        for id in on {
+            match m.elements.get(id) {
+                Some(Element::Viewport(vp)) if vp.sheet == guid => {
+                    if let Some(view) = m.elements.id(vp.view) {
+                        viewports.push(view);
+                    }
+                }
+                Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_) | Element::Table(_)) => scheduled.push(id),
+                Some(
+                    Element::Text(_)
+                    | Element::Annotation(_)
+                    | Element::FilledRegion(_)
+                    | Element::DetailLine(_)
+                    | Element::RepeatingDetail(_),
+                ) => drawing.push(id),
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for view in viewports {
+            if let Some(node) = self.sheet_view_node(view) {
+                out.push(node);
+            }
+        }
+        for id in scheduled {
+            match m.elements.get(id) {
+                Some(Element::Schedule(_) | Element::PanelSchedule(_) | Element::RebarDetail(_)) => {
+                    if let Some(node) = self.sheet_view_node(id) {
+                        out.push(node);
+                    }
+                }
+                Some(Element::Table(tb)) => {
+                    let label = sheet_table_label(tb);
+                    out.push(Node::leaf(&label, Act::Select(id), self.selection.contains(&id)));
+                }
+                _ => {}
+            }
+        }
+        for id in drawing {
+            if let Some(e) = m.elements.get(id)
+                && let Some(label) = sheet_element_label(e)
+            {
+                out.push(Node::leaf(&label, Act::Select(id), self.selection.contains(&id)));
+            }
+        }
+        out
+    }
+
+    /// The browser row of a view placed on a sheet: the view's own row, opening the view its group opens.
+    fn sheet_view_node(&self, view: Id) -> Option<Node> {
+        let m = &self.session.model;
+        let (sheet, ren, builtin) = match m.elements.get(view)? {
+            Element::Level(_) => {
+                let own = m.primary_plan(view, false);
+                let sheet = Sheet::Plan(own.unwrap_or(view));
+                let ren = own.map_or(Ren::Level(view), Ren::View);
+                (sheet, ren, false)
+            }
+            Element::PlanView(v) if v.ceiling => (Sheet::Ceiling(view), Ren::CeilingView(view), false),
+            Element::PlanView(_) => (Sheet::Plan(view), Ren::View(view), false),
+            Element::Section(_) | Element::Elevation(_) => (Sheet::Section(view), Ren::View(view), false),
+            Element::DetailView(_) => {
+                let sheet = if m.plan_level(view).is_some() { Sheet::Plan(view) } else { Sheet::Section(view) };
+                (sheet, Ren::View(view), false)
+            }
+            Element::View3D(_) => {
+                let active = self.sheet == Sheet::View3D && self.active_3d() == Some(view);
+                let label = m.view_name(view).unwrap_or("{3D}").to_string();
+                let mut node = Node::leaf(&label, Act::Open3D(Some(view)), active).renamed(Ren::View(view));
+                if m.default_3d() == Some(view) {
+                    node = node.not_deletable();
+                }
+                return Some(node);
+            }
+            Element::Schedule(_) => {
+                let mut cat = None;
+                for (c, _) in schedule::VIEWS {
+                    if schedule::standard_id(m, c) == Some(view) {
+                        cat = Some(c);
+                        break;
+                    }
+                }
+                if let Some(cat) = cat {
+                    (Sheet::Schedule(cat), Ren::BuiltinSchedule(cat), true)
+                } else {
+                    (Sheet::Table(view), Ren::View(view), false)
+                }
+            }
+            Element::PanelSchedule(_) | Element::RebarDetail(_) => (Sheet::Table(view), Ren::View(view), false),
+            _ => return None,
+        };
+        let name = self.view_name(sheet);
+        let mut node = self.view_leaf(&name, sheet).renamed(ren);
+        if builtin {
+            node = node.not_deletable();
+        }
+        Some(node)
+    }
+
     /// Families, each its types: one picked, the Component tool places it. Folded but on its own tab.
     /// Families: each category of the system's (walls, floors, doors, grids…) with its types, then the project's component families.
     /// Project Browser's New Type…: Type Properties over a name the project doesn't use yet, made on OK.
@@ -1920,6 +2075,72 @@ fn paint_refused(ui: &Ui, rect: Rect) {
 }
 
 /// A name with what the search's words matched in it marked; underlined for the view on screen.
+/// A row widget of a leaf: a selectable label, or a schedule's draggable one.
+fn leaf_widget(ui: &mut Ui, node: &Node, on: bool, text: egui::WidgetText) -> egui::Response {
+    if let Some(drag) = node.drag.clone() {
+        // The row senses the drag from the start: one widget with one id and one
+        // accessibility node, so a press and release still picks the schedule.
+        let r = ui.add(egui::Button::selectable(on, text).sense(Sense::click_and_drag())).on_hover_cursor(egui::CursorIcon::Grab);
+        r.dnd_set_drag_payload(drag);
+        if ui.ctx().is_being_dragged(r.id)
+            && let Some(pointer) = ui.ctx().pointer_interact_pos()
+        {
+            let galley = ui.painter().layout_no_wrap(node.label.clone(), TextStyle::Body.resolve(ui.style()), pal().text);
+            let p = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, r.id.with("ghost")));
+            let pad = vec2(6.0, 3.0);
+            let frame = Rect::from_min_size(pointer + vec2(12.0, 12.0), galley.size() + pad * 2.0);
+            p.rect_filled(frame, 3.0, pal().surface);
+            p.rect_stroke(frame, 3.0, Stroke::new(1.0, pal().accent), StrokeKind::Middle);
+            p.galley(frame.min + pad, galley, pal().text);
+        }
+        r
+    } else {
+        ui.selectable_label(on, text)
+    }
+}
+
+/// A short piece of a text note for its browser row: its first line, cut short.
+fn note_snippet(text: &str) -> String {
+    let line = text.lines().next().unwrap_or("").trim();
+    if line.chars().count() <= 40 {
+        line.to_string()
+    } else {
+        let mut out: String = line.chars().take(39).collect();
+        out.push('\u{2026}');
+        out
+    }
+}
+
+/// A table, legend or note block's short label: its kind, and its title when it has one.
+fn sheet_table_label(tb: &bimcraft_core::table::Table) -> String {
+    let kind = match tb.kind {
+        bimcraft_core::table::TableKind::Table => t("TextTable"),
+        bimcraft_core::table::TableKind::Legend => t("Legend"),
+        bimcraft_core::table::TableKind::Notes => t("Note Block"),
+    };
+    let title = tb.title.trim();
+    if title.is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, title]) }
+}
+
+/// A 2D element's short label: its type and its type's name (or a note's first words) where it has one.
+fn sheet_element_label(e: &Element) -> Option<String> {
+    let titled = |kind: &str, name: &str| {
+        if name.trim().is_empty() { kind.to_string() } else { tf("{}: {}", &[kind, name.trim()]) }
+    };
+    Some(match e {
+        Element::Text(n) => titled(t("Text Note"), &note_snippet(&n.text)),
+        Element::Annotation(a) => {
+            let name = if a.type_name.trim().is_empty() { a.family.as_str() } else { a.type_name.as_str() };
+            titled(t("Annotation"), name)
+        }
+        Element::Table(tb) => sheet_table_label(tb),
+        Element::FilledRegion(r) => titled(t("Filled Region"), &r.type_name),
+        Element::DetailLine(l) => titled(t("Detail Line"), &l.style),
+        Element::RepeatingDetail(r) => titled(t("Repeating Detail"), &r.type_name),
+        _ => return None,
+    })
+}
+
 fn marked(ui: &Ui, label: &str, words: &[String], underline: bool) -> egui::WidgetText {
     let mut hits: Vec<(usize, usize)> = words.iter().filter_map(|w| spans(label, w)).flatten().collect();
     if hits.is_empty() {

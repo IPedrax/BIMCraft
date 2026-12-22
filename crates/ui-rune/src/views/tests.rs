@@ -282,3 +282,132 @@ fn views_are_picked_together_as_a_list_does_and_folding_all_goes_through_every_g
     v.fold_all(false);
     assert!(v.folded.is_empty());
 }
+
+fn sheet_named(m: &Model, number: &str) -> Id {
+    m.sheets().into_iter().find(|id| m.sheet(*id).is_some_and(|s| s.number == number)).unwrap_or_else(|| panic!("sheet {number}"))
+}
+
+#[test]
+fn a_sheet_lists_its_views_schedules_and_2d_elements_with_keys_in_order() {
+    let mut app = App::sample();
+    app.session
+        .execute("table", &json!({"sheet": "A101", "at": [20, 200], "columns": ["Item"], "rows": [["Screw"]], "title": "Parts"}))
+        .expect("a table on the sheet");
+    app.session.execute("text", &json!({"view": "A101", "text": "Not for construction", "at": [20, 20]})).expect("a note");
+    app.session
+        .execute("filled_region", &json!({"view": "A101", "type": "Solid Black", "sketch": [[[20, 20], [40, 20], [40, 40], [20, 40]]]}))
+        .expect("a filled region");
+    app.session.execute("detail_line", &json!({"view": "A101", "start": [20, 20], "end": [40, 20]})).expect("a detail line");
+    let m = &app.session.model;
+    let sheet = sheet_named(m, "A101");
+    let entries = sheet_entries(m, sheet);
+    let viewports: Vec<Id> =
+        m.elements.iter().filter_map(|(id, e)| matches!(e, Element::Viewport(v) if v.sheet == m.guid(sheet)).then_some(*id)).collect();
+    assert_eq!(entries.iter().filter(|e| e.key.starts_with(&format!("sheet-{sheet}-viewport-"))).count(), viewports.len());
+    let plan = entries.iter().find(|e| matches!(e.kind, ViewKind::Plan(_))).expect("the plan on the sheet");
+    assert_eq!(plan.pick, Pick::Open);
+    assert!(!plan.label.is_empty());
+    assert!(plan.key.starts_with(&format!("sheet-{sheet}-viewport-")));
+    assert!(entries.iter().any(|e| e.label == "Room Schedule" && e.pick == Pick::Open), "the schedule on the sheet by its name");
+
+    let table = entries.iter().find(|e| e.label == "TextTable: Parts").expect("the table");
+    let note = entries.iter().find(|e| e.label == "Text Note: Not for construction").expect("the note");
+    let region = entries.iter().find(|e| e.label == "Filled Region: Solid Black").expect("the region");
+    let line = entries.iter().find(|e| e.label.starts_with("Detail Line")).expect("the detail line");
+    for e in [table, note, region, line] {
+        assert_eq!(e.kind, ViewKind::Nothing);
+        assert!(matches!(&e.pick, Pick::Select(_)));
+        assert!(e.key.starts_with(&format!("sheet-{sheet}-elem-")));
+    }
+    let at = |e: &Entry| entries.iter().position(|x| x.key == e.key).unwrap_or_default();
+    assert!(viewports.len() >= 2);
+    assert!(matches!(entries[0].kind, ViewKind::Plan(_)), "the viewports come first, in the order they are placed");
+    assert_eq!(entries[1].label, "Room Schedule", "the second viewport is the schedule");
+    assert!(at(table) < at(note) && at(note) < at(region) && at(region) < at(line), "tables, then the other 2D elements");
+
+    let keys: HashSet<&str> = entries.iter().map(|e| e.key.as_str()).collect();
+    assert_eq!(keys.len(), entries.len(), "a key finds one row");
+    assert!(entries.iter().all(|e| !e.label.is_empty()));
+    assert!(entries.iter().filter(|e| e.pick == Pick::Open).all(|e| exists(m, e.kind)));
+}
+
+#[test]
+fn a_deleted_element_leaves_its_sheet_rows() {
+    let mut app = App::sample();
+    let made = app.session.execute("text", &json!({"view": "A101", "text": "Temporary note", "at": [20, 20]})).expect("a note");
+    let note = made["id"].as_u64().expect("its id");
+    let mut v = built(&app);
+    let sheet = sheet_named(&app.session.model, "A101");
+    let has_note = |v: &Views| {
+        v.groups
+            .iter()
+            .flat_map(|g| &g.entries)
+            .find(|e| e.kind == ViewKind::Sheet(sheet))
+            .is_some_and(|e| e.children.iter().any(|c| c.key == format!("sheet-{sheet}-elem-{note}")))
+    };
+    assert!(has_note(&v));
+    app.session.execute("delete", &json!({"ids": [note]})).expect("delete the note");
+    v.rebuild(&app.session.model, ViewKind::Nothing);
+    assert!(!has_note(&v));
+}
+
+#[test]
+fn expanding_a_sheet_keeps_its_state_across_rebuilds_and_feeds_search_and_order() {
+    let mut app = App::sample();
+    let sheet = sheet_named(&app.session.model, "A101");
+    let kind = ViewKind::Sheet(sheet);
+    let mut v = built(&app);
+    let expanded = |v: &Views| v.groups.iter().flat_map(|g| &g.entries).find(|e| e.kind == kind).is_some_and(|e| e.expanded);
+    assert!(!expanded(&v), "a sheet starts collapsed");
+    let collapsed_len = v.order("").len();
+    assert!(!v.sheet_expanded(kind));
+    let child_kinds: Vec<ViewKind> = v
+        .groups
+        .iter()
+        .flat_map(|g| &g.entries)
+        .find(|e| e.kind == kind)
+        .map(|e| e.children.iter().filter(|c| c.pick == Pick::Open).map(|c| c.kind).collect())
+        .unwrap_or_default();
+    assert!(!child_kinds.is_empty());
+
+    v.toggle_sheet(kind);
+    assert!(v.sheet_expanded(kind) && expanded(&v));
+    let order = v.order("");
+    assert!(order.len() > collapsed_len, "the expanded sheet's views join the order");
+    let pos = order.iter().position(|k| *k == kind).expect("the sheet in order");
+    assert_eq!(&order[pos + 1..pos + 1 + child_kinds.len()], child_kinds.as_slice(), "the nested rows follow their sheet");
+    let rev = v.rev;
+    v.rebuild(&app.session.model, ViewKind::Nothing);
+    assert!(v.sheet_expanded(kind) && expanded(&v), "the state survives a rebuild");
+    assert_eq!(v.rev, rev, "nothing changed");
+
+    // A search finds a nested row and shows its sheet; with no search a collapsed sheet leaves its rows out of the order.
+    let room = v
+        .groups
+        .iter()
+        .flat_map(|g| &g.entries)
+        .find(|e| e.kind == kind)
+        .and_then(|e| e.children.iter().find(|c| c.label == "Room Schedule"))
+        .cloned()
+        .expect("the room schedule on the sheet");
+    let search = "room schedule";
+    let rows = v.rows(search);
+    let sheets = rows.iter().find(|(g, _)| g.label == "Sheets (all)").map(|(_, entries)| entries.as_slice()).unwrap_or(&[]);
+    let found = sheets.iter().copied().find(|e| e.kind == kind).expect("the sheet whose nested schedule matches");
+    let left = remaining(&found.label, &words(search));
+    assert!(found.children.iter().any(|c| c.label == "Room Schedule" && entry_shows(c, &left)));
+    v.toggle_sheet(kind);
+    assert!(!v.sheet_expanded(kind));
+    let collapsed_order = v.order("");
+    assert!(!collapsed_order.windows(2).any(|w| w[0] == kind && child_kinds.contains(&w[1])), "collapsed children stay out of the order");
+    let found_order = v.order(search);
+    assert!(found_order.windows(2).any(|w| w[0] == kind && w[1] == room.kind), "a search opens the sheet's found row in the order");
+
+    // Deleting the sheet cleans the expanded set and the tree.
+    v.toggle_sheet(kind);
+    assert!(v.sheet_expanded(kind));
+    app.session.execute("delete", &json!({"ids": [sheet]})).expect("delete the sheet");
+    v.rebuild(&app.session.model, ViewKind::Nothing);
+    assert!(!v.sheet_expanded(kind), "a deleted sheet is dropped from the expanded set");
+    assert!(v.groups.iter().flat_map(|g| &g.entries).all(|e| e.kind != kind));
+}
