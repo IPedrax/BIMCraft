@@ -1700,9 +1700,10 @@ pub static ALL: &[Command] = &[
          inside), on the side `side` is on, or `flip`ped to the other. `face` is exterior-core (the outside of the studs), \
          exterior-finish, centre, interior-core or interior-finish, the set's own unless given, `offset` mm out from it. A wall type \
          with no structural layer is measured at its finish, with a warning. A line there already is not made again \
-         (`already_there`), a wall's line that stops just short of another is run on to meet it, and a step between two walls' \
-         faces is closed by a short line of no wall. Returns ids, set, warnings, `extended` (lines there before that ran on to \
-         meet these) and `joints` (the short lines, among the ids)",
+         (`already_there`), and a wall's own line on that face goes where the wall is now: after walls move, take them again. A wall's line that stops just short of another is run on to meet it, and a step between two walls' \
+         faces is closed by a short line of no wall. Returns ids (the new lines), set, warnings, `refreshed` (lines there \
+         brought back to their walls), `removed` (lines and joints these take the place of), `extended` (other lines there before that \
+         ran on to meet these) and `joints` (the short lines, among the ids)",
         areas::area_line,
     ),
     edit(
@@ -6613,6 +6614,10 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Area(a) => areas::describe(m, rooms.areas(), id, a, &mut extra),
         Element::AreaLine(l) => {
             extra.insert("length".into(), json!(hundredth(l.curve.length())));
+            // Off it, the wall has moved since: its areas are what they were before.
+            if let Some(on) = crate::areas::on_wall(m, l) {
+                extra.insert("on_wall".into(), json!(on));
+            }
         }
         Element::RoomSeparator(rs) => {
             extra.insert("length".into(), json!(hundredth(rs.start.dist(rs.end))));
@@ -18892,6 +18897,9 @@ fn tag(s: &mut Session, p: &Value) -> R {
     } else {
         ids_param(c, m, p)?
     };
+    if let Some(id) = hosts.iter().find(|id| matches!(m.elements.get(**id), Some(Element::Area(_) | Element::AreaLine(_)))) {
+        return Err(bad(c, format!("element {id} is of an area plan, which writes each area's name and size itself: it takes no tag")));
+    }
     let tags: Vec<Tag> = hosts
         .iter()
         .map(|&host| Tag {
@@ -27954,10 +27962,6 @@ fn modify(s: &mut Session, p: &Value) -> R {
         let mut v = serde_json::to_value(e).map_err(|e| bad(c, e))?;
         let obj = v.as_object_mut().ok_or_else(|| bad(c, format!("element {id} can't be edited")))?;
         for (k, val) in fields {
-            // Drawn elsewhere by hand, an area line is no longer its wall's.
-            if matches!(e, Element::AreaLine(_)) && CURVE_KEYS.contains(&k.as_str()) && !fields.contains_key("picked") {
-                obj.insert("picked".into(), Value::Null);
-            }
             let val = match k.as_str() {
                 "id" | "ids" | "roof_slope_mode" | "allow_eave_change" => continue,
                 k if title_fields.contains(&k) => {
@@ -28110,6 +28114,21 @@ fn modify(s: &mut Session, p: &Value) -> R {
             let isometric_elevation = 0.5f64.sqrt().atan().to_degrees();
             let isometric = (view.azimuth + 45.0).abs() <= 1e-2 && (view.elevation - isometric_elevation).abs() <= 1e-2;
             view.axonometric = Some(if isometric { Axonometric::Isometric } else { Axonometric::Free });
+        }
+        // Drawn off its wall by hand, an area line is no longer that wall's; made shorter or longer along it, it still is.
+        if let Element::AreaLine(l) = &mut e2
+            && fields.keys().any(|k| CURVE_KEYS.contains(&k.as_str()))
+            && !fields.contains_key("picked")
+            && crate::areas::on_wall(m, l) == Some(false)
+        {
+            l.picked = None;
+        }
+        // An area is among the lines of its set: a type of another would leave it in no loop, without a word.
+        if let (Element::Area(old), Element::Area(new)) = (e, &e2)
+            && let (Some(from), Some(to)) = (old.set(m), new.set(m))
+            && from != to
+        {
+            return Err(bad(c, format!("area {id}: area type `{}` is of area set `{to}`, not `{from}`", new.type_name)));
         }
         // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
@@ -32359,6 +32378,7 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
             crate::scope_box::release(e, &gone);
         }
     }
+    let mut let_go = 0usize;
     for id in ties {
         if let Some(joins) = m.elements.get_mut(id).and_then(Element::joined_by_mut) {
             joins.retain(|g| !gone.contains(g));
@@ -32405,14 +32425,21 @@ fn delete_indexed(s: &mut Session, p: &Value) -> R {
                 }
             }
             Some(Element::Circuit(x)) => x.devices.retain(|d| !gone.contains(d)),
-            Some(Element::AreaLine(l)) => l.picked = None,
+            Some(Element::AreaLine(l)) => {
+                l.picked = None;
+                let_go += 1;
+            }
             // A system loses the members that go; a member gone directly leaves its system.
             Some(Element::FramingSystem(sys)) => sys.members.retain(|g| !gone.contains(g)),
             Some(Element::Railing(r)) => r.hosts.retain(|g| !gone.contains(g)),
             _ => {}
         }
     }
-    Ok(json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members}))
+    let mut out = json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members});
+    if let_go > 0 {
+        out["warnings"] = json!([format!("{let_go} area line(s) taken from what was deleted stay where they are, no wall's now")]);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -32564,8 +32591,10 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
     for (id, c) in unfed {
         m.elements.insert(id, Element::Component(c));
     }
+    let mut let_go = 0usize;
     for (id, l) in loose {
         m.elements.insert(id, Element::AreaLine(l));
+        let_go += 1;
     }
     for (id, x) in emptied {
         m.elements.insert(id, Element::Circuit(x));
@@ -32636,7 +32665,11 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             sys.members.retain(|g| !gone.contains(g));
         }
     }
-    Ok(json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members}))
+    let mut out = json!({"deleted": deleted, "removed_systems": removed_systems, "removed_members": removed_members});
+    if let_go > 0 {
+        out["warnings"] = json!([format!("{let_go} area line(s) taken from what was deleted stay where they are, no wall's now")]);
+    }
+    Ok(out)
 }
 
 // ---------- reading ----------

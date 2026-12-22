@@ -12,8 +12,9 @@ table that adds it up. The code is `areas.rs` (the elements, their loops, roundi
   every command works in unless told another.
 - An **area line** (`area_line`, `Element::AreaLine`) bounds the areas of its set on its level and nothing else: no wall,
   room or floor reads it. It is any shape a detail line is. One taken from a wall keeps the wall's GUID, the face and the
-  offset (`Picked`). It doesn't follow its wall yet; moved or redrawn without it, or with the wall deleted, it forgets the
-  wall and stays where it is.
+  offset (`Picked`). It doesn't follow its wall yet: `on_wall` says whether it is still on that face, and a new area, area
+  plan or Area Summary warns of the lines that aren't. Taking the walls again brings them back (below). Moved or redrawn
+  off the face, or with the wall deleted, it forgets the wall and stays where it is.
 - An **area** (`area`, `Element::Area`) is placed at a point, and covers the smallest loop of its set's lines round it
   less the loops standing free inside. Loops are found as rooms' are (`geom::faces`), among area lines alone. Two areas
   share the one line between them. A loop with no area in it is a void: that is how a stair opening or a space open to
@@ -34,8 +35,14 @@ exterior side for a wall inside it; `side` or `flip` says otherwise. A wall's li
 wall's does at the outside wall's drywall, is run on to meet it (`met`), and where two walls' faces are out of line a short line of no
 wall closes the step. Only the lines a command takes from walls do so, and lines there already only to meet those; the reply
 lists both (`extended`, `joints`). A garden wall that closes a court against the house is part of the outline, court and all:
-name the walls there, or draw the lines. A wall type with no structural layer has no studs
-to measure to: its finish face is used, with a warning. A line there already is never made twice.
+name the walls there, or draw the lines. A court closed on every side by the building's own walls is inside the outline too,
+and counts until the walls round it are taken by id, which leaves its loop a void. A wall type with no structural layer has no studs
+to measure to: its finish face is used, with a warning. 
+
+A wall has one line on a stretch of a face (`retake`). Taken again, the line there goes where the wall is now (`refreshed`),
+the lines it takes the place of and the joints left behind by the move go (`removed`), and one already in place is left
+(`already_there`). So after walls move or change type, `area_line {walls: "exterior"}` again, and the inside walls again by id,
+is the refresh. A line that goes on along its wall past the outline, between a house and its garage, keeps its length.
 
 The studs are the type's `structure` layer: a type whose sheathing is marked as structure is measured to its sheathing.
 
@@ -56,10 +63,13 @@ notes, dimensions, templates, sheets, PDF) an area plan does.
 
 Areas are a schedule category (`area`: Name, Type, Level, Area, Perimeter, Area Set, Total Group, Comments).
 `schedule {template: "area_summary"}` makes the **Area Summary**: a row for each name, a total under each group, no total
-of everything (a porch is not added to what is lived in). It uses two things any schedule can: a sort field's `footer`,
+of everything (a porch is not added to what is lived in), the totals on a grey ground. It uses two things any schedule can: a sort field's `footer`,
 which ends each run of its value in a row of totals, and `grand_total: false`.
 
 ## Not yet
 
-Drawing tools, title block labels that read an area or a group's total, a styled area tag, lines that follow their walls,
+A tag is refused on an area until it has its own. A schedule saved as CSV or a workbook writes m², as every schedule does.
+The summary's rows go by type, then name, not level by level from the bottom.
+
+Still to come: drawing tools, title block labels that read an area or a group's total, a styled area tag, lines that follow their walls,
 lines along floors' edges, colour legends, and IFC.

@@ -126,23 +126,35 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
             taken
         }
     };
-    let there: Vec<crate::curves::Curve> = areas::lines(m, level, &set).map(|(_, l)| l.curve.clone()).collect();
-    let given = made.len();
-    // A wall shared by two areas has one line: what is there already is not drawn again.
-    let mut new: Vec<Taken> = Vec::new();
-    for t in made {
-        if !there.iter().chain(new.iter().map(|n| &n.curve)).any(|o| areas::same_line(o, &t.curve)) {
-            new.push(t);
-        }
+    if made.is_empty() {
+        return Err(bad(c, "`points` are all at one place, so there is no line to draw"));
     }
-    if there.len() + new.len() > areas::MAX_LINES {
+    let exterior = p.get("walls").is_some_and(Value::is_string);
+    // A wall has one line on a face: taken again, the one there goes where the wall is now. A line there already, such as the
+    // one two areas share, is not drawn again.
+    let retaken = areas::retake(m, level, &set, made, exterior);
+    if areas::lines(m, level, &set).count() + retaken.new.len() > areas::MAX_LINES {
         return Err(bad(c, format!("`{set}` would have over {} area lines on this level", areas::MAX_LINES)));
     }
-    let skipped = given - new.len();
+    if !retaken.gone.is_empty() {
+        delete_ids(s, &retaken.gone)?;
+    }
     let m = s.model_mut();
     // The lines walls gave, which run on to meet the others.
     let mut from_walls: BTreeSet<Id> = BTreeSet::new();
-    let mut ids: Vec<Id> = new
+    // Those there already, and where each one was.
+    let mut before: BTreeMap<Id, crate::curves::Curve> = BTreeMap::new();
+    for (id, curve, picked) in retaken.kept {
+        from_walls.insert(id);
+        if let Some(Element::AreaLine(l)) = m.elements.get(id)
+            && (l.curve != curve || l.picked != picked)
+        {
+            before.insert(id, l.curve.clone());
+            m.elements.insert(id, Element::AreaLine(AreaLine { level, set: set.clone(), curve, picked }));
+        }
+    }
+    let mut ids: Vec<Id> = retaken
+        .new
         .into_iter()
         .map(|t| {
             let picked = t.picked;
@@ -155,8 +167,11 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
         .collect();
     let met = areas::met(m, level, &set, &from_walls);
     // What it did to lines that were there already, and the joints it added, for who asked to know.
-    let moved: Vec<Id> = met.moved.iter().map(|(id, _)| *id).filter(|id| !ids.contains(id)).collect();
+    let mut extended: Vec<Id> = Vec::new();
     for (id, curve) in met.moved {
+        if !ids.contains(&id) && !before.contains_key(&id) {
+            extended.push(id);
+        }
         if let Some(Element::AreaLine(l)) = m.elements.get_mut(id) {
             l.curve = curve;
         }
@@ -164,15 +179,19 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
     let line = |curve| Element::AreaLine(AreaLine { level, set: set.clone(), curve, picked: None });
     let joints: Vec<Id> = met.joints.into_iter().map(|curve| m.insert(line(curve))).collect();
     ids.extend(&joints);
+    let moved = |(id, was): (&Id, &crate::curves::Curve)| match m.elements.get(*id) {
+        Some(Element::AreaLine(l)) if !areas::same_line(&l.curve, was) => Some(*id),
+        _ => None,
+    };
+    let refreshed: Vec<Id> = before.iter().filter_map(moved).collect();
     let mut out = json!({"ids": ids, "set": set, "warnings": warnings});
-    if !moved.is_empty() {
-        out["extended"] = json!(moved);
+    for (key, of) in [("refreshed", &refreshed), ("removed", &retaken.gone), ("extended", &extended), ("joints", &joints)] {
+        if !of.is_empty() {
+            out[key] = json!(of);
+        }
     }
-    if !joints.is_empty() {
-        out["joints"] = json!(joints);
-    }
-    if skipped > 0 {
-        out["already_there"] = json!(skipped);
+    if retaken.there > 0 {
+        out["already_there"] = json!(retaken.there);
     }
     Ok(out)
 }
@@ -225,6 +244,9 @@ pub(super) fn area(s: &mut Session, p: &Value) -> R {
             }
         }
     }
+    if let Some(set) = m.elements.get(id).and_then(|e| if let Element::Area(a) = e { a.set(m) } else { None }) {
+        warnings.extend(areas::off_walls(m, Some(level), set));
+    }
     out["warnings"] = json!(warnings);
     Ok(out)
 }
@@ -267,7 +289,9 @@ pub(super) fn area_type(s: &mut Session, p: &Value) -> R {
     let set = set_param(c, &s.model, p)?;
     let m = s.model_mut();
     let there = found(&m.area_types, &name);
-    let user = |m: &Model, n: &str| m.elements.iter().find(|(_, e)| matches!(e, Element::Area(a) if a.type_name == n)).map(|(id, _)| *id);
+    let user = |m: &Model, n: &str| {
+        m.rare("area").into_iter().find(|id| matches!(m.elements.get(*id), Some(Element::Area(a)) if a.type_name == n))
+    };
     if flag(c, p, "delete")? {
         let name = there.ok_or_else(|| bad(c, format!("there's no area type `{name}`")))?;
         if let Some(id) = user(m, &name) {
@@ -333,7 +357,8 @@ pub(super) fn area_set(s: &mut Session, p: &Value) -> R {
             Element::PlanView(v) => v.area_set.as_deref() == Some(name.as_str()),
             _ => false,
         };
-        if let Some((id, e)) = m.elements.iter().find(|(_, e)| uses(e)) {
+        let some = ["area", "arealine", "planview"].into_iter().flat_map(|k| m.rare(k));
+        if let Some((id, e)) = some.filter_map(|id| Some((id, m.elements.get(id)?))).find(|(_, e)| uses(e)) {
             return Err(bad(
                 c,
                 format!("{} {id} is of area set `{name}`; delete its areas, area lines and area plans first", e.category()),
@@ -409,7 +434,8 @@ pub(super) fn area_plan(s: &mut Session, p: &Value) -> R {
         area_set: Some(set.clone()),
     };
     let id = s.model_mut().insert(Element::PlanView(view));
-    Ok(json!({"id": id, "name": name, "set": set}))
+    let warnings: Vec<String> = areas::off_walls(&s.model, Some(level), &set).into_iter().collect();
+    Ok(json!({"id": id, "name": name, "set": set, "warnings": warnings}))
 }
 
 /// The Area Summary as `schedule` makes it: the areas of the set sheets read (or of `set`), a row for each name and a total for
@@ -433,6 +459,15 @@ pub(super) fn area_summary(s: &mut Session, p: &Value) -> R {
     q.entry("filters").or_insert_with(|| json!([{"field": "Area Set", "op": "equals", "value": set}]));
     q.entry("sort").or_insert_with(|| json!([{"field": "Total Group", "footer": true}, "Type", "Name"]));
     q.entry("grouped").or_insert_with(|| json!(true));
+    // The groups' totals stand out from the rows they add, on paper too.
+    q.entry("appearance").or_insert_with(|| json!({"total": {"background": [232, 232, 232]}}));
     q.entry("grand_total").or_insert_with(|| json!(false));
-    schedule(s, &Value::Object(q))
+    let mut out = schedule(s, &Value::Object(q))?;
+    if let Some(off) = areas::off_walls(&s.model, None, &set) {
+        match out.get_mut("warnings").and_then(Value::as_array_mut) {
+            Some(list) => list.push(json!(off)),
+            None => out["warnings"] = json!([off]),
+        }
+    }
+    Ok(out)
 }
