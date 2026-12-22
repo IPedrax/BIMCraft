@@ -385,6 +385,8 @@ pub fn category(category: &str, several: bool) -> String {
         "irrigationpipe" => (msg!("category", "Irrigation Pipe"), msg!("category-plural", "Irrigation Pipes")),
         "irrigationsprinkler" => (msg!("category", "Irrigation Sprinkler"), msg!("category-plural", "Irrigation Sprinklers")),
         "irrigationvalve" => (msg!("category", "Irrigation Valve"), msg!("category-plural", "Irrigation Valves")),
+        // A schedule's category alone: a row for each zone.
+        "irrigationzone" => (msg!("category", "Irrigation Zone"), msg!("category-plural", "Irrigation Zones")),
         "duct" => (msg!("category", "Duct"), msg!("category-plural", "Ducts")),
         "conduit" => (msg!("category", "Conduit"), msg!("category-plural", "Conduits")),
         "cabletray" => (msg!("category", "Cable Tray"), msg!("category-plural", "Cable Trays")),

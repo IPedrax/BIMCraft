@@ -1391,6 +1391,11 @@ fn plan_candidates<'a>(
     out.extend(tags_of_level(m, &lookup, level));
     out.extend(lookup.columns_between(lo, hi));
     out.extend(lookup.rare("framingsystem"));
+    // The fittings of the pipes that follow the ground, which show with them at any depth.
+    let buried: Vec<Id> = out.iter().copied().filter(|id| m.elements.get(*id).is_some_and(crate::irrigation::follow::follows)).collect();
+    for id in buried {
+        out.extend(lookup.referrers(&m.guid(id)).filter(|f| matches!(m.elements.get(*f), Some(Element::Component(_)))));
+    }
     out
 }
 
@@ -1447,6 +1452,8 @@ fn plan_filter<'a>(
                 // Its plan symbols are annotation of its level, whatever height its forms reach.
                 bottom < r.cut && top > r.depth
                     || over_cut(m, e, r, bottom)
+                    // A fitting of a pipe that follows the ground shows with its pipe, however deep it lies.
+                    || bottom <= r.top && crate::irrigation::follow::fits(m, c)
                     || c.level == level
                         && m.families.get(&c.family).is_some_and(|f| !f.symbols.is_empty() || crate::irrigation::symbol::draws(f))
                     || m.component_model_lines(c, None, true).iter().any(|(ends, _)| model_line_in_plan(*ends, r))
@@ -5729,7 +5736,9 @@ pub(crate) fn plan_raw(
         }
         if !up && !pieces.is_empty() {
             let (bottom, top) = components.heights(c);
-            if bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom) {
+            // One in the ground with its pipes shows as they do.
+            let buried = bottom <= range.top && crate::irrigation::follow::fits(m, c);
+            if bottom < range.cut && top > range.depth || over_cut(m, e, &range, bottom) || buried {
                 if range.under(top) {
                     underlay.insert(id);
                 }
@@ -6152,7 +6161,7 @@ pub(crate) fn plan_raw(
                 }
                 Element::Component(c) => {
                     let (bottom, top) = components.heights(c);
-                    if up || bottom >= range.cut || top <= range.depth {
+                    if up || bottom >= range.cut || top <= range.depth && !crate::irrigation::follow::fits(m, c) {
                         continue;
                     }
                     for p in components.pieces(c).iter().filter(|p| plan_draws(p, d.detail, range.cut)) {
