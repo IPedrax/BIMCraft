@@ -773,16 +773,21 @@ pub(super) fn origin_crosses(lo: f64, hi: f64, origin: f64, reach: (f64, f64), b
 
 /// The stretches, as distances along a sweep's finish face, that the holes of wall `id`'s doors and windows leave of it,
 /// where the sweep's origin line (`span.0` its height in the model) runs through a hole ([`origin_crosses`], `span.1` the
-/// profile's bottom and top): the run whole without one. A door's hole counts down to the wall's foot, so a baseboard always
-/// stops at a door, even one whose sill raises its opening.
+/// profile's bottom and top): the run whole without one. A door's hole counts down to the floor it opens onto, so a baseboard
+/// always stops at a door, even one whose sill raises its opening.
 pub(super) fn pieces(m: &Model, id: Id, w: &Wall, path: Run, (origin, span): (f64, (f64, f64)), index: Option<&Index>) -> Vec<(f64, f64)> {
     let axis = super::Axis::of(w);
     let length = path.length();
     let foot = m.base_z(w);
+    let levels: Vec<f64> = m.levels().into_iter().map(|(_, l)| l.elevation).collect();
     let mut gaps: Vec<(f64, f64)> = super::openings_of(m, id, index)
         .filter_map(|e| match e {
-            // A door stops a baseboard whatever its sill: its hole counts from the foot of the wall up to its head.
-            Element::Door(o) => super::hole(m, w, e, o).map(|h| super::Hole { bottom: h.bottom.min(foot), ..h }),
+            // A door stops a baseboard whatever its sill: its hole counts down to the floor it opens onto (the highest level
+            // at or under its bottom, never under the wall's foot), so one high in a tall wall leaves the floors below alone.
+            Element::Door(o) => super::hole(m, w, e, o).map(|h| {
+                let floor = levels.iter().copied().filter(|z| *z <= h.bottom + OPENING_EDGE).fold(foot, f64::max);
+                super::Hole { bottom: h.bottom.min(floor), ..h }
+            }),
             Element::Window(o) => super::hole(m, w, e, o),
             _ => None,
         })
