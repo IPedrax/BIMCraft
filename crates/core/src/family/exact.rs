@@ -79,6 +79,14 @@ const MAX_CHECKS: usize = 4_000_000;
 const SAG: f64 = 0.05;
 /// How far apart two ends may lie and still be one plane's, mm.
 const END_TOL: f64 = 1e-6;
+/// Ring edges times sketch lines one form's profile is traced back with: past it, the form is written as triangles.
+const MAX_TRACE: usize = 2_000_000;
+
+/// Whether `off`, mm, from a line or a circle at most `scale` mm from the origin is on it: the loops' corners are the chords'
+/// own points, so only rounding, never a corner the solver welded to another, a chord's sag or a refit, passes.
+fn fits(off: f64, scale: f64) -> bool {
+    off <= 1e-6 + 1e-9 * scale
+}
 
 /// What [`ExactKernel`] builds: the piece, as the mesh kernel builds it, and its exact solids while it has them.
 pub(super) struct Built {
@@ -131,6 +139,10 @@ impl FormKernel for ExactKernel {
     }
 
     fn cut(&self, solid: &mut Built, (mesh, tools): &Self::Cutter, budget: &mut csg::Meter) -> Result<(), String> {
+        // With no exact solid left to follow the cut, it is the mesh kernel's alone.
+        if solid.exact.is_none() {
+            return MeshKernel.cut(&mut solid.piece, mesh, budget);
+        }
         let before = solid.piece.tris.clone();
         MeshKernel.cut(&mut solid.piece, mesh, budget)?;
         // A cut that takes nothing away leaves the exact solid as it is, as it leaves the triangles.
@@ -251,6 +263,10 @@ fn profiles<'a>(form: &'a Form, regions: &[Region], num: &mut dyn FnMut(&'a Expr
         let hi = pts.iter().fold(P2(f64::NEG_INFINITY, f64::NEG_INFINITY), |a, p| P2(a.0.max(p.0), a.1.max(p.1)));
         lines.push(Traced { pts, circle, lo: lo - P2(TOL, TOL), hi: hi + P2(TOL, TOL) });
     }
+    let edges: usize = regions.iter().flat_map(|r| std::iter::once(&r.outer).chain(&r.holes)).map(Vec::len).sum();
+    if edges.saturating_mul(lines.len()) > MAX_TRACE {
+        return None;
+    }
     regions
         .iter()
         .map(|r| {
@@ -293,7 +309,7 @@ fn exact_loop(ring: &[P2], lines: &[Traced]) -> Option<Loop> {
     let owner: Vec<usize> = geom::ring_edges(ring)
         .map(|(a, b)| {
             let (best, off) = lines.iter().enumerate().map(|(i, l)| (i, l.off(a, b))).min_by(|x, y| x.1.total_cmp(&y.1))?;
-            (off <= TOL).then_some(best)
+            fits(off, a.0.abs().max(a.1.abs())).then_some(best)
         })
         .collect::<Option<_>>()?;
     let curved = |k: usize| lines[owner[k % n]].circle.is_some();
@@ -327,15 +343,18 @@ fn exact_loop(ring: &[P2], lines: &[Traced]) -> Option<Loop> {
         };
         let b = ring[(first + len) % n];
         let corners = (0..=len).map(|k| ring[(first + k) % n]);
-        if len == 0 || corners.clone().any(|p| (p.dist(c) - r).abs() > TOL) {
+        if corners.clone().any(|p| !fits((p.dist(c) - r).abs(), r.max(c.0.abs()).max(c.1.abs()))) {
             return None;
         }
         let angle = |p: P2| (p.1 - c.1).atan2(p.0 - c.0);
         let (a0, a1) = (angle(a), angle(ring[(first + 1) % n]));
         let step = (a1 - a0 + PI).rem_euclid(TAU) - PI;
         let span = if step > 0.0 { (angle(b) - a0).rem_euclid(TAU) } else { -(a0 - angle(b)).rem_euclid(TAU) };
-        // A run that ends where it starts is a whole circle's: the halves above.
-        let span = if span.abs() < 1e-12 { step.signum() * TAU } else { span };
+        // A run that ends where it starts goes all round a circle in a loop that goes on past it (two loops pinched at a
+        // point): no arc of one side, so no exact profile. A loop all of one circle is the halves above.
+        if span.abs() < 1e-12 {
+            return None;
+        }
         let m = a0 + span / 2.0;
         out.push(Edge { start: a, mid: Some(c + P2(m.cos(), m.sin()) * r) });
     }
@@ -539,4 +558,48 @@ fn rings_meet(a: &[P2], b: &[P2]) -> bool {
                 || geom::dist_to_segment(s, p, q) <= TOL
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A circle about `c` of radius `r`, chorded `n` times, as a sketch line traces it.
+    fn circle(c: P2, r: f64, n: usize) -> (Vec<P2>, Traced) {
+        let ring: Vec<P2> = (0..n).map(|k| k as f64 * TAU / n as f64).map(|t| c + P2(t.cos(), t.sin()) * r).collect();
+        let mut pts = ring.clone();
+        pts.extend(ring.first().copied());
+        let lo = c - P2(r + TOL, r + TOL);
+        (ring, Traced { pts, circle: Some((c, r)), lo, hi: c + P2(r + TOL, r + TOL) })
+    }
+
+    /// A straight line from `a` to `b`, traced.
+    fn line(a: P2, b: P2) -> Traced {
+        let lo = P2(a.0.min(b.0) - TOL, a.1.min(b.1) - TOL);
+        Traced { pts: vec![a, b], circle: None, lo, hi: P2(a.0.max(b.0) + TOL, a.1.max(b.1) + TOL) }
+    }
+
+    #[test]
+    fn a_loop_round_a_whole_circle_and_on_past_it_has_no_exact_profile() {
+        // Round the circle back to its first corner, out to a point and back: the circle's run ends where it starts.
+        let (mut ring, round) = circle(P2(0.0, 0.0), 100.0, 16);
+        let (start, out) = (ring[0], P2(300.0, 0.0));
+        ring.extend([start, out]);
+        let lines = [round, line(start, out)];
+        assert_eq!(exact_loop(&ring, &lines), None);
+        // The circle alone: two halves.
+        let (ring, round) = circle(P2(0.0, 0.0), 100.0, 16);
+        let halves = exact_loop(&ring, &[round]).unwrap();
+        assert_eq!(halves.len(), 2);
+        assert!(halves.iter().zip([1, 0]).all(|(e, next)| e.arc(halves[next].start).is_some()));
+    }
+
+    #[test]
+    fn a_corner_off_its_line_or_circle_is_not_fitted_to_it() {
+        let (mut ring, round) = circle(P2(5.0, 5.0), 100.0, 32);
+        assert!(exact_loop(&ring, std::slice::from_ref(&round)).is_some());
+        // Half a millimetre off the circle, within the chords' sag and the sketch's TOL: refused, not refitted.
+        ring[7] = ring[7] + (ring[7] - P2(5.0, 5.0)).unit() * 0.5;
+        assert_eq!(exact_loop(&ring, &[round]), None);
+    }
 }

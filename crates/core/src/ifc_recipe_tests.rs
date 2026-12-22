@@ -91,10 +91,110 @@ fn ifc4x3_writes_the_same_solids_and_ifc2x3_writes_triangles_as_before() {
         assert_eq!(count(&old, entity), 0, "{entity}");
     }
     assert!(count(&old, "IFCFACETEDBREP") > 0);
-    // Faceted or not, IFC2x3's text is one: only its timestamp may differ.
-    let stamp =
-        |t: &str| t.lines().filter(|l| !l.starts_with("FILE_NAME") && !l.contains("IFCOWNERHISTORY")).collect::<Vec<_>>().join("\n");
-    assert_eq!(stamp(&old), stamp(&faceted(|| export_as(&s.model, Origin::Internal, Schema::Ifc2x3))));
+}
+
+/// The export's text with what differs from run to run taken out: its timestamp and owner history lines, and every GlobalId
+/// and GUID (a 22-character or a 36-character quoted string of their alphabets), each as `'G'`.
+fn steady(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.lines().filter(|l| !l.starts_with("FILE_NAME") && !l.contains("IFCOWNERHISTORY")) {
+        let mut rest = line;
+        while let Some(at) = rest.find('\'') {
+            out.push_str(&rest[..at]);
+            let tail = &rest[at + 1..];
+            let end = tail.find('\'').unwrap_or(tail.len());
+            let inner = &tail[..end];
+            let global = inner.len() == 22 && inner.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'$');
+            let uuid = inner.len() == 36 && inner.bytes().all(|c| c.is_ascii_hexdigit() || c == b'-');
+            out.push('\'');
+            out.push_str(if global || uuid { "G" } else { inner });
+            out.push('\'');
+            rest = tail.get(end + 1..).unwrap_or("");
+        }
+        out.push_str(rest);
+        out.push('\n');
+    }
+    out
+}
+
+/// `text` ([`steady`]) with the order the writer happens to put things in taken out: each line without its entity number,
+/// each list of references in it sorted, and the lines sorted. Two storeys, say, come in either order run to run.
+fn unordered(text: &str) -> String {
+    let refs = |inner: &str| {
+        let parts: Vec<&str> = inner.split(',').collect();
+        parts.len() >= 2 && parts.iter().all(|p| p.len() > 1 && p.starts_with('#') && p[1..].bytes().all(|c| c.is_ascii_digit()))
+    };
+    let mut lines: Vec<String> = text
+        .lines()
+        .map(|l| {
+            let l = match l.split_once('=') {
+                Some((n, rest)) if n.len() > 1 && n.starts_with('#') && n[1..].bytes().all(|c| c.is_ascii_digit()) => rest,
+                _ => l,
+            };
+            let mut out = String::with_capacity(l.len());
+            let mut rest = l;
+            while let Some(open) = rest.find('(') {
+                out.push_str(&rest[..=open]);
+                rest = &rest[open + 1..];
+                let Some(close) = rest.find(')') else { continue };
+                let inner = &rest[..close];
+                if !inner.contains('(') && refs(inner) {
+                    let mut parts: Vec<&str> = inner.split(',').collect();
+                    parts.sort_unstable();
+                    out.push_str(&parts.join(","));
+                    out.push(')');
+                    rest = &rest[close + 1..];
+                }
+            }
+            out.push_str(rest);
+            out
+        })
+        .collect();
+    lines.sort();
+    lines.join("\n")
+}
+
+/// FNV-1a, 64 bits: the same on every machine.
+fn fnv(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// A family of a slot with a hole through and a void part way, a square base and a part-turn ring, placed twice, the second
+/// copy of a type of its own mirrored; and the sample house.
+fn golden_model() -> crate::engine::Session {
+    let mut s = crate::engine::Session::new();
+    s.script(crate::sample::SAMPLE).unwrap();
+    s.script(GOLDEN_FAMILY).unwrap();
+    s
+}
+
+const GOLDEN_FAMILY: &str = r#"family {"name": "Golden", "category": "furniture", "parameters": [{"name": "H", "value": 300}], "types": {"A": {}, "B": {"H": 400}}, "forms": [{"sketch": [{"start": [0, -100], "end": [400, -100]}, {"start": [400, -100], "end": [400, 100], "turn": 180}, {"start": [400, 100], "end": [0, 100]}, {"start": [0, 100], "end": [0, -100], "turn": 180}], "from": 0, "to": "H", "material": "Timber"}, {"sketch": [{"centre": [100, 0], "radius": 40}], "from": -10, "to": "H + 10", "void": true}, {"sketch": [{"centre": [300, 0], "radius": 40}], "from": 10, "to": "H + 10", "void": true}, {"sketch": [{"start": [500, 0], "end": [600, 0]}, {"start": [600, 0], "end": [600, 200], "turn": 40}, {"start": [600, 200], "end": [500, 200]}, {"start": [500, 200], "end": [500, 0]}, {"start": [450, 0], "end": [450, 1], "axis": true}], "from": 30, "to": 300, "material": "Metal"}]}
+component {"family": "Golden", "type": "A", "at": [20000, 0], "angle": 30}
+component {"family": "Golden", "type": "B", "at": [22000, 0], "mirrored": true}"#;
+
+/// What the writer before exact solids wrote of [`golden_model`] (the sample house and a family of arcs, holes, a void part
+/// way and a revolve, one type mirrored), its run-to-run parts and order taken out ([`steady`], [`unordered`]): its hash and
+/// length, IFC2x3 and IFC4.
+/// Made on the parent commit's code by the same functions.
+const BEFORE: [(Schema, u64, usize); 2] = [(Schema::Ifc2x3, GOLDEN_2X3.0, GOLDEN_2X3.1), (Schema::Ifc4, GOLDEN_4.0, GOLDEN_4.1)];
+const GOLDEN_2X3: (u64, usize) = (0xed27_f950_6497_54f8, 1_020_664);
+const GOLDEN_4: (u64, usize) = (0xb466_0222_9292_54d7, 290_123);
+
+#[test]
+fn ifc2x3_and_faceted_ifc4_are_what_the_writer_wrote_before_exact_solids() {
+    for (schema, hash, len) in BEFORE {
+        let text = steady(&faceted(|| export_as(&golden_model().model, Origin::Internal, schema)));
+        // To see what changed: the text, written where `GOLDEN_OUT` says.
+        if let Ok(dir) = std::env::var("GOLDEN_OUT") {
+            std::fs::write(format!("{dir}/{schema:?}.txt"), &text).unwrap();
+        }
+        let text = unordered(&text);
+        assert_eq!((fnv(&text), text.len()), (hash, len), "{schema:?}");
+        if schema == Schema::Ifc2x3 {
+            // And IFC2x3 doesn't need the switch: it is written so anyway.
+            assert_eq!(unordered(&steady(&export_as(&golden_model().model, Origin::Internal, schema))), text);
+        }
+    }
 }
 
 #[test]
@@ -151,6 +251,26 @@ fn every_copy_of_a_type_one_copy_of_which_is_mirrored_is_written_as_triangles() 
 }
 
 #[test]
+fn the_import_cuts_a_differences_second_solid_from_its_first() {
+    // A box 1000 x 600 x 300 less a cylinder 100 across standing 200 into it from its top, both swept solids.
+    let mut g = crate::ifc_geometry_tests::G::new();
+    let block = g.add("IFCRECTANGLEPROFILEDEF(.AREA.,$,$,1000.,600.)");
+    let body = g.add(&format!("IFCEXTRUDEDAREASOLID(#{block},#5,#8,300.)"));
+    let round = g.add("IFCCIRCLEPROFILEDEF(.AREA.,$,$,100.)");
+    let o = g.add("IFCCARTESIANPOINT((0.,0.,100.))");
+    let at = g.add(&format!("IFCAXIS2PLACEMENT3D(#{o},$,$)"));
+    let tool = g.add(&format!("IFCEXTRUDEDAREASOLID(#{round},#{at},#8,300.)"));
+    let cut = g.add(&format!("IFCBOOLEANRESULT(.DIFFERENCE.,#{body},#{tool})"));
+    g.proxy("Cut", &[cut]);
+    let m = g.import().model;
+    let volume = crate::ifc_geometry_tests::volume(&crate::ifc_geometry_tests::mesh(&m, "Cut"));
+    // The import draws the circle in 24 chords: a polygon of area 12 sin(15°) r².
+    let hole = 24.0 / 2.0 * (std::f64::consts::TAU / 24.0).sin() * 100.0 * 100.0 * 200.0;
+    let want = 1000.0 * 600.0 * 300.0 - hole;
+    assert!((volume - want).abs() < 1e-6 * want, "{volume} for {want}");
+}
+
+#[test]
 fn every_placement_of_an_exact_solid_has_square_axes() {
     let s = placed("Post", post(), false);
     let f = export_as(&s.model, Origin::Internal, Schema::Ifc4);
@@ -193,10 +313,9 @@ fn a_file_read_back_brings_every_component_in_with_its_volume() {
             };
             let (was, is) = (volume(&s.model), volume(&back.model));
             assert!(is > 0.0, "{name}: nothing came back: {:?}", back.skipped);
-            // The import draws arcs in its own chords, and keeps a difference's body whole (it doesn't cut); a mirrored
-            // component's triangles come back as they were.
-            let cut_away = if name == "Panel" && !mirrored { std::f64::consts::PI * 40.0 * 40.0 * 290.0 } else { 0.0 };
-            assert!((is - was - cut_away).abs() < 0.02 * was, "{name} {mirrored}: {is} back for {was}");
+            // The import draws arcs in its own chords and cuts a difference's second solid from its first: the void
+            // part way comes back.
+            assert!((is - was).abs() < 0.02 * was, "{name} {mirrored}: {is} back for {was}");
         }
     }
 }
