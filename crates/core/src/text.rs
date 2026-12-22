@@ -914,10 +914,17 @@ pub fn layout(t: &TextType, text: &str, styles: &[Style]) -> Layout {
         let mut x = 0.0;
         let mut chars = Vec::new();
         let count = line.chars().count();
+        let mut before = None;
         for (n, (byte, ch)) in line.char_indices().enumerate() {
             let style = styles.get(index).copied().unwrap_or_default();
             let face = resolve(&font, style.bold, style.italic);
-            let shape = shape(&face, ch);
+            let mut shape = shape(&face, ch);
+            // Our lettering's ², drawn for a size, after a unit.
+            if crate::font::power(before.replace(ch), ch) && shape.glyph.is_none() {
+                let (right, advance) = crate::font::POWER;
+                let strokes = shape.strokes.iter().map(|l| l.iter().map(|&(x, y)| (x + right, y)).collect()).collect();
+                shape = Arc::new(Shape { strokes, advance, ..Shape::clone(&shape) });
+            }
             let advance = f64::from(shape.advance) * size * wf;
             let text_range = byte_start + byte..byte_start + byte + ch.len_utf8();
             chars.push(Placed { index, text_range, shape, slant: face.slant, ch, x, advance, style });
