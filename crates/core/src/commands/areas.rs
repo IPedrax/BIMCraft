@@ -130,70 +130,117 @@ pub(super) fn area_line(s: &mut Session, p: &Value) -> R {
         return Err(bad(c, "`points` are all at one place, so there is no line to draw"));
     }
     let exterior = p.get("walls").is_some_and(Value::is_string);
-    // A wall has one line on a face: taken again, the one there goes where the wall is now. A line there already, such as the
-    // one two areas share, is not drawn again.
-    let retaken = areas::retake(m, level, &set, made, exterior);
-    if areas::lines(m, level, &set).count() + retaken.new.len() > areas::MAX_LINES {
+    let mut done = Drawn::default();
+    draw(s, level, &set, made, exterior, &mut done)?;
+    // An inside wall's line that met one that has moved goes after it, as far as its wall does.
+    let first = done.before.clone();
+    let there = done.there;
+    let short = areas::left_short(&s.model, level, &set, &first);
+    if !short.is_empty() {
+        let again = |id: &Id| match s.model.elements.get(*id) {
+            Some(Element::AreaLine(AreaLine { picked: Some(p), .. })) => {
+                areas::from_wall(&s.model, s.model.elements.id(p.wall)?, p.face, p.offset)
+            }
+            _ => None,
+        };
+        let made: Vec<Taken> = short.iter().filter_map(again).collect();
+        draw(s, level, &set, made, false, &mut done)?;
+        let short = areas::left_short(&s.model, level, &set, &first);
+        if !short.is_empty() {
+            let shown = short.iter().take(10).map(Id::to_string).collect::<Vec<_>>().join(", ");
+            warnings.push(format!("area line(s) {shown} no longer reach the line they met, so the loops they closed are open there"));
+        }
+    }
+    let m = &s.model;
+    let moved = |(id, was): (&Id, &crate::curves::Curve)| match m.elements.get(*id) {
+        Some(Element::AreaLine(l)) if !areas::same_line(&l.curve, was) => Some(*id),
+        _ => None,
+    };
+    let refreshed: Vec<Id> = done.before.iter().filter_map(moved).collect();
+    // A joint of the first round may be gone with the second.
+    done.ids.retain(|id| m.elements.contains_key(id));
+    done.joints.retain(|id| m.elements.contains_key(id));
+    done.extended.retain(|id| !done.before.contains_key(id));
+    let mut out = json!({"ids": done.ids, "set": set, "warnings": warnings});
+    for (key, of) in [("refreshed", &refreshed), ("removed", &done.removed), ("extended", &done.extended), ("joints", &done.joints)] {
+        if !of.is_empty() {
+            out[key] = json!(of);
+        }
+    }
+    if there > 0 {
+        out["already_there"] = json!(there);
+    }
+    Ok(out)
+}
+
+/// What drawing area lines did, for the reply.
+#[derive(Default)]
+struct Drawn {
+    /// The new lines, joints among them.
+    ids: Vec<Id>,
+    joints: Vec<Id>,
+    /// Lines there before that ran on to meet the new ones.
+    extended: Vec<Id>,
+    /// Lines and joints the new ones took the place of.
+    removed: Vec<Id>,
+    /// Where each line there already was, of those that are brought to their walls.
+    before: BTreeMap<Id, crate::curves::Curve>,
+    /// How many were there already, in place.
+    there: usize,
+}
+
+/// Puts `made` among the lines of `set` on `level`. A wall has one line on a face: taken again, the one there goes where the
+/// wall is now. A line there already, such as the one two areas share, is not drawn again.
+fn draw(s: &mut Session, level: Guid, set: &str, made: Vec<Taken>, exterior: bool, done: &mut Drawn) -> Result<(), String> {
+    let c = "area_line";
+    let retaken = areas::retake(&s.model, level, set, made, exterior);
+    if areas::lines(&s.model, level, set).count() + retaken.new.len() > areas::MAX_LINES {
         return Err(bad(c, format!("`{set}` would have over {} area lines on this level", areas::MAX_LINES)));
     }
     if !retaken.gone.is_empty() {
         delete_ids(s, &retaken.gone)?;
+        // One this very command made is no line that was there.
+        done.removed.extend(retaken.gone.iter().filter(|id| !done.ids.contains(id)));
     }
+    done.there += retaken.there;
     let m = s.model_mut();
+    let of = |curve, picked| Element::AreaLine(AreaLine { level, set: set.to_string(), curve, picked });
     // The lines walls gave, which run on to meet the others.
     let mut from_walls: BTreeSet<Id> = BTreeSet::new();
-    // Those there already, and where each one was.
-    let mut before: BTreeMap<Id, crate::curves::Curve> = BTreeMap::new();
     for (id, curve, picked) in retaken.kept {
         from_walls.insert(id);
         if let Some(Element::AreaLine(l)) = m.elements.get(id)
             && (l.curve != curve || l.picked != picked)
         {
-            before.insert(id, l.curve.clone());
-            m.elements.insert(id, Element::AreaLine(AreaLine { level, set: set.clone(), curve, picked }));
+            if !done.ids.contains(&id) {
+                done.before.entry(id).or_insert_with(|| l.curve.clone());
+            }
+            m.elements.insert(id, of(curve, picked));
         }
     }
-    let mut ids: Vec<Id> = retaken
-        .new
-        .into_iter()
-        .map(|t| {
-            let picked = t.picked;
-            let id = m.insert(Element::AreaLine(AreaLine { level, set: set.clone(), curve: t.curve, picked }));
-            if picked.is_some() {
-                from_walls.insert(id);
-            }
-            id
-        })
-        .collect();
-    let met = areas::met(m, level, &set, &from_walls);
-    // What it did to lines that were there already, and the joints it added, for who asked to know.
-    let mut extended: Vec<Id> = Vec::new();
+    for t in retaken.new {
+        let from_wall = t.picked.is_some();
+        let id = m.insert(of(t.curve, t.picked));
+        if from_wall {
+            from_walls.insert(id);
+        }
+        done.ids.push(id);
+    }
+    let met = areas::met(m, level, set, &from_walls);
     for (id, curve) in met.moved {
-        if !ids.contains(&id) && !before.contains_key(&id) {
-            extended.push(id);
+        if !done.ids.contains(&id) && !done.extended.contains(&id) {
+            done.extended.push(id);
         }
         if let Some(Element::AreaLine(l)) = m.elements.get_mut(id) {
             l.curve = curve;
         }
     }
-    let line = |curve| Element::AreaLine(AreaLine { level, set: set.clone(), curve, picked: None });
-    let joints: Vec<Id> = met.joints.into_iter().map(|curve| m.insert(line(curve))).collect();
-    ids.extend(&joints);
-    let moved = |(id, was): (&Id, &crate::curves::Curve)| match m.elements.get(*id) {
-        Some(Element::AreaLine(l)) if !areas::same_line(&l.curve, was) => Some(*id),
-        _ => None,
-    };
-    let refreshed: Vec<Id> = before.iter().filter_map(moved).collect();
-    let mut out = json!({"ids": ids, "set": set, "warnings": warnings});
-    for (key, of) in [("refreshed", &refreshed), ("removed", &retaken.gone), ("extended", &extended), ("joints", &joints)] {
-        if !of.is_empty() {
-            out[key] = json!(of);
-        }
+    for curve in met.joints {
+        let id = m.insert(of(curve, None));
+        done.ids.push(id);
+        done.joints.push(id);
     }
-    if retaken.there > 0 {
-        out["already_there"] = json!(retaken.there);
-    }
-    Ok(out)
+    Ok(())
 }
 
 pub(super) fn area(s: &mut Session, p: &Value) -> R {

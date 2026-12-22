@@ -41,8 +41,9 @@ to measure to: its finish face is used, with a warning.
 
 A wall has one line on a stretch of a face (`retake`). Taken again, the line there goes where the wall is now (`refreshed`),
 the lines it takes the place of and the joints left behind by the move go (`removed`), and one already in place is left
-(`already_there`). So after walls move or change type, `area_line {walls: "exterior"}` again, and the inside walls again by id,
-is the refresh. A line that goes on along its wall past the outline, between a house and its garage, keeps its length.
+(`already_there`). So after walls move or change type, `area_line {walls: "exterior"}` again, and any inside wall that moved by id,
+is the refresh. An inside wall's line that met one that moved goes after it as far as its wall does (`left_short`), and the reply
+warns where it can't reach. A line that goes on along its wall past the outline, between a house and its garage, keeps its length.
 
 The studs are the type's `structure` layer: a type whose sheathing is marked as structure is measured to its sheathing.
 

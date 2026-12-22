@@ -893,6 +893,24 @@ pub(crate) fn retake(m: &Model, level: Guid, set: &str, made: Vec<Taken>, exteri
     out
 }
 
+/// The lines of `set` on `level`, taken from walls, that ended on a line that has moved from where `before` says it was, and now
+/// end on nothing.
+pub(crate) fn left_short(m: &Model, level: Guid, set: &str, before: &BTreeMap<Id, Curve>) -> Vec<Id> {
+    if before.is_empty() {
+        return Vec::new();
+    }
+    let was: Vec<(P2, P2)> = before.values().flat_map(segments).collect();
+    let all: Vec<(Id, &AreaLine)> = lines(m, level, set).collect();
+    let near = |q: P2, (c, d): (P2, P2)| geom::dist_to_segment(q, c, d) <= TOL;
+    let left = |id: Id, q: P2| {
+        was.iter().any(|s| near(q, *s)) && !all.iter().any(|(o, l)| *o != id && segments(&l.curve).into_iter().any(|s| near(q, s)))
+    };
+    all.iter()
+        .filter(|(id, l)| l.picked.is_some() && !before.contains_key(id) && (left(*id, l.curve.start()) || left(*id, l.curve.end())))
+        .map(|(id, _)| *id)
+        .collect()
+}
+
 /// What makes the lines of a set that were taken from walls close their loops.
 #[derive(Default)]
 pub(crate) struct Met {

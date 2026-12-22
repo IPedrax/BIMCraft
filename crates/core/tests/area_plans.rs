@@ -579,6 +579,31 @@ mod tests {
     }
 
     #[test]
+    fn an_inside_walls_line_goes_after_the_outside_line_it_met_or_the_reply_says_it_is_short() {
+        for joined in [true, false] {
+            let mut s = Session::new();
+            let (walls, a) = measured(&mut s);
+            let inside = ids_of(&run(&mut s, "wall", json!({"points": [[5000, 0], [5000, 8000]], "type": "Framed"})))[0];
+            run(&mut s, "area_line", json!({"level": "Level 1", "walls": [inside]}));
+            let (count, was) = (lines_of(&s), m2(&get(&mut s, a)));
+            run(&mut s, "move", json!({"ids": [walls[2]], "by": [0, 1000]}));
+            // The inside wall reaches the wall that moved, or is left where it was.
+            let end = if joined { 9000 } else { 8000 };
+            run(&mut s, "modify", json!({"id": inside, "end": [5000, end]}));
+            let again = run(&mut s, "area_line", json!({"level": "Level 1", "walls": "exterior"}));
+            assert_eq!((again["ids"].clone(), lines_of(&s)), (json!([]), count), "{again}");
+            let short = again["warnings"].to_string().contains("no longer reach");
+            let now = m2(&get(&mut s, a));
+            if joined {
+                assert!(!short, "{again}");
+                assert!((now - was - 5.0).abs() < 0.2, "{was} to {now}");
+            } else {
+                assert!(short, "{again}");
+            }
+        }
+    }
+
+    #[test]
     fn a_wall_between_house_and_garage_keeps_its_whole_line_when_the_outline_is_taken_again() {
         let mut s = Session::new();
         let (walls, a) = measured(&mut s);
