@@ -66,3 +66,30 @@ fn nothing_is_repeated_before_a_tool_was_used() {
     key(&mut h, Key::Enter);
     assert_eq!(h.state().tool, Tool::Modify);
 }
+
+#[test]
+fn a_tool_started_on_one_piece_of_ground_is_not_repeated_after_it() {
+    let mut h = after_a_wall();
+    let ground = 100001;
+    for on_one in [
+        Tool::Excavate(ground, Vec::new()),
+        Tool::Grade(ground, None),
+        Tool::LabelContours(ground, None),
+        Tool::InterpolatePoint(ground, Vec::new()),
+    ] {
+        h.state_mut().set_tool(on_one);
+        h.state_mut().set_tool(Tool::Modify);
+        let names: Vec<_> = h.state().recent_tools.iter().filter_map(|t| h.state().place_title(t)).collect();
+        assert_eq!(names, ["Place Wall"], "the ground may be gone by then");
+    }
+}
+
+#[test]
+fn another_project_starts_with_nothing_to_repeat() {
+    let mut h = after_a_wall();
+    assert!(!h.state().recent_tools.is_empty());
+    let s = h.state().fresh_session();
+    h.state_mut().install_new_project(s);
+    h.run();
+    assert!(h.state().recent_tools.is_empty(), "{:?}", h.state().recent_tools);
+}
