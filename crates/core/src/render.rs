@@ -5488,16 +5488,18 @@ pub(crate) mod stage {
     pub(crate) const HOLE: u16 = 15;
     pub(crate) const CURTAIN_CUT: u16 = 16;
     pub(crate) const LAYER: u16 = 17;
-    pub(crate) const OPENING: u16 = 18;
-    pub(crate) const PROJECTION: u16 = 19;
-    pub(crate) const PROPERTY: u16 = 20;
+    /// Framed walls' members, over every wall's layers.
+    pub(crate) const MEMBER: u16 = 18;
+    pub(crate) const OPENING: u16 = 19;
+    pub(crate) const PROJECTION: u16 = 20;
+    pub(crate) const PROPERTY: u16 = 21;
     /// Pictures in front of the model.
-    pub(crate) const FRONT: u16 = 21;
+    pub(crate) const FRONT: u16 = 22;
     /// The first pass over the model's layer ([`super::Drawing::model_under_regions`]).
-    pub(crate) const REGION: u16 = 22;
+    pub(crate) const REGION: u16 = 23;
     /// Site's origins: of no element a pass draws for.
-    pub(crate) const ORIGIN: u16 = 23;
-    pub(crate) const ANNOTATION: u16 = 24;
+    pub(crate) const ORIGIN: u16 = 24;
+    pub(crate) const ANNOTATION: u16 = 25;
 }
 
 /// What a plan's draw makes before it is finished ([`plan_finish`]): its primitives, each of its pass and the element that pass
@@ -6251,7 +6253,9 @@ pub(crate) fn plan_raw(
         }
         d.part(Part::Cut);
     }
+    d.stage(stage::MEMBER);
     for (id, f, layer) in &framed_walls {
+        d.drawing(Some(*id));
         d.owner = Some(*id);
         members_cut(&mut d, m, f, layer, range.cut, &columns);
         if let Some((_, runs)) = edges.iter().find(|(e, _)| e == id) {
