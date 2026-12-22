@@ -158,10 +158,18 @@ fn banding(elements: &Elements, e: &Element) -> Option<(Group, f64, f64)> {
     }
     let r = e.run()?;
     let base = elevation_in(elements, r.level);
-    let (z0, z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
+    let (mut z0, mut z1) = (base + r.offset, base + r.end_offset.unwrap_or(r.offset));
     let plan = r.start.dist(r.end);
-    if plan > crate::model::TOL && (z1 - z0).hypot(plan) / plan > STEEP {
+    let len = (z1 - z0).hypot(plan);
+    if plan > crate::model::TOL && len / plan > STEEP {
         return None;
+    }
+    if len > crate::model::TOL && (r.start_extension != 0.0 || r.end_extension != 0.0) {
+        let dz = (z1 - z0) / len;
+        let a = z0 - dz * r.start_extension.max(0.0);
+        let b = z1 + dz * r.end_extension.max(0.0);
+        z0 = z0.min(a).min(b);
+        z1 = z1.max(a).max(b);
     }
     Some((Group::Run { category: e.category(), type_name: r.type_name.clone() }, z0.min(z1), z0.max(z1)))
 }
