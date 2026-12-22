@@ -4739,7 +4739,7 @@ pub static ALL: &[Command] = &[
          border_weight_mm?: 0.01..20 (this column's own border width on paper, over the style's pen), prefix?: text before \
          every non-empty cell of the field, suffix?: text after it (text columns included), \
          hidden?, format?: {decimals?: 0..6, show_units?, \
-         thousands?, prefix?, suffix?}, total_format?: the same, varies?: \"varies\"|{custom: text}}; with a formula, a \
+         thousands?, feet_inches?, prefix?, suffix?}, total_format?: the same, varies?: \"varies\"|{custom: text}}; with a formula, a \
          calculated field worked out from the row's other fields as a family's formulas are (lengths in mm, areas in m²; `Area * 120`); \
          `total` sums it in a totals row and `middle` averages it there and in grouped rows (the two are exclusive); \
          `alignment` lines its cells up in their column and `heading_alignment` its heading (the \
@@ -4753,7 +4753,7 @@ pub static ALL: &[Command] = &[
          included; `hidden` leaves its column out of the table and the sheet while \
          it still filters, sorts and supplies formulas (a schedule shows at least one field); `format` gives a number, length, \
          area or volume its own decimals, whether cells show their unit, a thousands separator and a prefix and suffix around each \
-         value; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
+         value, and `feet_inches` reads a length as tags letter sizes, 3⁰ for 3'-0\", in a project in feet or inches; `total_format` the same for its totals row, when it differs; `varies` says what a grouped cell holding \
          several values shows (the word `<varies>`, custom text, or nothing without it). \
          `filters`: [{field, op: equals|not-equals|greater|greater-or-equal|less|less-or-equal|contains|not-contains|\
          begins-with|not-begins-with|ends-with|not-ends-with|has-value|has-no-value, value}, …], the elements all of them \

@@ -8,8 +8,8 @@ Managing parameters as a set (dictionaries, import and export, batch changes): [
 A project parameter (`Model::parameters`) is a value each element of its categories may hold in its `params`, of its kind;
 a component's `params` hold its family's instance values too, so a parameter for components can't take a family
 parameter's name, nor any category's own field's (`schedule::own_field`). A schedule's fields are its category's own
-(`OWN` in `schedule.rs`, read from `element_json`), the project parameters for it and, for components, the families'
-parameters, or calculated: a formula over the row's others, read as the family formula engine reads (lengths in mm, areas in
+(`OWN` in `schedule.rs`, read from `element_json`), the project parameters for it and, for components, doors and windows, the
+parameters of their families, or calculated: a formula over the row's others, read as the family formula engine reads (lengths in mm, areas in
 m²), a field with no value leaving it with none (an unset yes or no is no). Filters compare numbers as the schedule shows
 them, so two that show the same are equal. The seven schedules every project has (`schedule::VIEWS`) aren't elements
 until changed or placed (`schedule::standard`), and a schedule named as one of them, in any language or case, is that one; renaming a parameter renames it in schedules and in the formulas naming it. The last of them is the sheet list (`of: "sheet"`), the project's sheets by their numbers, a category
@@ -144,7 +144,8 @@ Each field also carries its own formatting, as Revit's Formatting tab has it:
   follows the project's `Show units in values` for that quantity, Manage > Project Units → Format, and hides units in
   both cells and heading when that is off; an explicit Hide units keeps it in the heading as `Width (mm)` or `Area (m²)`
   with the project's own symbol, never the heading's case), `thousands` (a comma every three digits
-  before the point in plain decimal numbers), and `prefix` and `suffix` around a non-empty value. The sheet, PDF,
+  before the point in plain decimal numbers), `feet_inches` (a length as window and door tags letter one, `size_text.rs`:
+  3⁰ for 3'-0", 2⁹⁻⁷⁄¹⁶ to 1/64", in a project in feet or inches; a metric one's lengths read as they do without it), and `prefix` and `suffix` around a non-empty value. The sheet, PDF,
   on-screen table and totals all read it. `total_format` is the same for the totals row alone, where it differs.
 - `varies` says what a grouped cell shows when its rows hold several values: the word `<varies>` (`"varies"`) or custom
   text (`{"custom": "text"}`); none leaves it empty.
