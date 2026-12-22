@@ -343,6 +343,8 @@ pub mod quantities;
 #[cfg(test)]
 mod quantities_tests;
 #[cfg(test)]
+mod railing_family_tests;
+#[cfg(test)]
 mod railing_profile_tests;
 pub mod railings;
 #[cfg(test)]

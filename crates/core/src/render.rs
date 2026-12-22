@@ -9177,13 +9177,14 @@ fn railing(d: &mut Drawing, m: &Model, rl: &Railing, on: Option<Guid>, level: Gu
                 }
             }
             crate::railings::Piece::Tube(g) if g.a[2].min(g.b[2]) < cut => draw(d, g.footprint(), true, false),
+            crate::railings::Piece::Upright(u) if u.bottom() < cut => draw(d, u.outline(), true, false),
             _ => {}
         }
     }
     // The rails over them, each stretch filled with the paper's white, hiding what is under it, and its two sides.
     for part in &parts {
         match &part.piece {
-            crate::railings::Piece::Prism(..) | crate::railings::Piece::Tube(_) => {}
+            crate::railings::Piece::Prism(..) | crate::railings::Piece::Tube(_) | crate::railings::Piece::Upright(_) => {}
             crate::railings::Piece::Sweep { path, width, .. } => {
                 // Each stretch's two sides, and its ends across.
                 let half = width / 2.0;

@@ -12,6 +12,7 @@ use crate::view3d::P3;
 use crate::walls::Plane;
 
 pub mod path;
+pub mod uprights;
 
 pub use path::sweep;
 use path::{circle, rectangle};
@@ -126,7 +127,7 @@ pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
 /// Railing type `t` with each rail a profile family shapes sized by its profile's box, its `height` the top of that box as
 /// the profile's origin stands at the rail's height (as Revit sweeps a rail's profile), so what stands on it or goes up to it
 /// meets it; and each rail's section ([`stack`]'s rails, by place): none for one of its own shape, or one whose profile
-/// can't be found, which keeps its own.
+/// can't be found, which keeps its own. Each post and baluster a family shapes is sized by what the family builds.
 pub fn profiled(m: &Model, t: &RailingType) -> (RailingType, Vec<Option<Section>>) {
     let mut t = t.clone();
     let sections = t
@@ -139,6 +140,7 @@ pub fn profiled(m: &Model, t: &RailingType) -> (RailingType, Vec<Option<Section>
             Some(s)
         })
         .collect();
+    t.posts.iter_mut().for_each(|p| uprights::sized(m, p));
     (t, sections)
 }
 
@@ -148,12 +150,14 @@ fn mirrored(ring: &[(f64, f64)]) -> Vec<(f64, f64)> {
 }
 
 /// A piece of a railing: a prism (its ring in plan between two planes), a tube along a line, or a section (`width`
-/// across, `depth` high) swept along a path, mitred where it bends ([`sweep`]).
+/// across, `depth` high) swept along a path, mitred where it bends ([`sweep`]), or a form of the family a post or a baluster
+/// is shaped by.
 #[derive(Clone, Debug)]
 pub enum Piece {
     Prism(Vec<P2>, Plane, Plane),
     Tube(Geom),
     Sweep { path: Vec<P3>, profile: Vec<(f64, f64)>, width: f64, depth: f64, round: bool },
+    Upright(uprights::Upright),
 }
 
 /// Which of its type's parts a piece is of: a rail, a post or baluster (by where it is in the type's lists, as [`stack`]
@@ -174,14 +178,23 @@ pub struct Part {
     pub which: Which,
     /// Which it is of the railing's: what its own changes name it by.
     pub at: PartAt,
+    /// The material its type gives it, which a family's form with none of its own takes.
+    own: String,
+}
+
+/// A family's form as part `at` of a railing: of its own material, or else of what the railing type gives it (`own`).
+fn upright_part(u: uprights::Upright, material: String, own: &str, which: Which, at: &PartAt) -> Part {
+    let material = if material.is_empty() { own.to_string() } else { material };
+    Part { piece: Piece::Upright(u), material, which, at: at.clone(), own: own.to_string() }
 }
 
 impl Piece {
-    /// As prisms: a tube as its square box, a sweep as a box along each stretch of its path.
+    /// As prisms: a tube or a family's form as its square box, a sweep as a box along each stretch of its path.
     pub fn prisms(&self) -> Vec<(Vec<P2>, Plane, Plane)> {
         match self {
             Piece::Prism(ring, bottom, top) => vec![(ring.clone(), *bottom, *top)],
             Piece::Tube(g) => vec![Geom { round: false, ..*g }.prism()],
+            Piece::Upright(u) => u.prism().into_iter().collect(),
             Piece::Sweep { path, width, depth, .. } => path
                 .windows(2)
                 .filter(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]) > 1e-6)
@@ -284,18 +297,32 @@ pub fn parts(m: &Model, rl: &Railing) -> Vec<Part> {
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let ground = Ground::of(m, &hosts(rl), &plan, rl.base_offset);
     let (t, sections) = profiled(m, t);
-    let mut out = build(&t, &sections, line, &ground, rl.flip);
-    edited(&mut out, &rl.parts);
+    let mut out = build(m, &t, &sections, line, &ground, rl.flip).0;
+    edited(m, &mut out, &rl.parts);
     out
 }
 
 /// `parts` as `edits` change them: one left out gone, another material, a post's or a baluster's height from its bottom,
 /// a rail's ends run on.
-pub fn edited(parts: &mut Vec<Part>, edits: &[RailingPartEdit]) {
+pub fn edited(m: &Model, parts: &mut Vec<Part>, edits: &[RailingPartEdit]) {
     if edits.is_empty() {
         return;
     }
     parts.retain(|p| !edits.iter().any(|e| e.excluded && e.at == p.at));
+    // A family's upright of another height is built again at that height, so its turning keeps its shape.
+    for e in edits.iter().filter(|e| !e.excluded) {
+        let Some(h) = e.height.filter(|h| *h > 0.0) else { continue };
+        let Some(i) = parts.iter().position(|p| p.at == e.at) else { continue };
+        let Some(Part { piece: Piece::Upright(u), which, own, .. }) = parts.get(i) else { continue };
+        let (which, own) = (*which, own.clone());
+        let forms = uprights::stand(m, &u.family, u.foot, u.along, h);
+        if forms.is_empty() {
+            continue;
+        }
+        parts.retain(|p| p.at != e.at);
+        let i = i.min(parts.len());
+        parts.splice(i..i, forms.into_iter().map(|(u, material)| upright_part(u, material, &own, which, &e.at)));
+    }
     for p in parts.iter_mut() {
         let Some(e) = edits.iter().find(|e| e.at == p.at) else { continue };
         if let Some(mat) = &e.material {
@@ -315,6 +342,7 @@ pub fn edited(parts: &mut Vec<Part>, edits: &[RailingPartEdit]) {
             Piece::Sweep { path, .. } => {
                 *path = path::extended(path, e.extend_start, e.extend_end);
             }
+            Piece::Upright(_) => {}
         }
     }
 }
@@ -483,8 +511,16 @@ fn nosed(all: &[Stretch], i: usize) -> (f64, f64) {
 
 /// The pieces of a railing of type `t` along `line`, each point of it with the height of what it runs along, its posts
 /// and balusters standing on `ground`; each rail of its `sections` ([`profiled`]) swept as its profile is.
-/// Flipped, each part's offset goes to the other side of the line, and a profile is mirrored.
-pub fn build(t: &RailingType, sections: &[Option<Section>], line: Vec<(P2, f64)>, ground: &Ground, flip: bool) -> Vec<Part> {
+/// Flipped, each part's offset goes to the other side of the line, and a profile is mirrored. A post or a baluster shaped by
+/// a family is built at the height it has there, and how the families fit is told apart.
+pub fn build(
+    m: &Model,
+    t: &RailingType,
+    sections: &[Option<Section>],
+    line: Vec<(P2, f64)>,
+    ground: &Ground,
+    flip: bool,
+) -> (Vec<Part>, uprights::Fit) {
     let (mut rails, mut posts, mut panel) = stack(t);
     if flip {
         rails.iter_mut().for_each(|r| r.offset = -r.offset);
@@ -495,9 +531,11 @@ pub fn build(t: &RailingType, sections: &[Option<Section>], line: Vec<(P2, f64)>
     }
     let top = height(t);
     let line = Line::new(line);
+    let mut fit = uprights::Fit::default();
     if line.length() <= 1e-6 {
-        return Vec::new();
+        return (Vec::new(), fit);
     }
+    let (mut heights, mut triangles) = (std::collections::BTreeSet::new(), 0usize);
     let mut out = Vec::new();
     for (ri, r) in rails.iter().enumerate() {
         let d = rail_depth(r);
@@ -524,6 +562,7 @@ pub fn build(t: &RailingType, sections: &[Option<Section>], line: Vec<(P2, f64)>
                     material: r.material.clone(),
                     which: Which::Rail(ri),
                     at: PartAt { kind: RailingPartKind::Rail, name: r.name.clone(), index: k },
+                    own: r.material.clone(),
                 });
             }
         }
@@ -547,8 +586,16 @@ pub fn build(t: &RailingType, sections: &[Option<Section>], line: Vec<(P2, f64)>
     } else {
         stations.windows(2).filter_map(|w| Some((*w.first()?, *w.get(1)?))).collect()
     };
-    // How far in from a bay's ends a baluster's middle may be: clear of the post there.
-    let post_half = posts.iter().filter(|p| p.kind == PostKind::Post).map(|p| section(p.shape, p.width, p.depth) / 2.0).fold(0.0, f64::max);
+    // How far in from a bay's ends a baluster's middle may be: clear of the post there, the deepest of them.
+    let post_half = posts
+        .iter()
+        .filter(|p| p.kind == PostKind::Post)
+        .flat_map(|p| {
+            let shaped = p.families().filter_map(|f| uprights::size(m, f)).map(|(_, along)| along);
+            shaped.chain([section(p.shape, p.width, p.depth)])
+        })
+        .fold(0.0, f64::max)
+        / 2.0;
     for (bi, b) in posts.iter().enumerate().filter(|(_, p)| p.kind == PostKind::Baluster) {
         let spread = b.justify == Placing::Spread && !b.single;
         if !posted && spread {
@@ -571,21 +618,53 @@ pub fn build(t: &RailingType, sections: &[Option<Section>], line: Vec<(P2, f64)>
             *c += 1;
         }
         let c = at + u.perp() * p.offset;
+        // A family's upright stands where the line is lowest under it and goes up to where it is highest over it, so on a
+        // slope neither end leaves a gap: what is over is inside the rail.
+        let family = uprights::family_at(p, s, line.length());
+        let (across, along) = family.and_then(|f| uprights::size(m, f)).unwrap_or((p.width, section(p.shape, p.width, p.depth)));
+        let (low, high) = match family {
+            Some(_) => uprights::reach(&line, s, along / 2.0).unwrap_or((z, z)),
+            None => (z, z),
+        };
         // On a rail, that rail's top. Lifted, over the railing's line (a stair's nosing line, a landing, a floor, run on
         // where it joins two heights) as a rail that high is, so a bottom rail and the balusters over it meet at every
         // tread. Else on the step, the landing or the floor under it (moved past the stair's side, on the tread the
         // railing's line is over there).
         let bottom = match (p.kind, rail(&p.bottom)) {
-            (PostKind::Baluster, Some(r)) => z + r.height + p.bottom_offset,
+            (PostKind::Baluster, Some(r)) => low + r.height + p.bottom_offset,
             _ if p.bottom_offset > 0.0 => z + p.bottom_offset,
             _ => ground.at(c).or_else(|| ground.at(at)).unwrap_or(z) + p.bottom_offset,
         };
         let up = match rail(&p.top) {
-            Some(r) => z + r.height - rail_depth(r) + p.top_offset,
+            Some(r) => high + r.height - rail_depth(r) + p.top_offset,
             None => z + top + p.top_offset,
         };
         if up - bottom < 1.0 {
             continue;
+        }
+        let kind = if p.kind == PostKind::Post { RailingPartKind::Post } else { RailingPartKind::Baluster };
+        let named = PartAt { kind, name: p.name.clone(), index };
+        if let Some(f) = family {
+            heights.insert((pi, ((up - bottom) * 10.0).round() as i64));
+            let forms = if heights.len() > uprights::MAX_HEIGHTS || triangles > uprights::MAX_TRIANGLES {
+                Vec::new()
+            } else {
+                // Flipped, turned half round, so its left is on the other side.
+                uprights::stand(m, f, [c.0, c.1, bottom], if flip { u * -1.0 } else { u }, up - bottom)
+            };
+            fit.count(&forms, up - bottom);
+            if let Some(r) = rail(&p.top).filter(|_| high - z > 0.5 && !forms.is_empty())
+                && (high - low > rail_depth(r) || across > r.width + 1e-6)
+            {
+                fit.through += 1;
+            }
+            if !forms.is_empty() {
+                for (upright, material) in forms {
+                    triangles += upright.count();
+                    out.push(upright_part(upright, material, &p.material, Which::Post(pi), &named));
+                }
+                continue;
+            }
         }
         let piece = match p.shape {
             PartShape::Circle => {
@@ -596,8 +675,7 @@ pub fn build(t: &RailingType, sections: &[Option<Section>], line: Vec<(P2, f64)>
                 Piece::Prism(vec![c - a - n, c + a - n, c + a + n, c - a + n], Plane::flat(bottom), Plane::flat(up))
             }
         };
-        let kind = if p.kind == PostKind::Post { RailingPartKind::Post } else { RailingPartKind::Baluster };
-        out.push(Part { piece, material: p.material.clone(), which: Which::Post(pi), at: PartAt { kind, name: p.name.clone(), index } });
+        out.push(Part { piece, material: p.material.clone(), which: Which::Post(pi), at: named, own: p.material.clone() });
     }
     if let Some(pn) = &panel {
         // In from each post's face: the deepest post's half along the line.
@@ -642,11 +720,12 @@ pub fn build(t: &RailingType, sections: &[Option<Section>], line: Vec<(P2, f64)>
                     material: pn.material.clone(),
                     which: Which::Panel,
                     at: PartAt { kind: RailingPartKind::Panel, name: String::new(), index: bay },
+                    own: pn.material.clone(),
                 });
             }
         }
     }
-    out
+    (out, fit)
 }
 
 /// The height of what a railing stands on `s` along `line`: a stair's nosing line, a landing's top; the railing's line
@@ -1246,7 +1325,15 @@ pub fn check_type(m: &Model, n: &str, t: &RailingType) -> Result<(), String> {
     };
     for p in &t.posts {
         let what = format!("{who} {} `{}`", if p.kind == PostKind::Post { "post" } else { "baluster" }, p.name);
-        above_zero(&format!("{what} width"), p.width)?;
+        if p.family.is_none() {
+            above_zero(&format!("{what} width"), p.width)?;
+        }
+        for f in p.families() {
+            uprights::check(m, f).map_err(|e| format!("{what}: {e}"))?;
+        }
+        if p.kind == PostKind::Baluster && (p.start_family.is_some() || p.end_family.is_some()) {
+            return Err(format!("{what}: only a post has a `start_family` or an `end_family`"));
+        }
         number(&format!("{what} depth"), p.depth)?;
         for (k, v) in [("bottom_offset", p.bottom_offset), ("top_offset", p.top_offset), ("offset", p.offset), ("shift", p.shift)] {
             number(&format!("{what} {k}"), v)?;
@@ -1291,7 +1378,18 @@ pub fn made(m: &Model, rl: &Railing) -> Vec<Part> {
     let line = crate::stairs::railing(m, rl);
     let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
     let (t, sections) = profiled(m, t);
-    build(&t, &sections, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip)
+    build(m, &t, &sections, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip).0
+}
+
+/// How the families shaping railing `rl`'s posts and balusters fit it; nothing where none does.
+pub fn fit(m: &Model, rl: &Railing) -> uprights::Fit {
+    let Some(t) = m.types.railing.get(&rl.type_name).filter(|t| t.posts.iter().any(|p| p.families().next().is_some())) else {
+        return uprights::Fit::default();
+    };
+    let line = crate::stairs::railing(m, rl);
+    let plan: Vec<P2> = line.iter().map(|(p, _)| *p).collect();
+    let (t, sections) = profiled(m, t);
+    build(m, &t, &sections, line, &Ground::of(m, &hosts(rl), &plan, rl.base_offset), rl.flip).1
 }
 
 /// Part `at` of railing `rl` as it stands: its pieces' edges, each a closed or open line of points, for a view to mark it.
@@ -1339,6 +1437,7 @@ pub fn parts_on_ray(m: &Model, rl: &Railing, a: P3, b: P3) -> Vec<PartAt> {
     for part in parts(m, rl) {
         let tris: Vec<[P3; 3]> = match &part.piece {
             Piece::Sweep { path, profile, .. } => sweep(path, profile).0,
+            Piece::Upright(u) => u.mesh().0,
             piece => piece.prisms().iter().flat_map(|(ring, bottom, top)| prism_tris(ring, bottom, top)).collect(),
         };
         if let Some(t) = tris.iter().filter_map(|t| ray_hit(a, d, t)).reduce(f64::min) {
@@ -1518,11 +1617,19 @@ pub fn named(at: &PartAt) -> String {
 }
 
 /// How many uprights railing `rl` of type `t` has about, along `length` mm: an error past [`MAX_BALUSTERS`].
-pub fn check_count(who: &str, t: &RailingType, length: f64) -> Result<(), String> {
+pub fn check_count(m: &Model, who: &str, t: &RailingType, length: f64) -> Result<(), String> {
     let (_, posts, _) = stack(t);
     let n: f64 = posts.iter().filter(|p| p.spacing > 0.0).map(|p| length / p.spacing).sum();
     if n > MAX_BALUSTERS {
         return Err(format!("{who}: {n:.0} posts and balusters, more than {MAX_BALUSTERS}; space them wider"));
+    }
+    let count = |p: &PostPart| if p.spacing > 0.0 { (length / p.spacing).max(2.0) } else { 2.0 };
+    let triangles: f64 = posts.iter().flat_map(|p| p.families().map(move |f| uprights::triangles(m, f) as f64 * count(p))).sum();
+    if triangles > uprights::MAX_TRIANGLES as f64 {
+        return Err(format!(
+            "{who}: its posts' and balusters' families make {triangles:.0} triangles, more than {}; space them wider or draw them simpler",
+            uprights::MAX_TRIANGLES
+        ));
     }
     Ok(())
 }
