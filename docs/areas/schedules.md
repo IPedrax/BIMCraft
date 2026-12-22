@@ -20,7 +20,8 @@ stands over its level: its wall's base offset, its sill and its height. It is wo
 under Sill Height, schedules and tags read it, and setting it moves the sill (`heads_at` in `commands.rs`). Sill Height is
 measured from the wall's base, so the two differ by more than the height where a wall starts below its floor. A project
 parameter, a family parameter or a schedule's calculated field that has the name already keeps it, so a file made before
-this opens and reads as it did.
+this opens and reads as it did; no new project parameter of the name is made for doors or windows (`parameter`,
+`parameter_import`). A family's own Head Height and the worked-out one share a schedule's column: each element shows its own.
 
 A wall sweep schedule (`of: "wallsweep"`) has one row per sweep with a measurable run. It lists Wall, Profile,
 Type, Level, Length and Volume by default. Id identifies the sweep itself. Selecting the row selects its wall.

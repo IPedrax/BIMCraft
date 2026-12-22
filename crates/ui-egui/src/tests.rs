@@ -1058,6 +1058,16 @@ fn a_doors_and_a_windows_head_height_stand_under_the_sill_in_properties_and_type
         key(&mut h, Key::Enter);
         assert_eq!(field(&h, id, "sill"), json!(sill), "{}", h.state().status.text);
     }
+    // In feet and inches: 8'-0" is 2438.4 over the level, and Undo puts the sill back.
+    h.state_mut().run("units", json!({"length": "ft-in"})).unwrap();
+    h.state_mut().selection = vec![window];
+    h.run();
+    type_into(&mut h, "Head Height", "8'");
+    key(&mut h, Key::Enter);
+    assert_eq!(field(&h, window, "sill"), json!(1538.4), "{}", h.state().status.text);
+    assert_eq!(field_text(&h, "Head Height"), "8'-0\"");
+    h.state_mut().run("undo", json!({})).unwrap();
+    assert_eq!(field(&h, window, "sill"), json!(1400.0));
 }
 
 #[test]

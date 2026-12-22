@@ -24539,6 +24539,9 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         clear(m, &name, &was.categories);
         return Ok(json!({"deleted": name}));
     }
+    // Doors and windows have a Head Height of their own: a project parameter of the name stays, but none is made anew.
+    let own_head: Vec<&str> =
+        ["door", "window"].into_iter().filter(|k| crate::schedule::head_height(m, k, crate::schedule::HEAD_HEIGHT)).collect();
     let mut param: ProjectParameter = m.parameters.get(&name).cloned().unwrap_or_default();
     if let Some(v) = p.get("description").filter(|v| !v.is_null()) {
         param.description = v.as_str().ok_or_else(|| bad(c, "`description` is text"))?.to_string();
@@ -24711,6 +24714,11 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
         }
         None => name,
     };
+    if name == crate::schedule::HEAD_HEIGHT
+        && let Some(k) = own_head.iter().find(|k| param.categories.iter().any(|c| c == *k))
+    {
+        return Err(bad(c, format!("{k}s have a `{name}` of their own; name it otherwise")));
+    }
     m.parameters.insert(name.clone(), param.clone());
     reply["name"] = json!(name);
     reply["parameter"] = json!(param);
@@ -27784,7 +27792,9 @@ fn heads_at(s: &mut Session, p: &Value, head: f64) -> R {
     for &id in &ids {
         let m = &s.model;
         let Some(e @ (Element::Door(o) | Element::Window(o))) = m.elements.get(id) else { continue };
-        let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) else { continue };
+        let (Some(t), Some(w)) = (m.opening_type(e), m.wall(o.host)) else {
+            return Err(bad(c, format!("{id} isn't in a wall its head can be measured in; give its `sill` instead")));
+        };
         let sill = head - w.base_offset - t.height;
         modify(s, &json!({"id": id, "sill": sill}))?;
     }

@@ -89,13 +89,22 @@ fn setting_the_head_height_moves_the_sill() {
 
 #[test]
 fn a_head_height_a_project_already_has_stays_its_own() {
-    // A project parameter of the name.
-    let (mut s, window, _) = house(0.0);
-    run(&mut s, "parameter", json!({"name": "Head Height", "kind": "text", "categories": ["window"]}));
+    // A project parameter of the name, in a file made before doors and windows had their own.
+    let (s, window, _) = house(0.0);
+    let mut file: Value = serde_json::from_str(&s.model.to_json().unwrap()).unwrap();
+    file["parameters"] = json!({"Head Height": {"kind": "text", "categories": ["window"]}});
+    let (model, left_out) = crate::model::Model::read(&file.to_string()).unwrap();
+    assert!(left_out.is_empty(), "{left_out:?}");
+    let mut s = Session::new();
+    s.reset(model, None);
     run(&mut s, "modify", json!({"id": window, "params": {"Head Height": "8'-0\" AFF"}}));
     assert_eq!(read(&s, window).as_deref(), Some("8'-0\" AFF"));
     let e = s.execute("schedule", &json!({"category": "window", "name": "Two", "fields": [{"name": "Head Height", "formula": "Sill"}]}));
     assert!(e.unwrap_err().contains("have a field of that name"));
+    // It can still be changed, though not taken to the doors, which have none of the name.
+    run(&mut s, "parameter", json!({"name": "Head Height", "description": "Over the finished floor", "rename": "Head Height"}));
+    let e = s.execute("parameter", &json!({"name": "Head Height", "categories": ["window", "door"]})).unwrap_err();
+    assert!(e.contains("doors have a `Head Height` of their own"), "{e}");
     // A schedule's calculated field, as one was made before this was a field.
     let (mut s, ..) = house(0.0);
     let fields = json!([{"name": "Head Height", "formula": "Sill + Height + 10", "kind": "length"}]);
@@ -107,9 +116,35 @@ fn a_head_height_a_project_already_has_stays_its_own() {
         "family",
         json!({"name": "Own Head", "category": "window",
             "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}, {"name": "Head Height", "value": 2134}],
+            "types": {"A": {}},
             "forms": [{"profile": [[-400, -40], [400, -40], [400, 40], [-400, 40]], "from": 0, "to": 40, "material": ""}]}),
     );
     let wall = element(&mut s, "window", window)["host"].clone();
     let own = id(&run(&mut s, "window", json!({"wall": wall, "offset": 6500, "family": "Own Head"})));
     assert_eq!((read(&s, own).as_deref(), read(&s, window).as_deref()), (Some("2134"), Some("2400")));
+}
+
+#[test]
+fn no_new_project_parameter_takes_the_name_for_doors_or_windows() {
+    let (mut s, window, _) = house(0.0);
+    for cat in ["door", "window"] {
+        let e = s.execute("parameter", &json!({"name": "Head Height", "kind": "length", "categories": ["wall", cat]})).unwrap_err();
+        assert!(e.contains("of their own"), "{cat}: {e}");
+    }
+    run(&mut s, "parameter", json!({"name": "Head", "kind": "length", "categories": ["window"]}));
+    let e = s.execute("parameter", &json!({"name": "Head", "rename": "Head Height"})).unwrap_err();
+    assert!(e.contains("windows have a `Head Height` of their own"), "{e}");
+    assert_eq!(read(&s, window).as_deref(), Some("2400"));
+    // Nor is one brought in from a shared parameter file.
+    let path = tempfile::tempdir().unwrap().keep().join("office.txt");
+    let text = "*GROUP\tID\tNAME\r\nGROUP\t1\tOpenings\r\n\
+        *PARAM\tGUID\tNAME\tDATATYPE\tDATACATEGORY\tGROUP\tVISIBLE\tDESCRIPTION\tUSERMODIFIABLE\tHIDEWHENNOVALUE\r\n\
+        PARAM\t1f2e3d4c-5b6a-4789-8abc-def012345678\tHead Height\tLENGTH\t\t1\t1\t\t1\t0\r\n";
+    std::fs::write(&path, text).unwrap();
+    let r = run(&mut s, "parameter_import", json!({"path": path, "categories": ["door"], "dry_run": true}));
+    assert_eq!(r["conflict"], 1, "{r}");
+    assert!(r.to_string().contains("doors already have their own `Head Height`"), "{r}");
+    // Other categories may have one.
+    run(&mut s, "parameter", json!({"name": "Head Height", "kind": "length", "categories": ["wall"]}));
+    assert_eq!(read(&s, window).as_deref(), Some("2400"));
 }
