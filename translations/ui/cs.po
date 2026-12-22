@@ -45746,3 +45746,11 @@ msgstr ""
 #: crates/ui-egui/src/linestyles.rs:213
 msgid "{}: End Cap"
 msgstr ""
+
+#: crates/ui-egui/src/properties.rs:641
+msgid "Label Offset"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:409
+msgid "Move Narrow Text Outside"
+msgstr ""

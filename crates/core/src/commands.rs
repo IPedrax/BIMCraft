@@ -2281,7 +2281,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Aligned Dimension"),
         &["DI"],
         "{refs: [ref, …], at: [x, y], level?, view?, ceiling?, kind?: aligned|linear|angular|radial|diameter|arc_length, orient?: \
-         horizontal|vertical} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
+         horizontal|vertical, auto_text_outside?: true|false} `level` is the plan it is in: a level's, a plan view or a detail of a plan; `ceiling: true`, that \
          plan's reflected ceiling plan rather than its floor plan. With a section/elevation `view`, `at` is [along, height] \
          and aligned/linear dimensions take explicit references: levels, grids perpendicular to the view line, detail lines \
          of that view, and what the view sees edge on of walls, floors, ceilings, columns, doors and windows: `face: top` or \
@@ -2298,7 +2298,9 @@ pub static ALL: &[Command] = &[
          (all of it, or with two point refs after it, between them), its line an arc through `at`. With `id`, it edits that \
          dimension instead: `refs` replaces them (two at least, no duplicates; its locks and segment texts follow the pairs \
          of references they were on, and those of a pair gone are dropped), `at`, `kind`, `orient`, `type`, its text and \
-         `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
+         `equality` change when given; a dimension Align locked can't be edited until its lock is taken off. `auto_text_outside` \
+         (true unless false) moves a number too wide for its segment past the outer witness line, as a narrow dimension needs \
+         at its scale; false keeps it between the witness lines. A ref is {id, face?}: a wall's centre (the default), left or right face (of its \
          start-to-end direction), start or end; a door's or window's centre, or its jamb toward its wall's start or end; \
          a column's or structural column's centre line along its angle (the default; west to east at angle 0), `across`, \
          its centre line square to that (south to north), its left or right face (of its angle's direction: north or \
@@ -2450,10 +2452,14 @@ pub static ALL: &[Command] = &[
         "dimension_text",
         ui_msg!("Dimension Text"),
         &[],
-        "{id, segment?, prefix?, suffix?, above?, below?, replace?} a dimension's text, as Revit's Dimension Text: what goes \
+        "{id, segment?, prefix?, suffix?, above?, below?, replace?, offset?} a dimension's text, as Revit's Dimension Text: what goes \
          before and after its numbers, over and under them, or in place of them. With `segment` (its numbers counted from 0, \
          west to east or south to north, as `labels` lists them), that one's own, over the dimension's where it says \
-         something; an empty text clears it, and a segment with none left goes back to the dimension's",
+         something; an empty text clears it, and a segment with none left goes back to the dimension's. With `segment` and \
+         `offset`, that number is dragged to a place of its own: model mm in its view's plane, x along and y up from its \
+         natural place (the dimension line's side, without automatic narrow-text placement); null clears it and the number \
+         goes back to where the dimension lays it, and a number far from its segment draws a leader from the segment's \
+         centre",
         dimension_text,
     ),
     edit(
@@ -2634,10 +2640,11 @@ pub static ALL: &[Command] = &[
         "section",
         ui_msg!("Section"),
         &["CR"],
-        "{start: [x,y], end: [x,y], near?, depth?, name?, type?, number?} a section view along the line, looking to its left \
-         (drawn west to east, it looks north): it cuts the model at the line and sees from `near` mm past it (0, its line, \
-         without one) to `depth` mm past it, or everything without a far clip. `type` names a section type; at an automatic \
-         type a new section takes the next `number`",
+        "{start: [x,y], end: [x,y], near?, depth?, name?, type?, number?, label_offset?: [dx, dy]} a section view along the line, \
+         looking to its left (drawn west to east, it looks north): it cuts the model at the line and sees from `near` mm past \
+         it (0, its line, without one) to `depth` mm past it, or everything without a far clip. `type` names a section type; at \
+         an automatic type a new section takes the next `number`. `label_offset` moves its label in plan, mm on paper (x right, \
+         y up; none, where it draws by default)",
         section,
     ),
     edit(
@@ -2645,7 +2652,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Elevation"),
         &[],
         "{on?: id, reference?: [[x,y],[x,y]], facing?: north|south|east|west, at?: [x,y], start?, end?, near?, depth?, name?, \
-         type?, number?} an elevation view. It sees from `near` mm past its line (0, its line, without one) to `depth` mm \
+         type?, number?, label_offset?: [dx, dy]} an elevation view. It sees from `near` mm past its line (0, its line, without one) to `depth` mm \
          past it, or everything without a far clip. With `on` (a wall, a line, a floor's, roof's or ceiling's edge, a grid or any element with a straight \
          edge, the project's or a link's by the id its view gives it) and `at`, it looks square at that element's straight edge \
          nearest `at` (a wall's centre line) from `at`'s side of it: its mark stands at `at`, or 1.5 m out from the edge when \
@@ -6635,6 +6642,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
         Element::Dimension(d) => {
             extra.insert("values".into(), json!(m.dimension_values(d).into_iter().map(hundredth).collect::<Vec<_>>()));
             extra.insert("labels".into(), json!(m.dimension_labels(d)));
+            extra.insert("auto_text_outside".into(), json!(d.auto_text_outside));
         }
         // A shared nested instance (T6b): what it is part of, and its family's values for its type.
         Element::Nested(n) => {
@@ -6824,6 +6832,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             );
             extra.insert("number".into(), json!(v.number));
             extra.insert("heading_text".into(), json!(m.section_heading_text(v)));
+            extra.insert("label_offset".into(), json!(v.label_offset));
         }
         Element::Elevation(v) => {
             let l = v.looking();
@@ -6837,6 +6846,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
             );
             extra.insert("number".into(), json!(v.number));
             extra.insert("heading_text".into(), json!(m.elevation_heading_text(v)));
+            extra.insert("label_offset".into(), json!(v.label_offset));
         }
         Element::DetailView(v) => {
             extra.insert("kind".into(), json!("detail"));
@@ -18604,10 +18614,12 @@ fn dimension(s: &mut Session, p: &Value) -> R {
         equal: false,
         locked: Vec::new(),
         alignment: false,
+        auto_text_outside: flag_or(c, p, "auto_text_outside", true)?,
     };
     let values: Vec<f64> = m.dimension_values(&d).into_iter().map(hundredth).collect();
+    let auto_text_outside = d.auto_text_outside;
     let id = s.model_mut().insert(Element::Dimension(d));
-    Ok(json!({"id": id, "values": values}))
+    Ok(json!({"id": id, "values": values, "auto_text_outside": auto_text_outside}))
 }
 
 /// `refs` of a dimension being made or edited: references, `{endpoint}`, or points near what the plan shows.
@@ -19545,7 +19557,7 @@ fn dimension_constraint(s: &mut Session, p: &Value) -> R {
 fn dimension_text(s: &mut Session, p: &Value) -> R {
     use crate::model::SegmentText;
     let c = "dimension_text";
-    only(c, p, &["id", "segment", "prefix", "suffix", "above", "below", "replace"])?;
+    only(c, p, &["id", "segment", "prefix", "suffix", "above", "below", "replace", "offset"])?;
     let id = element_id(c, &s.model, p.get("id").unwrap_or(&Value::Null))?;
     let Some(Element::Dimension(d)) = s.model.elements.get(id) else {
         return Err(bad(c, format!("{} {id} isn't a dimension", s.model.elements.get(id).map_or("nothing", |e| e.category()))));
@@ -19553,8 +19565,16 @@ fn dimension_text(s: &mut Session, p: &Value) -> R {
     let mut d = d.clone();
     let count = s.model.dimension_labels(&d).len();
     let given = |key: &str| string(c, p, key);
+    let offset = match p.get("offset") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(v) => Some(Some(point(v).ok_or_else(|| bad(c, format!("`offset` must be a point [x, y] in mm or null, got {v}")))?)),
+    };
     match num(c, p, "segment")? {
         None => {
+            if offset.is_some() {
+                return Err(bad(c, "`offset` needs `segment` (0 for a dimension of one number)"));
+            }
             for (key, slot) in [
                 ("prefix", &mut d.prefix),
                 ("suffix", &mut d.suffix),
@@ -19580,6 +19600,9 @@ fn dimension_text(s: &mut Session, p: &Value) -> R {
                 if let Some(t) = given(key)? {
                     *slot = t;
                 }
+            }
+            if let Some(o) = offset {
+                st.offset = o.map(|q| [q.0, q.1]);
             }
             d.texts.retain(|t| t.segment != i);
             if !st.is_empty() {
@@ -22784,6 +22807,7 @@ pub fn roof_footprint(m: &Model, level: impl Key, overhang: f64) -> Result<(Vec<
 fn section(s: &mut Session, p: &Value) -> R {
     let c = "section";
     let (start, end, near, depth) = (point_req(c, p, "start")?, point_req(c, p, "end")?, num(c, p, "near")?, num(c, p, "depth")?);
+    let label_offset = point_opt(c, p, "label_offset")?.map_or([0.0, 0.0], |q| [q.0, q.1]);
     // 0 is its line, which a file leaves out: kept as none. A negative or NaN near is left for the model to refuse.
     let near = near.filter(|n| *n != 0.0);
     let name = match string(c, p, "name")? {
@@ -22826,17 +22850,19 @@ fn section(s: &mut Session, p: &Value) -> R {
         graphics: Graphics::default(),
         underlay: None,
         scope_box: None,
+        label_offset,
     };
     let heading_text = m.section_heading_text(&v);
     let shown_type = type_name.or_else(|| crate::headings::default_section_type(&m.section_types).cloned());
     let id = s.model_mut().insert(Element::Section(v));
-    Ok(json!({"id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text}))
+    Ok(json!({"id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text, "label_offset": label_offset}))
 }
 
 fn elevation(s: &mut Session, p: &Value) -> R {
     let c = "elevation";
     let m = &s.model;
     let (near, depth, name, at) = (num(c, p, "near")?, num(c, p, "depth")?, string(c, p, "name")?, point_opt(c, p, "at")?);
+    let label_offset = point_opt(c, p, "label_offset")?.map_or([0.0, 0.0], |q| [q.0, q.1]);
     // 0 is its line, which a file leaves out: kept as none. A negative or NaN near is left for the model to refuse.
     let near = near.filter(|n| *n != 0.0);
     let facing = match string(c, p, "facing")? {
@@ -22919,12 +22945,13 @@ fn elevation(s: &mut Session, p: &Value) -> R {
             graphics: Graphics::default(),
             underlay: None,
             scope_box: None,
+            label_offset,
         };
         let heading_text = m.elevation_heading_text(&v);
         let id = s.model_mut().insert(Element::Elevation(v));
         return Ok(json!({
             "id": id, "name": name, "number": number, "type": shown_type,
-            "heading_text": heading_text, "at": mid, "reference": [line.0, line.1]
+            "heading_text": heading_text, "at": mid, "reference": [line.0, line.1], "label_offset": label_offset
         }));
     }
     let lines: Vec<(String, P2, P2)> = match (point_opt(c, p, "start")?, point_opt(c, p, "end")?) {
@@ -22974,6 +23001,7 @@ fn elevation(s: &mut Session, p: &Value) -> R {
                 graphics: Graphics::default(),
                 underlay: None,
                 scope_box: None,
+                label_offset,
             };
             let heading_text = m.elevation_heading_text(&v);
             (m.insert(Element::Elevation(v)), name, number, heading_text)
@@ -22981,13 +23009,15 @@ fn elevation(s: &mut Session, p: &Value) -> R {
         .collect();
     match made.as_slice() {
         [(id, name, number, heading_text)] => Ok(json!({
-            "id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text
+            "id": id, "name": name, "number": number, "type": shown_type, "heading_text": heading_text,
+            "label_offset": label_offset
         })),
         _ => Ok(json!({
             "ids": made.iter().map(|(id, _, _, _)| *id).collect::<Vec<_>>(),
             "numbers": made.iter().map(|(_, _, n, _)| n).collect::<Vec<_>>(),
             "type": shown_type,
-            "heading_texts": made.iter().map(|(_, _, _, h)| h).collect::<Vec<_>>()
+            "heading_texts": made.iter().map(|(_, _, _, h)| h).collect::<Vec<_>>(),
+            "label_offset": label_offset
         })),
     }
 }
