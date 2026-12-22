@@ -5331,7 +5331,7 @@ impl BimApp {
         }
         // With a gutter picked, that gutter, and never the roof.
         if let Some((roof, gutter)) = self.gutter_sel.take() {
-            self.run("gutter_remove", json!({"roof": roof, "gutter": gutter}));
+            self.delete_gutter(roof, gutter);
             return;
         }
         // With one framing member picked, it's left out, and never the wall.
@@ -9569,7 +9569,7 @@ impl BimApp {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let candidate =
                         (self.tool == Tool::Modify && matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) && !self.canvas.chain_active)
-                            .then(|| self.project_tab.label(&self.session.model))
+                            .then(|| self.gutter_hot_label().or_else(|| self.project_tab.label(&self.session.model)))
                             .flatten();
                     let text = candidate.as_deref().unwrap_or_else(|| t(self.prompt()));
                     ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).truncate());

@@ -37,11 +37,11 @@ msgstr "Armlehnenbreite"
 msgid "Aspect"
 msgstr ""
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Back Height"
 msgstr ""
 
-#: crates/core/src/gutter/starters.rs:61
+#: crates/core/src/gutter/starters.rs:65
 msgid "Back Rise"
 msgstr ""
 
@@ -57,7 +57,7 @@ msgstr "Unterschrank"
 msgid "Bathtub"
 msgstr "Badewanne"
 
-#: crates/core/src/gutter/starters.rs:61
+#: crates/core/src/gutter/starters.rs:65
 msgid "Bead"
 msgstr ""
 
@@ -77,7 +77,7 @@ msgstr ""
 msgid "Botanical Name"
 msgstr ""
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Bottom Width"
 msgstr ""
 
@@ -170,7 +170,7 @@ msgid "Connected Load (VA)"
 msgstr ""
 
 #: crates/core/src/downspout.rs:75
-#: crates/core/src/gutter/starters.rs:34
+#: crates/core/src/gutter/starters.rs:33
 #: crates/core/src/model.rs:7269
 msgid "Copper"
 msgstr "Kupfer"
@@ -348,7 +348,7 @@ msgstr "Elektro Energie"
 
 #: crates/core/src/commands.rs:22950
 #: crates/core/src/commands.rs:22978
-#: crates/core/src/commands.rs:29517
+#: crates/core/src/commands.rs:29519
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr "Ansicht"
@@ -438,7 +438,7 @@ msgstr "Rahmenbreite"
 msgid "Framing Type"
 msgstr ""
 
-#: crates/core/src/gutter/starters.rs:88
+#: crates/core/src/gutter/starters.rs:92
 msgid "Front Height"
 msgstr ""
 
@@ -539,9 +539,9 @@ msgstr ""
 msgid "Hairline"
 msgstr "Haarlinie"
 
+#: crates/core/src/gutter/starters.rs:25
 #: crates/core/src/gutter/starters.rs:26
-#: crates/core/src/gutter/starters.rs:27
-#: crates/core/src/gutter/starters.rs:82
+#: crates/core/src/gutter/starters.rs:86
 msgid "Half Round Gutter"
 msgstr ""
 
@@ -600,9 +600,9 @@ msgstr "Intern"
 msgid "Invasive In"
 msgstr ""
 
+#: crates/core/src/gutter/starters.rs:27
 #: crates/core/src/gutter/starters.rs:28
-#: crates/core/src/gutter/starters.rs:29
-#: crates/core/src/gutter/starters.rs:124
+#: crates/core/src/gutter/starters.rs:128
 msgid "K-Style Gutter"
 msgstr ""
 
@@ -733,7 +733,7 @@ msgid "Membrane"
 msgstr "Membran"
 
 #: crates/core/src/commands.rs:6726
-#: crates/core/src/commands.rs:27598
+#: crates/core/src/commands.rs:27600
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4637
 #: crates/core/src/model.rs:9888
@@ -1060,7 +1060,7 @@ msgid "Seat Height"
 msgstr "Sitzhöhe"
 
 #: crates/core/src/commands.rs:22838
-#: crates/core/src/commands.rs:29516
+#: crates/core/src/commands.rs:29518
 #: crates/core/src/schedule.rs:1487
 #: crates/core/src/schedule.rs:1506
 msgid "Section"

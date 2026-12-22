@@ -33,6 +33,16 @@ pub(crate) struct GutterAim {
     pub(crate) removing: bool,
 }
 
+/// The gutter of roof `hovered` under the pointer, where the pointer is on that roof now (`h.under`) and not on a fascia of
+/// it, which comes first: what Modify lights and a click takes.
+pub(super) fn hovered_gutter(m: &Model, hovered: Option<Id>, h: &sweep_edit::Hover) -> Option<(Id, usize)> {
+    let (id, q) = h.under.filter(|(id, _)| hovered == Some(*id))?;
+    if bimcraft_core::fascia::which(m, id, q, ON_GUTTER).is_some() {
+        return None;
+    }
+    gutter::which(m, id, q, ON_GUTTER).map(|i| (id, i))
+}
+
 impl BimApp {
     /// The gutter type Roof: Gutter places, as Revit's: the one the Type Selector picked while the project still has it, else
     /// its first.
@@ -114,33 +124,62 @@ impl BimApp {
         }
     }
 
-    /// The gutter picked tinted as the selection is, over its roof, which isn't.
+    /// The gutter picked tinted as the selection is, over its roof, which isn't; and the one under the pointer, which a click
+    /// would pick, in the hover's colour.
     pub(crate) fn paint_gutter_selected(&self, p: &egui::Painter, screen: &dyn Fn(P3) -> Pos2) {
-        let Some((roof, n)) = self.gutter_sel else { return };
         let m = &self.session.model;
-        let Some(Element::Roof(r)) = m.elements.get(roof) else { return };
-        let Some(f) = r.gutters.get(n) else { return };
-        let accent = pal().accent;
-        let tint = Color32::from_rgba_unmultiplied(accent.r(), accent.g(), accent.b(), 150);
-        for t in bimcraft_core::gutter::preview(m, roof, f) {
-            let q = t.map(screen);
-            if q.iter().all(|v| v.is_finite()) {
-                p.add(egui::Shape::convex_polygon(q.to_vec(), tint, Stroke::NONE));
+        let tinted = |(roof, n): (Id, usize), c: Color32| {
+            if let Some(Element::Roof(r)) = m.elements.get(roof)
+                && let Some(g) = r.gutters.get(n)
+            {
+                let tint = Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), 150);
+                sweep_edit::paint_tris(p, &gutter::preview(m, roof, g), screen, tint);
             }
+        };
+        if let Some(hot) = self.orbit.gutter_hot.filter(|h| Some(*h) != self.gutter_sel) {
+            tinted(hot, canvas_pal().hover);
+        }
+        if let Some(picked) = self.gutter_sel {
+            tinted(picked, pal().accent);
         }
     }
 
+    /// The gutter under the pointer, by name, for the status bar in place of its roof: "Gutter of Roof 100024".
+    pub(crate) fn gutter_hot_label(&self) -> Option<String> {
+        let (roof, _) = self.orbit.gutter_hot?;
+        let word = |c| crate::lang::category(c, false);
+        Some(tf("{} of {} {}", &[&word("gutter"), &word("roof"), &roof.to_string()]))
+    }
+
     /// A Modify click picked `picked`: the gutter under the cursor is selected with its roof, and not the roof; else none is. A
-    /// wall sweep or a fascia picked first keeps it.
+    /// wall sweep or a fascia picked first keeps it, and Tab goes on past the gutter to the roof.
     pub(super) fn gutter_pick_up(&mut self, base: &Model, picked: &[Id]) {
-        self.gutter_sel = match (picked, self.orbit.sweep_edit.under) {
-            ([id], Some((under, q)))
-                if *id == under && self.selection == [*id] && self.sweep_sel.is_none() && self.fascia_sel.is_none() =>
-            {
-                gutter::which(base, *id, q, ON_GUTTER).map(|i| (*id, i))
+        self.gutter_sel = match picked {
+            [id] if self.selection == [*id] && self.orbit.gutter_passed.is_none() => {
+                hovered_gutter(base, Some(*id), &self.orbit.sweep_edit)
             }
             _ => None,
         };
+    }
+
+    /// Take gutter `n` off roof `roof`. Nothing is selected after, so that a second Delete doesn't take the roof.
+    pub(crate) fn delete_gutter(&mut self, roof: Id, n: usize) {
+        if self.run_gutter("gutter_remove", json!({"roof": roof, "gutter": n})) {
+            self.selection.clear();
+        }
+    }
+
+    /// Run a gutter command, and say so where downspouts went with the gutter. Whether it ran.
+    fn run_gutter(&mut self, command: &str, params: Value) -> bool {
+        let count = |app: &Self| app.session.model.elements.values().filter(|e| matches!(e, Element::Downspout(_))).count();
+        let before = count(self);
+        let ran = self.run(command, params).is_some();
+        let gone = before.saturating_sub(count(self));
+        if ran && gone > 0 {
+            let text = tf("Downspouts deleted with their gutter: {}", &[&gone.to_string()]);
+            self.status = Status { text, error: false, folders: Vec::new() };
+        }
+        ran
     }
 
     /// Gutter `n` of roof `roof` with `key` set to `value`, one `gutter_modify`.
@@ -252,7 +291,7 @@ impl BimApp {
         };
         let _ = (aim.on, aim.corner);
         let before = self.session.history().len();
-        self.run(aim.command, aim.params);
+        self.run_gutter(aim.command, aim.params);
         self.orbit.gutter_fresh = (!aim.removing).then_some(aim.line);
         // A gutter just started is the one the clicks after go on with.
         if aim.command == "gutter"
@@ -297,6 +336,12 @@ impl BimApp {
     #[cfg(test)]
     pub(crate) fn gutter_selected(&self) -> Option<(Id, usize)> {
         self.gutter_sel
+    }
+
+    /// The gutter lit under the pointer in Modify.
+    #[cfg(test)]
+    pub(crate) fn gutter_hovered(&self) -> Option<(Id, usize)> {
+        self.orbit.gutter_hot
     }
 
     /// Whether the edge under the cursor lights at all: not one a gutter was just hung on.
