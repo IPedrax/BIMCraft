@@ -450,6 +450,23 @@ fn prune_removes_a_fitting_whose_node_is_gone() {
 }
 
 #[test]
+fn deleting_the_run_a_stale_fitting_names_takes_the_fitting_with_it() {
+    let mut s = Session::new();
+    pipes(&mut s, json!([[0, 0], [3000, 0], [3000, 2000]]), 50.0);
+    let (_, mut c) = fittings(&s).remove(0);
+    // An elbow off any joint, naming a pipe that is elsewhere, as in a file.
+    c.at = crate::geom::P2(9000.0, 9000.0);
+    let p = pipes(&mut s, json!([[20000, 0], [21000, 0]]), 50.0)[0];
+    c.fitting = Some(crate::routing::FittingOf { joins: vec![Some(s.model.guid(p)), None], auto: true, kept_type: false });
+    let mut m = (*s.model).clone();
+    let elbow = m.insert(Element::Component(c));
+    s.model = std::sync::Arc::new(m);
+    // (Tests hold what a command solves to solving every joint of the model.)
+    run(&mut s, "delete", json!({"ids": [p]}));
+    assert!(s.model.elements.get(elbow).is_none());
+}
+
+#[test]
 fn reapply_takes_a_changed_preference_but_keeps_a_type_chosen_by_hand() {
     let mut s = Session::new();
     pipes(&mut s, json!([[0, 0], [3000, 0], [3000, 2000]]), 50.0);
