@@ -138,7 +138,7 @@ impl LineStylesDialog {
         let styles = (self.styles.iter())
             .map(|s| {
                 let pattern = s.pattern.filter(|i| !self.gone.get(*i).copied().unwrap_or(true)).and_then(|i| self.patterns.get(i));
-                (s.name.clone(), LineStyle { pen: s.pen, color: s.color, pattern: pattern.map(|p| p.name.clone()) })
+                (s.name.clone(), LineStyle { pen: s.pen, color: s.color, pattern: pattern.map(|p| p.name.clone()), cap: s.cap })
             })
             .collect();
         let renamed = self.styles.iter().filter_map(|s| s.was.clone().map(|w| (w, s.name.clone()))).collect();

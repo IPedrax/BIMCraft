@@ -355,7 +355,7 @@ fn r2_screenshots() {
     press(&mut h, "Conduit Connector");
     type_into(&mut h, "Connector Location X 3", "-600");
     save(&mut h, "connectors");
-    h.state_mut().new_family_dialog = Some(Category::DuctFitting);
+    h.state_mut().new_family_dialog = Some(crate::editor::Template::Of(Category::DuctFitting));
     h.run();
     save(&mut h, "new-family");
 }

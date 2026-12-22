@@ -3316,7 +3316,7 @@ fn profile_detail_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
     ribbon::panel(ui, msg!("Detail"), |ui| {
         let symbolic = profile_subcategory(ui);
         let drawing =
-            if symbolic { ed.views.symbol.as_ref().is_some_and(|d| d.kind == super::views::SymbolKind::Line) } else { ed.sketching() };
+            if symbolic { ed.drawing_lines() } else { ed.sketching() };
         let tip = msg!("Line: draw lines in the plan, in the Subcategory beside it: profile lines, or symbolic profile lines");
         if big_button(ui, Icon::Line, msg!("Line"), drawing, tip).clicked() {
             ed.profile_line(symbolic);
@@ -3341,7 +3341,7 @@ fn profile_text_panel(ui: &mut Ui, ed: &mut FamilyEditor) {
         let tip =
             msg!("Text: click where a note goes in the profile's plan, then type it in Properties; a sweep's section doesn't draw it");
         if big_button(ui, Icon::Text, "Text", drawing, tip).clicked() {
-            ed.start_symbol_draw(SymbolKind::Text, "");
+            ed.start_symbol_draw(SymbolKind::Text);
         }
     });
 }

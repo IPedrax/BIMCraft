@@ -357,7 +357,7 @@ fn profile_template_shots() {
         for dark in [false, true] {
             let look = if dark { "dark" } else { "light" };
             let mut h = drawn("", layout, dark, false);
-            h.state_mut().new_family_dialog = Some(bimcraft_core::family::Category::Profile);
+            h.state_mut().new_family_dialog = Some(crate::editor::Template::Of(bimcraft_core::family::Category::Profile));
             h.state_mut().new_profile_template = crate::editor::PROFILE_TEMPLATES[1];
             for _ in 0..4 {
                 h.run();

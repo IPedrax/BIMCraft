@@ -92,7 +92,7 @@ impl FamilyEditor {
     /// Level that is its outline), or with `symbolic`, a symbolic line drawn in the plan.
     pub(crate) fn profile_line(&mut self, symbolic: bool) {
         if symbolic {
-            self.start_symbol_draw(super::views::SymbolKind::Line, "");
+            self.start_line_tool();
             return;
         }
         if self.forms.is_empty() {
