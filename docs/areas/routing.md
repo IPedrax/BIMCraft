@@ -259,7 +259,7 @@ hand (`kept_type`). A run stores nothing new. FORMAT 33.
 - three ends, two in line: a tee where the third is square to them, else a wye whose angle range holds it; with none in
   line, a warning;
 - four ends in two lines square to each other: a cross; anything else, a warning;
-- a run's end on another run's side: that run is split there (A11), it keeps its start and a new run of the same type,
+- a run's end on another run's side, whichever of the two was drawn last: that run is split there (A11), it keeps its start and a new run of the same type,
   size, system and values goes on from the branch; then it is a tee's joint. Where the main's type prefers taps
   (`preferred_junction: tap`), a tap on the main's side and the main stays whole.
 

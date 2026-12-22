@@ -390,3 +390,25 @@ fn a_tapped_branch_is_one_network_with_its_main_and_no_warning() {
     assert_eq!(n["warnings"].as_array().unwrap().len(), 0, "{n}");
     assert_eq!(n["groups"].as_array().unwrap().len(), 1, "{n}");
 }
+
+#[test]
+fn a_run_drawn_across_the_open_end_of_another_is_parted_there_and_joined() {
+    for (cmd, t, size) in [
+        ("pipe", "PVC Water", json!(50)),
+        ("duct", "Rectangular Duct", json!({"width": 300, "depth": 200})),
+        ("cable_tray", "Ladder Tray", json!({"width": 300, "depth": 100})),
+    ] {
+        let mut s = Session::new();
+        run(&mut s, cmd, json!({"points": [[3000, 1500], [3000, 8000]], "type": t, "size": size}));
+        // (Tests hold what a command solves to solving every joint of the model.)
+        let r = run(&mut s, cmd, json!({"points": [[0, 1500], [9000, 1500]], "type": t, "size": size}));
+        assert_eq!(r["fittings"]["placed"].as_array().map(Vec::len), Some(1), "{cmd}: {r}");
+        assert_eq!(r["fittings"]["split"].as_array().map(Vec::len), Some(1), "{cmd}: {r}");
+        // One moved there after it was drawn, too.
+        let mut s = Session::new();
+        run(&mut s, cmd, json!({"points": [[3000, 1500], [3000, 8000]], "type": t, "size": size}));
+        let across = ids(&run(&mut s, cmd, json!({"points": [[0, 500], [9000, 500]], "type": t, "size": size})))[0];
+        run(&mut s, "move", json!({"ids": [across], "by": [0, 1000]}));
+        assert_eq!(fittings(&s).len(), 1, "{cmd}");
+    }
+}
