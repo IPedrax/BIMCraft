@@ -1371,6 +1371,27 @@ impl Step {
         self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"))
     }
 
+    /// A disk of `radius` swept along each straight piece of `path` (a sweep round a sharp corner is no solid IfcOpenShell
+    /// builds), as one body.
+    fn disks_along(&mut self, path: &[P3], radius: f64) -> u64 {
+        let pts: Vec<u64> =
+            path.iter().map(|q| self.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(q[0]), real(q[1]), real(q[2])))).collect();
+        let radius = real(radius);
+        let mut disks = Vec::new();
+        for (piece, ends) in pts.windows(2).zip(path.windows(2)) {
+            if let ([a, b], [p, q]) = (piece, ends)
+                && crate::rebar::length(&[*p, *q]) > crate::model::TOL
+            {
+                let line = self.add(format!("IFCPOLYLINE((#{a},#{b}))"));
+                // IFC2x3 requires where the sweep starts and ends: the whole of its one segment, 0 to 1.
+                let ends = if self.schema == Schema::Ifc2x3 { "0.,1." } else { "$,$" };
+                disks.push(self.add(format!("IFCSWEPTDISKSOLID(#{line},{radius},$,{ends})")));
+            }
+        }
+        let rep = self.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','AdvancedSweptSolid',({}))", self.body, refs(&disks)));
+        self.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"))
+    }
+
     /// Axes at the origin with the z axis along `z` and the x axis along `x`, which is square to it.
     fn aim(&mut self, z: P3, x: P3) -> u64 {
         let o = self.add("IFCCARTESIANPOINT((0.,0.,0.))");
@@ -2497,7 +2518,12 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     continue;
                 };
                 // A routed run's body runs between its fittings' connectors (`routing::fitting`), as it is drawn.
-                let g = crate::routing::fitting::drawn(m, id, &g).0;
+                let mut g = crate::routing::fitting::drawn(m, id, &g).0;
+                // One that follows the ground is a disk swept along each stretch of it.
+                let path = crate::irrigation::follow::path(m, id, e);
+                if let Some([a, .., b]) = path.as_deref() {
+                    (g.a, g.b) = (*a, *b);
+                }
                 // Placed at the start of its centre line; its section's x across it, level, its y up.
                 let at = w.place(Some(storey), (g.a[0], g.a[1], g.a[2] - m.elevation(r.level)), None);
                 // A beam's section is its type's, which the type's material profile set holds too.
@@ -2511,16 +2537,25 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                 } else {
                     w.rectangle(P2(0.0, 0.0), P2(g.width, g.depth))
                 };
-                let axis = crate::view3d::unit(crate::view3d::sub(g.b, g.a));
-                let across = if g.vertical() { [1.0, 0.0, 0.0] } else { crate::view3d::unit([-axis[1], axis[0], 0.0]) };
-                let along = w.aim(axis, across);
-                let shape = w.body_along(profile, along, g.length());
+                let shape = if let Some(path) = &path {
+                    let from: Vec<P3> = path.iter().map(|q| crate::view3d::sub(*q, g.a)).collect();
+                    w.disks_along(&from, g.width / 2.0)
+                } else {
+                    let axis = crate::view3d::unit(crate::view3d::sub(g.b, g.a));
+                    let across = if g.vertical() { [1.0, 0.0, 0.0] } else { crate::view3d::unit([-axis[1], axis[0], 0.0]) };
+                    let along = w.aim(axis, across);
+                    w.body_along(profile, along, g.length())
+                };
                 let ent = w.add(format!(
                     "{class}({},$,{},$,{},#{at},#{shape},'{id}',{kind})",
                     w.guid(ELEMENT, id),
                     s(&r.type_name),
-                    // A curb says what it is, since IFC4 has no class for one.
-                    if matches!(e, Element::Curb(_)) { "'CURB'".to_string() } else { s(&r.type_name) }
+                    // A curb and an irrigation pipe say what they are, since IFC4 has no class or type for them.
+                    match e {
+                        Element::Curb(_) => "'CURB'".to_string(),
+                        Element::IrrigationPipe(_) => "'IRRIGATION'".to_string(),
+                        _ => s(&r.type_name),
+                    }
                 ));
                 contained.entry(r.level).or_default().push(ent);
                 products.insert(id, ent);
@@ -2982,22 +3017,7 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Rebar(rb) => {
                 let Some(&(_, storey)) = storeys.get(&rb.level) else { continue };
                 let at = w.place(Some(storey), (0.0, 0.0, 0.0), None);
-                let pts: Vec<u64> =
-                    rb.path.iter().map(|q| w.add(format!("IFCCARTESIANPOINT(({},{},{}))", real(q[0]), real(q[1]), real(q[2])))).collect();
-                let radius = real(rb.diameter / 2.0);
-                let mut disks = Vec::new();
-                for (piece, ends) in pts.windows(2).zip(rb.path.windows(2)) {
-                    if let ([a, b], [p, q]) = (piece, ends)
-                        && crate::rebar::length(&[*p, *q]) > crate::model::TOL
-                    {
-                        let line = w.add(format!("IFCPOLYLINE((#{a},#{b}))"));
-                        // IFC2x3 requires where the sweep starts and ends: the whole of its one segment, 0 to 1.
-                        let ends = if w.schema == Schema::Ifc2x3 { "0.,1." } else { "$,$" };
-                        disks.push(w.add(format!("IFCSWEPTDISKSOLID(#{line},{radius},$,{ends})")));
-                    }
-                }
-                let rep = w.add(format!("IFCSHAPEREPRESENTATION(#{},'Body','AdvancedSweptSolid',({}))", w.body, refs(&disks)));
-                let shape = w.add(format!("IFCPRODUCTDEFINITIONSHAPE($,$,(#{rep}))"));
+                let shape = w.disks_along(&rb.path, rb.diameter / 2.0);
                 let area = std::f64::consts::PI * rb.diameter * rb.diameter / 4.0;
                 let ent = w.add(format!(
                     "IFCREINFORCINGBAR({},$,{},$,$,#{at},#{shape},'{id}',{},{},{},{},.NOTDEFINED.,.PLAIN.)",

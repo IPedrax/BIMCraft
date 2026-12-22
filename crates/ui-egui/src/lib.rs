@@ -526,6 +526,7 @@ enum Tab {
     Annotate,
     Massing,
     Site,
+    Irrigation,
     Collaborate,
     View,
     Manage,
@@ -557,6 +558,7 @@ fn tab_key(tab: Tab) -> u64 {
         Tab::PyAddins => 14,
         Tab::Site => 15,
         Tab::Hvac => 16,
+        Tab::Irrigation => 17,
         Tab::Plugin(i) => 100 + i as u64,
     }
 }
@@ -2069,9 +2071,29 @@ fn tab_button_with(ui: &mut Ui, label: &str, active: bool, contextual: bool, sen
     tab_button_tinted(ui, label, active, contextual, sense, (lead, room), None, 24.0)
 }
 
-/// A ribbon tab: a pill a little tighter than a view's, so the built-in tabs and a contextual one fit a 1280-point window.
-fn ribbon_tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool) -> Response {
-    tab_button_tinted(ui, label, active, contextual, Sense::click(), (0.0, 0.0), None, 16.0)
+/// How much wider than their labels the ribbon's tabs are, at most and at least, and what lies between two.
+const TAB_PAD: (f32, f32) = (16.0, 5.0);
+const TAB_GAP: f32 = 2.0;
+/// The contextual tab room is always kept for, so that the tabs stay where they are when one comes and goes: a long one's name.
+const TAB_KEPT: &str = "Modify | Place Irrigation Pipe";
+
+/// The padding with which tabs of `labels` fit in `room` side by side: they stand closer in a narrow window before any of
+/// them scrolls out of sight, so the built-in tabs and a contextual one fit one 1280 points wide.
+fn ribbon_tab_pad<'a>(ui: &Ui, labels: impl Iterator<Item = &'a str>, room: f32) -> f32 {
+    // The one open is in the heavier face, the widest each can be.
+    let font = style::semibold(13.0);
+    let (n, wide) = labels.fold((0.0, 0.0), |(n, wide), label| {
+        (n + 1.0, wide + TAB_GAP + ui.painter().layout_no_wrap(t(label).to_string(), font.clone(), pal().text).size().x)
+    });
+    ((room - wide) / f32::max(n, 1.0)).floor().clamp(TAB_PAD.1, TAB_PAD.0)
+}
+
+/// A ribbon tab: a pill a little tighter than a view's, `pad` wider than its label.
+fn ribbon_tab_button(ui: &mut Ui, label: &str, active: bool, contextual: bool, pad: f32) -> Response {
+    // As wide as with the open tab's heavier face, so that opening one moves none of the others.
+    let wide = |font| ui.painter().layout_no_wrap(t(label).to_string(), font, pal().text).size().x;
+    let heavier = if active { 0.0 } else { (wide(style::semibold(13.0)) - wide(FontId::proportional(13.0))).max(0.0) };
+    tab_button_tinted(ui, label, active, contextual, Sense::click(), (0.0, 0.0), None, pad + heavier)
 }
 
 /// A tab's pill, `pad` points wider than its label, in `tint` when it has one.
@@ -2217,7 +2239,7 @@ const FAMILY_BAR: f32 = 42.0;
 const OPTIONS_CARD: f32 = 32.0;
 
 /// The ribbon's tabs, in order, with the icon the Tools palette's rail gives each (the contextual tab comes after them).
-const TABS: [(Tab, &str, Icon); 16] = [
+const TABS: [(Tab, &str, Icon); 17] = [
     (Tab::Architecture, msg!("Architecture"), Icon::Wall),
     (Tab::Structure, msg!("Structure"), Icon::Beam),
     (Tab::Plumbing, msg!("Plumbing"), Icon::Pipe),
@@ -2229,6 +2251,7 @@ const TABS: [(Tab, &str, Icon); 16] = [
     (Tab::Annotate, msg!("Annotate"), Icon::Dimension),
     (Tab::Massing, msg!("Massing"), Icon::Mass),
     (Tab::Site, msg!("Site"), Icon::Toposolid),
+    (Tab::Irrigation, msg!("Irrigation"), Icon::Pipe),
     (Tab::Collaborate, msg!("Collaborate"), Icon::Cowork),
     (Tab::View, msg!("View"), Icon::View3D),
     (Tab::Manage, msg!("Manage"), Icon::Settings),
@@ -2239,7 +2262,7 @@ const TABS: [(Tab, &str, Icon); 16] = [
 /// The panels each built-in tab draws, for the preset editor: a panel's key is `tab:<tab>/<panel>` (`ТЗ-019`). `ribbon::panel`
 /// keeps what it draws, and these make the list complete before a tab is opened. A panel a tool, a script or a plugin adds still
 /// comes from the drawing; `Tab::Modify` lists the panels it always draws, the tool in hand adding the rest.
-const PANELS: [(Tab, &[&str]); 16] = [
+const PANELS: [(Tab, &[&str]); 17] = [
     (Tab::Architecture, &["Select", "Build", "Circulation", "Room & Area", "Opening", "Datum"]),
     (Tab::Structure, &["Select", "Structure", "Reinforcement", "Quantities", "Framing", "Foundation"]),
     (Tab::Plumbing, &["Select", "Plumbing & Piping"]),
@@ -2251,6 +2274,7 @@ const PANELS: [(Tab, &[&str]); 16] = [
     (Tab::Annotate, &["Select", "Dimension", "Detail", "Region", "Text", "Measure", "Tag", "Symbols"]),
     (Tab::Massing, &["Conceptual Mass", "Model by Face"]),
     (Tab::Site, &["Model Site", "Modify Site", "Context"]),
+    (Tab::Irrigation, &["Select", "Pipes"]),
     (Tab::Collaborate, &["Work Together"]),
     (Tab::View, &["Graphics", "Create", "Sheet Composition", "Windows"]),
     (Tab::Manage, &["Settings", "Inquiry", "Phasing", "Design Options", "Macros"]),
@@ -6053,15 +6077,17 @@ impl BimApp {
                 let came = changed && ui.ctx().data(|d| d.get_temp::<(u64, Option<String>)>(seen)).is_none_or(|(_, c)| c != context);
                 ui.ctx().data_mut(|d| d.insert_temp(seen, now));
                 let plugin_tabs: Vec<String> = self.plugin_tabs.iter().map(|p| self.plugin_tab_name(p)).collect();
+                let labels = TABS.iter().map(|(_, l, _)| *l).chain(plugin_tabs.iter().map(String::as_str)).chain([TAB_KEPT]);
+                let pad = ribbon_tab_pad(ui, labels, room);
                 ScrollArea::horizontal()
                     .id_salt("ribbon-tabs")
                     .max_width(room)
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 2.0;
+                            ui.spacing_mut().item_spacing.x = TAB_GAP;
                             for (tab, label, _) in TABS {
-                                let r = ribbon_tab_button(ui, label, self.tab == tab, false);
+                                let r = ribbon_tab_button(ui, label, self.tab == tab, false, pad);
                                 if changed && self.tab == tab {
                                     r.scroll_to_me(None);
                                 }
@@ -6070,14 +6096,14 @@ impl BimApp {
                             // The plugins' tabs come after BIMCraft's, each as its manifest declared it.
                             for (i, label) in plugin_tabs.iter().enumerate() {
                                 let tab = Tab::Plugin(i);
-                                let r = ribbon_tab_button(ui, label, self.tab == tab, false);
+                                let r = ribbon_tab_button(ui, label, self.tab == tab, false, pad);
                                 if changed && self.tab == tab {
                                     r.scroll_to_me(None);
                                 }
                                 self.ribbon_tab(&r, tab);
                             }
                             if let Some(name) = context {
-                                let r = ribbon_tab_button(ui, &name, self.tab == Tab::Context, true);
+                                let r = ribbon_tab_button(ui, &name, self.tab == Tab::Context, true, pad);
                                 if (changed && self.tab == Tab::Context) || came {
                                     r.scroll_to_me(None);
                                 }
@@ -6165,6 +6191,7 @@ impl BimApp {
             Tab::Annotate => self.annotate_tab(ui),
             Tab::Massing => self.massing_tab(ui),
             Tab::Site => self.site_tab(ui),
+            Tab::Irrigation => self.irrigation_tab(ui),
             Tab::View => self.view_tab(ui),
             Tab::Collaborate => self.collaborate_tab(ui),
             Tab::Manage => self.manage_tab(ui),

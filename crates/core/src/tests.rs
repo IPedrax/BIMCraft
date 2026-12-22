@@ -7386,7 +7386,8 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // 32 a fitting family's contract with the solver; 33 fittings placed between runs; 34 a fitting rule's `when`.
     // 35 a run's roll, a rule's `fits`, conduits bent in the run and a fitting contract's host and radius.
     // 36 a run type's system and insulation, a pipe's slope arrow and a tray segment's rungs.
-    assert_eq!(FORMAT, 36);
+    // 37 irrigation pipes, a run following the ground, drip lines, and the irrigation sprinkler and valve categories.
+    assert_eq!(FORMAT, 37);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();

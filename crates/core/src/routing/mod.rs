@@ -73,9 +73,23 @@ pub enum Carrier {
 impl Carrier {
     pub const ALL: [Carrier; 4] = [Carrier::Pipe, Carrier::Duct, Carrier::CableTray, Carrier::Conduit];
 
-    /// The carrier of run category `category` (`pipe`, `duct`, `cabletray`, `conduit`); none for another.
+    /// The carrier of run category `category` (`pipe` and `irrigationpipe`, `duct`, `cabletray`, `conduit`); none for another.
     pub fn of(category: &str) -> Option<Carrier> {
+        // An irrigation pipe is a pipe of a category of its own.
+        if category == crate::irrigation::PIPE {
+            return Some(Carrier::Pipe);
+        }
         Carrier::ALL.into_iter().find(|c| c.category() == category)
+    }
+
+    /// The run category a run of it of type `type_name` is: a pipe's type that only irrigation pipes have makes an
+    /// irrigation pipe; else its own (`category`).
+    pub fn run_category(self, m: &crate::model::Model, type_name: &str) -> &'static str {
+        let has = |cat: &str| m.types.runs.get(cat).is_some_and(|t| t.contains_key(type_name));
+        if self == Carrier::Pipe && !has("pipe") && has(crate::irrigation::PIPE) {
+            return crate::irrigation::PIPE;
+        }
+        self.category()
     }
 
     /// What one of its runs is called in a message: `pipe`, `duct`, `cable tray`, `conduit`.

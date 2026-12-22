@@ -136,6 +136,13 @@ pub enum Category {
     Planting,
     /// What stands on a site and is no building: a bench, a bollard, a bin, a boulder.
     Site,
+    /// An irrigation sprinkler: a spray, a rotor, an impact head, a bubbler or a drip emitter, its arc and radius instance
+    /// values ([irrigation](../../../docs/areas/irrigation.md)).
+    #[serde(rename = "irrigationsprinkler")]
+    IrrigationSprinkler,
+    /// An irrigation valve: a zone valve, a master valve, a valve box holding valves, a quick coupler, a backflow preventer.
+    #[serde(rename = "irrigationvalve")]
+    IrrigationValve,
     Door,
     Window,
     /// A two-dimensional annotation family: lines, fills, text and labels in millimetres, placed on a sheet or a flat
@@ -159,7 +166,7 @@ pub enum Space {
 impl Category {
     /// The categories a component may be of (a door's or a window's family is placed in a wall), in the order an import reads
     /// them.
-    pub const PLACED: [Category; 23] = [
+    pub const PLACED: [Category; 25] = [
         Category::Furniture,
         Category::Plumbing,
         Category::Drain,
@@ -183,6 +190,8 @@ impl Category {
         Category::Rack,
         Category::Planting,
         Category::Site,
+        Category::IrrigationSprinkler,
+        Category::IrrigationValve,
     ];
 
     /// Whether a section cuts a family of it, poché where its plane passes through a form: what is built into the
@@ -203,6 +212,7 @@ impl Category {
                 | Category::DuctAccessory
                 | Category::CableTrayFitting
                 | Category::ConduitFitting
+                | Category::IrrigationValve
         )
     }
 
@@ -211,7 +221,7 @@ impl Category {
     pub fn fitting_of(self) -> Option<crate::routing::Carrier> {
         use crate::routing::Carrier;
         match self {
-            Category::PipeFitting | Category::PipeAccessory => Some(Carrier::Pipe),
+            Category::PipeFitting | Category::PipeAccessory | Category::IrrigationValve => Some(Carrier::Pipe),
             Category::DuctFitting | Category::DuctAccessory => Some(Carrier::Duct),
             Category::CableTrayFitting => Some(Carrier::CableTray),
             Category::ConduitFitting => Some(Carrier::Conduit),
@@ -251,6 +261,10 @@ impl Category {
             // type a reader can filter on. What stands on a site is furniture of no listed kind.
             Category::Planting => ("IFCGEOGRAPHICELEMENT", ".USERDEFINED.", Some("Planting")),
             Category::Site => ("IFCFURNITURE", OPEN, None),
+            // IFC4 has no irrigation head: a flow terminal (a class with no predefined type) of an object type a reader can
+            // filter on; a valve is a valve, told from a pipe accessory by its object type.
+            Category::IrrigationSprinkler => ("IFCFLOWTERMINAL", "", Some("IrrigationSprinkler")),
+            Category::IrrigationValve => ("IFCVALVE", OPEN, Some("IrrigationValve")),
             Category::Generic | Category::Door | Category::Window => ("IFCBUILDINGELEMENTPROXY", OPEN, None),
             // Annotation is no product and never reaches IFC; the empty class says so where a caller asks.
             Category::Annotation | Category::TitleBlock => ("", "", None),
@@ -295,6 +309,14 @@ impl Category {
                 ("transition", ".REDUCER."),
                 ("coupling", ".NOTDEFINED."),
                 ("cap", ".NOTDEFINED."),
+            ],
+            Category::IrrigationSprinkler => &[("spray", ""), ("rotor", ""), ("impact", ""), ("bubbler", ""), ("drip_emitter", "")],
+            Category::IrrigationValve => &[
+                ("zone_valve", ".ISOLATING."),
+                ("master_valve", ".SAFETYCUTOFF."),
+                ("valve_box", ".USERDEFINED."),
+                ("quick_coupler", ".DRAWOFFCOCK."),
+                ("backflow", ".DOUBLECHECK."),
             ],
             _ => &[],
         }

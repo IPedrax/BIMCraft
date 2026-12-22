@@ -357,6 +357,7 @@ fn beam(
         clear_section: None,
         system: String::new(),
         insulation: None,
+        drip: None,
         lift: 0.0,
     };
     let same = |t: &RunType| !t.round && (t.width - width).abs() < 0.05 && (t.depth - depth).abs() < 0.05 && t.material.is_empty();
@@ -365,6 +366,8 @@ fn beam(
         size: None,
         roll: 0.0,
         slope_arrow: true,
+        follow: None,
+        drip: None,
         imported: None,
         type_name,
         level,

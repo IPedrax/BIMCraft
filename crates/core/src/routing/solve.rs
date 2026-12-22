@@ -25,6 +25,7 @@
 //! the joints at the far ends of their runs, whose fit they decide), so an edit costs what is near it. [`solve_all`] solves
 //! every joint, which tests hold the step to.
 
+use crate::irrigation::follow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
@@ -152,21 +153,27 @@ fn arm_of(m: &Model, id: Id, at_end: bool) -> Option<Arm> {
     let (_, r) = routed(e)?;
     let t = m.run_type(e)?;
     let g = m.run_geom(e)?;
-    let len = g.length();
+    // Along the ground where it follows it: its way out of the joint is its first stretch's.
+    let course = follow::course(m, e)?;
+    let len = follow::length(&course);
     if len <= 1e-9 {
         return None;
     }
-    let (here, other) = if at_end { (g.b, g.a) } else { (g.a, g.b) };
+    let [start, end] = follow::ways(&course);
+    let (here, other, out) = if at_end { (g.b, g.a, end) } else { (g.a, g.b, start) };
     let sec = m.run_section(r, t);
     Some(Arm {
         id,
         guid: m.elements.guid(id)?,
         at_end,
-        dir: unit(sub(other, here)),
+        dir: scale(out, -1.0),
         len,
         sec,
         size: sec.dn.unwrap_or(sec.width),
-        category: Carrier::of(e.category())?.category(),
+        category: {
+            Carrier::of(e.category())?;
+            e.category()
+        },
         type_name: r.type_name.clone(),
         level: r.level,
         imported: r.imported.is_some(),
@@ -204,25 +211,20 @@ pub(crate) fn sites(m: &Model, at: P3, ports: &Ports, index: &crate::walls::Inde
     for id in index.runs_near(P2(at[0], at[1]), at[2] - TOL, at[2] + TOL) {
         let Some(e) = m.elements.get(id) else { continue };
         let Some((carrier, r)) = routed(e) else { continue };
-        let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) else { continue };
-        let len = g.length();
-        if len <= 2.0 * TOL {
-            continue;
-        }
-        let u = unit(sub(g.b, g.a));
-        let s = dot(sub(at, g.a), u);
-        let off = dist(at, plus(g.a, scale(u, s)));
-        if s <= TOL || s >= len - TOL || off > TOL {
+        let (Some(t), Some(course)) = (m.run_type(e), follow::course(m, e)) else { continue };
+        let len = follow::length(&course);
+        let Some(on) = follow::place(&course, at).filter(|_| len > 2.0 * TOL) else { continue };
+        if on.along <= TOL || on.along >= len - TOL || on.off > TOL {
             continue;
         }
         let Some(guid) = m.elements.guid(id) else { continue };
         site(&mut out, at, carrier).hosts.push(Host {
             id,
             guid,
-            axis: u,
+            axis: on.way,
             sec: m.run_section(r, t),
             type_name: r.type_name.clone(),
-            category: carrier.category(),
+            category: e.category(),
             imported: r.imported.is_some(),
             join: r.join,
         });
@@ -1108,9 +1110,12 @@ pub(crate) fn split(m: &mut Model, id: Id, at: P3) -> Option<Id> {
     let e = m.elements.get(id)?.clone();
     let g = m.run_geom(&e)?;
     let r = e.run()?;
-    let len = g.length();
-    let u = unit(sub(g.b, g.a));
-    let s = dot(sub(at, g.a), u);
+    // One that follows the ground is parted in plan, where its line is straight: its heights are the ground's.
+    let flat = |p: P3| if r.follow.is_some() { [p[0], p[1], 0.0] } else { p };
+    let (a, b) = (flat(g.a), flat(g.b));
+    let len = dist(a, b);
+    let u = unit(sub(b, a));
+    let s = dot(sub(flat(at), a), u);
     if s <= TOL || s >= len - TOL {
         return None;
     }
@@ -1371,6 +1376,9 @@ pub(crate) fn keep(s: &mut Session, before: &Model) -> Result<Report, String> {
         return Ok(out);
     }
     // The GUIDs of what the command changed or took away: a fitting naming one is found through it.
+    // Runs that follow edited ground moved with it, though the command never touched them: they count as moved.
+    let followers = crate::irrigation::follow::followers(&s.model, &ids);
+    let ids: BTreeSet<Id> = ids.union(&followers).copied().collect();
     let mut extra: BTreeSet<Guid> = ids.iter().filter_map(|id| before.elements.guid(*id).or_else(|| s.model.elements.guid(*id))).collect();
     let fittings_changed: Vec<P3> = ids
         .iter()
@@ -1450,9 +1458,9 @@ impl Scope {
             return false;
         }
         site.arms.iter().any(|a| {
-            let r = m.elements.get(a.id).and_then(Element::run);
+            let e = m.elements.get(a.id);
             self.level.is_none_or(|l| a.level == l)
-                && self.system.as_ref().is_none_or(|s| r.is_some_and(|r| m.run_system(site.carrier.category(), r) == s))
+                && self.system.as_ref().is_none_or(|s| e.is_some_and(|e| m.system_of(e) == s))
                 && self.ids.as_ref().is_none_or(|ids| ids.contains(&a.id))
         })
     }
@@ -1463,7 +1471,7 @@ impl Scope {
         let Some((carrier, r)) = routed(e) else { return false };
         self.carrier.is_none_or(|c| c == carrier)
             && self.level.is_none_or(|l| r.level == l)
-            && self.system.as_ref().is_none_or(|s| m.run_system(carrier.category(), r) == s)
+            && self.system.as_ref().is_none_or(|s| m.system_of(e) == s)
             && self.ids.as_ref().is_none_or(|ids| ids.contains(&id))
     }
 }

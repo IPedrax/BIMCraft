@@ -25,9 +25,8 @@ pub fn faces(category: &str) -> &'static [&'static str] {
         "floor" | "hardscape" | "roof" | "ceiling" => &["top", "bottom"],
         "toposolid" => &["top"],
         "column" | "structuralcolumn" | "footing" | "beam" | "stripfooting" | "pipe" | "duct" | "conduit" | "cabletray" | "wire"
-        | "downconductor" | "groundconductor" | "cable" | "curb" | "component" | "door" | "window" | "stair" | "ramp" | "railing" => {
-            &["all"]
-        }
+        | "downconductor" | "groundconductor" | "cable" | "curb" | "irrigationpipe" | "component" | "door" | "window" | "stair"
+        | "ramp" | "railing" => &["all"],
         _ => &[],
     }
 }

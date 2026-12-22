@@ -359,7 +359,8 @@ December 2026 after the first Site tab slice. "Not scheduled" throughout: an ord
 - ~~**Interpolation**: the height at any picked point, its slope and its aspect (#916: `ground_at`); a point's
   height between two or three known ones, a grade between two points, and picking it in the desktop~~ (S-7:
   `interpolate_point`, `grade`, Site > Surface Tools).
-- **Irrigation**, from plumbing's pipes and `network.rs`: spray, rotor and drip heads with radius, arc and flow; zones on
+- **Irrigation** (I-1: the Irrigation Pipe, Irrigation Sprinkler and Irrigation Valve categories, pipes that follow the
+  ground at a depth, drip lines; [irrigation](docs/areas/irrigation.md)), from plumbing's pipes and `network.rs`: spray, rotor and drip heads with radius, arc and flow; zones on
   valves with head-to-head coverage shown; each zone's flow, pipes sized by velocity from rules in `data/codes/`;
   precipitation rate and a schedule. No Revit plugin does it natively.
 - **Plants** (S-9a: the library itself, `plants.rs`, 1,945 plants from open sources, read on demand; S-9b: the planting

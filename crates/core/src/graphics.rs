@@ -28,7 +28,7 @@ mod fill_tests;
 /// The categories a plan, a section or a 3D view draws, and so may hide and override: those of the
 /// model, then those of the annotation. A family component is of its family's category (see [`COMPONENTS`]); `component`, which
 /// names them all, is no row of its own (see [`COMPONENT`]).
-pub const MODEL: [&str; 58] = [
+pub const MODEL: [&str; 61] = [
     "wall",
     "floor",
     "ceiling",
@@ -57,6 +57,7 @@ pub const MODEL: [&str; 58] = [
     "groundconductor",
     "cable",
     "curb",
+    "irrigationpipe",
     "hardscape",
     "rebar",
     "furniture",
@@ -87,6 +88,8 @@ pub const MODEL: [&str; 58] = [
     "railing",
     "roof",
     "site",
+    "irrigationsprinkler",
+    "irrigationvalve",
 ];
 /// What every family component is, named as a whole: an override, a view filter, a view template or a schedule that names
 /// `component` means every one of [`COMPONENTS`], as it did when they were one row. It is no row of Visibility/Graphics or
@@ -94,7 +97,7 @@ pub const MODEL: [&str; 58] = [
 pub const COMPONENT: &str = "component";
 /// The categories of family components, the names a family's category goes by in a file: one row each in Visibility/Graphics
 /// and Object Styles, in [`MODEL`]. A door's or a window's family is placed in a wall as a door or a window, so it has none.
-pub const COMPONENTS: [&str; 24] = [
+pub const COMPONENTS: [&str; 26] = [
     "furniture",
     "casework",
     "plumbing",
@@ -120,6 +123,8 @@ pub const COMPONENTS: [&str; 24] = [
     "planting",
     // Revit's Site: what stands on a site (a bench, a bollard), and the project's base points drawn there.
     "site",
+    "irrigationsprinkler",
+    "irrigationvalve",
 ];
 /// The categories of annotation a plan, a section or a 3D view draws. `camera` is a camera view's mark on its level's plan
 /// (Revit's Cameras), though the view itself is of category `view3d` ([`category_of`] tells them apart).
@@ -242,6 +247,8 @@ pub const SUBCATEGORIES: &[Sub] = &[
     Sub { key: "cabletrayrisedrop", parent: "cabletray", name: ui_msg!("Rise / Drop"), off: false },
     Sub { key: "conduitcenterline", parent: "conduit", name: ui_msg!("Center Line"), off: true },
     Sub { key: "conduitrisedrop", parent: "conduit", name: ui_msg!("Rise / Drop"), off: false },
+    // A drip line, drawn as one dotted line at every detail level.
+    Sub { key: "dripline", parent: "irrigationpipe", name: ui_msg!("Drip Line"), off: false },
     // The insulation round a pipe or a duct: its lines beside the run in plan, its shell in 3D and in section.
     Sub { key: "pipeinsulation", parent: "pipe", name: ui_msg!("Insulation"), off: false },
     Sub { key: "ductinsulation", parent: "duct", name: ui_msg!("Insulation"), off: false },
@@ -355,6 +362,8 @@ pub fn component_category(category: crate::family::Category) -> Option<&'static 
         C::Planting => "planting",
         // What stands on a site is of Revit's Site category, with the project's base points.
         C::Site => "site",
+        C::IrrigationSprinkler => "irrigationsprinkler",
+        C::IrrigationValve => "irrigationvalve",
         C::Annotation | C::TitleBlock => "annotation",
         C::Door | C::Window => return None,
     })

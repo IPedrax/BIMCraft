@@ -1,0 +1,39 @@
+{
+ "code": "irrigation",
+ "discipline": "plumbing",
+ "name": "Irrigation (drip lines; practice)",
+ "region": "International",
+ "references": [
+  "Makers' practice for inline drip tubing: pressure-compensating emitters of about 2 L/h every 300 to 500 mm, rated near 100 kPa, as drip irrigation guides of extension services describe them"
+ ],
+ "note": "What irrigation is drawn with that no national code sets: the drip lines a new project's drip line types are made from, each a pipe size of a segment (`pipe_segments`) with emitters of a flow and a spacing, so a metre of it gives the emitters' flow over their spacing. Practice, unchecked against a document: a project changes them, or makes its own drip line types with `type {category: irrigationpipe, drip}`.",
+ "documents": {},
+ "sources": {
+  "drip_lines.rows": "Makers' practice for inline drip tubing: emitters of 2 L/h every 300 mm on 16 mm tubing (6.7 L/h a metre), and every 500 mm on 20 mm (4 L/h a metre), at about 100 kPa. Unchecked against a document."
+ },
+ "kinds": {
+  "drip_lines": "practice"
+ },
+ "sections": {
+  "drip_lines": {
+   "rows": [
+    {
+     "name": "Drip Line 16 mm",
+     "segment": "PE Drip Tubing",
+     "dn": 16,
+     "emitter_l_h": 2.0,
+     "spacing_mm": 300,
+     "pressure_kpa": 100
+    },
+    {
+     "name": "Drip Line 20 mm",
+     "segment": "PE Drip Tubing",
+     "dn": 20,
+     "emitter_l_h": 2.0,
+     "spacing_mm": 500,
+     "pressure_kpa": 100
+    }
+   ]
+  }
+ }
+}

@@ -87,6 +87,10 @@ fn press_in_panel(h: &mut Harness<BimApp>, panel: &str, label: &str) {
 }
 
 fn press(h: &mut Harness<BimApp>, label: &str) {
+    // In a window just resized, a label is where it stood before until the next frame lays it out again.
+    if h.input().screen_rect.is_some_and(|r| r != h.ctx.content_rect()) {
+        h.run();
+    }
     h.get_by_label(label).click();
     h.run();
 }
@@ -5067,7 +5071,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 44);
+    assert_eq!(categories.len(), 45);
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
     assert!(categories.iter().all(|key| key.chars().all(|c| !c.is_uppercase())));
@@ -7555,6 +7559,7 @@ mod groups;
 mod guides;
 mod hardscape;
 mod inspector;
+mod irrigation;
 mod korean;
 mod labels;
 mod landscape;
