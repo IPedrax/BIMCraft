@@ -38456,6 +38456,162 @@ msgstr ""
 msgid "Pick the element to cut: a wall, floor, roof, ceiling or component."
 msgstr ""
 
+#: crates/ui-egui/src/central.rs:368
+msgid "Base version"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:396
+#: crates/ui-egui/src/central.rs:405
+msgid "Central folder"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:361
+#: crates/ui-egui/src/cowork.rs:668
+msgid "Central model"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:271
+msgid "Central model opened. Save publishes your changes."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:298
+msgid "Central model saved."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:45
+msgid "Central · v{}"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:162
+msgid "Changes published. Save again to release the borrowed elements. {}"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:212
+msgid "Choose a new or empty folder to create a central model."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:122
+msgid "Choose an export file outside the central folder."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:107
+msgid "Choose an export file."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:186
+msgid "Close family documents and finish editing before opening a central model."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:438
+msgid "Create Central"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:418
+msgid "Create Central copies this project into a new or empty folder."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:199
+msgid "Enter your name and the full path to a shared folder."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:283
+msgid "Finish or cancel the current edit before saving the central model."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:183
+msgid "Finish the current operation before opening a central model."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:433
+msgid "Leave Central"
+msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:550
+#: crates/ui-egui/src/cowork.rs:585
+msgid "Leave Central before starting a live session."
+msgstr ""
+
+#: crates/ui-egui/src/cowork.rs:667
+msgid "Live session"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:94
+msgid "Only unpublished changes can be undone in a central model."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:435
+msgid "Open Central"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:391
+msgid "Open a shared folder or create one from this project. Save publishes your edits to everyone using the folder."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:387
+msgid "Opening central folder…"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:104
+msgid "Redo is unavailable in a central model."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:381
+msgid "Save publishes your changes and releases borrowed elements. Leave Central keeps a separate copy in this window."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8886
+msgid "Save publishes your changes to the central model. Don't Save discards your unpublished edits."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:189
+msgid "Save this project before opening a central model."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:180
+msgid "Start from an editable project outside a shared session."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:240
+msgid "The central folder could not be opened."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:159
+msgid "The central version has changed. Your work is still in this window."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:244
+msgid "The project changed while the folder was opening. Your current project is still open."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:411
+msgid "This folder name cannot be displayed. Choose a different folder."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:369
+msgid "Unpublished steps"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:276
+msgid "Use Leave Central in Co-Work before switching projects or saving a separate file."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:355
+msgid "You left the central model. Save to keep a separate file."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:156
+msgid "Your changes overlap edits by {}. Your work is still in this window."
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:367
+#: crates/ui-egui/src/central.rs:393
+msgid "Your name"
+msgstr ""
+
+#: crates/ui-egui/src/central.rs:153
+msgid "{} was refused. {}"
+msgstr ""
+
 #: crates/ui-egui/src/standards.rs:138
 #~ msgid "0.75 in (19.05 mm) binding margin"
 #~ msgstr "margines wiązania 0,75 in (19,05 mm)"

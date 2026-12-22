@@ -22,6 +22,7 @@ mod browser;
 mod cad;
 mod camera;
 mod canvas;
+mod central;
 mod chain;
 mod classification;
 mod clipboard;
@@ -591,6 +592,7 @@ fn tab_key(tab: Tab) -> u64 {
 #[derive(Clone, Debug, PartialEq)]
 enum Pending {
     Recover(bimcraft_core::autosave::Backup),
+    LeaveCentral,
     /// An empty project.
     New,
     /// A new project from the template at the path (`project_templates.rs`).
@@ -1641,6 +1643,8 @@ pub struct BimApp {
     agents: control::Agents,
     /// Co-Work: the session the window is in, what Settings keeps of it, and its dialog while open.
     cowork: Option<cowork::Live>,
+    /// A private working copy on a shared folder. Only this writer may change it.
+    central: Option<Box<central::Project>>,
     pub(crate) cowork_prefs: cowork::Prefs,
     cowork_dialog: Option<cowork::Dialog>,
     /// What the window keeps of the others in the session and of where it is itself.
@@ -2831,6 +2835,7 @@ impl BimApp {
             control: None,
             agents: control::Agents::default(),
             cowork: None,
+            central: None,
             cowork_prefs: cowork::Prefs::default(),
             cowork_dialog: None,
             cowork_seen: cowork::Seen::default(),
@@ -2956,8 +2961,9 @@ impl BimApp {
     pub(crate) fn exec(&mut self, id: &str, params: &Value) -> Result<Value, String> {
         self.made_in();
         let params = &self.in_ceiling(id, params);
-        let result = match &mut self.cowork {
-            Some(cowork::Live::Guest(joined)) => joined.exec(&mut self.session, id, params),
+        let result = match (&mut self.cowork, &mut self.central) {
+            (Some(cowork::Live::Guest(joined)), _) => joined.exec(&mut self.session, id, params),
+            (None, Some(project)) => project.exec(&mut self.session, id, params),
             _ => self.session.execute(id, params),
         };
         if let (Err(e), true) = (&result, matches!(id, "undo" | "redo")) {
@@ -2995,8 +3001,9 @@ impl BimApp {
         self.made_in();
         let commands: Vec<(&str, Value)> = commands.iter().map(|(c, p)| (*c, self.in_ceiling(c, p).into_owned())).collect();
         let commands = commands.as_slice();
-        let result = match &mut self.cowork {
-            Some(cowork::Live::Guest(joined)) => joined.batch(&mut self.session, label, commands),
+        let result = match (&mut self.cowork, &mut self.central) {
+            (Some(cowork::Live::Guest(joined)), _) => joined.batch(&mut self.session, label, commands),
+            (None, Some(project)) => project.batch(&mut self.session, label, commands),
             _ => self.session.transaction(label, |s| commands.iter().map(|(c, p)| s.execute(c, p)).collect()),
         };
         self.active_option = self.session.option.clone();
@@ -3006,8 +3013,9 @@ impl BimApp {
     /// A script as one undo step, `Script`: on a guest's window the host runs it.
     pub(crate) fn exec_script(&mut self, text: &str) -> Result<Vec<Value>, String> {
         self.made_in();
-        let result = match &mut self.cowork {
-            Some(cowork::Live::Guest(joined)) => joined.script(&mut self.session, text),
+        let result = match (&mut self.cowork, &mut self.central) {
+            (Some(cowork::Live::Guest(joined)), _) => joined.script(&mut self.session, text),
+            (None, Some(project)) => project.script(&mut self.session, text),
             _ => self.session.script_atomic(text),
         };
         self.active_option = self.session.option.clone();
@@ -3225,7 +3233,7 @@ impl BimApp {
     /// What the window's own title bar says: the file, the project and the view, or the project and the view when the file's name
     /// would take the room of either.
     pub(crate) fn bar_title(&self, view: &str, room: f32, ctx: &Context) -> String {
-        let with_file = match self.project_file_stem() {
+        let with_file = match self.central.as_ref().map(|project| project.title()).or_else(|| self.project_file_stem()) {
             Some(file) => format!("{file} · {} · {view}", self.session.model.name),
             None => return format!("{} · {view}", self.session.model.name),
         };
@@ -3333,6 +3341,17 @@ impl BimApp {
         if ctx.input(|i| i.viewport().close_requested())
             && !self.closing
             && !held
+            && !self.installing()
+            && !documents
+            && !self.any_project_dirty()
+            && self.central.is_some()
+            && !self.leave_central()
+        {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        }
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.closing
+            && !held
             && (self.installing() || self.any_project_dirty() || documents)
         {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
@@ -3348,6 +3367,7 @@ impl BimApp {
             && !self.any_project_dirty()
             && !self.installing()
             && !documents
+            && self.central.is_none()
         {
             self.retire_autosave();
         }
@@ -5703,6 +5723,10 @@ impl BimApp {
     pub fn save_to(&mut self, path: &Path) -> bool {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
         let file = path.to_string_lossy();
+        if self.central.is_some() && !matches!(ext.as_str(), "png" | "svg" | "ifc" | "glb" | "pdf") {
+            self.central_file_warning();
+            return false;
+        }
         if matches!(ext.as_str(), "png" | "svg") {
             let mut p = json!({"path": file, "width": 1600, "height": 1000});
             match (self.sheet, self.orbit.camera) {
@@ -5741,6 +5765,14 @@ impl BimApp {
 
     /// Saves to the project's file, or asks where first. `then` is done once it is saved.
     fn save(&mut self, ctx: &Context, then: Option<Pending>) {
+        if self.central.is_some() {
+            if self.save_central()
+                && let Some(next) = then
+            {
+                self.proceed(next, ctx);
+            }
+            return;
+        }
         match self.session.path.clone() {
             Some(p) => {
                 if self.save_to(&p)
@@ -5754,6 +5786,10 @@ impl BimApp {
     }
 
     fn save_as(&mut self, ctx: &Context, then: Option<Pending>) {
+        if self.central.is_some() {
+            self.central_file_warning();
+            return;
+        }
         let later = ctx.clone();
         let before = self.session.path.clone();
         self.ask_path(ctx, msg!("BIMCraft project"), &files::SAVED, move |app, p| {
@@ -5783,6 +5819,10 @@ impl BimApp {
 
     /// Open a project, or import an IFC file and say what came in and what was left out.
     pub(crate) fn open_path(&mut self, path: &Path) -> bool {
+        if self.central.is_some() && !files::is_family(path) {
+            self.central_file_warning();
+            return false;
+        }
         if revit::is_revit(path) {
             return self.open_revit(path);
         }
@@ -5800,6 +5840,10 @@ impl BimApp {
     /// Open a project or an IFC file, or with `template` start a new project from one: its content with no file. Opening
     /// another leaves the current project and the family documents open; the new one becomes the active tab.
     pub(crate) fn open_project_file(&mut self, path: &Path, template: bool) -> bool {
+        if self.central.is_some() && !files::is_family(path) {
+            self.central_file_warning();
+            return false;
+        }
         // A big file is read on a thread of its own, the window drawing meanwhile, with a box and Cancel (`opening.rs`). A Co-Work
         // guest's commands go to the host, so it opens as it always did.
         // A project file that is open already comes forward, with whatever changes it has: two projects on one file would
@@ -6035,11 +6079,21 @@ impl BimApp {
     /// Do `p` now, or first ask about unsaved changes. Opening or starting another project (a Revit file too) leaves the
     /// ones open and the family documents as they are, so only quitting and updating ask first.
     fn guard(&mut self, p: Pending, ctx: &Context) {
+        // In a central model only leaving it, quitting and updating go on: another project or file would lose its writer.
+        if self.central.is_some() && !matches!(p, Pending::LeaveCentral | Pending::Close | Pending::Update) {
+            self.central_file_warning();
+            return;
+        }
         match &p {
             Pending::Close => {
                 // The family documents first, each asked about while it has unsaved changes; then every open project.
                 if !self.families.is_empty() {
                     self.pending_after_documents(Pending::Close);
+                    return;
+                }
+                // A central model's unpublished edits are asked about before it is left, which discards them.
+                if self.central.is_some() && self.dirty() && !self.quit_discarded.contains(&self.project_seq) {
+                    self.pending = Some(Pending::Close);
                     return;
                 }
                 self.proceed(Pending::Close, ctx);
@@ -6053,13 +6107,27 @@ impl BimApp {
                     self.pending = Some(Pending::Update);
                     return;
                 }
-                if let Some(uid) = self.projects.iter().find(|p| p.session.dirty() && !self.quit_discarded.contains(&p.uid)).map(|p| p.uid)
+                // Behind a central model the other projects are asked about once it is left (`proceed`).
+                if self.central.is_none()
+                    && let Some(uid) =
+                        self.projects.iter().find(|p| p.session.dirty() && !self.quit_discarded.contains(&p.uid)).map(|p| p.uid)
                 {
                     self.switch_project_uid(uid);
                     self.pending = Some(Pending::Update);
                     return;
                 }
                 self.proceed(Pending::Update, ctx);
+            }
+            Pending::LeaveCentral => {
+                if !self.families.is_empty() {
+                    self.pending_after_documents(Pending::LeaveCentral);
+                    return;
+                }
+                if self.dirty() {
+                    self.pending = Some(Pending::LeaveCentral);
+                    return;
+                }
+                self.proceed(Pending::LeaveCentral, ctx);
             }
             _ => self.proceed(p, ctx),
         }
@@ -6085,7 +6153,17 @@ impl BimApp {
     }
 
     fn proceed(&mut self, p: Pending, ctx: &Context) {
+        if self.central.is_some() {
+            if !matches!(p, Pending::LeaveCentral | Pending::Close | Pending::Update) {
+                self.central_file_warning();
+                return;
+            }
+            if !self.leave_central() {
+                return;
+            }
+        }
         match p {
+            Pending::LeaveCentral => {}
             Pending::Recover(backup) => self.recover_backup(backup),
             Pending::New => {
                 // In the interface's language: its levels named in it; opened as a new tab beside any project already open.
@@ -6235,7 +6313,10 @@ impl BimApp {
         let names: Vec<String> = match &self.cowork {
             Some(cowork::Live::Guest(j)) => j.history(redo).iter().map(|s| named(&s.label, &s.made, &s.removed)).collect(),
             Some(cowork::Live::Host(h)) => self.session.own_steps(h.name(), redo).into_iter().map(step_name).collect(),
-            None => self.session.steps(redo).into_iter().map(step_name).collect(),
+            None => match &self.central {
+                Some(project) => project.history(redo),
+                None => self.session.steps(redo).into_iter().map(step_name).collect(),
+            },
         };
         let (rect, arrow) = ui.allocate_exact_size(vec2(12.0, 22.0), Sense::click());
         let label = t(if redo { msg!("Redo History") } else { msg!("Undo History") });
@@ -10375,7 +10456,11 @@ impl BimApp {
         let name = self.session.model.name.clone();
         let r = Modal::new(UiId::unique("unsaved"), tf("Save changes to {}?", &[&name])).width(580.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
-                ui.label(t("If you don't, the changes since it was last saved are lost."));
+                if self.central.is_some() {
+                    ui.label(t("Save publishes your changes to the central model. Don't Save discards your unpublished edits."));
+                } else {
+                    ui.label(t("If you don't, the changes since it was last saved are lost."));
+                }
             });
             crate::popup::footer(ui, |ui| {
                 ui.horizontal(|ui| {

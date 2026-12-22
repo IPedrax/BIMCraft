@@ -168,16 +168,20 @@ impl<S: Share> Folder<S> {
             return Err(format!("retry the original release for central version {version} before releasing different grants"));
         }
         if pending.won.is_none() {
-            let unknown = || SubmitError::Unknown { version, nonce: pending.nonce.clone() };
-            let winner = self.try_entry(version, &pending.nonce, &pending.bytes).map_err(|_| unknown().to_string())?;
-            let won = winner.is_none();
-            let bytes = winner.unwrap_or_else(|| pending.bytes.clone());
-            self.take(Entry::parse(&bytes, version, Some(&self.previous))?, &bytes)?;
-            if won {
-                self.after_publication();
-            }
+            self.retry_ownership(version, pending.nonce.clone(), pending.bytes.clone())?;
         }
         Ok(self.pending_release.take())
+    }
+
+    fn retry_ownership(&mut self, version: u64, nonce: String, bytes: Vec<u8>) -> Result<(), String> {
+        let winner = self.try_entry(version, &nonce, &bytes).map_err(|_| SubmitError::Unknown { version, nonce }.to_string())?;
+        let won = winner.is_none();
+        let bytes = winner.unwrap_or(bytes);
+        self.take(Entry::parse(&bytes, version, Some(&self.previous))?, &bytes)?;
+        if won {
+            self.after_publication();
+        }
+        Ok(())
     }
 
     fn publish_grants(
@@ -212,6 +216,12 @@ impl<S: Share> Folder<S> {
         for _ in 0..RACES {
             // Allow a holder to give back leases even when its heartbeat cannot be written.
             self.refresh_log()?;
+            // The edit rolled back locally, but its lease may still be hidden on the share.
+            // Settle that exact slot before concluding there is nothing to release.
+            if let Some((version, nonce, bytes)) = self.pending_borrow.clone() {
+                self.retry_ownership(version, nonce, bytes)?;
+                continue;
+            }
             if let Some(previous) = self.resume_release(author, &requested)? {
                 if previous.won == Some(true) {
                     return Ok(previous.version);
@@ -250,10 +260,15 @@ impl<S: Share> Folder<S> {
 }
 
 impl<S: Share + 'static> Folder<S> {
+    /// A working copy must not claim an element another writer has changed since its base.
+    pub(in crate::central) fn lease_for_edit(&mut self, author: &str, base: u64, guids: &BTreeSet<Guid>) -> Result<u64, String> {
+        self.acquire(author, guids, Some(base), Instant::now)
+    }
+
     /// Try to borrow all selected elements. Repeated attempts observe unchanged heartbeat
     /// counters on this reader's clock. A break is published separately from the new grant.
     pub fn lease(&mut self, author: &str, guids: &[Guid]) -> Result<u64, String> {
-        self.lease_with_clock(author, guids, Instant::now)
+        self.acquire(author, &guids.iter().copied().collect(), None, Instant::now)
     }
 
     #[cfg(test)]
@@ -261,18 +276,34 @@ impl<S: Share + 'static> Folder<S> {
         self.lease_with_clock(author, guids, || now)
     }
 
+    #[cfg(test)]
     pub(super) fn lease_with_clock(&mut self, author: &str, guids: &[Guid], now: impl Fn() -> Instant) -> Result<u64, String> {
-        if guids.is_empty() {
+        self.acquire(author, &guids.iter().copied().collect(), None, now)
+    }
+
+    fn acquire(&mut self, author: &str, requested: &BTreeSet<Guid>, base: Option<u64>, now: impl Fn() -> Instant) -> Result<u64, String> {
+        if requested.is_empty() {
             return Err("select at least one element to lease".into());
         }
-        let requested: BTreeSet<_> = guids.iter().copied().collect();
         for _ in 0..RACES {
             self.refresh_log()?;
+            if let Some(base) = base {
+                self.include_base(base)?;
+                let changes = self.central.changes_since(base).ok_or("the working copy is out of date. Reload before editing")?;
+                for change in changes {
+                    if let Some(guid) = change.touched.intersection(requested).next() {
+                        return Err(format!(
+                            "{} changed {guid} in central version {}. Reload before editing",
+                            change.author, change.version
+                        ));
+                    }
+                }
+            }
             let version = self.version().checked_add(1).ok_or("central version number exhausted")?;
             let mut grants = BTreeMap::new();
             let mut expired = BTreeMap::<String, BTreeMap<Guid, u64>>::new();
             let mut blocked = None;
-            for &guid in &requested {
+            for &guid in requested {
                 if self.central.head.elements.id(guid).is_none() {
                     return Err(format!("no element with GUID {guid} at the central head"));
                 }
@@ -316,7 +347,8 @@ impl<S: Share + 'static> Folder<S> {
             if grants.is_empty() {
                 return Ok(self.version());
             }
-            if self.publish_grants(author, Kind::Lease, self.writer.clone(), grants, PublicationReceipt::None)? {
+            let receipt = if base.is_some() { PublicationReceipt::Borrow } else { PublicationReceipt::None };
+            if self.publish_grants(author, Kind::Lease, self.writer.clone(), grants, receipt)? {
                 return Ok(self.version());
             }
         }

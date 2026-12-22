@@ -388,7 +388,7 @@ impl BimApp {
         }
         self.made_in();
         // The assistant is an agent as the control port's are: a window that lets agents only read lets it only read.
-        let access = if self.agents.edit && !self.cowork_ai.reads_only { Access::Edit } else { Access::Read };
+        let access = if self.agents.edit && self.central.is_none() && !self.cowork_ai.reads_only { Access::Edit } else { Access::Read };
         let Some(chat) = self.assistant.chat.as_mut() else { return };
         let changed = chat.poll(&mut self.session, access);
         let used = chat.take_usage();
