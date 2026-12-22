@@ -341,6 +341,32 @@ fn a_click_on_a_fascia_selects_it_with_its_properties_flips_and_add_remove_segme
     key(&mut h, Key::Delete);
     assert!(the_roof(&h).1.fascias.is_empty());
     assert!(h.state().session.model.elements.get(id).is_some(), "the roof kept");
+    // Nor does a second Delete take it: nothing is left selected.
+    assert!(h.state().selection.is_empty());
+    key(&mut h, Key::Delete);
+    assert!(h.state().session.model.elements.get(id).is_some(), "the roof still kept");
+}
+
+#[test]
+fn a_fascia_under_the_pointer_is_what_lights_and_tab_goes_on_to_its_roof() {
+    let mut h = wide(ROOF);
+    let (id, _) = the_roof(&h);
+    let r = h.state_mut().session.execute("fascia", &json!({"roof": id, "edges": [0], "type": "Cornice"}));
+    assert!(r.is_ok(), "{r:?}");
+    press(&mut h, "Default 3D View");
+    let q = on_fascia(&h, id, 0);
+    let at = hover(&mut h, q);
+    assert_eq!(h.state().sweep_hot(), Some((id, 0)), "the fascia, not its roof");
+    // On the roof's slope nothing of it lights but the roof.
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h).1);
+    hover(&mut h, [4000.0, 1500.0, z + 1500.0 * 30f64.to_radians().tan() + 300.0]);
+    assert_eq!(h.state().sweep_hot(), None);
+    // Tab goes on to the roof, and a click there takes the roof.
+    hover(&mut h, q);
+    key(&mut h, Key::Tab);
+    assert_eq!(h.state().sweep_hot(), None, "Tab goes on to the roof");
+    click_at(&mut h, at);
+    assert_eq!((h.state().selection.clone(), h.state().fascia_selected()), (vec![id], None), "the roof itself");
 }
 
 /// `script`'s project as one from before the starter fascias: no fascia type, and none of the profiles in `script` but its own.

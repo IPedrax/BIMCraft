@@ -5301,12 +5301,17 @@ impl BimApp {
         }
         // With a wall sweep picked (Modify | Wall Sweeps), that sweep, and never the wall.
         if let Some((wall, sweep)) = self.sweep_sel.take() {
-            self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep}));
+            // Its wall is selected with it: let go, so that a second Delete doesn't take it.
+            if self.run("wall_sweep_remove", json!({"wall": wall, "sweep": sweep})).is_some() {
+                self.selection.clear();
+            }
             return;
         }
         // With a fascia picked (Modify | Fascias), that fascia, and never the roof.
         if let Some((roof, fascia)) = self.fascia_sel.take() {
-            self.run("fascia_remove", json!({"roof": roof, "fascia": fascia}));
+            if self.run("fascia_remove", json!({"roof": roof, "fascia": fascia})).is_some() {
+                self.selection.clear();
+            }
             return;
         }
         // With one framing member picked, it's left out, and never the wall.
