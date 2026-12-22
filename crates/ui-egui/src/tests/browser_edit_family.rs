@@ -15,8 +15,10 @@ fn in_browser<'a>(h: &'a Harness<BimApp>, label: &'a str) -> egui_kittest::Node<
     entries.min_by(|a, b| a.rect().center().y.total_cmp(&b.rect().center().y)).unwrap()
 }
 
-/// Opens the Project Browser's right-click menu on `label`.
+/// Opens the Project Browser's right-click menu on `label`, scrolled into view first.
 fn open_menu(h: &mut Harness<BimApp>, label: &str) {
+    in_browser(h, label).scroll_to_me();
+    h.run();
     in_browser(h, label).click_secondary();
     h.run();
 }
