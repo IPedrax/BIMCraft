@@ -7,6 +7,7 @@ use crate::model::{Element, Model, RAILING_INSET, Railing, Ramp, Side, Stair, St
 use crate::walls::Plane;
 
 pub mod treads;
+pub mod trim;
 
 /// A run: from the middle of its foot, `start`, along unit `u`, `length` long, from height `z.0`
 /// up to `z.1`. A stair's has `risers` risers, its first at its start and its last at its end.
@@ -1972,7 +1973,33 @@ pub type Tagged = (PartKind, Vec<P2>, Plane, Plane);
 #[derive(Clone, Debug)]
 pub struct Solid {
     pub kind: PartKind,
+    pub role: Role,
     pub shape: Shape,
+}
+
+/// What a solid of a stair is of its part: the part itself, or a moulding on it, which may have a material of its own.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Role {
+    #[default]
+    Body,
+    Nosing,
+    Cove,
+}
+
+impl Solid {
+    /// The name of the material it is of in a stair of type `t`, none for the usual grey: the structure's or the finish's; a
+    /// nosing's own, else its tread's; a cove's own, else the riser's it stands against.
+    pub fn material<'a>(&self, t: &'a crate::model::StairType) -> &'a str {
+        let first = |names: [&'a String; 2]| names.into_iter().find(|n| !n.is_empty()).map_or("", String::as_str);
+        let finish = || first([&t.cover_material, &t.material]);
+        let of = |finished: bool| if finished { finish() } else { t.material.as_str() };
+        match self.role {
+            Role::Nosing if !t.nosing_material.is_empty() => &t.nosing_material,
+            Role::Cove if !t.cove_material.is_empty() => &t.cove_material,
+            Role::Cove => of(t.riser_cover > 0.0),
+            Role::Body | Role::Nosing => of(self.kind == PartKind::Finishes),
+        }
+    }
 }
 
 /// The shape of a stair's solid.
@@ -2006,8 +2033,10 @@ impl Shape {
     pub fn creases(&self) -> Vec<[crate::view3d::P3; 2]> {
         use std::collections::BTreeMap;
         type Key = [i64; 3];
+        // An edge's ends, and which way each face that meets there looks.
+        type Met = ([crate::view3d::P3; 2], Vec<[f64; 3]>);
         let key = |p: &crate::view3d::P3| -> Key { [0, 1, 2].map(|i| (p[i] * 100.0).round() as i64) };
-        let mut edges: BTreeMap<(Key, Key), ([crate::view3d::P3; 2], Vec<[f64; 3]>)> = BTreeMap::new();
+        let mut edges: BTreeMap<(Key, Key), Met> = BTreeMap::new();
         for [a, b, c] in self.tris() {
             let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
             let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -2032,7 +2061,7 @@ impl Shape {
 /// Every solid of a stair as its type builds it, its structure's and the finishes over it (of kind `Finishes`): the one list
 /// the 3D view and IFC read. None for a stair of no type, which is solid down to its level.
 pub fn solids(m: &Model, st: &Stair) -> Option<Vec<Solid>> {
-    let prism = |(kind, ring, low, high): Tagged| Solid { kind, shape: Shape::Prism(ring, low, high) };
+    let prism = |(kind, ring, low, high): Tagged| Solid { kind, role: Role::Body, shape: Shape::Prism(ring, low, high) };
     let mut out: Vec<Solid> = structure(m, st)?.into_iter().map(prism).collect();
     out.extend(treads::shaped(m, st));
     out.extend(flat_covers(m, st).into_iter().map(|(ring, low, high)| prism((PartKind::Finishes, ring, low, high))));
@@ -2590,7 +2619,7 @@ fn flat_covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
         }
         // What the last riser climbs onto (a landing, the floor, a tread level with it) stands out over it as a tread
         // does, the finish's nosing.
-        if fin > 0.0 && run.risers > 0 {
+        if fin > 0.0 && run.risers > 0 && !treads::trimmed(t, st) {
             let ring = |x0: f64, x1: f64| rect(run.length - front + x0, run.length - front + x1, right - side, left + side);
             profiled(&mut out, profile, fin, run.z.1, front, ring);
         }
@@ -2617,7 +2646,7 @@ fn flat_covers(m: &Model, st: &Stair) -> Vec<(Vec<P2>, Plane, Plane)> {
     let nosings = all_nosings(m, st, &l);
     for s in &nosings {
         let strip = |w: f64| ccw(vec![s.a, s.b, s.b + s.out * w, s.a + s.out * w]);
-        if fin > 0.0 && ahead > 0.0 {
+        if fin > 0.0 && ahead > 0.0 && !trim::apart(t) {
             let ring = |x0: f64, x1: f64| {
                 ccw(vec![s.a + s.out * (ahead - x1), s.b + s.out * (ahead - x1), s.b + s.out * (ahead - x0), s.a + s.out * (ahead - x0)])
             };

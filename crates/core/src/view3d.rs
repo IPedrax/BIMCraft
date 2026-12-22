@@ -3082,12 +3082,14 @@ fn solids_in_with(
                 for solid in stairs::solids(m, st).unwrap_or_default() {
                     let finished = solid.kind == stairs::PartKind::Finishes;
                     match solid.shape {
-                        stairs::Shape::Prism(ring, low, high) => {
+                        stairs::Shape::Prism(ref ring, low, high) => {
+                            let ring = ring.clone();
                             if finished { &mut finishes } else { &mut own }.push((solid.kind, ring, low, high));
                         }
                         // The treads and the stringer of an open side.
-                        stairs::Shape::Mesh { tris, .. } => {
-                            let (color, tex) = paint(if finished { &finish } else { &structure });
+                        stairs::Shape::Mesh { ref tris, .. } => {
+                            let (color, tex) = paint(t.map_or("", |t| solid.material(t)));
+                            let tris = tris.clone();
                             out.push(Solid::Mesh {
                                 owner: id,
                                 color,

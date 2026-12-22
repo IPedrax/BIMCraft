@@ -86,6 +86,15 @@ pub struct Section {
 /// The section profile family type `p` gives a rail, or why it can't give one: the family the project's, a profile
 /// family, the type its, and its lines closing into outlines.
 pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
+    profile_section_seeded(m, p, &Default::default())
+}
+
+/// [`profile_section`], the family's parameters `seeds` names set to what it says.
+pub fn profile_section_seeded(
+    m: &Model,
+    p: &RailProfile,
+    seeds: &std::collections::BTreeMap<String, crate::family::Val>,
+) -> Result<Section, String> {
     let f = m
         .families
         .get(&p.family)
@@ -98,7 +107,7 @@ pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
         return Err(format!("profile `{}` has no type `{}` (there are: {})", p.family, p.type_name, names.join(", ")));
     }
     let regions = f
-        .profile_regions(&p.type_name, &Default::default())
+        .profile_regions(&p.type_name, seeds)
         .map_err(|e| format!("profile `{}` type `{}` doesn't make an outline: {e}", p.family, p.type_name))?;
     let rings: Vec<&Vec<P2>> = regions.iter().map(|r| &r.outer).filter(|r| r.len() >= 3).collect();
     if rings.is_empty() {
@@ -115,7 +124,7 @@ pub fn profile_section(m: &Model, p: &RailProfile) -> Result<Section, String> {
     let (width, depth) = (hi.0 - lo.0, hi.1 - lo.1);
     if !(width > 0.0 && depth > 0.0 && width.is_finite() && depth.is_finite() && width.max(depth) <= crate::model::MAX_COORD) {
         return Err(format!(
-            "profile `{}` type `{}` is {width} by {depth} mm; a rail's section has a width and a depth",
+            "profile `{}` type `{}` is {width} by {depth} mm; a section swept along a line has a width and a depth",
             p.family, p.type_name
         ));
     }

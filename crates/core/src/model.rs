@@ -340,6 +340,9 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// `nosing_return` and `nosing_cove`, the sides swapped on a stair (`Stair.swap_stringers`); a type's `finish_profile` shapes
 /// a free-standing tread with no finish too, which it left square before. A build that reads 22 without them draws closed
 /// stringers, and leaves them out when it saves.
+/// 22 also: a stair type's nosing and cove may be drawn by profile families and have materials of their own
+/// (`StairType.nosing_profile`, `nosing_material`, `cove_profile`, `cove_material`). A build of 22 without them draws the shapes
+/// its sizes give, which the profiles set, and leaves them out when it saves.
 /// 22 also: a family's form may be made by its code (`Form::code`, Model by Code: `family::code`), its shapes worked out
 /// from the family's parameters whenever it is built. A build that reads up to 21 refuses a file of 22 as newer, and an earlier
 /// build of 22 would leave the code out and refuse the form, which then has nothing to make it of; a file of 21 holds none,
@@ -4996,6 +4999,20 @@ pub struct StairType {
     /// A cove this high and wide under the nosing, against the riser, returned with it (not on a monolithic stair). 0: none.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub nosing_cove: f64,
+    /// The profile family its nosing is drawn by, in place of `finish_profile`: everything past the riser's (finished) face,
+    /// its origin there at the tread's top. It sets how far the nosing, and its return, stand out. Not on a monolithic stair.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nosing_profile: Option<RailProfile>,
+    /// What its nosing is made of, as a piece of its own; none for the tread's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub nosing_material: String,
+    /// The profile family its cove is drawn by, its origin where the tread's underside meets the riser's face. It sets
+    /// `nosing_cove`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cove_profile: Option<RailProfile>,
+    /// What its cove is made of; none for the riser's.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub cove_material: String,
     /// In plan: the head at the top of the walk line, the mark at its foot, and the break mark where the cut plane
     /// passes.
     #[serde(default, skip_serializing_if = "ArrowHead::is_usual")]
@@ -5156,6 +5173,11 @@ impl CutMark {
 }
 
 impl StairType {
+    /// The materials it names, each none (empty) or a name.
+    pub fn materials_mut(&mut self) -> [&mut String; 4] {
+        [&mut self.material, &mut self.cover_material, &mut self.nosing_material, &mut self.cove_material]
+    }
+
     /// What carries its treads: as it says, else as its sizes say.
     pub fn built(&self) -> Construction {
         self.construction.unwrap_or(if self.waist > 0.0 {
@@ -13424,11 +13446,18 @@ impl Model {
                 return Err(format!("stair type `{n}`: `{what}` names a pattern in {MAX_TEXT} characters at most"));
             }
         }
-        for (what, name) in [("material", &t.material), ("cover_material", &t.cover_material)] {
+        let materials = [
+            ("material", &t.material),
+            ("cover_material", &t.cover_material),
+            ("nosing_material", &t.nosing_material),
+            ("cove_material", &t.cove_material),
+        ];
+        for (what, name) in materials {
             if !name.is_empty() && !self.materials.contains_key(name) {
                 return Err(format!("stair type `{n}`: `{what}` `{name}` isn't in the library; add it with `material`"));
             }
         }
+        crate::stairs::trim::check(self, t).map_err(|e| format!("stair type `{n}`: {e}"))?;
         if t.profile == StepProfile::Slanted && (!t.monolithic() || t.nosing <= 0.0) {
             return Err(format!(
                 "stair type `{n}`: only a monolithic stair can have slanted risers, and they lean back by the `nosing`, so give it a nosing too"
