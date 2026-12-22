@@ -4328,7 +4328,9 @@ impl BimApp {
             self.type_dialog = Some(TypeDialog::new(model, "framing", name, ids.to_vec(), self.show_units));
         }
         if let Some(name) = frame_with {
-            self.run("frame", json!({"ids": ids, "type": name}));
+            if !self.refuse_unframed(ids) {
+                self.run("frame", json!({"ids": ids, "type": name}));
+            }
         }
         // A view's crop: on to all it shows, or off.
         if let (Some(on), &[view]) = (crop, ids) {
@@ -4360,6 +4362,9 @@ impl BimApp {
                     (p["start_offset"], p["end_offset"]) = (json!(0.0), json!(0.0));
                 }
                 p["ids"] = json!(ids);
+                if key == "framing" && !p["framing"].is_null() && self.refuse_unframed(ids) {
+                    return;
+                }
                 if key == "slope"
                     && let Some(pitch) = p["slope"].as_f64()
                     && ids.iter().any(|id| {
