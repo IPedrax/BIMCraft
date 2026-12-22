@@ -397,7 +397,11 @@ A selected grid's ends are grips by the same code: a drag lengthens, shortens or
 A click is made where the button was, not where the hand has got to. egui reads a click's position, and what lay under it, from the
 pointer's last position in the frame, and counts two clicks in a frame as one, so a hand that moves on in the time between frames
 (fast drawing) would click elsewhere, or once: `BimApp::pace` (run by `raw_input_hook`, with `show` asking for the frame that takes
-the rest) cuts a window's events after each button press or release, and tests hand events over through `deliver`. egui also takes a
+the rest) cuts a window's events after a complete click — a press and its release with no movement past egui's click distance stay
+in one frame, so a slow frame doesn't time the click past egui's click limit — or after the first button event of a drag or a
+flick; tests hand events over through `deliver`. On slow frames `BimApp` stretches egui's `max_click_duration` to 2.5 frame
+intervals (at most 5 s, back to egui's default on a fast render) so a press and release that do land in different frames still
+count as a click. egui also takes a
 press and release more than six points apart for no click (a drag, if a frame falls between), which a hand clicking on the move
 makes, so for every tool but Modify that is a click where the button went down (`BimApp::clicked_at`, where the plan, sections and
 sheets take their clicks), and what lay under it is read there (`under_at`), not where the hand has got to. In Modify a drag is its
@@ -519,10 +523,13 @@ queued), and the pan's frames alternated between about 1050 ms and 50 to 90 ms, 
 `main` reads the adapter's type when the window comes up (`pacing::software`: type `Cpu`, or a known rasterizer's name), the log's
 `window up:` line names it (`(Dx12, Cpu, software rendering, …)`), and `BimApp::software_rendering` says so once on the status bar and on
 Settings > Performance. On a software adapter the surface is Fifo with one frame in flight (`pacing::surface_for`: Mailbox renders frames
-only to throw them away), and the pacer paces frames by their cost (`Pacer::every_for`): a running average of the time from one frame's
-start to the next (a gap of over 1.5 s is a pause, not a cost), and frames no closer than that over `BUDGET` (0.5), so a 400 ms frame is
-followed by 400 ms of rest, never more than a second. Input that comes meanwhile is gathered into the next frame, and `BimApp::pace`
-still cuts it after a click, so a click lands where it was made. Settings > Performance > Frame rate limit (Automatic, 60, 30, 15, 10;
+only to throw them away), and the pacer paces frames by their work (`Pacer::took`, `Pacer::every_for`): a running average of
+the frame's own pass and drawing, never the wait before it (so the wait can't feed back and grow the interval; a gap of over
+1.5 s is a pause, not a cost), and frames no closer than that over `BUDGET` (0.5), so a 400 ms frame is followed by 400 ms of
+rest, never more than a second. A frame that brings pointer or keyboard input skips the software adapter's budget wait (the
+monitor's interval and the user's Limit still hold), so a click is answered in one pass rather than after the rest. Input that
+comes meanwhile is gathered into the next frame, and `BimApp::pace` still cuts it after a click, so a click lands where it was
+made. Settings > Performance > Frame rate limit (Automatic, 60, 30, 15, 10;
 `frame_limit` in `settings.json`, `pacing::Limit`) caps the rate on any adapter; on Linux, where vsync paces a card, a limit makes the
 pacer wait too (`Pacer::active`). `BIMCRAFT_SOFTWARE=1` draws on a software adapter anyway (DirectX 12's WARP on Windows; on Linux
 lavapipe where Mesa has it), to reproduce a machine with no card, or for a user whose driver is broken; like `WGPU_BACKEND` it is never
