@@ -182,3 +182,74 @@ fn a_tag_in_a_callout_of_an_elevation_points_through_its_parent_and_keeps_to_its
     assert!(e.contains("doesn't see"), "{e}");
     assert!(s.execute("tag", &json!({"view": callout})).unwrap_err().contains("nothing to tag"));
 }
+
+/// The marks of the doors and windows with a tag in `view`, in order.
+fn tagged_in(s: &Session, view: u64) -> Vec<String> {
+    let mut marks: Vec<String> = (s.model.elements.values())
+        .filter_map(|e| match e {
+            Element::Tag(t) if t.view == Some(s.model.guid(view)) => match s.model.elements.get(t.host) {
+                Some(Element::Door(o) | Element::Window(o)) => Some(o.mark.clone()),
+                other => panic!("a tag of {other:?}"),
+            },
+            _ => None,
+        })
+        .collect();
+    marks.sort();
+    marks
+}
+
+/// A box of walls with windows on three sides, an elevation of its south side seeing all of it and a section across the middle
+/// looking north.
+fn windows_all_round(s: &mut Session) -> (Value, u64, u64) {
+    let walls = run(s, "wall", json!({"points": [[0, 0], [8000, 0], [8000, 6000], [0, 6000]], "closed": true}))["ids"].clone();
+    for (wall, offset, mark) in [(0, 2000, "S1"), (0, 6000, "S2"), (1, 4500, "E1"), (2, 4000, "N1")] {
+        run(s, "window", json!({"wall": walls[wall], "offset": offset, "mark": mark}));
+    }
+    let south = run(s, "elevation", json!({"name": "South", "start": [-500, -3000], "end": [8500, -3000]}))["id"].as_u64().unwrap();
+    let mid = run(s, "section", json!({"name": "Mid", "start": [-500, 3000], "end": [8500, 3000]}))["id"].as_u64().unwrap();
+    (walls, south, mid)
+}
+
+#[test]
+fn tag_all_in_a_vertical_view_skips_what_is_hidden_or_edge_on_and_ids_still_tag_it() {
+    let mut s = Session::new();
+    let (_, south, mid) = windows_all_round(&mut s);
+    // From outside, the south wall hides the north one's window, and the east wall's is edge-on.
+    run(&mut s, "tag", json!({"view": south}));
+    assert_eq!(tagged_in(&s, south), ["S1", "S2"]);
+    let e = s.execute("tag", &json!({"view": south})).unwrap_err();
+    assert!(e.contains("nothing to tag") && e.contains("`ids`"), "{e}");
+    // From the middle, looking north, the north wall's is in the open.
+    run(&mut s, "tag", json!({"view": mid}));
+    assert_eq!(tagged_in(&s, mid), ["N1"]);
+    // One picked is tagged, hidden or not.
+    let hidden = s.model.elements.iter().find_map(|(id, e)| matches!(e, Element::Window(o) if o.mark == "N1").then_some(*id)).unwrap();
+    run(&mut s, "tag", json!({"view": south, "ids": [hidden]}));
+    assert_eq!(tagged_in(&s, south), ["N1", "S1", "S2"]);
+}
+
+#[test]
+fn tag_all_skips_a_window_behind_a_wall_and_takes_one_a_column_covers_a_little_of() {
+    let mut s = Session::new();
+    let (_, south, _) = windows_all_round(&mut s);
+    // A garden wall in front of S1; a thin post in front of the middle of S2.
+    let screen = run(&mut s, "wall", json!({"points": [[1000, -1500], [3000, -1500]]}))["ids"][0].clone();
+    run(&mut s, "column", json!({"at": [6000, -1500]}));
+    run(&mut s, "tag", json!({"view": south}));
+    assert_eq!(tagged_in(&s, south), ["S2"]);
+    // The garden wall gone, S1 is there to tag.
+    run(&mut s, "delete", json!({"ids": [screen]}));
+    run(&mut s, "tag", json!({"view": south}));
+    assert_eq!(tagged_in(&s, south), ["S1", "S2"]);
+}
+
+#[test]
+fn tag_all_by_category_skips_what_a_wall_hides() {
+    let mut s = Session::new();
+    let (_, south, mid) = windows_all_round(&mut s);
+    // A column inside the box, north of the section's line.
+    run(&mut s, "column", json!({"at": [4000, 4500]}));
+    let e = s.execute("tag", &json!({"view": south, "category": "column"})).unwrap_err();
+    assert!(e.contains("nothing to tag"), "{e}");
+    assert_eq!(run(&mut s, "tag", json!({"view": mid, "category": "column"}))["ids"].as_array().map(Vec::len), Some(1));
+}

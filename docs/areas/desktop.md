@@ -578,7 +578,8 @@ box's), which `Model::tag_anchor` puts in the view; `move` and a host's move wor
 `render::section_finish` alone, and only while the view sees its host (`Model::tag_seen_in`: along the line, between the clips, in the
 crop, and shown by the view's graphics); a callout of the section is its own view and has its own tags, as Revit's views do. `tag {view}`
 tags what the view sees, refusing what it doesn't, and Tag All there takes the doors and windows (or `category`) it sees with no tag in
-it; a door's or window's tag sits on it by default. Horizontal and Vertical are as in a plan; Model lies along a run's slope as the view
+it, but none a reader can't see (`tag_sight.rs`, from the view's hidden-line picture): hidden behind something, or a door or window
+edge-on; `ids`, or a click, still tags those. A door's or window's tag sits on it by default. Horizontal and Vertical are as in a plan; Model lies along a run's slope as the view
 sees it, and level for the rest. The Tag tool works in a section's or elevation's canvas (`section.rs`): a click on an element tags it there.
 
 Type Properties (`typeprops.rs`). Every kind of type opens in one dialog, after Revit's: the shared title bar, then `head` (Family, shown and not picked, and

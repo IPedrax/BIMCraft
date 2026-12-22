@@ -8040,7 +8040,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23297
+#: crates/core/src/commands.rs:23299
 msgid "Dependent"
 msgstr "Závislý"
 
@@ -8146,7 +8146,7 @@ msgstr "Odpojit horní část / základnu"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23090
+#: crates/core/src/commands.rs:23092
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -30133,7 +30133,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Odemknout zarovnání"
 
-#: crates/core/src/commands.rs:23670
+#: crates/core/src/commands.rs:23672
 msgid "Unnamed"
 msgstr "Nepojmenovaný"
 
