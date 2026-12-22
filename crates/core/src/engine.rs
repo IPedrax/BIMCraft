@@ -1003,7 +1003,7 @@ impl Session {
                     crate::elevation::keep(self, &before, verified);
                 }
                 // A dimension to a wall layer the command took away loses it, as Revit drops it, and the reply warns.
-                let layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
+                let mut layer_notes = if cmd.undoable { crate::dims::drop_lost_layers(self, &before) } else { Vec::new() };
                 // Locked and equal dimensions moved what they measure to as the command moved it.
                 if cmd.undoable {
                     // A roof's fascias keep to its eaves where the command changed its footprint: by where they lie where it
@@ -1011,6 +1011,8 @@ impl Session {
                     let redrawn = cmd.id == "edit_boundary" || (cmd.id == "modify" && params.get("boundary").is_some());
                     crate::fascia::keep(self, &before, redrawn);
                     crate::constraints::keep(self, &before)?;
+                    // A floor's Pick Walls lines follow the walls the command changed, the locks' moves too, in its step (#680).
+                    layer_notes.extend(crate::pick_walls::follow(self, &before)?);
                     // A room's own floor and ceiling follow its boundary, on the levels the command changed.
                     crate::rooms::follow(self, &before)?;
                     // A hardscape on a toposolid lies on it again where the command reshaped the ground.

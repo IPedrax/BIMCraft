@@ -1547,6 +1547,15 @@ const OWN: &[(&str, usize, &[Own])] = &[
             PHASE_CREATED,
             PHASE_DEMOLISHED,
             DESIGN_OPTION,
+            // What a framing plan and a header schedule call it: its size as named (`2x10`), species, grade, plies and mark,
+            // and a header's opening and its length (Revit's framing schedules say Length; Length here is every member's cut length).
+            (msg!("Size"), Kind::Text, From::Key("size")),
+            (msg!("Species"), Kind::Text, From::Key("species")),
+            (msg!("Grade"), Kind::Text, From::Key("grade")),
+            (msg!("Plies"), Kind::Number, From::Key("plies")),
+            (msg!("Mark"), Kind::Text, From::Key("mark")),
+            (msg!("Opening"), Kind::Text, From::Key("opening")),
+            (msg!("Header Length"), Kind::Length, From::Key("width")),
         ],
     ),
     (
@@ -2659,7 +2668,22 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
             _ => continue,
         };
         let Ok(Some(f)) = crate::framing::of(m, id) else { continue };
+        let ft = m.types.framing.get(&f.type_name);
+        let text = |x: &Option<String>| x.as_deref().map_or(Value::Null, |x| Value::String(x.trim().to_string()));
         for member in &f.members {
+            // A wall's header is keyed by its opening's GUID (`<guid>/header`): that opening, and the header's length as its width.
+            let opening = (member.role == crate::framing::Role::Header)
+                .then(|| member.key.strip_suffix("/header"))
+                .flatten()
+                .and_then(|g| serde_json::from_value::<crate::model::Guid>(Value::String(g.to_string())).ok())
+                .and_then(|g| match m.elements.get(g) {
+                    // As people know it: its mark, else its type's name.
+                    Some(Element::Door(o) | Element::Window(o)) => {
+                        Some(if o.mark.trim().is_empty() { o.type_name.clone() } else { o.mark.trim().to_string() })
+                    }
+                    _ => None,
+                });
+            let mark = crate::framing::edit::of(m, id, &member.key).and_then(|e| e.mark.clone());
             let [t, d] = member.section;
             let section = match member.plies {
                 1 => format!("{} x {}", number(t), number(d)),
@@ -2673,6 +2697,9 @@ fn framing_members(m: &Model) -> Vec<(Id, &Element, Value)> {
                     "id": id, "host": f.host, "host_type": type_name, "framing_type": f.type_name, "role": member.role.name(),
                     "section": section, "length": length, "stock": crate::framing::stock(member.length, &f.stock), "level": level,
                     "key": member.key,
+                    "size": crate::framing::tags::size_text_plain(m, &f, member), "species": ft.map_or(Value::Null, |t| text(&t.species)),
+                    "grade": ft.map_or(Value::Null, |t| text(&t.grade)), "plies": member.plies, "mark": mark,
+                    "opening": opening, "width": opening.map(|_| length),
                 }),
             ));
         }

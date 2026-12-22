@@ -413,12 +413,7 @@ pub fn face_line(m: &Model, id: Id, face: Face, offset: f64) -> Option<Curve> {
 /// [`face_line`], its joins found through `index` when there is one.
 pub(crate) fn face_line_in(m: &Model, id: Id, face: Face, offset: f64, index: Option<&Index>) -> Option<Curve> {
     let w = m.wall(id)?;
-    let base = face_offset(m, w, face).or_else(|| match face {
-        Face::ExteriorCore => face_offset(m, w, Face::ExteriorFinish),
-        Face::InteriorCore => face_offset(m, w, Face::InteriorFinish),
-        _ => None,
-    })?;
-    let at = base + face.away(offset);
+    let at = face_at(m, w, face, offset)?;
     let axis = Axis::of(w);
     // A face that is one of the layers' boundaries keeps the corner a compound type shares; any other line is cut
     // where the wall's cap crosses it.
@@ -435,6 +430,30 @@ pub(crate) fn face_line_in(m: &Model, id: Id, face: Face, offset: f64, index: Op
     for (i, end) in ends.iter().enumerate() {
         let last = line.len() - 1;
         line[if i == 0 { 0 } else { last }] = on_cap(&axis, &end.outline, i == 1, at);
+    }
+    curve_of(&axis, line, at)
+}
+
+/// How far from the location line a face lies, `offset` out from it (a core face of a wall with no core is its finish's).
+fn face_at(m: &Model, w: &Wall, face: Face, offset: f64) -> Option<f64> {
+    let base = face_offset(m, w, face).or_else(|| match face {
+        Face::ExteriorCore => face_offset(m, w, Face::ExteriorFinish),
+        Face::InteriorCore => face_offset(m, w, Face::InteriorFinish),
+        _ => None,
+    })?;
+    Some(base + face.away(offset))
+}
+
+/// [`face_line`] along the wall's own run, its ends not cut where it joins others: where the face lies in plan, read
+/// without the heights a join needs. A roof bearing on its walls reads this, since the tops of walls attached to it are
+/// worked out from the roof.
+pub(crate) fn face_line_plan(m: &Model, id: Id, face: Face, offset: f64) -> Option<Curve> {
+    let w = m.wall(id)?;
+    let at = face_at(m, w, face, offset)?;
+    let axis = Axis::of(w);
+    let line = axis.points(0.0, axis.length(), at);
+    if line.len() < 2 {
+        return None;
     }
     curve_of(&axis, line, at)
 }
