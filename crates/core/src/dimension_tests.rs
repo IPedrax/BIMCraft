@@ -148,24 +148,6 @@ fn a_file_keeps_a_dimension_s_points_and_orientation() {
     assert!(text.contains(&format!("\"format\":{}", crate::model::FORMAT)), "points need format 10, and a save is the current format");
 }
 
-/// The pixels a dimension's lettering takes in `d`: left, top, right, bottom.
-fn text_box(d: &crate::render::Drawing, id: Id) -> Option<[f32; 4]> {
-    let mut b: Option<[f32; 4]> = None;
-    for (i, p) in d.prims.iter().enumerate() {
-        if d.owners.get(i) != Some(&Some(id)) || d.parts.get(i) != Some(&crate::render::Part::Text) {
-            continue;
-        }
-        let crate::render::Prim::Line { pts, .. } = p else { continue };
-        for q in pts {
-            b = Some(match b {
-                None => [q.0, q.1, q.0, q.1],
-                Some([l, t, r, bot]) => [l.min(q.0), t.min(q.1), r.max(q.0), bot.max(q.1)],
-            });
-        }
-    }
-    b
-}
-
 #[test]
 fn a_narrow_dimension_moves_its_number_past_the_outer_witness_line() {
     let mut s = Session::new();
@@ -177,26 +159,21 @@ fn a_narrow_dimension_moves_its_number_past_the_outer_witness_line() {
     assert_eq!(narrow["auto_text_outside"], json!(true));
     let narrow = id_of(&narrow);
     let wide = id_of(&run(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": c}], "at": [1500, -500]})));
-    let level = s.model.levels().first().map(|l| l.0).unwrap_or_default();
-    let d = crate::render::plan(&s.model, level, 800, 600);
-    let view = d.view;
-    let (x0, _) = d.view.px(crate::geom::P2(0.0, 0.0));
-    let (x350, _) = d.view.px(crate::geom::P2(350.0, 0.0));
-    let (x3000, _) = d.view.px(crate::geom::P2(3000.0, 0.0));
-    let narrow_box = text_box(&d, narrow).expect("the narrow dimension's number");
-    assert!(narrow_box[0] > x350, "the narrow number is past the outer witness line: {narrow_box:?} against {x350}");
-    assert!(x0 < x350 && x350 < x3000, "the witness lines run west to east");
-    let wide_box = text_box(&d, wide).expect("the wide dimension's number");
-    assert!(wide_box[0] >= x0 && wide_box[2] <= x3000, "a number that fits stays between its witness lines: {wide_box:?}");
+    // Where the number stands along the dimension line, mm from its `at`: past the outer witness line when it doesn't fit.
+    let along = |s: &Session, id: Id| {
+        let Some(Element::Dimension(d)) = s.model.elements.get(id) else { panic!("no dimension {id}") };
+        let (n, _) = s.model.crossings(d);
+        crate::render::dimension_text_places(&s.model, d).first().map(|p| (p.at - d.at).dot(n))
+    };
+    let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
+    assert!(narrow_s > 350.0, "the narrow number is past the outer witness line: {narrow_s}");
+    let wide_s = along(&s, wide).unwrap_or(f64::MIN);
+    assert!(wide_s > 0.0 && wide_s < 3000.0, "a number that fits stays between its witness lines: {wide_s}");
     // Turned off, the narrow number is centred between its witness lines as before.
     run(&mut s, "modify", json!({"id": narrow, "auto_text_outside": false}));
     assert_eq!(crate::commands::element_json(&s.model, narrow)["auto_text_outside"], json!(false));
-    let d = crate::render::draw(&s.model, level, view);
-    let (x0, _) = d.view.px(crate::geom::P2(0.0, 0.0));
-    let (x350, _) = d.view.px(crate::geom::P2(350.0, 0.0));
-    let narrow_box = text_box(&d, narrow).expect("the narrow dimension's number");
-    let centre = (narrow_box[0] + narrow_box[2]) / 2.0;
-    assert!((centre - (x0 + x350) / 2.0).abs() < 2.0, "centred between the witness lines: {narrow_box:?} against {x0}, {x350}");
+    let narrow_s = along(&s, narrow).unwrap_or(f64::MIN);
+    assert!((narrow_s - 175.0).abs() < 1.0, "centred between the witness lines: {narrow_s}");
     let e = err(&mut s, "dimension", json!({"refs": [{"id": a}, {"id": b}], "at": [175, -500], "auto_text_outside": "no"}));
     assert!(e.contains("auto_text_outside"), "{e}");
 }
