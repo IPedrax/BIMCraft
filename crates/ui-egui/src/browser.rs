@@ -398,6 +398,9 @@ impl Node {
         }
         let left: Vec<String> = words.iter().filter(|w| spans(&self.label, w).is_none()).cloned().collect();
         out.extend(self.pick());
+        if matches!(self.act, Act::Open(Sheet::Paper(_))) && !self.open && left.is_empty() {
+            return;
+        }
         for k in &self.kids {
             k.picks(&left, out);
         }
@@ -410,6 +413,9 @@ impl Node {
         }
         let left: Vec<String> = words.iter().filter(|w| spans(&self.label, w).is_none()).cloned().collect();
         out.extend(self.sel.clone());
+        if matches!(self.act, Act::Open(Sheet::Paper(_))) && !self.open && left.is_empty() {
+            return;
+        }
         for k in &self.kids {
             k.sels(&left, out);
         }
@@ -1464,6 +1470,7 @@ impl BimApp {
                 .map(|(id, name)| {
                     let mut node = self.view_leaf(&name, Sheet::Paper(id)).renamed(Ren::Sheet(id));
                     node.kids = self.sheet_kids(id);
+                    node.open = self.browser_sheets_open.contains(&id);
                     node
                 })
                 .collect();
