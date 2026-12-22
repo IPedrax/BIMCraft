@@ -3266,17 +3266,13 @@ impl BimApp {
             self.edit_note(id);
             return;
         }
-        // On a dimension, its text: the number under the cursor's, as Revit's Dimension Text. The widget over a selected
-        // dimension's number may take the click, so the pointer's own double click counts too.
-        let double = response.double_clicked() || ui.input(|i| i.pointer.button_double_clicked(PointerButton::Primary));
-        if double
+        // On a dimension, its text: the number under the cursor's, as Revit's Dimension Text.
+        if response.double_clicked()
             && !writing
             && let (Some(q), Some(Element::Dimension(dim))) = (local, hovered.and_then(|id| model.elements.get(id)))
             && let Some(id) = hovered
         {
-            let ceiling = matches!(self.sheet, Sheet::Ceiling(_));
-            let number = dimension_text_under(&model, key, ceiling, &view, rect, q).filter(|(d, _)| *d == id).map(|(_, s)| s);
-            let segment = number.unwrap_or_else(|| model.dimension_segment_at(dim, view.mm(q)));
+            let segment = model.dimension_segment_at(dim, view.mm(q));
             self.dimension_text_dialog = Some(crate::dimtypes::DimensionTextDialog::new(&model, id, segment));
             return;
         }
