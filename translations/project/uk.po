@@ -437,7 +437,7 @@ msgstr "Скло"
 
 #: crates/core/src/schedule.rs:1497
 msgid "Grade"
-msgstr ""
+msgstr "Сорт"
 
 #: crates/core/src/fills.rs:401
 #: crates/core/src/model.rs:7367
@@ -516,7 +516,7 @@ msgstr "Гіпсокартон"
 
 #: crates/core/src/framing/tags.rs:74
 msgid "HDR"
-msgstr ""
+msgstr "ПЕРЕМ."
 
 #: crates/core/src/schedule.rs:1352
 msgid "Habit"
@@ -536,7 +536,7 @@ msgstr "Висота узголівʼя"
 
 #: crates/core/src/schedule.rs:1501
 msgid "Header Length"
-msgstr ""
+msgstr "Довжина перемички"
 
 #: crates/core/src/family.rs:345
 msgid "Height"
@@ -587,7 +587,7 @@ msgstr "Інвазивна в"
 
 #: crates/core/src/framing/tags.rs:147
 msgid "JOISTS"
-msgstr ""
+msgstr "БАЛКИ"
 
 #: crates/core/src/schedule.rs:1488
 #: crates/core/src/schedule.rs:1516
@@ -663,7 +663,7 @@ msgstr "МДФ"
 
 #: crates/core/src/framing/tags.rs:149
 msgid "MEMBERS"
-msgstr ""
+msgstr "ЕЛЕМЕНТИ"
 
 #: crates/core/src/panel_schedule.rs:368
 msgid "Mains"
@@ -788,7 +788,7 @@ msgstr "Номер"
 
 #: crates/core/src/framing/tags.rs:184
 msgid "O.C."
-msgstr ""
+msgstr "КРОК"
 
 #: crates/core/src/model.rs:7388
 #: crates/core/src/model.rs:7470
@@ -801,7 +801,7 @@ msgstr "Зміщення"
 
 #: crates/core/src/schedule.rs:1500
 msgid "Opening"
-msgstr ""
+msgstr "Отвір"
 
 #: crates/core/src/family.rs:349
 #: crates/core/src/schedule.rs:884
@@ -906,7 +906,7 @@ msgstr "Штукатурка"
 
 #: crates/core/src/schedule.rs:1498
 msgid "Plies"
-msgstr ""
+msgstr "Шари"
 
 #: crates/core/src/schedule.rs:1090
 msgid "Points"
@@ -948,7 +948,7 @@ msgstr "Межа ділянки"
 
 #: crates/core/src/framing/tags.rs:146
 msgid "RAFTERS"
-msgstr ""
+msgstr "КРОКВИ"
 
 #: crates/core/src/render.rs:6381
 msgid "REDUNDANT"
@@ -1027,7 +1027,7 @@ msgstr "Відомість приміщень"
 
 #: crates/core/src/framing/tags.rs:148
 msgid "STUDS"
-msgstr ""
+msgstr "СТІЙКИ"
 
 #: crates/core/src/fills.rs:418
 msgid "Sand"
@@ -1167,7 +1167,7 @@ msgstr "Одностулкові двері"
 
 #: crates/core/src/schedule.rs:1495
 msgid "Size"
-msgstr ""
+msgstr "Розмір"
 
 #: crates/core/src/model.rs:5990
 msgid "Sliding"
@@ -1229,7 +1229,7 @@ msgstr "Резерв"
 
 #: crates/core/src/schedule.rs:1496
 msgid "Species"
-msgstr ""
+msgstr "Порода"
 
 #: crates/core/src/steel.rs:544
 msgid "Steel List"
