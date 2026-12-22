@@ -490,7 +490,11 @@ edge raised D over the lowest is the same plane as its eave moved out D over its
 `Model::skeleton_over_moved` (which #918's mitred tops share) takes one weighted skeleton of the footprint with each edge
 so moved, and `roof_faces` cuts each face back to the footprint (piece by piece where that isn't convex, the pieces joined
 again by `geom::joined`, so a slope is one face to what draws and frames it); with every eave alike nothing moves and the roof is as
-before. A footprint that would fold over itself (an eave raised out past a short edge beside it) is refused, saying so.
+before. An eave then
+ends where its own slope does: at an outside corner a lower slope beside it wraps under its end, and beside an inside corner
+the raised slope runs on past its line, over the start of the lower eave. `Model::eave_extents` gives each eave's stretch of its
+edge, which fascias run along, and a two cut is made only along it (`EaveCut::within`).
+A footprint that would fold over itself (an eave raised out past a short edge beside it) is refused, saying so.
 `edit_boundary` keeps each offset with its edge, as it keeps slopes. `Model::check` refuses a list of the wrong length
 and an offset that isn't finite within ±`MAX_COORD`.
 

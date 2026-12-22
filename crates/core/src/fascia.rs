@@ -144,23 +144,15 @@ pub fn eaves(m: &Model, r: &Roof) -> Vec<usize> {
     (0..r.edges().count()).filter(|k| not_an_eave(m, r, *k).is_none()).collect()
 }
 
-/// Edge `k` of roof `r`'s footprint the way a fascia runs along it: the roof on its left, so the profile's +x (out from the
-/// roof) is to its right.
-fn edge_run(r: &Roof, k: usize) -> Option<(P2, P2)> {
-    let mut first = 0;
-    for (ring, outer) in std::iter::once((&r.boundary, true)).chain(r.courtyards.iter().map(|c| (c, false))) {
-        let n = ring.len();
-        if k < first + n {
-            let i = k - first;
-            let (a, b) = (*ring.get(i)?, *ring.get((i + 1) % n)?);
-            // The roof is inside its boundary and outside its courtyards: on the left of a boundary turning
-            // counter-clockwise and of a courtyard turning clockwise.
-            let turned = (crate::geom::area(ring) < 0.0) == outer;
-            return Some(if turned { (b, a) } else { (a, b) });
-        }
-        first += n;
-    }
-    None
+/// The eaves of roof `r`, by its edges' numbers, each the way a fascia runs along it: the roof on its left, so the profile's +x
+/// (out from the roof) is to its right. As far along its edge as its own slope reaches (`Model::eave_extents`).
+fn edge_runs(m: &Model, r: &Roof) -> Vec<Option<(P2, P2)>> {
+    // The roof is inside its boundary and outside its courtyards: on the left of a boundary turning counter-clockwise and of
+    // a courtyard turning clockwise.
+    let turned = std::iter::once((&r.boundary, true))
+        .chain(r.courtyards.iter().map(|c| (c, false)))
+        .flat_map(|(ring, outer)| std::iter::repeat_n((crate::geom::area(ring) < 0.0) == outer, ring.len()));
+    m.eave_extents(r).into_iter().zip(turned).map(|(run, turned)| run.map(|(a, b)| if turned { (b, a) } else { (a, b) })).collect()
 }
 
 /// Where on a roof's eave the profile of a fascia (or anything else hung along it) has its origin, before its own offsets.
@@ -212,11 +204,12 @@ struct Run {
 /// Fascia `f`'s runs on roof `r`: one for each of its edges that is a level eave of the roof now (one that isn't, a roof
 /// edited under it, is left out until it is again).
 fn runs(m: &Model, r: &Roof, f: &Fascia) -> Vec<Run> {
+    let along = edge_runs(m, r);
     f.edges
         .iter()
         .filter(|k| not_an_eave(m, r, **k).is_none())
         .filter_map(|k| {
-            let (a, b) = edge_run(r, *k)?;
+            let (a, b) = along.get(*k).copied().flatten()?;
             (a.dist(b) > TOL).then(|| Run { a, b, on: eave_origin(m, r, *k, f.at) })
         })
         .collect()
@@ -413,8 +406,9 @@ pub fn eave_near(m: &Model, p: P2, within: f64, shown: &dyn Fn(Id) -> bool) -> O
         if !shown(rid) {
             continue;
         }
+        let along = edge_runs(m, r);
         for k in eaves(m, r) {
-            let Some((a, b)) = edge_run(r, k) else { continue };
+            let Some((a, b)) = along.get(k).copied().flatten() else { continue };
             let d = crate::geom::dist_to_segment(p, a, b);
             if d <= within && best.is_none_or(|(bd, ..)| d < bd) {
                 best = Some((d, rid, k));
@@ -429,12 +423,17 @@ pub fn eave_near(m: &Model, p: P2, within: f64, shown: &dyn Fn(Id) -> bool) -> O
 pub fn eave_line(m: &Model, id: Id, k: usize, at: FasciaAt) -> Option<[P3; 2]> {
     let Some(Element::Roof(r)) = m.elements.get(id) else { return None };
     not_an_eave(m, r, k).is_none().then_some(())?;
-    let (a, b) = edge_run(r, k)?;
+    let run = edge_runs(m, r).get(k).copied().flatten()?;
+    Some(line_on(m, r, k, run, at))
+}
+
+/// The line of a fascia's origin `at` on edge `k` of roof `r`, whose eave runs along `run`.
+fn line_on(m: &Model, r: &Roof, k: usize, (a, b): (P2, P2), at: FasciaAt) -> [P3; 2] {
     let on = eave_origin(m, r, k, at);
     // The roof is on the run's left.
     let shift = (b - a).unit().perp() * on.inward;
     let ((a, b), z) = ((a + shift, b + shift), on.z);
-    Some([[a.0, a.1, z], [b.0, b.1, z]])
+    [[a.0, a.1, z], [b.0, b.1, z]]
 }
 
 /// The line of a level eave nearest pixel `at` of a 3D view seen by `cam`, within `within` pixels, of the roofs `shown`: the
@@ -453,8 +452,10 @@ pub fn eave_at(
         if !shown(rid) {
             continue;
         }
+        let along = edge_runs(m, r);
         for (k, line) in eaves(m, r).into_iter().flat_map(|k| ORIGINS.map(|l| (k, l))) {
-            let Some([p, q]) = eave_line(m, rid, k, line) else { continue };
+            let Some(run) = along.get(k).copied().flatten() else { continue };
+            let [p, q] = line_on(m, r, k, run, line);
             let (p, q) = (cam.project(p), cam.project(q));
             if ![p.0, p.1, p.2, q.0, q.1, q.2].iter().all(|v| v.is_finite()) {
                 continue;

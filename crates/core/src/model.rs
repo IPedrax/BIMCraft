@@ -3546,6 +3546,18 @@ pub const MAX_ROOF_POINTS: usize = 256;
 /// holes in it, clockwise), and the plane its underside lies in.
 pub type Slope = (Vec<Vec<P2>>, walls::Plane);
 
+/// How a two cut ends the eave of one of a roof's slopes (`Model::roof_eave_cuts`).
+struct EaveCut {
+    /// The slope's underside.
+    under: walls::Plane,
+    /// What it is cut to: the roof there starts at the highest of these and `under`.
+    planes: Vec<walls::Plane>,
+    /// Where it is cut, when not all over: on the side each arrow points to of the line across it through its point.
+    within: Vec<(P2, P2)>,
+    /// The slope's face in plan.
+    face: Vec<Vec<P2>>,
+}
+
 /// A pitched footprint as its straight skeleton takes it (`Model::roof_footprint_skeleton`): its rings, the roof to the left
 /// of every edge, and for each edge in turn its number in `Roof::edges`, tan of its slope and how fast it moves in.
 struct Footprint {
@@ -10618,6 +10630,55 @@ impl Model {
         self.roof_eave_height(r) + Self::edge_plate(r, &up, edge)
     }
 
+    /// Where each edge of a pitched footprint has its eave, numbered as `gables` numbers them: from and to on the edge, the way
+    /// it is given. The whole edge where the eaves are all at one height. Where they aren't, only as far as its own slope comes
+    /// down to it: a lower slope beside a raised eave runs on round the corner under its end. None for an edge its slope
+    /// doesn't reach at all.
+    pub(crate) fn eave_extents(&self, r: &Roof) -> Vec<Option<(P2, P2)>> {
+        let whole: Vec<Option<(P2, P2)>> = r.edges().map(Some).collect();
+        if r.extrusion.is_some() || r.slope == 0.0 {
+            return whole;
+        }
+        let up = self.roof_uprights(r).unwrap_or_default();
+        let mut heights = (0..whole.len()).filter(|k| up.get(*k) != Some(&true)).map(|k| Self::edge_plate(r, &up, k));
+        let first = heights.next().unwrap_or(0.0);
+        if heights.all(|h| (h - first).abs() < 1e-9) {
+            return whole;
+        }
+        let Ok(faces) = self.roof_faces_by_edge(r) else { return whole };
+        whole
+            .into_iter()
+            .enumerate()
+            .map(|(k, edge)| {
+                let (a, b) = edge?;
+                if up.get(k) == Some(&true) {
+                    return Some((a, b));
+                }
+                let (along, long) = ((b - a).unit(), a.dist(b));
+                // The stretches of its face's outline that lie on it, first to last.
+                let (from, to) = faces
+                    .iter()
+                    .filter(|(i, _)| *i == k)
+                    .flat_map(|(_, (loops, _))| loops.iter().flat_map(|l| geom::ring_edges(l)))
+                    .filter(|(p, q)| (*p - a).cross(along).abs() < TOL && (*q - a).cross(along).abs() < TOL)
+                    .map(|(p, q)| ((p - a).dot(along).clamp(0.0, long), (q - a).dot(along).clamp(0.0, long)))
+                    .filter(|(p, q)| (p - q).abs() > TOL)
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (p, q)| (lo.min(p).min(q), hi.max(p).max(q)));
+                // Its corners as they are given, where it reaches them.
+                let at = |s: f64| {
+                    if s <= TOL {
+                        a
+                    } else if s >= long - TOL {
+                        b
+                    } else {
+                        a + along * s
+                    }
+                };
+                (to - from > TOL).then(|| (at(from), at(to)))
+            })
+            .collect()
+    }
+
     /// Edge `edge`'s plate offset as its faces are built: what `plate_offsets` gives it, or none where it's upright (`up`, as
     /// `roof_uprights` gives it). The one rule `eave_height` and the roof's faces share.
     fn edge_plate(r: &Roof, up: &[bool], edge: usize) -> f64 {
@@ -10907,13 +10968,36 @@ impl Model {
         }
         let same = |a: &walls::Plane, b: &walls::Plane| (a.z - b.z).abs() < 1e-6 && (a.g - b.g).length() < 1e-9;
         let mut out = Vec::new();
-        for (ring, bottom, top) in pieces {
-            let planes: Vec<walls::Plane> =
-                std::iter::once(bottom).chain(cuts.iter().filter(|(p, _)| same(p, &bottom)).flat_map(|(_, c)| c.iter().copied())).collect();
-            if planes.len() == 1 {
+        for (mut ring, bottom, top) in pieces {
+            // The eave it rises from: of two in one line at one height, whose slopes are one plane, the one whose face it is of.
+            let mut own = cuts.iter().filter(|c| same(&c.under, &bottom));
+            let first = own.next();
+            let inside = || {
+                let t = walls::convex_pieces(&ring).into_iter().max_by(|a, b| geom::area(a).abs().total_cmp(&geom::area(b).abs()))?;
+                Some(t.iter().fold(P2::default(), |c, q| c + *q) * (1.0 / t.len() as f64))
+            };
+            let cut = match (first, own.next()) {
+                (Some(a), Some(b)) => {
+                    let at = inside();
+                    let of = |c: &&EaveCut| at.is_some_and(|q| c.face.iter().any(|f| geom::contains(f, q)));
+                    [a, b].into_iter().chain(own).find(of).or(first)
+                }
+                _ => first,
+            };
+            let Some(cut) = cut else {
                 out.push((ring, bottom, top));
                 continue;
+            };
+            // Past the end of its eave a raised slope runs on over the lower one beside it: whole there.
+            for (at, inward) in &cut.within {
+                let side = |q: P2| (q - *at).dot(*inward);
+                let past = geom::clip(&ring, |q| -side(q));
+                if past.len() >= 3 && geom::area(&past).abs() > 1.0 {
+                    out.push((past, bottom, top));
+                }
+                ring = geom::clip(&ring, side);
             }
+            let planes: Vec<walls::Plane> = std::iter::once(bottom).chain(cut.planes.iter().copied()).collect();
             for (i, x) in planes.iter().enumerate() {
                 let part = planes
                     .iter()
@@ -10932,7 +11016,8 @@ impl Model {
     /// level cut `fascia_depth` under the eave's top; Two Cut - Square's face square to the slope through the eave's top
     /// and its level cut from that face's foot, `fascia_depth` down it. What lies under the highest of them and the
     /// underside is cut away, so a depth past the roof's thickness cuts no more than all of it. None for a plumb cut.
-    fn roof_eave_cuts(&self, r: &Roof) -> Vec<(walls::Plane, Vec<walls::Plane>)> {
+    /// Each only where its eave is ([`EaveCut::within`]): the planes past its line are over the roof's top.
+    fn roof_eave_cuts(&self, r: &Roof) -> Vec<EaveCut> {
         if r.rafter_cut.is_plumb() || r.extrusion.is_some() || r.slope == 0.0 || self.roof_under(r).is_some() {
             return Vec::new();
         }
@@ -10941,8 +11026,8 @@ impl Model {
         let d = r.fascia_depth;
         faces
             .into_iter()
-            .filter_map(|(i, (_, p))| {
-                let &(a, _) = edges.get(i)?;
+            .filter_map(|(i, (loops, p))| {
+                let &(a, b) = edges.get(i)?;
                 let g = p.g.length();
                 if g <= 1e-9 {
                     return None;
@@ -10960,7 +11045,17 @@ impl Model {
                     }
                     RafterCut::Plumb => return None,
                 };
-                Some((p, cuts))
+                // Where the slope runs on past its eave's line, beside an inside corner whose other eave is lower, the cut ends at
+                // that end of the edge.
+                let (along, inward, face) = ((b - a).unit(), p.g.unit(), solid(&loops, &[]));
+                let past: Vec<P2> = face.iter().flat_map(|f| geom::clip(f, |q| -(q - a).dot(inward) - TOL)).collect();
+                let ends = [(a, along), (b, along * -1.0)];
+                let mut within: Vec<(P2, P2)> =
+                    ends.into_iter().filter(|(at, on)| past.iter().any(|q| (*q - *at).dot(*on) < -TOL)).collect();
+                if !past.is_empty() {
+                    within.push((a, inward));
+                }
+                Some(EaveCut { under: p, planes: cuts, within, face })
             })
             .collect()
     }
