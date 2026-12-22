@@ -297,14 +297,14 @@ mod tests {
         let braced = format!("{{{}}}", g1.to_uppercase());
         let bare = g2.replace('-', "").to_uppercase();
         let ifc = bimcraft_core::ifc::compress(app.session.model.guid(w3).as_u128());
-        let list = format!("{w0}, {braced}; {bare}\n{ifc} nope 999999");
+        let list = format!("{w0}, {braced}; {bare}\n{ifc} nope 99999");
         open(&mut app);
         type_text(&mut app, &list);
-        assert_eq!(summary(&app), "Finds 4; nothing has these: nope, 999999");
+        assert_eq!(summary(&app), "Finds 4; nothing has these: nope, 99999");
         assert!(foot_on(&app, "ok"));
         assert!(!app.discipline_press("ok", 0));
         assert_eq!(app.selection, [w0, w1, w2, w3]);
-        assert_eq!(app.message.as_deref(), Some("Selected 4; nothing has these: nope, 999999"));
+        assert_eq!(app.message.as_deref(), Some("Selected 4; nothing has these: nope, 99999"));
     }
 
     #[test]
@@ -332,12 +332,12 @@ mod tests {
         let wall = walls(&app)[0];
         app.select(vec![wall]);
         open(&mut app);
-        type_text(&mut app, "999999");
-        assert_eq!(summary(&app), "Finds 0; nothing has these: 999999");
+        type_text(&mut app, "99999");
+        assert_eq!(summary(&app), "Finds 0; nothing has these: 99999");
         assert!(!foot_on(&app, "ok"));
         assert!(app.discipline_press("ok", 0));
         assert_eq!(app.selection, [wall]);
-        assert_eq!(app.message.as_deref(), Some("Nothing has that ID or GUID: 999999"));
+        assert_eq!(app.message.as_deref(), Some("Nothing has that ID or GUID: 99999"));
     }
 
     #[test]
