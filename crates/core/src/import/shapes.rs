@@ -924,6 +924,22 @@ impl Reader<'_> {
     }
 }
 
+/// `body` less `tool`, each the faces of a closed solid: the triangles left, each a face. None where either isn't closed or
+/// the cut is past what [`crate::csg`] takes, which leaves `body` whole as before.
+pub(super) fn cut(body: &[Vec<P3>], tool: &[Vec<P3>]) -> Option<Vec<Vec<P3>>> {
+    let closed = |faces: &[Vec<P3>]| -> Option<Vec<[P3; 3]>> {
+        let mut tris: Vec<[P3; 3]> = faces.iter().flat_map(|f| super::triangles(f)).collect();
+        // Turned out, whichever way the file wound its faces.
+        if crate::project_geometry::occupied(&tris)? < 0.0 {
+            tris.iter_mut().for_each(|t| t.swap(1, 2));
+        }
+        Some(tris)
+    };
+    let (body, tool) = (closed(body)?, closed(tool)?);
+    let left = crate::csg::subtract(&body, &tool, &mut crate::csg::Meter::default()).ok()?;
+    Some(left.into_iter().map(|t| t.to_vec()).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
