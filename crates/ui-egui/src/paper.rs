@@ -22,8 +22,9 @@ use crate::lang::tf;
 use crate::style::pal;
 use crate::{BimApp, SCHEDULES, Sheet, Status, Tool};
 
-/// A viewport's title being dragged by hand: the viewport, its offset when picked up, and the paper point picked up at.
-#[derive(Clone, Copy)]
+/// A viewport's title being dragged by hand: the viewport, its type, its type's offset when picked up, and the paper point
+/// picked up at.
+#[derive(Clone)]
 struct TitleDrag {
     viewport: Id,
     start_offset: P2,
@@ -116,7 +117,8 @@ impl BimApp {
             }
             None
         };
-        // A title dragged moves its viewport's title offset, not the viewport; a view dragged moves the view.
+        // A title dragged moves its own viewport's title offset, leaving other viewports of its type and the viewport
+        // frame where they are; a view dragged moves the view.
         if response.drag_started_by(PointerButton::Primary)
             && modify
             && let Some(o) = ui.input(|i| i.pointer.press_origin())
@@ -141,7 +143,7 @@ impl BimApp {
         if papers.title_drag.is_some() && ui.input(|i| i.key_pressed(egui::Key::Escape)) {
             papers.title_drag = None;
         }
-        let title_by = papers.title_drag.zip(now).map(|(td, to)| {
+        let title_by = papers.title_drag.as_ref().zip(now).map(|(td, to)| {
             let d = to - td.from;
             P2(d.0.round(), d.1.round())
         });
@@ -200,7 +202,7 @@ impl BimApp {
             }
         }
         // Where a dragged title would go: its box, moved.
-        if let (Some(td), Some(by)) = (self.paper.title_drag, title_by)
+        if let (Some(td), Some(by)) = (&self.paper.title_drag, title_by)
             && let Some([lo, hi]) = sheet::title_bounds(&model, td.viewport)
         {
             let corners =

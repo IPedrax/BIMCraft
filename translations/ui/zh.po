@@ -9468,10 +9468,6 @@ msgstr "编辑顶部：在第二端点处绘制融合的顶部"
 msgid "Edit Type"
 msgstr "编辑类型"
 
-#: crates/ui-egui/src/properties.rs:5393
-msgid "Edit Type…"
-msgstr ""
-
 #: crates/ui-egui/src/underlay.rs:322
 msgid "Edit Underlay Settings"
 msgstr ""
@@ -18993,10 +18989,6 @@ msgstr ""
 
 #: crates/ui-egui/src/parameters.rs:1876
 msgid "Parameters were imported from this file. It is not a dictionary to edit."
-msgstr ""
-
-#: crates/ui-egui/src/properties.rs:5346
-msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
 msgstr ""
 
 #: crates/ui-egui/src/editor/code_window.rs:171
@@ -29110,10 +29102,6 @@ msgstr ""
 msgid "Title Text"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:5373
-msgid "Title Text Type"
-msgstr ""
-
 #: crates/ui-egui/src/settings.rs:859
 msgid "Title bar"
 msgstr "标题栏"
@@ -32002,17 +31990,9 @@ msgstr "`{}` 不是数字"
 msgid "`{}` is not a number 0 or more"
 msgstr ""
 
-#: crates/ui-egui/src/properties.rs:1537
-msgid "`{}` is not a number from {} to {}"
-msgstr ""
-
 #: crates/ui-egui/src/draw.rs:306
 msgid "`{}` is not a number of sides"
 msgstr "`{}` 不是边数"
-
-#: crates/ui-egui/src/properties.rs:1509
-msgid "`{}` is not a pen from 0 to {}"
-msgstr ""
 
 #: crates/ui-egui/src/scale.rs:167
 msgid "`{}` is not a percentage"
@@ -45754,4 +45734,37 @@ msgstr ""
 
 #: crates/ui-egui/src/properties.rs:409
 msgid "Move Narrow Text Outside"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:90
+msgid "Show Rule"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:89
+msgid "Show Scale"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:96
+msgid "Title Alignment"
+msgstr ""
+
+#: crates/ui-egui/src/headingui.rs:98
+#: crates/ui-egui/src/viewporttype.rs:127
+msgid "Title Family"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:118
+msgid "Title Rule Extra"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:85
+msgid "Title Source"
+msgstr ""
+
+#: crates/ui-egui/src/viewporttype.rs:67
+msgid "Viewport"
+msgstr ""
+
+#: crates/core/src/commands.rs:2408
+msgid "Viewport Types"
 msgstr ""

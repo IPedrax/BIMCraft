@@ -54,6 +54,8 @@ pub enum Kind {
     DetailGroup,
     ModelGroup,
     TextType,
+    /// A viewport type: how a viewport's title, rule and automatic scale show and are lettered.
+    ViewportType,
     /// A named set of parameters for `reinforce`, for one kind of host.
     ReinforcementPreset,
     DimensionType,
@@ -122,6 +124,7 @@ impl Kind {
             Kind::DetailGroup => "detail group".into(),
             Kind::ModelGroup => "model group".into(),
             Kind::TextType => "text type".into(),
+            Kind::ViewportType => "viewport type".into(),
             Kind::ReinforcementPreset => "reinforcement preset".into(),
             Kind::DimensionType => "dimension type".into(),
             Kind::SpotCoordinateType => "spot coordinate type".into(),
@@ -171,6 +174,7 @@ impl Kind {
             "detail-group" => Kind::DetailGroup,
             "model-group" => Kind::ModelGroup,
             "text-type" => Kind::TextType,
+            "viewport-type" => Kind::ViewportType,
             "reinforcement-preset" => Kind::ReinforcementPreset,
             "dimension-type" => Kind::DimensionType,
             "spot-coordinate-type" => Kind::SpotCoordinateType,
@@ -220,6 +224,7 @@ impl fmt::Display for Kind {
             Kind::DetailGroup => f.write_str("detail-group"),
             Kind::ModelGroup => f.write_str("model-group"),
             Kind::TextType => f.write_str("text-type"),
+            Kind::ViewportType => f.write_str("viewport-type"),
             Kind::ReinforcementPreset => f.write_str("reinforcement-preset"),
             Kind::DimensionType => f.write_str("dimension-type"),
             Kind::SpotCoordinateType => f.write_str("spot-coordinate-type"),
@@ -798,6 +803,7 @@ impl Model {
             Kind::ViewTemplate => self.view_templates.remove(name).is_some(),
             Kind::TitleBlock => self.title_blocks.remove(name).is_some(),
             Kind::GridType => self.grid_types.remove(name).is_some(),
+            Kind::ViewportType => self.viewport_types.remove(name).is_some(),
             _ => false,
         }
     }
@@ -845,6 +851,7 @@ impl Model {
                 _ => false,
             },
             Kind::GridType => mv(&mut self.grid_types, from, to),
+            Kind::ViewportType => mv(&mut self.viewport_types, from, to),
             _ => false,
         }
     }
@@ -970,6 +977,7 @@ impl Model {
         add(Kind::DetailGroup, &mut self.detail_groups.keys());
         add(Kind::ModelGroup, &mut self.model_groups.keys());
         add(Kind::TextType, &mut self.text_types.keys());
+        add(Kind::ViewportType, &mut self.viewport_types.keys());
         add(Kind::ReinforcementPreset, &mut self.reinforcement.keys());
         add(Kind::DimensionType, &mut self.dimension_types.keys());
         add(Kind::SpotCoordinateType, &mut self.spot_coordinate_types.keys());
@@ -1799,11 +1807,7 @@ impl crate::model::Element {
                 }
             }
             Element::Text(n) => f(&Kind::TextType, &mut n.type_name),
-            Element::Viewport(v) => {
-                if let Some(t) = &mut v.title_type {
-                    f(&Kind::TextType, t);
-                }
-            }
+            Element::Viewport(v) => f(&Kind::ViewportType, &mut v.type_name),
             Element::Dimension(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Dimension3D(d) => f(&Kind::DimensionType, &mut d.type_name),
             Element::Grid(g) => f(&Kind::GridType, &mut g.type_name),
@@ -1967,6 +1971,11 @@ impl Model {
                 if !material.is_empty() {
                     f(&Kind::Material, material);
                 }
+            }
+        }
+        for t in self.viewport_types.values_mut() {
+            if let Some(hf) = t.title_family.as_mut() {
+                f(&Kind::Family, &mut hf.family);
             }
         }
         for t in self.section_types.values_mut() {
