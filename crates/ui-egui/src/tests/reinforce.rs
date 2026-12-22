@@ -386,3 +386,57 @@ fn the_eurocode_check_takes_an_exposure_class_and_fyk_and_leaves_the_other_stand
     let d = h.state().reinforce_dialog.as_ref().expect("notes keep the dialog open");
     assert!(d.error.is_empty() && d.notes.iter().any(|n| n.contains("4.4.1.2") && n.contains("XC4")), "{:?} {}", d.notes, d.error);
 }
+
+#[test]
+fn what_a_check_could_not_check_is_said_on_the_status_line_and_holds_no_dialog_open() {
+    let mut h = app(&format!("{BOX}\n{BEAM}"));
+    let beam = ids(&h, "beam")[0];
+    select(&mut h, beam);
+    shortcut(&mut h, "RF");
+    fill(&mut h, &[("Cover", "25"), ("Bottom bars: Count", "3"), ("Bottom bars: Diameter", "16")]);
+    choose(&mut h, "Standard", "NBR 6118");
+    type_into(&mut h, "Check: Aggressiveness class", "1");
+    press(&mut h, "OK");
+    // NBR 6118's code has no `spacing` rules: the bars are made, nothing is off, and the dialog closes, the status line
+    // naming what wasn't checked after the bars.
+    assert_eq!(bars(&h).len(), 3);
+    assert!(h.state().reinforce_dialog.is_none(), "{:?}", h.state().reinforce_dialog.as_ref().map(|d| (&d.notes, &d.error)));
+    let status = &h.state().status.text;
+    assert!(
+        status.starts_with("Reinforced: 3 bars") && status.contains("; not checked: ") && status.contains("spacing (no `spacing` rules)"),
+        "{status}"
+    );
+    // A dialog kept open by a note lists it too.
+    select(&mut h, beam);
+    shortcut(&mut h, "RF");
+    choose(&mut h, "Standard", "NBR 6118");
+    type_into(&mut h, "Check: Aggressiveness class", "2");
+    press(&mut h, "OK");
+    let d = h.state().reinforce_dialog.as_ref().expect("notes keep the dialog open");
+    assert!(d.notes.iter().any(|n| n.contains("7.4.7.2")), "{:?}", d.notes);
+    assert!(d.not_checked.iter().any(|n| n == "spacing (no `spacing` rules)"), "{:?}", d.not_checked);
+    assert!(!d.notes.iter().any(|n| n.contains("spacing")), "{:?}", d.notes);
+}
+
+#[test]
+fn the_check_takes_the_aggregates_size_for_the_clear_distance_between_bars() {
+    let mut h = app(&format!("{BOX}\n{BEAM}"));
+    let beam = ids(&h, "beam")[0];
+    select(&mut h, beam);
+    shortcut(&mut h, "RF");
+    fill(&mut h, &[("Cover", "25"), ("Bottom bars: Count", "3"), ("Bottom bars: Diameter", "16")]);
+    choose(&mut h, "Standard", "EN 1992-1-1");
+    type_into(&mut h, "Check: Exposure class", "XC1");
+    type_into(&mut h, "Check: fck", "25");
+    type_into(&mut h, "Check: fyk", "500");
+    press(&mut h, "OK");
+    // Without dg the aggregate's term of the clear distance is named as not checked.
+    let status = h.state().status.text.clone();
+    assert!(status.contains("spacing's dg term (no aggregate)"), "{status}");
+    select(&mut h, beam);
+    shortcut(&mut h, "RF");
+    type_into(&mut h, "Check: dg", "16");
+    press(&mut h, "OK");
+    let status = h.state().status.text.clone();
+    assert!(status.starts_with("Reinforced: 3 bars") && !status.contains("dg term"), "{status}");
+}
