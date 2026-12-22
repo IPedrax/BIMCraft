@@ -5751,6 +5751,9 @@ impl BimApp {
             self.set_tool(Tool::Modify);
         }
         if self.sheet != sheet && (matches!(self.sheet, Sheet::Family(..)) || matches!(sheet, Sheet::Family(..))) {
+            if let Some(ed) = self.active_family_mut() {
+                ed.views.clear_stack();
+            }
             self.snap_once = None;
             self.typed.clear();
         }
@@ -10329,10 +10332,16 @@ impl BimApp {
                 }
                 self.option_selector(ui);
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let candidate =
-                        (self.tool == Tool::Modify && matches!(self.sheet, Sheet::View3D | Sheet::Section(_)) && !self.canvas.chain_active)
-                            .then(|| self.project_tab.label(&self.session.model))
-                            .flatten();
+                    let candidate = if let Some(ed) = self.active_family() {
+                        ed.lit_name()
+                    } else if self.tool == Tool::Modify
+                        && matches!(self.sheet, Sheet::View3D | Sheet::Section(_))
+                        && !self.canvas.chain_active
+                    {
+                        self.project_tab.label(&self.session.model)
+                    } else {
+                        None
+                    };
                     let text = candidate.as_deref().unwrap_or_else(|| t(self.prompt()));
                     ui.add(egui::Label::new(RichText::new(text).color(pal().muted)).truncate());
                 });

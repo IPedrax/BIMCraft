@@ -9177,6 +9177,7 @@ mod family_subcategories;
 mod family_sweep_modes;
 mod family_symbol_modify;
 mod family_symbol_snaps;
+mod family_tab_cycle;
 mod family_tabs;
 mod family_tabs_async;
 mod family_temporary_hide;
