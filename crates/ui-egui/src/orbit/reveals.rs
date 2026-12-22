@@ -203,7 +203,7 @@ impl BimApp {
         }
         ui.separator();
         let l = ui.label(t("Height:"));
-        let edit = egui::TextEdit::singleline(&mut self.reveal.height_text).desired_width(72.0).hint_text(t("at the cursor"));
+        let edit = egui::TextEdit::singleline(&mut self.reveal.height_text).desired_width(80.0).hint_text(t("At cursor"));
         let r = ui.add(edit).labelled_by(l.id);
         if r.changed() {
             self.reveal.height = model.units.parse(&self.reveal.height_text);

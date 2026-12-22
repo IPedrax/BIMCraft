@@ -2617,6 +2617,10 @@ msgstr ""
 msgid "Associated Level"
 msgstr "Zugeordnetes Geschoss"
 
+#: crates/ui-egui/src/orbit/reveals.rs:206
+msgid "At cursor"
+msgstr ""
+
 #: crates/ui-egui/src/background.rs:310
 msgid "At elevation 0 and below the view shows one colour, its edge following the camera as it turns"
 msgstr ""
@@ -32396,10 +32400,6 @@ msgstr ""
 msgid "at"
 msgstr ""
 
-#: crates/ui-egui/src/orbit/reveals.rs:206
-msgid "at the cursor"
-msgstr ""
-
 #: crates/ui-egui/src/codes.rs:780
 msgid "bedroom, dormitório"
 msgstr ""
@@ -45779,4 +45779,7 @@ msgstr "Oben"
 #~ msgstr ""
 #: crates/ui-egui/src/orbit/sweep_edit.rs:456
 #~ msgid "Return Options"
+#~ msgstr ""
+#: crates/ui-egui/src/orbit/reveals.rs:206
+#~ msgid "at the cursor"
 #~ msgstr ""
