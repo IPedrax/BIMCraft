@@ -212,115 +212,201 @@ fn zones_param(c: &str, p: &Value) -> Result<Option<Vec<String>>, String> {
 }
 
 /// The most valves one box is asked for.
-const MOST_ZONES: usize = 100;
+const MOST_ZONES: usize = boxes::MOST;
 
 /// `valve {at, kind?, …}`: an irrigation valve placed in the ground; one with an inlet and an outlet on a pipe parts it, a zone
-/// valve in a valve box takes a slot of it, and a box brings the `zones` asked for.
+/// valve in a valve box goes in its next place, and a box brings the `zones` asked for.
 pub fn valve(s: &mut Session, p: &Value) -> R {
     let c = "valve";
-    only(c, p, &["at", "kind", "family", "type", "size", "zone", "zones", "depth", "angle", "reversed", "level", "host"])?;
+    let keys = [
+        "at",
+        "kind",
+        "family",
+        "type",
+        "size",
+        "zone",
+        "zones",
+        "depth",
+        "angle",
+        "reversed",
+        "level",
+        "host",
+        "box",
+        "branching",
+        "box_depth",
+    ];
+    only(c, p, &keys)?;
     let zones = zones_param(c, p)?;
-    let seat = if zones.is_none() { slot(c, &s.model, p, false)? } else { None };
-    let mut out = one_valve(s, seat.as_ref().unwrap_or(p), zones.as_ref().map(Vec::len))?;
-    let Some(zones) = zones else { return Ok(out) };
-    let id = out["id"].as_u64().ok_or_else(|| bad(c, "no box was made"))?;
-    let of = |m: &Model| match m.elements.get(id) {
-        Some(Element::Component(b)) => boxes::Frame::of(m, b).map(|f| (f, b.clone())),
+    if zones.is_none()
+        && let Some(id) = into(c, &s.model, p)?
+    {
+        let made = fill(c, s, id, vec![string(c, p, "zone")?.unwrap_or_default()], p)?;
+        let mut out = made.into_iter().next().unwrap_or_default();
+        if let Some(o) = out.as_object_mut() {
+            o.insert("box".into(), json!(id));
+        }
+        return Ok(out);
+    }
+    let mut out = one_valve(s, p, zones.as_ref().map(Vec::len))?;
+    let id = out["id"].as_u64().ok_or_else(|| bad(c, "no valve was made"))?;
+    let boxed = match s.model.elements.get(id) {
+        Some(Element::Component(b)) => {
+            let own = s.model.families.get(&b.family).filter(|f| boxes::counts(f));
+            boxes::Frame::at(&s.model, id, 0).map(|_| own.map(|f| crate::plants::generic::number(f, b, zones::CAPACITY).unwrap_or(0.0)))
+        }
         _ => None,
     };
-    let Some((frame, made)) = of(&s.model) else {
-        return Err(bad(c, "`zones` goes with `kind: valve_box`, of a family that gives its `Length`, `Width` and `Valves`"));
+    let Some(usual) = boxed else {
+        return match zones {
+            Some(_) => Err(bad(c, "`zones` goes with `kind: valve_box`, of a family that gives its `Length` and `Width`")),
+            None => Ok(out),
+        };
     };
-    if zones.len() > frame.slots {
-        return Err(bad(
-            c,
-            format!("valve box type `{}` holds {} valves, not {}: name a larger `type`", made.type_name, frame.slots, zones.len()),
-        ));
-    }
+    // Nobody saying how many, as many as its family's boxes have.
+    let zones = zones.unwrap_or_else(|| vec![String::new(); usual.map_or(0, |n| n.clamp(0.0, MOST_ZONES as f64) as usize)]);
     let mut next = boxes::names(&s.model, zones.len()).into_iter();
-    let mut valves = Vec::new();
-    for (k, name) in zones.into_iter().enumerate() {
-        let name = if name.is_empty() { next.next().unwrap_or_default() } else { name };
-        let at = frame.model(P2(frame.slot(k + 1), 0.0));
-        let mut q = json!({"at": [at.0, at.1], "kind": "zone_valve", "zone": name});
-        for key in ["size", "depth", "level", "host"] {
-            if let Some(v) = p.get(key) {
-                q[key] = v.clone();
-            }
-        }
-        let q = slot(c, &s.model, &q, true)?.unwrap_or(q);
-        valves.push(one_valve(s, &q, None)?["id"].clone());
-    }
+    let names = zones.into_iter().map(|n| if n.is_empty() { next.next().unwrap_or_default() } else { n }).collect();
+    let made = fill(c, s, id, names, p)?;
+    let tight = boxes::tight(&s.model, id);
     if let Some(o) = out.as_object_mut() {
-        o.insert("valves".into(), json!(valves));
+        o.insert("valves".into(), json!(made.iter().map(|v| v["id"].clone()).collect::<Vec<_>>()));
+        if !tight.is_empty() {
+            o.insert("warnings".into(), json!(tight));
+        }
     }
     Ok(out)
 }
 
-/// `p` for a zone valve asked for in a valve box, with no angle of its own: in the free slot nearest, across the box, the size of
-/// its family's own connector and as deep as the box's, unless it says. None for any other, and for one asked for right on a pipe,
-/// which it parts, but for the box's own (`own`).
-fn slot(c: &str, m: &Model, p: &Value, own: bool) -> Result<Option<Value>, String> {
+/// The valve box a valve asked for goes in: `box`, or a zone valve's with no angle of its own, the one it is asked for over, but
+/// right on a pipe, which it parts.
+fn into(c: &str, m: &Model, p: &Value) -> Result<Option<Id>, String> {
+    if !absent(p.get("box")) {
+        let id = element_id(c, m, p.get("box").unwrap_or(&Value::Null))?;
+        if boxes::Frame::at(m, id, 0).is_none() {
+            return Err(bad(c, format!("`box`: element {id} is no valve box with a `Length` and a `Width`")));
+        }
+        return zone_valve(c, m, p)?.map(|_| Some(id)).ok_or_else(|| bad(c, "only a zone valve goes in a valve box"));
+    }
     let Some(at) = point_opt(c, p, "at")? else { return Ok(None) };
-    if !own && pipe_at(m, at, 0.0).is_some() {
+    if !absent(p.get("angle")) || pipe_at(m, at, 0.0).is_some() || zone_valve(c, m, p)?.is_none() {
         return Ok(None);
     }
+    Ok(boxes::over(m, at).map(|(id, _)| id))
+}
+
+/// The zone valve family `p` asks for, by default the first; none where it asks for another kind.
+fn zone_valve(c: &str, m: &Model, p: &Value) -> Result<Option<String>, String> {
     let family = string(c, p, "family")?;
     let kind = string(c, p, "kind")?.or_else(|| family.is_none().then(|| "zone_valve".into()));
-    let is = |f: &crate::family::Family| f.category == Category::IrrigationValve && f.kind.as_deref() == Some("zone_valve");
-    let of = m.families.iter().find(|(n, f)| is(f) && family.as_deref().is_none_or(|x| x == *n));
-    let (Some((name, f)), None | Some("zone_valve"), true) = (of, kind.as_deref(), absent(p.get("angle"))) else { return Ok(None) };
-    let Some((id, frame)) = boxes::over(m, at).filter(|(_, b)| b.slots > 0) else { return Ok(None) };
-    let number = boxes::free(m, id, &frame, at)
-        .ok_or_else(|| bad(c, format!("valve box {id} is full: its {} slots have their valves", frame.slots)))?;
-    let mut q = p.clone();
-    q["family"] = json!(name);
-    let usual = f.parameters.iter().find(|x| x.name == super::starters::CONNECTION).and_then(|x| x.value.as_f64());
-    if absent(p.get("size")) && absent(p.get("type")) {
-        q["size"] = json!(usual);
+    if !matches!(kind.as_deref(), None | Some("zone_valve")) {
+        return Ok(None);
     }
-    let ty = match string(c, p, "type")? {
-        Some(t) => t,
-        None => sized(f, num(c, &q, "size")?).ok_or_else(|| bad(c, format!("family `{name}` has no type")))?,
-    };
-    let made = f.connector_values(&ty, &Default::default()).unwrap_or_default();
-    let hub = made.iter().filter_map(|k| k.at).map(|a| a[0].abs()).fold(0.0, f64::max);
-    let stand = frame.stand(number, hub);
-    q["type"] = json!(ty);
-    q["at"] = json!([stand.0, stand.1]);
-    q["angle"] = json!(frame.heading());
-    q["over"] = json!(0);
-    if let Some(Element::Component(b)) = m.elements.get(id) {
+    let is = |f: &crate::family::Family| f.category == Category::IrrigationValve && f.kind.as_deref() == Some("zone_valve");
+    Ok(m.families.iter().find(|(n, f)| is(f) && family.as_deref().is_none_or(|x| x == *n)).map(|(n, _)| n.clone()))
+}
+
+/// The family and type of the zone valve `p` asks for in box `id`: as the box's others are where it names none, else its family's
+/// own size.
+fn like(c: &str, m: &Model, id: Id, p: &Value) -> Result<(String, String), String> {
+    let first = boxes::valves_in(m, id).first().and_then(|v| match m.elements.get(*v) {
+        Some(Element::Component(v)) => Some((v.family.clone(), v.type_name.clone())),
+        _ => None,
+    });
+    let named = |key: &str| !absent(p.get(key));
+    // A box's own `family`, `type` and `kind` are the box's.
+    let own = if string(c, p, "kind")?.as_deref() == Some("valve_box") || !absent(p.get("zones")) { &Value::Null } else { p };
+    if let Some(as_them) = first.filter(|_| own.is_null() || !named("type") && !named("family")).filter(|_| !named("size")) {
+        return Ok(as_them);
+    }
+    let name = zone_valve(c, m, own)?.ok_or_else(|| bad(c, "the project has no zone valve family"))?;
+    let f = m.families.get(&name).ok_or_else(|| bad(c, "the project has no zone valve family"))?;
+    if let Some(t) = string(c, own, "type")? {
+        return if f.types.contains_key(&t) { Ok((name, t)) } else { Err(bad(c, format!("family `{name}` has no type `{t}`"))) };
+    }
+    let usual = f.parameters.iter().find(|x| x.name == super::starters::CONNECTION).and_then(|x| x.value.as_f64());
+    let ty = sized(f, num(c, p, "size")?.or(usual)).ok_or_else(|| bad(c, format!("family `{name}` has no type")))?;
+    Ok((name, ty))
+}
+
+/// Zone valves put in box `id` after those it has, one for each of `names` (a blank one is named by its valve), of the family,
+/// the type and the size `p` says ([`like`]): what `valve` answers of each.
+pub(super) fn fill(c: &str, s: &mut Session, id: Id, names: Vec<String>, p: &Value) -> Result<Vec<Value>, String> {
+    let (family, ty) = like(c, &s.model, id, p)?;
+    let has = boxes::valves_in(&s.model, id).len();
+    let total = has + names.len();
+    if total > MOST_ZONES {
+        return Err(bad(c, format!("a valve box has {MOST_ZONES} valves at the most, not {total}")));
+    }
+    let mut out = Vec::with_capacity(names.len());
+    for (k, name) in names.into_iter().enumerate() {
+        let m = &s.model;
+        let Some(Element::Component(b)) = m.elements.get(id) else { return Err(bad(c, format!("there is no valve box {id}"))) };
+        let frame = boxes::Frame::at(m, id, total).ok_or_else(|| bad(c, format!("element {id} is no valve box")))?;
+        let number = has + k + 1;
+        let hub = m.families.get(&family).map_or(0.0, |f| boxes::reach(f, &ty, &Default::default()));
+        let at = frame.stand(number, hub);
         let deep = m.families.get(&b.family).and_then(|f| crate::plants::generic::number(f, b, super::starters::PIPE_DEPTH));
-        if absent(p.get("depth")) {
-            q["depth"] = json!(deep);
+        let mut q = json!({"at": [at.0, at.1], "family": family, "type": ty, "angle": frame.heading(number), "depth": deep});
+        if !name.is_empty() {
+            q["zone"] = json!(name);
         }
         // On what the box stands on, as high over it.
-        if absent(p.get("host")) && absent(p.get("level")) {
-            match b.host.map(|h| h.host) {
-                Some(crate::hosting::HostRef::Face { element, face }) => {
-                    q["host"] = json!({"face": {"element": element, "face": face.name()}})
-                }
-                _ => q["level"] = json!(b.level),
-            }
-            q["over"] = json!(b.host.map_or(b.offset, |h| h.offset));
+        match b.host.map(|h| h.host) {
+            Some(crate::hosting::HostRef::Face { element, face }) => q["host"] = json!({"face": {"element": element, "face": face.name()}}),
+            Some(crate::hosting::HostRef::Plane(g)) => q["host"] = json!({"plane": g}),
+            None => q["host"] = json!({"level": b.level}),
+        }
+        q["over"] = json!(b.host.map_or(b.offset, |h| h.offset));
+        let of = m.guid(id);
+        let made = one_valve(s, &q, None)?;
+        if let Some(Element::Component(v)) = made["id"].as_u64().and_then(|v| s.model_mut().elements.get_mut(v)) {
+            v.in_box = Some(boxes::InBox { of, number });
+        }
+        out.push(made);
+    }
+    Ok(out)
+}
+
+/// Where a zone valve of `family` and `ty` (none, as the box's others are) placed at `at`, or in box `id`, goes there: its type,
+/// its place and its angle. None over no box, on a pipe it parts, and for another family.
+pub fn slot_at(m: &Model, family: &str, ty: Option<&str>, at: P2, id: Option<Id>) -> Option<(String, P2, f64)> {
+    let mut p = json!({"at": [at.0, at.1], "family": family});
+    for (key, v) in [("type", ty.map(|t| json!(t))), ("box", id.map(|id| json!(id)))] {
+        if let Some(v) = v {
+            p[key] = v;
         }
     }
-    Ok(Some(q))
+    let id = into("valve", m, &p).ok()??;
+    let (family, ty) = like("valve", m, id, &p).ok()?;
+    let number = boxes::valves_in(m, id).len() + 1;
+    let frame = boxes::Frame::at(m, id, number)?;
+    let hub = boxes::reach(m.families.get(&family)?, &ty, &Default::default());
+    Some((ty, frame.stand(number, hub), frame.heading(number)))
 }
 
-/// Where a zone valve of `family` and `ty` (none, the size its family gives) placed at `at` goes in the valve box there: its type,
-/// its place and its angle. None over no box, on a pipe it parts, in a full box, and for another family.
-pub fn slot_at(m: &Model, family: &str, ty: Option<&str>, at: P2) -> Option<(String, P2, f64)> {
-    let q = slot("valve", m, &json!({"at": [at.0, at.1], "family": family, "type": ty}), false).ok()??;
-    Some((q["type"].as_str()?.to_string(), P2(q["at"][0].as_f64()?, q["at"][1].as_f64()?), q["angle"].as_f64()?))
+/// Whether a valve placed at `q` in plan parts a pipe there.
+pub fn on_pipe(m: &Model, q: P2) -> bool {
+    pipe_at(m, q, 0.0).is_some()
 }
 
-/// The most zone valves a type of box family `family` holds, and those type `ty` does.
-pub fn holds(m: &Model, family: &str, ty: &str) -> Option<(usize, usize)> {
-    let f = m.families.get(family).filter(|f| f.kind.as_deref() == Some("valve_box"))?;
-    let own = f.types.get(ty).and_then(|v| v.get(zones::CAPACITY)).and_then(Value::as_f64).map_or(0, |x| x.max(0.0) as usize);
-    Some((holding(f, 0).1.min(MOST_ZONES), own.min(MOST_ZONES)))
+/// Whether family `f` is a valve box's that is placed with a number of valves, and whether its boxes may branch.
+pub fn box_options(f: &crate::family::Family) -> Option<bool> {
+    let instance = |name: &str| f.parameters.iter().any(|q| q.name == name && q.instance);
+    (f.kind.as_deref() == Some("valve_box")).then(|| instance(super::starters::BRANCHING))
+}
+
+/// The smallest type of box family `f` that `count` valves of the usual size fit in, else its longest.
+pub fn roomy(m: &Model, f: &crate::family::Family, count: usize, branching: bool, dn: Option<f64>) -> Option<String> {
+    let valves = m.families.values().find(|f| f.category == Category::IrrigationValve && f.kind.as_deref() == Some("zone_valve"));
+    let usual = || valves?.parameters.iter().find(|x| x.name == super::starters::CONNECTION)?.value.as_f64();
+    let dn = dn.or_else(usual).unwrap_or(25.0);
+    let hub = valves.and_then(|v| Some(boxes::reach(v, &sized(v, Some(dn))?, &Default::default()))).unwrap_or(0.0);
+    let need = boxes::needs(m.rules::<check::Limits>().valve_space_mm, count, branching, dn, hub);
+    let x = |t: &str, name: &str| f.types.get(t).and_then(|v| v.get(name)).and_then(Value::as_f64).unwrap_or(0.0);
+    let size = |t: &String| P2(x(t, "Length"), x(t, "Width"));
+    let fits = |t: &&String| size(t).0 + 0.5 >= need.0 && size(t).1 + 0.5 >= need.1;
+    let least = f.types.keys().filter(fits).min_by(|a, b| (size(a).0 * size(a).1).total_cmp(&(size(b).0 * size(b).1)));
+    least.or_else(|| f.types.keys().max_by(|a, b| size(a).0.total_cmp(&size(b).0))).cloned()
 }
 
 /// The type of valve family `f` of `size`, or the least that is no smaller; its first given none.
@@ -332,14 +418,7 @@ fn sized(f: &crate::family::Family, size: Option<f64>) -> Option<String> {
         .or_else(|| f.types.keys().next().cloned())
 }
 
-/// The smallest type of box family `f` that holds `zones` valves, and the most one of its types holds.
-fn holding(f: &crate::family::Family, zones: usize) -> (Option<String>, usize) {
-    let holds = |t: &str| f.types.get(t).and_then(|v| v.get(zones::CAPACITY)).and_then(Value::as_f64).map_or(0, |x| x.max(0.0) as usize);
-    let most = f.types.keys().map(|t| holds(t)).max().unwrap_or(0);
-    (f.types.keys().filter(|t| holds(t) >= zones).min_by_key(|t| holds(t)).cloned(), most)
-}
-
-/// One valve of [`valve`]'s; a box of a type that holds `zones` where no type is named. `over`: how far over its host or level.
+/// One valve of [`valve`]'s; a box of a type `zones` valves fit in where no type is named. `over`: how far over its host or level.
 fn one_valve(s: &mut Session, p: &Value, zones: Option<usize>) -> R {
     let c = "valve";
     let m = &s.model;
@@ -373,16 +452,18 @@ fn one_valve(s: &mut Session, p: &Value, zones: Option<usize>) -> R {
     if zones.is_some() && f.kind.as_deref() != Some("valve_box") {
         return Err(bad(c, "`zones` goes with `kind: valve_box`"));
     }
-    let ty = match (ty, zones.filter(|n| *n > 0)) {
+    // A box asked for with no number has as many as its family's have.
+    let usual = || {
+        let own = f.parameters.iter().find(|q| q.name == zones::CAPACITY && q.instance)?;
+        own.value.as_f64().filter(|_| f.kind.as_deref() == Some("valve_box")).map(|n| n.clamp(0.0, MOST_ZONES as f64) as usize)
+    };
+    let ty = match (ty, zones.or_else(usual).filter(|n| *n > 0)) {
         (Some(t), _) if f.types.contains_key(&t) => t,
         (Some(t), _) => {
             let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
             return Err(bad(c, format!("family `{name}` has no type `{t}` (there are: {})", names.join(", "))));
         }
-        (None, Some(n)) => {
-            let (ty, most) = holding(f, n);
-            ty.ok_or_else(|| bad(c, format!("no type of `{name}` holds {n} valves: the most is {most}")))?
-        }
+        (None, Some(n)) => roomy(m, f, n, flag(c, p, "branching")?, size).ok_or_else(|| bad(c, format!("family `{name}` has no type")))?,
         (None, None) => sized(f, size.or(wide)).ok_or_else(|| bad(c, format!("family `{name}` has no type")))?,
     };
     let (name, kind) = (name.clone(), f.kind.clone().unwrap_or_default());
@@ -395,6 +476,30 @@ fn one_valve(s: &mut Session, p: &Value, zones: Option<usize>) -> R {
     if let Some(d) = depth.filter(|_| deep) {
         params.insert(super::starters::PIPE_DEPTH.into(), json!(d));
     }
+    // A box's own: how many valves, on which sides, and how deep it is, under its pipes unless it says.
+    let mut own = |key: &str, name: &str, v: Option<Value>| -> Result<(), String> {
+        let Some(v) = v else { return Ok(()) };
+        if !f.parameters.iter().any(|q| q.name == name && q.instance) {
+            return Err(bad(
+                c,
+                format!("`{key}`: this family has no instance parameter `{name}`: a valve box of a new project's `Valve Box` has it"),
+            ));
+        }
+        params.insert(name.into(), v);
+        Ok(())
+    };
+    if boxes::counts(f) && f.kind.as_deref() == Some("valve_box") {
+        own("zones", zones::CAPACITY, zones.map(|n| json!(n as f64)))?;
+    }
+    own(
+        "branching",
+        super::starters::BRANCHING,
+        (!absent(p.get("branching"))).then(|| flag(c, p, "branching")).transpose()?.map(Value::Bool),
+    )?;
+    let foot = num(c, p, "box_depth")?;
+    let boxed = f.parameters.iter().any(|q| q.name == super::starters::BOX_DEPTH && q.instance);
+    let foot = foot.or_else(|| depth.filter(|_| boxed).map(|d| d + super::starters::UNDER_PIPES));
+    own("box_depth", super::starters::BOX_DEPTH, foot.map(|x| json!(x)))?;
     if let Some(z) = string(c, p, "zone")? {
         if kind != "zone_valve" {
             return Err(bad(c, "only a zone valve has a `zone`"));
@@ -508,7 +613,7 @@ pub fn irrigation_check(s: &mut Session, p: &Value) -> R {
         .filter(|id| zones::valve_kind(m, **id) == Some("master_valve"))
         .map(|id| json!({"id": id, "zones": w.after(*id).map(|z| z.name.clone()).collect::<Vec<_>>()}))
         .collect();
-    let boxes: Vec<Value> = w.boxes.iter().map(|(id, v)| json!({"id": id, "valves": v, "holds": check::capacity(m, *id)})).collect();
+    let boxes: Vec<Value> = w.boxes.iter().map(|(id, v)| json!({"id": id, "valves": v, "fits": boxes::tight(m, *id).is_empty()})).collect();
     let sources: Vec<Value> =
         w.sources.iter().map(|x| json!({"id": x.id, "flow_l_min": x.flow_l_min, "pressure_kpa": x.pressure_kpa})).collect();
     let ok = faults.is_empty() && checked.iter().all(|z| z.faults.is_empty());

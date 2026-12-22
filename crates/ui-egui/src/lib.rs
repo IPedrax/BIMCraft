@@ -8041,6 +8041,7 @@ impl BimApp {
         // Nothing to set: Modify, and a paste being placed.
         if self.context().is_none()
             && self.pipes_to_slope().is_empty()
+            && self.box_selected().is_none()
             && matches!(self.tool, Tool::Modify | Tool::Paste | Tool::PickLevel)
             && self.note_edit.is_none()
         {
@@ -8136,7 +8137,10 @@ impl BimApp {
                 }
                 Tool::Run("curb", _) | Tool::CurbEdges(_) => self.curb_options(ui),
                 Tool::Run(category, _) => self.run_options(ui, category),
-                Tool::Modify => self.slope_options(ui),
+                Tool::Modify => {
+                    self.slope_options(ui);
+                    self.box_options(ui);
+                }
                 Tool::Member(_) => self.member_options(ui),
                 Tool::Stand(category) => self.stand_options(ui, category),
                 Tool::Shaft(_) => {
