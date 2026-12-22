@@ -143,7 +143,45 @@ impl Segment {
 pub mod make;
 mod pattern;
 
-/// A line style: the pen it draws in, its colour, and its pattern by name (none, solid).
+/// How the open ends of a line are finished on plans, sections, SVG and PDF.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LineCap {
+    #[default]
+    Round,
+    Square,
+    Butt,
+    Diamond,
+}
+
+impl LineCap {
+    pub const ALL: [LineCap; 4] = [LineCap::Round, LineCap::Square, LineCap::Butt, LineCap::Diamond];
+
+    pub fn is_default(&self) -> bool {
+        *self == LineCap::Round
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LineCap::Round => msg!("Round"),
+            LineCap::Square => msg!("Square"),
+            LineCap::Butt => msg!("Butt"),
+            LineCap::Diamond => msg!("Diamond"),
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<LineCap> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "round" => Some(LineCap::Round),
+            "square" => Some(LineCap::Square),
+            "butt" => Some(LineCap::Butt),
+            "diamond" => Some(LineCap::Diamond),
+            _ => None,
+        }
+    }
+}
+
+/// A line style: the pen it draws in, its colour, its pattern by name (none, solid), and how its open ends cap.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LineStyle {
@@ -152,6 +190,8 @@ pub struct LineStyle {
     pub color: [u8; 3],
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
+    #[serde(default, skip_serializing_if = "LineCap::is_default")]
+    pub cap: LineCap,
 }
 
 impl LineStyle {
@@ -219,7 +259,7 @@ pub const HIDDEN: &str = msg!("Hidden Lines");
 /// of fine lines, of what's seen and of what's cut, and hidden, centre and overhead lines.
 pub fn styles(language: Language) -> BTreeMap<String, LineStyle> {
     let pattern = |n: &str| Some(language.word(n).to_string());
-    let style = |pen, pattern| LineStyle { pen, color: [0, 0, 0], pattern };
+    let style = |pen, pattern| LineStyle { pen, color: [0, 0, 0], pattern, cap: LineCap::Round };
     [
         (msg!("Hairline"), style(Pen::HAIRLINE, None)),
         (THIN, style(Pen::FINE, None)),
@@ -242,7 +282,7 @@ pub fn default_styles() -> BTreeMap<String, LineStyle> {
 /// gives it, else by its English name (the styles of a file from before they were named in a language), else whichever is a
 /// thin black solid line, else the first.
 pub fn default_style(styles: &BTreeMap<String, LineStyle>, language: Language) -> Option<&String> {
-    let thin = LineStyle { pen: Pen::FINE, color: [0, 0, 0], pattern: None };
+    let thin = LineStyle { pen: Pen::FINE, color: [0, 0, 0], pattern: None, cap: LineCap::Round };
     [language.word(THIN), THIN]
         .into_iter()
         .find_map(|n| styles.get_key_value(n).map(|(k, _)| k))
@@ -533,7 +573,10 @@ mod tests {
             s.execute("detail_line", &json!({"points": [[0, 0], [1000, 0]], "style": "Fence Line"})).unwrap()["id"].as_u64().unwrap();
         // A style changed keeps what it isn't given.
         s.execute("line_style", &json!({"name": "Fence Line", "pen": 5})).unwrap();
-        assert_eq!(s.model.line_styles["Fence Line"], LineStyle { pen: Pen(5), color: [200, 0, 0], pattern: Some("Fence".into()) });
+        assert_eq!(
+            s.model.line_styles["Fence Line"],
+            LineStyle { pen: Pen(5), color: [200, 0, 0], pattern: Some("Fence".into()), cap: LineCap::Round }
+        );
         // Renamed, what names them follows, and the file holds GUIDs, so it reads back the same.
         s.execute("line_pattern", &json!({"name": "Fence", "rename": "Boundary"})).unwrap();
         s.execute("line_style", &json!({"name": "Fence Line", "rename": "Boundary Line"})).unwrap();
@@ -700,6 +743,76 @@ mod tests {
         assert_eq!(p.dash(2.0), Some(vec![2.0, 1.0]));
         assert_eq!(p.dash(1.0), None);
         assert_eq!(p.dash(f32::INFINITY), None);
+    }
+
+    #[test]
+    fn line_style_end_caps_round_trip_and_render_in_svg_png_and_pdf() {
+        let mut s = Session::new();
+        for (name, cap, expected_cap, svg_attr) in [
+            ("Cap Round", "round", LineCap::Round, r#"stroke-linecap="round""#),
+            ("Cap Square", "square", LineCap::Square, r#"stroke-linecap="square""#),
+            ("Cap Butt", "butt", LineCap::Butt, r#"stroke-linecap="butt""#),
+            ("Cap Diamond", "diamond", LineCap::Diamond, r#"stroke-linecap="butt""#),
+        ] {
+            let r = s.execute("line_style", &json!({"name": name, "pen": 6, "color": "#112233", "cap": cap})).unwrap();
+            assert_eq!(s.model.line_styles[name].cap, expected_cap);
+            if expected_cap == LineCap::Round {
+                assert!(r["style"].get("cap").is_none(), "default round cap is omitted on serialization");
+            } else {
+                assert_eq!(r["style"]["cap"], cap);
+            }
+            let id = s.execute("detail_line", &json!({"points": [[0, 0], [2000, 0]], "style": name})).unwrap()["id"].as_u64().unwrap();
+            let d = plan(&s.model, 100000, 0.5);
+            let idx = d
+                .prims
+                .iter()
+                .zip(&d.owners)
+                .position(|(p, o)| *o == Some(id) && matches!(p, crate::render::Prim::Line { .. }))
+                .expect("detail line primitive");
+            assert_eq!(d.cap(idx), expected_cap);
+            let svg = crate::render::svg(&d);
+            assert!(svg.contains(svg_attr), "{name}: expected {svg_attr} in svg");
+            if expected_cap == LineCap::Diamond {
+                assert!(
+                    svg.matches(r##"fill="#112233""##).count() >= 2,
+                    "diamond cap emits filled diamond polygons at both open endpoints"
+                );
+            }
+            assert!(!crate::render::png(&d).unwrap().is_empty());
+            let pdf_bytes = crate::pdf::pdf(&[(&d, crate::geom::P2(297.0, 210.0))]);
+            assert!(pdf_bytes.starts_with(b"%PDF-"), "{name}: expected valid PDF output");
+        }
+        // Closed loops emit no diamond endpoint polygons.
+        let closed_id = s
+            .execute("detail_line", &json!({"points": [[0, 0], [1000, 0], [1000, 1000]], "closed": true, "style": "Cap Diamond"}))
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        let d_closed = plan(&s.model, 100000, 0.5);
+        let closed_idx = d_closed
+            .prims
+            .iter()
+            .zip(&d_closed.owners)
+            .position(|(p, o)| *o == Some(closed_id) && matches!(p, crate::render::Prim::Line { closed: true, .. }))
+            .expect("closed detail line");
+        assert_eq!(d_closed.cap(closed_idx), LineCap::Diamond);
+        assert!(crate::render::diamond_caps(&[(0.0, 0.0), (100.0, 0.0), (100.0, 100.0)], 10.0, true).is_empty());
+        // Diamond cap geometry check: horizontal open line of width 10 has tips at x = -5 and x = 105.
+        let diamonds = crate::render::diamond_caps(&[(0.0, 0.0), (100.0, 0.0)], 10.0, false);
+        assert_eq!(diamonds.len(), 2);
+        assert!((diamonds[0][1].0 - (-5.0)).abs() < 1e-4 && diamonds[0][1].1.abs() < 1e-4);
+        assert!((diamonds[1][1].0 - 105.0).abs() < 1e-4 && diamonds[1][1].1.abs() < 1e-4);
+        // Round-trip through JSON preserves non-default caps.
+        let json_str = s.model.to_json().unwrap();
+        let (reloaded, _) = Model::read(&json_str).unwrap();
+        assert_eq!(reloaded.line_styles["Cap Square"].cap, LineCap::Square);
+        assert_eq!(reloaded.line_styles["Cap Butt"].cap, LineCap::Butt);
+        assert_eq!(reloaded.line_styles["Cap Diamond"].cap, LineCap::Diamond);
+        // Invalid cap is refused cleanly without mutating the model.
+        let before = s.model.clone();
+        let e = s.execute("line_style", &json!({"name": "Cap Square", "cap": "bevel"})).unwrap_err();
+        assert!(e.contains("diamond"), "{e}");
+        assert_eq!(*s.model, *before);
     }
 }
 

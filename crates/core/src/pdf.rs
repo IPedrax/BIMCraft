@@ -289,18 +289,34 @@ fn draw(surface: &mut Surface, d: &Drawing, place: Option<Place>, opaque: bool) 
                     .as_ref()
                     .filter(|d| !d.is_empty() && d.iter().all(|x| x.is_finite() && *x >= 0.0) && d.iter().sum::<f32>() > 0.0)
                     .map(|d| StrokeDash { array: d.clone(), offset: 0.0 });
+                let cap = d.cap(i);
+                let line_cap = match cap {
+                    crate::lines::LineCap::Round => LineCap::Round,
+                    crate::lines::LineCap::Square => LineCap::Square,
+                    crate::lines::LineCap::Butt | crate::lines::LineCap::Diamond => LineCap::Butt,
+                };
                 let join = if d.mitred(i) { LineJoin::Miter } else { LineJoin::Round };
+                let stroke_width = if width.is_finite() { width.max(0.0) } else { 0.0 };
                 surface.set_fill(None);
                 surface.set_stroke(Some(Stroke {
                     paint: colour(*color).into(),
-                    width: if width.is_finite() { width.max(0.0) } else { 0.0 },
+                    width: stroke_width,
                     miter_limit: 10.0,
-                    line_cap: LineCap::Round,
+                    line_cap,
                     line_join: join,
                     dash,
                     ..Stroke::default()
                 }));
                 surface.draw_path(&path);
+                if cap == crate::lines::LineCap::Diamond {
+                    for diamond in crate::render::diamond_caps(pts, stroke_width, *closed) {
+                        if let Some(dp) = self::path(&[&diamond], true) {
+                            surface.set_stroke(None);
+                            surface.set_fill(Some(Fill { paint: colour(*color).into(), rule: FillRule::NonZero, ..Fill::default() }));
+                            surface.draw_path(&dp);
+                        }
+                    }
+                }
             }
             Prim::Image { at, width, height, rgba, angle, .. } => {
                 let (Some(img), Some(size)) = (image(*width, *height, rgba, opaque), Size::from_wh(*width as f32, *height as f32)) else {
