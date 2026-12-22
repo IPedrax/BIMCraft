@@ -17,6 +17,9 @@ const REACH: f64 = 10.0;
 /// How near a gutter's surface, in mm, a point clicked on its roof must lie to be on it.
 const ON_GUTTER: f64 = 5.0;
 
+/// The type the tool places in a project with no gutter type, from the starters its first click brings (`gutter_starters`).
+const FIRST_TYPE: &str = "Half Round 5 in";
+
 /// How wide the strip that lights the edge to be picked is, in points, and its translucent halo: as Roof: Fascia's.
 const STRIP: f32 = 6.0;
 const HALO: f32 = 12.0;
@@ -73,7 +76,8 @@ impl BimApp {
     /// gutter of the picked type there.
     fn gutter_aim(&self, base: &Model, roof: Id, edge: usize, on: GutterOn, corner: Option<usize>) -> Option<GutterAim> {
         let Some(Element::Roof(r)) = base.elements.get(roof) else { return None };
-        let type_name = self.gutter_type()?;
+        // With no type yet the edge lights all the same: the click brings the starter types (`place_gutter_3d`).
+        let type_name = self.gutter_type().unwrap_or_else(|| FIRST_TYPE.into());
         let line = gutter::host_line(base, roof, edge, on, corner)?;
         let this = |g: &Gutter| g.type_name == type_name && g.on == on && g.corner == corner;
         // A gutter of this type on this edge with the eave already: a click takes it off. Else the one the clicks go on
@@ -273,14 +277,6 @@ impl BimApp {
     /// A click of Roof: Gutter in the 3D view: the edge under the cursor given its gutter, or one it has taken off. Says why
     /// where it can't be.
     pub(crate) fn place_gutter_3d(&mut self) {
-        if self.gutter_type().is_none() {
-            self.status = Status {
-                text: t("Make a gutter type first: load a profile family (category Profile), then a gutter type of it.").into(),
-                error: true,
-                folders: Vec::new(),
-            };
-            return;
-        }
         let Some(aim) = self.orbit.gutter.take() else {
             self.status = Status {
                 text: t("Click a fascia's edge or a roof's level eave to hang the gutter on it.").into(),
@@ -291,7 +287,16 @@ impl BimApp {
         };
         let _ = (aim.on, aim.corner);
         let before = self.session.history().len();
-        self.run_gutter(aim.command, aim.params);
+        if self.gutter_type().is_some() {
+            self.run_gutter(aim.command, aim.params);
+        } else {
+            // A project from before the starter types: they and its first gutter, one step to undo.
+            let steps = [("gutter_starters", json!({})), (aim.command, aim.params)];
+            self.status = match self.exec_batch(msg!("Roof: Gutter"), &steps) {
+                Ok(_) => Status::default(),
+                Err(text) => Status { text, error: true, folders: Vec::new() },
+            };
+        }
         self.orbit.gutter_fresh = (!aim.removing).then_some(aim.line);
         // A gutter just started is the one the clicks after go on with.
         if aim.command == "gutter"

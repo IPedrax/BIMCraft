@@ -154,6 +154,25 @@ fn a_click_on_a_gutter_selects_it_with_its_properties_and_delete_takes_it_alone(
 }
 
 #[test]
+fn in_a_project_with_no_gutter_type_the_first_click_brings_the_starters_and_hangs_the_first() {
+    let mut h = wide(ROOF);
+    let mut m = (*h.state().session.model).clone();
+    m.types.gutter.clear();
+    h.state_mut().session.reset(m, None);
+    press(&mut h, "Default 3D View");
+    h.state_mut().set_tool(Tool::Gutter);
+    h.run();
+    let z = h.state().session.model.roof_eave_height(&the_roof(&h));
+    let before = h.state().session.history().len();
+    let at = hover(&mut h, [4000.0, 0.0, z]);
+    assert!(h.state().gutter_lit().is_some());
+    click_at(&mut h, at);
+    assert_eq!(the_roof(&h).gutters[0].type_name, "Half Round 5 in", "{}", h.state().status.text);
+    assert_eq!(h.state().session.model.types.gutter.len(), 4);
+    assert_eq!(h.state().session.history().len(), before + 1, "one step to undo");
+}
+
+#[test]
 fn gutter_is_listed_under_roof_and_says_where_it_works_in_plan() {
     let mut h = bimcraft(ROOF);
     press(&mut h, "Roof: Gutter");

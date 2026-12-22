@@ -19,21 +19,34 @@ pub(crate) fn library(language: Language) -> Vec<(String, Value)> {
     vec![half_round(language), k_style(language)]
 }
 
-/// The starter gutter types: each shape's sizes, in copper. The 5 in half round comes first, so it is what the tool places.
-pub(crate) fn types(m: &mut Model, language: Language) {
-    for (name, family, size) in [
-        ("Half Round 5 in", msg!("Half Round Gutter"), "5 in"),
-        ("Half Round 6 in", msg!("Half Round Gutter"), "6 in"),
-        ("K-Style 5 in", msg!("K-Style Gutter"), "5 in"),
-        ("K-Style 6 in", msg!("K-Style Gutter"), "6 in"),
-    ] {
-        let t = GutterType {
-            profile: language.word(family).to_string(),
-            profile_type: size.into(),
-            material: language.word("Copper").to_string(),
-        };
+/// The starter gutter types: each one's name, its shape's family and that family's type.
+const TYPES: [(&str, &str, &str); 4] = [
+    ("Half Round 5 in", msg!("Half Round Gutter"), "5 in"),
+    ("Half Round 6 in", msg!("Half Round Gutter"), "6 in"),
+    ("K-Style 5 in", msg!("K-Style Gutter"), "5 in"),
+    ("K-Style 6 in", msg!("K-Style Gutter"), "6 in"),
+];
+
+/// The starter types `m` hasn't.
+pub(crate) fn missing(m: &Model) -> Vec<&'static str> {
+    TYPES.iter().map(|(name, ..)| *name).filter(|name| !m.types.gutter.contains_key(*name)).collect()
+}
+
+/// Whether `f`, a family of the project's by a shape's name, has the sizes the starter types carry.
+pub(crate) fn has_sizes(f: &crate::family::Family) -> bool {
+    f.is_profile() && TYPES.iter().all(|(.., size)| f.types.contains_key(*size))
+}
+
+/// Gives `m`, which has the shapes' families, the starter types it hasn't, and says which: in copper, where the library has
+/// it. The 5 in half round comes first, so it is what the tool places.
+pub(crate) fn types(m: &mut Model, language: Language) -> Vec<&'static str> {
+    let added = missing(m);
+    let copper = Some(language.word("Copper").to_string()).filter(|c| m.materials.contains_key(c)).unwrap_or_default();
+    for (name, family, size) in TYPES.into_iter().filter(|(name, ..)| added.contains(name)) {
+        let t = GutterType { profile: language.word(family).to_string(), profile_type: size.into(), material: copper.clone() };
         m.types.gutter.insert(name.into(), t);
     }
+    added
 }
 
 /// Inches in millimetres, to the thousandth: 0.57 in is 14.478, and not 14.477999999999998.
