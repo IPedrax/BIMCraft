@@ -3750,6 +3750,15 @@ pub static ALL: &[Command] = &[
         gutter,
     ),
     edit(
+        "gutter_starters",
+        msg!("Add Starter Gutters"),
+        &[],
+        "{} gives the project the gutter types a new one starts with, those it hasn't: Half Round and K-Style, 5 and 6 in, in \
+         copper where the library has it, with their profile families. One it has by the name stays as it is. Returns \
+         {types: the ones added}",
+        gutter_starters,
+    ),
+    edit(
         "gutter_modify",
         msg!("Modify Gutter"),
         &[],
@@ -30843,6 +30852,31 @@ fn downspout(s: &mut Session, p: &Value) -> R {
         o.insert("id".into(), json!(id));
     }
     Ok(reply)
+}
+
+/// Add Starter Gutters: the gutter types a new project has, for one without them.
+fn gutter_starters(s: &mut Session, p: &Value) -> R {
+    use crate::gutter::starters;
+    let c = "gutter_starters";
+    only(c, p, &[])?;
+    let language = s.model.language;
+    if starters::missing(&s.model).is_empty() {
+        return Ok(json!({"types": []}));
+    }
+    for (name, family) in starters::library(language) {
+        match s.model.families.get(&name) {
+            Some(f) if !starters::has_sizes(f) => {
+                return Err(bad(c, format!("the project has another family named `{name}`; rename it first (`rename`)")));
+            }
+            Some(_) => {}
+            None => {
+                let family: crate::family::Family =
+                    serde_json::from_value(family).map_err(|e| bad(c, format!("the starter profile: {e}")))?;
+                s.model_mut().families.insert(name, family);
+            }
+        }
+    }
+    Ok(json!({"types": starters::types(s.model_mut(), language)}))
 }
 
 /// Remove Gutter: take one of a roof's gutters off.

@@ -307,3 +307,45 @@ fn a_material_renamed_is_renamed_on_the_gutters_and_downspouts_made_of_it() {
     assert_eq!(t.gutter["K-Style 5 in"].material, "Copper", "the others kept");
     assert_eq!(t.downspout["Round 3 in"].material, "Weathered Zinc");
 }
+
+#[test]
+fn gutter_starters_gives_a_project_without_them_the_starter_gutters_and_keeps_what_it_has() {
+    // A project from before the starters: neither the types nor their profiles, nor copper.
+    let bare = || {
+        let mut m = crate::model::Model::new("x");
+        m.types.gutter.clear();
+        m.types.downspout.clear();
+        for name in ["Half Round Gutter", "K-Style Gutter"] {
+            m.families.remove(name).expect(name);
+        }
+        m.sync_library();
+        let mut s = Session::new();
+        s.reset(m, None);
+        s
+    };
+    let all = ["Half Round 5 in", "Half Round 6 in", "K-Style 5 in", "K-Style 6 in"];
+    let mut s = bare();
+    let before = s.history().len();
+    assert_eq!(run(&mut s, "gutter_starters", json!({})), json!({"types": all}));
+    assert_eq!(s.history().len(), before + 1, "one step to undo");
+    assert_eq!(s.model.types.gutter, crate::model::Model::new("x").types.gutter);
+    assert_eq!(run(&mut s, "gutter_starters", json!({})), json!({"types": []}), "nothing missing");
+    // A type of the project's own by one of the names stays as it is.
+    let mut own = (*s.model).clone();
+    own.types.gutter.retain(|name, _| name == "K-Style 5 in");
+    own.types.gutter.values_mut().for_each(|t| t.profile_type = "6 in".into());
+    let mut s = Session::new();
+    s.reset(own, None);
+    assert_eq!(run(&mut s, "gutter_starters", json!({})), json!({"types": ["Half Round 5 in", "Half Round 6 in", "K-Style 6 in"]}));
+    assert_eq!(s.model.types.gutter["K-Style 5 in"].profile_type, "6 in");
+    // A family of the project's by a shape's name that isn't one is never taken for it.
+    let mut s = bare();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "K-Style Gutter", "category": "furniture", "types": {"A": {}},
+               "forms": [{"profile": [[0, 0], [100, 0], [100, 100], [0, 100]], "from": 0, "to": 100}]}),
+    );
+    assert!(err(&mut s, "gutter_starters", json!({})).contains("K-Style Gutter"));
+    assert!(err(&mut s, "gutter_starters", json!({"x": 1})).contains('x'));
+}
