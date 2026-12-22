@@ -27035,7 +27035,7 @@ fn replace_view(s: &mut Session, p: &Value) -> R {
             }
             _ => None,
         };
-        size.or_else(|| sheet::off_paper(m, sheet_guid, with, scale, at, angle, number))
+        size.or_else(|| sheet::off_paper(m, sheet_guid, with, scale, at, angle, number, &sheet::TitleStyle::of(m, vp)))
     };
     let sheet_number = m.sheet(sheet_guid).map(|s| s.number.clone()).unwrap_or_default();
     let from_name = view_title(m, from).to_string();

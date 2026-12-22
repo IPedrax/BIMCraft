@@ -329,6 +329,7 @@ impl BimApp {
                     self.status = Status {
                         text: crate::lang::t("Graphic Legend is placed in a drafting view: open one from the Project Browser.").into(),
                         error: true,
+                        folders: Vec::new(),
                     };
                 }
                 _ if self.tool == Tool::Table => {
@@ -462,7 +463,7 @@ fn place_size(m: &Model, on: Id, drag: &DragPlace) -> Option<P2> {
             (None, sc) => Some(sheet::schedule_size(m, &sc)),
         },
         DragPlace::Schedule(id) => sheet::size(m, *id, 1.0),
-        DragPlace::View(id) => sheet::size(m, *id, sheet::default_scale(m, on, *id, 0.0)),
+        DragPlace::View(id) => sheet::size(m, *id, sheet::default_scale(m, on, *id, 0.0, &sheet::TitleStyle::default())),
         DragPlace::Default3D => None,
     }
 }

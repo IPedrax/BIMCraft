@@ -372,8 +372,8 @@ fn a_graphic_schedule_is_dragged_from_the_browser_onto_a_sheet_and_draws_its_ele
         size.0 >= w - 1e-9 && size.0 - w <= pixel + 1e-9 && size.1 >= h - 1e-9 && size.1 - h <= pixel + 1e-9,
         "{size:?} vs table {w} x {h}"
     );
-    let traced = crate::sheet::draw_traced(&s.model, sheet).expect("the sheet draws");
-    assert!(traced.0.prims.iter().any(|p| matches!(p, crate::render::Prim::Line { .. })));
+    let drawn = crate::sheet::draw(&s.model, sheet).expect("the sheet draws");
+    assert!(drawn.prims.iter().any(|p| matches!(p, crate::render::Prim::Line { .. })));
 }
 
 #[test]

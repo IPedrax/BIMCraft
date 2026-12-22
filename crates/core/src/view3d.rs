@@ -1778,6 +1778,8 @@ fn wall_infills(m: &Model, id: Id, index: Option<&walls::Index>, split_structure
         cut: true,
         vis,
         part: 0,
+        flat_top: false,
+        details: None,
     };
     let mut meter = crate::csg::Meter::default();
     let mut out = Vec::new();

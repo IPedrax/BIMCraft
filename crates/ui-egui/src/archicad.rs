@@ -416,6 +416,7 @@ pub(crate) fn tab(ui: &mut Ui, sheet: Sheet, name: &str, active: bool, sense: Se
         Sheet::Plan(_) => Icon::Plan,
         Sheet::Ceiling(_) => Icon::Ceiling,
         Sheet::Section(_) => Icon::Section,
+        Sheet::Drafting(_) => Icon::DraftingView,
         Sheet::View3D => Icon::View3D,
         Sheet::Paper(_) => Icon::Sheet,
         Sheet::Schedule(_) | Sheet::Table(_) => Icon::Schedule,

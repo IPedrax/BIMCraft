@@ -420,7 +420,7 @@ fn library(ui: &mut Ui, area: Rect, d: &mut MaterialsDialog, model: &Model, aske
             TextEdit::singleline(&mut d.search)
                 .hint_text(hint)
                 .margin(egui::Margin { left: 28, right: 8, top: 0, bottom: 0 })
-                .vertical_align(Align::Center),
+                .align(egui::Align2::LEFT_CENTER),
         );
         let at = Rect::from_center_size(pos2(r.rect.left() + 15.0, r.rect.center().y), vec2(14.0, 14.0));
         crate::icons::paint(ui.painter(), crate::icons::Icon::Search, at, pal().muted);
@@ -835,7 +835,8 @@ fn tile_fields(
     let half = ((ui.available_width() - 12.0) / 2.0).max(60.0);
     let one = |ui: &mut Ui, k: usize, width: f32, text: &mut String| {
         let l = ui.label(t(labels[k]));
-        let r = ui.add_sized([width, 28.0], TextEdit::singleline(text).hint_text(hint(k)).vertical_align(Align::Center)).labelled_by(l.id);
+        let r =
+            ui.add_sized([width, 28.0], TextEdit::singleline(text).hint_text(hint(k)).align(egui::Align2::LEFT_CENTER)).labelled_by(l.id);
         r.lost_focus()
     };
     let pair = |ui: &mut Ui, a: usize, texts: &mut [String; 5]| -> Option<usize> {
@@ -861,8 +862,10 @@ fn tile_fields(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 10.0;
         let l = row_label(ui, t(labels[2]), LABEL);
-        let r = ui
-            .add_sized([ui.available_width(), 28.0], TextEdit::singleline(&mut typed[2]).hint_text(hint(2)).vertical_align(Align::Center));
+        let r = ui.add_sized(
+            [ui.available_width(), 28.0],
+            TextEdit::singleline(&mut typed[2]).hint_text(hint(2)).align(egui::Align2::LEFT_CENTER),
+        );
         if r.lost_focus() {
             lost = Some(2);
         }

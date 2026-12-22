@@ -8141,6 +8141,8 @@ impl BimApp {
                         at,
                         angle: 0.0,
                         mirrored: false,
+                        order: 0,
+                        end: None,
                         params: Default::default(),
                     }));
                 }
