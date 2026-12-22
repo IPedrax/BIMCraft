@@ -501,8 +501,9 @@ it names, the face worked out again from the wall's layers (so a core face stays
 and the lines it meets at its ends run on along themselves to meet it again (`pick_walls::fit`); the floor's outline is solved
 again in the same undo step, and a wall that would leave the floor no outline refuses the command, naming the floor. A flipped
 wall keeps the floor on the same side: the line takes the face of the same kind on that side, as Revit 2027 does. A floor
-moved, or its sketch edited, off its walls lets them go; one moved with them keeps them. A floor pasted without its walls
-lets them go too, and one pasted with them follows the copies. A wall a locked or equal dimension moves is followed as well,
+moved, or its sketch edited, off its walls lets them go; one moved with them keeps them. A floor pasted or copied
+(Copy, a mirrored or a turned copy) without its walls lets them go too, and one copied with them follows the copies, never
+the originals (`duplicate` in `commands.rs`, `clipboard.rs`). A wall a locked or equal dimension moves is followed as well,
 since the floors follow after the locks (`constraints::keep`). A wall deleted leaves its line where
 it was, drawn, and the reply's `warning` says so. Edit Boundary opens with the picked lines picked again, so the Options Bar's
 core and Offset still apply to them. In a command a sketch line takes `picked: {wall: id | GUID, face, offset?}`, and a line

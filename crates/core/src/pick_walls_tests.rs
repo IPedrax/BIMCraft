@@ -263,3 +263,87 @@ fn a_floor_pasted_without_its_walls_lets_them_go_and_one_pasted_with_them_follow
     run(&mut s, "move", json!({"ids": [w[1]], "by": [1000, 0]}));
     assert!((area(&s, up) - 8.1 * 6.1).abs() < 1e-6, "the walls below don't move the copy");
 }
+
+/// How a house is copied: Copy along two of its walls, along the other two and across them all, a mirror image, a turned
+/// copy, and the second copy of a row (an ungrouped array).
+fn copied(s: &mut Session, how: &str, ids: &[Id]) -> Vec<Id> {
+    let (c, p) = match how {
+        "along x" => ("copy", json!({"ids": ids, "by": [20000, 0]})),
+        "along y" => ("copy", json!({"ids": ids, "by": [0, 15000]})),
+        "across" => ("copy", json!({"ids": ids, "by": [20000, 15000]})),
+        "mirror" => ("mirror", json!({"ids": ids, "axis": [[20000, 0], [20000, 1000]], "copy": true})),
+        "rotate" => ("rotate", json!({"ids": ids, "about": [20000, 0], "angle": 90, "copy": true})),
+        "row" => {
+            run(s, "copy", json!({"ids": ids, "by": [20000, 0]}));
+            ("copy", json!({"ids": ids, "by": [40000, 0]}))
+        }
+        _ => panic!("{how}"),
+    };
+    let r = run(s, c, p);
+    r["ids"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default()
+}
+
+const WAYS: [&str; 6] = ["along x", "along y", "across", "mirror", "rotate", "row"];
+
+/// Moves wall `w` 500 mm off the middle of floor `f`.
+fn push_out(s: &mut Session, w: Id, f: Id) {
+    let b = floor(s, f).boundary;
+    let middle = b.iter().fold(P2(0.0, 0.0), |a, p| a + *p) * (1.0 / b.len() as f64);
+    let wall = s.model.wall(w).cloned().expect("a wall");
+    let across = (wall.end - wall.start).unit().perp();
+    let out = if across.dot(wall.start - middle) > 0.0 { across } else { across * -1.0 };
+    run(s, "move", json!({"ids": [w], "by": [(out.0 * 500.0).round(), (out.1 * 500.0).round()]}));
+}
+
+fn picks(s: &Session, f: Id) -> Vec<crate::ids::Guid> {
+    floor(s, f).sketch.iter().filter_map(|l| l.picked.as_ref().map(|p| p.wall)).collect()
+}
+
+#[test]
+fn a_floor_copied_with_its_walls_follows_the_copies_and_never_the_originals() {
+    for how in WAYS {
+        let mut s = Session::new();
+        let w = house(&mut s);
+        let f = picked_floor(&mut s, &w, "exterior-core");
+        let made = copied(&mut s, how, &[w.as_slice(), &[f]].concat());
+        let (walls, copy) = (&made[..4], made[4]);
+        let named = picks(&s, copy);
+        assert_eq!(named.len(), 4, "{how}: the copy keeps its four picks");
+        assert!(walls.iter().all(|c| named.contains(&s.model.guid(*c))), "{how}: they name the copied walls");
+        assert!((area(&s, copy) - 8.1 * 6.1).abs() < 1e-3, "{how}: {}", area(&s, copy));
+        // The original's south wall moves the original floor alone.
+        let was = floor(&s, copy).boundary;
+        push_out(&mut s, w[0], f);
+        assert!((area(&s, f) - 8.1 * 6.6).abs() < 1e-3, "{how}: the original follows its wall: {}", area(&s, f));
+        assert_eq!(floor(&s, copy).boundary, was, "{how}: the copy stays put");
+        // The copy's south wall moves the copy alone.
+        let was = floor(&s, f).boundary;
+        push_out(&mut s, walls[0], copy);
+        assert!((area(&s, copy) - 8.1 * 6.6).abs() < 1e-3, "{how}: the copy follows its own wall: {}", area(&s, copy));
+        assert_eq!(floor(&s, f).boundary, was, "{how}: the original stays put");
+    }
+}
+
+#[test]
+fn a_floor_copied_without_a_wall_lets_that_wall_go() {
+    for how in WAYS {
+        let mut s = Session::new();
+        let w = house(&mut s);
+        let f = picked_floor(&mut s, &w, "exterior-core");
+        let alone = copied(&mut s, how, &[f])[0];
+        assert_eq!(picks(&s, alone), [], "{how}: copied alone, its edges are drawn");
+        assert_eq!(picks(&s, f).len(), 4, "{how}: the original keeps its picks");
+        // With one wall of the four, it keeps that one.
+        let made = copied(&mut s, how, &[w[0], f]);
+        let some = made[1];
+        assert_eq!(picks(&s, some), [s.model.guid(made[0])], "{how}: copied with one wall");
+        let was = (floor(&s, alone).boundary, floor(&s, some).boundary);
+        for wall in &w {
+            push_out(&mut s, *wall, f);
+        }
+        assert!((area(&s, f) - 9.1 * 7.1).abs() < 1e-3, "{how}: {}", area(&s, f));
+        assert_eq!((floor(&s, alone).boundary, floor(&s, some).boundary), was, "{how}: the copies stay put");
+        push_out(&mut s, made[0], some);
+        assert!((area(&s, some) - 8.1 * 6.6).abs() < 1e-3, "{how}: it follows the wall copied with it: {}", area(&s, some));
+    }
+}
