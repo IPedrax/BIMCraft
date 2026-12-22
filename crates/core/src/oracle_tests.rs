@@ -612,3 +612,310 @@ fn random_edits_bring_a_section_up_to_date_as_the_whole_section_draws() {
         }
     }
 }
+
+/// A family the dice make for [`random_families_cut_exactly_as_their_meshes_are_sectioned_within_the_chords`]: one solid form
+/// (an extrusion of a rectangle with sides bulging out as arcs, a slot or a circle, on the level or on an upright plane; or
+/// a revolve of a rectangle, its outer side maybe round, through a whole turn or part of one), maybe a void through it and a
+/// void part way. With the largest radius a curve of it turns about (an arc's, a revolve's farthest from its axis): how far
+/// its mesh's chords may stray from it, at [`crate::family::sketch::SEGMENTS`] a turn.
+fn random_family(dice: &mut Dice, name: &str) -> (Value, f64) {
+    use crate::family::{CENTER_FRONT_BACK, CENTER_LEFT_RIGHT};
+    let mm = |dice: &mut Dice, lo: i64, hi: i64| (lo + dice.below((hi - lo) as usize + 1) as i64) as f64;
+    // An arc of chord `l` turning `t` degrees: its radius.
+    let radius = |l: f64, t: f64| l / (2.0 * (t.to_radians() / 2.0).sin());
+    let mut reach: f64 = 0.0;
+    let mut forms = Vec::new();
+    if dice.below(4) == 0 {
+        let (r0, w, h) = (mm(dice, 40, 200), mm(dice, 30, 200), mm(dice, 30, 300));
+        let turn = [0.0, 60.0, 120.0][dice.below(3)];
+        let side = if turn == 0.0 {
+            json!({"start": [r0 + w, 0], "end": [r0 + w, h]})
+        } else {
+            let r = radius(h, turn);
+            reach = reach.max(r);
+            json!({"start": [r0 + w, 0], "end": [r0 + w, h], "turn": turn})
+        };
+        // A cut through it strays by its turn's chords and its round side's at once.
+        let sag = if turn == 0.0 { 0.0 } else { radius(h, turn) * (1.0 - (turn.to_radians() / 2.0).cos()) };
+        reach += r0 + w + sag;
+        let (from, to) = [(0.0, 360.0), (0.0, 90.0), (30.0, 250.0), (-45.0, 135.0)][dice.below(4)];
+        forms.push(json!({"sketch": [{"start": [r0, 0], "end": [r0 + w, 0]}, side, {"start": [r0 + w, h], "end": [r0, h]},
+                                     {"start": [r0, h], "end": [r0, 0]}, {"start": [0, 0], "end": [0, 1], "axis": true}],
+                          "from": from, "to": to}));
+    } else {
+        let (w, d, h) = (mm(dice, 200, 1200), mm(dice, 200, 900), mm(dice, 100, 900));
+        let sketch = match dice.below(3) {
+            0 => {
+                // Each side straight or bulging out, turning up to half a circle.
+                let corners = [[0.0, 0.0], [w, 0.0], [w, d], [0.0, d]];
+                let lines: Vec<Value> = (0..4)
+                    .map(|k| {
+                        let (a, b) = (corners[k], corners[(k + 1) % 4]);
+                        let turn = [0.0, 0.0, 45.0, 90.0, 180.0][dice.below(5)];
+                        if turn == 0.0 {
+                            return json!({"start": a, "end": b});
+                        }
+                        reach = reach.max(radius((b[0] - a[0]).hypot(b[1] - a[1]), turn));
+                        json!({"start": a, "end": b, "turn": turn})
+                    })
+                    .collect();
+                Value::Array(lines)
+            }
+            1 => {
+                reach = reach.max(d / 2.0);
+                json!([{"start": [0, 0], "end": [w, 0]}, {"start": [w, 0], "end": [w, d], "turn": 180},
+                       {"start": [w, d], "end": [0, d]}, {"start": [0, d], "end": [0, 0], "turn": 180}])
+            }
+            _ => {
+                reach = reach.max(d / 2.0);
+                json!([{"centre": [w / 2.0, d / 2.0], "radius": d / 2.0}])
+            }
+        };
+        let host = [None, Some(CENTER_LEFT_RIGHT), Some(CENTER_FRONT_BACK)][dice.below(3)];
+        let on = |mut form: Value| {
+            if let Some(plane) = host {
+                form["host"] = json!({"plane": plane});
+            }
+            form
+        };
+        forms.push(on(json!({"sketch": sketch, "from": 0, "to": h})));
+        // A hole through it, round, near its middle; and a bite part way down from its top, round or square.
+        let r = d.min(w) / 8.0;
+        if dice.below(2) == 0 {
+            reach = reach.max(r);
+            forms.push(on(json!({"void": true, "sketch": [{"centre": [w / 2.0, d / 2.0], "radius": r}], "from": -10, "to": h + 10.0})));
+        }
+        if dice.below(2) == 0 {
+            let x = w / 4.0;
+            let bite = if dice.below(2) == 0 {
+                reach = reach.max(r);
+                json!([{"centre": [x, d / 2.0], "radius": r}])
+            } else {
+                json!([{"start": [x - r, -r], "end": [x + r, -r]}, {"start": [x + r, -r], "end": [x + r, d / 2.0]},
+                       {"start": [x + r, d / 2.0], "end": [x - r, d / 2.0]}, {"start": [x - r, d / 2.0], "end": [x - r, -r]}])
+            };
+            forms.push(on(json!({"void": true, "sketch": bite, "from": h / 2.0, "to": h + 10.0})));
+        }
+    }
+    let stray = reach * (1.0 - (std::f64::consts::PI / crate::family::sketch::SEGMENTS as f64).cos());
+    (json!({"name": name, "category": "generic", "types": {"A": {}}, "forms": forms}), stray)
+}
+
+/// How far `p` lies from triangle `t`.
+fn to_triangle(p: [f64; 3], t: &[[f64; 3]; 3]) -> f64 {
+    use crate::view3d::{add, cross, dot, mul, sub};
+    let [a, b, c] = *t;
+    let n = cross(sub(b, a), sub(c, a));
+    let nn = dot(n, n);
+    if nn > 1e-24 {
+        // Onto its plane: inside all three sides, that is the nearest point.
+        let q = sub(p, mul(n, dot(sub(p, a), n) / nn));
+        if [(a, b), (b, c), (c, a)].iter().all(|(u, v)| dot(cross(sub(*v, *u), sub(q, *u)), n) >= 0.0) {
+            let d = sub(p, q);
+            return dot(d, d).sqrt();
+        }
+    }
+    let to_side = |u: [f64; 3], v: [f64; 3]| {
+        let (uv, up) = (sub(v, u), sub(p, u));
+        let k = (dot(up, uv) / dot(uv, uv).max(1e-300)).clamp(0.0, 1.0);
+        let d = sub(p, add(u, mul(uv, k)));
+        dot(d, d).sqrt()
+    };
+    to_side(a, b).min(to_side(b, c)).min(to_side(c, a))
+}
+
+/// The cross-check of drawings from the recipe against the mesh asked for in #499: random families, placed turned and
+/// mirrored, each cut by random planes, level (a family's plan) and upright (a section), from the recipe
+/// ([`crate::component_geometry::Components::exact_cuts`]) and from the mesh as a plan or a section cuts it
+/// ([`crate::view3d::level_outlines`], [`crate::view3d::slice_loops`]). Each piece's cut is held to the mesh's:
+/// - every corner of the mesh's cut within the chord tolerance of the recipe's surface, and every point of the recipe's cut
+///   (its arcs drawn within a tenth of a micron) within it of the mesh's triangles;
+/// - its area, the bounds of all of it, and where nothing takes a bite of it, each loop's area and bounds, matched to the
+///   mesh's loop nearest it. Where the plane meets every surface square (an extrusion across its run, a revolve through its
+///   axis) within the chord tolerance; where it slices the profile (along a run, across an axis), a surface it meets
+///   at a slant moves the cut's edge along the plane by up to a chord, so within a chord.
+#[test]
+fn random_families_cut_exactly_as_their_meshes_are_sectioned_within_the_chords() {
+    use crate::family::exact::Motion;
+    use crate::family::exact_cut::Plane;
+    use crate::geom::{self, P2};
+    use crate::view3d::{add, cross, dot, mul};
+    let bounds = |rings: &[Vec<P2>]| {
+        rings.iter().flatten().fold([f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], |b, p| {
+            [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)]
+        })
+    };
+    let apart = |a: [f64; 4], b: [f64; 4]| (0..4).map(|k| (a[k] - b[k]).abs()).fold(0.0, f64::max);
+    let perimeter = |rings: &[Vec<P2>]| rings.iter().map(|r| geom::ring_edges(r).map(|(a, b)| a.dist(b)).sum::<f64>()).sum::<f64>();
+    let mut fails: Vec<String> = Vec::new();
+    let mut check = |ok: bool, why: String| {
+        if !ok {
+            fails.push(why);
+        }
+    };
+    let mut dice = Dice(0x0e8a_c7c0_75e5_0001);
+    let (mut compared, mut square, mut loops, mut bitten, mut meshed) = (0, 0, 0, 0, 0);
+    // The worst of each measure, as a share of what it is allowed: in 3D, and in the plane square and slicing.
+    let (mut worst_3d, mut worst_square, mut worst_slicing): (f64, f64, f64) = (0.0, 0.0, 0.0);
+    // And the largest of each in itself: mm off a surface, a share of the area, mm between the bounds.
+    let (mut most_3d, mut most_area, mut most_bounds): (f64, f64, f64) = (0.0, 0.0, 0.0);
+    for k in 0..48 {
+        let mut s = Session::new();
+        let name = format!("Random {k}");
+        let (family, stray) = random_family(&mut dice, &name);
+        // A chord at [`crate::family::sketch::SEGMENTS`] a turn of the largest radius: `stray` is its sagitta.
+        let n = crate::family::sketch::SEGMENTS as f64;
+        let chord = 2.0 * stray / (1.0 - (std::f64::consts::PI / n).cos()) * (std::f64::consts::PI / n).sin();
+        s.execute("family", &family).unwrap_or_else(|e| panic!("{family}: {e}"));
+        let angle = [0.0, 30.0, 90.0, 137.0, 200.0][dice.below(5)];
+        let mirrored = dice.below(3) == 0;
+        let id = s
+            .execute("component", &json!({"family": name, "at": [1000, -500], "angle": angle, "mirrored": mirrored}))
+            .unwrap_or_else(|e| panic!("{e}"))["id"]
+            .as_u64()
+            .unwrap();
+        let m = &*s.model;
+        let Some(Element::Component(c)) = m.elements.get(id) else { panic!("a component") };
+        let mut components = crate::component_geometry::Components::new(m);
+        let pieces = components.pieces(c);
+        let (lo, hi) =
+            pieces.iter().flat_map(|p| p.tris.iter().flatten()).fold(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]), |(lo, hi), q| {
+                (std::array::from_fn(|i| lo[i].min(q[i])), std::array::from_fn(|i| hi[i].max(q[i])))
+            });
+        let mut planes: Vec<(Plane, Option<(P2, P2)>)> = Vec::new();
+        for _ in 0..4 {
+            // A plan's level, between its bottom and its top; off any round number its faces may stand at.
+            let z = lo[2] + (hi[2] - lo[2]) * (dice.below(1000) as f64 + 0.5) / 1000.0 + 0.37;
+            planes.push((Plane { origin: [0.0, 0.0, z], x: [1.0, 0.0, 0.0], y: [0.0, 1.0, 0.0] }, None));
+            // A section's line, square to the component, along it or at any angle, somewhere across it.
+            let turn = [angle, angle + 90.0, (dice.below(360) as f64) + 0.25][dice.below(3)].to_radians();
+            let u = P2(turn.cos(), turn.sin());
+            let middle = P2((lo[0] + hi[0]) / 2.0, (lo[1] + hi[1]) / 2.0);
+            let reach = (hi[0] - lo[0]).hypot(hi[1] - lo[1]) / 2.0;
+            let p = middle + u.perp() * (reach * ((dice.below(1000) as f64 + 0.5) / 500.0 - 1.0) + 0.37) - u * 10_000.0;
+            planes.push((Plane { origin: [p.0, p.1, 0.0], x: [u.0, u.1, 0.0], y: [0.0, 0.0, 1.0] }, Some((p, u))));
+        }
+        for (plane, line) in planes {
+            let Some(exact) = components.exact_cuts(c, &plane) else {
+                meshed += pieces.len();
+                continue;
+            };
+            assert_eq!(exact.len(), pieces.len());
+            let (solids, Some(local)) = components.exact_solids(c, &plane) else { panic!("a square placement") };
+            let normal = cross(local.x, local.y);
+            for (((_, cut), piece), solids) in exact.iter().zip(&pieces).zip(&solids) {
+                let (Some(cut), Some(solids)) = (cut.as_ref(), solids.as_ref()) else {
+                    meshed += 1;
+                    continue;
+                };
+                let at = format!("{family} at {angle} (mirrored {mirrored}), cut by {plane:?}");
+                let mesh_loops = match line {
+                    Some((p, u)) => crate::view3d::slice_loops(&piece.tris, p, u).unwrap_or_else(|| panic!("{at}: an open cut")),
+                    None => crate::view3d::level_outlines(&piece.tris, plane.origin[2]),
+                };
+                let mesh = crate::view3d::regions(&mesh_loops);
+                let ours = cut.regions(1e-4);
+                // In 3D: the mesh's corners on the recipe's surfaces (its cuts' too), the recipe's points on the mesh.
+                let surfaces: Vec<&crate::family::exact::Swept> =
+                    solids.iter().flat_map(|e| std::iter::once(&e.body).chain(&e.minus)).collect();
+                for q in mesh_loops.iter().flatten() {
+                    let p = add(local.origin, add(mul(local.x, q.0), mul(local.y, q.1)));
+                    let d = surfaces.iter().map(|s| s.distance(p)).fold(f64::INFINITY, f64::min);
+                    // The mesh's slicer joins crossings within a micron of each other.
+                    let allowed = stray + 2e-3;
+                    check(d <= allowed, format!("{at}: a corner of the mesh's cut {d} from the recipe's surface, {allowed} allowed"));
+                    worst_3d = worst_3d.max(d / allowed);
+                    most_3d = most_3d.max(d);
+                }
+                let near: Vec<&[[f64; 3]; 3]> = piece
+                    .tris
+                    .iter()
+                    .filter(|t| {
+                        let side = |p: [f64; 3]| {
+                            dot([p[0] - plane.origin[0], p[1] - plane.origin[1], p[2] - plane.origin[2]], cross(plane.x, plane.y))
+                        };
+                        let (lo, hi) =
+                            t.iter().map(|p| side(*p)).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
+                        lo <= stray + 1e-3 && hi >= -stray - 1e-3
+                    })
+                    .collect();
+                // The recipe's edge: its regions' loops, but where a bite is taken of them, and the bites' loops within them.
+                let flat = |l: &crate::family::exact::Loop| crate::family::exact::flattened(l, 1e-4);
+                let region = |p: &crate::family::exact::Profile| (flat(&p.outer), p.holes.iter().map(flat).collect::<Vec<_>>());
+                let inside =
+                    |(o, holes): &(Vec<P2>, Vec<Vec<P2>>), q: P2| geom::contains(o, q) && !holes.iter().any(|h| geom::contains(h, q));
+                let (bodies, bites): (Vec<_>, Vec<_>) = (cut.body.iter().map(region).collect(), cut.minus.iter().map(region).collect());
+                let mut edge: Vec<P2> = Vec::new();
+                for (k, (o, holes)) in bodies.iter().chain(&bites).enumerate() {
+                    let bite = k >= bodies.len();
+                    for ring in std::iter::once(o).chain(holes) {
+                        edge.extend(ring.iter().step_by(ring.len().div_ceil(96).max(1)).copied().filter(|q| {
+                            let bitten = bites.iter().enumerate().any(|(j, t)| (!bite || j + bodies.len() != k) && inside(t, *q));
+                            !bitten && (!bite || bodies.iter().any(|b| inside(b, *q)))
+                        }));
+                    }
+                }
+                for q in &edge {
+                    let p = add(plane.origin, add(mul(plane.x, q.0), mul(plane.y, q.1)));
+                    let d = near.iter().map(|t| to_triangle(p, t)).fold(f64::INFINITY, f64::min);
+                    let allowed = stray + 1e-3;
+                    check(d <= allowed, format!("{at}: a point of the recipe's cut {d} from the mesh, {allowed} allowed"));
+                    worst_3d = worst_3d.max(d / allowed);
+                    most_3d = most_3d.max(d);
+                }
+                // In the plane. Square: the plane meets each solid's sides square.
+                let squarely = surfaces.iter().all(|s| match s.motion {
+                    Motion::Extrude { along, .. } => (dot(along, normal).abs() - 1.0).abs() < 1e-9,
+                    Motion::Revolve { dir, .. } => dot(add(mul(s.place.x, dir.0), mul(s.place.y, dir.1)), normal).abs() < 1e-9,
+                });
+                let reach = if squarely { stray } else { stray + chord };
+                let (a, b): (f64, f64) = (ours.iter().map(|r| geom::area(r)).sum(), mesh.iter().map(|r| geom::area(r)).sum());
+                let allowed = perimeter(&ours) * reach + 1e-3;
+                check((a - b).abs() <= allowed, format!("{at}: area {a} from the recipe, {b} from the mesh, {allowed} allowed"));
+                let off = if ours.is_empty() && mesh.is_empty() { 0.0 } else { apart(bounds(&ours), bounds(&mesh)) };
+                check(off <= reach + 2e-3, format!("{at}: bounds {off} apart, {reach} allowed"));
+                let worst = ((a - b).abs() / allowed).max(off / (reach + 2e-3));
+                most_area = most_area.max((a - b).abs() / a.abs().max(1e-9));
+                most_bounds = most_bounds.max(off);
+                if squarely {
+                    worst_square = worst_square.max(worst);
+                    square += 1;
+                } else {
+                    worst_slicing = worst_slicing.max(worst);
+                }
+                compared += 1;
+                let Some(outlines) = cut.outlines(1e-4) else {
+                    bitten += 1;
+                    continue;
+                };
+                // Each loop the recipe cuts, and the mesh's loop nearest it.
+                let big = |r: &&Vec<P2>| geom::area(r).abs() > 1.0;
+                let (mine, theirs) = (outlines.iter().filter(big).count(), mesh_loops.iter().filter(big).count());
+                if mine != theirs {
+                    check(false, format!("{at}: {mine} loops from the recipe, {theirs} from the mesh"));
+                    continue;
+                }
+                for ring in outlines.iter().filter(big) {
+                    let mine = bounds(std::slice::from_ref(ring));
+                    let theirs = mesh_loops.iter().filter(big).min_by(|x, y| {
+                        apart(bounds(std::slice::from_ref(*x)), mine).total_cmp(&apart(bounds(std::slice::from_ref(*y)), mine))
+                    });
+                    let Some(theirs) = theirs else { continue };
+                    let off = apart(bounds(std::slice::from_ref(theirs)), mine);
+                    let (a, b) = (geom::area(ring).abs(), geom::area(theirs).abs());
+                    let allowed = perimeter(std::slice::from_ref(ring)) * reach + 1e-3;
+                    check(off <= reach + 2e-3 && (a - b).abs() <= allowed, format!("{at}: a loop {off} apart, areas {a} and {b}"));
+                    loops += 1;
+                }
+            }
+        }
+    }
+    eprintln!(
+        "cross-check: {compared} cuts compared ({square} square, {loops} loops one by one, {bitten} with a bite taken), {meshed} \
+         pieces left to the mesh; worst in 3D {worst_3d:.3}, in the plane square {worst_square:.3}, slicing {worst_slicing:.3} of what \
+         is allowed; at most {most_3d:.3} mm off a surface, {:.3} % of an area, {most_bounds:.3} mm between bounds",
+        most_area * 100.0
+    );
+    assert!(fails.is_empty(), "{} failed, the first: {:#?}", fails.len(), &fails[..fails.len().min(8)]);
+    assert!(compared >= 150 && square >= 50 && loops >= 150, "{compared} cuts, {square} square, {loops} loops");
+}

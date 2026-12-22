@@ -373,6 +373,55 @@ fn distance(l: &Loop, p: P2) -> f64 {
         .fold(f64::INFINITY, f64::min)
 }
 
+/// What the cross-check measures the recipe by: how far a point lies from a solid's surface.
+#[cfg(test)]
+impl Swept {
+    /// How far `p` (in the family's axes) lies from its surface: its sides and its caps or end faces.
+    pub fn distance(&self, p: P3) -> f64 {
+        let Swept { place, profile, motion } = self;
+        let normal = cross(place.x, place.y);
+        // `p` on the profile's plane, how far off it, and how far from the profile's edge.
+        let flat = |p: P3| {
+            let d = sub(p, place.origin);
+            P2(dot(d, place.x), dot(d, place.y))
+        };
+        let edge = |q: P2| std::iter::once(&profile.outer).chain(&profile.holes).map(|l| distance(l, q)).fold(f64::INFINITY, f64::min);
+        let inside = |q: P2| winding(&profile.outer, q) != 0 && profile.holes.iter().all(|h| winding(h, q) == 0);
+        // How far `p` is from the profile as a face, where it lies (a part turn's end).
+        let face = |p: P3| {
+            let (q, off) = (flat(p), dot(sub(p, place.origin), normal).abs());
+            if inside(q) { off } else { edge(q).hypot(off) }
+        };
+        match *motion {
+            Motion::Extrude { along, depth } => {
+                let q = flat(p);
+                let t = dot(sub(p, place.origin), along);
+                let past = if t < 0.0 { -t } else { (t - depth).max(0.0) };
+                let side = edge(q).hypot(past);
+                let cap = |h: f64| if inside(q) { (t - h).abs() } else { edge(q).hypot(t - h) };
+                side.min(cap(0.0)).min(cap(depth))
+            }
+            Motion::Revolve { point, dir, angle } => {
+                let a0 = add(place.origin, add(mul(place.x, point.0), mul(place.y, point.1)));
+                let axis = add(mul(place.x, dir.0), mul(place.y, dir.1));
+                let Some(out) = side_of(profile, point, dir) else { return f64::NAN };
+                let radial = add(mul(place.x, out.0), mul(place.y, out.1));
+                let d = sub(p, a0);
+                let up = dot(d, axis);
+                let across = sub(d, mul(axis, up));
+                let phi = dot(cross(radial, across), axis).atan2(dot(radial, across)).rem_euclid(TAU);
+                let r = dot(across, across).sqrt();
+                let side = if angle >= TAU - 1e-9 || phi <= angle { edge(point + dir * up + out * r) } else { f64::INFINITY };
+                if angle >= TAU - 1e-9 {
+                    return side;
+                }
+                let end = |t: f64| face(add(a0, turned(d, axis, -t)));
+                side.min(end(0.0)).min(end(angle))
+            }
+        }
+    }
+}
+
 /// How many times loop `l` winds round `p`, counter-clockwise positive: the turn of each side seen from `p`. An arc's is its
 /// chord's from outside its circle; from inside, the direction to a point running along it turns steadily its way, so its
 /// turn is the angle between its ends, taken that way round.

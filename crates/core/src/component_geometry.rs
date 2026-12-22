@@ -1194,6 +1194,23 @@ struct Store {
 
 static KEPT: Mutex<Store> = Mutex::new(Store { generations: Vec::new(), clock: 0, bytes: 0 });
 
+/// What the cross-check measures the recipe's cuts by ([`crate::oracle_tests`]).
+#[cfg(test)]
+impl Components<'_> {
+    /// Each of `c`'s pieces' exact solids, in its family's axes, as [`Components::exact_cuts`] cuts them; and `plane` there.
+    pub(crate) fn exact_solids(
+        &mut self,
+        c: &Component,
+        plane: &crate::family::exact_cut::Plane,
+    ) -> (Vec<Option<Vec<crate::family::exact::Exact>>>, Option<crate::family::exact_cut::Plane>) {
+        let (model, key) = (self.model, self.key(c));
+        let shape = Arc::clone(
+            self.exact.entry(key).or_insert_with_key(|key| model.derived.exact(&model.families, key, || ExactShape::of(model, c))),
+        );
+        (shape.pieces.iter().map(|(_, e)| e.clone()).collect(), in_family(&model.component_placement(c), c.mirrored, plane))
+    }
+}
+
 /// `plane` (in the model's axes) in the axes of the family a copy placed by `placed` is of, mirrored if it is: the same
 /// plane, its `(u, v)` the same points. None where the placement's axes aren't each a unit long and square to the others.
 fn in_family(
