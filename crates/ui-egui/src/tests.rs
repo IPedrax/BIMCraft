@@ -6903,6 +6903,25 @@ fn project_language_lists_every_project_language_and_picks_ukrainian() {
     assert_eq!(h.state().session.model.language, Language::Ukrainian);
 }
 
+/// Manage > Project Language also lists interface-only languages (those without a project catalog yet), greyed out so users can see
+/// why they are unavailable while drawings stay in English (#367).
+#[test]
+fn project_language_lists_interface_only_languages_greyed_out() {
+    use crate::Lang;
+    use bimcraft_core::language::Language;
+    let mut h = app(BOX);
+    h.state_mut().tab = Tab::Manage;
+    h.run();
+    from_list(&mut h, "Settings", "Project Language");
+    let ui_only: Vec<Lang> = Lang::ALL.into_iter().filter(|l| l.project_catalog().is_none()).collect();
+    assert!(!ui_only.is_empty(), "expected at least one interface-only language");
+    for l in ui_only {
+        let node = h.query_all_by_label(l.label()).next().unwrap_or_else(|| panic!("interface-only language missing: {}", l.label()));
+        assert!(node.accesskit_node().is_disabled(), "interface-only language should be disabled: {}", l.label());
+    }
+    assert_eq!(h.state().session.model.language, Language::English);
+}
+
 /// UN (Project Units) at the least a window can be: the tool is in its panel's list by then, which the shortcut opens, and the
 /// first frame of the tab, which draws every tool, doesn't take the request for a button that is gone the next.
 #[test]
