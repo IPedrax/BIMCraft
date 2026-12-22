@@ -253,7 +253,7 @@ mod tests {
         let na = inquiry::names(&app.session.model, a).expect("the first wall");
         let nb = inquiry::names(&app.session.model, b).expect("the second wall");
         open(&mut app);
-        let (steps, model) = (app.session.history().len(), app.session.model.clone());
+        let (steps, model) = (app.session.history().len(), (*app.session.model).clone());
 
         assert!(app.discipline_press("copy_ids", 0));
         let ids = format!("{a}\n{b}");

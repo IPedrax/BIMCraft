@@ -257,8 +257,8 @@ mod tests {
         let mut app = App::sample();
         let id = walls(&app)[0];
         let steps = app.session.history().len();
-        let model = app.session.model.clone();
         let saved = Arc::clone(&app.saved_model);
+        let model = (*app.session.model).clone();
         open(&mut app);
         type_text(&mut app, &id.to_string());
         assert_eq!(summary(&app), "Finds 1.");
