@@ -739,10 +739,18 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Plumbing,
+                "irrigation_limits",
+                ui_msg!("Irrigation Limits"),
+                ui_msg!("How fast water may run in irrigation pipes."),
+                &["irrigation_check", "irrigation_size"],
+                check_as::<crate::irrigation::check::Limits>,
+            ),
+            s(
+                Plumbing,
                 "irrigation_symbols",
                 ui_msg!("Irrigation Symbols"),
                 ui_msg!("How large on paper a plan draws the symbols of sprinklers and valves."),
-                &["sprinkler"],
+                &["sprinkler", "valve"],
                 check_as::<crate::irrigation::symbol::SymbolSizes>,
             ),
             s(

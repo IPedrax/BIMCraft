@@ -637,28 +637,43 @@ fn type_value(m: &Model, category: &str, name: &str, field: &str) -> String {
     String::new()
 }
 
-/// A legend of a view's analysis colours made of that view's bands as they are now: a row a band, its colour in `types`
-/// beside it, headed by what is analysed. False where the view has none.
+/// The categories of a legend of a view's own colours, in place of a category's types: its analysis' and its irrigation's.
+pub const VIEW_LEGENDS: [&str; 2] = [crate::site::colours::LEGEND, crate::irrigation::colours::LEGEND];
+
+fn of_view(t: &Table) -> bool {
+    VIEW_LEGENDS.contains(&t.category.as_str())
+}
+
+/// Legend `t` of a view's colours, its category saying which, made of what that view shows now: a row a band, its colour in
+/// `types` beside it, headed by what is analysed. False where the view has none.
 pub fn analysis_legend(m: &Model, t: &mut Table, view: crate::ids::Guid) -> bool {
-    let Some((kind, rows, colors)) = crate::site::colours::legend(m, view) else { return false };
-    t.category = crate::site::colours::LEGEND.to_string();
-    t.columns = vec![Column { heading: m.language.word(kind.title()).to_string(), ..Column::default() }];
+    let (title, rows, colors) = if t.category == crate::irrigation::colours::LEGEND {
+        let Some(by) = crate::graphics::graphics_of(m, view).and_then(|g| g.irrigation_colors) else { return false };
+        let key = crate::irrigation::colours::colours(m, by).key;
+        if key.is_empty() {
+            return false;
+        }
+        let (rows, colors) = key.into_iter().map(|(name, [r, g, b])| (name, format!("#{r:02x}{g:02x}{b:02x}"))).unzip();
+        (by.title(), rows, colors)
+    } else {
+        let Some((kind, rows, colors)) = crate::site::colours::legend(m, view) else { return false };
+        (kind.title(), rows, colors)
+    };
+    t.columns = vec![Column { heading: m.language.word(title).to_string(), ..Column::default() }];
     t.rows = rows.into_iter().map(|r| vec![Cell::literal(r)]).collect();
     t.types = colors;
     t.merges.clear();
     true
 }
 
-/// Each legend of analysis colours placed in `view`, listing the view's bands as they are now.
+/// Each legend of a view's colours placed in `view`, listing them as they are now.
 pub fn refresh_analysis_legends(m: &mut Model, view: crate::model::Id) {
     let guid = m.guid(view);
     let legends: Vec<(crate::model::Id, Table)> = m
         .elements
         .iter()
         .filter_map(|(id, e)| match e {
-            Element::Table(t) if t.kind == TableKind::Legend && t.category == crate::site::colours::LEGEND && t.view == guid => {
-                Some((*id, t.clone()))
-            }
+            Element::Table(t) if t.kind == TableKind::Legend && of_view(t) && t.view == guid => Some((*id, t.clone())),
             _ => None,
         })
         .collect();
@@ -672,7 +687,7 @@ pub fn refresh_analysis_legends(m: &mut Model, view: crate::model::Id) {
 /// A legend's rows made again from its category's types.
 pub fn refresh(m: &Model, t: &mut Table) -> Result<(), String> {
     match t.kind {
-        TableKind::Legend if t.category == crate::site::colours::LEGEND => {
+        TableKind::Legend if of_view(t) => {
             let view = t.view;
             analysis_legend(m, t, view);
         }
@@ -756,7 +771,7 @@ pub fn check(m: &Model, t: &Table) -> Result<(), String> {
             return Err(format!("{who}: a legend needs a category"));
         }
         // A legend of analysis colours lists a view's bands, not a category's types.
-        if t.category != crate::site::colours::LEGEND && m.type_names(&t.category).is_empty() {
+        if !of_view(t) && m.type_names(&t.category).is_empty() {
             return Err(format!("{who}: there are no types of `{}` to show", t.category));
         }
     }
@@ -878,17 +893,17 @@ pub fn draw(d: &mut Drawing, m: &Model, t: &Table) {
                         // A legend's sample: a small framed patch before the name; the name is
                         // centred in the room that is left after it.
                         let sample = 7.0;
+                        // As high as its row leaves it, so that one row's never covers the next's.
+                        let tall = (sample * 0.7_f64).min(*height - pad).max(0.5);
                         let box_at = (left + pad * 0.5, top + pad * 0.5);
                         let ring = vec![
                             point(box_at.0, box_at.1),
                             point(box_at.0 + sample, box_at.1),
-                            point(box_at.0 + sample, box_at.1 + sample * 0.7),
-                            point(box_at.0, box_at.1 + sample * 0.7),
+                            point(box_at.0 + sample, box_at.1 + tall),
+                            point(box_at.0, box_at.1 + tall),
                         ];
                         // A band's sample is its colour; a type's, a framed patch struck through.
-                        let band = (t.category == crate::site::colours::LEGEND)
-                            .then(|| t.types.get(model_row).and_then(|c| crate::site::colours::parsed(c)))
-                            .flatten();
+                        let band = of_view(t).then(|| t.types.get(model_row).and_then(|c| crate::site::colours::parsed(c))).flatten();
                         if let Some([r, g, b]) = band {
                             d.push(Prim::Fill { rings: vec![ring.clone()], color: Rgb(r, g, b) });
                         }

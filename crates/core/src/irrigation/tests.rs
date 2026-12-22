@@ -912,3 +912,479 @@ fn a_throw_shows_in_a_plan_zoomed_in_off_its_head() {
     let dark = data.chunks(4).filter(|p| p[..3].iter().any(|c| *c < 200)).count();
     assert!(dark > 100, "its arc crosses the window: {dark}");
 }
+
+// Sources, valves and zones.
+
+/// A flat garden at depth 0: a pump at the west giving `flow` L/min at 400 kPa, and a main from its outlet to (`to`, 0).
+fn garden(flow: f64, to: f64) -> (Session, Id) {
+    let mut s = Session::new();
+    let params = json!({"Available Flow": flow, "Available Pressure": 400});
+    let pump =
+        run(&mut s, "component", json!({"family": "Irrigation Pump", "type": "DN 50", "at": [-200, 0], "offset": -140, "params": params}));
+    run(&mut s, "irrigation_pipe", json!({"points": [[0, 0], [to, 0]], "offset": 0, "type": "PVC Irrigation Main", "size": 50}));
+    (s, pump["id"].as_u64().unwrap())
+}
+
+/// A lateral north from the main at `x`, `n` sprays of 1.65 L/min or so along it 2 m apart, on risers, and a zone valve at its foot.
+fn lateral(s: &mut Session, x: f64, n: usize, zone: &str) -> (Id, Vec<Id>) {
+    let end = 2000.0 * n as f64;
+    run(s, "irrigation_pipe", json!({"points": [[x, 0], [x, end]], "offset": 0, "size": 32}));
+    let heads = (1..=n).map(|k| spray(s, x, 2000.0 * k as f64)).collect();
+    let v = run(s, "valve", json!({"at": [x, 700], "zone": zone}))["id"].as_u64().unwrap();
+    (v, heads)
+}
+
+/// A spray whose connector is right on the pipe at (x, y, 0): its body is 150 deep.
+fn spray(s: &mut Session, x: f64, y: f64) -> Id {
+    head(s, json!({"at": [x, y], "radius": 2000, "offset": 150, "host": {"level": "Level 1"}})).0
+}
+
+fn zone_of<'a>(r: &'a Value, name: &str) -> &'a Value {
+    r["zones"].as_array().unwrap().iter().find(|z| z["zone"] == json!(name)).unwrap_or_else(|| panic!("no zone {name}: {r}"))
+}
+
+fn faults(v: &Value) -> Vec<String> {
+    v["faults"].as_array().unwrap().iter().map(|f| f["kind"].as_str().unwrap().to_string()).collect()
+}
+
+/// A full spray's flow at a throw of 2 m: 33 mm an hour over the square of it.
+const SPRAY: f64 = 33.0 * 4.0 / 60.0;
+
+#[test]
+fn a_zone_is_the_heads_downstream_of_its_valve() {
+    let (mut s, pump) = garden(100.0, 9000.0);
+    let (v1, h1) = lateral(&mut s, 3000.0, 3, "Lawn");
+    let (v2, h2) = lateral(&mut s, 6000.0, 2, "Beds");
+    let r = run(&mut s, "irrigation_check", json!({}));
+    for (name, valve, heads) in [("Lawn", v1, &h1), ("Beds", v2, &h2)] {
+        let z = zone_of(&r, name);
+        assert_eq!((&z["valve"], &z["source"]), (&json!(valve), &json!(pump)), "{z}");
+        assert_eq!(z["heads"], json!(heads), "{z}");
+        assert!((z["flow_l_min"].as_f64().unwrap() - SPRAY * heads.len() as f64).abs() < 0.02, "{z}");
+        assert_eq!(z["faults"], json!([]), "{z}");
+    }
+    assert_eq!(r["ok"], json!(true), "{r}");
+    assert_eq!(json_of(&s, h2[0])["zone"], json!("Beds"));
+    assert_eq!(json_of(&s, v1)["sprinklers"], json!(3));
+}
+
+#[test]
+fn each_pipe_counts_the_sprinklers_downstream_of_it() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    lateral(&mut s, 3000.0, 3, "A");
+    lateral(&mut s, 6000.0, 2, "B");
+    let pipes: Vec<Value> =
+        s.model.elements.iter().filter(|(_, e)| e.category() == "irrigationpipe").map(|(id, _)| json_of(&s, *id)).collect();
+    let at = |x: f64, y: f64| {
+        let on = |j: &&Value| {
+            let (a, b) = (&j["axis"][0], &j["axis"][1]);
+            let v = |p: &Value, i: usize| p[i].as_f64().unwrap();
+            let between = |i: usize, q: f64| q >= v(a, i).min(v(b, i)) - 1.0 && q <= v(a, i).max(v(b, i)) + 1.0;
+            between(0, x) && between(1, y)
+        };
+        let j = pipes.iter().find(on).unwrap_or_else(|| panic!("no pipe at {x}, {y}"));
+        (j["sprinklers"].as_u64().unwrap(), j["flow_l_min"].as_f64().unwrap_or(0.0))
+    };
+    // The main before both carries five heads' count and the greater zone's water, since one zone waters at a time.
+    let (n, q) = at(1500.0, 0.0);
+    assert!(n == 5 && (q - 3.0 * SPRAY).abs() < 0.02, "{n} {q}");
+    assert_eq!(at(4500.0, 0.0).0, 2);
+    assert_eq!(at(8000.0, 0.0), (0, 0.0), "past the last lateral");
+    assert_eq!(at(3000.0, 300.0).0, 3, "before the valve");
+    assert_eq!(at(3000.0, 1500.0).0, 3, "and after it");
+}
+
+#[test]
+fn a_zone_over_the_sources_flow_fails_and_says_how_many_heads_fit() {
+    let (mut s, _) = garden(5.0, 5000.0);
+    lateral(&mut s, 3000.0, 4, "Lawn");
+    let r = run(&mut s, "irrigation_check", json!({}));
+    let z = zone_of(&r, "Lawn");
+    assert_eq!(faults(z), ["over_source_flow"], "{z}");
+    assert_eq!(z["max_sprinklers"], json!(2), "two of 2.2 L/min from 5: {z}");
+    assert!(z["faults"][0]["message"].as_str().unwrap().contains("2 of its 4"), "{z}");
+}
+
+#[test]
+fn a_master_valve_controls_the_zone_valves_after_it() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    let (_, _) = lateral(&mut s, 3000.0, 1, "A");
+    lateral(&mut s, 6000.0, 1, "B");
+    let master = run(&mut s, "valve", json!({"at": [1500, 0], "kind": "master_valve"}))["id"].clone();
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(r["masters"], json!([{"id": master, "zones": ["A", "B"]}]), "{r}");
+    assert_eq!(zone_of(&r, "B")["master"], master);
+    assert_eq!(r["faults"], json!([]));
+}
+
+#[test]
+fn a_master_valve_feeding_a_sprinkler_is_reported() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    lateral(&mut s, 3000.0, 1, "A");
+    let bare = spray(&mut s, 8000.0, 0.0);
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(faults(&r), ["no_valve"], "{r}");
+    run(&mut s, "valve", json!({"at": [1500, 0], "kind": "master_valve"}));
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(faults(&r), ["master_feeds_sprinklers"], "{r}");
+    assert_eq!(r["faults"][0]["elements"], json!([bare]));
+}
+
+#[test]
+fn an_unconnected_head_and_a_zone_with_no_source_are_reported() {
+    let mut s = Session::new();
+    run(&mut s, "irrigation_pipe", json!({"points": [[3000, -1000], [3000, 4000]], "offset": 0, "size": 32}));
+    let fed = spray(&mut s, 3000.0, 4000.0);
+    let v = run(&mut s, "valve", json!({"at": [3000, 700]}))["id"].as_u64().unwrap();
+    let lone = spray(&mut s, 9000.0, 9000.0);
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(faults(&r), ["unconnected"], "{r}");
+    assert_eq!(r["faults"][0]["elements"], json!([lone]));
+    // Its zone is still what is after it, by the name it has by its id.
+    let z = zone_of(&r, &format!("Zone {v}"));
+    assert_eq!((faults(z), &z["heads"]), (vec!["no_source".to_string()], &json!([fed])));
+}
+
+#[test]
+fn parting_a_main_leaves_the_laterals_joined_past_the_valve_where_they_are() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    lateral(&mut s, 3000.0, 1, "A");
+    let ends = |s: &Session| -> Vec<Value> {
+        let vertical = |e: &&Element| e.run().is_some_and(|r| r.start.0 == 3000.0 && r.end.0 == 3000.0);
+        s.model.elements.values().filter(vertical).map(|e| json!([e.run().unwrap().start, e.run().unwrap().end])).collect()
+    };
+    let before = ends(&s);
+    assert_eq!(before.len(), 2, "the lateral's two parts");
+    let r = run(&mut s, "valve", json!({"at": [1500, 0], "kind": "master_valve"}));
+    assert_eq!(ends(&s), before, "{r}");
+    let mains = s.model.elements.values().filter(|e| e.run().is_some_and(|r| r.start.1 == 0.0 && r.end.1 == 0.0)).count();
+    assert_eq!(mains, 3, "to the valve, from it to the lateral, and on");
+}
+
+#[test]
+fn a_valve_turned_round_is_reported_and_reversed_turns_it() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    run(&mut s, "irrigation_pipe", json!({"points": [[3000, 0], [3000, 4000]], "offset": 0, "size": 32}));
+    let h = spray(&mut s, 3000.0, 4000.0);
+    let v = run(&mut s, "valve", json!({"at": [3000, 700], "zone": "A", "reversed": true}))["id"].clone();
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert!(faults(&r).contains(&"backwards".to_string()), "{r}");
+    run(&mut s, "delete", json!({"ids": [v]}));
+    // A pipe drawn towards the source takes its valve the way the water goes.
+    let (mut s2, _) = garden(100.0, 9000.0);
+    run(&mut s2, "irrigation_pipe", json!({"points": [[3000, 4000], [3000, 0]], "offset": 0, "size": 32}));
+    let h2 = spray(&mut s2, 3000.0, 4000.0);
+    run(&mut s2, "valve", json!({"at": [3000, 700], "zone": "A"}));
+    let r = run(&mut s2, "irrigation_check", json!({}));
+    assert_eq!((zone_of(&r, "A")["heads"].clone(), r["ok"].clone()), (json!([h2]), json!(true)), "{r}");
+    let _ = h;
+}
+
+#[test]
+fn mixed_spray_and_rotor_warns() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    lateral(&mut s, 3000.0, 2, "A");
+    head(&mut s, json!({"at": [3000, 1500], "kind": "rotor", "offset": 150, "host": {"level": "Level 1"}}));
+    let r = run(&mut s, "irrigation_check", json!({}));
+    let z = zone_of(&r, "A");
+    assert_eq!((faults(z), &z["sprinklers"]), (vec!["mixed_heads".to_string()], &json!(3)), "{z}");
+}
+
+#[test]
+fn drip_lines_give_their_water_in_their_zone_and_count_as_no_sprinklers() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    run(&mut s, "irrigation_pipe", json!({"points": [[3000, 0], [3000, 1000]], "offset": 0, "size": 20}));
+    let drip = run(&mut s, "irrigation_pipe", json!({"points": [[3000, 1000], [3000, 9000]], "offset": 0, "type": "Drip Line 20 mm"}));
+    run(&mut s, "valve", json!({"at": [3000, 500], "zone": "Drip"}));
+    let r = run(&mut s, "irrigation_check", json!({}));
+    let z = zone_of(&r, "Drip");
+    // 8 m at 4 L/h a metre.
+    assert!((z["drip_m"].as_f64().unwrap() - 8.0).abs() < 0.1 && (z["flow_l_min"].as_f64().unwrap() - 32.0 / 60.0).abs() < 0.02, "{z}");
+    assert_eq!((&z["sprinklers"], &z["drip_lines"]), (&json!(0), &json!(ids(&drip))), "{z}");
+}
+
+#[test]
+fn a_valve_box_holds_its_valves_and_warns_past_its_capacity() {
+    let (mut s, pump) = garden(100.0, 2715.0);
+    // The main ends at the box's inlet, 300 under its lid; the valves stand in it with no pipe before them.
+    let bx = run(&mut s, "valve", json!({"at": [3000, 0], "kind": "valve_box", "type": "250 x 250", "host": {"level": "Level 1"}}))["id"]
+        .clone();
+    run(&mut s, "modify", json!({"id": bx, "type": "630 x 400", "offset": 300}));
+    let place = |s: &mut Session, y: f64, name: &str| {
+        let p = json!({"family": "Zone Valve", "type": "DN 25", "at": [3150, y], "offset": 300, "params": {"Zone": name}});
+        run(s, "component", p)["id"].as_u64().unwrap()
+    };
+    let mut valves = Vec::new();
+    for (i, y) in [-150.0, 0.0, 150.0].into_iter().enumerate() {
+        valves.push(place(&mut s, y, &format!("Z{i}")));
+        run(&mut s, "irrigation_pipe", json!({"points": [[3200, y], [6000, y * 20.0]], "offset": 0, "size": 25}));
+        spray(&mut s, 6000.0, y * 20.0);
+    }
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(r["boxes"], json!([{"id": bx, "valves": valves, "holds": 6}]), "{r}");
+    for i in 0..3 {
+        let z = zone_of(&r, &format!("Z{i}"));
+        assert_eq!((&z["source"], &z["box"], &z["sprinklers"]), (&json!(pump), &bx, &json!(1)), "{z}");
+    }
+    assert_eq!(r["ok"], json!(true), "{r}");
+    run(&mut s, "family", json!({"name": "Valve Box", "types": {"630 x 400": {"Length": 630, "Width": 400, "Valves": 2}}}));
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(faults(&r), ["box_full"], "{r}");
+}
+
+#[test]
+fn a_source_is_a_connector_with_flow_out() {
+    let mut s = Session::new();
+    let tap =
+        run(&mut s, "component", json!({"family": "Mains Tap", "type": "DN 25", "at": [0, 0], "params": {"Available Flow": 30}}))["id"]
+            .clone();
+    run(&mut s, "component", json!({"family": "Gate Valve", "type": "25", "at": [5000, 0]}));
+    head(&mut s, json!({"at": [9000, 0]}));
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(r["sources"], json!([{"id": tap, "flow_l_min": 30.0, "pressure_kpa": null}]));
+}
+
+#[test]
+fn velocity_over_the_codes_limit_is_reported_with_the_pipe_and_sizing_picks_the_smallest_under_it() {
+    let (mut s, _) = garden(1000.0, 9000.0);
+    let (_, _) = lateral(&mut s, 3000.0, 3, "A");
+    // Heads of 40 L/min each: 120 in a 32 mm pipe.
+    let of: Vec<Id> = s
+        .model
+        .elements
+        .iter()
+        .filter(|(_, e)| matches!(e, Element::Component(c) if c.family == "Spray Sprinkler"))
+        .map(|(id, _)| *id)
+        .collect();
+    for id in &of {
+        run(&mut s, "modify", json!({"id": id, "params": {"Nozzle Flow": 40}}));
+    }
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert!(faults(&r).contains(&"too_fast".to_string()), "{r}");
+    let sized = run(&mut s, "irrigation_size", json!({}));
+    assert_eq!(sized["applied"], json!(false));
+    for row in sized["pipes"].as_array().unwrap() {
+        let id = row["id"].as_u64().unwrap();
+        let (q, dn, v) = (row["flow_l_min"].as_f64().unwrap(), row["size"].as_f64().unwrap(), row["velocity_m_s"].as_f64().unwrap());
+        assert!(v <= 1.5 + 1e-9, "{row}");
+        // The size under it would run too fast.
+        let t = &s.model.elements.get(id).unwrap().run().unwrap().type_name;
+        let sizes = crate::routing::tools::sizes(&s.model, "irrigationpipe", t);
+        let under = sizes
+            .iter()
+            .filter_map(|s| if let crate::routing::Size::Round { dn } = s { Some(*dn) } else { None })
+            .filter(|d| *d < dn)
+            .fold(0.0, f64::max);
+        if under > 0.0 {
+            let mut m = (*s.model).clone();
+            m.elements.get_mut(id).unwrap().run_mut().unwrap().size = Some(crate::routing::Size::Round { dn: under });
+            assert!(super::check::velocity(q, super::check::bore(&m, id).unwrap().0) > 1.5, "{row}: DN {under} would do");
+        }
+    }
+    let applied = run(&mut s, "irrigation_size", json!({"apply": true}));
+    assert!(applied["changes"].as_u64().unwrap() > 0);
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert!(!faults(&r).contains(&"too_fast".to_string()), "{r}");
+    assert_eq!(run(&mut s, "irrigation_size", json!({}))["changes"], json!(0));
+}
+
+#[test]
+fn pressure_falls_by_friction_and_by_the_height_climbed() {
+    let (mut s, _) = garden(100.0, 3000.0);
+    lateral(&mut s, 3000.0, 2, "A");
+    let r = run(&mut s, "irrigation_check", json!({}));
+    let low = zone_of(&r, "A")["worst_head"].clone();
+    let w = s.model.irrigation().unwrap();
+    // By hand: each pipe's own loss on the way to the last head, all at one height but the pump's 0 to 0.
+    let last = low["id"].as_u64().unwrap();
+    let mut n = w.at[&last];
+    let mut lost = 0.0;
+    while let Some(x) = w.steps.iter().find(|x| x.to == n) {
+        if let (Some(id), Some(l)) = (x.element, x.length) {
+            let (d, c) = super::check::bore(&s.model, id).unwrap();
+            let c = c.expect("its segment has a C");
+            lost += 605.0 * x.flow_l_min.powf(1.85) * c.powf(-1.85) * d.powf(-4.87) * 1e4 * l / 1000.0 * 9.80665;
+        }
+        n = x.from;
+    }
+    assert!(lost > 0.0 && (low["pressure_kpa"].as_f64().unwrap() - (400.0 - lost)).abs() < 0.02, "{low} {lost}");
+    // Less than its head needs, it is a fault.
+    let pump = w.sources[0].id;
+    run(&mut s, "modify", json!({"id": pump, "params": {"Available Pressure": 150}}));
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(faults(zone_of(&r, "A")), ["low_pressure"], "{r}");
+}
+
+#[test]
+fn a_valve_on_a_pipe_under_sloping_ground_parts_it_and_moves_with_the_ground() {
+    let mut s = plain();
+    let topo = ridge(&mut s);
+    let host = guid(&s, topo);
+    let follow = json!({"host": host, "depth": 300});
+    run(&mut s, "irrigation_pipe", json!({"points": [[500, 5000], [4500, 5000]], "size": 25, "follow": follow}));
+    let r = run(&mut s, "valve", json!({"at": [2000, 5030], "zone": "Slope"}));
+    let v = r["id"].as_u64().unwrap();
+    assert_eq!(r["parted"].as_array().unwrap().len(), 2, "{r}");
+    let joined = |s: &Session| {
+        let Some(Element::Component(c)) = s.model.elements.get(v) else { panic!() };
+        assert!((c.at.0 - 2000.0).abs() < 1e-6 && (c.at.1 - 5000.0).abs() < 1e-6, "on the pipe's line: {:?}", c.at);
+        let n = crate::routing::graph::graph(&s.model, crate::routing::Carrier::Pipe, None, None, super::zones::REACH).unwrap();
+        n.groups.len()
+    };
+    assert_eq!(joined(&s), 1, "both pipes and the valve are one network");
+    run(&mut s, "modify", json!({"id": topo, "offset": 500}));
+    assert_eq!(joined(&s), 1, "and stay one when the ground moves");
+    let Some(Element::Component(c)) = s.model.elements.get(v) else { panic!() };
+    assert!((s.model.elevation(c.level) + c.offset - (ground(2000.0) + 500.0)).abs() < 1e-6, "on the ground");
+    // Show Disconnects marks its far ends alone, not the ones at the valve.
+    let open = crate::routing::tools::open_ends(&s.model, Some(crate::routing::Carrier::Pipe), None);
+    assert_eq!(open.len(), 2, "{open:?}");
+}
+
+#[test]
+fn a_head_over_a_pipe_and_a_pump_over_its_end_are_joined_to_it_and_stay_so_when_the_ground_moves() {
+    let mut s = plain();
+    let topo = ridge(&mut s);
+    let host = guid(&s, topo);
+    let params = json!({"Available Flow": 50});
+    // Its outlet is 200 east of where it stands, over the main's start.
+    run(
+        &mut s,
+        "component",
+        json!({"family": "Irrigation Pump", "type": "DN 25", "at": [300, 5000], "host": {"face": {"element": topo, "face": "top"}}, "params": params}),
+    );
+    run(&mut s, "irrigation_pipe", json!({"points": [[500, 5000], [4500, 5000]], "size": 25, "follow": {"host": host, "depth": 300}}));
+    run(&mut s, "valve", json!({"at": [1500, 5000], "zone": "A"}));
+    // Over the pipe, a little beside it, over its end, and well off it.
+    let heads: Vec<Id> = [[2500, 5000], [3500, 5040], [4500, 5000], [3000, 5300]]
+        .into_iter()
+        .map(|at| head(&mut s, json!({"at": at, "radius": 2000})).0)
+        .collect();
+    let holds = |s: &mut Session, what: &str| {
+        let r = run(s, "irrigation_check", json!({}));
+        assert_eq!(zone_of(&r, "A")["heads"], json!(heads[..3]), "{what}: {r}");
+        assert_eq!((faults(&r), &r["faults"][0]["elements"]), (vec!["unconnected".to_string()], &json!([heads[3]])), "{what}");
+        // Show Disconnects marks the one off it alone.
+        let open: Vec<Id> =
+            crate::routing::tools::open_ends(&s.model, Some(crate::routing::Carrier::Pipe), None).iter().map(|p| p.owner).collect();
+        assert_eq!(open, [heads[3]], "{what}");
+    };
+    holds(&mut s, "as drawn");
+    run(&mut s, "modify", json!({"id": topo, "offset": 500}));
+    holds(&mut s, "the ground raised");
+    let pipes: Vec<Id> = s.model.elements.iter().filter(|(_, e)| e.run().is_some()).map(|(id, _)| *id).collect();
+    assert_eq!(pipes.len(), 2, "no pipe is parted by what stands over it");
+    // Moved off the pipe, a head is joined no more.
+    run(&mut s, "move", json!({"ids": [heads[0]], "by": [0, 700]}));
+    let r = run(&mut s, "irrigation_check", json!({}));
+    assert_eq!(zone_of(&r, "A")["heads"], json!(heads[1..3]));
+}
+
+#[test]
+fn valves_refuse_what_they_cant_do() {
+    let mut s = Session::new();
+    run(&mut s, "irrigation_pipe", json!({"points": [[0, 0], [120, 0]], "offset": 0, "size": 32}));
+    for (p, says) in [
+        (json!({}), "`at`"),
+        (json!({"at": [0, 0], "kind": "gate"}), "`kind` is one of"),
+        (json!({"at": [60, 0]}), "no room"),
+        (json!({"at": [9000, 0], "depth": 9000}), "`depth` is 0 to 5000"),
+        (json!({"at": [9000, 0], "kind": "master_valve", "zone": "A"}), "only a zone valve"),
+        (json!({"at": [9000, 0], "type": "DN 7"}), "no type `DN 7`"),
+        (json!({"at": [9000, 0], "family": "Tee"}), "no such irrigation valve"),
+    ] {
+        let e = refused(&mut s, "valve", p.clone());
+        assert!(e.contains(says), "{p}: {e}");
+    }
+    assert!(refused(&mut s, "irrigation_check", json!({"zone": "Nowhere"})).contains("no zone `Nowhere`"));
+    assert!(refused(&mut s, "irrigation_size", json!({"max_velocity": 0})).contains("0.1 to 20"));
+}
+
+// Irrigation in colours.
+
+/// The colours of the lines element `id` draws in the plan of Level 1.
+fn drawn_in(s: &Session, id: Id) -> std::collections::BTreeSet<(u8, u8, u8)> {
+    let d = crate::graphics::testing::plan(s, level(s));
+    crate::graphics::testing::lines(&d, id).into_iter().map(|(_, c, _)| (c.0, c.1, c.2)).collect()
+}
+
+fn level(s: &Session) -> Id {
+    s.model.elements.iter().find(|(_, e)| matches!(e, Element::Level(l) if l.name == "Level 1")).map(|(id, _)| *id).unwrap()
+}
+
+fn keyed(r: &Value) -> Vec<(String, (u8, u8, u8))> {
+    let rgb = |k: &Value, i: usize| k["color"][i].as_u64().unwrap() as u8;
+    r["irrigation_key"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| (k["name"].as_str().unwrap().into(), (rgb(k, 0), rgb(k, 1), rgb(k, 2))))
+        .collect()
+}
+
+#[test]
+fn colour_by_zone_draws_each_zones_pipes_in_its_colour() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    let (v1, h1) = lateral(&mut s, 3000.0, 2, "Lawn");
+    let (v2, h2) = lateral(&mut s, 6000.0, 1, "Beds");
+    let view = level(&s);
+    let past = |s: &Session, x: f64| {
+        let far = |r: &crate::model::Run| r.start.0 == x && r.end.0 == x && r.start.1.max(r.end.1) > 1000.0;
+        s.model.elements.iter().find(|(_, e)| e.run().is_some_and(far)).map(|(id, _)| *id).unwrap()
+    };
+    let main = s.model.elements.iter().find(|(_, e)| e.run().is_some_and(|r| r.start.0 == 0.0)).map(|(id, _)| *id).unwrap();
+    let (lawn, beds) = (past(&s, 3000.0), past(&s, 6000.0));
+    let key = keyed(&run(&mut s, "graphics", json!({"view": view, "irrigation_colors": "zone"})));
+    assert_eq!(key.iter().map(|k| k.0.as_str()).collect::<Vec<_>>(), ["Beds", "Lawn", "No zone"], "by name");
+    for (id, colour) in [(lawn, key[1].1), (v1, key[1].1), (h1[0], key[1].1), (beds, key[0].1), (v2, key[0].1), (h2[0], key[0].1)] {
+        assert_eq!(drawn_in(&s, id), [colour].into(), "{id}");
+    }
+    assert_eq!(drawn_in(&s, main), [key[2].1].into(), "the main, before every valve");
+    // In 3D too, and back to the system's with it.
+    let look = crate::graphics::Look::of(&s.model, view);
+    let base = crate::render::Rgb(1, 2, 3);
+    let c = look.surface(lawn, base);
+    assert_eq!((c.0, c.1, c.2), key[1].1);
+    // The element's own override goes over it.
+    run(&mut s, "graphics", json!({"view": view, "elements": {lawn.to_string(): {"projection": {"color": [9, 9, 9]}}}}));
+    assert_eq!(drawn_in(&s, lawn), [(9, 9, 9)].into());
+    let r = run(&mut s, "graphics", json!({"view": view, "irrigation_colors": "system"}));
+    assert_eq!((r["irrigation_colors"].clone(), r.get("irrigation_key")), (json!("system"), None));
+    assert!(refused(&mut s, "graphics", json!({"view": view, "irrigation_colors": "rain"})).contains("zone, valve, size, flow or system"));
+}
+
+#[test]
+fn colours_by_valve_size_and_flow_and_their_legend() {
+    let (mut s, _) = garden(100.0, 9000.0);
+    lateral(&mut s, 3000.0, 3, "A");
+    lateral(&mut s, 6000.0, 1, "B");
+    let master = run(&mut s, "valve", json!({"at": [1500, 0], "kind": "master_valve"}))["id"].as_u64().unwrap();
+    let view = level(&s);
+    let key = keyed(&run(&mut s, "graphics", json!({"view": view, "irrigation_colors": "valve"})));
+    assert_eq!(
+        key.iter().map(|k| k.0.clone()).collect::<Vec<_>>(),
+        [format!("Master Valve {master}"), "A".into(), "B".into(), "No valve".into()]
+    );
+    let after = s.model.elements.iter().find(|(_, e)| e.run().is_some_and(|r| r.start.0 == 1600.0)).map(|(id, _)| *id).unwrap();
+    assert_eq!(drawn_in(&s, after), [key[0].1].into(), "between the master and the zones, the master's");
+    let key = keyed(&run(&mut s, "graphics", json!({"view": view, "irrigation_colors": "size"})));
+    assert_eq!(key.iter().map(|k| k.0.as_str()).collect::<Vec<_>>(), ["DN 32", "DN 50"]);
+    assert_eq!(drawn_in(&s, after), [key[1].1].into());
+    let key = keyed(&run(&mut s, "graphics", json!({"view": view, "irrigation_colors": "flow"})));
+    assert_eq!((key.len(), key[5].0.as_str()), (6, "No flow"), "the main goes on past the last lateral");
+    assert_eq!(drawn_in(&s, after), [key[4].1].into(), "it carries the most");
+    // Its legend lists them, and again when the view colours by something else.
+    let t = run(&mut s, "legend", json!({"view": view, "at": [0, 9000], "kind": "irrigation_colors"}));
+    let rows = |s: &Session| {
+        let Some(Element::Table(t)) = s.model.elements.get(t["id"].as_u64().unwrap()) else { panic!() };
+        (t.columns[0].heading.clone(), t.rows.len(), t.types.len())
+    };
+    assert_eq!(rows(&s), ("Flow".into(), 6, 6));
+    run(&mut s, "graphics", json!({"view": view, "irrigation_colors": "size"}));
+    assert_eq!(rows(&s), ("Size".into(), 2, 2));
+    let mut bare = Session::new();
+    let view = level(&bare);
+    assert!(
+        refused(&mut bare, "legend", json!({"view": view, "at": [0, 0], "kind": "irrigation_colors"})).contains("no irrigation colours")
+    );
+}

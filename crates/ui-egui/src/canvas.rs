@@ -4395,6 +4395,7 @@ impl BimApp {
                 }
             }
             Tool::AnalysisLegend => self.analysis_legend_click(key, v.mm(at)),
+            Tool::IrrigationLegend => self.irrigation_legend_click(key, v.mm(at)),
             // A ruler: its start, then its end, which stays on show until Esc or another start.
             &Tool::Measure(first) => {
                 let p = self.snap_point(m, level, v, at, first.as_slice(), mods.shift);

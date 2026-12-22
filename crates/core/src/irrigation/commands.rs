@@ -3,8 +3,10 @@
 
 use serde_json::{Map, Value, json};
 
-use super::{coverage, head};
-use crate::commands::{absent, bad, element_id, ids_param, level_param, num, only, points, run_component, string};
+use super::{check, coverage, head, zones};
+use crate::commands::{
+    absent, bad, element_id, flag, ids_param, level_param, num, only, point_opt, points, run_component, run_modify, string,
+};
 use crate::engine::Session;
 use crate::family::Category;
 use crate::geom::P2;
@@ -170,4 +172,249 @@ fn stands_on(m: &Model, heads: &[(Id, head::Head, head::Sector)]) -> Option<(Vec
     };
     let first = host(&heads.first()?.0)?;
     heads.iter().all(|(id, ..)| host(id) == Some(first)).then(|| m.elements.get(first).and_then(ground)).flatten()
+}
+
+/// How far from a pipe's line a valve asked for still goes in it, mm, over half its width.
+const ON_PIPE: f64 = 100.0;
+
+/// The irrigation pipe under `q` that a valve there parts: its id, how far along its plan line that is and the line's length, mm.
+fn pipe_at(m: &Model, q: P2) -> Option<(Id, f64, f64)> {
+    let mut best: Option<(f64, Id, f64, f64)> = None;
+    for (id, e) in m.elements.iter() {
+        let Element::IrrigationPipe(r) = e else { continue };
+        let (d, len) = (r.end - r.start, r.start.dist(r.end));
+        if len < 1.0 {
+            continue;
+        }
+        let along = (q - r.start).dot(d) / len;
+        let off = (q - (r.start + d * (along / len))).length();
+        let reach = m.run_geom(e).map_or(0.0, |g| g.width / 2.0) + ON_PIPE;
+        if (0.0..=len).contains(&along) && off <= reach && best.is_none_or(|b| off < b.0) {
+            best = Some((off, *id, along, len));
+        }
+    }
+    best.map(|(_, id, along, len)| (id, along, len))
+}
+
+/// `valve {at, kind?, …}`: an irrigation valve placed in the ground; one with an inlet and an outlet on a pipe parts it.
+pub fn valve(s: &mut Session, p: &Value) -> R {
+    let c = "valve";
+    only(c, p, &["at", "kind", "family", "type", "size", "zone", "depth", "angle", "reversed", "level", "host"])?;
+    let m = &s.model;
+    let at = point_opt(c, p, "at")?.ok_or_else(|| bad(c, "`at` [x, y] is required"))?;
+    let kinds: Vec<&str> = Category::IrrigationValve.kinds().iter().map(|(k, _)| *k).collect();
+    let (family, ty) = (string(c, p, "family")?, string(c, p, "type")?);
+    let kind = string(c, p, "kind")?.or_else(|| family.is_none().then(|| "zone_valve".to_string()));
+    if let Some(k) = kind.as_deref().filter(|k| !kinds.contains(k)) {
+        return Err(bad(c, format!("`kind` is one of {}, not `{k}`", kinds.join(", "))));
+    }
+    let of = |f: &crate::family::Family| f.category == Category::IrrigationValve;
+    let (name, f) = m
+        .families
+        .iter()
+        .find(|(n, f)| of(f) && family.as_deref().is_none_or(|x| x == *n) && kind.as_deref().is_none_or(|k| f.kind.as_deref() == Some(k)))
+        .ok_or_else(|| {
+            let names: Vec<&str> = m.families.iter().filter(|(_, f)| of(f)).map(|(n, _)| n.as_str()).collect();
+            bad(c, format!("the project has no such irrigation valve (there are: {})", names.join(", ")))
+        })?;
+    let through = zones::goes_through(f);
+    let on = pipe_at(m, at).filter(|_| through);
+    // Its type: the one named, else the one of `size` or of its pipe's, the least that is no smaller.
+    let run = on.and_then(|(id, ..)| m.elements.get(id)).and_then(Element::run);
+    let wide = on.and_then(|(id, ..)| {
+        let e = m.elements.get(id)?;
+        let section = m.run_section(e.run()?, m.run_type(e)?);
+        Some(section.dn.unwrap_or(section.width))
+    });
+    let size = num(c, p, "size")?;
+    let dn = |t: &str| f.types.get(t).and_then(|v| v.get(super::starters::CONNECTION)).and_then(Value::as_f64);
+    let ty = match ty {
+        Some(t) if f.types.contains_key(&t) => t,
+        Some(t) => {
+            let names: Vec<&str> = f.types.keys().map(String::as_str).collect();
+            return Err(bad(c, format!("family `{name}` has no type `{t}` (there are: {})", names.join(", "))));
+        }
+        None => {
+            let fits = |least: f64| {
+                let mut of: Vec<(&String, f64)> = f.types.keys().filter_map(|t| Some((t, dn(t)?))).collect();
+                of.sort_by(|a, b| a.1.total_cmp(&b.1));
+                of.iter().find(|(_, d)| *d >= least - 1e-6).or(of.last()).map(|(t, _)| (*t).clone())
+            };
+            let first = || f.types.keys().next().cloned();
+            size.or(wide).and_then(fits).or_else(first).ok_or_else(|| bad(c, format!("family `{name}` has no type")))?
+        }
+    };
+    let (name, kind) = (name.clone(), f.kind.clone().unwrap_or_default());
+    let depth = num(c, p, "depth")?;
+    if let Some(d) = depth.filter(|d| !d.is_finite() || !(0.0..=5000.0).contains(d)) {
+        return Err(bad(c, format!("`depth` is 0 to 5000 mm under the ground, not {d}")));
+    }
+    let deep = f.parameters.iter().any(|q| q.name == super::starters::PIPE_DEPTH && q.instance);
+    let mut params = Map::new();
+    if let Some(d) = depth.filter(|_| deep) {
+        params.insert(super::starters::PIPE_DEPTH.into(), json!(d));
+    }
+    if let Some(z) = string(c, p, "zone")? {
+        if kind != "zone_valve" {
+            return Err(bad(c, "only a zone valve has a `zone`"));
+        }
+        params.insert(zones::ZONE.into(), json!(z));
+    }
+    let mut placed = json!({"family": name, "type": ty, "at": [at.0, at.1], "params": params});
+    let level = level_param(c, m, p, "level")?;
+    let put = |placed: &mut Value, key: &str, v: Value| {
+        if let Some(o) = placed.as_object_mut() {
+            o.insert(key.into(), v);
+        }
+    };
+    // How far its pipe lies straight under where it stands.
+    let under = |placed: &mut Value, depth: f64| {
+        if deep {
+            placed["params"][super::starters::PIPE_DEPTH] = json!(depth);
+        }
+    };
+    let mut angle = num(c, p, "angle")?;
+    let mut parted = None;
+    if let (Some((id, along, len)), Some(r)) = (on, run) {
+        // Where its body's two ends come on the pipe, about the point of the line nearest to the one asked for.
+        let made = f.connector_values(&ty, &Default::default()).map_err(|e| bad(c, e))?;
+        let hub = made.iter().filter_map(|k| k.at).map(|a| a[0].abs()).fold(0.0, f64::max);
+        if along - hub < 1.0 || along + hub > len - 1.0 {
+            return Err(bad(c, format!("pipe {id} has no room for it there: it takes {} mm of a pipe", hub * 2.0)));
+        }
+        let u = (r.end - r.start) * (1.0 / len);
+        // The way its water goes, when a source says; else the way it was drawn.
+        let water = m.irrigation()?;
+        let step = water.steps.iter().find(|x| x.element == Some(id) && water.fed.get(x.from).copied().flatten().is_some());
+        let against = step.is_some_and(|x| {
+            let (a, b) = (water.nodes[x.from], water.nodes[x.to]);
+            (P2(b[0], b[1]) - P2(a[0], a[1])).dot(u) < 0.0
+        });
+        let q = r.start + u * along;
+        let back = against != flag(c, p, "reversed")?;
+        angle = Some(u.1.atan2(u.0).to_degrees() + if back { 180.0 } else { 0.0 });
+        put(&mut placed, "at", json!([q.0, q.1]));
+        match r.follow {
+            Some(fo) => {
+                put(&mut placed, "host", json!({"face": {"element": fo.host, "face": "top"}}));
+                under(&mut placed, fo.depth);
+            }
+            None => {
+                let (z0, z1) = (r.offset, r.end_offset.unwrap_or(r.offset));
+                put(&mut placed, "level", json!(r.level));
+                under(&mut placed, 0.0);
+                put(&mut placed, "offset", json!(z0 + (z1 - z0) * along / len));
+            }
+        }
+        parted = Some((id, r.start + u * (along - hub), r.start + u * (along + hub), (along - hub) / len, (along + hub) / len));
+    } else {
+        match p.get("host") {
+            Some(h @ Value::Object(_)) => put(&mut placed, "host", h.clone()),
+            Some(h) if !h.is_null() => {
+                let id = element_id(c, m, h)?;
+                put(&mut placed, "host", json!({"face": {"element": m.guid(id), "face": "top"}}));
+            }
+            _ => match host_under(m, level, at) {
+                Some((g, face)) => put(&mut placed, "host", json!({"face": {"element": g, "face": face.name()}})),
+                None => put(&mut placed, "level", json!(level)),
+            },
+        }
+    }
+    put(&mut placed, "angle", json!(angle.unwrap_or(0.0).rem_euclid(360.0)));
+    let mut out = run_component(s, &placed).map_err(|e| e.replacen("component:", "valve:", 1))?;
+    if let Some((id, a, b, ta, tb)) = parted {
+        let Some(e) = s.model.elements.get(id).cloned() else { return Ok(out) };
+        let (mut first, mut second) = (e.clone(), e);
+        let at = |r: &crate::model::Run, t: f64| r.offset + (r.end_offset.unwrap_or(r.offset) - r.offset) * t;
+        if let (Some(f), Some(g)) = (first.run_mut(), second.run_mut()) {
+            let (za, zb) = (at(f, ta), at(g, tb));
+            f.end = a;
+            g.start = b;
+            if f.end_offset.is_some() {
+                (f.end_offset, g.offset) = (Some(za), zb);
+            }
+        }
+        let m = s.model_mut();
+        m.elements.insert(id, first);
+        let other = m.insert(second);
+        if let Some(o) = out.as_object_mut() {
+            o.insert("parted".into(), json!([id, other]));
+        }
+    }
+    Ok(out)
+}
+
+/// `irrigation_check {}`: each zone against its source, and what is joined wrong.
+pub fn irrigation_check(s: &mut Session, p: &Value) -> R {
+    let c = "irrigation_check";
+    only(c, p, &["zone"])?;
+    let m = &s.model;
+    let named = string(c, p, "zone")?;
+    let (mut checked, faults) = check::check(m).map_err(|e| bad(c, e))?;
+    if let Some(n) = &named {
+        checked.retain(|z| z.zone.name == *n);
+        if checked.is_empty() {
+            return Err(bad(c, format!("there is no zone `{n}`")));
+        }
+    }
+    let w = m.irrigation().map_err(|e| bad(c, e))?;
+    let masters: Vec<Value> = m
+        .elements
+        .keys()
+        .filter(|id| zones::valve_kind(m, **id) == Some("master_valve"))
+        .map(|id| json!({"id": id, "zones": w.after(*id).map(|z| z.name.clone()).collect::<Vec<_>>()}))
+        .collect();
+    let boxes: Vec<Value> = w.boxes.iter().map(|(id, v)| json!({"id": id, "valves": v, "holds": check::capacity(m, *id)})).collect();
+    let sources: Vec<Value> =
+        w.sources.iter().map(|x| json!({"id": x.id, "flow_l_min": x.flow_l_min, "pressure_kpa": x.pressure_kpa})).collect();
+    let ok = faults.is_empty() && checked.iter().all(|z| z.faults.is_empty());
+    Ok(json!({
+        "ok": ok, "sources": sources, "masters": masters, "boxes": boxes,
+        "zones": checked.iter().map(check::Checked::json).collect::<Vec<_>>(), "faults": check::faults_json(&faults),
+        "not_counted": "the pressure valves and fittings lose"
+    }))
+}
+
+/// `irrigation_size {ids? | zone?, max_velocity?, apply?}`: the smallest pipes that carry what each does.
+pub fn irrigation_size(s: &mut Session, p: &Value) -> R {
+    let c = "irrigation_size";
+    only(c, p, &["ids", "zone", "max_velocity", "apply"])?;
+    let m = &s.model;
+    let limit = num(c, p, "max_velocity")?.unwrap_or(m.rules::<check::Limits>().max_velocity_m_s);
+    if !limit.is_finite() || !(0.1..=20.0).contains(&limit) {
+        return Err(bad(c, format!("`max_velocity` is 0.1 to 20 m/s, not {limit}")));
+    }
+    let w = m.irrigation().map_err(|e| bad(c, e))?;
+    let asked = if absent(p.get("ids")) { None } else { Some(ids_param(c, m, p)?) };
+    let zone = match string(c, p, "zone")? {
+        Some(n) => Some(w.zones.iter().find(|z| z.name == n).map(|z| z.valve).ok_or_else(|| bad(c, format!("there is no zone `{n}`")))?),
+        None => None,
+    };
+    let (mut rows, mut changes) = (Vec::new(), Vec::new());
+    for (id, l) in &w.lines {
+        let irrigation = m.elements.get(*id).is_some_and(|e| e.category() == super::PIPE);
+        if !irrigation
+            || l.flow_l_min <= 0.0
+            || asked.as_ref().is_some_and(|ids| !ids.contains(id))
+            || zone.is_some_and(|z| l.zone != Some(z))
+        {
+            continue;
+        }
+        let Some((dn, v)) = check::size_for(m, *id, l.flow_l_min, limit) else { continue };
+        let now = m.elements.get(*id).and_then(|e| m.run_section(e.run()?, m.run_type(e)?).dn);
+        if now != Some(dn) {
+            changes.push((*id, dn));
+        }
+        rows.push(json!({
+            "id": id, "flow_l_min": (l.flow_l_min * 100.0).round() / 100.0, "now": now, "size": dn,
+            "velocity_m_s": (v * 100.0).round() / 100.0, "ok": v <= limit + 1e-9
+        }));
+    }
+    let apply = flag(c, p, "apply")?;
+    if apply {
+        for (id, dn) in &changes {
+            run_modify(s, &json!({"id": id, "size": dn})).map_err(|e| e.replacen("modify:", "irrigation_size:", 1))?;
+        }
+    }
+    Ok(json!({"max_velocity_m_s": limit, "pipes": rows, "changes": changes.len(), "applied": apply}))
 }
