@@ -24724,6 +24724,8 @@ pub(crate) fn parameter(s: &mut Session, p: &Value) -> R {
     }
     // What a door's or a window's family says is what it reads: a project's own of the name would never hold a value there.
     if !was.is_some_and(|(n, categories)| n == name && param.categories.iter().all(|c| categories.contains(c)))
+        // A schedule's own field of the name is refused with every other rule, saying whose it is.
+        && !param.categories.iter().any(|c| crate::schedule::own_field(c, &name))
         && let Some(f) = crate::parameters::opening_family_clash(m, &name, &param)
     {
         return Err(bad(c, format!("family `{f}` already has a parameter called `{name}`; name it otherwise")));
