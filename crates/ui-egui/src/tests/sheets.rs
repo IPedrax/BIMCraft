@@ -334,9 +334,7 @@ const TITLE_SCRIPT: &str = r#"wall {"points": [[0,0],[8000,0],[8000,6000],[0,600
 sheet {"name": "Plans"}
 place {"sheet": "A101", "view": "Level 1", "at": [150, 120], "scale": 100}"#;
 
-const FAMILY_TITLE_SCRIPT: &str = r#"family {"name": "Tag", "category": "annotation",
-    "parameters": [{"name": "Name", "kind": "text", "instance": true, "value": ""}],
-    "types": {"Standard": {}}, "symbols": [{"text": {"at": [0, 0], "height": 3, "value": "{Name}"}}]}
+const FAMILY_TITLE_SCRIPT: &str = r#"family {"name": "Tag", "category": "annotation", "parameters": [{"name": "Name", "kind": "text", "instance": true, "value": ""}], "types": {"Standard": {}}, "symbols": [{"text": {"at": [0, 0], "height": 3, "value": "{Name}"}}]}
 wall {"points": [[0,0],[8000,0],[8000,6000],[0,6000]], "closed": true}
 sheet {"name": "Plans"}
 place {"sheet": "A101", "view": "Level 1", "at": [150, 120], "scale": 100}"#;
@@ -602,9 +600,12 @@ fn dragging_a_viewports_title_moves_only_its_offset_from_the_base_place_in_one_u
 
     // With the title shown and its automatic scale line hidden, the name and rule still drag the title;
     // where the scale line used to be there is no title to drag.
-    h.state_mut().run("modify", json!({"ids": [vp], "title_visible": true, "title_scale_visible": false}));
-    let shown = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box");
-    let scale_spot = P2(shown[0].0 + 3.0, shown[0].1 + 1.0);
+    h.state_mut().run("modify", json!({"ids": [vp], "title_visible": true}));
+    let full = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box with its scale");
+    h.state_mut().run("modify", json!({"ids": [vp], "title_scale_visible": false}));
+    let shown = bimcraft_core::sheet::title_bounds(&h.state().session.model, vp).expect("the title's box without its scale");
+    assert!(full[0].1 < shown[0].1 - 2.0, "the scale line took room below the name and rule: {full:?} vs {shown:?}");
+    let scale_spot = P2(full[0].0 + 3.0, full[0].1 + 1.0);
     let before = field(&h, vp, "title_offset");
     let s_from = h.state().screen(scale_spot);
     let s_to = h.state().screen(P2(scale_spot.0 + 10.0, scale_spot.1));
