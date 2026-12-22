@@ -21,7 +21,7 @@ fn fails(s: &mut Session, p: Value) -> String {
 
 /// A type open on its left with a 32 mm return, its treads 27 thick, bullnosed 32 over the risers, a 20 mm cove under them;
 /// `with` on top.
-fn typed(s: &mut Session, with: Value) -> Value {
+fn typed(with: Value) -> Value {
     let mut p = json!({"category": "stair", "name": "Cut", "construction": "stringers", "tread_thickness": 27, "riser_thickness": 19,
         "nosing": 32, "stringer_width": 38, "stringer_depth": 286, "finish_profile": "bullnose", "left_stringer": "open",
         "nosing_return": 32, "nosing_cove": 20});
@@ -32,7 +32,7 @@ fn typed(s: &mut Session, with: Value) -> Value {
 /// A session with a straight stair east of the origin of that type, and its id.
 fn stair(with: Value, own: Value) -> (Session, u64) {
     let mut s = Session::new();
-    let t = typed(&mut s, with);
+    let t = typed(with);
     run(&mut s, "type", t);
     let mut p = json!({"start": [0, 0], "end": [4000, 0], "width": 1000, "type": "Cut"});
     p.as_object_mut().unwrap().extend(own.as_object().unwrap().clone());
@@ -224,7 +224,7 @@ fn a_type_s_open_side_is_refused_where_it_can_t_be_built() {
         (json!({"left_stringer": "ajar"}), "closed"),
         (json!({"cover_side": 20}), "cover_side"),
     ] {
-        let t = typed(&mut s, with);
+        let t = typed(with);
         let e = fails(&mut s, t);
         assert!(e.contains(says), "{e}");
     }
