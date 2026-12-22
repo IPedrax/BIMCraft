@@ -1584,7 +1584,7 @@ mod tests {
         };
         let f = floor_of(&s);
         let mats = |s: &Session, f: &crate::model::Floor, phase: &str| {
-            s.model.floor_layers_at(f, Some(phase)).iter().map(|l| l.material.as_str()).collect::<Vec<_>>()
+            s.model.floor_layers_at(f, Some(phase)).iter().map(|l| l.material.clone()).collect::<Vec<_>>()
         };
         assert_eq!(mats(&s, &f, "Existing"), ["Concrete"]);
         assert_eq!(mats(&s, &f, "New Construction"), ["Concrete"], "a phase with no snapshot keeps the one in force");
@@ -1692,12 +1692,12 @@ mod tests {
         let look = crate::graphics::Look::of_3d(&s.model);
         let facets: Vec<_> = scene.facets(&look).filter(|f| f.owner == floor).collect();
         let top = facets.iter().map(|f| f.corners.iter().map(|q| q[2]).fold(f64::NEG_INFINITY, f64::max)).fold(f64::NEG_INFINITY, f64::max);
-        let marked: Vec<_> = facets.iter().filter(|f| f.color == red).collect();
-        assert!(!marked.is_empty(), "the marked layer is red in 3D");
+        let red_facets: Vec<_> = facets.iter().filter(|f| f.color == red).collect();
+        assert!(!red_facets.is_empty(), "the marked layer is red in 3D");
         assert!(
-            marked.iter().all(|f| f.corners.iter().all(|q| q[2] >= top - 15.0 - 1e-6)),
+            red_facets.iter().all(|f| f.corners.iter().all(|q| q[2] >= top - 15.0 - 1e-6)),
             "only the marked layer is red, not the whole floor: {:?}",
-            marked.iter().flat_map(|f| f.corners.map(|q| q[2])).collect::<Vec<_>>()
+            red_facets.iter().flat_map(|f| f.corners.map(|q| q[2])).collect::<Vec<_>>()
         );
         assert!(
             facets.iter().any(|f| f.color != red && f.corners.iter().any(|q| q[2] < top - 15.0 - 1e-6)),

@@ -16772,7 +16772,8 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
                 serde_json::from_value(value.clone()).map_err(|e| bad(c, format!("`layers` must be a list of layer objects: {e}")))?
             }
             None => {
-                let floor_type = s.model.types.floor.get(&type_name).expect("validated floor type");
+                let floor_type =
+                    s.model.types.floor.get(&type_name).ok_or_else(|| bad(c, format!("floor type `{type_name}` does not exist")))?;
                 floor.composition_at(&s.model.phases, &phase, floor_type).0.to_vec()
             }
         };
@@ -16789,7 +16790,7 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
         }
         let current = match s.model.elements.get(id) {
             Some(Element::Floor(f)) => f,
-            _ => unreachable!(),
+            _ => return Err(bad(c, format!("no floor {id}"))),
         };
         let inherited = current
             .compositions
@@ -16812,13 +16813,18 @@ fn floor_composition(s: &mut Session, p: &Value) -> R {
         let composition = FloorComposition { phase: phase.clone(), layers, top_offset, framing };
         let phases = s.model.phases.clone();
         let m = s.model_mut();
-        let Some(Element::Floor(floor)) = m.elements.get_mut(id) else { unreachable!() };
+        let Some(Element::Floor(floor)) = m.elements.get_mut(id) else {
+            return Err(bad(c, format!("no floor {id}")));
+        };
         floor.set_composition(&phases, composition).map_err(|e| bad(c, e))?;
     }
 
     let m = &s.model;
-    let Some(Element::Floor(floor)) = m.elements.get(id) else { unreachable!() };
-    let floor_type = m.types.floor.get(&floor.type_name).expect("validated floor type");
+    let Some(Element::Floor(floor)) = m.elements.get(id) else {
+        return Err(bad(c, format!("no floor {id}")));
+    };
+    let floor_type =
+        m.types.floor.get(&floor.type_name).ok_or_else(|| bad(c, format!("floor type `{}` does not exist", floor.type_name)))?;
     let (layers, framing) = floor.composition_at(&m.phases, &phase, floor_type);
     let snapshot = floor.snapshot_at(&m.phases, &phase);
     let top_offset = snapshot.and_then(|snapshot| snapshot.top_offset);

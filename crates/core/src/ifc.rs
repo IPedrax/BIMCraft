@@ -3473,7 +3473,8 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
     }
     // A compound floor's set, from its top down, for each composition in force in the last phase (its type's, where it
     // has none) and how high its top is over its level; a roof's or a ceiling's set as it is.
-    let mut slab_uses: BTreeMap<(&str, &str, String, String), (Vec<Layer>, Vec<u64>)> = BTreeMap::new();
+    type SlabUses<'a> = BTreeMap<(&'a str, &'a str, String, String), (Vec<Layer>, Vec<u64>)>;
+    let mut slab_uses: SlabUses<'_> = BTreeMap::new();
     for (&id, &(ent, ..)) in &hosts {
         let (cat, name, offset, layers) = match m.elements.get(id) {
             Some(Element::Floor(f)) => (

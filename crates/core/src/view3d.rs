@@ -1372,6 +1372,7 @@ pub(crate) fn crossings(ring: &[P2], p: P2, u: P2) -> Vec<(f64, f64)> {
 
 /// The slabs `face`, and what lies `rise` over it, make: less the shafts through it, each piece of
 /// it on the face's plane.
+#[allow(clippy::too_many_arguments)]
 fn slabs(
     out: &mut Vec<Solid>,
     m: &Model,
@@ -4509,6 +4510,7 @@ fn shaft_strokes(m: &Model, owner: Id, shaft: &crate::model::Shaft, out: &mut Ve
 }
 
 /// Draw the shaft's boundary on a host slab only when that slab is actually cut by this shaft.
+#[allow(clippy::too_many_arguments)]
 fn add_shaft_ring_strokes(
     m: &Model,
     owner: Id,
@@ -5293,7 +5295,7 @@ impl Scene {
         let (w, h) = (cam.width.clamp(1, MAX_SIDE) as usize, cam.height.clamp(1, MAX_SIDE) as usize);
         let project = cam.projector();
         let make = |(id, _, at): &Boxed3, components: &mut crate::component_geometry::Components, tris: &mut Vec<Tri>| {
-            section_object(m, *id, at.clone(), solids, look, look.shafts_not_cutting(), components, tris);
+            section_object(m, *id, at.clone(), solids, look, components, tris);
         };
         if let Some(again) = again {
             // Only those that may lie where the edit is on the screen.
@@ -5405,16 +5407,7 @@ impl Scene {
         let mut tris = Vec::new();
         for (id, _) in placed {
             if look.shows(*id) && !matches!(m.elements.get(*id), Some(Element::Mass(_))) {
-                section_object(
-                    m,
-                    *id,
-                    ranges.get(id).cloned().unwrap_or(0..0),
-                    solids,
-                    look,
-                    look.shafts_not_cutting(),
-                    &mut components,
-                    &mut tris,
-                );
+                section_object(m, *id, ranges.get(id).cloned().unwrap_or(0..0), solids, look, &mut components, &mut tris);
             }
         }
         Self::section_of(m, tris, &|| false).unwrap_or_else(|| Self::bare(Vec::new()))
@@ -5805,7 +5798,6 @@ fn section_object(
     at: std::ops::Range<usize>,
     solids: &PreparedSolids,
     look: &Look,
-    shafts_not_cutting: &BTreeSet<Id>,
     components: &mut crate::component_geometry::Components,
     tris: &mut Vec<Tri>,
 ) {
@@ -5814,7 +5806,7 @@ fn section_object(
         Some(e) if at.is_empty() && e.run().is_some() => lazy_solids(m, id, e, components),
         _ => solids.painted(at).filter(|s| s.owner() == id && s.seen_in(look)).collect(),
     };
-    for solid in made.into_iter().flat_map(|s| layered_omitting(m, s, Some(shafts_not_cutting), look.phase())) {
+    for solid in made.into_iter().flat_map(|s| layered_omitting(m, s, Some(look.shafts_not_cutting()), look.phase())) {
         solid.tris(tris);
     }
 }
