@@ -36073,3 +36073,34 @@ msgctxt "side"
 msgid "Top"
 msgstr ""
 
+#: crates/ui-egui/src/properties.rs:5393
+msgid "Edit Type…"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7616
+msgid "Interface only — no project catalog yet; drawings stay in English"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5346
+msgid "Parameters you can put in braces (for example {View Name}), with this view's values:"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:9308
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr ""
+
+#: crates/core/src/codes.rs:653
+msgid "The flow method, the maximum speed, the minimum pressure at a fixture, and the equivalent lengths of pipes and fittings."
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5373
+msgid "Title Text Type"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1537
+msgid "`{}` is not a number from {} to {}"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:1509
+msgid "`{}` is not a pen from 0 to {}"
+msgstr ""
