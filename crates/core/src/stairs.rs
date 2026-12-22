@@ -2713,6 +2713,59 @@ pub fn railing_plan(m: &Model, rl: &Railing) -> Vec<P2> {
     out
 }
 
+/// [`railing_plan`] as the lines a sketch redraws it by: a straight stretch a line, and a stretch round a curve, which the
+/// plan has as a chord every few degrees, one arc (two or more where it turns further than half way round).
+pub fn railing_curves(m: &Model, rl: &Railing) -> Vec<crate::curves::Curve> {
+    use crate::curves::Curve;
+    // The most a chord of a curve turns from the one before it, degrees; how far its points may stand off the arc, mm (the
+    // plan's ends are square to their chord, a hair off it); and the most one arc turns.
+    const STEP: f64 = 10.0;
+    const OFF: f64 = 1.0;
+    const MOST: f64 = 180.0;
+    let mut pts = railing_plan(m, rl);
+    pts.dedup_by(|b, a| a.dist(*b) <= crate::model::TOL);
+    let turn = |k: usize| -> f64 {
+        let (Some(a), Some(b), Some(c)) = (k.checked_sub(1).and_then(|i| pts.get(i)), pts.get(k), pts.get(k + 1)) else { return 0.0 };
+        let (u, v) = ((*b - *a).unit(), (*c - *b).unit());
+        u.cross(v).atan2(u.dot(v)).to_degrees()
+    };
+    // The arc from point `i` to `k` through the one between, if every point of the plan there is on it.
+    let arc = |i: usize, k: usize| -> Option<Curve> {
+        let (a, t, b) = (*pts.get(i)?, *pts.get((i + k) / 2)?, *pts.get(k)?);
+        let (u, v) = (t - a, b - a);
+        let d = 2.0 * u.cross(v);
+        let centre = a + P2(v.1 * u.dot(u) - u.1 * v.dot(v), u.0 * v.dot(v) - v.0 * u.dot(u)) * (1.0 / d);
+        let r = centre.dist(a);
+        let on = r.is_finite() && pts.get(i..=k)?.iter().all(|p| (p.dist(centre) - r).abs() <= OFF);
+        on.then(|| Curve::arc_through(a, b, t))
+    };
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let (Some(&a), Some(&b)) = (pts.get(i), pts.get(i + 1)) {
+        // As far as each chord turns about as much as the one before it, and three at least: two are a bend as much as an arc.
+        let first = turn(i + 1);
+        let mut k = i + 1;
+        let mut swept = first.abs();
+        while (1e-3..=STEP).contains(&first.abs()) && (turn(k) - first).abs() <= first.abs() * 0.3 && swept + first.abs() <= MOST + 1e-6 {
+            swept += turn(k).abs();
+            k += 1;
+        }
+        let mut curve = None;
+        while curve.is_none() && k >= i + 3 {
+            curve = arc(i, k);
+            if curve.is_none() {
+                k = i + (k - i) / 2;
+            }
+        }
+        if curve.is_none() {
+            k = i + 1;
+        }
+        out.push(curve.unwrap_or_else(|| Curve::line(a, b)));
+        i = k;
+    }
+    out
+}
+
 /// The line a railing follows, in plan, with the height of what it runs along at each point: on a
 /// stair or a ramp, its walk line moved out to the side, [`RAILING_INSET`] in from its edge; else
 /// its path, on its level and `base_offset` above it.
