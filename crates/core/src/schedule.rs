@@ -1571,6 +1571,18 @@ pub fn own_field(cat: &str, name: &str) -> bool {
     own(cat).1.iter().any(|(n, _, _)| *n == name)
 }
 
+/// How high a door's or a window's head stands over its level: its wall's base, its sill and its height. Worked out, and not
+/// one of the category's own fields (`OWN`), so a project, a family or a schedule that already has a value of the name keeps
+/// it, and it is what the field reads.
+pub const HEAD_HEIGHT: &str = msg!("Head Height");
+
+/// Whether `name` is a door's or a window's head height, and not a project parameter of the name.
+pub(crate) fn head_height(m: &Model, cat: &str, name: &str) -> bool {
+    matches!(cat, "door" | "window")
+        && name == HEAD_HEIGHT
+        && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
+}
+
 /// Category `cat`'s fields, each once, with what it holds: its own, then the project parameters
 /// for it and, for components, the parameters of the model's families.
 pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
@@ -1609,6 +1621,9 @@ pub fn fields(m: &Model, cat: &str) -> Vec<(String, Kind)> {
             );
         }
         add(family::OPENING_AREA, Kind::Area);
+    }
+    if head_height(m, cat, HEAD_HEIGHT) {
+        add(HEAD_HEIGHT, Kind::Length);
     }
     out
 }
@@ -1747,7 +1762,8 @@ pub fn check(m: &Model, sc: &Schedule) -> Result<(), String> {
                         f.name
                     ));
                 }
-                if kinds.contains_key(f.name.as_str()) {
+                // One a project already worked out for itself stays its own.
+                if kinds.contains_key(f.name.as_str()) && !head_height(m, &cat, &f.name) {
                     return Err(format!("calculated field `{}`: {cat}s have a field of that name; call it something else", f.name));
                 }
                 if f.kind == Some(Kind::Text) {
@@ -2366,6 +2382,9 @@ impl Row<'_> {
                 None if p.kind == ParameterKind::YesNo => Value::Bool(false),
                 None => Value::Null,
             };
+        }
+        if head_height(m, cat, name) {
+            return j.get("head_height").cloned().unwrap_or(Value::Null);
         }
         Value::Null
     }
@@ -3237,6 +3256,8 @@ fn cells(t: &Table) -> (Vec<String>, Vec<Vec<crate::xlsx::Cell>>) {
     (headings, rows)
 }
 
+#[cfg(test)]
+mod head_tests;
 #[cfg(test)]
 mod sweep_tests;
 
