@@ -1,7 +1,8 @@
 //! Per-operation reuse of family geometry, bound to an immutable model snapshot.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
 
-use crate::family::Piece;
+use crate::family::{Fineness, Piece};
 use crate::geom::P2;
 use crate::model::{Component, Id, Model};
 
@@ -79,7 +80,13 @@ impl ComponentInstance {
 
 impl SharedComponents {
     pub(crate) fn key(model: &Model, c: &Component) -> Key {
-        model.shape_key(c)
+        let mut key = model.shape_key(c);
+        if !c.void_cuts.is_empty() {
+            // A cutter acts in world coordinates. Identical types can have different holes, even with the same cutter.
+            let place = model.component_placement(c);
+            key.3.push_str(&serde_json::to_string(&(place.origin, place.axes, &c.void_cuts)).unwrap_or_default());
+        }
+        key
     }
 
     /// Build each local shape once. No triangles are placed or copied for the instances here.
@@ -143,13 +150,269 @@ pub(crate) fn plain_envelopes<'a>(
 
 fn local_envelope(m: &Model, c: &Component) -> Option<[[f64; 3]; 2]> {
     let family = m.families.get(&c.family)?;
-    let values = family.values(&c.type_name, &c.params).ok()?;
+    let values = m.component_values(family, c).ok()?;
     family.conservative_bounds(&values)
+}
+
+/// One face of a piece that faces up within a degree, grouped by its family key.
+pub(crate) struct UpFace {
+    pub(crate) piece: usize,
+    pub(crate) face: crate::family::FormFace,
+    pub(crate) paint: String,
+    pub(crate) z: f64,
+    tris: Vec<[P2; 3]>,
+}
+
+impl UpFace {
+    /// What a plan sees of this face. Signed boundary rings keep holes for line patterns. Solid fills and built-in hatches
+    /// take positive polygons, so use the face's triangles when its unobscured boundary contains a hole.
+    fn seen<'a>(
+        &self,
+        pieces: &[Piece],
+        same_piece: impl Iterator<Item = &'a UpFace>,
+        near: &[usize],
+        covered: &mut BTreeMap<(usize, u64), Vec<Vec<P2>>>,
+        positive: bool,
+        base: f64,
+    ) -> Vec<Vec<P2>> {
+        let z = base + self.z;
+        let rings = boundary(&self.tris);
+        let bounds: Vec<_> = rings.iter().map(|r| point_bounds(r.iter().copied())).collect();
+        let triangles = || self.tris.iter().map(|t| t.to_vec()).collect();
+        let mut shown: Option<Vec<Vec<P2>>> = None;
+        let mut hide = |ring: &[P2]| {
+            let other = point_bounds(ring.iter().copied());
+            if !bounds.iter().any(|b| boxes_meet(*b, other)) {
+                return false;
+            }
+            let left = shown.get_or_insert_with(triangles);
+            *left = crate::walls::minus(left, ring);
+            left.is_empty()
+        };
+        for &j in near {
+            let q = &pieces[j];
+            if base + q.top <= z + 1e-6 {
+                continue;
+            }
+            let key = (j, z.to_bits());
+            let uncached;
+            let obscuring = if covered.len() < 256 {
+                covered.entry(key).or_insert_with(|| covers(q, z, base))
+            } else if let Some(rings) = covered.get(&key) {
+                rings
+            } else {
+                uncached = covers(q, z, base);
+                &uncached
+            };
+            if obscuring.iter().any(|ring| hide(ring)) {
+                return Vec::new();
+            }
+        }
+        if same_piece.filter(|v| base + v.z > z + 1e-6).flat_map(|v| &v.tris).any(|ring| hide(ring)) {
+            return Vec::new();
+        }
+        shown.unwrap_or_else(|| if positive && rings.iter().any(|r| crate::geom::area(r) < 0.0) { triangles() } else { rings })
+    }
+}
+
+/// What piece `q` covers seen from above over a face at height `z`: its triangles that face up and reach over it (so a hole
+/// through it covers nothing), joined into the rings round them; a piece of no triangles (a plan's), its outline less its holes.
+fn covers(q: &Piece, z: f64, base: f64) -> Vec<Vec<P2>> {
+    if q.tris.is_empty() {
+        return q.holes.iter().fold(vec![q.outline.clone()], |rings, h| crate::walls::minus(&rings, h));
+    }
+    let tris: Vec<[P2; 3]> = q
+        .tris
+        .iter()
+        .filter(|t| {
+            use crate::view3d::{cross, sub};
+            cross(sub(t[1], t[0]), sub(t[2], t[0]))[2] > 1e-9 && t.iter().any(|p| base + p[2] > z + 1e-6)
+        })
+        .map(|t| t.map(|p| P2(p[0], p[1])))
+        .collect();
+    // Joined into the rings round them (few, where they were many), outer ones less the holes in them: each hole taken from
+    // the smallest outer ring round it only, so an island standing in a hole (itself an outer ring) still covers.
+    let rings = boundary(&tris);
+    let (outer, holes): (Vec<Vec<P2>>, Vec<Vec<P2>>) = rings.into_iter().partition(|r| crate::geom::area(r) > 0.0);
+    let mut left: Vec<Vec<Vec<P2>>> = outer.iter().map(|r| vec![r.clone()]).collect();
+    for h in &holes {
+        let mut h = h.clone();
+        h.reverse();
+        // Round it: holding most of its corners (a corner may touch the ring it is a hole in).
+        let round = |r: &[P2]| 2 * h.iter().filter(|p| crate::geom::contains(r, **p)).count() > h.len();
+        let around = outer
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| round(r))
+            .min_by(|(_, a), (_, b)| crate::geom::area(a).total_cmp(&crate::geom::area(b)))
+            .map(|(i, _)| i);
+        // None found round it (it shouldn't be), it is taken from them all.
+        for (i, parts) in left.iter_mut().enumerate() {
+            if around.is_none_or(|k| k == i) {
+                *parts = crate::walls::minus(parts, &h);
+            }
+        }
+    }
+    left.into_iter().flatten().collect()
+}
+
+const EMPTY_BOUNDS: (P2, P2) = (P2(f64::INFINITY, f64::INFINITY), P2(f64::NEG_INFINITY, f64::NEG_INFINITY));
+
+fn point_bounds(mut points: impl Iterator<Item = P2>) -> Option<(P2, P2)> {
+    let first = points.next()?;
+    Some(points.fold((first, first), |(lo, hi), q| (P2(lo.0.min(q.0), lo.1.min(q.1)), P2(hi.0.max(q.0), hi.1.max(q.1)))))
+}
+
+fn boxes_meet(a: Option<(P2, P2)>, b: Option<(P2, P2)>) -> bool {
+    match (a, b) {
+        (Some((alo, ahi)), Some((blo, bhi))) => alo.0 <= bhi.0 && blo.0 <= ahi.0 && alo.1 <= bhi.1 && blo.1 <= ahi.1,
+        _ => false,
+    }
+}
+
+/// How near straight up a face's normal is to be for a plan to draw its pattern: within a degree.
+pub(crate) fn facing(n: [f64; 3], toward: [f64; 3]) -> bool {
+    let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    len > 1e-12 && (n[0] * toward[0] + n[1] * toward[1] + n[2] * toward[2]) / len >= 1f64.to_radians().cos()
+}
+
+/// For each upward face selected by `draw`, return its drawing style and projected visible polygons. The selection's bool
+/// asks for positive polygons without holes. Unselected faces still cover what lies under them.
+pub(crate) fn up_faces<T>(pieces: &[Piece], base: f64, mut draw: impl FnMut(&UpFace) -> Option<(T, bool)>) -> Vec<(T, Vec<Vec<P2>>)> {
+    use crate::view3d::{cross, sub};
+    let mut groups = Vec::with_capacity(pieces.len());
+    for (i, p) in pieces.iter().enumerate() {
+        let tagged = p.faces.len() == p.tris.len();
+        let mut by = BTreeMap::new();
+        let mut up: Vec<UpFace> = Vec::new();
+        for (j, t) in p.tris.iter().enumerate() {
+            let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+            if !facing(n, [0.0, 0.0, 1.0]) {
+                continue;
+            }
+            let k = if tagged { p.faces[j] } else { u32::MAX };
+            // Project cuts share the unkeyed tag. Group their facets by plane so each recess has its own view depth.
+            let plane = (tagged && k == u32::MAX).then(|| {
+                let a = sub(t[0], p.tris[0][0]);
+                let (x, y) = (n[0] / n[2], n[1] / n[2]);
+                let z = a[2] + x * a[0] + y * a[1];
+                ((x * 1e9).round() as i64, (y * 1e9).round() as i64, (z * 1e5).round() as i64)
+            });
+            let at = *by.entry((k, plane)).or_insert_with(|| {
+                let face = p.keys.get(k as usize).cloned().unwrap_or(crate::family::FormFace::All);
+                let paint = p.paint.get(k as usize).cloned().unwrap_or_default();
+                up.push(UpFace { piece: i, face, paint, z: f64::NEG_INFINITY, tris: Vec::new() });
+                up.len() - 1
+            });
+            let u = &mut up[at];
+            u.z = u.z.max(t[0][2]).max(t[1][2]).max(t[2][2]);
+            let mut ring = t.map(|q| P2(q[0], q[1]));
+            if crate::geom::area(&ring) < 0.0 {
+                ring.reverse();
+            }
+            u.tris.push(ring);
+        }
+        groups.push(up);
+    }
+    let selected: Vec<Vec<_>> = groups
+        .iter()
+        .map(|faces| faces.iter().enumerate().filter_map(|(i, u)| draw(u).map(|(style, positive)| (i, style, positive))).collect())
+        .collect();
+    if selected.iter().all(Vec::is_empty) {
+        return Vec::new();
+    }
+    let top_bounds: Vec<_> = pieces
+        .iter()
+        .map(|p| {
+            if p.tris.is_empty() {
+                point_bounds(p.outline.iter().copied())
+            } else {
+                point_bounds(p.tris.iter().flatten().map(|q| P2(q[0], q[1])))
+            }
+            .unwrap_or(EMPTY_BOUNDS)
+        })
+        .collect();
+    let grid = crate::render::BoxGrid::new(&top_bounds, 0.0);
+    let highest = pieces.iter().map(|p| base + p.top).fold(f64::NEG_INFINITY, f64::max);
+    // Share each higher piece's cover at a given elevation. Very large forms can have many different elevations.
+    let mut covered = BTreeMap::new();
+    let mut visible = Vec::new();
+    for (piece, (faces, selected)) in groups.iter().zip(selected).enumerate() {
+        if selected.is_empty() {
+            continue;
+        }
+        let lowest_selected = selected.iter().map(|(i, _, _)| base + faces[*i].z).fold(f64::INFINITY, f64::min);
+        let near = if highest > lowest_selected + 1e-6 { grid.near(piece) } else { Vec::new() };
+        let highest_face = faces.iter().map(|u| base + u.z).fold(f64::NEG_INFINITY, f64::max);
+        let face_bounds: Vec<_> = if highest_face > lowest_selected + 1e-6 {
+            faces.iter().map(|u| point_bounds(u.tris.iter().flatten().copied()).unwrap_or(EMPTY_BOUNDS)).collect()
+        } else {
+            Vec::new()
+        };
+        let face_grid = (!face_bounds.is_empty()).then(|| crate::render::BoxGrid::new(&face_bounds, 0.0));
+        for (i, style, positive) in selected {
+            let neighbors = match &face_grid {
+                Some(grid) if highest_face > base + faces[i].z + 1e-6 => grid.near(i),
+                _ => Vec::new(),
+            };
+            let same_piece = neighbors.into_iter().map(|i| &faces[i]);
+            let rings = faces[i].seen(pieces, same_piece, &near, &mut covered, positive, base);
+            if !rings.is_empty() {
+                visible.push((style, rings));
+            }
+        }
+    }
+    visible
+}
+
+/// The rings round triangles `tris` (each counter-clockwise), which share their edges' ends exactly: each edge no other
+/// triangle has the other way round, joined end to end. The triangles themselves where they don't join up into rings.
+fn boundary(tris: &[[P2; 3]]) -> Vec<Vec<P2>> {
+    type Corner = (u64, u64);
+    let key = |p: P2| -> Corner { ((p.0 + 0.0).to_bits(), (p.1 + 0.0).to_bits()) };
+    // Ordered maps, so the rings come out the same every time the same triangles are joined.
+    let mut edges: BTreeMap<(Corner, Corner), (P2, P2)> = BTreeMap::new();
+    for t in tris {
+        for e in 0..t.len() {
+            let (a, b) = (t[e], t[(e + 1) % t.len()]);
+            if edges.remove(&(key(b), key(a))).is_none() {
+                edges.insert((key(a), key(b)), (a, b));
+            }
+        }
+    }
+    let mut next: BTreeMap<Corner, Vec<(P2, P2)>> = BTreeMap::new();
+    for (a, b) in edges.into_values() {
+        next.entry(key(a)).or_default().push((a, b));
+    }
+    let mut rings = Vec::new();
+    while let Some(start) = next.keys().next().copied() {
+        let mut ring = Vec::new();
+        let mut at = start;
+        loop {
+            let Some((a, b)) = next.get_mut(&at).and_then(Vec::pop) else { return tris.iter().map(|t| t.to_vec()).collect() };
+            if next.get(&at).is_some_and(Vec::is_empty) {
+                next.remove(&at);
+            }
+            ring.push(a);
+            at = key(b);
+            if at == start {
+                break;
+            }
+            if ring.len() > 4 * tris.len() + 4 {
+                return tris.iter().map(|t| t.to_vec()).collect();
+            }
+        }
+        rings.push(ring);
+    }
+    rings
 }
 
 pub(crate) struct Components<'a> {
     model: &'a Model,
-    local: BTreeMap<Key, std::sync::Arc<Vec<Piece>>>,
+    local: BTreeMap<(Key, Fineness), Arc<Vec<Piece>>>,
+    defaults: BTreeMap<Key, Arc<DefaultShape>>,
+    /// Requested tolerance and visible area. Components outside it use the default geometry.
+    fine: Option<(Fineness, Shown)>,
     /// The heights of the model's components with no values of their own, over their base, by family, type and mirroring:
     /// most of a project's, found without a key made for each.
     plain: std::collections::HashMap<(&'a str, &'a str, bool), (f64, f64)>,
@@ -160,16 +423,186 @@ pub(crate) struct Components<'a> {
     corners: BTreeMap<Key, Vec<Vec<[f64; 3]>>>,
 }
 
+/// The visible region used to decide which components to refine.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shown {
+    /// A plan's: a box in plan.
+    Plan([P2; 2]),
+    /// A section or elevation in screen coordinates.
+    Section(SectionWindow),
+}
+
+/// Visible section bounds in millimetres along the screen axes, clipped to the crop and view depth.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct SectionWindow {
+    middle: [f64; 3],
+    /// The picture's right, its up, and toward the camera.
+    axes: [[f64; 3]; 3],
+    across: (f64, f64),
+    rise: (f64, f64),
+    depth: (f64, f64),
+}
+
+impl SectionWindow {
+    /// Of a picture through `cam` and `clip`, as [`crate::render::section_camera`] makes them: none where the camera isn't
+    /// a number, or its screen is no size.
+    fn of(cam: &crate::view3d::Camera, clip: &crate::view3d::Clip) -> Option<Self> {
+        let k = cam.scale;
+        let (back, right, up) = cam.axes();
+        let (w, h) = (f64::from(cam.width), f64::from(cam.height));
+        // Pixel columns and rows as mm from the middle, the crop's within the screen's (a crop that is no number, the screen).
+        let across = ((clip.x.0.max(0.0) - w / 2.0) / k, (clip.x.1.min(w) - w / 2.0) / k);
+        let rise = ((h / 2.0 - clip.y.1.min(h)) / k, (h / 2.0 - clip.y.0.max(0.0)) / k);
+        let depth = (clip.far.map_or(f64::NEG_INFINITY, |f| clip.near - f), clip.near);
+        let numbers = [across.0, across.1, rise.0, rise.1].iter().all(|v| v.is_finite())
+            && cam.target.iter().chain(back.iter()).chain(right.iter()).chain(up.iter()).all(|v| v.is_finite())
+            && !depth.1.is_nan();
+        (k.is_finite() && k > 0.0 && numbers).then_some(SectionWindow { middle: cam.target, axes: [right, up, back], across, rise, depth })
+    }
+
+    /// Whether what lies within `corners` (a box's, placed) may show in it: their extent across, up and toward the camera
+    /// meets its. One of no numbers isn't known to miss it.
+    pub(crate) fn meets(&self, corners: impl IntoIterator<Item = [f64; 3]>) -> bool {
+        let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+        for p in corners {
+            let d = [p[0] - self.middle[0], p[1] - self.middle[1], p[2] - self.middle[2]];
+            for (k, a) in self.axes.iter().enumerate() {
+                let v = d[0] * a[0] + d[1] * a[1] + d[2] * a[2];
+                if v.is_nan() {
+                    return true;
+                }
+                (lo[k], hi[k]) = (lo[k].min(v), hi[k].max(v));
+            }
+        }
+        let ranges = [self.across, self.rise, self.depth];
+        (0..3).all(|k| !(lo[k] > ranges[k].1 || hi[k] < ranges[k].0))
+    }
+}
+
+/// A section or elevation's chord tolerance and visible region.
+pub(crate) type SectionFine = (Fineness, SectionWindow);
+
+/// Use the drawing scale for the raster and its overlay, even on a high-density screen.
+/// Return `None` at the default tolerance or if the camera is invalid.
+pub(crate) fn section_fine(scale: f64, cam: &crate::view3d::Camera, clip: &crate::view3d::Clip) -> Option<SectionFine> {
+    let fineness = Fineness::for_view(scale);
+    #[cfg(test)]
+    if COARSE.with(std::cell::Cell::get) {
+        return None;
+    }
+    (fineness != Fineness::DEFAULT).then(|| SectionWindow::of(cam, clip).map(|w| (fineness, w))).flatten()
+}
+
+/// The default geometry and the curve sampling it recorded while building.
+pub(crate) struct DefaultShape {
+    pieces: Arc<Vec<Piece>>,
+    bounds: Option<[[f64; 3]; 2]>,
+    needs: crate::family::fineness::Needs,
+}
+
+impl DefaultShape {
+    pub(crate) fn build(make: impl FnOnce() -> Vec<Piece>) -> Self {
+        #[cfg(test)]
+        DEFAULT_BUILDS.with(|n| n.set(n.get() + 1));
+        let (pieces, needs) = crate::family::fineness::recording(|| Fineness::DEFAULT.scoped(make));
+        let bounds = crate::view3d::bounds(pieces.iter().flat_map(|p| p.tris.iter().flatten().copied()));
+        Self { pieces: Arc::new(pieces), bounds, needs }
+    }
+
+    pub(crate) fn pieces(&self) -> &[Piece] {
+        &self.pieces
+    }
+}
+
 impl<'a> Components<'a> {
     pub(crate) fn new(model: &'a Model) -> Self {
         Self {
             model,
             local: BTreeMap::new(),
+            fine: None,
+            defaults: BTreeMap::new(),
             plain: Default::default(),
             extremes: BTreeMap::new(),
             envelopes: BTreeMap::new(),
             corners: BTreeMap::new(),
         }
+    }
+
+    /// For a plan drawn through `view`: what it shows built at the [`Fineness`] its scale asks for.
+    pub(crate) fn for_view(model: &'a Model, view: &crate::render::View) -> Self {
+        let fineness = Fineness::for_view(view.scale);
+        // Every point within half the screen's diagonal of its middle, however the view is turned.
+        let half = f64::from(view.width).hypot(f64::from(view.height)) / 2.0 / view.scale;
+        let window = [P2(view.cx - half, view.cy - half), P2(view.cx + half, view.cy + half)];
+        let shown = fineness != Fineness::DEFAULT && window.iter().all(|p| p.0.is_finite() && p.1.is_finite());
+        #[cfg(test)]
+        let shown = shown && !COARSE.with(std::cell::Cell::get);
+        Self { fine: shown.then_some((fineness, Shown::Plan(window))), ..Self::new(model) }
+    }
+
+    pub(crate) fn for_section(model: &'a Model, fine: Option<SectionFine>) -> Self {
+        Self { fine: fine.map(|(f, w)| (f, Shown::Section(w))), ..Self::new(model) }
+    }
+
+    /// The finer build may reach beyond the default mesh's bounds.
+    pub(crate) fn fineness(&mut self, c: &Component) -> Fineness {
+        let Some((fineness, shown)) = self.fine else { return Fineness::DEFAULT };
+        let default = self.default_of(c);
+        if !fineness.changes(default.needs) {
+            return Fineness::DEFAULT;
+        }
+        let Some(local) = default.bounds else { return fineness };
+        let local = crate::family::fineness::finer_reach(local);
+        let placed = self.model.component_placement(c);
+        let corners = (0..8).map(|k| placed.place(std::array::from_fn(|axis| local[(k >> axis) & 1][axis])));
+        let inside = match shown {
+            Shown::Plan([lo, hi]) => {
+                crate::view3d::bounds(corners).is_none_or(|[a, b]| !(a[0] > hi.0 || b[0] < lo.0 || a[1] > hi.1 || b[1] < lo.1))
+            }
+            Shown::Section(window) => window.meets(corners),
+        };
+        if inside { fineness } else { Fineness::DEFAULT }
+    }
+
+    /// Default heights broadened for the plan's group lookup when a finer curve may reach farther.
+    pub(crate) fn plan_lookup_heights(&mut self, c: &Component) -> (f64, f64) {
+        let heights = self.local_heights(c);
+        let Some((fineness, _)) = self.fine else { return heights };
+        let default = self.default_of(c);
+        if !fineness.changes(default.needs) {
+            return heights;
+        }
+        default.bounds.map_or((f64::NEG_INFINITY, f64::INFINITY), |bounds| {
+            let [lo, hi] = crate::family::fineness::finer_reach(bounds);
+            (heights.0.min(lo[2]), heights.1.max(hi[2]))
+        })
+    }
+
+    /// The placed geometry's heights when the plan asks for finer curves.
+    pub(crate) fn finer_heights(&mut self, c: &Component) -> Option<(f64, f64)> {
+        let fineness = self.fineness(c);
+        if fineness == Fineness::DEFAULT {
+            return None;
+        }
+        let placement = self.model.component_placement(c);
+        let finer = self.local_at(c, fineness);
+        Some(if placement.upright {
+            let base = placement.origin[2];
+            finer.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(base + p.bottom), hi.max(base + p.top)))
+        } else {
+            finer
+                .iter()
+                .flat_map(|p| p.tris.iter().flatten())
+                .map(|p| placement.place(*p)[2])
+                .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)))
+        })
+    }
+
+    fn default_of(&mut self, c: &Component) -> &DefaultShape {
+        let model = self.model;
+        self.defaults
+            .entry(model.shape_key(c))
+            .or_insert_with_key(|key| model.derived.shape(&model.families, key, || model.component_family_pieces(c)))
     }
 
     /// Supported local form envelopes, placed without building any triangles.
@@ -187,7 +620,7 @@ impl<'a> Components<'a> {
 
     /// [`Components::heights`] of a component of the model's.
     pub(crate) fn heights_of(&mut self, c: &'a Component) -> (f64, f64) {
-        if !c.params.is_empty() || c.host.is_some() {
+        if !c.params.is_empty() || c.host.is_some() || c.tilt.is_some() || !c.void_cuts.is_empty() {
             return self.heights(c);
         }
         let base = self.model.elevation(c.level) + c.offset;
@@ -195,7 +628,10 @@ impl<'a> Components<'a> {
         let (lo, hi) = match self.plain.get(&key) {
             Some(span) => *span,
             None => {
-                let span = self.local(c).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
+                let span = self
+                    .local_at(c, Fineness::DEFAULT)
+                    .iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)));
                 self.plain.insert(key, span);
                 span
             }
@@ -204,15 +640,54 @@ impl<'a> Components<'a> {
     }
 
     fn key(&self, c: &Component) -> Key {
-        self.model.shape_key(c)
+        SharedComponents::key(self.model, c)
     }
 
     /// Its pieces in its own axes: kept with the model's copies ([`crate::derived::Derived::shape`]), made once.
-    fn local(&mut self, c: &Component) -> &[Piece] {
+    pub(crate) fn local(&mut self, c: &Component) -> &[Piece] {
+        let fineness = self.fineness(c);
+        self.local_at(c, fineness)
+    }
+
+    /// The family shape at the requested tolerance, with project cuts applied for this snapshot.
+    fn local_at(&mut self, c: &Component, fineness: Fineness) -> &[Piece] {
+        if fineness == Fineness::DEFAULT && c.void_cuts.is_empty() {
+            return self.default_of(c).pieces();
+        }
+        let key = (self.key(c), fineness);
+        if !self.local.contains_key(&key) {
+            let own = self.family_at(c, fineness);
+            let pieces = match crate::project_geometry::cut_pieces(self.model, c, &own) {
+                Ok(Some(cut)) => Arc::new(cut),
+                Ok(None) => own,
+                Err(_) if fineness != Fineness::DEFAULT => {
+                    self.local_at(c, Fineness::DEFAULT);
+                    Arc::clone(&self.local[&(key.0.clone(), Fineness::DEFAULT)])
+                }
+                Err(_) => own,
+            };
+            self.local.insert(key.clone(), pieces);
+        }
+        &self.local[&key]
+    }
+
+    fn family_at(&mut self, c: &Component, fineness: Fineness) -> Arc<Vec<Piece>> {
+        if fineness == Fineness::DEFAULT {
+            return Arc::clone(&self.default_of(c).pieces);
+        }
         let model = self.model;
-        self.local
-            .entry(self.key(c))
-            .or_insert_with_key(|key| model.derived.shape(&model.families, key, || model.component_local_pieces(c)))
+        let key = (model.shape_key(c), fineness);
+        if let Some(pieces) = kept(model, &key) {
+            return pieces;
+        }
+        #[cfg(test)]
+        FINE_BUILDS.with(|n| n.set(n.get() + 1));
+        let pieces = match fineness.scoped(|| model.try_component_family_pieces(c)) {
+            Ok(fine) => Arc::new(fine),
+            Err(_) => Arc::clone(&self.default_of(c).pieces),
+        };
+        keep(model, &key, &pieces);
+        pieces
     }
 
     /// The points of its pieces' triangles, where it is placed, that may be the farthest any way: across (along any line
@@ -222,7 +697,8 @@ impl<'a> Components<'a> {
     pub(crate) fn extremes(&mut self, c: &Component) -> Vec<[f64; 3]> {
         let key = self.key(c);
         if !self.extremes.contains_key(&key) {
-            let points: Vec<[f64; 3]> = self.local(c).iter().flat_map(|pc| pc.tris.iter().flatten().copied()).collect();
+            let points: Vec<[f64; 3]> =
+                self.local_at(c, Fineness::DEFAULT).iter().flat_map(|pc| pc.tris.iter().flatten().copied()).collect();
             let finite = |p: &[f64; 3]| p.iter().all(|v| v.is_finite());
             let hull = crate::geom::hull(points.iter().filter(|p| finite(p)).map(|p| P2(p[0], p[1])).collect());
             let near_hull = |q: P2| match hull.len() {
@@ -244,22 +720,23 @@ impl<'a> Components<'a> {
         let placed = self.model.component_placement(c);
         if !placed.upright {
             // Tilted, the farthest points in plan aren't those of its own plan: every point is.
-            return self.local(c).iter().flat_map(|pc| pc.tris.iter().flatten().map(|p| placed.place(*p))).collect();
+            return self.local_at(c, Fineness::DEFAULT).iter().flat_map(|pc| pc.tris.iter().flatten().map(|p| placed.place(*p))).collect();
         }
         self.extremes.get(&key).map(|v| v.iter().map(|p| placed.place(*p)).collect()).unwrap_or_default()
     }
 
     /// Its geometry's heights over its base, lowest and highest: none (infinity, minus infinity) when it has no pieces.
     pub(crate) fn local_heights(&mut self, c: &Component) -> (f64, f64) {
-        self.local(c).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)))
+        self.local_at(c, Fineness::DEFAULT).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.bottom), hi.max(p.top)))
     }
 
     /// Its pieces' corners, each once ([`Components::corners`]).
     fn corners(&mut self, c: &Component) -> &[Vec<[f64; 3]>] {
         let key = self.key(c);
         if !self.corners.contains_key(&key) {
+            // Its heights and a tilted copy's outline stay the default build's, as every height does.
             let corners = self
-                .local(c)
+                .local_at(c, Fineness::DEFAULT)
                 .iter()
                 .map(|pc| {
                     let mut bits: Vec<[u64; 3]> = pc.tris.iter().flatten().map(|p| p.map(f64::to_bits)).collect();
@@ -289,7 +766,8 @@ impl<'a> Components<'a> {
                 .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), z| (lo.min(z), hi.max(z)));
         }
         let base = placed.origin[2];
-        self.local(c).iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(base + p.bottom), hi.max(base + p.top)))
+        let local = self.local_at(c, Fineness::DEFAULT);
+        local.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(base + p.bottom), hi.max(base + p.top)))
     }
 
     /// Its pieces' outlines in plan, as [`Components::pieces`] places them, without their triangles (upright).
@@ -313,7 +791,9 @@ impl<'a> Components<'a> {
         let outlines: Vec<P2> =
             self.local(c).iter().flat_map(|pc| pc.outline.iter().map(|q| placed.place([q.0, q.1, 0.0])).map(|p| P2(p[0], p[1]))).collect();
         #[cfg(test)]
-        assert_eq!(outlines, self.model.component_pieces(c).into_iter().flat_map(|p| p.outline).collect::<Vec<_>>());
+        if self.fine.is_none() {
+            assert_eq!(outlines, self.model.component_pieces(c).into_iter().flat_map(|p| p.outline).collect::<Vec<_>>());
+        }
         outlines
     }
 
@@ -503,7 +983,7 @@ mod tests {
             }
         }
         // Two shapes, as the 3D view has: the six alike, and the taller one.
-        assert_eq!(cache.local.len(), 2);
+        assert_eq!(cache.defaults.len(), 2);
         assert_eq!(SharedComponents::new(model, &|| false).unwrap().shapes.len(), 2);
         // The check builds each shape once by the same key: two of them.
         let keys: std::collections::BTreeSet<Key> = model
@@ -589,6 +1069,136 @@ mod tests {
             assert_eq!(solids.len(), placed.len());
             for (a, b) in solids.iter().zip(&placed) {
                 assert_eq!((&a.tris, &a.caps, a.round, &a.vis, &a.material), (&b.tris, &b.caps, b.round, &b.vis, &b.material));
+            }
+        }
+    }
+}
+
+/// Refined shapes shared by views of one family-map generation. A component edit changes its key, while
+/// editing a family starts a new generation. Evict the least recently used shapes first to stay within
+/// [`GENERATIONS`] generations and [`BUDGET`] bytes.
+struct Kept {
+    families: crate::shared::Identity<BTreeMap<String, crate::family::Family>>,
+    shapes: HashMap<(Key, Fineness), Shape>,
+    used: u64,
+}
+
+/// A shape kept: its pieces, about how many bytes they take, and when it was last used.
+type Shape = (Arc<Vec<Piece>>, usize, u64);
+
+const GENERATIONS: usize = 4;
+const BUDGET: usize = 256 << 20;
+
+/// The generations kept, a clock that marks each use, and the bytes they hold, counted as shapes come and go.
+struct Store {
+    generations: Vec<Kept>,
+    clock: u64,
+    bytes: usize,
+}
+
+static KEPT: Mutex<Store> = Mutex::new(Store { generations: Vec::new(), clock: 0, bytes: 0 });
+
+#[cfg(test)]
+thread_local! {
+    static DEFAULT_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static FINE_BUILDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+thread_local! {
+    static COARSE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Render the reference drawing at default tolerance on this thread.
+#[cfg(test)]
+pub(crate) fn without_fineness<T>(f: impl FnOnce() -> T) -> T {
+    struct Back(bool);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            COARSE.with(|c| c.set(self.0));
+        }
+    }
+    let _back = Back(COARSE.with(|c| c.replace(true)));
+    f()
+}
+
+/// How many components this thread has built finer than the default, not finding them kept.
+#[cfg(test)]
+pub(crate) fn fine_builds() -> usize {
+    FINE_BUILDS.with(std::cell::Cell::get)
+}
+
+/// Component builds on the current thread, at both default and finer tolerances.
+#[cfg(test)]
+pub(crate) fn builds() -> usize {
+    DEFAULT_BUILDS.with(std::cell::Cell::get) + fine_builds()
+}
+
+/// Whether a generation of `families` is kept.
+#[cfg(test)]
+pub(crate) fn keeps(families: &crate::shared::Identity<BTreeMap<String, crate::family::Family>>) -> bool {
+    KEPT.lock().is_ok_and(|k| k.generations.iter().any(|g| g.families.is(families)))
+}
+
+/// The bytes kept, as counted and as summed afresh.
+#[cfg(test)]
+pub(crate) fn kept_bytes() -> (usize, usize) {
+    KEPT.lock().map_or((0, 0), |k| (k.bytes, k.generations.iter().flat_map(|g| g.shapes.values()).map(|(_, b, _)| *b).sum()))
+}
+
+fn kept(model: &Model, key: &(Key, Fineness)) -> Option<Arc<Vec<Piece>>> {
+    let mut guard = KEPT.lock().ok()?;
+    let Store { generations, clock, .. } = &mut *guard;
+    *clock += 1;
+    let now = *clock;
+    let g = generations.iter_mut().find(|g| g.families.is_of(&model.families))?;
+    g.used = now;
+    let (pieces, _, used) = g.shapes.get_mut(key)?;
+    *used = now;
+    Some(Arc::clone(pieces))
+}
+
+fn keep(model: &Model, key: &(Key, Fineness), pieces: &Arc<Vec<Piece>>) {
+    let Ok(mut guard) = KEPT.lock() else { return };
+    let Store { generations, clock, bytes: total } = &mut *guard;
+    *clock += 1;
+    let now = *clock;
+    let held = |g: &Kept| g.shapes.values().map(|(_, b, _)| *b).sum::<usize>();
+    // The generations of models gone (closed, or a family editor's drag a step behind): nothing can ask for them again.
+    generations.retain(|g| {
+        let alive = g.families.alive();
+        if !alive {
+            *total -= held(g);
+        }
+        alive
+    });
+    let bytes = pieces.iter().map(|p| 128 + p.tris.len() * 72 + (p.outline.len() + p.holes.iter().map(Vec::len).sum::<usize>()) * 16).sum();
+    if !generations.iter().any(|g| g.families.is_of(&model.families)) {
+        if generations.len() >= GENERATIONS
+            && let Some(oldest) = (0..generations.len()).min_by_key(|i| generations[*i].used)
+        {
+            *total -= held(&generations.swap_remove(oldest));
+        }
+        generations.push(Kept { families: model.families.identity(), shapes: HashMap::new(), used: now });
+    }
+    if let Some(g) = generations.iter_mut().find(|g| g.families.is_of(&model.families)) {
+        g.used = now;
+        if let Some((_, was, _)) = g.shapes.insert(key.clone(), (Arc::clone(pieces), bytes, now)) {
+            *total -= was;
+        }
+        *total += bytes;
+    }
+    // Over the budget: the least lately used shapes go, of every generation, until a quarter of it is free.
+    if *total > BUDGET {
+        let mut by_use: Vec<(u64, usize, (Key, Fineness))> =
+            generations.iter().enumerate().flat_map(|(i, g)| g.shapes.iter().map(move |(k, (_, _, u))| (*u, i, k.clone()))).collect();
+        by_use.sort_by_key(|(u, ..)| *u);
+        for (_, i, k) in by_use {
+            if *total <= BUDGET / 4 * 3 {
+                break;
+            }
+            if let Some((_, b, _)) = generations.get_mut(i).and_then(|g| g.shapes.remove(&k)) {
+                *total -= b;
             }
         }
     }

@@ -33,6 +33,7 @@ pub(crate) fn title(tool: &Tool) -> Option<&'static str> {
         Tool::Run("downconductor", _) => Some(msg!("Place Down Conductor")),
         Tool::Run("groundconductor", _) => Some(msg!("Place Earthing Conductor")),
         Tool::Run("cable", _) => Some(msg!("Place Cabling")),
+        Tool::Run("curb", _) => Some(msg!("Place Curb")),
         Tool::Run(_, _) => Some(msg!("Place Wall Footing")),
         Tool::Member(_) => Some(msg!("Place Framing Member")),
         Tool::Stand("structuralcolumn") => Some(msg!("Place Structural Column")),
@@ -221,7 +222,7 @@ impl BimApp {
     pub(crate) fn frame_selection(&mut self, ty: Option<&str>) {
         let (hosts, [walls, floors, roofs]) = self.selected_hosts();
         if hosts.is_empty() {
-            self.status = Status { text: t("Select the walls, floors or roofs to frame first.").into(), error: true };
+            self.status = Status { text: t("Select the walls, floors or roofs to frame first.").into(), error: true, folders: Vec::new() };
             return;
         }
         let mut p = json!({"ids": hosts});
@@ -246,7 +247,7 @@ impl BimApp {
                 text = format!("{text} {} {first}", tf("Warnings ({}):", &[&warnings.len().to_string()]));
             }
             // A warning is not a failure: the framing was made, and this only says what it couldn't lay as the type asks.
-            self.status = Status { text, error: false };
+            self.status = Status { text, error: false, folders: Vec::new() };
         }
     }
 
@@ -254,7 +255,11 @@ impl BimApp {
     pub(crate) fn unframe_selection(&mut self) {
         let (hosts, _) = self.selected_hosts();
         if hosts.is_empty() {
-            self.status = Status { text: t("Select the walls, floors or roofs to remove framing from first.").into(), error: true };
+            self.status = Status {
+                text: t("Select the walls, floors or roofs to remove framing from first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         self.run("unframe", json!({"ids": hosts}));
@@ -377,7 +382,7 @@ impl BimApp {
                     self.tool = Tool::Run(category, self.chain.then_some(p));
                 }
             }
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -393,7 +398,7 @@ impl BimApp {
             Ok(params) => {
                 self.run(command(category), params);
             }
-            Err(e) => self.status = Status { text: e, error: true },
+            Err(e) => self.status = Status { text: e, error: true, folders: Vec::new() },
         }
     }
 
@@ -410,7 +415,7 @@ impl BimApp {
                 let p = self.typed("column", p);
                 self.run("column", p);
             }
-            Err(e) => self.status = Status { text: tf("column: {}", &[&e]), error: true },
+            Err(e) => self.status = Status { text: tf("column: {}", &[&e]), error: true, folders: Vec::new() },
         }
     }
 

@@ -9,7 +9,7 @@ use bimcraft_i18n::msg;
 
 use bimcraft_core::model::{Element, Id, Model};
 use bimcraft_core::units::Units;
-use egui::{Align, ComboBox, Context, Id as UiId, Layout, RichText, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{Align, ComboBox, Context, Id as UiId, Layout, RichText, Role, TextEdit, Ui, WidgetInfo};
 use serde_json::{Value, json};
 
 use crate::lang::{category, t, tf};
@@ -404,7 +404,7 @@ pub(crate) fn labelled(ui: &mut Ui, label: &str, text: &mut String, name: String
 /// A text field named `name` for screen readers, `width` wide.
 pub(crate) fn edit(ui: &mut Ui, text: &mut String, name: String, width: f32, hint: &str) {
     let r = ui.add(TextEdit::singleline(text).desired_width(width).hint_text(hint));
-    r.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, name.clone()));
+    r.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, name.clone()));
 }
 
 impl BimApp {
@@ -417,12 +417,19 @@ impl BimApp {
             .filter_map(|id| m.elements.get(*id).and_then(|e| Form::of(m, e).map(|f| (*id, e.category(), f))))
             .collect();
         let Some(&(_, category, form)) = picked.first().filter(|_| picked.len() == self.selection.len()) else {
-            self.status = Status { text: t("Select a beam, a column, a footing or a floor to reinforce first.").into(), error: true };
+            self.status = Status {
+                text: t("Select a beam, a column, a footing or a floor to reinforce first.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         };
         if picked.iter().any(|(_, _, f)| *f != form) {
-            self.status =
-                Status { text: t("Select elements of one kind: all beams, all columns, all footings or all floors.").into(), error: true };
+            self.status = Status {
+                text: t("Select elements of one kind: all beams, all columns, all footings or all floors.").into(),
+                error: true,
+                folders: Vec::new(),
+            };
             return;
         }
         let guids: std::collections::BTreeSet<_> = picked.iter().map(|(id, _, _)| m.guid(*id)).collect();
@@ -460,7 +467,7 @@ impl BimApp {
             [one] => tf("Reinforce {} {}", &[&category(d.category, false), &one.to_string()]),
             many => tf("Reinforce {} {}", &[&many.len().to_string(), &category(d.category, true)]),
         };
-        let r = Modal::new(UiId::new("reinforce"), title).width(700.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("reinforce"), title).width(700.0).show(ctx, |ui| {
           popup::body(ui, |ui| {
             ui.add_space(4.0);
             ui.label(t("How many bars, how thick and how far apart is yours to say; a field left empty is not used. A spacing is the most between bars."));
@@ -606,6 +613,7 @@ impl BimApp {
                         self.status = Status {
                             text: tf("Reinforced: {} bars, {} kg of steel.", &[&count.to_string(), &kg.to_string()]),
                             error: false,
+                            folders: Vec::new(),
                         };
                         // What the check found stays in the dialog, with the bars made: change a field and OK again to remake them.
                         d.notes = reply["notes"].as_array().into_iter().flatten().filter_map(|n| n.as_str().map(String::from)).collect();
@@ -624,7 +632,7 @@ impl BimApp {
             }
         }
         if remove && self.run("delete", json!({"ids": d.made})).is_some() {
-            self.status = Status { text: tf("Removed {} bars.", &[&d.made.len().to_string()]), error: false };
+            self.status = Status { text: tf("Removed {} bars.", &[&d.made.len().to_string()]), error: false, folders: Vec::new() };
         }
         if keep {
             self.reinforce_dialog = Some(d);

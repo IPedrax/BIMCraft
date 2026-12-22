@@ -168,7 +168,7 @@ impl BimApp {
         let current = d.checked.as_ref().is_some_and(|m| Arc::ptr_eq(m, &self.session.model));
         let mut action = None;
         let mut close = false;
-        let r = Modal::new(UiId::new("coordination"), t("Coordination")).width(680.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("coordination"), t("Coordination")).width(680.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.selectable_value(&mut d.topics, false, t("Clash Detection"));
@@ -315,7 +315,7 @@ impl BimApp {
                             if n > 0 {
                                 messages.push(tf("{} BCF components could not be located.", &[&n.to_string()]));
                             }
-                            self.status = Status { text: messages.join("\n"), error: false };
+                            self.status = Status { text: messages.join("\n"), error: false, folders: Vec::new() };
                         }
                         Err(e) => d.message = e,
                     }
@@ -343,6 +343,7 @@ impl BimApp {
                         width,
                         height,
                         lens: None,
+                        oblique: None,
                     });
                 }
             }

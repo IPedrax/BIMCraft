@@ -154,6 +154,7 @@ fn sort(e: &Element) -> Result<Sort, &'static str> {
         Element::View3D(v) if v.camera.is_none() => return Err("a 3D view is duplicated in the Project Browser"),
         Element::ProjectInfo(_) => return Err("a project has one Project Information"),
         Element::Circuit(_) => return Err("a circuit is made anew of the pasted devices with `circuit`"),
+        Element::Nested(_) => return Err("a shared nested instance is part of its host: copy the host, which brings it"),
         Element::Text(_)
         | Element::Annotation(_)
         | Element::Table(_)
@@ -233,6 +234,13 @@ fn taken(m: &Model, ids: &[Id]) -> Result<(BTreeSet<Id>, Vec<String>), String> {
     let mut left_out = Vec::new();
     for &id in ids {
         let e = m.elements.get(id).ok_or_else(|| format!("no element {id}"))?;
+        // A tag on a shared nested instance names an element no file holds: it stays.
+        if let Element::Tag(t) = e
+            && matches!(m.elements.get(t.host), Some(Element::Nested(_)))
+        {
+            left_out.push(format!("tag {id}: it tags a shared nested instance, which is part of its host"));
+            continue;
+        }
         match sort(e) {
             Ok(_) => {
                 take.insert(id);
@@ -808,6 +816,14 @@ fn paste_one(to: &mut Model, clip: &Clip, t: &Target, models: bool) -> Result<Pa
         if let Some(why) = need {
             leave(id, &e, why.into());
             continue;
+        }
+        // A missing partner is optional. Filter before checking required references, as in Insert from File.
+        let wall = matches!(e, Element::Wall(_));
+        if let Some(cuts) = e.void_cuts_mut() {
+            cuts.retain(|g| copied(g) || (wall && to.elements.contains_key(*g)));
+        }
+        if let Some(joins) = e.joined_by_mut() {
+            joins.retain(&copied);
         }
         // Whatever else it points at must be copied with it or be this project's.
         if let Some(g) = e.refs().into_iter().find(|g| !copied(g) && !to.elements.contains_key(*g)) {

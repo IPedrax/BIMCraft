@@ -15,8 +15,8 @@ use bimcraft_core::railings::{self, Piece, Which};
 use bimcraft_core::units::Units;
 use bimcraft_i18n::msg;
 use egui::{
-    Color32, Context, DragValue, Grid, Id as UiId, Layout, Rect, RichText, ScrollArea, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType,
-    pos2, vec2,
+    Color32, Context, DragValue, Grid, Id as UiId, Layout, Rect, RichText, Role, ScrollArea, Sense, Stroke, TextEdit, Ui, WidgetInfo, pos2,
+    vec2,
 };
 use serde_json::{Value, json};
 
@@ -577,8 +577,8 @@ impl RailingEditor {
             canvas_pal().text,
         );
         // Picks: the smallest under the click, so a baluster in front of a panel is the baluster's.
-        let response = ui.interact(rect, UiId::new("railing-preview"), Sense::click());
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, "Railing preview"));
+        let response = ui.interact(rect, UiId::unique("railing-preview"), Sense::click());
+        response.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, "Railing preview"));
         if response.clicked()
             && let Some(at) = response.interact_pointer_pos()
         {
@@ -603,7 +603,7 @@ impl BimApp {
         let model = Arc::clone(&self.session.model);
         let (mut ok, mut cancel, mut apply) = (false, false, false);
         let title = tf("Edit Railing: {}", &[&d.name]);
-        let r = Modal::new(UiId::new("railing-structure"), &title).width(WIDTH).min_height(HEIGHT + 90.0).show(ctx, |ui| {
+        let r = Modal::new(UiId::unique("railing-structure"), &title).width(WIDTH).min_height(HEIGHT + 90.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
                 // As tall as the window has room for, less the error line: the same whatever is picked.
                 let tall = (ui.available_height() - 30.0).max(HEIGHT);

@@ -199,7 +199,7 @@ fn long_note(h: &mut Harness<BimApp>) {
 /// Whether each of `labels` and the dialog `modal` itself lies inside the window.
 fn dialog_fits(h: &Harness<BimApp>, modal: &str, labels: &[&str], said: &str) {
     let w = window(least());
-    let area = h.ctx.memory(|m| m.area_rect(egui::Id::new(modal))).expect("the dialog is open");
+    let area = h.ctx.memory(|m| m.area_rect(egui::Id::unique(modal))).expect("the dialog is open");
     assert!(w.expand(0.5).contains_rect(area), "{said}: the dialog {area:?} runs off the window {w:?}");
     for label in labels {
         // (The ribbon behind the dialog may carry the same word.)
@@ -252,7 +252,7 @@ fn edit_type_scrolls_in_a_window_too_short_for_it_so_its_buttons_stay_in_reach()
     h.state_mut().fill_patterns_dialog = Some(crate::fillpatterns::FillPatternsDialog::edit(&model, "Region 39", Vec::new()));
     h.run();
     h.run();
-    let area = h.ctx.memory(|m| m.area_rect(egui::Id::new("fill-patterns"))).expect("the dialog is open");
+    let area = h.ctx.memory(|m| m.area_rect(egui::Id::unique("fill-patterns"))).expect("the dialog is open");
     assert!(window(short).expand(0.5).contains_rect(area), "the dialog {area:?} runs off the window {short:?}");
     for button in ["OK", "Cancel", "Apply"] {
         // (The ribbon behind the dialog may carry the same word.)
@@ -260,6 +260,25 @@ fn edit_type_scrolls_in_a_window_too_short_for_it_so_its_buttons_stay_in_reach()
         assert!(!found.is_empty(), "`{button}` is not in the dialog {area:?}");
         assert!(found.iter().all(|r| window(short).expand(0.5).contains_rect(*r)), "`{button}` {found:?} is off the window {short:?}");
     }
+}
+
+#[test]
+fn text_types_with_forty_types_and_long_names_stay_inside_the_least_window_with_their_buttons_in_reach() {
+    let mut h = crowded();
+    let s = &mut h.state_mut().session;
+    for i in 0..40 {
+        s.execute("text_type", &json!({"name": format!("A Rather Long Text Type Name For A Small Window {i:02}"), "like": "2.5mm"}))
+            .unwrap();
+    }
+    let model = h.state().session.model.clone();
+    h.state_mut().text_types_dialog = Some(crate::texttypes::TextTypesDialog::new(&model, None));
+    h.run();
+    dialog_fits(
+        &h,
+        "text-types",
+        &["Text Types", "New…", "Duplicate…", "Rename…", "Delete", "Sample", "OK", "Cancel", "Apply"],
+        "Text Types",
+    );
 }
 
 #[test]

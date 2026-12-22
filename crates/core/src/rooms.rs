@@ -447,6 +447,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
         .collect();
     match part {
         Part::Floor => Element::Floor(Floor {
+            hardscape: None,
             imported: None,
             type_name: ty.into(),
             level: r.level,
@@ -456,6 +457,7 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             slope: 0.0,
             arrow: None,
             structural: false,
+            exterior: false,
             pattern_origin: P2(0.0, 0.0),
             pattern_angle: 0.0,
             sketch: Vec::new(),
@@ -463,6 +465,8 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             framing: None,
             framing_angle: None,
             params,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         }),
         Part::Ceiling => Element::Ceiling(Ceiling {
             imported: None,
@@ -473,6 +477,8 @@ fn made(r: &Room, part: Part, ty: &str, offset: f64, boundary: Vec<P2>, openings
             offset,
             sketch: Vec::new(),
             params,
+            joined_by: Vec::new(),
+            void_cuts: Vec::new(),
         }),
     }
 }

@@ -98,7 +98,7 @@ fn width(ui: &Ui) -> f32 {
 
 /// The value column's width, for a field with no "=" beside it.
 fn column(ui: &Ui) -> f32 {
-    ui.ctx().data(|w| w.get_temp::<f32>(UiId::new("family-group-column"))).unwrap_or(160.0)
+    ui.ctx().data(|w| w.get_temp::<f32>(UiId::unique("family-group-column"))).unwrap_or(160.0)
 }
 
 /// A number typed into a field labelled by `label`, kept as typed while the field has the focus (so "2." is not read back as
@@ -187,8 +187,17 @@ impl BimApp {
             ui.add(egui::Label::new(RichText::new(note).color(pal().muted)).wrap());
             ui.add_space(4.0);
         }
-        let (mut visible, mut void, mut edit_visibility) = (false, None, false);
+        let (mut visible, mut void, mut edit_visibility, mut edit_code) = (false, None, false, false);
         group(ui, msg!("Constraints"), |ui| {
+            if f.code() {
+                // Where its code puts it, in the family's own axes: no plane or ends of its own.
+                let l = ui.label(t("Model by Code"));
+                let lines = f.original.code.lines().count().to_string();
+                let r = ui.button(t("Edit Code…")).labelled_by(l.id).on_hover_text(tf("{} lines of code", &[&lines]));
+                edit_code = r.clicked();
+                ui.end_row();
+                return;
+            }
             if f.mesh() {
                 ui.label(t("Mesh"));
                 ui.label(RichText::new(tf("{} triangles, from a file", &[&f.original.mesh.len().to_string()])).color(pal().muted));
@@ -326,6 +335,9 @@ impl BimApp {
         if edit_visibility {
             ed.open_visibility(super::visibility::Target::Form(i));
         }
+        if edit_code {
+            ed.open_code(i);
+        }
         if let Some(v) = void {
             let base = Arc::clone(&self.session.model);
             if let Err(e) =
@@ -338,7 +350,7 @@ impl BimApp {
                     json!({"name": name, "form": form})
                 })
             {
-                self.status = Status { text: e, error: true };
+                self.status = Status { text: e, error: true, folders: Vec::new() };
             }
         }
     }
@@ -347,7 +359,7 @@ impl BimApp {
     /// (T12); the plane it takes runs `edit_work_plane`, so the form moves with its plane.
     pub(super) fn form_work_plane_panel(&mut self, ui: &mut Ui, ed: &mut FamilyEditor, i: usize) {
         let Some(f) = ed.forms.get(i) else { return };
-        let mesh = f.mesh();
+        let mesh = f.fixed();
         ribbon::panel(ui, msg!("Work Plane"), |ui| {
             let tip = msg!("Edit Work Plane: the form onto another of the family's planes, moving with it (the Work Plane dialog)");
             let r = ui.add_enabled_ui(!mesh, |ui| crate::big_button(ui, Icon::WorkPlane, msg!("Edit Work Plane"), false, tip)).inner;
@@ -373,7 +385,7 @@ pub(super) fn depth(ui: &mut Ui, units: Units, f: &mut FormText, values: &BTreeM
     match from {
         Some(start) if free => {
             let typed =
-                ui.allocate_ui(size, |ui| typed(ui, UiId::new("family-options-depth"), l.id, shown, 90.0, |s| units.parse(s))).inner;
+                ui.allocate_ui(size, |ui| typed(ui, UiId::unique("family-options-depth"), l.id, shown, 90.0, |s| units.parse(s))).inner;
             if let Some(d) = typed {
                 f.to = number_text(start + d);
             }
@@ -394,5 +406,6 @@ pub(crate) fn edit_label(kind: bimcraft_core::family::forms::FormKind) -> &'stat
         FormKind::Sweep => msg!("Edit Sweep"),
         FormKind::SweptBlend => msg!("Edit Swept Blend"),
         FormKind::Extrusion => msg!("Edit Extrusion"),
+        FormKind::Code => msg!("Edit Code"),
     }
 }
