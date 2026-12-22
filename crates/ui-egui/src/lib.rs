@@ -7178,19 +7178,23 @@ impl BimApp {
             if big_button(ui, Icon::Template, "View Templates", self.templates_dialog.is_some(), tip).clicked() {
                 self.open_templates();
             }
-            if small_button(ui, Icon::ThinLines, "Thin Lines", self.thin, "Thin Lines (TL): every line one pixel wide").clicked() {
-                self.thin = !self.thin;
-            }
-            let dark = style::dark();
-            let tip = msg!("Choose a theme, including a dark interface with a light canvas");
-            let r = small_button(ui, Icon::Theme, "Dark Mode", dark, tip);
-            let at = r.rect.right_top() + vec2(-8.0, 9.0);
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![at + vec2(-3.0, -2.0), at + vec2(3.0, -2.0), at + vec2(0.0, 2.0)],
-                pal().icon,
-                Stroke::NONE,
-            ));
-            ribbon::choices(ui, &r, false, |ui| self.theme_choices(ui, true));
+            // One over the other, which leaves Annotation Crop its room.
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 2.0;
+                if small_button(ui, Icon::ThinLines, "Thin Lines", self.thin, "Thin Lines (TL): every line one pixel wide").clicked() {
+                    self.thin = !self.thin;
+                }
+                let dark = style::dark();
+                let tip = msg!("Choose a theme, including a dark interface with a light canvas");
+                let r = small_button(ui, Icon::Theme, "Dark Mode", dark, tip);
+                let at = r.rect.right_top() + vec2(-8.0, 9.0);
+                ui.painter().add(egui::Shape::convex_polygon(
+                    vec![at + vec2(-3.0, -2.0), at + vec2(3.0, -2.0), at + vec2(0.0, 2.0)],
+                    pal().icon,
+                    Stroke::NONE,
+                ));
+                ribbon::choices(ui, &r, false, |ui| self.theme_choices(ui, true));
+            });
             // A plan's or a section's crop region: on to what it shows, or off.
             let view = match self.sheet {
                 Sheet::Plan(id) | Sheet::Section(id) => Some(id),
@@ -7201,8 +7205,7 @@ impl BimApp {
                 Some(Element::Section(v) | Element::Elevation(v)) => v.crop.is_some(),
                 _ => false,
             });
-            // Its annotation's own, a cropped view's (a callout always is): third in the column beside Crop View, so the tab is no wider
-            // than a word.
+            // Its annotation's own, a cropped view's (a callout always is).
             let noted = view
                 .filter(|id| bimcraft_core::annotation_crop::region(&self.session.model, *id).is_some())
                 .and_then(|id| Some((id, bimcraft_core::annotation_crop::of(&self.session.model, id)?)));
