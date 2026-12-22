@@ -59,6 +59,20 @@ What BIMCraft ships, each row with its source (the numbers are data, never code)
 | `conduit_segments` | `electrical/nbr-5410.json` | rigid PVC, threaded and solvent-weld (the Wavin sheet `conduit_fill` cites) |
 | `cable_tray_systems`, `conduit_systems` | `electrical/generic.json` | power, lighting, data, control, emergency |
 
+### Systems and their colours
+
+A run's **system is its type's** (`RunType::system`, FORMAT 36): a pipe, duct, cable tray or conduit type names one of its
+carrier's systems in the codes, in Type Properties > System Type or `type {category, name, system}`, and its runs are of it
+(`Model::run_system`). Setting it takes any system of their own off the type's runs. `pipe {system}` and an import may still
+name a run's own, kept only where it isn't its type's; Properties has no row for it. A fitting is of the first of its runs'
+system that names one.
+
+They are **drawn in the system's colour**: lines and hatches in plans and sections, their solids in 3D
+(`Model::system_colour`). The colour is laid under everything a view says, so Visibility/Graphics, a filter, an element's
+override and a halftone win (`render::system_colours` runs before `Look::dress`). Where a view draws lines alone,
+hidden line, wireframe and what a section sees past its line, their edges take it too (`Tri::edge`); shaded, edges stay dark. Slope arrows and insulation keep their own
+colour, and a system without a `colour` leaves its runs as their material has them.
+
 ## Sizes and routing preferences
 
 A run type may carry a **routing preference** (`RunType::routing`, `routing::RoutingPreference`), as a Revit pipe type does:
@@ -78,6 +92,21 @@ run of such a type has a **size of its own** (`Run::size`): a nominal size (`{dn
 
 A type without a preference keeps today's meaning, one size, `width` its outside diameter, so every old file and import
 reads the same.
+
+**Every type starts with the standard fittings.** The types a new project has, and each one `type` makes, carry a preference
+with every standard fitting of the carrier for its shape (`starters::standard`), over no segment where the type is one size.
+`routing: "standard"` gives them to a type that has none, loading the families it needs, as the Standard Fittings button of
+Routing Preferences does; `routing: null` makes or leaves a type without. A project opened from a file keeps its types as
+they are.
+
+### Insulation
+
+A pipe or a duct type may be **insulated** (`RunType::insulation`): a thickness (up to 1,000 mm) and a material of the library, in
+Type Properties or `type {insulation: {thickness, material?}}`, null for none. It is a shell round the run and round its
+fittings, as thick as the thickest of a fitting's runs (`routing/shape.rs`): see-through in 3D without a material, else the
+material's; a faint line each side in plan wherever the run is drawn double. It has a subcategory of its own to hide
+(`pipeinsulation`, `ductinsulation`), and schedules have Insulation Thickness and Insulation Material. The run's size, its
+fittings and its clashes with other things are the bare run's.
 
 ## Ports and dirty joints: every edit costs what is near it
 
@@ -402,10 +431,26 @@ How pipes, ducts, cable trays and conduits read in plan (R-5, `routing/display.r
 - **Sections** cut a fitting as any family form (every fitting category is cut) and a run at its cut ends: the 3D solids
   sections are made of are cut back already (R-4).
 
+- **A fitting that leans** (an elbow before a falling pipe) is drawn as its own outline at mid height where it leans under about
+  10 degrees, and as its silhouette seen from above past that (`Placement::tilted_outline`), never as the hull of its corners.
+- **A slope arrow** beside a falling pipe is the pipe's to show: Properties > Slope Arrow, `slope_arrow: false`.
+
 `routing_settings` is stored on the model (`Model::routing_settings`, left out of a file while it is the default); an older
 build that doesn't know it lists it as left out and draws the defaults. A view's `mep_hidden` is its graphics', likewise.
 
-A ladder tray's rungs at Fine are left for later.
+### In 3D and in section
+
+The body of a run follows the detail level too (`routing/shape.rs`), in the 3D view and where a section cuts it:
+
+| | Coarse | Medium | Fine |
+|---|---|---|---|
+| Pipe, conduit | solid | solid | hollow, its bore the segment's inside diameter |
+| Duct | solid | solid | hollow, four sheets |
+| Cable tray | one line | a box | its shape: a ladder's sides and rungs (`rungs` mm apart, its segment's, in the codes), a trough's sides and bottom |
+
+A tray's fittings are drawn alike: a line, a box, a trough. A pipe's, a duct's and a conduit's fittings are solid bodies at
+every level. Round runs of one section and colour are still one mesh on the graphics card, drawn many times.
+IFC writes the bodies it did before, a fitting by its Fine shape.
 
 ## Schedules of runs and fittings
 
@@ -448,6 +493,25 @@ for later.
 **Revit** (`crates/rvt`): pipe, duct, tray and conduit fittings come in as their categories with `fitting` (`auto` false) and
 their shape, their connectors not read.
 
+## Drawing in every view
+
+A pipe, a duct, a cable tray and a conduit are drawn alike in a plan, a section or an elevation, and the 3D view.
+`routing/draw.rs` works out what a click means and any front end asks it; the window's part is `route_draw.rs`.
+
+- **Only centres.** While one of the four is drawn, a run and its fittings lend a point their ends, middle, centre line and
+  connectors, never their sides (`Snaps::run_centres` in plan, `draw::centre_near` in the other views, which looks only at
+  the carrier drawn). Every other tool still snaps to the sides.
+- **Where it starts.** On a run or a connector of its carrier, a run starts at that one's height; elsewhere at the Offset box's.
+- **A changed offset is a riser.** Where the Offset box has changed since the start, the next click makes a riser to the new
+  offset, then the run on from it (`draw::path`); over the same point, the riser alone. Started on something at another height
+  than the box says, it rises (or drops) to the box's at once, unless Inherit Elevation is on and the box is as it was.
+- **In a section or an elevation** the run goes straight from click to click, up, down or along, as deep in the view as what
+  it started on; started on nothing, on the view's own plane. A run that crosses the view's line is caught where the line
+  cuts it. The Offset box says nothing there; Shift keeps the step level or upright, and a typed length works.
+- **In the 3D view** it is drawn on the **active work plane**, whatever its angle, moved by the Offset box square to it, in
+  the plan's angle steps and whole 10 mm. A riser is square to the plane. A plane seen edge-on is refused, saying so.
+- The command is the carrier's own, with points in space: `pipe {points: [[x, y, z], …]}`, z the model's height.
+
 ## The desktop: drawing with fittings
 
 What a front end draws with is the core's (`routing/tools.rs`); the window (`crates/ui-egui/src/routing.rs`) only shows it
@@ -469,11 +533,13 @@ and runs commands (R-6).
 - **Grips.** A fitting selected alone shows Revit's `+` and `−` (`tools::grips`): an elbow's `+` on the outside of its bend, a
   tee's `+` across from its branch and its `−` on the branch's side while a connector is open, a cross's `−` while one is.
   A click runs `fitting {id, upgrade | downgrade}`.
-- **Show Disconnects** (Plumbing tab, and the Routing panel of a selection) marks each open end in the plan:
+- **Ducts** have the HVAC tab, the duct tool, its settings and Show Disconnects.
+- **Show Disconnects** (Plumbing and HVAC tabs, and the Routing panel of a selection) marks each open end in the plan:
   `tools::open_ends`, ports no other port of the carrier meets, counting a fixture's connector only where its carrier has runs
   on the level.
 - **The Routing panel** of Modify | Pipes (Ducts, Cable Trays, Conduits): Cap Open Ends (`cap_open_ends {ids}`), Reapply
-  Type (`fittings {ids, reapply}`), Change Slope with the slope typed under it (`slope {ids, percent}`), Routing Preferences
+  Type (`fittings {ids, reapply}`), Change Slope (`slope {ids, percent}`; the slope is typed in the Options Bar that floats over
+  the view while pipes are selected, so the ribbon keeps its height), Routing Preferences
   for one run's type, Show Disconnects; and, for a component with a connector of a carrier, **Connect Into**: click a run
   and `connect` joins the connector into it.
 - **Routing Preferences** (Type Properties > Segments and Fittings > Routing Preferences, or the panel): a tab for the
@@ -486,7 +552,8 @@ and runs commands (R-6).
   the way is `route`'s search round obstacles (its defaults, onto the run's side), and the straight drop and run only where
   the search finds none.
 
-Left for later: drawing a chain's change of size or height as a transition or a rise in one go, the flip grip and a size
+Left for later: drawing a chain's change of size as a transition in one go, the fittings a click would make drawn before it
+in sections and in 3D (the runs are), the flip grip and a size
 label on a selected fitting, and the rise of a branch when Connect Into's run lies higher than
 the connector (it is drawn, and the solver joins what its rules allow).
 

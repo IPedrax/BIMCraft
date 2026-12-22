@@ -722,6 +722,7 @@ mod tests {
         Run {
             size: None,
             roll: 0.0,
+            slope_arrow: true,
             imported: None,
             type_name: "t".into(),
             level,
@@ -737,7 +738,18 @@ mod tests {
     }
 
     fn rect(width: f64, depth: f64) -> RunType {
-        RunType { routing: None, width, depth, round: false, material: String::new(), profile: None, clear_section: None, lift: 0.0 }
+        RunType {
+            routing: None,
+            width,
+            depth,
+            round: false,
+            material: String::new(),
+            profile: None,
+            clear_section: None,
+            system: String::new(),
+            insulation: None,
+            lift: 0.0,
+        }
     }
 
     fn volume(tris: &[[P3; 3]]) -> f64 {
@@ -819,6 +831,8 @@ mod tests {
             material: String::new(),
             profile: None,
             clear_section: None,
+            system: String::new(),
+            insulation: None,
             lift: 0.0,
         };
         // From a point off the origin, where a cap turned the wrong way doesn't cancel in the volume.

@@ -79,6 +79,37 @@ impl Sec {
     }
 }
 
+impl Sec {
+    /// A tray's section, a floor between two sides open on top, `grow` mm a side bigger, as [`Sec::outline`] lays its
+    /// rectangle: its width along the plane's first axis and its top toward the second; `upright`, its top toward the first.
+    fn channel(&self, grow: &str, upright: bool) -> Vec<Value> {
+        let (w, h) = self.sides();
+        let (a, b, t) = (format!("({w} / 2 + {grow})"), format!("({h} / 2 + {grow})"), SHEET);
+        let ring = [
+            (format!("-{a}"), format!("-{b}")),
+            (a.clone(), format!("-{b}")),
+            (a.clone(), b.clone()),
+            (format!("{a} - {t}"), b.clone()),
+            (format!("{a} - {t}"), format!("{t} - {b}")),
+            (format!("{t} - {a}"), format!("{t} - {b}")),
+            (format!("{t} - {a}"), b.clone()),
+            (format!("-{a}"), b),
+        ];
+        let at = |(x, y): &(String, String)| if upright { json!([y, x]) } else { json!([x, y]) };
+        ring.iter().zip(ring.iter().cycle().skip(1)).map(|(p, q)| json!({"start": at(p), "end": at(q)})).collect()
+    }
+
+    /// The bodies of a straight or swept piece of this section, each made by `body` of the profile it is given: one for a
+    /// pipe, a duct or a conduit; a tray's box at Medium and its channel at Fine.
+    fn bodies(&self, kit: &Kit, grow: &str, upright: bool, body: impl Fn(Vec<Value>) -> Value) -> Vec<Value> {
+        let whole = body(self.outline(grow, upright));
+        if !kit.open {
+            return vec![whole];
+        }
+        vec![at_detail(whole, false), at_detail(body(self.channel(grow, upright)), true)]
+    }
+}
+
 /// A rectangle of half-sides `a` (first axis) and `b` (second), as four sketch lines.
 fn rectangle(a: &str, b: &str) -> Vec<Value> {
     let p = |x: &str, y: &str| json!([x, y]);
@@ -112,6 +143,36 @@ struct Kit {
     collar: fn(&str) -> String,
     /// Whether its plan draws the single line at Medium too (a pipe's and a conduit's), not only at Coarse.
     single_at_medium: bool,
+    /// A cable tray's: at Fine its body is the tray itself, a floor between two sides, open on top; at Medium its box. (At
+    /// Coarse a view draws its lines, `routing::shape`.)
+    open: bool,
+}
+
+/// How thick a tray fitting's sheet is drawn, mm.
+const SHEET: &str = "2";
+
+/// `form` drawn at Fine only, or (`fine` false) at Medium only.
+fn at_detail(mut form: Value, fine: bool) -> Value {
+    if let Some(o) = form.as_object_mut() {
+        o.insert("visibility".into(), json!({"coarse": false, "medium": !fine, "fine": fine}));
+    }
+    form
+}
+
+/// The four lines of the rectangle from (`a.0`, `b.0`) to (`a.1`, `b.1`).
+fn box_lines(a: (&str, &str), b: (&str, &str)) -> Vec<Value> {
+    let p = |x: &str, y: &str| json!([x, y]);
+    vec![
+        json!({"start": p(a.0, b.0), "end": p(a.1, b.0)}),
+        json!({"start": p(a.1, b.0), "end": p(a.1, b.1)}),
+        json!({"start": p(a.1, b.1), "end": p(a.0, b.1)}),
+        json!({"start": p(a.0, b.1), "end": p(a.0, b.0)}),
+    ]
+}
+
+/// A plate of a tray's fitting: from (`x.0`, `y.0`) to (`x.1`, `y.1`) in plan, between heights `z`.
+fn plate(x: (&str, &str), y: (&str, &str), z: (&str, &str)) -> Value {
+    json!({"plane": "xy", "sketch": box_lines(x, y), "from": z.0, "to": z.1})
 }
 
 impl Kit {
@@ -195,10 +256,13 @@ fn elbow(kit: &Kit, sec: &Sec, angle: &str, radius: &str, extra: Vec<Value>, typ
         path.push(json!({"start": along(&t), "end": along(&l)}));
     }
     let upright = bend != Bend::Level;
-    let mut form = json!({"sketch": path, "sweep": {"profile": sec.outline(&(kit.grow)(&sec.across()), upright)}});
-    if upright && let Some(o) = form.as_object_mut() {
-        o.insert("plane".into(), json!("xz"));
-    }
+    let forms = sec.bodies(kit, &(kit.grow)(&sec.across()), upright, |profile| {
+        let mut form = json!({"sketch": path, "sweep": {"profile": profile}});
+        if upright && let Some(o) = form.as_object_mut() {
+            o.insert("plane".into(), json!("xz"));
+        }
+        form
+    });
     let out = match bend {
         Bend::Level => [format!("{l} * {c}"), format!("{l} * {sn}"), zero()],
         _ => [format!("{l} * {c}"), zero(), format!("{l} * {sn}")],
@@ -239,7 +303,7 @@ fn elbow(kit: &Kit, sec: &Sec, angle: &str, radius: &str, extra: Vec<Value>, typ
             Bend::Down => "vertical_outside",
         });
     }
-    kit.family("bend", parameters, types, vec![form], vec![kit.line(symbol)], connectors, routing)
+    kit.family("bend", parameters, types, forms, vec![kit.line(symbol)], connectors, routing)
 }
 
 /// A straight piece of `sec` along x from `a` to `b`, `grow` a side bigger.
@@ -265,6 +329,10 @@ fn junction(kit: &Kit, main: &Sec, branch: &Sec, types: Value, cross: bool) -> V
     let mut forms = vec![along_x(main, &ga, &neg(&l), &l)];
     let start = if cross { neg(&lb) } else { zero() };
     forms.push(along_y(branch, &gb, &start, &lb));
+    if kit.open {
+        forms = forms.into_iter().map(|f| at_detail(f, false)).collect();
+        forms.extend(tray_junction(main, branch, &l, &lb, cross));
+    }
     let mut connectors = vec![
         main.connector(kit.connector, [neg(&l), zero(), zero()], [s("-1"), zero(), zero()]),
         main.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
@@ -288,6 +356,35 @@ fn junction(kit: &Kit, main: &Sec, branch: &Sec, types: Value, cross: bool) -> V
     let part = if cross { "cross" } else { "tee" };
     let routing = json!({"carrier": kit.carrier, "part": part, "sizes": sizes});
     kit.family(part, parameters, types, forms, symbols, connectors, routing)
+}
+
+/// A tray's tee or cross at Fine: the floors of its run and of its branches, and their sides, the run's broken where a
+/// branch opens into it. The run reaches `l` either way, a branch `lb`.
+fn tray_junction(main: &Sec, branch: &Sec, l: &str, lb: &str, cross: bool) -> Vec<Value> {
+    let ((w, h), (bw, bh)) = (main.sides(), branch.sides());
+    let half = |x: &str| (format!("-{x} / 2"), format!("{x} / 2"));
+    let ((y0, y1), (z0, z1)) = (half(&w), half(&h));
+    let ((x0, x1), (bz0, bz1)) = (half(&bw), half(&bh));
+    let (floor, branch_floor) = (format!("{z0} + {SHEET}"), format!("{bz0} + {SHEET}"));
+    let nl = format!("-{l}");
+    let mut out = vec![plate((&nl, l), (&y0, &y1), (&z0, &floor))];
+    for side in ["", "-"] {
+        // This side's face of the run, and a sheet in from it.
+        let (face, inner) = if side.is_empty() { (y1.clone(), format!("{y1} - {SHEET}")) } else { (y0.clone(), format!("{y0} + {SHEET}")) };
+        let y: (&str, &str) = if side.is_empty() { (&inner, &face) } else { (&face, &inner) };
+        if !side.is_empty() && !cross {
+            out.push(plate((&nl, l), y, (&z0, &z1)));
+            continue;
+        }
+        out.push(plate((&nl, &x0), y, (&z0, &z1)));
+        out.push(plate((&x1, l), y, (&z0, &z1)));
+        let far = format!("{side}{lb}");
+        let y: (&str, &str) = if side.is_empty() { (&face, &far) } else { (&far, &face) };
+        out.push(plate((&x0, &x1), y, (&bz0, &branch_floor)));
+        out.push(plate((&x0, &format!("{x0} + {SHEET}")), y, (&bz0, &bz1)));
+        out.push(plate((&format!("{x1} - {SHEET}"), &x1), y, (&bz0, &bz1)));
+    }
+    out.into_iter().map(|f| at_detail(f, true)).collect()
 }
 
 /// A wye: main `main` along x, branch `branch` turning from +x toward +y by `angle`.
@@ -436,6 +533,22 @@ fn transition(kit: &Kit, from: &Sec, to: &Sec, types: Value, side: Option<&str>)
         forms.push(along_x(from, &ga, &neg, &format!("-{half}")));
         forms.push(along_x(to, &gb, &half, &l));
     }
+    if kit.open {
+        forms = forms.into_iter().map(|f| at_detail(f, false)).collect();
+        // Its floor and its two sides, each a sheet from one section's to the other's.
+        let ((fw, fd), (tw, td)) = (from.sides(), to.sides());
+        let sheets = |w: &str, d: &str| {
+            let (y0, y1, z0, z1) = (format!("-{w} / 2"), format!("{w} / 2"), format!("-{d} / 2"), format!("{d} / 2"));
+            [
+                box_lines((&y0, &y1), (&z0, &format!("{z0} + {SHEET}"))),
+                box_lines((&y0, &format!("{y0} + {SHEET}")), (&z0, &z1)),
+                box_lines((&format!("{y1} - {SHEET}"), &y1), (&z0, &z1)),
+            ]
+        };
+        for (a, b) in sheets(&fw, &fd).into_iter().zip(sheets(&tw, &td)) {
+            forms.push(at_detail(json!({"plane": "yz", "sketch": a, "top": b, "from": format!("-{half}"), "to": half}), true));
+        }
+    }
     let connectors = vec![
         from.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()]),
         to.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
@@ -468,7 +581,7 @@ fn union(kit: &Kit, sec: &Sec, types: Value) -> Value {
     let l = format!("({})", (kit.collar)(&sec.across()));
     let neg = format!("-{l}");
     let tick = format!("{} / 2 + {g}", sec.across());
-    let forms = vec![along_x(sec, &g, &neg, &l)];
+    let forms = sec.bodies(kit, &g, false, |profile| json!({"plane": "yz", "sketch": profile, "from": neg, "to": l}));
     let connectors = vec![
         sec.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()]),
         sec.connector(kit.connector, [l.clone(), zero(), zero()], [s("1"), zero(), zero()]),
@@ -484,7 +597,11 @@ fn cap(kit: &Kit, sec: &Sec, types: Value) -> Value {
     let l = format!("({})", (kit.collar)(&sec.across()));
     let neg = format!("-{l}");
     let tick = format!("{} / 2 + {g}", sec.across());
-    let forms = vec![along_x(sec, &g, &neg, "0")];
+    let mut forms = sec.bodies(kit, &g, false, |profile| json!({"plane": "yz", "sketch": profile, "from": neg, "to": "0"}));
+    if kit.open {
+        // The plate that closes its end.
+        forms.push(at_detail(extrusion(sec, &g, "yz", &format!("-{SHEET}"), "0"), true));
+    }
     let connectors = vec![sec.connector(kit.connector, [neg.clone(), zero(), zero()], [s("-1"), zero(), zero()])];
     let symbols = vec![kit.line(vec![[neg, zero()], [zero(), zero()]]), kit.line(vec![[zero(), format!("-({tick})")], [zero(), tick]])];
     let routing = json!({"carrier": kit.carrier, "part": "cap", "sizes": [sec.names()]});
@@ -534,6 +651,7 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
         grow: |d| format!("({d} * 0.06 + 2)"),
         collar: |d| format!("({d} * 0.5 + 10)"),
         single_at_medium: true,
+        open: false,
     };
     let (nd, bd, nd2) = (w(msg!("Nominal Diameter")), w(msg!("Branch Diameter")), w(msg!("Nominal Diameter 2")));
     let main = Sec::Round { d: nd.clone(), value: 50.0 };
@@ -565,6 +683,7 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
         grow: |_| s("0"),
         collar: |_| s("50"),
         single_at_medium: false,
+        open: false,
     };
     let (d, bd, d2) = (w("Diameter"), w(msg!("Branch Diameter")), w(msg!("Diameter 2")));
     let round = Sec::Round { d: d.clone(), value: 200.0 };
@@ -578,6 +697,7 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
     out.push((w(msg!("Round Duct Cross")), junction(&duct, &round, &round_branch, standard(), true)));
     let side = w(msg!("Side Angle"));
     out.push((w(msg!("Round Duct Reducer")), transition(&duct, &round, &Sec::Round { d: d2, value: 160.0 }, standard(), Some(&side))));
+    out.push((w(msg!("Round Duct Coupling")), union(&duct, &round, standard())));
     out.push((w(msg!("Round Duct Cap")), cap(&duct, &round, standard())));
     let main_d = w(msg!("Main Diameter"));
     out.push((w(msg!("Round Duct Tap")), tap(&duct, &Sec::Round { d: d.clone(), value: 150.0 }, "25", "3", standard(), Some(&main_d))));
@@ -601,6 +721,7 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
     ));
     out.push((w(msg!("Rectangular Duct Square Throat Elbow")), square_throat(&duct, &rect, &angle, standard())));
     out.push((w(msg!("Rectangular Duct Tee")), junction(&duct, &rect, &rect_branch, standard(), false)));
+    out.push((w(msg!("Rectangular Duct Wye")), wye(&duct, &rect, &rect_branch, &angle, standard())));
     out.push((w(msg!("Rectangular Duct Cross")), junction(&duct, &rect, &rect_branch, standard(), true)));
     out.push((
         w(msg!("Rectangular Duct Transition")),
@@ -610,6 +731,7 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
         w(msg!("Rectangular to Round Transition")),
         transition(&duct, &rect, &Sec::Round { d: w(msg!("Diameter 2")), value: 250.0 }, standard(), Some(&side)),
     ));
+    out.push((w(msg!("Rectangular Duct Coupling")), union(&duct, &rect, standard())));
     out.push((w(msg!("Rectangular Duct Cap")), cap(&duct, &rect, standard())));
     out.push((
         w(msg!("Rectangular Duct Tap")),
@@ -625,6 +747,7 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
         grow: |_| s("0"),
         collar: |_| s("100"),
         single_at_medium: false,
+        open: true,
     };
     let tray_sec = Sec::Rect { w: width.clone(), h: depth.clone(), values: [300.0, 100.0] };
     let tray_branch = Sec::Rect { w: w(msg!("Branch Width")), h: w(msg!("Branch Depth")), values: [300.0, 100.0] };
@@ -652,6 +775,10 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
         transition(&tray, &tray_sec, &Sec::Rect { w: w(msg!("Width 2")), h: w(msg!("Depth 2")), values: [200.0, 100.0] }, standard(), None),
     ));
 
+    let splice = Kit { grow: |_| s(SHEET), ..tray };
+    out.push((w(msg!("Cable Tray Coupler")), union(&splice, &tray_sec, standard())));
+    out.push((w(msg!("Cable Tray End Cap")), cap(&splice, &tray_sec, standard())));
+
     // Conduits: a PVC elbow bent on a radius of several diameters, and the coupling that joins two lengths.
     let conduit = Kit {
         carrier: "conduit",
@@ -661,10 +788,19 @@ pub fn library(language: Language) -> Vec<(String, Value)> {
         grow: |d| format!("({d} * 0.08 + 1)"),
         collar: |d| format!("({d} * 0.75 + 10)"),
         single_at_medium: true,
+        open: false,
     };
     let conduit_sec = Sec::Round { d: nd.clone(), value: 25.0 };
     out.push((w(msg!("Conduit Elbow")), conduit_elbow(&conduit, &conduit_sec, &angle, &radius, standard())));
+    let conduit_branch = Sec::Round { d: w(msg!("Branch Diameter")), value: 25.0 };
+    out.push((w(msg!("Conduit Tee")), junction(&conduit, &conduit_sec, &conduit_branch, standard(), false)));
+    out.push((w(msg!("Conduit Cross")), junction(&conduit, &conduit_sec, &conduit_branch, standard(), true)));
+    out.push((
+        w(msg!("Conduit Reducer")),
+        transition(&conduit, &conduit_sec, &Sec::Round { d: w(msg!("Nominal Diameter 2")), value: 20.0 }, standard(), None),
+    ));
     out.push((w(msg!("Conduit Coupling")), union(&conduit, &conduit_sec, standard())));
+    out.push((w(msg!("Conduit Cap")), cap(&conduit, &conduit_sec, standard())));
     out
 }
 
@@ -774,112 +910,175 @@ fn elbows_by_code(p: &mut super::RoutingPreference, m: &crate::model::Model, w: 
     p.elbow = rules;
 }
 
-/// The run types a new project starts with whose routing preferences name the built-in fittings: for each, its category,
-/// its name, its segment and its fittings by part, each family named in `language`. One whose segment the project's codes
-/// don't define is left out.
-pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static str, &'static str, crate::model::RunType)> {
-    use super::{Carrier, FittingRule, RoutingPreference, SegmentRange};
-    let w = |e: &str| language.word(e).to_string();
-    let rules = |names: &[&str]| -> Vec<FittingRule> { names.iter().map(|n| FittingRule { family: w(n), ..Default::default() }).collect() };
-    struct Starter {
-        category: &'static str,
-        name: &'static str,
-        segment: &'static str,
-        material: &'static str,
-        elbow: &'static [&'static str],
-        junction: &'static [&'static str],
-        cross: &'static [&'static str],
-        transition: &'static [&'static str],
-        union: &'static [&'static str],
-        cap: &'static [&'static str],
-        tap: &'static [&'static str],
-    }
-    const PIPE: [&[&str]; 7] = [
-        &["Pipe Elbow"],
-        &["Pipe Tee", "Pipe Wye"],
-        &["Pipe Cross"],
-        &["Pipe Reducer"],
-        &["Pipe Coupling"],
-        &["Pipe Cap"],
-        &["Pipe Saddle Tap"],
-    ];
-    let pipe = |name, segment, material| Starter {
-        category: "pipe",
-        name,
-        segment,
-        material,
-        elbow: PIPE[0],
-        junction: PIPE[1],
-        cross: PIPE[2],
-        transition: PIPE[3],
-        union: PIPE[4],
-        cap: PIPE[5],
-        tap: PIPE[6],
+/// The built-in fittings of a carrier's round or rectangular section, by the part they play: elbows, junctions, crosses,
+/// transitions, unions, caps and taps, each part's in the order they are tried.
+type Parts = [&'static [&'static str]; 7];
+
+const PIPE: Parts = [
+    &[msg!("Pipe Elbow")],
+    &[msg!("Pipe Tee"), msg!("Pipe Wye")],
+    &[msg!("Pipe Cross")],
+    &[msg!("Pipe Reducer")],
+    &[msg!("Pipe Coupling")],
+    &[msg!("Pipe Cap")],
+    &[msg!("Pipe Saddle Tap")],
+];
+const ROUND_DUCT: Parts = [
+    &[msg!("Round Duct Elbow")],
+    &[msg!("Round Duct Tee"), msg!("Round Duct Wye")],
+    &[msg!("Round Duct Cross")],
+    &[msg!("Round Duct Reducer"), msg!("Rectangular to Round Transition")],
+    &[msg!("Round Duct Coupling")],
+    &[msg!("Round Duct Cap")],
+    &[msg!("Round Duct Tap")],
+];
+const RECT_DUCT: Parts = [
+    &[msg!("Rectangular Duct Elbow"), msg!("Rectangular Duct Square Throat Elbow")],
+    &[msg!("Rectangular Duct Tee"), msg!("Rectangular Duct Wye")],
+    &[msg!("Rectangular Duct Cross")],
+    &[msg!("Rectangular Duct Transition"), msg!("Rectangular to Round Transition")],
+    &[msg!("Rectangular Duct Coupling")],
+    &[msg!("Rectangular Duct Cap")],
+    &[msg!("Rectangular Duct Tap")],
+];
+const TRAY: Parts = [
+    &[msg!("Cable Tray Horizontal Bend"), msg!("Cable Tray Vertical Inside Bend"), msg!("Cable Tray Vertical Outside Bend")],
+    &[msg!("Cable Tray Tee")],
+    &[msg!("Cable Tray Cross")],
+    &[msg!("Cable Tray Reducer")],
+    &[msg!("Cable Tray Coupler")],
+    &[msg!("Cable Tray End Cap")],
+    &[],
+];
+const CONDUIT: Parts = [
+    &[msg!("Conduit Elbow")],
+    &[msg!("Conduit Tee")],
+    &[msg!("Conduit Cross")],
+    &[msg!("Conduit Reducer")],
+    &[msg!("Conduit Coupling")],
+    &[msg!("Conduit Cap")],
+    &[],
+];
+
+/// The routing preference a type of `carrier` has unless it is given another: the built-in fittings of every part, those of
+/// a `round` section or a rectangular one, over `segments` (none, a type of one size). Only what the project has: a family
+/// it lacks (a project made before it) is left out, which [`load`] brings in.
+pub fn standard(
+    m: &crate::model::Model,
+    carrier: super::Carrier,
+    round: bool,
+    segments: Vec<super::SegmentRange>,
+) -> super::RoutingPreference {
+    use super::{Carrier, FittingRule};
+    let w = |e: &str| m.language.word(e).to_string();
+    let parts = match (carrier, round) {
+        (Carrier::Pipe, _) => PIPE,
+        (Carrier::Duct, true) => ROUND_DUCT,
+        (Carrier::Duct, false) => RECT_DUCT,
+        (Carrier::CableTray, _) => TRAY,
+        (Carrier::Conduit, _) => CONDUIT,
     };
+    let [elbow, junction, cross, transition, union, cap, tap] =
+        parts.map(|names| names.iter().map(|n| FittingRule { family: w(n), ..Default::default() }).collect::<Vec<_>>());
+    let mut p = super::RoutingPreference {
+        carrier,
+        segments,
+        elbow,
+        junction,
+        cross,
+        transition,
+        union,
+        cap,
+        tap,
+        preferred_junction: Default::default(),
+        angles: Vec::new(),
+        bend_in_run: false,
+    };
+    if carrier == Carrier::Duct && !round {
+        elbows_by_code(&mut p, m, &w);
+    }
+    let fits = |group: &str, r: &FittingRule| {
+        m.families.get(&r.family).and_then(|f| f.routing.as_ref()).is_some_and(|x| x.carrier == carrier && x.part.group() == group)
+    };
+    let kept: Vec<(&'static str, Vec<FittingRule>)> =
+        p.groups().iter().map(|(g, rules)| (*g, rules.iter().filter(|r| fits(g, r)).cloned().collect())).collect();
+    for (group, rules) in kept {
+        match group {
+            "elbow" => p.elbow = rules,
+            "junction" => p.junction = rules,
+            "cross" => p.cross = rules,
+            "transition" => p.transition = rules,
+            "union" => p.union = rules,
+            "cap" => p.cap = rules,
+            _ => p.tap = rules,
+        }
+    }
+    p
+}
+
+/// The built-in fittings of `carrier` the project lacks, put among its families, named in its language.
+pub fn load(m: &mut crate::model::Model, carrier: super::Carrier) {
+    for (name, definition) in library(m.language) {
+        if m.families.contains_key(&name) {
+            continue;
+        }
+        let Ok(f) = serde_json::from_value::<crate::family::Family>(definition) else { continue };
+        if f.routing.as_ref().is_some_and(|r| r.carrier == carrier) {
+            m.families.insert(name, f);
+        }
+    }
+}
+
+/// The system the runs of starter type `name` of `carrier` are of.
+fn system_of(carrier: super::Carrier, name: &str) -> &'static str {
+    use super::Carrier;
+    match (carrier, name) {
+        (Carrier::Pipe, "PVC Sewer" | "PVC 110") => "Sanitary",
+        (Carrier::Pipe, "PE Irrigation") => "Irrigation",
+        (Carrier::Pipe, "Copper" | "Copper 22") => "Domestic Hot Water",
+        (Carrier::Pipe, _) => "Domestic Cold Water",
+        (Carrier::Duct, _) => "Supply Air",
+        (Carrier::CableTray | Carrier::Conduit, _) => "Power",
+    }
+}
+
+/// The starter pipe, duct, tray and conduit types of one size, given the built-in fittings and their systems.
+pub fn complete(m: &mut crate::model::Model) {
+    for carrier in super::Carrier::ALL {
+        let systems = m.systems(carrier);
+        let names: Vec<(String, bool)> =
+            m.types.runs.get(carrier.category()).into_iter().flatten().map(|(n, t)| (n.clone(), t.round)).collect();
+        for (name, round) in names {
+            let system = Some(system_of(carrier, &name)).filter(|s| systems.contains_key(*s)).unwrap_or_default();
+            let routing = standard(m, carrier, round, Vec::new());
+            let Some(t) = m.types.runs.get_mut(carrier.category()).and_then(|ts| ts.get_mut(&name)) else { continue };
+            t.routing.get_or_insert(routing);
+            t.system = system.to_string();
+        }
+    }
+}
+
+/// The run types a new project starts with whose routing preferences take their sizes from a segment and name the built-in
+/// fittings: for each, its category, its name and the type. One whose segment the project's codes don't define is left out.
+pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static str, &'static str, crate::model::RunType)> {
+    use super::{Carrier, SegmentRange};
+    let w = |e: &str| language.word(e).to_string();
     let starters = [
-        pipe("PVC Water", "PVC soldável (NBR 5648)", "PVC"),
-        pipe("PVC Sewer", SEWER_SMALL, "PVC"),
-        pipe("PE Irrigation", "PE 100 SDR 11", "PVC"),
-        pipe("Copper", "Copper R250", "Copper"),
-        pipe("Steel EN 10255", "Steel EN 10255 M", "Metal"),
-        Starter {
-            category: "duct",
-            name: "Round Duct",
-            segment: "Galvanised Steel Round",
-            material: "Metal",
-            elbow: &["Round Duct Elbow"],
-            junction: &["Round Duct Tee", "Round Duct Wye"],
-            cross: &["Round Duct Cross"],
-            transition: &["Round Duct Reducer", "Rectangular to Round Transition"],
-            union: &[],
-            cap: &["Round Duct Cap"],
-            tap: &["Round Duct Tap"],
-        },
-        Starter {
-            category: "duct",
-            name: "Rectangular Duct",
-            segment: "Galvanised Steel Rectangular",
-            material: "Metal",
-            elbow: &["Rectangular Duct Elbow", "Rectangular Duct Square Throat Elbow"],
-            junction: &["Rectangular Duct Tee"],
-            cross: &["Rectangular Duct Cross"],
-            transition: &["Rectangular Duct Transition", "Rectangular to Round Transition"],
-            union: &[],
-            cap: &["Rectangular Duct Cap"],
-            tap: &["Rectangular Duct Tap"],
-        },
-        Starter {
-            category: "cabletray",
-            name: "Ladder Tray",
-            segment: "Ladder Tray",
-            material: "Metal",
-            elbow: &["Cable Tray Horizontal Bend", "Cable Tray Vertical Inside Bend", "Cable Tray Vertical Outside Bend"],
-            junction: &["Cable Tray Tee"],
-            cross: &["Cable Tray Cross"],
-            transition: &["Cable Tray Reducer"],
-            union: &[],
-            cap: &[],
-            tap: &[],
-        },
-        Starter {
-            category: "conduit",
-            name: "PVC Conduit",
-            segment: "PVC Rígido Roscável",
-            material: "PVC",
-            elbow: &["Conduit Elbow"],
-            junction: &[],
-            cross: &[],
-            transition: &[],
-            union: &["Conduit Coupling"],
-            cap: &[],
-            tap: &[],
-        },
+        (Carrier::Pipe, "PVC Water", "PVC soldável (NBR 5648)", "PVC"),
+        (Carrier::Pipe, "PVC Sewer", SEWER_SMALL, "PVC"),
+        (Carrier::Pipe, "PE Irrigation", "PE 100 SDR 11", "PVC"),
+        (Carrier::Pipe, "Copper", "Copper R250", "Copper"),
+        (Carrier::Pipe, "Steel EN 10255", "Steel EN 10255 M", "Metal"),
+        (Carrier::Duct, "Round Duct", "Galvanised Steel Round", "Metal"),
+        (Carrier::Duct, "Rectangular Duct", "Galvanised Steel Rectangular", "Metal"),
+        (Carrier::CableTray, "Ladder Tray", "Ladder Tray", "Metal"),
+        (Carrier::CableTray, "Perforated Tray", "Perforated Tray", "Metal"),
+        (Carrier::Conduit, "PVC Conduit", "PVC Rígido Roscável", "PVC"),
     ];
     let mut out = Vec::new();
-    for st in starters {
-        let Some(carrier) = Carrier::of(st.category) else { continue };
+    for (carrier, name, segment, material) in starters {
         let segments = m.segments(carrier);
-        let Some(seg) = segments.get(st.segment) else { continue };
+        let Some(seg) = segments.get(segment) else { continue };
         let (width, depth, round) = match seg.sizes.first() {
             Some(z) => (z.outer, z.outer, true),
             None => match (seg.widths.first(), seg.depths.first()) {
@@ -887,42 +1086,28 @@ pub fn run_types(m: &crate::model::Model, language: Language) -> Vec<(&'static s
                 _ => continue,
             },
         };
-        let routing = RoutingPreference {
-            carrier,
-            segments: vec![SegmentRange { segment: st.segment.to_string(), min: None, max: None }],
-            elbow: rules(st.elbow),
-            junction: rules(st.junction),
-            cross: rules(st.cross),
-            transition: rules(st.transition),
-            union: rules(st.union),
-            cap: rules(st.cap),
-            tap: rules(st.tap),
-            preferred_junction: Default::default(),
-            angles: Vec::new(),
-            bend_in_run: false,
-        };
-        let mut routing = routing;
-        if st.name == "PVC Sewer" {
+        let mut routing = standard(m, carrier, round, vec![SegmentRange { segment: segment.to_string(), min: None, max: None }]);
+        if name == "PVC Sewer" {
             sewer(&mut routing, &segments, &w);
         }
-        if st.name == "Rectangular Duct" {
-            elbows_by_code(&mut routing, m, &w);
-        }
         // Only a preference that holds with the project's families and codes.
-        if routing.check(st.category, &segments, m).is_err() {
+        if routing.check(carrier.category(), &segments, m).is_err() {
             continue;
         }
+        let system = Some(system_of(carrier, name)).filter(|s| m.systems(carrier).contains_key(*s)).unwrap_or_default();
         let t = crate::model::RunType {
             routing: Some(routing),
             width,
             depth,
             round,
-            material: language.word(st.material).into(),
+            material: language.word(material).into(),
             profile: None,
             clear_section: None,
             lift: 0.0,
+            system: system.to_string(),
+            insulation: None,
         };
-        out.push((st.category, st.name, t));
+        out.push((carrier.category(), name, t));
     }
     out
 }

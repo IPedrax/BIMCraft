@@ -11,6 +11,7 @@ pub mod astar;
 pub mod carriers;
 pub mod contract;
 pub mod display;
+pub mod draw;
 pub mod dwv;
 pub mod exchange;
 pub mod fitting;
@@ -19,10 +20,12 @@ pub mod layout;
 pub mod ports;
 pub mod preference;
 pub mod settings;
+pub(crate) mod shape;
 pub mod sizing;
 pub mod slope;
 pub mod solve;
 pub mod starters;
+pub mod system;
 pub mod tools;
 
 #[cfg(test)]
@@ -52,6 +55,7 @@ pub use contract::{FittingRole, Part, TrayOrientation};
 pub use fitting::FittingOf;
 pub use preference::{FittingRule, Junction, RoutingPreference, RunSection, SegmentRange, Size, When};
 pub use settings::{RoundSize, Segment, SystemDef};
+pub use system::Insulation;
 
 use crate::codes::Discipline;
 

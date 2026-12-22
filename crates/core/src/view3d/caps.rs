@@ -96,6 +96,12 @@ fn level(s: &Solid, z: f64) -> Vec<Vec<P2>> {
         }
         Solid::Prism { ring, bottom, top, .. } => geom::clip(&geom::clip(ring, |q| z - bottom.at(q)), |q| top.at(q) - z),
         Solid::Mesh { tris, cut: true, .. } => {
+            // As it is, a hole in it a hole: the level face is an upright one of the mesh stood on its north.
+            let stood: Vec<[P3; 3]> = tris.iter().map(|t| t.map(|p| [p[0], p[2], p[1]])).collect();
+            let (lo, hi) = tris.iter().flatten().fold((f64::MAX, f64::MIN), |(lo, hi), p| (lo.min(p[0]), hi.max(p[0])));
+            if let Some(rings) = super::slice(&stood, P2(lo - 1.0, z), P2(1.0, 0.0), hi - lo + 2.0) {
+                return rings.into_iter().map(|r| r.into_iter().map(|q| P2(q.0 + lo - 1.0, q.1)).collect()).collect();
+            }
             let mut pts = Vec::new();
             for [a, b, c] in tris {
                 for (x, y) in [(a, b), (b, c), (c, a)] {
@@ -235,8 +241,7 @@ impl CapSource {
                     // A framing member, or a wall's layer of a function the view hides (Walls > Finish), as the view shows it.
                     let vis = p.solid.vis();
                     let member = crate::family::visibility::framing(vis);
-                    let tagged = crate::family::visibility::framing(vis).is_some() || crate::family::visibility::layer(vis).is_some();
-                    if (!plain && !look.shows(owner)) || (tagged && !look.forms_show(vis, true)) {
+                    if (!plain && !look.shows(owner)) || !look.forms_show(vis, true) {
                         continue;
                     }
                     let ring = [(P2(1.0, 0.0), lo[a]), (P2(-1.0, 0.0), -hi[a]), (P2(0.0, 1.0), lo[b]), (P2(0.0, -1.0), -hi[b])]

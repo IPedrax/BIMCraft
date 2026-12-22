@@ -263,8 +263,7 @@ pub fn described(m: &Model, c: &Component) -> Option<serde_json::Map<String, ser
         };
         out.insert("size".into(), json!(if round { format!("{text} mm") } else { text }));
     }
-    let system = runs.iter().flatten().filter_map(|e| e.run()).map(|r| r.system.as_str()).find(|s| !s.is_empty());
-    if let Some(sys) = system {
+    if let Some((_, sys)) = m.fitting_system(c) {
         out.insert("system".into(), json!(sys));
     }
     Some(out)

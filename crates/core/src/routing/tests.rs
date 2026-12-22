@@ -108,12 +108,18 @@ fn starter_segments_cite_a_source_for_every_row() {
 #[test]
 fn a_pipe_without_a_routing_preference_is_its_types_size_as_before() {
     let mut s = Session::new();
-    run(&mut s, "type", json!({"category": "pipe", "name": "Old", "width": 50, "round": true}));
+    run(&mut s, "type", json!({"category": "pipe", "name": "Old", "width": 50, "round": true, "routing": null}));
     let id = ids(&run(&mut s, "pipe", json!({"points": [[0, 0], [2000, 0]], "type": "Old"})))[0];
     let e = s.model.elements.get(id).unwrap();
     assert_eq!(s.model.run_geom(e).unwrap().width, 50.0);
     let err = fails(&mut s, "pipe", json!({"points": [[0, 0], [2000, 0]], "type": "Old", "size": 32}));
     assert!(err.contains("no routing preference"), "{err}");
+    // A new type takes the standard fittings; of one size, it takes no other.
+    run(&mut s, "type", json!({"category": "pipe", "name": "New", "width": 50, "round": true}));
+    let elbows = &s.model.types.runs["pipe"]["New"].routing.as_ref().unwrap().elbow;
+    assert!(!elbows.is_empty(), "it bends with a standard elbow");
+    let err = fails(&mut s, "pipe", json!({"points": [[0, 0], [2000, 0]], "type": "New", "size": 32}));
+    assert!(err.contains("from no segment"), "{err}");
 }
 
 #[test]
@@ -227,11 +233,13 @@ fn a_sized_pipe_round_trips_through_a_file() {
     assert!(back.types.runs["pipe"]["PE Irrigation"].routing.is_some());
 }
 
-/// A session with a pipe of `n` segments, a long zig-zag, and its ports found.
+/// A session with a pipe of `n` segments, a long zig-zag, and its ports found; of a type that takes no fittings, so its ports
+/// are its pipes' ends alone.
 fn zigzag(n: usize) -> Session {
     let mut s = Session::new();
+    run(&mut s, "type", json!({"category": "pipe", "name": "Bare", "width": 50, "round": true, "routing": null}));
     let points: Vec<[f64; 2]> = (0..=n).map(|i| [i as f64 * 1000.0, if i % 2 == 0 { 0.0 } else { 500.0 }]).collect();
-    run(&mut s, "pipe", json!({"points": points}));
+    run(&mut s, "pipe", json!({"points": points, "type": "Bare"}));
     s.model.ports();
     s
 }
@@ -246,7 +254,7 @@ fn the_ports_index_brought_up_to_date_is_the_one_made_of_every_element() {
     assert!(s.model.ports().same(&made));
     run(&mut s, "delete", json!({"ids": [pipes[5]]}));
     assert!(s.model.ports().same(&super::ports::Ports::new(&s.model)));
-    run(&mut s, "pipe", json!({"points": [[0, 0], [0, 4000]]}));
+    run(&mut s, "pipe", json!({"points": [[0, 0], [0, 4000]], "type": "Bare"}));
     assert!(s.model.ports().same(&super::ports::Ports::new(&s.model)));
     assert_eq!(s.model.ports().len(), 2 * 10, "ten pipes again, two ends each");
 }

@@ -110,6 +110,8 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
                     material: String::new(),
                     profile: None,
                     clear_section: None,
+                    system: String::new(),
+                    insulation: None,
                     lift: 0.0,
                 },
             );
@@ -118,6 +120,7 @@ pub(crate) fn import(cx: &mut Import, f: &Facts, g: &Gathered) {
             Ok(Run {
                 size: None,
                 roll: 0.0,
+                slope_arrow: true,
                 imported: None,
                 type_name,
                 level,

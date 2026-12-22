@@ -192,7 +192,7 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
                 continue;
             }
             let Some(g) = m.run_geom(e) else { continue };
-            runs.push((id, g.a, g.b, g.width, r.system.clone(), points.len()));
+            runs.push((id, g.a, g.b, g.width, m.run_system(carrier.category(), r).to_string(), points.len()));
             points.push((g.a, Joint::RunEnd { run: id, end: false }));
             points.push((g.b, Joint::RunEnd { run: id, end: true }));
         } else if let Element::Component(c) = e {

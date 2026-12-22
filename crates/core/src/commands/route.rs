@@ -172,11 +172,18 @@ fn kind(c: &str, m: &Model, p: &Value, ends: &[&End], carrier: Carrier) -> Resul
             }
             s
         }
-        _ => runs.iter().map(|r| r.system.clone()).find(|s| !s.is_empty()).unwrap_or_default(),
+        _ => runs
+            .iter()
+            .map(|r| m.run_system(cat, r))
+            .find(|s| !s.is_empty())
+            .or_else(|| m.types.runs.get(cat)?.get(&type_name).map(|t| t.system.as_str()))
+            .unwrap_or_default()
+            .to_string(),
     };
     let probe = Run {
         size,
         roll: 0.0,
+        slope_arrow: true,
         imported: None,
         type_name: type_name.clone(),
         level: crate::ids::Guid::default(),
@@ -342,6 +349,7 @@ fn checker(s: &Session) -> impl Fn() -> Result<(), String> + '_ {
 /// Runs of `k` along polyline `pts`, on `level`: one for each leg.
 pub(crate) fn build_runs(m: &Model, k: &Kind, level: crate::ids::Guid, pts: &[P3]) -> Vec<Element> {
     let base = m.elevation(level);
+    let own = m.own_system(k.carrier.category(), &k.type_name, &k.system);
     pts.windows(2)
         .filter(|w| crate::routing::fitting::dist(w[0], w[1]) > TOL)
         .filter_map(|w| {
@@ -352,6 +360,7 @@ pub(crate) fn build_runs(m: &Model, k: &Kind, level: crate::ids::Guid, pts: &[P3
                 Run {
                     size: k.size,
                     roll: 0.0,
+                    slope_arrow: true,
                     imported: None,
                     type_name: k.type_name.clone(),
                     level,
@@ -361,7 +370,7 @@ pub(crate) fn build_runs(m: &Model, k: &Kind, level: crate::ids::Guid, pts: &[P3
                     end_offset: ((zq - zu).abs() > 1e-6).then_some(zq),
                     justify: Justify::Centre,
                     join: true,
-                    system: k.system.clone(),
+                    system: own.clone(),
                     params: Default::default(),
                 },
             )
@@ -742,7 +751,7 @@ pub(crate) fn connect_path(
         carrier,
         type_name: run.type_name.clone(),
         size,
-        system: run.system.clone(),
+        system: m.run_system(carrier.category(), run).to_string(),
         outer: sec.width.max(sec.depth),
         dn: sec.dn.unwrap_or(sec.width),
     };

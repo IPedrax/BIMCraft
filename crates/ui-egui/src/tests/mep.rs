@@ -472,12 +472,12 @@ fn a_selected_run_of_the_mep_has_its_palette_and_edit_type_changes_its_round_sec
         let a = ids(&h, c.category)[0];
         click(&mut h, P2(3000.0, 1000.0));
         assert_eq!(h.state().selection, [a]);
-        for row in ["Reference Level", "Start Level Offset", "End Level Offset", "Z Justification", "System", "Length"] {
+        for row in ["Reference Level", "Start Level Offset", "End Level Offset", "Z Justification", "Length"] {
             assert!(h.query_by_label(row).is_some(), "{row}");
         }
-        type_into(&mut h, "System", "Esgoto");
-        key(&mut h, Key::Enter);
-        assert_eq!(field(&h, a, "system"), json!("Esgoto"));
+        // Its system is its type's, no row of its own; a wire is of no carrier.
+        let routed = bimcraft_core::routing::Carrier::of(c.category).is_some();
+        assert_eq!(h.query_by_label("System").is_none(), routed, "{}", c.category);
         // Edit Type: a round type says its diameter, not a depth; a rectangular one its width and its depth; and its roundness and
         // material can change.
         press(&mut h, "Edit Type");

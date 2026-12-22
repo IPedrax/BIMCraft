@@ -58,7 +58,7 @@ pub fn ports(m: &Model) -> Vec<Port> {
             if !along.iter().all(|x| x.is_finite()) || along == [0.0; 3] {
                 continue;
             }
-            let domain = classification(m, carrier, &r.system);
+            let domain = classification(m, carrier, m.run_system(carrier.category(), r));
             let back = along.map(|x| -x);
             out.push(Port { owner: id, level: r.level, at: d.a, out: back, carrier, flow: Flow::In, domain: domain.clone(), index: 0 });
             out.push(Port { owner: id, level: r.level, at: d.b, out: along, carrier, flow: Flow::Out, domain, index: 1 });
@@ -69,7 +69,7 @@ pub fn ports(m: &Model) -> Vec<Port> {
         let joined = |k: usize| -> Option<String> {
             let g = c.fitting.as_ref()?.joins.get(k).copied().flatten()?;
             let (carrier, r) = m.elements.id(g).and_then(|id| m.elements.get(id)).and_then(super::preference::routed)?;
-            classification(m, carrier, &r.system)
+            classification(m, carrier, m.run_system(carrier.category(), r))
         };
         for (k, (v, at, dir)) in m.component_connectors(c).into_iter().enumerate() {
             let (Some(carrier), Some(at), Some(dir)) = (v.kind.carrier(), at, dir) else { continue };

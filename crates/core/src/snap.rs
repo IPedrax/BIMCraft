@@ -119,6 +119,10 @@ pub struct Snaps {
     /// The wall face `Tab` chose under the pointer: while the pointer stays on that wall, a pick snaps to that face, whatever
     /// line is nearest. None takes the nearest of the wall's three lines.
     pub preferred_face: Option<(Id, Face)>,
+    /// A pipe, a duct, a cable tray, a conduit and their fittings snap only at their centre: a run's ends, its middle and its
+    /// centre line, a fitting's joint and its connectors, never their sides. What a tool that draws one of them asks, so the
+    /// next goes on along the middle of the last ([`crate::routing::draw`]).
+    pub run_centres: bool,
 }
 
 impl Snaps {
@@ -143,6 +147,7 @@ impl Snaps {
             mark_on_hover: false,
             guides_from_whole_model: false,
             preferred_face: None,
+            run_centres: false,
         }
     }
 
@@ -187,6 +192,7 @@ impl Default for Snaps {
             mark_on_hover: true,
             guides_from_whole_model: false,
             preferred_face: None,
+            run_centres: false,
         }
     }
 }
@@ -1366,9 +1372,39 @@ pub fn snap_without(
     for (a, b) in under.iter().filter(|(a, b)| geom::dist_to_segment(p, *a, *b) <= near).take(MAX_UNDER) {
         scene.segment(*a, *b, None);
     }
+    let centres = if o.run_centres { run_centres(m, &mut scene) } else { Vec::new() };
     // A section's or an elevation's lines (its levels, a floor's top) take the nearest point on them, as a sketch's do: it has
     // no walls in plan to take it instead.
-    solve(scene, p, reach, from, square, o, m.plan_level(level).is_none())
+    let found = solve(scene, p, reach, from, square, o, m.plan_level(level).is_none());
+    if square || !o.nearest || !matches!(found.kind, Kind::Free | Kind::Angle | Kind::Nearest) {
+        return found;
+    }
+    // Over a run, anywhere along its centre line: the next starts or ends on it, not on its side.
+    let on = |(a, b, id): &(P2, P2, Id)| {
+        let t = ((p - *a).dot(*b - *a) / (*b - *a).dot(*b - *a).max(1e-12)).clamp(0.0, 1.0);
+        let at = *a + (*b - *a) * t;
+        (at.dist(p) <= reach.line).then_some((at, *id))
+    };
+    match centres.iter().filter_map(on).min_by(|(a, _), (b, _)| a.dist(p).total_cmp(&b.dist(p))) {
+        Some((at, id)) => Found { at, kind: Kind::Nearest, guide: None, source: Some(id), face: None },
+        None => found,
+    }
+}
+
+/// What the routed runs and their fittings lend `scene`, cut down to their centres ([`Snaps::run_centres`]): a run's ends, its
+/// middle and its line; a fitting's joint and connectors. And those runs' centre lines.
+fn run_centres(m: &Model, scene: &mut Scene<'_>) -> Vec<(P2, P2, Id)> {
+    let run = |id: Id| m.elements.get(id).and_then(crate::routing::preference::routed).map(|(_, r)| (r.start, r.end));
+    let fitting = |id: Id| matches!(m.elements.get(id), Some(Element::Component(c)) if m.families.get(&c.family).is_some_and(|f| f.routing.is_some()));
+    scene.points.retain(|(at, kind, of)| {
+        let Some(id) = of else { return true };
+        match run(*id) {
+            Some((a, b)) => at.dist(a) < 1e-6 || at.dist(b) < 1e-6 || *kind == Kind::Midpoint && at.dist((a + b) * 0.5) < 1e-6,
+            None => matches!(kind, Kind::Centre | Kind::Connector) || !fitting(*id),
+        }
+    });
+    scene.lines.retain(|(_, _, of)| of.is_none_or(|id| !fitting(id)));
+    scene.lines.iter().filter_map(|(a, b, of)| of.filter(|id| run(*id).is_some()).map(|id| (*a, *b, id))).collect()
 }
 
 /// The most of an underlay's lines near the cursor that are snapped to: the first, which a dense hatch would otherwise

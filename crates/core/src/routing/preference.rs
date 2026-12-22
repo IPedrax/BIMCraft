@@ -101,6 +101,8 @@ pub enum Junction {
 #[serde(deny_unknown_fields)]
 pub struct RoutingPreference {
     pub carrier: Carrier,
+    /// Where its runs take their sizes; none, the type is one size, its `width` by its `depth`, joined with these fittings.
+    #[serde(default)]
     pub segments: Vec<SegmentRange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elbow: Vec<FittingRule>,
@@ -169,8 +171,8 @@ impl RoutingPreference {
         if Carrier::of(category) != Some(self.carrier) {
             return Err(format!("a {category} type's routing preference is for {category}s, not {}s", self.carrier.category()));
         }
-        if self.segments.is_empty() || self.segments.len() > MAX_RANGES {
-            return Err(format!("a routing preference takes sizes from 1 to {MAX_RANGES} segments"));
+        if self.segments.len() > MAX_RANGES {
+            return Err(format!("a routing preference takes sizes from up to {MAX_RANGES} segments"));
         }
         for r in &self.segments {
             let Some(s) = segments.get(&r.segment) else {
@@ -347,8 +349,11 @@ impl Model {
 /// Whether run `e`, of `category` and its type `t`, may be `size`: its type has a routing preference, and one of its
 /// segments lists the size. The error names the sizes it may be.
 pub fn check_size(m: &Model, category: &str, type_name: &str, t: &RunType, size: &Size) -> Result<(), String> {
-    let Some(p) = &t.routing else {
+    let Some(p) = t.routing.as_ref() else {
         return Err(format!("{category} type `{type_name}` has no routing preference: its {category}s are its own size"));
+    };
+    let Some(p) = Some(p).filter(|p| !p.segments.is_empty()) else {
+        return Err(format!("{category} type `{type_name}` takes sizes from no segment: its {category}s are its own size"));
     };
     let segments = m.segments(p.carrier);
     let fits = match size {

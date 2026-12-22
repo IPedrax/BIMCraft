@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::geom::P2;
 use crate::model::{Element, Id, Model, TOL};
 use crate::view3d::{P3, sub};
 
@@ -124,6 +125,43 @@ pub fn roll_of(roll: f64) -> f64 {
 pub fn on_side(roll: f64) -> bool {
     let r = roll_of(roll);
     (r - 90.0).abs() < 1e-6 || (r - 270.0).abs() < 1e-6
+}
+
+/// The roll of each run of `category` along `path` (its points in the model): none (0) for one that runs along; for one
+/// that stands upright, the quarter turn that lays its width across the way the run it carries on goes, a tray's open side
+/// as its bend turns it. That run is the one before it or after it in `path`, else one of the model's that ends where it does.
+pub(crate) fn riser_rolls(m: &Model, category: &str, path: &[P3]) -> Vec<f64> {
+    let plan = |a: P3, b: P3| P2(b[0] - a[0], b[1] - a[1]);
+    let along = |a: P3, b: P3| plan(a, b).dist(P2(0.0, 0.0)) > TOL;
+    let ways: Vec<Option<P2>> =
+        path.windows(2).map(|w| if let [a, b] = w { along(*a, *b).then(|| plan(*a, *b).unit()) } else { None }).collect();
+    path.windows(2)
+        .enumerate()
+        .map(|(k, w)| {
+            let [a, b] = w else { return 0.0 };
+            if ways.get(k).copied().flatten().is_some() {
+                return 0.0;
+            }
+            let way = ways[..k].iter().rev().flatten().next().or_else(|| ways[k..].iter().flatten().next()).copied().or_else(|| {
+                // Drawn from a run's end: the way that run goes there, on through the riser's foot or its head.
+                m.elements.values().filter(|e| e.category() == category).find_map(|e| {
+                    let g = m.run_geom(e).filter(|g| !g.vertical())?;
+                    let near = |p: P3, q: P3| super::fitting::dist(p, q) <= 1.0;
+                    let u = plan(g.a, g.b).unit();
+                    match (near(g.b, *a) || near(g.a, *b), near(g.a, *a) || near(g.b, *b)) {
+                        (true, _) => Some(u),
+                        (_, true) => Some(u * -1.0),
+                        _ => None,
+                    }
+                })
+            });
+            let Some(way) = way else { return 0.0 };
+            // A tray that turns up opens back the way it came, one that turns down opens on; unturned, it opens north.
+            let open = if b[2] > a[2] { way * -1.0 } else { way };
+            let angle = open.1.atan2(open.0).to_degrees() - 90.0;
+            roll_of((angle / 90.0).round() * 90.0)
+        })
+        .collect()
 }
 
 /// What can't be a run's roll: a quarter turn, or a number of them.

@@ -125,6 +125,11 @@ The core caches what it works out from the model and keeps the whole computation
 - `routing/tools.rs`: what a front end draws with: a draw tool's preview (its command run on a copy), a fitting's `+`/`−`
   grips, the open ends Show Disconnects marks, a type's sizes and what a start point inherits. `commands/connect.rs`:
   `connect`, Revit's Connect Into ([routing](../../docs/areas/routing.md#the-desktop-drawing-with-fittings)).
+- `routing/system.rs`: the system a run is of, its type's, its colour, and a type's insulation
+  ([routing](../../docs/areas/routing.md#systems-and-their-colours)). `routing/shape.rs`: what a run and a tray's fitting look
+  like in 3D by detail level: hollow, solid, a ladder, a line; the insulation's shell. `routing/draw.rs`: drawing in any view:
+  what a click lands on, the height it starts at, the riser a changed offset makes
+  ([routing](../../docs/areas/routing.md#drawing-in-every-view)).
 - Auto-routing ([routing](../../docs/areas/routing.md#auto-routing-route-and-generate-layout)): `routing/astar.rs` A* on a
   grid of cells round a route's ends, obstacles grown by the run's half size and clearance, walls crossed at a cost, bends
   counted; `routing/layout.rs` Generate Layout's network, perimeter and intersections solutions. `commands/route.rs`:

@@ -479,6 +479,7 @@ fn panel_groups_list_every_tab_once_in_ribbon_order() {
         "Architecture",
         "Structure",
         "Plumbing",
+        "HVAC",
         "Electrical",
         "Lightning Protection",
         "Data",

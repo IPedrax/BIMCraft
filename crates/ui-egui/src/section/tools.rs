@@ -38,6 +38,9 @@ impl BimApp {
         clicked: Option<(f32, f32)>,
         hovered: Option<Id>,
     ) -> bool {
+        if self.route_in_section(ui, p, rect, view, id, local, clicked.is_some(), hovered) {
+            return true;
+        }
         // Move with a curtain grid picked moves that grid, on the wall's face (`curtain_face_tool`).
         if !matches!(
             self.tool,
@@ -295,6 +298,8 @@ impl BimApp {
 
     pub(crate) fn vertical_point(&mut self, view: Id, at: P2) {
         match self.tool.clone() {
+            // As far as typed, toward the cursor.
+            Tool::Run(..) => self.place_routed_in_section(view, at, None),
             Tool::Move(None) => self.tool = Tool::Move(Some(at)),
             Tool::Move(Some(base)) if base.dist(at) > 1e-6 => {
                 let by = at - base;

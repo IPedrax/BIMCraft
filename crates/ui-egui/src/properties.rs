@@ -548,6 +548,26 @@ fn rows(category: &str) -> &'static [Row] {
             ("Quantities", "rebar_kg", msg!("Rebar Weight"), Weight),
             ("Quantities", "rebar_ratio", msg!("Rebar Ratio"), Ratio),
         ],
+        // Their system is their type's; a sloping pipe's arrow in plan is each one's own to show.
+        "pipe" => &[
+            ("Constraints", "level", msg!("Reference Level"), Level),
+            ("Constraints", "offset", msg!("Start Level Offset"), Length),
+            ("Constraints", "end_offset", msg!("End Level Offset"), Limit(msg!("Same as start"))),
+            ("Constraints", "justify", msg!("Z Justification"), Justification),
+            ("Graphics", "slope_arrow", msg!("Slope Arrow"), Flag),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Other", "start", "Start", Point),
+            ("Other", "end", "End", Point),
+        ],
+        "conduit" => &[
+            ("Constraints", "level", msg!("Reference Level"), Level),
+            ("Constraints", "offset", msg!("Start Level Offset"), Length),
+            ("Constraints", "end_offset", msg!("End Level Offset"), Limit(msg!("Same as start"))),
+            ("Constraints", "justify", msg!("Z Justification"), Justification),
+            ("Dimensions", "length", "Length", LengthShown),
+            ("Other", "start", "Start", Point),
+            ("Other", "end", "End", Point),
+        ],
         // A duct and a tray may lie on their side.
         "duct" | "cabletray" => &[
             ("Constraints", "level", msg!("Reference Level"), Level),
@@ -556,7 +576,6 @@ fn rows(category: &str) -> &'static [Row] {
             ("Constraints", "justify", msg!("Z Justification"), Justification),
             ("Constraints", "roll", msg!("Roll"), Angle),
             ("Dimensions", "length", "Length", LengthShown),
-            ("Identity Data", "system", "System", Text),
             ("Other", "start", "Start", Point),
             ("Other", "end", "End", Point),
         ],
@@ -898,7 +917,7 @@ fn icon(category: &str) -> Icon {
         "footing" => Icon::Footing,
         "stripfooting" => Icon::WallFooting,
         "pipe" => Icon::Pipe,
-        "duct" => Icon::CableTray,
+        "duct" => Icon::Duct,
         "conduit" => Icon::Conduit,
         "cabletray" => Icon::CableTray,
         "wire" | "circuit" => Icon::Wire,
@@ -1612,6 +1631,8 @@ pub(crate) struct TypeDialog {
     auto_rotation: Option<bool>,
     /// A curb type's section shape, as `type` names it; none for the rest.
     curb_shape: Option<&'static str>,
+    /// A pipe's, a duct's, a tray's or a conduit's type: its system and its insulation.
+    pub(crate) routed: Option<RoutedRows>,
     /// A new name being typed, for a duplicate or a rename.
     naming: Naming,
     /// What stopped OK, Apply, Duplicate or Rename.
@@ -1648,6 +1669,54 @@ pub(crate) struct TypeDialog {
     railing: Option<bimcraft_core::model::RailingType>,
     /// Its connection, straight sections and plan display, as typed.
     railing_rows: Option<crate::railingtype::RailingRows>,
+}
+
+/// A routed run type's system ("" for none) and its insulation, as picked and typed.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct RoutedRows {
+    pub(crate) system: String,
+    system_was: String,
+    /// None, and the systems the project's codes define for the carrier.
+    systems: Vec<String>,
+    /// How thick its insulation is, as typed, and what it is made of; none where the carrier takes none.
+    pub(crate) insulation: Option<(String, String)>,
+    insulation_was: Option<(String, String)>,
+}
+
+impl RoutedRows {
+    fn new(m: &Model, category: &str, name: &str, show_units: bool) -> Option<RoutedRows> {
+        let carrier = bimcraft_core::routing::Carrier::of(category)?;
+        let t = m.types.runs.get(category)?.get(name)?;
+        let systems = std::iter::once(String::new()).chain(m.systems(carrier).keys().cloned()).collect();
+        let insulation = bimcraft_core::routing::Insulation::takes(category).then(|| {
+            let i = t.insulation.clone();
+            let thick = m.length(i.as_ref().map_or(0.0, |i| i.thickness));
+            let thick = if has_length_unit(&thick) { thick } else { with_unit(thick, m.units.name(), show_units) };
+            (thick, i.map(|i| i.material).unwrap_or_default())
+        });
+        Some(RoutedRows {
+            system: t.system.clone(),
+            system_was: t.system.clone(),
+            systems,
+            insulation: insulation.clone(),
+            insulation_was: insulation,
+        })
+    }
+
+    /// What has changed, into the `type` command's parameters.
+    fn params(&self, p: &mut Value, units: bimcraft_core::units::Units) -> Result<(), String> {
+        if self.system != self.system_was {
+            p["system"] = if self.system.is_empty() { Value::Null } else { json!(self.system) };
+        }
+        if self.insulation != self.insulation_was
+            && let Some((typed, material)) = &self.insulation
+        {
+            let thickness = if typed.trim().is_empty() { Some(0.0) } else { units.parse(typed) };
+            let thickness = thickness.ok_or_else(|| tf("{}: `{}` is not a length", &[t(INSULATION_THICKNESS), typed]))?;
+            p["insulation"] = if thickness == 0.0 { Value::Null } else { json!({"thickness": thickness, "material": material}) };
+        }
+        Ok(())
+    }
 }
 
 /// A room type's parameters, as picked and typed: the floor type and the ceiling type its rooms have of their own ("" for
@@ -2222,6 +2291,7 @@ fn curb_has(shape: Option<&str>, key: &str) -> bool {
         || shape.is_none_or(|s| CURB_SHAPES.iter().any(|(k, _, sizes)| *k == s && sizes.contains(&key)))
 }
 
+const INSULATION_THICKNESS: &str = msg!("Insulation Thickness");
 const ROOM_FINISHES: &str = msg!("Floor and Ceiling");
 const GRAPHICS: &str = msg!("Graphics");
 
@@ -2251,6 +2321,7 @@ impl TypeDialog {
             category,
             show_units,
             auto_rotation,
+            routed: RoutedRows::new(m, category, &name, show_units),
             curb_shape: (category == "curb").then(|| {
                 let shape = m.types.runs.get("curb").and_then(|t| t.get(&name_of)).and_then(|t| t.profile.as_ref()).map(|p| p.shape);
                 CURB_SHAPES.iter().map(|(k, ..)| *k).find(|k| bimcraft_core::profiles::Shape::parse(k) == shape).unwrap_or("square")
@@ -2422,6 +2493,9 @@ impl TypeDialog {
         }
         if let Some(shape) = self.curb_shape {
             p["shape"] = json!(shape);
+        }
+        if let Some(routed) = &self.routed {
+            routed.params(&mut p, units)?;
         }
         if let Some(room) = &self.room {
             room.params(&mut p, units)?;
@@ -5240,6 +5314,16 @@ impl BimApp {
                                 routing_prefs = true;
                             }
                         });
+                    }
+                    if let Some(r) = &mut d.routed {
+                        tb.group(msg!("Mechanical"));
+                        tb.pick(t(msg!("System Type")), &mut r.system, &r.systems);
+                        if let Some((thickness, material)) = &mut r.insulation {
+                            tb.group(msg!("Insulation"));
+                            tb.text_changed(t(INSULATION_THICKNESS), thickness, model.units.name(), "");
+                            let choices: Vec<String> = std::iter::once(String::new()).chain(materials.iter().cloned()).collect();
+                            tb.pick(t(msg!("Insulation Material")), material, &choices);
+                        }
                     }
                     for g in groups {
                         tb.group(g);

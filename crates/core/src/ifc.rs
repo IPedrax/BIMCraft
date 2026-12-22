@@ -2555,8 +2555,9 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
                     let material = w.material(m, &t.material);
                     w.add(format!("IFCRELASSOCIATESMATERIAL({},$,$,$,(#{ent}),#{material})", w.guid(RUN_MATERIALS, id)));
                 }
-                if !r.system.is_empty() {
-                    systems.entry(&r.system).or_default().push(ent);
+                let system = m.run_system(e.category(), r);
+                if !system.is_empty() {
+                    systems.entry(system).or_default().push(ent);
                 }
                 // Where its heights are on its section, and which category it is, for a reader that finds only a class.
                 let props = [w.text_property("Justification", None, r.justify.word()), w.text_property("Category", None, e.category())];
@@ -2567,6 +2568,10 @@ pub(crate) fn export_with(m: &Model, reference_rooms: bool, at: Origin, schema: 
             Element::Component(cp) => {
                 let (Some(&(_, storey)), Some(f)) = (storeys.get(&cp.level), m.families.get(&cp.family)) else { continue };
                 let mut pieces = m.component_family_pieces(cp);
+                // A fitting drawn one way at each detail level is written as its finest.
+                if f.routing.is_some() {
+                    pieces.retain(|p| p.vis.is_none_or(|v| v.fine));
+                }
                 if pieces.is_empty() {
                     continue;
                 }

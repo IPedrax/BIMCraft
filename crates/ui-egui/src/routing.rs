@@ -23,6 +23,7 @@ use crate::popup::Modal;
 use crate::style::{canvas_pal, pal};
 use crate::{BimApp, Status, Tool, big_button};
 
+const SLOPE_TIP: &str = msg!("The selected pipes re-graded to fall at this slope, toward the lowest");
 /// How far from its fitting's joint a `+` or `−` grip is drawn, points.
 pub(crate) const GRIP_REACH: f32 = 22.0;
 /// How near a click must land on a grip to be the grip's, points.
@@ -49,9 +50,23 @@ pub(crate) struct RoutingUi {
     inherit: RefCell<Option<(usize, P2, Inherited)>>,
     /// The last open ends found: of which model and level.
     open: RefCell<Option<(usize, Id, Vec<P2>)>>,
+    /// Where the run under way began (`route_draw.rs`).
+    pub(crate) from: Option<crate::route_draw::RunFrom>,
     pub(crate) prefs: Option<PrefsDialog>,
     /// Generate Layout's panel, while it is open.
     pub(crate) layout: Option<crate::generate_layout::LayoutTab>,
+}
+
+impl RoutingUi {
+    /// The slope typed in the Options Bar, per cent; none, level.
+    pub(crate) fn slope_typed(&self) -> Result<Option<f64>, String> {
+        let text = self.slope.trim().trim_end_matches('%').trim();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        let slope = text.parse::<f64>().ok().filter(|s| s.is_finite());
+        slope.map(Some).ok_or_else(|| tf("pipe: `{}` is not a slope in per cent", &[text]))
+    }
 }
 
 /// The parts a group of a routing preference holds.
@@ -255,10 +270,9 @@ impl BimApp {
                 p["size"] = json!(size);
             }
         }
-        if carrier == Carrier::Pipe && !self.routing.slope.trim().is_empty() {
-            let text = self.routing.slope.trim().trim_end_matches('%').trim();
-            let slope =
-                text.parse::<f64>().ok().filter(|s| s.is_finite()).ok_or_else(|| tf("pipe: `{}` is not a slope in per cent", &[text]))?;
+        if carrier == Carrier::Pipe
+            && let Some(slope) = self.routing.slope_typed()?
+        {
             p["slope"] = json!(slope);
         }
         if self.routing.inherit_elevation || self.routing.inherit_size {
@@ -282,21 +296,26 @@ impl BimApp {
         Ok(())
     }
 
-    /// The fittings a click of run tool `category` from `a` to `b` on `level` would make, worked out once for each place
-    /// and model and kept while the pointer stays.
+    /// The fittings a click of run tool `category` from `a` to `b` on `level` would make.
+    #[cfg(test)]
     pub(crate) fn routing_preview(&self, category: &'static str, level: Id, a: P2, b: P2) -> Vec<Element> {
-        if Carrier::of(category).is_none() || a.dist(b) <= bimcraft_core::model::TOL {
-            return Vec::new();
+        match self.plan_next(&self.session.model, category, level, a, b) {
+            Ok(Some((params, _))) => self.fittings_of(category, &params),
+            _ => Vec::new(),
         }
+    }
+
+    /// The fittings `category`'s command with `params` would make, worked out once for each model and place and kept while the
+    /// pointer stays.
+    pub(crate) fn fittings_of(&self, category: &str, params: &Value) -> Vec<Element> {
         let m = &self.session.model;
-        let Ok(params) = self.run_params(m, category, level, a, b) else { return Vec::new() };
         let key = (Arc::as_ptr(m) as usize, params.to_string());
         if let Some((at, p, shown)) = self.routing.preview.borrow().as_ref()
             && (*at, p) == (key.0, &key.1)
         {
             return shown.clone();
         }
-        let shown = tools::preview(m, crate::structure::command(category), &params).map(|p| p.fittings).unwrap_or_default();
+        let shown = tools::preview(m, crate::structure::command(category), params).map(|p| p.fittings).unwrap_or_default();
         *self.routing.preview.borrow_mut() = Some((key.0, key.1, shown.clone()));
         shown
     }
@@ -443,24 +462,11 @@ impl BimApp {
                 }
                 let pipes: Vec<Id> = runs.iter().filter(|(_, c)| *c == Carrier::Pipe).map(|(id, _)| *id).collect();
                 if !pipes.is_empty() {
-                    let tip = msg!("Change Slope: the selected pipes re-graded to fall at the slope typed, toward the lowest");
-                    ui.vertical(|ui| {
-                        if big_button(ui, Icon::SpotSlope, "Change Slope", false, tip).clicked() {
-                            match self.routing.slope.trim().trim_end_matches('%').trim().parse::<f64>() {
-                                Ok(percent) if percent.is_finite() => {
-                                    self.run("slope", json!({"ids": pipes, "percent": percent}));
-                                }
-                                _ => {
-                                    self.status = Status {
-                                        text: t("Change Slope: type the slope in per cent beside it first").into(),
-                                        error: true,
-                                        folders: Vec::new(),
-                                    };
-                                }
-                            }
-                        }
-                        ui.add(TextEdit::singleline(&mut self.routing.slope).desired_width(56.0).hint_text("%"));
-                    });
+                    let tip =
+                        msg!("Change Slope: the selected pipes re-graded to fall at the slope typed in the Options Bar, toward the lowest");
+                    if big_button(ui, Icon::SpotSlope, "Change Slope", false, tip).clicked() {
+                        self.change_slope(&pipes);
+                    }
                 }
                 if let [(id, c)] = runs.as_slice() {
                     let tip = msg!("Routing Preferences: the segments and the fittings of the selected run's type, in order of priority");
@@ -476,6 +482,40 @@ impl BimApp {
                 self.show_disconnects_button(ui);
             }
         });
+    }
+
+    /// The pipes selected with Modify: whose slope the Options Bar sets.
+    pub(crate) fn pipes_to_slope(&self) -> Vec<Id> {
+        if self.tool != Tool::Modify {
+            return Vec::new();
+        }
+        self.selected_routed().into_iter().filter(|(_, c)| *c == Carrier::Pipe).map(|(id, _)| id).collect()
+    }
+
+    /// The Options Bar with pipes selected: the slope Change Slope gives them, Enter in it doing it too.
+    pub(crate) fn slope_options(&mut self, ui: &mut Ui) {
+        let pipes = self.pipes_to_slope();
+        if pipes.is_empty() {
+            return;
+        }
+        let l = ui.label(t("Slope:"));
+        let field = ui.add(TextEdit::singleline(&mut self.routing.slope).desired_width(56.0).hint_text("%")).labelled_by(l.id);
+        let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if ui.button(t(msg!("Apply Slope"))).on_hover_text(t(SLOPE_TIP)).clicked() || enter {
+            self.change_slope(&pipes);
+        }
+    }
+
+    fn change_slope(&mut self, pipes: &[Id]) {
+        match self.routing.slope_typed() {
+            Ok(Some(percent)) => {
+                self.run("slope", json!({"ids": pipes, "percent": percent}));
+            }
+            _ => {
+                let text = t(msg!("Change Slope: type the slope in per cent in the Options Bar first")).into();
+                self.status = Status { text, error: true, folders: Vec::new() };
+            }
+        }
     }
 
     /// A click of Connect Into on the plan: `hovered`, a run, joined from component `from`.
@@ -500,7 +540,7 @@ impl BimApp {
     pub(crate) fn routing_preferences_window(&mut self, ctx: &Context) {
         let Some(mut d) = self.routing.prefs.take() else { return };
         let m = Arc::clone(&self.session.model);
-        let (mut ok, mut cancel) = (false, false);
+        let (mut ok, mut cancel, mut standard) = (false, false, false);
         let title = tf("Routing Preferences: {}", &[&d.name]);
         let r = Modal::new(UiId::new("routing-preferences"), title).width(620.0).show(ctx, |ui| {
             crate::popup::body(ui, |ui| {
@@ -592,6 +632,8 @@ impl BimApp {
                     if ui.add_enabled(d.row.is_some_and(|i| i < last), Button::new(t("Move Down"))).clicked() {
                         d.shift(false);
                     }
+                    let tip = msg!("Standard Fittings: every standard fitting of the carrier loaded and set for the type, at once");
+                    standard = ui.button(t(msg!("Standard Fittings"))).on_hover_text(t(tip)).clicked();
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
@@ -627,6 +669,15 @@ impl BimApp {
                 });
             });
         });
+        if standard {
+            if self.run("type", json!({"category": d.category, "name": d.name, "routing": "standard"})).is_some()
+                && let Some(fresh) = PrefsDialog::new(&self.session.model, d.category, &d.name)
+            {
+                self.routing.prefs = Some(PrefsDialog { group: d.group, ..fresh });
+                return;
+            }
+            d.error = Some(std::mem::take(&mut self.status).text);
+        }
         if ok {
             let routing = serde_json::to_value(&d.pref).unwrap_or(Value::Null);
             if self.run("type", json!({"category": d.category, "name": d.name, "routing": routing})).is_some() {

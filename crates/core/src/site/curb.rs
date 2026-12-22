@@ -236,6 +236,7 @@ pub fn curb(s: &mut Session, p: &Value) -> Result<Value, String> {
             let run = Run {
                 size: None,
                 roll: 0.0,
+                slope_arrow: true,
                 imported: None,
                 type_name: type_name.clone(),
                 level: h.level,
