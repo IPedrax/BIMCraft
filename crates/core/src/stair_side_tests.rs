@@ -298,3 +298,24 @@ fn a_stair_whose_winders_end_flush_says_so() {
     let said = run(&mut s, "stair", wound);
     assert!(said["warnings"][0].as_str().is_some_and(|w| w.starts_with("3 of its treads")), "{said}");
 }
+
+#[test]
+fn a_section_snaps_to_a_cut_stringer_as_it_is_drawn_and_not_to_the_box_round_it() {
+    use crate::snap::{Kind, Reach, Snaps, snap};
+    let (mut s, id) = stair(json!({"right_stringer": "none", "tread_thickness": 27}), json!({}));
+    let cut = &solids(&s, id).into_iter().find(|x| x.kind == K::Supports && matches!(x.shape, Shape::Mesh { .. })).unwrap();
+    // Its creases are its corners' edges: none between the triangles of its flat side, so none slopes but its underside's.
+    let sloped = |[a, b]: &[P3; 2]| near(a[1], b[1]) && !near(a[0], b[0]) && !near(a[2], b[2]);
+    let creases = cut.shape.creases();
+    assert_eq!(creases.iter().filter(|e| sloped(e)).count(), 2, "{creases:?}");
+    let top = reach(&cut.shape.tris(), 2).1;
+    let section = run(&mut s, "section", json!({"start": [-1000, 0], "end": [6000, 0], "depth": 2000}))["id"].as_u64().unwrap();
+    let reached = Reach { point: 20.0, line: 20.0 };
+    // Over the foot, at the height of its top step, nothing is drawn.
+    let f = snap(&s.model, section, P2(1019.0, top), reached, &[], false, &Snaps::default());
+    assert_ne!(f.kind, Kind::Endpoint, "{f:?}");
+    // Its own top corner, at the head, is there.
+    let head = reach(&cut.shape.tris(), 0).1;
+    let f = snap(&s.model, section, P2(1000.0 + head + 5.0, top - 5.0), reached, &[], false, &Snaps::default());
+    assert_eq!(f.kind, Kind::Endpoint, "{f:?}");
+}
