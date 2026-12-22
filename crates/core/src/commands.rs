@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
+use crate::areas::AreaLine;
 use crate::cad::{Cad, Colors};
 use crate::cloud::{self, Cloud};
 use crate::engine::{Command, Files, Run, Session, same_file};
@@ -29555,6 +29556,10 @@ fn duplicate(c: &str, s: &mut Session, ids: &[Id], mo: &Motion) -> R {
         for at in ties {
             *at = at.map(|a| hosts.get(&a).copied().unwrap_or(a));
         }
+        // An area line copied with its wall is the copy's.
+        if let Some(Element::AreaLine(AreaLine { picked: Some(p), .. })) = m.elements.get_mut(id) {
+            p.wall = hosts.get(&p.wall).copied().unwrap_or(p.wall);
+        }
     }
     for (from, mut e) in notes {
         match &mut e {
@@ -32507,7 +32512,7 @@ fn delete_from_scratch(s: &mut Session, p: &Value) -> R {
             && !gone.contains(&guid)
             && l.picked.is_some_and(|p| gone.contains(&p.wall))
         {
-            loose.push((id, crate::areas::AreaLine { picked: None, ..l.clone() }));
+            loose.push((id, AreaLine { picked: None, ..l.clone() }));
         }
     }
     // A board that was supplied by one that goes is left without a supply, with the rest of its data.

@@ -700,7 +700,9 @@ pub(crate) fn met(m: &Model, level: Guid, set: &str) -> Met {
     // As far as a thick wall is across, twice over, and no farther than any wall is.
     let widest = all.iter().map(|(_, l)| thickest(l)).filter(|t| t.is_finite()).fold(0.0, f64::max);
     let reach = (2.0 * widest + TOL).min(1500.0);
-    let mut now: Vec<(Id, Vec<(P2, P2)>, bool)> = all
+    // Each line, its stretches and whether it is one a wall gave, straight.
+    type Now = (Id, Vec<(P2, P2)>, bool);
+    let mut now: Vec<Now> = all
         .iter()
         .map(|(id, l)| {
             let segs = segments(&l.curve);
