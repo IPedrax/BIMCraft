@@ -275,7 +275,9 @@ impl BimApp {
         // Renamed in the document, it renames the project's family: nothing of that name is overwritten.
         let renamed = ed.original.as_deref().is_some_and(|was| was != name);
         // The family as the document would open it from the project: the same draft, so loading it changes nothing.
-        let same = base.families.get(&name).and_then(|f| FamilyEditor::of(&name, f).stored().ok()).is_some_and(|f| f == family);
+        // Pictures the draft carries are compared by the values naming them: the project keeps its own in its picture table.
+        let bare = Family { images: Default::default(), ..family.clone() };
+        let same = base.families.get(&name).and_then(|f| FamilyEditor::of(&name, f).stored().ok()).is_some_and(|f| f == bare);
         let mut loading = if renamed {
             let questions = self.shared_conflicts(&legacy, true).into_iter().map(Question::SharedNested).collect();
             Loading {

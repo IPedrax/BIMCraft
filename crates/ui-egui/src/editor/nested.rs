@@ -132,6 +132,8 @@ fn worked_out(e: &Expr, kind: Holds, values: &BTreeMap<String, Val>) -> String {
     match (kind.text(), e) {
         (true, Expr::Formula(s)) => match values.get(s.as_str()) {
             Some(Val::Text(t)) => t.clone(),
+            Some(Val::Currency(x)) => x.to_string(),
+            Some(Val::Empty) => String::new(),
             _ => s.clone(),
         },
         _ => worth(e, values).map(number_text).unwrap_or_else(|| expr_text(e)),
@@ -345,6 +347,8 @@ impl BimApp {
                         let mut value = e.take().unwrap_or_else(|| match own.get(&p.name) {
                             Some(Val::Number(x)) => Expr::Number(*x),
                             Some(Val::Text(s)) => Expr::Formula(s.clone()),
+                            Some(Val::Currency(n)) => Expr::Formula(n.to_string()),
+                            Some(Val::Empty) => Expr::Formula(String::new()),
                             Some(v @ Val::Choice { .. }) => Expr::Formula(bimcraft_core::family::said_choice(v)),
                             None => Expr::Number(0.0),
                         });

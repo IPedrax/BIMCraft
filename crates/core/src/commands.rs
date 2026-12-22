@@ -2964,7 +2964,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Shared Parameters"),
         &[],
         "{path, action?: list|create|add_group|add|load|export, group?, name?, guid?, kind?: length|number|integer|angle|area|\
-         volume|yesno|material|text|url|familytype, of?: category, description?, visible?, modifiable?, family?, instance?, \
+         volume|yesno|material|text|multilinetext|image|currency|url|familytype, of?: category, description?, visible?, modifiable?, family?, instance?, \
          under?: constraints|construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|\
          mechanical|plumbing|structural|data|other, replace?} a shared parameters file, as Revit's Manage > Shared Parameters \
          keeps one: a plain-text file of the user's own at `path` (given on every call; it is never part of the project), in \
@@ -3126,7 +3126,7 @@ pub static ALL: &[Command] = &[
         "family_parameter_add",
         ui_msg!("Add Family Parameters"),
         &[],
-        "{families: [..], parameters: [{name, kind?: length|number|angle|yesno|material|text, instance?: true, value?, formula?, group?, \
+        "{families: [..], parameters: [{name, kind?: length|number|angle|yesno|material|text|multilinetext|image|currency, instance?: true, value?, formula?, group?, \
          definition?: GUID}]} new parameters added to each family, all or none. A type parameter's `value` is every type's until a type \
          sets its own. `definition` ties it to a dictionary's or a project parameter's GUID, so a family's and the project's are one \
          parameter. A name a family has already is skipped and listed",
@@ -3264,7 +3264,7 @@ pub static ALL: &[Command] = &[
         ui_msg!("Load Family"),
         &[],
         "{name?, category?: furniture|casework|plumbing|lighting|generic|door|window|profile, parameters?: [{name, kind?: length|number|\
-         integer|angle|area|volume|yesno|material|text|url|familytype, instance?, value?, formula?, group?: constraints|\
+         integer|angle|area|volume|yesno|material|text|multilinetext|image|currency|url|familytype, instance?, value?, formula?, group?: constraints|\
          construction|dimensions|graphics|identity-data|materials-and-finishes|text|visibility|electrical|mechanical|plumbing|\
          structural|data|other, shared?: guid, reporting?, of?: category}], parameter?: {name, rename?, …a parameter's \
          fields}, delete_parameter?: [name, …], types?: {type: {parameter: value}}, forms?: [{host?: {plane: guid} | {line: guid, face: \
@@ -7098,7 +7098,7 @@ pub fn element_json_with(m: &Model, id: Id, rooms: &crate::rooms::Rooms) -> Valu
 
 /// Project and family files this large or larger (a project's JSON, inflated) are refused when nothing measures memory
 /// (`memory.rs`): about 8 GB to read. The annotated 100-storey reference tower is about 340 MB of JSON.
-const MAX_FILE: u64 = 1 << 30;
+pub(crate) const MAX_FILE: u64 = 1 << 30;
 
 /// IFC files this large or larger are refused when nothing measures memory. Reading one peaks at about 12 to 14 times its size
 /// ([`memory::IFC`]), so one just under 512 MiB stays under about 8 GB.
@@ -24898,6 +24898,8 @@ fn patch_parameter(
                     .iter()
                     .map(|v| match v {
                         crate::family::Val::Number(x) => x.to_string(),
+                        crate::family::Val::Currency(x) => x.to_string(),
+                        crate::family::Val::Empty => String::new(),
                         crate::family::Val::Text(t) => format!("`{t}`"),
                         v @ crate::family::Val::Choice { .. } => format!("`{}`", crate::family::said_choice(v)),
                     })
@@ -24988,11 +24990,7 @@ fn family_source(c: &str, v: &Value) -> Result<(crate::family::Family, Option<St
         (Some(_), Some(_)) => return Err(bad(c, "`path` or `definition`, not both: the family loaded comes from one")),
         (Some(path), None) => {
             let path = PathBuf::from(path.as_str().ok_or_else(|| bad(c, "`path` is a file's path"))?);
-            let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-            if size >= MAX_FILE {
-                return Err(bad(c, format!("{} is too large ({size} bytes)", path.display())));
-            }
-            let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+            let text = crate::files::read_family_text(&path).map_err(|e| bad(c, e))?;
             let loaded: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{} is not a family: {e}", path.display())))?;
             let Value::Object(fields) = loaded else {
                 return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
@@ -25251,11 +25249,7 @@ fn family(s: &mut Session, p: &Value) -> R {
     let loaded = match (path, definition) {
         (Some(path), _) => {
             let path = PathBuf::from(path);
-            let size = std::fs::metadata(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?.len();
-            if size >= MAX_FILE {
-                return Err(bad(c, format!("{} is too large ({size} bytes)", path.display())));
-            }
-            let text = std::fs::read_to_string(&path).map_err(|e| bad(c, format!("{}: {e}", path.display())))?;
+            let text = crate::files::read_family_text(&path).map_err(|e| bad(c, e))?;
             let loaded: Value = serde_json::from_str(&text).map_err(|e| bad(c, format!("{} is not a family: {e}", path.display())))?;
             let Value::Object(fields) = loaded else {
                 return Err(bad(c, format!("{} is not a family: it isn't an object", path.display())));
@@ -25293,6 +25287,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             "kind",
             "ifc",
             "parameters",
+            "images",
             "types",
             "forms",
             "profile",
@@ -25377,7 +25372,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         if flag(c, &p, "dry_run")? {
             return Ok(json!({"name": name, "dry_run": true, "ok": true, "path": file, "saved": false}));
         }
-        let mut v = serde_json::to_value(f).map_err(|e| bad(c, e))?;
+        let mut v = serde_json::to_value(f.portable(&s.model.images)).map_err(|e| bad(c, e))?;
         v["name"] = json!(name);
         let text = serde_json::to_string_pretty(&v).map_err(|e| bad(c, e))?;
         std::fs::write(&file, text).map_err(|e| bad(c, format!("{file}: {e}")))?;
@@ -25427,6 +25422,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         "kind",
         "ifc",
         "parameters",
+        "images",
         "forms",
         "profile",
         "symbols",
@@ -25542,6 +25538,9 @@ fn family(s: &mut Session, p: &Value) -> R {
     let mut f = if overwrite.is_some() { Default::default() } else { was.clone().unwrap_or_default() };
     let field = |key: &str, e: serde_json::Error| bad(c, format!("`{key}`: {e}"));
     let mut patches = Patches::default();
+    if let Some(v) = p.get("images") {
+        f.images = texture::deserialize_images(v).map_err(|e| field("images", e))?;
+    }
     if let Some(v) = p.get("category").filter(|v| !v.is_null()) {
         f.category = serde_json::from_value(v.clone()).map_err(|e| field("category", e))?;
     }
@@ -25847,6 +25846,16 @@ fn family(s: &mut Session, p: &Value) -> R {
         let mut types = serde_json::to_value(&f.types).map_err(|e| bad(c, e))?;
         merge(&mut types, v);
         f.types = serde_json::from_value(types).map_err(|e| field("types", e))?;
+        // Clearing an image is an explicit empty picture, even if the family supplies a default.
+        for (ty, patch) in v.as_object().into_iter().flatten() {
+            if let Some(set) = f.types.get_mut(ty) {
+                for p in f.parameters.iter().filter(|p| p.kind == crate::family::Kind::Image) {
+                    if patch.get(&p.name).is_some_and(Value::is_null) {
+                        set.insert(p.name.clone(), Value::Null);
+                    }
+                }
+            }
+        }
     }
     // Renaming, checked before the model is touched: onto a name another family has, refused.
     let rename = match string(c, &p, "rename")? {
@@ -25870,6 +25879,9 @@ fn family(s: &mut Session, p: &Value) -> R {
     f.fill_labels(was.as_ref());
     // The instances inside what it nests, each by a GUID of its own, which the elements of shared ones are named by (T6b).
     f.give_inner_guids();
+    f.normalize_parameters().map_err(|e| bad(c, e))?;
+    let mut imported = BTreeMap::new();
+    f.take_pictures(&mut imported).map_err(|e| bad(c, e))?;
     // Every error of what it comes to, each addressed to what has it, and every warning of it.
     let (errors, mut warnings) = f.problems(&|m| s.model.materials.contains_key(m));
     warnings.extend(left_out);
@@ -25891,6 +25903,13 @@ fn family(s: &mut Session, p: &Value) -> R {
         let (takes, asked) = crate::family::nested::try_reconcile_shared(&mut f, &to, &has, &answers).map_err(|e| bad(c, e))?;
         shared_takes = takes;
         patches.shared_asked.extend(asked);
+    }
+    f.check_images(|id| s.model.images.contains_key(id) || imported.contains_key(id)).map_err(|e| bad(c, e))?;
+    let mut referenced = BTreeSet::new();
+    f.image_ids(&mut referenced);
+    imported.retain(|id, _| referenced.contains(id.as_str()) && !s.model.images.contains_key(id));
+    if s.model.images.len() + imported.len() > crate::texture::MAX_IMAGES {
+        return Err(bad(c, format!("the project holds up to {} pictures", crate::texture::MAX_IMAGES)));
     }
     if f.shared {
         shared_takes.push((to.clone(), f.clone()));
@@ -25922,6 +25941,7 @@ fn family(s: &mut Session, p: &Value) -> R {
             (loading || bringing) && shared_takes.iter().any(|(n, def)| s.model.families.get(n).is_some_and(|was| was != def));
         if overwrite.is_some() || shared_replacement {
             let mut preview = (*s.model).clone();
+            preview.images.extend(imported.clone());
             install(&mut preview, &mut Vec::new()).map_err(|e| bad(c, e))?;
             preview.sync_library();
             preview.check().map_err(|e| bad(c, e))?;
@@ -25941,6 +25961,7 @@ fn family(s: &mut Session, p: &Value) -> R {
         return Ok(reply);
     }
     let m = s.model_mut();
+    m.images.extend(imported);
     for (from, to) in &patches.params_renamed {
         m.library.renamed(&LibKind::FamilyParameter, &format!("{name}: {from}"), &format!("{name}: {to}"));
     }
@@ -26011,6 +26032,8 @@ fn family_reply(name: &str, f: &crate::family::Family, warnings: &[String]) -> V
 fn val(v: &crate::family::Val) -> Value {
     match v {
         crate::family::Val::Number(x) => json!(x),
+        crate::family::Val::Currency(x) => json!(x),
+        crate::family::Val::Empty => Value::Null,
         crate::family::Val::Text(t) => json!(t),
         v @ crate::family::Val::Choice { .. } => v.chosen().map_or(Value::Null, |(f, t)| json!({"family": f, "type": t})),
     }
@@ -26649,7 +26672,9 @@ fn favorite(s: &mut Session, p: &Value) -> R {
                         material.bring_into(m, n).map_err(|e| bad(c, e))?;
                     }
                 }
-                m.families.insert(as_name.clone(), entry.family.clone());
+                let mut family = entry.family.clone();
+                family.intern_pictures(&mut m.images).map_err(|e| bad(c, e))?;
+                m.families.insert(as_name.clone(), family);
                 m.adopt_materials();
             }
             Ok(json!({"loaded": as_name, "kind": kind}))
@@ -27811,6 +27836,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
     let ids = with_hosts_carried(m, &ids_param(c, m, p)?);
     nested_apart(c, m, &ids, "change")?;
     let mut edited = Vec::new();
+    let mut pictures = BTreeMap::new();
     let mut rescaled = Vec::new();
     // Footings the command changes itself, and the ones that follow their wall's base as it goes up or down.
     let moving_footings: Vec<Id> =
@@ -28021,6 +28047,27 @@ fn modify(s: &mut Session, p: &Value) -> R {
             let isometric = (view.azimuth + 45.0).abs() <= 1e-2 && (view.elevation - isometric_elevation).abs() <= 1e-2;
             view.axonometric = Some(if isometric { Axonometric::Isometric } else { Axonometric::Free });
         }
+        if let Some((family, _)) = e2.family()
+            && let Some(family) = m.families.get(family)
+            && let Some(params) = e2.params_mut()
+        {
+            for p in family.parameters.iter().filter(|p| p.kind == crate::family::Kind::Image) {
+                if fields.get("params").and_then(|v| v.get(&p.name)).is_some_and(Value::is_null) {
+                    // A cleared instance picture stays empty even if the family supplies a default.
+                    params.insert(p.name.clone(), Value::Null);
+                }
+                if let Some(v) = params.get_mut(&p.name)
+                    && v.is_object()
+                {
+                    let picture: crate::texture::Picture = serde_json::from_value(v.take()).map_err(|err| bad(c, err))?;
+                    let key = picture.id();
+                    *v = json!(key);
+                    if !m.images.contains_key(&key) {
+                        pictures.entry(key).or_insert(picture);
+                    }
+                }
+            }
+        }
         // A note's new text keeps its runs on what didn't change, unless it is given runs of its own.
         if let (Element::Text(old), Element::Text(n)) = (e, &mut e2)
             && old.text != n.text
@@ -28104,6 +28151,7 @@ fn modify(s: &mut Session, p: &Value) -> R {
         _ => None,
     });
     let m = s.model_mut();
+    m.images.extend(pictures);
     for (id, e) in edited {
         m.elements.insert(id, e);
     }
