@@ -184,6 +184,10 @@ fn plumbing_columns(at: &[String]) -> Option<ColumnKind> {
         ["hazen_c", "[]", "c"] | ["roughness", "[]", "n"] => Some(Number),
         ["downpipe_curves", "edge" | "funnel", "lengths", "[]", "length"] => Some(Number),
         ["downpipe_curves", "edge" | "funnel", "lengths", "[]", "c"] => Some(Numbers),
+        // Drainage fittings by direction and the least slopes (`routing::dwv`).
+        ["rows", "[]", "domain" | "from" | "to"] => Some(Text),
+        ["rows", "[]", "max_angle" | "from_dn" | "up_to_dn" | "min"] => Some(Number),
+        ["rows", "[]", "allowed"] => Some(Printed),
         _ => None,
     }
 }
@@ -613,6 +617,22 @@ pub fn sections() -> &'static [SectionDef] {
             ),
             s(
                 Electrical,
+                "cable_tray_bends",
+                ui_msg!("Cable Tray Bends"),
+                ui_msg!("The radii cable tray bends come in."),
+                &["cable_tray", "fittings"],
+                check_as::<crate::routing::carriers::CableTrayBends>,
+            ),
+            s(
+                Electrical,
+                "conduit_bends",
+                ui_msg!("Conduit Bends"),
+                ui_msg!("The least radius a conduit bends on, by its size."),
+                &["conduit", "fittings"],
+                check_as::<crate::routing::carriers::ConduitBends>,
+            ),
+            s(
+                Electrical,
                 "lighting",
                 ui_msg!("Lighting Levels"),
                 ui_msg!("Maintained illuminance by room or task, and emergency lighting."),
@@ -626,6 +646,14 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("The clear space in front of panels and switchboards."),
                 &[],
                 reference,
+            ),
+            s(
+                Mechanical,
+                "duct_fittings",
+                ui_msg!("Duct Fittings"),
+                ui_msg!("The radii a rectangular duct's elbows are tried at before a square throat with vanes, and how steeply a transition may change a duct's size."),
+                &["duct", "fittings"],
+                check_as::<crate::routing::carriers::DuctFittings>,
             ),
             s(
                 Mechanical,
@@ -684,6 +712,22 @@ pub fn sections() -> &'static [SectionDef] {
                 ui_msg!("How many fixture units branches, stacks and building drains can carry by size and slope, and vents and trap distances."),
                 &["drain_size", "vent_size"],
                 check_as::<crate::drainage::DrainageRules>,
+            ),
+            s(
+                Plumbing,
+                "fittings_by_orientation",
+                ui_msg!("Drainage Fittings by Direction"),
+                ui_msg!("Which fittings a drain may change direction with, from horizontal to vertical, back, and level, and how sharp its bends may be."),
+                &["pipe", "fittings"],
+                check_as::<crate::routing::dwv::FittingsByOrientation>,
+            ),
+            s(
+                Plumbing,
+                "pipe_slopes",
+                ui_msg!("Least Pipe Slopes"),
+                ui_msg!("How steeply a horizontal drain falls at the least, by what it carries and its size."),
+                &["pipe", "slope"],
+                check_as::<crate::routing::dwv::PipeSlopes>,
             ),
             s(
                 Plumbing,
@@ -758,7 +802,7 @@ pub fn sections() -> &'static [SectionDef] {
                 (Electrical, "conduit_fill") => def.columns = conduit_fill_columns,
                 (Electrical, "surge") => def.columns = surge_columns,
                 (Electrical, "wire_types") => def.columns = wire_types_columns,
-                (Plumbing, "drainage" | "fixtures" | "hydrants" | "storm") => def.columns = plumbing_columns,
+                (Plumbing, "drainage" | "fixtures" | "hydrants" | "storm" | "fittings_by_orientation" | "pipe_slopes") => def.columns = plumbing_columns,
                 _ => {}
             }
         }

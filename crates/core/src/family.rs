@@ -301,10 +301,17 @@ impl Category {
                 ("cap", ".EXIT."),
                 ("tap", ".JUNCTION."),
             ],
-            // A cable carrier fitting's: IFC4 has a tee and a cross of its own, and calls a transition a reducer.
-            Category::CableTrayFitting | Category::ConduitFitting => {
-                &[("bend", ".BEND."), ("tee", ".TEE."), ("wye", ".TEE."), ("cross", ".CROSS."), ("transition", ".REDUCER.")]
-            }
+            // A cable carrier fitting's: IFC4 has a tee and a cross of its own, and calls a transition a reducer; it has no
+            // coupling and no cap, which go out as NOTDEFINED (read back as the first of them, a coupling).
+            Category::CableTrayFitting | Category::ConduitFitting => &[
+                ("bend", ".BEND."),
+                ("tee", ".TEE."),
+                ("wye", ".TEE."),
+                ("cross", ".CROSS."),
+                ("transition", ".REDUCER."),
+                ("coupling", ".NOTDEFINED."),
+                ("cap", ".NOTDEFINED."),
+            ],
             _ => &[],
         }
     }
@@ -1896,6 +1903,10 @@ pub struct Family {
     /// project's, and never kept in a file.
     #[serde(skip)]
     pub samples: bool,
+    /// A fitting family's contract with the solver ([`crate::routing::contract`]): which carrier's fitting it is, which
+    /// part, and the parameters its angle and its connectors' sizes are set by; none for any other family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing: Option<crate::routing::FittingRole>,
 }
 
 impl Default for Family {
@@ -1944,6 +1955,7 @@ impl Default for Family {
             groups: Vec::new(),
             arrays: Vec::new(),
             samples: false,
+            routing: None,
         }
     }
 }
@@ -3508,6 +3520,7 @@ impl Family {
         self.check_title_block()?;
         self.check_options()?;
         self.check_connectors()?;
+        self.check_routing()?;
         self.check_nested(has_material, chain, total)?;
         // Each formula read once across the types; past what a family may build, refused.
         let (mut read, mut built, mut cuts) = (HashMap::new(), 0, csg::Meter::default());
@@ -3714,10 +3727,21 @@ impl Family {
 
     /// Its connectors, worked out for type `type_name` and a component's `instance` values.
     pub fn connector_values(&self, type_name: &str, instance: &BTreeMap<String, Value>) -> Result<Vec<ConnectorValues>, String> {
+        self.connector_values_seeded(type_name, instance, &BTreeMap::new())
+    }
+
+    /// [`Family::connector_values`], with `seeds` taken as some of its parameters' values over its type's and the instance's
+    /// ([`Family::values_seeded`]): what the fitting contract's check and the solver set a fitting's sizes and angle by.
+    pub fn connector_values_seeded(
+        &self,
+        type_name: &str,
+        instance: &BTreeMap<String, Value>,
+        seeds: &BTreeMap<String, Val>,
+    ) -> Result<Vec<ConnectorValues>, String> {
         if self.connectors.is_empty() {
             return Ok(Vec::new());
         }
-        let values = self.values(type_name, instance)?;
+        let values = self.values_seeded(type_name, instance, DEFAULT_WALL, seeds)?;
         let mut read = HashMap::new();
         let mut out = Vec::new();
         for (i, c) in self.connectors.iter().enumerate() {
@@ -5133,6 +5157,7 @@ pub fn library(language: crate::language::Language) -> BTreeMap<String, Family> 
     ));
     families.extend(hosted_library(language));
     families.extend(crate::fixtures::library(language));
+    families.extend(crate::routing::starters::library(language));
     families.extend(crate::plants::generic::library(language));
     families.into_iter().filter_map(|(name, v)| serde_json::from_value(v).ok().map(|f| (name, f))).collect()
 }

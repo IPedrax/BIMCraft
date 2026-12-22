@@ -1,6 +1,6 @@
 //! A run type's routing preference, as Revit keeps one on a pipe or duct type: the segments its runs take their sizes from,
-//! each over a range of sizes, and (from R-3, once fitting families have a contract) the fittings it joins them with, each
-//! group's rules tried in order, the first that fits winning.
+//! each over a range of sizes, and the fittings it joins them with (families that keep the fitting contract,
+//! [`super::contract`]), each group's rules tried in order, the first that fits winning.
 //!
 //! With one, a run of the type is any size its segments list (`Run::size`), and its section is that size's
 //! ([`Model::run_section`]); without one, a type is one size, as before.
@@ -51,6 +51,39 @@ pub struct FittingRule {
     pub min: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
+    /// When it applies, besides its sizes (none: always).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub when: Option<When>,
+}
+
+/// When a fitting rule applies: to a system of one of `domain` (a system's classification: `waste`, `vent`…), and where
+/// the flow goes `from` one way `to` another (a junction's branch into the run it joins; an elbow's runs either way
+/// round), each as the plumbing code tells horizontal from vertical ([`super::dwv`]). Each left out holds for any: a
+/// drain's preference picks a sanitary tee only where a branch drops into a stack.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct When {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub domain: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<super::dwv::Orientation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<super::dwv::Orientation>,
+    /// Only where the fitting's take-off leaves each run it joins its least stub: else the next rule is tried (a
+    /// rectangular duct's radius elbows before its square throat).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fits: bool,
+}
+
+impl When {
+    /// Whether it holds at a joint of a system of `domain` (none: its runs belong to no system the codes define), whose
+    /// flow goes `from` one way `to` another; `either`, either way round (an elbow's).
+    pub fn holds(&self, domain: Option<&str>, from: super::dwv::Orientation, to: super::dwv::Orientation, either: bool) -> bool {
+        let domain_ok = self.domain.is_empty() || domain.is_some_and(|d| self.domain.iter().any(|x| x == d));
+        let way =
+            |f: super::dwv::Orientation, t: super::dwv::Orientation| self.from.is_none_or(|x| x == f) && self.to.is_none_or(|x| x == t);
+        domain_ok && (way(from, to) || (either && way(to, from)))
+    }
 }
 
 /// What a branch meeting a run's side is joined with.
@@ -68,6 +101,8 @@ pub enum Junction {
 #[serde(deny_unknown_fields)]
 pub struct RoutingPreference {
     pub carrier: Carrier,
+    /// Where its runs take their sizes; none, the type is one size, its `width` by its `depth`, joined with these fittings.
+    #[serde(default)]
     pub segments: Vec<SegmentRange>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub elbow: Vec<FittingRule>,
@@ -88,6 +123,10 @@ pub struct RoutingPreference {
     /// The angles its elbows come in, degrees; none, any.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub angles: Vec<f64>,
+    /// A conduit's: its bends are drawn as part of the conduit, on the code's radius (`electrical.conduit_bends`), not as
+    /// elbows (Revit's conduit bends).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bend_in_run: bool,
 }
 
 impl RoutingPreference {
@@ -132,8 +171,8 @@ impl RoutingPreference {
         if Carrier::of(category) != Some(self.carrier) {
             return Err(format!("a {category} type's routing preference is for {category}s, not {}s", self.carrier.category()));
         }
-        if self.segments.is_empty() || self.segments.len() > MAX_RANGES {
-            return Err(format!("a routing preference takes sizes from 1 to {MAX_RANGES} segments"));
+        if self.segments.len() > MAX_RANGES {
+            return Err(format!("a routing preference takes sizes from up to {MAX_RANGES} segments"));
         }
         for r in &self.segments {
             let Some(s) = segments.get(&r.segment) else {
@@ -177,10 +216,53 @@ impl RoutingPreference {
                 let Some(f) = m.families.get(&rule.family) else {
                     return Err(format!("the {group} rule names family `{}`, which the project hasn't", rule.family));
                 };
+                // Only a family that keeps the fitting contract can be placed by the solver, and only in its part's group.
+                let Some(role) = &f.routing else {
+                    return Err(format!(
+                        "the {group} rule names family `{}`, which has no fitting contract (`routing`): give it one, or name a \
+                         built-in fitting",
+                        rule.family
+                    ));
+                };
+                if role.carrier != self.carrier {
+                    return Err(format!(
+                        "the {group} rule names family `{}`, a {} fitting: a {} type's fittings are {} fittings",
+                        rule.family,
+                        role.carrier.noun(),
+                        self.carrier.noun(),
+                        self.carrier.noun()
+                    ));
+                }
+                if role.part.group() != group {
+                    return Err(format!(
+                        "the {group} rule names family `{}`, which is {}: the {group} group takes {}",
+                        rule.family,
+                        role.part.named(),
+                        match group {
+                            "junction" => "tees and wyes".to_string(),
+                            "cross" => "crosses".to_string(),
+                            g => format!("{g}s"),
+                        }
+                    ));
+                }
                 if let Some(t) = &rule.type_name
                     && !f.types.contains_key(t)
                 {
                     return Err(format!("the {group} rule names type `{t}`, which family `{}` hasn't", rule.family));
+                }
+                if let Some(w) = &rule.when {
+                    let classes = self.carrier.classifications();
+                    if w.domain.len() > classes.len() {
+                        return Err(format!("the {group} rule of `{}` names each domain once", rule.family));
+                    }
+                    if let Some(d) = w.domain.iter().find(|d| !classes.contains(&d.as_str())) {
+                        return Err(format!(
+                            "the {group} rule of `{}` applies to domain `{d}`, which a {} system isn't: one of {}",
+                            rule.family,
+                            self.carrier.noun(),
+                            classes.join(", ")
+                        ));
+                    }
                 }
                 let lo = rule.min.unwrap_or(0.0);
                 if [rule.min, rule.max].iter().flatten().any(|x| !x.is_finite() || *x < 0.0) || rule.max.is_some_and(|x| x < lo) {
@@ -240,15 +322,19 @@ impl Model {
     /// [`check_size`] keeps commands from making).
     pub fn run_section(&self, r: &Run, t: &RunType) -> RunSection {
         let own = RunSection { width: t.width, depth: if t.round { t.width } else { t.depth }, round: t.round, dn: None, inner: None };
-        let (Some(p), Some(size)) = (&t.routing, r.size) else { return own };
-        match size {
-            Size::Round { dn } => {
+        let sec = match (&t.routing, r.size) {
+            (Some(p), Some(Size::Round { dn })) => {
                 let segments = self.segments(p.carrier);
-                let Some(z) = p.segment_for(&segments, dn).and_then(|(_, s)| s.size(dn)) else { return own };
-                RunSection { width: z.outer, depth: z.outer, round: true, dn: Some(dn), inner: Some(z.inner) }
+                match p.segment_for(&segments, dn).and_then(|(_, s)| s.size(dn)) {
+                    Some(z) => RunSection { width: z.outer, depth: z.outer, round: true, dn: Some(dn), inner: Some(z.inner) },
+                    None => own,
+                }
             }
-            Size::Rect { width, depth } => RunSection { width, depth, round: false, dn: None, inner: None },
-        }
+            (Some(_), Some(Size::Rect { width, depth })) => RunSection { width, depth, round: false, dn: None, inner: None },
+            _ => own,
+        };
+        // On its side, its width stands where its depth was.
+        if !sec.round && super::carriers::on_side(r.roll) { RunSection { width: sec.depth, depth: sec.width, ..sec } } else { sec }
     }
 
     /// The largest section a run of type `t` may have: how far a search for its neighbours reaches round it.
@@ -263,8 +349,11 @@ impl Model {
 /// Whether run `e`, of `category` and its type `t`, may be `size`: its type has a routing preference, and one of its
 /// segments lists the size. The error names the sizes it may be.
 pub fn check_size(m: &Model, category: &str, type_name: &str, t: &RunType, size: &Size) -> Result<(), String> {
-    let Some(p) = &t.routing else {
+    let Some(p) = t.routing.as_ref() else {
         return Err(format!("{category} type `{type_name}` has no routing preference: its {category}s are its own size"));
+    };
+    let Some(p) = Some(p).filter(|p| !p.segments.is_empty()) else {
+        return Err(format!("{category} type `{type_name}` takes sizes from no segment: its {category}s are its own size"));
     };
     let segments = m.segments(p.carrier);
     let fits = match size {

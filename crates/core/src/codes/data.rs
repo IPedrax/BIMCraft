@@ -52,6 +52,7 @@ files! {
     "plumbing/nbr.json",
     "plumbing/cbpmesp-it22.json",
     "plumbing/hec-22.json",
+    "plumbing/ipc.json",
     "plumbing/tcvn-4513-4474.json",
 }
 

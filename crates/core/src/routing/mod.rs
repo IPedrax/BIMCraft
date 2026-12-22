@@ -7,18 +7,55 @@
 //!
 //! The area: `docs/areas/routing.md`.
 
+pub mod astar;
+pub mod carriers;
+pub mod contract;
+pub mod display;
+pub mod draw;
+pub mod dwv;
+pub mod exchange;
+pub mod fitting;
 pub mod graph;
+pub mod layout;
 pub mod ports;
 pub mod preference;
 pub mod settings;
+pub(crate) mod shape;
+pub mod sizing;
+pub mod slope;
+pub mod solve;
+pub mod starters;
+pub mod system;
+pub mod tools;
 
 #[cfg(test)]
+mod carrier_tests;
+#[cfg(test)]
+mod contract_tests;
+#[cfg(test)]
+mod display_tests;
+#[cfg(test)]
+mod exchange_tests;
+#[cfg(test)]
+mod pipe_layer_tests;
+#[cfg(test)]
+mod route_tests;
+#[cfg(test)]
+mod solver_tests;
+#[cfg(test)]
+mod starter_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tools_tests;
 
 use serde::{Deserialize, Serialize};
 
-pub use preference::{FittingRule, Junction, RoutingPreference, RunSection, SegmentRange, Size};
+pub use contract::{FittingRole, Part, TrayOrientation};
+pub use fitting::FittingOf;
+pub use preference::{FittingRule, Junction, RoutingPreference, RunSection, SegmentRange, Size, When};
 pub use settings::{RoundSize, Segment, SystemDef};
+pub use system::Insulation;
 
 use crate::codes::Discipline;
 

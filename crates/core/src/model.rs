@@ -406,6 +406,26 @@ pub const MAX_SLOPE: f64 = 75.0;
 /// 22 also: a view's detail elements (detail items, detail lines, filled regions, repeating details) may hold an `order`
 /// (`arrange`, `draw_order.rs`), left out of a file at 0. An earlier reader of 22 lists it as left out and draws them as
 /// it always has; a file without it needs no step.
+/// 22 also: a fitting family may carry its contract with the solver (`Family::routing`), and new projects start with the
+/// built-in fittings that keep it. A build that reads up to 21 refuses a file of 22 as newer, and an earlier build of 22
+/// would drop the contract on save, and the solver would never choose that family again. A file of 21 holds none, and needs
+/// no step.
+/// 22 also: a component may be a fitting placed between runs (`Component::fitting`, `routing::FittingOf`: the run each of
+/// its connectors joins), and runs end at its connectors. An earlier build of 22 would leave that out, draw each run to its
+/// joint's point through its fitting, and lose the fittings' links on save; a file of 21 holds none, and needs no step.
+/// 22 also: a routing preference's fitting rule may say when it applies (`FittingRule::when`: the system's classification
+/// and where the flow goes from and to), so a drain's sanitary tee is chosen only where a branch drops into a stack. An
+/// earlier build of 22 would leave `when` out and place a sanitary tee at every junction it fits; a file of 21 holds none,
+/// and needs no step.
+/// 22 also: a run may be turned on its side (`Run::roll`), a fitting rule may apply only where its fitting fits
+/// (`When::fits`), a conduit's preference may bend in the run (`RoutingPreference::bend_in_run`), and a fitting's contract
+/// may name its host's size and its radius (`FittingRole::host`, `radius`). An earlier build of 22 would draw a rolled duct
+/// upright, try a radius elbow where it doesn't fit, and lose those on save; a file of 21 holds none, and needs no step.
+/// 22 also: a pipe, duct, cable tray or conduit type names the system its runs are of (`RunType::system`), which a run
+/// without one of its own takes, and a pipe's or a duct's type its insulation (`RunType::insulation`); a pipe may hide its
+/// slope arrow (`Run::slope_arrow`); a routing preference may name no segments, its type then one size; a tray's segment may
+/// say how far apart its rungs are (`Segment::rungs`). An earlier build of 22 would lose the systems, and what is worked
+/// out by them, on save. A file of 21 needs no step: its runs keep the systems they name.
 pub const FORMAT: u32 = 22;
 /// How far past the model a level reaches without an extent of its own, mm.
 pub const LEVEL_PAST: f64 = 1000.0;
@@ -3014,11 +3034,20 @@ pub struct Run {
     /// the runs and walls they meet; an unjoined run's ends stay square and follow no one.
     #[serde(default = "yes", skip_serializing_if = "is_yes")]
     pub join: bool,
+    /// The system it is of, where it isn't its type's ([`Model::run_system`]): what an imported run or a command names. The type's
+    /// (`RunType::system`) is where a project sets it.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub system: String,
     /// Its size, where its type has a routing preference: one its segments list (`routing::Size`). None, the type's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<crate::routing::preference::Size>,
+    /// How far it is turned about its own axis, degrees, in quarter turns: a rectangular duct or tray at 90° lies on its
+    /// side, its width standing where its depth was (`routing::carriers::on_side`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub roll: f64,
+    /// A pipe's: whether plans draw its slope arrow where it falls (an instance parameter, Slope Arrow): on unless turned off.
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub slope_arrow: bool,
     /// Its values of the project's parameters, by name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, serde_json::Value>,
@@ -3072,6 +3101,10 @@ pub struct Component {
     /// ([`crate::paint::FacePaint`]); over its `params`' `Paint` `all`, its family's paint and its forms' materials.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub face_paint: Vec<crate::paint::FacePaint>,
+    /// A fitting's runs: the run each of its connectors joins, in order, and whether the solver placed it
+    /// (`routing::FittingOf`). None for a component that is no fitting, or a fitting nothing joins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fitting: Option<crate::routing::FittingOf>,
 }
 
 /// A stair from `level` up to `top_level` (or `height` mm), climbing from the middle of its first
@@ -4210,6 +4243,9 @@ macro_rules! visit_refs {
                     && let Some(g) = & $($m)? p.supply_from
                 {
                     f(g)
+                }
+                if let Some(fit) = & $($m)? c.fitting {
+                    for slot in & $($m)? fit.joins { if let Some(g) = slot { f(g) } }
                 }
             }
             Element::Railing(r) => {
@@ -6145,6 +6181,13 @@ pub struct RunType {
     /// fittings that join them (`routing::preference`). None, the type is one size, `width` by `depth`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routing: Option<crate::routing::RoutingPreference>,
+    /// The system the runs of a pipe, duct, cable tray or conduit type are of, by name (the building codes' `pipe_systems` and
+    /// so on): its colour is what they are drawn in ([`Model::run_colour`]). Empty, none.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub system: String,
+    /// A pipe or duct type's insulation, round every run of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insulation: Option<crate::routing::Insulation>,
 }
 
 /// The categories whose elements are runs, as `Element::run` returns them.
@@ -6966,6 +7009,9 @@ pub struct Model {
     /// its panel schedule on top of each circuit's own; a classification with none counts whole.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub demand_factors: BTreeMap<String, f64>,
+    /// How its plans mark a run rising or dropping and break one passing under another (`routing_settings`).
+    #[serde(default, skip_serializing_if = "crate::routing::display::RoutingSettings::is_default")]
+    pub routing_settings: crate::routing::display::RoutingSettings,
     /// Where it stands in the world: its Project Base Point, its Survey Point and its locations.
     #[serde(default, skip_serializing_if = "crate::coordinates::Coordinates::is_default")]
     pub coordinates: crate::coordinates::Coordinates,
@@ -7754,6 +7800,7 @@ impl Model {
             georeference: None,
             spatial_guids: Default::default(),
             demand_factors: BTreeMap::new(),
+            routing_settings: Default::default(),
             coordinates: crate::coordinates::Coordinates::named(language.word(crate::coordinates::INTERNAL)),
             elements: Elements::new(),
             library: crate::library::Library::default(),
@@ -7972,6 +8019,8 @@ impl Model {
             profile: None,
             clear_section: None,
             lift: 0.0,
+            system: String::new(),
+            insulation: None,
         };
         let beams = [
             ("Beam 200 x 500", run(200.0, 500.0, false, "Concrete")),
@@ -8086,6 +8135,11 @@ impl Model {
         m.types.stair = stair_types();
         m.types.ramp = ramp_types();
         crate::curtain::starter_types(&mut m);
+        // The routed pipes, ducts, trays and conduits: types whose routing preferences name the built-in fittings.
+        for (category, name, t) in crate::routing::starters::run_types(&m, language) {
+            m.types.runs.entry(category.to_string()).or_default().insert(name.to_string(), t);
+        }
+        crate::routing::starters::complete(&mut m);
         let level = language.word("Level");
         m.insert(Element::Level(Level::new(format!("{level} 1"), 0.0)));
         m.insert(Element::Level(Level::new(format!("{level} 2"), 3000.0)));
@@ -14408,6 +14462,8 @@ impl Model {
                 if k == 1 { "s" } else { "" }
             )
         }));
+        // A joint that wants a fitting and has none (a run too short for its take-off, no rule for the size): left mitred.
+        out.extend(crate::routing::solve::warnings(self));
         // A face-hosted component its face no longer reaches (Revit's lost association): it keeps to the face's plane.
         out.extend(self.off_their_faces().into_iter().map(|(id, on)| {
             format!(
@@ -15193,6 +15249,8 @@ impl Model {
                 if !t.material.is_empty() && !self.materials.contains_key(&t.material) {
                     return Err(format!("{who}: material `{}` isn't in the library; add it with `material`", t.material));
                 }
+                text(&who, "system", &t.system)?;
+                crate::routing::system::check_type(&who, cat, t, self)?;
             }
         }
         for (n, t) in &self.types.stair {
@@ -15357,6 +15415,7 @@ impl Model {
         // the elements.
         crate::electrical::check_circuits(self)?;
         crate::electrical::check_demand_factors(self)?;
+        self.routing_settings.check()?;
         // A section's or an elevation's number is unique among its kind, so a change to either is held to all of them; the
         // pass reads numbers only, not the whole model.
         if changed.iter().any(|id| {
@@ -16941,6 +17000,7 @@ impl Model {
                 crate::electrical::check_panel(self, id, c)?;
                 crate::paint::check_faces(self, &who, c, f)?;
                 crate::plants::generic::check_component(&who, f, c)?;
+                crate::routing::fitting::check(self, &who, c, f)?;
                 if f.category.hosted() {
                     return Err(format!(
                         "{who}: family `{}` is a door's or a window's: it stands in a wall, placed with `door` or `window`",
@@ -17105,6 +17165,15 @@ impl Model {
                     return Err(format!("{who}: `start_extension` and `end_extension` apply only to beams"));
                 }
                 text(&who, "system", &r.system)?;
+                if !r.slope_arrow && category != "pipe" {
+                    return Err(format!("{who}: only a pipe has a slope arrow to hide (`slope_arrow`)"));
+                }
+                if r.roll != 0.0 {
+                    if !matches!(category, "duct" | "cabletray") {
+                        return Err(format!("{who}: only a duct or a cable tray is turned on its side (`roll`)"));
+                    }
+                    crate::routing::carriers::check_roll(r.roll).map_err(|e| format!("{who}: {e}"))?;
+                }
                 let g = crate::runs::Geom::of(self, r, rt);
                 crate::runs::check(&who, category, &g)?;
                 if r.start_extension != 0.0 || r.end_extension != 0.0 {
@@ -17854,6 +17923,7 @@ impl Model {
             spatial_guids,
             pinned,
             demand_factors,
+            routing_settings,
             coordinates,
             classification,
             elements: _,
@@ -17928,6 +17998,7 @@ impl Model {
             && *spatial_guids == o.spatial_guids
             && *pinned == o.pinned
             && *demand_factors == o.demand_factors
+            && *routing_settings == o.routing_settings
             && *coordinates == o.coordinates
             && *classification == o.classification
             && *library == o.library

@@ -180,6 +180,15 @@ pub const ROOF: u32 = 1 << 27;
 pub const SWEEP: u32 = 1 << 7;
 /// A roof's fascia's piece ([`crate::fascia`]): a sweep that Roofs > Fascias shows and hides.
 pub const FASCIA: u32 = SWEEP | ROOF;
+/// Not a form's settings either: the insulation round a pipe or, with [`DUCT`], a duct (or a fitting between them), which
+/// Pipes > Insulation and Ducts > Insulation show and hide.
+pub const INSULATION: u32 = 1 << 8;
+pub const DUCT: u32 = 1;
+
+/// Of a piece packed as `bits`: the subcategory of the insulation it is, if it is one.
+pub fn insulation(bits: u32) -> Option<&'static str> {
+    (bits & (SET | INSULATION) == INSULATION).then_some(if bits & DUCT != 0 { "ductinsulation" } else { "pipeinsulation" })
+}
 
 /// A wall's layer: the function it has, one more than its place in [`crate::model::Function::ALL`], in these bits. Walls >
 /// Structure, Substrate, Thermal, Membrane and Finish ([`crate::graphics::WALL_LAYERS`]) show and hide each function's layers.

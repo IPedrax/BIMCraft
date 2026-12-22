@@ -10,6 +10,13 @@ use serde_json::json;
 
 fn session(script: &str) -> Session {
     let mut s = Session::new();
+    // Runs that join with no fittings between them: what these tests are of.
+    for c in crate::routing::Carrier::ALL {
+        let names: Vec<String> = s.model.types.runs[c.category()].keys().cloned().collect();
+        for name in names {
+            s.execute("type", &json!({"category": c.category(), "name": name, "routing": null})).unwrap();
+        }
+    }
     s.script(script).unwrap();
     s
 }
@@ -406,14 +413,20 @@ fn a_round_runs_body_is_cut_by_the_same_planes_as_its_outline() {
     let [through, ending] = runs(&s, "pipe")[..] else { panic!() };
     let solids = crate::view3d::solids(&s.model);
     let of = |id: u64| solids.iter().filter(|x| x.owner() == id).collect::<Vec<_>>();
+    // Its hollow tube, seen at Fine, and its solid one, at the other levels: each cut at the same plane.
     let whole = 4 * crate::runs::SIDES;
+    if let Some(crate::view3d::Solid::Mesh { tris, .. }) = of(ending).first() {
+        let hollow = tris.iter().flatten().map(|p| p[1]).fold(f64::INFINITY, f64::min);
+        let outline_min = outline(&s, ending).iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
+        assert!((hollow - outline_min).abs() < 1e-3, "hollow tube {hollow}, outline {outline_min}");
+    }
     let cut = match of(ending).as_slice() {
-        [crate::view3d::Solid::Mesh { tris, round, .. }] => {
+        [_, crate::view3d::Solid::Mesh { tris, round, .. }] => {
             assert!(*round, "a pipe's body is a tube");
             assert_ne!(tris.len(), whole, "cut away from the shared tube's {whole} triangles");
             (*tris).clone()
         }
-        other => panic!("the cut pipe is one mesh, not {} solids", other.len()),
+        other => panic!("the cut pipe is two meshes, not {} solids", other.len()),
     };
     // The tube ends in plan where the outline does: the through pipe's face.
     let plan_min = cut.iter().flatten().map(|p| p[1]).fold(f64::INFINITY, f64::min);
@@ -422,10 +435,10 @@ fn a_round_runs_body_is_cut_by_the_same_planes_as_its_outline() {
     // The pipe nothing ends on stays the shared tube to the last triangle: a view still draws one shape
     // for every round run of a material.
     match of(through).as_slice() {
-        [crate::view3d::Solid::Mesh { tris, round, .. }] => {
+        [_, crate::view3d::Solid::Mesh { tris, round, .. }] => {
             assert!(*round && tris.len() == whole, "{} triangles", tris.len());
         }
-        other => panic!("the through pipe is one mesh, not {} solids", other.len()),
+        other => panic!("the through pipe is two meshes, not {} solids", other.len()),
     }
 }
 

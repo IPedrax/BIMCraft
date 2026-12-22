@@ -162,7 +162,8 @@ fn a_sweep_along_a_bent_path_is_its_profile_times_the_path() {
     for p in [[2100.0, -100.0, 0.0], [1900.0, 100.0, 200.0], [0.0, -100.0, 0.0], [2100.0, 1000.0, 200.0]] {
         assert!(has(p), "{p:?}");
     }
-    // Along an arc and round a circle: the profile's area times the chords' length (its middle on the path).
+    // Along an arc and round a circle: the profile's area times the chords' length (its middle on the path). An arc's two ends
+    // are square to the arc itself and the profile's own size there, which takes a sliver off its first and last chords.
     let chords = |r: f64, turn: f64| {
         let n = (turn / 360.0 * 32.0).ceil();
         n * 2.0 * r * (turn.to_radians() / n / 2.0).sin()
@@ -171,7 +172,11 @@ fn a_sweep_along_a_bent_path_is_its_profile_times_the_path() {
         made(json!([{"sketch": [arc([1000.0, 0.0], [0.0, 1000.0], 90.0)], "sweep": {"profile": rect(-50.0, -50.0, 50.0, 50.0)}}])).unwrap();
     let (tris, v) = solid(family(&s), "A", 0);
     assert!(watertight(&tris));
-    assert!((v - 10_000.0 * chords(1000.0, 90.0)).abs() < 1.0, "{v}");
+    let whole = 10_000.0 * chords(1000.0, 90.0);
+    assert!(v <= whole && v > whole * 0.999, "{v} of {whole}");
+    for p in [[950.0, 0.0, -50.0], [1050.0, 0.0, 50.0], [0.0, 950.0, 50.0], [0.0, 1050.0, -50.0]] {
+        assert!(tris.iter().flatten().any(|q| (0..3).all(|k| (q[k] - p[k]).abs() < 1e-6)), "its end is not square: {p:?}");
+    }
     let s = made(json!([{"sketch": [{"centre": [0, 0], "radius": 1000}], "sweep": {"profile": rect(-50.0, -50.0, 50.0, 50.0)}}])).unwrap();
     let (tris, v) = solid(family(&s), "A", 0);
     assert!(watertight(&tris));

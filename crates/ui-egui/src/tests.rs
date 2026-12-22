@@ -4554,7 +4554,8 @@ fn the_component_tool_places_a_familys_type_that_space_turns() {
 
 #[test]
 fn rotate_turns_a_component_about_its_own_point() {
-    let mut h = app(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
+    // Wide: a fixture's Modify tab has its Routing panel (Connect Into) too, which folds Rotate into a list at 1280.
+    let mut h = wide(&format!("{BOX}\ncomponent {{\"family\": \"WC\", \"at\": [4000, 5850]}}"));
     let c = ids(&h, "component")[0];
     click(&mut h, P2(4000.0, 5670.0));
     assert_eq!(h.state().selection, [c]);
@@ -5269,7 +5270,7 @@ fn every_schedule_category_starts_with_a_capital_in_every_interface_language() {
 #[test]
 fn the_core_category_list_keeps_the_models_order_and_keys() {
     let categories = bimcraft_core::schedule::categories();
-    assert_eq!(categories.len(), 42, "with Fascias");
+    assert_eq!(categories.len(), 46, "with Fascias and the routed categories");
     assert!(categories.contains(&"wallsweep"));
     assert_eq!(categories.first().copied(), Some("propertyline"));
     assert_eq!(&categories[..4], ["propertyline", "room", "door", "window"]);
@@ -7846,6 +7847,7 @@ mod renovation;
 mod revit;
 mod ribbon_fit;
 mod rooms;
+mod route_draw;
 mod routing;
 mod run_script_shortcut;
 mod scale;

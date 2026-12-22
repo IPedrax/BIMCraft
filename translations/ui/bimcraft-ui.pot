@@ -37237,3 +37237,826 @@ msgctxt "side"
 msgid "Top"
 msgstr ""
 
+#: crates/ui-egui/src/editor/sketch.rs:1049
+msgid "A filled region takes up to {} loops of up to {} points each: draw fewer, or with fewer arcs."
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:779
+msgid "A title block is two-dimensional: draw it with Symbolic Line, Text, Label and Filled Region."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:781
+msgid "An annotation family is two-dimensional: draw it with Symbolic Line, Text and Filled Region."
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:7182
+msgid "Annotation Settings: line weights, line styles, line patterns and fill patterns, halftone, and the Asset Manager"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:504
+msgid "Apply Slope"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:890
+#: crates/ui-egui/src/editor/document.rs:932
+msgid "Arc"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:889
+msgid "Arc: click its start and its end, then a point the arc passes through"
+msgstr ""
+
+#: crates/ui-egui/src/editor/views.rs:1159
+msgid "Arc: click the third point off the line through the first two"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:617
+msgid "Border Line Weight"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:706
+#: crates/core/src/routing/starters.rs:753
+msgid "Branch Depth"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:656
+#: crates/core/src/routing/starters.rs:688
+#: crates/core/src/routing/starters.rs:795
+msgid "Branch Diameter"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:706
+#: crates/core/src/routing/starters.rs:753
+msgid "Branch Width"
+msgstr ""
+
+#: crates/core/src/codes.rs:621
+msgid "Cable Tray Bends"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:779
+#: crates/core/src/routing/starters.rs:949
+msgid "Cable Tray Coupler"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:772
+#: crates/core/src/routing/starters.rs:947
+msgid "Cable Tray Cross"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:780
+#: crates/core/src/routing/starters.rs:950
+msgid "Cable Tray End Cap"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:765
+#: crates/core/src/routing/starters.rs:945
+msgid "Cable Tray Horizontal Bend"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:774
+#: crates/core/src/routing/starters.rs:948
+msgid "Cable Tray Reducer"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:771
+#: crates/core/src/routing/starters.rs:946
+msgid "Cable Tray Tee"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:766
+#: crates/core/src/routing/starters.rs:945
+msgid "Cable Tray Vertical Inside Bend"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:767
+#: crates/core/src/routing/starters.rs:945
+msgid "Cable Tray Vertical Outside Bend"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:235
+msgid "Cancel: close Generate Layout, building nothing"
+msgstr ""
+
+#: crates/core/src/commands.rs:4994
+#: crates/ui-egui/src/routing.rs:456
+msgid "Cap Open Ends"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:455
+msgid "Cap Open Ends: a cap on each open end of the selected runs"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:94
+msgid "Caps"
+msgstr ""
+
+#: crates/core/src/schedule.rs:246
+msgid "Carrier"
+msgstr ""
+
+#: crates/core/src/graphics.rs:237
+#: crates/core/src/graphics.rs:239
+#: crates/core/src/graphics.rs:241
+#: crates/core/src/graphics.rs:243
+msgid "Center Line"
+msgstr ""
+
+#: crates/core/src/schedule.rs:232
+msgid "Centre Line Length"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:467
+msgid "Change Slope"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:466
+msgid "Change Slope: the selected pipes re-graded to fall at the slope typed in the Options Bar, toward the lowest"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:515
+msgid "Change Slope: type the slope in per cent in the Options Bar first"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8792
+msgid "Click the pipe, duct, cable tray or conduit to join the component into."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr ""
+
+#: crates/core/src/codes.rs:629
+msgid "Conduit Bends"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:803
+#: crates/core/src/routing/starters.rs:959
+msgid "Conduit Cap"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:802
+#: crates/core/src/routing/starters.rs:958
+msgid "Conduit Coupling"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:797
+#: crates/core/src/routing/starters.rs:956
+msgid "Conduit Cross"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:794
+#: crates/core/src/routing/starters.rs:954
+msgid "Conduit Elbow"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:799
+#: crates/core/src/routing/starters.rs:957
+msgid "Conduit Reducer"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:796
+#: crates/core/src/routing/starters.rs:955
+msgid "Conduit Tee"
+msgstr ""
+
+#: crates/core/src/commands.rs:5004
+#: crates/ui-egui/src/lib.rs:2978
+#: crates/ui-egui/src/routing.rs:446
+msgid "Connect Into"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:526
+msgid "Connect Into: click a pipe, duct, cable tray or conduit"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:445
+msgid "Connect Into: click a pipe, duct, cable tray or conduit to join the selected component's connector into it"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:91
+msgid "Crosses"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3967
+msgid "Custom ({} × {} mm)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3963
+msgid "Custom…"
+msgstr ""
+
+#: crates/core/src/family/title_block.rs:276
+#: crates/ui-egui/src/select_title_block.rs:62
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:707
+#: crates/core/src/routing/starters.rs:775
+msgid "Depth 2"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:688
+#: crates/core/src/routing/starters.rs:732
+msgid "Diameter 2"
+msgstr ""
+
+#: crates/core/src/codes.rs:719
+msgid "Drainage Fittings by Direction"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:340
+msgid "Duct (DU): click its start and its end; a chain of clicks makes a duct for each step, its fittings shown before the click"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:346
+msgid "Duct Settings: the duct segments (round and rectangular sizes) and the duct systems, in the mechanical code of Manage > Building Codes"
+msgstr ""
+
+#: crates/ui-egui/src/mep.rs:335
+msgid "Ducts"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:658
+msgid "Each group's rows are tried from the top; the first that fits is used."
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:89
+msgid "Elbows"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1623
+msgid "Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:910
+msgid "Filled Region: click its ring's corners, then its first corner again or Enter"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:231
+msgid "Finish: build the solution shown as runs, with their fittings"
+msgstr ""
+
+#: crates/core/src/commands.rs:4983
+msgid "Fitting"
+msgstr ""
+
+#: crates/core/src/commands.rs:4965
+msgid "Fittings"
+msgstr ""
+
+#: crates/core/src/commands.rs:5040
+#: crates/ui-egui/src/generate_layout.rs:146
+#: crates/ui-egui/src/generate_layout.rs:165
+msgid "Generate Layout"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:150
+msgid "Generate Layout: the selected components have no pipe, duct, cable tray or conduit connector"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:145
+msgid "Generate Layout: ways to join the selected components' connectors with runs, to look through and build one"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:95
+msgid "Generate Layout: {} is not a number"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:2224
+msgid "HVAC"
+msgstr ""
+
+#: crates/core/src/codes.rs:728
+msgid "How steeply a horizontal drain falls at the least, by what it carries and its size."
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:258
+msgid "Inherit Elevation"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:259
+msgid "Inherit Size"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:222
+msgid "Inset"
+msgstr ""
+
+#: crates/core/src/schedule.rs:235
+#: crates/ui-egui/src/properties.rs:5325
+msgid "Insulation Material"
+msgstr ""
+
+#: crates/core/src/schedule.rs:234
+#: crates/ui-egui/src/properties.rs:2294
+msgid "Insulation Thickness"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:90
+msgid "Junctions"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:620
+msgid "Leader/Border Offset"
+msgstr ""
+
+#: crates/core/src/codes.rs:727
+msgid "Least Pipe Slopes"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:885
+msgid "Line: click its points in the plan; Enter or a double-click closes it"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:702
+msgid "Main Diameter"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:919
+msgid "Masking Region: a filled region that hides the model under it"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:565
+msgid "Max"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:564
+msgid "Min"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:209
+msgid "Next"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:194
+msgid "No family keeps the fitting contract for {}: load one first"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:201
+msgid "No solution"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:190
+msgid "No system"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:656
+msgid "Nominal Diameter"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:656
+#: crates/core/src/routing/starters.rs:800
+msgid "Nominal Diameter 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor/options.rs:137
+msgid "On: 1 × 1 at 1:100 becomes 100 × 100 in the model. Off: it stays 1 × 1 in the model."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr ""
+
+#: crates/ui-egui/src/lib.rs:8928
+msgid "Pick a wall face, centre line or end, a door, a window, a grid, or an endpoint to measure from."
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:671
+#: crates/core/src/routing/starters.rs:923
+msgid "Pipe Cap"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:667
+#: crates/core/src/routing/starters.rs:884
+msgid "Pipe Combination Wye"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:670
+#: crates/core/src/routing/starters.rs:922
+msgid "Pipe Coupling"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:668
+#: crates/core/src/routing/starters.rs:920
+msgid "Pipe Cross"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:661
+#: crates/core/src/routing/starters.rs:918
+msgid "Pipe Elbow"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:669
+#: crates/core/src/routing/starters.rs:921
+msgid "Pipe Reducer"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:673
+#: crates/core/src/routing/starters.rs:924
+msgid "Pipe Saddle Tap"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:666
+#: crates/core/src/routing/starters.rs:883
+msgid "Pipe Sanitary Tee"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:88
+msgid "Pipe Segments"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:664
+#: crates/core/src/routing/starters.rs:885
+#: crates/core/src/routing/starters.rs:919
+msgid "Pipe Tee"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:665
+#: crates/core/src/routing/starters.rs:882
+#: crates/core/src/routing/starters.rs:919
+msgid "Pipe Wye"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:640
+msgid "Preferred Junction Type:"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:206
+msgid "Previous"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:641
+msgid "Radius Ratio"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:460
+msgid "Reapply Type"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:459
+msgid "Reapply Type: the fittings of the selected runs chosen again by their types' routing preferences"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:735
+#: crates/core/src/routing/starters.rs:941
+msgid "Rectangular Duct Cap"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:734
+#: crates/core/src/routing/starters.rs:940
+msgid "Rectangular Duct Coupling"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:725
+#: crates/core/src/routing/starters.rs:938
+msgid "Rectangular Duct Cross"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:719
+#: crates/core/src/routing/starters.rs:894
+#: crates/core/src/routing/starters.rs:936
+msgid "Rectangular Duct Elbow"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:722
+#: crates/core/src/routing/starters.rs:894
+#: crates/core/src/routing/starters.rs:936
+msgid "Rectangular Duct Square Throat Elbow"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:737
+#: crates/core/src/routing/starters.rs:942
+msgid "Rectangular Duct Tap"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:723
+#: crates/core/src/routing/starters.rs:937
+msgid "Rectangular Duct Tee"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:727
+#: crates/core/src/routing/starters.rs:939
+msgid "Rectangular Duct Transition"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:724
+#: crates/core/src/routing/starters.rs:937
+msgid "Rectangular Duct Wye"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:731
+#: crates/core/src/routing/starters.rs:930
+#: crates/core/src/routing/starters.rs:939
+msgid "Rectangular to Round Transition"
+msgstr ""
+
+#: crates/ui-egui/src/curtain.rs:672
+msgid "Replace with Wall"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr ""
+
+#: crates/core/src/graphics.rs:238
+#: crates/core/src/graphics.rs:240
+#: crates/core/src/graphics.rs:242
+#: crates/core/src/graphics.rs:244
+msgid "Rise / Drop"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:577
+msgid "Roll"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:701
+#: crates/core/src/routing/starters.rs:932
+msgid "Round Duct Cap"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:700
+#: crates/core/src/routing/starters.rs:931
+msgid "Round Duct Coupling"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:697
+#: crates/core/src/routing/starters.rs:929
+msgid "Round Duct Cross"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:692
+#: crates/core/src/routing/starters.rs:927
+msgid "Round Duct Elbow"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:699
+#: crates/core/src/routing/starters.rs:930
+msgid "Round Duct Reducer"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:703
+#: crates/core/src/routing/starters.rs:933
+msgid "Round Duct Tap"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:695
+#: crates/core/src/routing/starters.rs:928
+msgid "Round Duct Tee"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:696
+#: crates/core/src/routing/starters.rs:928
+msgid "Round Duct Wye"
+msgstr ""
+
+#: crates/core/src/commands.rs:5019
+msgid "Route"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:442
+msgid "Routing"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5312
+#: crates/ui-egui/src/routing.rs:473
+msgid "Routing Preferences"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:472
+msgid "Routing Preferences: the segments and the fittings of the selected run's type, in order of priority"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:544
+msgid "Routing Preferences: {}"
+msgstr ""
+
+#: crates/core/src/commands.rs:5068
+msgid "Routing Settings"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:549
+msgid "Segments"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5311
+msgid "Segments and Fittings"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5141
+msgid "Select Title Block…"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5145
+msgid "Select the title block: its own parameters and Edit Family"
+msgstr ""
+
+#: crates/ui-egui/src/select_title_block.rs:57
+msgid "Select titleblocks:"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr ""
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr ""
+
+#: crates/ui-egui/src/notes.rs:618
+msgid "Show Border"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:418
+msgid "Show Disconnects"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:417
+msgid "Show Disconnects: mark every open end of the pipes, ducts, cable trays and conduits in the plan"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:698
+msgid "Side Angle"
+msgstr ""
+
+#: crates/core/src/graphics.rs:248
+#: crates/core/src/graphics.rs:249
+#: crates/core/src/graphics.rs:250
+#: crates/core/src/graphics.rs:251
+msgid "Single-Line Symbols"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:3989
+#: crates/ui-egui/src/properties.rs:4007
+msgid "Size is {} to {} mm"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:240
+msgid "Size:"
+msgstr ""
+
+#: crates/core/src/graphics.rs:233
+msgid "Slope Arrows"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:200
+msgid "Solution {} of {}"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:636
+msgid "Standard Fittings"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:635
+msgid "Standard Fittings: every standard fitting of the carrier loaded and set for the type, at once"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1627
+msgid "Symbol Fill Type"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1759
+msgid "Symbol Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:929
+msgid "Symbolic Line: a line or an arc the family's plans draw, not part of its forms (a door's swing)"
+msgstr ""
+
+#: crates/ui-egui/src/properties.rs:5320
+msgid "System Type"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:260
+msgid "Tag on Placement"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:645
+msgid "Tap"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:95
+msgid "Taps"
+msgstr ""
+
+#: crates/ui-egui/src/standards.rs:674
+msgid "The built-in title box"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:171
+msgid "The kind of solution to look through"
+msgstr ""
+
+#: crates/core/src/codes.rs:630
+msgid "The least radius a conduit bends on, by its size."
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:209
+msgid "The next solution"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:215
+msgid "The perimeter's inset and the mains' height"
+msgstr ""
+
+#: crates/ui-egui/src/generate_layout.rs:206
+msgid "The previous solution"
+msgstr ""
+
+#: crates/ui-egui/src/editor/edit_label.rs:328
+msgid "The project has no parameters: make them in Manage > Project Parameters."
+msgstr ""
+
+#: crates/core/src/codes.rs:654
+msgid "The radii a rectangular duct's elbows are tried at before a square throat with vanes, and how steeply a transition may change a duct's size."
+msgstr ""
+
+#: crates/core/src/codes.rs:622
+msgid "The radii cable tray bends come in."
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:26
+msgid "The selected pipes re-graded to fall at this slope, toward the lowest"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:92
+msgid "Transitions"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:1105
+msgid "Trim/Extend to Corner works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:241
+#: crates/ui-egui/src/routing.rs:243
+msgid "Type's"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:93
+msgid "Unions"
+msgstr ""
+
+#: crates/ui-egui/src/editor/document.rs:808
+msgid "Void Forms: a void extrusion, blend, revolve, sweep or swept blend, sketched as a solid one is, which cuts the solids before it"
+msgstr ""
+
+#: crates/core/src/codes.rs:720
+msgid "Which fittings a drain may change direction with, from horizontal to vertical, back, and level, and how sharp its bends may be."
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:707
+#: crates/core/src/routing/starters.rs:775
+msgid "Width 2"
+msgstr ""
+
+#: crates/ui-egui/src/editor.rs:1758
+msgid "Wrap Width"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:644
+msgid "Wye"
+msgstr ""
+
+#: crates/ui-egui/src/routing.rs:68
+msgid "pipe: `{}` is not a slope in per cent"
+msgstr ""
+
+#: crates/ui-egui/src/editor/modify.rs:609
+msgid "{} works on a sketch's lines: edit a form's sketch (double-click the form) first."
+msgstr ""
+
+#: crates/ui-egui/src/route_draw.rs:414
+msgid "{}: the view sees its work plane edge-on: turn the view, or set another work plane (Set)"
+msgstr ""

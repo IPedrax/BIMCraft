@@ -774,16 +774,8 @@ impl<'a> Components<'a> {
     pub(crate) fn outlines(&mut self, c: &Component) -> Vec<P2> {
         let placed = self.model.component_placement(c);
         if !placed.upright {
-            // Tilted, each piece's hull in plan of its corners placed, as [`Placement::piece`] finds it: a corner of several
-            // triangles once, which the hull, dropping points it already has, comes to the same with.
-            let outlines: Vec<P2> = self
-                .corners(c)
-                .iter()
-                .flat_map(|points| {
-                    let placed = points.iter().map(|p| placed.place(*p)).filter(|p| p.iter().all(|v| v.is_finite()));
-                    crate::geom::hull(placed.map(|p| P2(p[0], p[1])).collect())
-                })
-                .collect();
+            // Tilted, each piece's outline as [`Placement::piece`] finds it, no triangles placed for it to keep.
+            let outlines: Vec<P2> = self.local(c).iter().flat_map(|pc| placed.tilted_outline(pc)).collect();
             #[cfg(test)]
             assert_eq!(outlines, self.model.component_pieces(c).into_iter().flat_map(|p| p.outline).collect::<Vec<_>>());
             return outlines;
@@ -798,26 +790,12 @@ impl<'a> Components<'a> {
     }
 
     /// Its pieces' plan rings where it is placed: each outline and each hole, without triangles. A tilted component gives
-    /// each piece's hull in plan; its holes, which no single projection can be trusted for, are left out. What a plan's
+    /// each piece's outline in plan; its holes, which no single projection can be trusted for, are left out. What a plan's
     /// snap is built from, so a family's corners and edges are where the plan draws them.
     pub(crate) fn plan_rings(&mut self, c: &Component) -> Vec<Vec<P2>> {
         let placed = self.model.component_placement(c);
         if !placed.upright {
-            return self
-                .corners(c)
-                .iter()
-                .filter_map(|points| {
-                    let hull = crate::geom::hull(
-                        points
-                            .iter()
-                            .map(|p| placed.place(*p))
-                            .filter(|p| p.iter().all(|v| v.is_finite()))
-                            .map(|p| P2(p[0], p[1]))
-                            .collect(),
-                    );
-                    (!hull.is_empty()).then_some(hull)
-                })
-                .collect();
+            return self.local(c).iter().map(|pc| placed.tilted_outline(pc)).filter(|ring| !ring.is_empty()).collect();
         }
         let mut rings = Vec::new();
         for piece in self.local(c) {

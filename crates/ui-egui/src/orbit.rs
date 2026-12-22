@@ -1040,9 +1040,11 @@ fn draw_chain(p: &egui::Painter, m: &bimcraft_core::model::Model, points: &[P3],
     crate::canvas::tag(p, at + vec2(12.0, -12.0), egui::Align2::LEFT_BOTTOM, text);
 }
 
-/// Whether `tool` draws in the 3D view on the face under the cursor.
+/// Whether `tool` draws in the 3D view on the face under the cursor. A pipe, a duct, a cable tray or a conduit is drawn on
+/// the active work plane instead (`route_draw.rs`).
 fn draws_on_faces(tool: &Tool) -> bool {
-    matches!(tool, Tool::Wall(_) | Tool::Run(..) | Tool::Column | Tool::Stand(_) | Tool::Component | Tool::Fixture(_))
+    !crate::route_draw::routes(tool)
+        && matches!(tool, Tool::Wall(_) | Tool::Run(..) | Tool::Column | Tool::Stand(_) | Tool::Component | Tool::Fixture(_))
 }
 
 /// The point the tool's next goes on from, in plan: a wall chain's last, a run's start.
@@ -2548,6 +2550,7 @@ impl BimApp {
             }
         });
         let snaps = self.snaps_now();
+        let route = self.route_in_space(&self.session.model, active);
         // The points a drawing tool's next snaps from (guides, perpendiculars), as in a plan.
         let from: Vec<P2> = match (&self.tool, self.shape()) {
             (Tool::Wall(chain), crate::draw::Shape::Line) => chain.clone(),
@@ -3561,6 +3564,16 @@ impl BimApp {
             };
             crate::canvas::tag(&p, at + vec2(12.0, 14.0), egui::Align2::LEFT_TOP, name);
         }
+        // A pipe, a duct, a cable tray or a conduit goes on the active work plane, whatever its angle.
+        let routed = |at: Pos2| {
+            let r = route.as_ref()?.as_ref().ok()?;
+            r.land(&model, &cam, px(at), f64::from(ppp), shift, &|id| look3.shows(id))
+        };
+        if let Some(Ok(r)) = &route
+            && let Some(l) = hover.filter(|_| sketch_z.is_none() && o.drag.is_none()).and_then(routed)
+        {
+            r.show(&p, &model, l, &screen);
+        }
         // Where a click lands on the floor being shaped, in plan: a point or corner within reach of it, else on an edge within
         // reach (the edge, to light up), else its top there.
         let snapped = |at: Pos2| -> Option<(P2, Option<[P3; 2]>, Option<bimcraft_core::view3d::ShapeSnap>)> {
@@ -3758,6 +3771,7 @@ impl BimApp {
             let under = o.picker.as_ref().and_then(|k| k.surface(Some(scene), &cam, px(at)));
             under.and_then(|u| Some((u.id, model.face_role(u.id, u.at, u.normal)?, u.at)))
         });
+        let routed_to = click.filter(|_| route.is_some()).and_then(routed);
         let target = click.filter(|_| drawing && !on_face).and_then(|at| aimed(&o.picker, at));
         let roof_edge_hit =
             click.and_then(|at| self.roof_edge_edit.as_ref().and_then(|edit| edit.hit(at, |q| on_screen(&cam, rect, ppp, q))));
@@ -3807,6 +3821,11 @@ impl BimApp {
                     }
                 }
             },
+            Some(_) if route.is_some() && sketch_z.is_none() => {
+                if let Some(route) = route {
+                    self.place_routed_in_space(route, routed_to);
+                }
+            }
             Some(_) if drawing => match target {
                 Some((q, plane, _)) => self.draw3d(q, plane),
                 None => self.status = Status { text: self.needs_face(), error: true, folders: Vec::new() },

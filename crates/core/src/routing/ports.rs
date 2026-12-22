@@ -191,6 +191,11 @@ impl Ports {
         self.of.is_empty()
     }
 
+    /// Every port, an element's together.
+    pub fn iter(&self) -> impl Iterator<Item = &Port> {
+        self.of.values().flat_map(|c| c.values().flatten())
+    }
+
     /// The same as `other`, numbers to the bit: what the index brought up to date is held to.
     pub fn same(&self, other: &Ports) -> bool {
         let flat = |p: &Ports| -> Vec<(Cell, Vec<Port>)> {
@@ -221,7 +226,7 @@ pub struct Joint {
 }
 
 /// The joints the edit from `before` to `after` touched: those at the ports, before and after, of the elements it changed,
-/// each once, with the ports `after` has there. None when it can't say (the edit changed the types, the codes, the families
+/// each once, with the ports `after` has there, and the ends of other runs a changed run passes over. None when it can't say (the edit changed the types, the codes, the families
 /// or the levels, or more than [`MAX_DIRTY`] joints): what reads it then works over everything.
 pub fn dirty(before: &Model, after: &Model) -> Option<Vec<Joint>> {
     let Changed::Ids(ids) = after.changed_since(before) else { return None };
@@ -250,6 +255,36 @@ pub fn dirty(before: &Model, after: &Model) -> Option<Vec<Joint>> {
             if out.len() > MAX_DIRTY {
                 return None;
             }
+        }
+    }
+    // The ends of the runs that stayed which a changed run now passes over: it is parted there for them.
+    let runs: Vec<(super::Carrier, crate::runs::Geom)> = ids
+        .iter()
+        .filter_map(|id| {
+            let e = after.elements.get(*id)?;
+            Some((super::preference::routed(e)?.0, after.run_geom(e)?))
+        })
+        .collect();
+    if runs.is_empty() {
+        return Some(out);
+    }
+    for p in now.iter().filter(|p| matches!(p.end, End::Start | End::End) && !ids.contains(&p.id)) {
+        let on = |(carrier, g): &(super::Carrier, crate::runs::Geom)| {
+            *carrier == p.carrier && (0..3).all(|k| g.a[k].min(g.b[k]) - TOL <= p.at[k] && p.at[k] <= g.a[k].max(g.b[k]) + TOL) && {
+                let (way, to) = (crate::view3d::unit(crate::view3d::sub(g.b, g.a)), crate::view3d::sub(p.at, g.a));
+                let s = crate::view3d::dot(to, way);
+                let off: [f64; 3] = std::array::from_fn(|k| to[k] - way[k] * s);
+                crate::view3d::dot(off, off).sqrt() <= TOL
+            }
+        };
+        let Some(c) = cell(p.at).filter(|_| runs.iter().any(on)) else { continue };
+        if (-1..=1).any(|dx| (-1..=1).any(|dy| (-1..=1).any(|dz| seen.contains(&[c[0] + dx, c[1] + dy, c[2] + dz])))) {
+            continue;
+        }
+        seen.insert(c);
+        out.push(Joint { at: p.at, ports: now.near(p.at) });
+        if out.len() > MAX_DIRTY {
+            return None;
         }
     }
     Some(out)

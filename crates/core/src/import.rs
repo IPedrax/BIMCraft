@@ -3965,6 +3965,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 material: material.clone(),
                 profile: profile.clone(),
                 clear_section: None,
+                system: String::new(),
+                insulation: None,
                 lift: 0.0,
             },
         );
@@ -3988,6 +3990,8 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             .unwrap_or_default();
         let run = Run {
             size: None,
+            roll: 0.0,
+            slope_arrow: true,
             imported: None,
             type_name,
             level,
@@ -4400,6 +4404,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
                 panel: None,
                 void_cuts: Vec::new(),
                 face_paint: Vec::new(),
+                fitting: None,
             };
             let cid = m.insert(Element::Component(c));
             from.insert(cid, who(id));
@@ -5826,6 +5831,7 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
             panel: None,
             void_cuts: Vec::new(),
             face_paint: Vec::new(),
+            fitting: None,
         }));
         if let Some(cuts) = m.elements.get_mut(host).and_then(Element::void_cuts_mut) {
             cuts.push(Guid::of_id(by));
@@ -5888,6 +5894,129 @@ fn from_file(file: &File, name: &str, seed: u64, budget: &Budget) -> Result<Impo
     }
     m.elements = m.elements.regiven(&globals);
     m.resolve();
+    // Ports (`routing::exchange`, WP14): what each product nests, in order, and the pairs the file joins. A fitting's are its
+    // `fitting.joins`, each the run its port's partner is of; its family, where it has no connectors, takes one at each port of
+    // its first fitting, so the routing graph sees it. Every fitting read is one placed by hand (`auto` false): the solver
+    // leaves it and its joints alone.
+    {
+        use crate::routing::exchange::{MAX_PORTS, flow_of_ifc};
+        let mut ports_of: HashMap<u64, Vec<u64>> = HashMap::new();
+        let mut owner_of: HashMap<u64, u64> = HashMap::new();
+        let mut add_port = |product: u64, port: u64, owner_of: &mut HashMap<u64, u64>| {
+            if owner_of.len() < MAX_PORTS && e(port).is_some_and(|q| q.name == "IFCDISTRIBUTIONPORT") && !owner_of.contains_key(&port) {
+                owner_of.insert(port, product);
+                ports_of.entry(product).or_default().push(port);
+            }
+        };
+        for rel in named(&["IFCRELNESTS"]) {
+            let Some(x) = e(rel) else { continue };
+            let Some(product) = reference(x.args.get(4)) else { continue };
+            for port in refs(x.args.get(5)) {
+                add_port(product, port, &mut owner_of);
+            }
+        }
+        // IFC2x3's way, and IFC4's for a port added later (a hole drilled in a tank): the port, then its element.
+        for rel in named(&["IFCRELCONNECTSPORTTOELEMENT"]) {
+            let Some(x) = e(rel) else { continue };
+            if let (Some(port), Some(product)) = (reference(x.args.get(4)), reference(x.args.get(5))) {
+                add_port(product, port, &mut owner_of);
+            }
+        }
+        let mut partner: HashMap<u64, u64> = HashMap::new();
+        for rel in named(&["IFCRELCONNECTSPORTS"]) {
+            let Some(x) = e(rel) else { continue };
+            if let (Some(a), Some(b)) = (reference(x.args.get(4)), reference(x.args.get(5))) {
+                partner.entry(a).or_insert(b);
+                partner.entry(b).or_insert(a);
+            }
+        }
+        let run_of = |port: u64| -> Option<Id> {
+            let id = *origin.get(owner_of.get(partner.get(&port)?)?)?;
+            crate::routing::preference::routed(m.elements.get(id)?).map(|_| id)
+        };
+        // Each fitting read: its runs, and its ports where they stand (place, way out, flow, and the section of the run
+        // it meets: round, width, depth).
+        type At = (P3, P3, crate::family::Flow, Option<(bool, f64, f64)>);
+        let mut fitted: Vec<(Id, Vec<Option<Guid>>, Vec<At>)> = Vec::new();
+        let mut products: Vec<(&u64, &Id)> = origin.iter().collect();
+        products.sort();
+        for (product, id) in products {
+            let Some(Element::Component(c)) = m.elements.get(*id) else { continue };
+            if m.families.get(&c.family).and_then(|f| f.category.fitting_of()).is_none() {
+                continue;
+            }
+            let ports = ports_of.get(product).cloned().unwrap_or_default();
+            let runs: Vec<Option<Id>> = ports.iter().map(|p| run_of(*p)).collect();
+            let joins = runs.iter().map(|r| r.map(|id| m.guid(id))).collect();
+            let at = ports
+                .iter()
+                .zip(&runs)
+                .filter_map(|(p, run)| Some((e(*p)?, run)))
+                .map(|(q, run)| {
+                    let f = r.frame(q);
+                    let section = run.and_then(|id| m.run_geom(m.elements.get(id)?)).map(|g| (g.round, g.width, g.depth));
+                    (f.o, unit(f.z), flow_of_ifc(enumeration(q.args.get(7)).unwrap_or("")), section)
+                })
+                .collect();
+            fitted.push((*id, joins, at));
+        }
+        for (id, joins, at) in fitted {
+            let Some(Element::Component(c)) = m.elements.get(id) else { continue };
+            let (family, placed) = (c.family.clone(), m.component_placement(c));
+            let mirrored = c.mirrored;
+            let carrier = m.families.get(&family).and_then(|f| f.category.fitting_of());
+            let Some(f) = m.families.get(&family) else { continue };
+            // Its family's connectors, where it has none yet: at this fitting's ports, in the family's axes.
+            if f.connectors.is_empty()
+                && !at.is_empty()
+                && at.iter().all(|(p, d, _, section)| section.is_some() && p.iter().chain(d).all(|x| x.is_finite()))
+                && let Some(carrier) = carrier
+            {
+                let kind = match carrier {
+                    crate::routing::Carrier::Pipe => "pipe",
+                    crate::routing::Carrier::Duct => "duct",
+                    crate::routing::Carrier::CableTray => "tray",
+                    crate::routing::Carrier::Conduit => "conduit",
+                };
+                let flip = |p: P3| [p[0], if mirrored { -p[1] } else { p[1] }, p[2]];
+                let local = |d: P3| placed.axes.map(|a| dot(d, a));
+                let connectors: Vec<crate::family::Connector> = at
+                    .iter()
+                    .filter_map(|(p, d, flow, section)| {
+                        let (p, d) = (flip(placed.local(*p)), flip(local(*d)));
+                        let (round, width, depth) = (*section)?;
+                        let mut c = json!({
+                            "kind": kind,
+                            "at": p.map(|x| (x * 1000.0).round() / 1000.0),
+                            "direction": d.map(|x| (x * 1e9).round() / 1e9),
+                            "flow": flow,
+                        });
+                        // Sized as the run it meets: a round one's diameter, a rectangular duct's or tray's width and depth.
+                        match (round, carrier) {
+                            (true, _) => c["size"] = json!(width),
+                            (false, crate::routing::Carrier::Duct | crate::routing::Carrier::CableTray) => {
+                                c["shape"] = json!("rect");
+                                c["width"] = json!(width);
+                                c["depth"] = json!(depth);
+                            }
+                            (false, _) => c["size"] = json!(width),
+                        }
+                        serde_json::from_value(c).ok()
+                    })
+                    .collect();
+                if connectors.len() == at.len() {
+                    let mut f = f.clone();
+                    f.connectors = connectors;
+                    m.families.insert(family.clone(), f);
+                }
+            }
+            let n = m.families.get(&family).map_or(0, |f| f.connectors.len());
+            let joins = if joins.len() == n { joins } else { vec![None; n] };
+            if let Some(Element::Component(c)) = m.elements.get_mut(id) {
+                c.fitting = Some(crate::routing::FittingOf { joins, auto: false, kept_type: false });
+            }
+        }
+    }
     // The project's, its site's and its building's GlobalIds, where they are ones, so the export writes them back: the first
     // of each in the file, as the project's name and units are its first project's (a project writes one site and one
     // building). One an element already took, as a file that gives two things one GlobalId may, the export makes its own.

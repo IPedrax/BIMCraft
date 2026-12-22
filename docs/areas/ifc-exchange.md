@@ -24,6 +24,12 @@ The command-level save/open regressions are `crates/core/tests/ifc_grids.rs`. CI
 axes in `ci/ifc-coverage.txt`, a lone-axis annotation and an all-parallel grid with IfcOpenShell 0.8.5 and EXPRESS rules,
 then builds every represented product's shape (`ci/validate_ifc.py`). This adds no native file fields or migration.
 
+## Ports
+
+Every routed run's ends and every component's connector of a carrier are `IfcDistributionPort`s nested in their product, and
+two that meet are joined by an `IfcRelConnectsPorts`; a fitting read back knows the runs it joins by them:
+[routing](routing.md#exchange-ports).
+
 ## Terrain
 
 A toposolid and a toposurface are written as `IfcGeographicElement` with `PredefinedType` `.TERRAIN.` and the object

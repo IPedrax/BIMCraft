@@ -2374,8 +2374,9 @@ fn a_new_project_comes_with_a_library_of_families() {
         let names: Vec<&str> = m.families.keys().map(String::as_str).collect();
         assert_eq!(
             names.len(),
-            10 + 6 + crate::fixtures::library(language).len() + 1,
-            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures and the plant family"
+            10 + 6 + crate::fixtures::library(language).len() + 1 + crate::routing::starters::library(language).len(),
+            "{names:?}: furniture, fittings, a door's and a window's of three kinds each, the tabs' fixtures, the plant family \
+             and the built-in fittings"
         );
         // Every type of every family places and builds: a component's as one, a door's or a window's in a wall's opening.
         let mut s = Session::new();
@@ -7562,11 +7563,12 @@ fn a_file_of_the_family_editors_unreleased_formats_past_this_one_up_to_32_is_ref
     // toposurfaces, exterior floors, a view's stormwater flow, planting and plant databases are 22's too.
     // A run's own size and a run type's routing preference, and duct, tray and conduit connectors and fittings are 22's too.
     // So are sheet types (a sheet's title block is its type's) and a family's region as a sketch.
+        // Fitting contracts, placed fittings, rolls, bends in the run and run types' systems and insulation are 22's too.
     assert_eq!(FORMAT, 22);
     let mut s = Session::new();
     house(&mut s);
     let v = serde_json::to_value(&*s.model).unwrap();
-    for old in FORMAT + 1..=32 {
+    for old in FORMAT + 1..=FORMAT + 2 {
         let mut was = v.clone();
         was["format"] = json!(old);
         let e = Model::read(&was.to_string()).unwrap_err();

@@ -9,7 +9,8 @@
 //! line, with no fitting) is a node too, splitting that run in two edges without splitting the element. A fitting's or an
 //! accessory's connectors are joined through it, as a fitting's connectors are linked in Revit so a system runs through
 //! it; a fixture's are not, since its waste and its water are networks of their own. One carrier never joins another: a
-//! duct's end on a pipe's is no node of either's graph.
+//! duct's end on a pipe's is no node of either's graph, save a conduit's end on a cable tray's top, which the tray carries
+//! on (WP19).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -55,6 +56,9 @@ pub enum Joint {
         width: Option<f64>,
         depth: Option<f64>,
     },
+    /// A conduit's end landing on a cable tray's top (`routing::carriers::landing`): the tray carries its cables on, so
+    /// conduits landing on one tray are one network through it.
+    OnTray { tray: Id },
 }
 
 impl Joint {
@@ -62,6 +66,7 @@ impl Joint {
         match self {
             Joint::RunEnd { run, .. } | Joint::RunSide { run } => *run,
             Joint::Connector { element, .. } => *element,
+            Joint::OnTray { tray } => *tray,
         }
     }
 }
@@ -187,7 +192,7 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
                 continue;
             }
             let Some(g) = m.run_geom(e) else { continue };
-            runs.push((id, g.a, g.b, g.width, r.system.clone(), points.len()));
+            runs.push((id, g.a, g.b, g.width, m.run_system(carrier.category(), r).to_string(), points.len()));
             points.push((g.a, Joint::RunEnd { run: id, end: false }));
             points.push((g.b, Joint::RunEnd { run: id, end: true }));
         } else if let Element::Component(c) = e {
@@ -199,11 +204,23 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
                 continue;
             }
             let mut mine = Vec::new();
+            // A fitting that names the runs it joins stands at their joint, where their lines meet: its connectors that
+            // join a run are that one point (they sit at the runs' cut ends, part-way along their lines, which would make
+            // a second way round the joint and read as meeting the runs along their length); its open ones stay its own.
+            let joins = c.fitting.as_ref().map(|f| f.joins.as_slice());
+            let mut anchored = false;
             for (index, (k, at, _)) in m.component_connectors(c).into_iter().enumerate() {
                 if k.kind.carrier() != Some(carrier) {
                     continue;
                 }
-                let Some(at) = at else { continue };
+                let Some(mut at) = at else { continue };
+                if joins.is_some_and(|j| j.get(index).is_some_and(Option::is_some)) {
+                    if anchored {
+                        continue;
+                    }
+                    anchored = true;
+                    at = super::fitting::node_of(m, c);
+                }
                 mine.push(points.len());
                 let (shape, size, width, depth) = (k.shape, k.size, k.width, k.depth);
                 points.push((at, Joint::Connector { element: id, index, domain: k.domain, shape, size, width, depth }));
@@ -295,6 +312,18 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
             nodes[n].joints.push(Joint::RunSide { run: runs[k].0 });
         }
     }
+    // A conduit's open end on a tray's top: the tray, joining every conduit that lands on it.
+    let mut landed: BTreeMap<Id, Vec<usize>> = BTreeMap::new();
+    if carrier == Carrier::Conduit {
+        for (n, node) in nodes.iter_mut().enumerate() {
+            let [Joint::RunEnd { run, .. }] = node.joints.as_slice() else { continue };
+            let reach = runs.iter().find(|r| r.0 == *run).map_or(0.0, |r| r.3 / 2.0);
+            if let Some(tray) = super::carriers::landing(m, node.at, reach) {
+                node.joints.push(Joint::OnTray { tray });
+                landed.entry(tray).or_default().push(n);
+            }
+        }
+    }
     // Each pipe from its start through the nodes on it to its end; each fitting from its first connector to the others.
     let mut edges = Vec::new();
     for (k, (id, a, b, _, _, ends)) in runs.iter().enumerate() {
@@ -311,6 +340,11 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
     for group in &through {
         for &i in &group[1..] {
             edges.push(Edge { element: points[i].1.element(), from: at_point[group[0]], to: at_point[i], length: None });
+        }
+    }
+    for (tray, ns) in &landed {
+        for &n in &ns[1..] {
+            edges.push(Edge { element: *tray, from: ns[0], to: n, length: None });
         }
     }
     // The groups: nodes joined by edges.
@@ -371,7 +405,12 @@ pub fn graph(m: &Model, carrier: Carrier, system: Option<&str>, level: Option<Gu
             continue;
         }
         let on: Vec<Id> = node.joints.iter().filter_map(|j| if let Joint::RunSide { run } = j { Some(*run) } else { None }).collect();
-        if !on.is_empty() {
+        // A fitting standing there (a tap on its main) is the fitting that joins them.
+        let fitted = node.joints.iter().any(|j| {
+            matches!(j, Joint::Connector { element, .. }
+                if matches!(m.elements.get(*element), Some(Element::Component(c)) if c.fitting.is_some()))
+        });
+        if !on.is_empty() && !fitted {
             let mut elements: Vec<Id> = node.joints.iter().map(Joint::element).collect();
             elements.dedup();
             warnings.push(Warning {

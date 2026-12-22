@@ -1476,6 +1476,374 @@ msgstr "Sim"
 msgid "spatial"
 msgstr "espacial"
 
+#: crates/core/src/title_starters.rs:76
+msgid "Address"
+msgstr "Endereço"
+
+#: crates/core/src/routing/starters.rs:641
+#: crates/core/src/schedule.rs:244
+msgid "Angle"
+msgstr "Ângulo"
+
+#: crates/core/src/title_starters.rs:45
+#: crates/core/src/title_starters.rs:126
+msgid "Approved by"
+msgstr "Aprovado por"
+
+#: crates/core/src/routing/starters.rs:706
+#: crates/core/src/routing/starters.rs:753
+msgid "Branch Depth"
+msgstr "Profundidade do Ramal"
+
+#: crates/core/src/routing/starters.rs:656
+#: crates/core/src/routing/starters.rs:688
+#: crates/core/src/routing/starters.rs:795
+msgid "Branch Diameter"
+msgstr "Diâmetro do Ramal"
+
+#: crates/core/src/routing/starters.rs:706
+#: crates/core/src/routing/starters.rs:753
+msgid "Branch Width"
+msgstr "Largura do Ramal"
+
+#: crates/core/src/routing/starters.rs:779
+#: crates/core/src/routing/starters.rs:949
+msgid "Cable Tray Coupler"
+msgstr "Emenda de Eletrocalha"
+
+#: crates/core/src/routing/starters.rs:772
+#: crates/core/src/routing/starters.rs:947
+msgid "Cable Tray Cross"
+msgstr "Cruzeta de Eletrocalha"
+
+#: crates/core/src/routing/starters.rs:780
+#: crates/core/src/routing/starters.rs:950
+msgid "Cable Tray End Cap"
+msgstr "Tampa de Extremidade de Eletrocalha"
+
+#: crates/core/src/routing/starters.rs:765
+#: crates/core/src/routing/starters.rs:945
+msgid "Cable Tray Horizontal Bend"
+msgstr "Curva Horizontal de Eletrocalha"
+
+#: crates/core/src/routing/starters.rs:774
+#: crates/core/src/routing/starters.rs:948
+msgid "Cable Tray Reducer"
+msgstr "Redução de Eletrocalha"
+
+#: crates/core/src/routing/starters.rs:771
+#: crates/core/src/routing/starters.rs:946
+msgid "Cable Tray Tee"
+msgstr "Tê de Eletrocalha"
+
+#: crates/core/src/routing/starters.rs:766
+#: crates/core/src/routing/starters.rs:945
+msgid "Cable Tray Vertical Inside Bend"
+msgstr "Curva Vertical Interna de Eletrocalha"
+
+#: crates/core/src/routing/starters.rs:767
+#: crates/core/src/routing/starters.rs:945
+msgid "Cable Tray Vertical Outside Bend"
+msgstr "Curva Vertical Externa de Eletrocalha"
+
+#: crates/core/src/schedule.rs:246
+msgid "Carrier"
+msgstr ""
+
+#: crates/core/src/schedule.rs:232
+msgid "Centre Line Length"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:65
+#: crates/core/src/title_starters.rs:85
+#: crates/core/src/title_starters.rs:126
+msgid "Checked by"
+msgstr "Conferido por"
+
+#: crates/core/src/title_starters.rs:35
+#: crates/core/src/title_starters.rs:57
+#: crates/core/src/title_starters.rs:75
+msgid "Client"
+msgstr "Cliente"
+
+#: crates/core/src/routing/starters.rs:803
+#: crates/core/src/routing/starters.rs:959
+msgid "Conduit Cap"
+msgstr "Tampão de Eletroduto"
+
+#: crates/core/src/routing/starters.rs:802
+#: crates/core/src/routing/starters.rs:958
+msgid "Conduit Coupling"
+msgstr "Luva de Eletroduto"
+
+#: crates/core/src/routing/starters.rs:797
+#: crates/core/src/routing/starters.rs:956
+msgid "Conduit Cross"
+msgstr "Cruzeta de Eletroduto"
+
+#: crates/core/src/routing/starters.rs:794
+#: crates/core/src/routing/starters.rs:954
+msgid "Conduit Elbow"
+msgstr "Curva de Eletroduto"
+
+#: crates/core/src/routing/starters.rs:799
+#: crates/core/src/routing/starters.rs:957
+msgid "Conduit Reducer"
+msgstr "Redução de Eletroduto"
+
+#: crates/core/src/routing/starters.rs:796
+#: crates/core/src/routing/starters.rs:955
+msgid "Conduit Tee"
+msgstr "Tê de Eletroduto"
+
+#: crates/core/src/title_starters.rs:44
+msgid "Created by"
+msgstr "Elaborado por"
+
+#: crates/core/src/family/title_block.rs:276
+msgid "Default Title Block"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:707
+#: crates/core/src/routing/starters.rs:775
+msgid "Depth 2"
+msgstr "Profundidade 2"
+
+#: crates/core/src/routing/starters.rs:688
+#: crates/core/src/routing/starters.rs:732
+msgid "Diameter 2"
+msgstr "Diâmetro 2"
+
+#: crates/core/src/title_starters.rs:64
+#: crates/core/src/title_starters.rs:84
+msgid "Drawn by"
+msgstr "Desenhista"
+
+#: crates/core/src/routing/starters.rs:702
+msgid "Main Diameter"
+msgstr "Diâmetro Principal"
+
+#: crates/core/src/routing/starters.rs:656
+msgid "Nominal Diameter"
+msgstr "Diâmetro Nominal"
+
+#: crates/core/src/routing/starters.rs:656
+#: crates/core/src/routing/starters.rs:800
+msgid "Nominal Diameter 2"
+msgstr "Diâmetro Nominal 2"
+
+#: crates/core/src/title_starters.rs:36
+msgid "Organization"
+msgstr "Organização"
+
+#: crates/core/src/title_starters.rs:46
+#: crates/core/src/title_starters.rs:69
+#: crates/core/src/title_starters.rs:86
+msgid "Page"
+msgstr "Pág."
+
+#: crates/core/src/schedule.rs:242
+msgid "Part"
+msgstr ""
+
+#: crates/core/src/routing/starters.rs:671
+#: crates/core/src/routing/starters.rs:923
+msgid "Pipe Cap"
+msgstr "Tampão de Tubo"
+
+#: crates/core/src/routing/starters.rs:667
+#: crates/core/src/routing/starters.rs:884
+msgid "Pipe Combination Wye"
+msgstr "Junção com Curva de Tubo"
+
+#: crates/core/src/routing/starters.rs:670
+#: crates/core/src/routing/starters.rs:922
+msgid "Pipe Coupling"
+msgstr "Luva de Tubo"
+
+#: crates/core/src/routing/starters.rs:668
+#: crates/core/src/routing/starters.rs:920
+msgid "Pipe Cross"
+msgstr "Cruzeta de Tubo"
+
+#: crates/core/src/routing/starters.rs:661
+#: crates/core/src/routing/starters.rs:918
+msgid "Pipe Elbow"
+msgstr "Curva de Tubo"
+
+#: crates/core/src/routing/starters.rs:669
+#: crates/core/src/routing/starters.rs:921
+msgid "Pipe Reducer"
+msgstr "Redução de Tubo"
+
+#: crates/core/src/routing/starters.rs:673
+#: crates/core/src/routing/starters.rs:924
+msgid "Pipe Saddle Tap"
+msgstr "Colar de Tomada"
+
+#: crates/core/src/routing/starters.rs:666
+#: crates/core/src/routing/starters.rs:883
+msgid "Pipe Sanitary Tee"
+msgstr "Tê Sanitário de Tubo"
+
+#: crates/core/src/routing/starters.rs:664
+#: crates/core/src/routing/starters.rs:885
+#: crates/core/src/routing/starters.rs:919
+msgid "Pipe Tee"
+msgstr "Tê de Tubo"
+
+#: crates/core/src/routing/starters.rs:665
+#: crates/core/src/routing/starters.rs:882
+#: crates/core/src/routing/starters.rs:919
+msgid "Pipe Wye"
+msgstr "Junção de Tubo"
+
+#: crates/core/src/family/title_block.rs:283
+msgid "Portrait"
+msgstr ""
+
+#: crates/core/src/title_starters.rs:56
+msgid "Project no."
+msgstr "Nº do projeto"
+
+#: crates/core/src/routing/starters.rs:641
+msgid "Radius"
+msgstr "Raio"
+
+#: crates/core/src/routing/starters.rs:641
+msgid "Radius Ratio"
+msgstr "Razão do Raio"
+
+#: crates/core/src/routing/starters.rs:735
+#: crates/core/src/routing/starters.rs:941
+msgid "Rectangular Duct Cap"
+msgstr "Tampão de Duto Retangular"
+
+#: crates/core/src/routing/starters.rs:734
+#: crates/core/src/routing/starters.rs:940
+msgid "Rectangular Duct Coupling"
+msgstr "União de Duto Retangular"
+
+#: crates/core/src/routing/starters.rs:725
+#: crates/core/src/routing/starters.rs:938
+msgid "Rectangular Duct Cross"
+msgstr "Cruzeta de Duto Retangular"
+
+#: crates/core/src/routing/starters.rs:719
+#: crates/core/src/routing/starters.rs:894
+#: crates/core/src/routing/starters.rs:936
+msgid "Rectangular Duct Elbow"
+msgstr "Curva de Duto Retangular"
+
+#: crates/core/src/routing/starters.rs:722
+#: crates/core/src/routing/starters.rs:894
+#: crates/core/src/routing/starters.rs:936
+msgid "Rectangular Duct Square Throat Elbow"
+msgstr "Curva de Duto Retangular de Garganta Reta"
+
+#: crates/core/src/routing/starters.rs:737
+#: crates/core/src/routing/starters.rs:942
+msgid "Rectangular Duct Tap"
+msgstr "Colarinho de Duto Retangular"
+
+#: crates/core/src/routing/starters.rs:723
+#: crates/core/src/routing/starters.rs:937
+msgid "Rectangular Duct Tee"
+msgstr "Tê de Duto Retangular"
+
+#: crates/core/src/routing/starters.rs:727
+#: crates/core/src/routing/starters.rs:939
+msgid "Rectangular Duct Transition"
+msgstr "Transição de Duto Retangular"
+
+#: crates/core/src/routing/starters.rs:724
+#: crates/core/src/routing/starters.rs:937
+msgid "Rectangular Duct Wye"
+msgstr "Junção Y de Duto Retangular"
+
+#: crates/core/src/routing/starters.rs:731
+#: crates/core/src/routing/starters.rs:930
+#: crates/core/src/routing/starters.rs:939
+msgid "Rectangular to Round Transition"
+msgstr "Transição Retangular para Circular"
+
+#: crates/core/src/title_starters.rs:43
+#: crates/core/src/title_starters.rs:67
+#: crates/core/src/title_starters.rs:83
+msgid "Rev."
+msgstr "Rev."
+
+#: crates/core/src/routing/starters.rs:701
+#: crates/core/src/routing/starters.rs:932
+msgid "Round Duct Cap"
+msgstr "Tampão de Duto Circular"
+
+#: crates/core/src/routing/starters.rs:700
+#: crates/core/src/routing/starters.rs:931
+msgid "Round Duct Coupling"
+msgstr "União de Duto Circular"
+
+#: crates/core/src/routing/starters.rs:697
+#: crates/core/src/routing/starters.rs:929
+msgid "Round Duct Cross"
+msgstr "Cruzeta de Duto Circular"
+
+#: crates/core/src/routing/starters.rs:692
+#: crates/core/src/routing/starters.rs:927
+msgid "Round Duct Elbow"
+msgstr "Curva de Duto Circular"
+
+#: crates/core/src/routing/starters.rs:699
+#: crates/core/src/routing/starters.rs:930
+msgid "Round Duct Reducer"
+msgstr "Redução de Duto Circular"
+
+#: crates/core/src/routing/starters.rs:703
+#: crates/core/src/routing/starters.rs:933
+msgid "Round Duct Tap"
+msgstr "Colarinho de Duto Circular"
+
+#: crates/core/src/routing/starters.rs:695
+#: crates/core/src/routing/starters.rs:928
+msgid "Round Duct Tee"
+msgstr "Tê de Duto Circular"
+
+#: crates/core/src/routing/starters.rs:696
+#: crates/core/src/routing/starters.rs:928
+msgid "Round Duct Wye"
+msgstr "Junção de Duto Circular"
+
+#: crates/core/src/title_starters.rs:40
+#: crates/core/src/title_starters.rs:80
+msgid "Sheet"
+msgstr "Folha"
+
+#: crates/core/src/title_starters.rs:68
+msgid "Sheet no."
+msgstr "Nº da folha"
+
+#: crates/core/src/title_starters.rs:60
+msgid "Sheet title"
+msgstr "Título da folha"
+
+#: crates/core/src/routing/starters.rs:698
+msgid "Side Angle"
+msgstr "Ângulo Lateral"
+
+#: crates/core/src/routing/starters.rs:640
+msgid "Standard"
+msgstr "Padrão"
+
+#: crates/core/src/title_starters.rs:36
+#: crates/core/src/title_starters.rs:76
+msgid "Title"
+msgstr "Título"
+
+#: crates/core/src/routing/starters.rs:707
+#: crates/core/src/routing/starters.rs:775
+msgid "Width 2"
+msgstr "Largura 2"
+
 #: crates/core/src/loads.rs:83
 #~ msgid "bath"
 #~ msgstr "banheiro"
@@ -1557,3 +1925,6 @@ msgstr "espacial"
 #: crates/core/src/title_starters.rs:76
 #~ msgid "Title"
 #~ msgstr "Título"
+#: crates/core/src/routing/starters.rs:548
+#~ msgid "Rectangular Duct Mitred Elbow"
+#~ msgstr "Cotovelo de Duto Retangular"

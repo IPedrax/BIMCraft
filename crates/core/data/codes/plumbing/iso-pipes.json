@@ -10,9 +10,10 @@
   "PPI Handbook of Polyethylene Pipe, 2nd edition (cold bend radius by dimension ratio: practice)",
   "ABNT NBR 5648, PVC soldável for cold water (sizes as makers print them)",
   "Manual Técnico Tigre, 2021_10 (fittings' equivalent lengths in rigid PVC: a maker's table)",
-  "EN 1401-1:2019, PVC-U pipes for non-pressure underground drainage and sewerage"
+  "EN 1401-1:2019, PVC-U pipes for non-pressure underground drainage and sewerage",
+  "ABNT NBR 5688, PVC pipes and fittings for building sewage and vents, Série Normal (sizes as makers print them)"
  ],
- "note": "Pipe sizes of the international product standards: PE by ISO 4427 (EN 12201 prints the same series), copper by EN 1057, threaded steel by EN 10255's medium series. A catalogue: a project's code adds its own segments to these. The wall thicknesses are the standards' minimums as makers' tables print them, unchecked against the documents; the inside diameter is the outside less two walls. Brazil's PVC soldável (NBR 5648) is here too, with the fittings' equivalent lengths cold water is sized by, and PVC-U sewer pipe of stiffness class SN4 (EN 1401-1).",
+ "note": "Pipe sizes of the international product standards: PE by ISO 4427 (EN 12201 prints the same series), copper by EN 1057, threaded steel by EN 10255's medium series. A catalogue: a project's code adds its own segments to these. The wall thicknesses are the standards' minimums as makers' tables print them, unchecked against the documents; the inside diameter is the outside less two walls. Brazil's PVC soldável (NBR 5648) is here too, with the fittings' equivalent lengths cold water is sized by, and PVC-U sewer pipe of stiffness class SN4 (EN 1401-1), and PVC esgoto of the Série Normal (NBR 5688), the DN 40 to 150 a building's drains are sized in.",
  "documents": {
   "iso4427": {
    "title": "ISO 4427-2",
@@ -47,6 +48,10 @@
    "title": "EN 1401-1",
    "edition": "2019",
    "publisher": "CEN"
+  },
+  "nbr5688": {
+   "title": "ABNT NBR 5688",
+   "publisher": "ABNT"
   }
  },
  "sources": {
@@ -73,6 +78,10 @@
   "pipe_segments.PVC-U SN4 sewer (EN 1401-1)": {
    "doc": "en1401",
    "item": "minimum wall thickness of stiffness class SN4 (SDR 41) by nominal size DN/OD, as makers' tables print them (Dagher Plast's EN 1401 table, https://dagherplast.com/pvc-pipes-2/, read 2026-12-21), unchecked against the document; the roughness is a common figure for smooth plastic pipe"
+  },
+  "pipe_segments.PVC esgoto (NBR 5688)": {
+   "doc": "nbr5688",
+   "item": "outside diameter and wall thickness of the Série Normal (building sewage and vents) by DN, as makers' tables print them (Tigre's and Amanco Wavin's catalogues), unchecked against the document; DN 100 is 110 mm outside and DN 150 160 mm. The roughness is a common figure for smooth plastic pipe"
   }
  },
  "kinds": {
@@ -531,6 +540,38 @@
       "dn": 400,
       "inner": 380.4,
       "outer": 400
+     }
+    ]
+   },
+   "PVC esgoto (NBR 5688)": {
+    "material": "PVC",
+    "class": "Série Normal, sewage and vents",
+    "roughness_mm": 0.0015,
+    "sizes": [
+     {
+      "dn": 40,
+      "inner": 37.6,
+      "outer": 40
+     },
+     {
+      "dn": 50,
+      "inner": 46.8,
+      "outer": 50
+     },
+     {
+      "dn": 75,
+      "inner": 71.6,
+      "outer": 75
+     },
+     {
+      "dn": 100,
+      "inner": 106.4,
+      "outer": 110
+     },
+     {
+      "dn": 150,
+      "inner": 155.0,
+      "outer": 160
      }
     ]
    }

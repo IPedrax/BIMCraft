@@ -33,6 +33,18 @@ fn kinds(n: &Value) -> Vec<String> {
     n["warnings"].as_array().unwrap().iter().map(|w| w["kind"].as_str().unwrap().to_string()).collect()
 }
 
+/// A session whose pipe and conduit types join with no fittings and are of no system: networks of runs alone.
+fn bare() -> Session {
+    let mut s = Session::new();
+    for category in ["pipe", "conduit"] {
+        let names: Vec<String> = s.model.types.runs[category].keys().cloned().collect();
+        for name in names {
+            s.execute("type", &json!({"category": category, "name": name, "routing": null, "system": null})).unwrap();
+        }
+    }
+    s
+}
+
 #[test]
 fn pipes_end_to_end_are_one_network_with_two_open_ends() {
     let mut s = Session::new();
@@ -120,7 +132,7 @@ fn a_waste_and_a_cold_water_connector_in_one_network_are_warned_of() {
 
 #[test]
 fn a_pipe_met_along_its_length_is_split_there_and_warned_of() {
-    let mut s = Session::new();
+    let mut s = bare();
     let main = pipe(&mut s, json!([[0, 0], [4000, 0]]), json!({"offset": 500}))[0];
     pipe(&mut s, json!([[1000, 0], [1000, 2000]]), json!({"offset": 500}));
     let n = net(&mut s, json!({}));
@@ -136,7 +148,7 @@ fn a_pipe_met_along_its_length_is_split_there_and_warned_of() {
 
 #[test]
 fn a_drain_that_narrows_downstream_is_warned_of() {
-    let mut s = Session::new();
+    let mut s = bare();
     made(&mut s, "component", json!({"family": "WC", "at": [0, 0]}));
     // The WC's waste down a 110 to a node, then on down a 50.
     pipe(&mut s, json!([[0, -300], [2000, -300]]), json!({"offset": 0, "end_offset": -40, "type": "PVC 110"}));
@@ -144,7 +156,7 @@ fn a_drain_that_narrows_downstream_is_warned_of() {
     let n = net(&mut s, json!({}));
     assert_eq!(kinds(&n), vec!["smaller_downstream"], "{n}");
     // The other way round, widening as it goes down, is right.
-    let mut s = Session::new();
+    let mut s = bare();
     made(&mut s, "component", json!({"family": "WC", "at": [0, 0]}));
     pipe(&mut s, json!([[0, -300], [2000, -300]]), json!({"offset": 0, "end_offset": -40, "type": "PVC 50"}));
     pipe(&mut s, json!([[2000, -300], [4000, -300]]), json!({"offset": -40, "end_offset": -80, "type": "PVC 110"}));
@@ -183,7 +195,7 @@ fn what_it_cant_use_is_refused_and_changes_nothing() {
 
 #[test]
 fn a_stack_standing_upright_joins_the_drain_at_its_foot() {
-    let mut s = Session::new();
+    let mut s = bare();
     // A stack from 2500 down to the floor (the same point twice, two heights), then a drain on from its foot.
     let stack = pipe(&mut s, json!([[0, 0], [0, 0]]), json!({"offset": 2500, "end_offset": 0, "type": "PVC 110"}))[0];
     let drain = pipe(&mut s, json!([[0, 0], [3000, 0]]), json!({"offset": 0, "end_offset": -60, "type": "PVC 110"}))[0];
@@ -282,7 +294,7 @@ fn the_graph_joins_a_duct_and_its_fitting_by_their_ports() {
 
 #[test]
 fn a_conduit_network_is_found_as_a_pipe_one_is() {
-    let mut s = Session::new();
+    let mut s = bare();
     let ids = made(&mut s, "conduit", json!({"points": [[0, 0], [3000, 0], [3000, 2000]], "offset": 2500}));
     assert_eq!(ids.len(), 2);
     let n = net(&mut s, json!({"carrier": "conduit"}));
@@ -325,4 +337,20 @@ fn carriers_never_join_each_other() {
     carriers.sort();
     carriers.dedup();
     assert_eq!(carriers.len(), 4, "{carriers:?}");
+}
+
+#[test]
+fn fittings_the_solver_placed_join_their_pipes_at_the_joint_with_no_loop_or_warning() {
+    let mut s = Session::new();
+    // An L and a branch onto its first leg: an elbow at the corner, a tee splitting the leg.
+    pipe(&mut s, json!([[0, 0], [3000, 0], [3000, 2000]]), json!({"type": "PVC Water"}));
+    pipe(&mut s, json!([[1500, 0], [1500, -1500]]), json!({"type": "PVC Water"}));
+    let n = net(&mut s, json!({}));
+    assert_eq!(kinds(&n), Vec::<String>::new(), "{n}");
+    assert_eq!(n["groups"].as_array().unwrap().len(), 1, "{n}");
+    // A tree: one edge fewer than its nodes, so no second way round a joint through a fitting's connectors.
+    let (nodes, edges) = (n["nodes"].as_array().unwrap().len(), n["edges"].as_array().unwrap().len());
+    assert_eq!(edges + 1, nodes, "{n}");
+    // The pipes' open ends are the three far ends.
+    assert_eq!(n["open"].as_array().unwrap().len(), 3, "{n}");
 }

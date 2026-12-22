@@ -119,6 +119,41 @@ The core caches what it works out from the model and keeps the whole computation
   tests held to the ports made of every element. `routing::ports::dirty` is the joints an edit touched: what routing solves
   after a command, never a scan of the model ([routing](../../docs/areas/routing.md)). `routing/graph.rs`: one carrier's
   network (nodes, edges through fittings, groups, open ends, warnings), worked out on request; `network.rs` answers with it.
+- `routing/contract.rs`: the fitting contract (`Family::routing`), which `Family::check` holds a fitting family to by working it
+  out at two sizes and two angles. `routing/starters.rs`: the built-in fittings for the four carriers, which keep it
+  ([routing](../../docs/areas/routing.md#the-fitting-contract)).
+- `routing/solve.rs`: the solver: each joint classified, its fitting selected by the preference and placed (tilted where its
+  frame isn't level), runs split at tees, what doesn't fit warned of; `solve::keep` after every undoable command (engine,
+  after `groups::keep`) over the dirty joints and their runs' far ends, held in tests to `solve_all` (nothing more to do).
+  `routing/fitting.rs`: `Component::fitting` (`FittingOf`: the run each connector joins, `auto`, `kept_type`) and the cut
+  ends a run is drawn, scheduled and exported between (`fitting::cuts`, `drawn`, `cut_length`), found through the lookup's
+  referrers ([routing](../../docs/areas/routing.md#the-solver)). `commands/fittings.rs`: `fittings`, `fitting`, `cap_open_ends`.
+- `routing/tools.rs`: what a front end draws with: a draw tool's preview (its command run on a copy), a fitting's `+`/`−`
+  grips, the open ends Show Disconnects marks, a type's sizes and what a start point inherits. `commands/connect.rs`:
+  `connect`, Revit's Connect Into ([routing](../../docs/areas/routing.md#the-desktop-drawing-with-fittings)).
+- `routing/system.rs`: the system a run is of, its type's, its colour, and a type's insulation
+  ([routing](../../docs/areas/routing.md#systems-and-their-colours)). `routing/shape.rs`: what a run and a tray's fitting look
+  like in 3D by detail level: hollow, solid, a ladder, a line; the insulation's shell. `routing/draw.rs`: drawing in any view:
+  what a click lands on, the height it starts at, the riser a changed offset makes
+  ([routing](../../docs/areas/routing.md#drawing-in-every-view)).
+- Auto-routing ([routing](../../docs/areas/routing.md#auto-routing-route-and-generate-layout)): `routing/astar.rs` A* on a
+  grid of cells round a route's ends, obstacles grown by the run's half size and clearance, walls crossed at a cost, bends
+  counted; `routing/layout.rs` Generate Layout's network, perimeter and intersections solutions. `commands/route.rs`:
+  `route` and `generate_layout` (with `avoid`, a tree grown by the search), and the way `connect` takes.
+- The pipe layer ([routing](../../docs/areas/routing.md#the-pipe-layer-slope-drainage-fittings-and-sizing-on-the-model)):
+  `routing/dwv.rs` the plumbing code's fittings by direction (`fittings_by_orientation`) and least slopes (`pipe_slopes`);
+  `routing/slope.rs` a pipe's fall, the least-slope check and `slope`'s re-grading; `routing/sizing.rs` a system's pipes as a
+  tree from its start, sized by `water_size`, `drain_size`, `vent_size` and `storm_size` given `system`, and `apply`.
+- The duct, tray and conduit layers ([routing](../../docs/areas/routing.md#ducts-trays-and-conduits)): `routing/carriers.rs`
+  the codes' duct fittings (elbow ratios, transition angle), tray bend radii and conduit bend radii, a run's roll, a conduit
+  landing on a tray (`landing`) and a conduit bent in the run (`bends`).
+  `commands/pipe_layer.rs`: `slope` and those commands' system mode.
+- Drawing and exchange ([routing](../../docs/areas/routing.md#in-plan-one-line-or-two-rises-and-drops-crossings)):
+  `routing/display.rs` single or double line by detail level, rise and drop (`leaves`), the project's `routing_settings`
+  (`Model::routing_settings`) and where a lower run breaks (`split`, `band`, `crossing`), drawn by `render::routed_runs`;
+  `routing/exchange.rs` the model's ports and which are joined, written by `ifc::ports` and read back into a fitting's `joins`
+  by `import.rs`; `routing::fitting::described` a fitting's Part, Size, Angle, System and Carrier for schedules (by carrier:
+  `pipefitting`…). `commands/routing_display.rs`: `routing_settings`.
 - `rooms.rs`: rooms' boundaries, each level's found once for the model, its plan kept with `derived`. `shared.rs`: copy-on-write
   geometry definitions and allocation identities.
 - `ids/revisions.rs`: runtime revision columns. `bounds.rs`: byte-budgeted conservative primitive bounds. `family/bounds.rs`:

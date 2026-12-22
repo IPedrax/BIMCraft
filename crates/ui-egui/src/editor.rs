@@ -699,6 +699,9 @@ pub(crate) struct FamilyEditor {
     kind: Option<String>,
     /// The IFC class a generic family from IFC remembers: set with the `family` command or by the import, kept as it is here.
     ifc: Option<IfcClass>,
+    /// A fitting family's contract with the solver, as the family has it: set with the `family` command, kept as it is here,
+    /// so a fitting saved or copied from the editor stays one (`Family::check` still holds its connectors to it).
+    routing: Option<bimcraft_core::routing::FittingRole>,
     /// How a door's or a window's leaves open; none, not said.
     operation: Option<Operation>,
     /// Its options (Family Category and Parameters, Properties' Other group), as the document edits them (`options.rs`).
@@ -963,6 +966,7 @@ impl FamilyEditor {
             dimensions: f.dimensions.clone(),
             kind: f.kind.clone(),
             ifc: f.ifc.clone(),
+            routing: f.routing.clone(),
             operation: f.operation,
             options: options::OptionsText::of(f),
             selection: Default::default(),
@@ -1340,6 +1344,7 @@ impl FamilyEditor {
             region_types: self.styles.region_types.clone(),
             groups: self.groups.clone(),
             arrays: self.arrays.clone(),
+            routing: self.routing.clone(),
             ..Family::default()
         };
         // A symbol deleted is gone from its group; a group left empty goes, with its array.

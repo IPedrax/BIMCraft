@@ -252,6 +252,13 @@ sheet's width, hiding a placed schedule only on sheets, subtotal rows between gr
 no date fields), per-column unit overrides (project units apply; `show_units` toggles the unit's display), and deleting
 or renaming named styles.
 
+## Pipes, ducts, trays and conduits, and their fittings
+
+A routed run's **Length** is its cut length, between the connectors of the fittings at its ends, since fittings are placed at
+joints (routing R-4); **Centre Line Length** is its line from joint to joint, what Length was before. Fittings are scheduled
+by carrier (`pipefitting`, `ductfitting`, `cabletrayfitting`, `conduitfitting`) with their Part, Size, Angle, System and
+Carrier: [routing](routing.md#schedules-of-runs-and-fittings).
+
 ## The same numbers as Revit
 
 `crosscheck.rs` holds the numbers schedules show against Revit's ([tools/revit-crosscheck](../../tools/revit-crosscheck/README.md)):

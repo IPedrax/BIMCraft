@@ -121,6 +121,8 @@ const RAIL: Rgb = Rgb(120, 122, 128);
 const STRUCTURE: Rgb = Rgb(182, 184, 190);
 /// Steel, darker than the concrete round it.
 const REBAR: Rgb = Rgb(92, 96, 104);
+/// Insulation of no material, a glass wool's yellow.
+const INSULATION: Rgb = Rgb(236, 224, 160);
 /// A component's form made of nothing the library has.
 const COMPONENT: Rgb = Rgb(214, 204, 188);
 /// Room around a fitted model, px.
@@ -244,6 +246,9 @@ const TEXTURE: u32 = 0x003f_ffff;
 const PART: u32 = 0x00c0_0000;
 const PANEL: u32 = 0x0040_0000;
 const MULLION: u32 = 0x0080_0000;
+/// On nothing of a curtain wall: a run or a fitting in its system's colour, which its edges take too where a view draws lines
+/// alone ([`Tri::edge`]).
+const SYSTEM: u32 = 0x00c0_0000;
 
 /// The part of a curtain wall a skin is on, if any.
 fn part_of(tex: u32) -> Option<crate::curtain::PartKind> {
@@ -290,8 +295,10 @@ impl Tri {
         look.surface_of(self.curtain_part(), self.owner, self.color)
     }
 
-    /// The colour of its edges in `look`.
-    fn edge(&self, look: &Look, base: Rgb) -> Rgb {
+    /// The colour of its edges in `look`: dark unless it says; with `lines`, in a picture of lines alone (hidden line,
+    /// wireframe, a section's), a run's or a fitting's its system's colour, as in plan.
+    fn edge(&self, look: &Look, lines: bool) -> Rgb {
+        let base = if lines && self.tex & PART == SYSTEM { self.color } else { EDGE };
         look.sub_edge(self.owner, self.part).unwrap_or_else(|| look.edge_of(self.curtain_part(), self.owner, base))
     }
 }
@@ -2839,6 +2846,166 @@ fn solids_in(m: &Model, elements: &[(Id, &Element)], index: Option<&walls::Index
     solids_in_with(m, elements, index, &mut crate::component_geometry::Components::new(m))
 }
 
+/// The colour and the skin of element `e` in 3D: its system's colour (a run's or a fitting's, [`Model::system_colour`]), no
+/// texture over it, as see-through as its material; without one, its material's, or `plain` where it has none.
+fn system_skin(m: &Model, e: &Element, material: &str, plain: Rgb) -> (Rgb, u32) {
+    let tex = skin(m, material);
+    match m.system_colour(e) {
+        Some([r, g, b]) => (Rgb(r, g, b), tex & !TEXTURE | SYSTEM),
+        None => (m.materials.get(material).map_or(plain, |x| Rgb(x.color[0], x.color[1], x.color[2])), tex),
+    }
+}
+
+/// How see-through the shell of a run's insulation is, percent: the run shows through it.
+const INSULATION_CLEAR: u32 = 55;
+
+/// The colour and the skin of insulation of material `name`.
+fn insulation_skin(m: &Model, name: &str) -> (Rgb, u32) {
+    let tex = skin(m, name);
+    let clear = (tex >> 24).max(INSULATION_CLEAR) << 24;
+    (m.materials.get(name).map_or(INSULATION, |x| Rgb(x.color[0], x.color[1], x.color[2])), clear | (tex & TEXTURE))
+}
+
+/// Routed run `id` (`e`, of `carrier`, its line `g`), in `paint`: its shape at Fine, its solid shape at the other levels, each
+/// in its own Visibility Settings, and its insulation's shell ([`crate::routing::shape`]). Cut back to the fittings at its
+/// ends (#603: a fitting fills the joint), its other ends mitred as its outline is.
+fn routed_solids(
+    out: &mut Vec<Solid>,
+    m: &Model,
+    (id, e): (Id, &Element),
+    carrier: crate::routing::Carrier,
+    g: &crate::runs::Geom,
+    (color, tex): (Rgb, u32),
+    index: Option<&walls::Index>,
+) {
+    use crate::routing::shape;
+    use crate::runs::{Swept, clip_tube};
+    let mesh = |tris: Vec<[P3; 3]>, caps: usize, round: bool, vis: u32, (color, tex): (Rgb, u32)| Solid::Mesh {
+        owner: id,
+        color,
+        tex,
+        tris,
+        caps,
+        round,
+        shared: false,
+        cut: true,
+        vis,
+        part: 0,
+        flat_top: false,
+        skins: None,
+    };
+    let (drawn, fitted) = crate::routing::fitting::drawn(m, id, g);
+    let own = (color, tex);
+    let insulation = m.run_insulation(e).map(|i| {
+        let duct = if carrier == crate::routing::Carrier::Duct { crate::family::visibility::DUCT } else { 0 };
+        (i.thickness, crate::family::visibility::INSULATION | duct, insulation_skin(m, &i.material))
+    });
+    if g.round {
+        let ends = [false, true].map(|at_end| crate::runs::end_cuts(m, id, at_end, g, index).unwrap_or_default());
+        let k = shape::bore(m, e, g.width);
+        // An end mitred by one plane is hollow to it; one cut by more (a tee without a fitting) is drawn solid to its joint.
+        let planes = [0, 1].map(|i| ends[i].first().map(|c| (c.0, c.1)));
+        let (mut tris, mut caps) = if ends.iter().all(|c| c.len() <= 1) {
+            shape::tube(&drawn, k, planes)
+        } else {
+            let (t, c) = drawn.tube();
+            clip_tube(t, c, &ends.concat())
+        };
+        let (mut whole, mut whole_caps) = drawn.tube();
+        if ends.iter().any(|c| !c.is_empty()) {
+            (whole, whole_caps) = clip_tube(whole, whole_caps, &ends.concat());
+        }
+        // A conduit bent in the run draws its half of each bend, as short tubes' sides along the arc.
+        if matches!(e, Element::Conduit(_)) {
+            for b in crate::routing::carriers::bends(m, id).into_iter().flatten() {
+                for w in b.half_arc(8).windows(2) {
+                    let (t, c) = crate::runs::Geom { a: w[0], b: w[1], ..*g }.tube();
+                    let sides: Vec<[P3; 3]> = t.into_iter().skip(c).collect();
+                    tris.extend(sides.iter().copied());
+                    whole.extend(sides);
+                }
+            }
+        }
+        caps = caps.min(tris.len());
+        whole_caps = whole_caps.min(whole.len());
+        out.push(mesh(tris, caps, true, shape::fine(), own));
+        out.push(mesh(whole, whole_caps, true, shape::solid(carrier), own));
+        if let Some((t, vis, paint)) = insulation {
+            let shell = crate::runs::Geom { width: g.width + 2.0 * t, depth: g.width + 2.0 * t, ..drawn };
+            let (tris, caps) = shape::tube(&shell, g.width / shell.width, planes);
+            out.push(mesh(tris, caps, true, vis, paint));
+        }
+        return;
+    }
+    // Its sheets swept to where its outline ends: at a fitting square, at a joint without one mitred.
+    let caps =
+        [false, true].map(|at_end| if fitted[usize::from(at_end)] { None } else { crate::runs::joined_cap(m, id, at_end, g, index) });
+    let sheets = |out: &mut Vec<Solid>, rects: &[shape::Rect], vis: u32, (color, tex): (Rgb, u32)| {
+        if g.vertical() {
+            out.extend(rects.iter().map(|r| mesh(shape::boxed(&drawn, r, 0.0, drawn.length()), 4, false, vis, (color, tex))));
+            return;
+        }
+        let pieces: Vec<crate::profiles::Piece> = rects.iter().map(|(lo, hi)| crate::profiles::Piece::Rect(*lo, *hi)).collect();
+        for piece in drawn.swept(&pieces, [caps[0].as_deref(), caps[1].as_deref()]) {
+            out.push(match piece {
+                Swept::Prism(ring, bottom, top) => Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis },
+                Swept::Mesh(tris, caps) => mesh(tris, caps, false, vis, (color, tex)),
+            });
+        }
+    };
+    sheets(out, &shape::sheets(m, e, carrier, g.width, g.depth), shape::fine(), own);
+    if carrier == crate::routing::Carrier::CableTray {
+        let rungs = shape::ladder(m, e, &drawn);
+        out.extend(rungs.iter().map(|(r, s0, s1)| mesh(shape::boxed(&drawn, r, *s0, *s1), 4, false, shape::fine(), own)));
+    }
+    let (_, bottom, top) = drawn.prism();
+    let ring = crate::runs::outline_in(m, id, index);
+    out.push(Solid::Prism { owner: id, color, tex, ring, bottom, top, curve: None, part: 0, vis: shape::solid(carrier) });
+    if let Some((t, vis, paint)) = insulation {
+        let (a, b) = (g.width / 2.0, g.depth / 2.0);
+        let round = [
+            (P2(-a - t, -b - t), P2(a + t, -b)),
+            (P2(-a - t, b), P2(a + t, b + t)),
+            (P2(-a - t, -b), P2(-a, b)),
+            (P2(a, -b), P2(a + t, b)),
+        ];
+        sheets(out, &round, vis, paint);
+    }
+}
+
+/// Element `id`'s solids as rings in plan, each from one height to another: auto-routing's obstacles (`routing::astar`). A
+/// box, slab or prism keeps its outline; a form's triangles their box.
+pub(crate) fn plan_shapes(m: &Model, id: Id, e: &Element) -> Vec<(Vec<P2>, f64, f64)> {
+    let span = |ps: &[P3]| ps.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p[2]), b.max(p[2])));
+    solids_in(m, &[(id, e)], None)
+        .iter()
+        .filter_map(|s| {
+            let corners = s.corners();
+            let (lo, hi) = span(&corners);
+            let ring: Vec<P2> = match s {
+                Solid::Prism { ring, .. } => ring.clone(),
+                Solid::Slab { face, .. } => face.iter().map(|p| P2(p[0], p[1])).collect(),
+                Solid::Box { .. } => corners.iter().step_by(2).map(|p| P2(p[0], p[1])).collect::<Vec<_>>(),
+                Solid::Mesh { .. } => {
+                    let (mut a, mut b) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+                    for p in &corners {
+                        a = [a[0].min(p[0]), a[1].min(p[1])];
+                        b = [b[0].max(p[0]), b[1].max(p[1])];
+                    }
+                    vec![P2(a[0], a[1]), P2(b[0], a[1]), P2(b[0], b[1]), P2(a[0], b[1])]
+                }
+            };
+            let ring = match s {
+                // A box's four plan corners in order round it.
+                Solid::Box { .. } if ring.len() == 4 => vec![ring[0], ring[1], ring[3], ring[2]],
+                _ => ring,
+            };
+            (ring.len() >= 3 && lo.is_finite() && hi.is_finite() && ring.iter().all(|p| p.0.is_finite() && p.1.is_finite()))
+                .then_some((ring, lo, hi))
+        })
+        .collect()
+}
+
 /// [`solids_in`], its families' geometry from `components`.
 fn solids_in_with(
     m: &Model,
@@ -2902,13 +3069,15 @@ fn solids_in_with(
             // section, its pieces swept along it and cut by those planes too, which a section cuts.
             crate::model::run_arm!(r) => {
                 if let (Some(t), Some(g)) = (m.run_type(e), m.run_geom(e)) {
-                    let g = if !crate::runs::joinable(&g) && (r.start_extension != 0.0 || r.end_extension != 0.0) {
-                        g.extended(r.start_extension, r.end_extension)
-                    } else {
-                        g
-                    };
-                    let color = m.materials.get(&t.material).map_or(STRUCTURE, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-                    let tex = skin(m, &t.material);
+                    // A run that doesn't join reaches past its ends as far as its extensions, where no fitting stands.
+                    let fitted = crate::routing::fitting::drawn(m, id, &g).1;
+                    let [a, b] = [(fitted[0], r.start_extension), (fitted[1], r.end_extension)].map(|(f, v)| if f { 0.0 } else { v });
+                    let g = if !crate::runs::joinable(&g) && (a != 0.0 || b != 0.0) { g.extended(a, b) } else { g };
+                    let (color, tex) = system_skin(m, e, &t.material, STRUCTURE);
+                    if let Some((carrier, _)) = crate::routing::preference::routed(e) {
+                        routed_solids(&mut out, m, (id, e), carrier, &g, (color, tex), index);
+                        continue;
+                    }
                     // A steel section's pieces end where its outline does: cut by the planes of its joints.
                     let swept = t.profile.as_ref().map_or_else(Vec::new, |p| {
                         let [start, end] = [false, true].map(|at_end| crate::runs::joined_cap(m, id, at_end, &g, index));
@@ -3070,10 +3239,39 @@ fn solids_in_with(
             Element::Component(c) => {
                 let cut = m.families.get(&c.family).is_some_and(crate::family::Family::cuts_in_views);
                 let x = m.component_placement(c).axes[0];
+                // A fitting is of its runs' system and in their insulation.
+                let system = m.system_colour(e);
+                let insulation = m.fitting_insulation(c).map(|(carrier, i)| {
+                    let duct = if carrier == crate::routing::Carrier::Duct { crate::family::visibility::DUCT } else { 0 };
+                    (i.thickness, crate::family::visibility::INSULATION | duct, insulation_skin(m, &i.material))
+                });
+                let mut shells = Vec::new();
                 for piece in components.solids(c) {
-                    let color = m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2]));
-                    let tex = skin(m, &piece.material);
+                    let (color, tex) = match system {
+                        Some([r, g, b]) => (Rgb(r, g, b), skin(m, &piece.material) & !TEXTURE | SYSTEM),
+                        None => (
+                            m.materials.get(&piece.material).map_or(COMPONENT, |x| Rgb(x.color[0], x.color[1], x.color[2])),
+                            skin(m, &piece.material),
+                        ),
+                    };
                     let skins = component_skins(m, c, &piece, (color, tex));
+                    // The shell round it of the insulation of the runs it joins.
+                    if let Some((t, vis, (color, tex))) = insulation {
+                        shells.push(Solid::Mesh {
+                            owner: id,
+                            color,
+                            tex,
+                            tris: crate::routing::shape::grown(&piece.tris, t),
+                            caps: piece.caps,
+                            round: piece.round,
+                            shared: false,
+                            cut,
+                            vis,
+                            part: 0,
+                            flat_top: false,
+                            skins: None,
+                        });
+                    }
                     out.push(Solid::Mesh {
                         owner: id,
                         color,
@@ -3089,6 +3287,7 @@ fn solids_in_with(
                         details: skins,
                     });
                 }
+                out.extend(shells);
             }
             // Each tread a block from the floor up to it, each landing a slab up to its top; the last
             // riser of a run climbs onto a landing, or the floor above.
@@ -4341,13 +4540,16 @@ pub(crate) struct Stroke {
     pub ends: [P3; 2],
     pub vis: u32,
     pub sub: Option<&'static str>,
+    /// The colour it is drawn in unless the view says: [`EDGE`], or a tray's system's.
+    pub color: Rgb,
 }
 
-/// Every component's model lines and every toposolid's lines, in the elements' order.
+/// Every component's model lines, every toposolid's lines and every tray's line at Coarse, in the elements' order.
 pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
     let mut out = Vec::new();
     if m.families.values().all(|f| f.model_lines.is_empty())
         && !m.elements.values().any(|e| matches!(e, Element::Toposolid(_) | Element::Toposurface(_)))
+        && !crate::routing::shape::any_lines(m)
     {
         return out;
     }
@@ -4359,6 +4561,11 @@ pub(crate) fn strokes_of(m: &Model) -> Vec<Stroke> {
 
 /// Element `owner`'s model lines (`e`, a component, a door or a window), or a toposolid's lines, onto `out`.
 pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Vec<Stroke>) {
+    let trays = crate::routing::shape::lines(m, owner, e);
+    if !trays.is_empty() {
+        let color = m.system_colour(e).map_or(EDGE, |[r, g, b]| Rgb(r, g, b));
+        out.extend(trays.into_iter().map(|ends| Stroke { owner, ends, vis: crate::routing::shape::coarse(), sub: None, color }));
+    }
     let (lines, placement) = match e {
         Element::Toposolid(t) => return toposolid_strokes(m, owner, t, out),
         Element::Toposurface(t) => {
@@ -4371,6 +4578,7 @@ pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Ve
                     ends: [lift(*a), lift(*b)],
                     vis: 0,
                     sub: Some(c.sub.surface_key()),
+                    color: EDGE,
                 }));
             }
             return;
@@ -4394,7 +4602,7 @@ pub(crate) fn strokes_of_element(m: &Model, owner: Id, e: &Element, out: &mut Ve
     };
     let x = placement.axes[0];
     for (ends, vis, sub) in lines {
-        out.push(Stroke { owner, ends, vis: crate::family::visibility::packed(vis, P2(x[0], x[1])), sub });
+        out.push(Stroke { owner, ends, vis: crate::family::visibility::packed(vis, P2(x[0], x[1])), sub, color: EDGE });
     }
 }
 
@@ -4408,11 +4616,17 @@ fn toposolid_strokes(m: &Model, owner: Id, t: &crate::model::Toposolid, out: &mu
     let lift = |p: P2, z: f64| [p.0, p.1, z + OVER_GROUND];
     for c in crate::site::contours::lines(m, t) {
         for (a, b) in c.lines {
-            out.push(Stroke { owner, ends: [lift(a, c.z), lift(b, c.z)], vis: 0, sub: Some(c.sub.key()) });
+            out.push(Stroke { owner, ends: [lift(a, c.z), lift(b, c.z)], vis: 0, sub: Some(c.sub.key()), color: EDGE });
         }
     }
     for [a, b] in crate::site::topo::folds(m, t) {
-        out.push(Stroke { owner, ends: [lift(P2(a[0], a[1]), a[2]), lift(P2(b[0], b[1]), b[2])], vis: 0, sub: Some("toposolidfolding") });
+        out.push(Stroke {
+            owner,
+            ends: [lift(P2(a[0], a[1]), a[2]), lift(P2(b[0], b[1]), b[2])],
+            vis: 0,
+            sub: Some("toposolidfolding"),
+            color: EDGE,
+        });
     }
 }
 
@@ -4445,8 +4659,10 @@ struct Span {
 /// tube the round runs of a material are.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 enum ShapeKey {
-    Family(crate::component_geometry::Key),
-    Tube(String),
+    /// With the colour of its system where it is a fitting between runs of one.
+    Family(crate::component_geometry::Key, Option<[u8; 3]>),
+    /// Its material, the thousandths of its radius its bore is (0, solid) and its colour, a run's system's.
+    Tube(String, u32, [u8; 3]),
     /// A curtain wall's box part: its material, and its size to the last bit.
     Part(String, [u64; 3]),
 }
@@ -6764,7 +6980,7 @@ impl Scene {
                 let Some(t) = self.tris.get(i).filter(|t| t.seen_in(look) && tints.contains_key(&t.owner) == tinted) else {
                     continue;
                 };
-                let color = tints.get(&t.owner).copied().unwrap_or_else(|| t.edge(look, EDGE));
+                let color = tints.get(&t.owner).copied().unwrap_or_else(|| t.edge(look, true));
                 if let Some((p, q)) = wire_line(cam, look.section_box(), [a, b], (w, h)) {
                     strokes.push((i as u32, color, p, q));
                 }
@@ -6822,7 +7038,7 @@ impl Scene {
                 if !(look.shows(st.owner) && look.forms_show(st.vis, false)) {
                     continue;
                 }
-                let Some(base) = look.line_edge(st.owner, st.sub, EDGE) else { continue };
+                let Some(base) = look.line_edge(st.owner, st.sub, st.color) else { continue };
                 let Rgb(r, g, bl) = tints.get(&st.owner).copied().unwrap_or(base);
                 let Some((p, q)) = wire_line(cam, look.section_box(), st.ends, (w, h)) else { continue };
                 let slot = owners.len() as u32;
@@ -7124,7 +7340,7 @@ impl Scene {
             let tint = owner_at(k).and_then(|o| tints.get(&o));
             // An edge is drawn in the colour the view gives the edges of what it bounds.
             let edge_of =
-                || [k, k + 1, k + w].into_iter().find_map(|k| tri(k).and_then(|t| self.tris.get(t))).map_or(EDGE, |t| t.edge(look, EDGE));
+                || [k, k + 1, k + w].into_iter().find_map(|k| tri(k).and_then(|t| self.tris.get(t))).map_or(EDGE, |t| t.edge(look, flat));
             let c = match (edge, dot(k), tri(k).and_then(|t| shaded(t, k, &curve_lit, &depth))) {
                 (_, Some((owner, c)), _) => tints.get(&owner).map_or(c, |t| mix(c, *t)),
                 (true, ..) => tint.copied().unwrap_or_else(edge_of),
@@ -7196,7 +7412,7 @@ impl Scene {
             if !((plain || look.shows(st.owner)) && look.forms_show(st.vis, false)) {
                 continue;
             }
-            let Some(base) = look.line_edge(st.owner, st.sub, EDGE) else { continue };
+            let Some(base) = look.line_edge(st.owner, st.sub, st.color) else { continue };
             let Some((a, b)) = projected_stroke(cam, cut.map(|c| (c.lo, c.hi)), clip, st.ends) else { continue };
             let color = tints.get(&st.owner).copied().unwrap_or(base);
             let slot = owners.len() as u32;
