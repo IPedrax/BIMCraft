@@ -213,7 +213,7 @@ fn profile_room(family: &Family, values: &BTreeMap<String, Val>) -> Option<(P3, 
     for mark in crate::family::annotation::marks(family, values).unwrap_or_default() {
         match mark {
             crate::family::annotation::PaperMark::Line { pts: p, .. } => pts.extend(p),
-            crate::family::annotation::PaperMark::Fill { rings, .. } => pts.extend(rings.into_iter().flatten()),
+            crate::family::annotation::PaperMark::Fill { shape, .. } => pts.extend(shape.rings().flatten().copied()),
             crate::family::annotation::PaperMark::Dot { centre, radius } => {
                 pts.extend([P2(centre.0 - radius, centre.1 - radius), P2(centre.0 + radius, centre.1 + radius)]);
             }

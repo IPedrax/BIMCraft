@@ -1,5 +1,5 @@
 //! The Vietnamese preset, TCVN construction drawing conventions (TCVN 5570, TCVN 5671, TCVN 7285,
-//! TCVN 7583-1, TCVN 8): its sheets, line weights, object styles, text types, title block and section,
+//! TCVN 7583-1, TCVN 8): its sheets, line weights, object styles, text types and section,
 //! elevation, level and spot heads. The numbers are a starting point typed from public standard summaries;
 //! they are not a certification.
 
@@ -16,7 +16,6 @@ use crate::headings::{
 use crate::pen::{LineWeights, Pen};
 use crate::styles::ObjectStyle;
 use crate::text::TextType;
-use crate::titleblock::{Align as TbAlign, Field, Scope, Stroke, Text, TitleBlock};
 use crate::units::Units;
 
 /// The name the preset gives its owned types.
@@ -44,7 +43,7 @@ pub(super) fn line_weights(_units: Units) -> LineWeights {
 
 /// TCVN 5570 / TCVN 5671: hierarchy of cut and projected architectural and structural line weights.
 pub(super) fn object_styles() -> BTreeMap<&'static str, ObjectStyle> {
-    let style = |cut: f64, projection: f64| ObjectStyle { cut: Pen::nearest(cut), projection: Pen::nearest(projection) };
+    let style = |cut: f64, projection: f64| ObjectStyle::pens(Pen::nearest(projection), Pen::nearest(cut));
     BTreeMap::from([
         ("wall", style(0.50, 0.25)),
         ("column", style(0.70, 0.25)),
@@ -80,106 +79,6 @@ pub(super) fn dimension_style() -> DimensionStyle {
     }
 }
 
-/// Clean-room 185 x 45 mm metric construction title block for Vietnamese design documentation
-/// (inspired by common TCVN 5671 / TCVN 3821 sheet blocks, designed to fit A4 inside 20/5/5/5 margins).
-pub(super) fn title_block() -> TitleBlock {
-    let line = |points: Vec<crate::geom::P2>, pen: Pen| Stroke { points, closed: false, pen, color: None };
-    let mut lines = vec![
-        Stroke {
-            points: vec![crate::geom::P2(0.0, 0.0), crate::geom::P2(185.0, 0.0), crate::geom::P2(185.0, 45.0), crate::geom::P2(0.0, 45.0)],
-            closed: true,
-            pen: Pen::BORDER,
-            color: None,
-        },
-        // Left approval table (65 mm) and main project/sheet zone (120 mm).
-        line(vec![crate::geom::P2(65.0, 0.0), crate::geom::P2(65.0, 45.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(65.0, 35.0), crate::geom::P2(185.0, 35.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(65.0, 20.0), crate::geom::P2(185.0, 20.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(65.0, 10.0), crate::geom::P2(185.0, 10.0)], Pen::PROJECTION),
-        // Bottom right cells: stage, scale, sheet index/count.
-        line(vec![crate::geom::P2(135.0, 0.0), crate::geom::P2(135.0, 20.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(150.0, 10.0), crate::geom::P2(150.0, 20.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(168.0, 10.0), crate::geom::P2(168.0, 20.0)], Pen::PROJECTION),
-        line(vec![crate::geom::P2(135.0, 15.0), crate::geom::P2(185.0, 15.0)], Pen::FINE),
-    ];
-    // Left 65 mm: 4 sign-off rows (9 mm each above bottom 9 mm change/date band).
-    for x in [22.0, 45.0] {
-        lines.push(line(vec![crate::geom::P2(x, 0.0), crate::geom::P2(x, 45.0)], Pen::PROJECTION));
-    }
-    for y in [9.0, 18.0, 27.0, 36.0] {
-        lines.push(line(vec![crate::geom::P2(0.0, y), crate::geom::P2(65.0, y)], Pen::PROJECTION));
-    }
-
-    let text = |x: f64, y: f64, value: &str, size: f64, align: TbAlign| Text {
-        at: crate::geom::P2(x, y),
-        text: value.to_string(),
-        size,
-        angle: 0.0,
-        align,
-        color: None,
-        width_factor: 1.0,
-        wrap: None,
-    };
-    let wrapped = |x: f64, y: f64, value: &str, size: f64, align: TbAlign, width: f64, height: f64| Text {
-        wrap: Some([width, height]),
-        ..text(x, y, value, size, align)
-    };
-    let mut texts = vec![
-        wrapped(125.0, 40.0, "{ORGANIZATION}", 4.0, TbAlign::Center, 114.0, 8.0),
-        wrapped(125.0, 27.5, "{PROJECT}", 4.5, TbAlign::Center, 114.0, 13.0),
-        wrapped(100.0, 15.0, "{PROJECT_NUMBER}", 3.5, TbAlign::Center, 66.0, 8.0),
-        text(142.5, 17.0, "Giai đoạn", 1.8, TbAlign::Center),
-        text(159.0, 17.0, "Tỷ lệ", 1.8, TbAlign::Center),
-        text(176.5, 17.0, "Ký hiệu", 1.8, TbAlign::Center),
-        text(142.5, 12.0, "{STAGE}", 2.5, TbAlign::Center),
-        text(159.0, 12.0, "{SCALE}", 2.5, TbAlign::Center),
-        text(176.5, 12.0, "{SHEET_INDEX}/{SHEET_COUNT}", 2.5, TbAlign::Center),
-        wrapped(100.0, 5.0, "{SHEET_NAME}", 3.8, TbAlign::Center, 66.0, 8.0),
-        text(160.0, 5.0, "{SHEET_NUMBER}", 3.5, TbAlign::Center),
-    ];
-    for (y, role, by, date) in [
-        (40.5, "Chủ trì", "LEAD_BY", "LEAD_DATE"),
-        (31.5, "Thiết kế", "DESIGNED_BY", "DESIGNED_DATE"),
-        (22.5, "Kiểm tra", "CHECKED_BY", "CHECKED_DATE"),
-        (13.5, "Phê duyệt", "APPROVED_BY", "APPROVED_DATE"),
-        (4.5, "Hoàn thành", "ISSUE_REV", "ISSUE_DATE"),
-    ] {
-        texts.push(wrapped(2.0, y, role, 2.2, TbAlign::Left, 19.0, 7.0));
-        texts.push(wrapped(23.5, y, &format!("{{{by}}}"), 2.2, TbAlign::Left, 20.0, 7.0));
-        texts.push(wrapped(46.5, y, &format!("{{{date}}}"), 2.0, TbAlign::Left, 17.5, 7.0));
-    }
-    let field = |key: &str, label: &str, default: &str| Field {
-        key: key.to_string(),
-        label: label.to_string(),
-        scope: Scope::Sheet,
-        default: default.to_string(),
-    };
-    TitleBlock {
-        width: 185.0,
-        height: 45.0,
-        font: crate::text::LETTERING.to_string(),
-        drawing_area: None,
-        template_border: false,
-        sizes: ["A0", "A1", "A2", "A3", "A4"].into_iter().map(str::to_string).collect(),
-        lines,
-        fills: Vec::new(),
-        logos: Vec::new(),
-        texts,
-        fields: vec![
-            field("STAGE", "Giai đoan thiết kế", "BVTC"),
-            field("LEAD_BY", "Chủ trì", ""),
-            field("LEAD_DATE", "Ngày chủ trì", ""),
-            field("DESIGNED_BY", "Thiết kế", ""),
-            field("DESIGNED_DATE", "Ngày thiết kế", ""),
-            field("CHECKED_BY", "Kiểm tra", ""),
-            field("CHECKED_DATE", "Ngày kiểm tra", ""),
-            field("APPROVED_BY", "Phê duyệt", ""),
-            field("APPROVED_DATE", "Ngày duyệt", ""),
-            field("ISSUE_REV", "Phiên bản", "R0"),
-        ],
-    }
-}
-
 fn lettering(size: f64) -> TextType {
     TextType { font: crate::text::LETTERING.to_string(), size, ..TextType::default() }
 }
@@ -208,6 +107,7 @@ fn label(value: &str, at: [f64; 2]) -> Symbol {
             text_type: None,
             valign: VAlign::Middle,
             wrap: None,
+            box_height: None,
             angle: None,
             parts: Vec::new(),
         }),
@@ -362,8 +262,8 @@ pub(super) fn definition() -> StandardDefinition {
         text_types,
         text_type_name: Some(format!("{NAME} – 2.5")),
         annotation_families: annotation_families(),
-        title_block_name: Some(format!("{NAME} – Title Block")),
-        title_block: Some(title_block()),
+        title_block_name: None,
+        title_block: None,
     }
 }
 
@@ -385,17 +285,6 @@ mod tests {
         assert_eq!((a4.title_width, a4.title_height), (185.0, 45.0));
         assert!(!a4.folding_marks);
         assert!(sheet_margins("A0").folding_marks);
-    }
-
-    #[test]
-    fn the_vietnamese_title_block_passes_check() {
-        let block = title_block();
-        assert_eq!((block.width, block.height), (185.0, 45.0));
-        block.check("VN – Title Block").unwrap_or_else(|e| panic!("{e}"));
-        assert!(block.undefined().is_empty(), "{:?}", block.undefined());
-        assert!(block.texts.iter().any(|t| t.text == "{PROJECT}"));
-        assert!(block.texts.iter().any(|t| t.text == "Thiết kế"));
-        assert!(block.fields.iter().any(|f| f.key == "STAGE" && f.default == "BVTC"));
     }
 
     #[test]

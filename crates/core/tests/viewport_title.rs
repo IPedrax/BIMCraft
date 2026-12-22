@@ -469,7 +469,7 @@ mod tests {
         assert!(close(hidden_bounds[1].1, shown_bounds[1].1), "top unchanged: {hidden_bounds:?}");
 
         // The name and rule stay at their old places.
-        let paper = s.model.sheet(sheet_id(&s)).unwrap().paper().unwrap();
+        let paper = s.model.sheet_paper(sheet_id(&s)).unwrap();
         let rule_px_y = ((paper.1 - (bottom - 8.0)) * sheet::DENSITY) as f32;
         assert!(
             owner_prims(&hidden_d, id).iter().any(|p| matches!(p, Prim::Line { pts, .. } if pts.len() == 2 && (pts[0].1 - pts[1].1).abs() < 0.5 && (pts[0].1 - rule_px_y).abs() < 1.0)),
@@ -591,7 +591,7 @@ mod tests {
         let left = vp.at.0 - w / 2.0;
         let bottom = vp.at.1 - h / 2.0;
         let x = left + 12.0;
-        let paper = s.model.sheet(sheet_id(&s)).unwrap().paper().unwrap();
+        let paper = s.model.sheet_paper(sheet_id(&s)).unwrap();
         let rule_y = bottom - 8.0;
 
         // Baseline: hide only the scale, so the box is the name and the rule; box width is rule_len.

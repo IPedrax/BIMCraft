@@ -909,11 +909,12 @@ impl Drawing {
         }
         // Each such line in the pieces its pattern draws, in its place among the rest, with its owner, pen and subcategory:
         // their lines as the line was (cut or seen), their dots and lettering as a pattern's.
-        let mut subs = self.take_subs();
+        let (subs, caps) = (self.take_subs(), self.take_caps());
         let prims = std::mem::take(&mut self.prims);
         let (owners, parts, pens) = (std::mem::take(&mut self.owners), std::mem::take(&mut self.parts), std::mem::take(&mut self.pens));
         let mut next = drawn.into_iter().peekable();
-        for (i, ((((prim, owner), part), pen), sub)) in prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs.drain(..)).enumerate() {
+        let each = prims.into_iter().zip(owners).zip(parts).zip(pens).zip(subs).zip(caps).enumerate();
+        for (i, (((((prim, owner), part), pen), sub), cap)) in each {
             self.sub = sub;
             let pattern = next.next_if(|(j, _)| *j == i).map(|(_, p)| p);
             match (pattern, &prim, pen) {
@@ -924,10 +925,10 @@ impl Drawing {
                     }
                     for graphic in pattern.geometry(&pts, px_per_mm, self.width(pen), *color) {
                         let of = if matches!(graphic.prim, Prim::Line { .. }) { part } else { Part::LinePattern };
-                        keep(self, graphic.prim, owner, of, graphic.weighted.then_some(pen));
+                        keep(self, graphic.prim, owner, of, graphic.weighted.then_some(pen), cap);
                     }
                 }
-                _ => keep(self, prim, owner, part, pen),
+                _ => keep(self, prim, owner, part, pen, cap),
             }
         }
         self.sub = None;
