@@ -179,7 +179,7 @@ pub(crate) struct EaveOrigin {
 /// top, or the top. Two Cut - Square: the foot of its square face or its top, turned square to the slope. The one place that
 /// says where an eave is, for all that hangs from it.
 pub(crate) fn eave_origin(m: &Model, r: &Roof, k: usize, at: FasciaAt) -> EaveOrigin {
-    let under = m.roof_eave_height(r);
+    let under = m.eave_height(r, k);
     let thick = m.types.roof.get(&r.type_name).map_or(0.0, |t| t.thickness);
     let slope = if r.slope == 0.0 { 0.0 } else { r.edge_slopes().get(k).copied().unwrap_or(r.slope) };
     let (sin, cos) = (slope.to_radians().sin(), slope.to_radians().cos().max(1e-6));
