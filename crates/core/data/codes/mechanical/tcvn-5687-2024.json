@@ -1,0 +1,57 @@
+{
+ "code": "tcvn-5687-2024",
+ "discipline": "mechanical",
+ "name": "TCVN 5687:2024 (ventilation and air conditioning)",
+ "edition": "2024",
+ "region": "Vietnam",
+ "references": [
+  "TCVN 5687:2024 (Ventilation and Air Conditioning — Design Standard), outdoor air supply and indoor comfort parameters"
+ ],
+ "note": "Public minimum outdoor ventilation rates and indoor thermal comfort ranges from TCVN 5687:2024. A reference section typed from public summaries and unchecked against the full printed standard.",
+ "sections": {
+  "ventilation": {
+   "rates_per_person_m3h": [
+    {
+     "use": "residential",
+     "min_m3h_per_person": 25.0,
+     "approx_ls_per_person": 7.0
+    },
+    {
+     "use": "office",
+     "min_m3h_per_person": 25.0,
+     "approx_ls_per_person": 7.0
+    },
+    {
+     "use": "meeting_room",
+     "min_m3h_per_person": 20.0,
+     "approx_ls_per_person": 5.6
+    },
+    {
+     "use": "classroom",
+     "min_m3h_per_person": 16.0,
+     "approx_ls_per_person": 4.5
+    }
+   ],
+   "units": "m3/h per person and approximate L/s per person"
+  },
+  "ducts": {
+   "recommended_main_duct_velocity_ms": [6.0, 10.0],
+   "recommended_branch_duct_velocity_ms": [3.0, 5.0]
+  },
+  "design_conditions": {
+   "summer_indoor_temp_c": [23.0, 26.0],
+   "winter_indoor_temp_c": [20.0, 24.0],
+   "relative_humidity_pct": [55.0, 65.0]
+  }
+ },
+ "sources": {
+  "ventilation": "TCVN 5687:2024 public outdoor air supply baselines (unchecked)",
+  "ducts": "TCVN 5687:2024 general comfort HVAC air-speed guidance (unchecked)",
+  "design_conditions": "TCVN 5687:2024 typical indoor thermal comfort bands (unchecked)"
+ },
+ "kinds": {
+  "ventilation": "recommendation",
+  "ducts": "practice",
+  "design_conditions": "recommendation"
+ }
+}

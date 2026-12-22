@@ -1,0 +1,115 @@
+{
+ "code": "qcvn-06-2022",
+ "discipline": "architectural",
+ "name": "QCVN 06:2022/BXD (fire safety)",
+ "edition": "2022",
+ "region": "Vietnam",
+ "references": [
+  "QCVN 06:2022/BXD (National Technical Regulation on Fire Safety of Buildings and Constructions), Section 2 (fire resistance), Section 3 (evacuation routes and exits)"
+ ],
+ "note": "Public baseline egress and fire-resistance figures from QCVN 06:2022/BXD (typed from public summaries and unchecked against printed clauses). Exit widths and travel distances vary by building occupancy group (F1-F5) and occupant count.",
+ "sections": {
+  "stairs": {
+   "riser": 165,
+   "going": 290,
+   "riser_min": 120,
+   "riser_max": 220,
+   "going_min": 250,
+   "going_max": 400,
+   "step_min": 600,
+   "step_max": 640,
+   "width_min": 900,
+   "headroom": 2000,
+   "flight_rise_max": 3600,
+   "flight_risers_max": 18,
+   "landing_rule": "width",
+   "landing_length": 900,
+   "winders": false,
+   "walk_line": "centre",
+   "walk_line_offset": 300,
+   "winder_going_min": 250,
+   "winder_narrow_min": 150,
+   "nosing_min": 0,
+   "nosing_max": 30,
+   "open_risers": false,
+   "uniformity": 5,
+   "handrail_min": 850,
+   "handrail_max": 950,
+   "guard_min": 900
+  },
+  "doors": {
+   "clear_width_min": 800.0,
+   "clear_height_min": 1900.0,
+   "leaf_width_max": 1200.0,
+   "frame_allowance": 0.0,
+   "exempt": [
+    "closet",
+    "shaft",
+    "technical"
+   ]
+  },
+  "egress": {
+   "corridor_width_min": 1200.0,
+   "corridor_width_min_small": 1000.0,
+   "corridor_small_load": 50,
+   "dead_end_max": 25000.0,
+   "egress_headroom_min": 2000.0
+  },
+  "fire": {
+   "grades": [
+    {
+     "grade": "I",
+     "load_bearing_wall_rei": 150,
+     "column_r": 120,
+     "floor_slab_rei": 60,
+     "beam_r": 30
+    },
+    {
+     "grade": "II",
+     "load_bearing_wall_rei": 120,
+     "column_r": 90,
+     "floor_slab_rei": 45,
+     "beam_r": 15
+    },
+    {
+     "grade": "III",
+     "load_bearing_wall_rei": 90,
+     "column_r": 60,
+     "floor_slab_rei": 45,
+     "beam_r": 15
+    },
+    {
+     "grade": "IV",
+     "load_bearing_wall_rei": 45,
+     "column_r": 30,
+     "floor_slab_rei": 15,
+     "beam_r": 15
+    }
+   ],
+   "shaft_enclosure_ei_typical_min": 45
+  }
+ },
+ "sources": {
+  "stairs.riser_max": "QCVN 06:2022/BXD 3.4.2, typical escape stair riser up to 220 mm (unchecked)",
+  "stairs.going_min": "QCVN 06:2022/BXD 3.4.2, escape stair tread at least 250 mm (unchecked)",
+  "stairs.flight_risers_max": "QCVN 06:2022/BXD 3.4.3, 3 to 18 risers per flight (unchecked)",
+  "stairs.width_min": "QCVN 06:2022/BXD 3.4.1, baseline 900 mm minimum clear flight width for small occupancy (larger buildings require 1050-1350 mm, unchecked)",
+  "stairs.winders": "QCVN 06:2022/BXD 3.4.2, tapered treads generally disallowed on escape stairs (unchecked)",
+  "doors.clear_width_min": "QCVN 06:2022/BXD 3.2.9, 800 mm baseline clear exit door width (wider for high-occupancy rooms, unchecked)",
+  "doors.clear_height_min": "QCVN 06:2022/BXD 3.2.9, 1900 mm minimum clear height of emergency exit doors (unchecked)",
+  "egress": "QCVN 06:2022/BXD Section 3 public corridor and egress baselines (unchecked)",
+  "fire": "QCVN 06:2022/BXD Table 4 public fire-resistance ratings in minutes (unchecked)"
+ },
+ "kinds": {
+  "stairs.riser": "practice",
+  "stairs.going": "practice",
+  "stairs.headroom": "forgiving",
+  "stairs.flight_rise_max": "forgiving",
+  "stairs.guard_min": "forgiving",
+  "doors.leaf_width_max": "practice",
+  "doors.frame_allowance": "assumption",
+  "doors.exempt": "assumption",
+  "egress": "requirement",
+  "fire": "requirement"
+ }
+}

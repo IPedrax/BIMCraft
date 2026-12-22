@@ -1,0 +1,49 @@
+{
+ "code": "tcvn-4513-4474",
+ "discipline": "plumbing",
+ "name": "TCVN 4513:1988 & TCVN 4474:1987 (water supply and drainage)",
+ "edition": "1988 / 1987",
+ "region": "Vietnam",
+ "references": [
+  "TCVN 4513:1988 (Internal Cold Water Supply — Design Standard)",
+  "TCVN 4474:1987 (Internal Sewerage — Design Standard)"
+ ],
+ "note": "Public design reference baselines for internal cold water velocities/pressures (TCVN 4513:1988) and gravity sanitary drainage slopes/velocities (TCVN 4474:1987), kept as a reference section until full Vietnamese equivalent-length pipe tables are transcribed from licensed printed tables.",
+ "sections": {
+  "fixture_counts": {
+   "water_supply_velocity_bounds_ms": {
+    "main_max_ms": 2.0,
+    "branch_max_ms": 2.5
+   },
+   "gravity_drainage_slopes_pct": [
+    {
+     "dn_mm": 50,
+     "standard_slope_pct": 3.5,
+     "min_slope_pct": 2.5
+    },
+    {
+     "dn_mm": 75,
+     "standard_slope_pct": 2.0,
+     "min_slope_pct": 1.5
+    },
+    {
+     "dn_mm": 100,
+     "standard_slope_pct": 2.0,
+     "min_slope_pct": 1.2
+    },
+    {
+     "dn_mm": 150,
+     "standard_slope_pct": 1.0,
+     "min_slope_pct": 0.7
+    }
+   ],
+   "drainage_velocity_min_ms": 0.7
+  }
+ },
+ "sources": {
+  "fixture_counts": "TCVN 4513:1988 and TCVN 4474:1987 public metric velocity and minimum gravity pipe slope baselines (unchecked)"
+ },
+ "kinds": {
+  "fixture_counts": "practice"
+ }
+}
