@@ -843,6 +843,10 @@ msgstr ""
 msgid "A sheet's number changes in Properties."
 msgstr ""
 
+#: crates/core/src/type_mark.rs:19
+msgid "A short name for the type, which tags and schedules show"
+msgstr ""
+
 #: crates/ui-egui/src/plugins.rs:651
 msgid "A signed feed and the archive's SHA-256 are checked even when these are on."
 msgstr ""
@@ -8036,7 +8040,7 @@ msgstr ""
 msgid "Density: `{}` is not kg/m³"
 msgstr ""
 
-#: crates/core/src/commands.rs:23230
+#: crates/core/src/commands.rs:23232
 msgid "Dependent"
 msgstr "Abhängig"
 
@@ -8142,7 +8146,7 @@ msgstr "Oberkante/Unterkante lösen"
 msgid "Detach Top/Base: the tops and bases of the walls and columns their own again"
 msgstr ""
 
-#: crates/core/src/commands.rs:23023
+#: crates/core/src/commands.rs:23025
 #: crates/ui-egui/src/draw.rs:713
 #: crates/ui-egui/src/editor/document.rs:900
 #: crates/ui-egui/src/editor/document.rs:945
@@ -17087,7 +17091,7 @@ msgstr ""
 msgid "Next Unclassified"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3033
+#: crates/core/src/schedule.rs:3055
 #: crates/ui-egui/src/properties.rs:1632
 #: crates/ui-rune/src/props/panel.rs:460
 msgid "No"
@@ -20392,7 +20396,7 @@ msgstr ""
 msgid "Plant Library: Sources and Licences"
 msgstr ""
 
-#: crates/core/src/commands.rs:8637
+#: crates/core/src/commands.rs:8638
 msgid "Plant List"
 msgstr ""
 
@@ -21200,7 +21204,7 @@ msgid "Properties over the Project Browser on the left, every panel and tool sho
 msgstr ""
 
 #: crates/core/src/commands.rs:1007
-#: crates/core/src/commands.rs:14596
+#: crates/core/src/commands.rs:14597
 #: crates/ui-egui/src/site/toposolid.rs:111
 msgid "Property Line"
 msgstr ""
@@ -29320,7 +29324,7 @@ msgid "Topology: {} ({} triangles)"
 msgstr ""
 
 #: crates/core/src/commands.rs:1057
-#: crates/core/src/commands.rs:14679
+#: crates/core/src/commands.rs:14680
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -29671,7 +29675,7 @@ msgstr "Typ"
 msgid "Type Category from"
 msgstr ""
 
-#: crates/core/src/type_mark.rs:12
+#: crates/core/src/type_mark.rs:15
 msgid "Type Mark"
 msgstr ""
 
@@ -30146,7 +30150,7 @@ msgstr ""
 msgid "Unlock alignment"
 msgstr "Ausrichtung entsperren"
 
-#: crates/core/src/commands.rs:23603
+#: crates/core/src/commands.rs:23605
 msgid "Unnamed"
 msgstr "Unbenannt"
 
@@ -31779,7 +31783,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3033
+#: crates/core/src/schedule.rs:3055
 #: crates/ui-egui/src/properties.rs:1631
 #: crates/ui-rune/src/discipline/codecheck.rs:520
 msgid "Yes"
@@ -33323,9 +33327,9 @@ msgstr ""
 msgid "{} (primary)"
 msgstr "{} (primär)"
 
-#: crates/core/src/schedule.rs:2903
-#: crates/core/src/schedule.rs:2904
-#: crates/core/src/schedule.rs:2943
+#: crates/core/src/schedule.rs:2925
+#: crates/core/src/schedule.rs:2926
+#: crates/core/src/schedule.rs:2965
 #: crates/ui-egui/src/chain.rs:73
 #: crates/ui-egui/src/steel.rs:338
 #: crates/ui-rune/src/discipline/quantities.rs:282

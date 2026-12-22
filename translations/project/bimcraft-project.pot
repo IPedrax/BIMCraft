@@ -3,6 +3,10 @@
 msgid ""
 msgstr "Project-Id-Version: BIMCraft\nMIME-Version: 1.0\nContent-Type: text/plain; charset=UTF-8\nContent-Transfer-Encoding: 8bit\n"
 
+#: crates/core/src/type_mark.rs:19
+msgid "A short name for the type, which tags and schedules show"
+msgstr ""
+
 #: crates/core/src/sheet.rs:1781
 msgid "AS INDICATED"
 msgstr ""
@@ -74,7 +78,7 @@ msgstr ""
 msgid "Brick 225 x 75"
 msgstr ""
 
-#: crates/core/src/commands.rs:10043
+#: crates/core/src/commands.rs:10044
 msgid "Camera"
 msgstr ""
 
@@ -234,7 +238,7 @@ msgstr ""
 msgid "Density"
 msgstr ""
 
-#: crates/core/src/commands.rs:23230
+#: crates/core/src/commands.rs:23232
 msgid "Dependent"
 msgstr ""
 
@@ -252,7 +256,7 @@ msgid "Desk"
 msgstr ""
 
 #: crates/core/src/commands/rebar_detail.rs:163
-#: crates/core/src/commands.rs:23023
+#: crates/core/src/commands.rs:23025
 msgid "Detail"
 msgstr ""
 
@@ -329,9 +333,9 @@ msgstr ""
 msgid "Electrical Power"
 msgstr ""
 
-#: crates/core/src/commands.rs:22862
-#: crates/core/src/commands.rs:22890
-#: crates/core/src/commands.rs:29438
+#: crates/core/src/commands.rs:22864
+#: crates/core/src/commands.rs:22892
+#: crates/core/src/commands.rs:29448
 #: crates/core/src/site/colours.rs:51
 msgid "Elevation"
 msgstr ""
@@ -606,7 +610,7 @@ msgstr ""
 msgid "Length"
 msgstr ""
 
-#: crates/core/src/commands.rs:13166
+#: crates/core/src/commands.rs:13167
 #: crates/core/src/model.rs:7558
 #: crates/core/src/takeoff.rs:314
 msgid "Level"
@@ -665,7 +669,7 @@ msgstr ""
 msgid "Masking"
 msgstr ""
 
-#: crates/core/src/commands.rs:16799
+#: crates/core/src/commands.rs:16800
 #: crates/core/src/schedule.rs:1511
 msgid "Mass"
 msgstr ""
@@ -704,7 +708,7 @@ msgid "Membrane"
 msgstr ""
 
 #: crates/core/src/commands.rs:6670
-#: crates/core/src/commands.rs:27484
+#: crates/core/src/commands.rs:27493
 #: crates/core/src/curtain.rs:319
 #: crates/core/src/family.rs:4636
 #: crates/core/src/model.rs:9866
@@ -748,7 +752,7 @@ msgstr ""
 msgid "New Construction"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3033
+#: crates/core/src/schedule.rs:3055
 msgid "No"
 msgstr ""
 
@@ -867,7 +871,7 @@ msgstr ""
 msgid "Plant Family"
 msgstr ""
 
-#: crates/core/src/commands.rs:8637
+#: crates/core/src/commands.rs:8638
 msgid "Plant List"
 msgstr ""
 
@@ -913,7 +917,7 @@ msgstr ""
 msgid "Project no."
 msgstr ""
 
-#: crates/core/src/commands.rs:14596
+#: crates/core/src/commands.rs:14597
 msgid "Property Line"
 msgstr ""
 
@@ -977,7 +981,7 @@ msgstr ""
 msgid "Roof: Fascia"
 msgstr ""
 
-#: crates/core/src/commands.rs:18233
+#: crates/core/src/commands.rs:18234
 msgid "Room"
 msgstr ""
 
@@ -1015,8 +1019,8 @@ msgstr ""
 msgid "Seat Height"
 msgstr ""
 
-#: crates/core/src/commands.rs:22750
-#: crates/core/src/commands.rs:29437
+#: crates/core/src/commands.rs:22752
+#: crates/core/src/commands.rs:29447
 #: crates/core/src/schedule.rs:1489
 #: crates/core/src/schedule.rs:1508
 msgid "Section"
@@ -1250,7 +1254,7 @@ msgstr ""
 msgid "Title"
 msgstr ""
 
-#: crates/core/src/commands.rs:14679
+#: crates/core/src/commands.rs:14680
 #: crates/core/src/site/graded.rs:97
 #: crates/core/src/site/import.rs:414
 #: crates/core/src/site/split.rs:329
@@ -1288,7 +1292,7 @@ msgstr ""
 msgid "Type"
 msgstr ""
 
-#: crates/core/src/type_mark.rs:12
+#: crates/core/src/type_mark.rs:15
 msgid "Type Mark"
 msgstr ""
 
@@ -1305,7 +1309,7 @@ msgstr ""
 msgid "Unclassified"
 msgstr ""
 
-#: crates/core/src/commands.rs:23603
+#: crates/core/src/commands.rs:23605
 msgid "Unnamed"
 msgstr ""
 
@@ -1428,7 +1432,7 @@ msgstr ""
 msgid "Years to Maturity"
 msgstr ""
 
-#: crates/core/src/schedule.rs:3033
+#: crates/core/src/schedule.rs:3055
 msgid "Yes"
 msgstr ""
 
