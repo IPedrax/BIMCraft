@@ -3,7 +3,10 @@
 //! every project, so files that both have it agree on it. A project has the field from the start, and the parameter from the
 //! first type given a mark, so one that uses none holds nothing for it.
 
+use std::borrow::Cow;
+
 use bimcraft_i18n::msg;
+use serde_json::Value;
 
 use crate::library::{Entry, Kind as LibKind};
 use crate::model::{Guid, Model, ParameterKind, ProjectParameter, Scope};
@@ -46,6 +49,41 @@ pub fn unset(m: &Model, cat: &str, name: &str) -> bool {
         && CATEGORIES.contains(&cat)
         && m.library.by_guid(GUID).is_none()
         && !m.parameters.get(name).is_some_and(|p| p.categories.iter().any(|c| c == cat))
+}
+
+/// `p`, a command's parameters, where the project calls the type mark something else now: wherever they name a field or a
+/// parameter, "Type Mark" is that one. Every doc gives it that name, and so does an agent's script. A parameter the project
+/// has under the very name is what the name means.
+pub(crate) fn read<'a>(m: &Model, p: &'a Value) -> Cow<'a, Value> {
+    let now = match m.library.by_guid(GUID) {
+        Some((_, e)) if e.kind == LibKind::Parameter && e.name != TYPE_MARK && !m.parameters.contains_key(TYPE_MARK) => &e.name,
+        _ => return Cow::Borrowed(p),
+    };
+    let mut p = p.clone();
+    let swap = |v: Option<&mut Value>| {
+        if let Some(v) = v.filter(|v| v.as_str() == Some(TYPE_MARK)) {
+            *v = Value::String(now.clone());
+        }
+    };
+    swap(p.get_mut("label"));
+    if let Some(values) = p.get_mut("values").and_then(Value::as_object_mut)
+        && let Some(v) = values.remove(TYPE_MARK)
+    {
+        values.insert(now.clone(), v);
+    }
+    for (list, key) in [("fields", "name"), ("filters", "field"), ("sort", "field"), ("parts", "parameter")] {
+        for v in p.get_mut(list).and_then(Value::as_array_mut).into_iter().flatten() {
+            if v.is_object() {
+                // A calculated field is called what it is called.
+                if v.get("formula").is_none_or(Value::is_null) {
+                    swap(v.get_mut(key));
+                }
+            } else {
+                swap(Some(v));
+            }
+        }
+    }
+    Cow::Owned(p)
 }
 
 /// Make the parameter, for a type of `cat` about to be given its first mark; one the project made for itself under the name

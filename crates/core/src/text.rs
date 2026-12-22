@@ -814,8 +814,8 @@ fn drawn(face: &Face, c: char) -> Option<Shape> {
 fn lettered(bold: bool, c: char) -> Shape {
     let s: String = c.to_string();
     let strokes = crate::font::strokes(&s, 0.0, 0.0, 12.0).into_iter().map(|l| l.into_iter().map(|(x, y)| (x / 12.0, -y / 12.0)).collect());
-    let n = c.to_uppercase().count() as f32;
-    Shape { glyph: None, fill: Vec::new(), strokes: strokes.collect(), stroke: if bold { 0.16 } else { 0.1 }, advance: n * 11.0 / 12.0 }
+    let stroke = if bold { 0.16 } else { 0.1 };
+    Shape { glyph: None, fill: Vec::new(), strokes: strokes.collect(), stroke, advance: crate::font::advance(c) }
 }
 
 /// A glyph's outline, its curves cut into short lines.

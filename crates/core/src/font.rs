@@ -351,10 +351,25 @@ pub fn has(c: char) -> bool {
 /// Grid units from one character to the next.
 const ADVANCE: f32 = 11.0;
 
+/// Grid units from a raised figure to the next character: they are half as wide as the others, and stand as close, so a size
+/// (`size_text`) reads as one word.
+const RAISED: f32 = 7.0;
+
+/// How far left of its place on the grid a raised figure is drawn, its own margin taken up.
+const RAISED_IN: f32 = 2.0;
+
+fn raised(c: char) -> bool {
+    matches!(c, '⁰' | '¹' | '²' | '³' | '⁴'..='⁹' | '⁻' | '⁄')
+}
+
+/// How far it is from `c` to the next character, its capital 1 high.
+pub fn advance(c: char) -> f32 {
+    if raised(c) { RAISED / 12.0 } else { c.to_uppercase().count() as f32 * ADVANCE / 12.0 }
+}
+
 /// How wide `text` is at `height` px.
 pub fn width(text: &str, height: f32) -> f32 {
-    let n = text.chars().count() as f32;
-    if n == 0.0 { 0.0 } else { (n * ADVANCE - 3.0) * height / 12.0 }
+    if text.is_empty() { 0.0 } else { (text.chars().map(|c| if raised(c) { RAISED } else { ADVANCE }).sum::<f32>() - 3.0) * height / 12.0 }
 }
 
 /// Polylines drawing `text` with capitals `height` px tall (lower case at x-height, ascenders to the capitals' height
@@ -369,8 +384,10 @@ pub fn strokes(text: &str, x: f32, y: f32, height: f32) -> Vec<Vec<(f32, f32)>> 
             ch.to_uppercase().map(move |u| (u, lower)).collect::<Vec<_>>()
         })
         .collect();
-    for (i, (ch, lower)) in chars.into_iter().enumerate() {
-        let x0 = x + i as f32 * ADVANCE * k;
+    let mut along = 0.0;
+    for (ch, lower) in chars {
+        let x0 = x + (along - if raised(ch) { RAISED_IN } else { 0.0 }) * k;
+        along += if raised(ch) { RAISED } else { ADVANCE };
         // A tone over a vowel's own mark (Ấ, Ằ, Ể) goes over that mark, a mark's height higher; the dot below stays below.
         let (c, toned, raise): (char, Glyph, i8) = match tone(ch) {
             Some((v, t)) => (v, t, if matches!(v, 'Ă' | 'Â' | 'Ê' | 'Ô') && t != DOT_BELOW { 3 } else { 0 }),
@@ -400,6 +417,22 @@ fn lower_glyph(c: char) -> Option<Glyph> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_size_s_raised_figures_stand_as_close_as_its_letters_do() {
+        // The gap between one character's right side and the next one's left, in grid units.
+        let sides = |s: &str| {
+            let k = 1.0;
+            let xs: Vec<f32> = strokes(s, 0.0, 0.0, 12.0 * k).into_iter().flatten().map(|p| p.0).collect();
+            (xs.iter().copied().fold(f32::MAX, f32::min), xs.iter().copied().fold(f32::MIN, f32::max))
+        };
+        for c in ["⁰", "²", "⁷", "⁹", "⁻", "⁄"] {
+            let (l, r) = sides(c);
+            assert!(l >= -0.01 && r <= width(c, 12.0) + 0.01, "{c} from {l} to {r}, {} wide", width(c, 12.0));
+        }
+        assert!(width("7¹¹⁻⁷⁄¹⁶", 12.0) < 0.75 * width("711-7/16", 12.0));
+        assert_eq!(width("3050", 12.0), 41.0);
+    }
 
     #[test]
     fn engineering_primes_lean_at_the_top_and_ellipsis_has_three_baseline_dots() {

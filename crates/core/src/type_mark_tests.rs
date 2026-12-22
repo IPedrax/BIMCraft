@@ -123,3 +123,69 @@ fn a_tag_of_what_has_no_type_says_something_without_being_told_what() {
         assert!(schedule::own_field(cat, field), "a {cat} has no `{field}`");
     }
 }
+
+#[test]
+fn a_renamed_type_mark_is_still_found_by_its_first_name() {
+    let (mut s, a, ..) = house();
+    mark(&mut s, "Party", json!("W1"));
+    run(&mut s, "parameter", json!({"name": "Type Mark", "rename": "Build up"}));
+    mark(&mut s, "Party", json!("W2"));
+    assert_eq!(s.model.parameters.keys().collect::<Vec<_>>(), ["Build up"], "no second parameter");
+    assert_eq!(read(&s, a, "Build up").as_deref(), Some("W2"));
+    let tag = id(&run(&mut s, "tag", json!({"ids": [a], "label": "Type Mark"})));
+    let text = |s: &mut Session| {
+        let all = run(s, "elements", json!({"category": "tag"}));
+        all["elements"].as_array().unwrap().iter().find(|e| e["id"] == tag).unwrap()["text"].clone()
+    };
+    assert_eq!(text(&mut s), "W2");
+    run(&mut s, "modify", json!({"id": tag, "label": "Type"}));
+    run(&mut s, "modify", json!({"id": tag, "label": "Type Mark"}));
+    assert_eq!(text(&mut s), "W2");
+    let sc = run(
+        &mut s,
+        "schedule",
+        json!({"of": "wall", "name": "Walls", "fields": ["Type", {"name": "Type Mark"}], "filters": [{"field": "Type Mark", "op": "equals", "value": "W2"}],
+            "sort": [{"field": "Type Mark"}]}),
+    );
+    assert!(sc.to_string().contains("W2"), "{sc}");
+    // A parameter the project has under the very name is what the name means.
+    run(&mut s, "parameter", json!({"name": "Type Mark", "kind": "text", "scope": "type", "categories": ["wall"]}));
+    mark(&mut s, "Party", json!("P9"));
+    assert_eq!((read(&s, a, "Type Mark").as_deref(), read(&s, a, "Build up").as_deref()), (Some("P9"), Some("W2")));
+}
+
+#[test]
+fn a_ramps_slope_is_lettered_with_its_unit() {
+    let mut s = Session::new();
+    let ramp = id(&run(&mut s, "ramp", json!({"start": [0, 0], "width": 1200, "slope": 5, "path": [{"to": [6000, 0]}]})));
+    assert_eq!(read(&s, ramp, "Slope").as_deref(), Some("5%"));
+    std::sync::Arc::make_mut(&mut s.model).units = crate::units::Units::FeetInches;
+    assert_eq!(read(&s, ramp, "Slope").as_deref(), Some("1 : 20"));
+    std::sync::Arc::make_mut(&mut s.model).display.slope = Some(crate::units::SlopeUnit::Degrees);
+    assert_eq!(read(&s, ramp, "Slope").as_deref(), Some("2.86°"));
+    std::sync::Arc::make_mut(&mut s.model).display.slope = Some(crate::units::SlopeUnit::Percent);
+    assert_eq!(read(&s, ramp, "Slope").as_deref(), Some("5%"));
+}
+
+#[test]
+fn a_new_parameter_does_not_hide_behind_a_window_familys_own() {
+    let mut s = Session::new();
+    run(
+        &mut s,
+        "family",
+        json!({"name": "Casement", "category": "window", "types": {"A": {"Width": 900, "Height": 1200}},
+            "parameters": [{"name": "Width", "value": 900}, {"name": "Height", "value": 1200}, {"name": "Glazing", "kind": "text", "value": "Low-E"}],
+            "forms": [{"profile": [["-Width/2", -20], ["Width/2", -20], ["Width/2", 20], ["-Width/2", 20]], "from": 0, "to": "Height", "material": ""}]}),
+    );
+    let ask = |categories: Value| json!({"name": "Glazing", "kind": "text", "categories": categories});
+    let e = s.execute("parameter", &ask(json!(["wall", "window"]))).unwrap_err().to_string();
+    assert!(e.contains("Casement") && e.contains("Glazing"), "{e}");
+    run(&mut s, "parameter", ask(json!(["wall", "door"])));
+    // Nor by being given to windows afterwards, or renamed to it.
+    assert!(s.execute("parameter", &ask(json!(["wall", "window"]))).is_err());
+    run(&mut s, "parameter", json!({"name": "Glass", "kind": "text", "categories": ["window"]}));
+    assert!(s.execute("parameter", &json!({"name": "Glass", "rename": "Glazing"})).is_err());
+    // One that was there first stays, and can be changed.
+    std::sync::Arc::make_mut(&mut s.model).parameters.get_mut("Glazing").unwrap().categories = vec!["window".into()];
+    run(&mut s, "parameter", json!({"name": "Glazing", "description": "What the glass is"}));
+}
