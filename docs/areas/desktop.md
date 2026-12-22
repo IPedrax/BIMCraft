@@ -22,6 +22,14 @@ type says Delete Type, a family Delete Family, a link Delete); `{3D}`, the seven
 none. A right click outside the picked rows picks the one clicked first, as a list does; a click on empty space lets the
 picking go. A field or a dialog takes the key first, and a hidden palette keeps no focus.
 
+The browser rows are a keyboard list too: ArrowDown/ArrowUp and Home/End move the picked row over the rows the current
+tab, search and folded groups leave visible, without opening a view, and scroll the row into sight; Enter runs the picked
+row's action (a view, schedule or sheet opens, a type's action runs, a link or element is selected). `BimApp::browser_rows`
+keeps the pickable rows drawn last (`browser::VisibleRow`, in display order); `BimApp::browser_step`, `browser_edge` and
+`browser_open_selected` move and open them from `BimApp::keys`, before the shortcuts, while `browser_focus` is set. A search
+field, a rename editor, a dialog or a manual tool keeps Enter; with the tool in Modify and no field focused, Enter opens the
+row.
+
 A row that names something (a level, a view, a schedule, a sheet, a family or a type) also carries a `browser::Ren`, which
 survives the tree being built again each frame. F2 (or the row's Rename, with `F2` shown) opens a `TextEdit` in the row
 over its name, for the row last clicked, whose accent bar marks it even when several are picked. Enter saves it as one undo

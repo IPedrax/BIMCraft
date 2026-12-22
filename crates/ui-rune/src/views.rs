@@ -159,6 +159,9 @@ pub struct Views {
     /// The views picked together with Ctrl or Shift, for Create Print Set, and where a Shift run starts.
     pub picked: Vec<ViewKind>,
     anchor: Option<ViewKind>,
+    /// The row under the keyboard cursor, by its `Entry::key`, and whether focus is anywhere in the browser.
+    pub cursor: Option<String>,
+    pub focus: bool,
     /// A right click's place in the window, and what it was over.
     pub menu: Option<(f32, f32, Target)>,
     pub title: String,
@@ -174,10 +177,12 @@ impl Views {
             // The families are the longest list and start folded.
             (self.seeded, self.folded) = (true, BTreeSet::from([FAMILIES]));
         }
-        let before = (self.picked.len(), self.anchor);
+        let before = (self.picked.len(), self.anchor, self.cursor.clone());
         self.picked.retain(|k| exists(m, *k));
         self.anchor = self.anchor.filter(|k| exists(m, *k));
-        if groups != self.groups || title != self.title || before != (self.picked.len(), self.anchor) {
+        let has_row = |key: &str| groups.iter().any(|g| g.entries.iter().any(|e| e.key == key));
+        self.cursor = self.cursor.as_deref().filter(|&key| has_row(key)).map(str::to_string);
+        if groups != self.groups || title != self.title || before != (self.picked.len(), self.anchor, self.cursor.clone()) {
             self.rev += 1;
         }
         (self.groups, self.title) = (groups, title);
@@ -220,9 +225,68 @@ impl Views {
             .collect()
     }
 
+    /// The rows that are really on screen now, in display order: the tab and search apply, and a folded group's rows are
+    /// left out unless a search opens every group it finds something in (as the window draws them).
+    pub fn visible_rows(&self, find: &str) -> Vec<Entry> {
+        let rows = self.rows(find);
+        let flat = self.tab != Tab::All && rows.len() == 1;
+        let searching = !find.trim().is_empty();
+        let mut out = Vec::new();
+        for (g, entries) in rows {
+            if !flat && !searching && self.folded.contains(g.label) {
+                continue;
+            }
+            out.extend(entries.into_iter().cloned());
+        }
+        out
+    }
+
     /// The views as the browser lists them now, in order: what a Shift run goes over.
     pub fn order(&self, find: &str) -> Vec<ViewKind> {
         self.rows(find).into_iter().flat_map(|(_, rows)| rows).filter(|e| e.pick == Pick::Open).map(|e| e.kind).collect()
+    }
+
+    /// Marks focus as being in the browser, so keys and the highlight follow it.
+    pub fn set_focus(&mut self, focus: bool) {
+        if self.focus != focus {
+            self.focus = focus;
+            self.rev += 1;
+        }
+    }
+
+    /// Puts the keyboard cursor on `key` and focuses the browser.
+    pub fn set_cursor(&mut self, key: impl Into<String>) {
+        let key = key.into();
+        if self.cursor.as_deref() != Some(key.as_str()) || !self.focus {
+            self.cursor = Some(key);
+            self.focus = true;
+            self.rev += 1;
+        }
+    }
+
+    /// Finds the entry a click on `pick`/`kind` names, and puts the cursor on it.
+    pub fn cursor_for(&mut self, pick: &Pick, kind: ViewKind) {
+        if let Some(key) = self.groups.iter().flat_map(|g| &g.entries).find(|e| e.kind == kind && e.pick == *pick).map(|e| e.key.clone()) {
+            self.set_cursor(key);
+        }
+    }
+
+    /// Moves the cursor to `entry` as the keyboard selects it: a view is picked alone, a type or link clears the views
+    /// picked together (a plain click's selection).
+    pub fn cursor_pick(&mut self, entry: &Entry) {
+        self.cursor = Some(entry.key.clone());
+        self.focus = true;
+        match entry.pick {
+            Pick::Open => {
+                self.picked = vec![entry.kind];
+                self.anchor = Some(entry.kind);
+            }
+            _ => {
+                self.picked.clear();
+                self.anchor = None;
+            }
+        }
+        self.rev += 1;
     }
 
     /// A press on `kind` with Ctrl or Shift held picks views together as a list of the system's does: Ctrl toggles one (the view on

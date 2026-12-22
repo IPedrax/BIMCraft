@@ -231,6 +231,10 @@ pub fn on_key(s: &mut App, key: &KeyEvent, tx: &mut Tx) -> bool {
             return true;
         }
     }
+    // The Project Browser's focused row takes Enter, the arrows and Home/End before a tool finishes or a shortcut runs.
+    if s.browser_key(key, tx) {
+        return true;
+    }
     match (&key.key, key.mods.cmd, key.mods.shift) {
         (Key::Tab, false, false) if s.typed_tab() => return true,
         (Key::Tab, false, back) => return s.step(back),

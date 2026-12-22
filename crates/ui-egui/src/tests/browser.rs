@@ -285,3 +285,117 @@ fn the_families_categories_are_listed_alphabetically_by_their_names() {
     let at = |name: &str| names.iter().position(|n| n == name);
     assert!(matches!((at("Washbasin"), at("WC")), (Some(a), Some(b)) if a < b), "case aside: {names:?}");
 }
+
+#[test]
+fn enter_after_a_single_click_opens_the_picked_view_schedule_and_sheet() {
+    let mut h = app(BOX);
+    let first = level(&h, "Level 1");
+    let second = level(&h, "Level 2");
+    pick_browser_row(&mut h, "Level 2");
+    assert_eq!(h.state().sheet, Sheet::Plan(first), "a click picks the view, it does not open it");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().sheet, Sheet::Plan(second), "Enter opens the picked view");
+    assert_eq!(h.state().browser_sel, vec![BrowserSel::View(Pick::View(Sheet::Plan(second)))], "the row stays picked");
+
+    press(&mut h, "List Schedules");
+    let plan = h.state().sheet;
+    pick_browser_row(&mut h, "Door Schedule");
+    assert_eq!(h.state().sheet, plan, "a click picks the schedule");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().sheet, Sheet::Schedule("door"));
+    assert_eq!(h.state().browser_sel, vec![BrowserSel::View(Pick::View(Sheet::Schedule("door")))]);
+
+    let mut h = app(&format!("{BOX}\nsheet {{}}"));
+    let plan = h.state().sheet;
+    let sheet = h.state().session.model.sheets()[0];
+    pick_browser_row(&mut h, "A101 - Unnamed");
+    assert_eq!(h.state().sheet, plan, "a click picks the sheet");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().sheet, Sheet::Paper(sheet));
+    assert_eq!(h.state().browser_sel, vec![BrowserSel::View(Pick::View(Sheet::Paper(sheet)))]);
+}
+
+#[test]
+fn arrows_home_and_end_walk_the_visible_rows_without_opening_and_enter_opens_the_cursor() {
+    let mut h = app(&format!("{BOX}\nsheet {{\"name\": \"Plans\"}}\nsheet {{\"name\": \"Sections\"}}"));
+    let plan = h.state().sheet;
+    let sheets = h.state().session.model.sheets();
+    assert_eq!(sheets.len(), 2);
+    press(&mut h, "List Sheets");
+    pick_browser_row(&mut h, "A101 - Plans");
+    let first = BrowserSel::View(Pick::View(Sheet::Paper(sheets[0])));
+    let second = BrowserSel::View(Pick::View(Sheet::Paper(sheets[1])));
+    assert_eq!(h.state().browser_sel, vec![first.clone()]);
+    key(&mut h, Key::ArrowDown);
+    assert_eq!(h.state().sheet, plan, "moving the cursor does not open");
+    assert_eq!(h.state().browser_sel, vec![second.clone()]);
+    key(&mut h, Key::Home);
+    assert_eq!(h.state().browser_sel, vec![first.clone()]);
+    key(&mut h, Key::End);
+    assert_eq!(h.state().browser_sel, vec![second.clone()]);
+    // A search keeps the arrows to the rows it leaves visible.
+    h.state_mut().browser_find = "A101".into();
+    h.run();
+    key(&mut h, Key::Home);
+    assert_eq!(h.state().browser_sel, vec![first.clone()], "the hidden A102 is skipped");
+    assert_eq!(h.state().sheet, plan, "still not opened");
+    h.state_mut().browser_find.clear();
+    h.run();
+    key(&mut h, Key::End);
+    assert_eq!(h.state().browser_sel, vec![second.clone()]);
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().sheet, Sheet::Paper(sheets[1]), "Enter opens the row under the cursor");
+}
+
+#[test]
+fn arrow_keys_can_reach_and_open_a_family_type_row() {
+    let mut h = app(&format!("{BOX}\ntype {{\"category\": \"wall\", \"name\": \"Spare 100\", \"thickness\": 100}}"));
+    let plan = h.state().sheet;
+    press(&mut h, "List Families");
+    type_into(&mut h, FIND, "Spare 100");
+    // Leave the search field for the browser's rows, as a click on the palette's empty space does.
+    let at = pos2(h.state().browser_rect.left() + 20.0, h.state().browser_rect.bottom() - 10.0);
+    click_at(&mut h, at);
+    assert!(h.state().browser_focus);
+    key(&mut h, Key::ArrowDown);
+    let picked = BrowserSel::Type { category: "wall".into(), name: "Spare 100".into() };
+    assert_eq!(h.state().browser_sel, vec![picked]);
+    h.state_mut().types.insert("wall", "Other".into());
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().types.get("wall").map(String::as_str), Some("Spare 100"), "Enter runs the type row's own action");
+    assert_eq!(h.state().sheet, plan, "and opens no view");
+}
+
+#[test]
+fn enter_is_not_taken_from_search_rename_dialog_or_manual_tool() {
+    let mut h = app(BOX);
+    let first = level(&h, "Level 1");
+    pick_browser_row(&mut h, "Level 2");
+    // The search field keeps Enter.
+    type_into(&mut h, FIND, "Level");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().sheet, Sheet::Plan(first), "Enter in the search opens nothing");
+    press(&mut h, "Clear the Search");
+    // The rename editor keeps Enter: it saves the name and opens no view.
+    key(&mut h, Key::F2);
+    assert_eq!(h.query_all_by_label("New name").count(), 1);
+    type_into(&mut h, "New name", "Second");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().sheet, Sheet::Plan(first), "Enter in a rename opens nothing");
+    assert!(h.state().session.model.levels().iter().any(|(_, l)| l.name == "Second"));
+    // An open dialog keeps Enter.
+    pick_browser_row(&mut h, "Second");
+    h.state_mut().show_shortcuts = true;
+    h.run();
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().sheet, Sheet::Plan(first), "a dialog's Enter opens no browser row");
+    h.state_mut().show_shortcuts = false;
+    h.run();
+    // A manual tool keeps Enter: it finishes the tool, not the browser row.
+    pick_browser_row(&mut h, "Second");
+    shortcut(&mut h, "WA");
+    assert_ne!(h.state().tool, Tool::Modify);
+    assert!(h.state().browser_focus, "the row still has the browser's focus");
+    key(&mut h, Key::Enter);
+    assert_eq!(h.state().sheet, Sheet::Plan(first), "a manual tool's Enter opens no browser row");
+}

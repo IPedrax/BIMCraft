@@ -25,7 +25,8 @@ view); undo gives the row back to the browser, not the view to the screen.
 
 **The browser.** One row a view, grouped, a press on a group's name folds it (`Views::toggle`, `expanded` for a screen reader), a press
 on a row opens the view, the one on screen is lit. The list is one `memo` keyed by the view shown and `Views::rev`, which counts
-the changes of the tree, the folds and the title, so the pointer moving over the window builds nothing. Rows are keyed `level-<id>`
+the changes of the tree, the folds, the cursor and the title, so the pointer moving over the window builds nothing. The
+keyboard cursor over the visible rows and Enter are in section 7. Rows are keyed `level-<id>`
 (a level's floor plan, as before), `plan-`, `ceiling-`, `section-`, `view3d-`, `sheet-`, `schedule-<category>` and `table-<id>`.
 The status bar says the view's title: a plan by its name (as before), every other kind by its kind and name (`Section: Section 1`).
 
@@ -234,6 +235,15 @@ group with nothing in it. Not here: egui's marks on the letters that matched, an
 as picked first), **Shift** picks the run from the last one picked to the one pressed in the order the browser lists them now (the tab and the search
 apply, folds do not), Shift and Ctrl add the run (`Views::pick`). With more than one picked, the picked rows are lit instead of the view shown.
 What is picked is let go of when the model no longer has the view.
+
+**The keyboard cursor and Enter.** `Views::cursor` names the row under the keyboard cursor by its `Entry::key`, and
+`Views::focus` says whether focus is in the browser; a plain click sets both (`App::browser_click`, `App::press_row`), so the
+mouse and the keyboard share one selection. `Views::visible_rows` gives the rows the tab, the search and folded groups leave
+on screen (a search opens every group it finds a row in, as the drawing does). ArrowUp/ArrowDown/Home/End move the cursor and
+the single picked view over those rows without opening a view, focus the new row and scroll it into view; hidden rows are
+skipped. Enter opens the cursor's row through the same `App::press_row(pick, kind, false, false)` action as a click, and the
+keys are taken in `App::browser_key` (on each row and in `ui::on_key` before `finish_tool`) while no manual tool is in hand.
+The search field, an open dialog or a rename keeps Enter. A group's header toggles its fold on Enter too.
 
 **The right-click menu**, by `context::browser_items` and `App::act`, the plan's menu's own mechanism: the same `Action` type, `rune_kit`'s `Menu` at the
 point the click came from, one open at a time with the plan's. Over a level's or a plan view's plan: Duplicate, Duplicate with Detailing, Duplicate as
